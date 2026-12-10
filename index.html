@@ -34861,6 +34861,31 @@
             font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
             color: var(--text-faint); padding: 6px 2px 2px;
         }
+        /* The picker's family source (spec 178 §8): at whom it is cited; another person's record: a tag, the main
+           action "Another page" over a small "whole record". */
+        .source-picker-cited { display: block; margin-top: 2px; font-size: 12px; color: var(--text-light); }
+        .source-picker-tag {
+            display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: var(--r-tag); background: var(--avatar-bg);
+            color: var(--text-light); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; vertical-align: 1px;
+        }
+        .source-picker-actions { flex: none; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+        .source-picker-actions .source-picker-page { font-size: 13px; font-weight: 600; padding: 2px 4px; }
+        .source-picker-whole { font-size: 12px; color: var(--text-light); padding: 2px 4px; white-space: nowrap; }
+        @media (pointer: coarse) {
+            .source-picker-actions { gap: 0; }
+            .source-picker-actions .source-picker-page, .source-picker-whole { min-height: 44px; }
+        }
+        /* Another page's hints in the source editor (spec 178 §6): the previous folio, the image + 1 with ×, the link's image. */
+        .source-prev-hint[hidden], .source-prefill-note[hidden] { display: none; }
+        .source-prefill-note { display: flex; align-items: center; gap: 2px; min-width: 0; }
+        .source-prefill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .source-prefill-x {
+            position: relative; flex: none; border: 0; background: transparent; color: var(--text-faint); font-size: 12px;
+            line-height: 16px; padding: 0 4px; border-radius: var(--r-sm); cursor: pointer;
+        }
+        @media (hover: hover) { .source-prefill-x:hover { color: var(--text); background: var(--surface-2); } }
+        @media (pointer: coarse) { .source-prefill-x::after { content: ''; position: absolute; inset: -14px -10px; } }
+        #source-url-image { overflow-wrap: anywhere; }
         .sources-total { color: var(--text-secondary, #777); font-size: 12px; margin: 0 0 8px; }
         .link-button {
             border: none; background: none; padding: 6px 0; cursor: pointer; font: inherit;
@@ -41747,6 +41772,7 @@
                 <div class="form-group">
                     <label for="input-source-folio" data-i18n="sources.fieldFolio"></label>
                     <input type="text" id="input-source-folio" autocomplete="off" data-i18n-placeholder="sources.fieldFolioPh">
+                    <div class="pm-date-hint source-prev-hint" id="source-folio-prev" hidden></div>
                 </div>
                 <div class="form-group source-image-group">
                     <span class="source-image-label">
@@ -41756,6 +41782,11 @@
                     </span>
                     <input type="text" id="input-source-image" autocomplete="off" data-i18n-placeholder="sources.fieldImagePh" aria-describedby="source-image-help">
                     <div class="field-help-tip" id="source-image-help" role="tooltip" hidden data-i18n="sources.fieldImageHelp"></div>
+                    <div class="pm-date-hint source-prefill-note" id="source-image-prev" hidden>
+                        <span class="source-prefill-text" id="source-image-prev-text"></span>
+                        <button type="button" class="source-prefill-x" id="source-image-prev-x" aria-label="Clear the prefilled value"
+                            data-i18n-aria-label="sources.prefillClear">×</button>
+                    </div>
                 </div>
                 <div class="form-group source-entry-reference">
                     <label for="input-source-reference" data-i18n="sources.fieldReference"></label>
@@ -41766,6 +41797,7 @@
             <div class="form-group">
                 <label for="input-source-url" data-i18n="sources.fieldUrl"></label>
                 <input type="text" id="input-source-url" autocomplete="off" inputmode="url" placeholder="https://">
+                <div class="pm-date-hint source-prev-hint" id="source-url-image" hidden></div>
             </div>
             <p class="source-user-reading-note" id="source-user-reading-note" role="note" hidden data-i18n="sources.userReadingNote"></p>
             <details class="source-more" id="source-more">

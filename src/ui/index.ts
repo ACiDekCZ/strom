@@ -597,6 +597,13 @@ export class UIClass {
     /** Person picker for the tree-manager "starting person" step. */
     /** When the source editor was opened from the picker, cite the new source. */
     citeSourceAfterCreate = false;
+    /**
+     * "Another page" opened in the source editor (spec 178 §6): the book's image and link, so a change
+     * of Image renumbers a link that ended with the book's image (until the link is changed by hand).
+     */
+    otherPageImage: { image: string; url: string; fallbackUrl: string; urlManual: boolean } | null = null;
+    /** The persons by full name while the source picker is open (its "another person's record" rows). */
+    sourcePickerNames: import('../source-picker-groups.js').NameIndex | null = null;
 
     // Relationships panel state
     relationshipsPanelPersonId: PersonId | null = null;

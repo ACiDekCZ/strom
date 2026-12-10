@@ -1418,6 +1418,22 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         newTitleMarriage: (a: string, b: string) => `Ślub – ${a} i ${b}`,
         recent: 'Ostatnio używane',
         all: 'Wszystkie',
+        // Source picker groups and "another page" hints (spec 178 §6, §8)
+        fromFamily: 'Z rodziny',
+        others: 'Pozostałe',
+        otherPersonRecord: 'wpis innej osoby',
+        wholeRecord: 'cały wpis',
+        wholeRecordTitle: 'Zacytuj właśnie ten wpis',
+        citedAt: (rel: string, name: string) => `u ${rel} ${name}`,
+        citedAtParents: 'u rodziców',
+        citedRel: {
+            father: 'ojca', mother: 'matki', parent: 'rodzica', brother: 'brata', sister: 'siostry', sibling: 'rodzeństwa',
+            husband: 'męża', wife: 'żony', spouse: 'partnera', son: 'syna', daughter: 'córki', child: 'dziecka',
+        },
+        prevFolio: (f: string) => /^\d/.test(f) ? `poprzednio: fol. ${f}` : `poprzednio: ${f}`,
+        prevImagePlus: (n: string) => `poprzedni ${n} + 1`,
+        urlImage: (a: string, b: string) => `numer skanu w adresie: ${a} → ${b}`,
+        prefillClear: 'Usuń wstępne wypełnienie',
         manage: 'Zarządzaj źródłami',
         citations: (n: number) => `${n}×`,
         deleteConfirm: (title: string, n: number) =>

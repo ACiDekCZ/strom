@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bookReference, bookUrl, entryDateLine, sameBookReference } from '../source-page.js';
+import { bookReference, bookUrl, entryDateLine, sameBookReference, nextImage, imageNumberInUrl, urlForImage, makeOtherPage } from '../source-page.js';
 
 describe('another page of the same book', () => {
     it('keeps the book of a reference, without its page', () => {
@@ -74,5 +74,54 @@ describe('the book\'s link for another page', () => {
         expect(bookUrl('https://archiv.example/matriky/voss-n/48', undefined)).toBe('https://archiv.example/matriky/voss-n/48');
         expect(bookUrl('not a link 48', '48')).toBe('not a link 48');
         expect(bookUrl(undefined, '48')).toBeUndefined();
+    });
+});
+
+describe('another page: the next image and the link that follows it (spec 178 §6)', () => {
+    it('the image + 1 when it is a plain number, as many digits as it had', () => {
+        expect(nextImage('48')).toBe('49');
+        expect(nextImage(' 9 ')).toBe('10');
+        expect(nextImage('048')).toBe('049');
+        expect(nextImage('099')).toBe('100');
+        expect(nextImage('48v')).toBeNull();
+        expect(nextImage('57–58')).toBeNull();
+        expect(nextImage('')).toBeNull();
+        expect(nextImage(undefined)).toBeNull();
+    });
+
+    it('a link ending with the image ("/48", "=48", "_048") takes the new number, its digits kept', () => {
+        expect(urlForImage('https://example.org/matrika/lindvik-n/48', '48', '49')).toBe('https://example.org/matrika/lindvik-n/49');
+        expect(urlForImage('https://example.org/matrika/lindvik-n/48/', '48', '49')).toBe('https://example.org/matrika/lindvik-n/49/');
+        expect(urlForImage('https://example.org/view?book=7&pg=48', '48', '52')).toBe('https://example.org/view?book=7&pg=52');
+        expect(urlForImage('https://example.org/scans/img_048', '48', '49')).toBe('https://example.org/scans/img_049');
+        expect(urlForImage('https://example.org/scans/img_048', '048', '100')).toBe('https://example.org/scans/img_100');
+        expect(imageNumberInUrl('https://example.org/scans/img_048', '48')).toBe('048');
+    });
+
+    it('a link without the number, or with another number at its end, is not changed', () => {
+        expect(urlForImage('https://example.org/matrika/lindvik-n', '48', '49')).toBeNull();
+        expect(urlForImage('https://example.org/matrika/lindvik-n/1848', '48', '49')).toBeNull();
+        expect(urlForImage('https://example.org/view?pg=48&lang=cs', '48', '49')).toBeNull();
+        expect(urlForImage('https://example.org/matrika/12', '48', '49')).toBeNull();
+        expect(urlForImage('https://example.org/matrika/48', undefined, '49')).toBeNull();
+        expect(urlForImage('https://example.org/matrika/48', '48', '')).toBeNull();
+        expect(urlForImage('https://example.org/matrika/48', '48', '49v')).toBeNull();
+        expect(urlForImage(undefined, '48', '49')).toBeNull();
+    });
+
+    it('makeOtherPage: the book with the next image and its link; the entry\'s page, transcript and refn left out', () => {
+        const book = {
+            id: 's1', title: 'Birth – Velimír Ostrovid, 1851', repository: 'Parish archive Ostrovidov', callNumber: 'Register N 1845–1860',
+            folio: '45', image: '48', url: 'https://example.org/register/lindvik-n/48', transcript: 'Anno 1851', refn: 'S1', quality: 3,
+            note: 'Register N\nRecorded 1851-03-02',
+        };
+        expect(makeOtherPage(book, { title: 'Birth – Vendula Ostrovidová, 1855', image: '49' })).toEqual({
+            title: 'Birth – Vendula Ostrovidová, 1855', repository: 'Parish archive Ostrovidov', callNumber: 'Register N 1845–1860',
+            url: 'https://example.org/register/lindvik-n/49', image: '49', note: 'Register N', quality: 3,
+        });
+        // No next image: the link without the entry's image, as before.
+        expect(makeOtherPage(book, { title: 'x' }).url).toBe('https://example.org/register/lindvik-n/');
+        expect(makeOtherPage({ ...book, url: 'https://example.org/register/lindvik-n' }, { title: 'x', image: '49' }).url)
+            .toBe('https://example.org/register/lindvik-n');
     });
 });

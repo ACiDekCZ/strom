@@ -15,7 +15,8 @@ import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, researchSourceRef } from '../research-link.js';
 import { rememberDeletedSource, sourceRetractEditMode, sourceRetractOffered } from '../source-retract.js';
 import { DataManager, CitedFact, personCitationField, SourceCitationRef } from '../data.js';
-import { bookReference, bookUrl, entryDateLine, sameBookReference } from '../source-page.js';
+import { bookUrl, makeOtherPage, nextImage, imageNumberInUrl, urlForImage, sameBookReference } from '../source-page.js';
+import { buildNameIndex, familyCitations, namesAnotherPerson, pickerGroups, type CitedAt } from '../source-picker-groups.js';
 import { sourcePlaceSearchText, recognizeLocation, imageWord, hasPlaceFields, sourcePlaceParts, sourcePlaceLine } from '../source-location.js';
 import { MQ_MOBILE } from '../breakpoints.js';
 import { sourceTranslation } from '../source-translation.js';
@@ -914,6 +915,7 @@ export const sourcesMethods = uiModule({
         this.sourceEditorOriginal = { ...src, excerpts: undefined };
         this.sourceUserReadingShown = false;
         this.resetSourceLocationNote();
+        this.resetOtherPageHints();
         const verified = document.getElementById('input-source-verified') as HTMLInputElement | null;
         if (verified) verified.checked = !!src.transcriptVerified;
         const more = document.getElementById('source-more') as HTMLDetailsElement | null;
@@ -952,6 +954,30 @@ export const sourcesMethods = uiModule({
             document.getElementById(id)?.addEventListener('input', () => this.renderSourceReading());
         }
         this.wireSourceLocation();
+        // Another page's prefilled Image (spec 178 §6): typed over, it is the user's; × clears it.
+        const imageInput = document.getElementById('input-source-image') as HTMLInputElement | null;
+        imageInput?.addEventListener('input', () => {
+            imageInput.dataset.manual = '1';
+            const note = document.getElementById('source-image-prev');
+            if (note) note.hidden = true;
+            this.followOtherPageImage();
+        });
+        document.getElementById('source-image-prev-x')?.addEventListener('click', () => {
+            if (!imageInput) return;
+            imageInput.value = '';
+            imageInput.dataset.manual = '1';
+            const note = document.getElementById('source-image-prev');
+            if (note) note.hidden = true;
+            this.followOtherPageImage();
+            this.renderSourceLocationNote();
+            imageInput.focus();
+        });
+        const urlInput = document.getElementById('input-source-url') as HTMLInputElement | null;
+        urlInput?.addEventListener('input', () => {
+            urlInput.dataset.manual = '1';
+            if (this.otherPageImage) this.otherPageImage.urlManual = true;
+            this.renderOtherPageUrlHint();
+        });
         modal?.addEventListener('paste', (e) => {
             const file = imageFromTransfer((e as ClipboardEvent).clipboardData);
             // Only an image is taken over; text pastes into the field as usual.
@@ -2049,6 +2075,8 @@ export const sourcesMethods = uiModule({
 
     openSourcePicker(choose = false): void {
         this.citationFactChoice = choose;
+        // The persons by name once per opening (its "another person's record" rows), not on every key.
+        this.sourcePickerNames = null;
         this.renderSourcePickerFact();
         const search = document.getElementById('source-picker-search') as HTMLInputElement | null;
         if (search) {
@@ -2063,19 +2091,23 @@ export const sourcesMethods = uiModule({
     closeSourcePicker(): void {
         document.getElementById('source-picker-modal')?.classList.remove('active');
         this.citationContext = null;
+        this.sourcePickerNames = null;
     },
 
     /**
      * List selectable sources (filtered by the search box), excluding ones
-     * already cited in the current context. A big catalog gets a "Recently
-     * used" group on top while the search is empty.
+     * already cited in the current context. Without a query (spec 178 §8):
+     * "Recently used", "From the family" (with at whom) and "Others" — none
+     * repeated; with one, a single list by title. An entry titled after
+     * another person offers another page of its book as the row's action.
      */
     renderSourcePickerList(): void {
         const container = document.getElementById('source-picker-list');
         if (!container) return;
         const query = ((document.getElementById('source-picker-search') as HTMLInputElement | null)?.value ?? '').trim().toLowerCase();
         const already = new Set(this.currentCitationSourceIds());
-        const catalog = DataManager.getData().sources ?? {};
+        const data = DataManager.getData();
+        const catalog = data.sources ?? {};
         const sources = Object.values(catalog)
             .filter(s => !already.has(s.id))
             .filter(s => this.sourceMatches(s, query))
@@ -2085,36 +2117,73 @@ export const sourcesMethods = uiModule({
             container.innerHTML = `<div class="sources-empty">${esc(strings.sources.emptyPicker)}</div>`;
             return;
         }
-        const item = (s: Source) => {
+        const selfIds = this.citationSelfIds();
+        const names = (this.sourcePickerNames ??= buildNameIndex(data.persons));
+        const citedAtText = (at: CitedAt): string => at.kind === 'parents'
+            ? strings.sources.citedAtParents
+            : strings.sources.citedAt(strings.sources.citedRel[at.kind], personName(at.personId));
+        const item = (s: Source, at?: CitedAt) => {
             const meta = sourcePlaceLine(s, 'short');
-            return `
-                <div class="source-picker-row">
-                <button type="button" class="source-picker-item" data-source-id="${esc(s.id)}">
+            const other = namesAnotherPerson(s.title, names, selfIds);
+            const text = `
                     ${sourceThumbHtml(s, 'picker')}
                     <span class="source-picker-text">
-                        <span class="source-title">${esc(s.title)}</span>
+                        <span class="source-title">${esc(s.title)}</span>${other ? ` <span class="source-picker-tag">${esc(strings.sources.otherPersonRecord)}</span>` : ''}
                         ${meta ? `<span class="source-meta"> — ${esc(meta)}</span>` : ''}
-                    </span>
-                </button>
+                        ${at ? `<span class="source-picker-cited">${esc(citedAtText(at))}</span>` : ''}
+                    </span>`;
+            // Another person's record: the row makes another page of its book; the whole record stays a small link.
+            if (other) {
+                return `
+                <div class="source-picker-row is-other-record">
+                <button type="button" class="source-picker-item" data-page-of="${esc(s.id)}" title="${esc(strings.sources.otherPageTitle)}">${text}</button>
+                <span class="source-picker-actions">
+                    <button type="button" class="link-button source-picker-page" data-page-of="${esc(s.id)}"
+                        title="${esc(strings.sources.otherPageTitle)}">${esc(strings.sources.otherPage)}</button>
+                    <button type="button" class="link-button source-picker-whole" data-source-id="${esc(s.id)}"
+                        title="${esc(strings.sources.wholeRecordTitle)}">${esc(strings.sources.wholeRecord)}</button>
+                </span>
+                </div>`;
+            }
+            return `
+                <div class="source-picker-row">
+                <button type="button" class="source-picker-item" data-source-id="${esc(s.id)}">${text}</button>
                 <button type="button" class="link-button source-picker-page" data-page-of="${esc(s.id)}"
                     title="${esc(strings.sources.otherPageTitle)}">${esc(strings.sources.otherPage)}</button>
                 </div>`;
         };
+        const section = (label: string) => `<div class="source-picker-section">${esc(label)}</div>`;
         const treeId = TreeManager.getActiveTreeId();
-        const recent = !query && Object.keys(catalog).length > 8 && treeId
-            ? SettingsManager.getRecentSourceIds(treeId).map(id => catalog[id]).filter((s): s is Source => !!s && !already.has(s.id))
-            : [];
-        container.innerHTML = recent.length > 0
-            ? `<div class="source-picker-section">${esc(strings.sources.recent)}</div>${recent.map(item).join('')}
-               <div class="source-picker-section">${esc(strings.sources.all)}</div>${sources.map(item).join('')}`
-            : sources.map(item).join('');
-        container.querySelectorAll<HTMLElement>('.source-picker-item[data-source-id]').forEach(btn => {
+        if (query) {
+            container.innerHTML = sources.map(s => item(s)).join('');
+        } else {
+            const groups = pickerGroups(catalog, already, treeId ? SettingsManager.getRecentSourceIds(treeId) : [],
+                familyCitations(data, selfIds));
+            const grouped = groups.recent.length > 0 || groups.family.length > 0;
+            container.innerHTML = !grouped ? groups.others.map(s => item(s)).join('') : [
+                groups.recent.length ? section(strings.sources.recent) + groups.recent.map(s => item(s)).join('') : '',
+                groups.family.length ? section(strings.sources.fromFamily) + groups.family.map(f => item(f.source, f.at)).join('') : '',
+                groups.others.length ? section(strings.sources.others) + groups.others.map(s => item(s)).join('') : '',
+            ].join('');
+        }
+        container.querySelectorAll<HTMLElement>('[data-source-id]').forEach(btn => {
             btn.addEventListener('click', () => this.pickSource(btn.dataset.sourceId ?? ''));
         });
-        container.querySelectorAll<HTMLElement>('.source-picker-page[data-page-of]').forEach(btn => {
+        container.querySelectorAll<HTMLElement>('[data-page-of]').forEach(btn => {
             btn.addEventListener('click', () => this.otherPageFromPicker(btn.dataset.pageOf ?? ''));
         });
         hydrateThumbs(container);
+    },
+
+    /** Whom the active citation is for: the person, or both partners of a couple. */
+    citationSelfIds(): PersonId[] {
+        const ctx = this.citationContext;
+        if (!ctx) return [];
+        if ('partnershipId' in ctx) {
+            const u = DataManager.getData().partnerships[ctx.partnershipId];
+            return u ? [u.person1Id, u.person2Id] : [];
+        }
+        return [ctx.personId];
     },
 
     /** Source ids already cited in the active citation context. */
@@ -2175,29 +2244,78 @@ export const sourcesMethods = uiModule({
         if (!book) return;
         this.citeSourceAfterCreate = true;
         this.sourceEditorContext = this.citationContext;
-        document.getElementById('source-picker-modal')?.classList.remove('active');
-        // The note of the book, without lines that belong to that entry: its own page, its recording date
-        // (they would point the new one there).
-        const page = (book.reference ?? '').trim();
-        const note = (book.note ?? '').split('\n').filter(line => (!page || !line.includes(page)) && !entryDateLine(line)).join('\n').trim();
-        // The book's call number in its field (spec 075): the folio, image and the rest are the entry's own.
-        const fields = hasPlaceFields(book);
-        // The book's reference without its page ("Voss, Ministerialbok 1820–1835, s. "): the user types the page.
-        const reference = fields ? '' : bookReference(page);
         // An entry titled after its person ("Baptism of Ota Hora 1915") names someone else here: the title
         // made from what is cited instead (N6 of the final round), the book's own title otherwise.
-        const namesPerson = Object.values(DataManager.getData().persons).some(p => !p.isPlaceholder && !!p.firstName && !!p.lastName
-            && book.title.toLocaleLowerCase().includes(`${p.firstName} ${p.lastName}`.toLocaleLowerCase()));
+        const names = this.sourcePickerNames ?? buildNameIndex(DataManager.getData().persons);
+        const namesPerson = namesAnotherPerson(book.title, names, []);
         const suggested = namesPerson ? this.suggestedSourceTitle() : '';
-        this.showAddSourceModal({
-            title: suggested || book.title, repository: book.repository, url: bookUrl(book.url, book.image), note,
-            ...(fields && book.callNumber ? { callNumber: book.callNumber } : {}),
-            ...(reference ? { reference } : {}),
-            ...(book.quality !== undefined ? { quality: book.quality } : {}),
-        });
-        const input = document.getElementById(fields ? 'input-source-folio' : 'input-source-reference') as HTMLInputElement | null;
+        document.getElementById('source-picker-modal')?.classList.remove('active');
+        // The next image of the book (spec 178 §6): the previous one + 1, to be overwritten.
+        const image = nextImage(book.image) ?? undefined;
+        const seed = makeOtherPage(book, { title: suggested || book.title, ...(image ? { image } : {}) });
+        this.showAddSourceModal(seed);
+        this.showOtherPageHints(book, seed);
+        const input = document.getElementById(hasPlaceFields(book) ? 'input-source-folio' : 'input-source-reference') as HTMLInputElement | null;
         input?.focus();
         input?.setSelectionRange(input.value.length, input.value.length);
+    },
+
+    /**
+     * Another page's hints (spec 178 §6): the previous folio under Folio (not filled in: pages do not go
+     * one by one), "previous 48 + 1" with × under an Image filled in, and the image number a link took.
+     */
+    showOtherPageHints(book: Source, seed: Partial<Source>): void {
+        const folio = (book.folio ?? '').trim();
+        const folioHint = document.getElementById('source-folio-prev');
+        if (folioHint && folio) {
+            folioHint.textContent = strings.sources.prevFolio(folio);
+            folioHint.hidden = false;
+        }
+        if (!seed.image) return;
+        const prevText = document.getElementById('source-image-prev-text');
+        const prev = document.getElementById('source-image-prev');
+        if (prev && prevText) {
+            prevText.textContent = strings.sources.prevImagePlus((book.image ?? '').trim());
+            prevText.title = prevText.textContent;
+            prev.hidden = false;
+        }
+        if (book.url && imageNumberInUrl(book.url, book.image) !== null) {
+            this.otherPageImage = { image: (book.image ?? '').trim(), url: book.url, fallbackUrl: bookUrl(book.url, book.image) ?? '', urlManual: false };
+            this.renderOtherPageUrlHint();
+        }
+    },
+
+    /** Hide another page's hints and forget its book (the editor is filled anew). */
+    resetOtherPageHints(): void {
+        this.otherPageImage = null;
+        for (const id of ['source-folio-prev', 'source-image-prev', 'source-url-image']) {
+            const el = document.getElementById(id);
+            if (el) el.hidden = true;
+        }
+        document.getElementById('input-source-image')?.removeAttribute('data-manual');
+        document.getElementById('input-source-url')?.removeAttribute('data-manual');
+    },
+
+    /** "image number in the address: 48 → 49" while the link follows Image to another number. */
+    renderOtherPageUrlHint(): void {
+        const hint = document.getElementById('source-url-image');
+        if (!hint) return;
+        const state = this.otherPageImage;
+        const url = (document.getElementById('input-source-url') as HTMLInputElement | null)?.value ?? '';
+        const from = state ? imageNumberInUrl(state.url, state.image) : null;
+        const to = state && !state.urlManual && url !== state.url ? /(\d+)\/?$/.exec(url)?.[1] ?? null : null;
+        hint.hidden = !from || !to || from === to;
+        if (from && to) hint.textContent = strings.sources.urlImage(from, to);
+    },
+
+    /** Image changed (typed or cleared by ×): the link that ended with the book's image follows it. */
+    followOtherPageImage(): void {
+        const state = this.otherPageImage;
+        const urlInput = document.getElementById('input-source-url') as HTMLInputElement | null;
+        if (!state || state.urlManual || !urlInput) return;
+        const image = (document.getElementById('input-source-image') as HTMLInputElement | null)?.value ?? '';
+        urlInput.value = urlForImage(state.url, state.image, image) ?? state.fallbackUrl;
+        this.renderOtherPageUrlHint();
     },
 
     /** "New source…" in the picker: open the editor with a title from the context. */

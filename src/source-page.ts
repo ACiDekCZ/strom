@@ -4,6 +4,9 @@
  * (its page, the date the entry was recorded — left out).
  */
 
+import type { Source } from './types.js';
+import { hasPlaceFields } from './source-location.js';
+
 const MONTHS = 'JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC';
 
 /** A page at the end of a reference: ", s. 112", "p. 12–13", "fol. 4v", "Seite 7". */
@@ -109,4 +112,64 @@ export function sameBookReference(reference: string): { reference: string; whole
     if (!kept.length) return { reference: ref, whole: true };
     const text = kept.map((p, i) => i === 0 ? p.text : `${p.sep} ${p.text}`).join('');
     return { reference: text, whole: false };
+}
+
+/** The image after `image` when it is a plain number ("48" → "49", "048" → "049"); null for anything else. */
+export function nextImage(image: string | undefined): string | null {
+    const text = (image ?? '').trim();
+    if (!/^\d{1,9}$/.test(text)) return null;
+    return String(Number(text) + 1).padStart(text.length, '0');
+}
+
+/** A link that ends with an image's number after "/", "=", "_" or "-" ("…/48", "?pg=48", "…_048"), maybe with a closing "/". */
+const IMAGE_AT_URL_END = /^(.*[/=_-])(\d+)(\/?)$/;
+
+/**
+ * The number at the end of a link when it is the image `image` ("48" in "…/lindvik-n/48",
+ * "048" in "…/img_048"): what an image number in the link reads as there. Null when
+ * the link does not end with that number (it may carry the book's own number).
+ */
+export function imageNumberInUrl(url: string | undefined, image: string | undefined): string | null {
+    const img = (image ?? '').trim();
+    if (!url || !/^\d+$/.test(img)) return null;
+    const m = IMAGE_AT_URL_END.exec(url.trim());
+    if (!m || plainNumber(m[2]) !== plainNumber(img)) return null;
+    return m[2];
+}
+
+/**
+ * The link of image `newImage` where `url` ends with image `image` ("…/48" with 48 → 49: "…/49"),
+ * the digits as many as there were ("_048" → "_049"). Null when the link does not end with
+ * that image or the new image is not a plain number: such a link is not changed.
+ */
+export function urlForImage(url: string | undefined, image: string | undefined, newImage: string | undefined): string | null {
+    const next = (newImage ?? '').trim();
+    if (!url || !/^\d+$/.test(next) || imageNumberInUrl(url, image) === null) return null;
+    const m = IMAGE_AT_URL_END.exec(url.trim())!;
+    return `${m[1]}${plainNumber(next).padStart(m[2].length, '0')}${m[3]}`;
+}
+
+/**
+ * "Another page" of a book: the new entry's start from `book` — its title, archive, call number
+ * (or the reference without its page), note without the entry's own lines, reliability and link;
+ * the entry's page, transcript and crops left out. `image` (the next image, §6 of spec 178) is the
+ * new entry's image, and a link that ended with the book's image ends with it; without it the
+ * link loses the image of the entry it was made from.
+ */
+export function makeOtherPage(book: Source, opts: { title: string; folio?: string; image?: string }): Partial<Source> {
+    const page = (book.reference ?? '').trim();
+    const note = (book.note ?? '').split('\n').filter(line => (!page || !line.includes(page)) && !entryDateLine(line)).join('\n').trim();
+    // The book's call number in its field (spec 075): the folio, image and the rest are the entry's own.
+    const fields = hasPlaceFields(book);
+    // The book's reference without its page ("Voss, Ministerialbok 1820–1835, s. "): the page is typed.
+    const reference = fields ? '' : bookReference(page);
+    const url = (opts.image ? urlForImage(book.url, book.image, opts.image) : null) ?? bookUrl(book.url, book.image);
+    return {
+        title: opts.title, repository: book.repository, url, note,
+        ...(fields && book.callNumber ? { callNumber: book.callNumber } : {}),
+        ...(reference ? { reference } : {}),
+        ...(opts.folio ? { folio: opts.folio } : {}),
+        ...(opts.image ? { image: opts.image } : {}),
+        ...(book.quality !== undefined ? { quality: book.quality } : {}),
+    };
 }
