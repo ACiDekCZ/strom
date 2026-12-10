@@ -467,3 +467,34 @@ test('a state kept aside that is the stored tree anyway makes no backup', async 
     await page.evaluate(() => (window as unknown as { Strom: { UI: { showSnapshotsDialog(): void } } }).Strom.UI.showSnapshotsDialog());
     await expect(page.locator('#snapshots-modal .snapshot-row', { hasText: 'Backup copy from a closed tab' })).toHaveCount(0);
 });
+
+test('storage made persistent by an edit: the pill goes without claiming a file copy', async ({ page }) => {
+    await stubPersistence(page, true);
+    await page.setViewportSize({ width: 1440, height: 800 });
+    // Every moment the pill says "Saved to file" is noted (its flash lasts 4 s).
+    await page.addInitScript(() => {
+        const w = window as unknown as { __savedFlash?: number };
+        w.__savedFlash = 0;
+        new MutationObserver(() => {
+            const label = document.querySelector('#unsaved-copy-indicator .storage-pill-label');
+            if (label?.textContent === 'Saved to file') w.__savedFlash = (w.__savedFlash ?? 0) + 1;
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await openApp(page);
+    await importBigTree(page, 'Granted');
+    await addPerson(page, 'First');
+    await page.waitForFunction(() => (window as unknown as { __persistAsked?: number }).__persistAsked === 1);
+
+    // A new load: the storage is not persistent until the next edit asks again.
+    await page.reload();
+    await expect(page.locator('.toolbar')).toBeVisible();
+    const pill = page.locator('#unsaved-copy-indicator');
+    await expect(pill.locator('.storage-pill-label')).toHaveText('Only in browser');
+
+    // The edit's request is granted: the edits are kept, but no file holds them.
+    await addPerson(page, 'Second');
+    await page.waitForFunction(() => (window as unknown as { __persistAsked?: number }).__persistAsked === 1);
+    await expect(pill).toBeHidden();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { __savedFlash?: number }).__savedFlash)).toBe(0);
+});

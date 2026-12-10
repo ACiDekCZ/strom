@@ -97,6 +97,8 @@ let quickSaveAnnouncedAt = 0;
 let unsavedShown = false;
 /** It was about the photos alone (the research holds the rest, spec 108 K1b.1). */
 let unsavedPhotos = false;
+/** Trees whose edits no file holds at the last render (the state may hide for other reasons). */
+let unsavedTreeCount = 0;
 /** The toolbar pill's brief "Saved to file" after an export. */
 let savedFlashTimer: ReturnType<typeof setTimeout> | null = null;
 /** Re-render when a research's hold on a tree's edits runs out. */
@@ -221,6 +223,7 @@ export const fileCopyMethods = uiModule({
             viewMode: DataManager.isViewMode(),
         });
         unsavedShown = show;
+        unsavedTreeCount = unsaved.trees.length;
         unsavedPhotos = show && unsaved.kind === 'photos';
         const title = unsavedPhotos ? strings.fileCopy.photosTitle : strings.fileCopy.indicatorTitle;
         const el = document.getElementById('unsaved-copy-indicator');
@@ -286,7 +289,9 @@ export const fileCopyMethods = uiModule({
         knownState = await settledPersistenceState();
         stateRead = true;
         this.renderUnsavedIndicator();
-        if (wasShown && !unsavedShown) this.flashSavedToFile();
+        // "Saved to file" only when a file now holds the edits — not when the
+        // state went because the browser made the storage persistent.
+        if (wasShown && !unsavedShown && unsavedTreeCount === 0) this.flashSavedToFile();
         if (!wasShown && unsavedShown) pulseIndicators();
         if (document.getElementById('storage-status-modal')?.classList.contains('active')) {
             void this.refreshStorageStatusDialog();
