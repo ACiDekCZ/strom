@@ -164,6 +164,11 @@ export interface MergeState {
      */
     protectedIncoming?: PersonId[];
     /**
+     * A reply's changes of the tree's protected houses (spec 179 K5.2,
+     * PlanSource.heldBack's houses): their listed details are not written.
+     */
+    heldHouses?: { id: string; fields: string[] }[];
+    /**
      * What the conflicts of relations decided (spec 134 K5.5), when the
      * import guide's plan has any. Absent: every couple and parent link of
      * the import comes as before.

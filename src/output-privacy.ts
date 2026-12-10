@@ -116,6 +116,13 @@ export interface ProtectOptions {
     gift?: Pick<LivingPrivacyOptions, 'fullIds' | 'sensitive' | 'othersSensitive' | 'dead'>;
     /** Called with the protected tree before the research's workshop goes (a screen keeps a story's new version aside). */
     beforeWorkshop?: (tree: StromData) => void;
+    /**
+     * People who go as under full data whatever the mode, with their photos,
+     * attachments, notes, sources and places (spec 179 K1.2): those a relative
+     * added to a share, which the share never protected. Their links to the
+     * protected stay ids; the protected stay protected.
+     */
+    keepFull?: ReadonlySet<PersonId>;
 }
 
 /** The people `data` holds for living (K1.1), judged on the data before any protection. */
@@ -151,8 +158,12 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     const S = opts.lang ? getStringsForLang(opts.lang) : strings;
     const namesOnly = steps.omit === 'textNames' || steps.omit === 'names';
     const applied = namesOnly ? textPrivacyMode(mode) : mode;
+    const keepFull = applied !== 'full' && opts.keepFull?.size ? opts.keepFull : null;
     let living: ReadonlySet<string> | undefined = opts.living;
-    const livingNow = (): ReadonlySet<string> => (living ??= livingIdsOf(data, year));
+    // The living the output protects: those kept in full aside.
+    const livingNow = (): ReadonlySet<string> => (living ??= keepFull
+        ? new Set([...(opts.living ?? livingIdsOf(data, year))].filter(id => !keepFull.has(id as PersonId)))
+        : opts.living ?? livingIdsOf(data, year));
 
     // 1. The living as the mode shows them; the deceased whole with their sources.
     // "Living person" in the output's language (`lang`), not the app's: a book, a gift's package (spec 166 C32).
@@ -162,11 +173,12 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),
         ...(opts.houseRecent ? { recentByName: true } : {}),
         ...(opts.gift ?? {}),
+        ...(keepFull ? { fullIds: [...(opts.gift?.fullIds ?? []), ...keepFull] } : {}),
     });
     if (opts.recentNamed && applied !== 'full') {
         const { isRecent, label } = opts.recentNamed;
         for (const p of Object.values(data.persons)) {
-            if (p.isPlaceholder || livingNow().has(p.id) || !isRecent(p.id)) continue;
+            if (p.isPlaceholder || livingNow().has(p.id) || keepFull?.has(p.id) || !isRecent(p.id)) continue;
             out.persons[p.id] = namedAsLiving(p, applied, label);
         }
     }
@@ -184,7 +196,9 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     if (steps.researchWork) out = stripResearchWork(out);
     // 5. The mark.
     if (steps.mark) {
-        const mark = privacyMarkFor(data, mode, year);
+        const found = privacyMarkFor(data, mode, year);
+        // The people kept in full are not among the file's protected.
+        const mark = found && keepFull ? (livingNow().size ? { ...found, living: livingNow().size } : null) : found;
         if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
     }
     return out;
@@ -198,9 +212,11 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
  */
 export function applyOutputPrivacy(
     data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(),
-    opts: { shared?: boolean; whole?: StromData } = {},
+    opts: { shared?: boolean; whole?: StromData; keepFull?: ReadonlySet<PersonId> } = {},
 ): StromData {
-    return protectForOutput(data, mode, opts.shared ? 'share' : 'html', { year: currentYear, ...(opts.whole ? { whole: opts.whole } : {}) });
+    return protectForOutput(data, mode, opts.shared ? 'share' : 'html', {
+        year: currentYear, ...(opts.whole ? { whole: opts.whole } : {}), ...(opts.keepFull ? { keepFull: opts.keepFull } : {}),
+    });
 }
 
 // ─── The remembered mode ────────────────────────────────────────────────────

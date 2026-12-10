@@ -55,6 +55,7 @@ import { sameFileRecord } from './id-match.js';
 import { checkMergeResult, isAncestorOrSelf } from './merge-check.js';
 import { MARRIAGE_EVENT_ID, allShareCopies, joinSameShareCopies, shareIdMaker, tidyShares, treeShareIds } from '../shared-events.js';
 import { mergeIncomingHouses } from '../houses.js';
+import { incomingHousesWithoutHeld } from '../share-diff.js';
 
 // ==================== BACKUP ====================
 
@@ -510,8 +511,12 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
 
         // What was said about houses: the incoming tree's joins and splits
         // come along where ours says nothing against them; ours keeps names.
-        if (state.incomingData.houses && Object.keys(state.incomingData.houses).length > 0) {
-            const houses = mergeIncomingHouses(mergedData.houses, state.incomingData.houses);
+        // A reply's protected houses keep the tree's details (spec 179 K5.2).
+        const incomingHouses = state.heldHouses?.length
+            ? incomingHousesWithoutHeld(state.incomingData.houses, state.heldHouses.map(h => ({ ...h, kind: 'house' as const })))
+            : state.incomingData.houses;
+        if (incomingHouses && Object.keys(incomingHouses).length > 0) {
+            const houses = mergeIncomingHouses(mergedData.houses, incomingHouses);
             if (houses) mergedData.houses = houses;
         }
 

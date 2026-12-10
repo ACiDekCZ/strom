@@ -35,7 +35,8 @@ import { moveLegacyAttachments, personMediaCount, pruneMedia } from './media.js'
 import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId, HouseId, HouseUserData, LineageOverrides, PersonList } from './types.js';
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
-import { livingPersonIds, type PrivacyMode } from './privacy.js';
+import { livingPersonIds, protectedHouseIds, type PrivacyMode } from './privacy.js';
+import { collectHouses, houseNamedTitle, houseOfId, houseTitle, type TreeHouse } from './houses.js';
 import { protectForOutput } from './output-privacy.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
@@ -83,16 +84,23 @@ export interface ChangePacket {
     personLists?: EntityChanges<PersonList>;
     /**
      * Living people of the share the sender changed but the packet does not
-     * carry, the share having protected them (1210 C8): only which details
-     * (PREVIEW_FIELD_KEYS, 'fieldOther'), never their values. The recipient's
-     * preview lists them as not taken over. An older app ignores it.
+     * carry, the share having protected them (1210 C8), and its protected
+     * houses likewise (spec 179 K5.2): only which details (PREVIEW_FIELD_KEYS,
+     * HOUSE_FIELD_KEYS, 'fieldOther'), never their values. The recipient's
+     * preview lists them as not taken over. An older app ignores it (a house's
+     * id names none of its people, so an app of 3.38 betas drops its row).
      */
     heldBack?: HeldBackChange[];
 }
 
-/** A protected living person changed at the sender: which of their details did not go (1210 C8). */
+/** A protected living person or house changed at the sender: which of their details did not go (1210 C8, spec 179 K5.2). */
 export interface HeldBackChange {
+    /** A person's id, or a house's (`kind: 'house'`). */
     id: string;
+    /** Missing: a person (packets of 3.38 betas). */
+    kind?: 'person' | 'house';
+    /** A house's town and number as the protected data has them (never its name after the farm). */
+    name?: string;
     /** Keys into strings.labels, plus 'fieldOther'. */
     fields: string[];
 }
@@ -287,12 +295,158 @@ export function buildProtectedChangePacket(
     base: StromData, current: StromData, mode: PrivacyMode, meta: ChangePacketMeta,
     currentYear: number = new Date().getFullYear(),
 ): ChangePacket {
-    const protect = (data: StromData): StromData => protectForOutput(data, mode, 'sharePacket', { year: currentYear });
-    const pb = protect(base), pc = protect(current);
+    // People added here since the share go whole (spec 179 K1.2): the share never protected them.
+    const keepFull = addedPersonIds(base, current);
+    const protect = (data: StromData, opts: { keepFull?: ReadonlySet<PersonId> } = {}): StromData =>
+        protectForOutput(data, mode, 'sharePacket', { year: currentYear, ...opts });
+    const pb = protect(base), pc = protect(current, keepFull.size ? { keepFull } : {});
     const packet = buildChangePacket(pb, pc, meta);
-    const heldBack = mode === 'full' ? [] : heldBackChanges(base, current, pb, pc, currentYear);
+    const heldBack = mode === 'full' ? heldBackHouses(base, current, pb, pc) : [
+        ...heldBackChanges(base, current, pb, pc, currentYear),
+        ...heldBackHouses(base, current, pb, pc),
+    ];
     if (heldBack.length) packet.heldBack = heldBack;
     return packet;
+}
+
+/**
+ * The people of `current` the share `base` never had (spec 179 K1.2): added
+ * by its recipient, they go whole in what goes back (ProtectOptions.keepFull).
+ */
+export function addedPersonIds(base: Pick<StromData, 'persons'>, current: Pick<StromData, 'persons'>): Set<PersonId> {
+    const out = new Set<PersonId>();
+    for (const id of Object.keys(current.persons) as PersonId[]) if (!base.persons[id]) out.add(id);
+    return out;
+}
+
+/** What is said about a house, by detail: its name, its location, the rest (joins, the hand's marks). */
+const HOUSE_FIELD_KEYS: Readonly<Record<string, string>> = { name: 'houseName', location: 'location' };
+
+/** Which details of a house differ (keys of strings.labels, 'fieldOther' for the rest). */
+export function changedHouseKeys(before: HouseUserData | undefined, after: HouseUserData | undefined): string[] {
+    const b = (before ?? {}) as Record<string, unknown>, a = (after ?? {}) as Record<string, unknown>;
+    const out = new Set<string>();
+    for (const key of new Set([...Object.keys(b), ...Object.keys(a)])) {
+        if (key === 'id' || same(b[key], a[key])) continue;
+        out.add(HOUSE_FIELD_KEYS[key] ?? 'fieldOther');
+    }
+    return ['houseName', 'location', 'fieldOther'].filter(k => out.has(k));
+}
+
+/** A house's town and number as `data` has it ("Bělokamen čp. 16"), its name after the farm when `named`; null when it has no facts there. */
+function houseShownName(houses: readonly TreeHouse[], id: string, named: boolean): string | null {
+    const h = houseOfId(houses, id);
+    return h ? (named ? houseNamedTitle(h) : houseTitle(h)) : null;
+}
+
+/**
+ * The houses of the share changed here whose changes the protected packet
+ * loses (spec 179 K5.2): a name the protection takes, a location hidden by
+ * hand. Which details only; the house's town and number from the protected
+ * data, never its name.
+ */
+function heldBackHouses(base: StromData, current: StromData, pb: StromData, pc: StromData): HeldBackChange[] {
+    const out: HeldBackChange[] = [];
+    let houses: TreeHouse[] | null = null;
+    for (const id of new Set([...Object.keys(base.houses ?? {}), ...Object.keys(current.houses ?? {})])) {
+        const raw = changedHouseKeys(base.houses?.[id], current.houses?.[id]);
+        if (!raw.length) continue;
+        const carried = new Set(changedHouseKeys(pb.houses?.[id], pc.houses?.[id]));
+        const fields = raw.filter(f => !carried.has(f));
+        if (!fields.length) continue;
+        const name = houseShownName(houses ??= collectHouses(pc), id, false);
+        out.push({ id, kind: 'house', ...(name ? { name } : {}), fields });
+    }
+    return out;
+}
+
+/**
+ * The details of the tree's houses a reply may not write (spec 179 K5.2):
+ * those the share did not carry for a house the tree protects — a name the
+ * protection took (the baseline has none, the tree has one), a location
+ * hidden by hand — when the reply's differ from the share's. `reply`: the
+ * reply's houses (a whole file's, or a packet's entries).
+ */
+export function heldHouseFields(
+    tree: StromData, base: Pick<StromData, 'houses'> | null | undefined, reply: StromData['houses'] | Record<string, HouseUserData>,
+    currentYear: number = new Date().getFullYear(),
+): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    const ids = Object.keys(reply ?? {}).filter(id => tree.houses?.[id]);
+    if (!ids.length) return out;
+    let protectedIds: Set<string> | null = null;
+    for (const id of ids) {
+        const mine = tree.houses![id], theirs = (reply as Record<string, HouseUserData>)[id], was = base?.houses?.[id];
+        const fields = new Set<string>();
+        if (mine.name && !was?.name && !same(theirs.name, was?.name)
+            && (protectedIds ??= protectedHouseIds(tree, currentYear)).has(id)) fields.add('houseName');
+        if (mine.location && mine.hideLocation && !was?.location && !same(theirs.location, was?.location)) fields.add('location');
+        if (fields.size) out.set(id, fields);
+    }
+    return out;
+}
+
+/** The reply's houses without the details the tree does not take (heldHouseFields): a new object, `houses` untouched. */
+function withoutHeldHouseFields<T extends HouseUserData>(houses: Record<string, T>, held: ReadonlyMap<string, ReadonlySet<string>>, base: Record<string, HouseUserData> | undefined): Record<string, T> {
+    if (!held.size) return houses;
+    const out: Record<string, T> = { ...houses };
+    for (const [id, fields] of held) {
+        const entry = out[id];
+        if (!entry) continue;
+        const copy = { ...entry } as Record<string, unknown>;
+        for (const [prop, key] of Object.entries(HOUSE_FIELD_KEYS)) {
+            if (!fields.has(key)) continue;
+            const was = (base?.[id] as Record<string, unknown> | undefined)?.[prop];
+            if (was === undefined) delete copy[prop]; else copy[prop] = was;
+        }
+        out[id] = copy as T;
+    }
+    return out;
+}
+
+/**
+ * The tree's houses whose details from a packet the tree does not take (spec
+ * 179 K5.2): those the sender listed as held back, and those of a protected
+ * house the share did not carry (heldHouseFields against the baseline, or the
+ * packet's own baseline versions).
+ */
+function packetHeldHouses(current: StromData, packet: ChangePacket, base?: StromData | null): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    for (const h of packetHeldBack(packet)) {
+        if (h.kind !== 'house' || !current.houses?.[h.id]) continue;
+        const fields = h.fields.filter(f => f === 'houseName' || f === 'location');
+        if (fields.length) out.set(h.id, new Set(fields));
+    }
+    const c = packet.houses;
+    if (!c || !current.houses) return out;
+    const theirs: Record<string, HouseUserData> = {};
+    for (const e of [...c.added, ...c.changed]) theirs[e.id] = e;
+    const was = base?.houses ? base : { houses: housesOf(Object.fromEntries((c.changedBase ?? []).map(e => [e.id, e] as const))) };
+    for (const [id, fields] of heldHouseFields(current, was, theirs)) {
+        const set = out.get(id) ?? new Set<string>();
+        for (const f of fields) set.add(f);
+        out.set(id, set);
+    }
+    return out;
+}
+
+/** A packet's house changes with the held details as the baseline had them (no change for the three-way apply). */
+function heldOutOfHouseChanges(c: EntityChanges<HouseEntry>, held: ReadonlyMap<string, ReadonlySet<string>>, base: Record<string, HouseEntry> | undefined): EntityChanges<HouseEntry> {
+    const was: Record<string, HouseEntry> = { ...Object.fromEntries((c.changedBase ?? []).map(e => [e.id, e] as const)), ...(base ?? {}) };
+    const fix = (list: HouseEntry[]): HouseEntry[] => Object.values(withoutHeldHouseFields(Object.fromEntries(list.map(e => [e.id, e] as const)), held, was));
+    return { ...c, added: fix(c.added), changed: fix(c.changed) };
+}
+
+/** A merge's incoming houses without the details the tree does not take (PlanSource.heldBack's houses, spec 179 K5.2). */
+export function incomingHousesWithoutHeld(houses: StromData['houses'], held: readonly HeldBackChange[]): StromData['houses'] {
+    const map = new Map<string, Set<string>>();
+    for (const h of held) if (h.kind === 'house') map.set(h.id, new Set(h.fields));
+    if (!houses || !map.size) return houses;
+    const out: Record<string, HouseUserData> = {};
+    for (const [id, entry] of Object.entries(withoutHeldHouseFields(houses as Record<string, HouseUserData>, map, undefined))) {
+        if (Object.keys(entry).length) out[id] = entry;
+    }
+    return Object.keys(out).length ? out as Record<HouseId, HouseUserData> : undefined;
 }
 
 /**
@@ -329,7 +483,9 @@ function heldBackChanges(base: StromData, current: StromData, pb: StromData, pc:
 export function packetHeldBack(packet: ChangePacket): HeldBackChange[] {
     if (!Array.isArray(packet.heldBack)) return [];
     return packet.heldBack.filter((h): h is HeldBackChange => !!h && typeof h.id === 'string'
-        && Array.isArray(h.fields) && h.fields.every(f => typeof f === 'string'));
+        && Array.isArray(h.fields) && h.fields.every(f => typeof f === 'string')
+        && (h.kind === undefined || h.kind === 'person' || h.kind === 'house')
+        && (h.name === undefined || typeof h.name === 'string'));
 }
 
 function applyChanges<T extends { id: string }>(
@@ -432,6 +588,9 @@ export interface ModifiedPersonSummary {
     changedFieldKeys: string[];
 }
 
+/** A protected person or house of the tree the sender changed (`kind` missing: a person). */
+export type HeldBackSummary = ModifiedPersonSummary & { kind?: 'person' | 'house' };
+
 /** What a change packet would actually do to a given tree (for the preview). */
 export interface PacketSummary {
     newPersons: { id: string; name: string }[];
@@ -451,8 +610,8 @@ export interface PacketSummary {
     lineageCount: number;
     /** Lists of people the packet adds, changes or removes. */
     listCount: number;
-    /** The tree's people the sender changed but the share protected: not in the packet (1210 C8; no effect). */
-    heldBack: ModifiedPersonSummary[];
+    /** The tree's people and houses the sender changed but the share protected: not taken over (1210 C8, spec 179 K5.2; no effect). */
+    heldBack: HeldBackSummary[];
     hasEffect: boolean;
 }
 
@@ -561,10 +720,18 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
         || sourceChangeCount > 0 || placeCount > 0 || surnameGroupCount > 0
         || houseCount > 0 || lineageCount > 0 || listCount > 0;
 
-    const heldBack = packetHeldBack(packet).flatMap(h => {
+    const heldBack: HeldBackSummary[] = packetHeldBack(packet).flatMap(h => {
+        if (h.kind === 'house') return [];
         const p = curPersons[h.id];
         return p ? [{ id: h.id, name: personLabel(p), changedFieldKeys: h.fields }] : [];
     });
+    // The protected houses (spec 179 K5.2): the sender's list and what the tree holds back itself.
+    const named = new Map(packetHeldBack(packet).filter(h => h.kind === 'house' && h.name).map(h => [h.id, h.name!] as const));
+    let houses: TreeHouse[] | null = null;
+    for (const [id, fields] of packetHeldHouses(current, packet, base)) {
+        const name = houseShownName(houses ??= collectHouses(current), id, true) ?? named.get(id) ?? id.replace('|', ' ');
+        heldBack.push({ id, kind: 'house', name, changedFieldKeys: ['houseName', 'location', 'fieldOther'].filter(f => fields.has(f)) });
+    }
 
     return {
         newPersons, modifiedPersons, removedPersonCount,
@@ -629,7 +796,11 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
 
     // Houses and lists per field (a location kept home stays here); the lineages' corrections as set operations.
     if (packet.houses) {
-        const houses = housesOf(applyThreeWay(houseEntries(out.houses), packet.houses, base?.houses ? houseEntries(base.houses) : undefined));
+        // A protected house's details the share did not carry stay as the tree has them (spec 179 K5.2).
+        const held = packetHeldHouses(current, packet, base);
+        const baseHouses = base?.houses ? houseEntries(base.houses) : undefined;
+        const changes = held.size ? heldOutOfHouseChanges(packet.houses, held, baseHouses) : packet.houses;
+        const houses = housesOf(applyThreeWay(houseEntries(out.houses), changes, baseHouses));
         if (houses) out.houses = houses; else delete out.houses;
     }
     if (packet.lineageOverrides) {

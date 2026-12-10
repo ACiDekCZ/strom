@@ -151,6 +151,8 @@ export interface Step1Env {
     gedcomSummary(): HTMLElement | null;
     /** A protected file's mark (spec 151 §13): its mode and the number of its protected; null otherwise. */
     protectedImport(): PrivacyMark | null;
+    /** A reply to a share whose protection is not known (spec 179 K5.3): names from initials and shortened dates do not overwrite. */
+    replyUnknownPrivacy(): boolean;
     /** The file's program, date and encoding ("MyHeritage · 14 NOV 2026 · UTF-8"), '' when unknown. */
     sourceMeta(): string;
     /** What the file holds beyond people, for an import that is not a GEDCOM file being read: tiles (label, count). */

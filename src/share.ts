@@ -5,8 +5,9 @@
  * which lets the original sender's app offer a merge into the right tree.
  */
 
-import { EmbeddedDataEnvelope, PersonId, StromData, TreeMetadata } from './types.js';
+import { EmbeddedDataEnvelope, Person, PersonId, StromData, TreeMetadata } from './types.js';
 import { livingPersonIds, type PrivacyMode } from './privacy.js';
+import { getStringsForLang, type Language } from './strings.js';
 
 export type ShareFileKind =
     | { kind: 'reply'; tree: TreeMetadata }   // a relative returns MY tree → offer merge
@@ -38,13 +39,35 @@ export function classifyShareFile(
  * protects the living gave the relative their initials and birth years only,
  * so the reply's living people of the tree's ids carry the share's shape, not
  * their details. Merged back, they take nothing of it (PlanSource.protectedIds).
- * None when the share was in full or its protection is not known.
+ * None when the share was in full. Its protection not known (a share of 3.36,
+ * 3.37, or no baseline; spec 179 K5.3): the tree's living people the reply
+ * shows as a protection shows them (looksProtected). People the reply adds
+ * are never among them: only the tree's own.
  */
 export function replyProtectedIds(
     tree: StromData, incoming: StromData, privacy: PrivacyMode | null,
     currentYear: number = new Date().getFullYear(),
 ): PersonId[] {
-    if (!privacy || privacy === 'full') return [];
+    if (privacy === 'full') return [];
     const living = livingPersonIds(tree, currentYear);
-    return (Object.keys(incoming.persons) as PersonId[]).filter(id => living.has(id) && !!tree.persons[id]);
+    return (Object.keys(incoming.persons) as PersonId[]).filter(id => living.has(id) && !!tree.persons[id]
+        && (!!privacy || looksProtected(incoming.persons[id])));
+}
+
+const LANGUAGES: readonly Language[] = ['en', 'cs', 'de', 'pl'];
+/** "Living person" in every language of the app: the name a protection without names gives. */
+let livingLabels: Set<string> | null = null;
+const INITIALS = /^(\p{Lu}\.\s?)+$/u;
+
+/**
+ * A person as a protection of the living shows them (spec 179 K5.3): a first
+ * name of initials only, none, or "Living person"; a birth date of a year at
+ * most; no places.
+ */
+export function looksProtected(p: Person): boolean {
+    livingLabels ??= new Set(LANGUAGES.map(l => getStringsForLang(l).privacy.livingPerson.toLowerCase()));
+    const first = (p.firstName ?? '').trim();
+    const named = !first || INITIALS.test(first) || livingLabels.has(first.toLowerCase());
+    const dated = !p.birthDate || /^\d{1,4}$/.test(p.birthDate.trim());
+    return named && dated && !p.birthPlace && !p.deathPlace;
 }

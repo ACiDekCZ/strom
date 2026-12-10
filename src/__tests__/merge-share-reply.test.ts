@@ -18,9 +18,12 @@ import { createMergeState, findMatches } from '../merge/matching.js';
 import { AUTO_CONFIRM_SCORE } from '../merge/executor.js';
 import { applyPlan, buildPlan, type WizardChoices } from '../merge/plan.js';
 import { planList } from '../merge/steps/step5-plan.js';
-import { buildProtectedChangePacket, isEmptyPacket, summarizeChangePacket } from '../share-diff.js';
+import {
+    applyPacketOntoData, buildChangePacket, buildProtectedChangePacket, heldHouseFields, incomingHousesWithoutHeld, isEmptyPacket,
+    summarizeChangePacket,
+} from '../share-diff.js';
 import { applyOutputPrivacy } from '../privacy.js';
-import { replyProtectedIds } from '../share.js';
+import { looksProtected, replyProtectedIds } from '../share.js';
 import { StorageManager } from '../storage.js';
 import type { Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
 
@@ -135,7 +138,8 @@ describe('C9: the protected living take nothing of the reply\'s shape of them', 
         const reply = replyOf(tree);
         expect(new Set(replyProtectedIds(tree, reply, 'initials', YEAR))).toEqual(new Set(['radim', 'petra', 'ondrej']));
         expect(replyProtectedIds(tree, reply, 'full', YEAR)).toEqual([]);
-        expect(replyProtectedIds(tree, reply, null, YEAR)).toEqual([]);
+        // Not known (spec 179 K5.3): those the reply shows as a protection shows them.
+        expect(new Set(replyProtectedIds(tree, reply, null, YEAR))).toEqual(new Set(['radim', 'petra', 'ondrej']));
     });
 
     for (const scope of ['b', 'c'] as const) {
@@ -226,5 +230,181 @@ describe('C8: the sender\'s changes of a protected living person are named, not 
             key: 'h:radim', name: 'Radim Klenovec', on: false, can: false, living: true,
             text: 'protected living person, changed in the reply: Birth place, Notes',
         })]);
+    });
+});
+
+/** The owner's tree with Otakar and Radim born at Tábor čp. 7, the house named "Na Vršku", its location hidden by hand. */
+function ownerTreeWithHouse(): StromData {
+    const data = ownerTree();
+    Object.assign(data.persons['otakar' as PersonId], { birthPlace: 'Tábor', birthAddress: 'čp. 7' });
+    Object.assign(data.persons['radim' as PersonId], { birthAddress: 'čp. 7' });
+    data.houses = { [HOUSE]: { name: 'Na Vršku', location: { lat: 49.41, lng: 14.67, how: 'manual' }, hideLocation: true } };
+    return data;
+}
+const HOUSE = 'tabor|7';
+
+describe('spec 179 K5.2: a protected house the relative changed is named, not taken over', () => {
+    const META = { baseExportId: 'exp_A', senderName: 'Bratranec' };
+    /** The relative's side: the share as received (Initials), the house given a name and a location there, Radim a note. */
+    function relative() {
+        const tree = ownerTreeWithHouse();
+        const received = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
+        const now = structuredClone(received);
+        now.houses = { ...now.houses, [HOUSE]: { ...now.houses?.[HOUSE], name: 'U Vršků', location: { lat: 49.5, lng: 14.7, how: 'manual' } } };
+        now.persons['radim' as PersonId].notes = 'Doplnil bratranec.';
+        return { tree, received, now };
+    }
+
+    it('the share carried neither the house\'s name nor its location', () => {
+        const { received } = relative();
+        expect(received.houses?.[HOUSE]).toEqual({ hideLocation: true });
+    });
+
+    it('the packet names the house\'s details that stayed home, by keys only, its town and number', () => {
+        const { received, now } = relative();
+        const packet = buildProtectedChangePacket(received, now, 'initials', META, YEAR);
+        expect(packet.heldBack).toEqual([
+            { id: 'radim', fields: ['notes'] },
+            { id: HOUSE, kind: 'house', name: 'Tábor čp. 7', fields: ['houseName', 'location'] },
+        ]);
+        const json = JSON.stringify(packet);
+        expect(json).not.toContain('U Vršků');
+        expect(json).not.toContain('49.5');
+        expect(isEmptyPacket(packet)).toBe(false);
+    });
+
+    it('shared in full: the location hidden by hand is held back, the name goes', () => {
+        const { tree } = relative();
+        const received = applyOutputPrivacy(tree, 'full', YEAR, { shared: true });
+        const now = structuredClone(received);
+        now.houses = { ...now.houses, [HOUSE]: { ...now.houses?.[HOUSE], name: 'U Vršků', location: { lat: 49.5, lng: 14.7, how: 'manual' } } };
+        const packet = buildProtectedChangePacket(received, now, 'full', META, YEAR);
+        expect(packet.heldBack).toEqual([{ id: HOUSE, kind: 'house', name: 'Tábor čp. 7', fields: ['location'] }]);
+        expect(packet.houses?.changed[0]?.name).toBe('U Vršků');
+    });
+
+    it('the owner\'s preview lists the house by the tree\'s name, the person as before', () => {
+        const { tree, received, now } = relative();
+        const packet = buildProtectedChangePacket(received, now, 'initials', META, YEAR);
+        const summary = summarizeChangePacket(tree, packet, received);
+        expect(summary.heldBack).toEqual([
+            { id: 'radim', name: 'Radim Klenovec (*1958)', changedFieldKeys: ['notes'] },
+            { id: HOUSE, kind: 'house', name: 'Tábor čp. 7 · Na Vršku', changedFieldKeys: ['houseName', 'location'] },
+        ]);
+        expect(summary.hasEffect).toBe(false);
+    });
+
+    it('a packet that carries a protected house\'s name or location (the sender\'s app did not hold them back) does not write them', () => {
+        const { tree, received } = relative();
+        // The relative's tree did not see the house as protected: the packet carries the name and a location.
+        const theirs = { ...received.houses![HOUSE], name: 'U Vršků', location: { lat: 49.5, lng: 14.7, how: 'manual' as const } };
+        const packet = buildChangePacket(received, { ...received, houses: { [HOUSE]: theirs } }, META);
+        expect(packet.houses?.changed.map(h => h.id)).toEqual([HOUSE]);
+        for (const base of [received, null]) {
+            const after = applyPacketOntoData(tree, packet, base);
+            expect(after.houses?.[HOUSE]).toEqual(tree.houses![HOUSE]);
+            const summary = summarizeChangePacket(tree, packet, base);
+            expect(summary.heldBack).toEqual([{ id: HOUSE, kind: 'house', name: 'Tábor čp. 7 · Na Vršku', changedFieldKeys: ['houseName', 'location'] }]);
+            expect(summary.houseCount).toBe(0);
+        }
+    });
+
+    it('a house the tree does not protect takes the relative\'s name', () => {
+        const tree = ownerTree();
+        tree.persons['bohuslav' as PersonId].birthPlace = 'Tábor';
+        Object.assign(tree.persons['bohuslav' as PersonId], { birthAddress: 'čp. 9' });
+        const received = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
+        const packet = buildChangePacket(received, { ...received, houses: { 'tabor|9': { name: 'U Mlýna' } } }, META);
+        expect(applyPacketOntoData(tree, packet, received).houses?.['tabor|9']).toEqual({ name: 'U Mlýna' });
+        expect(summarizeChangePacket(tree, packet, received).heldBack).toEqual([]);
+    });
+});
+
+describe('spec 179 K5.1: a whole returned file holds back what a packet would', () => {
+    it('heldHouseFields: the reply\'s name and location of the tree\'s protected house against the share', () => {
+        const tree = ownerTreeWithHouse();
+        const base = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
+        const reply = structuredClone(base);
+        reply.houses = { [HOUSE]: { name: 'U Vršků', location: { lat: 49.5, lng: 14.7, how: 'manual' } } };
+        const held = heldHouseFields(tree, base, reply.houses, YEAR);
+        expect([...held]).toEqual([[HOUSE, new Set(['houseName', 'location'])]]);
+        // The reply that left the house as the share had it: nothing.
+        expect(heldHouseFields(tree, base, base.houses, YEAR).size).toBe(0);
+        // Shared in full the share carried the name: a changed name is the relative's, not held.
+        const full = applyOutputPrivacy(tree, 'full', YEAR, { shared: true });
+        expect([...heldHouseFields(tree, full, reply.houses, YEAR)]).toEqual([[HOUSE, new Set(['location'])]]);
+    });
+
+    it('the merge does not write a held house\'s details (incomingHousesWithoutHeld)', () => {
+        const incoming = { [HOUSE]: { name: 'U Vršků', location: { lat: 49.5, lng: 14.7, how: 'manual' as const }, merged: ['tabor|7a'] } };
+        expect(incomingHousesWithoutHeld(incoming, [{ id: HOUSE, kind: 'house', fields: ['houseName', 'location'] }]))
+            .toEqual({ [HOUSE]: { merged: ['tabor|7a'] } });
+        expect(incomingHousesWithoutHeld(incoming, [{ id: 'radim', fields: ['notes'] }])).toBe(incoming);
+    });
+
+    it('step 5 lists the protected house under Not taken over, a line without a box', () => {
+        const tree = ownerTreeWithHouse();
+        const reply = replyOf(tree);
+        const state = createMergeState(tree, reply, { match: false });
+        state.matches = findMatches(tree, reply, { sameIds: true });
+        state.unmatchedIncoming = ['jaroslava' as PersonId];
+        for (const m of state.matches) state.decisions.set(m.incomingId, { type: 'confirm' });
+        delete state.updateOnly;
+        const source: PlanSource = {
+            kind: 'share', label: 'Bratranec', persons: 6, protectedIds: replyProtectedIds(tree, reply, 'initials', YEAR),
+            heldBack: [{ id: 'radim' as PersonId, fields: ['notes'] }, { kind: 'house', id: HOUSE, fields: ['houseName', 'location'] }],
+        };
+        const group = planList(buildPlan(state, choices(source, 'c')), state).find(g => g.key === 'notTaken');
+        expect(group?.count).toBe(2);
+        expect(group?.summary).toBe('protected living people 1 · protected houses 1');
+        expect(group?.lines.map(l => l.key)).toEqual(['h:radim', `hh:${HOUSE}`]);
+        expect(group?.lines[1]).toEqual(expect.objectContaining({
+            name: 'Tábor čp. 7 · Na Vršku', on: false, can: false,
+            text: 'protected house, changed in the reply: Name, Location',
+        }));
+    });
+});
+
+describe('spec 179 K5.3: a reply to a share of unknown protection merges with care', () => {
+    it('the tree\'s living the reply shows protected are protected; one in full is not', () => {
+        const tree = ownerTree();
+        const reply = replyOf(tree);
+        // Petra came back in full (the share was in full, or the relative wrote her out).
+        reply.persons['petra' as PersonId] = structuredClone(tree.persons['petra' as PersonId]);
+        expect(new Set(replyProtectedIds(tree, reply, null, YEAR))).toEqual(new Set(['radim', 'ondrej']));
+        // The relative's addition is never among them.
+        expect(replyProtectedIds(tree, reply, null, YEAR)).not.toContain('jaroslava');
+    });
+
+    it('looksProtected: initials, "Living person", no first name; a year at most; no places', () => {
+        const base = { id: 'x' as PersonId, lastName: 'K.', gender: 'male' as const, isPlaceholder: false, partnerships: [], parentIds: [], childIds: [] };
+        expect(looksProtected({ ...base, firstName: 'R.', birthDate: '1958' })).toBe(true);
+        expect(looksProtected({ ...base, firstName: 'J. P.' })).toBe(true);
+        expect(looksProtected({ ...base, firstName: 'Žijící osoba', lastName: '' })).toBe(true);
+        expect(looksProtected({ ...base, firstName: 'Living person', lastName: '' })).toBe(true);
+        expect(looksProtected({ ...base, firstName: '', lastName: 'Klenovec' })).toBe(true);
+        expect(looksProtected({ ...base, firstName: 'Radim', birthDate: '1958' })).toBe(false);
+        expect(looksProtected({ ...base, firstName: 'R.', birthDate: '1958-06-12' })).toBe(false);
+        expect(looksProtected({ ...base, firstName: 'R.', birthDate: '1958', birthPlace: 'Tábor' })).toBe(false);
+    });
+
+    it('merged, the protected-looking people keep the tree\'s names and dates', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+        vi.spyOn(StorageManager, 'set').mockResolvedValue(undefined as never);
+        try {
+            const tree = ownerTree();
+            const reply = replyOf(tree);
+            const source: PlanSource = { kind: 'share', label: 'Bratranec', persons: 5, protectedIds: replyProtectedIds(tree, reply, null, YEAR) };
+            const after = await mergeReply(tree, reply, source, 'c');
+            for (const id of ['radim', 'petra', 'ondrej']) {
+                const p = after.persons[id as PersonId];
+                expect(p.firstName).toBe(tree.persons[id as PersonId].firstName);
+                expect(p.birthDate).toBe(tree.persons[id as PersonId].birthDate);
+                expect(p.nameVariants ?? []).toEqual([]);
+            }
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

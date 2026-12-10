@@ -20,7 +20,8 @@
 
 import { strings } from '../../strings.js';
 import type { MergeState } from '../types.js';
-import type { PersonId, StromData } from '../../types.js';
+import type { HeldBackEntry, PersonId, StromData } from '../../types.js';
+import { collectHouses, houseNamedTitle, houseOfId } from '../../houses.js';
 import { yearOf } from '../../dates.js';
 import { inferBirthUpperBounds, isLivingPerson } from '../../privacy.js';
 import { renderTreeThumbnail } from '../../tree-preview.js';
@@ -259,21 +260,33 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
 
     // What the tree does not take over (K1.6), the reply's changes of the protected living too (1210 C8).
     const dropped = plan.notTaken.filter(d => d.count > 0);
-    const held = (plan.source.heldBack ?? []).filter(h => h.fields.length && (tree.persons[h.id] || source.persons[h.id]));
-    if (dropped.length || held.length) {
+    const heldAll = (plan.source.heldBack ?? []).filter(h => h.fields.length);
+    const held = heldAll.filter((h): h is Extract<HeldBackEntry, { id: PersonId }> => h.kind !== 'house' && !!(tree.persons[h.id as PersonId] || source.persons[h.id as PersonId]));
+    // The tree's protected houses the reply changed (spec 179 K5.2): a line without a box, named as the tree names them.
+    const heldHouses = heldAll.filter(h => h.kind === 'house');
+    if (dropped.length || held.length || heldHouses.length) {
         const labels = strings.labels as unknown as Record<string, string>;
+        const fieldsText = (fields: readonly string[]): string =>
+            fields.map(f => f === 'fieldOther' ? strings.shareDiff.fieldOther : (labels[f] ?? f)).join(', ');
         const heldLines = held.map((h): PlanLine => {
             const p = tree.persons[h.id] ?? source.persons[h.id];
             const name = displayName(p) || '?';
-            const fields = h.fields.map(f => f === 'fieldOther' ? strings.shareDiff.fieldOther : (labels[f] ?? f)).join(', ');
-            const text = W.heldBackItem(fields);
+            const text = W.heldBackItem(fieldsText(h.fields));
             return { key: `h:${h.id}`, on: false, can: false, name, years: personYears(p), text, living: true, find: fold(`${name} ${text}`) };
+        });
+        const houses = heldHouses.length ? collectHouses(tree) : [];
+        const houseLines = heldHouses.map((h): PlanLine => {
+            const house = houseOfId(houses, h.id);
+            const name = house ? houseNamedTitle(house) : h.id.replace('|', ' ');
+            const text = W.heldHouseItem(fieldsText(h.fields));
+            return { key: `hh:${h.id}`, on: false, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
         });
         const summary = [
             ...dropped.map(d => `${d.tag} ${d.count.toLocaleString()}×`),
             ...(held.length ? [`${W.heldBackLabel} ${held.length.toLocaleString()}`] : []),
+            ...(heldHouses.length ? [`${W.heldHousesLabel} ${heldHouses.length.toLocaleString()}`] : []),
         ].join(' · ');
-        add('notTaken', W.gNotTaken, dropped.length + held.length, summary, [...heldLines, ...dropped.map(d => {
+        add('notTaken', W.gNotTaken, dropped.length + held.length + heldHouses.length, summary, [...heldLines, ...houseLines, ...dropped.map(d => {
             const name = W.notTakenItem(d.label ? `${d.tag} – ${d.label}` : d.tag, d.count, d.example);
             return { key: `x:${d.tag}`, on: false, can: false, name, years: '', text: '', find: fold(name) };
         })]);

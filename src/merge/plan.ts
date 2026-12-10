@@ -851,6 +851,7 @@ function stateOfPlan(plan: MergePlan, target: StromData, source: StromData): Mer
             partnershipResolutions.set(item.key.slice('marriage|'.length) as PartnershipId, all);
         }
     }
+    const heldHouses = (plan.source.heldBack ?? []).filter(h => h.kind === 'house' && h.fields.length).map(h => ({ id: h.id, fields: [...h.fields] }));
     return {
         existingData: existing,
         incomingData: source,
@@ -866,6 +867,7 @@ function stateOfPlan(plan: MergePlan, target: StromData, source: StromData): Mer
         ...(plan.mode !== 'new' && plan.scope === 'a' ? { joinedDetails: 'none' as const } : {}),
         ...(plan.mode !== 'new' && plan.scope === 'b' ? { joinedDetails: 'empty' as const } : {}),
         ...(plan.source.protectedIds?.length ? { protectedIncoming: plan.source.protectedIds } : {}),
+        ...(heldHouses.length ? { heldHouses } : {}),
     };
 }
 

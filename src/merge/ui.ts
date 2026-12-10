@@ -9,7 +9,7 @@ import { TreeRenderer } from '../renderer.js';
 import { getUI } from '../ui-ref.js';
 import { ZoomPan } from '../zoom.js';
 import { TreePreview, TreeCompare } from '../tree-preview.js';
-import { PersonId, PartnershipId, Person, StromData, TreeId, PartnershipStatus, type PersonList } from '../types.js';
+import { PersonId, PartnershipId, Person, StromData, TreeId, PartnershipStatus, type HeldBackEntry, type PersonList } from '../types.js';
 import { contentFingerprint } from '../research-link.js';
 import { strings } from '../strings.js';
 import { runHeavy, activatedElement } from '../ui/busy.js';
@@ -191,8 +191,10 @@ class MergerUIClass {
     private protectedImport: PrivacyMark | null = null;
     /** A reply's protected people of the tree (startMerge's replyProtected). */
     private replyProtected: PersonId[] | null = null;
-    /** The reply's changes of those people not taken over (startMerge's replyHeldBack). */
-    private replyHeldBack: { id: PersonId; fields: string[] }[] | null = null;
+    /** The reply's changes of those people and of the tree's protected houses, not taken over (startMerge's replyHeldBack, replyHeldHouses). */
+    private replyHeldBack: HeldBackEntry[] | null = null;
+    /** A reply to a share whose protection is not known (spec 179 K5.3): step 1 says how it merges. */
+    private replyUnknownPrivacy = false;
     /** Step 1: the scope's example, for the target and comparison it was found over. */
     private exampleCache: { key: string; value: ScopeExample | null } | null = null;
     /** K9.5: the import's people keys and, per tree linked to a research, whether it has them (null: being read). */
@@ -225,7 +227,11 @@ class MergerUIClass {
              */
             replyProtected?: PersonId[];
             /** Of those, the ones the sender changed and which details (PlanSource.heldBack). */
-            replyHeldBack?: { id: PersonId; fields: string[] }[] } = {},
+            replyHeldBack?: { id: PersonId; fields: string[] }[];
+            /** The tree's protected houses the reply changed (spec 179 K5.2, PlanSource.heldBack). */
+            replyHeldHouses?: { kind: 'house'; id: string; fields: string[] }[];
+            /** A reply to a share whose protection is not known (K5.3). */
+            replyUnknownPrivacy?: boolean } = {},
     ): void {
         const existingData = DataManager.getData();
         this.gedcomImport = gedcomImport;
@@ -243,7 +249,12 @@ class MergerUIClass {
         this.gedcomLive = !!opts.gedcomLive;
         this.protectedImport = opts.protectedImport ?? null;
         this.replyProtected = opts.replyProtected?.length ? [...opts.replyProtected] : null;
-        this.replyHeldBack = opts.replyHeldBack?.length ? opts.replyHeldBack.map(h => ({ id: h.id, fields: [...h.fields] })) : null;
+        const held: HeldBackEntry[] = [
+            ...(opts.replyHeldBack ?? []).map(h => ({ id: h.id, fields: [...h.fields] })),
+            ...(opts.replyHeldHouses ?? []).map(h => ({ kind: 'house' as const, id: h.id, fields: [...h.fields] })),
+        ];
+        this.replyHeldBack = held.length ? held : null;
+        this.replyUnknownPrivacy = !!opts.replyUnknownPrivacy;
         this.initialMode = opts.mode ?? (this.protectedImport && !opts.target ? 'new' : undefined);
         this.exampleCache = null;
         this.backups.clear();
@@ -317,6 +328,7 @@ class MergerUIClass {
         this.protectedImport = null;
         this.replyProtected = null;
         this.replyHeldBack = null;
+        this.replyUnknownPrivacy = false;
         this.initialMode = undefined;
         this.exampleCache = null;
         this.targetLoaded = state.target?.treeId ?? null;
@@ -741,7 +753,7 @@ class MergerUIClass {
                 ...(this.gedcomImport?.importId ? { importId: this.gedcomImport.importId } : {}),
                 ...(this.protectedImport ? { protectedIds: protectedPersonIds(state.incomingData) }
                     : this.replyProtected ? { protectedIds: [...this.replyProtected] } : {}),
-                ...(this.replyHeldBack ? { heldBack: this.replyHeldBack.map(h => ({ id: h.id, fields: [...h.fields] })) } : {}),
+                ...(this.replyHeldBack ? { heldBack: this.replyHeldBack.map(h => ({ ...h, fields: [...h.fields] })) } : {}),
             },
             ...(this.initialMode ? { mode: this.initialMode } : {}),
             targetTreeId,
@@ -768,6 +780,7 @@ class MergerUIClass {
         return {
             gedcomSummary: () => (this.gedcomLive ? document.getElementById('gedcom-summary') : null),
             protectedImport: () => this.protectedImport,
+            replyUnknownPrivacy: () => this.replyUnknownPrivacy,
             sourceMeta: () => this.sourceMeta(),
             sourceTiles: () => this.sourceTiles(),
             notTaken: () => this.notTaken(),

@@ -4793,7 +4793,10 @@ const stringsEN = {
         notes: 'Notes',
         moreInfo: 'More info',
         partner: 'Partner',
-        isPrimary: 'Primary relationship'
+        isPrimary: 'Primary relationship',
+        // A house's details (a reply's protected house, spec 179 K5.2)
+        houseName: 'Name',
+        location: 'Location'
     },
 
     // Tooltip
@@ -7435,6 +7438,8 @@ const stringsEN = {
         gNotTaken: 'Not taken over',
         heldBackLabel: 'protected living people',
         heldBackItem: (fields: string) => `protected living person, changed in the reply: ${fields}`,
+        heldHousesLabel: 'protected houses',
+        heldHouseItem: (fields: string) => `protected house, changed in the reply: ${fields}`,
         joinedWith: (x: string) => `joined with ${x}`,
         backupFailed: 'The backup failed, so nothing was written.',
         storageFull: (mb: number | null) => mb === null ? 'The browser storage is almost full.' : `The browser storage is almost full (${numEn(mb)} MB left).`,
@@ -8289,6 +8294,7 @@ const stringsEN = {
         collabBadgeTitle: 'Collaboration in progress',
         replyTitle: (sender: string) => `${sender} returned the tree`,
         replyIntro: (tree: string) => `This file replies to the shared tree “${tree}”. Merge their additions into it?`,
+        replyUnknownPrivacy: 'The original share’s protection is not known (older version); names from initials and shortened dates will not overwrite the tree’s details.',
         replyMerge: 'Review and merge',
         replyView: 'Just look first',
         replyImport: 'Import as a new tree',
@@ -8326,6 +8332,9 @@ const stringsEN = {
         changedFields: (fields: string) => `changed: ${fields}`,
         sectionHeldBack: 'Not taken over: protected living people',
         heldBackNote: 'The share protected the living, so these changes are not in the file.',
+        sectionHeldBackHouses: 'Not taken over: protected living people and houses',
+        heldBackNoteHouses: 'The share protected the living and their houses, so these changes are not in the file.',
+        heldHouse: (fields: string) => `protected house, changed: ${fields}`,
         andMore: (n: number) => `+${n} more`,
         applied: (added: number, updated: number) => `Applied — ${added} added, ${updated} updated`,
         alreadyApplied: 'These changes are already in the tree — nothing to apply.',
@@ -19785,7 +19794,9 @@ const stringsCZ: StringsType = {
         notes: 'Poznámky',
         moreInfo: 'Více informací',
         partner: 'Partner',
-        isPrimary: 'Hlavní vztah'
+        isPrimary: 'Hlavní vztah',
+        houseName: 'Název',
+        location: 'Poloha'
     },
 
     // Tooltip
@@ -22327,6 +22338,8 @@ const stringsCZ: StringsType = {
         gNotTaken: 'Strom nepřevezme',
         heldBackLabel: 'chránění žijící',
         heldBackItem: (fields: string) => `chráněná žijící osoba, v odpovědi změněno: ${fields}`,
+        heldHousesLabel: 'chráněné domy',
+        heldHouseItem: (fields: string) => `chráněný dům, v odpovědi změněno: ${fields}`,
         joinedWith: (x: string) => `spojeno s ${x}`,
         backupFailed: 'Záloha se nepovedla, proto se nic nezapsalo.',
         storageFull: (mb: number | null) => mb === null ? 'Úložiště prohlížeče je téměř plné.' : `Úložiště prohlížeče je téměř plné (zbývá ${numCs(mb)} MB).`,
@@ -23173,6 +23186,7 @@ const stringsCZ: StringsType = {
         collabBadgeTitle: 'Probíhá spolupráce',
         replyTitle: (sender: string) => `${sender} vrací sdílený strom`,
         replyIntro: (tree: string) => `Tento soubor odpovídá na sdílený strom „${tree}“. Sloučit doplněné údaje?`,
+        replyUnknownPrivacy: 'Ochrana původního sdílení není známá (starší verze); jména z iniciál a zkrácená data nepřepíšou údaje stromu.',
         replyMerge: 'Prohlédnout a sloučit',
         replyView: 'Nejdřív se podívat',
         replyImport: 'Importovat jako nový strom',
@@ -23209,6 +23223,9 @@ const stringsCZ: StringsType = {
         changedFields: (fields: string) => `změněno: ${fields}`,
         sectionHeldBack: 'Nepřevezme se: chránění žijící',
         heldBackNote: 'Sdílení chránilo žijící, proto tyto změny v souboru nejsou.',
+        sectionHeldBackHouses: 'Nepřevezme se: chránění žijící a domy',
+        heldBackNoteHouses: 'Sdílení chránilo žijící a jejich domy, proto tyto změny v souboru nejsou.',
+        heldHouse: (fields: string) => `chráněný dům, změněno: ${fields}`,
         andMore: (n: number) => `+${n} ${plural('cs', n, 'další', 'další', 'dalších')}`,
         applied: (added: number, updated: number) => `Přijato — ${added} přidáno, ${updated} upraveno`,
         alreadyApplied: 'Tyto změny už ve stromu jsou — není co přijmout.',
@@ -34425,7 +34442,9 @@ const stringsDE: StringsType = {
         notes: 'Notizen',
         moreInfo: 'Weitere Infos',
         partner: 'Partner',
-        isPrimary: 'Hauptbeziehung'
+        isPrimary: 'Hauptbeziehung',
+        houseName: 'Name',
+        location: 'Lage'
     },
 
     // Tooltip
@@ -36921,6 +36940,8 @@ const stringsDE: StringsType = {
         gNotTaken: 'Wird nicht übernommen',
         heldBackLabel: 'geschützte Lebende',
         heldBackItem: (fields: string) => `geschützte lebende Person, in der Antwort geändert: ${fields}`,
+        heldHousesLabel: 'geschützte Häuser',
+        heldHouseItem: (fields: string) => `geschütztes Haus, in der Antwort geändert: ${fields}`,
         joinedWith: (x: string) => `verbunden mit ${x}`,
         backupFailed: 'Die Sicherung ist fehlgeschlagen, daher wurde nichts geschrieben.',
         storageFull: (mb: number | null) => mb === null ? 'Der Speicher des Browsers ist fast voll.' : `Der Speicher des Browsers ist fast voll (${numDe(mb)} MB frei).`,
@@ -37752,6 +37773,7 @@ const stringsDE: StringsType = {
         collabBadgeTitle: 'Zusammenarbeit läuft',
         replyTitle: (sender: string) => `${sender} hat den Stammbaum zurückgeschickt`,
         replyIntro: (tree: string) => `Diese Datei antwortet auf den geteilten Stammbaum „${tree}“. Die Ergänzungen einfügen?`,
+        replyUnknownPrivacy: 'Der Schutz der ursprünglichen Freigabe ist nicht bekannt (ältere Version); Namen aus Initialen und gekürzte Daten überschreiben die Angaben des Stammbaums nicht.',
         replyMerge: 'Prüfen und zusammenführen',
         replyView: 'Erst nur ansehen',
         replyImport: 'Als neuen Stammbaum importieren',
@@ -37787,6 +37809,9 @@ const stringsDE: StringsType = {
         changedFields: (fields: string) => `geändert: ${fields}`,
         sectionHeldBack: 'Nicht übernommen: geschützte lebende Personen',
         heldBackNote: 'Die Freigabe schützte die Lebenden, daher sind diese Änderungen nicht in der Datei.',
+        sectionHeldBackHouses: 'Nicht übernommen: geschützte lebende Personen und Häuser',
+        heldBackNoteHouses: 'Die Freigabe schützte die Lebenden und ihre Häuser, daher sind diese Änderungen nicht in der Datei.',
+        heldHouse: (fields: string) => `geschütztes Haus, geändert: ${fields}`,
         andMore: (n: number) => `+${n} weitere`,
         applied: (added: number, updated: number) => `Übernommen — ${added} hinzugefügt, ${updated} aktualisiert`,
         alreadyApplied: 'Diese Änderungen sind bereits im Stammbaum — nichts zu übernehmen.',

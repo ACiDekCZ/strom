@@ -7,7 +7,7 @@
  * per tree.
  */
 
-import { StromData } from './types.js';
+import { PersonId, StromData } from './types.js';
 import type { PrivacyMode } from './privacy.js';
 import { StorageManager } from './storage.js';
 import { SettingsManager } from './settings.js';
@@ -87,6 +87,18 @@ export async function loadBaseline(exportId: string): Promise<StromData | null> 
         }
     }
     return rec.plain ? (JSON.parse(rec.plain) as StromData) : null;
+}
+
+/**
+ * The people of `current` the share `exportId` did not have (spec 179 K1.2):
+ * added by its recipient, they go back whole (ProtectOptions.keepFull,
+ * ShareOptions.keepFull). None when the baseline is not here.
+ */
+export async function addedSinceShare(exportId: string, current: Pick<StromData, 'persons'>): Promise<PersonId[]> {
+    const base = await loadBaseline(exportId);
+    if (!base) return [];
+    const { addedPersonIds } = await import('./share-diff.js');
+    return [...addedPersonIds(base, current)];
 }
 
 /** The tree a baseline belongs to (for locating the tree when the exportId is

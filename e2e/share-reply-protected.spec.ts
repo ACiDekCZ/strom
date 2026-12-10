@@ -239,3 +239,130 @@ test('C8: the relative\'s edit of a protected person is listed as not taken over
     await mergeCompare(wizard);
     await expectHeldBackInStep5(wizard);
 });
+
+/**
+ * Spec 179 (K1.2, K5.1, K5.2): Otakar and Radim born at Tábor čp. 7, the house
+ * named "Na Vršku" with its location hidden. The relative renames the house
+ * (the share carried no name: Radim lives) and adds Radim's living grandson
+ * Vilém with details; both the change packet and the whole file (Initials)
+ * carry Vilém whole, and neither writes the house's name into the tree.
+ */
+const HOUSE = 'tabor|7';
+const FAMILY_HOUSE = {
+    ...FAMILY,
+    otakar: { ...FAMILY.otakar, birthPlace: 'Tábor', birthAddress: 'čp. 7' },
+    radim: { ...FAMILY.radim, birthAddress: 'čp. 7' },
+};
+
+async function ownerSharesHouse(page: Page, testInfo: TestInfo): Promise<string> {
+    await openApp(page);
+    await seedTree(page, FAMILY_HOUSE, 'Klenovcovi', 'radim');
+    const stored = await page.evaluate((id) => window.Strom.DataManager.setHouseUserData(id as never,
+        { name: 'Na Vršku', location: { lat: 49.41, lng: 14.67, how: 'manual' }, hideLocation: true } as never, 'Tábor čp. 7'), HOUSE);
+    expect(stored).toBe(true);
+    await waitForPersist(page, 'Na Vršku');
+    await page.evaluate(() => window.Strom.UI.showShareDialog());
+    return createShareFile(page, testInfo, 'share-house.html');
+}
+
+async function relativeAddsAndRenames(browser: Browser, sharedPath: string, testInfo: TestInfo): Promise<{ whole: string; wholeFull: string; packet: string }> {
+    const ctx = await browser.newContext();
+    const rel = await ctx.newPage();
+    await openFileAsApp(rel, sharedPath);
+    const welcome = rel.locator('#share-welcome-modal');
+    await expect(welcome).toBeVisible();
+    await welcome.getByRole('button', { name: 'Add what I know' }).click();
+    await expect(rel.locator('#collab-bar')).toBeVisible();
+    // The share carried the house without its name and location.
+    expect(await rel.evaluate((id) => window.Strom.DataManager.getData().houses?.[id as never] ?? null, HOUSE)).toEqual({ hideLocation: true });
+    await rel.evaluate((id) => {
+        const DM = window.Strom.DataManager;
+        const grandson = DM.createPerson({ firstName: 'Vilém', lastName: 'Klenovec', gender: 'male', birthDate: '2012-05-04', birthPlace: 'Písek', notes: 'Vnuk.' } as never);
+        DM.addParentChild('petra' as never, grandson.id);
+        DM.setHouseUserData(id as never, { name: 'U Vršků', hideLocation: true } as never, 'Tábor čp. 7');
+    }, HOUSE);
+    await waitForPersist(rel, 'Vilém');
+    await waitForPersist(rel, 'U Vršků');
+
+    await rel.locator('#collab-bar .collab-send').click();
+    const whole = await createShareFile(rel, testInfo, 'reply-house.html');
+    await rel.locator('#collab-bar .collab-send').click();
+    const wholeFull = await createShareFile(rel, testInfo, 'reply-house-full.html', { privacy: 'full' });
+    await rel.locator('#collab-bar .collab-send').click();
+    const packet = await createShareFile(rel, testInfo, 'reply-house.strom-changes.json', { scope: 'changes' });
+    await ctx.close();
+    return { whole, wholeFull, packet };
+}
+
+async function treeAfter(page: Page) {
+    return page.evaluate((id) => {
+        const data = window.Strom.DataManager.getData();
+        const vilem = Object.values(data.persons).find(p => p.firstName === 'Vilém' || p.lastName === 'K.' && p.birthDate?.startsWith('2012'));
+        return { house: data.houses?.[id as never]?.name, vilem: vilem && { firstName: vilem.firstName, lastName: vilem.lastName, birthDate: vilem.birthDate, birthPlace: vilem.birthPlace } };
+    }, HOUSE);
+}
+const VILEM = { firstName: 'Vilém', lastName: 'Klenovec', birthDate: '2012-05-04', birthPlace: 'Písek' };
+
+test('179: the change packet carries the added grandson whole and names the protected house, Accept keeps its name', async ({ page, browser }, testInfo) => {
+    const shared = await ownerSharesHouse(page, testInfo);
+    const { packet } = await relativeAddsAndRenames(browser, shared, testInfo);
+    const raw = readFileSync(packet, 'utf-8');
+    const json = JSON.parse(raw);
+    expect(json.heldBack).toEqual([{ id: HOUSE, kind: 'house', name: 'Tábor čp. 7', fields: ['houseName'] }]);
+    expect(raw).not.toContain('U Vršků');
+    expect(json.persons.added).toEqual([expect.objectContaining(VILEM)]);
+
+    await page.locator('#file-input').setInputFiles(packet);
+    const preview = page.locator('#share-packet-modal');
+    await expect(preview).toBeVisible();
+    const held = preview.locator('.share-packet-held');
+    await expect(held.locator('h3')).toHaveText('Not taken over: protected living people and houses');
+    await expect(held.locator('li.share-packet-house')).toHaveText('Tábor čp. 7 · Na Vršku — protected house, changed: Name');
+    await expect(preview.locator('.share-packet-section', { hasText: 'New people' })).toContainText('Vilém Klenovec');
+    await preview.getByRole('button', { name: 'Accept changes' }).click();
+    await expect(preview).toBeHidden();
+    await expect.poll(() => treeAfter(page)).toEqual({ house: 'Na Vršku', vilem: VILEM });
+});
+
+/** Owner: open a returned whole file, the share's protection known (no note), step 2 compared. */
+async function mergeHouseReply(page: Page, path: string): Promise<Locator> {
+    await page.locator('#html-input').setInputFiles(path);
+    const reply = page.locator('#share-reply-modal');
+    await expect(reply).toBeVisible();
+    await expect(page.locator('#share-reply-privacy')).toBeHidden();
+    await reply.getByRole('button', { name: 'Review and merge' }).click();
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeCompare(wizard);
+    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    return wizard;
+}
+
+test('179: the whole file under Initials carries the added grandson whole and no house name', async ({ page, browser }, testInfo) => {
+    const shared = await ownerSharesHouse(page, testInfo);
+    const { whole } = await relativeAddsAndRenames(browser, shared, testInfo);
+    const wizard = await mergeHouseReply(page, whole);
+    await mergeToStep5(wizard);
+    // Under Initials the house went without its name: nothing to hold back.
+    await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"]')).toHaveCount(0);
+    await mergeWrite(wizard, 'tree');
+    await mergeDone(wizard);
+    await expect.poll(() => treeAfter(page)).toEqual({ house: 'Na Vršku', vilem: VILEM });
+});
+
+test('179: the whole file in full names the protected house in step 5, the write keeps its name', async ({ page, browser }, testInfo) => {
+    const shared = await ownerSharesHouse(page, testInfo);
+    const { wholeFull } = await relativeAddsAndRenames(browser, shared, testInfo);
+    const wizard = await mergeHouseReply(page, wholeFull);
+    await mergeToStep5(wizard);
+    await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"] .merge-s5-gsum')).toHaveText('protected houses 1');
+    await wizard.locator('[data-toggle="notTaken"]').click();
+    const row = wizard.locator(`.merge-s5-row[data-key="hh:${HOUSE}"]`);
+    await expect(row.locator('.merge-s5-name')).toHaveText('Tábor čp.\u00a07 · Na Vršku');
+    await expect(row.locator('.merge-s5-text')).toHaveText('protected house, changed in the reply: Name');
+    await expect(row.locator('input')).not.toBeChecked();
+    await expect(row.locator('input')).toBeDisabled();
+    await mergeWrite(wizard, 'tree');
+    await mergeDone(wizard);
+    await expect.poll(() => treeAfter(page)).toEqual({ house: 'Na Vršku', vilem: VILEM });
+});

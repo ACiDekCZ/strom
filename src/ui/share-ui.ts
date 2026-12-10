@@ -19,7 +19,7 @@ import type { HeldBackChange } from '../share-diff.js';
 import { strings } from '../strings.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
-import { EmbeddedDataEnvelope, PersonId, StromData, TreeId } from '../types.js';
+import { EmbeddedDataEnvelope, HouseId, PersonId, StromData, TreeId } from '../types.js';
 import { uiModule } from './module.js';
 import { activatedElement, busyLocal, busyToast, runHeavy } from './busy.js';
 import { imagesToAwait } from '../image-loads.js';
@@ -234,7 +234,11 @@ export const shareUiMethods = uiModule({
                             { ...share, treeName, trackTreeId: treeId, whole: DataManager.getData() });
                     }
                 } else {
-                    await AppExporter.exportApp(treeId, password, privacyMode, false, share);
+                    // A reply: the people added here since the share go whole (spec 179 K1.2).
+                    const { addedSinceShare } = await import('../share-baselines.js');
+                    const keepFull = this.shareReplyToExportId
+                        ? await addedSinceShare(this.shareReplyToExportId, DataManager.getData()) : [];
+                    await AppExporter.exportApp(treeId, password, privacyMode, false, keepFull.length ? { ...share, keepFull } : share);
                 }
                 return true;
             } finally {
@@ -501,18 +505,20 @@ export const shareUiMethods = uiModule({
             html += `<div class="share-packet-section"><h3>${esc(strings.shareDiff.sectionUpdated)}</h3><ul>${rows.join('')}</ul></div>`;
         }
 
-        // The sender's changes of the protected living: not in the file, not taken over (1210 C8).
+        // The sender's changes of the protected living and houses: not in the file, not taken over (1210 C8, spec 179 K5.2).
         if (summary.heldBack.length) {
             const labels = strings.labels as unknown as Record<string, string>;
+            const houses = summary.heldBack.some(m => m.kind === 'house');
             const rows = summary.heldBack.slice(0, CAP).map(m => {
                 const fields = m.changedFieldKeys
                     .map(k => k === 'fieldOther' ? strings.shareDiff.fieldOther : (labels[k] ?? k))
                     .join(', ');
-                return `<li>${esc(m.name)} — <span class="share-packet-fields">${esc(strings.shareDiff.changedFields(fields))}</span></li>`;
+                const text = m.kind === 'house' ? strings.shareDiff.heldHouse(fields) : strings.shareDiff.changedFields(fields);
+                return `<li${m.kind === 'house' ? ' class="share-packet-house"' : ''}>${esc(m.name)} — <span class="share-packet-fields">${esc(text)}</span></li>`;
             });
             if (summary.heldBack.length > CAP) rows.push(`<li>${esc(strings.shareDiff.andMore(summary.heldBack.length - CAP))}</li>`);
-            html += `<div class="share-packet-section share-packet-held"><h3>${esc(strings.shareDiff.sectionHeldBack)}</h3>`
-                + `<p class="share-packet-note">${esc(strings.shareDiff.heldBackNote)}</p><ul>${rows.join('')}</ul></div>`;
+            html += `<div class="share-packet-section share-packet-held"><h3>${esc(houses ? strings.shareDiff.sectionHeldBackHouses : strings.shareDiff.sectionHeldBack)}</h3>`
+                + `<p class="share-packet-note">${esc(houses ? strings.shareDiff.heldBackNoteHouses : strings.shareDiff.heldBackNote)}</p><ul>${rows.join('')}</ul></div>`;
         }
 
         return html;
@@ -604,6 +610,17 @@ export const shareUiMethods = uiModule({
             msg.textContent = envelope.senderMessage ?? '';
         }
         modal.dataset.targetTreeId = targetTreeId;
+        // The original share's protection not known (spec 179 K5.3): how the merge treats what looks protected.
+        const unknown = document.getElementById('share-reply-privacy');
+        if (unknown) {
+            unknown.hidden = true;
+            const exportId = envelope.replyToExportId;
+            if (exportId) {
+                void import('../share-baselines.js').then(({ getBaselinePrivacy }) => getBaselinePrivacy(exportId)).then(privacy => {
+                    if (modal.dataset.targetTreeId === targetTreeId) unknown.hidden = privacy !== null;
+                });
+            }
+        }
         modal.classList.add('active');
     },
 
@@ -648,16 +665,23 @@ export const shareUiMethods = uiModule({
 
     /**
      * The open tree's people a reply to the share `baseExportId` holds
-     * protected (1210 C9: the share's protection from its baseline), and
-     * which of them the sender changed (C8: what the reply holds of them
-     * against the share, with a packet's own `heldBack`): not taken over.
+     * protected (1210 C9: the share's protection from its baseline; not known:
+     * those the reply shows protected, spec 179 K5.3), and which of them the
+     * sender changed (C8: what the reply holds of them against the share,
+     * with a packet's own `heldBack`), and the tree's protected houses the
+     * reply changed (K5.2, `replyHeldHouses`): not taken over. Whenever the
+     * share's baseline is here (K5.1), a whole returned file as a packet.
      */
-    async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = []): Promise<{ replyProtected: PersonId[]; replyHeldBack: { id: PersonId; fields: string[] }[] }> {
-        if (!baseExportId) return { replyProtected: [], replyHeldBack: [] };
+    async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = []): Promise<{
+        replyProtected: PersonId[]; replyHeldBack: { id: PersonId; fields: string[] }[];
+        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyUnknownPrivacy: boolean;
+    }> {
+        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyUnknownPrivacy: false };
         const { getBaselinePrivacy, loadBaseline } = await import('../share-baselines.js');
-        const { changedDetailKeys } = await import('../share-diff.js');
-        const replyProtected = replyProtectedIds(DataManager.getData(), incoming, await getBaselinePrivacy(baseExportId));
-        if (!replyProtected.length) return { replyProtected, replyHeldBack: [] };
+        const { changedDetailKeys, heldHouseFields } = await import('../share-diff.js');
+        const tree = DataManager.getData();
+        const privacy = await getBaselinePrivacy(baseExportId);
+        const replyProtected = replyProtectedIds(tree, incoming, privacy);
         const base = await loadBaseline(baseExportId);
         const held = new Map<PersonId, Set<string>>();
         for (const id of replyProtected) {
@@ -667,12 +691,25 @@ export const shareUiMethods = uiModule({
         }
         const ours = new Set<string>(replyProtected);
         for (const h of packetHeld) {
-            if (!ours.has(h.id) || !h.fields.length) continue;
+            if (h.kind === 'house' || !ours.has(h.id) || !h.fields.length) continue;
             const set = held.get(h.id as PersonId) ?? new Set<string>();
             for (const f of h.fields) set.add(f);
             held.set(h.id as PersonId, set);
         }
-        return { replyProtected, replyHeldBack: [...held].map(([id, f]) => ({ id, fields: [...f] })) };
+        // The protected houses: what the reply changed of what the share did not carry, and the packet's own list.
+        const houses = base ? heldHouseFields(tree, base, incoming.houses) : new Map<string, Set<string>>();
+        for (const h of packetHeld) {
+            if (h.kind !== 'house' || !tree.houses?.[h.id]) continue;
+            const set = houses.get(h.id) ?? new Set<string>();
+            for (const f of h.fields) if (f === 'houseName' || f === 'location') set.add(f);
+            if (set.size) houses.set(h.id, set);
+        }
+        return {
+            replyProtected,
+            replyHeldBack: [...held].map(([id, f]) => ({ id, fields: [...f] })),
+            replyHeldHouses: [...houses].map(([id, f]) => ({ kind: 'house' as const, id, fields: ['houseName', 'location'].filter(k => f.has(k)) })),
+            replyUnknownPrivacy: privacy === null,
+        };
     },
 
     /** Reply → import as a completely new tree (fallback). */

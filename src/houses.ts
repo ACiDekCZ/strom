@@ -504,6 +504,11 @@ export function houseTitle(h: Pick<TreeHouse, 'ref' | 'text'>): string {
     return `${h.ref.town} ${houseLabel(h.text)}`;
 }
 
+/** The house of `id` among `houses` (collectHouses): its own, or the one a number of that id was joined into. */
+export function houseOfId(houses: readonly TreeHouse[], id: HouseId): TreeHouse | undefined {
+    return houses.find(h => h.id === id) ?? houses.find(h => h.numbers.some(n => `${h.townKey}|${houseKey(n.house)}` === id));
+}
+
 /** "Bělokamen čp. 16 · U Prouzalů": the house and its name after the farm, when it has one (a book's title). */
 export function houseNamedTitle(h: Pick<TreeHouse, 'ref' | 'text' | 'name'>): string {
     return h.name ? `${houseTitle(h)} · ${h.name}` : houseTitle(h);

@@ -65,7 +65,9 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         notes: 'Notatki',
         moreInfo: 'Więcej informacji',
         partner: 'Partner',
-        isPrimary: 'Główny związek'
+        isPrimary: 'Główny związek',
+        houseName: 'Nazwa',
+        location: 'Położenie'
     },
 
     // Tooltip

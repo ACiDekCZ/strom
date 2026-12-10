@@ -273,3 +273,39 @@ test('a returned file opened as the app offers the merge and leaves view mode in
     expect(await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId())).toBe(ownTreeId);
     expect(await page.evaluate(() => window.Strom.TreeManager.getTrees().length)).toBe(1);
 });
+
+test('179: a living person the recipient added goes whole in a file sent back under Initials, the share\'s living protected', async ({ page, browser }, testInfo) => {
+    const sharedPath = await shareOwnerTree(page, testInfo);
+    const uncle = await openAsRecipient(browser, sharedPath);
+    await uncle.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        const petr = Object.values(DM.getData().persons).find(p => p.firstName === 'Petr')!;
+        DM.updatePerson(petr.id, { birthDate: '1980-02-03' });
+        const anna = DM.createPerson({ firstName: 'Anna', lastName: 'Odesilatel', gender: 'female', birthDate: '2015-03-01', birthPlace: 'Brno' } as never);
+        DM.addParentChild(petr.id, anna.id);
+    });
+    await waitForPersist(uncle, 'Anna');
+    await uncle.locator('#collab-bar .collab-send').click();
+    const share = uncle.locator('#share-modal');
+    await expect(share).toBeVisible();
+    await share.locator('#share-sender-name').fill('Strejda');
+    await choosePrivacyIn(share, '#share-privacy-section', 'initials');
+    const [download] = await Promise.all([
+        uncle.waitForEvent('download'),
+        share.getByRole('button', { name: 'Create file to send' }).click(),
+    ]);
+    const replyPath = testInfo.outputPath('reply-initials.html');
+    await download.saveAs(replyPath);
+    await uncle.context().close();
+
+    await page.locator('#html-input').setInputFiles(replyPath);
+    const reply = page.locator('#share-reply-modal');
+    await expect(reply).toBeVisible();
+    await reply.getByRole('button', { name: 'Import as a new tree' }).click();
+    await expect(reply).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getTrees().length)).toBe(2);
+    const people = await persons(page);
+    expect(people.find(p => p.firstName === 'Anna')).toMatchObject({ birthDate: '2015-03-01', birthPlace: 'Brno' });
+    // Petr was in the share: the file protects him (Initials).
+    expect(people.find(p => p.birthDate?.startsWith('1980'))).toMatchObject({ firstName: 'P.', birthDate: '1980' });
+});

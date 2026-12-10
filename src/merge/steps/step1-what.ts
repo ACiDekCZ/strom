@@ -151,7 +151,10 @@ function scopeHtml(ctx: StepContext, env: Step1Env | undefined): string {
     };
     // On a phone c) and d) wait behind "More options" unless one of them is chosen (14a).
     const more = scope === 'c' || scope === 'd';
-    return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(W.existingWhat)}</h4>
+    // A reply to a share of unknown protection (spec 179 K5.3): how its protected-looking people merge.
+    const unknown = ctx.choices.source.kind === 'share' && !!env?.replyUnknownPrivacy()
+        ? `<p class="merge-s1-note" id="merge-s1-share-privacy">${escapeHtml(strings.share.replyUnknownPrivacy)}</p>` : '';
+    return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(W.existingWhat)}</h4>${unknown}
         <div class="merge-s1-scopes${more ? ' is-more' : ''}" role="radiogroup" aria-labelledby="merge-s1-scope-h">
             ${tile('a', W.scopeA, W.scopeADesc)}${tile('b', W.scopeB, W.scopeBDesc)}
             <button type="button" class="link-button merge-s1-more" data-s1="more" aria-expanded="${more}">${escapeHtml(W.moreOptions)}</button>

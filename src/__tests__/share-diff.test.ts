@@ -8,9 +8,11 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
     buildChangePacket, applyChangePacket, isChangePacket, isEmptyPacket,
-    summarizeChangePacket, applyPacketOntoData,
+    summarizeChangePacket, applyPacketOntoData, buildProtectedChangePacket, addedPersonIds,
 } from '../share-diff.js';
-import { StromData, PersonId, PartnershipId } from '../types.js';
+import { StromData, PersonId, PartnershipId, type Person } from '../types.js';
+import { applyOutputPrivacy, protectForOutput } from '../output-privacy.js';
+import { replyProtectedIds } from '../share.js';
 
 const comprehensive = JSON.parse(
     readFileSync(join(process.cwd(), 'test', 'comprehensive.json'), 'utf-8')
@@ -216,5 +218,106 @@ describe('applyPacketOntoData (Accept path)', () => {
         const out = applyPacketOntoData(recipient, packet);
         expect(out.persons[nid]).toBeDefined();
         expect(out.defaultPersonId).toBe(recipient.defaultPersonId);
+    });
+});
+
+describe('people added after the share go whole (spec 179 K1.2)', () => {
+    const YEAR = 2026;
+    const p = (id: string, first: string, last: string, o: Partial<Person> = {}): Person => ({
+        id: id as PersonId, firstName: first, lastName: last, gender: 'female', isPlaceholder: false,
+        partnerships: [], parentIds: [], childIds: [], ...o,
+    });
+    const PHOTO = 'data:image/png;base64,iVBORw0KGgo=';
+
+    /** The share as the relative got it (Initials): Anselm Talvaren † 1975, his living son Oskar (b. 1958). */
+    function received(): StromData {
+        const owner: StromData = {
+            persons: {
+                anselm: p('anselm', 'Anselm', 'Talvaren', { gender: 'male', birthDate: '1898-04-02', deathDate: '1975-01-09', childIds: ['oskar' as PersonId] }),
+                oskar: p('oskar', 'Oskar', 'Talvaren', { gender: 'male', birthDate: '1958-06-12', birthPlace: 'Harrowmoor', parentIds: ['anselm' as PersonId] }),
+            },
+            partnerships: {},
+        } as StromData;
+        return protectForOutput(owner, 'initials', 'share', { year: YEAR });
+    }
+
+    /** The relative's tree now: Mirela Quellmayer (living, b. 1961) added as Oskar's daughter, with details, a photo, a file and a source; Oskar given a note. */
+    function relativeNow(base: StromData): StromData {
+        const now = structuredClone(base);
+        now.persons['mirela' as PersonId] = p('mirela', 'Mirela', 'Quellmayer', {
+            birthDate: '1961-03-14', birthPlace: 'Dunwick', notes: 'Added by the cousin.', photo: PHOTO,
+            sourceIds: ['src-mirela'], parentIds: ['oskar' as PersonId],
+        });
+        now.persons['oskar' as PersonId].childIds.push('mirela' as PersonId);
+        now.persons['oskar' as PersonId].notes = 'Lives abroad.';
+        now.sources = { ...(now.sources ?? {}), 'src-mirela': { id: 'src-mirela', title: 'Birth register of Dunwick' } as never };
+        now.media = { ...(now.media ?? {}), 'm-mirela': {
+            id: 'm-mirela', name: 'letter.png', mimeType: 'image/png', dataUrl: PHOTO, sizeBytes: 8, places: [{ personId: 'mirela' as PersonId }],
+        } };
+        return now;
+    }
+
+    it('the packet carries the added living person whole, the share\'s living stays in initials and is held back', () => {
+        const base = received();
+        const packet = buildProtectedChangePacket(base, relativeNow(base), 'initials', META, YEAR);
+        const mirela = packet.persons.added.find(x => x.id === 'mirela');
+        expect(mirela).toMatchObject({
+            firstName: 'Mirela', lastName: 'Quellmayer', birthDate: '1961-03-14', birthPlace: 'Dunwick',
+            notes: 'Added by the cousin.', photo: PHOTO, sourceIds: ['src-mirela'],
+        });
+        expect(packet.sources.added.map(s => s.id)).toEqual(['src-mirela']);
+        expect(packet.media?.added.map(m => m.id)).toEqual(['m-mirela']);
+        // Oskar (in the share, protected) goes as the share gave him: initials, his new note stays home and is named.
+        const oskar = packet.persons.changed.find(x => x.id === 'oskar');
+        expect(oskar).toMatchObject({ firstName: 'O.', lastName: 'T.', birthDate: '1958' });
+        expect(oskar?.notes).toBeUndefined();
+        expect(oskar?.birthPlace).toBeUndefined();
+        expect(oskar?.childIds).toEqual(['mirela']);
+        expect(packet.heldBack).toEqual([{ id: 'oskar', fields: ['notes'] }]);
+        expect(JSON.stringify(packet)).not.toContain('Lives abroad');
+    });
+
+    it('the added person is never among the held back nor the reply\'s protected (only the tree\'s own are)', () => {
+        const base = received();
+        const now = relativeNow(base);
+        const packet = buildProtectedChangePacket(base, now, 'initials', META, YEAR);
+        expect(packet.heldBack?.map(h => h.id)).not.toContain('mirela');
+        // The owner's tree: Oskar living, Mirela not in it.
+        const owner = structuredClone(base);
+        owner.persons['oskar' as PersonId] = { ...owner.persons['oskar' as PersonId], firstName: 'Oskar', lastName: 'Talvaren', birthDate: '1958-06-12' };
+        const incoming = applyChangePacket(base, packet);
+        expect(replyProtectedIds(owner, incoming, 'initials', YEAR)).toEqual(['oskar']);
+        expect(replyProtectedIds(owner, incoming, null, YEAR)).toEqual(['oskar']);
+    });
+
+    it('addedPersonIds: the people the share did not have', () => {
+        const base = received();
+        expect([...addedPersonIds(base, relativeNow(base))]).toEqual(['mirela']);
+    });
+
+    it('a whole returned file (applyOutputPrivacy with keepFull) keeps the added person whole, the share\'s living protected', () => {
+        const base = received();
+        const now = relativeNow(base);
+        const file = applyOutputPrivacy(now, 'initials', YEAR, { shared: true, keepFull: addedPersonIds(base, now) });
+        expect(file.persons['mirela' as PersonId]).toMatchObject({
+            firstName: 'Mirela', birthDate: '1961-03-14', birthPlace: 'Dunwick', notes: 'Added by the cousin.', photo: PHOTO,
+        });
+        expect(file.media?.['m-mirela']).toBeDefined();
+        expect(file.sources?.['src-mirela']).toBeDefined();
+        expect(file.persons['oskar' as PersonId]).toMatchObject({ firstName: 'O.', lastName: 'T.', birthDate: '1958' });
+        expect(file.persons['oskar' as PersonId].notes).toBeUndefined();
+        // The file's mark counts only the protected (Oskar), not the one kept whole.
+        expect((file as StromData & { privacy?: { living: number } }).privacy?.living).toBe(1);
+        // Without keepFull the added living person would go in initials.
+        const plain = applyOutputPrivacy(now, 'initials', YEAR, { shared: true });
+        expect(plain.persons['mirela' as PersonId]).toMatchObject({ firstName: 'M.', birthDate: '1961' });
+    });
+
+    it('under "Leave out the living" the added person stays in the file, the share\'s living leave', () => {
+        const base = protectForOutput(received(), 'full', 'share', { year: YEAR });
+        const now = relativeNow(base);
+        const file = applyOutputPrivacy(now, 'omit', YEAR, { shared: true, keepFull: addedPersonIds(base, now) });
+        expect(file.persons['mirela' as PersonId]?.firstName).toBe('Mirela');
+        expect(file.persons['oskar' as PersonId]).toBeUndefined();
     });
 });

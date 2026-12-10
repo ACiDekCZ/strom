@@ -6,7 +6,7 @@ import { TreeManager } from './tree-manager.js';
 import { noteExportAll } from './research-device.js';
 import { getUI } from './ui-ref.js';
 import { strings } from './strings.js';
-import { TreeId, StromData, EmbeddedDataEnvelope, EmbeddedReliability, TreeNameDisplay } from './types.js';
+import { PersonId, TreeId, StromData, EmbeddedDataEnvelope, EmbeddedReliability, TreeNameDisplay } from './types.js';
 import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
@@ -247,6 +247,8 @@ export interface ShareOptions {
     shared?: boolean;
     /** A cut's whole tree (applyOutputPrivacy `whole`): its research texts name no living person outside the cut either. */
     whole?: StromData;
+    /** People who go whole whatever the protection (spec 179 K1.2): those a relative added to the share being answered. */
+    keepFull?: PersonId[];
 }
 
 class AppExporterClass {
@@ -309,7 +311,8 @@ class AppExporterClass {
                 getUI().showAlert(strings.export.failed, 'error');
                 return;
             }
-            let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html');
+            let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
+                share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {});
             data = applyContentOptions(data, content);
 
             // Get tree metadata

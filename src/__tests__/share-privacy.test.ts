@@ -94,15 +94,10 @@ describe('the change packet keeps the original share\'s protection (spec 151 §3
             const l1 = packet.persons.changed.find(p => p.id === 'l1');
             expect(l1).toBeDefined();
             expect({ ...l1, childIds: [] }).toEqual({ ...shared.persons['l1' as never], childIds: [] });
-            for (const word of ['Quenby', 'mill', 'Corran', 'Wenlow', '2010-04-01']) expect(text).not.toContain(word);
-            // The living child added here goes as the share would give it.
+            for (const word of ['Quenby', 'mill']) expect(text).not.toContain(word);
+            // The living child added here is the recipient's own: it goes whole (spec 179 K1.2).
             const n1 = packet.persons.added.find(p => p.id === 'n1');
-            expect(n1).toBeDefined();
-            expect(n1!.birthPlace).toBeUndefined();
-            if (mode === 'initials') {
-                expect(n1!.firstName).toBe('C.');
-                expect(n1!.birthDate).toBe('2010');
-            }
+            expect(n1).toMatchObject({ firstName: 'Corran', birthDate: '2010-04-01', birthPlace: 'Wenlow' });
             // The deceased's change goes as it is, the source kept.
             const d1 = packet.persons.changed.find(p => p.id === 'd1');
             expect(d1?.deathPlace).toBe('Harrowmoor');

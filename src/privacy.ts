@@ -469,6 +469,21 @@ export function isRecentPerson(data: Pick<StromData, 'partnerships'>, person: Pe
  */
 function protectHouses(copy: StromData, data: StromData, currentYear: number, bounds: Map<string, number>): void {
     if (!copy.houses) return;
+    const protectedIds = protectedHouseIds(data, currentYear, bounds);
+    for (const [id, entry] of Object.entries(copy.houses)) {
+        if (!protectedIds.has(id)) continue;
+        delete entry.name;
+        if (!Object.keys(entry).length) delete copy.houses[id];
+    }
+    if (!Object.keys(copy.houses).length) delete copy.houses;
+}
+
+/**
+ * The houses of `data` an output under a privacy mode protects
+ * (protectHouses): a record of people of the last ~100 years at them, or of
+ * the house in those years, and the houses joined to such a one.
+ */
+export function protectedHouseIds(data: StromData, currentYear: number, bounds: Map<string, number> = inferBirthUpperBounds(data)): Set<string> {
     const from = recentFrom(currentYear);
     const recent = new Map<PersonId, boolean>();
     const isRecent = (id: PersonId): boolean => {
@@ -508,12 +523,7 @@ function protectHouses(copy: StromData, data: StromData, currentYear: number, bo
             queue.push(next);
         }
     }
-    for (const [id, entry] of Object.entries(copy.houses)) {
-        if (!protectedIds.has(id)) continue;
-        delete entry.name;
-        if (!Object.keys(entry).length) delete copy.houses[id];
-    }
-    if (!Object.keys(copy.houses).length) delete copy.houses;
+    return protectedIds;
 }
 
 /**
