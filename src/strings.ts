@@ -6804,6 +6804,9 @@ const stringsEN = {
         open: 'Search people',
         cancel: 'Cancel',
         clear: 'Clear search',
+        /** The pencil on a person's row of the toolbar's search (spec 178 §12). */
+        edit: (name: string) => `Edit ${name}`,
+        editTitle: 'Edit (Shift+Enter)',
         resultCount: (n: number) => nEn(n, 'person', 'people'),
         /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
         placeholderTree: 'Search the tree…',
@@ -21951,6 +21954,9 @@ const stringsCZ: StringsType = {
         open: 'Hledat osobu',
         cancel: 'Zrušit',
         clear: 'Smazat hledání',
+        /** The pencil on a person's row of the toolbar's search (spec 178 §12). */
+        edit: (name: string) => `Upravit ${name}`,
+        editTitle: 'Upravit (Shift+Enter)',
         resultCount: (n: number) => nCs(n, 'osoba', 'osoby', 'osob'),
         /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
         placeholderTree: 'Hledat ve stromu…',
@@ -36800,6 +36806,9 @@ const stringsDE: StringsType = {
         open: 'Person suchen',
         cancel: 'Abbrechen',
         clear: 'Suche löschen',
+        /** The pencil on a person's row of the toolbar's search (spec 178 §12). */
+        edit: (name: string) => `${name} bearbeiten`,
+        editTitle: 'Bearbeiten (Umschalt+Eingabe)',
         resultCount: (n: number) => nDe(n, 'Person', 'Personen'),
         /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
         placeholderTree: 'Im Stammbaum suchen…',

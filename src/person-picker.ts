@@ -19,6 +19,7 @@ import {
     SEARCH_SCOPES, type ScopeSets, type SearchScope,
 } from './search-scope.js';
 import { isPhoneBar } from './breakpoints.js';
+import { iconSvg } from './icons.js';
 import type { FtIndex, FtType } from './fulltext/fulltext-index.js';
 import { FT_TYPES } from './fulltext/fulltext-index.js';
 import { ftGroupLimit, searchFtAsync, searchFtType, type FtHit } from './fulltext/fulltext-search.js';
@@ -335,6 +336,12 @@ export interface PersonPickerOptions {
      * picker opens, never a walk of the tree.
      */
     groups?: PickerGroups;
+    /**
+     * A pencil "Edit {name}" on every person's row (spec 178 §12, the toolbar's
+     * search only; with `fulltext`, where it may edit): the person's editor;
+     * Shift+Enter on the row does the same. It takes the place of "Edit ›".
+     */
+    editButton?: boolean;
 }
 
 /** The groups of a picker's list (PersonPickerOptions.groups). */
@@ -744,7 +751,10 @@ export class PersonPicker {
                     // The selected row, else the list's first (spec 165 §2).
                     const opts = this.optionRows();
                     const row = opts[this.selectedIndex] ?? opts[0];
-                    if (row) this.activateRow(row);
+                    // Shift+Enter: the person's editor, as its pencil (spec 178 §12).
+                    const pencil = e.shiftKey ? row?.querySelector<HTMLElement>(':scope > .person-picker-pencil') : null;
+                    if (pencil) pencil.click();
+                    else if (row) this.activateRow(row);
                     break;
                 }
                 if (this.selectedIndex >= 0 && this.selectedIndex < this.houseHits.length) {
@@ -1645,17 +1655,23 @@ export class PersonPicker {
             ? `<button type="button" class="link-button person-picker-houseact" data-house="${this.escapeHtml(house.id)}" tabindex="-1"`
                 + ` aria-label="${this.escapeHtml(strings.houses.integration.searchHouseAria(houseTitle(house)))}">${this.escapeHtml(strings.houses.integration.searchHouse)}</button>`
             : '';
+        // The toolbar's search: the pencil on every person's row (spec 178 §12), in place of "Edit ›".
+        const pencil = this.options.editButton && this.options.fulltext?.canEdit()
+            ? `<button type="button" class="person-picker-edit person-picker-pencil" data-edit="${this.escapeHtml(person.id)}" tabindex="-1"`
+                + ` aria-label="${this.escapeHtml(strings.search.edit(shownName(person)))}" title="${this.escapeHtml(strings.search.editTitle)}">`
+                + `${iconSvg('pencil', { size: 15 })}</button>`
+            : '';
         // The search of the tree: a person found by a fact, not the name, has "Edit ›" (spec 165 §5).
-        if (!houseAct && this.ft?.query && this.options.fulltext?.canEdit()
+        if (!pencil && !houseAct && this.ft?.query && this.options.fulltext?.canEdit()
             && (this.ft.personHits.has(person.id) || this.detailMatchHtml(person))) {
             houseAct = `<button type="button" class="link-button person-picker-houseact person-picker-edit" data-edit="${this.escapeHtml(person.id)}" tabindex="-1">`
                 + `${this.escapeHtml(strings.search.ft.edit)}</button>`;
         }
 
         return `
-            <div class="person-picker-item sel-opt${selected ? ' selected' : ''}${dist ? ' has-dist' : ''}${note ? ' has-note' : ''}${muted ? ' is-muted' : ''}" data-sel-form="row" role="option" aria-selected="${selected}"${labelAttrs}
+            <div class="person-picker-item sel-opt${selected ? ' selected' : ''}${dist ? ' has-dist' : ''}${note ? ' has-note' : ''}${muted ? ' is-muted' : ''}${pencil ? ' has-pencil' : ''}" data-sel-form="row" role="option" aria-selected="${selected}"${labelAttrs}
                  data-id="${this.escapeHtml(person.id)}">
-                <span class="person-picker-name"><span class="person-picker-nm">${nameHtml(person)}</span> ${birthYear}${tag}${gHtml}</span>${below}${act}${houseAct}
+                <span class="person-picker-name"><span class="person-picker-nm">${nameHtml(person)}</span> ${birthYear}${tag}${gHtml}</span>${below}${act}${houseAct}${pencil}
             </div>
         `;
     }

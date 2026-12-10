@@ -739,6 +739,9 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         open: 'Szukaj osoby',
         cancel: 'Anuluj',
         clear: 'Wyczyść wyszukiwanie',
+        /** The pencil on a person's row of the toolbar's search (spec 178 §12). */
+        edit: (name: string) => `Edytuj ${name}`,
+        editTitle: 'Edytuj (Shift+Enter)',
         resultCount: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
         /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
         placeholderTree: 'Szukaj w drzewie…',

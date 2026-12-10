@@ -95,6 +95,8 @@ export const searchMethods = uiModule({
         ftListOpen = false;
         this.toolbarSearchPicker = new PersonPicker({
             containerId: 'toolbar-search-picker',
+            // A pencil on every person's row: the editor at once (spec 178 §12).
+            editButton: true,
             openOnFocus: true,
             onSelect: (personId) => {
                 // The Table view selects the person's row and scrolls to it (the focus stays).
