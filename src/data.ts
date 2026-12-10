@@ -63,6 +63,7 @@ import { marriageOrder, tidyMarriageOrderMark } from './marriage-order.js';
 import { sanitizeMergeRecords } from './merge/record.js';
 import { isHouseId, sanitizeHouseUserData, sanitizeHouses } from './houses.js';
 import { moveContactsIntoPeople, cleanEmails } from './person-contact.js';
+import { fillMergeGaps } from './person-merge-fill.js';
 import { convertLegacyCensusEvents, isCoupleEventType } from './events.js';
 import { sanitizeGedcomDates } from './gedcom-date-form.js';
 import { strings, getCurrentLanguage, getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
@@ -6474,6 +6475,10 @@ class DataManagerClass {
         if (!keepPerson.primaryName) delete keepPerson.primaryName;
         // The married name's own given names come with the married surname they belong to.
         if (!keptMarried && keepPerson.marriedSurname && removePerson.marriedFirstName) keepPerson.marriedFirstName = removePerson.marriedFirstName;
+
+        // Every detail only the removed person has fills the kept person's gap
+        // (the dialog asks only where both have a value, 1210 N1).
+        fillMergeGaps(keepPerson, removePerson, keepBefore);
 
         // Clear placeholder status if we have a real name now
         if (keepPerson.firstName && keepPerson.firstName !== '?') {
