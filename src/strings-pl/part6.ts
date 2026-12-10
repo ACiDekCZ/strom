@@ -654,6 +654,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         fieldConflicts: 'Konflikty w danych',
         partnershipConflicts: 'Konflikty w związkach',
         keepValue: 'Zachowaj',
+        compareSurroundings: 'Porównaj krewnych',
         useOther: 'Użyj z drugiej',
         mergePartnership: 'Scal związki',
         keepBoth: 'Zachowaj oba związki',

@@ -56,6 +56,11 @@ import { sharedEventMarkSvg } from '../icons.js';
 import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
 
+/** A conflict's value as the dialog shows it: a date read as a date ("10. 8. 1851", "kolem 1850"), not as stored. */
+function shownConflictValue(field: string, value: string): string {
+    return field.endsWith('Date') && value ? formatFlexDate(value) || value : value;
+}
+
 export const mergeUiMethods = uiModule({
     // ---- PENDING MERGES ----
     /**
@@ -359,12 +364,12 @@ export const mergeUiMethods = uiModule({
                     <div class="person-merge-conflict-options">
                         <label class="person-merge-conflict-option sel-opt selected" data-sel-form="tile" data-value="keep">
                             <input type="radio" name="conflict-${conflict.field}" value="keep" checked>
-                            <span class="person-merge-conflict-value">${this.escapeHtml(conflict.keepValue || '—')}</span>
+                            <span class="person-merge-conflict-value">${this.escapeHtml(shownConflictValue(conflict.field, conflict.keepValue) || '—')}</span>
                             <span class="person-merge-conflict-badge">${strings.personMerge.keepValue}</span>
                         </label>
                         <label class="person-merge-conflict-option sel-opt" data-sel-form="tile" data-value="other">
                             <input type="radio" name="conflict-${conflict.field}" value="other">
-                            <span class="person-merge-conflict-value">${this.escapeHtml(conflict.otherValue || '—')}</span>
+                            <span class="person-merge-conflict-value">${this.escapeHtml(shownConflictValue(conflict.field, conflict.otherValue) || '—')}</span>
                             <span class="person-merge-conflict-badge">${strings.personMerge.useOther}</span>
                         </label>
                     </div>
