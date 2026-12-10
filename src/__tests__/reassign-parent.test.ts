@@ -134,3 +134,30 @@ describe('reassignParentChild', () => {
         expect(DataManager.getData().partnerships[f.uAB]!.childIds).toContain(f.C);
     });
 });
+
+describe('reassignParentChild: the undo step says the whole move (UX review 1210, O5)', () => {
+    it('on its own: "relinking D from X to E"', () => {
+        const f = richFamily();
+        expect(DataManager.reassignParentChild(f.D, f.X, f.E)).toBe(true);
+        expect(UndoManager.peekUndoDescription()).toBe('relinking D Test from X Test to E Test');
+    });
+
+    it('inside the relationships dialog\'s staged step, which takes the name of its first operation', () => {
+        const f = richFamily();
+        expect(DataManager.beginEditSession()).toBe(true);
+        expect(DataManager.reassignParentChild(f.D, f.X, f.E)).toBe(true);
+        DataManager.commitEditSession(null);
+        // Not "unlink X Test → D Test", the half the move starts with.
+        expect(UndoManager.peekUndoDescription()).toBe('relinking D Test from X Test to E Test');
+    });
+
+    it('a move refused inside the dialog does not name its step', () => {
+        const f = richFamily();
+        expect(DataManager.beginEditSession()).toBe(true);
+        expect(DataManager.reassignParentChild(f.C, f.A, f.C)).toBe(false);
+        DataManager.removeParentChild(f.X, f.D);
+        DataManager.commitEditSession(null);
+        expect(UndoManager.peekUndoDescription()).toBe('unlink X Test → D Test');
+    });
+});
+

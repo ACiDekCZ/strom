@@ -5767,10 +5767,17 @@ class DataManagerClass {
         if (this.isPersonLocked(childId) || this.isPersonLocked(oldParentId) || this.isPersonLocked(newParentId)) return false;
 
         // One user action = one undo step: a single Ctrl+Z must not leave the
-        // child with the old link removed and the new one still present.
-        return this.runBatch(
-            strings.undo.addRelation(auditPersonName(this.data.persons[newParentId]), auditPersonName(child)),
-            () => this.reassignParentChildInner(child, childId, oldParentId, newParentId));
+        // child with the old link removed and the new one still present. The
+        // step says the whole move (from whom to whom), also when it joins a
+        // staged dialog's step, which is named after its first operation.
+        const step = strings.undo.reassignParent(auditPersonName(child),
+            auditPersonName(this.data.persons[oldParentId]), auditPersonName(this.data.persons[newParentId]));
+        const names = this.batchActive && this.batchFirstDescription === null;
+        if (names) this.batchFirstDescription = step;
+        const done = this.runBatch(step, () => this.reassignParentChildInner(child, childId, oldParentId, newParentId));
+        // Not moved (put back as it was): the dialog's step is named by what it does next.
+        if (!done && names && this.batchActive && this.batchFirstDescription === step) this.batchFirstDescription = null;
+        return done;
     }
 
     private reassignParentChildInner(child: Person, childId: PersonId, oldParentId: PersonId, newParentId: PersonId): boolean {

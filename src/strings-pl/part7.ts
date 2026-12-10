@@ -273,6 +273,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         removePartnership: (a: string, b: string) => `usunięcie związku ${a} & ${b}`,
         addRelation: (parent: string, child: string) => `powiązanie ${parent} → ${child}`,
         removeRelation: (parent: string, child: string) => `usunięcie powiązania ${parent} → ${child}`,
+        reassignParent: (child: string, from: string, to: string) => `przepięcie ${child} od ${from} do ${to}`,
         addFamily: (name: string) => `dodanie rodziny wokół osoby ${name}`,
         mergePersons: (name: string) => `scalenie z osobą ${name}`,
         addEvent: (name: string) => `wydarzenie osoby ${name}`,
