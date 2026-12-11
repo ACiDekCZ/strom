@@ -112,7 +112,7 @@ describe('the bar: how many each action changes, and why', () => {
         task('T0002'),
         task('T0003', { own: 'last' }),
         task('T0004', { state: 'parked' }),
-        task('T0005', { heldBy: 'S1' } as Partial<LiveQueueItem>),
+        task('T0005', { heldBy: { session: 'S1', who: 'Agent' } } as unknown as Partial<LiveQueueItem>),
         task('T0006'),
     ];
     const atWork = (q: LiveQueueItem): boolean => q.id === 'T0005';

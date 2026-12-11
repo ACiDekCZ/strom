@@ -36,7 +36,7 @@ class FakeResearch {
     }
     private wasOf(t: FakeTask, what: string): QueueBulkWas {
         if (what === 'park' || what === 'drop' || what === 'wake') {
-            return { state: t.state, ...(t.until ? { until: t.until } : {}), ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) };
+            return { state: t.state, ...(t.until ? { until: t.until } : {}), ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by as QueueBulkWas['by'] } : {}) };
         }
         return { ...(t.own ? { own: t.own } : {}), ...(t.at !== undefined ? { at: `2026-12-11T10:00:${String(t.at % 60).padStart(2, '0')}Z` } : {}) };
     }
