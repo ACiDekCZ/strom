@@ -130,9 +130,9 @@ import { rememberBridgeStatus, researchSendMode, researchStatusNow, researchMedi
 import { openResearchBusy, withHandoff, type OpenBusyResult, type OpenBusyOpts } from './research-open-busy.js';
 import { endResearchAdoptWait } from './research-adopt-ui.js';
 import { countGedcomPersons, readBodyWithProgress, type TreeDownloadWatch, type TreeLoadRun } from './tree-load-progress.js';
-import type { ProgressToastHandle } from './toast.js';
+import type { ProgressToastHandle, ToastHandle } from './toast.js';
 import { holdLeave } from './busy-leave.js';
-import { BUSY_SHOW_MS, BUSY_TIMEOUTS, announceBusy, busyShownOn, busySpinHtml, busyStep, runBusy } from './busy.js';
+import { BUSY_SHOW_MS, BUSY_TIMEOUTS, announceBusy, busyErrFromBridge, busyShownOn, busySpinHtml, busyStep, runBusy } from './busy.js';
 import { TreeEditLock } from './tree-edit-lock.js';
 import { sourceReadings, researchSendVouches, conflictTakeovers, heldConflicts } from '../research-sync.js';
 import { currentAppBrowser, appBrowserName } from '../research-transfer.js';
@@ -143,7 +143,7 @@ import { researchPersonRef } from '../verify.js';
 import { bindSectionMenu, keepSectionControlFocus, sectionClickSwallowed, sectionMovedNow } from './live-section-edit-ui.js';
 import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askWhileBusy, statusBusyOf } from '../bridge-ask.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, type TreeReplyHeads } from '../research-tree-file.js';
-import { gedStateUrlOf, readGedState, waitForTree, type GedStateRead } from '../research-tree-wait.js';
+import { gedStateUrlOf, readGedState, waitForTree, TreeSilentError, TREE_GED_SILENCE_MS, type GedStateRead } from '../research-tree-wait.js';
 import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
 import { arrivedPoolIds, poolArrivedImages, pooledIds } from '../media-pool.js';
@@ -1506,18 +1506,26 @@ export function followStartOf(researchId: string | null | undefined): FollowStar
  * How following starts (startLiveFollow). `progress`: "Follow live" asked by a person — its step said
  * (connecting, then the tree), and `settle` right before a dialog says why it cannot (the state ends there).
  * `hint`: the words about the browser's question on the local network, said in that same state (no toast of
- * their own over it); without it they come in a toast of their own.
+ * their own over it); without it they come in a toast of their own. `building`: the research says it still puts the
+ * tree together (K071; the step 'tree' again once its file comes); without it a toast of its own says so.
  */
 export interface LiveFollowOpts {
     resume?: boolean;
     follow?: boolean;
     auto?: { researchId: string; treeId: TreeId };
     from?: { followed: TreeId | null; open: TreeId | null };
-    progress?: { step(step: FollowStartStep): void; settle(): void; hint?(text: string): void };
+    progress?: FollowStartUi;
 }
+
+/** What a start of following says while it runs (LiveFollowOpts.progress). */
+interface FollowStartUi { step(step: FollowStartStep): void; settle(): void; hint?(text: string): void; building?(): void }
 
 /** The toast "Connected to the research again" (its "Follow live" says its work in it). */
 const RECONNECTED_TOAST = 'research-reconnected';
+/** The toast of following started by a link (?live=, nothing else says its state): the research still puts the tree together. */
+const FOLLOW_BUILDING_TOAST = 'research-follow-building';
+/** The toast of following whose tree never came (no word from the research, K071), with Try again. */
+const FOLLOW_SILENT_TOAST = 'research-follow-silent';
 
 /** The key of a bridge's address (null: not a bridge here). */
 function followKey(raw: string): string | null {
@@ -4071,7 +4079,7 @@ export const researchUiMethods = uiModule({
      * Resolves once the start ended: following ('on') or not ('off').
      */
     async followLiveGuarded(raw: string, researchId: string, startOpts: LiveFollowOpts,
-        ui?: { step(step: FollowStartStep): void; settle(): void; hint?(text: string): void }): Promise<FollowLiveOutcome> {
+        ui?: FollowStartUi): Promise<FollowLiveOutcome> {
         const key = followKey(raw);
         if (!key) return 'none';
         if (followStarts.has(key)) return 'busy';
@@ -4674,15 +4682,39 @@ export const researchUiMethods = uiModule({
                 const media = treeAsksAppMedia(status.features, SettingsManager.isImportImages());
                 opts.progress?.step('tree');
                 const ask = tagged ? await this.researchHeldFile(status.treeId, asked, media) : null;
-                let got = await fetchResearchTree(bridge.ged, { stale, etag: ask?.etag, byHash, media, defer: true });
-                if (got.notModified) {
-                    // Still exactly that tree (nothing changed it meanwhile): kept. Else the file itself.
-                    const now = await this.researchHeldFile(status.treeId, asked, media);
-                    if (now && now.etag === ask?.etag && now.treeId === ask.treeId) {
-                        held = now;
-                    } else {
-                        got = await fetchResearchTree(bridge.ged, { stale, byHash, media, defer: true });
+                // The research still puts the tree together (K071, a bridge with ged.building): said while the load
+                // waits on — in the state of the click, else (a link, ?live=) in a toast of its own — until its file comes.
+                let building = false;
+                const said: { toast: ToastHandle | null } = { toast: null };
+                const watch: TreeDownloadWatch = {
+                    building: () => {
+                        if (building) return;
+                        building = true;
+                        if (opts.progress?.building) opts.progress.building();
+                        else if (!auto) said.toast = this.showToast(strings.busy.treeBuilding, Infinity, { title: strings.busy.loadingTree, spinner: true, kind: FOLLOW_BUILDING_TOAST });
+                    },
+                    progress: () => {
+                        if (!building) return;
+                        building = false;
+                        said.toast?.close();
+                        said.toast = null;
+                        opts.progress?.step('tree');
+                    },
+                };
+                let got: FetchedTree;
+                try {
+                    got = await fetchResearchTree(bridge.ged, { stale, etag: ask?.etag, byHash, media, defer: true, watch });
+                    if (got.notModified) {
+                        // Still exactly that tree (nothing changed it meanwhile): kept. Else the file itself.
+                        const now = await this.researchHeldFile(status.treeId, asked, media);
+                        if (now && now.etag === ask?.etag && now.treeId === ask.treeId) {
+                            held = now;
+                        } else {
+                            got = await fetchResearchTree(bridge.ged, { stale, byHash, media, defer: true, watch });
+                        }
                     }
+                } finally {
+                    said.toast?.close();
                 }
                 text = got.text;
                 images = got.images;
@@ -4705,6 +4737,16 @@ export const researchUiMethods = uiModule({
                     return;
                 }
                 opts.progress?.settle();
+                // The bridge answered, its tree never came: no word from it for the whole limit, on both asks (K071).
+                // Said so, never as the browser's question on the local network (that one stops the status too).
+                if (err instanceof TreeSilentError) {
+                    const b = strings.busy;
+                    this.showToast(`${busyErrFromBridge(err, { timeoutMs: TREE_GED_SILENCE_MS }).text} ${b.treeUnchanged}`, Infinity, {
+                        title: b.loadFailed, closable: true, alert: true, kind: FOLLOW_SILENT_TOAST,
+                        action: { label: b.retry, run: () => { void this.startLiveFollow(raw); } },
+                    });
+                    return;
+                }
                 // The tree of that research, when this browser knows its address: the question is about it,
                 // never about whichever tree the page started with (rc.27 round).
                 const knownId = researchIdAtBridge(bridge.base);
