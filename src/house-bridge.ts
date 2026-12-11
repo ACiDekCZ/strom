@@ -83,6 +83,11 @@ export interface HouseSummary {
     located?: boolean;
     /** spec 145 T9 (`house.lookKnown`): the house's look is known; missing = not known (older research). */
     look?: boolean;
+    /**
+     * A17 (`house.lookImage`): the house itself (not its town) has a picture of its look with a licence and a web
+     * address, one its page shows; missing = not known (older research).
+     */
+    lookImage?: boolean;
 }
 
 /** One row of `GET /houses` (a house with a record, a task or material). */
@@ -671,6 +676,7 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             unknown: count(s.unknown), materials: count(s.materials), passed: count(s.passed),
             ...opt('located', typeof s.located === 'boolean' ? s.located : undefined),
             ...opt('look', typeof s.look === 'boolean' ? s.look : undefined),
+            ...opt('lookImage', typeof s.lookImage === 'boolean' ? s.lookImage : undefined),
         },
         ...opt('storyState', rowWork(r.story, ['final', 'draft'] as const)),
         ...opt('lookState', rowWork(r.look, ['known', 'unknown'] as const)),

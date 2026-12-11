@@ -512,7 +512,9 @@ export const housesMethods = uiModule({
         const name = h.name ? `<span class="hn">${this.escapeHtml(h.name)}</span>` : '';
         const detailId = `house-detail-${this.housesDomId(h.id)}`;
         const chev = `<button type="button" class="house-chev" aria-expanded="${open}" aria-controls="${detailId}" aria-label="${this.escapeHtml(houseTitle(h))}">${open ? '▾' : '▸'}</button>`;
-        const no = `<span class="house-no"><b>${this.escapeHtml(houseLabel(h.text))}</b>${was}${name}</span>`;
+        const look = this.houseLookImageHtml(h);
+        const num = `<b>${this.escapeHtml(houseLabel(h.text))}</b>`;
+        const no = `<span class="house-no">${look ? `<span class="house-no-n">${num}${look}</span>` : num}${was}${name}</span>`;
         // ⋯ on every row, a house below the threshold too (its page first; any house of the tree may be asked for, Milan 27 Nov 2026).
         const menu = `<button type="button" class="house-more-btn" aria-haspopup="menu" aria-label="${this.escapeHtml(s.rowMenu(houseTitle(h)))}">⋯</button>`;
         if (simple) {
@@ -544,6 +546,20 @@ export const housesMethods = uiModule({
                 ${side ? `<span class="house-side">${side}</span>` : ''}
                 ${menu}
             </div>${open ? this.renderHouseDetailHtml(h, detailId) : ''}`;
+    },
+
+    /**
+     * A17: a small house beside the number when the research says the house itself has a picture of its look its
+     * page shows (`summary.lookImage`, feature `house.lookImage`); an older research, or none known: nothing.
+     */
+    houseLookImageHtml(h: TreeHouse): string {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.lookImage')) return '';
+        this.houseStatesSync();
+        if (this.houseResearchRow(h)?.summary.lookImage !== true) return '';
+        const label = this.escapeHtml(strings.houses.lookImage);
+        return `<span class="house-look-img" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">`
+            + '<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5M6.75 13V9.75h2.5V13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
     },
 
     housesDomId(id: HouseId): string {

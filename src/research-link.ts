@@ -4433,7 +4433,9 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // in each row of `GET /houses`; an older research sends neither (= not known, not "no").
     'house.located', 'house.lookKnown',
     // spec 145 T12: `story` and `look` ({status, task?}) in each row of `GET /houses`: the Houses window's tags.
-    'house.storyState'] as const;
+    'house.storyState',
+    // A17: `summary.lookImage` in each row of `GET /houses` (the house itself has a picture of its look its page shows).
+    'house.lookImage'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**

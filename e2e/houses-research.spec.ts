@@ -109,6 +109,33 @@ async function toastOnTop(page: Page, text: string): Promise<void> {
 }
 
 test.describe('Houses: the research\'s state', () => {
+    test('A17: a small house beside the number when the house has a picture of its look (house.lookImage); none without it', async ({ page }) => {
+        const pic = () => houseRow(page).locator('.house-no .house-look-img');
+        const { bridge, houses } = await setup(page, { features: [...HOUSE, 'house.lookImage'], houses: fakeHouses([row({ summary: { ...row().summary as object, look: true, lookImage: true } })]) });
+        await openHouses(page);
+        await expect(pic()).toHaveCount(1);
+        await expect(pic()).toHaveAttribute('role', 'img');
+        await expect(pic()).toHaveAttribute('aria-label', 'Picture of the house\'s look');
+        await expect(pic()).toHaveAttribute('title', 'Picture of the house\'s look');
+        // Muted, no colour of its own.
+        expect(await pic().evaluate(el => getComputedStyle(el).color)).toBe(await houseRow(page).locator('.house-no .was, .house-chev').first().evaluate(el => getComputedStyle(el).color));
+        await expect(houseRow(page).locator('.house-no b')).toHaveText('čp. 16');
+        // The look known only in words, or no picture: no house.
+        await changeHouses(page, bridge, houses, [row({ summary: { ...row().summary as object, look: true, lookImage: false } })], 'r2');
+        await expect(houseRow(page)).toBeVisible();
+        await expect(pic()).toHaveCount(0);
+    });
+
+    test('A17: an older research (no house.lookImage, or no field): no house beside the number', async ({ page }) => {
+        const { bridge, houses } = await setup(page, { houses: fakeHouses([row({ summary: { ...row().summary as object, lookImage: true } })]) });
+        await openHouses(page);
+        await expect(side(page).locator('.hs')).toHaveCount(1);
+        await expect(houseRow(page).locator('.house-look-img')).toHaveCount(0);
+        await changeHouses(page, bridge, houses, [row({ state: 'done' })], 'r2');
+        await expect(side(page).locator('.hs[data-state="done"]')).toHaveCount(1);
+        await expect(houseRow(page).locator('.house-look-img')).toHaveCount(0);
+    });
+
     test('the row shows the state; a new rev redraws it; waiting → "Answer" opens the question in the overview', { tag: '@smoke' }, async ({ page }) => {
         const { bridge, houses } = await setup(page);
         await openHouses(page);

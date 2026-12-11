@@ -32,6 +32,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         townClear: 'Usuń filtr miejscowości',
         was: (n: string) => `(dawniej ${n})`,
         probablySame: 'prawdopodobnie ten sam dom',
+        lookImage: 'Obraz wyglądu domu',
         persons: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
         generations: (n: number) => nPl(n, 'pokolenie', 'pokolenia', 'pokoleń'),
         marriedInM: 'wżenił się',

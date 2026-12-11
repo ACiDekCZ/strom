@@ -504,6 +504,13 @@ describe('spec 145 T1: the look of a house', () => {
         expect(odd.summary).not.toHaveProperty('look');
     });
 
+    it('A17: summary.lookImage read as a boolean, missing in an older research', () => {
+        expect(sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, look: true, lookImage: true } })!.summary).toMatchObject({ look: true, lookImage: true });
+        expect(sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, lookImage: false } })!.summary.lookImage).toBe(false);
+        expect(sanitizeHouseRow(MILL_ROW)!.summary).not.toHaveProperty('lookImage');
+        expect(sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, lookImage: 'yes' } })!.summary).not.toHaveProperty('lookImage');
+    });
+
     it('the task of the look: work house with look true in the row and in the detail', () => {
         expect(sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', look: true })).toMatchObject({ work: 'house', look: true });
         expect(sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', look: 'yes' })).not.toHaveProperty('look');
