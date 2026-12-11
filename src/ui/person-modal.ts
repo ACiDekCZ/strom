@@ -95,6 +95,7 @@ import { NameFormsUI } from './name-forms-ui.js';
 import { setNameForms } from '../name-forms.js';
 import { selectionPersonIds } from '../view-selection.js';
 import { selectionIndex } from './view-selection-ui.js';
+import { noAutofillIn } from './no-autofill.js';
 
 /** The event types the person form edits by a field of its own (occupation, residence, denomination). */
 type QuickEventType = 'occupation' | 'residence' | 'religion';
@@ -271,6 +272,7 @@ export const personModalMethods = uiModule({
         document.querySelectorAll('#person-modal .pm-conflict-tag').forEach(n => n.remove());
 
         placePersonDeleteLink();
+        noAutofillIn(modal);
         modal.classList.add('active');
         firstNameInput.focus();
 
@@ -1204,6 +1206,7 @@ export const personModalMethods = uiModule({
         this.renderPersonReliability(id);
 
         placePersonDeleteLink();
+        noAutofillIn(modal);
         modal.classList.add('active');
         // Now that the dialog has a layout, let the long text fields take the
         // height their content needs.

@@ -21,6 +21,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { feminineFormIn, masculineFormIn } from '../surnames.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { guessGender } from '../given-name-gender.js';
+import { noAutofillIn, NO_AUTOFILL_ATTRS } from './no-autofill.js';
 
 type RowKind = 'father' | 'mother' | 'partner' | 'sibling' | 'child';
 
@@ -111,6 +112,7 @@ export const familyWizardMethods = uiModule({
         document.getElementById('wiz-siblings')!.innerHTML = this.wizardRowHtml('sibling', 'unknown', '');
         document.getElementById('wiz-children')!.innerHTML = this.wizardRowHtml('child', 'unknown', '');
 
+        noAutofillIn(document.getElementById('family-wizard-modal'));
         document.getElementById('family-wizard-modal')!.classList.add('active');
         this.wireFamilyWizardOnce();
         this.prefillWizardParents(anchorId);
@@ -396,16 +398,16 @@ export const familyWizardMethods = uiModule({
         };
         return `<div class="wiz-row" data-kind="${kind}" data-default-last="${ls}" data-auto-last="1"${guess ? ' data-guess="1"' : ''}>
             <span class="wiz-role">${label}</span>
-            <input class="wiz-first" type="text" placeholder="${fw.firstName}" autocapitalize="words" enterkeyhint="next">
-            <input class="wiz-last" type="text" placeholder="${fw.lastName}" value="${ls}" autocapitalize="words" enterkeyhint="next">
+            <input class="wiz-first" type="text" ${NO_AUTOFILL_ATTRS} placeholder="${fw.firstName}" autocapitalize="words" enterkeyhint="next">
+            <input class="wiz-last" type="text" ${NO_AUTOFILL_ATTRS} placeholder="${fw.lastName}" value="${ls}" autocapitalize="words" enterkeyhint="next">
             <div class="segment sel-seg gender-segment wiz-gender-seg" role="group" aria-label="${this.escapeHtml(strings.labels.gender)}">${opt('male')}${opt('female')}${opt('unknown')}</div>
             <select class="wiz-gender pm-hidden-select" tabindex="-1" aria-hidden="true">
                 <option value="male"${gender === 'male' ? ' selected' : ''}>${strings.gender.male}</option>
                 <option value="female"${gender === 'female' ? ' selected' : ''}>${strings.gender.female}</option>
                 <option value="unknown"${gender === 'unknown' ? ' selected' : ''}>${strings.gender.unknown}</option>
             </select>
-            <input class="wiz-birth" type="text" placeholder="${fw.year}" enterkeyhint="next">
-            ${kind === 'partner' ? `<input class="wiz-wedding" type="text" placeholder="${fw.weddingYear}" enterkeyhint="next">` : ''}
+            <input class="wiz-birth" type="text" ${NO_AUTOFILL_ATTRS} placeholder="${fw.year}" enterkeyhint="next">
+            ${kind === 'partner' ? `<input class="wiz-wedding" type="text" ${NO_AUTOFILL_ATTRS} placeholder="${fw.weddingYear}" enterkeyhint="next">` : ''}
             ${removable ? `<button class="wiz-remove" type="button" title="${fw.remove}" aria-label="${fw.remove}">×</button>` : '<span class="wiz-spacer"></span>'}
             <div class="pm-date-hint wiz-guess" role="status" hidden></div>
             <div class="wiz-hint"></div>

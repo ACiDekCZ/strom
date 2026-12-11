@@ -53,6 +53,7 @@ import { guardEdit } from './browse-mode-ui.js';
 import { armGenderGuess, flushGenderGuess, RELATION_GENDER_IDS } from './gender-guess.js';
 import { prefillSurname, prefillBirthPlace, PrefillContext, twinSource, openMarriages } from './relation-prefill.js';
 import { focusFirstInvalidDate } from './date-field-check.js';
+import { noAutofillIn } from './no-autofill.js';
 
 /**
  * The fields Add … fills in itself (spec 178 §1: the surname and the birth
@@ -396,6 +397,7 @@ export const relationModalMethods = uiModule({
             }, true);
         }
 
+        noAutofillIn(modal);
         modal.classList.add('active');
 
         // Duplicate suggestions while typing a new related person.

@@ -28,6 +28,7 @@ import { sharedWith } from '../shared-events.js';
 import { isEmptyResidence } from '../person-contact.js';
 import { dialogScopeSource } from './search-scope-ui.js';
 import { closeEventTypeSearch, wireEventTypeSearch } from './event-type-search-ui.js';
+import { noAutofillIn, NO_AUTOFILL_ATTRS } from './no-autofill.js';
 
 /**
  * The person's events as the list shows them: an empty residence (what an
@@ -299,10 +300,10 @@ export const personEventsMethods = uiModule({
             return `
                 <div class="participant-row" data-index="${i}">
                     <select class="participant-role" aria-label="${esc(strings.events.participants)}">${roles}</select>
-                    <input type="text" class="participant-name${linked ? ' is-linked' : ''}"
+                    <input type="text" ${NO_AUTOFILL_ATTRS} class="participant-name${linked ? ' is-linked' : ''}"
                            value="${esc(nameShown)}" placeholder="${esc(strings.events.participantName)}"
                            aria-label="${esc(strings.events.participantName)}"${linked ? ' readonly' : ''}>
-                    <input type="text" class="participant-note" value="${esc(noteShown)}"
+                    <input type="text" ${NO_AUTOFILL_ATTRS} class="participant-note" value="${esc(noteShown)}"
                            placeholder="${esc(strings.events.participantNote)}"
                            aria-label="${esc(strings.events.participantNote)}">
                     ${linked
@@ -689,6 +690,7 @@ export const personEventsMethods = uiModule({
         // another: without an entry Escape fell through to the "close
         // everything" fallback and took the person modal underneath with it.
         this.pushDialog('event-editor-modal');
+        noAutofillIn(modal);
         modal.classList.add('active');
         autoGrowAll(modal, '#input-event-note');
         // Baseline for the "unsaved changes" question on close.

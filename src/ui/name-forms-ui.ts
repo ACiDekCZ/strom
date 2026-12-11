@@ -11,6 +11,7 @@
 import { strings } from '../strings.js';
 import type { Person } from '../types.js';
 import { NAME_FORM_CHOICES, nameFormsOf, type NameForm, type NameFormChoice } from '../name-forms.js';
+import { noAutofill } from './no-autofill.js';
 
 const byId = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 
@@ -50,7 +51,7 @@ function makeRow(form: NameForm): HTMLElement {
     input.type = 'text';
     input.className = 'name-form-value';
     input.value = form.value;
-    input.autocomplete = 'off';
+    noAutofill(input);
     input.setAttribute('autocapitalize', 'words');
     input.setAttribute('enterkeyhint', 'next');
     input.setAttribute('aria-label', kindLabel(form.kind));

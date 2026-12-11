@@ -70,6 +70,7 @@ import {
 } from './marriage-order-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { focusFirstInvalidDate } from './date-field-check.js';
+import { noAutofillIn } from './no-autofill.js';
 
 /**
  * The dialog's children and siblings (`siblingIds`) by birth (inBirthOrder: "about 1840" before 1845, the data
@@ -154,6 +155,8 @@ export const relationshipsPanelMethods = uiModule({
             ${this.buildRelSection('children', strings.relationships.children, children, personId, true, isLocked)}
             ${this.buildRelSection('siblings', strings.relationships.siblings, siblings, personId, true, isLocked)}
         `;
+        // The wedding's date, place and address are no saved address of the browser's.
+        noAutofillIn(content);
 
         // The arrows of the order of marriages and "By dates" (spec 152 §1, §3): the panel's session only.
         wireMarriageOrder(content, {
