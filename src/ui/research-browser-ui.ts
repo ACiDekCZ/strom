@@ -49,9 +49,12 @@ export const researchBrowserMethods = uiModule({
         const rid = dl.dataset.browserResearch ?? '';
         const agentDd = dl.querySelector<HTMLElement>('dd[data-row="agent"]');
         if (!agentDd) return;
-        agentDd.textContent = agentRowText(agent.name, agent.away);
-        if (agent.name && !agent.away && agent.name.length > 40) agentDd.title = agent.name;
-        else agentDd.removeAttribute('title');
+        // The agent's row drawn as the default's choice (spec 181 §1: a select, or a device's text) keeps it.
+        if (!agentDd.dataset.choice) {
+            agentDd.textContent = agentRowText(agent.name, agent.away);
+            if (agent.name && !agent.away && agent.name.length > 40) agentDd.title = agent.name;
+            else agentDd.removeAttribute('title');
+        }
         const row = browserRow(info, { agent: agent.name, agentAway: agent.away, phone: phone(), links: this.researchLinkAvailable('archive') });
         let dt = dl.querySelector<HTMLElement>('dt[data-row="browser"]');
         let dd = dl.querySelector<HTMLElement>('dd[data-row="browser"]');

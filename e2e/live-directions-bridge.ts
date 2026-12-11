@@ -94,8 +94,11 @@ export interface ManagedBridge {
     queueNext?: { base: string[]; at: Map<string, string>; clock: number };
     /** `/status.busy` (absent: none sent). */
     busy?: { sessions: number; runs: number };
-    /** `/status.work` (absent: none sent). */
-    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no' };
+    /**
+     * `/status.work` (absent: none sent). `choices` (spec 181, with `run.choose`): the offer of agents, models and
+     * thoroughness; `POST settings/agent` (`settings.agent`) changes its `default` and `own` as the research would.
+     */
+    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no'; choices?: Record<string, unknown> };
     /** Each task carries its place in the whole queue (`queue.page` with a queue read by pages): the write's answer too, as the research sends it. */
     placed?: boolean;
     /** How long a write of a task's place takes before its answer (the research writes its tree first; 0: at once). */
@@ -329,6 +332,24 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         b.limits.maxRuns = max;
         return { status: 200, body: { ok: true, limits: { ...b.limits, running: b.runs?.length ?? 0 } } };
     }
+    // The default agent, model and thoroughness (spec 181): an agent the offer has and can run; a model or effort
+    // left out keeps the agent's own; `for: all` drops the tree's own values, `tree` makes them the tree's.
+    if (path === 'settings/agent' && b.work?.choices) {
+        const c = b.work.choices as { agents: Record<string, unknown>[]; default: Record<string, string>; own: Record<string, boolean> };
+        const agent = c.agents.find(a => a.id === body.agent);
+        if (!agent) return { status: 400, body: { error: 'settings.agent.unknown' } };
+        if (agent.ready === false) return { status: 409, body: { error: 'settings.agent.ready', why: agent.why ?? 'other', ...(agent.resets ? { resets: agent.resets } : {}) } };
+        const own = (agent.default ?? {}) as Record<string, string>;
+        const same = c.default.agent === body.agent;
+        c.default = {
+            agent: body.agent as string,
+            model: typeof body.model === 'string' ? body.model : same ? c.default.model : own.model ?? '',
+            effort: typeof body.effort === 'string' ? body.effort : same ? c.default.effort : own.effort ?? '',
+        };
+        const tree = body.for === 'tree';
+        c.own = { agent: tree, model: tree, effort: tree };
+        return { status: 200, body: { ok: true, work: { choices: c } } };
+    }
     if (path === 'directions/preview') return { status: 200, body: b.preview ?? { inside: [], move: 0 } };
     const undo = /^directions\/(G\d+)\/gather\/undo$/.exec(path);
     if (undo) {
@@ -474,8 +495,8 @@ export async function followManaged(page: Page, opts: {
     links?: string[];
     /** `/status.busy` (absent: none sent). */
     busy?: { sessions: number; runs: number };
-    /** `/status.work` (absent: none sent; `confirm`: whether the terminal asks before a run). */
-    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no' };
+    /** `/status.work` (absent: none sent; `confirm`: whether the terminal asks before a run; `choices`: spec 181's offer). */
+    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no'; choices?: Record<string, unknown> };
     /** The research's name (`/status.tree.name`; absent: Fíškovi). */
     treeName?: string;
     /** `/status.verify`: facts waiting to be verified again (`verify` should be in `features`). */
@@ -526,7 +547,7 @@ export async function followManaged(page: Page, opts: {
         queueReplies: [],
         queueHold: null,
         ...(opts.busy ? { busy: { ...opts.busy } } : {}),
-        ...(opts.work ? { work: { ...opts.work } } : {}),
+        ...(opts.work ? { work: structuredClone(opts.work) } : {}),
         ...(opts.verify ? { verify: { ...opts.verify } } : {}),
         verifyAsks: [],
         ...(opts.runs ? { runs: structuredClone(opts.runs) } : {}),

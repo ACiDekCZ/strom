@@ -10860,6 +10860,34 @@
         .research-tree-agent > dt.research-tree-runs-label { align-self: start; padding-top: 13px; }
         .research-tree-agent > dt.research-tree-runs-label label { font: inherit; color: inherit; cursor: default; }
         .research-tree-agent > dd.research-tree-runs { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+        /* The default agent, model and thoroughness (spec 181 §1): a select each under its label, written at once; a
+           saved row lit for a while; "Only for this tree" across both columns; the default that cannot run now said under it. */
+        .research-tree-agent > dt.research-tree-choice-label { align-self: start; padding-top: 17px; }
+        .research-tree-agent > dt.research-tree-choice-label label { font: inherit; color: inherit; cursor: default; }
+        .research-tree-agent > dd.research-tree-choice {
+            position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; border-radius: var(--r-md);
+            box-shadow: -6px 0 0 transparent, 6px 0 0 transparent; transition: background-color 1.6s ease, box-shadow 1.6s ease;
+        }
+        .research-tree-agent > dd.research-tree-choice > select { max-width: 340px; }
+        .research-tree-agent > dd.research-tree-choice.is-changed { background: var(--primary-soft); box-shadow: -6px 0 0 var(--primary-soft), 6px 0 0 var(--primary-soft); }
+        .research-tree-agent > dd.research-tree-scope { grid-column: 1 / -1; padding: 6px 0; border-top: 1px solid var(--divider); }
+        .research-tree-choice__note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--warning-text); overflow-wrap: anywhere; }
+        .research-tree-agent > dd.research-tree-scope .settings-desc { overflow-wrap: anywhere; }
+        @media (pointer: coarse) {
+            /* The select is 44 px (.read-refine-select): its label on the select's middle line. */
+            .research-tree-agent > dt.research-tree-choice-label { padding-top: 21px; }
+        }
+        @media (max-width: 640px) {
+            /* The label over its select, the select full width (as the most agents' row). */
+            .research-tree-agent > dt.research-tree-choice-label { grid-column: 1 / -1; padding: 9px 0 0; border-top: 1px solid var(--divider); }
+            .research-tree-agent > dt.research-tree-choice-label:first-child { border-top: 0; }
+            .research-tree-agent > dd.research-tree-choice { grid-column: 1 / -1; padding-top: 4px; border-top: 0; }
+            .research-tree-agent > dd.research-tree-choice > select { max-width: none; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .research-tree-agent > dt.research-tree-choice-label { padding-top: 19px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .research-tree-agent > dd.research-tree-choice { transition: none; } }
         .research-tree-runs__stepper { display: inline-flex; align-items: center; gap: 4px; }
         .modal .research-tree-runs__step {
             flex: none; width: 32px; height: 30px; min-width: 32px; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: var(--r-md);

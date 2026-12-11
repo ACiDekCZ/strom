@@ -29,19 +29,25 @@ import { bookTitle } from '../research-books.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { READ_SOURCE_TASK_FEATURE, type ReadTaskSetting } from '../research-read-task.js';
 import { readTaskSettingHtml, type ReadTaskSettingNote } from './read-task-setting-view.js';
-import { startPend, endPend, dropPend, pendAttrs, pendStatusHtml } from './switch-pend.js';
+import { startPend, endPend, dropPend, pendAttrs, pendStatusHtml, pendRefusalHtml, clearPendRefusals } from './switch-pend.js';
+import { agentSettingsOf, type AgentDefaultChange, type RunChoice, type RunChoices } from '../run-choices.js';
+import {
+    agentDefaultAfter, agentDefaultChange, agentDefaultRefusal, agentDefaultSaved, agentDefaultView,
+    type AgentDefaultOption, type AgentDefaultRow,
+} from './agent-default-view.js';
+import { agentRowText } from './research-browser-ui.js';
 import { researchAutoState, patchResearchAutoState, researchSendPreviewSkipped, noteResearchSendPreviewSkipped, announcedResearchScheme } from '../research-device.js';
 import { sourceReadingHash, unverifiedOlderSources, newTieSendMode } from '../research-sync.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { el, readTree, researchHere, liveSession } from './research-ui.js';
-import { inDeviceMode } from './device-mode-ui.js';
+import { inDeviceMode, deviceComputerName } from './device-mode-ui.js';
 import { researchDisplayName, researchSendMode, onBridgeStatus, lastBridgeStatus } from './research-sync-ui.js';
 import { SettingsManager } from '../settings.js';
 import { formatBytesShort } from './originals-ui.js';
 import { isBetaBuildHere } from '../pwa.js';
 import { runLimit, runLimitCap, runLimitOn } from '../research-runs.js';
-import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN } from '../research-runs-write.js';
+import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault } from '../research-runs-write.js';
 import { commandLine } from './research-live-ui.js';
 import { houseStatus, houseFeature, setHousesAuto } from '../house-bridge.js';
 import { housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from './houses-auto-view.js';
@@ -144,6 +150,26 @@ const RUNS_PEND = 'tree:runs';
  * a research waiting for its agent (`away`: no row), a redraw held while the field is typed in (`stale`).
  */
 const runsMax: { rid: string; want?: number; sending?: number; note?: { text: string; command?: string | null }; away?: boolean; stale?: boolean } = { rid: '' };
+
+/**
+ * The default agent, model and thoroughness (spec 181 §1): a write on its way (`sending`: its row, the values
+ * shown at once, the switch), the research's answer until its status says the same (`answered`), the row lit
+ * once saved (`changed`), a research waiting for its agent or said to be an archive (`away`: today's text) and
+ * a redraw held while a select is open (`stale`).
+ */
+const agentDefault: {
+    rid: string; away?: boolean; stale?: boolean; changed?: AgentDefaultRow;
+    sending?: { row: AgentDefaultRow; shown: RunChoice; forTree: boolean };
+    answered?: RunChoices;
+} = { rid: '' };
+/** The write state of each row (switch-pend), `research-agent:<row>`. */
+const AGENT_PEND = 'research-agent:';
+/** How long a saved row stays lit (as the Browser row's change). */
+const AGENT_CHANGED_MS = 4000;
+let agentChangedTimer: ReturnType<typeof setTimeout> | null = null;
+const AGENT_SELECT_IDS: Record<Exclude<AgentDefaultRow, 'scope'>, string> = {
+    agent: 'research-agent-select', model: 'research-model-select', effort: 'research-effort-select',
+};
 const INTAKE_PEND = 'tree:intake';
 const SORT_CONFIRM_PEND = 'tree:sortconfirm';
 const RUN_CONFIRM_PEND = 'tree:runconfirm';
@@ -433,6 +459,13 @@ export const researchTreeSettingsMethods = uiModule({
             this.renderBrowserRows(agentDl, { name: st?.agentName ?? '', away: agentAway }, st?.browser);
             this.watchBrowserRows();
         }
+        // The default agent, model and thoroughness (spec 181 §1): under the agent's row, above the most agents.
+        if (agentDefault.sending) dropPend(`${AGENT_PEND}${agentDefault.sending.row}`);
+        agentDefault.rid = link.id;
+        agentDefault.away = agentAway;
+        delete agentDefault.sending; delete agentDefault.answered; delete agentDefault.changed; delete agentDefault.stale;
+        clearPendRefusals(AGENT_PEND);
+        this.renderResearchAgentRows();
         // The most agents at once (spec 126 U10 §5): the last row of the agent's box.
         runsMax.rid = link.id;
         runsMax.away = agentAway;
@@ -585,6 +618,7 @@ export const researchTreeSettingsMethods = uiModule({
                 this.renderResearchHypothesesRow();
                 this.renderResearchReadTaskRow();
                 this.renderResearchBooksRow();
+                this.renderResearchAgentRows();
                 this.renderResearchRunsRow();
                 this.renderOffLineSettings();
             });
@@ -603,6 +637,211 @@ export const researchTreeSettingsMethods = uiModule({
                 field.focus();
             }
         }
+    },
+
+    /**
+     * Spec 181 §1: the research's offer of the default agent, model and thoroughness for the dialog's research
+     * (`settings.agent` and `work.choices`; null: an older research, an archive, a research waiting for its agent),
+     * the research's answer to a write standing in until its status says the same.
+     */
+    researchAgentChoicesNow(): { c: RunChoices | null; up: boolean; agentName: string } {
+        const rid = agentDefault.rid;
+        const ctx = this.historyManageContext();
+        const last = (ctx?.researchId === rid ? ctx.lastStatus : this.researchStatusOf(rid)) ?? lastBridgeStatus(rid);
+        const features = ctx?.researchId === rid ? ctx.features : last?.features ?? [];
+        const said = agentDefault.away || (rid && this.researchAgentlessFor(rid)) ? null : agentSettingsOf({ features, work: last?.work });
+        const answered = agentDefault.answered;
+        if (answered && said && said.default.agent === answered.default.agent && said.default.model === answered.default.model
+            && said.default.effort === answered.default.effort) delete agentDefault.answered;
+        return { c: said ? agentDefault.answered ?? said : null, up: this.researchBridgeUp(rid), agentName: last?.agentName ?? '' };
+    },
+
+    /**
+     * Spec 181 §1 (K1.1–K1.4): the agent's box of Research for this tree with the research's offer — the agent a
+     * select (two or more agents of use; one that cannot run here disabled with why; the default that cannot run
+     * now stays chosen with its sentence), else today's text; under it Model and Thoroughness (none for an agent
+     * without one) and "Only for this tree". Each change is written at once through the bridge (no mark); without
+     * the bridge the rows rest disabled with their last values. A device (D4) shows the rows as text and where they
+     * change. Without the offer: today's text only.
+     */
+    renderResearchAgentRows(force = false): void {
+        const dl = document.querySelector<HTMLElement>(`#${SETTINGS_ID} dl.research-tree-agent`);
+        const agentDd = dl?.querySelector<HTMLElement>('dd[data-row="agent"]');
+        if (!dl || !agentDd) return;
+        const agentDt = agentDd.previousElementSibling as HTMLElement | null;
+        const { c, up, agentName } = this.researchAgentChoicesNow();
+        const device = inDeviceMode();
+        const active = document.activeElement as HTMLElement | null;
+        if (c && !device && !force && active && dl.contains(active) && active.matches('.research-tree-choice__select, #research-agent-for-tree')) {
+            agentDefault.stale = true;
+            return;
+        }
+        delete agentDefault.stale;
+        // Taken before the rows go: the control that had the focus gets it back in its new row.
+        const focusId = active && dl.contains(active) ? active.id : '';
+        dl.querySelectorAll('[data-row="model"], [data-row="effort"], [data-row="scope"]').forEach(e => e.remove());
+        const asText = (text: string): void => {
+            delete agentDd.dataset.choice;
+            agentDd.className = 'install-ready-agent';
+            agentDd.textContent = text;
+            if (agentDt) {
+                agentDt.className = '';
+                agentDt.textContent = strings.install.agentRowLabel;
+            }
+        };
+        if (!c) {
+            if (agentDd.dataset.choice) asText(agentRowText(agentName, !!agentDefault.away));
+            return;
+        }
+        const sending = agentDefault.sending;
+        const v = agentDefaultView(c, sending?.shown ?? c.default, sending?.forTree);
+        const runsDt = dl.querySelector('dt[data-row="runs"]');
+        const put = (...nodes: HTMLElement[]): void => { for (const n of nodes) dl.insertBefore(n, runsDt); };
+        const row = (name: 'model' | 'effort', label: string, text: string, html?: string): void => {
+            const dt = el('dt', html !== undefined ? 'research-tree-choice-label' : undefined);
+            dt.dataset.row = name;
+            const dd = el('dd', html !== undefined ? `research-tree-choice${agentDefault.changed === name ? ' is-changed' : ''}` : undefined);
+            dd.dataset.row = name;
+            if (html !== undefined) {
+                dt.innerHTML = `<label for="${AGENT_SELECT_IDS[name]}">${esc(label)}</label>`;
+                dd.innerHTML = html;
+            } else {
+                dt.textContent = label;
+                dd.textContent = text;
+            }
+            put(dt, dd);
+        };
+        const r = strings.read;
+        if (device) {
+            // D4: the default is the computer's; the rows as text and where they change.
+            asText(v.text.agent);
+            agentDd.dataset.choice = 'text';
+            row('model', r.colModel, v.text.model);
+            if (v.efforts) row('effort', r.colThorough, v.text.effort);
+            const scope = el('dd', 'research-tree-scope');
+            scope.dataset.row = 'scope';
+            scope.appendChild(el('span', 'research-tree-runs__hint', strings.research.agentOnPc(deviceComputerName())));
+            put(scope);
+            return;
+        }
+        const select = (name: Exclude<AgentDefaultRow, 'scope'>, options: AgentDefaultOption[], value: string): string => {
+            const key = `${AGENT_PEND}${name}`;
+            const mine = sending?.row === name;
+            const off = !up ? ' disabled' : mine ? pendAttrs(key) : sending ? ' aria-disabled="true"' : '';
+            const current = options.find(o => o.value === value)?.text ?? '';
+            return `<select class="read-refine-select research-tree-choice__select" id="${AGENT_SELECT_IDS[name]}" data-field="${name}" title="${esc(current)}"${off}>${
+                options.map(o => `<option value="${esc(o.value)}"${o.value === value ? ' selected' : ''}${o.disabled ? ' disabled' : ''}>${esc(o.text)}</option>`).join('')
+            }</select>${mine ? pendStatusHtml(key) : ''}${pendRefusalHtml(key)}`;
+        };
+        if (v.agentSelect) {
+            agentDd.dataset.choice = 'select';
+            agentDd.className = `research-tree-choice${agentDefault.changed === 'agent' ? ' is-changed' : ''}`;
+            agentDd.removeAttribute('title');
+            agentDd.innerHTML = select('agent', v.agents, v.shown.agent)
+                + (v.defaultDown ? `<p class="research-tree-choice__note">${esc(v.defaultDown)}</p>` : '');
+            if (agentDt) {
+                agentDt.className = 'research-tree-choice-label';
+                agentDt.innerHTML = `<label for="${AGENT_SELECT_IDS.agent}">${esc(strings.install.agentRowLabel)}</label>`;
+            }
+        } else if (agentDd.dataset.choice) {
+            asText(agentRowText(agentName, false));
+        }
+        row('model', r.colModel, '', select('model', v.models, v.shown.model));
+        if (v.efforts) row('effort', r.colThorough, '', select('effort', v.efforts, v.shown.effort));
+        const scopeKey = `${AGENT_PEND}scope`;
+        const scopeMine = sending?.row === 'scope';
+        const scope = el('dd', 'research-tree-scope');
+        scope.dataset.row = 'scope';
+        const s = strings.research;
+        scope.innerHTML = `
+            <label class="settings-checkbox research-tree-scope__switch"${scopeMine ? pendAttrs(scopeKey).replace(' aria-disabled="true"', '') : ''}>
+                <input type="checkbox" role="switch" id="research-agent-for-tree"${v.forTree ? ' checked' : ''}${!up ? ' disabled' : sending ? ' aria-disabled="true"' : ''}>
+                <span class="settings-text">
+                    <span class="settings-name">${esc(s.agentForTree)}</span>
+                    <span class="settings-desc">${esc(v.forTree ? s.agentScopeTree : s.agentScopeAll)}</span>${scopeMine ? pendStatusHtml(scopeKey) : ''}
+                </span>
+            </label>${pendRefusalHtml(scopeKey)}`;
+        put(scope);
+        dl.querySelectorAll<HTMLSelectElement>('select.research-tree-choice__select').forEach(sel => {
+            sel.addEventListener('change', () => this.pickResearchAgentDefault(sel.dataset.field as Exclude<AgentDefaultRow, 'scope'>, sel.value));
+            // A redraw held while the select had the focus comes when it is left.
+            sel.addEventListener('blur', () => {
+                window.setTimeout(() => {
+                    const now = document.activeElement as HTMLElement | null;
+                    if (agentDefault.stale && !now?.matches('.research-tree-choice__select, #research-agent-for-tree')) this.renderResearchAgentRows();
+                }, 0);
+            });
+        });
+        const box = scope.querySelector<HTMLInputElement>('#research-agent-for-tree');
+        box?.addEventListener('change', () => this.pickResearchAgentDefault('scope', box.checked ? 'tree' : 'all'));
+        if (focusId) dl.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
+    },
+
+    /** A choice made in the agent's box: its write, or (a write on its way, no bridge, nothing new) the rows as they were. */
+    pickResearchAgentDefault(row: AgentDefaultRow, value: string): void {
+        const { c, up } = this.researchAgentChoicesNow();
+        if (!c || !up || agentDefault.sending) { this.renderResearchAgentRows(true); return; }
+        const was = agentDefaultView(c);
+        if (row === 'scope') {
+            const forTree = value === 'tree';
+            void this.setResearchAgentDefault(row, agentDefaultChange(row, was.shown, forTree), was.shown, forTree);
+            return;
+        }
+        const shown = agentDefaultAfter(c, was.shown, row, value);
+        if (shown.agent === was.shown.agent && shown.model === was.shown.model && shown.effort === was.shown.effort) {
+            this.renderResearchAgentRows(true);
+            return;
+        }
+        void this.setResearchAgentDefault(row, agentDefaultChange(row, shown, was.forTree), shown, was.forTree);
+    },
+
+    /**
+     * Spec 181 §1 (D2): `POST /settings/agent` at once — the new value shown and locked while on its way, the rows
+     * drawn again from the research's answer (the new agent's model and thoroughness), the row lit for a while and
+     * said; refused: the value back and the sentence under it (a busy research with Try again), no toast; an
+     * archive: today's text.
+     */
+    async setResearchAgentDefault(row: AgentDefaultRow, change: AgentDefaultChange, shown: RunChoice, forTree: boolean): Promise<void> {
+        const rid = agentDefault.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        const before = this.researchAgentChoicesNow().c;
+        if (!base || !before || agentDefault.sending) { this.renderResearchAgentRows(true); return; }
+        const key = `${AGENT_PEND}${row}`;
+        clearPendRefusals(AGENT_PEND);
+        if (agentChangedTimer) clearTimeout(agentChangedTimer);
+        delete agentDefault.changed;
+        agentDefault.sending = { row, shown, forTree };
+        startPend(key, { redraw: () => this.renderResearchAgentRows(true) });
+        this.renderResearchAgentRows(true);
+        const r = await postAgentDefault(base, change);
+        if (agentDefault.rid !== rid || agentDefault.sending?.row !== row) { dropPend(key); return; }
+        if (r.ok) {
+            await endPend(key);
+            const none = { agent: false, model: false, effort: false };
+            // The research answers its new offer; one that does not: the values written stand in until its status.
+            const now = r.choices ?? { ...before, default: { ...shown }, own: forTree ? { agent: true, model: true, effort: true } : none };
+            agentDefault.answered = now;
+            agentDefault.changed = row;
+            agentChangedTimer = setTimeout(() => {
+                agentChangedTimer = null;
+                delete agentDefault.changed;
+                document.querySelector(`#${SETTINGS_ID} dl.research-tree-agent > dd.is-changed[data-row="${row}"]`)?.classList.remove('is-changed');
+            }, AGENT_CHANGED_MS);
+            const live = document.querySelector<HTMLElement>(`#${SETTINGS_ID} .browser-live`);
+            if (live) live.textContent = agentDefaultSaved(now, row, now.default, forTree);
+        } else {
+            const agent = before.agents.find(a => a.id === change.agent)?.name ?? change.agent;
+            const said = agentDefaultRefusal(r, agent, deviceComputerName());
+            if (said.away) {
+                await endPend(key);
+                agentDefault.away = true;
+            } else {
+                await endPend(key, { text: said.text, ...(said.retry ? { retry: () => void this.setResearchAgentDefault(row, change, shown, forTree) } : {}) });
+            }
+        }
+        delete agentDefault.sending;
+        this.renderResearchAgentRows(true);
     },
 
     /**
