@@ -67,8 +67,48 @@ export function genderRulesApply(surname: string, data: StromData): boolean {
     return isPolishAdjectival(surname) || czechRulesApply(data);
 }
 
+/**
+ * A double-barrelled surname split at its hyphens, the separators kept
+ * (["Dvořáček", "-", "Hohenstein"]); null where it is one name (no hyphen, or
+ * a part without a letter).
+ */
+function surnameParts(surname: string): string[] | null {
+    const parts = surname.trim().split(/(\s*-\s*)/);
+    if (parts.length < 3) return null;
+    for (let i = 0; i < parts.length; i += 2) if (!/\p{L}/u.test(parts[i])) return null;
+    return parts;
+}
+
 /** The forms the rules give a surname in this tree: the masculine ones it could come from, and its feminine form. */
 function ruleForms(surname: string, data: StromData): { masculine: string[]; feminine: string | null } {
+    // A double-barrelled surname takes its form part by part (Dvořáček-Hohenstein →
+    // Dvořáčková-Hohensteinová); a part the rules do not know stays as it is.
+    const parts = surnameParts(surname);
+    if (parts) {
+        let feminine = '';
+        let feminineChanged = false;
+        let masculine = [''];
+        let masculineChanged = false;
+        parts.forEach((part, i) => {
+            if (i % 2 === 1) {
+                feminine += part;
+                masculine = masculine.map(m => m + part);
+                return;
+            }
+            const rule = singleRuleForms(part, data);
+            if (rule.feminine) feminineChanged = true;
+            feminine += rule.feminine ?? part;
+            if (rule.masculine.length > 0) masculineChanged = true;
+            const options = rule.masculine.length > 0 ? rule.masculine : [part];
+            masculine = masculine.flatMap(m => options.map(o => m + o));
+        });
+        return { masculine: masculineChanged ? masculine : [], feminine: feminineChanged ? feminine : null };
+    }
+    return singleRuleForms(surname, data);
+}
+
+/** ruleForms for one name (no double-barrelled split). */
+function singleRuleForms(surname: string, data: StromData): { masculine: string[]; feminine: string | null } {
     const pl = polishPair(surname);
     if (pl && !pl.isFeminine) return { masculine: [], feminine: pl.feminine };
     // A woman's -ska/-cka whose men's -ski/-cki the tree has is Polish on any tree (Jaworska of Jaworski, never Jaworsková).
@@ -98,7 +138,17 @@ export function masculineFormInTree(surname: string, data: StromData): string | 
     const forms = ruleForms(surname, data).masculine;
     if (forms.length === 0) return null;
     const known = treeSignals(data).surnames;
-    return forms.find(f => known.has(surnameKey(f))) ?? forms[0];
+    const whole = forms.find(f => known.has(surnameKey(f)));
+    if (whole) return whole;
+    // A double-barrelled one the tree does not have whole: each part as the tree has it (Svobodová-Fíšková → Svoboda-Fíšek).
+    const parts = surnameParts(surname);
+    if (!parts) return forms[0];
+    return parts.map((part, i) => {
+        if (i % 2 === 1) return part;
+        const own = singleRuleForms(part, data).masculine;
+        if (own.length === 0) return part;
+        return own.find(f => known.has(surnameKey(f))) ?? own[0];
+    }).join('');
 }
 
 /** Polish letters; "ó" counts only in a name without a Czech letter (Czech writes it in loanwords). */

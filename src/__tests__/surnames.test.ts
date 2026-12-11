@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
     surnameKey, surnameForms, sameSurname, addSurnameGroup, removeSurnameGroup, surnamesInTree,
-    masculineForm, feminineForm, czechRulesApply, feminineFormIn, masculineFormIn, genderRulesApply,
+    masculineForm, feminineForm, czechRulesApply, feminineFormIn, masculineFormIn, masculineFormInTree, genderRulesApply,
 } from '../surnames.js';
 import { setLanguage } from '../strings.js';
 import { StromData, Person, PersonId } from '../types.js';
@@ -396,5 +396,40 @@ describe('Polish adjectival surnames pair the Polish way, never the Czech one', 
     it('too short a stem is no Polish adjective', () => {
         expect(feminineForm('Wski')).not.toBe('Wska');
         expect(masculineFormIn('Ska', tree())).toBeNull();
+    });
+});
+
+describe('a double-barrelled surname takes its form part by part (1211)', () => {
+    beforeAll(() => setLanguage('cs'));
+    afterAll(() => setLanguage('en'));
+
+    it('feminine: each part the rules know, the rest as it is', () => {
+        const data = tree();
+        expect(feminineFormIn('Dvořáček-Hohenstein', data)).toBe('Dvořáčková-Hohensteinová');
+        expect(feminineFormIn('Svoboda-Brodský', data)).toBe('Svobodová-Brodská');
+        expect(feminineFormIn('Kočí-Novák', data)).toBe('Kočí-Nováková');
+        expect(feminineFormIn('Kočí-Macků', data)).toBeNull();
+        expect(feminineFormIn('Nováková-Brodská', data)).toBeNull();
+        // The separator stays as written.
+        expect(feminineFormIn('Dvořáček - Hohenstein', data)).toBe('Dvořáčková - Hohensteinová');
+    });
+
+    it('masculine: each part back, the tree\'s spelling where it has one', () => {
+        const data = tree(undefined, [person('a', 'Jan', 'Fíšek'), person('b', 'Petr', 'Svoboda')]);
+        expect(masculineFormInTree('Svobodová-Fíšková', data)).toBe('Svoboda-Fíšek');
+        expect(masculineFormInTree('Brodská-Hohenstein', data)).toBe('Brodský-Hohenstein');
+        expect(masculineFormIn('Brodská-Tichá', data)).toBe('Brodský-Tichý');
+        expect(masculineFormIn('Kočí-Hohenstein', data)).toBeNull();
+    });
+
+    it('both forms are one family', () => {
+        const data = tree();
+        expect(sameSurname('Dvořáček-Hohenstein', 'Dvořáčková-Hohensteinová', data)).toBe(true);
+        expect(surnameForms('Brodský-Tichý', data)).toContain('Brodská-Tichá');
+    });
+
+    it('a hyphen without a name on both sides is one name', () => {
+        expect(feminineFormIn('Novák-', tree())).toBeNull();
+        expect(feminineFormIn('Novák-[?]', tree())).toBeNull();
     });
 });
