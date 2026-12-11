@@ -657,7 +657,11 @@ Jahren geboren sind. Verglichen wird ohne Groß- und Kleinschreibung und ohne Di
 - Das Zusammenführen zweier Personen eines Stammbaums ist etwas anderes als das Zusammenführen zweier Stammbäume
   oder der Import eines Stammbaums in einen Stammbaum ([A8](A8-merging-trees.md)): das führt ein Assistent, und es
   lässt sich zurücknehmen ([A8.12](A8-merging-trees.md#A8.12)).
+- **Ab App 3.38.0:** im Fenster **Personen zusammenführen** heißt die frühere Schaltfläche **Vorschau** jetzt
+  **Verwandte vergleichen**: sie zeigt die Verwandten beider Personen im Stammbaum nebeneinander. Abweichende Daten
+  stehen im Fenster als Datum („10.8.1851“, „um 1850“), nicht in der gespeicherten Form.
 
+<!-- zdroj 3.38.0: app:f012451c index.html person-merge-compare-btn, src/ui/merge-ui.ts previewPersonMerge (TreeCompare.showComparison), shownConflictValue (formatFlexDate) · strings.ts personMerge.compareSurroundings · dirigent:prace/1210-app-ux-opravy O5 -->
 <!-- zdroj: app:src/validation.ts:1084 birthYears, :1127 checkPossibleDuplicates STAND_IN_YEARS_SLACK · strings.ts treeManager.valGroupPossibleDuplicate, twoPeople · odkaz na A8: spec 134 (dokumentace „A5.6 odkaz“) -->
 
 <a id="A5.6.1"></a>
@@ -703,7 +707,11 @@ unvereinbarem Geschlecht.
 - **Bedienung:** **Zur Person**, **Vorhandene verwenden** · ausschalten mit **Einstellungen → Hinweise →
   Duplikat-Vorschläge**.
 - **Gilt seit:** App 1.4.0
+- **Ab App 3.38.0:** bei **Kind hinzufügen** sagt der Hinweis auch, dass eine ähnliche Person schon ein Kind der
+  Person ist: „{Name (*Jahr)} ist bereits ein Kind dieses Paares.“ oder „… ist bereits ein Kind von {Elternteil}.“
+  ([A9.11](A9-using-the-app.md#A9.11)).
 
+<!-- zdroj 3.38.0: app:471774be src/ui/duplicate-suggest.ts alreadyChildNotes (druhý rodič z rel-other-parent-select) · strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · dirigent:prace/1210-app-ux-opravy Z12 -->
 <!-- zdroj: app:src/ui/duplicate-suggest.ts:22 MAX_SUGGESTIONS, :75 runDuplicateCheck · findSimilarPersons SIMILAR_PERSON_THRESHOLD · strings.ts duplicateSuggest.settingLabel, useExisting -->
 
 <a id="A5.7"></a>

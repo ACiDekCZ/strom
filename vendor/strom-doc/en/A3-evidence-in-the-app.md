@@ -191,7 +191,11 @@ of evidence of a person ([R3.8.1](R3-verification-and-citation.md#R3.8.1)).
   **Another entry from the same register** takes over the archive, call number and link; **Folio/page**, **Image**
   and **Other location** stay empty and the cursor stands in **Folio/page**. **Another page** at a source with fields
   also takes over the call number. An older source (the location as one text) behaves as before.
+- **From app 3.38.0:** **Another page** does not take the previous entry's image number into the link: with image 48
+  the number is left out of the link “…/48”, “?pg=48” or “#page=48”. A link without the image number and a source
+  without an image stay as they are.
 
+<!-- zdroj 3.38.0: app:0fbe7d4d src/source-page.ts bookUrl (cesta, parametr, kotva; bez snímku beze změny), src/ui/sources.ts otherPageFromPicker · src/__tests__/source-page.test.ts · dirigent:prace/1210-app-ux-opravy C3 -->
 <!-- zdroj: app:src/ui/sources.ts:1427 renderSourcePickerList, :322 sourceMatches, :1475 currentCitationSourceIds, :1505 noteRecentSource, :1526 otherPageFromPicker, :1554 createSourceFromPicker, :1569 suggestedSourceTitle, :1181 startSameBookEntry · src/settings.ts:12 RECENT_SOURCES_MAX · strings.ts sources.pickTitle/searchPlaceholder/recent/all/createNew/newTitleMarriage/otherPage/otherPageTitle/sameBook · 3.25.0: app:7327b758 src/source-page.ts sameBookReference (ENTRY_PART, DATE_PART, whole), src/ui/sources.ts:1217 (nepoznaný tvar označený) · CHANGELOG.cs.md 3.25.0 · dirigent:test/vysledek-1107-nejista-mista.md · 3.27.0: app:9732853b (další zápis s poli, Jiná stránka se signaturou), c3278633 sourcePlaceSearchText -->
 
 <a id="A3.2.2"></a>

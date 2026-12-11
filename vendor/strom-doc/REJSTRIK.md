@@ -1849,7 +1849,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Stammbäume zusammenführen · Stammbaum importieren · Empfangene Änderungen | Der Assistent in sechs Schritten, durch den ab App 3.32.0 jedes Zusammenführen geht: eine GEDCOM-Datei, ein anderer Stammbaum, eine Ansicht oder empfangene Änderungen in einen gewählten Stammbaum oder in einen neuen. Er schreibt nichts ohne die Sicherung **Vor dem Zusammenführen** und ohne Prüfung der Summen; jede Person des Imports landet genau einmal. |
 | pl | Scalanie drzew · Import drzewa · Otrzymane zmiany | Kreator w sześciu krokach, przez który od aplikacji 3.32.0 przechodzi każde scalenie: plik GEDCOM, inne drzewo, widok lub otrzymane zmiany do wybranego drzewa albo do nowego. Nie zapisze nic bez kopii **Przed scaleniem** i bez sprawdzenia sum; każda osoba importu trafia dokładnie raz. |
 
-- **Čísla:** [A8.5](cs/A8-merging-trees.md#A8.5), A8.5.1, A8.6, A8.6.1, A8.7, A8.8, A8.9, A8.10, A8.11, A14.5, S6.7
+- **Čísla:** [A8.5](cs/A8-merging-trees.md#A8.5), A8.5.1, A8.5.2, A8.6, A8.6.1, A8.7, A8.8, A8.9, A8.10, A8.11, A14.5, S6.7
 
 <a id="merge-with-existing"></a>
 ### Sloučit s existujícím

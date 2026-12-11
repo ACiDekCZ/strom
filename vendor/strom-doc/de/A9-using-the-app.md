@@ -3,7 +3,8 @@
 
 Wo in der Strom-App was ist, wie die Bedienelemente heißen und was dem Menschen bleibt. Es gilt gleich für den
 Menschen, für einen Bildschirmleser und für einen Agenten, der die Seite mit den Werkzeugen des Browsers liest.
-Beschreibt die Strom-App 3.25.0 und die Forschung 1.29.0; die Suche im Stammbaum ([A9.10](#A9.10)) die App 3.36.0 und die Forschung 1.41.0.
+Beschreibt die Strom-App 3.25.0 und die Forschung 1.29.0; die Suche im Stammbaum ([A9.10](#A9.10)) die App 3.36.0 und die Forschung 1.41.0;
+die Eingabe von Personen ([A9.11](#A9.11) bis [A9.13](#A9.13)) die App 3.38.0.
 
 <!-- zdroj: dirigent:spec/063-computer-use-usnadnit K1.1, K1.3, K1.4, K1.5 · test/vysledek-063-pruzkum.md kolo 2 (A1–A7) · app:CHANGELOG.cs.md 3.25.0 -->
 
@@ -659,3 +660,93 @@ Anfrage bleibt, so lässt sich das nächste Ergebnis öffnen.
 - **Gilt seit:** App 3.36.0
 
 <!-- zdroj: app:cc8fc500 src/ui/fulltext-reveal.ts (hlavička: osoba fokus / Upravit na poli, vyprávění markFound, poznámka v editoru vlastníka, pramen editor nebo prohlížeč, materiál, výzkum v Co ví výzkum, místo, linie a seznam; kde strom nejde měnit: stránka osoby, prohlížeč pramene; FT_FLASH_MS 2500) · src/ui/search.ts openFtHit · strings.ts search.ft.edit · dirigent:spec/165 §5 -->
+
+<a id="A9.11"></a>
+## A9.11 Elternteil, Partner, Kind oder Geschwister hinzufügen
+
+Der Dialog **Elternteil hinzufügen**, **Partner hinzufügen**, **Kind hinzufügen** und **Geschwister hinzufügen** (aus
+dem Menü der Person, von der Karte und aus dem Fenster **Beziehungen: {Name}**) legt eine neue Person an oder
+verknüpft eine Person, die schon im Stammbaum ist (**Vorhandene Person verknüpfen**).
+
+- **Schließen mit ausgefüllten Angaben:** ×, **Abbrechen** und Esc fragen wie beim Bearbeiten einer Person:
+  **Ungespeicherte Änderungen** („Die Personendetails haben ungespeicherte Änderungen.“) mit **Bleiben**, **Änderungen
+  verwerfen** und **Hinzufügen** (beim Verknüpfen **Verknüpfen**). Es zählen Vorname, Nachname, Datum und Ort von
+  Geburt und Tod, der angehakte Tod und beim Verknüpfen die gewählte Person; das vorausgefüllte Geschlecht und der
+  andere Elternteil nicht. Esc bei offener Frage führt zurück in den Dialog. Ohne Ausgefülltes schließt sich der
+  Dialog sofort.
+- **Enter** springt zum nächsten Feld: Vorname, Nachname, Geschlecht, Datum und Ort der Geburt, Datum und Ort des
+  Todes. Im letzten sichtbaren Feld fügt es die Person hinzu. Die Tastatur des Telefons hat auf der Enter-Taste
+  „Weiter“, im letzten Feld „Fertig“.
+- **Orte:** der Ort der Geburt und des Todes bietet die Orte des Stammbaums an.
+- **Vorhandene Person verknüpfen** sucht nach dem schon geschriebenen Namen, und der Cursor steht in der Suche.
+- **Kind hinzufügen:** eine ähnliche Person, die schon ein Kind der Person ist, wird über dem Angebot ähnlicher
+  Personen genannt: „{Name (*Jahr)} ist bereits ein Kind dieses Paares.“, wenn sie auch ein Kind des gewählten
+  anderen Elternteils ist, sonst „{Name (*Jahr)} ist bereits ein Kind von {Elternteil}.“
+  ([A5.6.2](A5-tree-check.md#A5.6.2)).
+- **Datum** hat in allen Datumsfeldern (Bearbeiten einer Person, Dialog … hinzufügen, Ereignis, Partnerschaft, Quelle)
+  einen Hinweis: „Genau, Jahr oder Schätzung: 15.5.1880 · um 1880 · vor 1900 · 1880–1885“, im Feld als Beispiel
+  „15.5.1880 · um 1880 · vor 1900 · 1880–1885“. Ein unlesbares Datum wird nicht gespeichert: „Ungültiges Datum.
+  Möglich sind z. B. 15.5.1880, 5/1880, 1880, „um 1880“, „vor 1900“ oder 1880–1885.“
+- **Bedienung:** App: Menü der Person, Karte, Fenster **Beziehungen: {Name}** › **+ … hinzufügen**.
+- **Gilt seit:** App 3.38.0
+
+<!-- zdroj: app:b49b0497 src/ui/relation-modal.ts hasRelationModalChanges (rel-firstname … rel-deathplace, rel-is-deceased, v propojení relationPicker), requestCloseRelationModal (showUnsavedEditorDialog, linkButton / buttons.add), src/ui/misc.ts (Esc: otevřený dotaz → zůstat) · strings.ts personModal.unsavedMessage, relationships.unsavedTitle, unsavedStay, unsavedDiscard · app:b2717260 (Enter a enterkeyhint next/done, nextVisible) · 63ad717d (places-datalist u místa narození a úmrtí) · 471774be src/ui/relation-modal.ts (relationPicker.search napsaného jména), src/ui/duplicate-suggest.ts alreadyChildNotes, strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · 46671b2b strings.ts personModal.dateHint, placeholders.flexDate, personModal.invalidDate · src/ui/context-menu.ts, relationships-panel.ts, renderer.ts addRelation · strings.ts relationModal.addParent, addPartner, addChild, addSibling, linkExisting · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy C2, Z2, Z7, Z9, Z12 -->
+
+<a id="A9.12"></a>
+## A9.12 Der Assistent Familie hinzufügen
+
+Der Assistent **Familie hinzufügen** legt um eine Person auf einmal Eltern, Partner, Geschwister und Kinder an. Der
+Nachname, den eine Zeile anbietet, kommt aus der Stammlinie der Person.
+
+- **Nachname, solange ihn niemand schreibt:**
+  - **Mutter** und **Partner** haben keinen vorausgefüllten Nachnamen; bei der Mutter und einer Partnerin steht im
+    leeren Feld **Geburtsname**;
+  - **Vater** und **Geschwister** haben den Nachnamen der Stammlinie: den Nachnamen der Person, bei einer Frau seine
+    männliche Form nach den Regeln des Stammbaums (Horáková → Horák, [A4.5](A4-surnames-and-families.md#A4.5));
+  - **Kind** hat den Nachnamen des Vaters: des Mannes im Paar (die Person oder der Partner mit ausgefülltem
+    Nachnamen), sonst den der Stammlinie;
+  - eine Frau bekommt die weibliche Form nach den Regeln des Stammbaums (Horák → Horáková); ein Stammbaum ohne
+    weibliche Formen lässt den Nachnamen, wie er ist;
+  - eine Änderung des Geschlechts in der Zeile rechnet die Form neu; ein geschriebener Nachname wird nicht mehr
+    überschrieben.
+- **Beispiel in den Jahresfeldern:** „Geburt, z. B. um 1950“, beim Partner „Hochzeit, z. B. 1975“.
+- **Enter** springt zum nächsten Feld; im letzten schließt es nur die Tastatur. **Familie hinzufügen** bleibt eine
+  Schaltfläche.
+- **Bedienung:** App: **Familie hinzufügen…** (Menü der Person, Schaltfläche in der Symbolleiste).
+- **Gilt seit:** App 3.38.0
+
+<!-- zdroj: app:8b537def src/ui/family-wizard.ts wizardFamilySurname (masculineFormIn), wizardSurnameFor (mother, partner ''; child: muž páru), refreshWizardSurnames (birthSurname u matky a partnerky, autoLast, existingId), feminineFormIn · strings.ts familyWizard.birthSurname, roles · 46671b2b strings.ts familyWizard.year, weddingYear · b2717260 src/ui/family-wizard.ts (Enter → další pole, v posledním blur) · strings.ts familyWizard.menu, title, save · dirigent:prace/1210-app-ux-opravy C7, Z7, Z9 -->
+
+<a id="A9.13"></a>
+## A9.13 Person bearbeiten, Beziehungen und Rückgängig
+
+Was das Bearbeiten einer Person und das Fenster **Beziehungen: {Name}** sagen, bevor sich etwas ändert, und wie der
+Änderungsverlauf Personen nennt.
+
+- **Geschlecht einer Person mit Partner:** eine Änderung Mann ↔ Frau beim Bearbeiten einer Person zeigt vor dem
+  Speichern „{Name} hat einen Partner: Mit dem Geschlecht ändern sich auch die Bezeichnungen der Beziehungen
+  (Ehemann ↔ Ehefrau, Vater ↔ Mutter).“ (mehrere Partner: „hat N Partner“).
+- **Wohnort:** unter dem Feld **Wohnort** steht der Link **+ Adresse, seit wann**: er öffnet das letzte Ereignis
+  Wohnort, in dem Haus und Datum eingetragen werden; ohne es ein neues Ereignis Wohnort mit dem Ort aus dem Feld. Bei
+  einer noch nicht gespeicherten und einer gesperrten Person gibt es den Link nicht.
+- **Konfession:** das Feld **Konfession** eines Ereignisses bietet die Werte des Stammbaums (die häufigsten zuerst)
+  und übliche (römisch-katholisch, evangelisch A.B., evangelisch H.B., griechisch-katholisch, orthodox, jüdisch) an,
+  höchstens 8, eingegrenzt durch das Geschriebene.
+- **Quellen und Anhänge:** die Quellen der ganzen Person stehen im Teil „Weitere Quellen zur Person (über einzelne
+  Angaben hinaus)“. Ein leerer Teil sagt, wie viele Zitate bei den Angaben sind: „Die Quellen zu Geburt, Tod und
+  Ereignissen stehen oben bei diesen Angaben (N).“
+- **Foto und Notizen:** die Übersicht des eingeklappten Teils zählt ein Foto gleich nach dem Auswählen oder
+  Entfernen, noch vor dem Speichern.
+- **Entfernen eines Partners mit Kindern:** die Kinder des Paares bleiben bei beiden Eltern, und das Fenster sagt es
+  über den Schaltflächen: „Das Kind des Paares bleibt bei beiden Eltern.“ / „Die Kinder des Paares (N) bleiben bei
+  beiden Eltern.“ Bei einer Partnerschaft mit Foto steht es schon in der Bestätigung. Eine gesperrte Person bekommt eine
+  Meldung an derselben Stelle.
+- **Rückgängig und der Änderungsverlauf** nennen eine Person mit dem Geburtsjahr in Worten wie im Text: „(* vor
+  1930)“, „(* um 1957)“, „(*1925–1928)“, einen Zeitraum „von 1871 bis 1882“; nicht die gespeicherten Zeichen „<1930“
+  oder „1925..1928“. Der Schritt **Umhängen…** nennt das ganze Umhängen: „{Kind} von {Elternteil} zu {Elternteil}
+  umhängen“.
+- **Bedienung:** App: **Bearbeiten…** (Bearbeiten einer Person); **Beziehungen verwalten** (Fenster **Beziehungen:
+  {Name}**: **Entfernen**, **Umhängen…**); **Rückgängig** (Strg/Cmd+Z), **Änderungsverlauf**.
+- **Gilt seit:** App 3.38.0
+
+<!-- zdroj: app:d5a08279, f263f5f9 src/ui/person-modal.ts updateGenderChangeNote (uložená osoba, partneři bez „?“, muž ↔ žena), src/ui/relationships-panel.ts (unionChildrenStay: s fotkou v potvrzení, jinak setRelationshipsNote; removeLocked) · strings.ts personModal.genderChangeNote, relationships.unionChildrenStay, removeLocked · app:092a3005 src/ui/person-modal.ts openResidenceEvent (latestQuickEvent, showAddEventModal s místem; skryté u nové a zamčené), src/ui/person-events.ts renderEventValueOffer (religion, max 8) · strings.ts personModal.residenceMore, events.religionCommon, valueOffer · app:c33a5a9f src/ui/sources.ts (emptyFactsAbove), src/ui/person-modal.ts updatePhotoNotesSummary · strings.ts sources.personOtherTitle, emptyFactsAbove, personModal.sectionSources, sectionPhotoNotes · app:2e1924eb src/dates.ts readableYear, src/data.ts auditPersonName · 61b8b339 src/data.ts reassignParentChild, strings.ts undo.reassignParent · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy O4, Z15, P4, Z9 -->

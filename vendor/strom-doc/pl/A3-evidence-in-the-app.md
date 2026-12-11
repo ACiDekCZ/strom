@@ -190,7 +190,11 @@ osoby, do ślubu i do wspólnego zdarzenia pary. Z cytatów aplikacja liczy pozi
   **Kolejny zapis z tej samej księgi** przejmuje archiwum, sygnaturę i odnośnik; **Folio/strona**, **Skan** i **Dalsza
   lokalizacja** zostają puste, a kursor stoi w **Folio/strona**. **Inna strona** przy źródle z polami przejmuje także
   sygnaturę. Starsze źródło (lokalizacja jednym tekstem) zachowuje się jak dotąd.
+- **Od aplikacji 3.38.0:** **Inna strona** nie przejmuje do odnośnika numeru skanu poprzedniego zapisu: przy skanie 48
+  z odnośnika „…/48”, „?pg=48” albo „#page=48” numer się pomija. Odnośnik, w którym numeru skanu nie ma, i źródło bez
+  skanu zostają bez zmian.
 
+<!-- zdroj 3.38.0: app:0fbe7d4d src/source-page.ts bookUrl (cesta, parametr, kotva; bez snímku beze změny), src/ui/sources.ts otherPageFromPicker · src/__tests__/source-page.test.ts · dirigent:prace/1210-app-ux-opravy C3 -->
 <!-- zdroj: app:src/ui/sources.ts:1427 renderSourcePickerList, :322 sourceMatches, :1475 currentCitationSourceIds, :1505 noteRecentSource, :1526 otherPageFromPicker, :1554 createSourceFromPicker, :1569 suggestedSourceTitle, :1181 startSameBookEntry · src/settings.ts:12 RECENT_SOURCES_MAX · strings.ts sources.pickTitle/searchPlaceholder/recent/all/createNew/newTitleMarriage/otherPage/otherPageTitle/sameBook · 3.25.0: app:7327b758 src/source-page.ts sameBookReference (ENTRY_PART, DATE_PART, whole), src/ui/sources.ts:1217 (nepoznaný tvar označený) · CHANGELOG.cs.md 3.25.0 · dirigent:test/vysledek-1107-nejista-mista.md · 3.27.0: app:9732853b (další zápis s poli, Jiná stránka se signaturou), c3278633 sourcePlaceSearchText -->
 
 <a id="A3.2.2"></a>

@@ -44,7 +44,10 @@ Widok Rodzina pokazuje osobę w centrum w jej rodzinie, nie całe drzewo.
   słowami w języku aplikacji („12 marca 1860”, „ok. 1880”). Każda osoba, której reguła żyjących
   ([S11.1](S11-protecting-living-people.md#S11.1)) nie uznaje za żyjącą, ma znak †, tak samo jak na Osi czasu,
   w Tabeli i w wynikach; wcześniej obowiązywał po 120 latach.
+- **Od aplikacji 3.38.0:** lata na karcie, z których któryś jest przedziałem, mają znaki * i †: „* 1925–1928 † 2001”,
+  na wąskiej karcie skrótowo „*1650–55 †1720–25”. Pozostałe zostają „1841 – 1922”, „* 1958” (żyjący) i „1841 †”.
 
+<!-- zdroj 3.38.0: app:2e1924eb src/card-fields.ts cardLifeYears, shortenYearRanges · src/renderer.ts metaYears · dirigent:prace/1210-app-ux-opravy Z9 -->
 <!-- zdroj 3.36.0: app:c638b6a2 src/dates.ts shownYear, lifeYears · src/card-fields.ts, src/fan-labels.ts, src/person-page.ts (formatFlexDate) · app:0231a5b6 src/privacy.ts presumedDeceasedSet (livingPersonIds, 110 let místo 120), src/renderer.ts:5343 · dirigent:spec/166 C18, C10, K2.8 -->
 <!-- zdroj: app:src/layout/pipeline/1-select-subgraph.ts selectSubgraph · src/layout/pipeline/index.ts:962 includeSpouseAncestors: false · src/renderer.ts:719 computeTreeLayout, setFocus (maxGenerations) · src/focus-depth.ts maxAncestorDepth, maxDescendantDepth · strings.ts focus.ancestorsLabel, focus.descendantsLabel · 3.33.0: app:1781fd61 src/layout/pipeline/placeholders.ts standInPartner(browse), dropLeafPlaceholders, a39839fe src/ui/context-menu.ts → person-read-ui.ts showPersonReadDetail -->
 

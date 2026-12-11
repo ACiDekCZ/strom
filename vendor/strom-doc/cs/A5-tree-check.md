@@ -586,7 +586,11 @@ Porovnává se bez velikosti písmen a diakritiky. Nález je ve **Stopy** ve sku
 - **Platí od:** aplikace 1.9.9; roky z křtu a úmrtí 3.17.0
 - Sloučení dvou osob jednoho stromu je jiná věc než sloučení dvou stromů nebo import rodokmenu do stromu
   ([A8](A8-merging-trees.md)): to vede průvodce a jde odvolat ([A8.12](A8-merging-trees.md#A8.12)).
+- **Od aplikace 3.38.0:** v okně **Sloučit osoby** se dřívější **Náhled** jmenuje **Porovnat okolí**: ukáže vedle
+  sebe okolí obou osob ve stromu. Rozdílná data v okně stojí jako datum („10. 8. 1851“, „kolem 1850“), ne
+  v uloženém tvaru.
 
+<!-- zdroj 3.38.0: app:f012451c index.html person-merge-compare-btn, src/ui/merge-ui.ts previewPersonMerge (TreeCompare.showComparison), shownConflictValue (formatFlexDate) · strings.ts personMerge.compareSurroundings · dirigent:prace/1210-app-ux-opravy O5 -->
 <!-- zdroj: app:src/validation.ts:1084 birthYears, :1127 checkPossibleDuplicates STAND_IN_YEARS_SLACK · strings.ts treeManager.valGroupPossibleDuplicate, twoPeople · odkaz na A8: spec 134 (dokumentace „A5.6 odkaz“) -->
 
 <a id="A5.6.1"></a>
@@ -627,7 +631,10 @@ Při zadávání nové osoby ukáže aplikace nejvýš 3 podobné osoby („Podo
 - **Ovládání:** **Přejít na osobu**, **Použít existující** · vypnutí **Nastavení → Upozornění → Našeptávání
   duplicit**.
 - **Platí od:** aplikace 1.4.0
+- **Od aplikace 3.38.0:** u **Přidat dítě** řekne upozornění i to, že podobná osoba už je dítětem osoby: „{jméno
+  (*rok)} už je dítětem této dvojice.“, nebo „… už je dítětem osoby {rodič}.“ ([A9.11](A9-using-the-app.md#A9.11)).
 
+<!-- zdroj 3.38.0: app:471774be src/ui/duplicate-suggest.ts alreadyChildNotes (druhý rodič z rel-other-parent-select) · strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · dirigent:prace/1210-app-ux-opravy Z12 -->
 <!-- zdroj: app:src/ui/duplicate-suggest.ts:22 MAX_SUGGESTIONS, :75 runDuplicateCheck · findSimilarPersons SIMILAR_PERSON_THRESHOLD · strings.ts duplicateSuggest.settingLabel, useExisting -->
 
 <a id="A5.7"></a>

@@ -3,7 +3,8 @@
 
 Gdzie co w aplikacji Strom jest, jak nazywają się elementy i co zostaje człowiekowi. Obowiązuje tak samo dla
 człowieka, dla czytnika ekranu i dla agenta, który czyta stronę narzędziami przeglądarki. Opisuje aplikację Strom
-3.25.0 i badanie 1.29.0; wyszukiwanie w drzewie ([A9.10](#A9.10)) aplikację 3.36.0 i badanie 1.41.0.
+3.25.0 i badanie 1.29.0; wyszukiwanie w drzewie ([A9.10](#A9.10)) aplikację 3.36.0 i badanie 1.41.0; wpisywanie osób
+([A9.11](#A9.11) do [A9.13](#A9.13)) aplikację 3.38.0.
 
 <!-- zdroj: dirigent:spec/063-computer-use-usnadnit K1.1, K1.3, K1.4, K1.5 · test/vysledek-063-pruzkum.md kolo 2 (A1–A7) · app:CHANGELOG.cs.md 3.25.0 -->
 
@@ -623,3 +624,82 @@ można otworzyć kolejny wynik.
 - **Obowiązuje od:** aplikacja 3.36.0
 
 <!-- zdroj: app:cc8fc500 src/ui/fulltext-reveal.ts (hlavička: osoba fokus / Upravit na poli, vyprávění markFound, poznámka v editoru vlastníka, pramen editor nebo prohlížeč, materiál, výzkum v Co ví výzkum, místo, linie a seznam; kde strom nejde měnit: stránka osoby, prohlížeč pramene; FT_FLASH_MS 2500) · src/ui/search.ts openFtHit · strings.ts search.ft.edit · dirigent:spec/165 §5 -->
+
+<a id="A9.11"></a>
+## A9.11 Dodawanie rodzica, partnera, dziecka lub rodzeństwa
+
+Okno **Dodawanie rodzica**, **Dodawanie partnera**, **Dodawanie dziecka** i **Dodawanie rodzeństwa** (z menu osoby,
+z karty i z okna **Relacje: {imię}**) zapisuje nową osobę albo łączy osobę, która już jest w drzewie (**Połącz
+z istniejącą osobą**).
+
+- **Zamknięcie z wypełnionymi danymi:** ×, **Anuluj** i Esc pytają jak edycja osoby: **Niezapisane zmiany** („Dane
+  osoby mają niezapisane zmiany.”) z **Zostań**, **Odrzuć zmiany** i **Dodaj** (przy łączeniu **Połącz**). Liczy się
+  imię, nazwisko, data i miejsce urodzenia i zgonu, zaznaczony zgon i przy łączeniu wybrana osoba; wstępnie wypełniona
+  płeć i drugi rodzic nie. Esc przy otwartym pytaniu wraca do okna. Bez wypełnionych danych okno zamyka się od razu.
+- **Enter** przechodzi do następnego pola: imię, nazwisko, płeć, data i miejsce urodzenia, data i miejsce zgonu.
+  W ostatnim widocznym polu dodaje osobę. Klawiatura telefonu ma na klawiszu Enter „dalej”, w ostatnim polu „gotowe”.
+- **Miejsca:** miejsce urodzenia i zgonu proponuje miejsca drzewa.
+- **Połącz z istniejącą osobą** wyszukuje imię, które jest już wpisane, a kursor stoi w wyszukiwaniu.
+- **Dodawanie dziecka:** podobna osoba, która jest już dzieckiem osoby, jest zgłaszana nad propozycją podobnych osób:
+  „{imię (*rok)} jest już dzieckiem tej pary.”, gdy jest dzieckiem także wybranego drugiego rodzica, w przeciwnym
+  razie „{imię (*rok)} jest już dzieckiem osoby {rodzic}.” ([A5.6.2](A5-tree-check.md#A5.6.2)).
+- **Data** we wszystkich polach daty (edycja osoby, okno Dodawanie…, wydarzenie, związek, źródło) ma jedną podpowiedź:
+  „Dokładnie, rok lub szacunkowo: 15.5.1880 · ok. 1880 · przed 1900 · 1880–1885”, w polu jako przykład „15.5.1880 ·
+  ok. 1880 · przed 1900 · 1880–1885”. Nieczytelna data się nie zapisuje: „Nieprawidłowa data. Można wpisać np.
+  15.5.1880, 5/1880, 1880, „ok. 1880”, „przed 1900” lub 1880–1885.”
+- **Obsługa:** aplikacja: menu osoby, karta, okno **Relacje: {imię}** › **+ Dodaj …**.
+- **Obowiązuje od:** aplikacja 3.38.0
+
+<!-- zdroj: app:b49b0497 src/ui/relation-modal.ts hasRelationModalChanges (rel-firstname … rel-deathplace, rel-is-deceased, v propojení relationPicker), requestCloseRelationModal (showUnsavedEditorDialog, linkButton / buttons.add), src/ui/misc.ts (Esc: otevřený dotaz → zůstat) · strings.ts personModal.unsavedMessage, relationships.unsavedTitle, unsavedStay, unsavedDiscard · app:b2717260 (Enter a enterkeyhint next/done, nextVisible) · 63ad717d (places-datalist u místa narození a úmrtí) · 471774be src/ui/relation-modal.ts (relationPicker.search napsaného jména), src/ui/duplicate-suggest.ts alreadyChildNotes, strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · 46671b2b strings.ts personModal.dateHint, placeholders.flexDate, personModal.invalidDate · src/ui/context-menu.ts, relationships-panel.ts, renderer.ts addRelation · strings.ts relationModal.addParent, addPartner, addChild, addSibling, linkExisting · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy C2, Z2, Z7, Z9, Z12 -->
+
+<a id="A9.12"></a>
+## A9.12 Kreator Dodaj rodzinę
+
+Kreator **Dodaj rodzinę** zapisuje wokół jednej osoby naraz rodziców, partnera, rodzeństwo i dzieci. Nazwisko, które
+wiersz proponuje, pochodzi z rodu osoby.
+
+- **Nazwisko, dopóki nikt go nie wpisze:**
+  - **Matka** i **Partner** nie mają nazwiska wypełnionego z góry; przy matce i przy partnerce w pustym polu stoi
+    **Nazwisko rodowe**;
+  - **Ojciec** i **Rodzeństwo** mają nazwisko rodu: nazwisko osoby, u kobiety jego męską formę według reguł drzewa
+    (Horáková → Horák, [A4.5](A4-surnames-and-families.md#A4.5));
+  - **Dziecko** ma nazwisko ojca: mężczyzny pary (osoba albo partner z wypełnionym nazwiskiem), w przeciwnym razie
+    rodu;
+  - kobieta dostaje formę żeńską według reguł drzewa (Horák → Horáková); drzewo bez form żeńskich zostawia nazwisko
+    bez zmian;
+  - zmiana płci w wierszu przelicza formę; wpisanego nazwiska się już nie nadpisuje.
+- **Przykład w polach roku:** „Ur., np. ok. 1950”, przy partnerze „Ślub, np. 1975”.
+- **Enter** przechodzi do następnego pola; w ostatnim tylko zamyka klawiaturę. **Dodaj rodzinę** zostaje przyciskiem.
+- **Obsługa:** aplikacja: **Dodaj rodzinę…** (menu osoby, przycisk na pasku narzędzi).
+- **Obowiązuje od:** aplikacja 3.38.0
+
+<!-- zdroj: app:8b537def src/ui/family-wizard.ts wizardFamilySurname (masculineFormIn), wizardSurnameFor (mother, partner ''; child: muž páru), refreshWizardSurnames (birthSurname u matky a partnerky, autoLast, existingId), feminineFormIn · strings.ts familyWizard.birthSurname, roles · 46671b2b strings.ts familyWizard.year, weddingYear · b2717260 src/ui/family-wizard.ts (Enter → další pole, v posledním blur) · strings.ts familyWizard.menu, title, save · dirigent:prace/1210-app-ux-opravy C7, Z7, Z9 -->
+
+<a id="A9.13"></a>
+## A9.13 Edycja osoby, relacje i Cofnij
+
+Co edycja osoby i okno **Relacje: {imię}** mówią, zanim coś się zmieni, i jak historia zmian nazywa osoby.
+
+- **Płeć u osoby z partnerem:** zmiana mężczyzna ↔ kobieta w edycji osoby pokazuje przed zapisem „{imię} ma partnera:
+  wraz z płcią zmienią się też nazwy relacji (mąż ↔ żona, ojciec ↔ matka).” (więcej partnerów: „ma partnerów (N)”).
+- **Miejsce zamieszkania:** pod polem **Miejsce zamieszkania** jest link **+ dom, od kiedy**: otwiera ostatnie
+  wydarzenie zamieszkania, w którym zapisuje się dom i datę; bez niego nowe wydarzenie zamieszkania z miejscem z pola.
+  U niezapisanej i zablokowanej osoby linku nie ma.
+- **Wyznanie:** pole wydarzenia **Wyznanie** proponuje wartości drzewa (najczęstsze pierwsze) i typowe
+  (rzymskokatolickie, ewangelicko-augsburskie, ewangelicko-reformowane, greckokatolickie, prawosławne, mojżeszowe),
+  najwyżej 8, zawężone tym, co jest wpisane.
+- **Źródła i załączniki:** źródła całej osoby są w części „Inne źródła dotyczące osoby (poza pojedynczymi danymi)”.
+  Pusta część mówi, ile cytatów jest przy danych: „Źródła urodzenia, zgonu i zdarzeń są wyżej, przy tych danych (N).”
+- **Zdjęcia i notatki:** podsumowanie zwiniętej części liczy zdjęcie zaraz po wyborze i usunięciu, jeszcze przed
+  zapisem.
+- **Usunięcie partnera z dziećmi:** dzieci pary zostają przy obojgu rodzicach, a okno mówi to nad przyciskami:
+  „Dziecko pary zostaje przy obojgu rodzicach.” / „Dzieci pary (N) zostają przy obojgu rodzicach.” Przy związku ze
+  zdjęciem stoi to już w potwierdzeniu. Zablokowana osoba dostaje komunikat w tym samym miejscu.
+- **Cofnij i historia zmian** nazywają osobę z rokiem urodzenia słowami jak w tekście: „(* przed 1930)”, „(* ok.
+  1957)”, „(*1925–1928)”, okres „od 1871 do 1882”; nie zapisanymi znakami „<1930” czy „1925..1928”. Krok
+  **Przenieś…** nazywa całe przepięcie: „przepięcie {dziecko} od {rodzic} do {rodzic}”.
+- **Obsługa:** aplikacja: **Edytuj…** (edycja osoby); **Zarządzaj relacjami** (okno **Relacje: {imię}**: **Usuń**,
+  **Przenieś…**); **Cofnij** (Ctrl/Cmd+Z), **Historia zmian**.
+- **Obowiązuje od:** aplikacja 3.38.0
+
+<!-- zdroj: app:d5a08279, f263f5f9 src/ui/person-modal.ts updateGenderChangeNote (uložená osoba, partneři bez „?“, muž ↔ žena), src/ui/relationships-panel.ts (unionChildrenStay: s fotkou v potvrzení, jinak setRelationshipsNote; removeLocked) · strings.ts personModal.genderChangeNote, relationships.unionChildrenStay, removeLocked · app:092a3005 src/ui/person-modal.ts openResidenceEvent (latestQuickEvent, showAddEventModal s místem; skryté u nové a zamčené), src/ui/person-events.ts renderEventValueOffer (religion, max 8) · strings.ts personModal.residenceMore, events.religionCommon, valueOffer · app:c33a5a9f src/ui/sources.ts (emptyFactsAbove), src/ui/person-modal.ts updatePhotoNotesSummary · strings.ts sources.personOtherTitle, emptyFactsAbove, personModal.sectionSources, sectionPhotoNotes · app:2e1924eb src/dates.ts readableYear, src/data.ts auditPersonName · 61b8b339 src/data.ts reassignParentChild, strings.ts undo.reassignParent · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy O4, Z15, P4, Z9 -->

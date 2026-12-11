@@ -509,6 +509,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A8.4 | A8-merging-trees.md | aplikace 1.0.0 | platí | Co se přenese se stromem | What comes along with the tree | Was mit dem Stammbaum übernommen wird | Co przechodzi z drzewem |
 | A8.5 | A8-merging-trees.md | aplikace 3.32.0 | platí | Průvodce Sloučení stromů | The Merge trees guide | Der Assistent Stammbäume zusammenführen | Kreator Scalanie drzew |
 | A8.5.1 | A8-merging-trees.md | aplikace 3.32.0 | platí | Soubor nebo strom puštěný myší | A file or tree dropped with the mouse | Eine mit der Maus abgelegte Datei oder ein Stammbaum | Plik lub drzewo upuszczone myszą |
+| A8.5.2 | A8-merging-trees.md | aplikace 1.6.0 | platí | Odpověď na sdílený strom | A reply to a shared tree | Antwort auf einen geteilten Stammbaum | Odpowiedź na udostępnione drzewo |
 | A8.6 | A8-merging-trees.md | aplikace 3.32.0 | platí | Krok 1: Co s tím | Step 1: What to do | Schritt 1: Was damit | Krok 1: Co z tym |
 | A8.6.1 | A8-merging-trees.md | aplikace 3.32.0 | platí | Pravidla pro soubory jednoho programu | Rules for the files of one program | Regeln für die Dateien eines Programms | Reguły dla plików jednego programu |
 | A8.7 | A8-merging-trees.md | aplikace 3.32.0 | platí | Krok 2: Kdo je kdo | Step 2: Who is who | Schritt 2: Wer ist wer | Krok 2: Kto jest kim |
@@ -538,6 +539,9 @@ nenapsáno) · `neplatí od <verze>`.
 | A9.10 | A9-using-the-app.md | aplikace 3.36.0 | platí | Hledání ve stromu | Search of the tree | Suche im Stammbaum | Wyszukiwanie w drzewie |
 | A9.10.1 | A9-using-the-app.md | aplikace 3.36.0 | platí | Panel Výsledky hledání | The panel Search results | Panel Suchergebnisse | Panel Wyniki wyszukiwania |
 | A9.10.2 | A9-using-the-app.md | aplikace 3.36.0 | platí | Kam vede výsledek | Where a result leads | Wohin ein Ergebnis führt | Dokąd prowadzi wynik |
+| A9.11 | A9-using-the-app.md | aplikace 3.38.0 | platí | Přidat rodiče, partnera, dítě nebo sourozence | Add a parent, partner, child or sibling | Elternteil, Partner, Kind oder Geschwister hinzufügen | Dodawanie rodzica, partnera, dziecka lub rodzeństwa |
+| A9.12 | A9-using-the-app.md | aplikace 3.38.0 | platí | Průvodce Přidat rodinu | The Add family guide | Der Assistent Familie hinzufügen | Kreator Dodaj rodzinę |
+| A9.13 | A9-using-the-app.md | aplikace 3.38.0 | platí | Úprava osoby, vztahy a Zpět | Editing a person, relationships and Undo | Person bearbeiten, Beziehungen und Rückgängig | Edycja osoby, relacje i Cofnij |
 | A10 | A10-shared-events.md | aplikace 3.28.0 | platí | Jedna událost u více osob | One event of several people | Ein Ereignis mehrerer Personen | Jedno wydarzenie wielu osób |
 | A10.1 | A10-shared-events.md | aplikace 3.28.0 | platí | Společná událost: Spolu s | A shared event: Shared with | Ein gemeinsames Ereignis: Gemeinsam mit | Wspólne wydarzenie: Razem z |
 | A10.1.1 | A10-shared-events.md | aplikace 3.28.0 | platí | Přidat osobu | Add a person | Person hinzufügen | Dodaj osobę |

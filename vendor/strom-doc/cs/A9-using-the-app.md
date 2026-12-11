@@ -2,7 +2,8 @@
 # A9 Ovládání aplikace
 
 Kde co v aplikaci Strom je, jak se prvky jmenují a co zůstává člověku. Platí stejně pro člověka, pro čtečku
-obrazovky i pro agenta, který stránku čte nástroji prohlížeče. Popisuje aplikaci Strom 3.25.0 a výzkum 1.29.0; hledání ve stromu ([A9.10](#A9.10)) aplikaci 3.36.0 a výzkum 1.41.0.
+obrazovky i pro agenta, který stránku čte nástroji prohlížeče. Popisuje aplikaci Strom 3.25.0 a výzkum 1.29.0; hledání ve stromu ([A9.10](#A9.10)) aplikaci 3.36.0 a výzkum 1.41.0; zadávání osob ([A9.11](#A9.11) až
+[A9.13](#A9.13)) aplikaci 3.38.0.
 
 <!-- zdroj: dirigent:spec/063-computer-use-usnadnit K1.1, K1.3, K1.4, K1.5 · test/vysledek-063-pruzkum.md kolo 2 (A1–A7) · app:CHANGELOG.cs.md 3.25.0 -->
 
@@ -588,3 +589,78 @@ další výsledek.
 - **Platí od:** aplikace 3.36.0
 
 <!-- zdroj: app:cc8fc500 src/ui/fulltext-reveal.ts (hlavička: osoba fokus / Upravit na poli, vyprávění markFound, poznámka v editoru vlastníka, pramen editor nebo prohlížeč, materiál, výzkum v Co ví výzkum, místo, linie a seznam; kde strom nejde měnit: stránka osoby, prohlížeč pramene; FT_FLASH_MS 2500) · src/ui/search.ts openFtHit · strings.ts search.ft.edit · dirigent:spec/165 §5 -->
+
+<a id="A9.11"></a>
+## A9.11 Přidat rodiče, partnera, dítě nebo sourozence
+
+Dialog **Přidat rodiče**, **Přidat partnera**, **Přidat dítě** a **Přidat sourozence** (z nabídky osoby, z karty
+a z okna **Vztahy: {jméno}**) zapíše novou osobu, nebo propojí osobu, která už ve stromu je (**Propojit existující
+osobu**).
+
+- **Zavření s vyplněnými údaji:** ×, **Zrušit** i Esc se zeptají jako úprava osoby: **Neuložené změny** („Údaje
+  osoby mají neuložené změny.“) s **Zůstat**, **Zahodit změny** a **Přidat** (při propojení **Propojit**). Počítá se
+  jméno, příjmení, datum a místo narození a úmrtí, zaškrtnuté úmrtí a při propojení vybraná osoba; předvyplněné
+  pohlaví a druhý rodič ne. Esc při otevřeném dotazu vrátí do dialogu. Bez vyplněného se dialog zavře hned.
+- **Enter** přejde na další pole: jméno, příjmení, pohlaví, datum a místo narození, datum a místo úmrtí. V posledním
+  viditelném poli osobu přidá. Klávesnice telefonu má na klávesě Enter „další“, v posledním poli „hotovo“.
+- **Místa:** místo narození a úmrtí nabízí místa stromu.
+- **Propojit existující osobu** vyhledá jméno, které už je napsané, a kurzor stojí v hledání.
+- **Přidat dítě:** podobná osoba, která už je dítětem osoby, se řekne nad nabídkou podobných osob:
+  „{jméno (*rok)} už je dítětem této dvojice.“, když je dítětem i zvoleného druhého rodiče, jinak „{jméno (*rok)} už
+  je dítětem osoby {rodič}.“ ([A5.6.2](A5-tree-check.md#A5.6.2)).
+- **Datum** ve všech polích data (úprava osoby, dialog Přidat…, událost, svazek, pramen) má jednu nápovědu: „Přesně,
+  rok, nebo odhad: 15. 5. 1880 · kolem 1880 · před 1900 · 1880–1885“, v poli jako ukázka „15. 5. 1880 · kolem 1880 ·
+  před 1900 · 1880–1885“. Nečitelné datum se neuloží: „Neplatné datum. Jde zadat např. 15. 5. 1880, 5/1880, 1880,
+  „kolem 1880“, „před 1900“ nebo 1880–1885.“
+- **Ovládání:** aplikace: nabídka osoby, karta, okno **Vztahy: {jméno}** › **+ Přidat …**.
+- **Platí od:** aplikace 3.38.0
+
+<!-- zdroj: app:b49b0497 src/ui/relation-modal.ts hasRelationModalChanges (rel-firstname … rel-deathplace, rel-is-deceased, v propojení relationPicker), requestCloseRelationModal (showUnsavedEditorDialog, linkButton / buttons.add), src/ui/misc.ts (Esc: otevřený dotaz → zůstat) · strings.ts personModal.unsavedMessage, relationships.unsavedTitle, unsavedStay, unsavedDiscard · app:b2717260 (Enter a enterkeyhint next/done, nextVisible) · 63ad717d (places-datalist u místa narození a úmrtí) · 471774be src/ui/relation-modal.ts (relationPicker.search napsaného jména), src/ui/duplicate-suggest.ts alreadyChildNotes, strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · 46671b2b strings.ts personModal.dateHint, placeholders.flexDate, personModal.invalidDate · src/ui/context-menu.ts, relationships-panel.ts, renderer.ts addRelation · strings.ts relationModal.addParent, addPartner, addChild, addSibling, linkExisting · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy C2, Z2, Z7, Z9, Z12 -->
+
+<a id="A9.12"></a>
+## A9.12 Průvodce Přidat rodinu
+
+Průvodce **Přidat rodinu** zapíše kolem jedné osoby naráz rodiče, partnera, sourozence a děti. Příjmení, které řádek
+nabídne, jde z rodu osoby.
+
+- **Příjmení, dokud ho nikdo nenapíše:**
+  - **Matka** a **Partner** příjmení předvyplněné nemají; u matky a u partnerky stojí v prázdném poli **Rodné
+    příjmení**;
+  - **Otec** a **Sourozenec** mají příjmení rodu: příjmení osoby, u ženy jeho mužský tvar podle pravidel stromu
+    (Horáková → Horák, [A4.5](A4-surnames-and-families.md#A4.5));
+  - **Dítě** má příjmení otce: muže páru (osoba, nebo partner s vyplněným příjmením), jinak rodu;
+  - žena dostane ženský tvar podle pravidel stromu (Horák → Horáková); strom bez ženských tvarů nechá příjmení, jak
+    je;
+  - změna pohlaví v řádku tvar přepočítá; napsané příjmení se už nepřepisuje.
+- **Ukázka v polích roku:** „Nar., např. kolem 1950“, u partnera „Svatba, např. 1975“.
+- **Enter** přejde na další pole; v posledním jen zavře klávesnici. **Přidat rodinu** zůstává tlačítkem.
+- **Ovládání:** aplikace: **Přidat rodinu…** (nabídka osoby, tlačítko v liště).
+- **Platí od:** aplikace 3.38.0
+
+<!-- zdroj: app:8b537def src/ui/family-wizard.ts wizardFamilySurname (masculineFormIn), wizardSurnameFor (mother, partner ''; child: muž páru), refreshWizardSurnames (birthSurname u matky a partnerky, autoLast, existingId), feminineFormIn · strings.ts familyWizard.birthSurname, roles · 46671b2b strings.ts familyWizard.year, weddingYear · b2717260 src/ui/family-wizard.ts (Enter → další pole, v posledním blur) · strings.ts familyWizard.menu, title, save · dirigent:prace/1210-app-ux-opravy C7, Z7, Z9 -->
+
+<a id="A9.13"></a>
+## A9.13 Úprava osoby, vztahy a Zpět
+
+Co úprava osoby a okno **Vztahy: {jméno}** řeknou, než se něco změní, a jak historie změn jmenuje osoby.
+
+- **Pohlaví u osoby s partnerem:** změna muž ↔ žena v úpravě osoby ukáže před uložením „{jméno} má partnera:
+  s pohlavím se změní i označení vztahů (manžel ↔ manželka, otec ↔ matka).“ (víc partnerů: „má partnery (N)“).
+- **Bydliště:** pod polem **Bydliště** je odkaz **+ dům, od kdy**: otevře poslední událost bydliště, kde se zapíše
+  dům a datum; bez ní novou událost bydliště s místem z pole. U neuložené a zamčené osoby odkaz není.
+- **Vyznání:** pole události **Vyznání** nabízí hodnoty stromu (nejčastější první) a běžné (římskokatolické,
+  evangelické a. v., evangelické h. v., řeckokatolické, pravoslavné, židovské), nejvýš 8, zúžené tím, co je napsané.
+- **Prameny a přílohy:** prameny celé osoby jsou v části „Další prameny k osobě (mimo jednotlivé údaje)“. Prázdná
+  část řekne, kolik citací je u údajů: „Prameny u narození, úmrtí a událostí jsou u těchto údajů výše (N).“
+- **Fotografie a poznámky:** přehled sbalené části počítá fotku hned po výběru i odebrání, ještě před uložením.
+- **Odebrání partnera s dětmi:** děti páru zůstanou u obou rodičů a okno to řekne nad tlačítky: „Dítě páru zůstane
+  u obou rodičů.“ / „Děti páru (N) zůstanou u obou rodičů.“ U svazku s fotkou to stojí už v potvrzení. Zamčená osoba
+  dostane hlášku ve stejném místě.
+- **Zpět a historie změn** jmenují osobu s rokem narození slovy jako v textu: „(* před 1930)“, „(* kolem 1957)“,
+  „(*1925–1928)“, období „od 1871 do 1882“; ne uložené značky „<1930“ nebo „1925..1928“. Krok **Přepojit…** jmenuje
+  celé přepojení: „přepojení {dítě} od {rodič} k {rodič}“.
+- **Ovládání:** aplikace: **Upravit…** (úprava osoby); **Spravovat vztahy** (okno **Vztahy: {jméno}**: **Odebrat**,
+  **Přepojit…**); **Zpět** (Ctrl/Cmd+Z), **Historie změn**.
+- **Platí od:** aplikace 3.38.0
+
+<!-- zdroj: app:d5a08279, f263f5f9 src/ui/person-modal.ts updateGenderChangeNote (uložená osoba, partneři bez „?“, muž ↔ žena), src/ui/relationships-panel.ts (unionChildrenStay: s fotkou v potvrzení, jinak setRelationshipsNote; removeLocked) · strings.ts personModal.genderChangeNote, relationships.unionChildrenStay, removeLocked · app:092a3005 src/ui/person-modal.ts openResidenceEvent (latestQuickEvent, showAddEventModal s místem; skryté u nové a zamčené), src/ui/person-events.ts renderEventValueOffer (religion, max 8) · strings.ts personModal.residenceMore, events.religionCommon, valueOffer · app:c33a5a9f src/ui/sources.ts (emptyFactsAbove), src/ui/person-modal.ts updatePhotoNotesSummary · strings.ts sources.personOtherTitle, emptyFactsAbove, personModal.sectionSources, sectionPhotoNotes · app:2e1924eb src/dates.ts readableYear, src/data.ts auditPersonName · 61b8b339 src/data.ts reassignParentChild, strings.ts undo.reassignParent · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy O4, Z15, P4, Z9 -->

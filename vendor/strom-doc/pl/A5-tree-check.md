@@ -626,7 +626,11 @@ osoby**.
 - **Obowiązuje od:** aplikacja 1.9.9; lata z chrztu i zgonu 3.17.0
 - Scalenie dwóch osób jednego drzewa to coś innego niż scalenie dwóch drzew albo import drzewa genealogicznego do
   drzewa ([A8](A8-merging-trees.md)): to prowadzi kreator i można je cofnąć ([A8.12](A8-merging-trees.md#A8.12)).
+- **Od aplikacji 3.38.0:** w oknie **Scalanie osób** dawny **Podgląd** nazywa się **Porównaj krewnych**: pokazuje obok
+  siebie otoczenie obu osób w drzewie. Różniące się daty stoją w oknie jako data („10.8.1851”, „ok. 1850”), nie
+  w zapisanej postaci.
 
+<!-- zdroj 3.38.0: app:f012451c index.html person-merge-compare-btn, src/ui/merge-ui.ts previewPersonMerge (TreeCompare.showComparison), shownConflictValue (formatFlexDate) · strings.ts personMerge.compareSurroundings · dirigent:prace/1210-app-ux-opravy O5 -->
 <!-- zdroj: app:src/validation.ts:1084 birthYears, :1127 checkPossibleDuplicates STAND_IN_YEARS_SLACK · strings.ts treeManager.valGroupPossibleDuplicate, twoPeople · odkaz na A8: spec 134 (dokumentace „A5.6 odkaz“) -->
 
 <a id="A5.6.1"></a>
@@ -668,7 +672,11 @@ inaczej niż [A5.6](#A5.6): wynikiem podobieństwa jak przy scalaniu, nigdy z ni
 - **Obsługa:** **Przejdź do osoby**, **Użyj istniejącej** · wyłączenie **Ustawienia → Powiadomienia → Podpowiedzi
   duplikatów**.
 - **Obowiązuje od:** aplikacja 1.4.0
+- **Od aplikacji 3.38.0:** w oknie **Dodawanie dziecka** ostrzeżenie mówi też, że podobna osoba jest już dzieckiem
+  osoby: „{imię (*rok)} jest już dzieckiem tej pary.” albo „… jest już dzieckiem osoby {rodzic}.”
+  ([A9.11](A9-using-the-app.md#A9.11)).
 
+<!-- zdroj 3.38.0: app:471774be src/ui/duplicate-suggest.ts alreadyChildNotes (druhý rodič z rel-other-parent-select) · strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · dirigent:prace/1210-app-ux-opravy Z12 -->
 <!-- zdroj: app:src/ui/duplicate-suggest.ts:22 MAX_SUGGESTIONS, :75 runDuplicateCheck · findSimilarPersons SIMILAR_PERSON_THRESHOLD · strings.ts duplicateSuggest.settingLabel, useExisting -->
 
 <a id="A5.7"></a>

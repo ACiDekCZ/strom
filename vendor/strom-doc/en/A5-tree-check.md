@@ -625,7 +625,11 @@ person**.
 - **Since:** app 1.9.9; years from baptism and death 3.17.0
 - Merging two people of one tree is a different thing from merging two trees or importing a family tree into a
   tree ([A8](A8-merging-trees.md)): that is led by a guide and can be undone ([A8.12](A8-merging-trees.md#A8.12)).
+- **From app 3.38.0:** in the window **Merge people** the former **Preview** is called **Compare relatives**: it shows
+  the relatives of both people in the tree side by side. Differing dates in the window stand as a date (“10 Aug 1851”,
+  “about 1850”), not in the stored form.
 
+<!-- zdroj 3.38.0: app:f012451c index.html person-merge-compare-btn, src/ui/merge-ui.ts previewPersonMerge (TreeCompare.showComparison), shownConflictValue (formatFlexDate) · strings.ts personMerge.compareSurroundings · dirigent:prace/1210-app-ux-opravy O5 -->
 <!-- zdroj: app:src/validation.ts:1084 birthYears, :1127 checkPossibleDuplicates STAND_IN_YEARS_SLACK · strings.ts treeManager.valGroupPossibleDuplicate, twoPeople · odkaz na A8: spec 134 (dokumentace „A5.6 odkaz“) -->
 
 <a id="A5.6.1"></a>
@@ -667,7 +671,11 @@ differently from [A5.6](#A5.6): by a similarity score as in merging, never with 
 - **Controls:** **Go to person**, **Use existing** · turned off by **Settings → Notifications → Duplicate
   suggestions**.
 - **Since:** app 1.4.0
+- **From app 3.38.0:** at **Add child** the warning also says that a similar person is already a child of the person:
+  “{name (*year)} is already a child of this couple.”, or “… is already a child of {parent}.”
+  ([A9.11](A9-using-the-app.md#A9.11)).
 
+<!-- zdroj 3.38.0: app:471774be src/ui/duplicate-suggest.ts alreadyChildNotes (druhý rodič z rel-other-parent-select) · strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · dirigent:prace/1210-app-ux-opravy Z12 -->
 <!-- zdroj: app:src/ui/duplicate-suggest.ts:22 MAX_SUGGESTIONS, :75 runDuplicateCheck · findSimilarPersons SIMILAR_PERSON_THRESHOLD · strings.ts duplicateSuggest.settingLabel, useExisting -->
 
 <a id="A5.7"></a>
