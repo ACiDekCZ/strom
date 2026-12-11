@@ -6446,7 +6446,9 @@ class TreeRendererClass {
             if (!mark) continue;
             const markBottom = mark.offsetTop + mark.offsetHeight;
             const rows = card.querySelectorAll<HTMLElement>(
-                '.card-body:not(.card-body--custom) > *, .name-fit-2lines .name-surname, .name-fit-2lines .name-surname > .name-row');
+                '.card-body:not(.card-body--custom) > *, .name-fit-2lines .name-surname, .name-fit-2lines .name-surname > .name-row, '
+                // A details card's header: its name (or the name's rows) and the years under it.
+                + '.card-head-text > .name, .card-head-text > .name--rows .name-row, .card-head-text > .card-years');
             for (const row of rows) {
                 let top = 0;
                 let e: HTMLElement | null = row;

@@ -19560,7 +19560,7 @@
            the card's edge, the text column ends 10px in) and, from 55 % down
            to 30 %, 12px × 0.85 / zoom high (19–34px), so it reaches the
            card's bottom rows (in compact the one name row, in a details card
-           with fewer than two lines the name too). Only a row the mark
+           with few lines its header too). Only a row the mark
            reaches at this zoom ends before it, with "…": --mark-gap is the
            row's distance above the mark's bottom edge (set once per render,
            renderer markGapRows), --far-step is 1 when the grown mark rises
@@ -19592,8 +19592,15 @@
             body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body--custom .card-lines > :nth-last-child(-n+2) :is(.card-line-row, .card-line-text) {
                 text-overflow: ellipsis;
             }
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body--custom:not(:has(.card-lines > :nth-child(2))) .card-head-text > .name {
-                margin-right: var(--far-mark-room);
+            /* A details card's header the same way: its name (or each of its
+               rows) and the years under it end before the grown mark only
+               where it reaches them (--mark-gap, renderer markGapRows), so a
+               name above a detail's row keeps the card's whole width. */
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-head-text > :is(.name:not(.name--rows), .card-years),
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-head-text > .name--rows .name-row {
+                --far-step: clamp(0, (10.2 / var(--tree-zoom, 1) - var(--mark-gap, 0)) * 100, 1);
+                margin-right: calc(var(--far-step) * var(--far-mark-room));
+                text-overflow: ellipsis;
             }
         }
         /* The ⇄ pill keeps clear of the grown mark (17px on screen wide,

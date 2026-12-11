@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, addRelation, card, cardBoxesMatchLayout } from './helpers';
+import { openApp, createFirstPerson, addRelation, card, cardBoxesMatchLayout, seedSetting } from './helpers';
 
 /**
  * Round 4 card geometry (§1) + staged long-name fitting (§2).
@@ -338,3 +338,103 @@ test('§5: changing the zoom leaves the names whole where the status mark does n
     await expect(canvas).not.toHaveClass(/\bzoom-far\b/);
     await whole();
 });
+
+/**
+ * S6 (1211): zoomed far out, the status mark grows from the card's bottom-right
+ * corner, under a details card's last line. A name in the header above that
+ * line keeps the card's whole width, as on the same card without the mark; a
+ * header without lines, which the grown mark does reach, ends before it.
+ */
+const S6_LOOKS: Record<string, Record<string, unknown>> = {
+    // Words, the baptism with its full date and place, a long name on two rows.
+    'labels, the baptism': { cardDensity: 'custom', cardFields: { style: 'labels', on: ['baptism'], place: ['baptism'], fullDate: true, widthCap: 240 } },
+    // One row a detail: the name on one row.
+    'one row a detail, one height': { cardDensity: 'custom', cardFields: { style: 'labels', on: ['baptism'], place: ['baptism'], fullDate: true, lines: 1, height: 'view', widthCap: 240 } },
+    // Marks and the medium photo beside the name.
+    'marks, the medium photo': { cardDensity: 'custom', cardFields: { style: 'marks', on: ['baptism'], place: ['baptism'], widthCap: 240 }, cardPhoto: { size: 'medium', shape: 'square' } },
+};
+for (const [look, settings] of Object.entries(S6_LOOKS)) {
+    test(`S6: far out, a details card's name above its line is as wide with the status mark as without it (${look})`, async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        for (const [k, v] of Object.entries(settings)) await seedSetting(page, k, v);
+        await openApp(page);
+        // A source in the tree gives every card the status mark; the same cards without it: Settings → Show on card.
+        await page.evaluate(async () => {
+            const P = (id: string, firstName: string, lastName: string, extra: Record<string, unknown>) => ({
+                id, firstName, lastName, gender: 'female', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [],
+                sourceIds: ['s1'], ...extra });
+            await window.Strom.DataManager.importAsNewTree({
+                persons: {
+                    a: P('a', 'Radegunda', 'Pomněnkovská-Zvonkovcová', { events: [{ id: 'e1', type: 'baptism', date: '1745-02-21', place: 'Hořice' }], childIds: ['b'] }),
+                    b: P('b', 'Kunhuta', 'Slunéčkovská-Bukvicová', { parentIds: ['a'] }),
+                },
+                partnerships: {}, sources: { s1: { id: 's1', title: 'Matrika' } },
+            } as never, 'Zvonkovec');
+            await window.Strom.TreeRenderer.setFocus('a' as never);
+        });
+        await expect(card(page, 'Radegunda').locator('.card-line')).toHaveCount(1);
+        const load = (marked: boolean) => page.evaluate((on) => {
+            window.Strom.SettingsManager.setCardSignal('status', on);
+            window.Strom.TreeRenderer.render();
+        }, marked);
+        /** The name boxes of Radegunda's and Kunhuta's headers: class and layout width. */
+        const widths = async () => {
+            const of = (name: string) => card(page, name).evaluate(el => [...el.querySelectorAll<HTMLElement>(
+                '.card-head-text > .name, .card-head-text .name-row')].map(n => `${n.className} ${n.offsetWidth}`));
+            return { radegunda: await of('Radegunda'), kunhuta: await of('Kunhuta') };
+        };
+        /** The cards drawn and their names fitted (the same boxes two reads apart, a few frames between). */
+        const settle = async (marked: boolean) => {
+            await page.evaluate(() => document.fonts.ready);
+            if (marked) {
+                // Fitted with each row's distance above the mark (renderer markGapRows; a build
+                // without it for this card goes on to the widths, which then tell).
+                await expect.poll(() => card(page, 'Radegunda').locator('.card-head-text > .name')
+                    .evaluate(n => (n as HTMLElement).style.getPropertyValue('--mark-gap')), { timeout: 2000 }).not.toBe('').catch(() => {});
+            }
+            let last = '';
+            await expect.poll(async () => {
+                await settleFitting(page);
+                const now = JSON.stringify(await widths());
+                const same = now === last;
+                last = now;
+                return same;
+            }, { intervals: [100] }).toBe(true);
+        };
+        /** Zoom to `scale` around Radegunda's card. */
+        const zoomTo = async (scale: number) => {
+            await card(page, 'Radegunda').evaluate((el, s) => {
+                const c = el as HTMLElement;
+                window.Strom.ZoomPan.zoomAroundWorldPoint(parseFloat(c.style.left) + c.offsetWidth / 2,
+                    parseFloat(c.style.top) + c.offsetHeight / 2, s, 0, t => t);
+            }, scale);
+            await expect(page.locator('#tree-canvas')).toHaveClass(/\bzoom-far\b/);
+            await expect(page.locator('#tree-canvas')).not.toHaveClass(/\bzoom-tiny\b/);
+            return widths();
+        };
+        const px = (list: string[]) => list.map(w => Number(w.split(' ').pop()));
+        // Between 55 % and 45 %: the grown mark (12px × 0.85 / zoom) stays below the name above the line.
+        for (const scale of [0.5, 0.46]) {
+            await load(false);
+            await expect(card(page, 'Radegunda').locator(':scope > .card-status-mark')).toHaveCount(0);
+            await settle(false);
+            const plain = await zoomTo(scale);
+            await load(true);
+            await expect(card(page, 'Radegunda').locator(':scope > .card-status-mark')).toBeVisible();
+            await settle(true);
+            const marked = await zoomTo(scale);
+            expect(await card(page, 'Radegunda').locator(':scope > .card-status-mark').evaluate(m => getComputedStyle(m).transform)).not.toBe('none');
+            // The name above the baptism's line: its whole width, as without the mark.
+            expect(marked.radegunda, `${look} at ${scale}`).toEqual(plain.radegunda);
+            // Kunhuta's card is its header alone (each card as tall as its content): the grown
+            // mark reaches her name, which ends before it; with one height for the view it stays below.
+            const alone = (settings.cardFields as { height?: string }).height !== 'view';
+            if (alone) expect(Math.min(...px(marked.kunhuta)), `${look} at ${scale}: a header alone keeps clear of the mark`)
+                .toBeLessThan(Math.min(...px(plain.kunhuta)));
+            else expect(marked.kunhuta, `${look} at ${scale}`).toEqual(plain.kunhuta);
+            // The baptism's line, which the mark stands beside, keeps clear of it.
+            expect(await card(page, 'Radegunda').locator('.card-lines > :last-child')
+                .evaluate(l => parseFloat(getComputedStyle(l).paddingRight))).toBeGreaterThanOrEqual(22);
+        }
+    });
+}
