@@ -93,6 +93,19 @@ test.describe('a direction\'s own run', () => {
         await expect(block).toBeFocused();
     });
 
+    test('a run block: since its session when the research says it, the run\'s start and sessions under it; an older research as before (1211)', async ({ page }) => {
+        await page.clock.setFixedTime(T);
+        const working = workingAt().map(w => w.run === 'run-8f2c' ? { ...w, since: at(-50), sessionSince: at(-4) } : w);
+        const runs = runsAt().map(r => r.id === 'run-8f2c' ? { ...r, sessions: 62 } : r);
+        await followRuns(page, { runs, working });
+        await openOverview(page);
+        const block = overview(page).locator('#ov-sec-now [data-run="run-8f2c"]');
+        await expect(block.locator('.research-overview__run-meta')).toContainText(`since ${await clockOf(page, at(-4))}`);
+        await expect(block.locator('.research-overview__run-since')).toHaveText(`run since ${await clockOf(page, at(-50))} · 62 sessions`);
+        // The other run's row has no sessionSince: its one time, no run line.
+        await expect(overview(page).locator('#ov-sec-now [data-run="run-1a07"] .research-overview__run-since')).toHaveCount(0);
+    });
+
     test('a direction whose run waits for an archive says so in its row and detail, as Now does, never "Agent at work"', async ({ page }) => {
         await page.clock.setFixedTime(T);
         const until = at(45);

@@ -3409,7 +3409,10 @@ function remapId(s: string, map: Map<string, string>): string {
 /** Somebody (an agent) at work on the research. */
 export interface LiveWorker {
     who: string;
+    /** Since when: a run's (or a conversation's) start. */
     since: string;
+    /** The start of the session it works in now (`working.sessionSince`, research 1.40.0); absent: not said. */
+    sessionSince?: string;
     task: string;
     /** The person the work is about (REFN "P12"), when the research says. */
     person?: string;
@@ -5679,8 +5682,9 @@ export function sanitizeWorking(value: unknown, helpsSaid = false, holds: HoldsS
         const run = researchRunRef(r.run);
         // The images the agent's browser saves: only from a research that says it.
         const saving = savingSaid ? sanitizeSaving(r.saving) : null;
+        const sessionSince = cleanText(r.sessionSince, 40);
         out.push({
-            who, since: cleanText(r.since, 40), task: cleanText(r.task), ...(person ? { person } : {}), ...(family ? { family } : {}), ...(paused ? { paused } : {}),
+            who, since: cleanText(r.since, 40), ...(Number.isFinite(Date.parse(sessionSince)) ? { sessionSince } : {}), task: cleanText(r.task), ...(person ? { person } : {}), ...(family ? { family } : {}), ...(paused ? { paused } : {}),
             ...(research ? { research } : {}), ...(session ? { session } : {}), ...(place ? { place } : {}),
             ...(helps ? { helps } : {}), ...(branch ? { branch } : {}), ...(hold ? { hold } : {}), ...(waits ? { waits } : {}), ...(run ? { run } : {}),
             ...(saving ? { saving } : {}),

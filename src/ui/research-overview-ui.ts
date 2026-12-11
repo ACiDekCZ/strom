@@ -59,7 +59,7 @@ import {
 import { browserGroupNote, browserNote } from '../research-browser.js';
 import { closeDecideBatchRuns } from '../research-decide-bulk.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
@@ -3421,7 +3421,7 @@ export const researchOverviewMethods = uiModule({
     appendOverviewNow(body: HTMLElement, s: LiveSession, fold: LiveFold, mode: Mode): void {
         const L = strings.live;
         const w0 = s.working[0];
-        const since0 = w0 ? Date.parse(w0.since) : NaN;
+        const since0 = w0 ? Date.parse(w0.sessionSince ?? w0.since) : NaN;
         // Now says who does what: by line while two or more lines work. The
         // line selected in the panel or the queue is only the queue's filter,
         // so it neither adds a row nor marks one here (Milan, 17 Nov 2026).
@@ -3486,9 +3486,12 @@ export const researchOverviewMethods = uiModule({
             const dir = why || taskDirectionName(s, w.research);
             if (dir) text.appendChild(el('span', why ? 'research-overview__dir research-overview__why' : 'research-overview__dir', ` · ${dir}`));
             if (w.paused) text.appendChild(el('span', 'live-paused', pausedText(w)));
-            const since = timeEl(w.since, 'sincefor');
+            const since = workingSinceEl(w);
             if (since) text.appendChild(since);
             appendWorkingHold(text, w);
+            // The run's own start and sessions under the session's time (`working.sessionSince`).
+            const runSince = workingRunSinceEl(w, s.runs);
+            if (runSince) text.appendChild(el('div', 'research-overview__run-note research-overview__run-since')).appendChild(runSince);
             // Its run asked to end (`run.finish`, spec 157 K3.3): on which task, after it or at once.
             const run = w.run ? liveRuns(s).find(r => r.id === w.run) : undefined;
             const endsOn = run?.state === 'finishing' ? runEndsOnText(run) : '';
@@ -3663,8 +3666,10 @@ export const researchOverviewMethods = uiModule({
             if (why) parts.push(el('span', 'research-overview__why', why));
             if (w.paused) parts.push(el('span', 'live-paused', pausedText(w)));
             else {
-                const since = timeEl(w.since, 'sincefor');
+                const since = workingSinceEl(w);
                 if (since) parts.push(since);
+                const runSince = workingRunSinceEl(w, s?.runs);
+                if (runSince) parts.push(runSince);
                 const hold = workingHoldEl(w);
                 if (hold) parts.push(hold);
             }
@@ -3740,11 +3745,14 @@ export const researchOverviewMethods = uiModule({
         text.appendChild(head);
         const meta = el('div', 'research-overview__run-meta');
         meta.appendChild(document.createTextNode(run.agentName || run.agent));
-        const since = shown.state === 'ended' ? null : timeEl(run.since, 'sincefor');
+        // Since its session's start when the research says it (`working.sessionSince`), its own start and sessions under it.
+        const w = run.workers[0];
+        const since = shown.state === 'ended' ? null : timeEl(w?.sessionSince ?? run.since, 'sincefor');
         if (since) meta.append(' · ', since);
         text.appendChild(meta);
+        const runSince = shown.state === 'ended' || !w ? null : workingRunSinceEl(w, [run]);
+        if (runSince) text.appendChild(el('div', 'research-overview__run-note research-overview__run-since')).appendChild(runSince);
         // Its last step: the person (serif) and the task, how it helps its direction.
-        const w = run.workers[0];
         if (w && shown.state !== 'ended') {
             const task = el('div', 'research-overview__run-task');
             const person = personByRefn(w.person);

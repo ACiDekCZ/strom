@@ -2103,6 +2103,23 @@ export function timeEl(value: string, kind: LiveTimeKind): HTMLElement | null {
     return node;
 }
 
+/** A working row's time: since the start of its session when the research says it (`sessionSince`), else as said. */
+export function workingSinceEl(w: LiveWorker): HTMLElement | null {
+    return timeEl(w.sessionSince ?? w.since, 'sincefor');
+}
+
+/**
+ * A run's own start and its sessions beside its session's time ("run since 09:51 · 62 sessions"): only when the
+ * research says the session's start (an older research's row says the run's start alone, as before).
+ */
+export function workingRunSinceEl(w: LiveWorker, runs: readonly { id: string; sessions?: number }[] | null | undefined): HTMLElement | null {
+    if (!w.sessionSince || !w.run) return null;
+    const ts = Date.parse(w.since);
+    if (!Number.isFinite(ts)) return null;
+    const sessions = runs?.find(r => r.id === w.run)?.sessions;
+    return el('small', 'live-time live-run-since', strings.live.runSince(formatLiveClock(ts, researchNow(), getCurrentLanguage()), sessions));
+}
+
 /** How a time is said: ago, since, since and for how long, the last change, the bridge's last answer. */
 type LiveTimeKind = 'ago' | 'since' | 'sincefor' | 'lastchange' | 'refreshed' | 'waitsince';
 
@@ -6049,8 +6066,10 @@ export const researchUiMethods = uiModule({
             const why = workingWhyText(w, s);
             if (why) li.appendChild(el('span', 'live-working__why', ` · ${why}`));
             if (w.paused) li.appendChild(el('span', 'live-paused', pausedText(w)));
-            const since = timeEl(w.since, 'sincefor');
+            const since = workingSinceEl(w);
             if (since) li.appendChild(since);
+            const runSince = workingRunSinceEl(w, s.runs);
+            if (runSince) li.append(' · ', runSince);
             appendWorkingHold(li, w);
             working.appendChild(li);
         });
@@ -6356,7 +6375,7 @@ export const researchUiMethods = uiModule({
                 this.appendWorkingLines(host, s, groups);
             } else if (!s.ended) {
                 const w = s.working[0];
-                const since = w ? Date.parse(w.since) : NaN;
+                const since = w ? Date.parse(w.sessionSince ?? w.since) : NaN;
                 const summary = w ? [w.who, w.paused ? L.statePaused : Number.isFinite(since) ? liveDuration(since) : ''].filter(Boolean).join(' · ') : L.nobody;
                 const host = liveSection(body, { ...workingFoldNow(), title: r.atWork, summary, help: nowHelpTopic(s) });
                 this.appendWorkingList(host, s);

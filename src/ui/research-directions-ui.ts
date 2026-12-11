@@ -20,7 +20,7 @@ import { Person, PersonId } from '../types.js';
 import { LiveDirection, LiveDirectionKind, LiveWorker, ResearchDirectionDo, inShowcase, researchDeviceAllows, researchNow, researchLinkMark } from '../research-link.js';
 import { uiModule } from './module.js';
 import { MQ_PHONE_BAR } from '../breakpoints.js';
-import { LiveFold, LiveSession, el, liveSection, researchSession, pausedText, workingHoldEl, workingSavingEl, timeEl, workingNumberBadge, lightsGroup } from './research-ui.js';
+import { LiveFold, LiveSession, el, liveSection, researchSession, pausedText, workingHoldEl, workingSinceEl, workingRunSinceEl, workingSavingEl, timeEl, workingNumberBadge, lightsGroup } from './research-ui.js';
 import type { OverviewLinesState } from '../windows/overview-window.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import {
@@ -682,8 +682,10 @@ export const researchDirectionsMethods = uiModule({
             if (why) parts.push(el('span', 'live-line__why', why));
             if (w.paused) parts.push(el('span', 'live-paused', pausedText(w)));
             else {
-                const since = timeEl(w.since, 'sincefor');
+                const since = workingSinceEl(w);
                 if (since) parts.push(since);
+                const runSince = workingRunSinceEl(w, s?.runs);
+                if (runSince) parts.push(runSince);
                 const hold = workingHoldEl(w);
                 if (hold) parts.push(hold);
             }

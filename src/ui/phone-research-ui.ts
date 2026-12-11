@@ -235,8 +235,12 @@ export function phoneNowTitle(now: readonly DeviceGlanceNow[]): string {
     return lines > 1 ? r.nowTitleLines(lines) : r.nowTitle;
 }
 
-/** What a row of Now says under its task: stopping, paused until a time, or working since a time. */
-export function phoneNowMeta(n: DeviceGlanceNow, o: { stopping: boolean; asked?: 'stop' | 'finish'; lang: string; now?: number }): string {
+/**
+ * What a row of Now says under its task: stopping, paused until a time, or working since a time — the start of
+ * its session when the research says it (`sessionSince`), then its run's own start and sessions ("run since 09:51 ·
+ * 62 sessions", `runSessions`: the run's count when said); an older research: since the run's start, as said.
+ */
+export function phoneNowMeta(n: DeviceGlanceNow, o: { stopping: boolean; asked?: 'stop' | 'finish'; lang: string; now?: number; runSessions?: number }): string {
     const r = strings.deviceResearch;
     // What it ends on, as asked here (spec 157 K3.3): after its task, or at once (its task kept). Asked elsewhere (the
     // glance does not say how) or without a task: "stopping…".
@@ -247,7 +251,9 @@ export function phoneNowMeta(n: DeviceGlanceNow, o: { stopping: boolean; asked?:
     if (o.stopping) return r.nowStopping;
     const at = o.now ?? Date.now();
     const clock = (iso: string): string => formatLiveClock(Date.parse(iso), at, o.lang);
-    return n.paused ? r.nowPaused(clock(n.paused.until)) : r.nowSince(clock(n.since));
+    if (n.paused) return r.nowPaused(clock(n.paused.until));
+    const since = r.nowSince(clock(n.sessionSince ?? n.since));
+    return n.sessionSince && n.run && n.since ? `${since} · ${strings.live.runSince(clock(n.since), o.runSessions)}` : since;
 }
 
 /** What Now says when nobody works (§2 point 4): never worked on, or nothing now and when it was worked on last. */
@@ -1586,7 +1592,7 @@ export const phoneResearchMethods = uiModule({
                 make: () => makeLineRow('now-menu', false),
                 fill: (row: HTMLElement) => {
                     row.dataset.index = String(i);
-                    fillLineRow(row, { way: n.way, name, task, meta: phoneNowMeta(n, { stopping, asked: n.run ? endAsked.get(n.run) : undefined, lang }), menu: strings.deviceResearch.lineActions, locked: away });
+                    fillLineRow(row, { way: n.way, name, task, meta: phoneNowMeta(n, { stopping, asked: n.run ? endAsked.get(n.run) : undefined, lang, runSessions: g?.runs.find(x => x.id === n.run)?.sessions }), menu: strings.deviceResearch.lineActions, locked: away });
                     row.classList.toggle('is-stopping', stopping);
                 },
             };
@@ -2177,7 +2183,7 @@ export const phoneResearchMethods = uiModule({
             rows.push({ label: L.runEndNow, sub: L.runEndNowHint, danger: true, id: 'phone-now-finish', run: () => { void this.phoneFinishRun(run); } });
         }
         if (!rows.length) return;
-        const sub = [name === n.task?.text ? '' : n.task?.text ?? '', phoneNowMeta(n, { stopping, asked: n.run ? endAsked.get(n.run) : undefined, lang: getCurrentLanguage() })].filter(Boolean).join(' · ');
+        const sub = [name === n.task?.text ? '' : n.task?.text ?? '', phoneNowMeta(n, { stopping, asked: n.run ? endAsked.get(n.run) : undefined, lang: getCurrentLanguage(), runSessions: g.runs.find(x => x.id === n.run)?.sessions })].filter(Boolean).join(' · ');
         this.presentMenuSheet(name, [{ rows }], { subtitle: sub, overlayClass: 'phone-sheet-overlay' });
     },
 

@@ -1462,6 +1462,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         lastWorked: (t: string, line: string) => `Ostatnio praca ${t}${line ? ` · linia ${line}` : ''}`,
         stopRun: 'Zatrzymaj przebieg',
         sinceFor: (t: string, d: string) => `od ${t} · ${d}`,
+        runSince: (t: string, n?: number) => `przebieg od ${t}${n !== undefined ? ` · ${nPl(n, 'sesja', 'sesje', 'sesji')}` : ''}`,
         newChanges: (n: number) => nPl(n, 'nowa', 'nowe', 'nowych'),
         queueCount: (n: number) => nPl(n, 'zadanie', 'zadania', 'zadań'),
         stateWorking: 'Pracuje',

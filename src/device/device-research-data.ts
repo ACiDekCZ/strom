@@ -81,8 +81,10 @@ export interface DevicePaused {
 }
 
 export interface DeviceGlanceNow {
-    /** Since when the agent works there. */
+    /** Since when the agent works there (a run's start, between two sessions too). */
     since: string;
+    /** The start of the session it works in now (`sessionSince`, as `/status.working[]`); absent: not said. */
+    sessionSince?: string;
     paused?: DevicePaused;
     /** The line it works on (G…). */
     line?: string;
@@ -122,6 +124,8 @@ export interface DeviceGlanceRun {
     onComputer?: { kind: DeviceOnComputerKind; since: string };
     /** The device that started it (K3.15): who started it. */
     device?: { id: string; name?: string };
+    /** How many sessions it has had (as `/status.runs[].sessions`); absent: not said. */
+    sessions?: number;
 }
 
 export interface DeviceGlanceLine {
@@ -324,8 +328,10 @@ function cleanNow(v: unknown): DeviceGlanceNow | null {
     const person = personId(r.person);
     const family = id(r.family);
     const run = id(r.run);
+    const sessionSince = time(r.sessionSince);
     return {
         since: time(r.since) ?? '',
+        ...(sessionSince ? { sessionSince } : {}),
         ...paused(r.paused),
         ...(line ? { line } : {}),
         way: oneOf(r.way, WAYS) ?? 'other',
@@ -382,6 +388,7 @@ function cleanRun(v: unknown): DeviceGlanceRun | null {
         ...(task ? { task } : {}),
         ...runOnComputer(r.onComputer),
         ...runDevice(r.device),
+        ...(typeof r.sessions === 'number' && Number.isFinite(r.sessions) && r.sessions >= 0 ? { sessions: count(r.sessions) } : {}),
     };
 }
 
