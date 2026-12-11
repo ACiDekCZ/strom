@@ -485,7 +485,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         noticeMacDock: (name: string) => `Zmiany w drzewie „${name}” są tylko w Safari, które może usunąć dane witryny, gdy przez jakiś czas nie jest używana. Dobrze jest na bieżąco zapisywać drzewo do pliku – i dodać Strom do Docka (Plik → Dodaj do Docka).`,
         noticeIosSafari: (name: string) => `Zmiany w drzewie „${name}” są tylko w Safari, które może usunąć dane witryny, gdy przez jakiś czas nie jest używana. Dobrze jest na bieżąco zapisywać drzewo do pliku – i dodać Strom do ekranu początkowego.`,
         settingLabel: 'Przypomnienie o zapisie do pliku',
-        settingHint: 'Powiadomienie przy pierwszej zmianie, która jest tylko w pamięci przeglądarki, a ta może zostać wyczyszczona – ponownie dopiero po zapisie i kolejnej zmianie. Wskaźnik na pasku pozostaje tak czy inaczej.',
+        settingHint: 'Powiadomienie przy zmianie, która jest tylko w pamięci przeglądarki, a ta może zostać wyczyszczona – raz w oknie aplikacji, przy drzewie od 10 osób. Zamknięte wraca dopiero przy zmianie dzień później. Wskaźnik na pasku pozostaje tak czy inaczej.',
     },
     snapshots: {
         delete: 'Usuń',

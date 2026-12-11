@@ -767,7 +767,7 @@ const stringsEN = {
         noticeMacDock: (name: string) => `Changes to “${name}” are only in Safari, which may clear a site’s data when it is not used for some time. Save the tree to a file now and then — and add Strom to the Dock (File → Add to Dock).`,
         noticeIosSafari: (name: string) => `Changes to “${name}” are only in Safari, which may clear a site’s data when it is not used for some time. Save the tree to a file now and then — and add Strom to the Home Screen.`,
         settingLabel: 'Remind me to save to a file',
-        settingHint: 'A notice at the first change that is only in browser storage that may be cleared — again only after the tree is saved and changed again. The toolbar indicator stays either way.',
+        settingHint: 'A notice at a change that is only in browser storage, which may be cleared — once per app window, for trees of 10 people or more. Once closed, it returns only at an edit a day later. The toolbar indicator stays either way.',
     },
     snapshots: {
         delete: 'Delete',
@@ -16209,7 +16209,7 @@ const stringsCZ: StringsType = {
         noticeMacDock: (name: string) => `Změny ve stromu „${name}“ jsou jen v Safari, které může smazat data webu, když se nějakou dobu nepoužívá. Je dobré strom průběžně ukládat do souboru — a přidat Strom do Docku (Soubor → Přidat do Docku).`,
         noticeIosSafari: (name: string) => `Změny ve stromu „${name}“ jsou jen v Safari, které může smazat data webu, když se nějakou dobu nepoužívá. Je dobré strom průběžně ukládat do souboru — a přidat Strom na plochu.`,
         settingLabel: 'Připomínat uložení do souboru',
-        settingHint: 'Upozornění při první změně, která je jen v úložišti prohlížeče, jež se může smazat — znovu až po uložení a další změně. Indikátor v liště zůstává tak jako tak.',
+        settingHint: 'Upozornění u změny, která je jen v úložišti prohlížeče, jež se může smazat — jednou v okně aplikace, u stromu od 10 osob. Zavřené se vrátí až u úpravy o den později. Indikátor v liště zůstává tak jako tak.',
     },
     snapshots: {
         delete: 'Smazat',
@@ -31141,7 +31141,7 @@ const stringsDE: StringsType = {
         noticeMacDock: (name: string) => `Änderungen an „${name}“ gibt es nur in Safari, das die Daten einer Website löschen kann, wenn sie eine Zeit lang nicht genutzt wird. Den Stammbaum regelmäßig in eine Datei speichern — und Strom ins Dock legen (Ablage → Zum Dock hinzufügen).`,
         noticeIosSafari: (name: string) => `Änderungen an „${name}“ gibt es nur in Safari, das die Daten einer Website löschen kann, wenn sie eine Zeit lang nicht genutzt wird. Den Stammbaum regelmäßig in eine Datei speichern — und Strom auf den Home-Bildschirm legen.`,
         settingLabel: 'An das Speichern in eine Datei erinnern',
-        settingHint: 'Ein Hinweis bei der ersten Änderung, die nur im löschbaren Browserspeicher liegt — erneut erst nach dem Speichern und einer weiteren Änderung. Die Anzeige in der Leiste bleibt so oder so.',
+        settingHint: 'Ein Hinweis bei einer Änderung, die nur im löschbaren Browserspeicher liegt — einmal pro App-Fenster, bei Stammbäumen ab 10 Personen. Geschlossen kommt er erst bei einer Änderung einen Tag später wieder. Die Anzeige in der Leiste bleibt so oder so.',
     },
     snapshots: {
         delete: 'Löschen',

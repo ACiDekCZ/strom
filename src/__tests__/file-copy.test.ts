@@ -3,6 +3,7 @@ import {
     hasUnsavedChanges, shouldShowNotice, shouldShowUnsavedIndicator, unsavedTrees, unsavedKind, storageAdvice, isIosDevice, browserFamily,
     FILE_COPY_NOTICE_MIN_PERSONS, FILE_COPY_NOTICE_PAUSE_MS,
 } from '../file-copy.js';
+import { getStringsForLang } from '../strings.js';
 
 const T0 = Date.parse('2026-09-20T10:00:00.000Z');
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -112,4 +113,18 @@ describe('storageAdvice', () => {
         expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 0)).toBe(false);
         expect(isIosDevice('Mozilla/5.0 (Linux; Android 14)', 'Linux armv8l', 5)).toBe(false);
     });
+});
+
+describe('the setting hint says what shouldShowNotice does (1211)', () => {
+    // The hint once said "again only after the tree is saved and changed again";
+    // the notice really comes once a window, for trees of FILE_COPY_NOTICE_MIN_PERSONS
+    // people or more, and a closed one returns only at an edit a day later.
+    for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+        it(lang, () => {
+            const hint = getStringsForLang(lang).fileCopy.settingHint;
+            expect(hint).toContain(String(FILE_COPY_NOTICE_MIN_PERSONS));
+            expect(FILE_COPY_NOTICE_PAUSE_MS).toBe(24 * 60 * 60 * 1000);
+            expect(hint).not.toMatch(/po uložení|after the tree is saved|nach dem Speichern|po zapisie/);
+        });
+    }
 });
