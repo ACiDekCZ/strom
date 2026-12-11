@@ -14,7 +14,7 @@ import type { Source } from '../types.js';
 import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings } from '../strings.js';
-import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchTaskRef } from '../research-link.js';
+import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingDeliver } from '../research-waiting.js';
 import { bookById } from '../research-books.js';
@@ -403,7 +403,7 @@ export const waitingTaskMethods = uiModule({
     },
 
     /** The answer's heading and hint of an item: one taking images says why they cannot be had (5b). */
-    waitingAnswerTexts(s: LiveSession, w: LiveWaiting): { label?: string; hint?: string; check?: boolean; sendLabel?: () => string } {
+    waitingAnswerTexts(s: LiveSession, w: LiveWaiting): { label?: string; hint?: string; check?: boolean; sendLabel?: () => string; takeBack?: WaitingTakeBack } {
         // A check of a site answered here (spec 175 K1.2, K1.3): its three choices; "Pair and send" while unpaired.
         if (w.kind === 'check' && this.waitingCheckMode(s)) {
             return {
@@ -411,9 +411,11 @@ export const waitingTaskMethods = uiModule({
                 sendLabel: () => this.waitingCheckMode(s) === 'pair' ? strings.conflict.pairSend : strings.live.waitingTask.answerSend,
             };
         }
-        if (!this.waitingTakesImages(s, w)) return {};
+        // A task asking to take back (`task.takeBack`): Yes / No above the field.
+        const takeBack = w.takeBack ? { takeBack: w.takeBack } : {};
+        if (!this.waitingTakesImages(s, w)) return takeBack;
         const T = strings.live.waitingTask;
-        return { label: T.answerImagesLabel, hint: T.answerImagesHint };
+        return { label: T.answerImagesLabel, hint: T.answerImagesHint, ...takeBack };
     },
 
     /**

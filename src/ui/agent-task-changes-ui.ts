@@ -371,6 +371,12 @@ export const agentTaskChangesMethods = uiModule({
         requestAnimationFrame(() => {
             if (instr.isConnected && instr.classList.contains('is-cut') && instr.scrollHeight <= instr.clientHeight + 1) whole.remove();
         });
+        // What the answer to its question let it take back (`task.takeBack`): allowed, and what was not.
+        if (task.takeBack) {
+            const refused = task.takeBack.asked.filter(x => !task.takeBack!.allowed.includes(x));
+            if (task.takeBack.allowed.length) meta.appendChild(h('p', 'mdlg-note mdlg-task-take-back is-allowed', s.takeBackAllowed(task.takeBack.allowed.join(', '))));
+            if (refused.length) meta.appendChild(h('p', 'mdlg-note mdlg-task-take-back is-refused', s.takeBackRefused(refused.join(', '))));
+        }
         const link = this.researchSyncLink()?.link ?? null;
         const pending = !task.undone && agentTaskChangesPending(changes.commits, link);
         if (task.undone) {

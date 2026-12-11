@@ -9,7 +9,7 @@
  * research's own sentence (already in its language, impersonal). Never throws.
  */
 
-import { cleanText, researchTaskRef, sanitizeQueueInstruction, withAppVersion, TASK_INSTRUCTION_MAX, type QueueInstruction } from './research-link.js';
+import { cleanText, researchTaskRef, sanitizeQueueInstruction, takeBackIds, withAppVersion, TASK_INSTRUCTION_MAX, type QueueInstruction } from './research-link.js';
 import { clipText } from './text-clip.js';
 
 /** How long a read may take, and a write (the research commits a task or its undo). */
@@ -48,6 +48,11 @@ export interface AgentTask {
     /** The result the research says (a failed task says why). */
     result?: string;
     sessions: string[];
+    /**
+     * What the task asked to take back and what the person's answer let it (`task.takeBack`; `allowed` empty: No).
+     * Absent before the first answer, and from an older research.
+     */
+    takeBack?: { asked: string[]; allowed: string[] };
 }
 
 /** One task of a file of `GET /material` (`tasks: [{id, state, undone?}]`, only those of 14 days). */
@@ -191,10 +196,14 @@ export function parseAgentTask(raw: unknown): AgentTask | null {
     const result = cleanText(r.result, 2000);
     const pos = typeof r.pos === 'number' && Number.isInteger(r.pos) && r.pos >= 1 && r.pos <= 10_000_000 ? r.pos : undefined;
     const created = isoOf(r.created) ?? instruction.at;
+    const tb = asRecord(r.takeBack);
+    const asked = tb ? takeBackIds(tb.asked) : null;
+    const takeBack = asked && Array.isArray(tb?.allowed)
+        ? { asked, allowed: (takeBackIds(tb.allowed) ?? []).filter(x => asked.includes(x)) } : undefined;
     return {
         id, text, taskKind: 'instruction', instruction: { ...instruction, ...(by ? { by } : {}) }, materials, state,
         at: isoOf(r.at) ?? created ?? '', ...(created ? { created } : {}), ...(pos ? { pos } : {}),
-        ...(undone ? { undone } : {}), ...(result ? { result } : {}), sessions,
+        ...(undone ? { undone } : {}), ...(result ? { result } : {}), sessions, ...(takeBack ? { takeBack } : {}),
     };
 }
 

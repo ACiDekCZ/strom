@@ -71,6 +71,8 @@ export const plPart16: Pick<StringsType, 'agentTask'> = {
         undoOff: 'Zmiany zadania można cofnąć, gdy badanie działa.',
         undoPhone: 'Cofnięcie jest możliwe na komputerze z badaniem.',
         undoneTop: (when: string) => `Zmiany cofnięte ${when}. Przegląd pozostaje do odczytu.`,
+        takeBackAllowed: (ids: string) => `Wycofanie dozwolone: ${ids}`,
+        takeBackRefused: (ids: string) => `Wycofanie niedozwolone: ${ids}`,
         more: (n: number) => `Więcej (${n}) ▸`,
         uTitle: 'Cofnąć zmiany zadania?',
         uLead: 'Cofnięte zostaną wszystkie zmiany zadania:',

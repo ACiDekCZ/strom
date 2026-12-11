@@ -1929,6 +1929,8 @@ export const phoneResearchMethods = uiModule({
         };
         const form: WaitingAnswerForm = new WaitingAnswerForm({
             treeId, task: item.id, idPrefix: `phone-answer-${item.id}`, buttons: false, check: isCheck,
+            // A task asking to take back (`task.takeBack`): Yes / No above the field, its words through the gateway.
+            ...(!isCheck && features?.takeBack && item.takeBack ? { takeBack: item.takeBack } : {}),
             send: async (text, check): Promise<WaitingAnswerOutcome> => {
                 const base = deviceBridgeBase(treeId);
                 if (isCheck) {

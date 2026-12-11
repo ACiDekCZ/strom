@@ -661,12 +661,13 @@ export function waitingForImages(w: LiveWaiting): boolean {
  * bridge only where it can go (`writes.check`, spec 175 K1), else in the
  * terminal. An older research that names no actions: the answer by the task
  * link and the website. Another kind the same, once the research offers
- * "Retry with the agent" at it (waitingRetryOtherKind); null for any other
- * kind (its actions stay as they are).
+ * "Retry with the agent" at it (waitingRetryOtherKind), or a task asking to
+ * take back (`takeBack`, feature task.takeBack: its Yes / No are answered
+ * here); null for any other kind (its actions stay as they are).
  */
 export function waitingActions(w: LiveWaiting, ctx: WaitActionsContext): WaitActionView[] | null {
     const images = waitingForImages(w);
-    if (!images && w.kind !== 'web' && w.kind !== 'check' && !waitingRetryOtherKind(w, ctx)) return null;
+    if (!images && w.kind !== 'web' && w.kind !== 'check' && !w.takeBack && !waitingRetryOtherKind(w, ctx)) return null;
     const task = researchTaskRef(w.id);
     const said = w.actions;
     const offers = (a: 'answer' | 'images' | 'chat' | 'folder'): boolean => !!task && (said ? said.includes(a) : a === 'answer');

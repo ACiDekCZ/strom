@@ -51,13 +51,15 @@ interface Scene {
     refuse: Record<string, TunnelReply>;
     /** Every write through the tunnel. */
     writes: DeviceRequest[];
+    /** The research's features (default FEATURES). */
+    features?: string[];
 }
 let scene: Scene;
 
 function status(device: { id: string; name: string; kind: string }): Record<string, unknown> {
     return {
         ok: true, tree: { id: TREE, name: 'Pýchavkovi z Mlýnků' }, head: HEAD, links: ['send', 'open', 'live', 'app', 'setup', 'chat', 'task'],
-        accepts: ACCEPTS, inbox: { trees: [], material: 0 }, lastIntake: null, sends: [], features: FEATURES,
+        accepts: ACCEPTS, inbox: { trees: [], material: 0 }, lastIntake: null, sends: [], features: scene.features ?? FEATURES,
         waiting: scene.waiting, working: scene.working, runs: scene.runs, runsEnded: scene.runsEnded, researches: [LINE], queue: [],
         device: { id: device.id, name: device.name, kind: device.kind, actions: ['device.rename', 'device.unpair'] },
     };
@@ -312,6 +314,31 @@ test.describe('the research on a phone of the home network', () => {
         await expect(img.locator('.waiting-upload__capture')).toHaveCount(0);
         expect(scene.writes.filter(w => w.m === 'PUT')).toEqual([]);
         expect(gw.requests.filter(r => r.includes('/__device/'))).toEqual([]);
+    });
+
+    test('a task asking to take back (task.takeBack): Yes / No in the answer\'s sheet, No sends the research\'s word through the gateway', async ({ page }) => {
+        scene.features = [...FEATURES, 'task.takeBack'];
+        scene.waiting = [{ id: 'T0005', what: 'Smí úkol vrátit zpět křest Hřibíka v Lipové?', on: 'Matrika Mlýnky uvádí jiný den.', kind: 'other',
+            actions: ['answer'], at: at(-30), wait: { takeBack: ['E0003'], yes: 'ano', no: 'ne' } }, ANSWER];
+        await paired(page, { lang: 'de', width: 390, dark: false });
+        await openOverview(page);
+        const item = await openItem(page, 'T0005');
+        await item.locator('[data-action="answer"]').tap();
+        const sheet = page.locator('#waiting-answer-sheet');
+        await expect(sheet.locator('.waiting-answer__take-back-what')).toHaveText('Die Aufgabe möchte zurücknehmen: E0003');
+        await expect(sheet.locator('[data-take-back]')).toHaveText(['Ja, zurücknehmen', 'Nein, behalten']);
+        await expect(sheet.locator('textarea')).toBeVisible();
+        expect(await overflowing(page, '#waiting-answer-sheet')).toEqual([]);
+        await noSideways(page);
+        await sheet.locator('[data-take-back="no"]').tap();
+        await expect(sheet).toHaveCount(0);
+        const sent = scene.writes.filter(w => w.p === 'waiting/T0005').map(w => (typeof w.b === 'string' ? JSON.parse(w.b) : w.b) as Record<string, unknown>);
+        expect(sent.map(b => [b.do, b.text])).toEqual([['answer', 'ne']]);
+        // The other task: its answer as before.
+        const other = await openItem(page, 'T0001');
+        await other.locator('[data-action="answer"]').tap();
+        await expect(page.locator('#waiting-answer-sheet textarea')).toBeVisible();
+        await expect(page.locator('#waiting-answer-sheet [data-take-back]')).toHaveCount(0);
     });
 
     test('the answer\'s sheet of an item that takes images: the answer alone, no photos (the computer\'s)', async ({ page }) => {

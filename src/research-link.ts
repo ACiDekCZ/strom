@@ -3757,6 +3757,8 @@ export interface LiveWaiting {
     gain?: WaitingGain;
     /** The task can go back to the agent from the app (spec 089; only with `waiting.retry`, only at a task). */
     retry?: WaitingRetry;
+    /** The task asks to take back facts or records: Yes / No beside the answer (only with `task.takeBack`, only at a task). */
+    takeBack?: WaitingTakeBack;
 }
 
 /** What a waiting conflict says of itself (`kind: conflict`, spec 174 U4). */
@@ -3776,6 +3778,47 @@ export interface WaitingConflict {
 
 /** `/status.features`: a waiting task can go back to the agent from the app (`retry` of its item, `{do: "retry"}`; spec 089). */
 export const WAITING_RETRY_FEATURE = 'waiting.retry';
+/**
+ * `/status.features` (research 1.43, `strom task wait --take-back`): a task of an instruction asks the person's yes
+ * to take back facts or records of the research — its waiting item's `wait: {takeBack: [ID…], yes, no}` (the
+ * words Yes and No send, in the research's language, as they are) and `takeBack: {asked, allowed}` of
+ * `GET /tasks/<T…>` after the answer. The answer itself goes as any other (`POST /waiting/<T…> {do: "answer"}`).
+ */
+export const TASK_TAKE_BACK_FEATURE = 'task.takeBack';
+
+/** What a waiting task asks to take back: the IDs in the question's order, and the words of its Yes and No. */
+export interface WaitingTakeBack {
+    ids: string[];
+    yes: string;
+    no: string;
+}
+
+/** An ID a task may ask to take back: a fact (E…) or a record of the research (P…, F…, S…, …). */
+const TAKE_BACK_ID = /^[A-Z]{1,3}\d{1,9}$/;
+/** A word Yes or No sends: one word of letters (any language). */
+const TAKE_BACK_WORD = /^[\p{L}\p{M}]{1,40}$/u;
+
+/** The IDs of a take-back (each once, in their order, at most 50); none valid: null. */
+export function takeBackIds(value: unknown): string[] | null {
+    if (!Array.isArray(value)) return null;
+    const out: string[] = [];
+    for (const v of value.slice(0, 200)) {
+        const id = typeof v === 'string' ? v.trim() : '';
+        if (TAKE_BACK_ID.test(id) && !out.includes(id)) out.push(id);
+        if (out.length >= 50) break;
+    }
+    return out.length ? out : null;
+}
+
+/** An item's `wait` asking to take back, or null: without its IDs or without both words it is not one. */
+export function sanitizeWaitingTakeBack(value: unknown): WaitingTakeBack | null {
+    const r = asRecord(value);
+    const ids = r ? takeBackIds(r.takeBack) : null;
+    const yes = typeof r?.yes === 'string' ? r.yes.trim() : '';
+    const no = typeof r?.no === 'string' ? r.no.trim() : '';
+    if (!ids || !TAKE_BACK_WORD.test(yes) || !TAKE_BACK_WORD.test(no) || yes === no) return null;
+    return { ids, yes, no };
+}
 /**
  * `/status.features` (1127): the research asks in Awaiting action whether a big send of the app came from a family
  * tree (`kind: import`, `W-S-I…`), its preview (`GET waiting/W-S-I…/preview`) and its answer (`POST waiting/W-S-I…`
@@ -6115,7 +6158,7 @@ function waitingPersonIds(value: unknown): string[] | null {
 }
 
 export function sanitizeWaiting(value: unknown, groups = false, branches = false, audit = false, gain = false, retry = false,
-    imports = false): LiveWaiting[] {
+    imports = false, takeBack = false): LiveWaiting[] {
     if (!Array.isArray(value)) return [];
     const out: LiveWaiting[] = [];
     for (const item of value.slice(0, MAX_WAITING)) {
@@ -6169,6 +6212,7 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
             ...(audit ? waitingAuditField(r) : {}),
             ...(gain ? waitingGainField(r) : {}),
             ...(retry ? waitingRetryField(r) : {}),
+            ...(takeBack ? waitingTakeBackField(r) : {}),
             ...(r.kind === 'transcript' ? waitingProposalSource(r) : {}),
         });
     }
@@ -6243,6 +6287,13 @@ function waitingRetryField(r: Record<string, unknown>): Partial<LiveWaiting> {
     if (!researchTaskRef(r.id)) return {};
     const retry = sanitizeWaitingRetry(r.retry);
     return retry ? { retry } : {};
+}
+
+/** What a task asks to take back (`task.takeBack`): its `wait`, only at a task ("T…"), only a well-formed one. */
+function waitingTakeBackField(r: Record<string, unknown>): Partial<LiveWaiting> {
+    if (!researchTaskRef(r.id)) return {};
+    const takeBack = sanitizeWaitingTakeBack(r.wait);
+    return takeBack ? { takeBack } : {};
 }
 
 /** A task's finding (`tasks.audit`, spec 109): only at a task ("T…"), only a well-formed one. */
@@ -6768,7 +6819,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         waiting: [
             ...sanitizeWaiting(r.waiting, !!features?.includes(WAITING_GROUPS_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE),
                 !!features?.includes(TASKS_AUDIT_FEATURE), !!features?.includes(WAITING_GAIN_FEATURE), !!features?.includes(WAITING_RETRY_FEATURE),
-                !!features?.includes(WAITING_IMPORT_FEATURE)),
+                !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE)),
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],

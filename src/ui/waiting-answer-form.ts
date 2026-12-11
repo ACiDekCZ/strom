@@ -13,9 +13,14 @@
  *
  * A check of a site (spec 175 K1.2, `check`): three choices above the field — it works, only to be viewed there,
  * it does not work — the field an optional note; sendable once one is chosen (the choice goes with `send`).
+ *
+ * A task asking to take back facts or records (`takeBack`, feature `task.takeBack`): what it would take back and
+ * Yes / No above the field, which stays for an answer in other words; Yes and No send the research's own words
+ * (`yes` / `no`) as they are, the same way as a written answer.
  */
 
 import { strings } from '../strings.js';
+import type { WaitingTakeBack } from '../research-link.js';
 import {
     WAITING_ANSWER_MAX, WAITING_CHECKS, clearWaitingDraft, readWaitingDraft, waitingAnswerText, waitingCheckNote, writeWaitingDraft,
     type WaitingCheck,
@@ -83,6 +88,8 @@ export interface WaitingAnswerFormOptions {
     check?: boolean;
     /** The Send button's label as it is now (default "Send answer"; unpaired: "Pair and send", K1.3). */
     sendLabel?: () => string;
+    /** The task asks to take back (`task.takeBack`): Yes / No above the field send its `yes` / `no` word. */
+    takeBack?: WaitingTakeBack;
 }
 
 /** The label of each choice of a check (the research's own words in its CLI). */
@@ -116,6 +123,7 @@ export class WaitingAnswerForm {
     private err: WaitingAnswerError | null = null;
     private finished = false;
     private readonly choices: HTMLInputElement[] = [];
+    private readonly takeBackButtons: HTMLButtonElement[] = [];
 
     constructor(opts: WaitingAnswerFormOptions) {
         this.opts = opts;
@@ -162,6 +170,26 @@ export class WaitingAnswerForm {
         this.errorLine.id = `${id}-error`;
         this.errorLine.setAttribute('role', 'alert');
         if (pick) this.root.appendChild(pick);
+        const tb = opts.takeBack && !opts.check && !opts.fixed ? opts.takeBack : null;
+        if (tb) {
+            // Yes / No first; the field below stays for an answer in other words.
+            this.root.classList.add('has-take-back');
+            const box = node('div', 'waiting-answer__take-back');
+            const asks = node('p', 'waiting-answer__take-back-what', T.takeBackAsks(tb.ids.join(', ')));
+            asks.id = `${id}-take-back`;
+            const row = node('div', 'waiting-answer__take-back-buttons');
+            for (const [which, text, word] of [['yes', T.takeBackYes, tb.yes], ['no', T.takeBackNo, tb.no]] as const) {
+                const b = node('button', `waiting-action waiting-action--${which === 'yes' ? 'primary' : 'secondary'} waiting-answer__take-back-${which}`, text);
+                b.type = 'button';
+                b.dataset.takeBack = which;
+                b.setAttribute('aria-describedby', asks.id);
+                b.onclick = () => { void this.submitWord(word); };
+                row.appendChild(b);
+                this.takeBackButtons.push(b);
+            }
+            box.append(asks, row);
+            this.root.appendChild(box);
+        }
         this.root.append(label, this.textarea, foot, this.errorLine);
         if (opts.buttons !== false) {
             const row = node('div', 'waiting-answer__buttons');
@@ -256,6 +284,16 @@ export class WaitingAnswerForm {
         const text = this.text;
         const check = this.check;
         if (this.busy || this.finished || text === null || (this.opts.check && !check)) return null;
+        return this.sendNow(text, check);
+    }
+
+    /** Yes or No of a task asking to take back: its word sent as the answer (what is written stays as the draft until taken). */
+    async submitWord(word: string): Promise<WaitingAnswerOutcome | null> {
+        if (this.busy || this.finished || !this.opts.takeBack) return null;
+        return this.sendNow(word, null);
+    }
+
+    private async sendNow(text: string, check: WaitingCheck | null): Promise<WaitingAnswerOutcome> {
         this.keepDraftNow();
         this.busy = true;
         this.update();
@@ -295,6 +333,7 @@ export class WaitingAnswerForm {
         this.root.classList.toggle('is-sending', this.busy);
         this.textarea.readOnly = this.busy;
         for (const r of this.choices) r.disabled = this.busy;
+        for (const b of this.takeBackButtons) b.setAttribute('aria-disabled', String(this.busy || this.finished));
         if (this.sendBtn) {
             this.sendBtn.textContent = this.err && this.err !== 'unpaired' ? T.retry : this.opts.sendLabel?.() ?? T.answerSend;
             this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));

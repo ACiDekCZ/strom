@@ -236,6 +236,21 @@ test.describe('What the task changed and undoing it (spec 173 U4 §6–§7)', ()
         await expect(d.locator('.mdlg-foot-acts button')).toHaveText('Close');
     });
 
+    test('a task that asked to take back (task.takeBack): what the answer allowed and what it did not', async ({ page }) => {
+        const tasks = fakeAgentTasks([
+            agentTaskOf('T0900', 'Add the children of Jan Fíšek.', { state: 'done', at: '2026-12-06T09:40:00Z', takeBack: { asked: ['E0101', 'E0102'], allowed: ['E0101'] } }),
+        ], { changes: { T0900: DONE_CHANGES } });
+        await setup(page, { tasks, features: [...FEATURES, 'task.takeBack'] });
+        await openChanges(page, 'T0900');
+        await expect(changes(page).locator('.mdlg-task-take-back.is-allowed')).toHaveText('Allowed to take back: E0101');
+        await expect(changes(page).locator('.mdlg-task-take-back.is-refused')).toHaveText('Not allowed to take back: E0102');
+        await page.keyboard.press('Escape');
+        // No: nothing allowed; a task that did not ask: no line.
+        tasks.tasks[0] = agentTaskOf('T0900', 'Add the children of Jan Fíšek.', { state: 'done', at: '2026-12-06T09:40:00Z', takeBack: { asked: ['E0101'], allowed: [] } });
+        await openChanges(page, 'T0900');
+        await expect(changes(page).locator('.mdlg-task-take-back')).toHaveText(['Not allowed to take back: E0101']);
+    });
+
     test('a person of the tree: the link closes the overview at that person', async ({ page }) => {
         const tasks = tasksOf();
         tasks.changes!.T0900 = { ...DONE_CHANGES, groups: { facts: [{ id: 'E0102', owner: 'P0003', kind: 'OCCU', value: 'teacher', status: 'proven', text: 'OCCU teacher' }] } };

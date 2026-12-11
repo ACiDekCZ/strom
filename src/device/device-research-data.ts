@@ -25,7 +25,7 @@
 import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
-import { noteResearchDeviceActions } from '../research-link.js';
+import { TASK_TAKE_BACK_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeWaitingTakeBack, type WaitingTakeBack } from '../research-link.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
 
 // ——— features ———
@@ -47,6 +47,8 @@ export interface DeviceResearchFeatures {
     sentDay?: boolean;
     /** A run ended at once (`runs/stop {finish}`, feature `run.finish`, spec 157 K3.3). */
     runFinish?: boolean;
+    /** A task asking to take back facts or records answers Yes / No (`task.takeBack`; its item's `wait`). */
+    takeBack?: boolean;
 }
 
 /** The features of a `/status` (its `features`, or the list itself); anything else: none. */
@@ -61,6 +63,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         findsPerson: finds && has.has(FINDS_PERSON_FEATURE),
         ...(has.has(WAITING_SENT_DAY_FEATURE) ? { sentDay: true } : {}),
         ...(has.has('run.finish') ? { runFinish: true } : {}),
+        ...(has.has(TASK_TAKE_BACK_FEATURE) ? { takeBack: true } : {}),
     };
 }
 
@@ -168,6 +171,8 @@ export interface DeviceGlanceWaiting {
     branch?: string;
     retry?: { can: boolean; until?: string; says: string };
     hypothesis?: DeviceHypothesis;
+    /** A task asking to take back facts or records (its `wait`, `task.takeBack`): the IDs and the words of Yes and No. */
+    takeBack?: WaitingTakeBack;
     do: DeviceWaitingDo[];
 }
 
@@ -446,6 +451,7 @@ function cleanWaiting(v: unknown): DeviceGlanceWaiting | null {
     const retry = asRecord(r.retry);
     const until = time(retry?.until);
     const hypothesis = cleanHypothesis(r.hypothesis);
+    const takeBack = researchTaskRef(itemId) ? sanitizeWaitingTakeBack(r.wait) : null;
     return {
         id: itemId,
         kind: id(r.kind, 40) ?? 'other',
@@ -461,6 +467,7 @@ function cleanWaiting(v: unknown): DeviceGlanceWaiting | null {
         ...(branch ? { branch } : {}),
         ...(retry && typeof retry.can === 'boolean' ? { retry: { can: retry.can, ...(until ? { until } : {}), says: text(retry.says) } } : {}),
         ...(hypothesis ? { hypothesis } : {}),
+        ...(takeBack ? { takeBack } : {}),
         do: [...new Set(list(r.do, WAITING_DO.length * 2).map((d) => oneOf(d, WAITING_DO)).filter((d): d is DeviceWaitingDo => !!d))],
     };
 }
