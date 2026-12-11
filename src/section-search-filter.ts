@@ -51,7 +51,7 @@ export interface SectionSearchResult<T, K extends string> {
  * is shown. No words: everything is found.
  */
 export function searchSection<T, K extends string>(index: SearchIndex<T>, toks: readonly SearchToken[],
-    kindOf: (item: T) => K, chosen: K | 'all'): SectionSearchResult<T, K> {
+    kindOf: (item: T) => K, chosen: K | 'all' | readonly K[]): SectionSearchResult<T, K> {
     const searching = toks.length > 0;
     const matched: T[] = [];
     const hits = new Map<T, SearchHit>();
@@ -60,7 +60,8 @@ export function searchSection<T, K extends string>(index: SearchIndex<T>, toks: 
     let total = 0;
     index.items.forEach((item, i) => {
         const kind = kindOf(item);
-        const inChip = chosen === 'all' || kind === chosen;
+        // Several kinds picked at once (none: all).
+        const inChip = chosen === 'all' || (typeof chosen === 'string' ? kind === chosen : chosen.length === 0 || chosen.includes(kind));
         if (inChip) total++;
         const hit = searching ? matchDoc(index.docs[i], toks) : {};
         if (!hit) return;

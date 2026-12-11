@@ -2017,7 +2017,8 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
                 });
                 expect(m.overflow, lang).toBeLessThanOrEqual(0);
                 expect(m.outside, lang).toBe(0);
-                if (lang === 'de') expect(m.lines, lang).toBeGreaterThan(1);
+                // German on a phone takes more lines (at 1440 its chips fit one since "Letters" is "Briefe", spec 180).
+                if (lang === 'de' && size.width <= 640) expect(m.lines, lang).toBeGreaterThan(1);
             }
         });
     }
@@ -2052,7 +2053,7 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
         const section = head(page, '#research-overview', 'Awaiting action · 30');
         await expect(section.locator('.live-section__sum')).toHaveText('awaiting a reply 5');
         await expect(ov.locator('.research-overview__waiting-filters .research-overview__filter'))
-            .toHaveText(['All 35', 'Decisions 1', 'Images 10', 'Archives and offices 9', 'Family 9', 'Web 6']);
+            .toHaveText(['All 35', 'Decisions 1', 'Images 10', 'Letters 9', 'Family 9', 'Web 6']);
 
         // To do open, Awaiting a reply folded; the places folded with their counts, in the research's order.
         const todo = ov.locator('.research-overview__phase-head[data-phase="todo"]');
@@ -2168,13 +2169,14 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
         await expect(sentRows.first().locator('.research-overview__waiting-action')).toHaveText(['Answer, opens in the research', 'Chat, AI, opens in the researchAI', 'Add a file, opens in the research']);
     });
 
-    test('a chip filters and unfolds every place; the choice stays; a new item hidden by it dots its chip', async ({ page }) => {
+    test('a chip filters and unfolds every place; several at once; the choice stays; a new item hidden by it dots its chip', async ({ page }) => {
         const bridge = await follow(page, { width: 1440, height: 900 }, grouped);
         await page.locator('#live-panel .live-panel-expand').click();
         const ov = page.locator('#research-overview');
         const chip = (f: string) => ov.locator(`.research-overview__waiting-filters .research-overview__filter[data-filter="${f}"]`);
         await chip('family').click();
-        await expect(chip('family')).toHaveAttribute('aria-checked', 'true');
+        await expect(chip('family')).toHaveAttribute('aria-pressed', 'true');
+        await expect(chip('all')).toHaveAttribute('aria-pressed', 'false');
         // One place, unfolded; what was sent stays folded.
         await expect(ov.locator('.research-overview__phase[data-phase="todo"] .research-overview__waiting-group')).toHaveText(/Rodina/);
         await expect(ov.locator('.research-overview__phase[data-phase="todo"] .research-overview__waiting-group')).toHaveAttribute('aria-expanded', 'true');
@@ -2191,9 +2193,13 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
         await expect(chip('images')).toHaveClass(/has-new/, { timeout: 15000 });
         await expect(chip('images')).toHaveText('Images 11');
         await expect(chip('family')).not.toHaveClass(/has-new/);
-        // Shown: the dot goes, and its place is open.
+        // Shown beside Family (spec 180 K2.1: "or"): the dot goes, and its place is open; both kept on the device.
         await chip('images').click();
         await expect(chip('images')).not.toHaveClass(/has-new/);
+        await expect(chip('images')).toHaveAttribute('aria-pressed', 'true');
+        await expect(chip('family')).toHaveAttribute('aria-pressed', 'true');
+        await expect(ov.locator('.research-overview__phase[data-phase="todo"] .research-overview__waiting-group .research-overview__group-title')).toHaveText(['Archiv Vzorov', 'Rodina']);
+        expect(await page.evaluate(() => localStorage.getItem('strom-live-overview-waiting-filter'))).toBe('images,family');
         await expect(ov.locator('.research-overview__waiting-item.is-fresh')).toHaveText(/Uložit nový snímek/);
         // Fresh, yet no stripe on the left (1128): the "new" tag carries it.
         await expect(ov.locator('.research-overview__waiting-item.is-fresh > .research-overview__waiting-row')).toHaveCSS('box-shadow', 'none');
@@ -2205,7 +2211,7 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
         await chip('decide').click();
         bridge.waiting = bridge.waiting.filter(w => w.kind !== 'check');
         await expect(chip('decide')).toHaveCount(0, { timeout: 15000 });
-        await expect(chip('all')).toHaveAttribute('aria-checked', 'true');
+        await expect(chip('all')).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('a lone task of its place has its own heading, open, not a row under the place above (1105)', async ({ page }) => {
@@ -2246,6 +2252,102 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
         await groups.nth(2).click();
         await expect(groups.nth(2)).toHaveAttribute('aria-expanded', 'false');
         await expect(ov.locator(`${todo} .research-overview__waiting-item`, { hasText: 'Zápis Tomáše Vrby na webu' })).toHaveCount(0);
+    });
+
+    // Spec 180 K2.1–K2.3: Place and Phase under "Filter ▾" beside the order, "and" between them; a row's kind adds its section.
+    test('Filter ▾: Place × Phase, the tags beside it, nothing matching, a row\'s kind, through a refresh', async ({ page }) => {
+        const bridge = await follow(page, { width: 1440, height: 900 }, grouped);
+        await page.locator('#live-panel .live-panel-expand').click();
+        const ov = page.locator('#research-overview');
+        const row = ov.locator('.queue-filter-row--waiting');
+        // The order on the left of the row, "Filter ▾" beside it.
+        await expect(row.locator('.queue-filter-row__start .research-overview__order-btn')).toBeVisible();
+        const btn = row.locator('.queue-filter-btn');
+        await expect(btn).toHaveText(/^Filter/);
+        await btn.click();
+        const pop = page.locator('#queue-filter-pop[data-filter-row="waiting"]');
+        await expect(pop).toHaveAttribute('role', 'dialog');
+        await expect(pop).toHaveAttribute('aria-label', 'Filter: Awaiting action');
+        const place = pop.locator('[data-group="place"] .research-overview__filter');
+        const phase = pop.locator('[data-group="phase"] .research-overview__filter');
+        await expect(pop.locator('.queue-filter-pop__title b')).toHaveText(['Place', 'Phase']);
+        await expect(place).toHaveText(['rodokmen.example 7', 'Archiv Vzorov 10', 'MěÚ Vzorov 9', 'Rodina 9']);
+        await expect(phase).toHaveText(['To do 30', 'Awaiting a reply 5']);
+        // A place: its items alone, its groups unfolded; the popover stays open.
+        await place.filter({ hasText: 'MěÚ Vzorov' }).click();
+        await expect(place.filter({ hasText: 'MěÚ Vzorov' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(btn.locator('.queue-filter-btn__label')).toHaveText('Filter · 1');
+        await expect(row.locator('.queue-filter-tag')).toHaveText(['MěÚ Vzorov×']);
+        await expect(ov.locator('.research-overview__phase-head[data-phase="todo"]')).toHaveText(/To do · 6/);
+        await expect(ov.locator('.research-overview__phase-head[data-phase="sent"]')).toHaveText(/Awaiting a reply · 3/);
+        await expect(ov.locator('.research-overview__phase[data-phase="todo"] .research-overview__waiting-item')).toHaveCount(6);
+        // And a phase: what was sent to that place, unfolded.
+        await phase.filter({ hasText: 'Awaiting a reply' }).click();
+        await expect(btn.locator('.queue-filter-btn__label')).toHaveText('Filter · 2');
+        await expect(ov.locator('.research-overview__phase-head[data-phase="todo"]')).toHaveCount(0);
+        await expect(ov.locator('.research-overview__phase-head[data-phase="sent"]')).toHaveAttribute('aria-expanded', 'true');
+        await expect(ov.locator('.research-overview__waiting-item')).toHaveCount(3);
+        await page.keyboard.press('Escape');
+        await expect(pop).toHaveCount(0);
+        await expect(btn).toBeFocused();
+        // A refresh of the research keeps the filter (spec 180 K2.3).
+        bridge.waiting = [...bridge.waiting, { id: 'T0099', what: 'Odeslaný dotaz na faru', kind: 'letter', section: 'letter', order: 99, phase: 'sent',
+            group: { key: 'to:MěÚ Vzorov', name: 'MěÚ Vzorov', kind: 'office' }, sentAt: new Date().toISOString(), actions: ['answer'] }];
+        await expect(ov.locator('.research-overview__waiting-item')).toHaveCount(4, { timeout: 15000 });
+        await expect(row.locator('.queue-filter-tag')).toHaveText(['MěÚ Vzorov×', 'Awaiting a reply×']);
+        // The sections' chips "and" the filter: Family has nothing there, said with Clear filter (no frame).
+        await ov.locator('.research-overview__waiting-filters .research-overview__filter[data-filter="family"]').click();
+        const empty = ov.locator('.queue-filter-empty');
+        await expect(empty).toContainText('Nothing awaiting matches the filter.');
+        await empty.locator('.queue-filter-clear').click();
+        await expect(row.locator('.queue-filter-tag')).toHaveCount(0);
+        await expect(row.locator('.queue-filter-clear')).toHaveCount(0);
+        await expect(ov.locator('.research-overview__waiting-group .research-overview__group-title')).toHaveText(['Rodina']);
+        // A row's kind is the chip's word; pressed, it adds its section to the chips picked (its row stays shut).
+        const fam = ov.locator('.research-overview__waiting-item').first();
+        const tag = fam.locator('.live-kind[data-filter-tag="family"]');
+        await expect(tag).toHaveText('Family');
+        await expect(tag).toHaveAttribute('title', 'Filter: Family');
+        await ov.locator('.research-overview__waiting-filters .research-overview__filter[data-filter="all"]').click();
+        await ov.locator('.research-overview__waiting-group', { hasText: 'MěÚ Vzorov' }).first().click();
+        const letter = ov.locator('.research-overview__waiting-item', { hasText: 'Napsat matrice o zápis 1' });
+        await expect(letter.locator('.live-kind')).toHaveText('Letters');
+        await letter.locator('.live-kind').click();
+        await expect(ov.locator('.research-overview__waiting-filters .research-overview__filter[data-filter="letter"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(letter.locator('.research-overview__waiting-row')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    test('phone: "Filter ▾" opens a sheet with Place and Phase, Show n items; the row does not overflow', async ({ page }) => {
+        await follow(page, { width: 390, height: 844 }, grouped);
+        await page.locator('#live-panel .live-panel-toggle').click();
+        const ov = page.locator('#research-overview');
+        await expect(ov).toHaveClass(/research-overview--sheet/);
+        const row = ov.locator('.queue-filter-row--waiting');
+        await row.locator('.queue-filter-btn').click();
+        const sheet = page.locator('.queue-filter-pop--sheet[data-filter-row="waiting"]');
+        await expect(sheet).toBeVisible();
+        await expect(sheet.locator('.queue-filter-pop__head-title')).toHaveText('Filter');
+        await sheet.locator('[data-group="place"] .research-overview__filter', { hasText: 'Rodina' }).click();
+        const show = sheet.locator('.queue-filter-pop__show');
+        await expect(show).toHaveText('Show 9 items');
+        await show.click();
+        await expect(sheet).toHaveCount(0);
+        await expect(row.locator('.queue-filter-tag')).toHaveText(['Rodina×']);
+        await expect(ov.locator('.research-overview__waiting-group .research-overview__group-title')).toHaveText(['Rodina']);
+        for (const lang of ['de', 'en']) {
+            await page.evaluate((l) => window.Strom.UI.setLanguage(l as never), lang);
+            const m = await ov.evaluate(root => {
+                const r = root.querySelector('.queue-filter-row--waiting')!;
+                const box = r.getBoundingClientRect();
+                const outside = [...r.querySelectorAll('button')].filter(b => {
+                    const x = b.getBoundingClientRect();
+                    return x.width > 0 && (x.left < box.left - 0.5 || x.right > box.right + 0.5);
+                }).length;
+                return { overflow: r.scrollWidth - r.clientWidth, outside };
+            });
+            expect(m.overflow, lang).toBeLessThanOrEqual(0);
+            expect(m.outside, lang).toBe(0);
+        }
     });
 
     test('phone: the sheet has no ways into the research on the computer, only the website', async ({ page }) => {

@@ -91,7 +91,7 @@ test.describe('Awaiting action searched in the overview', () => {
         await expect(field(page)).toHaveAttribute('aria-label', 'Search Awaiting action');
         const order = await sec(page).evaluate(s => [...s.children].map(c => c.className.split(' ')[0]));
         expect(order.indexOf('research-overview__section-search')).toBeLessThan(order.indexOf('research-overview__filters'));
-        await expect(chips(page)).toHaveText(['All 12', 'Decisions 1', 'Images 3', 'Archives and offices 3', 'Family 3', 'Web 2']);
+        await expect(chips(page)).toHaveText(['All 12', 'Decisions 1', 'Images 3', 'Letters 3', 'Family 3', 'Web 2']);
         await expect(status(page)).toBeHidden();
 
         const before = asked(bridge).length;
@@ -99,7 +99,7 @@ test.describe('Awaiting action searched in the overview', () => {
         // Each key filters at once (no pause).
         await page.keyboard.type('matrik');
         await expect(status(page)).toHaveText('Found 3 of 12');
-        await expect(chips(page)).toHaveText(['All 3', 'Decisions 0', 'Images 3', 'Archives and offices 0', 'Family 0', 'Web 0']);
+        await expect(chips(page)).toHaveText(['All 3', 'Decisions 0', 'Images 3', 'Letters 0', 'Family 0', 'Web 0']);
         await expect(chips(page).nth(1)).toHaveClass(/research-overview__filter--empty/);
         await expect(chips(page).nth(1)).toHaveCSS('border-top-style', 'dashed');
         await expect(chips(page).nth(2)).not.toHaveClass(/research-overview__filter--empty/);
@@ -152,7 +152,7 @@ test.describe('Awaiting action searched in the overview', () => {
         await field(page).fill('xyzzy');
         await expect(empty(page)).toHaveText(/Nothing found\.\s*Clear search/);
         await expect(status(page)).toBeHidden();
-        await expect(chips(page)).toHaveText(['All 0', 'Decisions 0', 'Images 0', 'Archives and offices 0', 'Family 0', 'Web 0']);
+        await expect(chips(page)).toHaveText(['All 0', 'Decisions 0', 'Images 0', 'Letters 0', 'Family 0', 'Web 0']);
         await expect(phaseHead(page, 'todo')).toHaveCount(0);
         await empty(page).locator('.research-overview__search-cancel').click();
         await expect(field(page)).toHaveValue('');
@@ -163,9 +163,9 @@ test.describe('Awaiting action searched in the overview', () => {
         await chips(page).nth(2).click();
         await field(page).fill('faře');
         await expect(empty(page)).toContainText('Nothing found in Images.');
-        await expect(chips(page).nth(3)).toHaveText('Archives and offices 3');
+        await expect(chips(page).nth(3)).toHaveText('Letters 3');
         await empty(page).locator('.research-overview__search-all').click();
-        await expect(chips(page).first()).toHaveAttribute('aria-checked', 'true');
+        await expect(chips(page).first()).toHaveAttribute('aria-pressed', 'true');
         await expect(field(page)).toHaveValue('faře');
         await expect(field(page)).toBeFocused();
         expect(await rowIds(page)).toEqual(['T0005', 'T0006', 'T0011']);

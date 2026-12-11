@@ -31,14 +31,14 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { Person, PersonId, ResearchConflict, ResearchHypothesis } from '../types.js';
 import { acceptBatch, acceptBatchRowResult } from '../research-hypothesis-waiting.js';
 import { computeEvidenceGaps } from '../stats.js';
-import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, WAITING_SECTIONS, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow, WORK_LINK_FEATURE } from '../research-link.js';
+import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, type WaitingSection, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow, WORK_LINK_FEATURE } from '../research-link.js';
 import { RUN_CHOOSE_FEATURE, runChoicesOf } from '../run-choices.js';
 import { bookById, bookGetText, bookHeadTitle, bookImagesText, bookMetaParts, bookOfferText, bookTitle, bookWebUrl, bookWholeText, urgentBooks, urgentBooksShown } from '../research-books.js';
 import {
     waitingGroupSendable, waitingGroupHasNote, waitingSendable, waitingUnsendable, waitingFileWritable, waitingSentDayOf, waitingDayShown, waitingDayAgo,
 } from '../research-waiting-write.js';
 import {
-    FLAT_GROUP, PLACES_GROUP, WaitingFilter, WaitingGroupOpts, WaitingGroupRows, WaitingOrder, WaitingPhase, isSortedOrder, isTimeOrder, listedBook, sortWaiting, waitingOrdersFor, effectiveWaitingFilter, waitingActionDo, waitingChatLeads, waitingChips, waitingDaysAgo, waitingGroupChatTask,
+    FLAT_GROUP, PLACES_GROUP, WaitingFilter, WaitingGroupOpts, WaitingGroupRows, WaitingOrder, WaitingPhase, isSortedOrder, isTimeOrder, listedBook, sortWaiting, waitingOrdersFor, effectiveWaitingSections, filterWaiting, narrowWaiting, waitingPlaceTags, waitingPhaseTags, OTHER_GROUP, waitingActionDo, waitingChatLeads, waitingChips, waitingDaysAgo, waitingGroupChatTask,
     waitingGroupOpenByDefault, waitingPhase, waitingPhases, waitingSection, waitingTaskActions, waitingTodoCount,
     WaitActionView, imagesState, splitWaitingActions, waitingActions, waitingAllImagesOffered, waitingForImages, waitingGroupBandLines, waitingGroupMissing, waitingPhaseLines, textWithLinks,
     waitingRetryCount, waitingRetryLimitText, waitingRetryMain, waitingRetryReason,
@@ -71,7 +71,11 @@ import { waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis } from '../view-links.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
-import { resetQueueFilter, setQueueKindFilter, settleQueueFilter } from './queue-filter-ui.js';
+import { queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
+import {
+    clearWaitingPlacePhase, resetWaitingFilter, storedWaitingSections, storeWaitingSections, toggleWaitingPhase, toggleWaitingPlace, toggleWaitingSection,
+    waitingPlaceNameOf, waitingPlacePhaseOf,
+} from './waiting-filter-ui.js';
 import { beginQueueSlots, endQueueSlots } from '../research-queue-pages.js';
 import { KnowsKind, knowsKindChoice, knowsKindOfKey, knowsKindShows, type KnowsRowKind } from '../knows-kind.js';
 import { knowsHouseParts, knowsHouseRows, type KnowsHouseRow } from '../knows-houses.js';
@@ -126,8 +130,8 @@ function keepQueueLoadFocus(): () => void {
 /** The "did not switch on" sentences already said as an alert (tree + when it was said). */
 const notStartedSaid = new Set<string>();
 const OPEN_KEY = 'strom-live-overview-open';
-/** The chip chosen in "Awaiting action" (per device). */
-const WAITING_FILTER_KEY = 'strom-live-overview-waiting-filter';
+/** The sections with a chip in the drawn Awaiting action: a row's kind tag filters by them (spec 180 K2.1). */
+let waitingTagSections = new Set<WaitingSection>();
 /** Folded unless the user chose otherwise. */
 const FOLDED_BY_DEFAULT = new Set(['queue', 'knows']);
 /** Changes without a task are grouped by this long. */
@@ -235,22 +239,6 @@ export function overviewMode(): Mode {
     if (ownWindow) return 'window';
     if (window.matchMedia?.(MQ_PHONE_BAR).matches) return 'sheet';
     return window.innerWidth >= 1280 ? 'docked' : 'overlay';
-}
-
-function storedWaitingFilter(): WaitingFilter {
-    try {
-        const v = localStorage.getItem(WAITING_FILTER_KEY);
-        return v && (WAITING_SECTIONS as readonly string[]).includes(v) ? v as WaitingFilter : 'all';
-    } catch {
-        return 'all';
-    }
-}
-
-function storeWaitingFilter(f: WaitingFilter): void {
-    try {
-        if (f === 'all') localStorage.removeItem(WAITING_FILTER_KEY);
-        else localStorage.setItem(WAITING_FILTER_KEY, f);
-    } catch { /* not kept */ }
 }
 
 /** The choice an overview section follows (none: its default). */
@@ -789,8 +777,10 @@ export const researchOverviewMethods = uiModule({
             return false;
         }
         if (s.waitingScope && !scopedWaiting(s.waiting, s.waitingScope).some(x => x.id === id)) s.waitingScope = null;
-        const filter = storedWaitingFilter();
-        if (filter !== 'all' && waitingSection(w) !== filter) storeWaitingFilter('all');
+        const sections = storedWaitingSections();
+        if (sections.length > 0 && !sections.includes(waitingSection(w))) storeWaitingSections([]);
+        // A place or a phase picked that hides it goes too (spec 180).
+        if (narrowWaiting([w], waitingPlacePhaseOf(s)).length === 0) clearWaitingPlacePhase(s);
         if (overviewSearches.text('waiting').trim()) overviewSearches.drop('waiting');
         for (const key of waitingItemOpenKeys(w)) s.waitingView.open.set(key, true);
         s.waitingView.detail = w.id;
@@ -901,6 +891,7 @@ export const researchOverviewMethods = uiModule({
         overviewSearches.reset();
         // The Queue's filter by tags lasts while the overview is open (spec 180 K2.3).
         resetQueueFilter();
+        resetWaitingFilter();
         knowsKind = 'all';
         knowsGroupsOpen.clear();
         retryConfirm = null;
@@ -1648,10 +1639,17 @@ export const researchOverviewMethods = uiModule({
         setWaitingDrawn(order, flat);
         const orderRow = total >= 2 ? this.overviewWaitingOrderEl(order, grouped, mode, books, { gain }) : null;
         const chips = grouped ? waitingChips(waiting) : [];
-        const chosen = storedWaitingFilter();
-        const filter = grouped ? effectiveWaitingFilter(waiting, chosen) : 'all';
-        // A filter whose last item went falls back to all (and stays there).
-        if (grouped && filter !== chosen) storeWaitingFilter(filter);
+        // A row's kind adds its section to the filter where the section has its chip.
+        waitingTagSections = new Set(chips.map(c => c.section));
+        // The sections picked (several at once, spec 180 K2.1; none: All), kept on this device.
+        const chosen = storedWaitingSections();
+        const filter: WaitingSection[] = grouped ? effectiveWaitingSections(waiting, chosen) : [];
+        // A section whose last item went drops out (and stays out).
+        if (grouped && filter.join() !== chosen.join()) storeWaitingSections(filter);
+        // The place and the phase picked under "Filter ▾" (spec 180 K2.1), only with the research's groups.
+        const pp = grouped ? waitingPlacePhaseOf(s) : { places: [], phases: [] };
+        const placePhase = pp.places.length > 0 || pp.phases.length > 0;
+        const narrowed = filter.length > 0 || placePhase;
         // The index is built when the items change (or the people's names, the language), not at each key.
         waitingIndex = searchIndex(waitingIndex, waiting, [DataManager.getData().persons, getCurrentLanguage(), books ? s.books : null], w => this.waitingSearchDoc(s, w));
         const res = searchSection(waitingIndex, toks, waitingSection, chips.length > 0 ? filter : 'all');
@@ -1661,12 +1659,12 @@ export const researchOverviewMethods = uiModule({
         const goneIds = this.decideGoneIds(s.waiting, s.researchId).length;
         const goneRows = goneIds > 0 ? goneIds + 1 : 0;
         if (grouped) {
-            const all = waitingPhases(waiting, filter, order, !flat, groupOpts);
+            const all = waitingPhases(narrowWaiting(waiting, pp), filter, order, !flat, groupOpts);
             // Without groups a phase's rows count, else its bands (a wrapped title, a book's archive, facts and actions,
             // a place's actions and what it misses; spec 105 U4 §1, §2), "No book" and the parts of "Most tasks" (U4 §4).
             const lines = (p: WaitingPhase): number => waitingPhaseLines(all[p], g => this.waitingGroupBandRows(g, s, p, mode));
             noteOverviewSectionRows('waiting', (['todo', 'sent'] as WaitingPhase[]).reduce((n, p) => n + (all[p].length > 0 ? 1 + lines(p) : 0), 0)
-                + (orderRow && order === 'most' ? 1 : 0) + this.overviewBooksOfferRows(s, filter) + this.waitingRetryOpenRows(s, mode) + goneRows);
+                + (orderRow && order === 'most' ? 1 : 0) + (placePhase ? 0 : this.overviewBooksOfferRows(s, filter)) + this.waitingRetryOpenRows(s, mode) + goneRows);
         } else noteOverviewSectionRows('waiting', waiting.length + this.overviewBooksOfferRows(s, 'all') + this.waitingRetryOpenRows(s, mode) + goneRows);
         // The hypotheses the search shows (the picked ones outside it stay picked) and what matched each by its number.
         const hypoSearch: HypothesisListSearch | null = searching ? {
@@ -1719,44 +1717,51 @@ export const researchOverviewMethods = uiModule({
             return;
         }
 
+        // A filter unfolds every group: what was folded by hand meant the other default.
+        const unfold = (): void => { for (const key of [...view.open.keys()]) if (key.startsWith('group:')) view.open.delete(key); };
         if (chips.length > 0) {
+            // The sections' chips (spec 180 K2.1): switches, several at once ("or"); All drops them.
             const bar = el('div', 'research-overview__filters research-overview__waiting-filters');
-            bar.setAttribute('role', 'radiogroup');
+            bar.setAttribute('role', 'group');
             bar.setAttribute('aria-label', L.waitingFilterLabel);
-            const all: { f: WaitingFilter; label: string; count: number }[] = [
+            const all: { f: WaitingSection | 'all'; label: string; count: number }[] = [
                 { f: 'all', label: L.filterAll, count: waiting.length },
-                ...chips.map(c => ({ f: c.section as WaitingFilter, label: L.waitingChips[c.section], count: c.count })),
+                ...chips.map(c => ({ f: c.section, label: L.waitingChips[c.section], count: c.count })),
             ];
             for (const c of all) {
                 const chip = el('button', 'research-overview__filter sel-opt');
                 // Searching: what was found of its kind; nothing found: dashed, in its place, still choosable.
                 const empty = paintSearchChip(chip, c.label, chipCount(res, c.f, c.count), searching);
                 chip.type = 'button';
-                chip.setAttribute('role', 'radio');
-                chip.setAttribute('aria-checked', String(filter === c.f));
+                chip.setAttribute('aria-pressed', String(c.f === 'all' ? filter.length === 0 : filter.includes(c.f)));
                 chip.dataset.filter = c.f;
                 // A new item the filter hides: a dot on its kind (not on a kind the search found nothing of).
-                if (!empty && c.f !== 'all' && filter !== 'all' && c.f !== filter
+                if (!empty && c.f !== 'all' && filter.length > 0 && !filter.includes(c.f)
                     && res.matched.some(w => view.fresh.has(w.id) && waitingSection(w) === c.f)) {
                     chip.classList.add('has-new');
                     chip.setAttribute('aria-label', `${chip.textContent}, ${L.waitingNewSr}`);
                 }
                 chip.onclick = () => {
-                    storeWaitingFilter(c.f);
-                    // A filter unfolds every group: what was folded by hand meant the other default.
-                    for (const key of [...view.open.keys()]) if (key.startsWith('group:')) view.open.delete(key);
+                    if (c.f === 'all' && filter.length === 0) return;
+                    storeWaitingSections(toggleWaitingSection(filter, c.f));
+                    unfold();
                     this.renderResearchOverview();
                 };
                 bar.appendChild(chip);
             }
             host.appendChild(bar);
         }
-        if (orderRow) host.appendChild(orderRow);
+        // What the place and the phase leave of what the search found (and the sections picked).
+        const shownItems = narrowWaiting(res.shown, pp);
+        // Under the chips the filter's row (spec 180 K2.1): the order, "Filter ▾" with Place and Phase, the tags picked.
+        const filterRow = this.waitingFilterRowEl(s, { waiting, filter, pp, matched: searching ? res.matched : null, orderRow, shown: shownItems.length, unfold });
+        if (filterRow) host.appendChild(filterRow);
+        else if (orderRow) host.appendChild(orderRow);
         appendSearchOutcome(host, search, {
-            searching, found: res.shown.length, total: res.total,
-            kindLabel: filter === 'all' ? null : L.waitingChips[filter],
+            searching, found: shownItems.length, total: placePhase ? narrowWaiting(filterWaiting(waiting, filter), pp).length : res.total,
+            kindLabel: filter.length === 0 ? null : filter.map(f => L.waitingChips[f]).join(', '),
             onAllKinds: () => {
-                storeWaitingFilter('all');
+                storeWaitingSections([]);
                 this.renderResearchOverview();
             },
         });
@@ -1764,7 +1769,7 @@ export const researchOverviewMethods = uiModule({
         if (orderRow && order === 'most') host.appendChild(el('p', 'research-overview__order-note', L.books.mostNote));
 
         // Searching: only what was found, each phase and place with a match open unless folded during the search.
-        const phases = waitingPhases(res.matched, filter, order, !flat, groupOpts);
+        const phases = waitingPhases(narrowWaiting(res.matched, pp), filter, order, !flat, groupOpts);
         const searchOpen = search?.searchOpen;
         browserNotedInHead.clear();
         for (const phase of ['todo', 'sent'] as WaitingPhase[]) {
@@ -1773,7 +1778,7 @@ export const researchOverviewMethods = uiModule({
             const count = groups.reduce((n, g) => n + g.items.length, 0);
             const phaseKey = `phase:${phase}`;
             // Narrowed to one person: what awaits a reply too (all of theirs was asked for; 1209).
-            const open = sectionPartOpen(phaseKey, phase === 'todo' || scope?.kind === 'person', searching, view.open, searchOpen);
+            const open = sectionPartOpen(phaseKey, phase === 'todo' || scope?.kind === 'person' || pp.phases.includes(phase), searching, view.open, searchOpen);
             const ph = el('button', 'research-overview__phase-head');
             ph.type = 'button';
             ph.dataset.phase = phase;
@@ -1804,7 +1809,7 @@ export const researchOverviewMethods = uiModule({
                 if (g.afterBooks) wrap.appendChild(el('div', 'research-overview__nobook', L.books.noBook));
                 // Every place has its heading, a lone item's too: a bare row would read as an item of the place above.
                 const key = `group:${phase}:${g.key}`;
-                const gOpen = sectionPartOpen(key, waitingGroupOpenByDefault(g.items, filter, view.fresh, scope?.kind === 'person'), searching, view.open, searchOpen);
+                const gOpen = sectionPartOpen(key, waitingGroupOpenByDefault(g.items, narrowed, view.fresh, scope?.kind === 'person'), searching, view.open, searchOpen);
                 wrap.appendChild(this.overviewWaitingGroupHead(s, g, phase, gOpen, () => {
                     toggleSectionPart(key, gOpen, searching, view.open, searchOpen);
                     this.renderResearchOverview();
@@ -1813,9 +1818,75 @@ export const researchOverviewMethods = uiModule({
             }
             host.appendChild(wrap);
         }
+        // A place or a phase that leaves nothing (spec 180 §8): said in a plain row with Clear filter (a search says its own).
+        if (placePhase && !searching && shownItems.length === 0) {
+            const ul = el('ul', 'research-overview__waiting-rows');
+            ul.appendChild(queueFilterEmptyRow(() => {
+                clearWaitingPlacePhase(s);
+                this.renderResearchOverview();
+            }, L.waitingFilterEmpty));
+            host.appendChild(ul);
+        }
         outsideFoot();
         this.decideBarAppend(host, mode);
-        this.appendOverviewBooksOffer(host, s, { filter, toks, searching, searchOpen });
+        // "Faster by downloading" stands under no place and no phase: not while one is picked.
+        if (!placePhase) this.appendOverviewBooksOffer(host, s, { filter, toks, searching, searchOpen });
+    },
+
+    /**
+     * Awaiting action's filter row (spec 180 K2.1–K2.3, the Queue's row): the order on its left, "Filter ▾" with
+     * Place (where an item is done) and Phase (To do, Sent) in its popover (a phone: a sheet), each only with two
+     * values or more, the tags picked beside it with ×. Null: nothing to filter (the order then stands alone).
+     */
+    waitingFilterRowEl(s: LiveSession, o: {
+        waiting: readonly LiveWaiting[]; filter: WaitingSection[]; pp: { places: readonly string[]; phases: readonly WaitingPhase[] };
+        matched: readonly LiveWaiting[] | null; orderRow: HTMLElement | null; shown: number; unfold: () => void;
+    }): HTMLElement | null {
+        const L = strings.live;
+        const redraw = (): void => {
+            o.unfold();
+            this.renderResearchOverview();
+        };
+        // The values are those of the sections picked; searching, their counts are what was found (none: dashed).
+        const base = filterWaiting(o.waiting, o.filter);
+        const found = o.matched ? filterWaiting(o.matched, o.filter) : null;
+        const groups: QueueFilterGroup[] = [];
+        const tags: QueueFilterChip[] = [];
+        const placeName = (key: string, name: string | null): string => name
+            ?? (key === PLACES_GROUP ? strings.places.waiting.group : key === OTHER_GROUP ? L.waitingOtherGroup : waitingPlaceNameOf(s, key) ?? key);
+        const places = waitingPlaceTags(base, o.pp.places).map((t): QueueFilterChip => {
+            const label = placeName(t.key, t.name);
+            const n = found ? narrowWaiting(found, { places: [t.key], phases: [] }).length : t.count;
+            return {
+                id: `place:${t.key}`, label, count: String(n), on: o.pp.places.includes(t.key), empty: !!found && n === 0,
+                data: { place: t.key }, pick: () => { toggleWaitingPlace(s, t.key, label); redraw(); },
+            };
+        });
+        if (places.length > 0) {
+            groups.push({ id: 'place', title: L.waitingPlace, one: false, chips: places });
+            for (const c of places) if (c.on) tags.push({ ...c, count: undefined });
+        }
+        const phases = waitingPhaseTags(base, o.pp.phases).map((t): QueueFilterChip => {
+            const n = found ? narrowWaiting(found, { places: [], phases: [t.key] }).length : t.count;
+            return {
+                id: `phase:${t.key}`, label: t.key === 'todo' ? L.waitingPhaseTodo : L.waitingPhaseSent, count: String(n),
+                on: o.pp.phases.includes(t.key), empty: !!found && n === 0,
+                data: { phase: t.key }, pick: () => { toggleWaitingPhase(s, t.key); redraw(); },
+            };
+        });
+        if (phases.length > 0) {
+            groups.push({ id: 'phase', title: L.waitingPhase, one: false, chips: phases });
+            for (const c of phases) if (c.on) tags.push({ ...c, count: undefined });
+        }
+        if (groups.length === 0) return null;
+        const sheet = overviewMode() === 'sheet' || isPhoneBar();
+        return queueFilterRow({
+            groups, tags, count: tags.length, shown: o.shown, showLabel: L.waitingFilterShow,
+            clear: () => {
+                clearWaitingPlacePhase(s);
+                this.renderResearchOverview();
+            },
+        }, [], sheet, { key: 'waiting', label: L.waitingFilterDialog, start: o.orderRow ? [o.orderRow] : [] });
     },
 
     /** How many lines "Faster by downloading" adds to the section (the own window's columns): its heading, open its text, rows and "and N more". */
@@ -2619,6 +2690,30 @@ export const researchOverviewMethods = uiModule({
         return { phone, links: !phone && this.researchLinkAvailable('archive') };
     },
 
+    /**
+     * A row's kind ("Letters"), the same word as its section's chip (spec 180 K2.1): pressed, its section is added
+     * to the chips picked. Inside the row's button it is no button of its own (no button in a button): the chips
+     * above are the way there by the keyboard.
+     */
+    waitingKindTag(w: LiveWaiting): HTMLElement {
+        const tag = waitingKindLabel(w);
+        const section = waitingSection(w);
+        if (!waitingTagSections.has(section)) return tag;
+        tag.dataset.filterTag = section;
+        tag.title = strings.live.tagFilter(strings.live.waitingChips[section]);
+        tag.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            const now = storedWaitingSections();
+            if (now.includes(section)) return;
+            storeWaitingSections(toggleWaitingSection(now, section));
+            const s = drawnSession();
+            if (s) for (const key of [...s.waitingView.open.keys()]) if (key.startsWith('group:')) s.waitingView.open.delete(key);
+            this.renderResearchOverview();
+        });
+        return tag;
+    },
+
     /** One waiting item: a compact row (kind, text in two lines, person, age); a click opens its detail. */
     overviewWaitingRow(s: LiveSession, w: LiveWaiting, mode: Mode, hit?: SearchHit): HTMLElement {
         const L = strings.live;
@@ -2642,7 +2737,7 @@ export const researchOverviewMethods = uiModule({
         if (waitingAuditShown(s, w)) head.appendChild(waitingAuditMarkEl(L.waitingAudit.auditHead));
         if (w.kind === 'story' || w.kind === 'houseStory') head.appendChild(el('span', 'live-kind-story', L.kindStory));
         else if (w.kind === 'branch') head.appendChild(el('span', 'live-kind live-kind--decide', L.waitBranchKind));
-        else if (w.section || w.kind) head.appendChild(waitingKindLabel(w));
+        else if (w.section || w.kind) head.appendChild(this.waitingKindTag(w));
         // A question of a house (spec 030 §14): the kind "Houses" with it.
         const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' ? null : this.houseOfWaiting(w.id);
         if (houseQ) {

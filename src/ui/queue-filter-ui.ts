@@ -266,7 +266,8 @@ export interface QueueFilterChip {
 }
 
 export interface QueueFilterGroup {
-    id: 'lines' | 'kinds' | 'state';
+    /** The Queue's groups; Awaiting action's place and phase (the same row, spec 180 K2.1). */
+    id: 'lines' | 'kinds' | 'state' | 'place' | 'phase';
     title: string;
     /** One at a time (radio chips); `oneSaid`: the heading says so ("· one at a time"). */
     one: boolean;
@@ -283,13 +284,35 @@ export interface QueueFilterModel {
     /** The tasks the filter shows, for the phone's sheet ("Show 16 tasks"; null: not known). */
     shown: number | null;
     clear: () => void;
+    /** The sheet's "Show n …" in the words of its section (absent: the Queue's tasks). */
+    showLabel?: (n: number) => string;
+}
+
+/** Which section's row: the Queue's, or Awaiting action's (each its own popover's button and focus). */
+export type QueueFilterRowKey = 'queue' | 'waiting';
+
+/** The row's options beyond its model: its section, its name for a screen reader, its own controls on the left. */
+export interface QueueFilterRowOpts {
+    key?: QueueFilterRowKey;
+    /** The row's and its popover's name (absent: "Queue filter"). */
+    label?: string;
+    /** Before "Filter ▾" (Awaiting action's order, "⇅ Recommended ▾"). */
+    start?: readonly HTMLElement[];
 }
 
 const FUNNEL = '<svg class="queue-filter-btn__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     + 'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2.5v-8L3 5z"/></svg>';
 
 /** The open popover (a phone: a sheet), its button and what it shows. */
-let pop: { box: HTMLElement; layer: HTMLElement; sheet: boolean; anchor: HTMLButtonElement; model: QueueFilterModel; cleanup: () => void } | null = null;
+let pop: {
+    box: HTMLElement; layer: HTMLElement; sheet: boolean; anchor: HTMLButtonElement; model: QueueFilterModel; key: QueueFilterRowKey; cleanup: () => void;
+} | null = null;
+
+/** The filter's button of a section's row as drawn now. */
+function filterBtnOf(key: QueueFilterRowKey): HTMLElement | null {
+    return document.querySelector<HTMLElement>(`#research-overview .queue-filter-row[data-filter-row="${key}"] .queue-filter-btn, `
+        + `.research-overview .queue-filter-row[data-filter-row="${key}"] .queue-filter-btn`);
+}
 
 /** The popover is open. */
 export function queueFilterOpen(): boolean {
@@ -300,13 +323,23 @@ export function queueFilterOpen(): boolean {
  * The filter's row (null: nothing to filter and no end). `end`: the row's own controls on its right (the
  * selection's "Select"), kept in `.queue-filter-row__end`. `sheet`: "Filter ▾" opens a sheet from below (a phone).
  */
-export function queueFilterRow(model: QueueFilterModel | null, end: readonly HTMLElement[] = [], sheet = false): HTMLElement | null {
+export function queueFilterRow(model: QueueFilterModel | null, end: readonly HTMLElement[] = [], sheet = false,
+    opts: QueueFilterRowOpts = {}): HTMLElement | null {
     const offered = !!model && model.groups.some(g => g.chips.length > 0);
-    if (!offered && end.length === 0) return null;
+    const start = opts.start ?? [];
+    if (!offered && end.length === 0 && start.length === 0) return null;
     const L = strings.live;
-    const row = el('div', 'queue-filter-row');
+    const key = opts.key ?? 'queue';
+    const label = opts.label ?? L.queueFilterDialog;
+    const row = el('div', `queue-filter-row queue-filter-row--${key}`);
+    row.dataset.filterRow = key;
     row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', L.queueFilterDialog);
+    row.setAttribute('aria-label', label);
+    if (start.length > 0) {
+        const head = el('div', 'queue-filter-row__start');
+        for (const e of start) head.appendChild(e);
+        row.appendChild(head);
+    }
     if (offered && model) {
         const btn = el('button', 'queue-filter-btn');
         btn.type = 'button';
@@ -320,7 +353,7 @@ export function queueFilterRow(model: QueueFilterModel | null, end: readonly HTM
         btn.onclick = (e) => {
             e.stopPropagation();
             if (pop) closeQueueFilter(true);
-            else openQueueFilter(btn, model, sheet);
+            else openQueueFilter(btn, model, sheet, { key, label });
         };
         row.appendChild(btn);
         const tags = el('div', 'queue-filter-row__tags');
@@ -338,7 +371,7 @@ export function queueFilterRow(model: QueueFilterModel | null, end: readonly HTM
             chip.onclick = () => {
                 t.pick();
                 // The tag gone: the focus on the filter's button (drawn anew).
-                document.querySelector<HTMLElement>('#research-overview .queue-filter-btn, .research-overview .queue-filter-btn')?.focus({ preventScroll: true });
+                filterBtnOf(key)?.focus({ preventScroll: true });
             };
             tags.appendChild(chip);
         }
@@ -348,13 +381,13 @@ export function queueFilterRow(model: QueueFilterModel | null, end: readonly HTM
             clear.dataset.do = 'filter-clear';
             clear.onclick = () => {
                 model.clear();
-                document.querySelector<HTMLElement>('#research-overview .queue-filter-btn, .research-overview .queue-filter-btn')?.focus({ preventScroll: true });
+                filterBtnOf(key)?.focus({ preventScroll: true });
             };
             tags.appendChild(clear);
         }
         row.appendChild(tags);
         // An open popover follows the redraw: its new button, its chips as they are now, the focus kept.
-        if (pop) syncQueueFilter(btn, model);
+        if (pop && pop.key === key) syncQueueFilter(btn, model);
     }
     const tail = el('div', 'queue-filter-row__end');
     for (const e of end) tail.appendChild(e);
@@ -363,10 +396,10 @@ export function queueFilterRow(model: QueueFilterModel | null, end: readonly HTM
 }
 
 /** "Nothing matches the filter." with Clear filter: a plain row of the list (no frame). */
-export function queueFilterEmptyRow(clear: () => void): HTMLElement {
+export function queueFilterEmptyRow(clear: () => void, text = strings.live.queueFilterEmpty): HTMLElement {
     const L = strings.live;
     const li = el('li', 'live-queue-state queue-filter-empty');
-    li.appendChild(el('span', 'live-queue-state__text', L.queueFilterEmpty));
+    li.appendChild(el('span', 'live-queue-state__text', text));
     const btn = el('button', 'link-button queue-filter-clear', L.queueFilterClear);
     btn.type = 'button';
     btn.dataset.do = 'filter-clear';
@@ -438,7 +471,7 @@ function drawPop(box: HTMLElement, model: QueueFilterModel, sheet: boolean): voi
     clear.onclick = () => { if (model.count > 0) model.clear(); };
     foot.appendChild(clear);
     if (sheet && model.shown !== null) {
-        const show = el('button', 'link-button queue-filter-pop__show', L.queueFilterShow(model.shown));
+        const show = el('button', 'link-button queue-filter-pop__show', (model.showLabel ?? L.queueFilterShow)(model.shown));
         show.type = 'button';
         show.dataset.do = 'filter-show';
         show.onclick = () => closeQueueFilter(true);
@@ -466,13 +499,16 @@ function placePop(box: HTMLElement, anchor: HTMLElement): void {
 }
 
 /** Open "Filter ▾": the popover under its button (a phone: the sheet from below), the first chip focused. */
-export function openQueueFilter(anchor: HTMLButtonElement, model: QueueFilterModel, sheet: boolean): void {
+export function openQueueFilter(anchor: HTMLButtonElement, model: QueueFilterModel, sheet: boolean,
+    o: { key?: QueueFilterRowKey; label?: string } = {}): void {
     closeQueueFilter(false);
     const L = strings.live;
+    const key = o.key ?? 'queue';
     const box = el('div', sheet ? 'bottom-sheet queue-filter-pop queue-filter-pop--sheet' : 'context-menu queue-filter-pop');
     box.id = 'queue-filter-pop';
+    box.dataset.filterRow = key;
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', L.queueFilterDialog);
+    box.setAttribute('aria-label', o.label ?? L.queueFilterDialog);
     const layer = sheet ? el('div', 'bottom-sheet-overlay queue-filter-sheet') : box;
     if (sheet) layer.appendChild(box);
     drawPop(box, model, sheet);
@@ -492,13 +528,13 @@ export function openQueueFilter(anchor: HTMLButtonElement, model: QueueFilterMod
         if (!pop) return;
         if (pop.box.contains(t) || pop.anchor.contains(t)) return;
         // A tag beside the button or a row's tag changes the filter: the popover stays and follows it.
-        if ((t as HTMLElement).closest?.('.queue-filter-row, .live-queue-kind, .research-queue__tag-next, .research-overview__dir')) return;
+        if ((t as HTMLElement).closest?.('.queue-filter-row, .live-queue-kind, .research-queue__tag-next, .research-overview__dir, .research-overview__waiting-filters, .live-kind[data-filter-tag]')) return;
         closeQueueFilter(false);
     };
     document.addEventListener('keydown', onKey, true);
     const arm = setTimeout(() => document.addEventListener('mousedown', onDown, true), 0);
     pop = {
-        box, layer, sheet, anchor, model,
+        box, layer, sheet, anchor, model, key,
         cleanup: () => {
             clearTimeout(arm);
             document.removeEventListener('keydown', onKey, true);

@@ -169,7 +169,7 @@ test.describe('Retry all with the agent in a place\'s band (spec 089 §4, §5)',
         await expect(groupRetry(band(page, 'lipnik.example'))).toHaveCount(0);
         // A filter showing only the place's letter: still the whole place.
         const chip = (label: string) => page.locator('#research-overview .research-overview__waiting-filters .research-overview__filter', { hasText: label });
-        await chip('Archives and offices').click();
+        await chip('Letters').click();
         await expect(page.locator('#research-overview .research-overview__waiting-group', { hasText: MZA.name })).toContainText('1');
         await expect(band(page, PRE.name)).toHaveCount(0);
         await expect(btn).toHaveText('Retry all with the agent (3 tasks, 5 images)');

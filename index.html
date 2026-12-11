@@ -29920,6 +29920,16 @@
         .queue-filter-pop--sheet .link-button, .queue-filter-pop--sheet .queue-filter-pop__foot .link-button { font-size: 15px; min-height: 44px; }
         /* "Nothing matches the filter." with Clear filter: a plain row of the list. */
         .live-queue-state.queue-filter-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+        /* Awaiting action's filter row (spec 180 K2.1): the order on its left, "Filter ▾" and the tags picked; the tags
+           take the next line when the order and the button fill this one (a phone, a 400 px overlay). */
+        .queue-filter-row--waiting { flex-wrap: wrap; row-gap: 6px; margin: 6px 0 4px; }
+        .queue-filter-row__start { display: flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+        .queue-filter-row__start > .research-overview__order { margin: 0; min-width: 0; }
+        .queue-filter-row--waiting .queue-filter-row__tags { flex: 1 1 auto; }
+        .queue-filter-row--waiting .queue-filter-row__tags:empty { display: none; }
+        /* A row's kind adds its section to the chips picked (a pointer's shortcut inside the row's button). */
+        .live-kind[data-filter-tag] { cursor: pointer; }
+        @media (hover: hover) { .live-kind[data-filter-tag]:hover { border-color: var(--text-light); color: var(--text); } }
         /* A row's tags filter the Queue (its kind, "up next", its line): buttons that keep the tags' look. */
         button.live-queue-kind, button.research-queue__tag-next { font-family: inherit; cursor: pointer; }
         button.research-queue__tag-next { border: 0; }
@@ -30072,6 +30082,7 @@
             .queue-filter-pop .queue-filter-pop__chips > .research-overview__filter { position: relative; height: 32px; overflow: visible; }
             .queue-filter-pop .queue-filter-pop__chips > .research-overview__filter::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
             .queue-filter-row { margin-bottom: 12px; }
+            .queue-filter-row--waiting { row-gap: 12px; margin-top: 8px; }
             /* Awaiting action's kinds on touch: 32 px chips, each a 44 px target. */
             .research-overview__waiting-filters, .research-overview__knows-kinds { row-gap: 12px; }
             .research-overview__scope-chip { position: relative; height: 32px; }

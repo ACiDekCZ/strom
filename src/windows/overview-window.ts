@@ -128,6 +128,8 @@ export interface OverviewExtras {
      * K2.3), taken with the window's first snapshot of that research (read again there). Absent: none.
      */
     queueFilter?: unknown;
+    /** Awaiting action's place and phase picked in the main window's overview (spec 180 K2.3), as the Queue's filter. */
+    waitingFilter?: unknown;
     /** The overview's sections in windows of their own now (spec 161 §3: the overview's window draws a row for each); absent: none. */
     sectionWindows?: OverviewSectionKey[];
     /**

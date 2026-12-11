@@ -504,10 +504,13 @@ test.describe('Awaiting action by book', () => {
         // Each right before the first book of its part; "No book" before the places as before.
         expect(await todo(page).evaluate(el => [...el.querySelectorAll('.research-overview__books-part, .research-overview__nobook:not(.research-overview__books-part)')]
             .map(n => (n.nextElementSibling?.querySelector('.research-overview__waiting-group') as HTMLElement | null)?.dataset.group))).toEqual(['book:B0005', 'book:B0007', 'to:MěÚ Vzorov']);
-        // The sentence under the order.
+        // The sentence under the order (in the filter's row since spec 180, when there is something to filter).
         const note = sec(page).locator('.research-overview__order-note');
         await expect(note).toHaveText('Books missing images come first: downloading them settles the most tasks at once. Books whole on disk follow.');
-        expect(await note.evaluate(el => el.previousElementSibling?.classList.contains('research-overview__order'))).toBe(true);
+        expect(await note.evaluate(el => {
+            const prev = el.previousElementSibling;
+            return !!prev && (prev.classList.contains('research-overview__order') || !!prev.querySelector(':scope > .queue-filter-row__start > .research-overview__order'));
+        })).toBe(true);
         // A book whole on disk: only its tasks bold.
         await expect(bookHead(page, 'B0007').locator('.research-overview__book-meta .is-key')).toHaveText(['30 tasks']);
         await expect(bookHead(page, 'B0003').locator('.research-overview__book-meta .is-key')).toHaveText(['16 tasks', 'missing 213']);

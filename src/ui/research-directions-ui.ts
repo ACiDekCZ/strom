@@ -145,13 +145,15 @@ export function keepLineFocus(): () => void {
             focusDirectionControl(rowId, control, undefined, true);
         };
     }
-    // The Queue's filter row (spec 180 K2.1): the same tag picked again, else its "Filter ▾" (a tag taken off).
-    if (a.matches('#research-overview .queue-filter-row button')) {
+    // A filter row (spec 180 K2.1; the Queue's, Awaiting action's): the same tag picked again, else its "Filter ▾"
+    // (a tag taken off). What stands at the row's start (the order) keeps its focus by its own key.
+    if (a.matches('#research-overview .queue-filter-row button') && !a.closest('.queue-filter-row__start')) {
         const tagId = a.dataset.filterId ?? null;
+        const which = a.closest<HTMLElement>('.queue-filter-row')?.dataset.filterRow ?? 'queue';
         return () => {
             const now = document.activeElement;
             if (now && now !== document.body && now.isConnected) return;
-            const row = document.querySelector<HTMLElement>('#research-overview .queue-filter-row');
+            const row = document.querySelector<HTMLElement>(`#research-overview .queue-filter-row[data-filter-row="${which}"]`);
             const again = tagId ? [...(row?.querySelectorAll<HTMLElement>('.queue-filter-tag') ?? [])].find(e => e.dataset.filterId === tagId) : null;
             (again ?? row?.querySelector<HTMLElement>('.queue-filter-btn'))?.focus({ preventScroll: true });
         };

@@ -14,8 +14,18 @@ import { getStringsForLang, type strings, type Language } from './strings.js';
 import type { WaitingWrites } from './research-waiting-write.js';
 
 export type WaitingPhase = 'todo' | 'sent';
-/** The chip filter: all, or one section. */
-export type WaitingFilter = 'all' | WaitingSection;
+/**
+ * The chips' filter: all, one section, or the sections picked at once (spec 180 K2.1; none: all). The
+ * place and the phase narrow apart from it (`narrowWaiting`).
+ */
+export type WaitingFilter = 'all' | WaitingSection | readonly WaitingSection[];
+
+/** The sections a filter picks, in their fixed order (none: all). */
+export function waitingSectionsOf(filter: WaitingFilter): WaitingSection[] {
+    if (filter === 'all') return [];
+    const picked: readonly string[] = typeof filter === 'string' ? [filter] : filter;
+    return WAITING_SECTIONS.filter(s => picked.includes(s));
+}
 
 /** Items the small panel lists before "N more in the overview". */
 export const PANEL_WAITING = 5;
@@ -61,13 +71,75 @@ export function waitingChips(items: readonly LiveWaiting[]): { section: WaitingS
 }
 
 /** The filter in force: a section no item (or no chip) has any more falls back to all. */
-export function effectiveWaitingFilter(items: readonly LiveWaiting[], filter: WaitingFilter): WaitingFilter {
+export function effectiveWaitingFilter(items: readonly LiveWaiting[], filter: WaitingSection | 'all'): WaitingSection | 'all' {
     if (filter === 'all') return 'all';
     return waitingChips(items).some(c => c.section === filter) ? filter : 'all';
 }
 
+/** The sections picked still in force: those no item (or no chip) has any more drop out (none left: all). */
+export function effectiveWaitingSections(items: readonly LiveWaiting[], sections: readonly WaitingSection[]): WaitingSection[] {
+    const chips = waitingChips(items);
+    return waitingSectionsOf(sections).filter(s => chips.some(c => c.section === s));
+}
+
 export function filterWaiting<T extends LiveWaiting>(items: readonly T[], filter: WaitingFilter): T[] {
-    return filter === 'all' ? [...items] : items.filter(w => waitingSection(w) === filter);
+    const sections = waitingSectionsOf(filter);
+    return sections.length === 0 ? [...items] : items.filter(w => sections.includes(waitingSection(w)));
+}
+
+/**
+ * The place and the phase an overview's Awaiting action is narrowed to (spec 180 K2.1): within each "or",
+ * between them "and" (none picked: no narrowing). A place is the key of the group an item stands under by place.
+ */
+export interface WaitingPlacePhase {
+    places: readonly string[];
+    phases: readonly WaitingPhase[];
+}
+
+/** The items the place and the phase picked leave. */
+export function narrowWaiting<T extends LiveWaiting>(items: readonly T[], n: WaitingPlacePhase): T[] {
+    if (n.places.length === 0 && n.phases.length === 0) return [...items];
+    return items.filter(w => (n.places.length === 0 || n.places.includes(waitingGroupKey(w)))
+        && (n.phases.length === 0 || n.phases.includes(waitingPhase(w))));
+}
+
+/** A value of the filter's Place or Phase with how many items it has. */
+export interface WaitingTagCount<K extends string = string> {
+    key: K;
+    /** The place's name as its group says it (null: the questions about places, or "Other"; the app names them). */
+    name: string | null;
+    count: number;
+}
+
+/**
+ * The places of the items (after the sections picked), each with its count, in the order of their first item;
+ * a place picked whose items went stays (0). None unless two or more, or one is picked (a lone value is no choice).
+ */
+export function waitingPlaceTags(items: readonly LiveWaiting[], picked: readonly string[] = []): WaitingTagCount[] {
+    const by = new Map<string, WaitingTagCount>();
+    for (const w of orderWaiting(items)) {
+        const key = waitingGroupKey(w);
+        const t = by.get(key);
+        if (t) t.count++;
+        else by.set(key, { key, name: key === PLACES_GROUP || key === OTHER_GROUP ? null : w.group?.name ?? null, count: 1 });
+    }
+    // "Other" (items without a place) stands last, as its group does.
+    const other = by.get(OTHER_GROUP);
+    if (other) {
+        by.delete(OTHER_GROUP);
+        by.set(OTHER_GROUP, other);
+    }
+    for (const key of picked) if (!by.has(key)) by.set(key, { key, name: null, count: 0 });
+    const tags = [...by.values()];
+    return tags.length >= 2 || picked.length > 0 ? tags : [];
+}
+
+/** The phases of the items (after the sections picked) with their counts, To do first; as the places, none for one alone. */
+export function waitingPhaseTags(items: readonly LiveWaiting[], picked: readonly WaitingPhase[] = []): WaitingTagCount<WaitingPhase>[] {
+    const tags = (['todo', 'sent'] as WaitingPhase[])
+        .map(key => ({ key, name: null, count: items.filter(w => waitingPhase(w) === key).length }))
+        .filter(t => t.count > 0 || picked.includes(t.key));
+    return tags.length >= 2 || picked.length > 0 ? tags : [];
 }
 
 /** A book's group whose book is outside the research's list (spec 105, 5k): its id and the title its items say. */
@@ -336,8 +408,9 @@ export function waitingPhases<T extends LiveWaiting>(items: readonly T[], filter
  * heading is there to say its place, not to hide one row behind a click); else
  * folded.
  */
-export function waitingGroupOpenByDefault(items: readonly LiveWaiting[], filter: WaitingFilter, fresh: ReadonlySet<string>, person = false): boolean {
-    return items.length === 1 || filter !== 'all' || person || items.some(w => fresh.has(w.id));
+export function waitingGroupOpenByDefault(items: readonly LiveWaiting[], filter: WaitingFilter | boolean, fresh: ReadonlySet<string>, person = false): boolean {
+    const narrowed = typeof filter === 'boolean' ? filter : waitingSectionsOf(filter).length > 0;
+    return items.length === 1 || narrowed || person || items.some(w => fresh.has(w.id));
 }
 
 /**

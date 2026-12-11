@@ -148,8 +148,9 @@ export function bookWebUrl(b: Pick<LiveBook, 'url' | 'archive'>): string | null 
  * or Images only (none under another kind); searching, only the books whose
  * title or archive match the words (none: nothing).
  */
-export function urgentBooksShown(books: LiveBooks | null | undefined, filter: string, toks: readonly SearchToken[] = []): LiveBook[] {
-    if (filter !== 'all' && filter !== 'images') return [];
+export function urgentBooksShown(books: LiveBooks | null | undefined, filter: string | readonly string[], toks: readonly SearchToken[] = []): LiveBook[] {
+    // Several sections picked at once (spec 180): shown while Images is one of them (none picked: all).
+    if (typeof filter === 'string' ? filter !== 'all' && filter !== 'images' : filter.length > 0 && !filter.includes('images')) return [];
     const list = urgentBooks(books);
     if (toks.length === 0) return list;
     return list.filter(b => matchDoc({ hay: foldSearch2([bookTitle(b), b.archive?.name ?? ''].join(' ')) }, toks) !== null);
