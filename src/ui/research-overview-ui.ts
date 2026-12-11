@@ -3440,6 +3440,8 @@ export const researchOverviewMethods = uiModule({
         const starting = s.working.length === 0 || runsOn ? start : null;
         // A direction's dialog open meanwhile: "Start" held once its run cannot start any more (spec 126 U10 §2).
         if (runsOn && document.querySelector('#queue-work-modal[data-direction]')) queueMicrotask(() => this.syncLineRunDialog(s));
+        // The run's own choice in that dialog (spec 181 §2) follows the research's offer, the choice kept.
+        if (document.querySelector('#queue-work-modal')) queueMicrotask(() => this.syncRunWithDialog(s.researchId, s));
         const lineStarts = runsOn ? starts.filter(x => x.scope !== QUEUE_SCOPE) : [];
         // A block per run (spec 126 U10 §3) once a direction has its own run, or two run; a general run alone: Now as before.
         const runs = runsOn ? runsShown(s.bridge.base, liveRuns(s), Date.now()) : [];

@@ -7,6 +7,9 @@
 import { strings, getCurrentLanguage } from './strings.js';
 import type { ReadChoiceAgent, ReadChoiceModel } from './read-choices.js';
 
+/** The command that updates Codex (shown as it is typed, never translated). */
+export const CODEX_UPDATE = 'npm install -g @openai/codex@latest';
+
 /**
  * Why an agent cannot work now, in words ("sign-in expired", "limit reached (until 14:30)", "not on this
  * computer", "desktop app only, no command line"); another code: `other`.

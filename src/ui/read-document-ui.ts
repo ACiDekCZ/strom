@@ -12,7 +12,7 @@
  */
 
 import { imgSrcAttr } from '../image-src.js';
-import { choiceModelText, choiceThoroughText, choiceWhyText } from '../choice-text.js';
+import { CODEX_UPDATE, choiceModelText, choiceThoroughText, choiceWhyText } from '../choice-text.js';
 import { tileFailedHtml, TILE_NOTE_MIN_PX } from './image-slot.js';
 import { researchActionLabel, researchBridgeAgentLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
@@ -394,9 +394,6 @@ function agentBrand(a: { id: string; name: string }): { name: string; brand: str
     if (a.id === 'codex') return { name: a.name, brand: 'Codex', credit: true };
     return { name: a.name, brand: a.name, credit: true };
 }
-
-/** The command that updates Codex (shown as it is typed, never translated). */
-const CODEX_UPDATE = 'npm install -g @openai/codex@latest';
 
 /** Who read as one line; the model's label from the offer when the reading does not say it; `effort` off: without it. */
 function whoLabel(w: ReadWho, choices: ReadChoices | null | undefined, effort = true): string {

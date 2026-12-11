@@ -35,6 +35,9 @@ import { el, liveSession, queueKindText, type LiveSession } from './research-ui.
 import { overviewMode } from './research-overview-ui.js';
 import { directionGlyph } from './research-directions-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
+import { onBridgeStatus } from './research-sync-ui.js';
+import { runChoiceParams, runChoicesOf, type RunChoice, type RunChoices } from '../run-choices.js';
+import { runWithAfter, runWithHtml, runWithStart, runWithView } from './run-with-view.js';
 import { QUEUE_SCOPE } from './queue-start.js';
 import { researchActionLabel, setResearchActionLabel } from './research-open-mark.js';
 import { inDeviceMode } from './device-mode-ui.js';
@@ -276,16 +279,32 @@ export function queueWorkSessionLine(work: LiveWork | undefined): string {
     return parts.join(' · ');
 }
 
+/** What a run's link carries besides its kind: a direction (`research`, spec 126 U10), its agent, the run's own choice, chosen tasks. */
+export interface QueueWorkExtra {
+    /** A direction's own run: its id. */
+    research?: string;
+    /** The direction's agent (`run.agents`, only with `research`; never with `runWith`). */
+    agent?: string;
+    /** What this run works with where it differs from the default (spec 181, `run.choose`): `runChoiceParams`. */
+    runWith?: { agent?: string; model?: string; effort?: string };
+    /** Exactly these tasks (`do=tasks&task=`, spec 181 §3): `mode` and `count` are not read then. */
+    tasks?: readonly string[];
+}
+
 /**
  * The link's parameters for a choice (null: a count out of 1–100); `extra`: a direction's own run (its id) and
- * its agent (spec 126 U10 §2; the agent only with the direction).
+ * its agent (spec 126 U10 §2; the agent only with the direction), the run's own agent, model and effort with
+ * every kind (spec 181 §2; none when nothing differs from the default: the link as before), chosen tasks.
  */
-export function queueWorkParams(mode: 'loop' | 'tasks', count: unknown, extra: { research?: string; agent?: string } = {}): Omit<ResearchLinkParams, 'tree'> | null {
+export function queueWorkParams(mode: 'loop' | 'tasks', count: unknown, extra: QueueWorkExtra = {}): Omit<ResearchLinkParams, 'tree'> | null {
     const line = extra.research ? { research: extra.research, ...(extra.agent ? { agent: extra.agent } : {}) } : {};
-    if (mode === 'loop') return { workDo: 'loop', ...line };
+    const w = extra.runWith;
+    const runWith = w && (w.agent !== undefined || w.model !== undefined || w.effort !== undefined) ? { runWith: { ...w } } : {};
+    if (extra.tasks) return extra.tasks.length > 0 ? { workDo: 'tasks', workTasks: [...extra.tasks], ...runWith } : null;
+    if (mode === 'loop') return { workDo: 'loop', ...line, ...runWith };
     const n = workTasksCount(count);
     // A string: the overview's own window hands the parameters to the main window as text.
-    return n === null ? null : { workDo: 'tasks', n: String(n), ...line };
+    return n === null ? null : { workDo: 'tasks', n: String(n), ...line, ...runWith };
 }
 
 /** HTML-escape text for innerHTML (text and attribute values). */
@@ -295,6 +314,48 @@ function esc(text: string): string {
 
 /** What opened the dialog: the focus goes back there (the overview's button drawn anew: its successor). */
 let opener: HTMLElement | null = null;
+
+/**
+ * The run's own choice in the open dialog (spec 181 §2, `run.choose`): the offer as last said, the choice on
+ * screen (the default at every opening; never kept), the panel and the update's steps unfolded, and the
+ * dialog's own check of its start button. Null: no choice drawn (an older research, today's dialog).
+ */
+let runWith: { choices: RunChoices; chosen: RunChoice; open: boolean; how: boolean; sync: () => void } | null = null;
+let runWithListening = false;
+
+/** The block "Agent" drawn anew (the focus stays where it was), the footer's sentence and the start's hold with it. */
+function redrawRunWith(overlay: HTMLElement): void {
+    const w = runWith;
+    const box = overlay.querySelector<HTMLElement>('#queue-work-with');
+    if (!w || !box) return;
+    const active = document.activeElement as HTMLElement | null;
+    const focusKey = active && box.contains(active)
+        ? active.matches('select') ? `select[data-field="${active.dataset.field}"]` : active.dataset.act ? `[data-act="${active.dataset.act}"]` : ''
+        : '';
+    const v = runWithView(w.choices, w.chosen);
+    box.outerHTML = runWithHtml(v, { open: w.open, how: w.how });
+    applyRunWithHold(overlay, v);
+    if (focusKey) {
+        const fresh = overlay.querySelector<HTMLElement>('#queue-work-with');
+        (fresh?.querySelector<HTMLElement>(focusKey) ?? fresh?.querySelector<HTMLElement>('[data-act="with-open"]'))?.focus();
+    }
+    w.sync();
+}
+
+/** No agent can run: the footer says so instead of the terminal's sentence; the start held while the choice cannot run. */
+function applyRunWithHold(overlay: HTMLElement, v: ReturnType<typeof runWithView>): void {
+    overlay.dataset.withHeld = String(v.blocks || v.noAgent);
+    const confirm = overlay.querySelector<HTMLElement>('.queue-work__confirm');
+    if (!confirm) return;
+    if (v.noAgent) {
+        confirm.dataset.text ??= confirm.textContent ?? '';
+        confirm.textContent = strings.live.runNoAgent;
+        confirm.classList.add('is-held');
+    } else if (confirm.classList.contains('is-held')) {
+        confirm.textContent = confirm.dataset.text ?? '';
+        confirm.classList.remove('is-held');
+    }
+}
 
 export const queueWorkMethods = uiModule({
     /** The `work` link opens here: on a computer, announced; on a device, started through the gateway (`agent.start`). */
@@ -442,9 +503,11 @@ export const queueWorkMethods = uiModule({
 
     /**
      * The dialog of "Work on the queue…" (`scope` empty) or of a direction's own run (`scope.line`): how to work,
-     * what comes first, then the research's terminal.
+     * what comes first, then the research's terminal. With the research's offer (`run.choose`, spec 181 §2) the
+     * block "Agent" on top: what this run works with, changed for this run only. `scope.tasks` (spec 181 §3):
+     * the link of exactly these tasks (`do=tasks&task=`); the dialog's look for them is drawn by its caller.
      */
-    showWorkDialog(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string; base?: string }): void {
+    showWorkDialog(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string; base?: string; tasks?: readonly string[] }): void {
         this.closeQueueWorkDialog(false);
         // A device of the home network: the same choice in the sheet of its start (10.2, 10.9), asked through the gateway.
         if (inDeviceMode()) {
@@ -464,9 +527,15 @@ export const queueWorkMethods = uiModule({
         const skipsText = general ? queueWorkSkipsText(general.skips) : null;
         const session = queueWorkSessionLine(state.work);
         const addsUp = runLinesOn(state.features) ? workDialogAddsUp(state) : 0;
-        const agents = line ? workDialogAgents(state) : null;
+        // The run's own agent, model and effort (spec 181 §2): with the offer, the direction's agent is not drawn nor kept (K2.2).
+        const choices = runChoicesOf(state);
+        const agents = line && !choices ? workDialogAgents(state) : null;
         const defaultAgent = agents?.find(a => a.default)?.id ?? agents?.[0]?.id ?? null;
         let agent = line && agents && scope.researchId ? lineRunAgent(line, agents, scope.researchId) : null;
+        runWith = choices ? { choices, chosen: runWithStart(choices), open: false, how: false, sync: () => {} } : null;
+        const withView = runWith ? runWithView(runWith.choices, runWith.chosen) : null;
+        const withHtml = withView ? runWithHtml(withView, { open: false }) : '';
+        const rid = scope.researchId ?? (state as { researchId?: string }).researchId ?? this.activeResearchId() ?? '';
         const n0 = WORK_TASKS_DEFAULT;
         /** The box "First up" (with More and the session) for `q`: '' when it has nothing to say. */
         const firstHtml = (q: readonly LiveQueueItem[]): string => {
@@ -504,11 +573,12 @@ export const queueWorkMethods = uiModule({
         overlay.className = 'modal-overlay active';
         overlay.id = DIALOG_ID;
         if (line) overlay.dataset.direction = line.id;
+        if (rid) overlay.dataset.research = rid;
         overlay.innerHTML = `
             <div class="modal modal--sm queue-work${line ? ' queue-work--line' : ''}" role="dialog" data-dialog-kind="choice" aria-modal="true" aria-labelledby="queue-work-title">
                 <div class="modal-header">${head}
                     <button type="button" class="close-btn" id="queue-work-close-x" aria-label="${esc(strings.buttons.close)}">&times;</button>
-                </div>${agentHtml}
+                </div>${agentHtml}${withHtml}
                 <div class="queue-work__opts" role="radiogroup" aria-labelledby="queue-work-title">
                     <label class="queue-work__opt sel-opt" data-sel-form="tile">
                         <input type="radio" name="queue-work-mode" value="loop" checked aria-labelledby="queue-work-auto" aria-describedby="queue-work-auto-hint${noGate ? ' queue-work-nogate' : ''}">
@@ -544,7 +614,12 @@ export const queueWorkMethods = uiModule({
         const count = overlay.querySelector<HTMLInputElement>('#queue-work-count');
         const radios = Array.from(overlay.querySelectorAll<HTMLInputElement>('input[name="queue-work-mode"]'));
         const mode = (): 'loop' | 'tasks' => radios.find(r => r.checked)?.value === 'tasks' ? 'tasks' : 'loop';
-        const extra = (): { research?: string; agent?: string } => line ? { research: line.id, ...(agents && agent ? { agent } : {}) } : {};
+        const extra = (): QueueWorkExtra => ({
+            ...(line ? { research: line.id, ...(agents && agent ? { agent } : {}) } : {}),
+            ...(runWith ? { runWith: runChoiceParams(runWith.choices, runWith.chosen) } : {}),
+            ...(scope.tasks ? { tasks: scope.tasks } : {}),
+        });
+        const held = (): boolean => overlay.dataset.held === 'true' || overlay.dataset.withHeld === 'true';
         /** The rows' look, the count's words and its validity (an invalid count: no opening while chosen). */
         const sync = (): void => {
             for (const r of radios) r.closest('.queue-work__opt')?.classList.toggle('is-on', r.checked);
@@ -560,8 +635,39 @@ export const queueWorkMethods = uiModule({
                 radios.find(r => r.value === 'tasks')?.setAttribute('aria-label',
                     `${L.queueWorkOnly} ${count.value.trim()} ${L.queueWorkOnlyWord(n ?? WORK_TASKS_DEFAULT)}`.replace(/\s+/g, ' '));
             }
-            open.disabled = queueWorkParams(mode(), count?.value, extra()) === null || overlay.dataset.held === 'true';
+            if (open.hasAttribute('aria-busy')) return;
+            open.disabled = queueWorkParams(mode(), count?.value, extra()) === null || held();
         };
+        if (runWith && withView) {
+            runWith.sync = sync;
+            applyRunWithHold(overlay, withView);
+            // "Change", "Default", the update's steps and the three selects (the block is drawn anew on each).
+            overlay.addEventListener('click', (e) => {
+                const act = (e.target as HTMLElement).closest<HTMLElement>('#queue-work-with [data-act]')?.dataset.act;
+                const w = runWith;
+                if (!act || !w) return;
+                if (act === 'with-open') w.open = !w.open;
+                else if (act === 'with-reset') w.chosen = runWithStart(w.choices);
+                else if (act === 'with-how') w.how = !w.how;
+                else return;
+                redrawRunWith(overlay);
+                // "Default" is gone once the default is back: the focus on "Change".
+                if (act === 'with-reset') overlay.querySelector<HTMLElement>('#queue-work-with [data-act="with-open"]')?.focus();
+            });
+            overlay.addEventListener('change', (e) => {
+                const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('#queue-work-with select[data-field]');
+                const field = sel?.dataset.field;
+                const w = runWith;
+                if (!sel || !w || (field !== 'agent' && field !== 'model' && field !== 'effort')) return;
+                w.chosen = runWithAfter(w.choices, w.chosen, field, sel.value);
+                redrawRunWith(overlay);
+            });
+            if (!runWithListening) {
+                runWithListening = true;
+                // A new status of the research while the dialog is open: its offer anew, the choice kept.
+                onBridgeStatus((id, status) => this.syncRunWithDialog(id, status));
+            }
+        }
         const chooseCount = (): void => {
             const r = radios.find(x => x.value === 'tasks');
             if (r && !r.checked) r.checked = true;
@@ -646,7 +752,7 @@ export const queueWorkMethods = uiModule({
         overlay.querySelector<HTMLButtonElement>('#queue-work-cancel')!.onclick = close;
         // "Opening the agent…" on the button while it is seen (≥ 300 ms), then Now takes the state (3a).
         open.onclick = () => {
-            if (overlay.dataset.held === 'true') return;
+            if (held()) return;
             const params = queueWorkParams(mode(), count?.value, extra());
             const url = params ? this.activeResearchLink('work', params) : null;
             if (!params) return;
@@ -679,7 +785,8 @@ export const queueWorkMethods = uiModule({
         const tree = scope.researchId ?? this.activeResearchId();
         if (!tree) return;
         const line = scope.line ?? null;
-        const agents = line ? workDialogAgents(state) : null;
+        // With the research's offer (spec 181, `run.choose`) the direction's agent is neither chosen nor kept (K2.2).
+        const agents = line && !runChoicesOf(state) ? workDialogAgents(state) : null;
         const agentId = line && agents ? lineRunAgent(line, agents, tree) : null;
         const agentName = agentId ? agents?.find(a => a.id === agentId)?.name ?? '' : '';
         const extra = line ? { research: line.id, ...(agentId ? { agent: agentId } : {}) } : {};
@@ -732,7 +839,21 @@ export const queueWorkMethods = uiModule({
             note.textContent = held ? why : '';
         }
         const open = overlay.querySelector<HTMLButtonElement>('#queue-work-open');
-        if (open && !open.hasAttribute('aria-busy')) open.disabled = held;
+        if (open && !open.hasAttribute('aria-busy')) open.disabled = held || overlay.dataset.withHeld === 'true';
+    },
+
+    /**
+     * The dialog open while a new status of its research comes (spec 181 §2): the offer anew, the choice on screen
+     * kept (an agent chosen that cannot run any more holds the start with its sentence until another is chosen).
+     */
+    syncRunWithDialog(researchId: string, state: Pick<QueueWorkState, 'features' | 'work'>): void {
+        const overlay = document.getElementById(DIALOG_ID);
+        const w = runWith;
+        if (!overlay || !w || (overlay.dataset.research ?? '').toLowerCase() !== researchId.toLowerCase()) return;
+        const choices = runChoicesOf(state);
+        if (!choices || JSON.stringify(choices) === JSON.stringify(w.choices)) return;
+        w.choices = choices;
+        redrawRunWith(overlay);
     },
 
     /** Close the dialog; `restore`: the focus back to what opened it (or its button in the overview drawn since). */
@@ -740,6 +861,7 @@ export const queueWorkMethods = uiModule({
         const overlay = document.getElementById(DIALOG_ID);
         if (!overlay) return;
         overlay.remove();
+        runWith = null;
         this.dialogStack = this.dialogStack.filter(d => d !== DIALOG_ID);
         const to = opener;
         opener = null;
