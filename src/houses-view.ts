@@ -66,9 +66,12 @@ export interface HousesListResult {
     towns: number;
 }
 
-/** The search text of a house: its town, numbers, name, surnames and the surnames of its people. */
-export function houseSearchText(house: TreeHouse, data?: StromData): string {
-    const parts = [house.ref.town, house.text, ...house.numbers.map(n => n.house), house.name ?? '', ...house.surnames];
+/**
+ * The search text of a house: its town, numbers, name, surnames and the surnames of its people, and the research's
+ * code of the house when known (`code`, "A0043").
+ */
+export function houseSearchText(house: TreeHouse, data?: StromData, code?: string): string {
+    const parts = [house.ref.town, house.text, ...house.numbers.map(n => n.house), house.name ?? '', ...house.surnames, code ?? ''];
     if (data) {
         for (const id of house.personIds) {
             const p = data.persons[id];

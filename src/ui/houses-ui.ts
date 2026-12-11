@@ -206,7 +206,8 @@ export const housesMethods = uiModule({
         });
         state.houses = houses;
         state.byId = new Map(houses.map(h => [h.id, h]));
-        state.texts = new Map(houses.map(h => [h.id, houseSearchText(h, data)]));
+        // The research's code of the house (its record, "A0043" of its row in GET /houses) is found too (1211).
+        state.texts = new Map(houses.map(h => [h.id, houseSearchText(h, data, this.houseResearchRow(h)?.id)]));
     },
 
     bindHousesWindow(overlay: HTMLElement): void {

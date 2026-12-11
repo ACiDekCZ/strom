@@ -132,6 +132,16 @@ describe('the list of the window', () => {
         expect(houseMatches(byId(houses).get('belokamen|16')!, '')).toBe(true);
     });
 
+    it('searches by the research\'s code of a house (1211), whatever its letters\' case, when its row of GET /houses carries one', () => {
+        const coded = new Map(houses.map(h => [h.id, houseSearchText(h, data, h.id === 'belokamen|16' ? 'A0043' : undefined)]));
+        const ids = (query: string, t = coded): string[] =>
+            houseTownGroups(houses, { query, onlyHistory: false }, 'number', t).groups.flatMap(g => [...g.houses, ...g.more]).map(h => h.id);
+        expect(ids('a0043')).toEqual(['belokamen|16']);
+        expect(ids('A0043')).toEqual(['belokamen|16']);
+        // Without the code (no row, an older research): nothing.
+        expect(ids('a0043', texts)).toEqual([]);
+    });
+
     it('the chip keeps the houses with history only, the town filter one town', () => {
         const only = houseTownGroups(houses, { query: '', onlyHistory: true }, 'number', texts);
         expect(only.groups.flatMap(g => g.more)).toEqual([]);

@@ -161,6 +161,18 @@ async function openFromHouses(page: Page): Promise<void> {
     await expect(pageWin(page).locator('#hp-sec-people')).toBeVisible();
 }
 
+test('the Houses window finds a house by the research\'s code of its row (1211), whatever the case', async ({ page }) => {
+    await setup(page);
+    await page.evaluate(() => window.Strom.UI.showHousesWindow());
+    await expect(houseRow(page)).toBeVisible();
+    const others = page.locator('#houses-modal .house-row');
+    await page.locator('#houses-filter').fill('a0001');
+    await expect(others).toHaveCount(1);
+    await expect(houseRow(page)).toBeVisible();
+    await page.locator('#houses-filter').fill('A0099');
+    await expect(others).toHaveCount(0);
+});
+
 test.describe('The house page', () => {
     test('opened from the Houses window: the research drawn with its tags, ‹ Houses back', async ({ page }) => {
         await setup(page);
