@@ -814,13 +814,20 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(move('working', 'down')).toHaveAttribute('aria-label', 'Move At work down');
         await expect(move('working', 'down')).toHaveAttribute('title', 'Move down');
         // ↓: second of six; the focus stays on it, the panel draws the new order and marks the section a while.
+        // The mark lasts 1.5 s: seen by an observer as it comes (a check after the redraw's poll could come too late), then gone.
+        await page.evaluate(() => {
+            const w = window as unknown as { __movedSeen?: boolean };
+            w.__movedSeen = false;
+            const seen = () => { if (document.querySelector('#live-panel [aria-controls="live-sec-working"].is-moved')) w.__movedSeen = true; };
+            new MutationObserver(seen).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+        });
         await move('working', 'down').click();
         await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Awaiting action', 'At work', 'Directions', 'Diary', 'Up next', 'What the research knows']);
         await expect(move('working', 'down')).toBeFocused();
         await expect(sr).toHaveText('At work moved to position 2 of 6.');
         expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
         await expect.poll(() => panelTitles(page)).toEqual(['Awaiting action', 'At work', 'Diary', 'Up next']);
-        await expect(panel.locator('[aria-controls="live-sec-working"]')).toHaveClass(/is-moved/);
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __movedSeen?: boolean }).__movedSeen)).toBe(true);
         await expect(panel.locator('[aria-controls="live-sec-working"]')).not.toHaveClass(/is-moved/, { timeout: 4000 });
         // ↑ back to the top: that button can no longer be used, the focus goes to ↓.
         await move('working', 'up').click();

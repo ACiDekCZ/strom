@@ -15,8 +15,18 @@ vi.mock('../settings.js', async (orig) => {
 
 import { buildPagesFile, PAGES_SLICE_MS } from '../ui/family-pages-ui.js';
 import { syntheticTree } from './helpers/synthetic-tree.js';
+import { CAP_FACTOR } from './helpers/perf-budget.js';
 
-const TREE = syntheticTree({ persons: 300, founders: 12 }).data;
+/** 80 people give 121 pages: enough to tell one idle moment per page from a few, at a fraction of the work of 300 (whose save grows faster than its pages). */
+const TREE = syntheticTree({ persons: 80, founders: 4 }).data;
+/**
+ * The runner's limit of a test (helpers/perf-budget.ts): the saves of a test
+ * take well under SAVES_AT_REST_MS on the reference machine at rest (about
+ * 0.1 s each); a loaded machine gets up to CAP_FACTOR times that, never the
+ * runner's fixed 5 s, which a busy computer overran with a larger tree.
+ */
+const SAVES_AT_REST_MS = 2000;
+const TEST_LIMIT_MS = SAVES_AT_REST_MS * CAP_FACTOR;
 const OPTS = { lang: 'en', privacy: 'full', photos: 'full', clips: 'full', now: new Date('2026-11-23T10:00:00Z') } as never;
 
 async function save(step: number, zip: boolean, paused = false): Promise<{ idles: number; pages: number }> {
@@ -42,17 +52,17 @@ describe('the family pages save: the window\'s turn by slices of work (N4)', () 
             // The preparation's own moments only: none per page.
             expect(idles).toBeLessThan(5);
         }
-    });
+    }, TEST_LIMIT_MS);
 
     it('a page longer than a slice gives the window its turn after it', async () => {
         const { idles, pages } = await save(PAGES_SLICE_MS + 8, true);
         expect(idles).toBeGreaterThanOrEqual(pages);
-    });
+    }, TEST_LIMIT_MS);
 
     it('a pause waits at once, slice or not', async () => {
         const { idles } = await save(0, true, true);
         expect(idles).toBeGreaterThanOrEqual(1);
-    });
+    }, TEST_LIMIT_MS);
 });
 
 describe('the footer\'s time (N4)', () => {
