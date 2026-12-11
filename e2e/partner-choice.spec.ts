@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction, addRelation, fillPerson } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, addRelation, fillPerson, focusViaSearch } from './helpers.js';
 
 /**
  * Adding a child to a person with several partners: the relation modal's
@@ -106,6 +106,8 @@ test('linking an existing person as a child: no duplicate, the chosen partner is
     await addRelation(page, 'Jan', 'parent', 'Josef', 'Novak');
     await page.evaluate(() => window.Strom.UI.showAddPersonModal());
     await fillPerson(page, 'Karel', 'Novak');
+    // A person on their own shows once added (spec 178 §12): the view focuses on them; back to Jan.
+    await focusViaSearch(page, 'Jan');
     const [jan, marie, eva, karel] = [await idOf(page, 'Jan'), await idOf(page, 'Marie'), await idOf(page, 'Eva'), await idOf(page, 'Karel')];
     const before = await personCount(page);
 

@@ -91,9 +91,10 @@ test.describe('couldn\'t connect to the research', () => {
         await page.unroute(`${BRIDGE}/**`);
         await page.route(`${BRIDGE}/**`, () => { /* never answered */ });
         void page.evaluate((b) => window.Strom.UI.openExternalRequest(new URLSearchParams({ live: b })), BRIDGE);
-        // ("Undo" of the change before it may ride along: one toast at a time)
+        // ("Undo" of the change before it may ride along, with "Show" when it added a person,
+        // spec 178 §12: one toast at a time)
         await expect(page.locator('.toast[data-kind="research-connect"]')).toHaveText(
-            /^Connecting to Strom Research… If the browser asks about “Access other apps and services on this device”, choose Allow\.(Undo)?$/);
+            /^Connecting to Strom Research… If the browser asks about “Access other apps and services on this device”, choose Allow\.((Show)?Undo)?$/);
     });
 
     test('the browser never shows its question (most8 on Windows): "Connecting…" ends in the dialog with the way to allow it, not for ever', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction, addRelation, fillPerson, pickGender } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, addRelation, fillPerson, pickGender, focusViaSearch } from './helpers.js';
 
 function realPersonCount(page: Page): Promise<number> {
     return page.evaluate(() =>
@@ -36,6 +36,8 @@ test('linking an existing person as a partner creates no duplicate', async ({ pa
     // A second, unrelated person to link later.
     await page.evaluate(() => window.Strom.UI.showAddPersonModal());
     await fillPerson(page, 'Marie', 'Svoboda', { gender: 'female' });
+    // A person on their own shows once added (spec 178 §12): the view focuses on them; back to Jan.
+    await focusViaSearch(page, 'Jan');
     expect(await realPersonCount(page)).toBe(2);
 
     // Add partner to Jan, but link the EXISTING Marie instead of creating a new one.

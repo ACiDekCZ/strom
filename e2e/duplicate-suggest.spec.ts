@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction, fillPerson, personModal } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, fillPerson, personModal, focusViaSearch } from './helpers.js';
 
 function realPersonCount(page: Page): Promise<number> {
     return page.evaluate(() =>
@@ -35,6 +35,8 @@ test('add-relation offers "use existing" and links instead of duplicating', asyn
     // A second, standalone person that we will later link as Jan's child.
     await page.evaluate(() => window.Strom.UI.showAddPersonModal());
     await fillPerson(page, 'Petr', 'Novak');
+    // A person on their own shows once added (spec 178 §12): the view focuses on them; back to Jan.
+    await focusViaSearch(page, 'Jan');
     expect(await realPersonCount(page)).toBe(2);
 
     // Add child to Jan; typing Petr's name surfaces the existing Petr.

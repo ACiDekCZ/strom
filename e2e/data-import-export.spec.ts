@@ -2,7 +2,7 @@ import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import {
     openApp, createFirstPerson, card, cardAction, addRelation, fillPerson,
-    exportTreeJson, importJsonAsNewTree, openTreeActions, runStructure, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
+    exportTreeJson, importJsonAsNewTree, openTreeActions, runStructure, mergeCreateNewTree, chooseExportPrivacy, focusViaSearch } from './helpers.js';
 
 /** Build a small couple-with-child tree: Jan + Marie, child Petr. */
 async function buildFamily(page: Page): Promise<void> {
@@ -119,6 +119,8 @@ test('focus export writes only the focused branch, not other families', async ({
     // A second, unrelated family in the same tree (disconnected component).
     await page.evaluate(() => window.Strom.UI.showAddPersonModal());
     await fillPerson(page, 'Standalone', 'Other');
+    // A person on their own shows once added (spec 178 §12): the view focuses on them; back to Jan.
+    await focusViaSearch(page, 'Jan');
     expect(await personCount(page)).toBe(4);
 
     // Focus the first family; the unrelated person is not in the visible set.

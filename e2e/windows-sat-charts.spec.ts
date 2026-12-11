@@ -176,6 +176,8 @@ test('a Family satellite edits through the main window, in Undo of both; Focus a
     await page.locator('#toolbar-undo-btn').click();
     await expect.poll(() => sat.evaluate(() => window.Strom.DataManager.getAllPersons().some(p => p.firstName === 'Ottokar'))).toBe(false);
 
+    // The child added was shown (spec 178 §12: the view moved to it); back to Johan.
+    await sat.evaluate((id) => window.Strom.ZoomPan.centerOnPerson(id as never), johan);
     // Focus and Descendants: this window's centre and view, the main window's stay.
     await card(sat, 'Johan').click();
     await menu(sat).locator('[data-action="focus"]').click();
