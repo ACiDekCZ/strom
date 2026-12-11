@@ -13,7 +13,10 @@
  * the others forgotten. A request for a list no longer shown is aborted.
  */
 
-import { CENSUS_FEATURE, HOUSE_FEATURE, TASK_INSTRUCTION_FEATURE, LiveQueueItem, QUEUE_TASK_KINDS, holdsSaid, sanitizeQueue, withAppVersion, type QueueTaskKind } from './research-link.js';
+import {
+    CENSUS_FEATURE, HOUSE_FEATURE, TASK_INSTRUCTION_FEATURE, LiveQueueItem, QUEUE_KINDS_FEATURE, QUEUE_OWN_NEXT_FEATURE, QUEUE_TASK_KINDS,
+    holdsSaid, queueTaskKindOf, researchDirectionRef, sanitizeQueue, withAppVersion, type QueueTaskKind,
+} from './research-link.js';
 import { BRIDGE_ANSWER_MS } from './bridge-ask.js';
 
 /** Tasks asked per page. */
@@ -39,6 +42,18 @@ export interface QueueFilter {
     state?: 'next' | 'parked';
     /** The tasks of one kind of work (`queue.kind`, spec 065 K7.4); sent only to a research that has the feature. */
     kind?: QueueTaskKind;
+    /**
+     * The tasks of any of these kinds (`queue.kinds`, spec 180 K2.1: `kind=a,b`, "or"); two or more, else `kind`.
+     * A research without the feature is asked the first alone (the app offers it one kind at a time).
+     */
+    kinds?: QueueTaskKind[];
+    /** The tasks of any of these lines (`queue.kinds`: `research=G1,G2`); two or more, else `research`. */
+    researches?: string[];
+    /**
+     * Only the tasks a person put up next (spec 180 K2.1): sent as `own=next` to a research with `queue.ownNext`;
+     * another research is not asked it (the app picks them out of what it has read).
+     */
+    own?: 'next';
     /**
      * Searched text (`queue.search`, Strom Research 1.32): the tasks the bridge finds by it, after the
      * other filters (trimmed, 1–100 characters; never kept anywhere).
@@ -85,20 +100,46 @@ export interface QueueList {
     match?: Record<string, QueueMatch>;
     /** A search's task number no longer in the queue (absent: none, or not a search). */
     elsewhere?: QueueElsewhere;
+    /** The counts of its latest first page (`queue.kinds`; absent: not said). */
+    counts?: QueuePageCounts;
+}
+
+/**
+ * `counts` of a page (`queue.kinds`, spec 180): the tasks by kind at every other filter of the query (never at the
+ * kinds picked), by line at every filter but the lines; a kind or a line without a task is absent (0).
+ */
+export interface QueuePageCounts {
+    kind: Partial<Record<QueueTaskKind, number>>;
+    research: Record<string, number>;
 }
 
 export type QueuePageResult =
     | { ok: true; items: LiveQueueItem[]; total: number; from: number; next: number | null; rev: string; head: string;
-        match?: Record<string, QueueMatch>; elsewhere?: QueueElsewhere }
+        match?: Record<string, QueueMatch>; elsewhere?: QueueElsewhere; counts?: QueuePageCounts }
     | { ok: false; code: 'busy' | 'failed' | 'aborted' };
 
-/** A filter's key (`branch=B-P0004&research=…&state=…&kind=…&q=…`, '' = the whole queue). */
+/** The lines of a filter (`research`, else `researches`), each once. */
+export function queueFilterLines(f: QueueFilter): string[] {
+    // Sorted: the same lines picked in another order are the same list.
+    return [...new Set(f.research ? [f.research] : f.researches ?? [])].sort();
+}
+
+/** The kinds of a filter (`kind`, else `kinds`), each once, in their fixed order. */
+export function queueFilterKinds(f: QueueFilter): QueueTaskKind[] {
+    const want = new Set<string>(f.kind ? [f.kind] : f.kinds ?? []);
+    return QUEUE_TASK_KINDS.filter(k => want.has(k));
+}
+
+/** A filter's key (`branch=B-P0004&research=G1,G2&state=…&kind=a,b&own=next&q=…`, '' = the whole queue). */
 export function queueFilterKey(f: QueueFilter): string {
     const parts: string[] = [];
     if (f.branch) parts.push(`branch=${f.branch}`);
-    if (f.research) parts.push(`research=${f.research}`);
+    const lines = queueFilterLines(f);
+    if (lines.length) parts.push(`research=${lines.join(',')}`);
     if (f.state) parts.push(`state=${f.state}`);
-    if (f.kind) parts.push(`kind=${f.kind}`);
+    const kinds = queueFilterKinds(f);
+    if (kinds.length) parts.push(`kind=${kinds.join(',')}`);
+    if (f.own) parts.push(`own=${f.own}`);
     if (f.q) parts.push(`q=${encodeURIComponent(f.q)}`);
     return parts.join('&');
 }
@@ -140,6 +181,31 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
 const asCount = (v: unknown): number | null =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : null;
 
+/** Most kinds and lines read from `counts`. */
+const MAX_PAGE_COUNTED = 2000;
+
+/**
+ * `counts` of a page, checked (absent: not said, or not an object). A kind not known here counts under `other`
+ * (a newer research's kind); a line not a direction's id, a count not a count and a zero are left out.
+ */
+export function sanitizeQueuePageCounts(v: unknown): QueuePageCounts | undefined {
+    const r = asRecord(v);
+    if (!r) return undefined;
+    const kind: Partial<Record<QueueTaskKind, number>> = {};
+    for (const [k, n] of Object.entries(asRecord(r.kind) ?? {}).slice(0, MAX_PAGE_COUNTED)) {
+        const key = queueTaskKindOf(k);
+        const c = asCount(n);
+        if (key && c !== null && c > 0) kind[key] = Math.min(10_000_000, (kind[key] ?? 0) + c);
+    }
+    const research: Record<string, number> = {};
+    for (const [k, n] of Object.entries(asRecord(r.research) ?? {}).slice(0, MAX_PAGE_COUNTED)) {
+        const id = researchDirectionRef(k);
+        const c = asCount(n);
+        if (id && c !== null && c > 0) research[id] = c;
+    }
+    return { kind, research };
+}
+
 /**
  * The query of one page (`from=…&count=…&branch=…&research=…&state=…&kind=…&known=…&q=…`). `features`: the
  * research's (`/status.features`); `kind=census` and `known=census` go only to a research with `census`
@@ -150,8 +216,11 @@ export function queuePageQuery(filter: QueueFilter, from: number, count: number,
     const q = new URLSearchParams();
     if (from > 0) q.set('from', String(from));
     q.set('count', String(Math.max(1, Math.min(QUEUE_PAGE_MAX, count))));
+    // Several values at once only to a research that takes them (`queue.kinds`); another is asked the first.
+    const many = !!features?.includes(QUEUE_KINDS_FEATURE);
     if (filter.branch) q.set('branch', filter.branch);
-    if (filter.research) q.set('research', filter.research);
+    const lines = queueFilterLines(filter);
+    if (lines.length) q.set('research', many ? lines.join(',') : lines[0]);
     if (filter.state) q.set('state', filter.state);
     const census = !!features?.includes(CENSUS_FEATURE);
     // House tasks (spec 030 §2.9): a kind of its own only with `house`, as census with `census`.
@@ -159,14 +228,18 @@ export function queuePageQuery(filter: QueueFilter, from: number, count: number,
     // Tasks with the person's own instruction (spec 173): a kind of its own only with `task.instruction`.
     const instruction = !!features?.includes(TASK_INSTRUCTION_FEATURE);
     // Only a kind known here: the bridge refuses any other word (400 queue.query).
-    if (filter.kind && (QUEUE_TASK_KINDS as readonly string[]).includes(filter.kind)
-        && (filter.kind !== 'census' || census) && (filter.kind !== 'house' || house) && (filter.kind !== 'instruction' || instruction)) {
-        q.set('kind', filter.kind);
+    const kinds = queueFilterKinds(filter)
+        .filter(k => (k !== 'census' || census) && (k !== 'house' || house) && (k !== 'instruction' || instruction));
+    const sent = many ? kinds : kinds.slice(0, 1);
+    if (sent.length) {
+        q.set('kind', sent.join(','));
         // `other` without `known` is every kind the research has beyond the app's first list (spec 065):
         // census, house and instruction are counted on their own here, so they are left out of `other` too (spec 106, 030, 173).
         const known = [...(census ? ['census'] : []), ...(house ? ['house'] : []), ...(instruction ? ['instruction'] : [])];
-        if (filter.kind === 'other' && known.length) q.set('known', known.join(','));
+        if (sent.includes('other') && known.length) q.set('known', known.join(','));
     }
+    // `own=next` only to a research that takes it (`queue.ownNext`); another refuses the whole page.
+    if (filter.own === 'next' && features?.includes(QUEUE_OWN_NEXT_FEATURE)) q.set('own', 'next');
     const query = filter.q ? queueQuery(filter.q) : '';
     if (query) q.set('q', query);
     return q;
@@ -196,6 +269,7 @@ export async function fetchQueuePage(base: string, filter: QueueFilter, from: nu
         const next = asCount(r.next);
         const match = query ? sanitizeMatch(r.match) : undefined;
         const elsewhere = query ? sanitizeElsewhere(r.elsewhere) : undefined;
+        const counts = features?.includes(QUEUE_KINDS_FEATURE) ? sanitizeQueuePageCounts(r.counts) : undefined;
         return {
             ok: true,
             items: sanitizeQueue(r.items, true, true, QUEUE_PAGE_MAX, true, holdsSaid(features)),
@@ -206,6 +280,7 @@ export async function fetchQueuePage(base: string, filter: QueueFilter, from: nu
             head: typeof r.head === 'string' ? r.head.slice(0, 80) : '',
             ...(match ? { match } : {}),
             ...(elsewhere ? { elsewhere } : {}),
+            ...(counts ? { counts } : {}),
         };
     } catch {
         return { ok: false, code: signal?.aborted ? 'aborted' : 'failed' };
@@ -295,6 +370,7 @@ export function readQueuePage(v: unknown): QueuePageResult {
     const next = asCount(r.next);
     const match = sanitizeMatch(r.match);
     const elsewhere = sanitizeElsewhere(r.elsewhere);
+    const counts = sanitizeQueuePageCounts(r.counts);
     return {
         ok: true,
         // The main window let through only what its research says (spec 127 holds included).
@@ -306,6 +382,7 @@ export function readQueuePage(v: unknown): QueuePageResult {
         head: typeof r.head === 'string' ? r.head.slice(0, 80) : '',
         ...(match ? { match } : {}),
         ...(elsewhere ? { elsewhere } : {}),
+        ...(counts ? { counts } : {}),
     };
 }
 
@@ -519,6 +596,9 @@ async function readPage(base: string, l: QueueList, from: number, count: number)
     l.items = (from === 0 ? page : [...l.items, ...page]).slice(0, QUEUE_ROWS_CAP);
     l.total = r.total;
     l.next = r.next !== null && l.items.length < QUEUE_ROWS_CAP ? r.next : null;
+    // The counts of the filter as its first page says them (a later page's are the same query's).
+    if (r.counts) l.counts = r.counts;
+    else if (from === 0) delete l.counts;
     if (l.filter.q) {
         const match = { ...(from === 0 ? {} : l.match), ...r.match };
         if (Object.keys(match).length > 0) l.match = match;
@@ -573,6 +653,7 @@ async function refreshShown(base: string): Promise<void> {
         let failed = false;
         let match: Record<string, QueueMatch> = {};
         let elsewhere: QueueElsewhere | undefined;
+        let counts: QueuePageCounts | undefined;
         while (next !== null && items.length < want) {
             const r = await readOnePage(base, l.filter, next, Math.min(QUEUE_PAGE_MAX, want - items.length), ctl.signal);
             if (!r.ok) { failed = true; break; }
@@ -582,6 +663,7 @@ async function refreshShown(base: string): Promise<void> {
             got = r.rev;
             match = { ...match, ...r.match };
             elsewhere ??= r.elsewhere;
+            counts ??= r.counts;
         }
         if (running.get(key) === ctl) running.delete(key);
         if (failed || ctl.signal.aborted || lists.get(key) !== l) continue;
@@ -589,6 +671,8 @@ async function refreshShown(base: string): Promise<void> {
         l.total = total;
         l.next = next !== null && l.items.length < QUEUE_ROWS_CAP ? next : null;
         l.rev = got || rev;
+        if (counts) l.counts = counts;
+        else delete l.counts;
         if (l.filter.q) {
             if (Object.keys(match).length > 0) l.match = match;
             else delete l.match;

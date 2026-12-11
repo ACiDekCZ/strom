@@ -109,6 +109,11 @@ describe('the actions an overview window may ask for', () => {
         // An empty text: the queue's own pages.
         expect(readOverviewAction('queue-list', { filter: { q: '   ' }, from: 0, count: 50 }))
             .toEqual({ action: 'queue-list', args: { filter: {}, from: 0, count: 50 } });
+        // The Queue's filter by tags (spec 180): several kinds and lines, "up next"; anything else refused.
+        expect(readOverviewAction('queue-list', { filter: { kinds: ['records', 'census'], researches: ['G0001', 'G0002'], own: 'next' }, from: 0, count: 50 }))
+            .toEqual({ action: 'queue-list', args: { filter: { kinds: ['records', 'census'], researches: ['G0001', 'G0002'], own: 'next' }, from: 0, count: 50 } });
+        expect(readOverviewAction('queue-list', { filter: { kinds: ['letters'] }, from: 0, count: 50 })).toBeNull();
+        expect(readOverviewAction('queue-list', { filter: { own: 'last' }, from: 0, count: 50 })).toBeNull();
         // A task's own place in the queue (K3 – S2 #1): written by the main window.
         expect(readOverviewAction('queue-order', { task: 'T1', do: 'next', extra: 1 })).toEqual({ action: 'queue-order', args: { task: 'T1', do: 'next' } });
         expect(readOverviewAction('queue-order', { task: 'T1', do: 'default' })).toEqual({ action: 'queue-order', args: { task: 'T1', do: 'default' } });

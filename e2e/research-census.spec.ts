@@ -171,7 +171,8 @@ function queue(census: boolean): Record<string, unknown>[] {
     ];
 }
 
-const kinds = (page: Page) => overview(page).locator('.research-overview__queue-kinds');
+// The kinds in the Queue's filter (spec 180: "Filter ▾", one kind at a time without queue.kinds).
+const kinds = (page: Page) => page.locator('#queue-filter-pop [data-group="kinds"]');
 const kindChip = (page: Page, kind: string) => kinds(page).locator(`[data-task-kind="${kind}"]`);
 const nextRows = (page: Page) => overview(page).locator('#ov-sec-queue .live-queue > .live-queue-row[data-task]:not(.live-queue-row--parked)');
 const kindReads = (b: ManagedBridge) => b.queueReads.filter(q => q.includes('kind='));
@@ -182,6 +183,7 @@ async function openQueue(page: Page): Promise<void> {
     await expect(head).toBeVisible();
     if (await head.getAttribute('aria-expanded') === 'false') await head.click();
     await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await overview(page).locator('.queue-filter-row .queue-filter-btn').click();
 }
 
 test.describe('Census records in the queue', () => {

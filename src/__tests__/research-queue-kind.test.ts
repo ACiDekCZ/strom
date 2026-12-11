@@ -62,12 +62,12 @@ describe('a queued task\'s kind', () => {
  * no kind is ever picked or sent.
  */
 describe('the queue by kind of work (queue.kind)', () => {
-    type KindUi = typeof import('../ui/queue-kind-ui.js');
+    type KindUi = typeof import('../ui/queue-filter-ui.js');
     let ui: KindUi;
     beforeAll(async () => {
-        ui = await import('../ui/queue-kind-ui.js');
+        ui = await import('../ui/queue-filter-ui.js');
     }, 60000);
-    afterEach(() => ui.setQueueKindFilter(null, null));
+    afterEach(() => ui.resetQueueFilter());
 
     const session = (features: string[], base = BASE) => ({ features, bridge: { base } });
 
@@ -117,23 +117,23 @@ describe('the queue by kind of work (queue.kind)', () => {
 
     it('the chips: the kinds with a task in their fixed order, the picked one kept at 0', () => {
         const counts = { kind: { records: 171, story: 3, verify: 12, other: 2 } };
-        expect(ui.queueKindChips(counts, null)).toEqual([
+        expect(ui.queueKindChips(counts, [])).toEqual([
             { kind: 'verify', n: 12 }, { kind: 'records', n: 171 }, { kind: 'story', n: 3 }, { kind: 'other', n: 2 },
         ]);
-        expect(ui.queueKindChips({ kind: { records: 5 } }, 'verify').map(c => c.kind)).toEqual(['verify', 'records']);
-        expect(ui.queueKindChips({}, null)).toEqual([]);
-        expect(ui.queueKindChips(undefined, null)).toEqual([]);
+        expect(ui.queueKindChips({ kind: { records: 5 } }, ['verify']).map(c => c.kind)).toEqual(['verify', 'records']);
+        expect(ui.queueKindChips({}, [])).toEqual([]);
+        expect(ui.queueKindChips(undefined, [])).toEqual([]);
     });
 
     it('the kind picked holds only with queue.kind and the same bridge; without the feature none is ever sent', () => {
         const withKind = session(['queue.page', 'queue.kind']);
         ui.setQueueKindFilter(withKind, 'verify');
-        expect(ui.queueKindFilter(withKind)).toBe('verify');
-        expect(ui.queueKindFilter(session(['queue.page']))).toBeNull();
-        expect(ui.queueKindFilter(session(['queue.page', 'queue.kind'], 'http://127.0.0.1:7777/other9'))).toBeNull();
+        expect(ui.queueFilterKindsOf(withKind)).toEqual(['verify']);
+        expect(ui.queueFilterKindsOf(session(['queue.page']))).toEqual([]);
+        expect(ui.queueFilterKindsOf(session(['queue.page', 'queue.kind'], 'http://127.0.0.1:7777/other9'))).toEqual([]);
         expect(ui.queueKindsSaid(session(['queue.page']))).toBe(false);
         ui.setQueueKindFilter(withKind, null);
-        expect(ui.queueKindFilter(withKind)).toBeNull();
+        expect(ui.queueFilterKindsOf(withKind)).toEqual([]);
     });
 
     it('the kinds\' names and the filter\'s name in four languages', () => {

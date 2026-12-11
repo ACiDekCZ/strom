@@ -5549,6 +5549,13 @@ export const WORK_LINK_FEATURE = 'work.link';
  */
 export const QUEUE_KIND_FEATURE = 'queue.kind';
 /**
+ * `/status.features` (spec 180 K2.1): `GET /queue` takes several kinds and lines at once (`kind=a,b`,
+ * `research=G1,G2`, "or" within each) and each page carries `counts` (by kind, by line, at the other filters).
+ */
+export const QUEUE_KINDS_FEATURE = 'queue.kinds';
+/** `/status.features` (spec 180 K2.1): `GET /queue?own=next` – only the tasks a person put up next. */
+export const QUEUE_OWN_NEXT_FEATURE = 'queue.ownNext';
+/**
  * `/status.features` (spec 173): a task with the person's own instruction (`POST /tasks`, `GET /tasks…`, the task
  * kind `instruction`, `tasks` of `GET /material`); `task.undo` its changes undone as a whole (`…/undo`).
  */

@@ -19,7 +19,7 @@ import type { PersonId, ResearchLink } from '../types.js';
 import { button, materialDialog, type MaterialDialog } from './material-actions-ui.js';
 import { personByRefn, setQueueBranchFilter } from './research-offline-ui.js';
 import { setQueueDirectionFilter } from './research-directions-ui.js';
-import { setQueueKindFilter } from './queue-kind-ui.js';
+import { clearQueueFilter } from './queue-filter-ui.js';
 import { clearQueueSearch } from './queue-search-ui.js';
 import { overviewMode } from './research-overview-ui.js';
 import { researchSession, type LiveSession } from './research-ui.js';
@@ -596,7 +596,7 @@ export const agentTaskChangesMethods = uiModule({
         const s = researchSession();
         if (s) {
             setQueueBranchFilter(s, null);
-            setQueueKindFilter(s, null);
+            clearQueueFilter(s, true);
         }
         setQueueDirectionFilter('all');
         clearQueueSearch(false);

@@ -123,6 +123,11 @@ export interface OverviewExtras {
      * snapshot of that research. Absent: none.
      */
     diary?: { researchId: string; read: unknown; view: unknown } | null;
+    /**
+     * The Queue's filter by tags as the main window's overview had it when the overview moved here (spec 180
+     * K2.3), taken with the window's first snapshot of that research (read again there). Absent: none.
+     */
+    queueFilter?: unknown;
     /** The overview's sections in windows of their own now (spec 161 §3: the overview's window draws a row for each); absent: none. */
     sectionWindows?: OverviewSectionKey[];
     /**
@@ -534,6 +539,17 @@ function queueFilter(v: unknown): QueueFilter | null {
     if (f.research !== undefined) { if (!str(f.research)) return null; out.research = f.research; }
     if (f.state !== undefined) { if (f.state !== 'next' && f.state !== 'parked') return null; out.state = f.state; }
     if (f.kind !== undefined) { if (!(QUEUE_TASK_KINDS as readonly unknown[]).includes(f.kind)) return null; out.kind = f.kind as QueueTaskKind; }
+    // Several kinds and lines at once (spec 180 K2.1), at most every kind and 50 lines; `own` only `next`.
+    if (f.kinds !== undefined) {
+        if (!Array.isArray(f.kinds) || f.kinds.length > QUEUE_TASK_KINDS.length
+            || !f.kinds.every(k => (QUEUE_TASK_KINDS as readonly unknown[]).includes(k))) return null;
+        out.kinds = f.kinds as QueueTaskKind[];
+    }
+    if (f.researches !== undefined) {
+        if (!Array.isArray(f.researches) || f.researches.length > 50 || !f.researches.every(str)) return null;
+        out.researches = f.researches as string[];
+    }
+    if (f.own !== undefined) { if (f.own !== 'next') return null; out.own = 'next'; }
     if (f.q !== undefined) {
         // A searched text as the bridge takes it (trimmed, at most 100 characters); an empty one: the queue's pages.
         if (typeof f.q !== 'string') return null;

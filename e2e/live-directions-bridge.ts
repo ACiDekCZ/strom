@@ -197,43 +197,72 @@ const QUEUE_PARAMS = ['from', 'count', 'branch', 'research', 'state', 'kind', 'q
  * (spec 106 §2.4) it takes the kind `census` and `known=` with `kind=other`: `other` without `known` is `other`
  * and every kind beyond the first list, `known` words take theirs out of it (unknown words ignored, ≤ 20 of
  * `[a-z.]{1,32}`); without the feature `census` and `known` are a query it does not read (400).
+ * With `queue.kinds` (spec 180) `kind` and `research` take comma lists ("or"), and every answer carries `counts`
+ * (each kind under every other narrowing but the kinds, each line under every other but the lines; no zeros);
+ * with `queue.ownNext` it takes `own=next` (the tasks put up next by hand). Without them a list or `own` is 400.
  */
 function queuePage(b: ManagedBridge, query: URLSearchParams, features: readonly string[] = []): BridgeReply {
     const census = features.includes('census');
+    const many = features.includes('queue.kinds');
+    const ownNext = features.includes('queue.ownNext');
     const refuse = (error: string): BridgeReply => ({ status: 400, body: { ok: false, code: 'queue.query', error } });
-    const params = census ? [...QUEUE_PARAMS, 'known'] : QUEUE_PARAMS;
+    const params = [...QUEUE_PARAMS, ...(census ? ['known'] : []), ...(ownNext ? ['own'] : [])];
     const foreign = [...query.keys()].find(k => !params.includes(k));
     if (foreign) return refuse(`${foreign}: not a parameter of /queue`);
+    if (query.has('own') && query.get('own') !== 'next') return refuse('own: next');
     const kinds = census ? [...QUEUE_KINDS, 'census'] : QUEUE_KINDS;
     const from = Number(query.get('from') ?? 0);
     const count = Math.min(100, Number(query.get('count') ?? 50));
-    const kind = query.has('kind') ? (query.get('kind') ?? '').toLowerCase() : null;
-    if (kind !== null && !kinds.includes(kind)) return refuse(`kind: one of ${kinds.join(', ')}`);
+    const list = (name: string): string[] | null => {
+        if (!query.has(name)) return null;
+        const v = query.get(name) ?? '';
+        return many ? v.split(',') : [v];
+    };
+    const kindList = list('kind')?.map(k => k.toLowerCase()) ?? null;
+    if (kindList && kindList.some(k => !kinds.includes(k))) return refuse(`kind: one of ${kinds.join(', ')}`);
+    const lines = list('research');
+    if (lines && lines.some(l => !/^G\d+$/.test(l))) return refuse('research: G…');
     const knownRaw = query.get('known');
     const known = knownRaw === null ? [] : knownRaw.split(',');
     if (known.length > 20 || known.some(w => !/^[a-z.]{1,32}$/.test(w))) return refuse('known: words of a-z and dots');
     // `other`: its own tasks and every kind beyond the first list, but those `known` names.
-    const isKind = (t: unknown): boolean => kind === 'other'
+    const isKind = (t: unknown, kind: string): boolean => kind === 'other'
         ? t === 'other' || (typeof t === 'string' && !QUEUE_KINDS.includes(t) && !known.includes(t))
         : t === kind;
-    let rows = queueWithPlaces(b)
+    const inKinds = (q: Record<string, unknown>): boolean => !kindList || kindList.some(k => isKind(q.taskKind, k));
+    const inLines = (q: Record<string, unknown>): boolean => !lines || lines.includes(String(q.research));
+    let rest = queueWithPlaces(b)
         .filter(q => !query.get('branch') || q.branch === query.get('branch'))
-        .filter(q => !query.get('research') || q.research === query.get('research'))
         .filter(q => !query.get('state') || q.state === query.get('state'))
-        .filter(q => kind === null || isKind(q.taskKind));
+        .filter(q => !query.get('own') || q.own === query.get('own'));
     const q = query.get('q');
     let found: Record<string, unknown> = {};
+    let match: Record<string, string> = {};
     if (q) {
-        const r = searchQueue(rows, q);
-        rows = r.rows;
+        const r = searchQueue(rest, q);
+        rest = r.rows;
+        match = r.match;
+    }
+    const rows = rest.filter(x => inLines(x) && inKinds(x));
+    if (q) {
         const num = /^t?0*(\d+)$/i.exec(q);
         const id = num ? Object.keys(b.elsewhere).find(x => Number(x.slice(1)) === Number(num[1])) : undefined;
-        found = { q, match: Object.fromEntries(Object.entries(r.match).filter(([k]) => rows.slice(from, from + count).some(t => t.id === k))),
+        found = { q, match: Object.fromEntries(Object.entries(match).filter(([k]) => rows.slice(from, from + count).some(t => t.id === k))),
             ...(rows.length === 0 && id ? { elsewhere: { id, state: b.elsewhere[id] } } : {}) };
+    }
+    let counts: Record<string, unknown> = {};
+    if (many) {
+        const kind: Record<string, number> = {};
+        const research: Record<string, number> = {};
+        for (const x of rest) {
+            if (inLines(x) && typeof x.taskKind === 'string') kind[x.taskKind] = (kind[x.taskKind] ?? 0) + 1;
+            if (inKinds(x) && typeof x.research === 'string') research[x.research] = (research[x.research] ?? 0) + 1;
+        }
+        counts = { counts: { kind, research } };
     }
     const items = rows.slice(from, from + count);
     const next = from + count < rows.length ? from + count : undefined;
-    return { status: 200, body: { items, total: rows.length, from, ...(next !== undefined ? { next } : {}), rev: queueRev(b), head: 'h1', ...found } };
+    return { status: 200, body: { items, total: rows.length, from, ...(next !== undefined ? { next } : {}), rev: queueRev(b), head: 'h1', ...found, ...counts } };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>

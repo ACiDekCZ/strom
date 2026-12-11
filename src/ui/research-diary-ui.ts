@@ -55,7 +55,7 @@ import { focusFirstSectionRow, overviewSearches, type SectionSearch } from './se
 import { bindSheetSearch, searchSummaryEl } from './section-search-view.js';
 import { lastFollowed } from '../live-last-followed.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, periodChangeItems, queueKindTag } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, instructionTag, periodChangeItems } from './research-ui.js';
 import { type SectionMenuExtra, bindSectionMenu, sectionClickSwallowed, setSectionMenuExtras } from './live-section-edit-ui.js';
 import { type DiaryMenuEntry, diaryMenuOpen, openDiaryMenu } from './research-diary-menu.js';
 import { openDiaryRange } from './research-diary-range.js';
@@ -1926,7 +1926,7 @@ export const researchDiaryMethods = uiModule({
         if (oneLine && e.line) what.appendChild(el('span', 'research-overview__dir', ` · ${e.line.name}`));
         // A session of a task for the agent (spec 173 U4 §4): its tag, and "Show changes" in it.
         const agentTask = this.diaryAgentTask(e.task?.id);
-        if (agentTask) title.append(' ', queueKindTag({ taskKind: 'instruction' })!);
+        if (agentTask) title.append(' ', instructionTag());
         const state = sessionState(e);
         if (state) title.appendChild(el('span', 'dv-sess-state', state));
         head.append(chevron, title, el('span', 'research-overview__group-span', sessionSpan(e)));

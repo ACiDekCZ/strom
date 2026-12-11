@@ -30,6 +30,7 @@ import { hoverCard } from './research-overview-ui.js';
 import { noteSectionMoved } from './live-section-edit-ui.js';
 import { prefKeyOfOverview } from './live-section-prefs.js';
 import { OVERVIEW_START_MS } from './research-live-ui.js';
+import { queueFilterHandover, type QueueFilterHandover } from './queue-filter-ui.js';
 import {
     OVERVIEW_STATE_VERSION, bridgeSecrets, cloneSafe, emptyOverviewExtras, focusOverviewWindow, focusSectionWindow, overviewChanged, overviewInWindow, overviewSessionData, overviewStatusData,
     sectionWindowsOpen,
@@ -44,6 +45,8 @@ const notesReading = new Set<string>();
 let verifyStopping = false;
 /** The diary the overview here showed when it moved to its own window (spec 142 §7), sent with its snapshots. */
 let diaryHeld: { researchId: string; read: unknown; view: unknown } | null = null;
+/** The Queue's filter of the overview here when it moved to its own window (spec 180 K2.3), for that research. */
+let queueFilterHeld: { researchId: string; filter: QueueFilterHandover } | null = null;
 
 /** What the overview window draws: the followed research of the open tree, else its research viewed without following. */
 function windowSession(): { s: LiveSession; source: OverviewSource } | null {
@@ -69,11 +72,15 @@ export const overviewWindowMethods = uiModule({
             const researchId = DataManager.getCurrentTreeId() ? this.activeResearchId() : null;
             const read = researchId && windowSession() ? diaryHandover() : null;
             diaryHeld = researchId && read ? { researchId, read, view: diaryViewHandover() } : null;
+            // The Queue's filter goes along too (spec 180 K2.3), before the overview here closes and forgets it.
+            const filter = researchId ? queueFilterHandover(windowSession()?.s) : null;
+            queueFilterHeld = researchId && filter ? { researchId, filter } : null;
             this.closeResearchOverview();
             this.renderLivePanel();
             return;
         }
         diaryHeld = null;
+        queueFilterHeld = null;
         const s = liveSession();
         if (s) {
             s.overview = false;
@@ -199,6 +206,7 @@ export const overviewWindowMethods = uiModule({
         extras.follow = { on: this.isLiveFollowOn(), view: this.liveFollowView(), ...(followedRun ? { run: followedRun } : {}) };
         extras.lines = directionsWindowState(researchSession());
         if (diaryHeld && diaryHeld.researchId === researchId) extras.diary = diaryHeld;
+        if (queueFilterHeld && queueFilterHeld.researchId === researchId) extras.queueFilter = queueFilterHeld.filter;
         // The sections in windows of their own (spec 161 §3): the overview's window draws a row for each.
         const away = [...sectionWindowsOpen()];
         if (away.length) extras.sectionWindows = away;

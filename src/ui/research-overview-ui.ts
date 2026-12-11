@@ -71,7 +71,7 @@ import { waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis } from '../view-links.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
-import { setQueueKindFilter } from './queue-kind-ui.js';
+import { resetQueueFilter, setQueueKindFilter, settleQueueFilter } from './queue-filter-ui.js';
 import { beginQueueSlots, endQueueSlots } from '../research-queue-pages.js';
 import { KnowsKind, knowsKindChoice, knowsKindOfKey, knowsKindShows, type KnowsRowKind } from '../knows-kind.js';
 import { knowsHouseParts, knowsHouseRows, type KnowsHouseRow } from '../knows-houses.js';
@@ -713,8 +713,8 @@ export const researchOverviewMethods = uiModule({
 
     /**
      * The overview's Queue narrowed to one kind of work (`queue.kind`; "Show in the queue" beside "Waiting for
-     * verification"): every line and branch, no search, the kind's chip picked, the heading at the top and the
-     * chip focused. The overview in its own window comes to the front as it is.
+     * verification", History's tasks in the queue): every line and branch, no search, the filter that kind alone
+     * (spec 180 §6), the heading at the top and its tag beside "Filter ▾" focused. The overview in its own window comes to the front as it is.
      */
     showOverviewQueueKind(kind: QueueTaskKind): void {
         if (overviewInWindow()) {
@@ -734,7 +734,7 @@ export const researchOverviewMethods = uiModule({
         const heading = body?.querySelector<HTMLElement>('[aria-controls="ov-sec-queue"]');
         if (!body || !heading) return;
         scrollHeadingToTop(body, heading);
-        const chip = body.querySelector<HTMLElement>(`.research-overview__queue-kinds [data-task-kind="${kind}"]`);
+        const chip = body.querySelector<HTMLElement>(`.queue-filter-row [data-task-kind="${kind}"]`);
         (chip ?? heading).focus({ preventScroll: true });
     },
 
@@ -899,6 +899,8 @@ export const researchOverviewMethods = uiModule({
         s.overviewShown.clear();
         // The sections' searches and the kind shown in "What the research knows" last while the overview is open.
         overviewSearches.reset();
+        // The Queue's filter by tags lasts while the overview is open (spec 180 K2.3).
+        resetQueueFilter();
         knowsKind = 'all';
         knowsGroupsOpen.clear();
         retryConfirm = null;
@@ -974,6 +976,7 @@ export const researchOverviewMethods = uiModule({
             if (!inWindow) {
                 beginQueueSlots();
                 endQueueSlots();
+                settleQueueFilter();
                 resetDiary();
                 resetDiaryView();
             }
@@ -1259,6 +1262,8 @@ export const researchOverviewMethods = uiModule({
         // The own window: every action greyed while the main window is closed, the answers while the research is off.
         if (mode === 'window') greyOverviewActions(root, frozenAt !== null ? 'all' : source === 'tree' ? 'answers' : null);
         endQueueSlots();
+        // The Queue's filter popover whose row is no longer drawn (the section folded, another research) closes.
+        settleQueueFilter();
         // The own window: one, two or three columns by its width, each scrolled as before.
         if (colScroll) arrangeOverviewColumns(root, body, drawnSections, colScroll);
         else body.scrollTop = scrollTop;

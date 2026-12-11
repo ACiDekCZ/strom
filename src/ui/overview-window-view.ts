@@ -32,6 +32,7 @@ import { strings } from '../strings.js';
 import type { UIClass } from './index.js';
 import { el, setOverviewWindowDrawn, setWindowWaitingFocus, type LiveSession, type OverviewViewing } from './research-ui.js';
 import { applyDirectionsWindowState, setQueueDirectionFilter } from './research-directions-ui.js';
+import { applyQueueFilterHandover } from './queue-filter-ui.js';
 import { setOverviewOwnWindow } from './research-overview-ui.js';
 import { openResearchBusy, type OpenBusyResult } from './research-open-busy.js';
 import { askMainWindow, followLiveFromWindow } from './overview-window-follow.js';
@@ -769,6 +770,8 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
                 // The diary the main window showed (spec 142 §7): the same day, direction and unfolded sessions here.
                 const held = next.extras.diary;
                 if (held && held.researchId === next.researchId && applyDiaryHandover(held.read)) applyDiaryViewHandover(held.view);
+                // The Queue's filter the main window's overview had (spec 180 K2.3): the same tags here.
+                applyQueueFilterHandover(next.extras.queueFilter, s);
             }
             if (s?.queueCounts?.rev) noteQueueRev('', s.queueCounts.rev);
             // New to do since the last snapshot: unfolded here as while following (unless kept collapsed or hidden).

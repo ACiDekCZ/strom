@@ -35,6 +35,7 @@ import { type LiveRun, type LineRunBlock, lineRunBlock, lineRunOf, liveRuns, run
 import { lineRunWaitLine, runWithLabel } from '../research-runs-text.js';
 import { runChoicesOf } from '../run-choices.js';
 import { markShowcaseOff } from './sample-why.js';
+import { clearQueueFilterLines } from './queue-filter-ui.js';
 
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
 
@@ -112,6 +113,8 @@ export function queueDirectionFilter(s: LiveSession | null): string {
 }
 
 export function setQueueDirectionFilter(id: string): void {
+    // Another line (or All) chosen: the lines picked at once in the Queue's filter go (spec 180 K2.1).
+    clearQueueFilterLines();
     queueFilter = id;
     queueFilterTree = id === 'all' ? null : researchSession()?.treeId ?? null;
 }
@@ -142,14 +145,15 @@ export function keepLineFocus(): () => void {
             focusDirectionControl(rowId, control, undefined, true);
         };
     }
-    // A kind's chip of the queue (`queue.kind`): the same kind's chip again, else the row's first.
-    const kind = a.dataset.taskKind;
-    if (kind && a.matches('#research-overview .research-overview__queue-kinds .research-overview__filter')) {
+    // The Queue's filter row (spec 180 K2.1): the same tag picked again, else its "Filter ▾" (a tag taken off).
+    if (a.matches('#research-overview .queue-filter-row button')) {
+        const tagId = a.dataset.filterId ?? null;
         return () => {
             const now = document.activeElement;
             if (now && now !== document.body && now.isConnected) return;
-            const all = [...document.querySelectorAll<HTMLElement>('#research-overview .research-overview__queue-kinds .research-overview__filter')];
-            (all.find(e => e.dataset.taskKind === kind) ?? all[0])?.focus({ preventScroll: true });
+            const row = document.querySelector<HTMLElement>('#research-overview .queue-filter-row');
+            const again = tagId ? [...(row?.querySelectorAll<HTMLElement>('.queue-filter-tag') ?? [])].find(e => e.dataset.filterId === tagId) : null;
+            (again ?? row?.querySelector<HTMLElement>('.queue-filter-btn'))?.focus({ preventScroll: true });
         };
     }
     const id = a.dataset.direction;

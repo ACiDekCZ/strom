@@ -1,12 +1,11 @@
 /**
- * The queue by its kind of work (spec 065 K7.4, the research's `queue.kind`):
- * the chips "Verification 12", "Registers 45", "Stories 3" under the lines'
- * chips of the overview's Queue, counted by `/status.queueCounts.kind`; a chip
- * picked sends `kind=` to `GET /queue` with the line and the searched text,
- * picked again clears it. "Show in the queue" beside "Waiting to be verified"
- * opens the Queue narrowed to Verification (stays in the app: no mark).
- * Without the feature none of it is there and no `kind` is sent. Desktop and a
- * phone of 390. A fake bridge with invented data.
+ * The queue by its kind of work (spec 065 K7.4, the research's `queue.kind`) with a research that takes one
+ * kind at a time (no `queue.kinds`, spec 180): "Filter ▾" over the Queue's tasks, its popover's Task type
+ * "· one at a time" with "Verification 12", "Registers 45", "Stories 3" counted by `/status.queueCounts.kind`;
+ * a kind picked sends `kind=` to `GET /queue` with the line and the searched text and stands beside the button
+ * with ×; × clears it. "Show in the queue" beside "Waiting to be verified" opens the Queue narrowed to
+ * Verification (stays in the app: no mark). Without the feature no kind is offered or sent. Desktop and a
+ * phone of 390 (the filter's sheet). A fake bridge with invented data.
  */
 
 import { test, expect, Page } from '@playwright/test';
@@ -36,8 +35,10 @@ const follow = (page: Page, features: string[], size?: { width: number; height: 
     followManaged(page, { features, queue: queue(), paged: true, verify: { waiting: 3 }, ...(size ? { size } : {}) });
 
 const head = (page: Page, key: string) => overview(page).locator(`.live-section__head[aria-controls="ov-sec-${key}"]`);
-const kinds = (page: Page) => overview(page).locator('.research-overview__queue-kinds');
-const kindChip = (page: Page, kind: string) => kinds(page).locator(`[data-task-kind="${kind}"]`);
+const filterBtn = (page: Page) => overview(page).locator('.queue-filter-row .queue-filter-btn');
+const pop = (page: Page) => page.locator('#queue-filter-pop');
+const popKind = (page: Page, kind: string) => pop(page).locator(`[data-group="kinds"] [data-task-kind="${kind}"]`);
+const tag = (page: Page, kind: string) => overview(page).locator(`.queue-filter-row .queue-filter-tag[data-task-kind="${kind}"]`);
 const nextRows = (page: Page) => overview(page).locator('#ov-sec-queue .live-queue > .live-queue-row[data-task]:not(.live-queue-row--parked)');
 const queueLink = (page: Page) => overview(page).locator('[data-verify-section="tree"] [data-verify-act="queue"]');
 const field = (page: Page) => overview(page).locator('.research-overview__queue-search-input');
@@ -56,67 +57,89 @@ async function noSideways(page: Page): Promise<void> {
 }
 
 test.describe('the queue by kind of work (queue.kind)', () => {
-    test('without queue.kind: no kinds\' chips, no "Show in the queue", no kind sent', async ({ page }) => {
+    test('without queue.kind: no kinds in the filter, no "Show in the queue", no kind sent', async ({ page }) => {
         const b = await follow(page, BASE);
         await openOverview(page);
         await unfold(page, 'queue');
         await expect(overview(page).locator('.research-overview__queue-filters [data-direction]').first()).toBeVisible();
-        await expect(kinds(page)).toHaveCount(0);
+        // The filter offers the state alone (a task is parked).
+        await filterBtn(page).click();
+        await expect(pop(page).locator('[data-group]')).toHaveCount(1);
+        await expect(pop(page).locator('[data-group="state"] .research-overview__filter')).toHaveText(['Parked 1']);
+        await page.keyboard.press('Escape');
+        await expect(pop(page)).toHaveCount(0);
         await unfold(page, 'knows');
         await expect(overview(page).locator('[data-verify-section="tree"] .vfy-sec-pending')).toContainText('Waiting to be verified: 3 facts');
         await expect(queueLink(page)).toHaveCount(0);
         expect(kindReads(b)).toEqual([]);
     });
 
-    test('the chips with counts in their order; a chip sends kind=, with the line and the search; picked again it clears', async ({ page }) => {
+    test('one kind at a time with counts in their order; it sends kind=, with the line and the search; × clears it', async ({ page }) => {
         const b = await follow(page, KIND);
         await openOverview(page);
         await unfold(page, 'queue');
-        await expect(kinds(page)).toHaveAttribute('aria-label', 'Task type');
-        // Only kinds with a task, in their fixed order (not the counts' order).
-        await expect(kinds(page).locator('.research-overview__filter')).toHaveText(['Verification 12', 'Registers 45', 'Stories 3']);
-        await expect(kinds(page).locator('[aria-pressed="true"]')).toHaveCount(0);
-        // The same chips as the lines' ones, right under them.
-        expect(await kindChip(page, 'verify').evaluate(e => e.className)).toBe('research-overview__filter sel-opt');
+        // The filter's row right under the lines' chips.
         const order = await overview(page).locator('#ov-sec-queue').evaluate(n => [...n.children].map(c => c.className));
-        const lines = order.findIndex(c => c.includes('research-overview__queue-filters') && !c.includes('queue-kinds'));
-        expect(order[lines + 1]).toContain('research-overview__queue-kinds');
+        const lines = order.findIndex(c => c.includes('research-overview__queue-filters'));
+        expect(order[lines + 1]).toContain('queue-filter-row');
+        await expect(filterBtn(page)).toHaveText(/^Filter/);
+        await expect(filterBtn(page)).toHaveAttribute('aria-haspopup', 'dialog');
+        await filterBtn(page).click();
+        await expect(pop(page)).toHaveAttribute('role', 'dialog');
+        await expect(pop(page)).toHaveAttribute('aria-label', 'Queue filter');
+        await expect(filterBtn(page)).toHaveAttribute('aria-expanded', 'true');
+        await expect(pop(page).locator('[data-group="kinds"] .queue-filter-pop__title')).toHaveText('Task type· one at a time');
+        // Only kinds with a task, in their fixed order (not the counts' order), one at a time.
+        await expect(pop(page).locator('[data-group="kinds"] .research-overview__filter')).toHaveText(['Verification 12', 'Registers 45', 'Stories 3']);
+        await expect(popKind(page, 'verify')).toHaveAttribute('role', 'radio');
 
-        await kindChip(page, 'verify').click();
+        await popKind(page, 'verify').click();
         await expect.poll(() => kindReads(b)).toEqual(['count=50&kind=verify']);
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
-        await expect(kindChip(page, 'verify')).toHaveText('Verification 12 ×');
-        await expect(kindChip(page, 'verify')).toBeFocused();
+        // The popover stays open, the chip picked and focused.
+        await expect(popKind(page, 'verify')).toHaveAttribute('aria-checked', 'true');
+        await expect(popKind(page, 'verify')).toBeFocused();
         await expect(nextRows(page)).toHaveCount(12);
         // Each task keeps its place in the whole queue.
         await expect(nextRows(page).first().locator('.live-queue-num')).toHaveText('5');
         await expect(nextRows(page).first()).toContainText('Ověřit křest Hrabaňáka, fara Zálesná 5');
+        // Another kind replaces it.
+        await popKind(page, 'records').click();
+        await expect.poll(() => kindReads(b).at(-1)).toBe('count=50&kind=records');
+        await popKind(page, 'verify').click();
+        await page.keyboard.press('Escape');
+        await expect(pop(page)).toHaveCount(0);
+        await expect(filterBtn(page)).toBeFocused();
+        await expect(filterBtn(page)).toHaveText(/Filter · 1/);
+        await expect(tag(page, 'verify')).toHaveText('Verification×');
+        await expect(tag(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
 
         // With a line: both sent.
         await overview(page).locator('.research-overview__queue-filters [data-direction="G0002"]').click();
         await expect.poll(() => kindReads(b)).toContain('count=50&research=G0002&kind=verify');
         await expect(nextRows(page)).toHaveCount(6);
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
+        await expect(tag(page, 'verify')).toBeVisible();
 
         // And with a search.
         await field(page).fill('zalesna');
         await expect(overview(page).locator('.research-overview__queue-result')).toHaveText('6 tasks found · in Potomci: Josef Fíšek · type Verification');
         expect(kindReads(b)).toContain('count=50&research=G0002&kind=verify&q=zalesna');
 
-        // Picked again: every kind again, the line and the text stay.
-        await kindChip(page, 'verify').click();
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'false');
-        await expect(kindChip(page, 'verify')).toHaveText('Verification 12');
+        // × on its tag: every kind again, the line and the text stay.
+        await tag(page, 'verify').click();
+        await expect(tag(page, 'verify')).toHaveCount(0);
+        await expect(filterBtn(page)).toBeFocused();
         await expect.poll(() => b.queueReads.at(-1)).toBe('count=50&research=G0002&q=zalesna');
 
         // A kind the search finds nothing in: said with the way back to every kind.
         await field(page).fill('Smrkov');
         await expect(overview(page).locator('.research-overview__queue-result')).toContainText('Nothing found in Potomci: Josef Fíšek.');
         await overview(page).locator('.research-overview__queue-filters [data-direction="all"]').click();
-        await kindChip(page, 'story').click();
+        await filterBtn(page).click();
+        await popKind(page, 'story').click();
+        await page.keyboard.press('Escape');
         await expect(overview(page).locator('.research-overview__queue-result')).toContainText('Nothing found among tasks of type Stories.');
         await overview(page).locator('.research-overview__queue-result [data-do="all-kinds"]').click();
-        await expect(kindChip(page, 'story')).toHaveAttribute('aria-pressed', 'false');
+        await expect(tag(page, 'story')).toHaveCount(0);
         await expect(overview(page).locator('.research-overview__queue-result')).toHaveText('45 tasks found');
     });
 
@@ -134,39 +157,46 @@ test.describe('the queue by kind of work (queue.kind)', () => {
         await expect(link.locator('.research-ai-badge, .research-open-mark, svg')).toHaveCount(0);
         await link.click();
         await expect(head(page, 'queue')).toHaveAttribute('aria-expanded', 'true');
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
-        await expect(kindChip(page, 'verify')).toBeFocused();
+        await expect(tag(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
+        await expect(tag(page, 'verify')).toBeFocused();
         await expect(overview(page).locator('.research-overview__queue-filters [data-direction="all"]')).toHaveAttribute('aria-checked', 'true');
         await expect.poll(() => kindReads(b)).toContain('count=50&kind=verify');
         await expect(nextRows(page)).toHaveCount(12);
 
         // From the tree's own "What the research knows": the dialog closes, the overview's Queue the same.
-        await kindChip(page, 'verify').click();
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'false');
+        await tag(page, 'verify').click();
+        await expect(tag(page, 'verify')).toHaveCount(0);
         await page.evaluate(() => window.Strom.UI.showVerifyTreeDialog());
         const tree = page.locator('#verify-tree-modal');
         await tree.locator('[data-verify-act="queue"]').click();
         await expect(tree).toHaveCount(0);
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
+        await expect(tag(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    test('a phone of 390: the chips wrap, nothing sideways; a chip and the link work', async ({ page }) => {
+    test('a phone of 390: the filter\'s sheet with the lines, nothing sideways; a kind and the link work', async ({ page }) => {
         const b = await follow(page, KIND, { width: 390, height: 844 });
         await page.locator('#live-panel .live-panel-toggle').click();
         await expect(overview(page)).toHaveClass(/research-overview--sheet/);
         await unfold(page, 'queue');
-        await expect(kinds(page).locator('.research-overview__filter')).toHaveText(['Verification 12', 'Registers 45', 'Stories 3']);
-        expect(await kinds(page).evaluate(e => getComputedStyle(e).flexWrap)).toBe('wrap');
-        await noSideways(page);
-        await kindChip(page, 'records').click();
+        // The lines' row is hidden on a phone: the lines are in the sheet.
+        await expect(overview(page).locator('.research-overview__queue-filters')).toBeHidden();
+        await filterBtn(page).click();
+        await expect(pop(page)).toHaveClass(/queue-filter-pop--sheet/);
+        await expect(pop(page).locator('[data-group="lines"] [data-direction]').first()).toBeVisible();
+        await expect(pop(page).locator('[data-group="kinds"] .research-overview__filter')).toHaveText(['Verification 12', 'Registers 45', 'Stories 3']);
+        await popKind(page, 'records').click();
         await expect.poll(() => kindReads(b)).toEqual(['count=50&kind=records']);
-        await expect(kindChip(page, 'records')).toHaveAttribute('aria-pressed', 'true');
+        await expect(popKind(page, 'records')).toHaveAttribute('aria-checked', 'true');
+        await expect(pop(page).locator('[data-do="filter-show"]')).toHaveText('Show 45 tasks');
+        await pop(page).locator('[data-do="filter-done"]').click();
+        await expect(pop(page)).toHaveCount(0);
+        await expect(tag(page, 'records')).toBeVisible();
         await noSideways(page);
         await unfold(page, 'knows');
         await queueLink(page).scrollIntoViewIfNeeded();
         await queueLink(page).click();
-        await expect(kindChip(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
-        await expect(kindChip(page, 'records')).toHaveAttribute('aria-pressed', 'false');
+        await expect(tag(page, 'verify')).toHaveAttribute('aria-pressed', 'true');
+        await expect(tag(page, 'records')).toHaveCount(0);
         await expect.poll(() => kindReads(b)).toContain('count=50&kind=verify');
         await noSideways(page);
     });

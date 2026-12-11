@@ -9,7 +9,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
     keepShowcaseResearch, forgetShowcaseResearch, restoreShowcaseResearch, showcaseSnapshot, resetShowcaseBridgeForTest,
-    showcaseBridgeAnswer, showcaseFetchInstalled, showcaseEventSource, showcaseQueuePage, showcaseUnanswered, SHOWCASE_READ_ONLY,
+    showcaseBridgeAnswer, showcaseFetchInstalled, showcaseEventSource, showcaseQueuePage, showcaseStatusOf, showcaseUnanswered, SHOWCASE_READ_ONLY,
 } from '../showcase-bridge.js';
 import { parseLiveBridge, showcaseBridgeBase, showcaseResearchKnown, withAppVersion } from '../research-link.js';
 import { storedResearchBridge, hasStoredResearchBridge, noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
@@ -178,6 +178,30 @@ describe('the queue narrowed as the bridge narrows it', () => {
         expect(ids(showcaseQueuePage(queue, new URLSearchParams('kind=census')))).toEqual(['T0003']);
         expect(ids(showcaseQueuePage(queue, new URLSearchParams('kind=other')))).toEqual(['T0003', 'T0004', 'T0005']);
         expect(ids(showcaseQueuePage(queue, new URLSearchParams('kind=other&known=census,house')))).toEqual(['T0005']);
+    });
+
+    it('by several kinds and lines at once, up next, with the counts of the other narrowings (spec 180)', () => {
+        const items = [
+            { id: 'T0101', state: 'next', text: 'Matriky Fíškovy Lhoty', taskKind: 'records', research: 'G0001', own: 'next' },
+            { id: 'T0102', state: 'next', text: 'Sčítání Fíškovi', taskKind: 'census', research: 'G0002' },
+            { id: 'T0103', state: 'next', text: 'Ověřit Fíška', taskKind: 'verify', research: 'G0001' },
+            { id: 'T0104', state: 'next', text: 'Matriky Vzorova', taskKind: 'records', research: 'G0003' },
+        ];
+        const q = { items, rev: 'a1b2c3d4e5f60718' };
+        const page = showcaseQueuePage(q, new URLSearchParams('kind=records,census&research=G0001,G0002&known=census'));
+        expect(ids(page)).toEqual(['T0101', 'T0102']);
+        // Each kind under the lines, each line under the kinds.
+        expect(page.counts).toEqual({ kind: { records: 1, census: 1, verify: 1 }, research: { G0001: 1, G0002: 1, G0003: 1 } });
+        expect(ids(showcaseQueuePage(q, new URLSearchParams('own=next')))).toEqual(['T0101']);
+    });
+
+    it('says it filters as a newer bridge (queue.kinds, queue.ownNext) when its queue has kinds', () => {
+        const features = (f: string[]) => {
+            const st = { ...snapshot().status!, features: f };
+            return (showcaseStatusOf(st)!.features as string[]).filter(x => x.startsWith('queue.'));
+        };
+        expect(features(['queue.page', 'queue.kind'])).toEqual(['queue.page', 'queue.kind', 'queue.kinds', 'queue.ownNext']);
+        expect(features(['queue.page'])).toEqual(['queue.page']);
     });
 
     it('by state and by words, accents aside', () => {

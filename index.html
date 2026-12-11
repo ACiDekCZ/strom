@@ -29874,11 +29874,64 @@
         /* A task's direction, while two or more run: grey words, no colour. */
         .research-overview__dir { color: var(--text-light); font-size: 12px; font-weight: 400; }
         .research-overview__queue-filters { margin: 4px 0 8px; }
-        /* The kinds of work (spec 065 K7.4): a second row of the same chips right under the lines' one,
-           wrapping onto more rows (up to nine kinds; none out of sight beside the others). */
-        .research-overview__queue-kinds { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
-        .research-overview__queue-kinds > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .research-overview__queue-filters + .research-overview__queue-kinds { margin-top: -2px; }
+        /* The Queue's filter by tags (spec 180 K2.1, src/ui/queue-filter-ui.ts): "Filter ▾", the tags picked with ×,
+           Clear filter, and the row's own end on its right; one line, the tags shortened ("Filter · n" says how many). */
+        .queue-filter-row { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 0 8px; }
+        .research-overview__queue-filters + .queue-filter-row { margin-top: -2px; }
+        .queue-filter-btn {
+            flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
+            border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text);
+            font: 500 12.5px/1 inherit; white-space: nowrap; cursor: pointer;
+        }
+        .queue-filter-btn.is-open { background: var(--hover-bg); }
+        .queue-filter-btn__icon { flex: none; color: var(--text-light); }
+        .queue-filter-btn__caret { flex: none; font-size: 9px; color: var(--text-light); }
+        .queue-filter-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        @media (hover: hover) { .queue-filter-btn:hover { background: var(--hover-bg); } }
+        .queue-filter-row__tags { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+        .queue-filter-tag {
+            display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 8px 0 10px;
+            font-size: 12px; cursor: pointer;
+        }
+        .queue-filter-tag__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .queue-filter-tag__x { flex: none; font-size: 13px; line-height: 1; }
+        .queue-filter-row .queue-filter-clear { flex: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+        .queue-filter-row__end { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; }
+        .queue-filter-row__end:empty { display: none; }
+        /* Its popover (a .context-menu, 340 px under the button) and, on a phone, its sheet from below. */
+        .queue-filter-pop.context-menu { z-index: 1050; padding: 6px 0 8px; overflow-y: auto; box-sizing: border-box; }
+        .queue-filter-pop__group { padding: 6px 12px 4px; }
+        .queue-filter-pop .queue-filter-pop__title { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; padding: 0; }
+        .queue-filter-pop__title b { font-weight: 600; color: var(--text); }
+        .queue-filter-pop__one { color: var(--text-light); }
+        .queue-filter-pop .queue-filter-pop__chips { flex-wrap: wrap; overflow: visible; row-gap: 6px; }
+        .queue-filter-pop__chips > .research-overview__filter { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .queue-filter-pop__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px 0; }
+        .queue-filter-pop__foot .link-button { font-size: 12.5px; font-weight: 600; }
+        .queue-filter-pop .queue-filter-clear[aria-disabled="true"] { color: var(--text-faint); cursor: default; text-decoration: none; }
+        .queue-filter-sheet { z-index: 2500; }
+        .queue-filter-pop--sheet { padding: 0 0 calc(12px + env(safe-area-inset-bottom, 0px)); }
+        .queue-filter-pop__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 6px; }
+        .queue-filter-pop__head-title { font-size: 16px; font-weight: 600; color: var(--text); }
+        .queue-filter-pop--sheet .queue-filter-pop__group { padding: 8px 16px 4px; }
+        .queue-filter-pop--sheet .queue-filter-pop__group + .queue-filter-pop__group { border-top: 1px solid var(--divider); }
+        .queue-filter-pop--sheet .queue-filter-pop__chips > .research-overview__filter { height: 32px; }
+        .queue-filter-pop--sheet .queue-filter-pop__foot { padding: 10px 16px 0; border-top: 1px solid var(--divider); }
+        .queue-filter-pop--sheet .link-button, .queue-filter-pop--sheet .queue-filter-pop__foot .link-button { font-size: 15px; min-height: 44px; }
+        /* "Nothing matches the filter." with Clear filter: a plain row of the list. */
+        .live-queue-state.queue-filter-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+        /* A row's tags filter the Queue (its kind, "up next", its line): buttons that keep the tags' look. */
+        button.live-queue-kind, button.research-queue__tag-next { font-family: inherit; cursor: pointer; }
+        button.research-queue__tag-next { border: 0; }
+        button.research-overview__dir { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
+        @media (hover: hover) {
+            button.live-queue-kind:hover { border-color: var(--text-light); color: var(--text); }
+            button.research-queue__tag-next:hover { text-decoration: underline; }
+            button.research-overview__dir:hover { color: var(--text); text-decoration: underline; }
+        }
+        button.live-queue-kind:focus-visible, button.research-queue__tag-next:focus-visible, button.research-overview__dir:focus-visible {
+            outline: 2px solid var(--primary); outline-offset: 1px;
+        }
         /* The queue searched (spec 052 §1): the field on its own row under the heading, over the chips.
            A section's field (spec 083 §3: Awaiting action, What the research knows) is the same field. */
         .research-overview__queue-search, .research-overview__section-search {
@@ -30011,6 +30064,14 @@
             .research-overview__queue-result .link-button,
             .live-queue-search-link { min-height: 44px; }
             .research-overview__knows-kinds .research-overview__filter { height: 32px; }
+            /* The Queue's filter on touch: 32 px controls, each a 44 px target (spec 180). */
+            .queue-filter-btn, .queue-filter-tag { position: relative; height: 32px; }
+            .queue-filter-btn::before, .queue-filter-tag::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+            .queue-filter-row .queue-filter-clear, .queue-filter-pop__foot .link-button, .queue-filter-pop__done { min-height: 44px; }
+            .queue-filter-pop .queue-filter-pop__chips { row-gap: 12px; }
+            .queue-filter-pop .queue-filter-pop__chips > .research-overview__filter { position: relative; height: 32px; overflow: visible; }
+            .queue-filter-pop .queue-filter-pop__chips > .research-overview__filter::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+            .queue-filter-row { margin-bottom: 12px; }
             /* Awaiting action's kinds on touch: 32 px chips, each a 44 px target. */
             .research-overview__waiting-filters, .research-overview__knows-kinds { row-gap: 12px; }
             .research-overview__scope-chip { position: relative; height: 32px; }
@@ -30026,6 +30087,10 @@
             /* A phone: the queue's chips wrap onto more rows (1w/4b), none out of sight beside the others. */
             .research-overview .research-overview__queue-filters { flex-wrap: wrap; overflow-x: visible; }
             .research-overview .research-overview__queue-filters > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            /* A phone: the lines are in the filter's sheet (spec 180 §7), where the Queue has "Filter ▾" (read by pages);
+               the row stays for a branch's narrowing alone. Without the filter the lines' row stays as it was. */
+            .research-overview #ov-sec-queue:has(.queue-filter-btn) .research-overview__queue-filters:not(:has(.research-offline__chip)) { display: none; }
+            .research-overview #ov-sec-queue:has(.queue-filter-btn) .research-overview__queue-filters > .research-overview__filter:not(.research-offline__chip) { display: none; }
         }
         /* The research diary (spec 142): ‹ the day › Today, the day's counts and sentences, its sessions. */
         .dv-day { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; min-height: 32px; }

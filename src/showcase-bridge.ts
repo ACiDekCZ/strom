@@ -82,14 +82,23 @@ export const SHOWCASE_WRITE_FEATURES: readonly string[] = [
     'material.assign', 'material.edit', 'material.sort', 'material.sortRun', 'material.delete', 'material.trees',
 ];
 
-/** The snapshot's status as the shim gives it: what it cannot answer, and its writes, left out of `features`. */
-function showcaseStatusOf(status: Record<string, unknown> | null): Record<string, unknown> | null {
+/** The queue's filters the shim answers itself (`showcaseQueuePage`). */
+const SHOWCASE_QUEUE_FILTERS = ['queue.kinds', 'queue.ownNext'];
+
+/**
+ * The snapshot's status as the shim gives it: what it cannot answer, and its writes, left out of `features`.
+ * A queue read by pages with its kinds (`queue.page`, `queue.kind`) is also filtered as a newer bridge filters it
+ * (`queue.kinds`, `queue.ownNext`: the shim answers those itself, spec 180), whatever research the snapshot came from.
+ */
+export function showcaseStatusOf(status: Record<string, unknown> | null): Record<string, unknown> | null {
     if (!status || !Array.isArray(status.features)) return status;
-    return {
-        ...status,
-        features: status.features.filter(f => typeof f === 'string' && !showcaseUnanswered(f) && !SHOWCASE_WRITE_FEATURES.includes(f)),
-    };
+    const features = status.features.filter(f => typeof f === 'string' && !showcaseUnanswered(f) && !SHOWCASE_WRITE_FEATURES.includes(f));
+    if (features.includes('queue.page') && features.includes('queue.kind')) {
+        for (const f of SHOWCASE_QUEUE_FILTERS) if (!features.includes(f)) features.push(f);
+    }
+    return { ...status, features };
 }
+
 
 /** A snapshot as stored (each part a JSON object or null), or null. */
 function snapshotOf(value: unknown): ShowcaseResearch | null {
@@ -214,27 +223,58 @@ function ofKind(taskKind: unknown, kind: string, known: ReadonlySet<string>): bo
     return k === kind;
 }
 
-/** One page of the snapshot's queue, narrowed as the bridge narrows it (`branch`, `research`, `state`, `kind`, `q`). */
+/** A comma list of a query's parameter (`kind=records,census`, `research=G0001,G0002`); none: null. */
+function listOf(query: URLSearchParams, name: string): string[] | null {
+    const v = query.get(name);
+    if (v === null) return null;
+    const list = v.split(',').map(x => x.trim()).filter(Boolean);
+    return list.length > 0 ? list : null;
+}
+
+/** A task's kind as the bridge counts it (`counts.kind`): a word beyond the first list (and `known`) is `other`. */
+function countedKind(taskKind: unknown, known: ReadonlySet<string>): string {
+    const k = typeof taskKind === 'string' && queueTaskKindOf(taskKind) !== null ? taskKind.toLowerCase() : 'other';
+    return FIRST_TASK_KINDS.has(k) || known.has(k) ? k : 'other';
+}
+
+/**
+ * One page of the snapshot's queue, narrowed as the bridge narrows it (`branch`, `research`, `state`, `kind`,
+ * `own`, `q`; `kind` and `research` as comma lists of `queue.kinds`), with the bridge's `counts` (spec 180: each
+ * kind under every other narrowing but the kinds, each line under every other but the lines).
+ */
 export function showcaseQueuePage(queue: Record<string, unknown>, query: URLSearchParams): Record<string, unknown> {
     const all = Array.isArray(queue.items) ? queue.items.filter((i): i is Record<string, unknown> => !!record(i)) : [];
     const branch = query.get('branch');
-    const research = query.get('research');
+    const researches = listOf(query, 'research');
     const state = query.get('state');
-    const kind = query.get('kind');
+    const kinds = listOf(query, 'kind');
+    const own = query.get('own');
     const known = new Set((query.get('known') ?? '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean));
     const q = (query.get('q') ?? '').trim();
     const words = q ? folded(q).split(/\s+/).filter(Boolean) : [];
-    const items = all.filter(i => {
+    const rest = (i: Record<string, unknown>): boolean => {
         if (branch && i.branch !== branch) return false;
-        if (research && i.research !== research) return false;
         if (state && i.state !== state) return false;
-        if (kind && !ofKind(i.taskKind, kind, known)) return false;
+        if (own && i.own !== own) return false;
         if (words.length > 0) {
             const text = folded([i.text, i.id, i.person].filter(v => typeof v === 'string').join(' '));
             if (!words.every(w => text.includes(w))) return false;
         }
         return true;
-    });
+    };
+    const inLines = (i: Record<string, unknown>): boolean => !researches || researches.includes(String(i.research ?? ''));
+    const inKinds = (i: Record<string, unknown>): boolean => !kinds || kinds.some(k => ofKind(i.taskKind, k, known));
+    const items = all.filter(i => rest(i) && inLines(i) && inKinds(i));
+    const kindCounts: Record<string, number> = {};
+    const lineCounts: Record<string, number> = {};
+    for (const i of all) {
+        if (!rest(i)) continue;
+        if (inLines(i)) {
+            const k = countedKind(i.taskKind, known);
+            kindCounts[k] = (kindCounts[k] ?? 0) + 1;
+        }
+        if (inKinds(i) && typeof i.research === 'string' && i.research) lineCounts[i.research] = (lineCounts[i.research] ?? 0) + 1;
+    }
     const count = Math.max(1, Math.min(100, Number.parseInt(query.get('count') ?? '', 10) || 100));
     const from = Math.max(0, Number.parseInt(query.get('from') ?? '', 10) || 0);
     const page = items.slice(from, from + count);
@@ -247,6 +287,7 @@ export function showcaseQueuePage(queue: Record<string, unknown>, query: URLSear
         rev: typeof queue.rev === 'string' ? queue.rev : revOf(queue.items),
         head: typeof queue.head === 'string' ? queue.head : '',
         ...(q ? { q } : {}),
+        counts: { kind: kindCounts, research: lineCounts },
     };
 }
 

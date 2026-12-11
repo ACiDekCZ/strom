@@ -114,7 +114,12 @@ import {
 import {
     QueueSearch, activeQueueSearch, clearQueueSearch, markQueueSearchPending, queueSearchFor, queueSearchOffered, sayQueueSearch,
 } from './queue-search-ui.js';
-import { queueKindFilter, queueKindName, queueKindRow, setQueueKindFilter } from './queue-kind-ui.js';
+import {
+    type QueueFilterChip, type QueueFilterGroup, type QueueNarrowing, type QueueStateFilter, addQueueFilterKind, clearQueueFilter,
+    pickQueueFilterState, queueFilterEmptyRow, queueFilterFor, queueFilterKindsOf, queueFilterLinesOf, queueFilterRow, queueItemNarrowed,
+    queueKindChips, queueKindName, queueKindsSaid, queueLinesNarrowed, queueManyTags, queueOwnNextCount, queueOwnNextSaid, queueStateFilterOf,
+    setQueueFilterKinds, setQueueFilterLines, toggleQueueFilterKind,
+} from './queue-filter-ui.js';
 import { parseDeepLink } from '../deep-link.js';
 import { followNotice, researchNameBeside, FOLLOW_NOTICE_MS, FOLLOW_HIGHLIGHT_MS, FollowTreeRef } from '../research-follow.js';
 import { SettingsManager } from '../settings.js';
@@ -798,19 +803,53 @@ export function queueKindText(q: Pick<LiveQueueItem, 'kind'>): string {
     return q.kind ? strings.live.queueKind[q.kind] ?? '' : '';
 }
 
-/** The small tag of a queued task's kind after its text (null: no kind said); a task of a house "Houses" (spec 030 §14). */
-export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQueueItem['taskKind']; instruction?: LiveQueueItem['instruction'] }): HTMLElement | null {
+/** A queued task's tags that filter the overview's Queue (spec 180 K2.1): its kind, "up next", its line. */
+export interface QueueTagPick {
+    kind(kind: QueueTaskKind): void;
+    next(): void;
+    line(id: string): void;
+}
+
+/** A tag of a row that filters the queue: a button with "Filter: …" as its title, its click the row's own. */
+function filterTag(tag: HTMLElement, label: string, pick: () => void): HTMLElement {
+    tag.title = strings.live.tagFilter(label);
+    tag.onclick = (e) => {
+        // The row's own click (a selection's toggle) is not this one.
+        e.stopPropagation();
+        pick();
+    };
+    return tag;
+}
+
+/** The tag "Instruction" of a task with the person's own instruction (spec 173 U4 §4) beyond the Queue (Now, the diary). */
+export function instructionTag(): HTMLElement {
+    const tag = el('span', 'live-queue-kind', strings.agentTask.kind);
+    tag.dataset.kind = 'instruction';
+    return tag;
+}
+
+/**
+ * The small tag of a queued task's kind after its text (null: no kind said): a task with its kind of work
+ * (`taskKind`) says the word of its chip in the Queue's filter ("Registers", "Instructions", spec 180 K2.1), a
+ * button adding it to the filter where the Queue is filtered (`pick`); without it as before ("story", "history",
+ * "Instruction", "Houses").
+ */
+export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQueueItem['taskKind']; instruction?: LiveQueueItem['instruction'] },
+    pick?: QueueTagPick | null): HTMLElement | null {
+    const taskKind = q.taskKind;
+    if (taskKind) {
+        const word = queueKindName(taskKind);
+        const tag = el(pick ? 'button' : 'span', 'live-queue-kind', word);
+        tag.dataset.kind = taskKind === 'instruction' || q.instruction ? 'instruction' : q.kind ?? taskKind;
+        tag.dataset.taskKind = taskKind;
+        if (pick) {
+            (tag as HTMLButtonElement).type = 'button';
+            filterTag(tag, word, () => pick.kind(taskKind));
+        }
+        return tag;
+    }
     // A task with the person's own instruction (spec 173 U4 §4): "Instruction".
-    if (q.taskKind === 'instruction' || q.instruction) {
-        const tag = el('span', 'live-queue-kind', strings.agentTask.kind);
-        tag.dataset.kind = 'instruction';
-        return tag;
-    }
-    if (!q.kind && q.taskKind === 'house') {
-        const tag = el('span', 'live-queue-kind', queueKindName('house'));
-        tag.dataset.kind = 'house';
-        return tag;
-    }
+    if (q.instruction) return instructionTag();
     const text = queueKindText(q);
     if (!text) return null;
     const tag = el('span', 'live-queue-kind', text);
@@ -824,12 +863,31 @@ function queueNextTagged(q: LiveQueueItem, s: LiveSession): boolean {
 }
 
 /** A queued task's row with `queue.next`: its "next" tag after the text, lit for a while when just moved. */
-function markQueueNextRow(li: HTMLElement, text: HTMLElement, q: LiveQueueItem, s: LiveSession): void {
-    if (queueNextTagged(q, s)) text.append(' ', el('span', 'research-queue__tag-next', strings.live.queueTagNext));
+function markQueueNextRow(li: HTMLElement, text: HTMLElement, q: LiveQueueItem, s: LiveSession, pick?: QueueTagPick | null): void {
+    if (queueNextTagged(q, s)) {
+        // Where the Queue is filtered: a button narrowing it to the tasks put up next (spec 180 K2.1).
+        const word = strings.live.queueTagNext;
+        const tag = el(pick ? 'button' : 'span', 'research-queue__tag-next', word);
+        if (pick) {
+            (tag as HTMLButtonElement).type = 'button';
+            filterTag(tag, strings.live.queueStateNext, () => pick.next());
+        }
+        text.append(' ', tag);
+    }
     if (queueRowFlash(q.id) || agentTaskRowFlash(q.id)) {
         li.classList.add('research-queue__row--flash');
         if (!li.hasAttribute('tabindex')) li.tabIndex = -1;
     }
+}
+
+/** The line's name after a queued task's text (" · Fíšek line"): where the Queue is filtered a button adding the line. */
+function queueDirTag(name: string, research: string | undefined, pick?: QueueTagPick | null): HTMLElement {
+    if (!pick || !research) return el('span', 'research-overview__dir', ` · ${name}`);
+    const tag = el('button', 'research-overview__dir', `· ${name}`);
+    tag.type = 'button';
+    const wrap = el('span', 'research-overview__dir-wrap');
+    wrap.append(' ', filterTag(tag, name, () => pick.line(research)));
+    return wrap;
 }
 
 /**
@@ -6521,24 +6579,28 @@ export const researchUiMethods = uiModule({
         // queue's – folded into a row per direction above it, its count and its numbers without them.
         const runsAll = directions && runLinesOn(s.features) && Array.isArray(s.runs) ? liveRuns(s) : [];
         const runLines = linesWithRun(runsAll);
-        const apart = runLines.size > 0 && dirFilter === 'all' && !branch;
+        // The overview reads the whole queue by pages through the bridge (`queue.page`): a filter's
+        // tasks from all of it, the rest of the queue by "Load more"; never while the section is folded.
+        const paged = directions && !fold.collapsed && !!counts && queuePaged(s);
+        // The queue's filter by tags (spec 180 K2.1–K2.3), read by pages only: the kinds of work, the lines picked
+        // at once (`queue.kinds`; one line is the selected one), the state. A branch replaces the lines.
+        const fKinds = paged ? queueFilterKindsOf(s) : [];
+        const manyLines = paged && !branch && dirFilter === 'all' ? queueFilterLinesOf(s) : [];
+        const fState = paged ? queueStateFilterOf(s) : null;
+        // "Up next" picked with a research that cannot narrow to it (no `queue.ownNext`): those tasks picked here.
+        const ownNextApp = fState === 'next-own' && !queueOwnNextSaid(s);
+        const tagged = fKinds.length > 0 || manyLines.length > 0 || fState !== null;
+        const apart = runLines.size > 0 && dirFilter === 'all' && !branch && manyLines.length === 0;
         const filterRun = runLines.size > 0 && dirFilter !== 'all' && !branch ? lineRunOf(runsAll, dirFilter) : null;
         const forGeneral = (q: LiveQueueItem): boolean => !queueTaskTakenByLine(q, runLines, runsAll);
         // The counts of the whole queue (`queueCounts`), else of the status's window (the general run's, with runs side by side).
         const nextCount = runLines.size === 0 ? (counts ? counts.next : allNext.length + s.queueMore)
             : counts ? generalQueueCount(s.queue, counts, runsAll) : allNext.filter(forGeneral).length + s.queueMore;
         const lineCount = (id: string): number => counts ? counts.research[id] ?? 0 : allNext.filter(q => q.research === id).length;
-        // The overview reads the whole queue by pages through the bridge (`queue.page`): a filter's
-        // tasks from all of it, the rest of the queue by "Load more"; never while the section is folded.
-        const paged = directions && !fold.collapsed && !!counts && queuePaged(s);
-        // The kind of work picked (`queue.kind`, spec 065 K7.4): with the line or the branch, read by pages only.
-        const kind = paged ? queueKindFilter(s) : null;
-        const inFilter = (q: LiveQueueItem): boolean => (branch ? q.branch === branch
-            : dirFilter === 'all' || q.research === dirFilter) && (!kind || q.taskKind === kind);
+        const narrowing: QueueNarrowing = { branch, lines: queueLinesNarrowed(dirFilter, manyLines), kinds: fKinds, state: fState };
+        const inFilter = (q: LiveQueueItem): boolean => queueItemNarrowed(q, narrowing);
         const base = s.bridge.base;
-        const lineF: QueueFilter | null = branch ? { branch } : dirFilter !== 'all' ? { research: dirFilter } : null;
-        const filter: QueueFilter | null = !paged ? null
-            : kind ? { ...lineF, kind } : lineF;
+        const filter: QueueFilter | null = paged ? queueFilterFor(narrowing, !ownNextApp) : null;
         const whole: QueueFilter = { state: 'next' };
         // A filter's list is read when shown; the whole queue's only once "Load more" was asked.
         const read = filter ? requestQueueList(base, filter, 'queue')
@@ -6549,9 +6611,10 @@ export const researchUiMethods = uiModule({
         const list = loadingFirst ? null : read;
         const loadShown = loadingFirst && queueLoadShown(read.key, () => this.renderResearchOverview());
         if (read && !loadingFirst) queueLoadSince.delete(read.key);
-        const next = (list ? list.items.filter(q => q.state === 'next') : allNext.filter(inFilter)).filter(q => !apart || forGeneral(q));
+        const next = (list ? list.items.filter(q => q.state === 'next' && (!ownNextApp || q.own === 'next')) : allNext.filter(inFilter))
+            .filter(q => !apart || forGeneral(q));
         const windowParked = s.queue.filter(q => q.state === 'parked' && inFilter(q));
-        const parked = list ? [...list.items.filter(q => q.state === 'parked'),
+        const parked = fState === 'next-own' ? [] : list ? [...list.items.filter(q => q.state === 'parked'),
             ...windowParked.filter(q => !list.items.some(x => x.id === q.id))] : windowParked;
         const shownNext = list ? next : next.slice(0, limit);
         const shownParked = list ? parked : parked.slice(0, limit);
@@ -6579,29 +6642,39 @@ export const researchUiMethods = uiModule({
         // "Work on the queue…" held at the most runs at once (spec 126 U10 §5, 5d): the reason under the heading.
         if (action?.dataset.offer === 'limit') host.appendChild(this.queueWorkLimitNote(s, 'queue-work-limit-queue'));
         if (search) search.field.mount(host);
+        // The lines' counts: those of the list read (`counts` with `queue.kinds`: under the other tags), else the status's.
+        const listCounts = paged ? (list ?? read)?.counts ?? null : null;
+        const pillCount = (id: string): number => listCounts ? listCounts.research[id] ?? 0 : lineCount(id);
+        // Two or more lines at once (`queue.kinds`): the lines' pills are toggles ("or"), All clears them.
+        const linesMany = paged && queueManyTags(s);
+        const lineOptions = (): [string, string, number][] => {
+            const active = activeDirections(s);
+            // A selected line no longer running keeps its pill (the lines picked at once too).
+            for (const id of [dirFilter, ...manyLines]) {
+                const picked = s.researches.find(d => d.id === id);
+                if (picked && !active.includes(picked)) active.push(picked);
+            }
+            return [
+                ['all', L.filterAll, runLines.size > 0 ? nextCount : counts ? counts.next : allNext.length],
+                ...active.map(d => [d.id, d.name, pillCount(d.id)] as [string, string, number]),
+            ];
+        };
+        const lineOn = (id: string): boolean => branch ? false : id === 'all' ? narrowing.lines.length === 0 : narrowing.lines.includes(id);
         if (multi) {
             const pills = el('div', 'research-overview__filters research-overview__queue-filters');
-            pills.setAttribute('role', 'radiogroup');
+            pills.setAttribute('role', linesMany ? 'group' : 'radiogroup');
             pills.setAttribute('aria-label', L.dirFilterLabel);
-            const active = activeDirections(s);
-            // A selected line no longer running keeps its pill.
-            const picked = s.researches.find(d => d.id === dirFilter);
-            if (picked && !active.includes(picked)) active.push(picked);
-            const options: [string, string, number][] = [
-                ['all', L.filterAll, runLines.size > 0 ? nextCount : counts ? counts.next : allNext.length],
-                ...active.map(d => [d.id, d.name, lineCount(d.id)] as [string, string, number]),
-            ];
-            for (const [id, label, n] of options) {
+            for (const [id, label, n] of lineOptions()) {
                 const chip = el('button', 'research-overview__filter sel-opt', `${label} ${n}`);
                 chip.type = 'button';
-                chip.setAttribute('role', 'radio');
-                chip.setAttribute('aria-checked', String(dirFilter === id));
+                if (linesMany) chip.setAttribute('aria-pressed', String(lineOn(id)));
+                else {
+                    chip.setAttribute('role', 'radio');
+                    chip.setAttribute('aria-checked', String(dirFilter === id));
+                }
                 chip.dataset.direction = id;
-                chip.onclick = () => {
-                    // A line's pill replaces a branch's narrowing.
-                    setQueueBranchFilter(s, null);
-                    this.setWorkingLine(id);
-                };
+                // A line's pill replaces a branch's narrowing.
+                chip.onclick = () => this.pickQueueLine(s, id);
                 pills.appendChild(chip);
             }
             host.appendChild(pills);
@@ -6616,15 +6689,38 @@ export const researchUiMethods = uiModule({
                 host.appendChild(pills);
             } else {
                 pills.querySelectorAll('[role="radio"]').forEach(c => c.setAttribute('aria-checked', 'false'));
+                pills.querySelectorAll('[aria-pressed]').forEach(c => c.setAttribute('aria-pressed', 'false'));
             }
             // First in the row: the active narrowing, never scrolled out of a narrow row.
             pills.prepend(chip);
             pills.scrollLeft = 0;
         }
-        // The kinds of work (`queue.kind`): their own row of chips under the lines' ones, the same chips.
-        const kinds = paged ? queueKindRow(s, (k) => this.pickQueueKind(s, k)) : null;
-        if (kinds) host.appendChild(kinds);
-        if (search && this.appendQueueSearchResult(host, s, search, { base, branch, dirFilter, multi, kind })) return;
+        // The filter's row under the lines' ones (spec 180 K2.1): "Filter ▾", the tags picked, Clear filter.
+        const clearTags = (): void => {
+            clearQueueFilter(s, true);
+            // A phone's sheet holds the lines too: cleared with the rest.
+            if (isMobile() && !branch && dirFilter !== 'all') this.setWorkingLine('all');
+            else this.renderResearchOverview();
+        };
+        // The row's tags (a task's kind, "up next", its line) add themselves to the filter.
+        const tags: QueueTagPick | null = paged ? {
+            kind: (k) => { addQueueFilterKind(s, k); this.renderResearchOverview(); },
+            next: () => { pickQueueFilterState(s, 'next-own', false); this.renderResearchOverview(); },
+            line: (id) => this.pickQueueLine(s, id, true),
+        } : null;
+        if (paged) {
+            const searchList = search?.applied ? requestQueueList(base, { ...(filter ?? {}), q: search.applied }, 'search') : null;
+            const ownSeen = queueOwnNextCount([...allNext, ...(list?.items ?? [])], list ? list.next !== null : s.queueMore > 0);
+            const shownTotal = ownNextApp ? ownSeen.n : list?.total ?? (filter ? null : nextCount);
+            const row = this.queueFilterRowFor(s, {
+                multi, linesMany, lineOptions, lineOn, branch, kinds: fKinds, state: fState, ownSeen,
+                kindCounts: searchList && searchList.total !== null ? searchList.counts?.kind ?? null : listCounts?.kind ?? null,
+                searching: !!search?.applied, ownTotal: fState === 'next-own' && !ownNextApp ? list?.total ?? null : null,
+                shown: shownTotal, clear: clearTags,
+            });
+            if (row) host.appendChild(row);
+        }
+        if (search && this.appendQueueSearchResult(host, s, search, { base, branch, multi, narrow: filter, lines: narrowing.lines, kinds: fKinds, tags })) return;
         // A row per direction with its own run above the whole queue's tasks; its own tasks under its filter, said so.
         if (apart) {
             for (const g of lineRunGroups(s.queue, counts, runsAll, s.researches)) {
@@ -6684,13 +6780,13 @@ export const researchUiMethods = uiModule({
             // The panel, two or more lines at work: the task's line first.
             const glyph = directions ? '' : lineGlyphFor(s, q.research);
             if (glyph) text.prepend(el('span', 'live-queue-dir', `${glyph} `));
-            const kind = queueKindTag(q);
+            const kind = queueKindTag(q, tags);
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
-            markQueueNextRow(li, text, q, s);
+            markQueueNextRow(li, text, q, s, tags);
             const dir = multi ? taskDirectionName(s, q.research) : '';
-            if (dir) text.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
+            if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
             appendQueueNote(text, q, s);
             this.appendQueueInstruction(text, q);
             const problem = this.taskOrderProblem(q.id);
@@ -6720,7 +6816,7 @@ export const researchUiMethods = uiModule({
             if (search) li.tabIndex = -1;
             const house = houseTask(q);
             const text = el('span', 'live-queue-text', `${r.parkedPrefix} ${house?.text ?? q.text}`);
-            const kind = queueKindTag(q);
+            const kind = queueKindTag(q, tags);
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
@@ -6738,6 +6834,8 @@ export const researchUiMethods = uiModule({
             }
             ul.appendChild(li);
         }
+        // Nothing matches the tags picked: said in the list, with Clear filter (spec 180 §8).
+        if (tagged && shownNext.length === 0 && shownParked.length === 0) ul.appendChild(queueFilterEmptyRow(clearTags));
         // Finished tasks for the agent under the queue (spec 173 U4 §4), the overview only.
         if (directions && !fold.collapsed) this.appendAgentTasksDone(host);
         const open = this.activeResearchLink('open');
@@ -6746,12 +6844,18 @@ export const researchUiMethods = uiModule({
             // Only the tasks up next count, as the chips do: a filter's list holds the set-aside ones
             // after them (the research's order), never part of "N of M shown".
             // A kind with a line or a branch: the count of the list read (the status counts each alone).
+            // Several kinds or lines, a state: the count of the list read.
+            const kindsF = !!filter && (!!filter.kind || !!filter.kinds);
             const filterNext = !filter ? counts.next
+                : filter.kinds || filter.researches || filter.state || filter.own ? undefined
                 : filter.kind ? (filter.branch || filter.research ? undefined : counts.kind?.[filter.kind] ?? 0)
                 : filter.branch ? counts.branch[filter.branch] : filter.research ? counts.research[filter.research] : undefined;
-            const total = apart && !filter?.kind ? nextCount : list ? filterNext ?? list.total ?? 0 : counts.next;
-            const has = list || apart ? next.length : allNext.length;
-            const more = list ? list.next !== null && has < total : allNext.length < counts.next;
+            // "Up next" picked here (no `queue.ownNext`): those read so far, more while the last read is one of them.
+            const own = ownNextApp ? queueOwnNextCount([...allNext, ...(list?.items ?? [])], list ? list.next !== null : s.queueMore > 0) : null;
+            const total = own ? own.n : apart && !kindsF ? nextCount : list ? filterNext ?? list.total ?? 0 : counts.next;
+            const parkedOnly = fState === 'parked';
+            const has = parkedOnly ? parked.length : list || apart || fState ? next.length : allNext.length;
+            const more = own ? own.plus : list ? list.next !== null && has < total : allNext.length < counts.next;
             if (list?.error) {
                 this.appendQueueListState(ul, list.error, () => {
                     loadMoreQueueList(base, list.filter, 'queue');
@@ -6775,9 +6879,10 @@ export const researchUiMethods = uiModule({
                         document.querySelector<HTMLElement>('#research-overview .live-queue-load')?.focus({ preventScroll: true });
                     };
                 }
-                li.append(btn, el('span', 'live-queue-shown', L.queueShown(has, total)));
-                // Right under the tasks up next (more of them come there), above the set-aside ones.
-                ul.insertBefore(li, ul.querySelector('.live-queue-row--parked'));
+                li.appendChild(btn);
+                if (!own) li.appendChild(el('span', 'live-queue-shown', L.queueShown(has, total)));
+                // Right under the tasks up next (more of them come there), above the set-aside ones (the parked alone: at the end).
+                ul.insertBefore(li, parkedOnly ? null : ul.querySelector('.live-queue-row--parked'));
             } else if (has >= QUEUE_ROWS_CAP && total > has) {
                 const li = el('li', 'live-queue-row live-queue-row--more live-queue-row--cap');
                 li.appendChild(el('span', 'live-queue-shown', L.queueCapNote(has, total)));
@@ -6868,7 +6973,7 @@ export const researchUiMethods = uiModule({
         const t = task.trim();
         const ours = s.queue.some(q => (q.taskKind === 'instruction' || !!q.instruction) && q.text.trim() === t)
             || this.agentTasksCached().some(x => x.state === 'doing' && x.text.trim() === t);
-        return ours ? queueKindTag({ taskKind: 'instruction' }) : null;
+        return ours ? instructionTag() : null;
     },
 
     /** "Task for the agent… AI" of the Queue's heading: its dialog without materials. */
@@ -7108,13 +7213,85 @@ export const researchUiMethods = uiModule({
         host.appendChild(box);
     },
 
-    /** A kind's chip picked (null: every kind again): the queue drawn anew, the focus kept on that chip. */
-    pickQueueKind(s: LiveSession, kind: QueueTaskKind | null): void {
-        const was = (document.activeElement as HTMLElement | null)?.dataset?.taskKind;
-        setQueueKindFilter(s, kind);
+    /**
+     * A line's pill (or a row's line tag, `add`) of the overview's Queue: with `queue.kinds` a toggle of the
+     * lines picked at once ("or"; a tag only adds), else that line alone; All: every line. A branch's narrowing goes.
+     */
+    pickQueueLine(s: LiveSession, id: string, add = false): void {
+        setQueueBranchFilter(s, null);
+        if (id === 'all' || !queueManyTags(s)) {
+            this.setWorkingLine(id);
+            return;
+        }
+        const now = queueLinesNarrowed(queueDirectionFilter(s), queueFilterLinesOf(s));
+        if (add && now.includes(id)) return;
+        const lines = now.includes(id) ? now.filter(x => x !== id) : [...now, id];
+        if (lines.length < 2) {
+            this.setWorkingLine(lines[0] ?? 'all');
+            return;
+        }
+        // Two or more: no line selected (the panel and the tree light none), the lines kept by the filter.
+        this.setWorkingLine('all');
+        setQueueFilterLines(s, lines);
         this.renderResearchOverview();
-        const sel = was ? `#research-overview .research-overview__queue-kinds [data-task-kind="${CSS.escape(was)}"]` : null;
-        if (sel) document.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * The Queue's filter row (spec 180 K2.1–K2.3; null: nothing to filter): its popover's groups (a phone's sheet
+     * also the lines, whose row is hidden there), the tags picked beside "Filter ▾", the tasks shown.
+     */
+    queueFilterRowFor(s: LiveSession, o: {
+        multi: boolean; linesMany: boolean; lineOptions: () => [string, string, number][]; lineOn: (id: string) => boolean;
+        branch: string | null; kinds: QueueTaskKind[]; state: QueueStateFilter | null; ownSeen: { n: number; plus: boolean };
+        kindCounts: Partial<Record<QueueTaskKind, number>> | null; searching: boolean; ownTotal: number | null;
+        shown: number | null; clear: () => void;
+    }): HTMLElement | null {
+        const L = strings.live;
+        const phone = isMobile();
+        const many = queueManyTags(s);
+        const redraw = (): void => this.renderResearchOverview();
+        const groups: QueueFilterGroup[] = [];
+        const tags: QueueFilterChip[] = [];
+        // The lines (a phone only: the lines' row is hidden there); a branch's narrowing keeps its chip in its row.
+        if (phone && o.multi && !o.branch) {
+            const chips = o.lineOptions().map(([id, label, n]): QueueFilterChip => ({
+                id: `line:${id}`, label, count: String(n), on: o.lineOn(id), data: { direction: id },
+                pick: () => this.pickQueueLine(s, id),
+            }));
+            groups.push({ id: 'lines', title: L.queueFilterLines, one: !o.linesMany, chips });
+            for (const c of chips) if (c.on && c.data.direction !== 'all') tags.push({ ...c, count: undefined });
+        }
+        if (queueKindsSaid(s)) {
+            const chips = queueKindChips(s.queueCounts, o.kinds, o.kindCounts).map(({ kind, n }): QueueFilterChip => ({
+                id: `kind:${kind}`, label: queueKindName(kind), count: String(n), on: o.kinds.includes(kind),
+                empty: o.searching && !!o.kindCounts && n === 0, data: { taskKind: kind },
+                pick: () => { toggleQueueFilterKind(s, kind); redraw(); },
+            }));
+            groups.push({ id: 'kinds', title: L.taskKindLabel, one: !many, oneSaid: !many && chips.length > 1, chips });
+            for (const c of chips) if (c.on) tags.push({ ...c, count: undefined });
+        }
+        // The state, always one at a time: the tasks put up next, the parked ones (each only when there are some).
+        const state: QueueFilterChip[] = [];
+        const nextN = o.ownTotal ?? o.ownSeen.n;
+        if (queueNextOffered(s) && (nextN > 0 || o.state === 'next-own')) {
+            state.push({
+                id: 'state:next-own', label: L.queueStateNext, count: `${nextN}${o.ownTotal === null && o.ownSeen.plus ? '+' : ''}`,
+                on: o.state === 'next-own', data: { queueState: 'next-own' },
+                pick: () => { pickQueueFilterState(s, 'next-own'); redraw(); },
+            });
+        }
+        const parkedN = s.queueCounts?.parked ?? 0;
+        if (parkedN > 0 || o.state === 'parked') {
+            state.push({
+                id: 'state:parked', label: L.queueStateParked, count: String(parkedN), on: o.state === 'parked', data: { queueState: 'parked' },
+                pick: () => { pickQueueFilterState(s, 'parked'); redraw(); },
+            });
+        }
+        if (state.length > 0) {
+            groups.push({ id: 'state', title: L.queueFilterState, one: true, chips: state });
+            for (const c of state) if (c.on) tags.push({ ...c, count: undefined });
+        }
+        return queueFilterRow({ groups, tags, count: tags.length, shown: o.shown, clear: o.clear }, [], phone);
     },
 
     /**
@@ -7123,25 +7300,22 @@ export const researchUiMethods = uiModule({
      * read yet), the queue itself is drawn (dimmed while a search is typed or read).
      */
     appendQueueSearchResult(host: HTMLElement, s: LiveSession, search: QueueSearch,
-        o: { base: string; branch: string | null; dirFilter: string; multi: boolean; kind: QueueTaskKind | null }): boolean {
+        o: { base: string; branch: string | null; multi: boolean; narrow: QueueFilter | null; lines: readonly string[]; kinds: readonly QueueTaskKind[]; tags: QueueTagPick | null }): boolean {
         const L = strings.live;
         if (!search.applied) {
             search.shown = null;
             markQueueSearchPending(search.typing);
             return false;
         }
-        // The chips narrow the search too: the tasks of the chip that match the text.
-        const filter: QueueFilter = {
-            ...(o.branch ? { branch: o.branch } : o.dirFilter !== 'all' ? { research: o.dirFilter } : {}),
-            ...(o.kind ? { kind: o.kind } : {}), q: search.applied,
-        };
-        const kindName = o.kind ? queueKindName(o.kind) : '';
+        // The chips and the filter narrow the search too: the tasks of the chips and tags that match the text.
+        const filter: QueueFilter = { ...(o.narrow ?? {}), q: search.applied };
+        const kindName = o.kinds.map(queueKindName).join(', ');
         const list = requestQueueList(o.base, filter, 'search');
         const read = list.total !== null;
         if (read) search.shown = list;
         const failed = !read && !!list.error;
         markQueueSearchPending(search.typing || (!read && !failed));
-        const narrowed = o.branch ? branchName(o.branch) : o.dirFilter !== 'all' ? taskDirectionName(s, o.dirFilter) : '';
+        const narrowed = o.branch ? branchName(o.branch) : o.lines.map(id => taskDirectionName(s, id) || id).join(', ');
         const line = el('div', 'research-overview__queue-result');
         const cancel = (): HTMLElement => {
             const b = el('button', 'link-button research-overview__queue-cancel', L.queueSearchCancel);
@@ -7190,7 +7364,7 @@ export const researchUiMethods = uiModule({
                 all.type = 'button';
                 all.dataset.do = 'all-kinds';
                 all.onclick = () => {
-                    setQueueKindFilter(s, null);
+                    setQueueFilterKinds(s, []);
                     this.renderResearchOverview();
                     activeQueueSearch()?.input.focus({ preventScroll: true });
                 };
@@ -7215,7 +7389,7 @@ export const researchUiMethods = uiModule({
         const ul = el('ul', 'live-panel-list live-queue research-overview__queue-found');
         host.appendChild(ul);
         this.queueRowsKeys(ul, search);
-        this.appendQueueSearchRows(ul, s, drawn, o.multi);
+        this.appendQueueSearchRows(ul, s, drawn, o.multi, o.tags);
         const has = drawn.items.length;
         if (drawn === list && list.error) {
             this.appendQueueListState(ul, list.error, () => {
@@ -7251,7 +7425,7 @@ export const researchUiMethods = uiModule({
     },
 
     /** The tasks found: the queue's rows with the task's number under the text (lit when the number or the person matched). */
-    appendQueueSearchRows(ul: HTMLElement, s: LiveSession, list: QueueList, multi: boolean): void {
+    appendQueueSearchRows(ul: HTMLElement, s: LiveSession, list: QueueList, multi: boolean, tags: QueueTagPick | null = null): void {
         const r = strings.research;
         const L = strings.live;
         // Set aside / drop / wake through the bridge where the research can (`queue.state`): no mark, a device too.
@@ -7274,13 +7448,13 @@ export const researchUiMethods = uiModule({
             li.appendChild(num);
             const house = houseTask(q);
             const text = el('span', 'live-queue-text', house?.text ?? q.text);
-            const kind = queueKindTag(q);
+            const kind = queueKindTag(q, tags);
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
-            if (!parked) markQueueNextRow(li, text, q, s);
+            if (!parked) markQueueNextRow(li, text, q, s, tags);
             const dir = multi ? taskDirectionName(s, q.research) : '';
-            if (dir) text.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
+            if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
             appendQueueNote(text, q, s);
             // The task's number (lit when it matched), the person who matched, "deferred".
             const how = list.match?.[q.id];

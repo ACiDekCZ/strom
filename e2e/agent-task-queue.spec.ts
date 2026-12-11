@@ -148,7 +148,7 @@ test.describe('A task for the agent in the queue (spec 173 U4 §1, §4)', () => 
         await openOverview(page);
         const r = row(page, 'T0901');
         await expect(r.locator('.live-queue-text')).toContainText('Add the children of Jan Fíšek from the drawing.');
-        await expect(r.locator('.live-queue-kind[data-kind="instruction"]')).toHaveText('Instruction');
+        await expect(r.locator('.live-queue-kind[data-kind="instruction"]')).toHaveText('Instructions');
         await expect(r.locator('.live-queue-instr-note')).toContainText(/^2 materials · Given in the app \d/);
         const toggle = r.locator('.live-queue-instr-toggle');
         await expect(toggle).toHaveText('Whole instruction');
@@ -315,7 +315,7 @@ test.describe('German and a phone (spec 173 U4)', () => {
         test(`German at ${width}: the queue and the overview of changes without a sideways scroll`, async ({ page }) => {
             await setup(page, { lang: 'de', width, clock: true });
             await openOverview(page);
-            await expect(row(page, 'T0901').locator('.live-queue-kind')).toHaveText('Anweisung');
+            await expect(row(page, 'T0901').locator('.live-queue-kind')).toHaveText('Anweisungen');
             await row(page, 'T0901').locator('.live-queue-instr-toggle').click();
             await expect(row(page, 'T0901').locator('.live-queue-instr')).toBeVisible();
             const q = await sideways(page, '#ov-sec-queue');
