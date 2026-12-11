@@ -43,20 +43,32 @@ export const PERSON_PAGE_MAP_CSS = `
 .pp-map-pt.is-sel { z-index: 3; width: 26px; height: 26px; margin: -13px 0 0 -13px; line-height: 22px; background: var(--accent); }
 .pp-map-pt--rel.is-sel { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-color: var(--accent); background: var(--surface); }
 .pp-map-pt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* A cluster's pill (1102): the count of its places, the text centred; it grows with the text (a larger font,
-   200 % text size) rather than clipping it. */
-.pp-map-cl { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; height: auto; min-width: 22px; min-height: 22px; margin: 0; padding: 1px 7px; border-radius: 999px; line-height: 1.25; transform: translate(-50%, -50%); white-space: nowrap; }
-.pp-map-cl.is-sel { width: auto; height: auto; min-width: 26px; min-height: 26px; margin: 0; padding: 1px 9px; border-radius: 999px; line-height: 1.25; }
+/* A point and a cluster (mapa-obci-shluky §1): tabular digits; a number of three digits in a 28 px point. */
+.pp-map-pt { font-variant-numeric: tabular-nums; box-shadow: var(--shadow-sm, 0 1px 3px rgba(43, 40, 34, .12)); }
+.pp-map-pt--n3 { width: 28px; height: 28px; margin: -14px 0 0 -14px; font-size: 10.5px; line-height: 24px; letter-spacing: -.02em; }
+.pp-map-pt--n3.is-sel { width: 32px; height: 32px; margin: -16px 0 0 -16px; line-height: 28px; }
+/* A cluster's pill: the count of its places in digits, 22 px high with a 1.5 px ring; it grows with the text
+   rather than clipping it, and keeps its size when selected. */
+.pp-map-cl { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; height: 22px; min-width: 36px; min-height: 0; margin: 0; padding: 0 10px; border-radius: var(--r-pill, 999px); font: 600 12px/18px var(--font-sans); transform: translate(-50%, -50%); white-space: nowrap; box-shadow: 0 0 0 1.5px var(--primary), var(--shadow-sm, 0 1px 3px rgba(43, 40, 34, .12)); }
+/* Selected: the same size (the point's is-sel sizes undone), the fill and the ring in the accent; the box's
+   hiding of the other box's pill stays (no display here). */
+.pp-map-cl.is-sel { width: auto; height: 22px; min-width: 36px; min-height: 0; margin: 0; padding: 0 10px; line-height: 18px; background: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-sm, 0 1px 3px rgba(43, 40, 34, .12)); }
+.pp-map-cl--pt, .pp-map-cl--pt.is-sel { min-width: 22px; padding: 0 7px; box-shadow: var(--shadow-sm, 0 1px 3px rgba(43, 40, 34, .12)); }
+.pp-map-cl:focus-visible { outline-offset: 3.5px; }
 /* Round 5 (K5-33): a cluster with relatives' places has a hollow ring after the numbers; a cluster of those
    places only is a hollow pill with their count. */
 .pp-map-cl-ring { display: inline-block; box-sizing: border-box; width: 8px; height: 8px; margin-left: 4px; border: 1.5px solid currentColor; border-radius: 50%; vertical-align: 0; }
 .pp-map-cl--rel { border-color: var(--primary); background: var(--surface); color: var(--primary); box-shadow: none; }
 .pp-map-cl--rel.is-sel { border-color: var(--accent); background: var(--surface); color: var(--accent); }
+.pp-map-cl--rel, .pp-map-cl--rel.is-sel { box-shadow: none; }
 .pp-map-lb--cl { font-weight: 600; }
 /* A label stays legible over the coasts and borders of a zoomed-out map (a whole continent or the world):
    an almost opaque plate in the map's surface colour (the token's translucent one where color-mix is unknown). */
-.pp-map-lb { --hw: 11px; --hh: 11px; position: absolute; z-index: 1; transform: translate(calc(var(--hw) + 5px), -50%); padding: 1px 6px; border-radius: 5px; background: var(--map-label-bg); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--text); font-size: 12.5px; font-weight: 600; line-height: 18px; white-space: nowrap; pointer-events: none; }
+.pp-map-lb { --hw: 11px; --hh: 11px; position: absolute; z-index: 1; transform: translate(calc(var(--hw) + 5px), -50%); padding: 1px 6px; border-radius: var(--r-sm, 4px); background: var(--map-label-bg); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--text); font-size: 12.5px; font-weight: 600; line-height: 18px; white-space: nowrap; pointer-events: none; }
 .pp-map-lb--rel { font-weight: 500; color: var(--text-light); }
+/* "and area" after a cluster's name (§2), and a label the page's script found no room for. */
+.pp-map-lb-more { font-weight: 400; color: var(--text-light); }
+.pp-map-lb.is-off { display: none; }
 .pp-map-yr { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--text-faint); }
 .pp-map-yr.y-p { display: none; }
 .pp-map-attr { position: absolute; z-index: 4; top: 5px; right: 8px; padding: 0 4px; border-radius: 3px; background: var(--map-label-bg); color: var(--text-faint); font-size: 10px; line-height: 14px; }
@@ -105,7 +117,8 @@ export const PERSON_PAGE_MAP_CSS = `
 .pp-map-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .pp-map-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 14px; line-height: 1.45; }
 .pp-map-row[data-pp-map-place] { cursor: pointer; }
-.pp-map-row.is-sel { background: var(--hover-bg); }
+/* A selected row: "Linka" (spec 046), a fill and a line under it. */
+.pp-map-row.is-sel { border-radius: 0; background: var(--sel-fill, #f0e9da); box-shadow: inset 0 -2px 0 var(--sel-line, var(--text)); }
 .pp-map-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pp-map-rt { min-width: 0; overflow-wrap: anywhere; }
 .pp-map-badge { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--primary); color: var(--on-primary, #fff); font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; }
@@ -114,6 +127,25 @@ export const PERSON_PAGE_MAP_CSS = `
 .pp-map-row.is-sel .pp-map-badge--rel { border-color: var(--accent); }
 .pp-map-badge--none { width: 14px; height: 14px; margin: 4px 3px 0; border: 1.5px dashed var(--text-faint); background: none; }
 .pp-map-badge--dot { width: 10px; height: 10px; margin: 6px 5px 0; }
+.pp-map-badge--n3 { font-size: 9px; letter-spacing: -.03em; }
+/* The panel under the map (§3): what was chosen on it, a cluster's places one click away. */
+.pp-map-pick { margin: -2px 0 14px; font-size: 14px; line-height: 1.45; }
+.pp-map-pick-h { margin: 0 0 6px; }
+.pp-map-pick-h .pp-map-badge { display: inline-block; vertical-align: 1px; margin-right: 4px; }
+.pp-map-pick-list { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 4px; padding: 0; }
+.pp-map-pick-it { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pp-map-pick-it .pp-map-badge { margin-top: 0; }
+.pp-map-pick-it .sp-ix-y { font-size: 12.5px; color: var(--text-light); }
+.pp-map-pick-acts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; }
+.pp-map-pick-acts .pp-act { margin-top: 0; }
+.pp-map-pick-x { color: var(--text-light); font-weight: 500; }
+.pp-map-pick-it:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The key of the clusters (§5): in print and without JavaScript, where nothing unfolds a cluster. */
+.pp-map-key { display: none; margin: -2px 0 14px; color: var(--text-light); font-size: 12.5px; line-height: 1.5; }
+.pp-map-key-h { margin: 0 0 2px; color: var(--text-faint); }
+.pp-map-key-it { margin: 0; }
+.pp-map-key-it b { color: var(--text); font-weight: 600; }
+html.no-js .pp-map-key { display: block; }
 .pp-map-name { font-weight: 600; }
 .pp-map-ev { color: var(--text-light); }
 /* A shared event's "with …" line under the place's row (spec 085 §2g). */
@@ -170,6 +202,8 @@ export const PERSON_PAGE_MAP_CSS = `
   .lb-p-b { transform: translate(calc(-1 * var(--hw)), calc(var(--hh) + 2px)); }
   .lb-p-hide { display: none; }
   .pp-map-pt.cl-p, .pp-map-cl--d, .pp-map-route.r-d, .pp-map-i--d, .rg-p-hide { display: none; }
+  /* A point moved inside its grid cell differently on a phone (mapa-obci-shluky §3). */
+  .pp-map-pt--mv { left: var(--xp) !important; top: var(--yp) !important; }
   .pp-map-ilb--wide { display: none; }
   .pp-map-yr.y-d { display: none; }
   .pp-map-yr.y-p { display: inline; }
@@ -177,6 +211,8 @@ export const PERSON_PAGE_MAP_CSS = `
   .pp-map-inset { width: 40%; }
   .pp-map-ihit { --n: var(--np, 22px); }
   .pp-map-row { font-size: 13.5px; }
+  .pp-map-pick { font-size: 13.5px; }
+  .pp-map-pick-list { gap: 0 14px; }
   .pp-map-ring--2, .pp-map-rl--2, .pp-map-rl--d, .pp-map-anc, .pp-map-rvl { display: none; }
   .pp-map-region { top: 14px; font-size: var(--fp, 15px); letter-spacing: .28em; }
   /* The phone shows the middle 2/3 of the map: 12 px off its edges. */
@@ -202,6 +238,7 @@ export const PERSON_PAGE_MAP_CSS = `
   .pp-map-ihit:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .pp-map-row[data-pp-map-place]:hover { background: var(--hover-bg); }
   .pp-map-pt:hover { filter: brightness(1.12); }
+  .pp-map-pick-it:hover { text-decoration: underline; text-underline-offset: 3px; }
   .pp-map-kind[aria-pressed="false"]:hover { background: var(--surface-2); }
 }
 @media (pointer: coarse) {
@@ -209,6 +246,8 @@ export const PERSON_PAGE_MAP_CSS = `
   .pp-map-tools .pp-act { min-height: 44px; }
   .pp-map-pt::before { content: ''; position: absolute; inset: -11px; border-radius: 50%; }
   .pp-map-pt--rel::before { inset: -15px; }
+  .pp-map-cl::before { content: ''; position: absolute; inset: -11px -4px; border-radius: var(--r-pill, 999px); }
+  .pp-map-pick-it, .pp-map-pick-acts .pp-act { min-height: 44px; }
   .pp-map-ihit { width: min(44px, calc(2 * var(--n))); height: min(44px, calc(2 * var(--n))); }
   .pp-map-row { min-height: 44px; align-items: center; }
   .pp-map-kind { min-height: 44px; }
@@ -218,6 +257,11 @@ export const PERSON_PAGE_MAP_CSS = `
   .pp-map-tools { display: none !important; }
   .pp-map, .pp-map-list { break-inside: avoid; }
   .pp-map-pt { box-shadow: none; }
+  .pp-map-cl { box-shadow: 0 0 0 1.5px var(--primary); }
+  .pp-map-cl--rel { box-shadow: none; }
+  .pp-map-pick { display: none !important; }
+  .pp-map-key { display: block; }
+  .pp-map-row.is-sel { box-shadow: none; border-bottom: 2px solid var(--sel-line, var(--text)); }
 }
 `;
 

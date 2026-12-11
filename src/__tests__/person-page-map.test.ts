@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     collectPersonPlacePoints, planPlacesMap, placesMapHtml, placeLabelSides, labelRect, scaleBar, labelYears,
-    numberRanges, chainClusters, clusterLabel, isSelected, PLACES_MAP_SCRIPT,
+    numberRanges, chainClusters, clusterYears, isSelected, PLACES_MAP_SCRIPT,
     ownEventsText, relativeEventsText, distanceKm, insetRects, insetLabels, insetHitHalves, SAFE, VIEW_W, VIEW_H, type PlacePoint,
     placePointKind, filterPlacePoints, placeKindsPresent, placeKindsKey,
 } from '../person-page-map.js';
@@ -330,20 +330,15 @@ describe('clusters of close points (round 4, K4-29)', () => {
         expect(numberRanges([1, 2])).toBe('1–2');
         expect(numberRanges([4, 1, 3])).toBe('1, 3–4');
         expect(numberRanges([1, 2, 3, 5])).toBe('1–3, 5');
-        for (const lang of ['cs', 'en', 'de'] as const) {
-            const M = getStringsForLang(lang).personPage.map;
-            expect(M.cluster(['Voss', 'Bergen'])).toBe('Voss · Bergen');
-            expect(M.cluster(['Voss', 'Bergen', 'Oslo'])).toBe('Voss +2');
-        }
     });
 
-    it('chains points closer than the limit into one cluster at their centroid, per box', () => {
+    it('places in one cell of the grid are one cluster at their centroid, per box (1211)', () => {
         expect(chainClusters([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 40, y: 0 }, { x: 100, y: 0 }], 25).map(g => g.length)).toEqual([3]);
         const plan = planPlacesMap(pts(), GEO, { kidPlaces: true });
         for (const mode of ['d', 'p'] as const) {
             const cl = plan.clusters![mode];
-            // The pill shows the count (1102); the numbers are kept for its tooltip.
-            expect(cl.map(c => [c.text, c.nums, c.members.map(m => m.name)])).toEqual([['2 places', '1–2', ['Čapkov', 'Lhotka']]]);
+            // The pill shows the count in digits (1102, 1211); the numbers are kept for its accessible name.
+            expect(cl.map(c => [c.text, c.nums, c.members.map(m => m.name)])).toEqual([['2', '1–2', ['Čapkov', 'Lhotka']]]);
             const [a, b] = cl[0].members;
             expect(cl[0].x).toBeCloseTo((a.x! + b.x!) / 2, 5);
             // The members have no label of their own there.
@@ -358,12 +353,15 @@ describe('clusters of close points (round 4, K4-29)', () => {
         expect(plain.clusters).toBeUndefined();
     });
 
-    it('a pill with the count, the ranges in its tooltip, one label with both names and the years (desktop), a click selects all its rows', () => {
+    it('a pill with the count, the names in its tooltip, one label with both names and the years (desktop), a click selects all its rows', () => {
         const html = placesMapHtml(pts(), GEO, { lang: 'cs', mode: 'file', kidPlaces: true });
         const keys = `${placeKey('Čapkov')}\t${placeKey('Lhotka')}`;
         expect(html).toContain(`<button type="button" class="pp-map-pt pp-map-cl" style="left:`);
-        expect(html).toMatch(new RegExp(`class="pp-map-pt pp-map-cl"[^>]*data-pp-map-place="${keys}" aria-label="Místa 1–2: Čapkov, Lhotka" title="Místa 1–2">2 místa</button>`));
-        expect(html).toMatch(/<span class="pp-map-lb pp-map-lb--cl lb-d-\w+ lb-p-\w+" style="[^"]*--hw:\d+px" aria-hidden="true">Čapkov · Lhotka<span class="pp-map-yr y-d">1860–1883<\/span><\/span>/);
+        expect(html).toMatch(new RegExp(`class="pp-map-pt pp-map-cl"[^>]*data-pp-map-place="${keys}"[^>]* aria-label="2 místa: Čapkov, Lhotka \\(Místa 1–2\\)" title="2 místa: Čapkov, Lhotka">2</button>`));
+        expect(html).toMatch(/<span class="pp-map-lb pp-map-lb--cl lb-d-\w+ lb-p-\w+" data-pp-lp="0" style="[^"]*--hw:[\d.]+px;--hh:[\d.]+px" aria-hidden="true">Čapkov · Lhotka<span class="pp-map-yr y-d">1860–1883<\/span><\/span>/);
+        // The key under the map (print, no JavaScript) and the empty panel.
+        expect(html).toContain('<p class="pp-map-key-it"><b>Čapkov · Lhotka</b> (2): 1–2</p>');
+        expect(html).toMatch(/<div class="pp-map-pick" role="group" aria-live="polite" aria-label="[^"]+" data-clear="Zrušit výběr" data-show="Ukázat v seznamu" hidden><\/div>/);
         // The members' own points stay for the selection, hidden in the box where they are clustered.
         expect(html).toMatch(/class="pp-map-pt cl-d cl-p"[^>]*data-pp-map-place="capkov"/);
         // A cluster's selection highlights all its rows and the pill; one row's selection the pill too.
@@ -502,15 +500,15 @@ describe('clusters with children\'s and partners\' places (round 5, K5-33)', () 
         const c = plan.clusters!.d[0];
         expect(c.members.map(m => m.name)).toEqual(['Čapkov', 'Lhotka']);
         expect(c.rels.map(m => m.name)).toEqual(['Bystřice']);
-        expect(c.text).toBe('2 places');
+        expect(c.text).toBe('2');
         expect(c.nums).toBe('1–2');
-        expect(clusterLabel(c, cs).name).toBe('Čapkov · Lhotka');
+        expect(c.lab!.name).toBe('Čapkov · Lhotka');
         const byst = plan.places.find(m => m.name === 'Bystřice')!;
         expect(byst.cl?.d).toBe(0);
         expect(byst.side!.d).toBe('hide');
         const html = placesMapHtml(pts, GEO, { lang: 'cs', mode: 'file', kidPlaces: true });
         const keys = `${placeKey('Čapkov')}\t${placeKey('Lhotka')}\t${placeKey('Bystřice')}`;
-        expect(html).toMatch(new RegExp(`class="pp-map-pt pp-map-cl pp-map-cl--d" style="[^"]*" data-pp-map-place="${keys}" aria-label="Místa 1–2 a 1 místo dětí" title="Místa 1–2 a 1 místo dětí">2 místa<span class="pp-map-cl-ring" aria-hidden="true"></span></button>`));
+        expect(html).toMatch(new RegExp(`class="pp-map-pt pp-map-cl pp-map-cl--d" style="[^"]*" data-pp-map-place="${keys}"[^>]* aria-label="2 místa: Čapkov, Lhotka \\(Místa 1–2 a 1 místo dětí\\)" title="2 místa: Čapkov, Lhotka">2<span class="pp-map-cl-ring" aria-hidden="true"></span></button>`));
         // The hollow point gives way to the pill in the box where it is clustered.
         expect(html).toMatch(/class="pp-map-pt pp-map-pt--rel cl-d[^"]*"[^>]*data-pp-map-place="bystrice"/);
         // Selecting the relative's row selects the pill too.
@@ -530,7 +528,7 @@ describe('clusters with children\'s and partners\' places (round 5, K5-33)', () 
         expect(c.rels.map(m => m.name).sort()).toEqual(['Mödling', 'Wien']);
         expect(c.text).toBe('2');
         const html = placesMapHtml(pts, geo, { lang: 'en', mode: 'file', kidPlaces: true });
-        expect(html).toMatch(/class="pp-map-pt pp-map-cl pp-map-cl--rel[^"]*" style="[^"]*" data-pp-map-place="[^"]*" aria-label="2 children’s places" title="(Wien, Mödling|Mödling, Wien)">2<\/button>/);
+        expect(html).toMatch(/class="pp-map-pt pp-map-cl pp-map-cl--rel[^"]*" style="[^"]*" data-pp-map-place="[^"]*"[^>]* aria-label="2 children’s places" title="(Wien, Mödling|Mödling, Wien)">2<\/button>/);
         expect(html).not.toMatch(/pp-map-lb--cl[^>]*>(Wien|Mödling)/);
         for (const lang of ['cs', 'en', 'de'] as const) {
             const M = getStringsForLang(lang).personPage.map;
@@ -655,17 +653,16 @@ describe('kinds of places, as the main map (spec 031 P2)', () => {
 });
 
 
-describe('clusterLabel: a cluster’s years', () => {
+describe('clusterYears: a cluster’s years', () => {
     it('reach the last year of a point with a range (the Map of places), not only its first', () => {
-        const cs = getStringsForLang('cs');
         const pt = (year: number, yearLabel?: string): PlacePoint =>
             ({ placeKey: 'x', place: 'x', sortKey: year, year, kind: 'event', ...(yearLabel ? { yearLabel } : {}) });
         const members = [
             { name: 'Dolní Lhota', points: [pt(1810, '1810–2019')] },
             { name: 'Zlín', points: [pt(1983)] },
             { name: 'Brno', points: [pt(1950, 'před 1950')] },
-        ] as unknown as Parameters<typeof clusterLabel>[0]['members'];
-        expect(clusterLabel({ members }, cs).years).toBe('1810–2019');
+        ] as unknown as Parameters<typeof clusterYears>[0];
+        expect(clusterYears(members)).toBe('1810–2019');
     });
 });
 

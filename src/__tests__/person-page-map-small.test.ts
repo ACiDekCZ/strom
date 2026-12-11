@@ -162,10 +162,12 @@ describe('small neighbourhood: the orientation layer', () => {
         const plan = planPlacesMap(row, geo, { kidPlaces: true, lang: 'cs' });
         expect(plan.small?.region?.name).toBe('Vysočina');
         expect(plan.places.find(p => p.name === 'Mlýnec')!.side).toEqual({ d: 'a', p: 'a' });
-        // Not at the centre any more: the full size on the side instead (round 4 left it out).
-        expect(plan.small!.regionFont).toEqual({ d: 22, p: 15 });
+        // Not at the centre any more: on the side instead (round 4 left it out). The phone keeps the full size;
+        // on desktop the labels carry their years (mapa-obci-shluky §2), Zálesí's and Rybníčky's wider ones
+        // take the band's sides at 22 px, so the next size goes to the left.
+        expect(plan.small!.regionFont).toEqual({ d: 20, p: 15 });
         expect(plan.small!.regionPos).toEqual({ d: 'l', p: 'l' });
-        expect(placesMapHtml(row, geo, { lang: 'cs', mode: 'file', kidPlaces: true })).toContain('<span class="pp-map-region rg-d-l rg-p-l" style="--fd:22px;--fp:15px" aria-hidden="true">VYSOČINA</span>');
+        expect(placesMapHtml(row, geo, { lang: 'cs', mode: 'file', kidPlaces: true })).toContain('<span class="pp-map-region rg-d-l rg-p-l" style="--fd:20px;--fp:15px" aria-hidden="true">VYSOČINA</span>');
         expect(PERSON_PAGE_MAP_CSS).toMatch(/@media \(min-width: 641px\) \{[^@]*\.pp-map-region\.rg-d-l \{ left: 16px; transform: none; \}/);
         expect(PERSON_PAGE_MAP_CSS).toMatch(/@media \(max-width: 640px\) \{[^@]*\.pp-map-region\.rg-p-r \{ left: auto; right: calc\(100% \/ 6 \+ 12px\); transform: none; \}/);
         // The order: each size at the centre, left, right before the next size; none when no size has a place.

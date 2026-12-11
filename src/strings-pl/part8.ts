@@ -739,8 +739,18 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             tiny: 'Miejsca leżą w odległości do 3 km od siebie.',
             near: (km: number, side: string, badge: string) => ` · ${km} km na ${side} od ${badge}`,
             placeN: (n: number) => `miejsca ${n}`,
-            // A cluster of close points (K4-29): two names, or the first and how many more.
-            cluster: (names: readonly string[]) => (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ')),
+            // A cluster's label (DEV mapa-obci-shluky §2): its biggest place, then this, muted ("Lomná a okolí").
+            areaMore: 'i okolice',
+            clusterMore: (n: number) => `i ${n} innych`,
+            // A cluster's tooltip: its count ("46 míst"), at most five names by importance, how many more.
+            clusterTitle: (count: string, names: readonly string[], rest: number) => `${count}: ${names.join(', ')}${rest > 0 ? ` i ${rest} innych` : ''}`,
+            // The panel under the map (§3): a cluster's places or a place, chosen on the map.
+            pickClear: 'Wyczyść wybór',
+            pickShow: 'Pokaż na liście',
+            pickAria: 'Miejsca wybrane na mapie',
+            // The key of the clusters under the map, in print and without JavaScript (§5); `name` is HTML.
+            keyTitle: 'Grupy na mapie',
+            keyItem: (name: string, n: number, nums: string) => `${name} (${n}): ${nums}`,
             // A cluster with children's and partners' places (round 5, K5-33): "Miejsca 1–2 i 1 miejsce dzieci";
             // `nums` '' for a pill of those places only.
             clusterAria: (nums: string, own: number, rel: number) => {

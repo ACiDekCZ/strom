@@ -12379,8 +12379,18 @@ const stringsEN = {
             // `badge`: the small badge of place 1 (HTML), round 4.
             near: (km: number, side: string, badge: string) => ` · ${km} km ${side} of ${badge}`,
             placeN: (n: number) => `place ${n}`,
-            // A cluster of close points (K4-29): two names, or the first and how many more.
-            cluster: (names: readonly string[]) => (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ')),
+            // A cluster's label (DEV mapa-obci-shluky §2): its biggest place, then this, muted ("Lomná a okolí").
+            areaMore: 'area',
+            clusterMore: (n: number) => `and ${n} more`,
+            // A cluster's tooltip: its count ("46 míst"), at most five names by importance, how many more.
+            clusterTitle: (count: string, names: readonly string[], rest: number) => `${count}: ${names.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`,
+            // The panel under the map (§3): a cluster's places or a place, chosen on the map.
+            pickClear: 'Clear selection',
+            pickShow: 'Show in the list',
+            pickAria: 'Places chosen on the map',
+            // The key of the clusters under the map, in print and without JavaScript (§5); `name` is HTML.
+            keyTitle: 'Groups on the map',
+            keyItem: (name: string, n: number, nums: string) => `${name} (${n}): ${nums}`,
             // A cluster with children's and partners' places (round 5, K5-33): "Places 1–2 and 1 children's place";
             // `nums` '' for a pill of those places only.
             clusterAria: (nums: string, own: number, rel: number) => {
@@ -27451,8 +27461,18 @@ const stringsCZ: StringsType = {
             tiny: 'Místa leží do 3 km od sebe.',
             near: (km: number, side: string, badge: string) => ` · ${km} km ${side} od ${badge}`,
             placeN: (n: number) => `místa ${n}`,
-            // A cluster of close points (K4-29): two names, or the first and how many more.
-            cluster: (names: readonly string[]) => (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ')),
+            // A cluster's label (DEV mapa-obci-shluky §2): its biggest place, then this, muted ("Lomná a okolí").
+            areaMore: 'a okolí',
+            clusterMore: (n: number) => `a dalších ${n}`,
+            // A cluster's tooltip: its count ("46 míst"), at most five names by importance, how many more.
+            clusterTitle: (count: string, names: readonly string[], rest: number) => `${count}: ${names.join(', ')}${rest > 0 ? ` a dalších ${rest}` : ''}`,
+            // The panel under the map (§3): a cluster's places or a place, chosen on the map.
+            pickClear: 'Zrušit výběr',
+            pickShow: 'Ukázat v seznamu',
+            pickAria: 'Vybraná místa na mapě',
+            // The key of the clusters under the map, in print and without JavaScript (§5); `name` is HTML.
+            keyTitle: 'Shluky na mapě',
+            keyItem: (name: string, n: number, nums: string) => `${name} (${n}): ${nums}`,
             // A cluster with children's and partners' places (round 5, K5-33): "Místa 1–2 a 1 místo dětí";
             // `nums` '' for a pill of those places only.
             clusterAria: (nums: string, own: number, rel: number) => {
@@ -42293,8 +42313,18 @@ const stringsDE: StringsType = {
             tiny: 'Die Orte liegen höchstens 3 km voneinander entfernt.',
             near: (km: number, side: string, badge: string) => ` · ${km} km ${side} von ${badge}`,
             placeN: (n: number) => `Ort ${n}`,
-            // A cluster of close points (K4-29): two names, or the first and how many more.
-            cluster: (names: readonly string[]) => (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ')),
+            // A cluster's label (DEV mapa-obci-shluky §2): its biggest place, then this, muted ("Lomná a okolí").
+            areaMore: 'und Umgebung',
+            clusterMore: (n: number) => `und ${n} weitere`,
+            // A cluster's tooltip: its count ("46 míst"), at most five names by importance, how many more.
+            clusterTitle: (count: string, names: readonly string[], rest: number) => `${count}: ${names.join(', ')}${rest > 0 ? ` und ${rest} weitere` : ''}`,
+            // The panel under the map (§3): a cluster's places or a place, chosen on the map.
+            pickClear: 'Auswahl aufheben',
+            pickShow: 'In der Liste zeigen',
+            pickAria: 'Auf der Karte gewählte Orte',
+            // The key of the clusters under the map, in print and without JavaScript (§5); `name` is HTML.
+            keyTitle: 'Gruppen auf der Karte',
+            keyItem: (name: string, n: number, nums: string) => `${name} (${n}): ${nums}`,
             // A cluster with children's and partners' places (round 5, K5-33): "Orte 1–2 und 1 Ort der Kinder";
             // `nums` '' for a pill of those places only.
             clusterAria: (nums: string, own: number, rel: number) => {

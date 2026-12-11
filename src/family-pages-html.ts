@@ -1965,7 +1965,10 @@ function mapPageHtml(r: Render, page: SetPage): string {
     };
     const map = placesMapHtml(m.points, m.geo, {
         lang: r.set.options.lang, mode: r.mode, kidPlaces: false, id: `${page.slug}--pp-sec-places`,
-        group: { title: '', size: key => rodPlacePointSize(m.byKey.get(key)?.personIds.length ?? 1), row },
+        group: {
+            title: '', size: key => rodPlacePointSize(m.byKey.get(key)?.personIds.length ?? 1), row,
+            weight: key => m.byKey.get(key)?.personIds.length ?? 1,
+        },
     });
     return `<header class="sp-head"><h1 class="sp-h1">${esc(F.map)}</h1></header>${map}<p class="sp-map-note">${esc(F.mapNote)}</p>`;
 }

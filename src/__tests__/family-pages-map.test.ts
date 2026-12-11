@@ -95,7 +95,7 @@ describe('the map of places in the file (§3.7)', () => {
         expect(html).toContain(`<a data-sp-nav="map" class="sp-fbar-a sel-tab" data-sel-dir="down" href="#${set.mapSlug}">`);
         expect(html).toContain(`<a class="sp-menu-a sel-tab" data-sel-dir="side" href="#${set.mapSlug}">`);
         expect(html).toContain(`<a class="sp-btn" href="#${set.mapSlug}">`);
-        expect(html).toMatch(/<script>\(function\(\)\{var d=document;\nfunction sel\(/);
+        expect(html).toMatch(/<script>\(function\(\)\{var d=document;var __name=function\(f\)\{return f;\};var F=[\s\S]*?\nfunction sel\(/);
     });
 
     it('the places of a lineage\'s header lead to the map', () => {

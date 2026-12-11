@@ -605,47 +605,123 @@ test.describe('family pages file: the map of places (§3.7)', () => {
         }
     });
 
-    test('a crowded map: a cluster\'s pill shows the count with the numbers in its tooltip, its text whole and centred; nothing overlaps at 1440 and 390 px (1102)', async ({ page }) => {
+    test('a crowded map: a cluster\'s pill shows the count in digits, its text whole and centred; no mark or label overlaps another or leaves the map at any width, in print or without JavaScript (1102, 1211)', async ({ page, browser }) => {
         const { data: crowdedData } = crowdedMapFixture();
         const crowdedRods = rods(buildLineages(crowdedData)).filter(r => !r.small).map(r => r.id);
-        const crowdedSet = buildPageSet(crowdedData, { kind: 'rods', rods: crowdedRods }, { lang: 'cs', now: FP_NOW });
+        const crowdedSet = buildPageSet(crowdedData, { kind: 'rods', rods: crowdedRods }, { lang: 'de', now: FP_NOW });
         const crowdedUrl = saveSet('Rody-mapa.html', crowdedSet);
-        for (const width of [1440, 390]) {
-            await page.setViewportSize({ width, height: 900 });
+        const measure = (m: Element) => {
+            const vis = (e: Element) => e.getClientRects().length > 0;
+            const box = (e: Element) => e.getBoundingClientRect();
+            const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            const mb = box(m);
+            const pills = [...m.querySelectorAll<HTMLElement>('.pp-map-cl')].filter(vis);
+            const pts = [...m.querySelectorAll<HTMLElement>('.pp-map-pt:not(.pp-map-cl)')].filter(vis);
+            const labels = [...m.querySelectorAll<HTMLElement>('.pp-map-lb')].filter(vis);
+            const marks = [...pills, ...pts, ...labels];
+            const overlaps: string[] = [];
+            marks.forEach((a, i) => marks.slice(i + 1).forEach(b => { if (hit(box(a), box(b))) overlaps.push(`${a.textContent} × ${b.textContent}`); }));
+            const outside = labels.filter(l => { const r = box(l); return r.left < mb.left - 0.5 || r.right > mb.right + 0.5 || r.top < mb.top - 0.5 || r.bottom > mb.bottom + 0.5; }).map(l => l.textContent);
+            return {
+                pills: pills.map(e => {
+                    const range = document.createRange();
+                    range.selectNodeContents(e.firstChild!);
+                    const t = range.getBoundingClientRect(), r = box(e);
+                    return {
+                        text: e.textContent ?? '', title: e.title, clipped: e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth,
+                        inside: t.left >= r.left - 0.5 && t.right <= r.right + 0.5, off: Math.abs((t.top + t.bottom) / 2 - (r.top + r.bottom) / 2),
+                    };
+                }),
+                labels: labels.length, overlaps, outside,
+                key: [...m.parentElement!.querySelectorAll('.pp-map-key')].some(vis),
+                pick: [...m.parentElement!.querySelectorAll('.pp-map-pick')].some(vis),
+                sideways: document.documentElement.scrollWidth > window.innerWidth,
+            };
+        };
+        const check = (seen: Awaited<ReturnType<typeof measure>>, tag: string) => {
+            expect(seen.pills.length, tag).toBeGreaterThanOrEqual(2);
+            for (const p of seen.pills) {
+                expect(p.text, tag).toMatch(/^\d+$/);
+                expect(p.title, tag).toMatch(new RegExp(`^${p.text} Orte: `));
+                expect(p.clipped, `${tag} ${p.text}`).toBe(false);
+                expect(p.inside, `${tag} ${p.text}`).toBe(true);
+                expect(p.off, `${tag} ${p.text}`).toBeLessThanOrEqual(1.5);
+            }
+            expect(seen.labels, tag).toBeGreaterThan(0);
+            expect(seen.overlaps, tag).toEqual([]);
+            expect(seen.outside, tag).toEqual([]);
+            expect(seen.sideways, tag).toBe(false);
+        };
+        for (const [width, height] of [[1440, 900], [1024, 800], [800, 900], [641, 900], [390, 844], [844, 390]] as const) {
+            await page.setViewportSize({ width, height });
             await page.goto(`${crowdedUrl}#${crowdedSet.mapSlug}`);
             await expect.poll(() => shown(page)).toEqual([crowdedSet.mapSlug]);
             const map = page.locator(`#${crowdedSet.mapSlug} .pp-map`);
-            await expect(map.locator('.pp-map-cl').first()).toBeVisible();
-            const seen = await map.evaluate((m) => {
-                const vis = (e: Element) => e.getClientRects().length > 0;
-                const box = (e: Element) => e.getBoundingClientRect();
-                const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-                const pills = [...m.querySelectorAll<HTMLElement>('.pp-map-cl')].filter(vis);
-                const marks = [...pills, ...[...m.querySelectorAll<HTMLElement>('.pp-map-pt:not(.pp-map-cl)')].filter(vis), ...[...m.querySelectorAll<HTMLElement>('.pp-map-lb')].filter(vis)];
-                const overlaps: string[] = [];
-                marks.forEach((a, i) => marks.slice(i + 1).forEach(b => { if (hit(box(a), box(b))) overlaps.push(`${a.textContent} × ${b.textContent}`); }));
-                return {
-                    pills: pills.map(e => {
-                        const range = document.createRange();
-                        range.selectNodeContents(e.firstChild!);
-                        const t = range.getBoundingClientRect(), r = box(e);
-                        return { text: e.textContent ?? '', title: e.title, clipped: e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth, off: Math.abs((t.top + t.bottom) / 2 - (r.top + r.bottom) / 2) };
-                    }),
-                    overlaps,
-                    sideways: document.documentElement.scrollWidth > window.innerWidth,
-                };
-            });
-            expect(seen.pills.length, `${width}`).toBeGreaterThanOrEqual(3);
-            for (const p of seen.pills) {
-                expect(p.text, `${width}`).toMatch(/^\d+ míst[ao]?$/);
-                expect(p.title, `${width}`).toMatch(/^Místa \d/);
-                expect(p.clipped, `${width} ${p.text}`).toBe(false);
-                expect(p.off, `${width} ${p.text}`).toBeLessThanOrEqual(1.5);
-            }
-            expect(seen.pills.map(p => p.text), `${width}`).toContain('46 míst');
-            expect(seen.overlaps, `${width}`).toEqual([]);
-            expect(seen.sideways, `${width}`).toBe(false);
+            await expect(map.locator('.pp-map-cl:visible').first()).toBeVisible();
+            const seen = await map.evaluate(measure);
+            check(seen, `${width}×${height}`);
+            expect(seen.key, `${width}`).toBe(false);
         }
+        // Print, A4 upright and wide: the plan's labels, the key under the map, no panel.
+        for (const width of [718, 1047]) {
+            await page.setViewportSize({ width, height: 1000 });
+            await page.goto(`${crowdedUrl}#${crowdedSet.mapSlug}`);
+            await expect.poll(() => shown(page)).toEqual([crowdedSet.mapSlug]);
+            const pick = page.locator(`#${crowdedSet.mapSlug} .pp-map-cl:visible`).first();
+            await pick.evaluate(e => e.scrollIntoView({ block: 'center' }));
+            await pick.click();
+            await page.emulateMedia({ media: 'print' });
+            await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+            const seen = await page.locator(`#${crowdedSet.mapSlug} .pp-map`).evaluate(measure);
+            check(seen, `print ${width}`);
+            expect(seen.key, `print ${width}`).toBe(true);
+            expect(seen.pick, `print ${width}`).toBe(false);
+            await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+            await page.emulateMedia({ media: 'screen' });
+        }
+        // Without JavaScript: the plan's labels, the key visible.
+        const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+        const nojs = await ctx.newPage();
+        await nojs.goto(`${crowdedUrl}#${crowdedSet.mapSlug}`);
+        const seen = await nojs.locator(`#${crowdedSet.mapSlug} .pp-map`).evaluate(measure);
+        check(seen, 'no-js');
+        expect(seen.key, 'no-js').toBe(true);
+        await ctx.close();
+    });
+
+    test('a crowded map: a cluster clicked shows its places under the map; a place there selects its row; again on the mark clears (1211)', async ({ page }) => {
+        const { data: crowdedData } = crowdedMapFixture();
+        const crowdedRods = rods(buildLineages(crowdedData)).filter(r => !r.small).map(r => r.id);
+        const crowdedSet = buildPageSet(crowdedData, { kind: 'rods', rods: crowdedRods }, { lang: 'cs', now: FP_NOW });
+        const crowdedUrl = saveSet('Rody-mapa-vyber.html', crowdedSet);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto(`${crowdedUrl}#${crowdedSet.mapSlug}`);
+        await expect.poll(() => shown(page)).toEqual([crowdedSet.mapSlug]);
+        const sec = page.locator(`#${crowdedSet.mapSlug}`);
+        const pill = sec.locator('.pp-map-cl:visible').first();
+        const n = Number(await pill.textContent());
+        const panel = sec.locator('.pp-map-pick');
+        await expect(panel).toBeHidden();
+        await pill.evaluate(e => e.scrollIntoView({ block: 'center' }));
+        await pill.click();
+        await expect(panel).toBeVisible();
+        await expect(panel.locator('.pp-map-pick-it')).toHaveCount(n);
+        await expect(panel.locator('.pp-map-pick-h')).toContainText(`${n} míst`);
+        await expect(sec.locator('.pp-map-row.is-sel')).toHaveCount(n);
+        await panel.locator('.pp-map-pick-it').nth(1).click();
+        await expect(sec.locator('.pp-map-row.is-sel')).toHaveCount(1);
+        await expect(panel.locator('.pp-map-pick-show')).toBeVisible();
+        await expect(panel.locator('.pp-map-pick-it')).toHaveCount(0);
+        await panel.locator('.pp-map-pick-x').click();
+        await expect(panel).toBeHidden();
+        await expect(sec.locator('.pp-map-row.is-sel')).toHaveCount(0);
+        // The chosen mark again: the choice cleared (the pill in the middle, clear of the page's bar).
+        await pill.evaluate(e => e.scrollIntoView({ block: 'center' }));
+        await pill.click();
+        await expect(sec.locator('.pp-map-row.is-sel')).toHaveCount(n);
+        await pill.click();
+        await expect(sec.locator('.pp-map-row.is-sel')).toHaveCount(0);
+        await expect(panel).toBeHidden();
     });
 });
 

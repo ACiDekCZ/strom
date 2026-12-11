@@ -32,6 +32,7 @@ import { yearOf, yearFraction, parseFlexDate, widenYearSpan, yearSpanText, type 
 import { isLivingPerson } from './privacy.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { lifeEventLabel, coupleEventLabelIn } from './person-sources.js';
+import { fillMapPick, placesMapFitScript } from './map-label-fit.js';
 import {
     mercator, unmercator, outlinePaths, outlineResolution, outlineLengthInView, viewBounds, linesPath, ringsPath, lengthInView,
     WORLD, type OutlineView, type GeoLine, type GeoBounds,
@@ -316,8 +317,15 @@ const EARTH_KM = 40075.017;
 const INSET_W = 240;
 const INSET_H = 120;
 
-/** Typical box widths in px: desktop column, phone (100vw − 32 at 375). */
-const BOX_PX = { desk: 680, phone: 343 };
+/**
+ * The narrowest box of each mode in px (DEV mapa-obci-shluky §2): desktop (a window of 641 px), phone
+ * (100vw − 32 at 375). The plan places marks and labels for it and for every wider box up to `BOX_KMAX`.
+ */
+const BOX_PX = { desk: 585, phone: 343 };
+/** How many times the widest box is wider than the narrowest: desktop 960 px (a window from 1024), phone 358 (390–414). */
+export const BOX_KMAX = { d: 960 / 585, p: 358 / 343 } as const;
+/** The grid's cell in px (§3): the places in one cell are one mark. */
+export const CELL_PX = { d: 48, p: 44 } as const;
 /** Visible view units across the box: desktop (whole view), phone (the middle 2/3). */
 const UNITS_ACROSS = { desk: VIEW_W, phone: VIEW_W * 2 / 3 };
 
@@ -339,6 +347,12 @@ export interface PlannedPlace {
     inset?: { x: number; y: number };
     /** Label side on desktop/tablet and on a phone ('hide' also while the point is in a cluster there). */
     side?: { d: LabelSide; p: LabelSide };
+    /** The point's label per box where it stands alone (§2): its text and side. */
+    lab?: { d?: MapLabel; p?: MapLabel };
+    /** Where the point is drawn when it was moved into its grid cell (§3), per box; else at x, y. */
+    at?: { d?: { x: number; y: number }; p?: { x: number; y: number } };
+    /** Importance (§2): 0 first. A family line's map by its people, a person's by the place's number; relatives' places last. */
+    rank?: number;
     /** Index of the point's cluster in `plan.clusters.d` / `.p`, when it has one there (K4-29). */
     cl?: { d?: number; p?: number };
     /** Places within 3 km (state 'tiny'): distance (km, at least 1) and compass sector (0 = N … 7 = NW) from place 1. */
@@ -349,12 +363,19 @@ export interface PlannedPlace {
 export type LabelSide = 'l' | 'r' | 'a' | 'b' | 'hide';
 
 /**
- * A cluster of numbered points (K4-29): points whose centres lie closer than
- * 26 px (phone 24) in the frame, chained, drawn as one pill at their centroid
- * with one label; a pill that would touch another pill or a point takes it in
- * (1102). The pill shows how many places it holds ("3 places"), their numbers
- * ("1, 3–4") are in its tooltip and accessible name and in the list under the
- * map. Its members' rows are selected together.
+ * A mark's label (DEV mapa-obci-shluky §2): the name (cut on a word), for a cluster of more places a muted
+ * "and area" after it, the years (desktop), the side the plan gives it ('hide': the page's script may still
+ * find it a place; print and a page without JavaScript keep the plan).
+ */
+export interface MapLabel { name: string; more: string; years: string; side: LabelSide }
+
+/**
+ * A cluster of numbered points (DEV mapa-obci-shluky §3): the places in one
+ * cell of a grid (48 px, phone 44), drawn as one pill at their centroid (moved
+ * into its cell when it would touch a neighbour) with one label. The pill shows
+ * how many places it holds ("3", digits only), their names are in its tooltip
+ * and accessible name, the panel under the map and the list. Its members' rows
+ * are selected together.
  */
 export interface MapCluster {
     /** The person's places in it, in the order of their numbers. */
@@ -367,13 +388,17 @@ export interface MapCluster {
     x: number;
     y: number;
     /**
-     * The pill's text: the count of the person's places ("3 places"); one place of the person (with relatives'
-     * places): its number; a bare count for a pill of relatives' places only.
+     * The pill's text: the count of the person's places in digits ("3", over 999 "999+"); one place of the
+     * person (with relatives' places): its number; a bare count for a pill of relatives' places only.
      */
     text: string;
     /** The person's places' numbers as ranges ("1, 3–4"; '' for a pill of relatives' places only): the tooltip's. */
     nums: string;
     side: LabelSide;
+    /** Its label (none for a pill of relatives' places only). */
+    lab?: MapLabel;
+    /** Importance: the best rank of its places. */
+    rank: number;
 }
 /** The orientation layer of a small neighbourhood (§1.3a); positions in view units. */
 export interface SmallLayer {
@@ -550,29 +575,86 @@ export function labelRect(p: LabelInput, side: Exclude<LabelSide, 'hide'>, pxToU
     return { x: p.x - hw, y: side === 'a' ? p.y - off - h : p.y + off, w, h };
 }
 
+/** A value that grows with the box: `a·k + b` px, k = the box's width / the narrowest box's. */
+interface Lin { a: number; b: number }
+/** A box in px from the view's corner, for any box width k ∈ [1, kMax] (§2). */
+interface KBox { x: Lin; y: Lin; w: Lin; h: Lin }
+
 /**
- * Label sides (§1.2, round 4): right of the point (left first for a point in
- * the right third), then left, above, below — the first side clear of the view's
- * edge, a placed label, a point and the obstacles; when none is, the label is
- * left out (number only). Units: view units; `pxToUnit` converts the px sizes.
+ * Whether two boxes come closer than `gap` px for some box width k in [1, kMax] (§2): each of the four
+ * conditions of an overlap is linear in k, so the ks where they all hold are one interval.
+ */
+function kClash(p: KBox, q: KBox, gap: number, kMax: number): boolean {
+    let lo = 1, hi = kMax, loOpen = false, hiOpen = false;
+    // c·k + d < 0
+    const cond = (c: number, d: number): void => {
+        if (Math.abs(c) < 1e-9) { if (d >= 0) { lo = Infinity; } return; }
+        const r = -d / c;
+        if (c > 0) { if (r <= hi) { hi = r; hiOpen = true; } } else if (r >= lo) { lo = r; loOpen = true; }
+    };
+    cond(p.x.a - q.x.a - q.w.a, p.x.b - q.x.b - q.w.b - gap);
+    cond(q.x.a - p.x.a - p.w.a, q.x.b - p.x.b - p.w.b - gap);
+    cond(p.y.a - q.y.a - q.h.a, p.y.b - q.y.b - q.h.b - gap);
+    cond(q.y.a - p.y.a - p.h.a, q.y.b - p.y.b - p.h.b - gap);
+    return lo < hi || (lo === hi && !loOpen && !hiOpen);
+}
+
+/** A mark's box in px at k = 1: its centre grows with the box, its size does not. */
+function markKBox(p: LabelInput, pxToUnit: number): KBox {
+    const hw = p.hw ?? 11, hh = p.hh ?? 11;
+    return { x: { a: p.x / pxToUnit, b: -hw }, y: { a: p.y / pxToUnit, b: -hh }, w: { a: 0, b: 2 * hw }, h: { a: 0, b: 2 * hh } };
+}
+
+/** A label's box in px on a side of its mark, as the CSS of `.lb-d-*` / `.lb-p-*` puts it (20 px high). */
+function labelKBox(p: LabelInput, side: Exclude<LabelSide, 'hide'>, pxToUnit: number): KBox {
+    const hw = p.hw ?? 11, hh = p.hh ?? 11, X = p.x / pxToUnit, Y = p.y / pxToUnit, w = p.w, h = 20;
+    const x = side === 'r' ? hw + 5 : side === 'l' ? -hw - 5 - w : -hw;
+    const y = side === 'a' ? -hh - 2 - h : side === 'b' ? hh + 2 : -h / 2;
+    return { x: { a: X, b: x }, y: { a: Y, b: y }, w: { a: 0, b: w }, h: { a: 0, b: h } };
+}
+
+/** An obstacle given in view units: it grows with the box as a whole (insets are a share of its width). */
+function unitKBox(r: Rect, pxToUnit: number): KBox {
+    return { x: { a: r.x / pxToUnit, b: 0 }, y: { a: r.y / pxToUnit, b: 0 }, w: { a: r.w / pxToUnit, b: 0 }, h: { a: r.h / pxToUnit, b: 0 } };
+}
+
+/**
+ * Label sides (§1.2, round 4; DEV mapa-obci-shluky §2): right of the point
+ * (left first for a point in the right third), then left, above, below — the
+ * first side clear of the view's edge, a placed label, a mark and the
+ * obstacles for every box width from the narrowest to `kMax` times it (the
+ * marks move apart as the box grows, the labels keep their size); when none
+ * is, the label is left out (number only). Units: view units; `pxToUnit`
+ * converts the px sizes. `marks`: every mark of the box (default the
+ * labels' own points).
  */
 export function placeLabelSides(
     pts: readonly LabelInput[],
-    o: { minX: number; maxX: number; minY: number; maxY: number; pxToUnit: number; obstacles?: readonly Rect[] },
+    o: {
+        minX: number; maxX: number; minY: number; maxY: number; pxToUnit: number; obstacles?: readonly Rect[];
+        kMax?: number; marks?: readonly LabelInput[];
+    },
 ): LabelSide[] {
-    const placed: Rect[] = [];
-    const pointBoxes = pts.map(p => pointRect(p, o.pxToUnit));
+    const u = o.pxToUnit, kMax = o.kMax ?? 1, gap = 2;
+    const placed: KBox[] = [];
+    const marks = (o.marks ?? pts).map(m => ({ m, box: markKBox(m, u) }));
+    const obst = (o.obstacles ?? []).map(r => unitKBox(r, u));
     const third = o.minX + (o.maxX - o.minX) * 2 / 3;
-    return pts.map((p, i) => {
-        const fits = (r: Rect): boolean =>
-            r.x >= o.minX && r.x + r.w <= o.maxX && r.y >= o.minY && r.y + r.h <= o.maxY
-            && !placed.some(q => overlaps(q, r))
-            && !pointBoxes.some((q, j) => j !== i && overlaps(q, r))
-            && !(o.obstacles ?? []).some(q => overlaps(q, r));
+    // The frame grows with the box: checked at both ends (linear in k).
+    const inFrame = (b: KBox): boolean => [1, kMax].every(k => {
+        const x = b.x.a * k + b.x.b, y = b.y.a * k + b.y.b;
+        return x >= o.minX / u * k - 1e-6 && x + b.w.b <= o.maxX / u * k + 1e-6
+            && y >= o.minY / u * k - 1e-6 && y + b.h.b <= o.maxY / u * k + 1e-6;
+    });
+    return pts.map(p => {
+        const fits = (b: KBox): boolean => inFrame(b)
+            && !placed.some(q => kClash(q, b, gap, kMax))
+            && !marks.some(q => !(q.m.x === p.x && q.m.y === p.y) && kClash(q.box, b, gap, kMax))
+            && !obst.some(q => kClash(q, b, 0, kMax));
         const first: 'l' | 'r' = p.x > third ? 'l' : 'r';
         for (const side of [first, first === 'r' ? 'l' : 'r', 'a', 'b'] as const) {
-            const r = labelRect(p, side, o.pxToUnit);
-            if (fits(r)) { placed.push(r); return side; }
+            const b = labelKBox(p, side, u);
+            if (fits(b)) { placed.push(b); return side; }
         }
         return 'hide';
     });
@@ -591,7 +673,7 @@ export function numberRanges(nums: readonly number[]): string {
     return parts.join(', ');
 }
 
-/** Groups of points closer than `min` (view units), chained; single points are no group. */
+/** Groups of points closer than `min` (view units), chained; single points are no group (the world inset's dots). */
 export function chainClusters<T extends { x: number; y: number }>(pts: readonly T[], min: number): T[][] {
     const parent = pts.map((_, i) => i);
     const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
@@ -603,47 +685,101 @@ export function chainClusters<T extends { x: number; y: number }>(pts: readonly 
     return [...groups.values()].filter(g => g.length > 1);
 }
 
-/** The pill's half width in px: 7 px padding, 2 px border, ≈ 6.5 px a character of 11.5 px text; at least a point's 11. */
-export function pillHalfWidth(text: string): number {
-    return Math.max(11, Math.ceil((18 + text.length * 6.5) / 2));
+/**
+ * The places by the cell of a grid `cell` view units wide, from the view's corner (DEV mapa-obci-shluky §3):
+ * each cell with a place is one group (one place: a point), in the order of their first place.
+ */
+export function gridClusters<T extends { x: number; y: number }>(pts: readonly T[], cell: number): { cx: number; cy: number; members: T[] }[] {
+    const cells = new Map<string, { cx: number; cy: number; members: T[] }>();
+    for (const p of pts) {
+        const cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell);
+        const key = `${cx},${cy}`;
+        let c = cells.get(key);
+        if (!c) { c = { cx, cy, members: [] }; cells.set(key, c); }
+        c.members.push(p);
+    }
+    return [...cells.values()];
 }
 
-/** A cluster's pill half width in px: with places of the person and relatives, the ring (8 px, 4 px off) after the numbers. */
-export function clusterHalfWidth(c: Pick<MapCluster, 'text' | 'members' | 'rels'>): number {
-    return pillHalfWidth(c.text) + (c.members.length && c.rels.length ? 6 : 0);
+/** A mark in its grid cell: centre (view units), half its size (px), the cell's column and row. */
+export interface CellMark { x: number; y: number; hw: number; hh: number; cx: number; cy: number }
+
+/**
+ * Marks that would come closer than `2 · gap` px moved inside their cells (§3), each at most once, until none
+ * does: a mark no bigger than its cell then never touches one of another cell, in any box at least as wide
+ * as the narrowest (the centres only move apart as it grows). `cell` in view units, `pxToUnit` at the
+ * narrowest box.
+ */
+export function settleIntoCells(marks: CellMark[], cell: number, pxToUnit: number, gap = 1): void {
+    const u = pxToUnit, g = gap * u;
+    const moved = new Set<CellMark>();
+    const clamp = (v: number, lo: number, hi: number): number => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
+    for (;;) {
+        let any = false;
+        for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) {
+            const a = marks[i], b = marks[j];
+            if (Math.abs(a.x - b.x) >= (a.hw + b.hw) * u + 2 * g || Math.abs(a.y - b.y) >= (a.hh + b.hh) * u + 2 * g) continue;
+            for (const m of [a, b]) {
+                if (moved.has(m)) continue;
+                moved.add(m);
+                any = true;
+                m.x = clamp(m.x, m.cx * cell + m.hw * u + g, (m.cx + 1) * cell - m.hw * u - g);
+                m.y = clamp(m.y, m.cy * cell + m.hh * u + g, (m.cy + 1) * cell - m.hh * u - g);
+            }
+        }
+        if (!any) return;
+    }
+}
+
+/** A point's size in px (§1): at least 22, with a number of three digits at least 28. */
+export function pointSizePx(num: number, px = 22): number {
+    return Math.max(px, String(num).length >= 3 ? 28 : 22);
 }
 
 /**
- * Clusters settled (1102): a cluster whose pill (half width `hwOf`, 22 px high) would come closer than
- * `gap` px to another pill or to a lone point takes it in, and two lone points (round, radius `halfOf`,
- * 11 px) that would touch become a cluster, until nothing touches; a wide pill never covers a neighbour.
- * Groups keep the order of the points; `pxToUnit` converts the px sizes.
+ * The pill's half width in px (§1): 12 px digits of weight 600 (≈ 7.5 px each), 10 px padding and the 2 px
+ * border each side, at least 36 px; and the 1.5 px ring around it.
  */
-export function settleClusters<T extends { x: number; y: number }>(
-    pts: readonly T[], groups: readonly (readonly T[])[], hwOf: (g: readonly T[]) => number, pxToUnit: number,
-    halfOf: (q: T) => number = () => 11, gap = 2,
-): T[][] {
-    const order = new Map(pts.map((q, i) => [q, i]));
-    const byOrder = (g: T[]) => g.sort((a, b) => order.get(a)! - order.get(b)!);
-    let gs = groups.map(g => byOrder([...g]));
-    for (;;) {
-        const inGroup = new Set(gs.flat());
-        const units = [
-            ...gs.map(g => ({ g, x: g.reduce((t, m) => t + m.x, 0) / g.length, y: g.reduce((t, m) => t + m.y, 0) / g.length, hw: hwOf(g), hh: 11 })),
-            ...pts.filter(q => !inGroup.has(q)).map(q => ({ g: [q], x: q.x, y: q.y, hw: halfOf(q), hh: halfOf(q) })),
-        ];
-        let hit: [number, number] | null = null;
-        for (let i = 0; i < units.length && !hit; i++) for (let j = i + 1; j < units.length; j++) {
-            const a = units[i], b = units[j];
-            const touch = a.g.length < 2 && b.g.length < 2
-                ? Math.hypot(a.x - b.x, a.y - b.y) < (a.hw + b.hw + gap) * pxToUnit
-                : Math.abs(a.x - b.x) < (a.hw + b.hw + gap) * pxToUnit && Math.abs(a.y - b.y) < (a.hh + b.hh + gap) * pxToUnit;
-            if (touch) { hit = [i, j]; break; }
-        }
-        if (!hit) return gs.sort((a, b) => order.get(a[0])! - order.get(b[0])!);
-        const [a, b] = [units[hit[0]].g, units[hit[1]].g];
-        gs = [...gs.filter(g => g !== a && g !== b), byOrder([...a, ...b])];
-    }
+export function pillHalfWidth(text: string): number {
+    return Math.max(18, Math.ceil((24 + text.length * 7.5) / 2)) + 1.5;
+}
+
+/**
+ * A cluster's pill half width in px: one place of the person with relatives' places its number in a pill of
+ * 7 px padding without the ring; with places of the person and relatives, the hollow ring (8 px, 4 px off)
+ * after the count.
+ */
+export function clusterHalfWidth(c: Pick<MapCluster, 'text' | 'members' | 'rels'>): number {
+    const base = c.members.length === 1 ? Math.max(11, Math.ceil((18 + c.text.length * 7.5) / 2)) : pillHalfWidth(c.text);
+    return base + (c.members.length && c.rels.length ? 6 : 0);
+}
+
+/** A cluster's pill half height in px: 22 px high, the ring 1.5 px around (none for one place of the person). */
+export function clusterHalfHeight(c: Pick<MapCluster, 'members'>): number {
+    return c.members.length === 1 ? 11 : 12.5;
+}
+
+/** The count on a cluster's pill (§1): digits only, over 999 "999+". */
+function countText(n: number): string {
+    return n > 999 ? '999+' : String(n);
+}
+
+/** Words a cut name never ends with (§2): prepositions of place names. */
+const LABEL_STOP = new Set(['pod', 'nad', 'při', 'pri', 'bei', 'an', 'am', 'im', 'in', 'ob', 'nach', 'unter', 'ober', 'przy', 'koło', 'kolo', 'near', 'upon', 'on']);
+
+/**
+ * A name cut for a label (§2): at most `max` characters with "…", on a word's end when the last space is
+ * not too early, never ending with a word of two letters or less or a preposition
+ * ("Nová Ves u Vysokého Brodu", 16 → "Nová Ves…"). A name within `max` stays whole.
+ */
+export function labelName(name: string, max: number): string {
+    if (name.length <= max) return name;
+    let s = name.slice(0, max - 1);
+    const sp = s.lastIndexOf(' ');
+    if (name[max - 1] !== ' ' && sp >= max / 2) s = s.slice(0, sp);
+    const words = s.replace(/[\s,.;–-]+$/, '').split(' ').filter(Boolean);
+    while (words.length > 1 && (words[words.length - 1].length <= 2 || LABEL_STOP.has(words[words.length - 1].toLowerCase()))) words.pop();
+    return `${words.join(' ')}…`;
 }
 
 /** The last year of a "1890–1900" year label; null for anything else ("před 1965", one year). */
@@ -652,13 +788,12 @@ function rangeEnd(label: string | undefined): number | null {
     return m ? Number(m[1]) : null;
 }
 
-/** A cluster's label: the members' names (more than two: "first +n") and, on desktop, their years first–last. */
-export function clusterLabel(c: Pick<MapCluster, 'members'>, S: MapStrings): { name: string; years: string } {
-    const name = S.personPage.map.cluster(c.members.map(m => m.name));
+/** A cluster's years first–last (desktop labels, the panel): a range's last year counts too. */
+export function clusterYears(members: readonly PlannedPlace[]): string {
     // A point's last year counts too: a range ("1810–2019", a place of the Map of places) ends at its second year.
-    const ys = c.members.flatMap(m => m.points.flatMap(q => [q.year, rangeEnd(q.yearLabel)])).filter((y): y is number => y !== null);
+    const ys = members.flatMap(m => m.points.flatMap(q => [q.year, rangeEnd(q.yearLabel)])).filter((y): y is number => y !== null);
     const lo = Math.min(...ys), hi = Math.max(...ys);
-    return { name, years: !ys.length ? '' : lo === hi ? String(lo) : `${lo}–${hi}` };
+    return !ys.length ? '' : lo === hi ? String(lo) : `${lo}–${hi}`;
 }
 
 /**
@@ -682,6 +817,11 @@ export function labelWidthPx(name: string, years: string): number {
     return Math.ceil(name.length * 7 + (years ? 6 + years.length * 6 : 0) + 12);
 }
 
+/** A label's width as the plan reckons it (§2): the estimate and 10 % to spare; the muted "and area" after a space. */
+export function mapLabelWidthPx(l: Pick<MapLabel, 'name' | 'more' | 'years'>): number {
+    return Math.ceil(labelWidthPx(l.more ? `${l.name} ${l.more}` : l.name, l.years) * 1.1);
+}
+
 /**
  * Plan the map (pure): group the points by place, number them by first visit,
  * pick the state (§1.5), the frame (§1.3), the inset, the scale bar and the
@@ -693,6 +833,8 @@ export function planPlacesMap(
         kidPlaces: boolean; lang?: Language; minPlaces?: number;
         /** A family line's map: a point's size in px by its place (else 22). */
         pointPx?: (placeKey: string) => number;
+        /** A family line's map: how many people a place has (the labels' order and a cluster's name, §2). */
+        weight?: (placeKey: string) => number;
     },
 ): MapPlan {
     const g = geo ?? {};
@@ -810,43 +952,61 @@ export function planPlacesMap(
     }
     const route = routePlaces.map(p => ({ x: p.x!, y: p.y! }));
 
-    // Clusters (K4-29): points closer than 26 px on desktop, 24 px on a phone, chained; the relatives'
-    // hollow points join them the same way (round 5, K5-33).
-    // A pill shows the count of the person's places, their numbers go to its tooltip (1102); one place of the
-    // person with relatives' places keeps its number. A pill that would touch another pill or a point takes it
-    // in (settleClusters), so no two pills cover each other.
+    // Importance (DEV mapa-obci-shluky §2): a family line's places by their people (more first), then by the
+    // first year; a person's by their number; relatives' places after them.
+    const firstYear = (q: PlannedPlace): number => Math.min(...q.points.map(x => x.year ?? Infinity));
+    const ranked = opts.weight
+        ? [...ownGeo].sort((a, b) => opts.weight!(b.placeKey) - opts.weight!(a.placeKey) || firstYear(a) - firstYear(b) || a.num - b.num)
+        : [...ownGeo];
+    [...ranked, ...near].forEach((q, i) => { q.rank = i; });
+
+    // Clusters (§3): the places in one cell of a grid (48 px, phone 44) are one mark, the relatives' hollow
+    // points too (round 5, K5-33). A pill shows the count of the person's places in digits, one place of
+    // the person with relatives' places keeps its number. Marks that would touch move inside their cells,
+    // so no mark ever covers another.
     const clusters: { d: MapCluster[]; p: MapCluster[] } = { d: [], p: [] };
-    // Half a lone point's size in px: 11, a family line's point by its people.
-    const half = (q: PlannedPlace): number => (opts.pointPx && !q.rel ? opts.pointPx(q.placeKey) / 2 : 11);
+    // Half a lone point's size in px: 11 (14 for three digits), a family line's point by its people.
+    const half = (q: PlannedPlace): number => (q.rel ? 11 : pointSizePx(q.num, opts.pointPx ? opts.pointPx(q.placeKey) : 22) / 2);
     const toCluster = (all: readonly PlannedPlace[]): MapCluster => {
         const ms = all.filter(m => !m.rel).sort((a, b) => a.num - b.num);
         const rs = all.filter(m => m.rel);
         return {
-            members: ms, rels: rs, side: 'hide',
-            text: ms.length > 1 ? S.personPage.map.clusterCount(ms.length) : ms.length ? String(ms[0].num) : String(rs.length),
+            members: ms, rels: rs, side: 'hide', rank: Math.min(...all.map(m => m.rank ?? Infinity)),
+            text: ms.length > 1 ? countText(ms.length) : ms.length ? String(ms[0].num) : String(rs.length),
             nums: numberRanges(ms.map(m => m.num)),
             x: all.reduce((t, m) => t + m.x!, 0) / all.length, y: all.reduce((t, m) => t + m.y!, 0) / all.length,
         };
     };
+    let moved = false;
     for (const mode of ['d', 'p'] as const) {
-        const min = mode === 'd' ? 26 * pxD : 24 * pxP;
-        const pts = [...ownGeo, ...near].map(q => ({ q, x: q.x!, y: q.y! }));
-        const groups = settleClusters(pts, chainClusters(pts, min), g => clusterHalfWidth(toCluster(g.map(m => m.q))), mode === 'd' ? pxD : pxP,
-            m => half(m.q));
-        for (const group of groups) {
-            const all = group.map(m => m.q);
+        const u = PX_TO_UNIT[mode], cell = CELL_PX[mode] * u;
+        const cells = gridClusters([...ownGeo, ...near].map(q => ({ q, x: q.x!, y: q.y! })), cell);
+        const marks = cells.map(c => {
+            const all = c.members.map(m => m.q);
+            if (all.length === 1) return { q: all[0], c: null, x: all[0].x!, y: all[0].y!, hw: half(all[0]), hh: half(all[0]), cx: c.cx, cy: c.cy };
+            const cl = toCluster(all);
+            return { q: null, c: cl, x: cl.x, y: cl.y, hw: clusterHalfWidth(cl), hh: clusterHalfHeight(cl), cx: c.cx, cy: c.cy };
+        });
+        settleIntoCells(marks, cell, u);
+        for (const m of marks) {
+            if (m.q) {
+                if (m.x !== m.q.x || m.y !== m.q.y) { m.q.at = { ...m.q.at, [mode]: { x: m.x, y: m.y } }; moved = true; }
+                continue;
+            }
+            const cl = m.c!;
+            cl.x = m.x; cl.y = m.y;
             const idx = clusters[mode].length;
-            for (const m of all) m.cl = { ...m.cl, [mode]: idx };
-            clusters[mode].push(toCluster(all));
+            for (const q of [...cl.members, ...cl.rels]) q.cl = { ...q.cl, [mode]: idx };
+            clusters[mode].push(cl);
         }
     }
-    // The path as drawn: a member at its cluster's pill, no segment inside a cluster.
+    // The path as drawn: a member at its cluster's pill, no segment inside a cluster; a moved point where drawn.
     const routeOf = (mode: 'd' | 'p') => {
         const out: { x: number; y: number }[] = [];
         for (const p of routePlaces) {
             const ci = p.cl?.[mode];
             const c = ci !== undefined ? clusters[mode][ci] : undefined;
-            const at = c ? { x: c.x, y: c.y } : { x: p.x!, y: p.y! };
+            const at = c ? { x: c.x, y: c.y } : p.at?.[mode] ?? { x: p.x!, y: p.y! };
             const prev = out[out.length - 1];
             if (!prev || prev.x !== at.x || prev.y !== at.y) out.push(at);
         }
@@ -892,47 +1052,69 @@ export function planPlacesMap(
         });
     }
 
-    // Labels: desktop (the whole view) and phone (the middle 2/3, short years).
+    // Labels (§2): desktop (the whole view) and phone (the middle 2/3, short years), clear of each other, the
+    // marks and the obstacles for every box width of the mode.
     const onMain = [...ownGeo, ...near];
     const deskObst = inset ? [insetRects(inset.corner).d] : where?.corner ? [whereRects(where.corner).d] : [];
     const phoneObst = inset ? [insetRects(inset.corner).p] : where?.corner ? [whereRects(where.corner).p] : [];
     if (small?.anchor) deskObst.push(anchorRect(small.anchor));
     if (small?.arrow) { deskObst.push(arrowRect(small.arrow, 'd')); phoneObst.push(arrowRect(small.arrow, 'p')); }
-    // A pill of relatives' places only has no label, but no other label may cover it.
-    for (const mode of ['d', 'p'] as const) {
-        for (const c of clusters[mode]) {
-            if (c.members.length) continue;
-            (mode === 'd' ? deskObst : phoneObst).push(pointRect({ x: c.x, y: c.y, w: 0, hw: clusterHalfWidth(c) }, mode === 'd' ? pxD : pxP));
-        }
+    // The scale bar, bottom left 10 px off the edges: its bar and its text above it (≈ 22 px, at least 50 px wide).
+    if (scale) {
+        deskObst.push({ x: 0, y: VIEW_H - 32 * pxD, w: 10 * pxD + Math.max(scale.units, 50 * pxD), h: 32 * pxD });
+        phoneObst.push({ x: SAFE.x0, y: VIEW_H - 32 * pxP, w: 10 * pxP + Math.max(scale.units, 50 * pxP), h: 32 * pxP });
     }
     const attr: Rect = { x: VIEW_W - 150, y: 0, w: 150, h: 18 };
-    // Per mode the labels of the points outside a cluster and of the clusters, in the order of the places.
-    type Item = { input: LabelInput; set: (side: LabelSide) => void };
+    const LIMIT = { d: { pt: 22, cl: 16 }, p: { pt: 16, cl: 12 } } as const;
+    const pointLab = (q: PlannedPlace, mode: 'd' | 'p'): MapLabel => {
+        // A family line's place: its period on desktop, none on a phone; a person's: the years (§2).
+        const years = opts.pointPx && !q.rel ? (mode === 'd' ? yearText(q.points[0]) : '') : labelYears(q.points)[mode];
+        return { name: labelName(q.name, LIMIT[mode].pt), more: '', years, side: 'hide' };
+    };
+    const clusterLab = (c: MapCluster, mode: 'd' | 'p'): MapLabel | undefined => {
+        if (!c.members.length) return undefined;
+        if (c.members.length === 1) return pointLab(c.members[0], mode);
+        const own = [...c.members].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+        const years = mode === 'd' ? clusterYears(c.members) : '';
+        if (own.length === 2 && own[0].name.length + own[1].name.length + 3 <= LIMIT[mode].pt) {
+            return { name: `${own[0].name} · ${own[1].name}`, more: '', years, side: 'hide' };
+        }
+        return { name: labelName(own[0].name, LIMIT[mode].cl), more: S.personPage.map.areaMore, years, side: 'hide' };
+    };
+    type Item = { input: LabelInput; lab?: MapLabel; rank: number };
     const items = (mode: 'd' | 'p'): Item[] => {
         const out: Item[] = [];
         for (const p of onMain) {
-            const ci = p.cl?.[mode];
-            if (ci === undefined) {
-                out.push({ input: { x: p.x!, y: p.y!, w: labelWidthPx(p.name, labelYears(p.points)[mode]), hw: half(p), hh: half(p) },
-                    set: side => { p.side = { ...(p.side ?? { d: 'hide', p: 'hide' }), [mode]: side }; } });
+            if (p.cl?.[mode] !== undefined) {
+                p.side = { ...(p.side ?? { d: 'hide', p: 'hide' }), [mode]: 'hide' };
                 continue;
             }
-            p.side = { ...(p.side ?? { d: 'hide', p: 'hide' }), [mode]: 'hide' };
-            const c = clusters[mode][ci];
-            if (c.members[0] !== p) continue;
-            const lab = clusterLabel(c, S);
-            out.push({ input: { x: c.x, y: c.y, w: labelWidthPx(lab.name, mode === 'd' ? lab.years : ''), hw: clusterHalfWidth(c) },
-                set: side => { c.side = side; } });
+            const at = p.at?.[mode] ?? { x: p.x!, y: p.y! };
+            const lab = pointLab(p, mode);
+            p.lab = { ...p.lab, [mode]: lab };
+            out.push({ input: { ...at, w: mapLabelWidthPx(lab), hw: half(p), hh: half(p) }, lab, rank: p.rank ?? 0 });
         }
-        return out;
+        for (const c of clusters[mode]) {
+            const lab = clusterLab(c, mode);
+            if (lab) c.lab = lab;
+            out.push({ input: { x: c.x, y: c.y, w: lab ? mapLabelWidthPx(lab) : 0, hw: clusterHalfWidth(c), hh: clusterHalfHeight(c) }, lab, rank: c.rank });
+        }
+        return out.sort((a, b) => a.rank - b.rank);
     };
     const itemsD = items('d'), itemsP = items('p');
-    const sideD = placeLabelSides(itemsD.map(i => i.input),
-        { minX: 4, maxX: VIEW_W - 4, minY: 2, maxY: VIEW_H - 2, pxToUnit: pxD, obstacles: [...deskObst, attr] });
-    const sideP = placeLabelSides(itemsP.map(i => i.input),
-        { minX: SAFE.x0 + 3, maxX: SAFE.x1 - 3, minY: 2, maxY: VIEW_H - 2, pxToUnit: pxP, obstacles: phoneObst });
-    itemsD.forEach((it, i) => it.set(sideD[i]));
-    itemsP.forEach((it, i) => it.set(sideP[i]));
+    const sidesOf = (its: Item[], o: Parameters<typeof placeLabelSides>[1]): void => {
+        const withLab = its.filter(i => i.lab);
+        const sides = placeLabelSides(withLab.map(i => i.input), { ...o, marks: its.map(i => i.input) });
+        withLab.forEach((it, i) => { it.lab!.side = sides[i]; });
+    };
+    sidesOf(itemsD, { minX: 4, maxX: VIEW_W - 4, minY: 2, maxY: VIEW_H - 2, pxToUnit: pxD, kMax: BOX_KMAX.d, obstacles: [...deskObst, ...(where ? [] : [attr])] });
+    sidesOf(itemsP, { minX: SAFE.x0 + 3, maxX: SAFE.x1 - 3, minY: 2, maxY: VIEW_H - 2, pxToUnit: pxP, kMax: BOX_KMAX.p, obstacles: phoneObst });
+    for (const p of onMain) {
+        if (p.lab?.d) p.side = { ...(p.side ?? { d: 'hide', p: 'hide' }), d: p.lab.d.side };
+        if (p.lab?.p) p.side = { ...(p.side ?? { d: 'hide', p: 'hide' }), p: p.lab.p.side };
+    }
+    for (const mode of ['d', 'p'] as const) for (const c of clusters[mode]) c.side = c.lab?.side ?? 'hide';
+    const sideD = itemsD.map(i => i.lab?.side ?? 'hide'), sideP = itemsP.map(i => i.lab?.side ?? 'hide');
     if (small) {
         const labRects = (mode: 'd' | 'p'): Rect[] => {
             const u = mode === 'd' ? pxD : pxP;
@@ -962,7 +1144,7 @@ export function planPlacesMap(
         small.rings.lab = ringLabelSpots(small.rings, route, { d: rectsD, p: rectsP });
     }
 
-    const anyCluster = clusters.d.length > 0 || clusters.p.length > 0;
+    const anyCluster = clusters.d.length > 0 || clusters.p.length > 0 || moved;
     return {
         state: 'map', places: [...ownGeo, ...near, ...far], noPos, view, ...(scale ? { scale } : {}), route,
         ...(anyCluster ? { clusters, routes } : {}),
@@ -1307,6 +1489,8 @@ export interface PlacesMapCtx {
         title: string;
         size: (placeKey: string) => number;
         row: (placeKey: string) => string;
+        /** How many people a place has: the labels' order, a cluster's name and the panel's counts (§2, §3). */
+        weight?: (placeKey: string) => number;
     };
     /**
      * A shared event's "with Terezie, Bohumil, Anežka" line (spec 085 §2g),
@@ -1428,7 +1612,10 @@ export function mapPathRowHtml(lang: Language): string {
  *   - `data-pp-action="map:path"` (app, `ctx.path`): the ancestors' path in Migration over time.
  */
 export function placesMapHtml(points: readonly PlacePoint[], geo: Readonly<Record<string, PlaceGeo>> | undefined, ctx: PlacesMapCtx): string {
-    const plan = planPlacesMap(points, geo, { kidPlaces: ctx.kidPlaces, lang: ctx.lang, ...(ctx.group ? { pointPx: ctx.group.size } : {}) });
+    const plan = planPlacesMap(points, geo, {
+        kidPlaces: ctx.kidPlaces, lang: ctx.lang,
+        ...(ctx.group ? { pointPx: ctx.group.size, ...(ctx.group.weight ? { weight: ctx.group.weight } : {}) } : {}),
+    });
     if (plan.state === 'none') return '';
     const S = getStringsForLang(ctx.lang);
     const M = S.personPage.map;
@@ -1493,7 +1680,7 @@ export function placesMapHtml(points: readonly PlacePoint[], geo: Readonly<Recor
 function placesBodyHtml(plan: MapPlan, S: MapStrings, ctx: PlacesMapCtx, sel: string | null): string {
     const M = S.personPage.map;
     const app = ctx.mode === 'app';
-    const map = plan.state === 'map' ? mapHtml(plan, S, sel, ctx.lang, ctx.group) : '';
+    const map = plan.state === 'map' ? mapHtml(plan, S, sel, ctx.lang, ctx.group) + pickHtml(S) + clusterKeyHtml(plan, S) : '';
     const list = listHtml(plan, S, ctx, sel);
     const note = plan.state === 'noGeo'
         ? `<p class="pp-map-note">${esc(M.noGeo)}${app ? ` ${esc(M.noGeoHint)}` : ''}</p>` : '';
@@ -1649,56 +1836,102 @@ function mapHtml(plan: MapPlan, S: MapStrings, sel: string | null, lang: Languag
 
     let pts = '';
     let labels = '';
+    const posOf = (at: { x: number; y: number }): string => `left:${pct(at.x, VIEW_W)};top:${pct(at.y, VIEW_H)}`;
+    // A label (§2): every label is drawn, the ones the plan leaves out too (the page's script may find them a
+    // place in a wider box); `only` marks a label of one box (its position or text differs in the other).
+    const labelHtml = (cls: string, pos: string, hw: number, hh: number, rank: number, d: MapLabel | undefined, p: MapLabel | undefined, only: '' | 'd' | 'p'): string => {
+        const l = (d ?? p)!;
+        const more = l.more ? `<span class="pp-map-lb-more"> ${esc(l.more)}</span>` : '';
+        const yrs = (only !== 'p' && d?.years ? `<span class="pp-map-yr y-d">${esc(d.years)}</span>` : '')
+            + (only !== 'd' && p?.years ? `<span class="pp-map-yr y-p">${esc(p.years)}</span>` : '');
+        return `<span class="pp-map-lb${cls} lb-d-${d && only !== 'p' ? d.side : 'hide'} lb-p-${p && only !== 'd' ? p.side : 'hide'}" data-pp-lp="${rank}"${only ? ` data-pp-lm="${only}"` : ''}`
+            + ` style="${pos};--hw:${f1(hw)}px;--hh:${f1(hh)}px" aria-hidden="true">${esc(l.name)}${more}${yrs}</span>`;
+    };
+    const sameText = (a?: MapLabel, b?: MapLabel): boolean => !!a && !!b && a.name === b.name && a.more === b.more;
     // Relatives' hollow circles under the numbered points.
     const onMain = plan.places.filter(p => p.x !== undefined && p.y !== undefined);
     for (const p of [...onMain.filter(q => q.rel), ...onMain.filter(q => !q.rel)]) {
         const isSel = isSelected(sel, [p.placeKey]) ? ' is-sel' : '';
-        const pos = `left:${pct(p.x!, VIEW_W)};top:${pct(p.y!, VIEW_H)}`;
-        // A point inside a cluster gives way to the cluster's pill in that box.
-        const inCl = `${p.cl?.d !== undefined ? ' cl-d' : ''}${p.cl?.p !== undefined ? ' cl-p' : ''}`;
-        if (p.rel) {
-            pts += `<button type="button" class="pp-map-pt pp-map-pt--rel${inCl}${isSel}" style="${pos}" data-pp-map-place="${esc(p.placeKey)}" aria-label="${esc(p.full)}"></button>`;
-        } else {
-            const sized = group ? ` sp-map-sz" style="${pos};--pt:${group.size(p.placeKey)}px` : `" style="${pos}`;
-            pts += `<button type="button" class="pp-map-pt${inCl}${isSel}${sized}" data-pp-map-place="${esc(p.placeKey)}" aria-label="${p.num} ${esc(p.full)}">${p.num}</button>`;
+        const lone = { d: p.cl?.d === undefined, p: p.cl?.p === undefined };
+        const at = { d: posOf(p.at?.d ?? { x: p.x!, y: p.y! }), p: posOf(p.at?.p ?? { x: p.x!, y: p.y! }) };
+        const rank = p.rank ?? 0;
+        const size = p.rel ? 22 : group ? pointSizePx(p.num, group.size(p.placeKey)) : pointSizePx(p.num);
+        // A point inside a cluster gives way to the cluster's pill in that box; a point moved into its cell
+        // differently per box is drawn per box.
+        const button = (inCl: string, pos: string): string => (p.rel
+            ? `<button type="button" class="pp-map-pt pp-map-pt--rel${inCl}${isSel}" style="${pos}" data-pp-map-place="${esc(p.placeKey)}" data-pp-lp="${rank}" title="${esc(p.full)}" aria-label="${esc(p.full)}"></button>`
+            : `<button type="button" class="pp-map-pt${String(p.num).length >= 3 ? ' pp-map-pt--n3' : ''}${inCl}${isSel}${group ? ' sp-map-sz' : ''}" style="${pos}${group ? `;--pt:${size}px` : ''}"`
+                + ` data-pp-map-place="${esc(p.placeKey)}" data-pp-lp="${rank}" title="${esc(p.full)}" aria-label="${p.num} ${esc(p.full)}">${p.num}</button>`);
+        const cls = p.rel ? ' pp-map-lb--rel' : '';
+        const hw = p.rel ? 11 : size / 2;
+        if (lone.d && lone.p) {
+            // Moved into its cell differently per box: one button, the phone's position in --xp/--yp.
+            const pAt = p.at?.p ?? { x: p.x!, y: p.y! };
+            pts += at.d === at.p ? button('', at.d) : button(' pp-map-pt--mv', `${at.d};--xp:${pct(pAt.x, VIEW_W)};--yp:${pct(pAt.y, VIEW_H)}`);
+            const d = p.lab?.d, ph = p.lab?.p;
+            if (sameText(d, ph) && at.d === at.p) labels += labelHtml(cls, at.d, hw, hw, rank, d, ph, '');
+            else {
+                if (d) labels += labelHtml(cls, at.d, hw, hw, rank, d, undefined, 'd');
+                if (ph) labels += labelHtml(cls, at.p, hw, hw, rank, undefined, ph, 'p');
+            }
+            continue;
         }
-        const period = group ? yearText(p.points[0]) : '';
-        const yrs = group ? { d: period, p: period } : labelYears(p.points);
-        const side = p.side ?? { d: 'r', p: 'r' };
-        if (side.d === 'hide' && side.p === 'hide') continue;
-        // A family line's bigger point moves its label off its edge (1102).
-        const big = group && !p.rel && group.size(p.placeKey) !== 22 ? `;--hw:${group.size(p.placeKey) / 2}px;--hh:${group.size(p.placeKey) / 2}px` : '';
-        labels += `<span class="pp-map-lb lb-d-${side.d} lb-p-${side.p}${p.rel ? ' pp-map-lb--rel' : ''}" style="${pos}${big}" aria-hidden="true">`
-            + `${esc(p.name)}${yrs.d ? `<span class="pp-map-yr y-d">${esc(yrs.d)}</span>` : ''}${yrs.p ? `<span class="pp-map-yr y-p">${esc(yrs.p)}</span>` : ''}</span>`;
+        if (!lone.d && !lone.p) { pts += button(' cl-d cl-p', at.d); continue; }
+        if (lone.d) {
+            pts += button(' cl-p', at.d);
+            if (p.lab?.d) labels += labelHtml(cls, at.d, hw, hw, rank, p.lab.d, undefined, 'd');
+        }
+        if (lone.p) {
+            pts += button(' cl-d', at.p);
+            if (p.lab?.p) labels += labelHtml(cls, at.p, hw, hw, rank, undefined, p.lab.p, 'p');
+        }
     }
 
-    // Clusters (K4-29): one pill and one label each, per box; a cluster alike in both boxes once.
+    // Clusters (§1, §3): one pill and one label each, per box; a cluster alike in both boxes once.
     const cd = plan.clusters?.d ?? [], cp = plan.clusters?.p ?? [];
     const same = (a: PlannedPlace[], b: PlannedPlace[]) => a.length === b.length && a.every((m, i) => m === b[i]);
-    const sameAs = (c: MapCluster, list: MapCluster[]) => list.find(o => same(o.members, c.members) && same(o.rels, c.rels));
-    const clusterHtml = (c: MapCluster, sides: { d: LabelSide; p: LabelSide }, only: '' | 'd' | 'p') => {
-        // The relatives' places are selected with the pill too (round 5, K5-33).
-        const keys = [...c.members, ...c.rels].map(m => m.placeKey);
+    const sameAs = (c: MapCluster, list: MapCluster[]) => list.find(o => same(o.members, c.members) && same(o.rels, c.rels) && posOf(o) === posOf(c));
+    const byRank = (ms: readonly PlannedPlace[]) => [...ms].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    const clusterHtml = (c: MapCluster, twin: MapCluster | undefined, only: '' | 'd' | 'p') => {
+        // The relatives' places are selected with the pill too (round 5, K5-33); the keys by importance.
+        const own = byRank(c.members);
+        const keys = [...own, ...c.rels].map(m => m.placeKey);
         const isSel = isSelected(sel, keys) ? ' is-sel' : '';
-        const pos = `left:${pct(c.x, VIEW_W)};top:${pct(c.y, VIEW_H)}`;
-        const lab = clusterLabel(c, S);
-        const relOnly = !c.members.length;
-        // The pill shows the count; its tooltip and accessible name carry the places' numbers (1102).
+        const pos = posOf(c);
+        const relOnly = !c.members.length, one = c.members.length === 1;
+        const names = own.slice(0, 5).map(m => m.name);
+        // Tooltip and accessible name (§2): the count and the names by importance, the numbers after them.
+        const title = relOnly ? c.rels.map(m => m.name).join(', ')
+            : one ? `${own[0].num} ${own[0].full}` : M.clusterTitle(M.clusterCount(own.length), names, own.length - names.length);
         const nums = c.rels.length ? M.clusterAria(c.nums, c.members.length, c.rels.length) : M.clusterNums(c.nums);
-        const aria = c.rels.length ? nums : `${nums}: ${c.members.map(m => m.full).join(', ')}`;
-        // A pill of relatives' places only names them in its tooltip (it has no label).
-        const title = ` title="${esc(relOnly ? c.rels.map(m => m.name).join(', ') : nums)}"`;
+        const aria = relOnly ? nums : one ? (c.rels.length ? `${nums}: ${own[0].full}` : title) : `${title} (${nums})`;
+        // The panel under the map (§3): its heading and its line of counts.
+        const lab = c.lab;
+        const head = relOnly ? nums : one ? own[0].full
+            : lab && !lab.more ? lab.name : `${own[0].name} ${M.areaMore}`;
+        const years = clusterYears(c.members);
+        const weight = group?.weight;
+        const ev = relOnly || one ? years : [M.clusterCount(own.length), years,
+            weight ? S.familyPages.nPersons(own.reduce((t, m) => t + weight(m.placeKey), 0)) : ''].filter(Boolean).join(' · ');
         const ring = c.rels.length && !relOnly ? '<span class="pp-map-cl-ring" aria-hidden="true"></span>' : '';
-        pts += `<button type="button" class="pp-map-pt pp-map-cl${relOnly ? ' pp-map-cl--rel' : ''}${only ? ` pp-map-cl--${only}` : ''}${isSel}" style="${pos}" data-pp-map-place="${esc(keys.join(KEY_SEP))}" aria-label="${esc(aria)}"${title}>${esc(c.text)}${ring}</button>`;
-        if (relOnly || (sides.d === 'hide' && sides.p === 'hide')) return;
-        labels += `<span class="pp-map-lb pp-map-lb--cl lb-d-${sides.d} lb-p-${sides.p}" style="${pos};--hw:${clusterHalfWidth(c)}px" aria-hidden="true">`
-            + `${esc(lab.name)}${lab.years ? `<span class="pp-map-yr y-d">${esc(lab.years)}</span>` : ''}</span>`;
+        const kind = relOnly ? ' pp-map-cl--rel' : one ? ' pp-map-cl--pt' : '';
+        pts += `<button type="button" class="pp-map-pt pp-map-cl${kind}${only ? ` pp-map-cl--${only}` : ''}${isSel}" style="${pos}" data-pp-map-place="${esc(keys.join(KEY_SEP))}"`
+            + ` data-pp-lp="${c.rank}" data-pp-pick-h="${esc(head)}" data-pp-pick-ev="${esc(ev)}" aria-label="${esc(aria)}" title="${esc(title)}">${esc(c.text)}${ring}</button>`;
+        const hw = clusterHalfWidth(c), hh = clusterHalfHeight(c);
+        const lp = twin?.lab;
+        if (only === 'p') { if (lab) labels += labelHtml(' pp-map-lb--cl', pos, hw, hh, c.rank, undefined, lab, 'p'); return; }
+        if (only === 'd' || !twin) { if (lab) labels += labelHtml(' pp-map-lb--cl', pos, hw, hh, c.rank, lab, undefined, 'd'); return; }
+        if (sameText(lab, lp)) labels += labelHtml(' pp-map-lb--cl', pos, hw, hh, c.rank, lab, lp, '');
+        else {
+            if (lab) labels += labelHtml(' pp-map-lb--cl', pos, hw, hh, c.rank, lab, undefined, 'd');
+            if (lp) labels += labelHtml(' pp-map-lb--cl', pos, hw, hh, c.rank, undefined, lp, 'p');
+        }
     };
     for (const c of cd) {
         const twin = sameAs(c, cp);
-        clusterHtml(c, { d: c.side, p: twin ? twin.side : 'hide' }, twin ? '' : 'd');
+        clusterHtml(c, twin, twin ? '' : 'd');
     }
-    for (const c of cp) if (!sameAs(c, cd)) clusterHtml(c, { d: 'hide', p: c.side }, 'p');
+    for (const c of cp) if (!sameAs(c, cd)) clusterHtml(c, undefined, 'p');
 
     const scale = plan.scale
         ? `<div class="pp-map-scale" style="--u:${f1(plan.scale.units)}" aria-hidden="true"><span class="pp-map-scale-bar"></span><span class="pp-map-scale-t">${esc(M.km(plan.scale.km))}</span></div>` : '';
@@ -1728,10 +1961,15 @@ function insetDots(far: readonly PlannedPlace[], min: number, S: MapStrings): In
         if (!g) continue;
         out.push({
             x: g.reduce((t, m) => t + m.x, 0) / g.length, y: g.reduce((t, m) => t + m.y, 0) / g.length,
-            name: S.personPage.map.cluster(g.map(m => m.p.name)), keys: g.map(m => m.p.placeKey),
+            name: insetGroupName(g.map(m => m.p.name)), keys: g.map(m => m.p.placeKey),
         });
     }
     return out;
+}
+
+/** A group of the inset's dots by name (K4-29): two names, or the first and how many more. */
+function insetGroupName(names: readonly string[]): string {
+    return names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ');
 }
 
 /** Half a touch target (px) of the inset's dots, at most 22. */
@@ -1839,6 +2077,33 @@ function insetHtml(plan: MapPlan, S: MapStrings, sel: string | null): string {
     return `<div class="pp-map-inset pp-map-inset--${ins.corner}" role="group" aria-label="${esc(M.inset)}">${svg}${labels}${hits}</div>`;
 }
 
+/**
+ * The panel under the map (DEV mapa-obci-shluky §3): empty and hidden until a mark is chosen; the page's
+ * script (`fillMapPick`) fills it from the chosen mark and the list's rows: a cluster's places, each one
+ * click away, or a place with "Show in the list". Its buttons' texts ride on it.
+ */
+function pickHtml(S: MapStrings): string {
+    const M = S.personPage.map;
+    return `<div class="pp-map-pick" role="group" aria-live="polite" aria-label="${esc(M.pickAria)}" data-clear="${esc(M.pickClear)}" data-show="${esc(M.pickShow)}" hidden></div>`;
+}
+
+/**
+ * The key of the clusters (§5): under the map in print and without JavaScript, where nothing unfolds a
+ * cluster — its name, how many places and their numbers, by importance. Desktop clusters (print and a page
+ * without JavaScript are wide).
+ */
+function clusterKeyHtml(plan: MapPlan, S: MapStrings): string {
+    const M = S.personPage.map;
+    const cs = (plan.clusters?.d ?? []).filter(c => c.members.length > 1).sort((a, b) => a.rank - b.rank);
+    if (!cs.length) return '';
+    const items = cs.map(c => {
+        const own = [...c.members].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+        const name = c.lab && !c.lab.more ? c.lab.name : `${own[0].name} ${M.areaMore}`;
+        return `<p class="pp-map-key-it">${M.keyItem(`<b>${esc(name)}</b>`, own.length, esc(c.nums))}</p>`;
+    }).join('');
+    return `<div class="pp-map-key"><p class="pp-map-key-h">${esc(M.keyTitle)}</p>${items}</div>`;
+}
+
 function listHtml(plan: MapPlan, S: MapStrings, ctx: PlacesMapCtx, sel: string | null): string {
     const M = S.personPage.map;
     const rows: string[] = [];
@@ -1847,7 +2112,7 @@ function listHtml(plan: MapPlan, S: MapStrings, ctx: PlacesMapCtx, sel: string |
         if (plan.state === 'noGeo') return '<span class="pp-map-badge pp-map-badge--none" aria-hidden="true"></span>';
         if (plan.state === 'list') return `<span class="pp-map-badge pp-map-badge--${p.geo ? 'dot' : 'none'}" aria-hidden="true"></span>`;
         if (p.rel) return '<span class="pp-map-badge pp-map-badge--rel" aria-hidden="true"></span>';
-        return `<span class="pp-map-badge" aria-hidden="true">${p.num}</span>`;
+        return `<span class="pp-map-badge${String(p.num).length >= 3 ? ' pp-map-badge--n3' : ''}" aria-hidden="true">${p.num}</span>`;
     };
     const ambiguous = (p: PlannedPlace) => (ctx.ambiguous?.has(p.placeKey) ? ` <span class="pp-map-amb">– ${esc(M.ambiguous)}</span>` : '');
     const listed = plan.state === 'map' ? plan.places.filter(p => !p.rel || p.x !== undefined || p.inset) : plan.places;
@@ -1872,8 +2137,10 @@ function listHtml(plan: MapPlan, S: MapStrings, ctx: PlacesMapCtx, sel: string |
         // Distance and direction from place 1, named by its badge (round 4: no inflected place name).
         const mini = `<span class="pp-mini" role="img" aria-label="${esc(M.placeN(1))}">1</span>`;
         const from = p.from1 && first ? `<span class="pp-map-from">${M.near(p.from1.km, esc(M.dirs[p.from1.dir]), mini)}</span>` : '';
+        // A family line's place: how many people it has, for the panel under the map (§3).
+        const w = group?.weight && !p.rel ? ` data-pp-w="${group.weight(p.placeKey)}"` : '';
         const attrs = selectable
-            ? ` tabindex="0" data-pp-map-place="${esc(p.placeKey)}"${osa ? ` data-pp-osa="${osa}"` : ''}` : osa ? ` data-pp-osa="${osa}"` : '';
+            ? ` tabindex="0" data-pp-map-place="${esc(p.placeKey)}"${osa ? ` data-pp-osa="${osa}"` : ''}${w}` : osa ? ` data-pp-osa="${osa}"` : '';
         rows.push(`<li class="pp-map-row${p.rel ? ' pp-map-row--rel' : ''}${selectable && isSelected(sel, [p.placeKey]) ? ' is-sel' : ''}"${attrs}>`
             + `${badge(p)}<span class="pp-map-rt"><b class="pp-map-name">${esc(p.full)}</b>${from}${text ? ` · <span class="pp-map-ev">${esc(text)}</span>` : ''}${extra}${plan.state !== 'map' ? ambiguous(p) : ''}${withLines(p)}</span></li>`);
     }
@@ -1916,6 +2183,7 @@ export function selectMapPlace(root: ParentNode, key: string | null): Element | 
         el.classList.toggle('is-sel', on);
         if (on && !row && el.classList.contains('pp-map-row')) row = el;
     });
+    fillMapPick(root, key);
     return row;
 }
 
@@ -1930,12 +2198,16 @@ export function selectMapPlace(root: ParentNode, key: string | null): Element | 
  * (spec 031 P2) switches its kind and shows the section's map for the kinds
  * on (`data-pp-kv`); the last kind on stays.
  */
-export const PLACES_MAP_SCRIPT = `(function(){var d=document;
-function sel(root,k){root.setAttribute('data-pp-sel',k||'');var on=(k||'').split('\\t');root.querySelectorAll('[data-pp-map-place]').forEach(function(el){el.classList.toggle('is-sel',!!k&&el.getAttribute('data-pp-map-place').split('\\t').some(function(x){return on.indexOf(x)>=0;}));});}
-function act(root,el){var k=el.getAttribute('data-pp-map-place');var was=el.classList.contains('is-sel');sel(root,k);
+export const PLACES_MAP_SCRIPT = `(function(){var d=document;${placesMapFitScript()}
+function sel(root,k){root.setAttribute('data-pp-sel',k||'');var on=(k||'').split('\\t');root.querySelectorAll('[data-pp-map-place]').forEach(function(el){el.classList.toggle('is-sel',!!k&&el.getAttribute('data-pp-map-place').split('\\t').some(function(x){return on.indexOf(x)>=0;}));});P(root,k||null);}
+function act(root,el){var k=el.getAttribute('data-pp-map-place');var was=el.classList.contains('is-sel');
+if(was&&el.classList.contains('pp-map-pt')&&root.getAttribute('data-pp-sel')===k){sel(root,null);return;}sel(root,k);
 if(was&&el.classList.contains('pp-map-row')){var a=el.getAttribute('data-pp-osa');var t=a&&d.getElementById(a);if(t)t.scrollIntoView({block:'center'});}}
 function hit(e,s){var el=e.target.closest&&e.target.closest(s);var root=el&&el.closest('.pp-places');return root?[root,el]:null;}
-d.addEventListener('click',function(e){var h=hit(e,'[data-pp-map-place]');if(h&&!e.target.closest('.pp-map-with a,.pp-map-with button')){act(h[0],h[1]);return;}
+if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',function(){W(d);});else W(d);
+d.addEventListener('click',function(e){var x=hit(e,'.pp-map-pick-x');if(x){sel(x[0],null);return;}
+x=hit(e,'.pp-map-pick-show');if(x){var key=x[1].getAttribute('data-pp-pick-row');x[0].querySelectorAll('.pp-map-row[data-pp-map-place]').forEach(function(r){if(r.getAttribute('data-pp-map-place')===key)r.scrollIntoView({block:'center'});});return;}
+var h=hit(e,'[data-pp-map-place]');if(h&&!e.target.closest('.pp-map-with a,.pp-map-with button')){act(h[0],h[1]);return;}
 var a=e.target.closest&&e.target.closest('a[data-pp-to-place]');if(!a)return;var s=a.closest('.pp')||a.closest('section')||d;var root=s.querySelector('.pp-places');if(root)sel(root,a.getAttribute('data-pp-to-place'));});
 d.addEventListener('keydown',function(e){if(e.key!=='Enter'&&e.key!==' ')return;var h=hit(e,'li[data-pp-map-place]');if(h&&!e.target.closest('.pp-map-with a,.pp-map-with button')){e.preventDefault();act(h[0],h[1]);}});
 var ORDER=['birth','death','wedding','event'];
@@ -1952,7 +2224,7 @@ function show(root,want){var live=root.querySelector('.pp-kv');if(!live||has(liv
 root.querySelectorAll('template[data-pp-kv]').forEach(function(x){if(has(x,want))t=x;});if(!t)return;
 var keep=d.createElement('template');keep.setAttribute('data-pp-kv',live.getAttribute('data-pp-kv'));
 while(live.firstChild)keep.content.appendChild(live.firstChild);root.appendChild(keep);
-live.appendChild(t.content);live.setAttribute('data-pp-kv',t.getAttribute('data-pp-kv'));t.remove();
-var s=root.getAttribute('data-pp-sel');if(s)sel(root,s);}
+live.appendChild(t.content);live.setAttribute('data-pp-kv',t.getAttribute('data-pp-kv'));t.remove();W(root);
+var s=root.getAttribute('data-pp-sel');sel(root,s||null);}
 d.addEventListener('click',function(e){var h=hit(e,'[data-pp-kind]');if(h)kinds(h[0],h[1].getAttribute('data-pp-kind'));});
 })();`;

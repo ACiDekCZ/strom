@@ -40,6 +40,7 @@ import {
     personPageFanModel, personPageFanSvg,
 } from '../person-page.js';
 import { selectMapPlace, placeOrderKey, PlacePoint, KEY_SEP } from '../person-page-map.js';
+import { fitMapLabels, wirePlacesMaps } from '../map-label-fit.js';
 import { lifeChartHtml } from '../person-page-chart.js';
 import { FanZoom, fanZoomModifier } from '../fan-zoom.js';
 import { openFanContextMenu, coarsePointer, type FanContextMenu } from './fan-menu.js';
@@ -565,6 +566,9 @@ export const personPageMethods = uiModule({
         // The pooled images of the page (data-pool-ref) are put in while on screen.
         if (body.includes(POOL_REF_ATTR)) startImageHydrator(document);
         scroller.scrollTop = entry.scrollTop;
+        // The places map's labels fitted to its box (mapa-obci-shluky §2), its panel for the selection kept.
+        wirePlacesMaps(scroller, fitMapLabels);
+        if (state?.current.place && scroller.querySelector('.pp-map-pick')) selectMapPlace(scroller, state.current.place);
         this.watchPersonPageToc();
         this.watchPersonPageChart(personPageChartInput(page, opts.now), lang);
         this.watchPersonPageFan(page, opts);
@@ -1000,6 +1004,9 @@ export const personPageMethods = uiModule({
         }
 
         // The page's content (delegation on .pp-body).
+        // The panel under the places map (mapa-obci-shluky §3): clear the choice, or show its row in the list.
+        const pickAct = target.closest<HTMLElement>('.pp-places .pp-map-pick-x, .pp-places .pp-map-pick-show');
+        if (pickAct) { this.pickPersonPageMapAction(pickAct); return; }
         // The places map (§1.4): a point or a row selects; the selected row again leads to the timeline.
         const mapPlace = target.closest<HTMLElement>('.pp-places [data-pp-map-place]');
         // A person in a row of the family pages' map of places opens the person (spec 026 §3.7).
@@ -1250,9 +1257,29 @@ export const personPageMethods = uiModule({
         const key = el.dataset.ppMapPlace ?? '';
         if (!body || !state || !key) return;
         const again = el.classList.contains('pp-map-row') && el.classList.contains('is-sel');
+        // The chosen mark clicked again clears the choice (mapa-obci-shluky §3).
+        if (el.classList.contains('pp-map-pt') && el.classList.contains('is-sel') && state.current.place === key) {
+            selectMapPlace(body, null);
+            state.current.place = null;
+            return;
+        }
         selectMapPlace(body, key);
         state.current.place = key;
         if (again && el.dataset.ppOsa) this.scrollPersonPageOsa(el.dataset.ppOsa);
+    },
+
+    /** The panel under the places map: "Clear selection", or "Show in the list" (its row to the middle). */
+    pickPersonPageMapAction(el: HTMLElement): void {
+        const body = bodyEl();
+        if (!body || !state) return;
+        if (el.classList.contains('pp-map-pick-x')) {
+            selectMapPlace(body, null);
+            state.current.place = null;
+            return;
+        }
+        const key = el.dataset.ppPickRow ?? '';
+        const row = [...(el.closest('.pp-places')?.querySelectorAll<HTMLElement>('.pp-map-row[data-pp-map-place]') ?? [])].find(r => r.dataset.ppMapPlace === key);
+        row?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
     },
 
     /** Scroll the text timeline to a row (#osa-…) and highlight it briefly (§2.1). */
