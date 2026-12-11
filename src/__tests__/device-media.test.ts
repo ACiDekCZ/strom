@@ -301,6 +301,17 @@ describe('photos kept on a device', () => {
         expect(await devicePhotosFile()).toBeNull();
     });
 
+    it('a storage that refuses a Blob (Safari\'s private window) keeps the photos as their bytes and type, read back as Blobs', async () => {
+        const kv = memoryKv();
+        const hasBlob = (v: unknown): boolean => v instanceof Blob || (!!v && typeof v === 'object' && Object.values(v).some(hasBlob));
+        setDeviceKv({ ...kv, put: async (s, k, v) => { if (hasBlob(v)) throw new DOMException('', 'UnknownError'); return kv.put(s, k, v); } });
+        await saveDeviceDraft({ treeId: 'pychavkovi', name: 'Mlýnky', personId: 'P0001', note: '', photos: [photo('a', 'IMG_1.jpg', 10), photo('b', 'IMG_2.jpg', 20)] });
+        const back = await loadDeviceDraft('pychavkovi');
+        expect(back?.photos.map(p => [p.name, p.type, p.size, p.blob.type])).toEqual([['IMG_1.jpg', 'image/jpeg', 10, 'image/jpeg'], ['IMG_2.jpg', 'image/jpeg', 20, 'image/jpeg']]);
+        expect([...new Uint8Array(await back!.photos[1].blob.arrayBuffer())]).toEqual([...bytes(20)]);
+        expect(await devicePhotoCount()).toBe(2);
+    });
+
     it('drops an emptied batch and names a second copy apart', async () => {
         await saveDeviceDraft({ treeId: 'pychavkovi', name: '', personId: '', note: '', photos: [photo('a', 'x.jpg', 1)] });
         await saveDeviceDraft({ treeId: 'pychavkovi', name: '', personId: '', note: '', photos: [] });

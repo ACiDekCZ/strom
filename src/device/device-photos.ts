@@ -5,6 +5,10 @@
  * tree, until it reaches the research or is discarded. Saving them to the
  * device and discarding them are offered where the device says what waits
  * on it (the Connection sheet, the "Waiting on this device" list).
+ *
+ * A storage that cannot keep a Blob (WebKit's temporary storage: Safari's
+ * private window answers UnknownError) keeps a photo as its bytes and type
+ * instead, read back as a Blob.
  */
 
 import { deviceQueue } from './device-store';
@@ -39,13 +43,23 @@ const PREFIX = 'batch:';
 
 function parsePhoto(v: unknown): DevicePhoto | null {
     const r = v && typeof v === 'object' ? v as Record<string, unknown> : null;
-    if (!r || typeof r.id !== 'string' || !(typeof Blob !== 'undefined' && r.blob instanceof Blob)) return null;
+    if (!r || typeof r.id !== 'string' || typeof Blob === 'undefined') return null;
+    const type = typeof r.type === 'string' ? r.type : '';
+    const blob = r.blob instanceof Blob ? r.blob
+        : r.bytes instanceof ArrayBuffer ? new Blob([r.bytes], { type })
+            : null;
+    if (!blob) return null;
     return {
-        id: r.id, blob: r.blob,
+        id: r.id, blob,
         name: typeof r.name === 'string' && r.name ? r.name : 'photo',
-        type: typeof r.type === 'string' ? r.type : '',
-        size: r.blob.size,
+        type,
+        size: blob.size,
     };
+}
+
+/** A photo kept as its bytes and type (a storage that refuses a Blob). */
+async function photoAsBytes(p: DevicePhoto): Promise<Record<string, unknown>> {
+    return { id: p.id, name: p.name, type: p.type, size: p.size, bytes: await p.blob.arrayBuffer() };
 }
 
 /** A kept batch read back (anything that does not hold is left out). */
@@ -74,7 +88,14 @@ export async function loadDeviceDraft(treeId: string): Promise<DeviceBatchDraft 
 export async function saveDeviceDraft(draft: DeviceBatchDraft): Promise<void> {
     try {
         if (draft.photos.length === 0) await deviceQueue.delete(PREFIX + draft.treeId);
-        else await deviceQueue.put(PREFIX + draft.treeId, { ...draft, photos: draft.photos.map(p => ({ ...p })) });
+        else {
+            try {
+                await deviceQueue.put(PREFIX + draft.treeId, { ...draft, photos: draft.photos.map(p => ({ ...p })) });
+            } catch {
+                // No Blob in this storage (a private window): the bytes go instead.
+                await deviceQueue.put(PREFIX + draft.treeId, { ...draft, photos: await Promise.all(draft.photos.map(photoAsBytes)) });
+            }
+        }
     } catch { /* no storage: the batch lives as long as the page */ }
 }
 

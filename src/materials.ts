@@ -2023,6 +2023,21 @@ export interface ThumbRow extends ThumbMeta {
     blob: Blob;
 }
 
+/**
+ * A preview as IndexedDB keeps it: its Blob, or (a storage that refuses a
+ * Blob: WebKit's temporary storage, Safari's private window) its bytes and type.
+ */
+type StoredThumbRow = ThumbMeta & ({ blob: Blob } | { data: ArrayBuffer; type: string });
+
+function thumbFromStored(row: StoredThumbRow): ThumbRow | null {
+    if ('blob' in row && row.blob instanceof Blob) return row;
+    if ('data' in row && row.data instanceof ArrayBuffer) {
+        const { data, type, ...meta } = row;
+        return { ...meta, blob: new Blob([data], { type }) };
+    }
+    return null;
+}
+
 export interface MaterialsBackend {
     getList(treeId: string): Promise<MaterialCacheRecord | null>;
     putList(record: MaterialCacheRecord): Promise<void>;
@@ -2076,9 +2091,19 @@ function indexedDbBackend(): MaterialsBackend {
         async putList(record) { await idbRequest((await tx(LISTS, 'readwrite')).put(record)); },
         async deleteList(treeId) { await idbRequest((await tx(LISTS, 'readwrite')).delete(treeId)); },
         async getThumb(key) {
-            return (await idbRequest((await tx(THUMBS, 'readonly')).get(key)) as ThumbRow | undefined) ?? null;
+            const row = await idbRequest((await tx(THUMBS, 'readonly')).get(key)) as StoredThumbRow | undefined;
+            return row ? thumbFromStored(row) : null;
         },
-        async putThumb(row) { await idbRequest((await tx(THUMBS, 'readwrite')).put(row)); },
+        async putThumb(row) {
+            try {
+                await idbRequest((await tx(THUMBS, 'readwrite')).put(row));
+            } catch {
+                // No Blob in this storage (a private window): the bytes go instead.
+                const { blob, ...meta } = row;
+                const stored: StoredThumbRow = { ...meta, data: await blob.arrayBuffer(), type: blob.type };
+                await idbRequest((await tx(THUMBS, 'readwrite')).put(stored));
+            }
+        },
         async thumbs(treeId) {
             const rows = await idbRequest((await tx(THUMBS, 'readonly')).index('treeId').getAll(treeId)) as ThumbRow[];
             return rows.map(({ key, treeId: t, sha, px, bytes, usedAt }) => ({ key, treeId: t, sha, px, bytes, usedAt }));
