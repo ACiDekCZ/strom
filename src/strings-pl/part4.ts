@@ -1143,6 +1143,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         selectPerson: '-- Wybierz --',
         enterName: 'Wymagane jest imię lub nazwisko',
         selectPersonError: 'Wymagany jest wybór osoby',
+        nothingToAdd: 'Nie ma czego dodać – najpierw wpisać przynajmniej imię',
         linkButton: 'Połącz',
         linkRefused: 'Tego połączenia nie można utworzyć: osoba może mieć najwyżej dwoje rodziców i nie może być własnym przodkiem.'
     },

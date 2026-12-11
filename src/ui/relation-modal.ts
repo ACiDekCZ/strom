@@ -209,6 +209,7 @@ export const relationModalMethods = uiModule({
         const submitBtn = document.getElementById('rel-submit-btn');
 
         if (!modal || !title || !newFields || !existingField || !genderSelect || !linkBtn || !submitBtn) return;
+        this.setRelationNote('');
 
         const titles: Record<RelationType, string> = {
             parent: strings.relationModal.addParent,
@@ -344,6 +345,7 @@ export const relationModalMethods = uiModule({
         // Setup link button toggle
         const previewBtn = document.getElementById('rel-preview-btn');
         linkBtn.onclick = () => {
+            this.setRelationNote('');
             this.linkMode = !this.linkMode;
             if (this.linkMode) {
                 linkBtn.classList.add('active');
@@ -395,6 +397,10 @@ export const relationModalMethods = uiModule({
                 e.stopPropagation();
                 this.saveRelation({ keepOpen: true });
             }, true);
+            // "Nothing to add" goes once something is typed or chosen.
+            const clearNote = (): void => this.setRelationNote('');
+            modal.addEventListener('input', clearNote);
+            modal.addEventListener('change', clearNote);
         }
 
         noAutofillIn(modal);
@@ -664,6 +670,20 @@ export const relationModalMethods = uiModule({
     },
 
     /** Add… with a date that cannot be read: no window, the field takes the focus (spec 178 §11). */
+    /** Add, Add and another or ⌘/Ctrl+Enter with nothing typed: the note by the buttons, the given name to fill. */
+    refuseEmptyRelation(): void {
+        this.setRelationNote(strings.relationModal.nothingToAdd);
+        (document.getElementById('rel-firstname') as HTMLInputElement | null)?.focus();
+    },
+
+    /** The note above the dialog's buttons ('' hides it). */
+    setRelationNote(text: string): void {
+        const note = document.getElementById('relation-note');
+        if (!note) return;
+        note.textContent = text;
+        note.hidden = !text;
+    },
+
     refuseRelationDates(): void {
         if (focusFirstInvalidDate(document.getElementById('relation-modal'))) return;
         this.clearDialogStack();
@@ -883,6 +903,12 @@ export const relationModalMethods = uiModule({
             // A third parent is refused — before the new person exists.
             if (relationType === 'parent' && !DataManager.parentSlotFree(personId)) {
                 this.showLinkRefused();
+                return;
+            }
+            // An empty form adds no one (Milan 11. 12., T3): the surname and place the dialog filled in,
+            // what stayed after Add and another and a guessed sex are no input. Said by the buttons, no question.
+            if (!this.hasRelationModalChanges()) {
+                this.refuseEmptyRelation();
                 return;
             }
             // Create new person (a sex still to be guessed from the name typed just now is guessed first)

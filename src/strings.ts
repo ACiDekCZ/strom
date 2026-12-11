@@ -6012,6 +6012,8 @@ const stringsEN = {
         selectPerson: '-- Select --',
         enterName: 'Please enter first name or last name',
         selectPersonError: 'Please select a person',
+        /** Add with an empty form (nothing typed; a filled-in surname or place and a guessed sex are no input). */
+        nothingToAdd: 'Nothing to add – a name is needed first',
         linkButton: 'Link',
         linkRefused: 'This link is not possible: a person can have at most two parents and cannot be their own ancestor.'
     },
@@ -21270,6 +21272,7 @@ const stringsCZ: StringsType = {
         selectPerson: '-- Vybrat --',
         enterName: 'Je potřeba zadat jméno nebo příjmení',
         selectPersonError: 'Je potřeba vybrat osobu',
+        nothingToAdd: 'Není co přidat – vyplnit aspoň jméno',
         linkButton: 'Propojit',
         linkRefused: 'Tento vztah nelze vytvořit: osoba může mít nejvýše dva rodiče a nemůže být svým vlastním předkem.'
     },
@@ -36179,6 +36182,7 @@ const stringsDE: StringsType = {
         selectPerson: '-- Auswählen --',
         enterName: 'Bitte einen Vor- oder Nachnamen eingeben',
         selectPersonError: 'Bitte eine Person wählen',
+        nothingToAdd: 'Nichts hinzuzufügen – zuerst mindestens einen Namen eintragen',
         linkButton: 'Verknüpfen',
         linkRefused: 'Diese Verknüpfung ist nicht möglich: Eine Person kann höchstens zwei Eltern haben und nicht ihr eigener Vorfahre sein.'
     },
