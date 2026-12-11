@@ -104,6 +104,7 @@ import { hypothesisDecideMethods } from './hypothesis-decide-ui.js';
 import { hypothesisWaitMethods } from './hypothesis-wait-ui.js';
 import { hypothesisWaitingMethods } from './hypothesis-waiting-ui.js';
 import { decideBulkMethods } from './decide-bulk-ui.js';
+import { queuePickMethods } from './queue-pick-ui.js';
 import { conflictPanelMethods } from './conflict-panel-ui.js';
 import { researchAdoptMethods } from './research-adopt-ui.js';
 import { researchInstallMethods } from './research-install-ui.js';
@@ -923,6 +924,9 @@ Object.assign(UIClass.prototype, hypothesisWaitingMethods);
 type DecideBulkMethods = typeof decideBulkMethods;
 export interface UIClass extends DecideBulkMethods {}
 Object.assign(UIClass.prototype, decideBulkMethods);
+type QueuePickMethods = typeof queuePickMethods;
+export interface UIClass extends QueuePickMethods {}
+Object.assign(UIClass.prototype, queuePickMethods);
 
 type ConflictPanelMethods = typeof conflictPanelMethods;
 export interface UIClass extends ConflictPanelMethods {}

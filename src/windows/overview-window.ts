@@ -30,6 +30,7 @@ import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, type QueueTaskKin
 import type { AsideDo } from '../research-aside.js';
 import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-write.js';
 import { queueQuery, type QueueFilter } from '../research-queue-pages.js';
+import { sanitizeQueueBulkRequest, type QueueBulkRequest } from '../research-queue-bulk.js';
 import { readDiaryQuery, type DiaryQuery } from '../research-diary.js';
 import { calendarDay } from '../research-waiting-write.js';
 import type { KnowsHouseRow } from '../knows-houses.js';
@@ -487,6 +488,11 @@ export type OverviewAction =
      */
     | { action: 'queue-order'; args: { task: string; do: 'next' | 'last' | 'default' } | { task: string; do: 'restore'; was: TaskOrderWas } }
     /**
+     * Several tasks picked in the Queue (spec 180 K1): one write of their run (`POST /queue` with `queue.bulk`, else
+     * one task's), or its Undo, written by the main window and answered with its outcome (`QueueBulkWritten`).
+     */
+    | { action: 'queue-bulk'; args: QueueBulkRequest }
+    /**
      * A read of the research diary (spec 142 §6 in the window): asked by the main window of its bridge and
      * answered (`DiaryResult`: the days, or why it failed).
      */
@@ -518,7 +524,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
-    'queue-list', 'queue-order', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
+    'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -745,6 +751,10 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
                 return was ? { action, args: { task: a.task, do: 'restore', was } } : null;
             }
             return a.do === 'next' || a.do === 'last' || a.do === 'default' ? { action, args: { task: a.task, do: a.do } } : null;
+        }
+        case 'queue-bulk': {
+            const req = sanitizeQueueBulkRequest(a);
+            return req ? { action, args: req } : null;
         }
         case 'diary-read': {
             const q = readDiaryQuery(a);

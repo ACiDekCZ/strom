@@ -21,6 +21,7 @@ import {
     QUEUE_OWN_FEATURE, researchDeviceAllows, sanitizeQueue,
 } from '../research-link.js';
 import { uiModule } from './module.js';
+import { forgetQueueBulkUndo } from './queue-pick-ui.js';
 import { LiveSession, el, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, queuePaged, queueNoteText, researchSession } from './research-ui.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { bookYears } from '../book-blocks.js';
@@ -1254,6 +1255,8 @@ export const researchOffLineMethods = uiModule({
         // Followed, or viewed through its bridge without following (spec 057 §7): the tree stays as it is.
         const s = researchSession();
         if (!s || !(taskOrderOffered(s) || (what === 'next' && queueNextOffered(s))) || taskRows.has(task)) return false;
+        // A newer change of the queue: the last selection's Undo no longer goes (spec 180 D6).
+        if (!opts.undo) forgetQueueBulkUndo();
         const L = strings.live;
         const before = liveQueueItem(s, task);
         taskRows.start(task, strings.busy.saving, () => this.renderLivePanel());
@@ -1311,6 +1314,7 @@ export const researchOffLineMethods = uiModule({
         this.closeLiveTaskMenu();
         const s = researchSession();
         if (!s || !taskStateOffered(s) || taskRows.has(task)) return false;
+        if (!opts.undo) forgetQueueBulkUndo();
         taskRows.start(task, strings.busy.saving, () => this.renderLivePanel());
         taskProblems.delete(task);
         taskRetries.delete(task);

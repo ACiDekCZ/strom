@@ -71,6 +71,7 @@ import { waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis } from '../view-links.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
+import { endQueuePick } from './queue-pick-ui.js';
 import { queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
 import {
     clearWaitingPlacePhase, resetWaitingFilter, storedWaitingSections, storeWaitingSections, toggleWaitingPhase, toggleWaitingPlace, toggleWaitingSection,
@@ -891,6 +892,8 @@ export const researchOverviewMethods = uiModule({
         overviewSearches.reset();
         // The Queue's filter by tags lasts while the overview is open (spec 180 K2.3).
         resetQueueFilter();
+        // So does the Queue's selection (spec 180 K1).
+        endQueuePick();
         resetWaitingFilter();
         knowsKind = 'all';
         knowsGroupsOpen.clear();

@@ -120,6 +120,10 @@ import {
     queueKindChips, queueKindName, queueKindsSaid, queueLinesNarrowed, queueManyTags, queueOwnNextCount, queueOwnNextSaid, queueStateFilterOf,
     setQueueFilterKinds, setQueueFilterLines, toggleQueueFilterKind,
 } from './queue-filter-ui.js';
+import {
+    finishQueuePickAll, noteQueuePickShown, pruneQueuePick, queuePickAllPending, queuePickFlashing, queuePickOn, queuePickProblem,
+    queueTaskAtWork,
+} from './queue-pick-ui.js';
 import { parseDeepLink } from '../deep-link.js';
 import { followNotice, researchNameBeside, FOLLOW_NOTICE_MS, FOLLOW_HIGHLIGHT_MS, FollowTreeRef } from '../research-follow.js';
 import { SettingsManager } from '../settings.js';
@@ -6621,6 +6625,14 @@ export const researchUiMethods = uiModule({
         const hidden = s.queueMore + (next.length - shownNext.length) + (parked.length - shownParked.length);
         // The overview's own window guesses its height for its columns; more loaded splits them anew.
         if (directions) noteOverviewSectionRows('queue', shownNext.length + shownParked.length, list ? list.items.length : 0);
+        // Several tasks picked at once (spec 180 K1): "Select" in the filter's row (a desktop and a tablet), the
+        // selection kept through redraws, a task gone from the queue out of it.
+        const pickBtn = directions && !fold.collapsed && !isMobile() ? this.queuePickButton(s) : null;
+        const picking = !!pickBtn && queuePickOn(s);
+        if (picking) {
+            pruneQueuePick(s, id => s.queue.some(q => q.id === id) || !!queueListItem(base, id), JSON.stringify(counts ?? null));
+            noteQueuePickShown(s, [...shownNext, ...shownParked]);
+        }
 
         const sel = !directions && dirFilter !== 'all' ? s.researches.find(d => d.id === dirFilter) : undefined;
         // The overview's queue searched through the bridge (`queue.search`): the field under the heading, once unfolded.
@@ -6717,7 +6729,10 @@ export const researchUiMethods = uiModule({
                 kindCounts: searchList && searchList.total !== null ? searchList.counts?.kind ?? null : listCounts?.kind ?? null,
                 searching: !!search?.applied, ownTotal: fState === 'next-own' && !ownNextApp ? list?.total ?? null : null,
                 shown: shownTotal, clear: clearTags,
-            });
+            }, pickBtn);
+            if (row) host.appendChild(row);
+        } else if (pickBtn) {
+            const row = queueFilterRow(null, [pickBtn]);
             if (row) host.appendChild(row);
         }
         if (search && this.appendQueueSearchResult(host, s, search, { base, branch, multi, narrow: filter, lines: narrowing.lines, kinds: fKinds, tags })) return;
@@ -6732,7 +6747,11 @@ export const researchUiMethods = uiModule({
             const time = Number.isFinite(at) ? formatLiveClock(at, researchNow(), getCurrentLanguage()) : '';
             host.appendChild(el('p', 'research-queue__line-run-filtered', L.queueLineRunFiltered(runWithLabel(filterRun, { effort: false }) || filterRun.agentName, time)));
         }
+        // "Select all the filter shows" above the list ("Select all N" added once the pages' count is known).
+        const pickHead = picking ? this.queuePickHead(s, [...shownNext, ...shownParked], tagged || !!branch || dirFilter !== 'all', null) : null;
+        if (pickHead) host.appendChild(pickHead);
         const ul = el('ul', 'live-panel-list live-queue');
+        if (picking) ul.classList.add('is-picking');
         host.appendChild(ul);
         // The showcase's overview: the queue's order and "Process now" under the tasks, greyed (spec 143 K4.1).
         if (directions && inShowcase()) host.appendChild(showcaseQueueActions());
@@ -6789,11 +6808,13 @@ export const researchUiMethods = uiModule({
             if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
             appendQueueNote(text, q, s);
             this.appendQueueInstruction(text, q);
-            const problem = this.taskOrderProblem(q.id);
+            const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
+            if (queuePickFlashing(q.id)) li.classList.add('is-moved');
             li.appendChild(text);
-            if (queueRowMenu(s, q, canTask, canOrder)) {
+            if (picking) this.queuePickRow(s, li, q);
+            else if (queueRowMenu(s, q, canTask, canOrder)) {
                 const more = el('button', 'live-queue-more', '⋯');
                 more.type = 'button';
                 more.setAttribute('aria-label', r.taskMenu);
@@ -6822,11 +6843,13 @@ export const researchUiMethods = uiModule({
             this.appendQueueHistBack(text, q);
             appendQueueNote(text, q, s);
             this.appendQueueInstruction(text, q);
-            const problem = this.taskOrderProblem(q.id);
+            const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
+            if (queuePickFlashing(q.id)) li.classList.add('is-moved');
             li.appendChild(text);
-            if (canTask) {
+            if (picking) this.queuePickRow(s, li, q);
+            else if (canTask) {
                 const wake = setResearchActionLabel(el('button', 'link-button live-queue-wake'), r.wake, stateOn ? 'none' : researchLinkMark('task', { taskDo: 'wake' }));
                 wake.type = 'button';
                 wake.onclick = () => this.runLiveTask(q.id, 'wake');
@@ -6836,6 +6859,9 @@ export const researchUiMethods = uiModule({
         }
         // Nothing matches the tags picked: said in the list, with Clear filter (spec 180 §8).
         if (tagged && shownNext.length === 0 && shownParked.length === 0) ul.appendChild(queueFilterEmptyRow(clearTags));
+        // The selection's bar under the list (sticky at the overview's bottom).
+        const pickBar = picking ? this.queuePickBar(s) : null;
+        if (pickBar) host.insertBefore(pickBar, ul.nextSibling);
         // Finished tasks for the agent under the queue (spec 173 U4 §4), the overview only.
         if (directions && !fold.collapsed) this.appendAgentTasksDone(host);
         const open = this.activeResearchLink('open');
@@ -6856,6 +6882,20 @@ export const researchUiMethods = uiModule({
             const parkedOnly = fState === 'parked';
             const has = parkedOnly ? parked.length : list || apart || fState ? next.length : allNext.length;
             const more = own ? own.plus : list ? list.next !== null && has < total : allNext.length < counts.next;
+            const loadPage = (): void => loadMoreQueueList(base, filter ?? whole, 'queue', filter ? undefined : { items: allNext, total: counts.next });
+            if (picking && pickHead && !own && !parkedOnly) {
+                // "Select all N" (D1): the pages read to the cap, then every task shown picked.
+                const shownIds = [...shownNext, ...shownParked].filter(q => !queueTaskAtWork(s, q)).map(q => q.id);
+                if (queuePickAllPending(s)) {
+                    if (list?.error || !(more && has < QUEUE_ROWS_CAP)) {
+                        finishQueuePickAll(s, shownIds, total, QUEUE_ROWS_CAP);
+                        queueMicrotask(() => this.renderResearchOverview());
+                    } else if (!list?.loading) loadPage();
+                }
+                const fresh = this.queuePickHead(s, [...shownNext, ...shownParked], tagged || !!branch || dirFilter !== 'all',
+                    more ? { total, load: () => { loadPage(); this.renderResearchOverview(); } } : null);
+                if (fresh) pickHead.replaceWith(fresh);
+            }
             if (list?.error) {
                 this.appendQueueListState(ul, list.error, () => {
                     loadMoreQueueList(base, list.filter, 'queue');
@@ -6874,7 +6914,7 @@ export const researchUiMethods = uiModule({
                     li.setAttribute('aria-busy', 'true');
                 } else {
                     btn.onclick = () => {
-                        loadMoreQueueList(base, filter ?? whole, 'queue', filter ? undefined : { items: allNext, total: counts.next });
+                        loadPage();
                         this.renderResearchOverview();
                         document.querySelector<HTMLElement>('#research-overview .live-queue-load')?.focus({ preventScroll: true });
                     };
@@ -7245,7 +7285,7 @@ export const researchUiMethods = uiModule({
         branch: string | null; kinds: QueueTaskKind[]; state: QueueStateFilter | null; ownSeen: { n: number; plus: boolean };
         kindCounts: Partial<Record<QueueTaskKind, number>> | null; searching: boolean; ownTotal: number | null;
         shown: number | null; clear: () => void;
-    }): HTMLElement | null {
+    }, pick: HTMLElement | null = null): HTMLElement | null {
         const L = strings.live;
         const phone = isMobile();
         const many = queueManyTags(s);
@@ -7291,7 +7331,7 @@ export const researchUiMethods = uiModule({
             groups.push({ id: 'state', title: L.queueFilterState, one: true, chips: state });
             for (const c of state) if (c.on) tags.push({ ...c, count: undefined });
         }
-        return queueFilterRow({ groups, tags, count: tags.length, shown: o.shown, clear: o.clear }, [], phone);
+        return queueFilterRow({ groups, tags, count: tags.length, shown: o.shown, clear: o.clear }, pick ? [pick] : [], phone);
     },
 
     /**
@@ -7389,7 +7429,18 @@ export const researchUiMethods = uiModule({
         const ul = el('ul', 'live-panel-list live-queue research-overview__queue-found');
         host.appendChild(ul);
         this.queueRowsKeys(ul, search);
-        this.appendQueueSearchRows(ul, s, drawn, o.multi, o.tags);
+        // The selection over what was found: its boxes, "Select all the filter shows", its bar.
+        const picking = queuePickOn(s) && !isMobile();
+        if (picking) {
+            const found = [...drawn.items.filter(q => q.state === 'next'), ...drawn.items.filter(q => q.state === 'parked')];
+            noteQueuePickShown(s, found);
+            const head = this.queuePickHead(s, found, true, null);
+            if (head) host.insertBefore(head, ul);
+            ul.classList.add('is-picking');
+        }
+        this.appendQueueSearchRows(ul, s, drawn, o.multi, o.tags, picking);
+        const pickBar = picking ? this.queuePickBar(s) : null;
+        if (pickBar) host.appendChild(pickBar);
         const has = drawn.items.length;
         if (drawn === list && list.error) {
             this.appendQueueListState(ul, list.error, () => {
@@ -7425,7 +7476,7 @@ export const researchUiMethods = uiModule({
     },
 
     /** The tasks found: the queue's rows with the task's number under the text (lit when the number or the person matched). */
-    appendQueueSearchRows(ul: HTMLElement, s: LiveSession, list: QueueList, multi: boolean, tags: QueueTagPick | null = null): void {
+    appendQueueSearchRows(ul: HTMLElement, s: LiveSession, list: QueueList, multi: boolean, tags: QueueTagPick | null = null, picking = false): void {
         const r = strings.research;
         const L = strings.live;
         // Set aside / drop / wake through the bridge where the research can (`queue.state`): no mark, a device too.
@@ -7466,11 +7517,12 @@ export const researchUiMethods = uiModule({
             }
             if (parked) meta.appendChild(el('span', 'research-queue__deferred', L.queueTagDeferred));
             text.appendChild(meta);
-            const problem = this.taskOrderProblem(q.id);
+            const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             li.appendChild(text);
-            if (!parked && queueRowMenu(s, q, canTask, canOrder)) {
+            if (picking) this.queuePickRow(s, li, q);
+            else if (!parked && queueRowMenu(s, q, canTask, canOrder)) {
                 const more = el('button', 'live-queue-more', '⋯');
                 more.type = 'button';
                 more.setAttribute('aria-label', r.taskMenu);

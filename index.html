@@ -29352,6 +29352,56 @@
             .dbk-seg > .dbk-choice, button.primary.dbk-run { min-height: 40px; }
             .dbk-foot { flex-wrap: nowrap; }
         }
+        /* The Queue's selection (spec 180 K1): "Select" in the filter's row, a box before each task, the bar of actions. */
+        .queue-pick-btn {
+            flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 10px; box-sizing: border-box;
+            border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text);
+            font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
+        }
+        .queue-pick-btn[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); font-weight: 600; }
+        .queue-pick-btn[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+        .queue-pick-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .queue-pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 4px 0 6px; min-width: 0; }
+        .queue-pick-head .queue-pick-every { padding: 0; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+        .live-panel-list li.live-queue-row.is-picking { padding: 5px 4px; margin: 0 -4px; border-radius: var(--r-sm); cursor: pointer; }
+        .live-queue-row.is-picking.is-picked { background: var(--sel-fill); }
+        .live-queue-row.is-picking.is-moved { background: var(--primary-soft); }
+        .live-queue-row.is-picking > input.dbk-box { flex: none; margin: 0; }
+        .live-queue-row.is-picking > input.dbk-box:disabled { opacity: 0.45; cursor: not-allowed; }
+        .queue-pick-spin { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; }
+        .queue-bulk-bar .dbk-count .link-button.queue-pick-outside { padding: 0; font-size: 12.5px; }
+        .queue-bulk-acts { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+        .queue-bulk-act {
+            display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; max-width: 100%; padding: 4px 12px;
+            box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text);
+            font: inherit; font-size: 13px; font-weight: 500; line-height: 1.25; white-space: nowrap; cursor: pointer;
+        }
+        .queue-bulk-act__n { color: var(--text-light); font-weight: 400; }
+        .queue-bulk-act--primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); font-weight: 600; }
+        .queue-bulk-act--primary .queue-bulk-act__n { color: inherit; opacity: 0.85; }
+        .queue-bulk-act--danger { color: var(--danger); }
+        .queue-bulk-act[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+        .queue-bulk-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .queue-bulk-busy { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+        .queue-bulk-busy .link-button.queue-bulk-stop { padding: 0; font-size: 12.5px; font-weight: 600; }
+        @container (max-width: 420px) {
+            .queue-bulk-act { white-space: normal; text-align: center; }
+        }
+        @media (hover: hover) {
+            .queue-pick-btn:not([aria-pressed="true"]):not([aria-disabled="true"]):hover { background: var(--hover-bg); }
+            .live-queue-row.is-picking:not(.is-picked):hover { background: var(--hover-bg); }
+            .queue-bulk-act:not([aria-disabled="true"]):not(.queue-bulk-act--primary):hover { background: var(--hover-bg); }
+            .queue-bulk-act--primary:not([aria-disabled="true"]):hover { background: var(--primary-hover, var(--primary)); }
+            .queue-bulk-busy .link-button.queue-bulk-stop:hover, .queue-pick-head .queue-pick-every:hover { text-decoration: underline; }
+        }
+        @media (pointer: coarse) {
+            .queue-pick-btn { height: 44px; padding: 0 14px; font-size: 14px; }
+            .queue-bulk-act { min-height: 44px; }
+            .queue-pick-spin { width: 22px; height: 22px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .queue-pick-btn, .queue-bulk-act { min-height: 40px; height: auto; }
+        }
         .research-overview__foot {
             display: flex; align-items: center; gap: 12px; justify-content: space-between;
             padding: 10px 16px; background: var(--surface-2); border-top: 1px solid var(--divider); font-size: 13px;

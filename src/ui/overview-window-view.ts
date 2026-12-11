@@ -16,6 +16,7 @@ import { researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type Researc
 import { announcedResearchScheme } from '../research-device.js';
 import type { DirectionMove } from '../research-directions.js';
 import type { DirectionStateDo, TaskOrderDo } from '../research-directions-write.js';
+import { queueBulkWrittenOf, type QueueBulkRequest, type QueueBulkWritten } from '../research-queue-bulk.js';
 import type { FollowView } from '../live-follow-prefs.js';
 import { PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE } from '../places-bridge.js';
 import { sameWaitingScope, todoWaiting, type WaitingScope } from '../research-waiting.js';
@@ -399,6 +400,12 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
                 this.renderResearchOverview();
             }
             return out;
+        },
+        // A write of the Queue's selection (or its Undo): by the main window, its outcome checked here; this window's pages meanwhile.
+        async queueBulkWrite(this: UIClass, req: QueueBulkRequest): Promise<QueueBulkWritten> {
+            const r = queueBulkWrittenOf(await port.ask('queue-bulk', req, OVERVIEW_ANSWER_WAIT_MS));
+            if (r.ok && req.do === 'next') for (const d of [...r.done].reverse()) moveQueueItemFirst('', d.task);
+            return r;
         },
         // A check of a site (spec 175 K1.3): this window asks no bridge, so it cannot pair; paired in the main window
         // (or a device), the main window sends it.

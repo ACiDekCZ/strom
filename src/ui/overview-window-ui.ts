@@ -526,6 +526,10 @@ export const overviewWindowMethods = uiModule({
                 // Today's own place of a task: the bridge's write, the toast with Undo and a refusal at the task are this window's.
                 return this.changeTaskOrder(args.task, args.do);
             }
+            case 'queue-bulk': {
+                // A write of the Queue's selection (or its Undo) through this window's bridge; its outcome to the window.
+                return this.queueBulkWrite(a.args);
+            }
             case 'queue-list': {
                 // A page of the queue or of its search, read from this window's bridge as the docked overview reads it.
                 if (!s || !queuePaged(s)) return Promise.resolve<QueuePageResult>({ ok: false, code: 'failed' });
