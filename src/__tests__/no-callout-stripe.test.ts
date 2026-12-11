@@ -248,15 +248,19 @@ describe('no callout boxes (spec 122)', () => {
         expect(findSignalEdges('t.css', css).map(e => e.selector).sort()).toEqual(['.hsl', '.lit', '.long', '.long-lit', '.named', '.rgb']);
     });
 
+    // A scan of every stylesheet and source file, not a measure of speed: about 2 s alone, five times that
+    // under a full local run's load (the default 5 s cut it off twice), so it gets room to finish.
+    const SCAN_TIMEOUT = 60_000;
+
     it('no left edge in a signal colour outside the allowed list', () => {
         const edges = allEdges();
         expect(edges.filter(e => !allowed(e)).map(e => `${e.file}: ${e.selector} { ${e.decl} }`)).toEqual([]);
-    });
+    }, SCAN_TIMEOUT);
 
     it('every allowed selector is still in use (the list stays honest)', () => {
         const edges = allEdges();
         for (const a of ALLOWED) {
             expect(edges.some(e => e.file === a.file && allowed(e) && e.selector.includes(a.selector)), `${a.file} ${a.selector}`).toBe(true);
         }
-    });
+    }, SCAN_TIMEOUT);
 });
