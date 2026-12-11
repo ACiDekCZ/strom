@@ -271,6 +271,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             foundNothing: 'nic nie znaleziono',
             lookPictures: 'Obrazy miejscowości',
             lookFieldNames: 'Nazwy terenowe',
+            lookTownFieldNames: (n: number) => `Nazwy terenowe miejscowości (${n})`,
             lookAtHouse: (n: string) => `przy nr ${n}`,
             lookMore: (why: string) => `Wygląd domu jest jeszcze badany: ${why}.`,
             lookQueued: 'Zadanie czeka w kolejce badań.',

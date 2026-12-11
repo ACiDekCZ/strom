@@ -12,6 +12,7 @@ import {
     buildHousePage, buildHousePageDocument, housePageFileName, housePageSections, houseTreeRows, mapHtml,
 } from '../house-page.js';
 import { HOUSE_ID, HOUSE_NOW, LIVING_NAME, OLD_HOUSE_ID, SENSITIVE_TEXT, houseResearch, houseTree } from './helpers/house-book-fixture.js';
+import { setLanguage, type Language } from '../strings.js';
 
 const houseOf = (data: StromData, id: string): TreeHouse => collectHouses(data).find(h => h.id === id)!;
 const opts = { lang: 'en' as const, now: HOUSE_NOW };
@@ -310,10 +311,48 @@ describe('house page — the building (spec 145 T1)', () => {
         expect(look).toContain('<h3 class="hp-h3">Field names</h3>');
         expect(look.indexOf('Prouzalův mlýn')).toBeLessThan(look.indexOf('Na Skále'));
         expect(look).toMatch(/hp-fn--this"><span class="hp-fn"><a href="https:\/\/example\.org\/mlyn"[^>]*>Prouzalův mlýn ↗<\/a><\/span><span class="hp-ql-s">mlýn · at no\. 16</);
+        // The rest of the town's (1211): under their own heading with their count, on one line, no kind.
+        expect(look).toContain('<h3 class="hp-h3">Field names of the town (1)</h3><p class="hp-fns-town"><span class="hp-fn">Na Skále</span></p>');
+        expect(look).not.toContain('samota');
         // The check: still researched, its task in the queue; no "not known".
         expect(look).toContain('The look of the house is still being researched: pozemková kniha popisuje stavení podrobněji. Its task is in the research queue.');
         expect(look).not.toContain('not known');
         expect(look).not.toContain('house-attach');
+    });
+
+    it('the field names (1211): those at this house as rows first in their order, the rest of the town on one muted line in theirs, in four languages', () => {
+        const data = dataWithSources();
+        const r = fullLook();
+        r.town = { ...r.town!, fieldNames: [
+            { id: 'f1', name: 'Na Skále', kind: 'samota' },
+            { id: 'f2', name: 'Prouzalův mlýn', kind: 'mlýn', house: '16', url: 'https://example.org/mlyn' },
+            { id: 'f3', name: 'Za Humny', kind: 'pole' },
+            { id: 'f4', name: 'Horní louka', kind: 'louka', house: '16' },
+            { id: 'f5', name: 'U Kříže', kind: 'trať', house: '7', url: 'https://example.org/kriz' },
+        ] };
+        const at = (lang: Language) => {
+            setLanguage(lang);
+            return section(buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', { ...opts, lang, look: true }));
+        };
+        const look = at('en');
+        const rows = look.slice(look.indexOf('hp-fns"'), look.indexOf('hp-fns-town'));
+        expect(rows.match(/hp-fn--this/g)).toHaveLength(2);
+        expect(rows.indexOf('Prouzalův mlýn')).toBeLessThan(rows.indexOf('Horní louka'));
+        expect(rows).toContain('louka · at no. 16');
+        expect(look.indexOf('<h3 class="hp-h3">Field names</h3>')).toBeLessThan(look.indexOf('Field names of the town (3)'));
+        const line = look.slice(look.indexOf('<p class="hp-fns-town">'));
+        expect(line).toMatch(/^<p class="hp-fns-town"><span class="hp-fn">Na Skále<\/span> · <span class="hp-fn">Za Humny<\/span> · <span class="hp-fn"><a href="https:\/\/example\.org\/kriz"[^>]*>U Kříže ↗<\/a><\/span><\/p>/);
+        for (const kind of ['samota', 'pole', 'trať', 'at no. 7']) expect(look).not.toContain(kind);
+        // Nothing at this house: the town's line alone.
+        r.town = { ...r.town!, fieldNames: r.town!.fieldNames!.filter(f => f.house !== '16') };
+        const only = at('en');
+        expect(only).not.toContain('hp-fn--this');
+        expect(only).not.toContain('<h3 class="hp-h3">Field names</h3>');
+        expect(only).toContain('Field names of the town (3)');
+        expect(at('cs')).toContain('Pomístní jména obce (3)');
+        expect(at('de')).toContain('Flurnamen des Ortes (3)');
+        expect(at('pl')).toContain('Nazwy terenowe miejscowości (3)');
+        setLanguage('en');
     });
 
     it('the task of the look done: no more "still researched"', () => {

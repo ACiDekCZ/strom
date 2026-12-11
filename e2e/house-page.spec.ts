@@ -548,7 +548,7 @@ test.describe('The house page\'s building', () => {
         await expect(sec.locator('h2')).toHaveText('The building');
         await expect(sec.locator('.hp-look')).toContainText('Zděné přízemní stavení');
         await expect(sec.locator('.hp-look .hp-otag')).toHaveText('probable');
-        await expect(sec.locator('.hp-h3')).toHaveText(['Pictures of the town', 'Field names']);
+        await expect(sec.locator('.hp-h3')).toHaveText(['Pictures of the town', 'Field names', 'Field names of the town (1)']);
         // Each picture lazy, without a referrer; what it shows, its author and licence, a link out.
         await expect(sec.locator('img.hp-img')).toHaveCount(3);
         for (const img of await sec.locator('img.hp-img').all()) {
@@ -560,8 +560,10 @@ test.describe('The house page\'s building', () => {
         await expect(naves.locator('.hp-fig-by')).toHaveText('Jan Brodský · CC BY-SA 4.0 · pictures.example.org ↗');
         await expect(naves.locator('a')).toHaveAttribute('target', '_blank');
         // The field names: the one at this house first and marked.
-        await expect(sec.locator('.hp-fns .hp-fn')).toHaveText(['Prouzalův mlýn ↗', 'Na Skále']);
+        await expect(sec.locator('.hp-fns .hp-fn')).toHaveText(['Prouzalův mlýn ↗']);
         await expect(sec.locator('.hp-fns .hp-fn--this')).toContainText('mlýn · at no. 16');
+        // The rest of the town's on one smaller line (1211).
+        await expect(sec.locator('.hp-fns-town')).toHaveText('Na Skále');
         await expect(sec.locator('.hp-look-more')).toHaveText('The look of the house is still being researched: pozemková kniha popisuje stavení podrobněji.');
         await expect(sec.locator('.house-attach')).toHaveCount(0);
         await expect(pageWin(page).locator('.pp-toc-link', { hasText: 'The building' })).toHaveCount(1);

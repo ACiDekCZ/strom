@@ -883,15 +883,21 @@ function lookHtml(c: Ctx): string {
     }).join('');
     const own = bareNumber(r.house);
     const atThis = (n: string | undefined): boolean => !!own && bareNumber(n) === own;
-    const names = [...(r.town?.fieldNames ?? [])].sort((a, b) => Number(atThis(b.house)) - Number(atThis(a.house))).map(f => {
+    // The field names (1211, Milan 11. 12.): those at this house as rows first, with their kind and number; the
+    // rest of the town's on one wrapped line in smaller muted type, " · " between them, no kind (they took a screen).
+    const fieldNames = r.town?.fieldNames ?? [];
+    const names = fieldNames.filter(f => atThis(f.house)).map(f => {
         const sub = [f.kind ? esc(f.kind) : '', f.house ? esc(P.lookAtHouse(f.house)) : ''].filter(Boolean).join(' · ');
         const name = f.url ? outLink(f.url, f.name) : esc(f.name);
-        return `<div class="hp-ql-i${atThis(f.house) ? ' hp-fn--this' : ''}"><span class="hp-fn">${name}</span>`
+        return `<div class="hp-ql-i hp-fn--this"><span class="hp-fn">${name}</span>`
             + `${sub ? `<span class="hp-ql-s">${sub}</span>` : ''}</div>`;
     }).join('');
+    const town = fieldNames.filter(f => !atThis(f.house));
+    const townNames = town.map(f => `<span class="hp-fn">${f.url ? outLink(f.url, f.name) : esc(f.name)}</span>`).join(' · ');
     const body = text + figs + more + unknown + manual + attach
         + (pictures ? `<h3 class="hp-h3">${esc(P.lookPictures)}</h3><div class="hp-figs${webPictures(c) ? ' hp-figs--img' : ''}">${pictures}</div>` : '')
-        + (names ? `<h3 class="hp-h3">${esc(P.lookFieldNames)}</h3><div class="hp-ql hp-fns">${names}</div>` : '');
+        + (names ? `<h3 class="hp-h3">${esc(P.lookFieldNames)}</h3><div class="hp-ql hp-fns">${names}</div>` : '')
+        + (townNames ? `<h3 class="hp-h3">${esc(P.lookTownFieldNames(town.length))}</h3><p class="hp-fns-town">${townNames}</p>` : '');
     return body ? section('look', P.sec.look, body) : '';
 }
 

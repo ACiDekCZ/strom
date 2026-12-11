@@ -15577,6 +15577,7 @@ const stringsEN = {
             // The look of the house (spec 145 T1).
             lookPictures: 'Pictures of the town',
             lookFieldNames: 'Field names',
+            lookTownFieldNames: (n: number) => `Field names of the town (${n})`,
             lookAtHouse: (n: string) => `at no. ${n}`,
             lookMore: (why: string) => `The look of the house is still being researched: ${why}.`,
             lookQueued: 'Its task is in the research queue.',
@@ -30530,6 +30531,7 @@ const stringsCZ: StringsType = {
             foundNothing: 'nic nenalezeno',
             lookPictures: 'Obrázky obce',
             lookFieldNames: 'Pomístní jména',
+            lookTownFieldNames: (n: number) => `Pomístní jména obce (${n})`,
             lookAtHouse: (n: string) => `u čp. ${n}`,
             lookMore: (why: string) => `Podoba domu se ještě zkoumá: ${why}.`,
             lookQueued: 'Úkol je ve frontě výzkumu.',
@@ -45385,6 +45387,7 @@ const stringsDE: StringsType = {
             foundNothing: 'nichts gefunden',
             lookPictures: 'Bilder des Ortes',
             lookFieldNames: 'Flurnamen',
+            lookTownFieldNames: (n: number) => `Flurnamen des Ortes (${n})`,
             lookAtHouse: (n: string) => `bei Nr. ${n}`,
             lookMore: (why: string) => `Das Aussehen des Hauses wird noch erforscht: ${why}.`,
             lookQueued: 'Die Aufgabe steht in der Warteschlange der Forschung.',

@@ -92,6 +92,8 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-fig-by { display: block; }
 .hp .hp-fn { min-width: 0; overflow-wrap: anywhere; }
 .hp .hp-fn--this .hp-fn { font-weight: 600; }
+/* The rest of the town's field names: one wrapped line, smaller and muted (1211). */
+.hp .hp-fns-town { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--text-faint); overflow-wrap: anywhere; }
 
 /* what is not known, what was searched */
 .hp .hp-ql { display: flex; flex-direction: column; }
