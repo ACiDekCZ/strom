@@ -211,3 +211,13 @@ describe('spec 181: what a run works with (runs[], runsEnded[])', () => {
         expect(calls).toHaveLength(3);
     });
 });
+
+describe('spec 181: the device says where the default changes', () => {
+    it('names the computer, or the research\'s computer when its name is not known', () => {
+        setLanguage('cs');
+        expect(strings.research.agentOnPc('Pracovna')).toBe('Výchozího agenta, model a důkladnost jde změnit na počítači Pracovna.');
+        expect(strings.research.agentOnPc('')).toBe('Výchozího agenta, model a důkladnost jde změnit na počítači výzkumu.');
+        setLanguage('en');
+        expect(strings.research.agentOnPc('')).toBe('The default agent, model and thoroughness can be changed on the research’s computer.');
+    });
+});

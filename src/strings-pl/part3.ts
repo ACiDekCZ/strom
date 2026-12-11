@@ -1197,7 +1197,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         agentDefaultDown: (agent: string, why: string) => `Domyślny ${agent} jest teraz niedostępny: ${why}. Uruchomienia z aplikacji zaproponują innego agenta.`,
         agentCannotPick: (agent: string, why: string) => `Nie można teraz wybrać ${agent}: ${why}.`,
         agentSaved: (label: string, value: string) => `Zapisano: ${label} ${value}`,
-        agentOnPc: (pc: string) => `Domyślnego agenta, model i dokładność można zmienić na komputerze ${pc}.`,
+        agentOnPc: (pc: string) => `Domyślnego agenta, model i dokładność można zmienić na ${pc ? `komputerze ${pc}` : 'komputerze badania'}.`,
         findDescendants: 'Szukaj potomków',
         dirRunning: 'już aktywny',
         dirResumeNote: (s: string) => `${s} · do ponownego uruchomienia`,
