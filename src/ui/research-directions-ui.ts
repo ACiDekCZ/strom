@@ -125,7 +125,8 @@ export function setQueueDirectionFilter(id: string): void {
  * anew: a status read after a write draws the overview again a second or
  * more later, and took the focus away from the ⋯ it went back to. Returns
  * the step to run after the redraw (focus moved elsewhere meanwhile is left
- * alone).
+ * alone). The focus given back never scrolls: the overview stays where it
+ * was scrolled while the research goes on.
  */
 export function keepLineFocus(): () => void {
     const a = document.activeElement as HTMLElement | null;
@@ -137,7 +138,7 @@ export function keepLineFocus(): () => void {
         return () => {
             const now = document.activeElement;
             if (now && now !== document.body && now.isConnected) return;
-            focusDirectionControl(rowId, control);
+            focusDirectionControl(rowId, control, undefined, true);
         };
     }
     // A kind's chip of the queue (`queue.kind`): the same kind's chip again, else the row's first.
@@ -147,7 +148,7 @@ export function keepLineFocus(): () => void {
             const now = document.activeElement;
             if (now && now !== document.body && now.isConnected) return;
             const all = [...document.querySelectorAll<HTMLElement>('#research-overview .research-overview__queue-kinds .research-overview__filter')];
-            (all.find(e => e.dataset.taskKind === kind) ?? all[0])?.focus();
+            (all.find(e => e.dataset.taskKind === kind) ?? all[0])?.focus({ preventScroll: true });
         };
     }
     const id = a.dataset.direction;
@@ -160,7 +161,7 @@ export function keepLineFocus(): () => void {
         const now = document.activeElement;
         if (now && now !== document.body && now.isConnected) return;
         const all = [...document.querySelectorAll<HTMLElement>(sel)];
-        (all.find(e => e.dataset.direction === id) ?? all[0])?.focus();
+        (all.find(e => e.dataset.direction === id) ?? all[0])?.focus({ preventScroll: true });
     };
 }
 
@@ -485,12 +486,15 @@ function focusSelector(a: HTMLElement): string {
     return cls ? `.${cls}` : '.research-direction__head';
 }
 
-/** Focus a direction's control after a redraw (its head when the control is gone; `fallback` when the row is). */
-function focusDirectionControl(id: string, sel: string, fallback?: HTMLElement): void {
+/**
+ * Focus a direction's control after a redraw (its head when the control is gone; `fallback` when the row is).
+ * `stay`: the overview stays where it was scrolled (a redraw of the research going on, not the person's step).
+ */
+function focusDirectionControl(id: string, sel: string, fallback?: HTMLElement, stay = false): void {
     const row = document.querySelector<HTMLElement>(`#research-overview .research-direction[data-direction="${CSS.escape(id)}"]`);
     const target = row?.querySelector<HTMLElement>(sel) ?? row?.querySelector<HTMLElement>('.research-direction__head')
         ?? (fallback?.isConnected ? fallback : null);
-    target?.focus();
+    target?.focus(stay ? { preventScroll: true } : undefined);
 }
 
 /** Where a row dragged to `y` lands: before the row whose middle is below it (the count of rows: last). */
