@@ -7,6 +7,7 @@
 
 import { LiveRunLimits, LiveRunWire, researchRunRef, sanitizeRunLimits, sanitizeRuns } from './research-link.js';
 import { BridgeWriteResult, bridgeWriteNotSent, researchBridgeWrite } from './research-directions-write.js';
+import { agentDefaultBody, sanitizeRunChoices, type AgentDefaultChange, type RunChoices } from './run-choices.js';
 
 /** The fewest and the most "most runs at once" the app writes (the research's `cap` may lower the most). */
 export const RUN_LIMIT_MIN = 1;
@@ -48,4 +49,19 @@ export function postRunLimit(base: string, max: number): Promise<BridgeWriteResu
 /** A refused raise of the most runs at once: the terminal command that raises it (null: not said), else null (another answer). */
 export function runLimitRaise(r: BridgeWriteResult<object>): { command: string | null } | null {
     return !r.ok && r.errorCode === 'runs.raise' ? { command: r.command ?? null } : null;
+}
+
+/**
+ * Write the default agent, model and effort (`settings.agent`, spec 181): for all trees on this computer (`all`)
+ * or only this tree (`tree`); a model or effort left out stays as the agent has it (K1.3). The research answers
+ * its new offer (`work.choices`; null: not said or not valid). Refused: 409 `settings.agent.ready` (the agent cannot
+ * be chosen now, `why`), 409 `settings.agent.archive`, 403 `settings.agent.device`, 503 `research.busy`.
+ */
+export function postAgentDefault(base: string, change: AgentDefaultChange): Promise<BridgeWriteResult<{ choices: RunChoices | null }>> {
+    const body = agentDefaultBody(change);
+    if (!body) return Promise.resolve(bridgeWriteNotSent());
+    return researchBridgeWrite(base, 'POST', 'settings/agent', body, r => {
+        const work = r.work && typeof r.work === 'object' && !Array.isArray(r.work) ? r.work as Record<string, unknown> : null;
+        return { choices: sanitizeRunChoices(work?.choices) };
+    });
 }

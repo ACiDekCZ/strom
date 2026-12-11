@@ -12,6 +12,7 @@
  */
 
 import { imgSrcAttr } from '../image-src.js';
+import { choiceModelText, choiceThoroughText, choiceWhyText } from '../choice-text.js';
 import { tileFailedHtml, TILE_NOTE_MIN_PX } from './image-slot.js';
 import { researchActionLabel, researchBridgeAgentLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
@@ -366,13 +367,7 @@ const sameReader = (a: Pick<ReaderChoice, 'agent' | 'model' | 'effort'>, b: Pick
 
 /** Why an agent cannot read now, in words ("sign-in expired", "limit reached (until 14:30)"). */
 function agentWhyText(why: string, resets: string): string {
-    const t = strings.read;
-    if (why === 'auth') return t.agentWhyAuth;
-    if (why === 'limit') {
-        const at = resets ? new Date(resets) : null;
-        return t.agentWhyLimit(at && Number.isFinite(at.getTime()) ? at.toLocaleTimeString(getCurrentLanguage(), { hour: '2-digit', minute: '2-digit' }) : '');
-    }
-    return t.agentWhyOther;
+    return choiceWhyText(why, resets, strings.read.agentWhyOther);
 }
 
 /** A chosen reader as one line: "Claude Code · Opus · high" (a model `''`: as the agent is set). */
@@ -384,18 +379,8 @@ function readerLabel(choices: ReadChoices, r: ReaderChoice): string {
         m && !m.id ? modelText(m) : strings.read.bySettings);
 }
 
-/** A model offered as a person reads it: its name ("Opus", "as the agent is set"), with what an alias runs on now ("Opus (now Opus 5.5)"). */
-function modelText(m: ReadChoiceModel): string {
-    const t = strings.read;
-    const name = m.id ? m.name || m.id : t.bySettings;
-    return m.nowName ? t.modelNow(name, m.nowName) : name;
-}
-
-/** An effort as a person reads it: its thoroughness ("higher"); a value the app has no word for stays as it is; '' as the program is set. */
-function thoroughText(effort: string): string {
-    const t = strings.read;
-    return effort ? t.thorough[effort] ?? effort : t.bySettings;
-}
+const modelText = choiceModelText;
+const thoroughText = choiceThoroughText;
 
 /** An effort offered in the panel: its thoroughness by name, the default one said ("higher – default"); nothing recommended. */
 function thoroughOption(effort: string, byDefault: boolean): string {

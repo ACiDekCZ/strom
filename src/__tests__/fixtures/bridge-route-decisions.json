@@ -76,6 +76,7 @@
   {"method": "POST", "route": "books/fix", "body": {"do": "undo"}, "device": "computer"},
   {"method": "POST", "route": "runs/stop", "body": {}, "device": "device"},
   {"method": "POST", "route": "settings/runs", "body": {}, "device": "device"},
+  {"method": "POST", "route": "settings/agent", "body": {}, "device": "computer"},
   {"method": "POST", "route": "verify", "body": {}, "device": "device"},
   {"method": "POST", "route": "verify", "body": {"dry": true}, "device": "device"},
   {"method": "POST", "route": "verify/bulk", "body": {}, "device": "device"},

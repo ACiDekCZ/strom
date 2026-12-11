@@ -60,6 +60,8 @@ export interface DirectionWriteRefused {
     held?: ResearchWriteHeld;
     /** 403 `runs.raise` (spec 126 U10): the terminal command that raises the most runs at once, when said. */
     command?: string;
+    /** 409 `settings.agent.ready` (spec 181): why the agent cannot be chosen now (`missing`, `cli`, `auth`, `limit`, …) and until when a limit lasts. */
+    agentWhy?: { why: string; resets: string };
 }
 
 /** A write done: the research's version after it and the one it was made on (absent: not said). */
@@ -101,7 +103,12 @@ export function directionRefusal(status: number, body: unknown, retryAfter?: str
             const state = typeof e?.state === 'string' && DIRECTION_STATES.includes(e.state) ? e.state as LiveDirection['state'] : null;
             return { ...out('exists'), ...(id && state ? { existing: { id, name: name || id, state } } : {}) };
         }
-        return out(errorCode === 'directions.archive' ? 'archive' : 'conflict');
+        if (errorCode === 'settings.agent.ready') {
+            const why = typeof r.why === 'string' && /^[a-z][a-z0-9.-]{0,40}$/.test(r.why) ? r.why : 'other';
+            const resets = cleanText(r.resets, 40);
+            return { ...out('conflict'), agentWhy: { why, resets: Number.isFinite(Date.parse(resets)) ? resets : '' } };
+        }
+        return out(errorCode === 'directions.archive' || errorCode === 'settings.agent.archive' ? 'archive' : 'conflict');
     }
     if (status === 423) return out('locked');
     if (status === 507) return out('full');

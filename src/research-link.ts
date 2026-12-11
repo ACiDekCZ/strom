@@ -21,7 +21,8 @@ import { keepPlaceOrigins, placesWithoutMeta, isPlaceRecordId, cleanCoords } fro
 import { PhoneSummary, sanitizePhoneSummary } from './phone.js';
 import { ReadAccepts, LiveRead, READ_FEATURE, sanitizeReadAccepts, sanitizeReads } from './research-read.js';
 import { readAgainSaid, waitingProposalsSaid, type ReadSourceProposal, type ReadSourceState } from './research-read-task.js';
-import { READ_CHOICES_NOW_FEATURE, READ_CHOOSE_FEATURE } from './read-choices.js';
+import { READ_CHOICES_NOW_FEATURE, READ_CHOOSE_FEATURE, effortId, modelId } from './read-choices.js';
+import { RUN_CHOOSE_FEATURE, sanitizeRunChoices, type RunChoices } from './run-choices.js';
 import { verifyStatusSaid, type LiveVerifyStatus } from './research-verify.js';
 import { parseHealthStatus, type HealthStatus } from './research-health-ai.js';
 import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits } from './verify.js';
@@ -1016,6 +1017,12 @@ export interface ResearchLinkParams {
      */
     workTasks?: readonly string[];
     /**
+     * `work` (spec 181, `run.choose`): what this run works with when it differs from the research's default
+     * (`work.choices.default`), with every kind of `work` and without `research` too; a model or effort `''` is
+     * "as the agent itself is set". Never together with `agent` (a direction's agent of `run.agents`).
+     */
+    runWith?: { agent?: string; model?: string; effort?: string };
+    /**
      * `history-kinds` (spec 035): the kinds of events to search — a list of kinds, `all`, `none`
      * or `all` without some (`all,-law`) — or `inherit` (the research's own value dropped).
      */
@@ -1144,6 +1151,29 @@ export function researchRunRef(id: unknown): string | null {
 }
 
 /** An agent's id in the research ("claude", "codex"; `/status.agents[].id`, spec 126 U10), or null. */
+/**
+ * The link `work`'s `agent=`, `model=`, `effort=` of one run (spec 181): '' when none, null when one is not
+ * valid (an agent's id, a model's id, an effort's word; never text) or the agent comes twice (`lineAgent`).
+ */
+function workRunWith(w: ResearchLinkParams['runWith'], lineAgent: boolean): string | null {
+    if (!w) return '';
+    let out = '';
+    if (w.agent !== undefined) {
+        const agent = researchAgentRef(w.agent);
+        if (!agent || lineAgent) return null;
+        out += `&agent=${agent}`;
+    }
+    if (w.model !== undefined) {
+        if (modelId(w.model) === null) return null;
+        out += `&model=${encodeURIComponent(w.model)}`;
+    }
+    if (w.effort !== undefined) {
+        if (effortId(w.effort) === null) return null;
+        out += `&effort=${w.effort}`;
+    }
+    return out;
+}
+
 export function researchAgentRef(id: unknown): string | null {
     return typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id) ? id : null;
 }
@@ -1327,14 +1357,17 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
                 if (!research || agent === null || p.workTasks !== undefined) return null;
                 line = `&research=${research}${agent ? `&agent=${agent}` : ''}`;
             }
-            if (p.workDo === 'loop') return p.n === undefined && p.workTasks === undefined ? `${base}&do=loop${line}` : null;
+            // spec 181: the run's own agent, model and effort (only those changed), with every kind.
+            const withRun = workRunWith(p.runWith, p.agent !== undefined);
+            if (withRun === null) return null;
+            if (p.workDo === 'loop') return p.n === undefined && p.workTasks === undefined ? `${base}&do=loop${line}${withRun}` : null;
             if (p.workDo !== 'tasks') return null;
             if (p.workTasks !== undefined) {
                 const ids = p.n === undefined ? workTaskIds(p.workTasks) : null;
-                return ids ? `${base}&do=tasks&task=${ids.join(',')}` : null;
+                return ids ? `${base}&do=tasks&task=${ids.join(',')}${withRun}` : null;
             }
             const n = workTasksCount(p.n);
-            return n !== null ? `${base}&do=tasks&n=${n}${line}` : null;
+            return n !== null ? `${base}&do=tasks&n=${n}${line}${withRun}` : null;
         }
         case 'book': {
             // spec 105: the book by its id and the fixed `do=folder` (the research's default) — nothing else.
@@ -3519,7 +3552,7 @@ export const DIRECTIONS_MOVE_FEATURE = 'directions.move';
 export type LiveRunWireState = 'working' | 'between' | 'paused' | 'finishing';
 
 /** Why a run ended (`runsEnded[].why`): its work done, stopped, the usage limit, a gate, its time, an archive, an error. */
-export type RunEndedWhy = 'done' | 'stopped' | 'limit' | 'gate' | 'time' | 'archive' | 'error';
+export type RunEndedWhy = 'done' | 'stopped' | 'limit' | 'gate' | 'time' | 'archive' | 'error' | 'model';
 
 /** One run of `/status.runsEnded` (ended in the research's last 10 minutes), checked. */
 export interface LiveRunEnded {
@@ -3530,8 +3563,11 @@ export interface LiveRunEnded {
     /** Since when it ran ('' = not said) and when it ended (ISO, always valid). */
     since: string;
     ended: string;
-    /** Why it ended; null: a word not known here (shown without a reason). */
+    /** Why it ended; null: a word not known here (shown without a reason). `model` (spec 181): the agent did not take the model. */
     why: RunEndedWhy | null;
+    /** What it ran with (`run.choose`, spec 181): the model and the effort (`''` = as the agent itself is set); absent: not said. */
+    model?: string;
+    effort?: string;
 }
 
 /** One run of `/status.runs` (a `strom run` worker: the general one or a direction's own), checked. */
@@ -3544,6 +3580,10 @@ export interface LiveRunWire {
     agent: string;
     agentName: string;
     model?: string;
+    /** `run.choose` (spec 181): the model as a person reads it, the effort (`''` = as the agent is set), started with a one-off choice. */
+    modelName?: string;
+    effort?: string;
+    chosen?: true;
     /** Since when it runs (ISO; '' = not said). */
     since: string;
     state: LiveRunWireState;
@@ -5534,17 +5574,21 @@ export interface LiveWork {
     minutes: number;
     /** Whether the terminal asks before a run starts (`ask`) or starts at once (`no`; spec 126 U10); absent: not said. */
     confirm?: 'ask' | 'no';
+    /** The agents, models and efforts a run may take and the default (`run.choose`, spec 181); absent: no choice. */
+    choices?: RunChoices;
 }
 
 /** `/status.work`, checked; null when it is not one (no gate key, or minutes not a count). */
-export function sanitizeLiveWork(value: unknown): LiveWork | null {
+export function sanitizeLiveWork(value: unknown, features: readonly string[] | null = null): LiveWork | null {
     const r = asRecord(value);
     if (!r || !('gate' in r)) return null;
     const gate = r.gate === null ? null : cleanText(r.gate, 120);
     if (r.gate !== null && !gate) return null;
     const minutes = asCount(r.minutes);
     const confirm = r.confirm === 'ask' || r.confirm === 'no' ? r.confirm : null;
-    return { gate, minutes: minutes ?? 0, ...(confirm ? { confirm } : {}) };
+    // spec 181: the offer only from a research that takes the choice (`run.choose`).
+    const choices = features?.includes(RUN_CHOOSE_FEATURE) ? sanitizeRunChoices(r.choices) : null;
+    return { gate, minutes: minutes ?? 0, ...(confirm ? { confirm } : {}), ...(choices ? { choices } : {}) };
 }
 
 /** `/status.queueCounts`: tasks up next by direction and branch (absent = 0), all of them, set aside, and the order's print. */
@@ -5698,7 +5742,7 @@ export const MAX_RUNS = 20;
 /** The highest "most runs at once" taken from the bridge. */
 const MAX_RUN_LIMIT = 99;
 const RUN_WIRE_STATES: readonly string[] = ['working', 'between', 'paused', 'finishing'];
-const RUN_ENDED_WHYS: readonly string[] = ['done', 'stopped', 'limit', 'gate', 'time', 'archive', 'error'];
+const RUN_ENDED_WHYS: readonly string[] = ['done', 'stopped', 'limit', 'gate', 'time', 'archive', 'error', 'model'];
 
 /**
  * `/status.runs` (spec 126 U10). Untrusted input: a run needs a valid id (each once), an agent's id and,
@@ -5706,7 +5750,7 @@ const RUN_ENDED_WHYS: readonly string[] = ['done', 'stopped', 'limit', 'gate', '
  * bridge names still runs: it holds its direction and counts toward the most at once); `ended` drops the
  * run (the app keeps "ended" itself for a while, noteEndedRuns). Null: not a list.
  */
-export function sanitizeRuns(value: unknown): LiveRunWire[] | null {
+export function sanitizeRuns(value: unknown, choose = false): LiveRunWire[] | null {
     if (!Array.isArray(value)) return null;
     const out: LiveRunWire[] = [];
     for (const item of value.slice(0, MAX_ITEMS)) {
@@ -5731,6 +5775,7 @@ export function sanitizeRuns(value: unknown): LiveRunWire[] | null {
         const taskText = cleanText(r.taskText, 200);
         out.push({
             id, research, agent, agentName: cleanText(r.agentName, 80) || agent, ...(model ? { model } : {}),
+            ...(choose ? runChoiceSaid(r) : {}),
             since: Number.isFinite(Date.parse(since)) ? since : '', state,
             ...(state === 'paused' ? { paused: {
                 until: Number.isFinite(Date.parse(until)) ? until : '', reason: p ? cleanText(p.reason, 200) : '',
@@ -5743,11 +5788,20 @@ export function sanitizeRuns(value: unknown): LiveRunWire[] | null {
     return out;
 }
 
+/** A run's model as a person reads it, its effort and whether it started with a one-off choice (`run.choose`, spec 181). */
+function runChoiceSaid(r: Record<string, unknown>): Pick<LiveRunWire, 'model' | 'modelName' | 'effort' | 'chosen'> {
+    // The model's label: as said, else its id (the label is what tells a run of a research that takes the choice).
+    const modelName = cleanText(r.modelName, 60) || (typeof r.model === 'string' ? cleanText(r.model, 40) : '');
+    const effort = effortId(r.effort);
+    // A model `''` said: the agent's own (the run's label says "as the agent is set").
+    return { ...(r.model === '' ? { model: '' } : {}), ...(modelName ? { modelName } : {}), ...(effort !== null ? { effort } : {}), ...(r.chosen === true ? { chosen: true as const } : {}) };
+}
+
 /**
  * `/status.runsEnded` (spec 126 U10): a run needs a valid id (each once), an agent's id, a valid end time and,
  * when it names one, a valid direction; at most 20. An unknown `why` is null (shown without a reason).
  */
-export function sanitizeRunsEnded(value: unknown): LiveRunEnded[] | null {
+export function sanitizeRunsEnded(value: unknown, choose = false): LiveRunEnded[] | null {
     if (!Array.isArray(value)) return null;
     const out: LiveRunEnded[] = [];
     for (const item of value.slice(0, MAX_ITEMS)) {
@@ -5763,6 +5817,8 @@ export function sanitizeRunsEnded(value: unknown): LiveRunEnded[] | null {
         out.push({
             id, research, agent, since: Number.isFinite(Date.parse(since)) ? since : '', ended,
             why: typeof r.why === 'string' && RUN_ENDED_WHYS.includes(r.why) ? r.why as RunEndedWhy : null,
+            ...(choose && modelId(r.model) !== null ? { model: r.model as string } : {}),
+            ...(choose && effortId(r.effort) !== null ? { effort: r.effort as string } : {}),
         });
     }
     return out;
@@ -6743,8 +6799,8 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...verifyStatusSaid(r, features),
         ...(features?.includes(STATUS_BUSY_FEATURE) && sanitizeBusy(r.busy) ? { busy: sanitizeBusy(r.busy)! } : {}),
         // `run.confirm` (spec 123 P2) reads `work.confirm` even from a research that would not say `work.link`.
-        ...((features?.includes(WORK_LINK_FEATURE) || features?.includes(RUN_CONFIRM_FEATURE)) && sanitizeLiveWork(r.work)
-            ? { work: sanitizeLiveWork(r.work)! } : {}),
+        ...((features?.includes(WORK_LINK_FEATURE) || features?.includes(RUN_CONFIRM_FEATURE)) && sanitizeLiveWork(r.work, features)
+            ? { work: sanitizeLiveWork(r.work, features)! } : {}),
         ...(sanitizeResearchCaps(r.caps) ? { caps: sanitizeResearchCaps(r.caps)! } : {}),
         ...(features?.includes(OFF_LINE_BRANCHES_FEATURE) && sanitizeOffLine(r.offLine) ? { offLine: sanitizeOffLine(r.offLine)! } : {}),
         ...(statusBooks(r.books, features) ? { books: statusBooks(r.books, features)! } : {}),
@@ -6764,8 +6820,9 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
 /** `runs` and `limits` (with `run.lines`) and `agents` (with `run.agents`; spec 126 U10): each only when valid. */
 function runsSaid(r: Record<string, unknown>, features: readonly string[] | null): Pick<LiveStatus, 'runs' | 'runsEnded' | 'limits' | 'agents'> {
     const lines = !!features?.includes(RUN_LINES_FEATURE);
-    const runs = lines ? sanitizeRuns(r.runs) : null;
-    const runsEnded = lines ? sanitizeRunsEnded(r.runsEnded) : null;
+    const choose = !!features?.includes(RUN_CHOOSE_FEATURE);
+    const runs = lines ? sanitizeRuns(r.runs, choose) : null;
+    const runsEnded = lines ? sanitizeRunsEnded(r.runsEnded, choose) : null;
     const limits = lines ? sanitizeRunLimits(r.limits) : null;
     const agents = features?.includes(RUN_AGENTS_FEATURE) ? sanitizeAgents(r.agents) : null;
     return { ...(runs ? { runs } : {}), ...(runsEnded ? { runsEnded } : {}), ...(limits ? { limits } : {}), ...(agents ? { agents } : {}) };

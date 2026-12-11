@@ -36,7 +36,12 @@ export interface LiveRun {
     research?: string;
     agent: string;
     agentName: string;
+    /** The model (`''` = as the agent itself is set, `run.choose`; absent: not said). */
     model?: string;
+    /** `run.choose` (spec 181): the model as a person reads it, the effort (`''` = as the agent is set), started with a one-off choice. */
+    modelName?: string;
+    effort?: string;
+    chosen?: true;
     /** The session working now ("N0141"): "Finish and stop" of an older research goes by it. */
     session?: string;
     /** The task it works on ("T0388") and its last step. */
@@ -107,7 +112,9 @@ export function runOfWire(w: LiveRunWire, workers: LiveWorker[] = []): LiveRun {
     } : null;
     return {
         id: w.id, kind: w.research ? 'line' : 'queue', ...(w.research ? { research: w.research } : {}),
-        agent: w.agent, agentName: w.agentName, ...(w.model ? { model: w.model } : {}),
+        agent: w.agent, agentName: w.agentName, ...(w.model !== undefined ? { model: w.model } : {}),
+        ...(w.modelName ? { modelName: w.modelName } : {}), ...(w.effort !== undefined ? { effort: w.effort } : {}),
+        ...(w.chosen ? { chosen: true as const } : {}),
         ...(w.session ? { session: w.session } : {}), ...(w.task ? { task: w.task } : {}), ...(w.lastStep ? { lastStep: w.lastStep } : {}),
         ...(w.sessions !== undefined ? { sessions: w.sessions } : {}),
         ...(w.stop ? { stop: w.stop } : {}), ...(w.taskText ? { taskText: w.taskText } : {}),
@@ -140,6 +147,7 @@ export function runOfEnded(e: LiveRunEnded, agents: readonly LiveAgent[] = []): 
         id: e.id, kind: e.research ? 'line' : 'queue', ...(e.research ? { research: e.research } : {}),
         agent: e.agent, agentName: agents.find(a => a.id === e.agent)?.name ?? e.agent,
         since: e.since, state: 'ended', workers: [], endedAt: Date.parse(e.ended), ...(e.why ? { endedWhy: e.why } : {}),
+        ...(e.model !== undefined ? { model: e.model, ...(e.model ? { modelName: e.model } : {}) } : {}), ...(e.effort !== undefined ? { effort: e.effort } : {}),
     };
 }
 

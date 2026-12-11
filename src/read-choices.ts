@@ -72,17 +72,17 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
     v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 
 /** An agent's id ("claude", "codex", "opencode"), or ''. */
-function agentId(v: unknown): string {
+export function agentId(v: unknown): string {
     return typeof v === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(v) ? v : '';
 }
 
 /** A model's id as the agent takes it ("opus", "gpt-5.1-codex", "anthropic/claude-opus-4", "" = its own), or null. */
-function modelId(v: unknown): string | null {
+export function modelId(v: unknown): string | null {
     return typeof v === 'string' && /^[A-Za-z0-9._:/@+\-[\]]{0,80}$/.test(v) ? v : null;
 }
 
 /** An effort ("high", "xhigh", "" = its own), or null. */
-function effortId(v: unknown): string | null {
+export function effortId(v: unknown): string | null {
     return typeof v === 'string' && /^[a-z0-9-]{0,20}$/.test(v) ? v : null;
 }
 
@@ -145,6 +145,20 @@ function sanitizeAgent(v: unknown, now: boolean): ReadChoiceAgent | null {
 }
 
 /**
+ * The agents of an offer (`choices.agents`, the read's and the run's, spec 181): each checked and capped, each
+ * once, at most 20; null when not a list or none valid. `now`: `nowName` is read. Untrusted.
+ */
+export function sanitizeChoiceAgents(value: unknown, now: boolean): ReadChoiceAgent[] | null {
+    if (!Array.isArray(value)) return null;
+    const agents: ReadChoiceAgent[] = [];
+    for (const item of value.slice(0, 20)) {
+        const a = sanitizeAgent(item, now);
+        if (a && !agents.some(x => x.id === a.id)) agents.push(a);
+    }
+    return agents.length ? agents : null;
+}
+
+/**
  * `accepts.read.choices`, or null when the research offers none (an older
  * one, not ready, nothing installed). A default naming an agent it does not
  * offer is not a choice the app can show: null. `now`: the research says
@@ -153,13 +167,8 @@ function sanitizeAgent(v: unknown, now: boolean): ReadChoiceAgent | null {
  */
 export function sanitizeReadChoices(value: unknown, now = false): ReadChoices | null {
     const r = asRecord(value);
-    if (!r || !Array.isArray(r.agents)) return null;
-    const agents: ReadChoiceAgent[] = [];
-    for (const item of r.agents.slice(0, 20)) {
-        const a = sanitizeAgent(item, now);
-        if (a && !agents.some(x => x.id === a.id)) agents.push(a);
-    }
-    if (!agents.length) return null;
+    const agents = r ? sanitizeChoiceAgents(r.agents, now) : null;
+    if (!r || !agents) return null;
     const defaults: ReaderChoice[] = [];
     for (const item of Array.isArray(r.default) ? r.default.slice(0, 2) : []) {
         const d = asRecord(item);
