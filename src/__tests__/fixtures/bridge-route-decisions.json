@@ -49,6 +49,7 @@
   {"method": "POST", "route": "queue/<task>", "body": {"do": "last"}, "device": "device"},
   {"method": "POST", "route": "queue/<task>", "body": {"do": "default"}, "device": "device"},
   {"method": "POST", "route": "queue/<task>", "body": {"do": "restore"}, "device": "device"},
+  {"method": "POST", "route": "queue", "device": "device"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "line"}, "device": "device"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "keep"}, "device": "device"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "never"}, "device": "device"},
