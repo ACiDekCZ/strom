@@ -5,7 +5,8 @@
 
 import { strings, getCurrentLanguage } from './strings.js';
 import { formatLiveClock } from './live-time.js';
-import { choiceThoroughText } from './choice-text.js';
+import { choiceLabel, choiceThoroughText } from './choice-text.js';
+import { runAgent, type RunChoices } from './run-choices.js';
 import type { LiveDirection, RunEndedWhy } from './research-link.js';
 import type { LiveRun } from './research-runs.js';
 
@@ -87,4 +88,14 @@ export function runWithLabel(run: Pick<LiveRun, 'agentName' | 'model' | 'modelNa
     if (model !== null) parts.push(model);
     if (model !== null && opts.effort && run.effort) parts.push(choiceThoroughText(run.effort));
     return parts.filter(Boolean).join(' · ');
+}
+
+/**
+ * The title of a run's "one-off" tag (spec 181 §4): what the default is ("Started differently from the default
+ * (Claude Code · Opus · standard)."); without the research's offer the tag's word alone.
+ */
+export function runOnceTitleText(choices: RunChoices | null | undefined): string {
+    const L = strings.live;
+    if (!choices) return L.runOnceTag;
+    return L.runOnceTitle(choiceLabel(runAgent(choices, choices.default.agent), choices.default));
 }

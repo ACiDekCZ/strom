@@ -36,6 +36,7 @@ import { overviewMode } from './research-overview-ui.js';
 import { directionGlyph } from './research-directions-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { onBridgeStatus } from './research-sync-ui.js';
+import { runWithLabel } from '../research-runs-text.js';
 import { runChoiceParams, runChoicesOf, type RunChoice, type RunChoices } from '../run-choices.js';
 import { runWithAfter, runWithHtml, runWithStart, runWithView } from './run-with-view.js';
 import { QUEUE_SCOPE } from './queue-start.js';
@@ -860,7 +861,7 @@ export const queueWorkMethods = uiModule({
         const why = !d ? strings.live.lineRunCannot
             // A stalled direction's sentence without its "›": no link to its waiting items in the dialog (spec 150).
             : offer?.kind === 'held' ? (offer.waiting ? offer.why.replace(/\s*›$/, '') : offer.why)
-            : offer?.kind === 'running' ? strings.live.lineRunWorkingMeta(offer.run?.agentName || d.agent || '')
+            : offer?.kind === 'running' ? strings.live.lineRunWorkingMeta((offer.run ? runWithLabel(offer.run, { effort: false }) : '') || d.agent || '')
             : !offer ? strings.live.lineRunCannot : '';
         const held = !!why && offer?.kind !== 'starting';
         const was = overlay.dataset.held === 'true';

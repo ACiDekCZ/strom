@@ -20,7 +20,7 @@ import { Person, PersonId } from '../types.js';
 import { LiveDirection, LiveDirectionKind, LiveWorker, ResearchDirectionDo, inShowcase, researchDeviceAllows, researchNow, researchLinkMark } from '../research-link.js';
 import { uiModule } from './module.js';
 import { MQ_PHONE_BAR } from '../breakpoints.js';
-import { LiveFold, LiveSession, el, liveSection, researchSession, pausedText, workingHoldEl, workingSinceEl, workingRunSinceEl, workingSavingEl, timeEl, workingNumberBadge, lightsGroup } from './research-ui.js';
+import { LiveFold, LiveSession, el, liveSection, researchSession, pausedText, workingHoldEl, workingSinceEl, workingRunSinceEl, runOnceTagEl, workingSavingEl, timeEl, workingNumberBadge, lightsGroup } from './research-ui.js';
 import type { OverviewLinesState } from '../windows/overview-window.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import {
@@ -32,7 +32,8 @@ import { undoInToast } from './toast.js';
 import { announceBusy, busyStatusEl, prepareBusy } from './busy.js';
 import { RowBusy, drawRowLinkBusy, drawRowMoreBusy, rowBusyStatusEl } from './row-busy.js';
 import { type LiveRun, type LineRunBlock, lineRunBlock, lineRunOf, liveRuns, runCount, runLimit, runLinesOn } from '../research-runs.js';
-import { lineRunWaitLine } from '../research-runs-text.js';
+import { lineRunWaitLine, runWithLabel } from '../research-runs-text.js';
+import { runChoicesOf } from '../run-choices.js';
 import { markShowcaseOff } from './sample-why.js';
 
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
@@ -1013,7 +1014,8 @@ export const researchDirectionsMethods = uiModule({
             if (own.kind === 'starting') meta.appendChild(el('span', 'research-direction__run-meta', strings.live.runStateStarting));
             else {
                 // A run that waits (an archive, the limit) says so, as Now and "Following:" do.
-                const agent = own.run?.agentName || d.agent || '';
+                // What it works with (spec 181 §4): agent · model; no tag in the direction's row.
+                const agent = (own.run ? runWithLabel(own.run, { effort: false }) : '') || d.agent || '';
                 const wait = lineRunWaitLine(own.run, agent);
                 const span = meta.appendChild(el('span', 'research-direction__run-meta', wait ?? L.lineRunWorkingMeta(agent)));
                 if (wait) span.classList.add('is-wait');
@@ -1238,7 +1240,8 @@ export const researchDirectionsMethods = uiModule({
             const dot = el('span', 'research-direction__run-dot');
             dot.setAttribute('aria-hidden', 'true');
             state.appendChild(dot);
-            const agent = offer.run?.agentName || d.agent || '';
+            // What it works with (spec 181 §4): agent · model, the thoroughness left to Now.
+            const agent = (offer.run ? runWithLabel(offer.run, { effort: false }) : '') || d.agent || '';
             const wait = lineRunWaitLine(offer.run, agent);
             if (wait) {
                 state.classList.add('is-wait');
@@ -1250,6 +1253,8 @@ export const researchDirectionsMethods = uiModule({
                 const rest = agent && since ? L.lineRunWorkingSince(agent, since) : agent;
                 if (rest) state.appendChild(el('span', undefined, ` · ${rest}`));
             }
+            // Started with a one-off choice: the tag as in Now.
+            if (offer.run?.chosen) state.appendChild(runOnceTagEl(runChoicesOf(s), 'research-direction__run-once'));
             box.appendChild(state);
             if (offer.id) box.appendChild(this.lineRunInNowLink(offer.id, d.id));
             return box;

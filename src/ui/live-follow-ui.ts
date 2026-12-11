@@ -36,7 +36,7 @@ import {
     FollowMark, FollowRun, FollowRunsOpts, FollowTone, followedRunOf, leadFirst, rowMarks, runNumbers, runLabel, runTone,
 } from '../live-follow-targets.js';
 import { liveRuns, runLinesOn, type LiveRun } from '../research-runs.js';
-import { runName, runWaitText } from '../research-runs-text.js';
+import { runName, runWaitText, runWithLabel } from '../research-runs-text.js';
 import { directionGlyph } from './research-directions-ui.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import type { LiveSession } from './research-ui.js';
@@ -1098,7 +1098,7 @@ export const liveFollowMethods = uiModule({
             const w = r.workers.find(x => !x.paused && x.person) ?? r.workers[0];
             const who = w?.person ? persons.find(p => p.refn === w.person) : undefined;
             const sub = r.state === 'waiting' ? runWaitText(r)
-                : [r.agentName || w?.who || '', who ? shownName(who) : ''].filter(Boolean).join(' · ');
+                : [runWithLabel(r, { effort: false }) || w?.who || '', who ? shownName(who) : ''].filter(Boolean).join(' · ');
             item.appendChild(head);
             if (sub) item.appendChild(el('span', 'live-follow-run-menu__sub', sub));
             item.onclick = () => {

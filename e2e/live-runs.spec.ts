@@ -1,6 +1,6 @@
 import { test, expect, Locator, Page } from '@playwright/test';
 import { UUID, directionRow, launchedLinks, openOverview, overview } from './live-directions-bridge';
-import { RUNS, RUN_AGENTS_MANY, RUN_DIRECTIONS, RUN_FEATURES, RUN_WORKING, followRuns } from './live-runs-bridge';
+import { RUNS, RUN_AGENTS_MANY, RUN_DIRECTIONS, RUN_FEATURES, RUN_QUEUE, RUN_WORKING, followRuns } from './live-runs-bridge';
 
 /**
  * A direction's own run (spec 126 U10 §1, §2): "Put an agent on this
@@ -856,5 +856,162 @@ test.describe('fit at every width', () => {
         expect(dots.length).toBeGreaterThanOrEqual(3);
         expect(dots.map(d => d[0]).filter(c => c !== 'none' && c !== 'normal')).toEqual([]);
         expect(dots.map(d => d[1])).toEqual([...dots.slice(1).map(() => '"·"'), 'none']);
+    });
+});
+
+/** The research's offer (`work.choices`, spec 181): Claude Code the default, Codex ready too. */
+const CHOICES = {
+    agents: [
+        { id: 'claude', name: 'Claude Code', ready: true,
+            models: [{ id: 'opus', name: 'Opus', nowName: 'Opus 5.5' }, { id: 'sonnet', name: 'Sonnet' }, { id: '', name: '' }],
+            efforts: ['low', 'medium', 'high'], default: { model: 'opus', effort: 'medium' } },
+        { id: 'codex', name: 'Codex', ready: true, models: [{ id: 'gpt-6-astra', name: 'gpt-6-astra' }, { id: '', name: '' }],
+            efforts: ['low', 'medium', 'high'], default: { model: 'gpt-6-astra', effort: 'medium' } },
+    ],
+    default: { agent: 'claude', model: 'opus', effort: 'medium' },
+    own: { agent: false, model: false, effort: false },
+};
+const ONCE_TITLE = 'Started differently from the default (Claude Code · Opus (now Opus 5.5) · standard).';
+
+/**
+ * What a run works with (spec 181 §4): the general run with the default, G0002's run with a one-off choice,
+ * G0001's run ended a moment ago as Codex did not take its model; G0001 free to start again.
+ */
+function chosenRunsAt(o: { choose?: boolean } = {}): NonNullable<Parameters<typeof followRuns>[1]> {
+    const choose = o.choose !== false;
+    return {
+        features: choose ? [...RUN_FEATURES, 'run.choose'] : RUN_FEATURES,
+        work: { gate: null, minutes: 0, confirm: 'ask', ...(choose ? { choices: CHOICES } : {}) },
+        runs: [
+            { ...RUNS[0], since: at(-50), model: 'opus', modelName: 'Opus 5.5', effort: 'medium' },
+            { id: 'run-2c44', research: 'G0002', agent: 'codex', agentName: 'Codex', model: 'gpt-6-astra', effort: 'medium', chosen: true,
+                since: at(-3), state: 'working', session: 'N0143', task: 'T0391', sessions: 1 },
+        ],
+        working: [
+            { ...RUN_WORKING[0], since: at(-4) },
+            { who: 'codex', since: at(-2), task: 'křest Ludmily Malé', person: 'P0002', research: 'G0002', session: 'N0143', run: 'run-2c44' },
+        ],
+        runsEnded: [{ id: 'run-1a07', research: 'G0001', agent: 'codex', model: 'gpt-6-astra', effort: 'medium', since: at(-20), ended: at(-0.3), why: 'model' }],
+        researches: RUN_DIRECTIONS.map(d => d.id === 'G0001' ? { ...d, working: false, run: undefined, canStart: true, why: undefined, agent: undefined }
+            : d.id === 'G0002' ? { ...d, working: true, run: 'run-2c44', canStart: false, why: 'running' } : d),
+        queue: RUN_QUEUE_OF_G0002,
+    };
+}
+/** The sample's queue with G0002's tasks taken by its run. */
+const RUN_QUEUE_OF_G0002: Record<string, unknown>[] = RUN_QUEUE.map(q => q.research === 'G0002' && q.state === 'next' ? { ...q, run: 'run-2c44' }
+    : q.research === 'G0001' ? { ...q, run: undefined } : q);
+
+test.describe('what a run works with (spec 181 §4)', () => {
+    test('Now: agent · model · thoroughness, the one-off tag with the default in its title, the end for the model with Start with the default', async ({ page }) => {
+        await page.clock.install({ time: T });
+        await followRuns(page, chosenRunsAt());
+        await openOverview(page);
+        await expect(now(page).locator('.research-overview__run')).toHaveCount(3);
+        await expect(block(page, 'run-8f2c').locator('.research-overview__run-meta'))
+            .toHaveText(new RegExp(`^Claude · Opus 5\\.5 · standard · since ${await clockOf(page, at(-50))}`));
+        await expect(block(page, 'run-8f2c').locator('.read-who-tag')).toHaveCount(0);
+        const g2 = block(page, 'run-2c44');
+        await expect(g2.locator('.research-overview__run-meta')).toHaveText(new RegExp('^Codex · gpt-6-astra · standard · since .*one-off$'));
+        const tag = g2.locator('.research-overview__run-meta .research-overview__run-once');
+        await expect(tag).toHaveText('one-off');
+        await expect(tag).toHaveClass(/read-who-tag/);
+        await expect(tag).toHaveAttribute('title', ONCE_TITLE);
+        expect(await tag.evaluate(t => [getComputedStyle(t).height, getComputedStyle(t).fontSize, getComputedStyle(t).marginLeft])).toEqual(['18px', '11px', '6px']);
+
+        const g1 = block(page, 'run-1a07');
+        await expect(g1).toHaveClass(/is-ended/);
+        await expect(g1.locator('.research-overview__run-meta')).toHaveText('Codex · gpt-6-astra · standard');
+        await expect(g1.locator('.research-overview__run-note'))
+            .toHaveText(['The run ended: Codex does not know the model gpt-6-astra or will not run it now.', 'The whole queue takes the direction again.']);
+        const again = g1.locator('.research-overview__run-again');
+        await expect(again).toHaveText(/^Start with the default/);
+        await expect(again.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(again.locator('.research-open-mark')).toHaveCount(1);
+        // The direction's dialog with the default, nothing started.
+        await again.click();
+        await expect(dialog(page)).toBeVisible();
+        await expect(page.locator('#queue-work-modal')).toHaveAttribute('data-direction', 'G0001');
+        await expect(dialog(page).locator('.queue-work__with-val')).toHaveText('Claude Code · Opus (now Opus 5.5) · standard (default)');
+        expect(await launchedLinks(page)).toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toHaveCount(0);
+    });
+
+    test('the general run ended for its model: Start with the default opens the queue\'s dialog', async ({ page }) => {
+        await page.clock.install({ time: T });
+        const o = chosenRunsAt();
+        await followRuns(page, {
+            ...o, runs: [o.runs![1]], working: [o.working![1]],
+            runsEnded: [{ id: 'run-9e10', research: null, agent: 'claude', model: 'sonnet', effort: 'high', since: at(-30), ended: at(-0.2), why: 'model' }],
+        });
+        await openOverview(page);
+        const ended = block(page, 'run-9e10');
+        await expect(ended.locator('.research-overview__run-meta')).toHaveText('Claude · sonnet · higher');
+        await expect(ended.locator('.research-overview__run-note')).toHaveText(['The run ended: Claude does not know the model sonnet or will not run it now.']);
+        await ended.locator('.research-overview__run-again').click();
+        await expect(dialog(page)).toBeVisible();
+        await expect(page.locator('#queue-work-modal')).not.toHaveAttribute('data-direction', /./);
+        await expect(dialog(page).locator('.queue-work__with-val')).toHaveText('Claude Code · Opus (now Opus 5.5) · standard (default)');
+        expect(await launchedLinks(page)).toEqual([]);
+    });
+
+    test('a direction: agent · model with the tag in its detail, none in its row; the Queue\'s row and the choice of the run followed say agent · model', async ({ page }) => {
+        await page.clock.install({ time: T });
+        await page.addInitScript(() => {
+            if (sessionStorage.getItem('follow-seeded')) return;
+            sessionStorage.setItem('follow-seeded', '1');
+            localStorage.setItem('strom-live-follow', '1');
+        });
+        await followRuns(page, chosenRunsAt());
+        await openOverview(page);
+        const row = directionRow(page, 'G0002');
+        await expect(row.locator('.research-direction__meta .research-direction__run-meta')).toHaveText('Agent at work: Codex · gpt-6-astra');
+        await expect(row.locator('.research-direction__meta .read-who-tag')).toHaveCount(0);
+        await unfold(page, 'G0002');
+        const state = runBox(page, 'G0002').locator('.research-direction__run-state');
+        await expect(state).toHaveText(`Agent at work · Codex · gpt-6-astra · since ${await clockOf(page, at(-3))}one-off`);
+        await expect(state.locator('.read-who-tag')).toHaveAttribute('title', ONCE_TITLE);
+
+        if (await queueHead(page).getAttribute('aria-expanded') === 'false') await queueHead(page).click();
+        const line = overview(page).locator('#ov-sec-queue .research-queue__line-run[data-direction="G0002"]');
+        await expect(line.locator('.research-queue__line-run-note')).toHaveText('done by the direction\'s own agent (Codex · gpt-6-astra) G0002');
+        await expect(line.locator('.read-who-tag')).toHaveCount(0);
+
+        await page.evaluate(() => window.Strom.UI.setFollowedRun('run-2c44'));
+        await page.locator('#live-follow-pill .evidence-pill-label--pick').click();
+        const items = page.locator('.live-follow-run-menu .live-follow-run-menu__item');
+        await expect(items.locator('.live-follow-run-menu__sub')).toHaveText(['Claude · Opus 5.5 · Vojtěch Kubíček', 'Codex · gpt-6-astra · Ludmila Malá']);
+        await expect(page.locator('.live-follow-run-menu .read-who-tag')).toHaveCount(0);
+    });
+
+    test('an older research (no run.choose): the agent alone, no tag, no Start with the default', async ({ page }) => {
+        await page.clock.install({ time: T });
+        await followRuns(page, chosenRunsAt({ choose: false }));
+        await openOverview(page);
+        await expect(block(page, 'run-8f2c').locator('.research-overview__run-meta')).toHaveText(new RegExp('^Claude · since '));
+        await expect(block(page, 'run-2c44').locator('.research-overview__run-meta')).toHaveText(new RegExp('^Codex · since \\d'));
+        expect((await now(page).locator('.research-overview__run-meta').allTextContents()).join(' | ')).not.toContain('gpt-6-astra');
+        await expect(now(page).locator('.read-who-tag, .research-overview__run-again')).toHaveCount(0);
+        await expect(block(page, 'run-1a07').locator('.research-overview__run-meta')).toHaveText('Codex');
+        await expect(directionRow(page, 'G0002').locator('.research-direction__run-meta')).toHaveText('Agent at work: Codex');
+    });
+
+    test('a phone in de: agent · model without the thoroughness, all of it in the title; the tag; no Start with the default', async ({ page }) => {
+        await page.clock.install({ time: T });
+        await followRuns(page, { ...chosenRunsAt(), size: { width: 390, height: 844 } });
+        await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        await page.locator('#live-panel .live-panel-toggle').click();
+        await expect(overview(page)).toHaveClass(/research-overview--sheet/);
+        const meta = block(page, 'run-2c44').locator('.research-overview__run-meta');
+        await expect(meta).toHaveText(new RegExp('^Codex · gpt-6-astra · seit .*einmalig$'));
+        await expect(meta).toHaveAttribute('title', 'Codex · gpt-6-astra · normal');
+        await expect(meta.locator('.read-who-tag')).toHaveText('einmalig');
+        const g1 = block(page, 'run-1a07');
+        await expect(g1.locator('.research-overview__run-meta')).toHaveText('Codex · gpt-6-astra');
+        await expect(g1.locator('.research-overview__run-note').first()).toContainText('gpt-6-astra');
+        await expect(now(page).locator('.research-overview__run-again')).toHaveCount(0);
+        const over = await now(page).evaluate(n => [...n.querySelectorAll<HTMLElement>('.research-overview__run, .research-overview__run-meta')]
+            .filter(e => e.scrollWidth > e.clientWidth + 1).length);
+        expect(over).toBe(0);
     });
 });

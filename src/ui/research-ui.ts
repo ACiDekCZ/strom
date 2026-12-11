@@ -53,6 +53,8 @@ import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '.
 import { parseGedcom, convertToStrom, decodeGedcomFile, parseGedcomDate } from '../ged-parser.js';
 import { formatFlexDate, instantLocalDay } from '../dates.js';
 import { formatLiveTime, formatLiveClock } from '../live-time.js';
+import { runOnceTitleText, runWithLabel } from '../research-runs-text.js';
+import type { RunChoices } from '../run-choices.js';
 import { generalQueueCount, lineRunGroups, lineRunOf, linesWithRun, liveRuns, queueTaskTakenByLine, runLinesOn } from '../research-runs.js';
 import { isDesktop, isMobile } from '../breakpoints.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
@@ -2106,6 +2108,16 @@ export function timeEl(value: string, kind: LiveTimeKind): HTMLElement | null {
 /** A working row's time: since the start of its session when the research says it (`sessionSince`), else as said. */
 export function workingSinceEl(w: LiveWorker): HTMLElement | null {
     return timeEl(w.sessionSince ?? w.since, 'sincefor');
+}
+
+/**
+ * A run started with a one-off choice (spec 181 §4, `runs[].chosen`): the tag "one-off" (as the reading's
+ * "changed"), its title what the default is (`work.choices.default`; without it the tag's word alone).
+ */
+export function runOnceTagEl(choices: RunChoices | null | undefined, cls = ''): HTMLElement {
+    const tag = el('span', `read-who-tag${cls ? ` ${cls}` : ''}`, strings.live.runOnceTag);
+    tag.title = runOnceTitleText(choices);
+    return tag;
 }
 
 /**
@@ -6616,13 +6628,13 @@ export const researchUiMethods = uiModule({
         // A row per direction with its own run above the whole queue's tasks; its own tasks under its filter, said so.
         if (apart) {
             for (const g of lineRunGroups(s.queue, counts, runsAll, s.researches)) {
-                if (g.tasks > 0) host.appendChild(this.queueLineRunRow(s, g.research, g.direction, g.run.agentName, g.tasks));
+                if (g.tasks > 0) host.appendChild(this.queueLineRunRow(s, g.research, g.direction, runWithLabel(g.run, { effort: false }) || g.run.agentName, g.tasks));
             }
         }
         if (filterRun) {
             const at = Date.parse(filterRun.since);
             const time = Number.isFinite(at) ? formatLiveClock(at, researchNow(), getCurrentLanguage()) : '';
-            host.appendChild(el('p', 'research-queue__line-run-filtered', L.queueLineRunFiltered(filterRun.agentName, time)));
+            host.appendChild(el('p', 'research-queue__line-run-filtered', L.queueLineRunFiltered(runWithLabel(filterRun, { effort: false }) || filterRun.agentName, time)));
         }
         const ul = el('ul', 'live-panel-list live-queue');
         host.appendChild(ul);

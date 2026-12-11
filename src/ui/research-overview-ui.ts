@@ -17,7 +17,7 @@ import { noteQueueStartStatus, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView 
 import { NOW_LIMIT_NOTE, runsSideBySide } from './queue-work-dialog.js';
 import { RUN_ENDED_MS, linesWithRun, liveRuns, orderRuns, runCount, runFinishOn, runLinesOn, runStopOn, runsShown, type LiveRun } from '../research-runs.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
-import { runEndedText, runName, runWaitText, runsWaitingText } from '../research-runs-text.js';
+import { runEndedText, runName, runWaitText, runWithLabel, runsWaitingText } from '../research-runs-text.js';
 import { busySpinHtml, busyStatusEl } from './busy.js';
 import { canvasBusy } from './canvas-busy.js';
 import type { RowRefusal } from './waiting-row-notes.js';
@@ -31,7 +31,8 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { Person, PersonId, ResearchConflict, ResearchHypothesis } from '../types.js';
 import { acceptBatch, acceptBatchRowResult } from '../research-hypothesis-waiting.js';
 import { computeEvidenceGaps } from '../stats.js';
-import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, WAITING_SECTIONS, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow } from '../research-link.js';
+import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, WAITING_SECTIONS, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow, WORK_LINK_FEATURE } from '../research-link.js';
+import { RUN_CHOOSE_FEATURE, runChoicesOf } from '../run-choices.js';
 import { bookById, bookGetText, bookHeadTitle, bookImagesText, bookMetaParts, bookOfferText, bookTitle, bookWebUrl, bookWholeText, urgentBooks, urgentBooksShown } from '../research-books.js';
 import {
     waitingGroupSendable, waitingGroupHasNote, waitingSendable, waitingUnsendable, waitingFileWritable, waitingSentDayOf, waitingDayShown, waitingDayAgo,
@@ -59,7 +60,7 @@ import {
 import { browserGroupNote, browserNote } from '../research-browser.js';
 import { closeDecideBatchRuns } from '../research-decide-bulk.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, runOnceTagEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
@@ -3746,11 +3747,19 @@ export const researchOverviewMethods = uiModule({
         head.appendChild(this.overviewRunState(shown));
         text.appendChild(head);
         const meta = el('div', 'research-overview__run-meta');
-        meta.appendChild(document.createTextNode(run.agentName || run.agent));
+        // What it works with (spec 181 §4): the agent · model · thoroughness; the phone without the thoroughness, all of it in the title.
+        const withLabel = runWithLabel(run, { effort: mode !== 'sheet' }) || run.agent;
+        meta.appendChild(document.createTextNode(withLabel));
+        if (mode === 'sheet') {
+            const full = runWithLabel(run, { effort: true });
+            if (full) meta.title = full;
+        }
         // Since its session's start when the research says it (`working.sessionSince`), its own start and sessions under it.
         const w = run.workers[0];
         const since = shown.state === 'ended' ? null : timeEl(w?.sessionSince ?? run.since, 'sincefor');
         if (since) meta.append(' · ', since);
+        // Started with a one-off choice: the tag, its title the default.
+        if (run.chosen) meta.appendChild(runOnceTagEl(runChoicesOf(s), 'research-overview__run-once'));
         text.appendChild(meta);
         const runSince = shown.state === 'ended' || !w ? null : workingRunSinceEl(w, [run]);
         if (runSince) text.appendChild(el('div', 'research-overview__run-note research-overview__run-since')).appendChild(runSince);
@@ -3786,9 +3795,12 @@ export const researchOverviewMethods = uiModule({
         if (shown.state === 'waiting' && shown.wait?.for === 'browser') note(L.runBrowserNote);
         if (shown.state === 'waiting' && shown.wait?.reason) note(shown.wait.reason);
         // An ended run: why it ended (the limit, an error) first, then a direction's run gives it back to the whole queue.
-        const endWhy = shown.state === 'ended' ? runEndedText(run.endedWhy) : '';
+        const endWhy = shown.state === 'ended' ? runEndedText(run.endedWhy, run) : '';
         if (endWhy) note(endWhy);
         if (shown.state === 'ended' && run.kind === 'line') note(L.runAfterStop);
+        // Ended as the agent did not take its model (spec 181 §4): the start of the same scope with the default.
+        const again = shown.state === 'ended' && run.endedWhy === 'model' ? this.overviewRunAgainButton(run, s, mode, d) : null;
+        if (again) text.appendChild(el('div', 'research-overview__now-actions research-overview__run-actions')).appendChild(again);
         if (local?.state === 'failed' && shown.state !== 'ended') {
             const failed = el('div', 'research-overview__run-note research-overview__run-failed', local.text);
             failed.setAttribute('role', 'alert');
@@ -3863,6 +3875,28 @@ export const researchOverviewMethods = uiModule({
             btn.innerHTML = researchBridgeActionLabel(L.runEndNow, 'run-finish');
             btn.onclick = () => void this.finishRunNow(run.id);
         }
+        return btn;
+    },
+
+    /**
+     * "Start with the default" of a run ended as its agent did not take the model (spec 181 §4, AI + terminal):
+     * the dialog of the start of the same scope (the whole queue, its direction) with the default, never a start
+     * at once; a device: its sheet of the start. Not on the computer's phone, nor where the start is not offered.
+     */
+    overviewRunAgainButton(run: LiveRun, s: LiveSession, mode: Mode, d: LiveDirection | undefined): HTMLElement | null {
+        // Only a research that takes the choice (`run.choose`) ends a run for its model and starts one with its default.
+        if ((run.kind === 'line' && !d) || !s.features?.includes(RUN_CHOOSE_FEATURE)) return null;
+        const live = !s.ended && s.lostSince === null;
+        const offered = (mode !== 'sheet' && this.queueWorkOfferFor(s) !== 'none')
+            || (inDeviceMode() && live && this.queueWorkLinkAvailable() && s.features?.includes(WORK_LINK_FEATURE) === true);
+        if (!offered) return null;
+        const btn = setResearchActionLabel(el('button', 'link-button research-overview__run-again'), strings.live.runWithDefault, researchLinkMark('work'));
+        btn.type = 'button';
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.onclick = () => {
+            if (run.kind === 'line' && d) this.showLineRunDialog(s, d, btn);
+            else this.showQueueWorkDialog(s, btn);
+        };
         return btn;
     },
 

@@ -12,7 +12,7 @@ import {
     RUN_LINES_FEATURE, WORK_LINK_FEATURE, researchSchemeUrl, sanitizeLiveStatus, sanitizeLiveWork, sanitizeRuns, sanitizeRunsEnded,
 } from '../research-link.js';
 import { postAgentDefault } from '../research-runs-write.js';
-import { runEndedText, runWithLabel } from '../research-runs-text.js';
+import { runEndedText, runOnceTitleText, runWithLabel } from '../research-runs-text.js';
 import { liveRuns } from '../research-runs.js';
 import { choiceLabel, choiceWhyText } from '../choice-text.js';
 import { setLanguage, strings } from '../strings.js';
@@ -186,6 +186,17 @@ describe('spec 181: what a run works with (runs[], runsEnded[])', () => {
         expect(runEndedText(run.endedWhy, run)).toBe('The run ended: Codex does not know the model gpt-6-astra or will not run it now.');
         setLanguage('cs');
         expect(runEndedText(run.endedWhy, run)).toBe('Běh skončil: Codex nezná model gpt-6-astra nebo ho teď nepustí.');
+    });
+
+    it('the one-off tag says the default in its title (none said: the tag\'s word)', () => {
+        const c = sanitizeRunChoices(OFFER)!;
+        expect(runOnceTitleText(c)).toBe('Started differently from the default (Claude Code · Opus (now Opus 5.5) · standard).');
+        expect(runOnceTitleText(null)).toBe('one-off');
+        // An agent of no thoroughness as the default: its label without one.
+        const own = sanitizeRunChoices({ ...OFFER, default: { agent: 'opencode', model: '', effort: '' } })!;
+        expect(runOnceTitleText(own)).toBe(`Started differently from the default (OpenCode · ${strings.read.bySettings}).`);
+        setLanguage('de');
+        expect(runOnceTitleText(null)).toBe(strings.live.runOnceTag);
     });
 
     it('postAgentDefault: the body, the new offer, a refusal with its why', async () => {
