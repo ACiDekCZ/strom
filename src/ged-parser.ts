@@ -115,7 +115,7 @@ import { ORIGINAL_ONLY_DATA_URL } from './validation';
 import { samePlace, givePortraitsRecords } from './media';
 import { parseRegion, regionFromStored } from './originals';
 import { parseName, readGedcomName, PRIMARY_NAME_TAG, NAME_KIND_TAG, nameKindFromGedcom, type GedcomNameParts } from './gedcom-names';
-import { nameFormKey, setNameForms, type NameForm } from './name-forms.js';
+import { nameFormKey, nicknamesOfNick, setNameForms, type NameForm } from './name-forms.js';
 import { appUnknownIsNoSurname } from './app-version';
 import { lastMarriageSurnameIndex } from './married-suggestion';
 import { researchClaimValue } from './research-claim';
@@ -6248,7 +6248,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             const value = v.replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
             if (value) forms.push({ value, kind: indi.variantNameKinds?.[k] ?? 'other' });
         });
-        for (const nick of indi.nicks ?? []) forms.push({ value: nick.replace(/\s+/g, ' ').trim(), kind: 'nickname' });
+        for (const value of nicknamesOfNick(indi.nicks ?? [], forms)) forms.push({ value, kind: 'nickname' });
         if (forms.some(f => f.kind !== 'other')) {
             // A nickname also written as a NAME is one form, a nickname.
             const nicks = new Set(forms.filter(f => f.kind === 'nickname').map(f => nameFormKey(f.value)));

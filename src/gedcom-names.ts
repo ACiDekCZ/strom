@@ -37,8 +37,9 @@ export const PRIMARY_NAME_TAG = '_STROM_PRIMARY';
 
 /**
  * Strom's kind of another form of the name (spec 178 K11): `2 _STROM_NAME_KIND
- * house|latin` under its `1 NAME` (with `2 TYPE aka`). A nickname is the
- * standard `2 NICK` under the primary NAME; another spelling has no mark.
+ * house|latin|nickname` under its `1 NAME` (with `2 TYPE aka`). The nicknames
+ * also go as the standard `2 NICK` under the primary NAME (a list, "Kája,
+ * Karlík"); another spelling has no mark.
  */
 export const NAME_KIND_TAG = '_STROM_NAME_KIND';
 const NAME_KIND_GEDCOM: Record<NameFormKind, string> = { nickname: 'nickname', houseName: 'house', latin: 'latin' };

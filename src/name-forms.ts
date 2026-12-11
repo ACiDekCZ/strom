@@ -116,3 +116,27 @@ export function addNameForms(into: FormsOf, from: FormsOf): void {
     if (tidy) into.nameFormKinds = tidy;
     else delete into.nameFormKinds;
 }
+
+/**
+ * The nicknames a file's NICK lines give (spec 178 K11). GEDCOM 5.5.1 makes
+ * NICK a list ("Kája, Karlík" is two nicknames, ověření 178 P3 N2). Strom
+ * writes each nickname also as a NAME with its kind (`forms`, read before
+ * this): a NICK that is the list of those, or one that is a form already
+ * (one with a comma in it), says nothing new and is not split.
+ */
+export function nicknamesOfNick(nicks: readonly string[], forms: readonly NameForm[]): string[] {
+    const tidy = (v: string) => v.replace(/\s+/g, ' ').trim();
+    const have = new Set(forms.map(f => nameFormKey(f.value)));
+    const listed = forms.filter(f => f.kind === 'nickname').map(f => tidy(f.value));
+    const list = listed.length > 0 ? nameFormKey(listed.join(', ')) : null;
+    const out: string[] = [];
+    for (const nick of nicks) {
+        const whole = tidy(nick);
+        if (!whole) continue;
+        const key = nameFormKey(whole);
+        if (key === list) continue;
+        if (have.has(key)) { out.push(whole); continue; }
+        for (const part of whole.split(',').map(tidy)) if (part) out.push(part);
+    }
+    return out;
+}

@@ -10,7 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-    nameFormsOf, nameFormKind, nameFormKey, setNameForms, addNameForms, tidyNameFormKinds,
+    nameFormsOf, nameFormKind, nameFormKey, setNameForms, addNameForms, tidyNameFormKinds, nicknamesOfNick,
 } from '../name-forms.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
@@ -112,7 +112,7 @@ describe('GEDCOM NICK and NAME TYPE aka (K11)', () => {
         expect(formSet(p)).toEqual(['nickname:Vašek', 'nickname:Venca']);
     });
 
-    it('writes a nickname as NICK under the primary name and the others as NAME TYPE aka with Strom\'s kind', () => {
+    it('writes a nickname as NICK under the primary name and every form as NAME TYPE aka with Strom\'s kind', () => {
         const data: StromData = {
             persons: {
                 p1: person('p1', 'Václav', 'Ostrovid', {
@@ -131,8 +131,8 @@ describe('GEDCOM NICK and NAME TYPE aka (K11)', () => {
         // The surname between slashes, as a reader takes the name apart.
         expect(indi.join('\n')).toContain('1 NAME Wenceslaus /Ostrovid/\n2 TYPE aka\n2 _STROM_NAME_KIND latin');
         expect(indi.join('\n')).toMatch(/1 NAME Ostrowid\n2 TYPE aka(\n|$)/);
-        // The nickname is no NAME of its own (another program would show it as a second name).
-        expect(indi).not.toContain('1 NAME Vašek');
+        // The nickname is also a NAME of its own: the research keeps no NICK (ověření 178 P3 N1).
+        expect(indi.join('\n')).toContain('1 NAME Vašek\n2 TYPE aka\n2 _STROM_NAME_KIND nickname');
         // NICK sits under the primary NAME, before the next level-1 line.
         const nick = indi.indexOf('2 NICK Vašek');
         expect(indi.slice(1, nick).every(l => l.startsWith('2 '))).toBe(true);
@@ -152,6 +152,38 @@ describe('GEDCOM NICK and NAME TYPE aka (K11)', () => {
         const twice = only(importGed(exportToGedcom({ persons: { [once.id]: once }, partnerships: {} } as StromData).content));
         expect(twice.nameVariants).toEqual(once.nameVariants);
         expect(twice.nameFormKinds).toEqual(once.nameFormKinds);
+    });
+
+    it('NICK is a list: "Kája, Karlík" is two nicknames (ověření 178 P3 N2)', () => {
+        const p = only(importGed(ged([
+            '0 @I1@ INDI', '1 NAME Karel /Ostrovid/', '2 NICK Kája, Karlík', '1 NICK  Káča ,, Kajda ', '1 SEX M',
+        ])));
+        expect(p.nameVariants).toEqual(['Kája', 'Karlík', 'Káča', 'Kajda']);
+        expect(formSet(p)).toEqual(['nickname:Kajda', 'nickname:Karlík', 'nickname:Kája', 'nickname:Káča']);
+    });
+
+    it('several nicknames go out as one NICK list and come back as they were, a nickname with a comma whole', () => {
+        const forms = {
+            nameVariants: ['Kája', 'Wenceslaus Ostrovid', 'Karlík', 'Kája, ten mladší'],
+            nameFormKinds: { 'kája': 'nickname' as const, 'karlík': 'nickname' as const, 'kája, ten mladší': 'nickname' as const, 'wenceslaus ostrovid': 'latin' as const },
+        };
+        const data: StromData = {
+            persons: { p1: person('p1', 'Karel', 'Ostrovid', forms) } as unknown as StromData['persons'],
+            partnerships: {},
+        };
+        const content = exportToGedcom(data).content;
+        expect(content.split(/\r?\n/).filter(l => /^\d NICK /.test(l))).toEqual(['2 NICK Kája, Karlík, Kája, ten mladší']);
+        const back = only(importGed(content));
+        expect(back.nameVariants).toEqual(forms.nameVariants);
+        expect(back.nameFormKinds).toEqual(forms.nameFormKinds);
+    });
+
+    it('nicknamesOfNick: a NICK that lists the forms already read, or is one of them, is not split', () => {
+        const forms = [{ value: 'Kája', kind: 'nickname' as const }, { value: 'Karlík, malý', kind: 'nickname' as const }];
+        expect(nicknamesOfNick(['Kája, Karlík, malý'], forms)).toEqual([]);
+        expect(nicknamesOfNick(['karlík,  malý'], forms)).toEqual(['karlík, malý']);
+        expect(nicknamesOfNick(['Kája, Venca', ' , '], forms)).toEqual(['Kája', 'Venca']);
+        expect(nicknamesOfNick(['Kája, Venca'], [])).toEqual(['Kája', 'Venca']);
     });
 
     it('a file without kinds reads as before: other spellings in file order, duplicates as written', () => {
@@ -279,5 +311,25 @@ describe('a relative\'s reply and the research keep the kinds', () => {
         expect(formSet(out.persons['x' as PersonId])).toEqual(['nickname:Vašek', 'other:Ostrowid']);
         // Nothing to keep: the same object.
         expect(keepNameFormKinds(next, { persons: {}, partnerships: {} } as unknown as StromData)).toBe(next);
+    });
+
+    it('a nickname survives a trip through a research that keeps no NICK and no kind (ověření 178 P3 N1)', () => {
+        const forms = {
+            nameVariants: ['Pepa', 'u Velhornů', 'Josephus Ostrovid', 'Kája, Karlík'],
+            nameFormKinds: { 'pepa': 'nickname' as const, 'u velhornů': 'houseName' as const, 'josephus ostrovid': 'latin' as const, 'kája, karlík': 'nickname' as const },
+        };
+        const previous: StromData = {
+            persons: { a: person('a', 'Josef', 'Ostrovid', { refn: 'R1', ...forms }) } as unknown as StromData['persons'],
+            partnerships: {},
+        };
+        const sent = exportToGedcom(previous).content;
+        // What the research gives back: no NICK, no Strom kind (research 1.42.0), the NAME TYPE aka lines kept.
+        const back = sent.split(/\r?\n/).filter(l => !/^\d (NICK|_STROM_NAME_KIND) /.test(l)).join('\n');
+        expect(back).not.toContain('NICK');
+        const next = importGed(back);
+        const out = keepNameFormKinds(next, previous);
+        const p = only(out);
+        expect(p.nameVariants).toEqual(forms.nameVariants);
+        expect(p.nameFormKinds).toEqual(forms.nameFormKinds);
     });
 });

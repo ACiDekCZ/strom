@@ -1962,9 +1962,13 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         pushStatus(lines, person.nameStatus);
         pushFactImport(person, 'name');
         pushFactOrigin(person, 'name');
-        // The nicknames (spec 178 K11): GEDCOM's own NICK under the primary name.
+        // The nicknames (spec 178 K11): GEDCOM's own NICK under the primary
+        // name, one line listing them all as GEDCOM 5.5.1 has it ("Kája,
+        // Karlík"). Each also goes as a NAME of its own below: a reader that
+        // skips NICK (the research among them) keeps it that way.
         const forms = nameFormsOf(person);
-        for (const nick of forms.filter(f => f.kind === 'nickname')) pushWrapped(lines, 2, 'NICK', nick.value);
+        const nicks = forms.filter(f => f.kind === 'nickname').map(f => f.value);
+        if (nicks.length > 0) pushWrapped(lines, 2, 'NICK', nicks.join(', '));
         // The surname after marriage as the name she had after it, right
         // after the primary one (the birth name), as the research writes it;
         // with its own given names when they are not the person's.
@@ -1985,12 +1989,14 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         // stays the primary, which is what every reader expects. Each is "also
         // known as" (NAME_TYPE aka, spec 166 C21): without a TYPE another
         // program may read it as a second person's name or the birth one. A
-        // name after the farm or a Latin form says its kind in Strom's mark
-        // (spec 178 K11); a nickname went out as NICK above. The import reads
-        // them back with their kinds.
+        // nickname, a name after the farm or a Latin form says its kind in
+        // Strom's mark (spec 178 K11). A nickname is here as well as in NICK
+        // above (ověření 178 P3 N1): the research keeps no NICK, and a tree
+        // taken back from it lost its nicknames. The import reads them back
+        // with their kinds, each once.
         for (const form of forms) {
-            if (form.kind === 'nickname') continue;
-            pushWrapped(lines, 1, 'NAME', form.kind === 'houseName' ? form.value : gedcomFormName(form.value, person));
+            const asWritten = form.kind === 'houseName' || form.kind === 'nickname';
+            pushWrapped(lines, 1, 'NAME', asWritten ? form.value : gedcomFormName(form.value, person));
             lines.push('2 TYPE aka');
             if (form.kind !== 'other') lines.push(`2 ${NAME_KIND_TAG} ${nameKindToGedcom(form.kind)}`);
         }
