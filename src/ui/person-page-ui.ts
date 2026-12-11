@@ -775,9 +775,12 @@ export const personPageMethods = uiModule({
                 .filter(w => waitingNames(w, ref) && w.kind !== 'story' && w.kind !== 'permission')
                 .map(w => w.what).filter(Boolean);
             if (waiting.length) ctx.waiting = waiting;
-            // "Awaiting action · N ›" (spec 150 K2.3): only while the research is followed here (its overview opens).
+            // "Awaiting action · N ›" (spec 150 K2.3): while the research is followed here, or while its bridge answers
+            // without following (1211): its overview opens for the research viewed then (openWaitingScope, 1209).
             const live = this.researchWaiting();
-            const n = live?.live ? scopedWaiting(live.items, { kind: 'person', ref, name: '' }).length : 0;
+            const researchId = this.activeResearchId();
+            const opens = !!live?.live || (!!researchId && this.researchBridgeFresh(researchId));
+            const n = live && opens ? scopedWaiting(live.items, { kind: 'person', ref, name: '' }).length : 0;
             if (n > 0) ctx.waitingOpen = n;
         }
         const treeId = DataManager.getCurrentTreeId();

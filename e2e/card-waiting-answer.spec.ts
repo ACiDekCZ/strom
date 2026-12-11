@@ -327,16 +327,18 @@ test.describe('the card\'s ! with the overview (1209)', () => {
             group: i % 2 ? family : office, person: 'P0003', actions: ['answer', 'file'], order: 2 + i })),
     ];
     const JAN = ITEMS.filter(w => w.person === 'P0003').map(w => w.id);
+    /** Josef born in 1840 (no living person: his page shows the research's part). */
+    const josefBorn = () => researchGed().replace("1 NAME Josef /Fíšek/", "1 NAME Josef /Fíšek/\n1 BIRT\n2 DATE 1840");
 
     /** The research tree, not followed, its bridge answering; what waits known on this device as after a reload. */
-    async function viewed(page: Page, waiting: Record<string, unknown>[] = ITEMS, features = ['waiting.groups', 'offLine.branches', 'directions.edit', 'directions.order']): Promise<void> {
+    async function viewed(page: Page, waiting: Record<string, unknown>[] = ITEMS, features = ['waiting.groups', 'offLine.branches', 'directions.edit', 'directions.order'], ged = researchGed()): Promise<void> {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.addInitScript(({ uuid, waiting }) => {
             if (sessionStorage.getItem('seeded-1209')) return;
             sessionStorage.setItem('seeded-1209', '1');
             localStorage.setItem(`strom-research-waiting:${uuid}`, JSON.stringify({ items: waiting, groups: true, at: new Date().toISOString() }));
         }, { uuid: R_UUID, waiting });
-        await openResearch(page, { ged: researchGed() });
+        await openResearch(page, { ged });
         await fakeBridge(page, { links: R_LINKS, waiting, features, statusExtra: { caps: CAPS, researches: DIRECTIONS, offLine: OFF_LINE, working: [], queue: [] } });
         await poll(page);
         await expect(card(page, 'Jan').locator('.card-signal')).toBeVisible();
@@ -379,6 +381,38 @@ test.describe('the card\'s ! with the overview (1209)', () => {
             expect(await handed(page)).toEqual([]);
         });
     }
+
+    test('not following, the bridge answering: the person page offers "Awaiting action · N ›", which opens the overview narrowed (1211)', async ({ page }) => {
+        await viewed(page, ITEMS, undefined, josefBorn());
+        await card(page, 'Josef').locator('.name').click();
+        await page.locator('.context-menu .context-menu-header--page').click();
+        const pp = page.locator('#person-page-modal');
+        await expect(pp).toBeVisible();
+        const row = pp.locator('[data-pp-action="research:waiting"]');
+        await expect(row).toHaveText('Awaiting action · 1 ›');
+        await pp.locator('#pp-sec-research .pp-fold-h').first().click();
+        await row.click();
+        await expect(pp).toBeHidden();
+        await expect(ov(page).locator('.research-overview__scope-chip')).toHaveText('Person: Josef Fíšek✕');
+        await expect(ov(page).locator('.research-overview__waiting-item')).toHaveCount(1);
+        await expect(itemOf(page, 'T0001')).toBeInViewport();
+        expect(await handed(page)).toEqual([]);
+    });
+
+    test('not following, the bridge never answered here: the person page offers no "Awaiting action · N ›" (1211)', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.addInitScript(({ uuid, waiting }) => {
+            localStorage.setItem(`strom-research-waiting:${uuid}`, JSON.stringify({ items: waiting, groups: true, at: new Date().toISOString() }));
+        }, { uuid: R_UUID, waiting: ITEMS });
+        await page.route(/127\.0\.0\.1/, r => r.abort());
+        await openResearch(page, { ged: josefBorn() });
+        await card(page, 'Josef').locator('.name').click();
+        await page.locator('.context-menu .context-menu-header--page').click();
+        const pp = page.locator('#person-page-modal');
+        await expect(pp).toBeVisible();
+        await expect(pp.locator('#pp-sec-research')).toBeVisible();
+        await expect(pp.locator('[data-pp-action="research:waiting"]')).toHaveCount(0);
+    });
 
     test('not following: a growing branch at its buttons, which answer through the bridge', async ({ page }) => {
         await viewed(page);
