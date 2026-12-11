@@ -1644,6 +1644,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             noteNone: 'Treści zapytań już tu nie ma.',
             fileSending: (name: string) => `Plik ${name} jest wysyłany do badania…`,
             fileSent: 'Wysłano do badania',
+            fileKnown: 'Badanie ma już ten plik; zadanie nadal czeka.',
             fileTooLarge: 'Plik jest za duży dla badania.',
             fileType: 'Badanie nie przyjmuje tego rodzaju plików (tylko obrazy i PDF).',
             fileFull: 'Badanie nie ma miejsca na kolejne pliki.',

@@ -642,6 +642,13 @@ export const materialDeleteMethods = uiModule({
             kept.dataset.deleteKept = '';
             out.push(kept);
         }
+        if (s.keptBook) {
+            const shown = s.bookImages.slice(0, 3).join(', ');
+            const more = s.bookImages.length - 3;
+            const kept = h('p', 'mdlg-note', d.keptBook(s.keptBook, shown + (more > 0 ? `, + ${more}` : '')));
+            kept.dataset.deleteKept = 'book';
+            out.push(kept);
+        }
         return out;
     },
 });

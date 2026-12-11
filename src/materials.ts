@@ -1467,6 +1467,9 @@ export interface DeleteImpactSource {
     citedCount: number;
 }
 
+/** A scan of a book of the research (its media record, M…). */
+const BOOK_IMAGE_ID = /^M[A-Za-z0-9_-]{1,40}$/;
+
 /** What deleting one file takes with it (`impacts[]` of `POST /material/delete`). */
 export interface DeleteImpact {
     id: string;
@@ -1481,9 +1484,14 @@ export interface DeleteImpact {
     links: number;
     /** The tasks holding it (narrowed, or given up). */
     tasks: string[];
-    /** Its bytes go, or stay: another file of the research (`sameAs`) or another research keeps the same content. */
+    /**
+     * Its bytes go, or stay: another file of the research (`sameAs`), a scan of a book of the research
+     * (`bookImage`, byte for byte the same) or another research keeps the same content.
+     */
     bytes: 'deleted' | 'kept';
-    keptWhy?: 'sameAs' | 'otherResearch';
+    keptWhy?: 'sameAs' | 'otherResearch' | 'bookImage';
+    /** The scans of books (M…) that keep its bytes (`keptWhy: 'bookImage'`). */
+    bookImages?: string[];
     /** The files of the research with the same content that keep the bytes. */
     sameAs: string[];
     /**
@@ -1515,13 +1523,16 @@ export function parseDeleteImpacts(raw: unknown): DeleteImpact[] {
             ? [...new Set(o.tasks.filter((t): t is string => typeof t === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(t)))] : [];
         const sameAs = Array.isArray(o.sameAs)
             ? [...new Set(o.sameAs.filter((t): t is string => typeof t === 'string' && FILE_ID.test(t) && t !== id))] : [];
-        const keptWhy = o.keptWhy === 'sameAs' || o.keptWhy === 'otherResearch' ? o.keptWhy : undefined;
+        const keptWhy = o.keptWhy === 'sameAs' || o.keptWhy === 'otherResearch' || o.keptWhy === 'bookImage' ? o.keptWhy : undefined;
+        const bookImages = keptWhy === 'bookImage' && Array.isArray(o.bookImages)
+            ? [...new Set(o.bookImages.filter((t): t is string => typeof t === 'string' && BOOK_IMAGE_ID.test(t)))].slice(0, 50) : [];
         const blockedBy = sourceRefs(o.blockedBy);
         out.push({
             id, name: text(o.name, 300) ?? id, sha: typeof o.sha === 'string' && SHA.test(o.sha) ? o.sha : '',
             sources, excerpts: count(o.excerpts), people: refs(o.people), links: count(o.links), tasks,
             // Not said as kept: the bytes go (the strict reading — the dialog never promises they stay).
             bytes: o.bytes === 'kept' ? 'kept' : 'deleted', ...(o.bytes === 'kept' && keptWhy ? { keptWhy } : {}), sameAs,
+            ...(o.bytes === 'kept' && bookImages.length ? { bookImages } : {}),
             ...(blockedBy.length ? { blockedBy } : {}),
         });
     }

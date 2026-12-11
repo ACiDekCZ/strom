@@ -607,6 +607,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             cExcerpts: (k: number) => `${nPl(k, 'wycinek zniknie', 'wycinki znikną', 'wycinków zniknie')}.`,
             cTree: (n: number) => `${nPl(n, 'miejsce', 'miejsca', 'miejsc')} w drzewie usunie kolejna wersja drzewa z badania.`,
             kept: (n: number, other: boolean) => `${n === 1 ? 'Treść pliku zostaje zapisana' : `Treść ${numPl(n)} ${plPl(n, 'pliku', 'plików', 'plików')} zostaje zapisana`}: ${other ? 'tę samą treść ma inny plik lub inne badanie na tym komputerze' : 'tę samą treść ma inny plik badania'}. Usuwany jest tylko wpis.`,
+            keptBook: (n: number, images: string) => `${n === 1 ? 'Treść pliku zostaje zapisana' : `Treść ${numPl(n)} ${plPl(n, 'pliku', 'plików', 'plików')} zostaje zapisana`}: ${n === 1 ? 'ten sam plik jest skanem księgi badania' : 'te same pliki są skanami ksiąg badania'}${images ? ` (${images})` : ''}. Usuwany jest tylko wpis.`,
             changed: 'To, co odwołuje się do plików, w międzyczasie się zmieniło. Lista poniżej jest nowa; usunięcie trzeba potwierdzić ponownie.',
             expired: 'Potwierdzenie wygasło (ważne 15 minut). Lista została wczytana ponownie; usunięcie trzeba potwierdzić ponownie.',
             understand: 'Rozumiem, usunięcia nie da się cofnąć w aplikacji',

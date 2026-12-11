@@ -75,6 +75,20 @@ describe('parseDeleteImpacts', () => {
         expect(parseDeleteImpacts(null)).toEqual([]);
         expect(parseDeleteImpacts({ impacts: [] })).toEqual([]);
     });
+
+    it('a file the same byte for byte as a scan of a book: kept, with the scans that hold it (1211)', () => {
+        const list = parseDeleteImpacts([
+            { id: 'I0030', name: 'p1.jpg', bytes: 'kept', keptWhy: 'bookImage', bookImages: ['M0012', 'M0012', 'nope', 7, 'M0013'] },
+            // Said as deleted: neither the reason nor the scans.
+            { id: 'I0031', name: 'p2.jpg', bytes: 'deleted', keptWhy: 'bookImage', bookImages: ['M0014'] },
+            // Another reason: scans not read.
+            { id: 'I0032', name: 'p3.jpg', bytes: 'kept', keptWhy: 'sameAs', sameAs: ['I0001'], bookImages: ['M0015'] },
+        ]);
+        expect(list[0]).toMatchObject({ bytes: 'kept', keptWhy: 'bookImage', bookImages: ['M0012', 'M0013'] });
+        expect(list[1].keptWhy).toBeUndefined();
+        expect(list[1].bookImages).toBeUndefined();
+        expect(list[2].bookImages).toBeUndefined();
+    });
 });
 
 describe('the bridge: dry run, then the confirmation', () => {
@@ -135,6 +149,20 @@ describe('the bridge: dry run, then the confirmation', () => {
 });
 
 describe('what the dialog says of the list', () => {
+    it('files kept by a scan of a book are said apart, with the scans (1211)', () => {
+        const s = deleteSummary([
+            impact('I0030', { bytes: 'kept', keptWhy: 'bookImage', bookImages: ['M0012'] }),
+            impact('I0031', { bytes: 'kept', keptWhy: 'bookImage', bookImages: ['M0012', 'M0013'] }),
+            impact('I0032', { bytes: 'kept', keptWhy: 'sameAs', sameAs: ['I0001'] }),
+        ]);
+        expect(s).toMatchObject({ kept: 1, keptOther: false, keptBook: 2, bookImages: ['M0012', 'M0013'] });
+        const d = strings.materials.del;
+        expect(d.keptBook(1, 'M0012')).toBe('The file’s content stays stored: a scan of a book of the research is the same file (M0012). Only the record is deleted.');
+        setLanguage('cs');
+        expect(strings.materials.del.keptBook(2, 'M0012, M0013')).toBe('Obsah 2 souborů zůstane uložený: tytéž soubory jsou snímky knih výzkumu (M0012, M0013). Smaže se jen záznam.');
+        setLanguage('de');
+        expect(strings.materials.del.keptBook(1, '')).toBe('Der Inhalt der Datei bleibt gespeichert: dieselbe Datei ist ein Scan eines Buchs der Forschung. Gelöscht wird nur der Eintrag.');
+    });
     it('one row per source, the strongest effect; excerpts only with the bytes; counts over all files', () => {
         const s = deleteSummary([
             impact('I0001', { sources: [{ id: 'S0001', title: 'Matrika', via: 'media', citedCount: 2 }], excerpts: 3, links: 1, people: ['P0042'] }),

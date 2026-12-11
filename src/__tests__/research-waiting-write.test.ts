@@ -189,6 +189,13 @@ describe('the answers, typed', () => {
         expect(waitingFileReply(200, { input: 'I0042' })).toEqual({ ok: true, input: 'I0042' });
         expect(waitingFileReply(201, {})).toEqual({ ok: true, input: '' });
         expect(waitingFileReply(200, { input: 'I0042', head: 'cccc333', parent: 'bbbb222' })).toEqual({ ok: true, input: 'I0042', head: 'cccc333', parent: 'bbbb222' });
+        // A file the research already has (1211 D14): nothing handed, the task waits on with the research's sentence.
+        const known = { known: 'I0007', held: { media: 'I0007', since: '2026-12-01' }, text: 'The research has this file  as I0007\nsince 1 Dec.', state: 'waiting' };
+        expect(waitingFileReply(200, known)).toEqual({ ok: true, input: 'I0007', stillWaiting: 'The research has this file as I0007 since 1 Dec.' });
+        expect(waitingFileReply(200, { ...known, text: 7 })).toMatchObject({ stillWaiting: '' });
+        // Handed or not waiting: sent as before.
+        expect(waitingFileReply(200, { ...known, handed: true }).ok && 'stillWaiting' in (waitingFileReply(200, { ...known, handed: true }) as object)).toBe(false);
+        expect(waitingFileReply(200, { ...known, state: 'answered' })).toEqual({ ok: true, input: 'I0007' });
         expect(waitingFileReply(413, null)).toMatchObject({ ok: false, code: 'too-large' });
         expect(waitingFileReply(415, null)).toMatchObject({ ok: false, code: 'type' });
         expect(waitingFileReply(507, null)).toMatchObject({ ok: false, code: 'full' });

@@ -983,7 +983,8 @@ export const researchWaitingWriteMethods = uiModule({
                 return;
             }
             if (result.ok) {
-                this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
+                if (result.stillWaiting !== undefined) this.showToast(result.stillWaiting || W.fileKnown, 10000, { kind: 'waiting-file-known' });
+                else this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
                 return;
             }
             this.showToast(why[result.code] ?? W.fileFailed, 6000, { kind: 'waiting-failed' });
@@ -999,6 +1000,11 @@ export const researchWaitingWriteMethods = uiModule({
                     return;
                 }
                 if (result.ok) {
+                    // The research already had the file (1211 D14): its sentence, the task waits on.
+                    if (result.stillWaiting !== undefined) {
+                        ctl.end({ ok: false, kind: 'error', neutral: true, text: result.stillWaiting || W.fileKnown });
+                        return;
+                    }
                     // The row stays as it was: the toast says the file went.
                     this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
                     return;

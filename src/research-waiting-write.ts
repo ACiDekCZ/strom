@@ -237,6 +237,11 @@ export interface WaitingFileDone {
     /** The research's version after the write, and the one it was made on (absent: not said). */
     head?: string;
     parent?: string;
+    /**
+     * The research already had the file (`known`, `state: "waiting"`, nothing handed): the task waits on, and
+     * this is the research's sentence of where it holds the file and since when ('' = not said).
+     */
+    stillWaiting?: string;
 }
 
 export type WaitingFileResult = WaitingFileDone | WaitingWriteRefused;
@@ -373,7 +378,13 @@ export function waitingFileReply(status: number, body: unknown, retryAfter?: str
         const r = asRecord(body);
         const head = isResearchHead(r?.head);
         const parent = isResearchHead(r?.parent);
-        return { ok: true, input: mediaReplyId(body) ?? '', ...(head ? { head } : {}), ...(parent ? { parent } : {}) };
+        // A file the research already has (1211 D14): nothing handed to the task, it waits on.
+        const known = !!r && r.state === 'waiting' && r.known !== undefined && r.known !== null && r.known !== false && r.handed === undefined;
+        const said = known && typeof r.text === 'string' ? r.text.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+        return {
+            ok: true, input: mediaReplyId(body) ?? '', ...(head ? { head } : {}), ...(parent ? { parent } : {}),
+            ...(known ? { stillWaiting: said } : {}),
+        };
     }
     return refusal(status, body, retryAfter);
 }

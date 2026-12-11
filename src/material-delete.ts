@@ -68,6 +68,9 @@ export interface DeleteSummary {
     /** Files whose bytes stay (the same content kept by another file or another research); `other`: some by another research. */
     kept: number;
     keptOther: boolean;
+    /** Files whose bytes stay because a scan of a book of the research is the same byte for byte, and those scans (M…). */
+    keptBook: number;
+    bookImages: string[];
 }
 
 const EFFECT_RANK: Record<DeleteSourceEffect, number> = { unchanged: 0, image: 1, unlinked: 2 };
@@ -87,7 +90,8 @@ export function deleteSummary(impacts: readonly DeleteImpact[]): DeleteSummary {
     const sources = new Map<string, DeleteSourceRow>();
     const people: string[] = [];
     const tasks: string[] = [];
-    let excerpts = 0, links = 0, kept = 0, keptOther = false, withRefs = 0, peopleFiles = 0;
+    let excerpts = 0, links = 0, kept = 0, keptOther = false, keptBook = 0, withRefs = 0, peopleFiles = 0;
+    const bookImages: string[] = [];
     for (const i of impacts) {
         if (deleteHasRefs(i)) withRefs++;
         for (const s of i.sources) {
@@ -102,7 +106,10 @@ export function deleteSummary(impacts: readonly DeleteImpact[]): DeleteSummary {
             if (!row.files.includes(i.name)) row.files.push(i.name);
         }
         if (i.bytes === 'deleted') excerpts += i.excerpts;
-        else {
+        else if (i.keptWhy === 'bookImage') {
+            keptBook++;
+            for (const m of i.bookImages ?? []) if (!bookImages.includes(m)) bookImages.push(m);
+        } else {
             kept++;
             if (i.keptWhy === 'otherResearch') keptOther = true;
         }
@@ -113,7 +120,7 @@ export function deleteSummary(impacts: readonly DeleteImpact[]): DeleteSummary {
     }
     // The sources losing most first (their link to the file, then an image), each kind in the research's order.
     const rows = [...sources.values()].sort((a, b) => EFFECT_RANK[b.effect] - EFFECT_RANK[a.effect]);
-    return { files: impacts.length, withRefs, sources: rows, excerpts, links, people, peopleFiles, tasks, kept, keptOther };
+    return { files: impacts.length, withRefs, sources: rows, excerpts, links, people, peopleFiles, tasks, kept, keptOther, keptBook, bookImages };
 }
 
 /** Does the warning above the list speak (something beyond the file itself changes)? */
