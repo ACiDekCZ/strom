@@ -4753,6 +4753,8 @@ export const researchUiMethods = uiModule({
                     const b = strings.busy;
                     this.showToast(`${busyErrFromBridge(err, { timeoutMs: TREE_GED_SILENCE_MS }).text} ${b.treeUnchanged}`, Infinity, {
                         title: b.loadFailed, closable: true, alert: true, kind: FOLLOW_SILENT_TOAST,
+                        // Under the sentence: beside it on a phone the sentence went a word a line.
+                        actionsBelow: true,
                         action: { label: b.retry, run: () => { void this.startLiveFollow(raw); } },
                     });
                     return;

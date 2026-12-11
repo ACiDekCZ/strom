@@ -105,6 +105,14 @@ test.describe('Following waits for a tree the research still puts together (K071
         const toast = page.locator('.toast[data-kind="research-follow-silent"]');
         await expect(toast).toContainText('The research gave no word for 120 s, not even when asked a second time. The tree stays unchanged.');
         await expect(toast.getByRole('button', { name: 'Try again' })).toBeVisible();
+        // Try again under the sentence, the × at the end of the sentence's row (beside it on a phone the sentence went a word a line).
+        const at = await toast.evaluate((t) => {
+            const r = (sel: string) => t.querySelector(sel)!.getBoundingClientRect();
+            return { body: r('.toast-body'), acts: r('.toast-actions'), close: r('.toast-close') };
+        });
+        expect(at.acts.top).toBeGreaterThanOrEqual(at.body.bottom);
+        expect(at.close.top).toBeLessThan(at.body.bottom);
+        expect(at.close.left).toBeGreaterThanOrEqual(at.body.right);
         await expect(connectFailed(page)).toHaveCount(0);
         // No ged.building: the state is never asked.
         expect(fb.stateGets).toBe(0);

@@ -23959,6 +23959,10 @@
             flex: 1 1 100%; display: flex; flex-wrap: wrap; column-gap: 16px; row-gap: 6px; margin-left: 0;
         }
         .toast--actions-below > .toast-actions > .toast-action:not([hidden]) ~ .toast-action:not([hidden]) { margin-left: 0; }
+        /* One that closes with its × as well: the × stays at the end of the sentence's row, the actions under both. */
+        .toast--actions-below.toast--closable > .toast-body { flex: 1 1 0; }
+        .toast--actions-below.toast--closable > .toast-close { order: 1; }
+        .toast--actions-below.toast--closable > .toast-actions { order: 2; }
         /* A toast's Undo worked in the toast (§4, 4d): its end's mark (✓, !) before the words. */
         .toast--marked > .ok, .toast-line > .ok { margin-right: 8px; font-weight: 700; flex: none; }
         .toast-line { display: flex; align-items: baseline; min-width: 0; }
