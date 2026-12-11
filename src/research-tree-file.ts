@@ -23,12 +23,6 @@ import type { ResearchLink, StromData, TreeImagesVariant } from './types.js';
 /** The bridge answers `tree.ged?stale=1` with the last file it built (Strom Research 1.30.0). */
 export const GED_STALE_FEATURE = 'ged.stale';
 
-/**
- * How long a tree is waited for: the first build of a large research takes
- * a minute or more (the bridge builds on, a later ask gets it at once).
- */
-export const TREE_GED_TIMEOUT_MS = 120_000;
-
 /** Whether the bridge gives its last built tree at once (`ged.stale` in its features). */
 export function bridgeGivesStale(features: readonly string[] | null | undefined): boolean {
     return !!features?.includes(GED_STALE_FEATURE);

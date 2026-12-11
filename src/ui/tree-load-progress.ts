@@ -16,6 +16,7 @@ import { showProgressToast, type ProgressToastHandle, type ProgressStep } from '
 import { busyErrFromBridge, setBusy, nextPaint } from './busy.js';
 import { TreeEditLock } from './tree-edit-lock.js';
 import { holdLeave } from './busy-leave.js';
+import { TREE_GED_SILENCE_MS, type GedState } from '../research-tree-wait.js';
 
 /** What a download of the tree tells while it runs (fetchResearchTree's `watch`). */
 export interface TreeDownloadWatch {
@@ -23,6 +24,8 @@ export interface TreeDownloadWatch {
     signal?: AbortSignal;
     /** Bytes so far, of `total` (null: not said). */
     progress?(loaded: number, total: number | null): void;
+    /** The research says it still makes the tree (K071: its file comes later, the load waits on). */
+    building?(state: GedState): void;
 }
 
 const MB = 1024 * 1024;
@@ -146,12 +149,19 @@ export function startTreeLoad(opts: { el?: HTMLElement | null; retry?: () => voi
             ...(ac ? { signal: ac.signal } : {}),
             progress(loaded: number, total: number | null) {
                 if (ended || step.cancel === false) return;
-                step = { ...downloadStep(loaded, total), cancel: true };
+                // The file comes: no more "still putting the tree together".
+                step = { ...downloadStep(loaded, total), step: '', cancel: true };
                 // A redraw at most every 100 ms (a fast local bridge sends many small parts).
                 const now = Date.now();
                 if (now - lastDraw < 100 && !(total && loaded >= total)) return;
                 lastDraw = now;
                 toast?.update(step);
+            },
+            building() {
+                if (ended || step.cancel === false) return;
+                // The file has not started coming: the research still makes it (the toast says the time itself).
+                step = { step: b.treeBuilding, percent: null, cancel: true };
+                toast?.update({ ...step, size: '' });
             },
         } as TreeDownloadWatch,
         get cancelled() { return cancelled; },
@@ -182,7 +192,7 @@ export function startTreeLoad(opts: { el?: HTMLElement | null; retry?: () => voi
         },
         fail(err: unknown): void {
             if (ended) return;
-            const why = busyErrFromBridge(err, { timeoutMs: 120_000 }).text;
+            const why = busyErrFromBridge(err, { timeoutMs: TREE_GED_SILENCE_MS }).text;
             if (!toast) open();
             const t = toast as ProgressToastHandle | null;
             t?.fail(`${why} ${b.treeUnchanged}`, opts.retry ? { label: b.retry, run: opts.retry } : undefined, { title: b.loadFailed });

@@ -110,6 +110,8 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
         sendFailed: 'Nie udało się zapisać w badaniu.',
         loadFailed: 'Nie udało się wczytać wersji badania.',
         treeUnchanged: 'Drzewo pozostało bez zmian.',
+        treeBuilding: 'Badanie wciąż składa drzewo',
+        treeSilent: (s: number) => `Badanie nie odezwało się przez ${s} s, także przy drugiej próbie.`,
         editsWaitShort: 'zmiany poczekają na wczytanie',
         mb: (x: string) => `${x} MB`,
         sizeOf: (a: string, b: string) => `${a} z ${b}`,

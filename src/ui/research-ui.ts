@@ -142,7 +142,8 @@ import { shownName, shownNameOrEmpty, fitNameHtml } from '../person-name.js';
 import { researchPersonRef } from '../verify.js';
 import { bindSectionMenu, keepSectionControlFocus, sectionClickSwallowed, sectionMovedNow } from './live-section-edit-ui.js';
 import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askWhileBusy, statusBusyOf } from '../bridge-ask.js';
-import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, TREE_GED_TIMEOUT_MS, type TreeReplyHeads } from '../research-tree-file.js';
+import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, type TreeReplyHeads } from '../research-tree-file.js';
+import { gedStateUrlOf, readGedState, waitForTree, type GedStateRead } from '../research-tree-wait.js';
 import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
 import { arrivedPoolIds, poolArrivedImages, pooledIds } from '../media-pool.js';
@@ -1682,6 +1683,47 @@ const imageDeps: ImageResolveDeps = {
 };
 
 /**
+ * The research's file (`tree.ged`, any variant) asked and read whole, waited for while its bridge says it still
+ * makes it (K071, research-tree-wait.ts): the time limit counts only silence, and when it runs out the file is
+ * asked once more by itself. `body`: null for an answer that is no file (304, a refusal). Never sends cookies.
+ */
+async function askTreeFile(url: string, headers: Record<string, string> | undefined, watch: TreeDownloadWatch | undefined): Promise<{ res: Response; body: ArrayBuffer | null }> {
+    if (typeof fetch !== 'function') throw new Error('fetch unavailable');
+    const stateUrl = researchDevice() ? null : gedStateUrlOf(url);
+    const readState = stateUrl ? async (signal: AbortSignal): Promise<GedStateRead> => {
+        const res = await fetchWithTimeout(stateUrl, BRIDGE_ANSWER_MS, undefined, signal);
+        if (res.status === 404) return 'unsupported';
+        return res.ok ? readGedState(await res.json()) : null;
+    } : null;
+    return waitForTree(async (signal, alive) => {
+        const res = await fetch(withAppVersion(url), {
+            method: 'GET',
+            mode: 'cors',
+            credentials: 'omit',
+            cache: 'no-store',
+            // Only when asked for (a header outside the simple ones makes the browser ask the bridge first).
+            ...(headers ? { headers } : {}),
+            signal,
+        });
+        if (!res.ok) return { res, body: null };
+        // Each part of the file that comes is a word from the bridge (the limit starts again).
+        const body = await readBodyWithProgress(res, {
+            signal,
+            progress(loaded, total) {
+                alive();
+                watch?.progress?.(loaded, total);
+            },
+        });
+        return { res, body };
+    }, {
+        readState,
+        ...(watch?.signal ? { signal: watch.signal } : {}),
+        onState: state => watch?.building?.(state),
+        onAgain: () => console.warn('The research gave no word on its tree, asking it once more', url),
+    });
+}
+
+/**
  * The research's tree from `url` (its bridge's `tree.ged`). `stale`: the last
  * tree the bridge built, at once (a bridge with `ged.stale`); without it the
  * bridge answers once the tree of its head now is built. `etag`: the tag of
@@ -1702,12 +1744,12 @@ export async function fetchResearchTree(url: string, opts: { stale?: boolean; et
         // The images could not all be had: this load takes the file with them in it.
         return fetchResearchTree(url, { stale: opts.stale, ...(opts.watch ? { watch: opts.watch } : {}) });
     }
-    const res = await fetchWithTimeout(opts.stale ? staleTreeUrl(url) : url, TREE_GED_TIMEOUT_MS,
-        opts.etag ? { 'If-None-Match': opts.etag } : undefined, opts.watch?.signal);
+    const { res, body } = await askTreeFile(opts.stale ? staleTreeUrl(url) : url,
+        opts.etag ? { 'If-None-Match': opts.etag } : undefined, opts.watch);
     const get = (name: string): string | null => res.headers?.get(name) ?? null;
     if (opts.etag && res.status === 304) return { text: '', notModified: true, variant: 'data', etag: treeReplyEtag(get) ?? opts.etag, ...treeReplyHeads(get) };
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = decodeGedcomFile(await readBodyWithProgress(res, opts.watch));
+    if (!res.ok || !body) throw new Error(`HTTP ${res.status}`);
+    const text = decodeGedcomFile(body);
     noteFamilyPartners(url, researchFamilyPartners(text));
     // Its images are in it: those held for the last file would only be a second copy.
     forgetHeldImages();
@@ -1720,16 +1762,16 @@ export async function fetchResearchTree(url: string, opts: { stale?: boolean; et
  * them in it). A bridge that cannot be reached throws, as for the whole file.
  */
 async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string | null; images?: boolean; media?: boolean; defer?: boolean; watch?: TreeDownloadWatch }): Promise<FetchedTree | null> {
-    const res = await fetchWithTimeout(refTreeUrl(opts.stale ? staleTreeUrl(url) : url, !!opts.media), TREE_GED_TIMEOUT_MS,
-        opts.etag ? { 'If-None-Match': opts.etag } : undefined, opts.watch?.signal);
+    const { res, body } = await askTreeFile(refTreeUrl(opts.stale ? staleTreeUrl(url) : url, !!opts.media),
+        opts.etag ? { 'If-None-Match': opts.etag } : undefined, opts.watch);
     const get = (name: string): string | null => res.headers?.get(name) ?? null;
     const media = opts.media ? { media: true as const } : {};
     if (opts.etag && res.status === 304) return { text: '', notModified: true, variant: 'ref', etag: treeReplyEtag(get) ?? opts.etag, ...treeReplyHeads(get), ...media };
-    if (!res.ok) {
+    if (!res.ok || !body) {
         console.warn('The tree with its images by hash was refused, loading the whole file', res.status);
         return null;
     }
-    const text = decodeGedcomFile(await readBodyWithProgress(res, opts.watch));
+    const text = decodeGedcomFile(body);
     const said = treeReplyImages(get);
     const base = { text, etag: treeReplyEtag(get), ...treeReplyHeads(get), ...media };
     noteFamilyPartners(url, researchFamilyPartners(text));

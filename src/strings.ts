@@ -14197,6 +14197,10 @@ const stringsEN = {
         /** Loading the research's version (2e). */
         loadFailed: 'The research version could not be loaded.',
         treeUnchanged: 'The tree stays unchanged.',
+        /** The research still makes its tree (K071): said in the load's progress until the file starts coming. */
+        treeBuilding: 'The research is still putting the tree together',
+        /** The tree did not come: no word from the research for `s` seconds, on the second ask too (K071). */
+        treeSilent: (s: number) => `The research gave no word for ${s} s, not even when asked a second time.`,
         editsWaitShort: 'edits wait for the load',
         mb: (x: string) => `${x} MB`,
         sizeOf: (a: string, b: string) => `${a} of ${b}`,
@@ -29199,6 +29203,8 @@ const stringsCZ: StringsType = {
         sendFailed: 'Do výzkumu se nepodařilo zapsat.',
         loadFailed: 'Verzi výzkumu se nepodařilo načíst.',
         treeUnchanged: 'Strom zůstal beze změny.',
+        treeBuilding: 'Výzkum ještě skládá strom',
+        treeSilent: (s: number) => `Výzkum se ${s} s neozval, ani při druhém pokusu.`,
         editsWaitShort: 'úpravy počkají na načtení',
         mb: (x: string) => `${x} MB`,
         sizeOf: (a: string, b: string) => `${a} z ${b}`,
@@ -44036,6 +44042,8 @@ const stringsDE: StringsType = {
         sendFailed: 'Das Schreiben in die Forschung ist fehlgeschlagen.',
         loadFailed: 'Die Version der Forschung konnte nicht geladen werden.',
         treeUnchanged: 'Der Stammbaum bleibt unverändert.',
+        treeBuilding: 'Die Forschung stellt den Stammbaum noch zusammen',
+        treeSilent: (s: number) => `Die Forschung hat sich ${s} s lang nicht gemeldet, auch beim zweiten Versuch nicht.`,
         editsWaitShort: 'Änderungen warten auf das Laden',
         mb: (x: string) => `${x} MB`,
         sizeOf: (a: string, b: string) => `${a} von ${b}`,

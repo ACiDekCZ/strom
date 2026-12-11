@@ -112,6 +112,31 @@ test.describe('loading the research\'s version', () => {
         expect((bridge.treeGets ?? 0) - before).toBe(1);
     });
 
+    test('the research says it still puts the tree together: the toast says so and the load waits on (K071)', async ({ page }) => {
+        await openResearch(page);
+        const bridge = await fakeBridge(page, { head: NEW_HEAD, treeGed: researchGed(NEW_HEAD), features: ['ged.building'] });
+        await poll(page);
+        let release = (): void => undefined;
+        bridge.treeHold = new Promise<void>(r => { release = r; });
+        let states = 0;
+        await page.route(u => u.pathname.endsWith('/ged.state'), route => {
+            states++;
+            return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+                body: JSON.stringify({ building: true, phase: 'making', since: new Date().toISOString(), ms: 61_000 }) });
+        });
+        const before = bridge.treeGets ?? 0;
+        await page.evaluate(() => window.Strom.UI.researchSyncAction('loadNewer'));
+        await expect(loadToast(page)).toBeVisible();
+        // The bridge is asked every 5 s while the file does not come.
+        await expect(loadToast(page)).toContainText('The research is still putting the tree together', { timeout: 15_000 });
+        expect(states).toBeGreaterThan(0);
+        await expect(loadToast(page).getByRole('button', { name: 'Cancel' })).toBeVisible();
+        release();
+        await expect.poll(() => head(page), { timeout: 10_000 }).toBe(NEW_HEAD);
+        await expect(loadToast(page)).toHaveCount(0);
+        expect((bridge.treeGets ?? 0) - before).toBe(1);
+    });
+
     test('the element clicked says the work from the click: the bridge asked first, then the download (A3)', async ({ page }) => {
         const bridge = await newer(page);
         const before = bridge.treeGets ?? 0;

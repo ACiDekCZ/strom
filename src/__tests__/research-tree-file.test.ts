@@ -7,9 +7,10 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    GED_STALE_FEATURE, TREE_GED_TIMEOUT_MS, bridgeGivesStale, staleTreeUrl, treeReplyHeads, treeFileState,
+    GED_STALE_FEATURE, bridgeGivesStale, staleTreeUrl, treeReplyHeads, treeFileState,
     GED_ETAG_FEATURE, bridgeGivesEtag, readTreeEtag, treeReplyEtag, storedTreeEtag, treeFamilyPartners,
 } from '../research-tree-file.js';
+import { TREE_GED_SILENCE_MS } from '../research-tree-wait.js';
 import { researchFamilyPartners } from '../research-link.js';
 import type { ResearchLink, StromData } from '../types.js';
 
@@ -39,8 +40,8 @@ describe('the feature and the address', () => {
         expect(staleTreeUrl('https://example.org/tree.ged')).toBe('https://example.org/tree.ged');
     });
 
-    it('waits two minutes for a tree (the first build of a large research)', () => {
-        expect(TREE_GED_TIMEOUT_MS).toBeGreaterThanOrEqual(120_000);
+    it('waits two minutes of silence for a tree (the first build of a large research; K071: research-tree-wait)', () => {
+        expect(TREE_GED_SILENCE_MS).toBeGreaterThanOrEqual(120_000);
     });
 });
 

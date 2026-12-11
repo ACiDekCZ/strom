@@ -108,7 +108,7 @@ export const REFUSED_AT_ONCE_MS = 1_000;
 /**
  * The research's tree and its images through the tunnel (`tree.ged`, `images.ged`, `POST images`): the bridge may
  * build the tree a minute or more and the answer is the whole file, sealed — as long as on the computer
- * (TREE_GED_TIMEOUT_MS) and as the gateway waits for its bridge, never the 8 s of a quick request.
+ * (TREE_GED_SILENCE_MS, its silence) and as the gateway waits for its bridge, never the 8 s of a quick request.
  */
 export const DEVICE_TREE_TIMEOUT_MS = 120_000;
 /** The longest Retry-After waited for one repeat of a busy research. */

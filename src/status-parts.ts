@@ -7,6 +7,8 @@
  * without the feature is asked for the full status, as before.
  */
 
+import { noteBridgeFeatures } from './research-tree-wait.js';
+
 /** The feature of a bridge that answers the light status and its parts. */
 export const STATUS_PARTS_FEATURE = 'status.parts';
 
@@ -75,6 +77,8 @@ export async function completeStatus(statusUrl: string, raw: unknown,
     const features = Array.isArray(r.features) ? r.features : null;
     if (features?.includes(STATUS_PARTS_FEATURE)) capable.add(base);
     else if (features) capable.delete(base);
+    // What the bridge says of the tree it makes (K071): a load of its file waits while it still makes it.
+    if (features) noteBridgeFeatures(base, features.filter((f): f is string => typeof f === 'string'));
     const parts = record(r.parts);
     if (!parts) return raw;
     const out: Record<string, unknown> = { ...r };

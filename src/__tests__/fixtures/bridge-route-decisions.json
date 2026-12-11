@@ -4,6 +4,7 @@
   {"method": "GET", "route": "status", "device": "device"},
   {"method": "GET", "route": "status/<part>", "device": "device"},
   {"method": "GET", "route": "tree.ged", "device": "device"},
+  {"method": "GET", "route": "ged.state", "device": "computer"},
   {"method": "GET", "route": "events", "device": "computer"},
   {"method": "GET", "route": "log", "device": "device"},
   {"method": "POST", "route": "images", "body": {"images": []}, "device": "device"},

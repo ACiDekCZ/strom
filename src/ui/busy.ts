@@ -17,6 +17,7 @@
 import { strings } from '../strings.js';
 import { showToast, showProgressToast, type LongOpts, type ProgressToastHandle, type ToastHandle } from './toast.js';
 import { setResearchOpenLabel } from './research-open-mark.js';
+import { TreeSilentError } from '../research-tree-wait.js';
 
 export type { LongOpts } from './toast.js';
 
@@ -729,6 +730,8 @@ export function serviceFailText(kind: 'network' | 'timeout' | 'limit', timeoutMs
 export function busyErrFromBridge(err: unknown, opts: { timeoutMs?: number; bridge?: boolean } = {}): Extract<BusyEnd, { ok: false }> {
     const b = strings.busy;
     const name = (err as { name?: string } | null)?.name;
+    // The research's tree not had: no word from it for its whole limit, asked twice (K071, research-tree-wait).
+    if (err instanceof TreeSilentError) return { ok: false, kind: 'timeout', text: b.treeSilent(Math.round(err.silentMs / 1000)) };
     if (name === 'AbortError' || name === 'TimeoutError') {
         const s = Math.round((opts.timeoutMs ?? BUSY_TIMEOUTS.bridge) / 1000);
         return { ok: false, kind: 'timeout', text: b.errTimeout(s) };
