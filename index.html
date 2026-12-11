@@ -29407,6 +29407,31 @@
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .queue-pick-btn, .queue-bulk-act { min-height: 40px; height: auto; }
         }
+        /* A phone (spec 180 §7): a long press on a task starts the selection, without the text's own menu; the bar a
+           sheet at the bottom, its main action and "More ▾" side by side; "More ▾" the app's bottom sheet. */
+        .live-queue-row.queue-press, .live-queue-row.is-picking { -webkit-touch-callout: none; }
+        @media (pointer: coarse) {
+            .live-queue-row.queue-press, .live-queue-row.is-picking { -webkit-user-select: none; user-select: none; }
+        }
+        .queue-bulk-more__caret { font-size: 10px; color: var(--text-light); }
+        .queue-bulk-bar.dbk-bar--sheet {
+            margin: 8px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg);
+            padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        }
+        .queue-bulk-bar.dbk-bar--sheet .queue-bulk-acts { flex-wrap: nowrap; }
+        .queue-bulk-bar.dbk-bar--sheet .queue-bulk-act { flex: 1 1 0; min-width: 0; min-height: 44px; white-space: normal; text-align: center; }
+        .queue-bulk-sheet .queue-bulk-sheet__item--danger .research-direction-menu__label { color: var(--danger); }
+        .queue-bulk-sheet .queue-bulk-sheet__item[aria-disabled="true"] { cursor: default; }
+        .queue-bulk-sheet .queue-bulk-sheet__item[aria-disabled="true"] .research-direction-menu__label { opacity: 0.5; }
+        /* A phone sideways: the bar one row (Selected n, the main action, More ▾, Clear selection), at most 52 px. */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .queue-bulk-bar.dbk-bar--sheet { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 6px 12px; }
+            .queue-bulk-bar.dbk-bar--sheet > .dbk-top, .queue-bulk-bar.dbk-bar--sheet > .queue-bulk-acts { display: contents; }
+            .queue-bulk-bar.dbk-bar--sheet .dbk-count { order: 0; flex: 0 1 auto; min-width: 0; gap: 0 8px; }
+            .queue-bulk-bar.dbk-bar--sheet .queue-bulk-act { order: 1; flex: 0 1 auto; min-height: 36px; padding: 2px 14px; white-space: nowrap; }
+            .queue-bulk-bar.dbk-bar--sheet .link-button.dbk-clear { order: 2; margin-left: auto; flex: none; white-space: nowrap; min-height: 36px; }
+            .queue-bulk-bar.dbk-bar--sheet > .dbk-sum, .queue-bulk-bar.dbk-bar--sheet > .dbk-busy { order: 3; flex: 1 1 0; min-width: 0; }
+        }
         .research-overview__foot {
             display: flex; align-items: center; gap: 12px; justify-content: space-between;
             padding: 10px 16px; background: var(--surface-2); border-top: 1px solid var(--divider); font-size: 13px;

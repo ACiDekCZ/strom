@@ -10,6 +10,7 @@
  * or the following ends. The overview's own window keeps its own; its writes go through the main window.
  */
 
+import { isPhoneBar } from '../breakpoints.js';
 import { inShowcase, showcaseActionMark, type LiveQueueItem } from '../research-link.js';
 import type { DirectionWriteRefused } from '../research-directions-write.js';
 import { moveQueueItemFirst } from '../research-queue-pages.js';
@@ -72,6 +73,25 @@ const FLASH_MS = 1600;
 /** The last run's Undo: valid until another change of the queue from the app (D6). */
 let undoValid: { token: number; toast: ToastHandle | null } | null = null;
 let undoTokens = 0;
+/** A phone: a press this long on a task starts the selection with it (spec 180 §7). */
+export const QUEUE_PICK_PRESS_MS = 500;
+/** A finger moving further than this is a scroll, not a long press. */
+const PRESS_MOVE_PX = 8;
+/** The release (and the click) of the long press that started the selection does not switch its task again. */
+let pressClickUntil = 0;
+/** How long a long press may still be held before its release is taken for a tap (the release not seen). */
+const PRESS_HOLD_MS = 2000;
+/** The click of a long press's release comes within this. */
+const PRESS_CLICK_MS = 400;
+/** A phone's "More ▾" sheet while open: how it closes. */
+let sheetCleanup: (() => void) | null = null;
+
+/** A phone's "More ▾" sheet closed (Escape, its backdrop, an action, the selection's end). */
+export function closeQueueBulkSheet(): void {
+    const c = sheetCleanup;
+    sheetCleanup = null;
+    c?.();
+}
 
 function held(s: QueuePickSession | null | undefined): PickState | null {
     if (!pick || !s || s.ended || pick.base !== s.bridge.base) return null;
@@ -100,6 +120,7 @@ export function startQueuePick(s: QueuePickSession): void {
 export function endQueuePick(): void {
     pick = null;
     shownOrder = [];
+    closeQueueBulkSheet();
 }
 
 /** The tasks drawn now, in their order: kept for a range and "Select all", the picked ones' place and state. */
@@ -252,6 +273,8 @@ export function resetQueuePick(): void {
     shownOrder = [];
     flash = null;
     undoValid = null;
+    pressClickUntil = 0;
+    closeQueueBulkSheet();
 }
 
 // ==================== WHAT THE BAR OFFERS ====================
@@ -343,6 +366,18 @@ function actLabel(what: QueueBulkDo): string {
     }
 }
 
+/** The phone sheet's quiet line under an action: why it changes none, else what it does (To the end). */
+function actHint(a: QueueBulkAct): string {
+    const L = strings.live;
+    if (a.k === 0) return a.do === 'default' ? L.bulkResetNone : L.bulkNone;
+    return a.do === 'last' ? L.taskDoLastHint : '';
+}
+
+/** The bar's main action on a phone: Do next, else the first that changes some of the picked. */
+export function queueBulkPrimary(acts: readonly QueueBulkAct[]): QueueBulkAct | null {
+    return acts.find(a => a.do === 'next') ?? acts.find(a => a.k > 0) ?? acts[0] ?? null;
+}
+
 /** Why a task of a run was not changed, at its row. */
 function skippedText(code: string, what: QueueBulkDo): string {
     const L = strings.live;
@@ -428,6 +463,8 @@ export const queuePickMethods = uiModule({
         };
         const flip = (shift: boolean): void => {
             if (p.busy || atWork) return;
+            // The release of the long press that started the selection with this task (a phone).
+            if (Date.now() <= pressClickUntil) { pressClickUntil = 0; return; }
             toggleQueuePick(s, q.id, shift, shownOrder, blocked);
             p.items.set(q.id, q);
             this.renderResearchOverview();
@@ -471,6 +508,70 @@ export const queuePickMethods = uiModule({
                 const box = to.querySelector<HTMLInputElement>('input.dbk-box');
                 (box && !box.disabled ? box : to).focus({ preventScroll: true });
             }
+        });
+    },
+
+    /**
+     * A phone (and a phone sideways), out of the selection: a long press on a task (500 ms, a finger moving > 8 px
+     * a scroll) starts the selection with it picked; then a tap adds. Not in the showcase, not a task at work.
+     */
+    queuePickPress(s: LiveSession, li: HTMLElement, q: LiveQueueItem): void {
+        if (!isPhoneBar() || inShowcase() || queuePickOn(s) || !this.queuePickOffer(s) || queueTaskAtWork(s, q)) return;
+        li.classList.add('queue-press');
+        let timer = 0;
+        let start: { x: number; y: number } | null = null;
+        let fired = false;
+        const cancel = (): void => {
+            if (timer) clearTimeout(timer);
+            timer = 0;
+            start = null;
+        };
+        const fire = (): void => {
+            cancel();
+            if (queuePickOn(s) || !this.queuePickOffer(s)) return;
+            fired = true;
+            // Until the finger is lifted (wherever the release goes once the row is drawn anew), and a moment after.
+            pressClickUntil = Date.now() + PRESS_HOLD_MS;
+            const lifted = (): void => {
+                document.removeEventListener('pointerup', lifted, true);
+                document.removeEventListener('pointercancel', lifted, true);
+                pressClickUntil = Date.now() + PRESS_CLICK_MS;
+            };
+            document.addEventListener('pointerup', lifted, true);
+            document.addEventListener('pointercancel', lifted, true);
+            startQueuePick(s);
+            const p = held(s);
+            if (!p) return;
+            p.ids.add(q.id);
+            p.anchor = q.id;
+            p.items.set(q.id, q);
+            this.renderResearchOverview();
+            refocusTask(q.id);
+        };
+        li.addEventListener('pointerdown', (e) => {
+            fired = false;
+            cancel();
+            if (e.pointerType === 'mouse' || e.button !== 0) return;
+            const t = e.target as HTMLElement | null;
+            if (t && t !== li && t.closest('a, button, input, label, select, textarea, [role="button"], .live-queue-problem')) return;
+            start = { x: e.clientX, y: e.clientY };
+            timer = window.setTimeout(fire, QUEUE_PICK_PRESS_MS);
+        });
+        li.addEventListener('pointermove', (e) => {
+            if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > PRESS_MOVE_PX) cancel();
+        });
+        const end = (): void => {
+            cancel();
+            if (fired) pressClickUntil = Date.now() + PRESS_CLICK_MS;
+            fired = false;
+        };
+        li.addEventListener('pointerup', end);
+        li.addEventListener('pointercancel', end);
+        // A touch browser's own long press: no menu of the text, the selection at once.
+        li.addEventListener('contextmenu', (e) => {
+            if (!timer && !fired) return;
+            e.preventDefault();
+            if (timer) fire();
         });
     },
 
@@ -535,7 +636,9 @@ export const queuePickMethods = uiModule({
         if (p.ids.size === 0 && !run && !p.sum) return null;
         const L = strings.live;
         const h = strings.history;
-        const bar = el('div', 'dbk-bar queue-bulk-bar');
+        // A phone (and a phone sideways): the bar as a sheet at the bottom, its main action and "More ▾" (spec 180 §7).
+        const phone = isPhoneBar();
+        const bar = el('div', `dbk-bar queue-bulk-bar${phone ? ' dbk-bar--sheet' : ''}`);
         bar.setAttribute('role', 'region');
         bar.setAttribute('aria-label', L.bulkRegion);
         const top = bar.appendChild(el('div', 'dbk-top'));
@@ -594,8 +697,11 @@ export const queuePickMethods = uiModule({
         } else if (offer && p.ids.size > 0) {
             const items = queuePickOrdered(s).map(id => p.items.get(id)).filter((q): q is LiveQueueItem => !!q);
             const plan = queueBulkPlan(items, offer, q => queueTaskAtWork(s, q));
+            const primary = phone ? queueBulkPrimary(plan.acts) : null;
             for (const a of plan.acts) {
-                const btn = el('button', `queue-bulk-act${a.do === 'next' ? ' queue-bulk-act--primary' : ''}${a.do === 'drop' ? ' queue-bulk-act--danger' : ''}`, `${actLabel(a.do)} `);
+                if (phone && a !== primary) continue;
+                const main = phone ? a === primary : a.do === 'next';
+                const btn = el('button', `queue-bulk-act${main ? ' queue-bulk-act--primary' : ''}${a.do === 'drop' ? ' queue-bulk-act--danger' : ''}`, `${actLabel(a.do)} `);
                 btn.type = 'button';
                 btn.dataset.do = a.do;
                 btn.dataset.focusKey = `queue-bulk:${a.do}`;
@@ -606,13 +712,115 @@ export const queuePickMethods = uiModule({
                 } else btn.onclick = () => void this.runQueuePick(s.bridge.base, a.do, a.tasks);
                 acts.appendChild(btn);
             }
-            const why = queueBulkWhy(plan);
+            if (phone && plan.acts.length > 1) {
+                const more = el('button', 'queue-bulk-act queue-bulk-more', `${L.bulkMore} `);
+                more.type = 'button';
+                more.dataset.focusKey = 'queue-bulk-more';
+                more.setAttribute('aria-haspopup', 'menu');
+                more.setAttribute('aria-expanded', String(!!document.getElementById('queue-bulk-sheet')));
+                const caret = el('span', 'queue-bulk-more__caret', '▾');
+                caret.setAttribute('aria-hidden', 'true');
+                more.appendChild(caret);
+                more.onclick = () => this.openQueueBulkSheet(s);
+                acts.appendChild(more);
+            }
+            // A phone says why an action leaves some out in its sheet, under the action.
+            const why = phone ? '' : queueBulkWhy(plan);
             if (why && !p.sum) bar.appendChild(el('p', 'dbk-sum', why));
             if (!offer.state && !p.sum) bar.appendChild(el('p', 'dbk-sum', L.bulkNoState));
         }
         if (p.sum) bar.appendChild(el('p', 'dbk-sum', p.sum));
         if (!acts.firstChild) acts.remove();
         return bar;
+    },
+
+    /**
+     * A phone's "More ▾": the bar's other actions in a sheet at the bottom, titled by how many are picked, each with
+     * its count and, greyed, why it changes none; To the end says what it does; Park and Drop… after a line.
+     * Chosen: the sheet closes and the action runs with the selection as it is then.
+     */
+    openQueueBulkSheet(s: LiveSession): void {
+        if (document.getElementById('queue-bulk-sheet')) { closeQueueBulkSheet(); return; }
+        const p = held(s);
+        const offer = this.queuePickOffer(s);
+        if (!p || !offer || p.busy || p.ids.size === 0) return;
+        const plan = (): QueueBulkPlan => queueBulkPlan(queuePickOrdered(s).map(id => p.items.get(id)).filter((q): q is LiveQueueItem => !!q),
+            offer, q => queueTaskAtWork(s, q));
+        const first = plan();
+        const primary = queueBulkPrimary(first.acts);
+        const others = first.acts.filter(a => a !== primary);
+        if (others.length === 0) return;
+        const L = strings.live;
+        const menu = el('div', 'context-menu live-task-menu live-task-menu--sheet bottom-sheet queue-bulk-sheet');
+        menu.id = 'queue-bulk-sheet';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', L.bulkRegion);
+        const handle = el('div', 'bottom-sheet-handle');
+        handle.setAttribute('aria-hidden', 'true');
+        menu.appendChild(handle);
+        menu.appendChild(el('div', 'live-task-menu__title', strings.history.picked(p.ids.size)));
+        const state = new Set<QueueBulkDo>(['park', 'drop']);
+        let lined = false;
+        for (const a of others) {
+            if (state.has(a.do) && !lined && menu.querySelector('.context-menu-item')) {
+                const sep = el('div', 'context-menu-divider');
+                sep.setAttribute('role', 'separator');
+                menu.appendChild(sep);
+            }
+            if (state.has(a.do)) lined = true;
+            const item = el('div', `context-menu-item research-direction-menu__item queue-bulk-sheet__item${a.do === 'drop' ? ' queue-bulk-sheet__item--danger' : ''}`);
+            item.setAttribute('role', 'menuitem');
+            item.tabIndex = -1;
+            item.dataset.do = a.do;
+            item.appendChild(el('span', 'research-direction-menu__label', `${actLabel(a.do)} (${a.k})`));
+            const hint = actHint(a);
+            if (hint) item.appendChild(el('span', 'research-direction-menu__hint', hint));
+            if (a.k === 0) item.setAttribute('aria-disabled', 'true');
+            const go = (): void => {
+                if (a.k === 0) return;
+                closeQueueBulkSheet();
+                // The selection as it is now (a redraw meanwhile may have changed it).
+                const now = held(researchSession());
+                const act = now === p ? plan().acts.find(x => x.do === a.do) : undefined;
+                if (act && act.k > 0) void this.runQueuePick(s.bridge.base, act.do, act.tasks);
+            };
+            item.onclick = go;
+            item.onkeydown = (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+            };
+            menu.appendChild(item);
+        }
+        const backdrop = el('div', 'bottom-sheet-overlay queue-bulk-sheet-overlay');
+        backdrop.appendChild(menu);
+        document.body.appendChild(backdrop);
+        requestAnimationFrame(() => backdrop.classList.add('active'));
+        const back = (): void => refocus('queue-bulk-more');
+        backdrop.addEventListener('click', (e) => {
+            if (e.target !== backdrop) return;
+            closeQueueBulkSheet();
+            back();
+        });
+        const onKey = (e: KeyboardEvent): void => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                closeQueueBulkSheet();
+                back();
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const items = [...menu.querySelectorAll<HTMLElement>('.context-menu-item')];
+                const i = items.indexOf(document.activeElement as HTMLElement);
+                items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+            }
+        };
+        document.addEventListener('keydown', onKey, true);
+        document.querySelector<HTMLElement>('#research-overview .queue-bulk-more')?.setAttribute('aria-expanded', 'true');
+        sheetCleanup = () => {
+            document.removeEventListener('keydown', onKey, true);
+            backdrop.remove();
+            document.querySelector<HTMLElement>('#research-overview .queue-bulk-more')?.setAttribute('aria-expanded', 'false');
+        };
+        menu.querySelector<HTMLElement>('.context-menu-item:not([aria-disabled="true"])')?.focus({ preventScroll: true });
     },
 
     /**

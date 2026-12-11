@@ -130,6 +130,15 @@ describe('the bar: how many each action changes, and why', () => {
             + `${strings.live.bulkWhyParked(1)}, ${strings.live.bulkWhyDoing(1)}.`);
     });
 
+    it('a phone\'s bar keeps one action: Do next, else the first that changes some, else the first', () => {
+        const act = (d: string, n: number) => ({ do: d, tasks: ids(n), k: n }) as ReturnType<PickUi['queueBulkPlan']>['acts'][number];
+        expect(ui.queueBulkPrimary([act('next', 0), act('last', 2)])?.do).toBe('next');
+        expect(ui.queueBulkPrimary([act('last', 0), act('default', 0), act('park', 3)])?.do).toBe('park');
+        expect(ui.queueBulkPrimary([act('last', 0), act('park', 0)])?.do).toBe('last');
+        expect(ui.queueBulkPrimary([])).toBeNull();
+        expect(ui.QUEUE_PICK_PRESS_MS).toBe(500);
+    });
+
     it('Back to the queue only with a parked task picked; all of them taking every action: no reasons', () => {
         const open = [task('T0002', { own: 'last' }), task('T0006', { own: 'last' })];
         const plan = ui.queueBulkPlan(open, { next: true, order: true, state: true }, () => false);

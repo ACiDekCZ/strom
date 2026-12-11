@@ -6625,9 +6625,9 @@ export const researchUiMethods = uiModule({
         const hidden = s.queueMore + (next.length - shownNext.length) + (parked.length - shownParked.length);
         // The overview's own window guesses its height for its columns; more loaded splits them anew.
         if (directions) noteOverviewSectionRows('queue', shownNext.length + shownParked.length, list ? list.items.length : 0);
-        // Several tasks picked at once (spec 180 K1): "Select" in the filter's row (a desktop and a tablet), the
-        // selection kept through redraws, a task gone from the queue out of it.
-        const pickBtn = directions && !fold.collapsed && !isMobile() ? this.queuePickButton(s) : null;
+        // Several tasks picked at once (spec 180 K1): "Select" in the filter's row (a phone also by a long press on a
+        // task, §7), the selection kept through redraws, a task gone from the queue out of it.
+        const pickBtn = directions && !fold.collapsed ? this.queuePickButton(s) : null;
         const picking = !!pickBtn && queuePickOn(s);
         if (picking) {
             pruneQueuePick(s, id => s.queue.some(q => q.id === id) || !!queueListItem(base, id), JSON.stringify(counts ?? null));
@@ -6813,6 +6813,8 @@ export const researchUiMethods = uiModule({
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             if (queuePickFlashing(q.id)) li.classList.add('is-moved');
             li.appendChild(text);
+            // A phone: a long press on the task starts the selection with it (spec 180 §7).
+            if (!picking && pickBtn) this.queuePickPress(s, li, q);
             if (picking) this.queuePickRow(s, li, q);
             else if (queueRowMenu(s, q, canTask, canOrder)) {
                 const more = el('button', 'live-queue-more', '⋯');
@@ -6848,6 +6850,7 @@ export const researchUiMethods = uiModule({
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             if (queuePickFlashing(q.id)) li.classList.add('is-moved');
             li.appendChild(text);
+            if (!picking && pickBtn) this.queuePickPress(s, li, q);
             if (picking) this.queuePickRow(s, li, q);
             else if (canTask) {
                 const wake = setResearchActionLabel(el('button', 'link-button live-queue-wake'), r.wake, stateOn ? 'none' : researchLinkMark('task', { taskDo: 'wake' }));
@@ -7292,8 +7295,9 @@ export const researchUiMethods = uiModule({
         const redraw = (): void => this.renderResearchOverview();
         const groups: QueueFilterGroup[] = [];
         const tags: QueueFilterChip[] = [];
-        // The lines (a phone only: the lines' row is hidden there); a branch's narrowing keeps its chip in its row.
-        if (phone && o.multi && !o.branch) {
+        // The lines (a phone only: the lines' row is hidden there), also beside a branch's narrowing (its chip stays
+        // in its row; a line picked here replaces it).
+        if (phone && o.multi) {
             const chips = o.lineOptions().map(([id, label, n]): QueueFilterChip => ({
                 id: `line:${id}`, label, count: String(n), on: o.lineOn(id), data: { direction: id },
                 pick: () => this.pickQueueLine(s, id),
@@ -7430,7 +7434,7 @@ export const researchUiMethods = uiModule({
         host.appendChild(ul);
         this.queueRowsKeys(ul, search);
         // The selection over what was found: its boxes, "Select all the filter shows", its bar.
-        const picking = queuePickOn(s) && !isMobile();
+        const picking = queuePickOn(s);
         if (picking) {
             const found = [...drawn.items.filter(q => q.state === 'next'), ...drawn.items.filter(q => q.state === 'parked')];
             noteQueuePickShown(s, found);
@@ -7523,6 +7527,7 @@ export const researchUiMethods = uiModule({
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             li.appendChild(text);
+            if (!picking) this.queuePickPress(s, li, q);
             if (picking) this.queuePickRow(s, li, q);
             else if (!parked && queueRowMenu(s, q, canTask, canOrder)) {
                 const more = el('button', 'live-queue-more', '⋯');
