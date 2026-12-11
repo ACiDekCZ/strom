@@ -767,7 +767,7 @@ const NAME_SEARCH_COLUMNS: ReadonlySet<string> = new Set(['name', 'firstName', '
  */
 export function rowMatches(model: TableModel, row: TableRow, columns: readonly ColumnDef[], q: string): boolean {
     // A person is found by the other spellings of the name too while a name column is shown, as the app's
-    // search finds them (spec 166 C21); their own column ("Other spellings of the name") shows them.
+    // search finds them (spec 166 C21); their own column ("Other forms of the name") shows them.
     if (row.kind === 'person' && columns.some(c => NAME_SEARCH_COLUMNS.has(c.id))
         && (row.person.nameVariants ?? []).some(v => foldText(v).includes(q))) return true;
     for (const c of columns) {

@@ -1043,7 +1043,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         occupationField: 'Zawód / rzemiosło',
         residenceField: 'Miejsce zamieszkania („z Wólki”)',
         residenceMore: '+ dom, od kiedy',
-        addNameForm: '+ inna forma imienia',
+        addNameForm: '+ inna forma imienia lub nazwiska',
         nameForms: { title: 'Inne formy imienia i nazwiska', nickname: 'Przezwisko', houseName: 'Nazwa od gospodarstwa', latin: 'Forma łacińska', other: 'Inna pisownia', remove: 'Usuń formę imienia' },
         religionField: 'Wyznanie',
         religionMore: (n: number) => `i jeszcze ${n} w wydarzeniach`,

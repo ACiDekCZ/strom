@@ -27,7 +27,7 @@ test('the "?" of a form field opens the help at its rule, no old hint popup is l
     const mark = variants.locator('> .help-mark');
     await expect(variants.locator('> label')).toHaveText(/^\S/);
     await expect(variants.locator('> label .help-mark')).toHaveCount(0);
-    await expect(mark).toHaveAttribute('title', 'How it works: Other spellings of the name (A4.7)');
+    await expect(mark).toHaveAttribute('title', 'How it works: Other forms of the name (A4.7)');
     expect(await variants.evaluate(el => el.lastElementChild?.classList.contains('help-mark'))).toBe(true);
     await mark.click();
     await expect(page.locator('.help-rule[data-rule="A4.7"]')).toHaveClass(/is-target/);
@@ -60,7 +60,7 @@ test('the "?" of a form field opens the help at its rule, no old hint popup is l
     await expect(editor).toBeVisible();
 
     // The other languages: still no old "?", one mark per field, named in that language.
-    for (const [lang, name] of [['cs', 'Další tvary jména'], ['de', 'Andere Schreibweisen des Namens'], ['pl', 'Inne formy imienia i nazwiska']] as const) {
+    for (const [lang, name] of [['cs', 'Jiné tvary jména'], ['de', 'Andere Namensformen'], ['pl', 'Inne formy imienia i nazwiska']] as const) {
         await page.evaluate(l => window.Strom.UI.setLanguage(l as never), lang);
         await noOldHints();
         await expect(page.locator('#name-forms .field-label-row > .help-mark')).toHaveCount(1);

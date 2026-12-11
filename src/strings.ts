@@ -880,7 +880,7 @@ const stringsEN = {
 
     advanced: {
         settingLabel: 'Advanced fields',
-        settingHint: 'Show sources, attachments, reference numbers, name spellings and open questions on a person. Off by default — a person with one already filled in always shows it.',
+        settingHint: 'Show sources, attachments, reference numbers, other forms of the name and open questions on a person. Off by default — a person with one already filled in always shows it.',
     },
 
     surnames: {
@@ -2097,7 +2097,7 @@ const stringsEN = {
         addMarriedSurname: '+ married surname',
         suggestion: (surname: string) => `Suggestion: ${surname}`,
         suggestionSource: (name: string) => `from husband’s surname ${name}`,
-        suggestionOtherForm: 'also among other spellings of the name',
+        suggestionOtherForm: 'also among other forms of the name',
         useSuggestion: 'Use',
         dismissSuggestion: 'Hide suggestion',
         // Which surname the person goes by (Person.primaryName).
@@ -4845,7 +4845,7 @@ const stringsEN = {
 
     // Labels
     labels: {
-        nameVariants: 'Other spellings of the name',
+        nameVariants: 'Other forms of the name',
         titleBefore: 'Title before name',
         titleAfter: 'Title after name',
         marriedSurname: 'Married surname',
@@ -7524,7 +7524,7 @@ const stringsEN = {
             birthDate: 'Born', birthPlace: 'Birth place', birthAddress: 'Birth house / address', birthAge: 'Age at birth as recorded',
             deathDate: 'Died', deathPlace: 'Death place', deathAddress: 'Death house / address', deathAge: 'Age at death as recorded',
             deathCause: 'Cause of death', notes: 'Notes', photo: 'Photo',
-            emails: 'E-mail', nameVariants: 'Other spellings of the name', marriedFirstName: 'Given names after marriage', isDeceased: 'Deceased',
+            emails: 'E-mail', nameVariants: 'Other forms of the name', marriedFirstName: 'Given names after marriage', isDeceased: 'Deceased',
             events: 'Events', sourceIds: 'Sources', birthSourceIds: 'Sources of the birth', deathSourceIds: 'Sources of the death',
             refn: 'Reference number', question: 'Open question', story: 'Story',
         },
@@ -13034,7 +13034,7 @@ const stringsEN = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `How it works: ${topic}`,
         markTitle: (topic: string, id: string) => `How it works: ${topic} (${id})`,
-        topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other spellings of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses', privacy: 'Protecting living people' },
+        topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other forms of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses', privacy: 'Protecting living people' },
     },
     // The "What next" card after a GEDCOM import from another program (src/ui/import-next-ui.ts, spec 066 §1).
     importNext: {
@@ -13617,7 +13617,7 @@ const stringsEN = {
         },
         col: {
             num: '#', done: 'Done', added: 'Added',
-            name: 'Full name', firstName: 'First name', surname: 'Surname', birthSurname: 'Birth surname', marriedSurname: 'Married surname', aka: 'Other spellings of the name', titles: 'Titles',
+            name: 'Full name', firstName: 'First name', surname: 'Surname', birthSurname: 'Birth surname', marriedSurname: 'Married surname', aka: 'Other forms of the name', titles: 'Titles',
             gender: 'Sex', living: 'Living', researchId: 'Research ID', refn: 'Ref. number', gen: 'Generation', kin: 'Relationship to home person', rod: 'Family line', lineage: 'Lineage',
             bDate: 'Birth date', bPlace: 'Birthplace', bAddr: 'Birth address', house: 'House', bapDate: 'Baptism date', bapPlace: 'Baptism place',
             fAge: 'Father’s age at birth', mAge: 'Mother’s age at birth', bComp: 'Birth completeness',
@@ -16324,7 +16324,7 @@ const stringsCZ: StringsType = {
 
     advanced: {
         settingLabel: 'Pokročilá pole',
-        settingHint: 'Zobrazit u osoby prameny, přílohy, referenční číslo, další tvary jména a otevřené otázky. Výchozí je vypnuto — u osoby, kde už je něco z toho vyplněné, se pole ukáže vždy.',
+        settingHint: 'Zobrazit u osoby prameny, přílohy, referenční číslo, jiné tvary jména a otevřené otázky. Výchozí je vypnuto — u osoby, kde už je něco z toho vyplněné, se pole ukáže vždy.',
     },
 
     surnames: {
@@ -17473,7 +17473,7 @@ const stringsCZ: StringsType = {
         addMarriedSurname: '+ příjmení po sňatku',
         suggestion: (surname: string) => `Návrh: ${surname}`,
         suggestionSource: (name: string) => `z příjmení manžela ${name}`,
-        suggestionOtherForm: 'i v Dalších tvarech jména',
+        suggestionOtherForm: 'i v Jiných tvarech jména',
         useSuggestion: 'Použít',
         dismissSuggestion: 'Skrýt návrh',
         // Which surname the person goes by (Person.primaryName).
@@ -20149,7 +20149,7 @@ const stringsCZ: StringsType = {
 
     // Labels
     labels: {
-        nameVariants: 'Další tvary jména',
+        nameVariants: 'Jiné tvary jména',
         titleBefore: 'Titul před jménem',
         titleAfter: 'Titul za jménem',
         marriedSurname: 'Příjmení po sňatku',
@@ -22712,7 +22712,7 @@ const stringsCZ: StringsType = {
             birthDate: 'Narození', birthPlace: 'Místo narození', birthAddress: 'Dům narození', birthAge: 'Věk při narození podle zápisu',
             deathDate: 'Úmrtí', deathPlace: 'Místo úmrtí', deathAddress: 'Dům úmrtí', deathAge: 'Věk při úmrtí podle zápisu',
             deathCause: 'Příčina úmrtí', notes: 'Poznámky', photo: 'Fotka',
-            emails: 'E-mail', nameVariants: 'Další tvary jména', marriedFirstName: 'Jméno po sňatku', isDeceased: 'Zemřel/a',
+            emails: 'E-mail', nameVariants: 'Jiné tvary jména', marriedFirstName: 'Jméno po sňatku', isDeceased: 'Zemřel/a',
             events: 'Události', sourceIds: 'Prameny', birthSourceIds: 'Prameny narození', deathSourceIds: 'Prameny úmrtí',
             refn: 'Referenční číslo', question: 'Otevřená otázka', story: 'Vyprávění',
         },
@@ -23179,7 +23179,7 @@ const stringsCZ: StringsType = {
         keepWhy: (name: string) => `víc údajů a vazeb · otevřeno z ${name}`,
         into: (a: string, b: string) => `${a} se sloučí do ${b}. Vazby, prameny a fotky se přenesou.`,
         why: { source: 'má pramen', confirmed: 'potvrzeno', precise: 'přesnější', richer: 'víc údajů' },
-        variantKept: (v: string) => `${v} se uloží jako další tvar jména.`,
+        variantKept: (v: string) => `${v} se uloží jako jiný tvar jména.`,
         nearest: 'nejpodobnější osoba – jde vybrat jinou',
     },
 
@@ -28083,7 +28083,7 @@ const stringsCZ: StringsType = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `Jak to funguje: ${topic}`,
         markTitle: (topic: string, id: string) => `Jak to funguje: ${topic} (${id})`,
-        topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Další tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy', privacy: 'Ochrana žijících osob' },
+        topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Jiné tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy', privacy: 'Ochrana žijících osob' },
     },
     importNext: {
         title: 'Co teď',
@@ -28652,7 +28652,7 @@ const stringsCZ: StringsType = {
         },
         col: {
             num: '#', done: 'Hotovo', added: 'Přidáno',
-            name: 'Celé jméno', firstName: 'Křestní jméno', surname: 'Příjmení', birthSurname: 'Rodné příjmení', marriedSurname: 'Příjmení po sňatku', aka: 'Další tvary jména', titles: 'Tituly',
+            name: 'Celé jméno', firstName: 'Křestní jméno', surname: 'Příjmení', birthSurname: 'Rodné příjmení', marriedSurname: 'Příjmení po sňatku', aka: 'Jiné tvary jména', titles: 'Tituly',
             gender: 'Pohlaví', living: 'Žijící', researchId: 'ID výzkumu', refn: 'Ref. číslo', gen: 'Generace', kin: 'Vztah k hlavní osobě', rod: 'Rod', lineage: 'Linie',
             bDate: 'Datum narození', bPlace: 'Místo narození', bAddr: 'Adresa narození', house: 'Dům', bapDate: 'Datum křtu', bapPlace: 'Místo křtu',
             fAge: 'Věk otce při narození', mAge: 'Věk matky při narození', bComp: 'Úplnost narození',
@@ -31248,7 +31248,7 @@ const stringsDE: StringsType = {
 
     advanced: {
         settingLabel: 'Erweiterte Felder',
-        settingHint: 'Zeigt Quellen, Anhänge, Referenznummern, Namensschreibweisen und offene Fragen zu einer Person. Standardmäßig aus — eine Person, für die bereits etwas ausgefüllt ist, zeigt es immer.',
+        settingHint: 'Zeigt Quellen, Anhänge, Referenznummern, andere Namensformen und offene Fragen zu einer Person. Standardmäßig aus — eine Person, für die bereits etwas ausgefüllt ist, zeigt es immer.',
     },
 
     surnames: {
@@ -32396,7 +32396,7 @@ const stringsDE: StringsType = {
         addMarriedSurname: '+ Ehename',
         suggestion: (surname: string) => `Vorschlag: ${surname}`,
         suggestionSource: (name: string) => `aus dem Nachnamen des Ehemanns ${name}`,
-        suggestionOtherForm: 'auch unter anderen Schreibweisen des Namens',
+        suggestionOtherForm: 'auch unter anderen Namensformen',
         useSuggestion: 'Übernehmen',
         dismissSuggestion: 'Vorschlag ausblenden',
         // Which surname the person goes by (Person.primaryName).
@@ -35071,7 +35071,7 @@ const stringsDE: StringsType = {
 
     // Labels
     labels: {
-        nameVariants: 'Andere Schreibweisen des Namens',
+        nameVariants: 'Andere Namensformen',
         titleBefore: 'Titel vor dem Namen',
         titleAfter: 'Titel nach dem Namen',
         marriedSurname: 'Ehename',
@@ -37589,7 +37589,7 @@ const stringsDE: StringsType = {
             birthDate: 'Geboren', birthPlace: 'Geburtsort', birthAddress: 'Geburtshaus / Adresse', birthAge: 'Alter bei Geburt laut Eintrag',
             deathDate: 'Gestorben', deathPlace: 'Sterbeort', deathAddress: 'Sterbehaus / Adresse', deathAge: 'Sterbealter laut Eintrag',
             deathCause: 'Todesursache', notes: 'Notizen', photo: 'Foto',
-            emails: 'E-Mail', nameVariants: 'Andere Schreibweisen des Namens', marriedFirstName: 'Vornamen nach der Heirat', isDeceased: 'Verstorben',
+            emails: 'E-Mail', nameVariants: 'Andere Namensformen', marriedFirstName: 'Vornamen nach der Heirat', isDeceased: 'Verstorben',
             events: 'Ereignisse', sourceIds: 'Quellen', birthSourceIds: 'Quellen der Geburt', deathSourceIds: 'Quellen des Todes',
             refn: 'Referenznummer', question: 'Offene Frage', story: 'Erzählung',
         },
@@ -42922,7 +42922,7 @@ const stringsDE: StringsType = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `So funktioniert es: ${topic}`,
         markTitle: (topic: string, id: string) => `So funktioniert es: ${topic} (${id})`,
-        topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Schreibweisen des Namens', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser', privacy: 'Schutz lebender Personen' },
+        topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Namensformen', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser', privacy: 'Schutz lebender Personen' },
     },
     importNext: {
         title: 'Wie weiter',
@@ -43491,7 +43491,7 @@ const stringsDE: StringsType = {
         },
         col: {
             num: '#', done: 'Erledigt', added: 'Hinzugefügt',
-            name: 'Vollständiger Name', firstName: 'Vorname', surname: 'Nachname', birthSurname: 'Geburtsname', marriedSurname: 'Ehename', aka: 'Andere Schreibweisen des Namens', titles: 'Titel',
+            name: 'Vollständiger Name', firstName: 'Vorname', surname: 'Nachname', birthSurname: 'Geburtsname', marriedSurname: 'Ehename', aka: 'Andere Namensformen', titles: 'Titel',
             gender: 'Geschlecht', living: 'Lebend', researchId: 'Forschungs-ID', refn: 'Ref.-Nummer', gen: 'Generation', kin: 'Beziehung zur Hauptperson', rod: 'Stamm', lineage: 'Linie',
             bDate: 'Geburtsdatum', bPlace: 'Geburtsort', bAddr: 'Geburtsadresse', house: 'Haus', bapDate: 'Taufdatum', bapPlace: 'Taufort',
             fAge: 'Alter des Vaters bei der Geburt', mAge: 'Alter der Mutter bei der Geburt', bComp: 'Vollständigkeit Geburt',
