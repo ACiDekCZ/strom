@@ -242,4 +242,13 @@ test.describe('Research for this tree: the default agent, model and thoroughness
         const field = await modelSel(page).boundingBox();
         expect(field!.y).toBeGreaterThan(label!.y + label!.height - 1);
     });
+    test('the real bridge\'s efforts (medium, high, xhigh, low, \'\'): up the scale, "as the agent is set" last (N1 of 11 Dec)', async ({ page }) => {
+        const agents = structuredClone(OFFER.agents);
+        agents[0].efforts = ['medium', 'high', 'xhigh', 'low', ''];
+        agents[0].default = { model: '', effort: '' };
+        await follow(page, { choices: { agents, default: { agent: 'claude', model: '', effort: '' } } });
+        await open(page);
+        expect(await optionTexts(effortSel(page))).toEqual(['quick', 'standard', 'higher', 'highest', 'as the agent is set']);
+        await expect(effortSel(page)).toHaveValue('');
+    });
 });

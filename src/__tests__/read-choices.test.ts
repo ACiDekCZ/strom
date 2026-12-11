@@ -44,13 +44,13 @@ const CHOICES = {
 const choices = (): ReadChoices => sanitizeReadChoices(CHOICES)!;
 
 describe('accepts.read.choices', () => {
-    it('takes the agents, their models, efforts and defaults as the bridge sends them', () => {
+    it('takes the agents, their models, efforts and defaults as the bridge sends them (efforts up the scale)', () => {
         const c = choices();
         expect(c.agents.map(a => a.id)).toEqual(['claude', 'codex', 'opencode']);
         expect(c.agents[0]).toEqual({
             id: 'claude', name: 'Claude Code', ready: true, why: '', resets: '',
             models: [{ id: 'opus', name: 'Opus' }, { id: 'sonnet', name: 'Sonnet' }, { id: '', name: '' }],
-            efforts: ['high', 'low', 'medium', 'xhigh', 'max', ''], default: { model: '', effort: '' },
+            efforts: ['low', 'medium', 'high', 'xhigh', 'max', ''], default: { model: '', effort: '' },
         });
         expect(c.agents[1]).toMatchObject({ ready: false, why: 'limit', resets: '2026-11-06T18:00:00Z' });
         // An agent without efforts: none to choose.

@@ -16,6 +16,7 @@ import { runEndedText, runOnceTitleText, runWithLabel } from '../research-runs-t
 import { liveRuns } from '../research-runs.js';
 import { choiceLabel, choiceWhyText } from '../choice-text.js';
 import { setLanguage, strings } from '../strings.js';
+import { sortEfforts } from '../read-choices.js';
 
 const OFFER = {
     agents: [
@@ -149,6 +150,35 @@ describe('spec 181: the offer of a run (work.choices)', () => {
         expect(choiceLabel(c.agents[0], c.default, { effort: false })).toBe('Claude Code · Opus (now Opus 5.5)');
         setLanguage('cs');
         expect(choiceLabel(c.agents[0], c.default)).toBe('Claude Code · Opus (teď Opus 5.5) · běžná');
+    });
+
+    it('the default without a model and a thoroughness says "as the agent is set" once (N2 of 11 Dec), in every language', () => {
+        // The real bridge's shape: a fresh install's default (claude, model '', effort '').
+        const c = sanitizeRunChoices({ ...OFFER, default: { agent: 'claude', model: '', effort: '' } })!;
+        const want: Record<string, string> = {
+            en: 'Claude Code · as the agent is set', cs: 'Claude Code · podle nastavení agenta',
+        };
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const by = strings.read.bySettings;
+            expect(choiceLabel(c.agents[0], c.default), lang).toBe(want[lang] ?? `Claude Code · ${by}`);
+            expect(choiceLabel(c.agents[0], c.default).split(by).length - 1, lang).toBe(1);
+            // A model named: the thoroughness stays, even as the agent is set.
+            expect(choiceLabel(c.agents[0], { agent: 'claude', model: 'opus', effort: '' }), lang).toMatch(new RegExp(` · ${by}$`));
+            // No model, a thoroughness named: both said.
+            expect(choiceLabel(c.agents[0], { agent: 'claude', model: '', effort: 'high' }), lang).toBe(`Claude Code · ${by} · ${strings.read.thorough.high}`);
+        }
+        setLanguage('en');
+    });
+
+    it('efforts up the scale whatever the research\'s order (N1 of 11 Dec): unknown after, "" where it was', () => {
+        // The real bridge sends them so.
+        const real = sanitizeRunChoices({ ...OFFER, agents: [{ ...OFFER.agents[0], efforts: ['medium', 'high', 'xhigh', 'low', ''] }] })!;
+        expect(real.agents[0].efforts).toEqual(['low', 'medium', 'high', 'xhigh', '']);
+        expect(sortEfforts(['max', 'turbo', 'low', '', 'medium', 'deep', 'minimal'])).toEqual(['minimal', 'low', 'medium', '', 'max', 'turbo', 'deep']);
+        expect(sortEfforts(['', 'high', 'low'])).toEqual(['', 'low', 'high']);
+        expect(sortEfforts(['xhigh', 'high'])).toEqual(['high', 'xhigh']);
+        expect(sortEfforts([])).toEqual([]);
     });
 });
 

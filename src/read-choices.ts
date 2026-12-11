@@ -107,6 +107,23 @@ function sanitizeCatalogNewer(v: unknown): { catalog: string; installed: string 
     return catalog && installed ? { catalog, installed } : null;
 }
 
+/** The scale of the efforts the app knows, from the quickest up. */
+const EFFORT_SCALE = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * The efforts in the order a person reads them (spec 181, N1 of 11 Dec): the known ones up the scale (quick,
+ * standard, higher, highest), the unknown ones after them in the research's order, `''` (as the agent is set)
+ * where the research put it. A research may send them in any order ("medium, high, xhigh, low, ''"). In place.
+ */
+export function sortEfforts(efforts: string[]): string[] {
+    const own = efforts.indexOf('');
+    const rank = (e: string): number => { const i = EFFORT_SCALE.indexOf(e); return i < 0 ? EFFORT_SCALE.length : i; };
+    const named = efforts.filter(e => e !== '').map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map(x => x.e);
+    if (own >= 0) named.splice(own, 0, '');
+    efforts.splice(0, efforts.length, ...named);
+    return efforts;
+}
+
 function sanitizeAgent(v: unknown, now: boolean): ReadChoiceAgent | null {
     const r = asRecord(v);
     const id = r ? agentId(r.id) : '';
@@ -132,6 +149,7 @@ function sanitizeAgent(v: unknown, now: boolean): ReadChoiceAgent | null {
         if (e !== null && !efforts.includes(e)) efforts.push(e);
     }
     const d = asRecord(r.default) ?? {};
+    sortEfforts(efforts);
     const ready = r.ready !== false;
     return {
         id,

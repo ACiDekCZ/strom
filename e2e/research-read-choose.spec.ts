@@ -156,7 +156,7 @@ test.describe('Read a document: the readers\' agent, model and effort', () => {
         // A model or effort `""`: as the agent itself is set.
         await expect(select(d, 0, 'model').locator('option[value=""]')).toHaveText('as the agent is set');
         // Thoroughness in words, the default said; never the research's own values.
-        await expect(select(d, 0, 'effort').locator('option')).toHaveText(['higher – default', 'standard', 'as the agent is set']);
+        await expect(select(d, 0, 'effort').locator('option')).toHaveText(['standard', 'higher – default', 'as the agent is set']);
         await expect(panel.locator('.read-refine-foot-line')).toHaveText([
             'Higher thoroughness reads more carefully, but longer.', 'Usage: Claude Code draws on the Claude subscription.']);
 

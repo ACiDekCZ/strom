@@ -126,7 +126,7 @@ export function runWithHtml(v: RunWithView, opts: { open: boolean; how?: boolean
         return `<select class="read-refine-select" data-field="${field}" aria-label="${esc(col)}" title="${esc(current)}">${
             options.map(o => `<option value="${esc(o.value)}"${o.value === value ? ' selected' : ''}${o.disabled && o.value !== value ? ' disabled' : ''}>${esc(o.text)}</option>`).join('')}</select>`;
     };
-    // On a narrow window each choice is a full-width field with its column's name inside, on the left (as the readers').
+    // Each choice is a full-width field with its name inside, on the left, at every width (the value chosen whole; N3 of 11 Dec).
     const field = (key: string, inner: string, none = false): string =>
         `<span class="read-refine-field${none ? ' read-refine-field--none' : ''}"><span class="read-refine-field-key" aria-hidden="true">${esc(key)}</span>${inner}</span>`;
     const toggle = `<button type="button" class="research-sync-link queue-work__with-toggle" data-act="with-open" aria-expanded="${opts.open}" aria-controls="queue-work-refine">${esc(L.runChange)} <span aria-hidden="true">${opts.open ? '▴' : '▾'}</span></button>`;

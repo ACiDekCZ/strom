@@ -27,6 +27,24 @@ const OFFER = {
     own: { agent: false, model: false, effort: false },
 };
 const FEATURES = [...RUN_FEATURES, 'run.tasks', 'run.choose'];
+/**
+ * The offer as the real bridge sends it (11 Dec): the efforts not up the scale, '' last; a fresh install's
+ * default without a model and a thoroughness; the agents' long names.
+ */
+const REAL_BRIDGE = {
+    agents: [
+        { id: 'claude', name: 'Claude Code', ready: true,
+            models: [{ id: '', name: '' }, { id: 'opus', name: 'Opus' }, { id: 'sonnet', name: 'Sonnet' }],
+            efforts: ['medium', 'high', 'xhigh', 'low', ''], default: { model: '', effort: '' } },
+        { id: 'codex', name: 'OpenAI Codex CLI', ready: true,
+            models: [{ id: 'gpt-6-sol', name: 'gpt-6-sol' }, { id: '', name: '' }],
+            efforts: ['medium', 'high', 'xhigh', 'low', ''], default: { model: 'gpt-6-sol', effort: '' } },
+        { id: 'antigravity', name: 'Antigravity CLI', ready: true, models: [{ id: '', name: '' }], efforts: [], default: { model: '', effort: '' } },
+    ],
+    default: { agent: 'claude', model: '', effort: '' },
+    own: { agent: false, model: false, effort: false },
+};
+
 /** No general run at work (the queue's dialog is offered), G0001's own run as in the sample. */
 const RUNS_LINE_ONLY: Record<string, unknown>[] = [
     { id: 'run-1a07', research: 'G0001', agent: 'claude', agentName: 'Claude', since: new Date(Date.now() - 600_000).toISOString(), state: 'between',
@@ -112,7 +130,9 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
         await w.locator('[data-act="with-open"]').click();
         await expect(w.locator('[data-act="with-open"]')).toHaveAttribute('aria-expanded', 'true');
         await expect(w.locator('[data-act="with-open"]')).toBeFocused();
-        await expect(w.locator('.read-refine-cols span')).toHaveText(['Agent', 'Model', 'Thoroughness']);
+        // One field per choice with its name inside, at every width (N3 of 11 Dec).
+        await expect(w.locator('.read-refine-cols')).toBeHidden();
+        await expect(w.locator('.read-refine-field-key')).toHaveText(['Agent', 'Model', 'Thoroughness']);
         expect(await optionTexts(page, 'agent')).toEqual(['Claude Code (default)', 'Codex – limit reached [off]', 'OpenCode', 'Grok Build – not on this computer [off]']);
         expect(await optionTexts(page, 'model')).toEqual(['Opus (now Opus 5.5) (default)', 'Sonnet', 'as the agent is set']);
         expect(await optionTexts(page, 'effort')).toEqual(['quick', 'standard (default)', 'higher', 'highest']);
@@ -221,6 +241,53 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
                     && getComputedStyle(n).overflowY !== 'auto')
                 .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`));
             expect(spills, theme).toEqual([]);
+        }
+    });
+    test('the real bridge\'s offer: efforts up the scale, the default said once, each value chosen whole (N1–N3 of 11 Dec)', async ({ page }) => {
+        await follow(page, { choices: structuredClone(REAL_BRIDGE) });
+        await openQueueDialog(page);
+        const w = withBox(page);
+        // N2: "as the agent is set" once.
+        await expect(w.locator('.queue-work__with-val')).toHaveText('Claude Code · as the agent is set (default)');
+        await w.locator('[data-act="with-open"]').click();
+        // N1: up the scale whatever the bridge's order, "as the agent is set" where the bridge put it.
+        expect(await optionTexts(page, 'effort')).toEqual(['quick', 'standard', 'higher', 'highest', 'as the agent is set (default)']);
+        await sel(page, 'agent').selectOption('codex');
+        expect(await optionTexts(page, 'effort')).toEqual(['quick', 'standard', 'higher', 'highest', 'as the agent is set (default)']);
+        await expect(w.locator('.queue-work__with-val')).toHaveText('OpenAI Codex CLI · gpt-6-sol · as the agent is set');
+        await sel(page, 'effort').selectOption('low');
+        await expect(w.locator('.queue-work__with-val')).toHaveText('OpenAI Codex CLI · gpt-6-sol · quick');
+        await sel(page, 'effort').selectOption('');
+        // N3: each select shows its value whole (its text in the select's font fits beside the arrow) and says it in its title;
+        // German too ("laut Einstellungen des Agenten (Standard)").
+        for (const [lang, size] of [['en', { width: 1440, height: 900 }], ['en', { width: 1024, height: 768 }], ['de', { width: 1440, height: 900 }]] as const) {
+            await page.evaluate((l) => window.Strom.UI.setLanguage(l as never), lang);
+            await page.setViewportSize(size);
+            if (!await sel(page, 'agent').isVisible()) await w.locator('[data-act="with-open"]').click();
+            for (const field of ['agent', 'model', 'effort']) {
+                const fit = await sel(page, field).evaluate((el) => {
+                    const s = el as HTMLSelectElement;
+                    const text = s.selectedOptions[0]?.textContent ?? '';
+                    const cs = getComputedStyle(s);
+                    const ctx = document.createElement('canvas').getContext('2d')!;
+                    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                    const room = s.clientWidth - parseFloat(cs.paddingLeft) - Math.max(parseFloat(cs.paddingRight), 24);
+                    return { text, title: s.title, need: Math.ceil(ctx.measureText(text).width), room };
+                });
+                expect(fit.title, `${lang} ${size.width} ${field}`).toBe(fit.text);
+                expect(fit.need, `${lang} ${size.width} ${field}: ${fit.text}`).toBeLessThanOrEqual(fit.room);
+            }
+        }
+        // 390: nothing overflows, every value in its title.
+        await page.setViewportSize({ width: 390, height: 844 });
+        const spills = await dialog(page).evaluate((m) => [m, ...m.querySelectorAll<HTMLElement>('*')]
+            .filter(n => n.tagName !== 'OPTION' && n.tagName !== 'SELECT' && n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0
+                && getComputedStyle(n).overflowY !== 'auto')
+            .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`));
+        expect(spills).toEqual([]);
+        for (const field of ['agent', 'model', 'effort']) {
+            const [text, title] = await sel(page, field).evaluate(el => [(el as HTMLSelectElement).selectedOptions[0]?.textContent ?? '', (el as HTMLSelectElement).title]);
+            expect(title, field).toBe(text);
         }
     });
 });

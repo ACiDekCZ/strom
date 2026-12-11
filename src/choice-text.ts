@@ -47,10 +47,13 @@ export function choiceModelOf(agent: ReadChoiceAgent | undefined, model: string)
 
 /**
  * A choice as one line: "Claude Code · Opus (now Opus 5.5) · standard". The thoroughness is left out
- * for an agent without one and when `effort` is false (a phone's narrow row).
+ * for an agent without one, when `effort` is false (a phone's narrow row) and when it would say "as the agent
+ * is set" a second time ("Claude Code · as the agent is set", N2 of 11 Dec).
  */
 export function choiceLabel(agent: ReadChoiceAgent | undefined, r: { agent: string; model: string; effort: string }, opts: { effort?: boolean } = {}): string {
-    const parts = [agent?.name ?? r.agent, choiceModelOf(agent, r.model)];
-    if (opts.effort !== false && (agent ? agent.efforts.length > 0 : !!r.effort)) parts.push(choiceThoroughText(r.effort));
+    const model = choiceModelOf(agent, r.model);
+    const parts = [agent?.name ?? r.agent, model];
+    const effort = choiceThoroughText(r.effort);
+    if (opts.effort !== false && (agent ? agent.efforts.length > 0 : !!r.effort) && !(r.effort === '' && model === effort)) parts.push(effort);
     return parts.join(' · ');
 }
