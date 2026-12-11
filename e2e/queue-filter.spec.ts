@@ -8,7 +8,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
-import { ManagedBridge, followManaged, openOverview, overview } from './live-directions-bridge';
+import { CAPS, ManagedBridge, followManaged, openOverview, overview } from './live-directions-bridge';
 
 const MANY = ['directions.edit', 'directions.order', 'queue.page', 'queue.search', 'queue.kind', 'queue.next', 'queue.kinds', 'queue.ownNext'];
 
@@ -173,5 +173,30 @@ test.describe('the Queue\'s filter by tags (queue.kinds)', () => {
         await expect(popChip(page, 'lines', '[data-direction="all"]')).toHaveAttribute('aria-pressed', 'true');
         await pop(page).locator('[data-do="filter-done"]').click();
         await expect(overview(page).locator('.queue-filter-row .queue-filter-tag')).toHaveCount(0);
+    });
+
+    test('a phone of 390 narrowed to a branch: its chip stays, the lines are in the filter\'s sheet, a line picked replaces it', async ({ page }) => {
+        const branches = [{ id: 'B-P0031', person: 'P0031', via: { person: 'P0012', rel: 'sibling' }, nearest: 'G0001', tasks: 12, persons: 4,
+            samples: [], mode: 'occasional', own: false }];
+        // Every fifth task of the branch.
+        const q = queue().map((t, i) => (i % 5 === 1 ? { ...t, branch: 'B-P0031' } : t));
+        const b = await followManaged(page, { features: [...MANY, 'offLine.branches'], caps: { ...CAPS, offLineBranches: true }, queue: q, paged: true, size: { width: 390, height: 844 },
+            offLine: { mode: 'occasional', own: false, share: 10, suggest: true, tasks: 12, queued: 12, ownTasks: 0, branches } });
+        await page.locator('#live-panel .live-panel-toggle').click();
+        await expect(overview(page)).toHaveClass(/research-overview--sheet/);
+        await page.evaluate(() => (window.Strom.UI as unknown as { showBranchTasks: (id: string) => void }).showBranchTasks('B-P0031'));
+        await expect(overview(page).locator('.research-offline__chip')).toBeVisible();
+        await expect(rows(page)).toHaveCount(12);
+        await expect(filterBtn(page)).toBeVisible();
+        await filterBtn(page).click();
+        await expect(pop(page)).toHaveClass(/queue-filter-pop--sheet/);
+        // The lines in the sheet beside the branch's narrowing, none of them picked.
+        await expect(popChip(page, 'lines', '[data-direction="G0002"]')).toBeVisible();
+        await expect(pop(page).locator('[data-group="lines"] [aria-pressed="true"], [data-group="lines"] [aria-checked="true"]')).toHaveCount(0);
+        await popChip(page, 'lines', '[data-direction="G0002"]').click();
+        await expect.poll(() => lastRead(b)).toBe('count=50&research=G0002');
+        await pop(page).locator('[data-do="filter-done"]').click();
+        await expect(overview(page).locator('.research-offline__chip')).toHaveCount(0);
+        await noSideways(page);
     });
 });

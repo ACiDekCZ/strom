@@ -96,6 +96,8 @@ export interface ManagedBridge {
     bulk?: boolean;
     /** Tasks the research turns down (409 `queue.doing`: taken meanwhile), one at a time and at once alike. */
     refuse?: Set<string>;
+    /** `queue.state` (in `features`, with `queue.next`): the tasks dropped through the bridge, kept to be put back. */
+    dropped?: Map<string, Record<string, unknown>>;
     /** `/status.busy` (absent: none sent). */
     busy?: { sessions: number; runs: number };
     /**
@@ -289,8 +291,42 @@ function orderQueueNext(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNex
     ];
 }
 
+/**
+ * `queue.state`: park / drop / wake a task (`POST /queue/<T> {do}`), and `restore` of a state (`was: {state}`, at once
+ * with `queue.bulk`); answered with the task's state now and the one it was in (`was`).
+ */
+function answerQueueState(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNext']>, id: string, body: Record<string, unknown>): BridgeReply {
+    const dropped = (b.dropped ??= new Map());
+    const q = b.queue.find(x => x.id === id) ?? dropped.get(id);
+    if (!q) return { status: 404, body: { error: 'queue.none' } };
+    if (b.working.some(w => !w.paused && w.task === q.text) || !!b.refuse?.has(id)) return { status: 409, body: { error: 'queue.doing' } };
+    const now = dropped.has(id) ? 'dropped' : q.state === 'parked' ? 'parked' : 'open';
+    const to = body.do === 'park' ? 'parked' : body.do === 'drop' ? 'dropped' : body.do === 'wake' ? 'open'
+        : String((body.was as Record<string, unknown> | undefined)?.state ?? '');
+    if (!['open', 'parked', 'dropped'].includes(to) || (body.do === 'wake' && now === 'open') || (body.do !== 'restore' && body.do !== 'wake' && now !== 'open')) {
+        return { status: 409, body: { error: 'queue.state' } };
+    }
+    if (to === 'dropped') {
+        b.queue = b.queue.filter(x => x !== q);
+        dropped.set(id, q);
+    } else {
+        dropped.delete(id);
+        q.state = to === 'parked' ? 'parked' : 'next';
+        if (!b.queue.includes(q)) b.queue.push(q);
+    }
+    orderQueueNext(b, n);
+    if (b.paged) b.paged.rev++;
+    const { whyBefore: _w, ...sent } = q;
+    return { status: 200, body: { task: to === 'dropped' ? null : sent, state: to, was: { state: now }, head: 'h1', parent: 'h1' } };
+}
+
+const STATE_DO = ['park', 'drop', 'wake'];
+const isStateBody = (body: Record<string, unknown>): boolean => STATE_DO.includes(String(body.do))
+    || (body.do === 'restore' && typeof (body.was as Record<string, unknown> | undefined)?.state === 'string');
+
 /** `POST /queue/<T>` with `queue.next`: next / last / default / restore, answered with the place before (`was`). */
 function answerQueueNext(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNext']>, id: string, body: Record<string, unknown>): BridgeReply {
+    if (b.dropped !== undefined && isStateBody(body)) return answerQueueState(b, n, id, body);
     const q = b.queue.find(x => x.id === id);
     if (!q || q.state !== 'next') return { status: 404, body: { error: 'queue.none' } };
     const keys = Object.keys(body);
@@ -343,7 +379,7 @@ function answerQueueBulk(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNe
     const one = (id: string, req: Record<string, unknown>): void => {
         const r = answerQueueNext(b, n, id, req);
         const rb = r.body as Record<string, unknown>;
-        if (r.status === 200) done.push({ task: id, state: 'open', was: rb.was });
+        if (r.status === 200) done.push({ task: id, state: typeof rb.state === 'string' ? rb.state : 'open', was: rb.was });
         else skipped.push({ task: id, code: rb.error ?? 'queue.none' });
     };
     const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(x => typeof x === 'string' && /^T\d+$/.test(x));
@@ -352,6 +388,8 @@ function answerQueueBulk(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNe
             const { task, ...was } = w;
             one(String(task), { do: 'restore', was });
         }
+    } else if (b.dropped !== undefined && STATE_DO.includes(String(body.do)) && ids(body.tasks)) {
+        for (const id of body.tasks) one(id, { do: body.do });
     } else if ((body.do === 'next' || body.do === 'last' || body.do === 'default') && ids(body.tasks)) {
         const tasks = body.tasks;
         for (const id of body.do === 'next' ? [...tasks].reverse() : tasks) one(id, { do: body.do });
@@ -631,6 +669,7 @@ export async function followManaged(page: Page, opts: {
         });
     }
     if (opts.features?.includes('queue.bulk')) b.bulk = true;
+    if (opts.features?.includes('queue.state') && b.queueNext) b.dropped = new Map();
     const pagedFeature = !!opts.features?.includes('queue.page');
     if (pagedFeature && b.paged) b.placed = true;
     const windowOf = (): Record<string, unknown>[] => {

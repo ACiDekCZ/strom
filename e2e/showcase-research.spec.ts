@@ -170,6 +170,14 @@ test.describe('the showcase with research', () => {
         await expectOff(page, overview.locator('.research-overview__queue-now'), 'agent', 'Process now');
         await clickSaysWhy(page, overview.locator('.research-overview__work'), 'In full research: Continue the research · AI + terminal');
         await clickSaysWhy(page, overview.locator('.research-directions__new'), 'In full research: New direction · terminal');
+        // Several tasks at once (spec 180 §8): "Select" greyed, a click says why and nothing is picked.
+        const queueHead = overview.locator('.live-section__head[aria-controls="ov-sec-queue"]');
+        if (await queueHead.getAttribute('aria-expanded') === 'false') await queueHead.click();
+        await expectOff(page, overview.locator('.queue-pick-btn'), 'none', 'Select');
+        // The unfolded queue settled (a greyed action is clicked with force, which waits for nothing).
+        await overview.locator('.queue-pick-btn').hover();
+        await clickSaysWhy(page, overview.locator('.queue-pick-btn'), 'In full research: Select');
+        await expect(overview.locator('.live-queue-row.is-picking')).toHaveCount(0);
     });
 
     test('What the research knows: the conflict and the hypothesis greyed, a source with its transcript and scan', async ({ page }) => {
