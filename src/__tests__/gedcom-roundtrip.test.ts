@@ -303,21 +303,22 @@ describe('GEDCOM fidelity fixes (audit 2026-07)', () => {
     });
 
     it('counts and summarizes dropped tags (dead counter fixed)', () => {
-        // TITL stood in here once and DSCR after it; both are carried now, so
-        // the counter is exercised with tags we genuinely keep out — a nickname
-        // the model has no place for, and one of the file's own record numbers.
+        // TITL stood in here once, DSCR and NICK after it (a nickname is a
+        // form of the name since spec 178 K11); all are carried now, so the
+        // counter is exercised with tags we genuinely keep out — the file's
+        // own record numbers.
         const ged = GED([
             '0 @I1@ INDI', '1 NAME Jan /Novak/', '1 SEX M',
-            '1 NICK Honza', '1 RFN 12345', '1 NICK Jenda',
+            '1 RFN 12345', '1 NICK Jenda', '1 RFN 678',
             '0 @N1@ NOTE some floating note',
         ].join('\n'));
         const r = conv(ged);
         // The shared NOTE record is read now (pointers resolve to it), so it
         // is not unsupported — and its text must never reach the summary.
-        expect(r.stats.unsupportedTags).toBe(3);
+        expect(r.stats.unsupportedTags).toBe(2);
         expect(r.stats.droppedTagSummary).not.toContain('floating');
-        expect(r.stats.droppedTagSummary).toContain('NICK ×2');
-        expect(r.stats.droppedTagSummary).toContain('RFN ×1');
+        expect(r.stats.droppedTagSummary).not.toContain('NICK');
+        expect(r.stats.droppedTagSummary).toContain('RFN ×2');
     });
 
     it('reads SEX U and a missing SEX as unknown, never guessed from the family role, and counts it (U01)', () => {

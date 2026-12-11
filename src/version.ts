@@ -228,8 +228,14 @@
  *   and tableViewsDeleted, the lists and saved views deleted here, remembered
  *   (id + time) until the research gives the deletion back (src/ged-lists.ts).
  *   Additive: an older app drops the marks and deletes nothing.
+ * - v30: the kind of a person's other forms of the name (spec 178 K11,
+ *   Person.nameFormKinds: a nickname, the name after the farm, a Latin form,
+ *   keyed by the form). The forms stay in Person.nameVariants as before.
+ *   Additive: a tree of v29 reads unchanged, its forms are other spellings
+ *   (what they meant), nothing is rewritten. An older app keeps the forms and
+ *   drops their kinds on a re-save, so the bump makes it warn first.
  */
-export const STROM_DATA_VERSION = 29;
+export const STROM_DATA_VERSION = 30;
 
 /**
  * Current app version, shown in the About dialog and stamped into exports.

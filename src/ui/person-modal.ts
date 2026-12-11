@@ -91,6 +91,8 @@ import {
     photoChanged, canRecropPhoto, personPhotoKey,
 } from './person-photo-model.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { NameFormsUI } from './name-forms-ui.js';
+import { setNameForms } from '../name-forms.js';
 import { selectionPersonIds } from '../view-selection.js';
 import { selectionIndex } from './view-selection-ui.js';
 
@@ -196,8 +198,8 @@ export const personModalMethods = uiModule({
         if (deathPlaceInput) deathPlaceInput.value = '';
         if (notesInput) notesInput.value = '';
         this.fillPersonDetails(null);
-        const variantsClear = document.getElementById('input-name-variants') as HTMLInputElement | null;
-        if (variantsClear) variantsClear.value = '';
+        NameFormsUI.setup();
+        NameFormsUI.fill(null);
         const refnClear = document.getElementById('input-refn') as HTMLInputElement | null;
         if (refnClear) refnClear.value = '';
         const questionClear = document.getElementById('input-question') as HTMLInputElement | null;
@@ -235,7 +237,7 @@ export const personModalMethods = uiModule({
         this.personModalSnapshot = {
             firstName: '', lastName: '', gender: 'unknown',
             birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', notes: '',
-            nameVariants: '', refn: '', question: '', emails: '',
+            nameVariants: NameFormsUI.snapshot(), refn: '', question: '', emails: '',
             occupation: '', residence: '', religion: '',
             storyTitle: '', storyText: '',
             deceased: false, photo: '', details: this.personDetailsSnapshot(),
@@ -295,7 +297,7 @@ export const personModalMethods = uiModule({
 
     setPersonFormReadOnly(readOnly: boolean): void {
         for (const id of ['input-firstname', 'input-lastname', 'input-birthdate', 'input-birthplace',
-            'input-deathdate', 'input-deathplace', 'input-notes', 'input-name-variants', 'input-refn',
+            'input-deathdate', 'input-deathplace', 'input-notes', 'input-refn',
             'input-question', 'input-emails', 'input-occupation', 'input-residence', 'input-religion', 'input-story-title', 'input-story',
             ...PERSON_DETAIL_FIELDS.map(([inputId]) => inputId)]) {
             const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
@@ -303,6 +305,7 @@ export const personModalMethods = uiModule({
         }
         const gender = document.getElementById('input-gender') as HTMLSelectElement | null;
         if (gender) gender.disabled = readOnly;
+        NameFormsUI.setReadOnly(readOnly);
         const deceased = document.getElementById('input-is-deceased') as HTMLInputElement | null;
         if (deceased) deceased.disabled = readOnly;
         document.querySelectorAll<HTMLButtonElement>('#person-modal .photo-actions button, #btn-add-event')
@@ -908,7 +911,6 @@ export const personModalMethods = uiModule({
     applyAdvancedFieldVisibility(person: Person | null): void {
         const advanced = SettingsManager.isAdvancedFields();
         const filled: Record<string, boolean> = {
-            'name-variants-group': !!person?.nameVariants?.length,
             'refn-group': !!person?.refn?.trim(),
             'question-group': !!person?.question?.trim(),
             'emails-group': !!person?.emails?.length,
@@ -1046,8 +1048,8 @@ export const personModalMethods = uiModule({
         if (deathPlaceInput) deathPlaceInput.value = person.deathPlace || '';
         this.fillPersonDetails(person);
         if (notesInput) notesInput.value = person.notes || '';
-        const variantsInput = document.getElementById('input-name-variants') as HTMLInputElement | null;
-        if (variantsInput) variantsInput.value = (person.nameVariants ?? []).join(', ');
+        NameFormsUI.setup();
+        NameFormsUI.fill(person);
         const refnInput = document.getElementById('input-refn') as HTMLInputElement | null;
         if (refnInput) refnInput.value = person.refn || '';
         const questionInput = document.getElementById('input-question') as HTMLInputElement | null;
@@ -1105,7 +1107,7 @@ export const personModalMethods = uiModule({
             deathDate: deathDateInput?.value || '',
             deathPlace: deathPlaceInput?.value || '',
             notes: notesInput?.value || '',
-            nameVariants: (document.getElementById('input-name-variants') as HTMLInputElement | null)?.value || '',
+            nameVariants: NameFormsUI.snapshot(),
             refn: (document.getElementById('input-refn') as HTMLInputElement | null)?.value || '',
             question: (document.getElementById('input-question') as HTMLInputElement | null)?.value || '',
             emails: (document.getElementById('input-emails') as HTMLInputElement | null)?.value || '',
@@ -2262,7 +2264,7 @@ export const personModalMethods = uiModule({
             lastName: val('input-lastname'),
             marriedSurname: val('input-married-surname'),
             dismissed: this.marriedSuggestionDismissed ?? person.dismissedMarriedSuggestion,
-            nameVariants: val('input-name-variants').split(',').map(v => v.trim()).filter(Boolean),
+            nameVariants: NameFormsUI.values(),
         });
     },
 
@@ -2273,7 +2275,7 @@ export const personModalMethods = uiModule({
         input.dataset.marriedWired = '1';
         this.setupPrimaryNameChoice();
         const refresh = () => this.refreshMarriedSurname();
-        for (const id of ['input-married-surname', 'input-lastname', 'input-name-variants']) {
+        for (const id of ['input-married-surname', 'input-lastname', 'name-forms-rows']) {
             document.getElementById(id)?.addEventListener('input', refresh);
         }
         const link = document.getElementById('married-surname-more');
@@ -2363,9 +2365,11 @@ export const personModalMethods = uiModule({
         const deathDate = normalizeDateInput(deathDateInput?.value || '');
         const deathPlace = deathPlaceInput?.value.trim() || '';
         const notes = notesInput?.value.trim() || '';
-        // Comma-separated in the field, a list in the data.
-        const nameVariants = ((document.getElementById('input-name-variants') as HTMLInputElement | null)?.value ?? '')
-            .split(',').map(v => v.trim()).filter(Boolean);
+        // The other forms of the name with their kinds (spec 178 §18).
+        const formsHolder: Pick<Person, 'nameVariants' | 'nameFormKinds'> = {};
+        setNameForms(formsHolder, NameFormsUI.read());
+        const nameVariants = formsHolder.nameVariants ?? [];
+        const nameFormKinds = formsHolder.nameFormKinds ?? {};
         const refn = (document.getElementById('input-refn') as HTMLInputElement | null)?.value.trim() || '';
         const question = (document.getElementById('input-question') as HTMLInputElement | null)?.value.trim() || '';
         // The contact: addresses separated by commas, semicolons or spaces.
@@ -2434,6 +2438,7 @@ export const personModalMethods = uiModule({
                     ...(this.marriedSuggestionDismissed ? { dismissedMarriedSuggestion: this.marriedSuggestionDismissed } : {}),
                     notes,
                     nameVariants,
+                    nameFormKinds,
                     refn,
                     question,
                     emails,
@@ -2479,6 +2484,7 @@ export const personModalMethods = uiModule({
                         ...details,
                         notes,
                         nameVariants,
+                        nameFormKinds,
                         refn,
                         question,
                         emails,
@@ -2652,7 +2658,7 @@ export const personModalMethods = uiModule({
         const occupation = (document.getElementById('input-occupation') as HTMLInputElement | null)?.value || '';
         const residence = (document.getElementById('input-residence') as HTMLInputElement | null)?.value || '';
         const religion = (document.getElementById('input-religion') as HTMLInputElement | null)?.value || '';
-        const nameVariants = (document.getElementById('input-name-variants') as HTMLInputElement | null)?.value || '';
+        const nameVariants = NameFormsUI.snapshot();
         const deceased = (document.getElementById('input-is-deceased') as HTMLInputElement | null)?.checked ?? false;
         const story = this.storySnapshot();
 

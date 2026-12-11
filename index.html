@@ -5632,6 +5632,17 @@
         .ets-kw { margin-left: auto; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-light); }
         .ets-group { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
         .ets-none { padding: 8px 10px; font-size: 13px; color: var(--text-light); }
+        /* Touch: a search field above the native type picker, its hits in the dialog's flow (spec 178 K12.3). */
+        .ets-touch { margin-bottom: 8px; }
+        .ets-touch[hidden] { display: none; }
+        .ets-touch-input { width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; }
+        .ets-touch-list {
+            margin-top: 4px; padding: 4px; max-height: 264px; overflow-y: auto;
+            background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg);
+        }
+        .ets-touch-list[hidden] { display: none; }
+        .ets-touch-list .ets-row { min-height: 44px; align-items: center; }
+        .ets-touch-list .ets-row[aria-selected="true"] { background: var(--hover-bg); }
         /* Under the denomination: how many more religion events the person has (spec 178 §17). */
         .religion-more[hidden] { display: none; }
         .religion-more { margin-top: 4px; }
@@ -9594,6 +9605,22 @@
         .married-surname-row[hidden],
         .married-suggestion[hidden] { display: none !important; }
         @media (hover: hover) { .detail-group .married-surname-more:hover { color: var(--primary-dark); background: none; } }
+        /* "+ another form of the name" after them (spec 178 §18). */
+        .detail-group .detail-links #married-surname-more:not([hidden]) + .name-forms-more,
+        .detail-group .detail-links .detail-more:not([hidden]) + #married-surname-more[hidden] + .name-forms-more { margin-left: 16px; }
+        /* The other forms of the name: [kind][form][×] per row. */
+        .name-forms[hidden] { display: none !important; }
+        .name-forms { margin: 0 0 12px; }
+        .name-form-row { display: grid; grid-template-columns: 184px minmax(0, 1fr) 36px; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .name-form-row:last-child { margin-bottom: 0; }
+        .modal .name-form-row select, .modal .name-form-row input { min-width: 0; margin: 0; }
+        .name-form-remove {
+            width: 36px; height: 36px; padding: 0; border: none; border-radius: var(--r-md);
+            background: transparent; color: var(--text-light); font-size: 22px; line-height: 1; cursor: pointer; box-shadow: none;
+        }
+        @media (hover: hover) { .name-form-remove:hover { color: var(--danger); background: var(--danger-soft); } }
+        .name-form-remove:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        .name-form-remove[hidden] { display: none; }
         .married-surname-row { margin-bottom: 12px; }
         .married-surname-hint[hidden] { display: none !important; }
         .married-surname-hint { display: block; margin-top: 5px; font-size: 12px; line-height: 1.4; color: var(--text-faint); text-wrap: pretty; }
@@ -9665,6 +9692,8 @@
             .married-suggestion .married-suggestion-use { height: 44px; padding: 0 14px; font-size: 14px; }
             .married-suggestion .married-suggestion-dismiss { width: 44px; height: 44px; font-size: 19px; }
             .detail-group .married-surname-more { min-height: 44px; }
+            .name-form-row { grid-template-columns: 184px minmax(0, 1fr) 44px; }
+            .name-form-remove { width: 44px; height: 44px; }
         }
         @media (max-width: 640px) {
             .married-suggestion { padding: 4px 4px 4px 12px; gap: 8px; }
@@ -9672,10 +9701,16 @@
             .married-suggestion .married-suggestion-dismiss { width: 44px; height: 44px; font-size: 19px; }
             /* A tap target, like "+ title" beside it. */
             .detail-group .married-surname-more { min-height: 44px; margin: -8px 0 4px; }
+            /* The kind over its form, each the phone's width: a German "Lateinische Form" or a long house name is not cut. */
+            .name-form-row { grid-template-columns: minmax(0, 1fr) 44px; grid-template-areas: "kind remove" "value value"; row-gap: 6px; margin-bottom: 14px; }
+            .name-form-row .name-form-kind { grid-area: kind; }
+            .name-form-row .name-form-value { grid-area: value; }
+            .name-form-row .name-form-remove { grid-area: remove; }
         }
         /* Phone (upright or sideways): a 44px field, 16px text so iOS does not zoom in. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             #input-married-surname { min-height: 44px; font-size: 16px; }
+            .modal .name-form-row select, .modal .name-form-row input { min-height: 44px; font-size: 16px; }
         }
         /* The two titles are short: side by side on every screen, the phone too. */
         .detail-group .name-titles { grid-template-columns: 1fr 1fr; }
@@ -41640,7 +41675,13 @@
                     </div>
                     <div class="detail-links">
                         <!-- No white space between the two: the gap is the margin. -->
-                        <button type="button" class="detail-more" hidden></button><button type="button" class="married-surname-more" id="married-surname-more" hidden data-i18n="person.addMarriedSurname"></button>
+                        <button type="button" class="detail-more" hidden></button><button type="button" class="married-surname-more" id="married-surname-more" hidden data-i18n="person.addMarriedSurname"></button><button type="button" class="married-surname-more name-forms-more" id="name-forms-more" hidden data-i18n="personModal.addNameForm"></button>
+                    </div>
+                    <!-- Other forms of the name (spec 178 §18): one row per form, its
+                         kind and the form; rows made by src/ui/name-forms-ui.ts. -->
+                    <div class="name-forms" id="name-forms" hidden>
+                        <label class="name-forms-title" id="name-forms-title" data-i18n="personModal.nameForms.title" data-help="nameVariants"></label>
+                        <div class="name-forms-rows" id="name-forms-rows" role="group" aria-labelledby="name-forms-title"></div>
                     </div>
                 </div>
                 <div class="form-group">
@@ -41811,10 +41852,6 @@
                     <div class="pm-section-head">
                         <span class="pm-section-title" data-i18n="personModal.sectionSources"></span>
                         <span class="pm-section-summary" id="pm-sum-sources"></span>
-                    </div>
-                    <div class="form-group" id="name-variants-group">
-                        <label for="input-name-variants" data-i18n="labels.nameVariants" data-help="nameVariants"></label>
-                        <input type="text" id="input-name-variants" autocapitalize="words" autocomplete="off" data-i18n-placeholder="placeholders.nameVariants">
                     </div>
                     <div class="form-group" id="refn-group">
                         <label for="input-refn" data-i18n="labels.refn"></label>

@@ -33,6 +33,7 @@ import { pooledImageToken } from './image-meta.js';
 import { sameImageSync, imageFinder } from './image-equal.js';
 import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
+import { tidyNameFormKinds } from './name-forms.js';
 
 /** `1 SOUR` value that marks a file written by Strom Research. */
 export const STROM_RESEARCH_SOURCE = 'STROM_RESEARCH';
@@ -2133,6 +2134,32 @@ export function keepTitles(next: StromData, previous: StromData, features: reado
         if (Object.keys(changed).length === 0) continue;
         persons ??= { ...next.persons };
         persons[id] = { ...p, ...changed };
+    }
+    return persons ? { ...next, persons } : next;
+}
+
+/**
+ * The kinds of the other forms of the name (Person.nameFormKinds, spec 178
+ * K11) are the app's: the research keeps the forms (GEDCOM NAME TYPE aka,
+ * NICK) but may give them back without their kind. A form that comes back
+ * without one keeps the kind it had here (same person by REFN, same form); a
+ * form the research gave a kind of its own keeps that, one it took away goes.
+ */
+export function keepNameFormKinds(next: StromData, previous: StromData): StromData {
+    const prevByRefn = uniqueRefns(previous);
+    if (prevByRefn.size === 0) return next;
+    let persons: StromData['persons'] | null = null;
+    for (const [refn, id] of uniqueRefns(next)) {
+        const prevId = prevByRefn.get(refn);
+        const was = prevId ? previous.persons[prevId] : undefined;
+        if (!was?.nameFormKinds) continue;
+        const p = (persons ?? next.persons)[id];
+        if (!p.nameVariants?.length) continue;
+        const kinds = { ...was.nameFormKinds, ...(p.nameFormKinds ?? {}) };
+        const tidy = tidyNameFormKinds(p.nameVariants, kinds);
+        if (JSON.stringify(tidy ?? {}) === JSON.stringify(p.nameFormKinds ?? {})) continue;
+        persons ??= { ...next.persons };
+        persons[id] = { ...p, ...(tidy ? { nameFormKinds: tidy } : {}) };
     }
     return persons ? { ...next, persons } : next;
 }

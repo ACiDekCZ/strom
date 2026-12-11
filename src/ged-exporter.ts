@@ -36,7 +36,8 @@ import { COUPLE_EVENT_TAG, LIFE_EVENT_TAG, censusTypeText, eventIsShareable, eve
 import { allShareCopies, isValidShareId } from './shared-events.js';
 import { LINK_REJECTED_TAG } from './ged-shares.js';
 import { placeKey } from './places.js';
-import { GedcomNameParts, noName, PRIMARY_NAME_TAG, readGedcomName } from './gedcom-names.js';
+import { GedcomNameParts, noName, PRIMARY_NAME_TAG, NAME_KIND_TAG, nameKindToGedcom, readGedcomName } from './gedcom-names.js';
+import { nameFormsOf } from './name-forms.js';
 import { gedcomAge } from './recorded-age.js';
 import { isGedcomDateFormOf } from './gedcom-date-form.js';
 import { canonicalDate } from './dates.js';
@@ -679,6 +680,33 @@ function pushName(lines: string[], person: Person, titles: TitlesInGedcom = 'lin
  */
 function formatGedcomName(firstName: string, lastName: string): string {
     return `${firstName || ''} /${lastName || ''}/`;
+}
+
+/**
+ * Another form of the name as a GEDCOM name: its surname between slashes,
+ * as a reader takes the name apart (spec 178 K11). The surname is the
+ * person's own (birth or married) at the form's end, or what follows the
+ * person's given names at its start ("Halvar Quenby" of Halvar Quennby, a
+ * surname not taken in a merge). A form that says neither, or one written
+ * with slashes already, goes as it is.
+ */
+function gedcomFormName(form: string, person: Person): string {
+    const value = form.replace(/\s+/g, ' ').trim();
+    if (value.includes('/')) return value;
+    const key = (v: string | undefined) => (v ?? '').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+    const lower = key(value);
+    for (const surname of [person.lastName, person.marriedSurname].map(key)) {
+        if (surname && lower.length > surname.length && lower.endsWith(' ' + surname)) {
+            const cut = value.length - surname.length;
+            return formatGedcomName(value.slice(0, cut).trim(), value.slice(cut));
+        }
+    }
+    for (const given of [person.firstName, person.marriedFirstName].map(key)) {
+        if (given && lower.length > given.length && lower.startsWith(given + ' ')) {
+            return formatGedcomName(value.slice(0, given.length), value.slice(given.length).trim());
+        }
+    }
+    return value;
 }
 
 /**
@@ -1934,6 +1962,9 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         pushStatus(lines, person.nameStatus);
         pushFactImport(person, 'name');
         pushFactOrigin(person, 'name');
+        // The nicknames (spec 178 K11): GEDCOM's own NICK under the primary name.
+        const forms = nameFormsOf(person);
+        for (const nick of forms.filter(f => f.kind === 'nickname')) pushWrapped(lines, 2, 'NICK', nick.value);
         // The surname after marriage as the name she had after it, right
         // after the primary one (the birth name), as the research writes it;
         // with its own given names when they are not the person's.
@@ -1950,16 +1981,18 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             if (person.primaryName === 'married') lines.push(`2 ${PRIMARY_NAME_TAG} Y`);
             pushStatus(lines, person.marriedNameStatus);
         }
-        // Other spellings as further NAME lines — the first one above stays the
-        // primary, which is what every reader expects. Each is "also known as"
-        // (NAME_TYPE aka, spec 166 C21): the tree keeps no kind of a variant (a
-        // register's spelling, a nickname, a name after the farm are one list),
-        // and without a TYPE another program may read it as a second person's
-        // name or the birth one. The import reads it back into the variants.
-        for (const variant of person.nameVariants ?? []) {
-            if (!variant.trim()) continue;
-            pushWrapped(lines, 1, 'NAME', variant);
+        // Other forms of the name as further NAME lines — the first one above
+        // stays the primary, which is what every reader expects. Each is "also
+        // known as" (NAME_TYPE aka, spec 166 C21): without a TYPE another
+        // program may read it as a second person's name or the birth one. A
+        // name after the farm or a Latin form says its kind in Strom's mark
+        // (spec 178 K11); a nickname went out as NICK above. The import reads
+        // them back with their kinds.
+        for (const form of forms) {
+            if (form.kind === 'nickname') continue;
+            pushWrapped(lines, 1, 'NAME', form.kind === 'houseName' ? form.value : gedcomFormName(form.value, person));
             lines.push('2 TYPE aka');
+            if (form.kind !== 'other') lines.push(`2 ${NAME_KIND_TAG} ${nameKindToGedcom(form.kind)}`);
         }
 
         // Sex: M, F, or U for a sex the records do not give.

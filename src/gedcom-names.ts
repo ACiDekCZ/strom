@@ -25,6 +25,8 @@
  * is kept as written (the exporter writes it back and this reader takes it).
  */
 
+import type { NameFormKind } from './types.js';
+
 /**
  * Strom's mark of the name a person goes by (Person.primaryName), shared with
  * the research: `2 _STROM_PRIMARY Y` under that `1 NAME` — the first one (the
@@ -32,6 +34,25 @@
  * `Y` or `yes` in any case, the first mark counts.
  */
 export const PRIMARY_NAME_TAG = '_STROM_PRIMARY';
+
+/**
+ * Strom's kind of another form of the name (spec 178 K11): `2 _STROM_NAME_KIND
+ * house|latin` under its `1 NAME` (with `2 TYPE aka`). A nickname is the
+ * standard `2 NICK` under the primary NAME; another spelling has no mark.
+ */
+export const NAME_KIND_TAG = '_STROM_NAME_KIND';
+const NAME_KIND_GEDCOM: Record<NameFormKind, string> = { nickname: 'nickname', houseName: 'house', latin: 'latin' };
+
+/** The value of `_STROM_NAME_KIND` for a kind. */
+export function nameKindToGedcom(kind: NameFormKind): string {
+    return NAME_KIND_GEDCOM[kind];
+}
+
+/** The kind a `_STROM_NAME_KIND` value says (any case); unknown = none. */
+export function nameKindFromGedcom(value: string): NameFormKind | undefined {
+    const v = value.trim().toLowerCase();
+    return (Object.keys(NAME_KIND_GEDCOM) as NameFormKind[]).find(k => NAME_KIND_GEDCOM[k] === v);
+}
 
 /**
  * What a record or another program writes where it has no name (folded): the

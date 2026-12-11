@@ -1774,8 +1774,10 @@ class TreeManagerClass {
      * The way back (spec 160 U3a): a tree stored in parts written as one
      * record again, whatever its size, so an older app on this device reads
      * it. The data are those of the version before parts, and the record is
-     * stamped so (an older app opens and edits it); a newer data version in
-     * them stays (the older app opens the tree read-only). Its next save here
+     * stamped so (an older app opens and edits it), also data of v30 that keep
+     * no kind of a form of the name; data using what a newer version brought
+     * keep their version (the older app opens the tree read-only instead of
+     * dropping it on its next save). Its next save here
      * splits a big tree again, with its backup. A backup of the tree as
      * stored ("Before the data update") is taken first, as before a split;
      * without it nothing is written. False: not a tree in parts, its backup
@@ -1793,7 +1795,8 @@ class TreeManagerClass {
             return false;
         }
         const data = read.data;
-        if (data.version === PARTS_DATA_VERSION) data.version = PARTS_DATA_VERSION - 1;
+        const kinds = Object.values(data.persons ?? {}).some(p => p?.nameFormKinds && Object.keys(p.nameFormKinds).length > 0);
+        if (data.version === PARTS_DATA_VERSION || (data.version === 30 && !kinds)) data.version = PARTS_DATA_VERSION - 1;
         this.queueWrite(id, { data, base: this.researchBaseOf(id), single: true });
         await this.flush(id);
         return !this.failedWrites.has(id) && !this.partsTrees.has(id);

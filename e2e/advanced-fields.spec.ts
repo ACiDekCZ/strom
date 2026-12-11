@@ -2,12 +2,12 @@ import { test, expect } from '@playwright/test';
 import { openApp, createFirstPerson, cardAction, personModal, addRelation } from './helpers.js';
 
 /**
- * Research fields (sources, attachments, reference number, name spellings) are
- * off by default: most people writing down their family never touch them, and a
+ * Research fields (sources, attachments, reference number) are off by default
+ * (other forms of the name are a link in the name's group since spec 178 §18): most people writing down their family never touch them, and a
  * wall of fields is its own kind of unusable.
  */
 const ADVANCED = ['#person-sources-section', '#attachments-section', '#refn-group',
-    '#name-variants-group', '#question-group', '#emails-group'];
+    '#question-group', '#emails-group'];
 
 test('a plain person form does not open with an archive of fields', async ({ page }) => {
     await openApp(page);
@@ -65,8 +65,8 @@ test('a field that already has something in it is never hidden', async ({ page }
     // ...but these two have values, so they show anyway.
     await expect(modal.locator('#refn-group')).toBeVisible();
     await expect(modal.locator('#input-refn')).toHaveValue('box 12/1880');
-    await expect(modal.locator('#name-variants-group')).toBeVisible();
-    await expect(modal.locator('#input-name-variants')).toHaveValue('Fischek');
+    await expect(modal.locator('#name-forms')).toBeVisible();
+    await expect(modal.locator('#name-forms-rows .name-form-value')).toHaveValue('Fischek');
     await expect(modal.locator('#question-group')).toBeVisible();
     // The empty ones stay out of the way.
     await expect(modal.locator('#person-sources-section')).toBeHidden();

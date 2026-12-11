@@ -131,8 +131,8 @@ describe('namesNotTaken', () => {
 
     it('the losing form of the name, once', () => {
         const keep = P('a');
-        expect(namesNotTaken(keep, conflicts, new Map([['lastName', 'keep']]))).toEqual(['Quenby']);
-        expect(namesNotTaken(keep, conflicts, new Map([['lastName', 'other']]))).toEqual(['Quennby']);
+        expect(namesNotTaken(keep, conflicts, new Map([['lastName', 'keep']]))).toEqual(['Halvar Quenby']);
+        expect(namesNotTaken(keep, conflicts, new Map([['lastName', 'other']]))).toEqual(['Halvar Quennby']);
         expect(namesNotTaken(P('a', { nameVariants: ['quenby'] }), conflicts, new Map([['lastName', 'keep']]))).toEqual([]);
     });
 
@@ -140,6 +140,6 @@ describe('namesNotTaken', () => {
         const keep = P('a', { firstName: 'Halvar' });
         const both = [{ field: 'firstName', keepValue: 'Halvar', otherValue: 'Quennby' }, conflicts[0]];
         // "Quennby" lost as a first name is the surname kept: not another form.
-        expect(namesNotTaken(keep, both, new Map([['firstName', 'keep'], ['lastName', 'keep']]))).toEqual(['Quenby']);
+        expect(namesNotTaken(keep, both, new Map([['firstName', 'keep'], ['lastName', 'keep']]))).toEqual(['Halvar Quenby']);
     });
 });

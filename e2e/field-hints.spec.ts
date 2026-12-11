@@ -20,8 +20,10 @@ test('the "?" of a form field opens the help at its rule, no old hint popup is l
     };
     await noOldHints();
 
-    // Name variants: the mark stands beside the label (the label keeps only its words) and ends the row.
-    const variants = modal.locator('#name-variants-group .field-label-row');
+    // Other forms of the name (spec 178 §18): the block's title carries the mark beside it
+    // (the label keeps only its words), the mark ends the row.
+    await modal.locator('#name-forms-more').click();
+    const variants = modal.locator('#name-forms .field-label-row');
     const mark = variants.locator('> .help-mark');
     await expect(variants.locator('> label')).toHaveText(/^\S/);
     await expect(variants.locator('> label .help-mark')).toHaveCount(0);
@@ -61,8 +63,8 @@ test('the "?" of a form field opens the help at its rule, no old hint popup is l
     for (const [lang, name] of [['cs', 'Další tvary jména'], ['de', 'Andere Schreibweisen des Namens'], ['pl', 'Inne formy imienia i nazwiska']] as const) {
         await page.evaluate(l => window.Strom.UI.setLanguage(l as never), lang);
         await noOldHints();
-        await expect(page.locator('#name-variants-group .field-label-row > .help-mark')).toHaveCount(1);
-        await expect(page.locator('#name-variants-group .field-label-row > .help-mark')).toHaveAttribute('aria-label', new RegExp(name));
+        await expect(page.locator('#name-forms .field-label-row > .help-mark')).toHaveCount(1);
+        await expect(page.locator('#name-forms .field-label-row > .help-mark')).toHaveAttribute('aria-label', new RegExp(name));
         await expect(page.locator('label[data-help] .help-mark')).toHaveCount(0);
     }
 });

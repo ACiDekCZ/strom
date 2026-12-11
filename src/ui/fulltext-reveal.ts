@@ -190,8 +190,8 @@ function revealFormOf(id: string, selectors: readonly string[], toks: readonly F
 /** The fields of the person's editor a field of the index is in (spec 165 §5, frame 5.1). */
 function personEditorFields(key: FtFieldKey, ref: string | undefined): string[] {
     switch (key) {
-        case 'name': return ['#input-firstname', '#input-lastname', '#input-married-surname', '#input-name-variants'];
-        case 'forms': return ['#input-lastname', '#input-married-surname', '#input-name-variants'];
+        case 'name': return ['#input-firstname', '#input-lastname', '#input-married-surname', '#name-forms-rows .name-form-value'];
+        case 'forms': return ['#input-lastname', '#input-married-surname', '#name-forms-rows .name-form-value'];
         case 'birth': return ['#input-birthdate', '#input-birthplace'];
         case 'death': return ['#input-deathdate', '#input-deathplace'];
         case 'cause': return ['#input-death-cause'];

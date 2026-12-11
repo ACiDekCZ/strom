@@ -69,6 +69,7 @@ import {
     ResearchFactOrigin,
     ResearchFactVerify,
     PrimaryName,
+    NameFormKind,
 } from './types';
 import { toPersonId, toPartnershipId, generateLifeEventId, generateParticipantId, generateSourceId, uniqueIdSuffix } from './ids.js';
 import { parseFactStatus, oppositeGender } from './model-values.js';
@@ -113,7 +114,8 @@ import { isConfirmDay, isTranscriptMark } from './source-confirm';
 import { ORIGINAL_ONLY_DATA_URL } from './validation';
 import { samePlace, givePortraitsRecords } from './media';
 import { parseRegion, regionFromStored } from './originals';
-import { parseName, readGedcomName, PRIMARY_NAME_TAG, type GedcomNameParts } from './gedcom-names';
+import { parseName, readGedcomName, PRIMARY_NAME_TAG, NAME_KIND_TAG, nameKindFromGedcom, type GedcomNameParts } from './gedcom-names';
+import { nameFormKey, setNameForms, type NameForm } from './name-forms.js';
 import { appUnknownIsNoSurname } from './app-version';
 import { lastMarriageSurnameIndex } from './married-suggestion';
 import { researchClaimValue } from './research-claim';
@@ -1711,6 +1713,14 @@ interface GedcomIndividual {
      */
     nameStatus?: FactStatus;
     variantNameStatus?: (FactStatus | undefined)[];
+    /**
+     * The kind of a variant (sparse, same index as nameVariants, spec 178
+     * K11): Strom's `2 _STROM_NAME_KIND house|latin|nickname` under it, or a
+     * TYPE nickname another program wrote.
+     */
+    variantNameKinds?: (NameFormKind | undefined)[];
+    /** The nicknames: `2 NICK` under any NAME (or a stray `1 NICK`), in file order. */
+    nicks?: string[];
     /** The status of the name after marriage taken (Person.marriedNameStatus). */
     marriedNameStatus?: FactStatus;
     /**
@@ -2642,6 +2652,7 @@ function readMarriedSurname(
         indi.variantNameTypes.splice(k, 1);
         indi.variantNameParts.splice(k, 1);
         indi.variantNameStatus?.splice(k, 1);
+        indi.variantNameKinds?.splice(k, 1);
         if (indi.primaryMark === undefined || indi.primaryMark < k) return;
         if (indi.primaryMark === k) { markedMarried = true; indi.primaryMark = undefined; }
         else indi.primaryMark--;
@@ -2690,7 +2701,7 @@ function readMarriedSurname(
 }
 
 /** Level-1 INDI tags the parser understands (everything else is counted as dropped). */
-const KNOWN_INDI_TAGS = new Set(['NAME', 'SEX', 'FAMS', 'FAMC', 'NOTE', 'SOUR', 'BIRT', 'DEAT', 'OBJE', 'REFN', 'ASSO', '_STORY', '_QUESTION', '_MARNM',
+const KNOWN_INDI_TAGS = new Set(['NAME', 'NICK', 'SEX', 'FAMS', 'FAMC', 'NOTE', 'SOUR', 'BIRT', 'DEAT', 'OBJE', 'REFN', 'ASSO', '_STORY', '_QUESTION', '_MARNM',
     ...Object.keys(EVENT_TAG_TO_TYPE)]);
 /** Level-1 FAM tags the parser understands. */
 const KNOWN_FAM_TAGS = new Set(['HUSB', 'WIFE', 'CHIL', 'NOTE', 'MARR', 'DIV', 'SOUR', '_STORY', '_STAT', '_RELATIONSHIP_STATUS']);
@@ -4590,6 +4601,10 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         case 'SEX':
                             indi.sex = value;
                             break;
+                        case 'NICK':
+                            // A nickname written straight under the person (not under a NAME).
+                            if (value.trim()) (indi.nicks ??= []).push(value.trim());
+                            break;
                         case IMPORT_TAG:
                             // The import the person came from, with the person's
                             // ids in it (read from app files only).
@@ -5169,6 +5184,14 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                             const type = value.trim().toLowerCase();
                             if (currentNameSlot === -1) indi.primaryNameType = type;
                             else indi.variantNameTypes[currentNameSlot] = type;
+                            // A name another program calls a nickname is one (spec 178 K11).
+                            if (currentNameSlot >= 0 && (type === 'nickname' || type === 'nick')) (indi.variantNameKinds ??= [])[currentNameSlot] = 'nickname';
+                        } else if (tag === 'NICK' && value.trim()) {
+                            // 2 NICK: the person's nickname, under whichever name (spec 178 K11).
+                            (indi.nicks ??= []).push(value.trim());
+                        } else if (tag === NAME_KIND_TAG && currentNameSlot !== null && currentNameSlot >= 0) {
+                            const kind = nameKindFromGedcom(value);
+                            if (kind) (indi.variantNameKinds ??= [])[currentNameSlot] = kind;
                         } else if (tag === 'SOUR' && value) {
                             cite(indi.sourceRefs, value);
                         } else if (tag === '_STROM_STATUS' && currentNameSlot !== null && (stromResearch || stromApp)) {
@@ -5519,6 +5542,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
         indi.variantNameParts[k] = indi.primaryNameParts;
         // The status goes with its name too.
         if (indi.nameStatus || birthStatus) (indi.variantNameStatus ??= [])[k] = indi.nameStatus;
+        if (indi.variantNameKinds) indi.variantNameKinds[k] = undefined;
         indi.nameStatus = birthStatus;
         indi.name = birthName;
         indi.primaryNameType = 'birth';
@@ -6218,8 +6242,20 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         if (indi.question) person.question = indi.question;
         if (indi.refn && indi.refnType) person.refnType = indi.refnType;
         // Other spellings from the file, kept as written.
-        const variants = indi.nameVariants.map(v => v.replace(/\//g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
-        if (variants.length > 0) person.nameVariants = variants;
+        // With their kinds (spec 178 K11): Strom's mark of a variant, a nickname (NICK) as a form of its own.
+        const forms: NameForm[] = [];
+        indi.nameVariants.forEach((v, k) => {
+            const value = v.replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
+            if (value) forms.push({ value, kind: indi.variantNameKinds?.[k] ?? 'other' });
+        });
+        for (const nick of indi.nicks ?? []) forms.push({ value: nick.replace(/\s+/g, ' ').trim(), kind: 'nickname' });
+        if (forms.some(f => f.kind !== 'other')) {
+            // A nickname also written as a NAME is one form, a nickname.
+            const nicks = new Set(forms.filter(f => f.kind === 'nickname').map(f => nameFormKey(f.value)));
+            setNameForms(person, forms.map(f => nicks.has(nameFormKey(f.value)) ? { ...f, kind: 'nickname' } : f));
+        } else if (forms.length > 0) {
+            person.nameVariants = forms.map(f => f.value);
+        }
         /**
          * A godparent / witness as the file wrote them. An ASSO pointing at
          * someone the file never defines (@VOID@ or a missing record) yields

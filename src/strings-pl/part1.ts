@@ -897,6 +897,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         },
         typeSearch: 'Wyszukiwanie typu zdarzenia',
         typeSearchNone: 'Żaden typ zdarzenia nie pasuje',
+        typeSearchPlaceholder: 'Szukaj typu zdarzenia…',
         participants: 'Chrzestni i świadkowie',
         addParticipant: '+ Dodaj',
         participantName: 'Imię i nazwisko, jak zapisano',

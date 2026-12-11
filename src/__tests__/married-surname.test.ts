@@ -127,7 +127,7 @@ describe('writing the surname after marriage to GEDCOM', () => {
 
     it('a second NAME with TYPE married right after the primary one, other spellings after it', () => {
         const ged = exportToGedcom(one({ nameVariants: ['Mařenka Dvořáková'] })).content;
-        expect(nameBlock(ged)).toEqual(['1 NAME Marie /Dvořáková/', '1 NAME Marie /Nováková/', '2 TYPE married', '1 NAME Mařenka Dvořáková', '2 TYPE aka']);
+        expect(nameBlock(ged)).toEqual(['1 NAME Marie /Dvořáková/', '1 NAME Marie /Nováková/', '2 TYPE married', '1 NAME Mařenka /Dvořáková/', '2 TYPE aka']);
     });
 
     it('nothing more for a person without one', () => {

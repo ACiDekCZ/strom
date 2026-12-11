@@ -56,6 +56,7 @@ import { checkMergeResult, isAncestorOrSelf } from './merge-check.js';
 import { MARRIAGE_EVENT_ID, allShareCopies, joinSameShareCopies, shareIdMaker, tidyShares, treeShareIds } from '../shared-events.js';
 import { mergeIncomingHouses } from '../houses.js';
 import { incomingHousesWithoutHeld } from '../share-diff.js';
+import { addNameForms } from '../name-forms.js';
 
 // ==================== BACKUP ====================
 
@@ -1915,15 +1916,8 @@ export function mergePersonData(
     // Merge written name variants: the spelling that made the match possible
     // ("Fischek") must survive the merge, or the next import of the same
     // source falls back to fuzzy matching again.
-    if (incoming.nameVariants && incoming.nameVariants.length > 0) {
-        const have = new Set((existing.nameVariants ?? []).map(v => v.trim().toLowerCase()));
-        for (const variant of incoming.nameVariants) {
-            const key = variant.trim().toLowerCase();
-            if (!key || have.has(key)) continue;
-            (existing.nameVariants ??= []).push(variant);
-            have.add(key);
-        }
-    }
+    // Their kinds go with them (spec 178 K11).
+    if (incoming.nameVariants && incoming.nameVariants.length > 0) addNameForms(existing, incoming);
 
     // Merge parent relationship types: keys are parent ids from the INCOMING
     // tree — remap them; the existing person's own value wins on clash.

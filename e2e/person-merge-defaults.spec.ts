@@ -49,7 +49,7 @@ test('merge from the empty duplicate: the full person kept, sourced and precise 
     const surname = modal.locator('.person-merge-conflict-row[data-field="lastName"]');
     await expect(surname.locator('input[value="keep"]')).toBeChecked();
     await expect(surname.locator('.person-merge-why')).toHaveText('has a source');
-    await expect(surname.locator('.person-merge-variant')).toHaveText('Quenby will be kept as another form of the name.');
+    await expect(surname.locator('.person-merge-variant')).toHaveText('Halvar Quenby will be kept as another form of the name.');
 
     // Swap: the duplicate kept, the defaults worked out again (the precise date and the sourced name from the other).
     await modal.locator('#merge-swap').click();
@@ -59,7 +59,7 @@ test('merge from the empty duplicate: the full person kept, sourced and precise 
     await expect(birth.locator('input[value="other"]')).toBeChecked();
     await expect(surname.locator('input[value="other"]')).toBeChecked();
     await expect(surname.locator('.person-merge-conflict-option[data-value="other"] .person-merge-why')).toHaveText('has a source');
-    await expect(surname.locator('.person-merge-variant')).toHaveText('Quenby will be kept as another form of the name.');
+    await expect(surname.locator('.person-merge-variant')).toHaveText('Halvar Quenby will be kept as another form of the name.');
 
     // Back, and merge.
     await modal.locator('#merge-swap').click();
@@ -73,7 +73,7 @@ test('merge from the empty duplicate: the full person kept, sourced and precise 
     expect(kept.dup).toBe(false);
     expect(kept.p.lastName).toBe('Quennby');
     expect(kept.p.birthDate).toBe('1851-08-10');
-    expect(kept.p.nameVariants).toEqual(['Quenby']);
+    expect(kept.p.nameVariants).toEqual(['Halvar Quenby']);
 
     // One step back undoes the merge with the form of the name.
     await page.evaluate(() => window.Strom.UI.performUndo());

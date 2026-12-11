@@ -374,7 +374,7 @@ describe('validateJsonImport on the real devel-demo fixture', () => {
  * change in the person modal belongs here.
  */
 type EditedByUpdatePerson =
-    | 'firstName' | 'lastName' | 'titleBefore' | 'titleAfter' | 'marriedSurname' | 'primaryName' | 'dismissedMarriedSuggestion' | 'gender' | 'nameVariants'
+    | 'firstName' | 'lastName' | 'titleBefore' | 'titleAfter' | 'marriedSurname' | 'primaryName' | 'dismissedMarriedSuggestion' | 'gender' | 'nameVariants' | 'nameFormKinds'
     | 'birthDate' | 'birthPlace' | 'birthAddress' | 'deathDate' | 'deathPlace'
     | 'deathCause' | 'deathAge' | 'deathAddress'
     | 'notes' | 'refn' | 'question' | 'emails' | 'isDeceased' | 'isLocked' | 'photo' | 'photoSource' | 'story';
@@ -468,6 +468,7 @@ describe('updatePerson applies every field it owns', () => {
         dismissedMarriedSuggestion: 'Nováková',
         gender: 'female',
         nameVariants: ['Fischek', 'u Kováře'],
+        nameFormKinds: { 'u kováře': 'houseName' },
         birthDate: '1901-02-03',
         birthPlace: 'Kolín',
         birthAddress: 'čp. 13',

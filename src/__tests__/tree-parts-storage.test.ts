@@ -83,6 +83,7 @@ import { expandedData } from '../image-expand.js';
 import { StromData, TreeId, TreeMetadata } from '../types.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { bigTree } from './helpers/big-tree.js';
+import { PARTS_DATA_VERSION } from '../tree-parts.js';
 
 const T1 = 't1' as TreeId;
 let encryptionOn = false;
@@ -305,19 +306,33 @@ describe('back to one record', () => {
         expect(await TreeManager.joinTreeParts(T1)).toBe(true);
         expect(keysOf('t1')).toEqual(['t1']);
         const rec = st('trees').get('t1') as StromData;
-        expect(rec.version).toBe(STROM_DATA_VERSION - 1);
+        expect(rec.version).toBe(PARTS_DATA_VERSION - 1);
         expect(JSON.stringify({ ...rec, version: 0 })).toBe(JSON.stringify({ ...data, version: 0 }));
-        expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(STROM_DATA_VERSION - 1);
+        expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(PARTS_DATA_VERSION - 1);
         // The backup before the move back holds the tree as it was in parts.
         const before = (await listSnapshots(T1)).filter(m => m.reason === 'pre-migration');
         expect(before).toHaveLength(1);
         expect(JSON.stringify({ ...JSON.parse((await getSnapshotJson(before[0].id))!), version: 0 })).toBe(JSON.stringify({ ...data, version: 0 }));
         // Read and saved here again: backed up as the older app has it, then in parts.
-        resetTreeManager([meta('t1', { dataVersion: STROM_DATA_VERSION - 1 })]);
+        resetTreeManager([meta('t1', { dataVersion: PARTS_DATA_VERSION - 1 })]);
         const again = await read();
         await save(again);
         expect(st('trees').has('t1~h')).toBe(true);
         expect((await listSnapshots(T1)).filter(m => m.reason === 'pre-migration')).toHaveLength(2);
+    });
+
+    it('the way back keeps v30 when the tree keeps kinds of the forms of a name: the older app opens it read-only instead of dropping them (spec 178 K11)', async () => {
+        limits(100, 60, 20);
+        const data = bigTree(150);
+        const first = Object.values(data.persons)[0];
+        first.nameVariants = ['Wendo', 'u Kroppwendtů'];
+        first.nameFormKinds = { wendo: 'nickname', 'u kroppwendtů': 'houseName' };
+        await save(data);
+        expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        const rec = st('trees').get('t1') as StromData;
+        expect(rec.version).toBe(30);
+        expect(rec.persons[first.id].nameFormKinds).toEqual({ wendo: 'nickname', 'u kroppwendtů': 'houseName' });
+        expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(30);
     });
 
     it('without its backup the tree stays in parts, nothing written', async () => {

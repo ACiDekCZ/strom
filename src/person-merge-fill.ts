@@ -7,6 +7,7 @@
 import type { Person } from './types.js';
 import { addEmails } from './person-contact.js';
 import { factValueSignature } from './import-origin.js';
+import { addNameForms } from './name-forms.js';
 
 /** Plain text facts: the removed person's value fills an empty one. */
 const TEXT_GAPS = [
@@ -59,12 +60,8 @@ export function fillMergeGaps(keep: Person, remove: Person, keepBefore: Person):
     }
     // The contact: both persons' addresses, each once.
     if (remove.emails?.length) addEmails(keep, remove.emails);
-    // Other forms of the name: both persons', each once.
-    for (const form of remove.nameVariants ?? []) {
-        const v = form.trim();
-        if (!v || (keep.nameVariants ?? []).some(x => x.trim().toLowerCase() === v.toLowerCase())) continue;
-        keep.nameVariants = [...(keep.nameVariants ?? []), form];
-    }
+    // Other forms of the name: both persons', each once, with their kinds (spec 178 K11).
+    addNameForms(keep, remove);
     // The story: the kept one's, else the removed one's (two texts are not joined).
     if (!keep.story?.text?.trim() && remove.story?.text?.trim()) keep.story = structuredClone(remove.story);
     // The portrait: the kept one's, else the removed one's with its name, date and crop.

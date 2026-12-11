@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, seedSetting } from './helpers.js';
 
 /**
  * Spec 178 §17: the person editor's "Religion" field writes one religion
@@ -66,6 +66,8 @@ test('the event type list finds the religion event by "faith" and "náboženstv�
     await page.evaluate(() => window.Strom.UI.showAddEventModal());
     const editor = page.locator('#event-editor-modal');
     const select = editor.locator('#input-event-type');
+    // A mouse: no touch search, the list opens from the select.
+    await expect(editor.locator('.ets-touch')).toHaveCount(0);
     await select.click();
     const menu = page.locator('.event-type-menu');
     await expect(menu).toBeVisible();
@@ -100,6 +102,58 @@ test('the event type list finds the religion event by "faith" and "náboženstv�
     await expect(menu.locator('.ets-none')).toHaveText('No event type matches');
     await page.mouse.click(5, 5);
     await expect(menu).toBeHidden();
+});
+
+test.describe('touch: the event type search above the native picker (spec 178 K12.3, ověření P2 N3)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('"náboženství" finds Vyznání; a tap takes it, the field empties; opened again it starts clean', async ({ page }) => {
+        await seedSetting(page, 'language', 'cs');
+        await openApp(page);
+        await page.evaluate(async () => {
+            await window.Strom.DataManager.importAsNewTree({ persons: { j: {
+                id: 'j', firstName: 'Jorund', lastName: 'Brekkestad', gender: 'male', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [],
+            } }, partnerships: {} } as never, 'Vyznání');
+        });
+        await page.evaluate(() => window.Strom.UI.showEditPersonModal('j' as never));
+        await page.evaluate(() => window.Strom.UI.showAddEventModal());
+        const editor = page.locator('#event-editor-modal');
+        const select = editor.locator('#input-event-type');
+        const search = editor.locator('.ets-touch-input');
+        await expect(search).toBeVisible();
+        await expect(search).toHaveAttribute('placeholder', 'Hledat typ události…');
+        await expect(search).toHaveAttribute('aria-label', 'Hledání typu události');
+        // The search sits above the picker, the picker stays native (no floating list).
+        const [s, p] = await Promise.all([search.boundingBox(), select.boundingBox()]);
+        expect(s!.y + s!.height).toBeLessThanOrEqual(p!.y);
+        const list = editor.locator('.ets-touch-list');
+        await expect(list).toBeHidden();
+        await search.fill('náboženství');
+        await expect(list.getByRole('option')).toHaveCount(1);
+        await expect(list.locator('.ets-label')).toHaveText('Vyznání');
+        await expect(list.locator('.ets-kw')).toHaveText('náboženství');
+        await list.getByRole('option').tap();
+        await expect(select).toHaveValue('religion');
+        await expect(search).toHaveValue('');
+        await expect(list).toBeHidden();
+        await expect(page.locator('.event-type-menu')).toHaveCount(0);
+        // The change came as from the native list: the religion's value offer.
+        await expect(page.locator('#event-value-offer')).toBeVisible();
+        // Nothing found: said under the field. Nothing overflows the phone.
+        await search.fill('xyzzy');
+        await expect(list.locator('.ets-none')).toHaveText('Žádný typ události neodpovídá');
+        const overflow = await editor.locator('.modal-content').evaluate(el => el.scrollWidth - el.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(0);
+        // Opened again: an empty search, one field only.
+        // Closed without saving (the changed type is a change: discarded).
+        await page.evaluate(() => window.Strom.UI.closeEventEditor());
+        await page.locator('#confirm-discard-btn').tap();
+        await expect(editor).toBeHidden();
+        await page.evaluate(() => window.Strom.UI.showAddEventModal());
+        await expect(editor.locator('.ets-touch-input')).toHaveCount(1);
+        await expect(search).toHaveValue('');
+        await expect(list).toBeHidden();
+    });
 });
 
 test('a card says an estimated year in words: "kolem 1957", the short words in data-years-short', async ({ page }) => {

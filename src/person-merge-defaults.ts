@@ -115,22 +115,29 @@ export function defaultConflictChoice(data: StromData, keep: Person, other: Pers
 }
 
 /**
- * The forms of the name not taken (a name field's losing value), to be kept
- * in the kept person's `nameVariants`: none twice, none the person already
- * has, none equal to the name the merged person ends with.
+ * The forms of the name not taken (a name field's losing value, as a whole
+ * name with the other part the merged person ends with), to be kept in the
+ * kept person's `nameVariants`: none twice, none the person already has,
+ * none equal to the name the merged person ends with.
  */
 export function namesNotTaken(keep: Person, conflicts: ReadonlyArray<{ field: string; keepValue: string; otherValue: string }>,
     resolutions: ReadonlyMap<string, 'keep' | 'other'>): string[] {
     const final: Record<string, string> = { firstName: keep.firstName, lastName: keep.lastName };
     for (const c of conflicts) if (NAME_FIELDS.has(c.field) && resolutions.get(c.field) === 'other') final[c.field] = c.otherValue;
-    const known = new Set([...(keep.nameVariants ?? []), final.firstName, final.lastName].map(v => v.trim().toLowerCase()));
+    const known = new Set([...(keep.nameVariants ?? []), final.firstName ?? '', final.lastName ?? ''].map(v => v.trim().toLowerCase()));
     const out: string[] = [];
     for (const c of conflicts) {
         if (!NAME_FIELDS.has(c.field)) continue;
         const lost = (resolutions.get(c.field) === 'other' ? c.keepValue : c.otherValue).trim();
         if (!lost || known.has(lost.toLowerCase())) continue;
+        // A whole name, as a form of the name is one (spec 178 K11): the
+        // surname not taken with the given names kept, and the other way
+        // round — a GEDCOM reader then finds the surname in it, not a given name.
+        const form = (c.field === 'lastName' ? `${final.firstName ?? ''} ${lost}` : `${lost} ${final.lastName ?? ''}`).replace(/\s+/g, ' ').trim();
+        if (known.has(form.toLowerCase())) continue;
         known.add(lost.toLowerCase());
-        out.push(lost);
+        known.add(form.toLowerCase());
+        out.push(form);
     }
     return out;
 }

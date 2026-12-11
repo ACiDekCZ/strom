@@ -693,7 +693,7 @@ async function openPersonMergeWithSharedPartner(page: Page): Promise<Locator> {
     const nameRow = fields.locator('.person-merge-conflict-row[data-field="firstName"]');
     await expect(nameRow.locator('input[value="other"]')).toBeChecked();
     await nameRow.locator('.person-merge-conflict-option[data-value="keep"]').click();
-    await expect(nameRow.locator('.person-merge-variant')).toHaveText('Honza will be kept as another form of the name.');
+    await expect(nameRow.locator('.person-merge-variant')).toHaveText('Honza Novak will be kept as another form of the name.');
     const birthRow = fields.locator('.person-merge-conflict-row[data-field="birthPlace"]');
     await birthRow.locator('.person-merge-conflict-option[data-value="other"]').click();
     await expect(birthRow.locator('.person-merge-conflict-option[data-value="other"]')).toHaveClass(/selected/);
@@ -710,7 +710,7 @@ async function checkPersonMergeResult(page: Page) {
     const eva = d.one('Eva');
     expect(jan.birthPlace).toBe('Praha');      // chosen: the other person's value
     expect(jan.firstName).toBe('Jan');         // chosen: the kept person's value
-    expect(jan.nameVariants).toEqual(['Honza']); // the form not taken (spec 178 §9)
+    expect(jan.nameVariants).toEqual(['Honza Novak']); // the form not taken, a whole name (spec 178 §9, K11)
     const withMarie = d.unions.filter(u => [u.person1Id, u.person2Id].includes(jan.id) && [u.person1Id, u.person2Id].includes(marie.id));
     // Jan & Eva: Honza's other union moved over intact.
     const withEva = d.unions.filter(u => [u.person1Id, u.person2Id].includes(eva.id));

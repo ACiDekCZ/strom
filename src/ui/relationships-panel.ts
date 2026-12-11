@@ -69,6 +69,7 @@ import {
     afterMarriageOrderMove, afterMarriageOrderByDates, type MarriageOrderDir, type MarriageOrderState,
 } from './marriage-order-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { focusFirstInvalidDate } from './date-field-check.js';
 
 /**
  * The dialog's children and siblings (`siblingIds`) by birth (inBirthOrder: "about 1840" before 1845, the data
@@ -1283,6 +1284,10 @@ export const relationshipsPanelMethods = uiModule({
      * Save all pending relationship changes
      */
     saveRelationships(): void {
+        // A wedding or divorce date the app cannot read keeps the dialog
+        // open, the focus in the field with its sentence, as in every other
+        // editor (spec 178 K6, §11): saving would drop what was typed.
+        if (focusFirstInvalidDate(document.getElementById('relationships-modal'))) return;
         // Batch multiple partnership updates into one log entry
         if (this.pendingPartnershipChanges.size > 1) {
             AuditLogManager.beginBatch();

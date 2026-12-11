@@ -555,6 +555,9 @@ export type MediaPlace = (
     | { sourceId: string }
 ) & { by?: MediaBy };
 
+/** The kind of another form of a person's name (Person.nameFormKinds); none = another spelling. */
+export type NameFormKind = 'nickname' | 'houseName' | 'latin';
+
 export interface Person {
     id: PersonId;
     firstName: string;
@@ -693,6 +696,13 @@ export interface Person {
      * and add the same ancestor twice.
      */
     nameVariants?: string[];
+    /**
+     * The kind of some of the forms in nameVariants (spec 178 K11, data
+     * version 30), keyed by the form (src/name-forms.ts nameFormKey): a
+     * nickname (GEDCOM `NICK`), the name after the farm, a Latin form. A form
+     * without one is another spelling (every form of a tree before v30).
+     */
+    nameFormKinds?: Record<string, NameFormKind>;
     isLocked?: boolean;
     /**
      * When the person came into the tree (ISO; spec 084 §8, data version

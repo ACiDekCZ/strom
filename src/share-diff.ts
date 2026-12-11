@@ -1041,7 +1041,7 @@ const ID_LIST_FIELDS = new Set(['parentIds', 'childIds', 'partnerships', 'source
 /** Fields holding lists of records with their own id: applied per record. */
 const RECORD_LIST_FIELDS = new Set(['events', 'attachments', 'participants']);
 /** Plain maps (parentRelTypes): applied per key. */
-const MAP_FIELDS = new Set(['parentRelTypes']);
+const MAP_FIELDS = new Set(['parentRelTypes', 'nameFormKinds']);
 
 type Obj = Record<string, unknown>;
 

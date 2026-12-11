@@ -6,6 +6,7 @@
  * seed. Only invented names.
  */
 import type { StromData } from '../../types.js';
+import { STROM_DATA_VERSION } from '../../version.js';
 
 const GIVEN_M = ['Wendomar', 'Kesmar', 'Ulbrecht', 'Bralimir', 'Kvetomil', 'Hostivít', 'Jarohněv', 'Mstiboj', 'Radhost', 'Slavibor'];
 const GIVEN_F = ['Lorvina', 'Pastela', 'Tovaska', 'Sefona', 'Ondrava', 'Jarvena', 'Krasava', 'Velena', 'Drahuna', 'Ostruna'];
@@ -75,7 +76,7 @@ export function bigTree(persons: number, seed = 160): StromData {
     }
     const first = Object.keys(people)[0];
     return {
-        version: 29,
+        version: STROM_DATA_VERSION,
         persons: people,
         partnerships: unions,
         sources,

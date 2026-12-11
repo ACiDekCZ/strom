@@ -148,3 +148,71 @@ test('event editor and source editor: no window on Save, the field focused; a ne
     const count = await page.evaluate(() => Object.keys(window.Strom.DataManager.getData().sources ?? {}).length);
     expect(count).toBe(0);
 });
+
+test('relationships: a wedding or divorce date that cannot be read keeps the dialog open, the field focused, nothing dropped (ověření 178 P2 N1)', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-06-15T10:00:00Z'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await seedSetting(page, 'language', 'en');
+    await openApp(page);
+    await seedTree(page, {
+        karel: { firstName: 'Karel', lastName: 'Ostrovid', gender: 'male', birthDate: '1850', partners: ['berta'] },
+        berta: { firstName: 'Berta', lastName: 'Ostrovidová', gender: 'female', birthDate: '1855' },
+    }, 'Ostrovid', 'karel');
+    const union = () => page.evaluate(() => {
+        const u = Object.values(window.Strom.DataManager.getData().partnerships)[0] as { startDate?: string; endDate?: string };
+        return { start: u.startDate ?? null, end: u.endDate ?? null };
+    });
+    await page.evaluate(() => window.Strom.UI.showRelationshipsPanel('karel' as never));
+    const panel = page.locator('#relationships-modal');
+    await expect(panel).toHaveClass(/active/);
+    const wedding = panel.locator('.partnership-start-date').first();
+    await wedding.fill('31. 4. 1878');
+    await wedding.press('Tab');
+    await expect(panel.locator('.date-error').first()).toHaveText('31 April does not exist (at most 30 days).');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('#confirmation-modal')).toBeHidden();
+    await expect(panel).toHaveClass(/active/);
+    await expect(wedding).toBeFocused();
+    await expect(wedding).toHaveValue('31. 4. 1878');
+    expect(await union()).toEqual({ start: null, end: null });
+
+    // A date again: Save saves and closes.
+    await wedding.fill('30. 4. 1878');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel).not.toHaveClass(/active/);
+    expect((await union()).start).toBe('1878-04-30');
+});
+
+test('shared event: a date that cannot be read is said under the field, Save keeps the editor and every copy (ověření 178 P2 N2)', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-06-15T10:00:00Z'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await seedSetting(page, 'language', 'en');
+    await openApp(page);
+    await seedTree(page, {
+        karel: { firstName: 'Karel', lastName: 'Ostrovid', gender: 'male', birthDate: '1850', partners: ['berta'],
+            events: [{ id: 'ev_c', type: 'census', date: '1880-12-31' }] },
+        berta: { firstName: 'Berta', lastName: 'Ostrovidová', gender: 'female', birthDate: '1855' },
+    }, 'Ostrovid', 'karel');
+    await page.evaluate(() => {
+        const ok = window.Strom.DataManager.saveSharedEvent('karel' as never, 'ev_c', { common: {}, own: new Map() as never, add: ['berta'] as never });
+        if (!ok) throw new Error('not shared');
+    });
+    const dates = () => page.evaluate(() => ['karel', 'berta'].map(id =>
+        ((window.Strom.DataManager.getPerson(id as never) as unknown as { events?: { type: string; date?: string }[] }).events ?? [])
+            .find(e => e.type === 'census')?.date ?? null));
+    expect(await dates()).toEqual(['1880-12-31', '1880-12-31']);
+    await page.evaluate(() => window.Strom.UI.openEventEditorFor('karel' as never, 'ev_c'));
+    const editor = page.locator('#event-editor-modal');
+    await expect(editor).toHaveClass(/active/);
+    await expect(editor.locator('.sw-row')).not.toHaveCount(0);
+    const date = editor.locator('#input-event-date');
+    await date.fill('31. 4. 1880');
+    await date.press('Tab');
+    await expect(editor.locator('.date-error')).toHaveText('31 April does not exist (at most 30 days).');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('#confirmation-modal')).toBeHidden();
+    await expect(editor).toHaveClass(/active/);
+    await expect(date).toBeFocused();
+    await expect(date).toHaveValue('31. 4. 1880');
+    expect(await dates()).toEqual(['1880-12-31', '1880-12-31']);
+});

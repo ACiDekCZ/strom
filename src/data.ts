@@ -78,6 +78,7 @@ import { extractSubtree } from './subtree.js';
 import { collectPlaces, renamePlace, placeKey, orphanedPlaceKeys, splitPlaceHouses, SplitPlaceHousesResult } from './places.js';
 import { StorageManager } from './storage.js';
 import { surnameForms, addSurnameGroup, removeSurnameGroup, surnameKey } from './surnames.js';
+import { tidyNameFormKinds, addNameForms } from './name-forms.js';
 import { buildLineages, cleanLineageOverrides, LineagePatch, type LineageIndex } from './lineage.js';
 import { sanitizeHealthReports, keepHealthReports, type HealthReport } from './tree-health.js';
 import { sanitizeQualityDismissed, sanitizeSurnameRejections, dismissalKey, surnameRejectionKey } from './quality-dismiss.js';
@@ -3716,6 +3717,12 @@ class DataManagerClass {
             const kept = updates.nameVariants.map(v => v.trim()).filter(Boolean);
             person.nameVariants = kept.length > 0 ? kept : undefined;
         }
+        // The kinds of the forms (spec 178 K11): given with the forms, or kept for the forms still there.
+        if (updates.nameFormKinds !== undefined || updates.nameVariants !== undefined) {
+            const kinds = tidyNameFormKinds(person.nameVariants, 'nameFormKinds' in updates ? updates.nameFormKinds : person.nameFormKinds);
+            if (kinds) person.nameFormKinds = kinds;
+            else delete person.nameFormKinds;
+        }
         // A married surname changed for another one (an earlier marriage's
         // name made the current one, spec 010 K4.2) keeps the one it replaces
         // as another spelling of the name: nothing the research has is lost.
@@ -3730,6 +3737,9 @@ class DataManagerClass {
             const spelled = `${marriedFirstBefore || firstNameBefore || ''} ${marriedBefore}`.replace(/\s+/g, ' ').trim();
             if (marriedBefore && !variants.some(v => key(v) === key(spelled))) variants = [...variants, spelled];
             person.nameVariants = variants.length > 0 ? variants : undefined;
+            const kinds = tidyNameFormKinds(person.nameVariants, person.nameFormKinds);
+            if (kinds) person.nameFormKinds = kinds;
+            else delete person.nameFormKinds;
         }
         // The research's status of the married name belongs to the value its file
         // gave (066 K6.3): that name written otherwise here (its surname, or the

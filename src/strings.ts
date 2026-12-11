@@ -1190,6 +1190,7 @@ const stringsEN = {
         },
         typeSearch: 'Event type search',
         typeSearchNone: 'No event type matches',
+        typeSearchPlaceholder: 'Search event types…',
         participants: 'Godparents & witnesses',
         addParticipant: '+ Add',
         participantName: 'Name as written',
@@ -5896,6 +5897,10 @@ const stringsEN = {
         residenceField: 'Residence ("of Voss")',
         /** Under the residence field: opens the residence event (its house and date). */
         residenceMore: '+ address, since when',
+        /** Beside "+ title": another form of the name (spec 178 §18, K11). */
+        addNameForm: '+ another form of the name',
+        /** The block of the other forms under the name: one row per form, its kind and the form. */
+        nameForms: { title: 'Other forms of the name', nickname: 'Nickname', houseName: 'House name', latin: 'Latin form', other: 'Other spelling', remove: 'Remove this form of the name' },
         /** The denomination beside the residence: one religion event (spec 178 §17). */
         religionField: 'Religion',
         /** Under it, when the person has more religion events than the one the field edits. */
@@ -16610,6 +16615,7 @@ const stringsCZ: StringsType = {
         },
         typeSearch: 'Hledání typu události',
         typeSearchNone: 'Žádný typ události neodpovídá',
+        typeSearchPlaceholder: 'Hledat typ události…',
         participants: 'Kmotři a svědci',
         addParticipant: '+ Přidat',
         participantName: 'Jméno, jak je zapsáno',
@@ -21160,6 +21166,8 @@ const stringsCZ: StringsType = {
         occupationField: 'Povolání / řemeslo',
         residenceField: 'Bydliště („z Lipan“)',
         residenceMore: '+ dům, od kdy',
+        addNameForm: '+ jiný tvar jména',
+        nameForms: { title: 'Jiné tvary jména', nickname: 'Přezdívka', houseName: 'Jméno po chalupě', latin: 'Latinský tvar', other: 'Jiný zápis', remove: 'Odebrat tvar jména' },
         religionField: 'Vyznání',
         religionMore: (n: number) => `a ${n} ${plural('cs', n, 'další', 'další', 'dalších')} v událostech`,
         originHint: 'Uloží se jako události povolání, bydliště a vyznání; řemeslo je vidět na kartě v podrobné hustotě.',
@@ -31527,6 +31535,7 @@ const stringsDE: StringsType = {
         },
         typeSearch: 'Suche nach dem Ereignistyp',
         typeSearchNone: 'Kein Ereignistyp passt',
+        typeSearchPlaceholder: 'Ereignistyp suchen…',
         participants: 'Paten & Zeugen',
         addParticipant: '+ Hinzufügen',
         participantName: 'Name wie geschrieben',
@@ -36066,6 +36075,8 @@ const stringsDE: StringsType = {
         occupationField: 'Beruf / Handwerk',
         residenceField: 'Wohnort („aus Voss“)',
         residenceMore: '+ Adresse, seit wann',
+        addNameForm: '+ andere Namensform',
+        nameForms: { title: 'Andere Namensformen', nickname: 'Spitzname', houseName: 'Hofname', latin: 'Lateinische Form', other: 'Andere Schreibweise', remove: 'Namensform entfernen' },
         religionField: 'Konfession',
         religionMore: (n: number) => `und ${n} weitere in den Ereignissen`,
         originHint: 'Wird als Ereignisse Beruf, Wohnort und Konfession gespeichert; der Beruf erscheint auf der Karte in der detaillierten Dichte.',
