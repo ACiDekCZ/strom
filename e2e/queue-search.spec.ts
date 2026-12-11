@@ -110,6 +110,31 @@ test.describe('the queue searched through the bridge (queue.search)', () => {
         await expect(live(page)).toHaveText('12 tasks found');
     });
 
+    test('queue.searchPos: 12 or #12 finds the task 12th in the queue first, its number lit; the field says so', async ({ page }) => {
+        const b = await follow(page, { features: [...SEARCH, 'queue.searchPos'] });
+        await openOverview(page);
+        await unfoldQueue(page);
+        await expect(field(page)).toHaveAttribute('placeholder', 'Search text, ID, person or place in the queue…');
+        await search(page, '12');
+        await expect(rows(page).first()).toHaveAttribute('data-task', 'T0712');
+        await expect(rows(page).first().locator('.live-queue-num.live-queue-num--match')).toHaveText('12');
+        // The text matches after it, their numbers not lit.
+        await expect(rows(page).nth(1)).toContainText('Matriky Smrkov 112');
+        await expect(overview(page).locator('.live-queue-num--match')).toHaveCount(1);
+        await search(page, '#12');
+        await expect(result(page)).toHaveText('1 task found');
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page).first().locator('.live-queue-num--match')).toHaveText('12');
+        expect(b.queueReads.filter(q => q.includes('q='))).toEqual(['count=50&q=12', 'count=50&q=%2312']);
+    });
+
+    test('without queue.searchPos the field says what it did', async ({ page }) => {
+        await follow(page);
+        await openOverview(page);
+        await unfoldQueue(page);
+        await expect(field(page)).toHaveAttribute('placeholder', 'Search tasks, people, archives…');
+    });
+
     test('a chip narrows the search; nothing found in it offers all directions; a number outside the queue in its four states', async ({ page }) => {
         await follow(page);
         await openOverview(page);

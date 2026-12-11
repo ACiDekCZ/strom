@@ -29442,6 +29442,11 @@
             font-variant-numeric: tabular-nums; text-align: right;
         }
         .live-queue-text { flex: 1; min-width: 0; font-size: 14px; color: var(--text); }
+        /* A search found the task by its place in the queue (12 or #12): its number lit as the search's other matches. */
+        .live-queue-num.live-queue-num--match {
+            align-self: flex-start; padding: 0 4px; border-radius: var(--r-sm); background: var(--warning-soft); color: var(--warning-text);
+            font-weight: 600; line-height: 16px;
+        }
         .live-queue-row--parked .live-queue-text { color: var(--text-faint); font-size: 13px; }
         /* Why a task waits at the end, or goes with its line: a quiet second line under its text (wraps on a phone). */
         /* A queued task's kind (story / history) after its text: a quiet tag, as the row's other small tags. */

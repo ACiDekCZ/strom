@@ -68,7 +68,8 @@ export interface QueueFilter {
 export type QueueSlot = 'queue' | 'branch' | 'helps' | 'search';
 
 /** How a found task matched only by a number (`match`): its own id, or its person's. */
-export type QueueMatch = 'id' | 'person';
+/** How a searched task matched: its number, its person, or its place in the whole queue (`queue.searchPos`). */
+export type QueueMatch = 'id' | 'person' | 'pos';
 /** The states a searched task's number may be in outside the queue (`elsewhere.state`). */
 export const QUEUE_ELSEWHERE_STATES = ['done', 'waiting', 'parked', 'dropped'] as const;
 export type QueueElsewhereState = typeof QUEUE_ELSEWHERE_STATES[number];
@@ -151,7 +152,7 @@ export function queueQuery(text: string): string {
 
 const TASK_ID_RE = /^T\d{1,9}$/;
 
-/** `match` of a search's page, checked: task ids to 'id' / 'person' (absent: none valid). */
+/** `match` of a search's page, checked: task ids to 'id' / 'person' / 'pos' (absent: none valid). */
 function sanitizeMatch(v: unknown): Record<string, QueueMatch> | undefined {
     const r = asRecord(v);
     if (!r) return undefined;
@@ -161,7 +162,7 @@ function sanitizeMatch(v: unknown): Record<string, QueueMatch> | undefined {
         if (n >= QUEUE_PAGE_MAX) break;
         // `task` is the same as `id` (the number of the task matched).
         const m = how === 'task' ? 'id' : how;
-        if (!TASK_ID_RE.test(id) || (m !== 'id' && m !== 'person')) continue;
+        if (!TASK_ID_RE.test(id) || (m !== 'id' && m !== 'person' && m !== 'pos')) continue;
         out[id] = m;
         n++;
     }

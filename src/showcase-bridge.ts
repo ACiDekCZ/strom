@@ -96,6 +96,8 @@ export function showcaseStatusOf(status: Record<string, unknown> | null): Record
     if (features.includes('queue.page') && features.includes('queue.kind')) {
         for (const f of SHOWCASE_QUEUE_FILTERS) if (!features.includes(f)) features.push(f);
     }
+    // A search by a task's place in the queue (12 or #12) the shim answers too, where the snapshot's queue is searched.
+    if (features.includes('queue.page') && features.includes('queue.search') && !features.includes('queue.searchPos')) features.push('queue.searchPos');
     return { ...status, features };
 }
 
@@ -237,6 +239,14 @@ function countedKind(taskKind: unknown, known: ReadonlySet<string>): string {
     return FIRST_TASK_KINDS.has(k) || known.has(k) ? k : 'other';
 }
 
+/** The place in the queue a search asks for (`12`, `#12`, `# 012`), else null. */
+export function queuePlaceAsked(q: string): number | null {
+    const m = /^#?\s*(\d{1,6})$/.exec(q.trim());
+    if (!m) return null;
+    const n = Number.parseInt(m[1], 10);
+    return n > 0 ? n : null;
+}
+
 /**
  * One page of the snapshot's queue, narrowed as the bridge narrows it (`branch`, `research`, `state`, `kind`,
  * `own`, `q`; `kind` and `research` as comma lists of `queue.kinds`), with the bridge's `counts` (spec 180: each
@@ -252,19 +262,25 @@ export function showcaseQueuePage(queue: Record<string, unknown>, query: URLSear
     const known = new Set((query.get('known') ?? '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean));
     const q = (query.get('q') ?? '').trim();
     const words = q ? folded(q).split(/\s+/).filter(Boolean) : [];
-    const rest = (i: Record<string, unknown>): boolean => {
+    const restBut = (i: Record<string, unknown>, searched: boolean): boolean => {
         if (branch && i.branch !== branch) return false;
         if (state && i.state !== state) return false;
         if (own && i.own !== own) return false;
-        if (words.length > 0) {
+        if (searched && words.length > 0) {
             const text = folded([i.text, i.id, i.person].filter(v => typeof v === 'string').join(' '));
             if (!words.every(w => text.includes(w))) return false;
         }
         return true;
     };
+    const rest = (i: Record<string, unknown>): boolean => restBut(i, true);
     const inLines = (i: Record<string, unknown>): boolean => !researches || researches.includes(String(i.research ?? ''));
     const inKinds = (i: Record<string, unknown>): boolean => !kinds || kinds.some(k => ofKind(i.taskKind, k, known));
-    const items = all.filter(i => rest(i) && inLines(i) && inKinds(i));
+    const found = all.filter(i => rest(i) && inLines(i) && inKinds(i));
+    // `12` or `#12`: the task 12th in the whole queue first (under the other filters, `match: "pos"`), then the rest as before.
+    const at = queuePlaceAsked(q);
+    const onPlace = at === null ? undefined
+        : all.find(i => i.pos === at && i.state !== 'parked' && restBut(i, false) && inLines(i) && inKinds(i));
+    const items = onPlace ? [onPlace, ...found.filter(i => i !== onPlace)] : found;
     const kindCounts: Record<string, number> = {};
     const lineCounts: Record<string, number> = {};
     for (const i of all) {
@@ -287,6 +303,7 @@ export function showcaseQueuePage(queue: Record<string, unknown>, query: URLSear
         rev: typeof queue.rev === 'string' ? queue.rev : revOf(queue.items),
         head: typeof queue.head === 'string' ? queue.head : '',
         ...(q ? { q } : {}),
+        ...(onPlace && typeof onPlace.id === 'string' ? { match: { [onPlace.id]: 'pos' } } : {}),
         counts: { kind: kindCounts, research: lineCounts },
     };
 }

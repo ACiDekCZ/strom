@@ -2021,6 +2021,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         queueCapNote: (k: number, n: number) => `Pokazano ${k} z ${n}. Resztę zawęzi filtr linii lub gałęzi.`,
         queueTitleCount: (title: string, n: number) => `${title} · ${numPl(n)}`,
         queueSearchPh: 'Szukaj zadania, osoby, archiwum…',
+        queueSearchPhPos: 'Szukaj tekstu, ID, osoby lub pozycji…',
         queueSearchAria: 'Szukaj w kolejce',
         queueSearchClear: 'Wyczyść wyszukiwanie',
         queueSearchLink: 'Szukaj w kolejce…',

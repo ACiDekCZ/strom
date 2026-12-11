@@ -7494,7 +7494,9 @@ export const researchUiMethods = uiModule({
             li.dataset.task = q.id;
             li.tabIndex = -1;
             const place = !parked ? q.pos : undefined;
-            const num = el('span', 'live-queue-num', place !== undefined ? String(place) : '–');
+            // Found by its place in the queue (`match: "pos"`, a search for 12 or #12): the number lit as a match.
+            const posMatch = place !== undefined && list.match?.[q.id] === 'pos';
+            const num = el('span', `live-queue-num${posMatch ? ' live-queue-num--match' : ''}`, place !== undefined ? String(place) : '–');
             if (place !== undefined) num.setAttribute('aria-label', L.branchQueuePos(place));
             li.appendChild(num);
             const house = houseTask(q);

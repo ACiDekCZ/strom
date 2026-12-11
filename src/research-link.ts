@@ -5564,6 +5564,11 @@ export const QUEUE_OWN_FEATURE = 'queue.own';
 export const QUEUE_PAGE_FEATURE = 'queue.page';
 /** `/status.features`: the queue is searched by its bridge (`GET /queue?q=`, with `q`, `match` and `elsewhere`; Strom Research 1.32). */
 export const QUEUE_SEARCH_FEATURE = 'queue.search';
+/**
+ * `/status.features` (spec 180, packed 3): the queue's search finds a task by its place in the whole queue too
+ * (`q=12` or `q=#12`: the task 12th, first among the results, `match: "pos"`).
+ */
+export const QUEUE_SEARCH_POS_FEATURE = 'queue.searchPos';
 /** The research diary (`GET <token>/diary`, Strom Research 1.39, spec 142): day by day what was researched and found; only where an agent works. */
 export const DIARY_FEATURE = 'diary';
 /** `/status.features`: the diary of a period in one read (`GET <token>/diary?from=&to=`, at most 92 days; `?brief=1`; spec 142 D1). */

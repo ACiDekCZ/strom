@@ -427,6 +427,13 @@ describe('the queue searched by its bridge (queue.search)', () => {
         }), { status: 200 })));
         const t = await fetchQueuePage(BASE2, { q: '815' }, 0, 50);
         expect(t.ok && t.match).toEqual({ T0815: 'id' });
+        // `pos` (queue.searchPos): the task found by its place in the queue, kept as a match.
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+            items: [{ id: 'T0040', text: 'a', state: 'next', pos: 12 }, { id: 'T0012', text: 'b', state: 'next', pos: 30 }], total: 2, from: 0,
+            rev: '3f9c2a71b0d4e8a5', head: 'f'.repeat(40), q: '#12', match: { T0040: 'pos', T0012: 'id', T0001: 'place' },
+        }), { status: 200 })));
+        const pos = await fetchQueuePage(BASE2, { q: '#12' }, 0, 50);
+        expect(pos.ok && pos.match).toEqual({ T0040: 'pos', T0012: 'id' });
     });
 
     it('a number outside the queue: where it is now (only the known states)', async () => {

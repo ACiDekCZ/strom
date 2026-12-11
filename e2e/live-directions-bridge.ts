@@ -243,9 +243,12 @@ function queuePage(b: ManagedBridge, query: URLSearchParams, features: readonly 
     let found: Record<string, unknown> = {};
     let match: Record<string, string> = {};
     if (q) {
+        // `queue.searchPos`: `12` or `#12` puts the task 12th in the whole queue first (`match: "pos"`), under the other filters.
+        const at = features.includes('queue.searchPos') ? /^#?\s*0*(\d+)$/.exec(q.trim()) : null;
+        const onPlace = at ? rest.find(t => t.pos === Number(at[1])) : undefined;
         const r = searchQueue(rest, q);
-        rest = r.rows;
-        match = r.match;
+        rest = onPlace ? [onPlace, ...r.rows.filter(t => t !== onPlace)] : r.rows;
+        match = onPlace ? { ...r.match, [String(onPlace.id)]: 'pos' } : r.match;
     }
     const rows = rest.filter(x => inLines(x) && inKinds(x));
     if (q) {

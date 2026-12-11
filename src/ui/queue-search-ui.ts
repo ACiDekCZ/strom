@@ -12,7 +12,7 @@
  */
 
 import { LiveSession, queuePaged } from './research-ui.js';
-import { QUEUE_SEARCH_FEATURE } from '../research-link.js';
+import { QUEUE_SEARCH_FEATURE, QUEUE_SEARCH_POS_FEATURE } from '../research-link.js';
 import { QUEUE_QUERY_MAX, queueQuery, type QueueList } from '../research-queue-pages.js';
 import { strings } from '../strings.js';
 import { overviewSearches, sectionBodyOf, type SectionSearch } from './section-search.js';
@@ -100,6 +100,11 @@ export function clearQueueSearch(focus = true): void {
     active()?.field.clear(focus);
 }
 
+/** The field's hint: with `queue.searchPos` it says a task's place in the queue finds it too (12 or #12). */
+export function queueSearchPlaceholder(s: Pick<LiveSession, 'features'> | null): string {
+    return s?.features?.includes(QUEUE_SEARCH_POS_FEATURE) ? strings.live.queueSearchPhPos : strings.live.queueSearchPh;
+}
+
 /** The first task's row of the queue's list under the field. */
 function firstRow(st: SearchState): HTMLElement | null {
     return sectionOf(st)?.querySelector<HTMLElement>('.live-queue > .live-queue-row[data-task]') ?? null;
@@ -113,6 +118,7 @@ export function queueSearchFor(s: LiveSession, redraw: () => void): QueueSearch 
     const had = active();
     if (had && had.treeId === s.treeId) {
         had.redraw = redraw;
+        had.field.update({ placeholder: queueSearchPlaceholder(s) });
         return had;
     }
     resetQueueSearch();
@@ -155,7 +161,7 @@ export function queueSearchFor(s: LiveSession, redraw: () => void): QueueSearch 
     };
     const field = overviewSearches.ensure({
         section: 'queue', mode: 'remote',
-        placeholder: L.queueSearchPh, ariaLabel: L.queueSearchAria, clearLabel: L.queueSearchClear,
+        placeholder: queueSearchPlaceholder(s), ariaLabel: L.queueSearchAria, clearLabel: L.queueSearchClear,
         maxLength: QUEUE_QUERY_MAX * 2,
         onInput: typed,
         onArrowDown: () => {

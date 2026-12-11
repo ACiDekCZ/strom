@@ -9,7 +9,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
     keepShowcaseResearch, forgetShowcaseResearch, restoreShowcaseResearch, showcaseSnapshot, resetShowcaseBridgeForTest,
-    showcaseBridgeAnswer, showcaseFetchInstalled, showcaseEventSource, showcaseQueuePage, showcaseStatusOf, showcaseUnanswered, SHOWCASE_READ_ONLY,
+    showcaseBridgeAnswer, showcaseFetchInstalled, showcaseEventSource, showcaseQueuePage, showcaseStatusOf, showcaseUnanswered, queuePlaceAsked, SHOWCASE_READ_ONLY,
 } from '../showcase-bridge.js';
 import { parseLiveBridge, showcaseBridgeBase, showcaseResearchKnown, withAppVersion } from '../research-link.js';
 import { storedResearchBridge, hasStoredResearchBridge, noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
@@ -202,6 +202,37 @@ describe('the queue narrowed as the bridge narrows it', () => {
         };
         expect(features(['queue.page', 'queue.kind'])).toEqual(['queue.page', 'queue.kind', 'queue.kinds', 'queue.ownNext']);
         expect(features(['queue.page'])).toEqual(['queue.page']);
+    });
+
+    it('finds a task by its place in the whole queue (12 or #12), first, under the other filters (packed 3)', () => {
+        const items = Array.from({ length: 14 }, (_, k) => ({
+            id: `T${String(k + 1).padStart(4, '0')}`, state: 'next', pos: k + 1,
+            text: k === 2 ? 'Matriky Fíškovy Lhoty 12' : `Sčítání Fíškovi ${k + 1}`, research: k % 2 ? 'G0002' : 'G0001',
+        }));
+        const q = { items, rev: 'a1b2c3d4e5f60718' };
+        const page = showcaseQueuePage(q, new URLSearchParams('q=12'));
+        // The 12th first (lit as `pos`), then the text matches as before (its number T0012 is the 12th itself).
+        expect(ids(page)).toEqual(['T0012', 'T0003']);
+        expect(page.match).toEqual({ T0012: 'pos' });
+        const hash = showcaseQueuePage(q, new URLSearchParams(`q=${encodeURIComponent('#12')}`));
+        expect(ids(hash)).toEqual(['T0012']);
+        expect(hash.match).toEqual({ T0012: 'pos' });
+        // A line leaving the 12th out: no place match, the texts alone.
+        const other = showcaseQueuePage(q, new URLSearchParams('q=12&research=G0001'));
+        expect(ids(other)).toEqual(['T0003']);
+        expect(other.match).toBeUndefined();
+        // Other queries as before; a parked task has no place.
+        expect(showcaseQueuePage(q, new URLSearchParams('q=T12')).match).toBeUndefined();
+        expect(queuePlaceAsked('# 012')).toBe(12);
+        expect(queuePlaceAsked('T12')).toBeNull();
+        expect(queuePlaceAsked('0')).toBeNull();
+        expect(queuePlaceAsked('12 a')).toBeNull();
+    });
+
+    it('says it searches by place where its queue is searched', () => {
+        const features = (f: string[]) => (showcaseStatusOf({ ...snapshot().status!, features: f })!.features as string[]);
+        expect(features(['queue.page', 'queue.search'])).toContain('queue.searchPos');
+        expect(features(['queue.page'])).not.toContain('queue.searchPos');
     });
 
     it('by state and by words, accents aside', () => {
