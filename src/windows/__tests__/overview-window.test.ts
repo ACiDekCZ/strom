@@ -163,6 +163,12 @@ describe('the actions an overview window may ask for', () => {
         expect(OVERVIEW_ACTION_IDS).not.toContain('queue-more');
         expect(readOverviewAction('queue-order', { task: 'T1', do: 'first' })).toBeNull();
         expect(readOverviewAction('queue-order', { task: '', do: 'next' })).toBeNull();
+        // The Queue's selection (spec 180 K1): its run's write or its Undo, checked as the bridge would.
+        expect(readOverviewAction('queue-bulk', { do: 'next', tasks: ['T1', 'T2'] })).toEqual({ action: 'queue-bulk', args: { do: 'next', tasks: ['T1', 'T2'] } });
+        expect(readOverviewAction('queue-bulk', { do: 'restore', was: [{ task: 'T1', state: 'parked', until: '2027-01-05' }] }))
+            .toEqual({ action: 'queue-bulk', args: { do: 'restore', was: [{ task: 'T1', state: 'parked', until: '2027-01-05' }] } });
+        expect(readOverviewAction('queue-bulk', { do: 'next', tasks: [] })).toBeNull();
+        expect(readOverviewAction('queue-bulk', { do: 'first', tasks: ['T1'] })).toBeNull();
         expect(readOverviewAction('highlight-end', {})).toBeNull();
         expect(readOverviewAction('highlight-end', { kind: 3 })).toBeNull();
     });
