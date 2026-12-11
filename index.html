@@ -17161,8 +17161,8 @@
         @media (hover: hover) { .focus-clear:hover { background: var(--hover-bg); color: var(--text); } }
         /* Hide every child shown in place (the card's children tab, src/renderer.ts
            updateChildrenShownUI): a button in the focus bar after the depth
-           steppers on the desktop; below it a chip floating at the top centre
-           of the tree (phone, phone held sideways, tablet). */
+           steppers on the desktop; below it a chip floating over the tree (at the
+           bottom on a phone held upright and a tablet, at the top held sideways). */
         .hide-shown-children,
         .hide-shown-children-chip {
             display: inline-flex;
@@ -17296,17 +17296,39 @@
             body:has(> #live-panel.phone-strip:not([hidden])):has(> .evidence-pill) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 76px + var(--live-strip-h, 0px)); }
             body:has(> #live-panel.phone-strip:not([hidden])):has(> .evidence-pill ~ .live-follow-pill) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 136px + var(--live-strip-h, 0px)); }
         }
-        /* The evidence pill (and the follow pill under it) stand at the top
-           centre above the phone width too: the chip goes below them, not under. */
-        @media (min-width: 641px) and (max-width: 1024px) {
+        /* A tablet (1211, as the phone since 1209): at the top the chip lay over a card once ancestors were shown,
+           so it stands at the bottom too, on the line of ↩ / ↪ (bottom bar + 16px, 44px; the chip 36px: 4px higher),
+           left of the zoom stack and the minimap (72px from the right) after them (16 / 68 + 44 + 8px),
+           rising with them over the legend (--nav-lift). The evidence pills stand at the top here: no lift for them.
+           A phone held sideways keeps its chip at the top. */
+        @media (min-width: 641px) and (max-width: 1024px) and (min-height: 501px), (min-width: 641px) and (max-width: 1024px) and (orientation: portrait) {
+            .hide-shown-children-chip {
+                position: fixed;
+                top: auto;
+                bottom: calc(var(--bottom-bar-h, 56px) + 20px);
+                left: 16px;
+                right: 72px;
+                width: fit-content;
+                max-width: none;
+                margin: 0 auto var(--nav-lift, 0px);
+                transform: none;
+            }
+            body.focus-nav-shown .hide-shown-children-chip { left: 68px; }
+            body.focus-nav-forward .hide-shown-children-chip { left: 120px; }
+        }
+        /* A phone held sideways above the phone width: the evidence pill (and the follow pill under it) stand at
+           the top centre, the chip below them, not under. */
+        @media (min-width: 641px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             /* Placed from the window like the pills (64px, 112px for the second), 38px tall */
             body:has(> .evidence-pill) .hide-shown-children-chip { position: fixed; top: 112px; }
             body:has(> .evidence-pill ~ .evidence-pill) .hide-shown-children-chip { top: 160px; }
         }
         /* By touch the pill with "Back to overview" is 54px tall (its 44px button): what stands below it moves down. */
-        @media (min-width: 641px) and (max-width: 1024px) and (pointer: coarse) {
+        @media (min-width: 641px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
             body:has(> .evidence-pill--back) .hide-shown-children-chip { top: 126px; }
             body:has(> .evidence-pill--back ~ .evidence-pill) .hide-shown-children-chip { top: 174px; }
+        }
+        @media (min-width: 641px) and (max-width: 1024px) and (pointer: coarse) {
             /* body: above the later 112px of the follow pill under the highlight pill. */
             body .evidence-pill--back ~ .live-follow-pill { top: 126px; }
         }

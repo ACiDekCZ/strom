@@ -719,8 +719,8 @@ test('a narrow window with a mouse, German: "+ child" under the pointer stands c
     await expect(pill).toBeVisible();
 });
 
-test('tablet and a phone held sideways: the chip stands below the evidence pill, not under it', async ({ page }) => {
-    for (const viewport of [{ width: 1024, height: 768 }, { width: 844, height: 390 }]) {
+test('a phone held sideways: the chip stands below the evidence pill, not under it', async ({ page }) => {
+    for (const viewport of [{ width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await setup(page);
         await tabOf(page, ANCESTOR).click();
@@ -742,6 +742,26 @@ test('tablet and a phone held sideways: the chip stands below the evidence pill,
         await expect(pill).toHaveCount(0);
         expect((await chip.boundingBox())!.y, label).toBe(alone.y);
     }
+});
+
+test('a tablet (1211): the chip at the bottom on the line of ↩, the evidence pill at the top moves neither', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await setup(page);
+    await tabOf(page, ANCESTOR).click();
+    const chip = page.locator('#hide-shown-children-chip');
+    await expect(chip).toBeVisible();
+    const alone = (await chip.boundingBox())!;
+    const back = (await page.locator('#focus-back-btn').boundingBox())!;
+    expect(Math.abs(alone.y + alone.height / 2 - (back.y + back.height / 2))).toBeLessThanOrEqual(2);
+    expect(alone.x).toBeGreaterThanOrEqual(back.x + back.width + 8);
+    await page.evaluate(() => window.Strom.UI.showEvidenceLevels());
+    const pill = page.locator('#evidence-pill');
+    await expect(pill).toBeVisible();
+    const p = (await pill.boundingBox())!;
+    const c = (await chip.boundingBox())!;
+    expect(c.y).toBeGreaterThanOrEqual(p.y + p.height);
+    expect(c.y).toBe(alone.y);
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('#hide-shown-children-chip') !== null, [c.x + c.width / 2, c.y + c.height / 2])).toBe(true);
 });
 
 test.describe('phone 390 × 844', () => {
