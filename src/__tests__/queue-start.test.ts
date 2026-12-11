@@ -137,3 +137,32 @@ describe('starts side by side (spec 126 U10: the general run and a direction\'s 
         expect(runStartProven({ working: [{}] }, 'G0002')).toBe(false);
     });
 });
+
+describe('Try again of a run with its own agent, model and effort (spec 181 §3)', () => {
+    it('hands over the same link once more, its agent=, model= and effort= with it', async () => {
+        const g = globalThis as { document?: unknown };
+        const had = 'document' in g;
+        const doc = g.document;
+        // beginRunWork reads the page only for where Now is seen and a placeholder element of the launch.
+        g.document = { getElementById: () => null, createElement: () => ({}), addEventListener: () => undefined, removeEventListener: () => undefined, querySelector: () => null, querySelectorAll: () => [] };
+        try {
+            const { researchLiveMethods } = await import('../ui/research-live-ui.js');
+            const url = 'strom-research://work?tree=R-QUEUE&do=tasks&task=T0412,T0413&agent=opencode&model=&effort=high';
+            const launchResearchLink = vi.fn(() => new Promise(r => setTimeout(() => r('limit'), QUEUE_START_MS)));
+            const ui = {
+                activeResearchId: () => RID, queueWorkMenuState: () => null, launchResearchLink,
+                renderLivePanel: () => undefined,
+            };
+            researchLiveMethods.beginRunWork.call(ui as never, url);
+            expect(launchResearchLink).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(QUEUE_START_MS + 500);
+            expect(queueStartOf(RID)?.phase).toBe('silent');
+            researchLiveMethods.retryQueueWork.call(ui as never);
+            expect(launchResearchLink).toHaveBeenCalledTimes(2);
+            expect(launchResearchLink.mock.calls.map(c => (c as unknown[])[0])).toEqual([url, url]);
+        } finally {
+            if (had) g.document = doc;
+            else delete g.document;
+        }
+    });
+});

@@ -93,6 +93,12 @@ describe('the actions an overview window may ask for', () => {
         // Work on the queue (spec 052 §5): the choice as text, the agent's toast in the main window.
         expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'tasks', n: '7' }, kind: 'agent' }))
             .toEqual({ action: 'research-link', args: { link: 'work', params: { workDo: 'tasks', n: '7' }, kind: 'agent' } });
+        // The run's own agent, model and effort (spec 181 §3) pass unchanged, an empty model too.
+        const runWith = { workDo: 'loop', runWith: { agent: 'opencode', model: '', effort: 'high' } };
+        expect(readOverviewAction('research-link', { link: 'work', params: runWith, kind: 'agent' }))
+            .toEqual({ action: 'research-link', args: { link: 'work', params: runWith, kind: 'agent' } });
+        expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'tasks', workTasks: ['T0412', 'T0413'], runWith: { model: 'sonnet' } } }))
+            .toEqual({ action: 'research-link', args: { link: 'work', params: { workDo: 'tasks', workTasks: ['T0412', 'T0413'], runWith: { model: 'sonnet' } } } });
         // A page of the queue or of its search (spec 052 §1 in the window): the filter, the text as the bridge takes it, where and how many.
         expect(readOverviewAction('queue-list', { filter: { state: 'next' }, from: 50, count: 50, slot: 'queue' }))
             .toEqual({ action: 'queue-list', args: { filter: { state: 'next' }, from: 50, count: 50 } });
@@ -137,6 +143,9 @@ describe('the actions an overview window may ask for', () => {
         // A research link is one of the research's actions with plain parameters, never an address.
         expect(readOverviewAction('research-link', { link: 'https://example.org' })).toBeNull();
         expect(readOverviewAction('research-link', { link: 'chat', params: { person: { toString: 1 } } })).toBeNull();
+        expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'loop', runWith: { agent: 7 } } })).toBeNull();
+        expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'loop', runWith: { url: 'x' } } })).toBeNull();
+        expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'loop', runWith: ['claude'] } })).toBeNull();
         expect(readOverviewAction('waiting-file', { itemId: 'W1', file: 'not a file' })).toBeNull();
         expect(readOverviewAction('queue-list', { filter: { state: 'all' }, from: 0, count: 50 })).toBeNull();
         expect(readOverviewAction('queue-list', { filter: { q: 7 }, from: 0, count: 50 })).toBeNull();

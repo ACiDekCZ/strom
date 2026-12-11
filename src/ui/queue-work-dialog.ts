@@ -209,6 +209,20 @@ export function lineWorkQueue(state: QueueWorkState, line: string): LiveQueueIte
     return state.queue.filter(q => queueTaskTakenByLine(q, lines, runs) === line);
 }
 
+/**
+ * Exactly the tasks chosen (spec 181 §3, "Process now"), in their order: as the status says them (up next), a
+ * task the status does not carry (yet) by its id alone.
+ */
+export function pickedWorkQueue(state: Pick<QueueWorkState, 'queue'>, tasks: readonly string[]): LiveQueueItem[] {
+    return tasks.map((id): LiveQueueItem => {
+        const q = state.queue.find(x => x.id === id);
+        if (!q) return { id, text: '', state: 'next' };
+        // Taken now whatever their place or mark said: no "next" tag, never "off the lines".
+        const { offLine: _off, own: _own, ...rest } = q;
+        return { ...rest, state: 'next' };
+    });
+}
+
 /** The agents to choose from (`run.agents` with two or more; null: no choice drawn, the research's default goes). */
 export function workDialogAgents(state: QueueWorkState): LiveAgent[] | null {
     return runAgentsOn(state.features) && (state.agents?.length ?? 0) >= 2 ? state.agents! : null;
@@ -504,8 +518,9 @@ export const queueWorkMethods = uiModule({
     /**
      * The dialog of "Work on the queue…" (`scope` empty) or of a direction's own run (`scope.line`): how to work,
      * what comes first, then the research's terminal. With the research's offer (`run.choose`, spec 181 §2) the
-     * block "Agent" on top: what this run works with, changed for this run only. `scope.tasks` (spec 181 §3):
-     * the link of exactly these tasks (`do=tasks&task=`); the dialog's look for them is drawn by its caller.
+     * block "Agent" on top: what this run works with, changed for this run only. `scope.tasks` (spec 181 §3, D1,
+     * "Process now"): exactly these tasks (`do=tasks&task=`) – the heading with their count, no Automatically /
+     * Only N, First up of them, nothing on the directions skipped or the runs adding up.
      */
     showWorkDialog(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string; base?: string; tasks?: readonly string[] }): void {
         this.closeQueueWorkDialog(false);
@@ -517,16 +532,17 @@ export const queueWorkMethods = uiModule({
         const L = strings.live;
         opener = from;
         const line = scope.line ?? null;
+        const picked = !line && scope.tasks && scope.tasks.length > 0 ? scope.tasks : null;
         const counted = queueWorkCounted(state);
         const noGate = !!state.work && state.work.gate === null;
         // A direction's run: its queue and its count up next (`queueCounts.research`); else the whole queue.
         const lineTotal = line ? state.queueCounts?.research[line.id] : undefined;
         // The whole queue: without the tasks of the directions with their own run (spec 126 U10 §6), said under the box.
         const general = line ? null : generalWorkQueue(state);
-        let queue: readonly LiveQueueItem[] = line ? lineWorkQueue(state, line.id) : general!.queue;
-        const skipsText = general ? queueWorkSkipsText(general.skips) : null;
+        let queue: readonly LiveQueueItem[] = line ? lineWorkQueue(state, line.id) : picked ? pickedWorkQueue(state, picked) : general!.queue;
+        const skipsText = general && !picked ? queueWorkSkipsText(general.skips) : null;
         const session = queueWorkSessionLine(state.work);
-        const addsUp = runLinesOn(state.features) ? workDialogAddsUp(state) : 0;
+        const addsUp = runLinesOn(state.features) && !picked ? workDialogAddsUp(state) : 0;
         // The run's own agent, model and effort (spec 181 §2): with the offer, the direction's agent is not drawn nor kept (K2.2).
         const choices = runChoicesOf(state);
         const agents = line && !choices ? workDialogAgents(state) : null;
@@ -542,13 +558,16 @@ export const queueWorkMethods = uiModule({
             const first = queueWorkFirst(q);
             // The tasks after it (not the count in "Only [n] tasks"): folded at every opening.
             const more = queueWorkMore(q, first);
-            const moreCount = line ? queueWorkMoreCount({ ...state, queue: q }, more, lineTotal) : queueWorkMoreCount(state, more, general!.total);
+            // Chosen tasks: "More (n − 1)", nothing beyond them.
+            const pickedTotal = picked ? picked.length : undefined;
+            const moreCount = picked ? (more.length > 0 ? String(more.length) : null)
+                : line ? queueWorkMoreCount({ ...state, queue: q }, more, lineTotal) : queueWorkMoreCount(state, more, general!.total);
             if (!first && !session) return '';
             return `
                 <div class="queue-work__first">
                     ${first ? `<div class="queue-work__first-label">${esc(L.queueWorkFirst)}</div>
                     <div class="queue-work__first-task"><strong>${esc(first.id)}</strong> ${esc(first.text)}</div>` : ''}
-                    ${moreCount !== null ? `<button type="button" class="link-button queue-work__more-btn" id="queue-work-more-btn" aria-expanded="false" aria-controls="queue-work-more" aria-label="${esc(L.queueWorkMoreAria(moreCount))}" data-count="${esc(moreCount)}"><span class="queue-work__more-label">${esc(L.queueWorkMore(moreCount))}</span><span class="queue-work__chev" aria-hidden="true"></span></button>${queueWorkMoreHtml(line ? { ...state, queue: q } : state, more, line ? { total: lineTotal } : undefined, general?.total)}` : ''}
+                    ${moreCount !== null ? `<button type="button" class="link-button queue-work__more-btn" id="queue-work-more-btn" aria-expanded="false" aria-controls="queue-work-more" aria-label="${esc(L.queueWorkMoreAria(moreCount))}" data-count="${esc(moreCount)}"><span class="queue-work__more-label">${esc(L.queueWorkMore(moreCount))}</span><span class="queue-work__chev" aria-hidden="true"></span></button>${queueWorkMoreHtml(line || picked ? { ...state, queue: q } : state, more, line ? { total: lineTotal } : undefined, pickedTotal ?? general?.total)}` : ''}
                     ${session ? `<div class="queue-work__session">${esc(session)}</div>` : ''}
                 </div>`;
         };
@@ -556,7 +575,8 @@ export const queueWorkMethods = uiModule({
                     <div class="queue-work__head">
                         <div class="queue-work__head-kicker">${esc(L.lineRunKicker)}</div>
                         <h2 id="queue-work-title"><span class="queue-work__glyph" aria-hidden="true">${esc(directionGlyph(line))}</span> ${esc(line.name)} <span class="code">${esc(line.id)}</span></h2>
-                    </div>` : `
+                    </div>` : picked ? `
+                    <h2 id="queue-work-title">${esc(strings.verify.processNow)} <span class="code">· ${esc(L.dirTasks(picked.length))}</span></h2>` : `
                     <h2 id="queue-work-title">${esc(L.queueWorkTitle)}</h2>`;
         // The agent: a segment while it fits (a few short names), else the dialogs' select (five agents of a real research).
         const agentSegHtml = (list: readonly LiveAgent[]): string =>
@@ -573,12 +593,13 @@ export const queueWorkMethods = uiModule({
         overlay.className = 'modal-overlay active';
         overlay.id = DIALOG_ID;
         if (line) overlay.dataset.direction = line.id;
+        if (picked) overlay.dataset.scope = 'tasks';
         if (rid) overlay.dataset.research = rid;
         overlay.innerHTML = `
-            <div class="modal modal--sm queue-work${line ? ' queue-work--line' : ''}" role="dialog" data-dialog-kind="choice" aria-modal="true" aria-labelledby="queue-work-title">
+            <div class="modal modal--sm queue-work${line ? ' queue-work--line' : picked ? ' queue-work--tasks' : ''}" role="dialog" data-dialog-kind="choice" aria-modal="true" aria-labelledby="queue-work-title">
                 <div class="modal-header">${head}
                     <button type="button" class="close-btn" id="queue-work-close-x" aria-label="${esc(strings.buttons.close)}">&times;</button>
-                </div>${agentHtml}${withHtml}
+                </div>${agentHtml}${withHtml}${picked ? '' : `
                 <div class="queue-work__opts" role="radiogroup" aria-labelledby="queue-work-title">
                     <label class="queue-work__opt sel-opt" data-sel-form="tile">
                         <input type="radio" name="queue-work-mode" value="loop" checked aria-labelledby="queue-work-auto" aria-describedby="queue-work-auto-hint${noGate ? ' queue-work-nogate' : ''}">
@@ -596,14 +617,14 @@ export const queueWorkMethods = uiModule({
                             <span class="queue-work__opt-hint" id="queue-work-only-hint">${esc(L.queueWorkOnlyHint(n0))}</span>
                         </span>
                     </label>` : ''}
-                </div>${firstHtml(queue)}
+                </div>`}${firstHtml(queue)}
                 ${skipsText ? `<p class="queue-work__adds queue-work__skips">${esc(skipsText)}</p>` : ''}
                 ${addsUp > 0 ? `<p class="queue-work__adds">${esc(L.runsAddUp(addsUp))}</p>` : ''}
                 ${line ? '<p class="queue-work__held" id="queue-work-held" role="status" hidden></p>' : ''}
                 <div class="buttons queue-work__foot">
                     <p class="queue-work__confirm">${esc(workConfirmText(state.work))}</p>
                     <button type="button" class="secondary" id="queue-work-cancel" data-dismiss>${esc(strings.buttons.cancel)}</button>
-                    <button type="button" class="primary" id="queue-work-open">${researchActionLabel(line ? L.lineRunStart : L.queueWorkOpenTerm, researchLinkMark('work'))}</button>
+                    <button type="button" class="primary" id="queue-work-open">${researchActionLabel(line || picked ? L.lineRunStart : L.queueWorkOpenTerm, researchLinkMark('work'))}</button>
                 </div>
             </div>`;
         document.body.appendChild(overlay);
@@ -617,7 +638,7 @@ export const queueWorkMethods = uiModule({
         const extra = (): QueueWorkExtra => ({
             ...(line ? { research: line.id, ...(agents && agent ? { agent } : {}) } : {}),
             ...(runWith ? { runWith: runChoiceParams(runWith.choices, runWith.chosen) } : {}),
-            ...(scope.tasks ? { tasks: scope.tasks } : {}),
+            ...(picked ? { tasks: picked } : {}),
         });
         const held = (): boolean => overlay.dataset.held === 'true' || overlay.dataset.withHeld === 'true';
         /** The rows' look, the count's words and its validity (an invalid count: no opening while chosen). */
@@ -774,39 +795,51 @@ export const queueWorkMethods = uiModule({
         sync();
         // Focus after the skeleton has wrapped the body (moving a node drops focus).
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
-        radios.find(r => r.checked)?.focus();
+        // Chosen tasks have no choice of how to work: the focus on the start.
+        (radios.find(r => r.checked) ?? (picked ? open : null))?.focus();
     },
 
     /**
      * The queue's work (10.2) or a line's run (10.9) started from a device (spec 094 K3.15): what the dialog says,
      * told to the sheet of the start (device-agent-ui.ts); its choice Automatically / Only N asks with its own link.
+     * With the research's offer (spec 181 §3, D4, `run.choose`) the sheet has the block "Agent" too: what the run
+     * works with, changed for this run only (its link asked anew); `scope.tasks`: exactly these tasks ("Process now").
      */
-    startWorkFromDevice(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string }): void {
+    startWorkFromDevice(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string; tasks?: readonly string[] }): void {
         const tree = scope.researchId ?? this.activeResearchId();
         if (!tree) return;
         const line = scope.line ?? null;
-        // With the research's offer (spec 181, `run.choose`) the direction's agent is neither chosen nor kept (K2.2).
-        const agents = line && !runChoicesOf(state) ? workDialogAgents(state) : null;
+        const picked = !line && scope.tasks && scope.tasks.length > 0 ? scope.tasks : null;
+        const choices = runChoicesOf(state);
+        // With the research's offer the direction's agent is neither chosen nor kept (K2.2).
+        const agents = line && !choices ? workDialogAgents(state) : null;
         const agentId = line && agents ? lineRunAgent(line, agents, tree) : null;
         const agentName = agentId ? agents?.find(a => a.id === agentId)?.name ?? '' : '';
-        const extra = line ? { research: line.id, ...(agentId ? { agent: agentId } : {}) } : {};
-        const linkFor = (mode: 'loop' | 'tasks'): string | null => {
-            const params = queueWorkParams(mode, WORK_TASKS_DEFAULT, extra);
+        const extra: QueueWorkExtra = line ? { research: line.id, ...(agentId ? { agent: agentId } : {}) } : picked ? { tasks: picked } : {};
+        const linkFor = (mode: 'loop' | 'tasks', chosen?: RunChoice): string | null => {
+            const runWith = choices && chosen ? runChoiceParams(choices, chosen) : null;
+            const params = queueWorkParams(mode, WORK_TASKS_DEFAULT, { ...extra, ...(runWith ? { runWith } : {}) });
             const url = params ? researchSchemeUrl('work', { tree, ...params }) : null;
             return url && researchDeviceAgentLink(url) ? url : null;
         };
-        const link = linkFor('loop');
+        const choose = choices ? { choices, chosen: runWithStart(choices), open: false } : null;
+        const link = linkFor('loop', choose?.chosen);
         if (!link) return;
-        const general = line ? null : generalWorkQueue(state);
-        const queue = line ? lineWorkQueue(state, line.id) : general!.queue;
-        const tasks = line ? state.queueCounts?.research[line.id] ?? queue.length : general!.total ?? queue.length;
+        const general = line || picked ? null : generalWorkQueue(state);
+        const queue = line ? lineWorkQueue(state, line.id) : picked ? pickedWorkQueue(state, picked) : general!.queue;
+        const tasks = line ? state.queueCounts?.research[line.id] ?? queue.length : picked ? picked.length : general!.total ?? queue.length;
         const first = queueWorkFirst(queue);
+        const firstText = first ? (first.text ? `${first.text} (${first.id})` : first.id) : '';
+        const segment = queueWorkCounted(state) && !picked;
         void this.startAgentFromDevice(link, {
             tree, from, ...(line ? { label: line.name } : {}),
             sheet: {
                 kind: line ? 'line' : 'queue', tasks, ...(line ? { lineName: line.name } : {}),
-                ...(first ? { first: `${first.text} (${first.id})` } : {}), ...(agentName ? { agent: agentName } : {}),
-                ...(queueWorkCounted(state) ? { mode: { n: WORK_TASKS_DEFAULT, on: 'loop' as const }, linkFor } : {}),
+                ...(picked ? { title: strings.verify.processNow, picked: picked.length } : {}),
+                ...(firstText ? { first: firstText } : {}), ...(agentName ? { agent: agentName } : {}),
+                ...(segment ? { mode: { n: WORK_TASKS_DEFAULT, on: 'loop' as const } } : {}),
+                ...(segment || choose ? { linkFor } : {}),
+                ...(choose ? { choose } : {}),
             },
         }).then(r => {
             // The agent chosen is kept for the line once it starts (spec 126 U10 §2).

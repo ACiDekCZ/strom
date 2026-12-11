@@ -45,6 +45,7 @@ import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
 import { factVerifyStartedHere, factWaitsForVerify, markVerifyPending, verifyKindName } from './verify-ui.js';
 import { verifyRefusalText } from '../verify-refusal.js';
+import { runChoicesOf } from '../run-choices.js';
 import { VERIFY_PERSON_ACTION, satMainForward } from '../windows/window-sat-research.js';
 
 export const VERIFY_PERSON_DIALOG_ID = 'verify-person-modal';
@@ -1119,11 +1120,27 @@ export const verifyPersonMethods = uiModule({
         const url = kind === 'process' && !this.activeResearchNoAgent() && activeResearchId() === rid.toLowerCase()
             ? this.activeResearchLink('work', { workDo: 'tasks', workTasks: r.tasks }) : null;
         if (!url) { this.showToast(v.bulkStartedHead(r.facts), BULK_STARTED_MS); return; }
-        // Its mark from the one map (RESEARCH_LINK_MARKS, `work`: the AI badge and the terminal mark).
+        // Its mark from the one map (RESEARCH_LINK_MARKS, `work`: the AI badge and the terminal mark). With the
+        // research's offer of agents (`run.choose`, spec 181 §3, D1) the dialog of the start narrowed to its tasks.
         this.showToast(v.bulkStartedIdle(r.facts), BULK_PROCESS_MS, {
             closable: true, kind: 'verify-process',
-            action: { label: v.processNow, run: () => this.beginRunWork(url), ...researchLinkFlags(url) },
+            action: { label: v.processNow, run: () => this.showProcessNowDialog(rid, r.tasks, url), ...researchLinkFlags(url) },
         });
+    },
+
+    /**
+     * "Process now" (spec 181 §3, D1): with the research's offer (`run.choose`) the dialog of a run's start on
+     * exactly these tasks – what the run works with, changed for this run only; without it today's one click
+     * (`url`, the link on the tasks).
+     */
+    showProcessNowDialog(rid: string, tasks: readonly string[], url: string): void {
+        const at = this.queueWorkMenuState();
+        const state = at && activeResearchId() === rid.toLowerCase() ? at.state : this.researchStatusOf(rid);
+        if (!state || !runChoicesOf(state) || tasks.length === 0) {
+            this.beginRunWork(url);
+            return;
+        }
+        this.showWorkDialog(state, null, { tasks, researchId: rid });
     },
 
     // ==================== The toast after a run (10m) ====================

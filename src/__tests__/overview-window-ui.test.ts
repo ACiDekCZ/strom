@@ -267,6 +267,17 @@ describe('the window\'s actions run today\'s functions', () => {
         expect(ui.launchResearchLink).toHaveBeenCalledWith('strom-research://chat?tree=R1', 'agent');
     });
 
+    it('a run started in the window (spec 181 §3): its own agent, model and effort reach the link unchanged, then the start', () => {
+        fake.live = liveOf();
+        const url = 'strom-research://work?tree=R1&do=tasks&task=T0412,T0413&agent=opencode&model=&effort=high';
+        const ui = fakeUi({ activeResearchLink: vi.fn(() => url), beginRunWork: vi.fn(), launchResearchLink: vi.fn() });
+        const params = { workDo: 'tasks', workTasks: ['T0412', 'T0413'], runWith: { agent: 'opencode', model: '', effort: 'high' } };
+        run(ui, { action: 'research-link', args: { link: 'work', params, kind: 'agent' } });
+        expect(ui.activeResearchLink).toHaveBeenCalledWith('work', params);
+        expect(ui.beginRunWork).toHaveBeenCalledWith(url, undefined);
+        expect(ui.launchResearchLink).not.toHaveBeenCalled();
+    });
+
     it('"Add file" of the window: the write\'s outcome goes back, the snapshot says the write runs meanwhile (§11.2)', async () => {
         fake.live = liveOf({ waiting: [{ id: 'T7', kind: 'question', actions: ['file'] }] } as unknown as Partial<LiveSession>);
         let finish!: (v: unknown) => void;

@@ -13,10 +13,24 @@ const LINE = { id: 'G0001', name: 'Zvonařík line pod Kozincem', state: 'active
 const TRY_FIRST = [...VERIFY_FEATURES, 'verify.tryFirst', 'work.tasks'];
 const TASKS = ['T0412', 'T0413', 'T0414'];
 const LINKS = ['send', 'open', 'live', 'app', 'setup', 'work'];
+/** The research's `work` with its offer of agents for a run (spec 181 §3). */
+const CHOOSE = [...TRY_FIRST, 'work.link', 'run.choose'];
 
-async function setup(page: Page, opts: { features?: string[]; bulkStart?: Record<string, unknown>; links?: string[] } = {}): Promise<FakeVerify> {
+/** The research's offer of agents for a run (spec 181, `work.choices` with `run.choose`). */
+const OFFER = {
+    agents: [
+        { id: 'claude', name: 'Claude Code', ready: true, models: [{ id: 'opus', name: 'Opus', nowName: 'Opus 5.5' }, { id: 'sonnet', name: 'Sonnet' }],
+            efforts: ['low', 'medium', 'high'], default: { model: 'opus', effort: 'medium' } },
+        { id: 'opencode', name: 'OpenCode', ready: true, models: [{ id: '', name: '' }], efforts: [], default: { model: '', effort: '' } },
+    ],
+    default: { agent: 'claude', model: 'opus', effort: 'medium' },
+    own: { agent: false, model: false, effort: false },
+};
+
+async function setup(page: Page, opts: { features?: string[]; bulkStart?: Record<string, unknown>; links?: string[]; choices?: boolean } = {}): Promise<FakeVerify> {
     const bridge = await fakeBridge(page, {
-        features: opts.features ?? TRY_FIRST, links: opts.links ?? LINKS, treeGed: verifyGed(), statusExtra: { researches: [LINE] },
+        features: opts.features ?? TRY_FIRST, links: opts.links ?? LINKS, treeGed: verifyGed(),
+        statusExtra: { researches: [LINE], ...(opts.choices ? { work: { gate: null, minutes: 0, confirm: 'ask', choices: OFFER } } : {}) },
     });
     const verify = await fakeVerify(page, bridge, { bulkStart: opts.bulkStart });
     await openResearch(page, { ged: verifyGed() });
@@ -53,6 +67,8 @@ async function processNow(page: Page, verify: FakeVerify): Promise<void> {
     await act.click();
     await expect.poll(() => links(page)).toContainEqual(
         expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}$`)));
+    // Without the research's offer of agents: one click, no dialog.
+    await expect(page.locator('#queue-work-modal')).toHaveCount(0);
 }
 
 test.describe('verify: Try on N at the head of the queue, Process now (spec 065 P7)', () => {
@@ -123,5 +139,61 @@ test.describe('verify: Try on N at the head of the queue, Process now (spec 065 
         expect(await t.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
         await processNow(page, verify);
+    });
+
+    test('with the research\'s offer of agents (run.choose, spec 181 §3 D1): Process now opens the start narrowed to its tasks', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await setup(page, { features: CHOOSE, choices: true, bulkStart: { tasks: TASKS, first: true, working: false } });
+        await startTry(page);
+        const act = toast(page).locator('.toast-action');
+        await expect(act).toContainText('Process now');
+        await expect(act.locator('.research-ai-badge')).toHaveCount(1);
+        await act.click();
+        const dialog = page.locator('#queue-work-modal [role="dialog"]');
+        await expect(dialog).toBeVisible();
+        expect(await links(page)).toEqual([]);
+        // No choice of how to work: the focus on the start.
+        await expect(dialog.locator('#queue-work-open')).toBeFocused();
+        await expect(dialog.locator('#queue-work-title')).toHaveText('Process now · 3 tasks');
+        await expect(dialog.locator('#queue-work-title .code')).toHaveText('· 3 tasks');
+        // No Automatically / Only N; First up of its tasks with More (2); nothing on directions skipped or runs adding up.
+        await expect(dialog.locator('.queue-work__opts, .queue-work__skips, .queue-work__adds')).toHaveCount(0);
+        await expect(dialog.locator('.queue-work__first-task')).toContainText('T0412');
+        await expect(dialog.locator('#queue-work-more-btn')).toHaveText(/More \(2\)/);
+        await dialog.locator('#queue-work-more-btn').click();
+        await expect(dialog.locator('.queue-work__more-row strong')).toHaveText(['T0413', 'T0414']);
+        await expect(dialog.locator('.queue-work__more-rest')).toHaveCount(0);
+        // The block "Agent" of §2: the default collapsed, no mark; the start "Start" with AI + terminal.
+        const w = dialog.locator('.queue-work__with');
+        await expect(w.locator('.queue-work__with-val')).toHaveText('Claude Code · Opus (now Opus 5.5) · standard (default)');
+        await expect(w.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        const start = dialog.locator('#queue-work-open');
+        await expect(start).toContainText('Start');
+        await expect(start.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(start.locator('.research-open-mark')).toHaveCount(1);
+        await expect(dialog.locator('.queue-work__confirm')).toHaveText('The research terminal confirms the start. Ctrl-C in its window or Finish and stop in Now stops the work.');
+        // A model for this run only: one-off, and the link carries only it.
+        await w.locator('[data-act="with-open"]').click();
+        await w.locator('select[data-field="model"]').selectOption('sonnet');
+        await expect(w.locator('.read-who-tag')).toHaveText('one-off');
+        await start.click();
+        await expect(page.locator('#queue-work-modal')).toHaveCount(0);
+        await expect.poll(() => links(page)).toEqual([
+            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}&model=sonnet$`))]);
+    });
+
+    test('with the offer and nothing changed: the link on its tasks as today; Cancel starts nothing', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await setup(page, { features: CHOOSE, choices: true, bulkStart: { tasks: TASKS, first: true, working: false } });
+        await startTry(page);
+        await toast(page).locator('.toast-action').click();
+        const dialog = page.locator('#queue-work-modal [role="dialog"]');
+        await dialog.locator('#queue-work-cancel').click();
+        await expect(page.locator('#queue-work-modal')).toHaveCount(0);
+        expect(await links(page)).toEqual([]);
+        await page.evaluate(() => window.Strom.UI.showWorkDialog(window.Strom.UI.queueWorkMenuState()!.state, null, { tasks: ['T0412', 'T0413', 'T0414'] }));
+        await dialog.locator('#queue-work-open').click();
+        await expect.poll(() => links(page)).toEqual([
+            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}$`))]);
     });
 });

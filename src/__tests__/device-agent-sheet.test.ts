@@ -8,6 +8,7 @@ import {
     deviceAgentOnlyLabel, deviceAgentRefusedAction, deviceAgentSheetKindOf, deviceAgentSheetModel,
 } from '../ui/device-agent-ui';
 import type { DeviceAgentAsk } from '../device/device-agent';
+import { sanitizeRunChoices, type RunChoices } from '../run-choices';
 
 const ASK: DeviceAgentAsk = {
     what: 'Start the agent on the queue?',
@@ -108,5 +109,65 @@ describe('the action a refusal names', () => {
         ['link.nonsense', 'strom-research://work?tree=r1', null],
     ])('%s %s → %s', (action, link, out) => {
         expect(deviceAgentRefusedAction(action, link)).toBe(out);
+    });
+});
+
+describe('spec 181 §3 (D4): the run\'s own choice in the sheet', () => {
+    const L = () => strings.live;
+    const OFFER = {
+        agents: [
+            { id: 'claude', name: 'Claude Code', ready: true, models: [{ id: 'opus', name: 'Opus', nowName: 'Opus 5.5' }, { id: 'sonnet', name: 'Sonnet' }],
+                efforts: ['low', 'medium', 'high'], default: { model: 'opus', effort: 'medium' } },
+            { id: 'opencode', name: 'OpenCode', ready: true, models: [{ id: '', name: '' }], efforts: [], default: { model: '', effort: '' } },
+            { id: 'codex', name: 'Codex', ready: false, why: 'limit', models: [], efforts: [], default: { model: '', effort: '' } },
+        ],
+        default: { agent: 'claude', model: 'opus', effort: 'medium' },
+        own: { agent: false, model: false, effort: false },
+    };
+    const offer = (patch: Record<string, unknown> = {}): RunChoices => sanitizeRunChoices({ ...structuredClone(OFFER), ...patch })!;
+    const LINE = 'strom-research://work?tree=r1&do=loop&research=G2';
+
+    it('a line with the offer: the block instead of the row "Agent: …", the default collapsed; the start free', () => {
+        const c = offer();
+        const m = deviceAgentSheetModel({ lineName: 'Ancestors of Bohumil', tasks: 5, agent: 'Codex',
+            choose: { choices: c, chosen: { ...c.default }, open: false } }, ASK, 'Pracovna', LINE);
+        expect(m.rows.some(r => r.icon === 'agent')).toBe(false);
+        expect(m.with?.open).toBe(false);
+        expect(m.with?.view.summary).toBe('Claude Code · Opus (now Opus 5.5) · standard');
+        expect(m.with?.view.isDefault).toBe(true);
+        expect(m.held).toBe(false);
+        // Without the offer: today's row.
+        const today = deviceAgentSheetModel({ lineName: 'Ancestors of Bohumil', agent: 'Codex' }, ASK, 'Pracovna', LINE);
+        expect(today.with).toBeNull();
+        expect(today.rows[1].text).toBe(`${L().lineRunAgent}: Codex`);
+    });
+
+    it('a one-off choice unfolded; an agent that cannot run holds the start; none at all says so', () => {
+        const c = offer();
+        const m = deviceAgentSheetModel({ kind: 'queue', tasks: 12, choose: { choices: c, chosen: { agent: 'opencode', model: '', effort: '' }, open: true } },
+            ASK, 'Pracovna', 'strom-research://work?tree=r1&do=loop&agent=opencode&model=&effort=');
+        expect(m.with?.open).toBe(true);
+        expect(m.with?.view.changed).toBe(true);
+        expect(m.with?.view.reset).toBe(true);
+        expect(m.held).toBe(false);
+        const down = deviceAgentSheetModel({ kind: 'queue', choose: { choices: c, chosen: { agent: 'codex', model: '', effort: '' }, open: false } },
+            ASK, 'Pracovna', 'strom-research://work?tree=r1&do=loop&agent=codex');
+        expect(down.held).toBe(true);
+        expect(down.with?.view.held).toContain('Codex');
+        const none = offer({ agents: structuredClone(OFFER).agents.map(a => ({ ...a, ready: false, why: 'auth' })) });
+        const off = deviceAgentSheetModel({ kind: 'queue', choose: { choices: none, chosen: { ...none.default }, open: false } }, ASK, 'Pracovna', 'strom-research://work?tree=r1&do=loop');
+        expect(off.held).toBe(true);
+        expect(off.with?.view.noAgent).toBe(true);
+    });
+
+    it('"Process now" on a device: its heading and its tasks under it; a conversation never draws the block', () => {
+        const c = offer();
+        const m = deviceAgentSheetModel({ kind: 'queue', title: strings.verify.processNow, picked: 3, tasks: 3,
+            choose: { choices: c, chosen: { ...c.default }, open: false } }, ASK, 'Pracovna', 'strom-research://work?tree=r1&do=tasks&task=T1,T2,T3');
+        expect(m.title).toBe(strings.verify.processNow);
+        expect(m.sub).toBe(`${ASK.tree} · ${L().dirTasks(3)}`);
+        expect(m.seg).toBeNull();
+        const chat = deviceAgentSheetModel({ choose: { choices: c, chosen: { ...c.default }, open: false } }, ASK, 'Pracovna', 'strom-research://chat?tree=r1');
+        expect(chat.with).toBeNull();
     });
 });

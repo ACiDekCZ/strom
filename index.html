@@ -4797,6 +4797,38 @@
         @media (min-width: 641px) {
             .device-agent--dialog .device-agent__go { flex: 0 1 auto; }
         }
+        .device-agent__go:disabled { opacity: 0.55; cursor: not-allowed; }
+        /* What the run works with, for this run only (spec 181 §3, D4): the dialog's block "Agent" (run-with-view.ts);
+           its panel always as on a narrow window: one field of 44 px per choice, its name inside on the left. */
+        .device-agent__with { margin: 4px 0 8px; }
+        .device-agent__with .queue-work__with { margin-bottom: 0; }
+        .device-agent__with .queue-work__with-line { align-items: center; }
+        .device-agent__with .queue-work__with .research-sync-link { min-height: 44px; padding: 0 2px; font-size: 13.5px; }
+        .device-agent__with .read-refine--run .read-refine-cols { display: none; }
+        .device-agent__with .read-refine--run .read-refine-row,
+        .device-agent__with .read-refine--run.is-two .read-refine-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; }
+        .device-agent__with .read-refine--run .read-refine-note { grid-column: 1 / -1; }
+        .device-agent__with .read-refine--run .read-refine-field {
+            display: flex; align-items: center; height: 44px; box-sizing: border-box; padding: 0 0 0 12px;
+            border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface);
+        }
+        .device-agent__with .read-refine--run .read-refine-field:focus-within { border-color: var(--primary); box-shadow: var(--shadow-focus); }
+        .device-agent__with .read-refine--run .read-refine-field--none { border-style: dashed; background: transparent; }
+        .device-agent__with .read-refine--run .read-refine-field-key {
+            display: block; flex: none; min-width: 52px; padding-right: 8px; font-size: 12.5px; color: var(--text-faint); white-space: nowrap; line-height: 1.2;
+        }
+        @supports (grid-template-columns: subgrid) {
+            .device-agent__with .read-refine--run .read-refine-row,
+            .device-agent__with .read-refine--run.is-two .read-refine-row { grid-template-columns: max-content minmax(0, 1fr); }
+            .device-agent__with .read-refine--run .read-refine-field { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 0; align-items: center; }
+            .device-agent__with .read-refine--run .read-refine-field-key { min-width: 0; }
+        }
+        .device-agent__with .read-refine--run .read-refine-field select.read-refine-select {
+            flex: 1 1 auto; width: auto; min-width: 0; height: 42px; padding: 0 10px 0 0; border: 0; background: transparent; box-shadow: none;
+            color: var(--text); font: inherit; font-size: 14px; text-overflow: ellipsis;
+        }
+        .device-agent__with .read-refine--run .read-refine-field select.read-refine-select:focus { outline: none; }
+        .device-agent__with .read-refine--run .read-refine-field .read-refine-noeffort { flex: 1 1 auto; min-width: 0; height: 42px; padding: 0; border: 0; }
         /* Menu variant of the sheet (the mobile "More" menu). */
         .bottom-sheet-menu-title {
             font-family: var(--font-serif);

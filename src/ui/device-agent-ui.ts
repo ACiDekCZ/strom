@@ -36,6 +36,8 @@ import { computerLabelOf, pairingNow } from '../device/device-store.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { researchOpenSvg } from '../history-symbols.js';
 import { normalizeModal } from './modal-skeleton.js';
+import type { RunChoice, RunChoices } from '../run-choices.js';
+import { runWithAfter, runWithHtml, runWithStart, runWithView, type RunWithView } from './run-with-view.js';
 
 const SHEET_ID = 'device-agent-sheet';
 
@@ -65,8 +67,15 @@ export interface DeviceAgentSheetInfo {
     agent?: string;
     /** The segment Automatically / Only N: N, and which one is chosen. */
     mode?: { n: number; on: DeviceAgentMode };
-    /** The link of each choice of the segment (a new choice is asked anew). */
-    linkFor?: (mode: DeviceAgentMode) => string | null;
+    /** The link of each choice of the segment and of the run's own choice (`chosen`; a new choice is asked anew). */
+    linkFor?: (mode: DeviceAgentMode, chosen?: RunChoice) => string | null;
+    /** Exactly these tasks ("Process now", spec 181 §3): their count, said under the heading. */
+    picked?: number;
+    /**
+     * What the run works with, for this run only (spec 181 §3, D4, `run.choose`): the research's offer, the choice
+     * on screen (the default at the start) and the panel unfolded. The line's row "Agent: …" is not drawn then.
+     */
+    choose?: { choices: RunChoices; chosen: RunChoice; open: boolean; how?: boolean };
 }
 
 export type DeviceAgentRowIcon = 'terminal' | 'ai' | 'agent' | 'note' | 'stop';
@@ -84,6 +93,10 @@ export interface DeviceAgentSheetModel {
     sub: string;
     seg: { auto: string; only: string; on: DeviceAgentMode } | null;
     first: string | null;
+    /** The block "Agent" (spec 181 §3): its state and the panel (and the update's steps) unfolded; null: none. */
+    with: { view: RunWithView; open: boolean; how: boolean } | null;
+    /** The start is held: the agent chosen cannot run now, or no agent can. */
+    held: boolean;
     rows: DeviceAgentSheetRow[];
     back: string;
     primary: string;
@@ -133,14 +146,16 @@ export function deviceAgentSheetModel(info: DeviceAgentSheetInfo, ask: DeviceAge
     switch (kind) {
         case 'queue':
             title = info.title ?? L.queueWorkTitle;
-            sub = info.sub ?? (tasks !== null ? A.queueSub(ask.tree, tasks) : ask.tree);
+            sub = info.sub ?? (info.picked ? `${ask.tree} · ${L.dirTasks(info.picked)}` : tasks !== null ? A.queueSub(ask.tree, tasks) : ask.tree);
             rows.push(where(A.where(pc)));
             break;
         case 'line': {
             const name = info.lineName ?? '';
             title = info.title ?? L.lineRunKicker;
             sub = info.sub ?? (name && tasks !== null ? A.queueSub(name, tasks) : name || ask.tree);
-            rows.push(where(A.whereLine(pc)), { icon: 'agent', text: `${L.lineRunAgent}: ${info.agent || L.lineRunAgentDefault}` });
+            rows.push(where(A.whereLine(pc)));
+            // With the run's own choice the block "Agent" says it (spec 181 §3).
+            if (!info.choose) rows.push({ icon: 'agent', text: `${L.lineRunAgent}: ${info.agent || L.lineRunAgentDefault}` });
             break;
         }
         case 'chat':
@@ -159,9 +174,13 @@ export function deviceAgentSheetModel(info: DeviceAgentSheetInfo, ask: DeviceAge
     if (kind === 'queue') rows.push({ icon: 'stop', text: A.stopHow });
     const seg = info.mode && info.linkFor && (kind === 'queue' || kind === 'line')
         ? { auto: L.queueWorkAuto, only: deviceAgentOnlyLabel(info.mode.n), on: info.mode.on } : null;
+    const c = info.choose && (kind === 'queue' || kind === 'line') ? info.choose : null;
+    const view = c ? runWithView(c.choices, c.chosen) : null;
     return {
         kind, title, sub, seg,
         first: info.first ? `${L.queueWorkFirst}: ${info.first}` : null,
+        with: view ? { view, open: c!.open, how: !!c!.how } : null,
+        held: !!view && (view.blocks || view.noAgent),
         rows,
         back: A.back,
         primary: kind === 'chat' ? A.openOn(pc) : A.startOn(pc),
@@ -241,7 +260,7 @@ function rowIconHtml(icon: DeviceAgentRowIcon): string {
     }
 }
 
-/** The sheet's body: the segment, "First up", the rows. */
+/** The sheet's body: the segment, "First up", the block "Agent" (spec 181 §3), the rows. */
 function bodyHtml(m: DeviceAgentSheetModel): string {
     const seg = m.seg ? `<div class="sel-seg device-agent__seg" role="radiogroup" aria-labelledby="device-agent-title">`
         + (['loop', 'tasks'] as const).map(v => {
@@ -252,11 +271,18 @@ function bodyHtml(m: DeviceAgentSheetModel): string {
     const first = m.first ? `<p class="device-agent__first">${esc(m.first)}</p>` : '';
     const rows = m.rows.map(r => `<div class="device-agent__row device-agent__row--${r.icon}"><span class="device-agent__icon" aria-hidden="true">${rowIconHtml(r.icon)}</span>`
         + `<span class="device-agent__text">${r.icon === 'ai' ? `<span class="research-open-sr">${esc(strings.research.aiBadge)}: </span>` : ''}${rowTextHtml(r)}</span></div>`).join('');
-    return `${seg}${first}<div class="device-agent__rows">${rows}</div>`;
+    // The block of the run's own choice as the dialog's (run-with-view.ts); no agent at all: said under it.
+    const w = m.with ? `<div class="device-agent__with">${runWithHtml(m.with.view, { open: m.with.open, how: m.with.how })}${m.with.view.noAgent
+        ? `<p class="queue-work__with-held" role="status">${esc(strings.live.runNoAgent)}</p>` : ''}</div>` : '';
+    return `${seg}${first}${w}<div class="device-agent__rows">${rows}</div>`;
 }
 
 /** What the person did in the sheet. */
-type SheetAct = { act: 'back' } | { act: 'go' } | { act: 'mode'; mode: DeviceAgentMode };
+type SheetAct = { act: 'back' } | { act: 'go' } | { act: 'mode'; mode: DeviceAgentMode }
+    | { act: 'with-open' } | { act: 'with-how' } | { act: 'with'; field: 'agent' | 'model' | 'effort'; value: string } | { act: 'with-reset' };
+
+/** Acts that only unfold a part of the sheet: nothing asked, the sheet never busy for them. */
+const viewActs = new Set<SheetAct['act']>(['with-open', 'with-how']);
 
 interface SheetHandle {
     /** The next act (each act once; a busy sheet takes none). */
@@ -329,11 +355,32 @@ export const deviceAgentMethods = uiModule({
                 sheet.close();
                 return 'cancelled';
             }
+            if (act.act === 'with-open' || act.act === 'with-how') {
+                if (info.choose) info.choose = { ...info.choose, ...(act.act === 'with-open' ? { open: !info.choose.open } : { how: !info.choose.how }) };
+                sheet.update(model());
+                continue;
+            }
+            if (act.act === 'go' && model().held) {
+                // The agent chosen cannot run now (or none can): nothing sent until another is chosen.
+                sheet.busy(false);
+                continue;
+            }
             if (act.act === 'mode') {
-                const other = info.linkFor?.(act.mode) ?? null;
-                if (!other || !info.mode) continue;
+                const other = info.linkFor?.(act.mode, info.choose?.chosen) ?? null;
+                if (!other || !info.mode) { sheet.busy(false); continue; }
                 info.mode = { ...info.mode, on: act.mode };
                 link = other;
+            }
+            if (act.act === 'with' || act.act === 'with-reset') {
+                const c = info.choose;
+                if (!c) { sheet.busy(false); continue; }
+                const chosen = act.act === 'with' ? runWithAfter(c.choices, c.chosen, act.field, act.value) : runWithStart(c.choices);
+                const other = info.linkFor?.(info.mode?.on ?? 'loop', chosen) ?? null;
+                if (!other) { sheet.update(model()); sheet.busy(false); continue; }
+                info.choose = { ...c, chosen };
+                link = other;
+                // Drawn at once (the summary, one-off, Default), asked anew with its link meanwhile.
+                sheet.update(model());
             }
             sheet.busy(true);
             if (act.act === 'go') {
@@ -419,8 +466,8 @@ export const deviceAgentMethods = uiModule({
         const acts: SheetAct[] = [];
         const act = (a: SheetAct): void => {
             if (closed || (busy && a.act !== 'back')) return;
-            // One go per question: a second tap while it is sent does nothing.
-            if (a.act !== 'back') busy = true;
+            // One go per question: a second tap while it is sent does nothing (unfolding a part asks nothing).
+            if (a.act !== 'back' && !viewActs.has(a.act)) busy = true;
             if (waiting) {
                 const w = waiting;
                 waiting = null;
@@ -435,6 +482,7 @@ export const deviceAgentMethods = uiModule({
             overlay.querySelector('.device-agent__body')!.innerHTML = bodyHtml(m);
             back.textContent = m.back;
             go.innerHTML = researchActionLabel(m.primary, m.mark);
+            go.disabled = m.held;
             const opts = Array.from(overlay.querySelectorAll<HTMLButtonElement>('.device-agent__seg-opt'));
             const pick = (b: HTMLButtonElement): void => {
                 const mode = b.dataset.mode === 'tasks' ? 'tasks' : 'loop';
@@ -463,7 +511,28 @@ export const deviceAgentMethods = uiModule({
             dialog.setAttribute('aria-busy', String(on));
             go.setAttribute('aria-disabled', String(on));
             for (const b of overlay.querySelectorAll<HTMLButtonElement>('.device-agent__seg-opt')) b.setAttribute('aria-disabled', String(on));
+            for (const x of overlay.querySelectorAll<HTMLElement>('.device-agent__with select, .device-agent__with [data-act="with-reset"]')) {
+                x.setAttribute('aria-disabled', String(on));
+            }
         };
+        // The block "Agent" (spec 181 §3): Change, Default, the update's steps and the three selects (drawn anew on each).
+        const body = overlay.querySelector<HTMLElement>('.device-agent__body')!;
+        body.addEventListener('click', (e) => {
+            const a = (e.target as HTMLElement).closest<HTMLElement>('.device-agent__with [data-act]')?.dataset.act;
+            if (a === 'with-open' || a === 'with-how' || a === 'with-reset') act({ act: a });
+        });
+        body.addEventListener('change', (e) => {
+            const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('.device-agent__with select[data-field]');
+            const field = sel?.dataset.field;
+            if (!sel || (field !== 'agent' && field !== 'model' && field !== 'effort')) return;
+            if (busy) {
+                // Asked meanwhile: the choice on screen stays as it was.
+                const v = m.with?.view.chosen[field];
+                if (v !== undefined) sel.value = v;
+                return;
+            }
+            act({ act: 'with', field, value: sel.value });
+        });
         draw();
         back.onclick = () => act({ act: 'back' });
         go.onclick = () => act({ act: 'go' });
@@ -485,9 +554,16 @@ export const deviceAgentMethods = uiModule({
             }),
             update: (next) => {
                 m = next;
-                const focused = document.activeElement?.closest('.device-agent__seg-opt') ? (document.activeElement as HTMLElement).dataset.mode : null;
+                const active = document.activeElement as HTMLElement | null;
+                const focused = active?.closest('.device-agent__seg-opt') ? active.dataset.mode : null;
+                // In the block "Agent": the same select or link drawn anew ("Default" gone: "Change").
+                const withKey = active?.closest('.device-agent__with')
+                    ? active.matches('select') ? `select[data-field="${active.dataset.field}"]` : active.dataset.act ? `[data-act="${active.dataset.act}"]` : null
+                    : null;
                 draw();
-                const again = focused ? overlay.querySelector<HTMLElement>(`.device-agent__seg-opt[data-mode="${focused}"]`) : null;
+                const again = focused ? overlay.querySelector<HTMLElement>(`.device-agent__seg-opt[data-mode="${focused}"]`)
+                    : withKey ? overlay.querySelector<HTMLElement>(`.device-agent__with ${withKey}`)
+                        ?? overlay.querySelector<HTMLElement>('.device-agent__with [data-act="with-open"]') : null;
                 (again ?? go).focus({ preventScroll: true });
             },
             busy: setBusy,

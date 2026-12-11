@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { runChoiceParams, sanitizeRunChoices, type RunChoices } from '../run-choices.js';
 import { runWithAfter, runWithHtml, runWithStart, runWithView } from '../ui/run-with-view.js';
-import { queueWorkParams } from '../ui/queue-work-dialog.js';
+import { pickedWorkQueue, queueWorkParams } from '../ui/queue-work-dialog.js';
 import { researchSchemeUrl } from '../research-link.js';
 import { setLanguage } from '../strings.js';
 
@@ -189,5 +189,32 @@ describe('spec 181 §2: the link of a run with its choice', () => {
         // A direction's agent of run.agents and the run's own agent never together.
         const both = queueWorkParams('loop', '', { research: 'G0002', agent: 'codex', runWith: w });
         expect(researchSchemeUrl('work', { tree: TREE, ...both! })).toBeNull();
+    });
+});
+
+describe('spec 181 §3: "Process now" on exactly its tasks', () => {
+    it('First up and More of the chosen tasks, as the status says them; one it does not carry yet by its id', () => {
+        const queue = [
+            { id: 'T0390', text: 'Other task', state: 'next' as const },
+            { id: 'T0412', text: 'Baptism of Ludmila', state: 'next' as const, own: 'next' as const, pos: 1 },
+            { id: 'T0413', text: 'Marriage of Ludmila', state: 'parked' as const, offLine: 'never' as const, pos: 2 },
+        ];
+        expect(pickedWorkQueue({ queue }, ['T0412', 'T0413', 'T0414'])).toEqual([
+            { id: 'T0412', text: 'Baptism of Ludmila', state: 'next', pos: 1 },
+            { id: 'T0413', text: 'Marriage of Ludmila', state: 'next', pos: 2 },
+            { id: 'T0414', text: '', state: 'next' },
+        ]);
+    });
+
+    it('the link: do=tasks&task= with only the fields changed; the default: today\'s link', () => {
+        setLanguage('en');
+        const c = offer();
+        const tasks = ['T0412', 'T0413', 'T0414'];
+        const same = queueWorkParams('loop', '', { tasks, runWith: runChoiceParams(c, runWithStart(c)) });
+        expect(researchSchemeUrl('work', { tree: TREE, ...same! })).toBe(`strom-research://work?tree=${TREE}&do=tasks&task=T0412,T0413,T0414`);
+        const chosen = runWithAfter(c, runWithStart(c), 'agent', 'opencode');
+        const other = queueWorkParams('loop', '', { tasks, runWith: runChoiceParams(c, chosen) });
+        expect(researchSchemeUrl('work', { tree: TREE, ...other! }))
+            .toBe(`strom-research://work?tree=${TREE}&do=tasks&task=T0412,T0413,T0414&agent=opencode&model=&effort=`);
     });
 });

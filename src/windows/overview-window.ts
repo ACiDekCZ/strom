@@ -553,8 +553,24 @@ function linkParams(v: unknown): Record<string, unknown> | null {
     const out: Record<string, unknown> = {};
     for (const [k, x] of Object.entries(p)) {
         if (k === 'tree') continue;   // always the main window's open tree
-        if (typeof x === 'string' || strs(x)) out[k] = x;
+        if (k === 'runWith') {
+            // The run's own agent, model and effort (spec 181 §3, `work`): their strings only; the link checks their shape.
+            const w = runWithParams(x);
+            if (!w) return null;
+            out[k] = w;
+        } else if (typeof x === 'string' || strs(x)) out[k] = x;
         else return null;
+    }
+    return out;
+}
+
+/** A run's own choice for the link `work`: `agent`, `model`, `effort` as strings (an empty one: by the agent's settings). */
+function runWithParams(v: unknown): { agent?: string; model?: string; effort?: string } | null {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const out: { agent?: string; model?: string; effort?: string } = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        if ((k !== 'agent' && k !== 'model' && k !== 'effort') || typeof x !== 'string') return null;
+        out[k] = x;
     }
     return out;
 }
