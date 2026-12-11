@@ -1022,10 +1022,32 @@ export type PairedNotWritten =
  * app does not know the research's families (a couple's item without a person).
  * A person the tree no longer has is paired with the send's removal of it
  * (`sent`, by its number in the research): the window had that person.
+ * A removal without a number (a person added here, sent, numbered there,
+ * the number never taken here) is paired with a person the research says
+ * the file lacks (`gone`): by its name, else the only one with the only
+ * such removal. Removals without a number left unpaired while such a person
+ * is too (`unsure`) are not known to be written.
  */
-export function pairNotWritten(items: readonly NotWrittenItem[], data: StromData, sent: readonly PersonChange[] = []): { rows: PairedNotWritten[]; unnamed: number } {
+export function pairNotWritten(items: readonly NotWrittenItem[], data: StromData, sent: readonly PersonChange[] = []): { rows: PairedNotWritten[]; unnamed: number; unsure: PersonId[] } {
     const rows: PairedNotWritten[] = [];
     let unnamed = 0;
+    const byNumber = (ref: string): PersonChange | undefined => sent.find(ch => ch.deleted && ch.refn === ref);
+    const inTree = (ref: string): boolean => Object.values(data.persons ?? {}).some(p => p?.refn?.trim() === ref);
+    // The research's "the file lacks the person" about one neither the tree nor a numbered removal has.
+    const goneItems = items.filter(n => n.person && (n.code === 'gone' || (!n.code && !n.fact)) && !inTree(n.person) && !byNumber(n.person));
+    const pool = sent.filter(ch => ch.deleted && !ch.refn?.trim());
+    const unnumbered = new Map<NotWrittenItem, PersonChange>();
+    const norm = (name: string): string => name.normalize('NFC').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+    for (const n of goneItems) {
+        const name = n.name ? norm(n.name) : '';
+        const same = name ? pool.filter(ch => norm(ch.name) === name) : [];
+        if (same.length !== 1) continue;
+        unnumbered.set(n, same[0]);
+        pool.splice(pool.indexOf(same[0]), 1);
+    }
+    const left = goneItems.filter(n => !unnumbered.has(n));
+    if (left.length === 1 && pool.length === 1) unnumbered.set(left[0], pool.splice(0, 1)[0]);
+    const unsure = goneItems.some(n => !unnumbered.has(n)) ? pool.map(ch => ch.personId) : [];
     const sources = (data.sources ?? {}) as Record<string, Source>;
     let byRefn: Map<string, string> | null = null;
     const sourceByRef = (ref: string): string | null => {
@@ -1038,7 +1060,7 @@ export function pairNotWritten(items: readonly NotWrittenItem[], data: StromData
     for (const item of items) {
         if (item.code) {
             const hit = item.person ? Object.values(data.persons ?? {}).find(p => p?.refn?.trim() === item.person) : undefined;
-            const removed = item.person && !hit ? sent.find(ch => ch.deleted && ch.refn === item.person) : undefined;
+            const removed = item.person && !hit ? byNumber(item.person) ?? unnumbered.get(item) : undefined;
             const ps = !item.person && item.family
                 ? Object.values(data.partnerships ?? {}).find(f => f?.researchId === item.family) : undefined;
             const sid = item.source ? (item.sourceId && sources[item.sourceId] ? item.sourceId : sourceByRef(item.source)) : null;
@@ -1059,7 +1081,7 @@ export function pairNotWritten(items: readonly NotWrittenItem[], data: StromData
         }
         if (item.person) {
             const hit = Object.values(data.persons ?? {}).find(p => p?.refn?.trim() === item.person);
-            const removed = hit ? undefined : sent.find(ch => ch.deleted && ch.refn === item.person);
+            const removed = hit ? undefined : byNumber(item.person) ?? unnumbered.get(item);
             rows.push(removed
                 ? { type: 'person', item, personId: removed.personId, deleted: { name: removed.name } }
                 : { type: 'person', item, personId: hit ? hit.id : null });
@@ -1081,7 +1103,7 @@ export function pairNotWritten(items: readonly NotWrittenItem[], data: StromData
         }
         unnamed++;
     }
-    return { rows, unnamed };
+    return { rows, unnamed, unsure };
 }
 
 // ==================== VALUES THE RESEARCH'S VERSION WOULD OVERWRITE ====================

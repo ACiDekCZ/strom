@@ -1385,6 +1385,7 @@ export const researchSyncMethods = uiModule({
             offerDue: researchSendMode(link) === 'manual' && !st.offerSeen && (st.manualWrites ?? 0) >= OFFER_AFTER_WRITES,
             introDue: auto && !toolbarWide() && !researchAutoIntroSeen(),
             notWritten: !!st.notWritten && link.sent?.state === 'written' && st.notWritten.fingerprint === link.sent.fingerprint,
+            notWrittenSeen: !!st.notWritten?.seen,
             piled: !!link.previewDue && researchSendMode(link) !== 'off',
             loaded: (() => {
                 const lb = this.researchLoadBackup(treeId);
@@ -2711,7 +2712,8 @@ export const researchSyncMethods = uiModule({
         // so the next sends name them even while its version is not loaded here (no duplicate person).
         const retagged = written && reply.ids && exported && active ? this.researchTakeSyncIds(treeId, exported.xrefs, reply.ids, sentFp) : null;
         // The research's version is the state sent with its numbers: the copy goes under the fingerprint the send now has.
-        if (written && reply.changes !== 0) this.researchNoteWritten(treeId, sentFp, now, retagged ?? undefined, { items: reply.media, count: reply.mediaCount }, reply.retracted);
+        if (written && reply.changes !== 0) this.researchNoteWritten(treeId, sentFp, now, retagged ?? undefined, { items: reply.media, count: reply.mediaCount }, reply.retracted,
+            reply.ids && exported ? { xrefs: exported.xrefs, ids: reply.ids } : undefined);
         // The sources deleted here that the write retracted (spec 117 §4): no longer said deleted.
         if (reply.retracted.length) forgetDeletedSources(treeId, reply.retracted);
         // Nothing new taken: the copy stays the research's version, now for this send too (N40).
@@ -3745,7 +3747,8 @@ export const researchSyncMethods = uiModule({
                 const m = (nw?.items.length ?? 0) + (nw?.unexplained ?? 0);
                 // The archive still holds what was not written (a removal taken back there, audit 017 a-D2), or another
                 // window removed the person there (`sync.removed`): its version at once.
-                const kept = !!nw?.items.some(i => i.why === 'kept' || i.why === 'removed');
+                // Or the research has a newer version since (it may have settled them there): that one to load.
+                const kept = !!nw?.items.some(i => i.why === 'kept' || i.why === 'removed') || state.core === 'newer';
                 // Nothing written, its changes named by codes: "The research did not take N changes" (R15).
                 const title = nw?.codes && nw.written === 0 ? s.notTakenTitle(m) : s.writtenCount(nw?.written ?? 0, m).replace(/\.$/, '');
                 return { tone: nw?.seen ? 'neutral' : 'warn', title,

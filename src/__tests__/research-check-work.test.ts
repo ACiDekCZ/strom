@@ -143,6 +143,26 @@ describe('what the research did not write, paired', () => {
         expect(pairNotWritten([item({ person: 'P0010' })], tree(), sent).rows[0]).toMatchObject({ personId: null });
     });
 
+    it('a person added here, sent and deleted without the number taken: paired with the research\'s "the file lacks them" (1211)', () => {
+        const gone = (person: string, name = '') => item({ person, why: '', code: 'gone', ...(name ? { name } : {}) });
+        const removal = (id: string, name: string) => ({ personId: P(id), name, kinds: ['deleted' as const], deleted: true as const });
+        // The only such removal and the only such item: paired, the name the window had.
+        const one = pairNotWritten([gone('P1582')], tree(), [removal('p7', '?')]);
+        expect(one.rows).toEqual([expect.objectContaining({ type: 'coded', personId: 'p7', deleted: { name: '?' } })]);
+        expect(one.unsure).toEqual([]);
+        // Several: by the name the research gives.
+        const two = pairNotWritten([gone('P1583', 'Eva Dvořáková'), gone('P1584', 'Petr Dvořák')], tree(),
+            [removal('p8', 'Petr Dvořák'), removal('p9', 'Eva Dvořáková')]);
+        expect(two.rows.map(r => (r as { personId: string | null }).personId)).toEqual(['p9', 'p8']);
+        expect(two.unsure).toEqual([]);
+        // Not told apart: none paired, and neither removal is known to be written.
+        const unsure = pairNotWritten([gone('P1585'), gone('P1586')], tree(), [removal('p8', '?'), removal('p9', '?')]);
+        expect(unsure.rows.map(r => (r as { personId: string | null }).personId)).toEqual([null, null]);
+        expect(unsure.unsure).toEqual(['p8', 'p9']);
+        // A numbered removal never pairs with another number; nothing gone: every removal stands.
+        expect(pairNotWritten([], tree(), [removal('p8', '?')]).unsure).toEqual([]);
+    });
+
     it('the reply carries the source and the place; a bad value is dropped', () => {
         const r = sanitizeSyncReply({ ok: true, notWritten: [
             { kind: 'source.transcript', source: 'S0012', why: 'report' },

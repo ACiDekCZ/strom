@@ -115,6 +115,8 @@ export interface ResearchSyncInput {
     introDue?: boolean;
     /** The last send was written with changes the research did not write (it stays the state until the next send). */
     notWritten?: boolean;
+    /** Its list was seen ("What was written" opened): a newer version of the research outranks it (it may have settled them). */
+    notWrittenSeen?: boolean;
     /** Out of "only load" with changes made meanwhile: the first send goes through the preview (link.previewDue). */
     piled?: boolean;
     /** The research's version was loaded within the hour and nothing edited since ("Restore the state before loading"). */
@@ -148,7 +150,9 @@ export function researchSyncState(input: ResearchSyncInput): ResearchSyncState {
     const k = st.kind;
     if (k === 'none') return st;
     // Not written: before every state but what has to come first (nothing may be sent, a send taken back, a send on its way).
-    if (input.notWritten && input.link?.sent?.state === 'written'
+    // A newer version of the research once the list was seen: that version to load (the research may have settled
+    // what it did not write); not seen yet, the block offers to load it beside the list (its core stays `newer`).
+    if (input.notWritten && input.link?.sent?.state === 'written' && !(k === 'newer' && input.notWrittenSeen)
         && !['safari', 'stale', 'unsentAndNewer', 'rejected', 'sending', 'writeHeld'].includes(k)) return { ...st, kind: 'notWritten' };
     if (input.piled && (k === 'unsent' || k === 'unsentBridgeDown' || k === 'autoWaiting')) return { ...st, kind: 'piled' };
     const quiet = k === 'inSync' || k === 'written';

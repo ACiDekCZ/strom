@@ -216,7 +216,12 @@ describe('sending by itself, the archive, one-time notices', () => {
         // Not written: before unsent and newer, until the next send; not over a send on its way or a stale copy.
         expect(researchSyncState(input({ link: written, notWritten: true }))).toMatchObject({ kind: 'notWritten', core: 'inSync' });
         expect(researchSyncState(input({ link: written, notWritten: true, matchesBase: false, current: 'fp-new' }))).toMatchObject({ kind: 'notWritten', core: 'unsent' });
-        expect(researchSyncState(input({ link: written, notWritten: true, remoteHead: 'bbbbbbb' })).kind).toBe('notWritten');
+        // A newer version: not seen yet, the block (its core `newer`: the block offers loading it); seen, that version (1211).
+        expect(researchSyncState(input({ link: written, notWritten: true, remoteHead: 'bbbbbbb' }))).toMatchObject({ kind: 'notWritten', core: 'newer' });
+        expect(researchSyncState(input({ link: written, notWritten: true, notWrittenSeen: true, remoteHead: 'bbbbbbb' })).kind).toBe('newer');
+        expect(researchSyncState(input({ link: written, notWritten: true, notWrittenSeen: true })).kind).toBe('notWritten');
+        // The research's own write of the send is nothing newer: the list stays.
+        expect(researchSyncState(input({ link: written, notWritten: true, notWrittenSeen: true, remoteHead: 'bbbbbbb', ownHead: 'bbbbbbb' })).kind).toBe('notWritten');
         expect(researchSyncState(input({ link: written, notWritten: true, sending: true })).kind).toBe('sending');
         expect(researchSyncState(input({ link: written, notWritten: true, stale: true })).kind).toBe('stale');
         expect(researchSyncState(input({ notWritten: true })).kind).toBe('inSync');

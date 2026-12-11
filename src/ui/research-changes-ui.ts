@@ -22,7 +22,7 @@ import {
     splitPersonAppOnly, personAppOnly, sendCounts, type SendCounts,
 } from '../research-changes.js';
 import { lifeEventLabel } from '../person-sources.js';
-import { researchKeepsAppMedia, researchMarkNone, MATERIAL_LINKS_FEATURE, type SyncMediaWritten } from '../research-link.js';
+import { researchKeepsAppMedia, researchMarkNone, MATERIAL_LINKS_FEATURE, applySyncIds, type SyncMediaWritten, type ExportXrefs, type AdoptIds } from '../research-link.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { deletedSourcesToSend, sourceRestoreOffered } from '../source-retract.js';
 import { gedcomTagEventType } from '../ged-parser.js';
@@ -355,6 +355,26 @@ export function nwRowParts(row: Extract<PairedNotWritten, { type: 'coded' }>, da
     const fact = n.fact ? nwFactText(n.fact, data, p ? row.personId : null, p ? null : row.couple) : '';
     const source = row.sourceId ? { id: row.sourceId, title: row.title } : null;
     return { who, fact, source, ...(row.alsoCited?.length ? { more: row.alsoCited.map(c => ({ ...c })) } : {}) };
+}
+
+/**
+ * The sent state with the research's numbers the open tree took from the
+ * send's answer (`numbers`, by the sent file's xrefs): only those the tree
+ * has now, so the copy and the tree never differ by a number alone.
+ */
+function numbersTaken(sent: StromData, treeId: TreeId, numbers?: { xrefs: ExportXrefs; ids: AdoptIds }): StromData {
+    if (!numbers || DataManager.getCurrentTreeId() !== treeId) return sent;
+    const now = DataManager.getData();
+    const persons = new Map([...numbers.xrefs.persons].filter(([id, xref]) => {
+        const refn = numbers.ids.persons[xref];
+        return !!refn && now.persons[id as PersonId]?.refn?.trim() === refn;
+    }));
+    const sources = new Map([...numbers.xrefs.sources].filter(([id, xref]) => {
+        const refn = numbers.ids.sources[xref];
+        return !!refn && now.sources?.[id]?.refn?.trim() === refn;
+    }));
+    if (!persons.size && !sources.size) return sent;
+    return applySyncIds(sent, { persons, sources }, numbers.ids).data;
 }
 
 /** The research's words about a source deleted here or retracted there (spec 117 §4). */
@@ -785,10 +805,15 @@ export const researchChangesMethods = uiModule({
      * under its fingerprint (the send's fingerprint now). `media`: what its
      * answer (or its record in `/status.sends`) says it wrote of the tree's
      * own files — for a send to a research that keeps them (`media.app`),
-     * those rows are told by it alone (withWrittenMedia).
+     * those rows are told by it alone (withWrittenMedia). `numbers`: the
+     * research's numbers for what the send added (its answer's `ids`, by the
+     * sent file's xrefs) — the copy carries those the open tree took, also
+     * when the tree changed since the send (no `retagged`): a person added,
+     * sent and then removed here is removed by its number there.
      */
     researchNoteWritten(treeId: TreeId, fingerprint: string, at: string, retagged?: { fingerprint: string; data: StromData },
-        media?: { items: readonly SyncMediaWritten[]; count: number }, retracted: readonly string[] = []): void {
+        media?: { items: readonly SyncMediaWritten[]; count: number }, retracted: readonly string[] = [],
+        numbers?: { xrefs: ExportXrefs; ids: AdoptIds }): void {
         const sent = pendingSent.get(treeId);
         if (!sent || sent.fingerprint !== fingerprint) return;
         pendingSent.delete(treeId);
@@ -800,7 +825,7 @@ export const researchChangesMethods = uiModule({
             try { localStorage.setItem(FP_PREV_KEY + treeId, copy.fp); } catch { /* not trusted next time */ }
             void saveResearchPrevCopy(treeId, copy.base, copy.fp);
         }
-        const base = retagged ? baseCopy(retagged.data) : p.data;
+        const base = retagged ? baseCopy(retagged.data) : numbersTaken(p.data, treeId, numbers);
         const fp = retagged?.fingerprint ?? fingerprint;
         copy = { treeId, base, fp };
         memo = null;
@@ -993,7 +1018,9 @@ export const researchChangesMethods = uiModule({
                 }
                 const m = nw.items.length + nw.unexplained;
                 notWrittenHtml = `<div class="research-changes-section is-warn">${esc(c.notWrittenSection(m))}</div><ul class="research-changes-list">${items.join('')}</ul>`;
-                list = list.filter(ch => !named.has(ch.personId));
+                // A removal without a number left unpaired while the research kept a person the file lacks: never "written".
+                const unsure = new Set<string>(paired.unsure);
+                list = list.filter(ch => !named.has(ch.personId) && !unsure.has(ch.personId));
                 written = written.filter(r => !(r.type === 'source' && (named.has(`source:${r.id}`) || (r.deleted && named.has(`ref:${refNum(r.refn)}`)))));
                 // Places named as not written leave the written summary (its count less those).
                 const placesNot = paired.rows.filter(row => row.type === 'places').length;
