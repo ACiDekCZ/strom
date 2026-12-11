@@ -103,6 +103,14 @@ export const BUSY_TIMEOUTS: Readonly<Record<BusyKind, number>> = {
     local: Infinity,
 };
 
+/**
+ * The limit of a state (an element's, a toast's) over a load of the research's tree: none of its own (K071). The load
+ * under it has its limits (connecting to the bridge; the tree's silence, research-tree-wait: it waits while the
+ * research says it still puts the tree together) and its end says why; a fixed 120 s above it said a time limit
+ * while the load still waited for the research.
+ */
+export const TREE_LOAD_STATE_MS = Infinity;
+
 type Phase = 'lock' | 'busy' | 'done';
 
 interface BusyState {

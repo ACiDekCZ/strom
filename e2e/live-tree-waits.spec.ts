@@ -109,4 +109,32 @@ test.describe('Following waits for a tree the research still puts together (K071
         // No ged.building: the state is never asked.
         expect(fb.stateGets).toBe(0);
     });
+
+    test('"Follow live" asked here while the research puts the tree together past 120 s: its state stays, no time limit of its own', async ({ page }) => {
+        await page.clock.install();
+        const fb = await fakeBridge(page, ['ged.building']);
+        await openLive(page);
+        await expect(page.locator('#live-panel')).toBeVisible();
+        await page.evaluate(() => window.Strom.UI.stopLiveFollow(true));
+        let release = (): void => undefined;
+        fb.hold = new Promise<void>(r => { release = r; });
+        fb.building = true;
+        const gets = fb.treeGets;
+        const outcome = page.evaluate(() => (window.Strom.UI as unknown as { startFollowLive(o: string): Promise<string> }).startFollowLive('menu'));
+        await expect.poll(() => fb.treeGets).toBe(gets + 1);
+        const state = page.locator('.toast').filter({ hasText: 'The research is still putting the tree together' });
+        // 130 s in steps of the bridge's 5 s word: each word starts the silence again.
+        for (let s = 0; s < 130; s += 5) {
+            const asked = fb.stateGets;
+            await page.clock.runFor(5_000);
+            await expect.poll(() => fb.stateGets).toBeGreaterThan(asked);
+        }
+        await expect(state).toBeVisible();
+        await expect(page.locator('.toast').filter({ hasText: 'did not answer within' })).toHaveCount(0);
+        fb.building = false;
+        release();
+        expect(await outcome).toBe('on');
+        expect(fb.treeGets).toBe(gets + 1);
+        await expect(connectFailed(page)).toHaveCount(0);
+    });
 });

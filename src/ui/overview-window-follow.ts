@@ -8,7 +8,7 @@
  */
 
 import { strings } from '../strings.js';
-import { BUSY_TIMEOUTS, isBusy, runBusy } from './busy.js';
+import { BUSY_TIMEOUTS, TREE_LOAD_STATE_MS, isBusy, runBusy } from './busy.js';
 import { OPEN_RELAYED_MS } from './research-open-busy.js';
 
 /** What the window needs of its main window. */
@@ -47,9 +47,17 @@ export async function askMainWindow(o: { ask(waitMs: number): Promise<unknown>; 
     const asked = o.ask(o.waitMs).then((v) => { answered = true; answer = v; });
     const silentAt = Date.now() + BUSY_TIMEOUTS.satellite;
     let heard = false;
-    while (!answered && !o.signal.aborted) {
-        if (o.working()) heard = true;
-        else if (!heard && Date.now() >= silentAt) break;
+    while (!o.signal.aborted) {
+        const working = o.working();
+        if (working) heard = true;
+        if (answered) {
+            // No answer within the ask's wait while the snapshot still says the start runs (its tree the research
+            // still puts together, K071): its end is waited for, as the main window's own state waits.
+            if (answer !== null || !working) break;
+            await sleep(WINDOW_FOLLOW_LOOK_MS, o.signal);
+            continue;
+        }
+        if (!working && !heard && Date.now() >= silentAt) break;
         await Promise.race([asked, sleep(WINDOW_FOLLOW_LOOK_MS, o.signal)]);
     }
     return { answer, silent: !heard && (!answered || answer === null), aborted: o.signal.aborted };
@@ -86,7 +94,8 @@ export async function followLiveFromWindow(el: HTMLElement | null, deps: WindowF
             }
             // Its link handed over by the main window (no bridge known there): the state a moment, as for a link.
             if (outcome === 'link') await sleep(OPEN_RELAYED_MS, ctl.signal);
-        }, { label: strings.busy.connectingResearch, atOnce: true, kind: 'tree', toastWhenGone: true });
+            // No limit of its own: the main window's start has its limits (connecting, the tree's silence) and says why (K071).
+        }, { label: strings.busy.connectingResearch, atOnce: true, kind: 'tree', timeoutMs: TREE_LOAD_STATE_MS, toastWhenGone: true });
     } finally {
         asking = false;
     }

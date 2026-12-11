@@ -78,6 +78,28 @@ describe('"Follow live" in the overview\'s own window', () => {
         expect(dom.document.querySelector('.busy-msg')).toBeNull();
     });
 
+    it('the main window\'s start past 120 s (the research still puts the tree together, K071): no limit of its own, its end waited for (1211)', async () => {
+        let step: 'connect' | 'tree' | null = null;
+        // The main window's answer is not had within the ask's wait (its port gives null), the start still runs.
+        const ask = vi.fn((waitMs: number) => new Promise<unknown>((resolve) => { setTimeout(() => resolve(null), waitMs); }));
+        const run = followLiveFromWindow(btn, { ask, followStart: () => step });
+        step = 'connect';
+        await vi.advanceTimersByTimeAsync(1000);
+        step = 'tree';
+        for (let s = 0; s < 200; s += 10) await vi.advanceTimersByTimeAsync(10_000);
+        // 200 s on: still the load, no time limit said, nothing more asked.
+        expect(btn.getAttribute('aria-busy')).toBe('true');
+        expect(btn.textContent).toContain(strings.busy.loadingTree);
+        expect(dom.document.querySelector('.busy-msg')).toBeNull();
+        expect(ask).toHaveBeenCalledTimes(1);
+        // The start ended (its dialog, if any, is the main window's): the element at rest, no sentence of its own.
+        step = null;
+        await vi.advanceTimersByTimeAsync(400);
+        await run;
+        expect(btn.getAttribute('aria-busy')).toBeNull();
+        expect(dom.document.querySelector('.busy-msg')).toBeNull();
+    });
+
     it('the main window silent for 10 s: its sentence with Try again, the element at rest', async () => {
         const ask = vi.fn(() => new Promise<unknown>(() => { /* never answers */ }));
         const run = followLiveFromWindow(btn, { ask, followStart: () => null });

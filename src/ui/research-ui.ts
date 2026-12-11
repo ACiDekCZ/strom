@@ -132,7 +132,7 @@ import { endResearchAdoptWait } from './research-adopt-ui.js';
 import { countGedcomPersons, readBodyWithProgress, type TreeDownloadWatch, type TreeLoadRun } from './tree-load-progress.js';
 import type { ProgressToastHandle, ToastHandle } from './toast.js';
 import { holdLeave } from './busy-leave.js';
-import { BUSY_SHOW_MS, BUSY_TIMEOUTS, announceBusy, busyErrFromBridge, busyShownOn, busySpinHtml, busyStep, runBusy } from './busy.js';
+import { BUSY_SHOW_MS, TREE_LOAD_STATE_MS, announceBusy, busyErrFromBridge, busyShownOn, busySpinHtml, busyStep, runBusy } from './busy.js';
 import { TreeEditLock } from './tree-edit-lock.js';
 import { sourceReadings, researchSendVouches, conflictTakeovers, heldConflicts } from '../research-sync.js';
 import { currentAppBrowser, appBrowserName } from '../research-transfer.js';
@@ -4066,9 +4066,15 @@ export const researchUiMethods = uiModule({
                     if (shown) hintLine = busyStep(shown, text);
                     else ctl.step(text);
                 },
+                // The research still puts the tree together: said in the step (its file coming says the tree again).
+                building: () => {
+                    clearHint();
+                    ctl.step(strings.busy.treeBuilding);
+                },
             });
             started.outcome.then(() => resolve(), () => resolve());
-        }), { label: strings.busy.connectingResearch, atOnce: true, kind: 'tree', toastWhenGone: true });
+            // No limit of its own: the start's limits (connecting, the tree's silence) end it and say why (K071).
+        }), { label: strings.busy.connectingResearch, atOnce: true, kind: 'tree', timeoutMs: TREE_LOAD_STATE_MS, toastWhenGone: true });
         clearHint();
         return started.outcome ?? 'busy';
     },
@@ -4091,7 +4097,8 @@ export const researchUiMethods = uiModule({
         step('connect');
         try {
             const hint = ui?.hint ? (text: string): void => ui.hint?.(text) : undefined;
-            await this.startLiveFollow(raw, { ...startOpts, progress: { step, settle: () => ui?.settle(), ...(hint ? { hint } : {}) } });
+            const building = ui?.building ? (): void => ui.building?.() : undefined;
+            await this.startLiveFollow(raw, { ...startOpts, progress: { step, settle: () => ui?.settle(), ...(hint ? { hint } : {}), ...(building ? { building } : {}) } });
         } finally {
             followStarts.delete(key);
             overviewChanged();
@@ -4596,9 +4603,12 @@ export const researchUiMethods = uiModule({
                         },
                         settle: resolve,
                         hint: (text) => sub(text),
+                        // The research still puts the tree together: the quiet line says so (the title stays the load).
+                        building: () => sub(strings.busy.treeBuilding),
                     }).then(() => resolve(), () => resolve());
                 }),
-                work: { label: strings.busy.connectingResearch, timeoutMs: BUSY_TIMEOUTS.tree },
+                // No limit of its own: the start's limits (connecting, the tree's silence) end it and say why (K071).
+                work: { label: strings.busy.connectingResearch, timeoutMs: TREE_LOAD_STATE_MS },
             },
         });
         this.refreshResearchSyncUi();
@@ -5542,7 +5552,8 @@ export const researchUiMethods = uiModule({
                 label: strings.sync.retry,
                 run: async () => (await this.researchRetryMediaNow(treeId, true) === 'failed'
                     ? { ok: false, text: strings.sync.mediaMissed, whole: true } : undefined),
-                work: { label: strings.busy.loadingTree, timeoutMs: BUSY_TIMEOUTS.tree },
+                // The load has its own limit (the tree's silence, K071): none of the toast's own above it.
+                work: { label: strings.busy.loadingTree, timeoutMs: TREE_LOAD_STATE_MS },
             },
         });
     },
