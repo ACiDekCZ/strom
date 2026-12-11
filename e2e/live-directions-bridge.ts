@@ -92,6 +92,10 @@ export interface ManagedBridge {
      * puts it back, a task the agent works on is refused (409 `queue.doing`).
      */
     queueNext?: { base: string[]; at: Map<string, string>; clock: number };
+    /** `queue.bulk` (in `features`): `POST /queue {do, tasks}` and `{do: 'restore', was}` for many tasks at once (spec 180 K1). */
+    bulk?: boolean;
+    /** Tasks the research turns down (409 `queue.doing`: taken meanwhile), one at a time and at once alike. */
+    refuse?: Set<string>;
     /** `/status.busy` (absent: none sent). */
     busy?: { sessions: number; runs: number };
     /**
@@ -287,7 +291,7 @@ function answerQueueNext(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNe
     const q = b.queue.find(x => x.id === id);
     if (!q || q.state !== 'next') return { status: 404, body: { error: 'queue.none' } };
     const keys = Object.keys(body);
-    const doing = b.working.some(w => !w.paused && w.task === q.text);
+    const doing = b.working.some(w => !w.paused && w.task === q.text) || !!b.refuse?.has(id);
     if (doing) return { status: 409, body: { error: 'queue.doing' } };
     const was: Record<string, unknown> = q.own ? { own: q.own, at: n.at.get(id) } : {};
     let own: string | undefined;
@@ -323,6 +327,34 @@ function answerQueueNext(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNe
     // The task as the queue has it now: with its place in it when the research numbers the queue.
     const pos = b.placed ? queueWithPlaces(b).find(x => x.id === id)?.pos : undefined;
     return { status: 200, body: { task: { ...sent, ...(pos !== undefined ? { pos } : {}) }, was, head: 'h1', parent: 'h1' } };
+}
+
+/**
+ * `POST /queue` with `queue.bulk` (places only here): the tasks in the array's order before the earlier "next" ones
+ * (the research writes them from the last, each chosen last goes first), `restore` with each task's `was`; answered
+ * with `done[{task, state, was}]` in the array's order and `skipped[{task, code}]`.
+ */
+function answerQueueBulk(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNext']>, body: Record<string, unknown>): BridgeReply {
+    const done: Record<string, unknown>[] = [];
+    const skipped: Record<string, unknown>[] = [];
+    const one = (id: string, req: Record<string, unknown>): void => {
+        const r = answerQueueNext(b, n, id, req);
+        const rb = r.body as Record<string, unknown>;
+        if (r.status === 200) done.push({ task: id, state: 'open', was: rb.was });
+        else skipped.push({ task: id, code: rb.error ?? 'queue.none' });
+    };
+    const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(x => typeof x === 'string' && /^T\d+$/.test(x));
+    if (body.do === 'restore' && Array.isArray(body.was)) {
+        for (const w of body.was as Record<string, unknown>[]) {
+            const { task, ...was } = w;
+            one(String(task), { do: 'restore', was });
+        }
+    } else if ((body.do === 'next' || body.do === 'last' || body.do === 'default') && ids(body.tasks)) {
+        const tasks = body.tasks;
+        for (const id of body.do === 'next' ? [...tasks].reverse() : tasks) one(id, { do: body.do });
+        done.sort((x, y) => tasks.indexOf(String(x.task)) - tasks.indexOf(String(y.task)));
+    } else return { status: 400, body: { error: 'queue.body' } };
+    return { status: 200, body: { done, skipped, head: 'h1', parent: 'h1' } };
 }
 
 function answer(b: ManagedBridge, method: string, path: string, body: Record<string, unknown>): BridgeReply {
@@ -413,6 +445,7 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         const { branches: _drop, ...rest } = b.offLine!;
         return { status: 200, body: { offLine: rest, head: 'h1', parent: 'h1' } };
     }
+    if (method === 'POST' && path === 'queue' && b.bulk && b.queueNext) return answerQueueBulk(b, b.queueNext, body);
     const task = /^queue\/(T\d+)$/.exec(path);
     if (task && b.queueNext) return answerQueueNext(b, b.queueNext, task[1], body);
     if (task) {
@@ -594,6 +627,7 @@ export async function followManaged(page: Page, opts: {
             if (q.own) b.queueNext!.at.set(String(q.id), new Date(Date.UTC(2026, 10, 13, 9, 0, q.own === 'next' ? 50 - i : i)).toISOString());
         });
     }
+    if (opts.features?.includes('queue.bulk')) b.bulk = true;
     const pagedFeature = !!opts.features?.includes('queue.page');
     if (pagedFeature && b.paged) b.placed = true;
     const windowOf = (): Record<string, unknown>[] => {
@@ -674,7 +708,7 @@ export async function followManaged(page: Page, opts: {
             }
             return route.fulfill(json({ ok: false, code: 'verify.unknown' }, 400));
         }
-        if (/^(directions|offline|queue\/|waiting\/|runs\/|settings\/)/.test(path)) {
+        if (/^(directions|offline|queue\/|waiting\/|runs\/|settings\/)/.test(path) || (path === 'queue' && req.method() === 'POST')) {
             const raw = req.postData();
             const body = raw ? JSON.parse(raw) as Record<string, unknown> : {};
             b.writes.push({ method: req.method(), path, body });
