@@ -6,7 +6,7 @@
  * readResearchTreeFile) and following (fetchResearchTree) take the same way. Fake clock, a fake bridge, invented data.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import {
     waitForTree, readGedState, gedStateUrlOf, noteBridgeFeatures, bridgeTellsBuilding, TreeSilentError,
     GED_BUILDING_FEATURE, TREE_GED_SILENCE_MS, GED_STATE_POLL_MS, type GedStateRead,
@@ -190,6 +190,16 @@ describe('the app\'s loads through a fake bridge', () => {
     let store: Map<string, string>;
     /** How long the fake bridge makes its tree (ms); `tells`: it has ged.building. */
     let bridge: { makesMs: number; tells: boolean; silentFirst?: boolean; started: number | null; asks: string[]; stateAsks: number };
+    let ui: typeof import('../ui/research-ui.js');
+    let busy: typeof import('../ui/busy.js');
+
+    // The first load of the UI modules transforms their whole import graph (the whole app): on a busy machine that
+    // passed the test's 5 s inside the test body (and left a half-evaluated module behind: "before initialization").
+    // Done once here with room, as the other tests that load these modules in beforeAll.
+    beforeAll(async () => {
+        ui = await import('../ui/research-ui.js');
+        busy = await import('../ui/busy.js');
+    }, 60_000);
 
     beforeEach(() => {
         store = new Map();
@@ -234,7 +244,7 @@ describe('the app\'s loads through a fake bridge', () => {
     });
 
     it('the bridge makes the tree for 5 minutes (> the limit): the manual load (and the one after a send) has it at the first ask', async () => {
-        const { fetchStatus, fetchGedcomText } = await import('../ui/research-ui.js');
+        const { fetchStatus, fetchGedcomText } = ui;
         await fetchStatus(`${BRIDGE}/status`);
         bridge.makesMs = 5 * 60_000;
         const building = vi.fn();
@@ -250,7 +260,7 @@ describe('the app\'s loads through a fake bridge', () => {
     });
 
     it('following takes the same way (fetchResearchTree, the file asked with stale=1)', async () => {
-        const { fetchStatus, fetchResearchTree } = await import('../ui/research-ui.js');
+        const { fetchStatus, fetchResearchTree } = ui;
         await fetchStatus(`${BRIDGE}/status`);
         bridge.makesMs = 4 * 60_000;
         const p = fetchResearchTree(GED, { stale: true });
@@ -262,7 +272,7 @@ describe('the app\'s loads through a fake bridge', () => {
     });
 
     it('silence on the first ask with no word: asked once more by itself, which has the tree', async () => {
-        const { fetchStatus, fetchGedcomText } = await import('../ui/research-ui.js');
+        const { fetchStatus, fetchGedcomText } = ui;
         await fetchStatus(`${BRIDGE}/status`);
         bridge.makesMs = 30_000;
         bridge.silentFirst = true;
@@ -277,8 +287,8 @@ describe('the app\'s loads through a fake bridge', () => {
     });
 
     it('an older bridge making it longer than two limits: two asks, then the error says the silence', async () => {
-        const { fetchStatus, fetchGedcomText } = await import('../ui/research-ui.js');
-        const { busyErrFromBridge } = await import('../ui/busy.js');
+        const { fetchStatus, fetchGedcomText } = ui;
+        const { busyErrFromBridge } = busy;
         bridge.tells = false;
         await fetchStatus(`${BRIDGE}/status`);
         bridge.makesMs = 10 * 60_000;
