@@ -1,12 +1,12 @@
 /**
  * spec 181 §2 (K2.1, K2.2, K1.3, K2.4): the block "Agent" of a run's start dialog from the research's offer – the
  * line of what the run works with, "one-off" and "Default", the panel's options, the default that cannot run (D3),
- * the agent chosen that stopped, no agent – and the link `work` it builds (only what differs from the default).
+ * the agent chosen that stopped, no agent – and the link `work` it builds (all three fields, the default too: 1212).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { runChoiceParams, sanitizeRunChoices, type RunChoices } from '../run-choices.js';
 import { runWithAfter, runWithHtml, runWithStart, runWithView } from '../ui/run-with-view.js';
-import { pickedWorkQueue, queueWorkParams } from '../ui/queue-work-dialog.js';
+import { pickedWorkQueue, queueWorkParams, runWithDiag } from '../ui/queue-work-dialog.js';
 import { researchSchemeUrl } from '../research-link.js';
 import { setLanguage } from '../strings.js';
 
@@ -33,7 +33,7 @@ const agentsWith = (f: (a: Record<string, unknown>) => Record<string, unknown>) 
 describe('spec 181 §2: the block "Agent" of a run\'s start', () => {
     beforeEach(() => setLanguage('en'));
 
-    it('opens with the default, collapsed: its line with "(default)", no one-off, the link as before', () => {
+    it('opens with the default, collapsed: its line with "(default)", no one-off, the link with the default (1212)', () => {
         const c = offer();
         const chosen = runWithStart(c);
         expect(chosen).toEqual({ agent: 'claude', model: 'opus', effort: 'medium' });
@@ -45,8 +45,9 @@ describe('spec 181 §2: the block "Agent" of a run\'s start', () => {
         expect(html).not.toContain('read-who-tag');
         expect(html).not.toContain('id="queue-work-refine"');
         expect(html).toContain('aria-expanded="false"');
-        expect(runChoiceParams(c, chosen)).toEqual({});
-        expect(queueWorkParams('loop', '', { runWith: runChoiceParams(c, chosen) })).toEqual({ workDo: 'loop' });
+        // The default too goes into the link (1212): the research takes it as its own default.
+        expect(runChoiceParams(c, chosen)).toEqual({ ...c.default });
+        expect(queueWorkParams('loop', '', { runWith: runChoiceParams(c, chosen) })).toEqual({ workDo: 'loop', runWith: { ...c.default } });
     });
 
     it('the panel: agents (those that cannot run disabled with why, the default said), the models and thoroughness of the agent', () => {
@@ -68,7 +69,7 @@ describe('spec 181 §2: the block "Agent" of a run\'s start', () => {
         expect(html).toContain('<option value="codex" disabled>');
     });
 
-    it('a model and thoroughness changed: one-off with the default in its title, Default, the once line; the link only what differs', () => {
+    it('a model and thoroughness changed: one-off with the default in its title, Default, the once line; the link all three', () => {
         const c = offer();
         let chosen = runWithAfter(c, runWithStart(c), 'model', 'sonnet');
         chosen = runWithAfter(c, chosen, 'effort', 'high');
@@ -79,9 +80,9 @@ describe('spec 181 §2: the block "Agent" of a run\'s start', () => {
         expect(html).toContain('title="Started differently from the default (Claude Code · Opus (now Opus 5.5) · standard).">one-off</span>');
         expect(html).toContain('data-act="with-reset">Default</button>');
         expect(html).toContain('<p class="queue-work__with-once">For this run only; the default stays.</p>');
-        expect(runChoiceParams(c, chosen)).toEqual({ model: 'sonnet', effort: 'high' });
+        expect(runChoiceParams(c, chosen)).toEqual({ agent: 'claude', model: 'sonnet', effort: 'high' });
         const p = queueWorkParams('tasks', '3', { runWith: runChoiceParams(c, chosen) });
-        expect(researchSchemeUrl('work', { tree: TREE, ...p! })).toBe(`strom-research://work?tree=${TREE}&do=tasks&n=3&model=sonnet&effort=high`);
+        expect(researchSchemeUrl('work', { tree: TREE, ...p! })).toBe(`strom-research://work?tree=${TREE}&do=tasks&n=3&agent=claude&model=sonnet&effort=high`);
         // Default: the default back.
         expect(runWithStart(c)).toEqual(c.default);
     });
@@ -113,7 +114,7 @@ describe('spec 181 §2: the block "Agent" of a run\'s start', () => {
         const html = runWithHtml(v, { open: false });
         expect(html).toContain('one-off');
         expect(html).not.toContain('with-reset');
-        expect(runChoiceParams(c, chosen)).toEqual({ agent: 'claude', model: 'opus' });
+        expect(runChoiceParams(c, chosen)).toEqual({ agent: 'claude', model: 'opus', effort: 'medium' });
     });
 
     it('the agent chosen stopped while the dialog is open: the line stays, its sentence, the start held', () => {
@@ -206,12 +207,23 @@ describe('spec 181 §3: "Process now" on exactly its tasks', () => {
         ]);
     });
 
-    it('the link: do=tasks&task= with only the fields changed; the default: today\'s link', () => {
+    it('the run\'s start in the console: the choice, the default known and how old, the link (1212)', () => {
+        const c = offer();
+        const chosen = runWithAfter(c, runWithStart(c), 'agent', 'opencode');
+        const url = `strom-research://work?tree=${TREE}&do=loop&agent=opencode&model=&effort=`;
+        expect(runWithDiag({ choices: c, chosen, seenAt: Date.UTC(2026, 11, 12, 5, 32, 0) }, url, Date.UTC(2026, 11, 12, 5, 33, 30))).toEqual({
+            chosen: { agent: 'opencode', model: '', effort: '' }, knownDefault: { ...c.default },
+            defaultSeen: '2026-12-12T05:32:00.000Z', defaultAgeSec: 90, link: url,
+        });
+        expect(runWithDiag({ choices: c, chosen, seenAt: null }, url, 0)).toMatchObject({ defaultSeen: null, defaultAgeSec: null });
+    });
+
+    it('the link: do=tasks&task= with the three fields, the default too (1212)', () => {
         setLanguage('en');
         const c = offer();
         const tasks = ['T0412', 'T0413', 'T0414'];
         const same = queueWorkParams('loop', '', { tasks, runWith: runChoiceParams(c, runWithStart(c)) });
-        expect(researchSchemeUrl('work', { tree: TREE, ...same! })).toBe(`strom-research://work?tree=${TREE}&do=tasks&task=T0412,T0413,T0414`);
+        expect(researchSchemeUrl('work', { tree: TREE, ...same! })).toBe(`strom-research://work?tree=${TREE}&do=tasks&task=T0412,T0413,T0414&agent=claude&model=opus&effort=medium`);
         const chosen = runWithAfter(c, runWithStart(c), 'agent', 'opencode');
         const other = queueWorkParams('loop', '', { tasks, runWith: runChoiceParams(c, chosen) });
         expect(researchSchemeUrl('work', { tree: TREE, ...other! }))

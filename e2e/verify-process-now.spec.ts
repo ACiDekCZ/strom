@@ -172,17 +172,17 @@ test.describe('verify: Try on N at the head of the queue, Process now (spec 065 
         await expect(start.locator('.research-ai-badge')).toHaveCount(1);
         await expect(start.locator('.research-open-mark')).toHaveCount(1);
         await expect(dialog.locator('.queue-work__confirm')).toHaveText('The research terminal confirms the start. Ctrl-C in its window or Finish and stop in Now stops the work.');
-        // A model for this run only: one-off, and the link carries only it.
+        // A model for this run only: one-off; the link carries the three fields (1212).
         await w.locator('[data-act="with-open"]').click();
         await w.locator('select[data-field="model"]').selectOption('sonnet');
         await expect(w.locator('.read-who-tag')).toHaveText('one-off');
         await start.click();
         await expect(page.locator('#queue-work-modal')).toHaveCount(0);
         await expect.poll(() => links(page)).toEqual([
-            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}&model=sonnet$`))]);
+            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}&agent=claude&model=sonnet&effort=medium$`))]);
     });
 
-    test('with the offer and nothing changed: the link on its tasks as today; Cancel starts nothing', async ({ page }) => {
+    test('with the offer and nothing changed: the link on its tasks with the default (1212); Cancel starts nothing', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await setup(page, { features: CHOOSE, choices: true, bulkStart: { tasks: TASKS, first: true, working: false } });
         await startTry(page);
@@ -194,6 +194,6 @@ test.describe('verify: Try on N at the head of the queue, Process now (spec 065 
         await page.evaluate(() => window.Strom.UI.showWorkDialog(window.Strom.UI.queueWorkMenuState()!.state, null, { tasks: ['T0412', 'T0413', 'T0414'] }));
         await dialog.locator('#queue-work-open').click();
         await expect.poll(() => links(page)).toEqual([
-            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}$`))]);
+            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${TASKS.join(',')}&agent=claude&model=opus&effort=medium$`))]);
     });
 });

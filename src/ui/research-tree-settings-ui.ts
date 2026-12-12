@@ -822,6 +822,10 @@ export const researchTreeSettingsMethods = uiModule({
             // The research answers its new offer; one that does not: the values written stand in until its status.
             const now = r.choices ?? { ...before, default: { ...shown }, own: forTree ? { agent: true, model: true, effort: true } : none };
             agentDefault.answered = now;
+            // The new default at once where a run's start reads it (1212): the followed session's `work`, the last
+            // status and the overview's own window. A change of the default makes no commit, so no event of the
+            // bridge reads /status again: a dialog opened meanwhile compared its choice with the old default.
+            this.noteRunChoices(rid, now);
             agentDefault.changed = row;
             agentChangedTimer = setTimeout(() => {
                 agentChangedTimer = null;

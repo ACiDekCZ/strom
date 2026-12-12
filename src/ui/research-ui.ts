@@ -377,6 +377,8 @@ export interface LiveSession {
     agents?: LiveAgent[];
     /** The gate and a session's length for "Work on the queue…" (its last status's `work`, `work.link`; absent: not said). */
     work?: LiveWork;
+    /** When `work` was last read from `/status` (ms; 1212: the run's start says how old the default it knew was). */
+    workAt?: number;
     spend: LiveSpend | null;
     lastIntake: LiveIntake | null;
     /** The research's directions (empty: an older research). */
@@ -4302,6 +4304,7 @@ export const researchUiMethods = uiModule({
         s.limits = status.limits;
         s.agents = status.agents;
         s.work = status.work;
+        s.workAt = Date.now();
         s.browser = status.browser;
         s.spend = status.spend;
         s.lastIntake = status.lastIntake;
@@ -5401,6 +5404,7 @@ export const researchUiMethods = uiModule({
         s.limits = status.limits;
         s.agents = status.agents;
         s.work = status.work;
+        s.workAt = Date.now();
         s.browser = status.browser;
         s.spend = status.spend;
         s.lastIntake = status.lastIntake;

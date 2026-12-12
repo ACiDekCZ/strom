@@ -104,12 +104,16 @@ describe('spec 181: the offer of a run (work.choices)', () => {
         expect(runAgentChoosable(down)).toBe(true);
     });
 
-    it('the link work: only what differs from the default; unchanged = today\'s link', () => {
+    it('the link work: always the three fields on screen, the default too (1212); no offer: today\'s link', () => {
         const c = sanitizeRunChoices(OFFER)!;
         const link = (extra: object) => researchSchemeUrl('work', { tree: TREE, workDo: 'loop', ...extra });
-        expect(runChoiceParams(c, c.default)).toEqual({});
-        expect(link({ runWith: runChoiceParams(c, c.default) })).toBe(`strom-research://work?tree=${TREE}&do=loop`);
-        expect(runChoiceParams(c, { agent: 'claude', model: 'sonnet', effort: 'medium' })).toEqual({ model: 'sonnet' });
+        expect(runChoiceParams(c, c.default)).toEqual({ agent: 'claude', model: 'opus', effort: 'medium' });
+        expect(link({ runWith: runChoiceParams(c, c.default) })).toBe(`strom-research://work?tree=${TREE}&do=loop&agent=claude&model=opus&effort=medium`);
+        expect(runChoiceParams(c, { agent: 'claude', model: 'sonnet', effort: 'medium' })).toEqual({ agent: 'claude', model: 'sonnet', effort: 'medium' });
+        // An older research (no offer) or no choice: nothing, the link as before.
+        expect(runChoiceParams(null, c.default)).toEqual({});
+        expect(runChoiceParams(c, null)).toEqual({});
+        expect(link({ runWith: runChoiceParams(null, c.default) })).toBe(`strom-research://work?tree=${TREE}&do=loop`);
         expect(runChoiceParams(c, { agent: 'opencode', model: '', effort: '' })).toEqual({ agent: 'opencode', model: '', effort: '' });
         expect(link({ runWith: { agent: 'opencode', model: '', effort: '' } }))
             .toBe(`strom-research://work?tree=${TREE}&do=loop&agent=opencode&model=&effort=`);
@@ -131,6 +135,17 @@ describe('spec 181: the offer of a run (work.choices)', () => {
         expect(link({ agent: 'codex' })).toBeNull();
     });
 
+
+    // 1212: the default the app knew (Codex, its status not read again after the default changed in Settings) is
+    // not the research's (Claude Code): Codex on screen goes into the link, never left to the research's default.
+    it('a default the app knows older than the research\'s: the agent on screen still goes into the link (1212)', () => {
+        const stale = sanitizeRunChoices({ ...structuredClone(OFFER), agents: OFFER.agents.map(a => a.id === 'codex' ? { ...a, ready: true } : a),
+            default: { agent: 'codex', model: 'gpt-6-astra', effort: 'medium' } })!;
+        const onScreen = runDefaultChoice(stale).choice;
+        expect(onScreen).toEqual({ agent: 'codex', model: 'gpt-6-astra', effort: 'medium' });
+        expect(researchSchemeUrl('work', { tree: TREE, workDo: 'tasks', n: 24, runWith: runChoiceParams(stale, onScreen) }))
+            .toBe(`strom-research://work?tree=${TREE}&do=tasks&n=24&agent=codex&model=gpt-6-astra&effort=medium`);
+    });
     it('the body of POST settings/agent; refused shapes not sent', () => {
         expect(agentDefaultBody({ agent: 'codex', for: 'all' })).toEqual({ agent: 'codex', for: 'all' });
         expect(agentDefaultBody({ agent: 'claude', model: '', effort: 'high', for: 'tree' })).toEqual({ agent: 'claude', model: '', effort: 'high', for: 'tree' });

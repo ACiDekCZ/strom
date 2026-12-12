@@ -1,8 +1,8 @@
 /**
  * The agent, model and thoroughness a run works with (spec 181): the research's offer
  * (`/status.work.choices`, feature `run.choose`), the default it runs with when nothing is
- * chosen, the choice for one run only (the parameters of the link `work`, only those that differ
- * from the default) and the default written from the app (`POST <token>/settings/agent`,
+ * chosen, the choice for one run only (the parameters of the link `work`: all three, the default
+ * too) and the default written from the app (`POST <token>/settings/agent`,
  * feature `settings.agent`).
  *
  * Data only: the Research for this tree frame, the dialog of a run's start and the device's sheet
@@ -126,16 +126,15 @@ export function runChoiceOffered(c: RunChoices, r: RunChoice): boolean {
 }
 
 /**
- * The link `work`'s parameters for a choice: only the fields that differ from the default (none: the
- * link as before). A model or effort `''` is sent as it is ("as the agent itself is set").
+ * The link `work`'s parameters for a choice: always all three fields the dialog shows, the default too (1212). The
+ * research checks them against its own default (`checkRunChoice`: the same is today's `strom run`): a default the app
+ * knows that is older than the research's (changed in Settings, its status not read again yet) never turns the choice
+ * on screen into the research's other default. A model or effort `''` is sent as it is ("as the agent itself is set").
+ * No offer or no choice (an older research without `run.choose`): none, the link as before.
  */
 export function runChoiceParams(c: RunChoices | null | undefined, r: RunChoice | null | undefined): { agent?: string; model?: string; effort?: string } {
     if (!c || !r) return {};
-    return {
-        ...(r.agent !== c.default.agent ? { agent: r.agent } : {}),
-        ...(r.model !== c.default.model ? { model: r.model } : {}),
-        ...(r.effort !== c.default.effort ? { effort: r.effort } : {}),
-    };
+    return { agent: r.agent, model: r.model, effort: r.effort };
 }
 
 /** The body of `POST <token>/settings/agent`: the agent, the fields changed (absent: kept), and for which trees. */

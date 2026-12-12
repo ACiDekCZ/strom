@@ -6,7 +6,7 @@ import { directionRow, launchedLinks, openOverview, type ManagedBridge } from '.
  * The agent, model and thoroughness of one run (spec 181 §2, K2.1, K2.2, K1.3, K2.4): with the research's offer
  * (`work.choices`, `run.choose`) the dialog of a run's start has the block "Agent" on top – what the run works
  * with and "Change"; unfolded the panel of three selects; a change is "one-off" with "Default" and goes into the
- * link `work` (only what differs from the default). The default that cannot run (D3), the agent chosen that
+ * link `work` (all three fields, the default too: 1212). The default that cannot run (D3), the agent chosen that
  * stops while the dialog is open, no agent; a direction's run without its own agent segment and without keeping
  * the agent. An older research: today's dialog. Invented data only ("Kubíčkovi a Malí").
  */
@@ -119,7 +119,7 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
         await expect(open(page).locator('.research-ai-badge')).toHaveCount(1);
         await open(page).click();
         await expect(modal(page)).toHaveCount(0);
-        expect(await launchedLinks(page)).toEqual([expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=loop$/)]);
+        expect(await launchedLinks(page)).toEqual([expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=loop&agent=claude&model=opus&effort=medium$/)]);
         expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /choice|run-with|line-run-agent/.test(k)))).toEqual([]);
     });
 
@@ -152,7 +152,7 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
         await expect(w.locator('.queue-work__with-val')).toHaveText('Claude Code · Opus (now Opus 5.5) · standard (default)');
         await expect(w.locator('.read-who-tag, [data-act="with-reset"]')).toHaveCount(0);
         await expect(w.locator('[data-act="with-open"]')).toBeFocused();
-        // Sonnet only: model= alone; folded, the once line under it.
+        // Sonnet only (the link with all three fields, 1212); folded, the once line under it.
         await sel(page, 'model').selectOption('sonnet');
         await w.locator('[data-act="with-open"]').click();
         await expect(w.locator('#queue-work-refine')).toHaveCount(0);
@@ -160,7 +160,7 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
         await dialog(page).getByRole('spinbutton', { name: 'Number of tasks' }).fill('3');
         await open(page).click();
         await expect(modal(page)).toHaveCount(0);
-        expect(await launchedLinks(page)).toEqual([expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&n=3&model=sonnet$/)]);
+        expect(await launchedLinks(page)).toEqual([expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&n=3&agent=claude&model=sonnet&effort=medium$/)]);
         // Never kept: the next opening has the default again.
         await openQueueDialog(page);
         await expect(withBox(page).locator('.queue-work__with-val')).toHaveText('Claude Code · Opus (now Opus 5.5) · standard (default)');
@@ -293,7 +293,7 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
 
     // 1212: a run started from the overview with Codex chosen ran as Claude Code (the research's default then).
     // The overview's Work and its own window (the link goes through the main window), the research starting
-    // without asking: the agent chosen and its model go into the link, the thoroughness equal to the default does not.
+    // without asking: the agent chosen, its model and its thoroughness go into the link.
     for (const where of ['main', 'own window'] as const) {
         test(`the overview's Work, ${where}: Codex chosen over the default Claude Code goes into the link (1212)`, async ({ page }) => {
             const choices = { ...structuredClone(REAL_BRIDGE), default: { agent: 'claude', model: '', effort: 'medium' }, own: { agent: true, model: false, effort: false } };
@@ -322,7 +322,56 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
             await d.locator('#queue-work-open').click();
             await expect(modal(p)).toHaveCount(0);
             await expect.poll(() => launchedLinks(page)).toEqual([
-                expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&n=24&agent=codex&model=gpt-6-sol$/)]);
+                expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&n=24&agent=codex&model=gpt-6-sol&effort=medium$/)]);
+        });
+    }
+
+    // 1212, Milan's order: the research's default Codex switched to Claude Code in Settings, then at once (no reload)
+    // the overview's Work with Codex chosen for this run, the research starting without asking. Whatever default the
+    // dialog says the new default at once, and the link carries Codex with its model and thoroughness; the console
+    // says the choice, the default known and the link.
+    for (const where of ['main', 'own window'] as const) {
+        test(`the default changed in Settings, then at once Work with Codex, ${where}: the link carries agent=codex (1212)`, async ({ page }) => {
+            const choices = { ...structuredClone(REAL_BRIDGE), default: { agent: 'codex', model: 'gpt-6-sol', effort: 'medium' }, own: { agent: true, model: true, effort: true } };
+            choices.agents = [choices.agents[1], choices.agents[0], choices.agents[2]];
+            choices.agents[0].default = { model: 'gpt-6-sol', effort: 'medium' };
+            choices.agents[1].default = { model: '', effort: 'medium' };
+            const said: string[] = [];
+            page.on('console', m => { if (m.text().startsWith('Research work')) said.push(m.text()); });
+            const b = await followRuns(page, {
+                features: [...FEATURES, 'settings.agent'], runs: [], working: [],
+                work: { gate: 'Plan 80 %', minutes: 0, confirm: 'no', choices },
+            });
+            await openOverview(page);
+            let p = page;
+            if (where === 'own window') {
+                const [popup] = await Promise.all([page.waitForEvent('popup'),
+                    page.locator('#research-overview .research-overview__head .research-overview__window').click()]);
+                await popup.setViewportSize({ width: 1440, height: 900 });
+                p = popup;
+                p.on('console', m => { if (m.text().startsWith('Research work')) said.push(m.text()); });
+            }
+            // Settings › Research for this tree: the default agent Claude Code for this tree.
+            await page.evaluate(() => window.Strom.UI.showResearchTreeSettings(window.Strom.TreeManager.getActiveTreeId()!));
+            await page.locator('#research-agent-select').selectOption('claude');
+            await expect.poll(() => b.writes.filter(w => w.path === 'settings/agent').map(w => w.body)).toEqual([{ agent: 'claude', for: 'tree' }]);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#research-tree-settings-modal')).toHaveCount(0);
+            await p.locator('#research-overview .research-overview__work').click();
+            const d = dialog(p);
+            await expect(d).toBeVisible();
+            // The written default at once, in either window (the old one stood until the next event of the bridge).
+            await expect(d.locator('.queue-work__with-val')).toHaveText('Claude Code · as the agent is set · standard (default)');
+            await d.locator('[data-act="with-open"]').click();
+            await d.locator('select[data-field="agent"]').selectOption('codex');
+            await expect(d.locator('.queue-work__with-val')).toHaveText('OpenAI Codex CLI · gpt-6-sol · standard');
+            await d.getByRole('spinbutton', { name: 'Number of tasks' }).fill('24');
+            await d.locator('#queue-work-open').click();
+            await expect(modal(p)).toHaveCount(0);
+            await expect.poll(() => launchedLinks(page)).toEqual([
+                expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&n=24&agent=codex&model=gpt-6-sol&effort=medium$/)]);
+            await expect.poll(() => said.length).toBe(1);
+            expect(said[0]).toContain('agent=codex');
         });
     }
 });

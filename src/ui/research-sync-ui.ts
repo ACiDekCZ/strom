@@ -89,6 +89,8 @@ import { holdLeave, takeLeftPending } from './busy-leave.js';
 import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
 import { researchWrittenList } from './research-changes-ui.js';
 import { liveSession, fetchWithTimeout, readStatusPart, readResearchTreeFile, postSync, readTree, researchGedcom, researchGedcomWithImages, researchReachable, researchDevice } from './research-ui.js';
+import { overviewChanged } from '../windows/overview-window.js';
+import type { RunChoices } from '../run-choices.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
@@ -746,6 +748,22 @@ export const researchSyncMethods = uiModule({
         const rt = runtime.get(researchId);
         if (!rt?.status?.work || rt.status.work.confirm === confirm) return;
         runtime.set(researchId, { ...rt, status: { ...rt.status, work: { ...rt.status.work, confirm } } });
+    },
+
+    /**
+     * `POST /settings/agent` written (spec 181, 1212): the research's new offer (`work.choices`) put at once into the
+     * followed session's `work`, the last status and the overview's own window (no commit, so no event may follow),
+     * until the next status says it. Only where `work` is there.
+     */
+    noteRunChoices(researchId: string, choices: RunChoices): void {
+        const s = liveSession();
+        if (s?.researchId === researchId && s.work) {
+            s.work = { ...s.work, choices };
+            s.workAt = Date.now();
+            overviewChanged();
+        }
+        const rt = runtime.get(researchId);
+        if (rt?.status?.work) runtime.set(researchId, { ...rt, status: { ...rt.status, work: { ...rt.status.work, choices } } });
     },
 
     /** The research's version as its bridge said it in this page ('' = not asked yet, or not said). */

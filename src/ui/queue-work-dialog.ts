@@ -55,6 +55,8 @@ export interface QueueWorkState {
     features?: readonly string[] | null;
     busy?: LiveBusy;
     work?: LiveWork;
+    /** When `work` was last read from the research's status (ms; 1212: said with a run's start). */
+    workAt?: number;
     queue: readonly LiveQueueItem[];
     /** The whole queue's counts (`queue.page`): how many tasks are up next beyond the status's twenty. */
     queueCounts?: LiveQueueCounts;
@@ -300,7 +302,7 @@ export interface QueueWorkExtra {
     research?: string;
     /** The direction's agent (`run.agents`, only with `research`; never with `runWith`). */
     agent?: string;
-    /** What this run works with where it differs from the default (spec 181, `run.choose`): `runChoiceParams`. */
+    /** What this run works with (spec 181, `run.choose`): all three fields on screen, the default too (`runChoiceParams`, 1212). */
     runWith?: { agent?: string; model?: string; effort?: string };
     /** Exactly these tasks (`do=tasks&task=`, spec 181 §3): `mode` and `count` are not read then. */
     tasks?: readonly string[];
@@ -309,7 +311,7 @@ export interface QueueWorkExtra {
 /**
  * The link's parameters for a choice (null: a count out of 1–100); `extra`: a direction's own run (its id) and
  * its agent (spec 126 U10 §2; the agent only with the direction), the run's own agent, model and effort with
- * every kind (spec 181 §2; none when nothing differs from the default: the link as before), chosen tasks.
+ * every kind (spec 181 §2; an older research without the offer: none, the link as before), chosen tasks.
  */
 export function queueWorkParams(mode: 'loop' | 'tasks', count: unknown, extra: QueueWorkExtra = {}): Omit<ResearchLinkParams, 'tree'> | null {
     const line = extra.research ? { research: extra.research, ...(extra.agent ? { agent: extra.agent } : {}) } : {};
@@ -335,8 +337,22 @@ let opener: HTMLElement | null = null;
  * screen (the default at every opening; never kept), the panel and the update's steps unfolded, and the
  * dialog's own check of its start button. Null: no choice drawn (an older research, today's dialog).
  */
-let runWith: { choices: RunChoices; chosen: RunChoice; open: boolean; how: boolean; sync: () => void } | null = null;
+let runWith: { choices: RunChoices; chosen: RunChoice; open: boolean; how: boolean; sync: () => void; seenAt: number | null } | null = null;
 let runWithListening = false;
+
+/**
+ * What the console says as a run starts with the research's offer (1212): the choice, the default the app knew and
+ * when its status said it, and the link (a tree's id, task and direction ids, no names).
+ */
+export function runWithDiag(w: { choices: RunChoices; chosen: RunChoice; seenAt: number | null }, url: string, now = Date.now()): Record<string, unknown> {
+    return {
+        chosen: { ...w.chosen },
+        knownDefault: { ...w.choices.default },
+        defaultSeen: w.seenAt === null ? null : new Date(w.seenAt).toISOString(),
+        defaultAgeSec: w.seenAt === null ? null : Math.round((now - w.seenAt) / 1000),
+        link: url,
+    };
+}
 
 /** The block "Agent" drawn anew (the focus stays where it was), the footer's sentence and the start's hold with it. */
 function redrawRunWith(overlay: HTMLElement): void {
@@ -549,7 +565,7 @@ export const queueWorkMethods = uiModule({
         const agents = line && !choices ? workDialogAgents(state) : null;
         const defaultAgent = agents?.find(a => a.default)?.id ?? agents?.[0]?.id ?? null;
         let agent = line && agents && scope.researchId ? lineRunAgent(line, agents, scope.researchId) : null;
-        runWith = choices ? { choices, chosen: runWithStart(choices), open: false, how: false, sync: () => {} } : null;
+        runWith = choices ? { choices, chosen: runWithStart(choices), open: false, how: false, sync: () => {}, seenAt: state.workAt ?? null } : null;
         const withView = runWith ? runWithView(runWith.choices, runWith.chosen) : null;
         const withHtml = withView ? runWithHtml(withView, { open: false }) : '';
         const rid = scope.researchId ?? (state as { researchId?: string }).researchId ?? this.activeResearchId() ?? '';
@@ -784,6 +800,9 @@ export const queueWorkMethods = uiModule({
                     retry: () => open.click() });
                 return;
             }
+            // What the run was asked to work with, beside the default the app knew and when (1212): a run that
+            // started with another agent can be told from the console; the link carries ids only, no names.
+            if (runWith) console.info('Research work', runWithDiag(runWith, url));
             // The agent chosen is kept for the direction once it starts (spec 126 U10 §2).
             if (line && agents && agent && scope.researchId) rememberLineAgent(scope.researchId, line.id, agent);
             void runBusy(open, async () => {
@@ -887,6 +906,7 @@ export const queueWorkMethods = uiModule({
         const choices = runChoicesOf(state);
         if (!choices || JSON.stringify(choices) === JSON.stringify(w.choices)) return;
         w.choices = choices;
+        w.seenAt = Date.now();
         redrawRunWith(overlay);
     },
 

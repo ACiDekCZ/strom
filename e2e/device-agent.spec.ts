@@ -74,10 +74,8 @@ async function start(page: Page, link: string, o: { only?: string; choose?: bool
         type Choice = { agent: string; model: string; effort: string };
         const h = (globalThis as unknown as { __stromDeviceAgent: Hook }).__stromDeviceAgent;
         const c = offer ? JSON.parse(offer) as { default: Choice } : null;
-        // As queueWorkParams with runChoiceParams: an other agent brings all three, else only what differs.
-        const withLink = (base: string, w?: Choice): string => !w || !c ? base
-            : w.agent !== c.default.agent ? `${base}&agent=${w.agent}&model=${w.model}&effort=${w.effort}`
-                : `${base}${w.model !== c.default.model ? `&model=${w.model}` : ''}${w.effort !== c.default.effort ? `&effort=${w.effort}` : ''}`;
+        // As queueWorkParams with runChoiceParams: all three fields, the default too (1212).
+        const withLink = (base: string, w?: Choice): string => !w || !c ? base : `${base}&agent=${w.agent}&model=${w.model}&effort=${w.effort}`;
         const sheet = only ? { kind: 'queue', tasks: 12, first: 'Ask the district archive (T0418)', mode: { n: 3, on: 'loop' },
             linkFor: (m: string) => m === 'tasks' ? only : l }
             : c ? { kind: 'queue', tasks: 12, first: 'Ask the district archive (T0418)', choose: { choices: c, chosen: { ...c.default }, open: false },
@@ -273,7 +271,7 @@ test.describe('a phone (en): the run\'s own agent in the sheet (spec 181 §3, D4
         await w.locator('select[data-field="model"]').focus();
         await w.locator('select[data-field="model"]').selectOption('sonnet');
         await expect.poll(() => gw.agentRequests.length).toBe(2);
-        expect(gw.agentRequests[1]).toMatchObject({ link: `${LOOP}&model=sonnet` });
+        expect(gw.agentRequests[1]).toMatchObject({ link: `${LOOP}&agent=claude&model=sonnet&effort=medium` });
         expect(gw.agentRequests[1].yes).toBeUndefined();
         await expect(w.locator('.read-who-tag')).toHaveText('one-off');
         await expect(w.locator('select[data-field="model"]')).toBeFocused();
@@ -281,7 +279,7 @@ test.describe('a phone (en): the run\'s own agent in the sheet (spec 181 §3, D4
         await go.click();
         await expect(s).toHaveCount(0);
         expect(gw.agentRequests).toHaveLength(3);
-        expect(gw.agentRequests[2]).toMatchObject({ link: `${LOOP}&model=sonnet` });
+        expect(gw.agentRequests[2]).toMatchObject({ link: `${LOOP}&agent=claude&model=sonnet&effort=medium` });
         expect(gw.agentRequests[2].yes).toBeTruthy();
     });
 
@@ -295,7 +293,7 @@ test.describe('a phone (en): the run\'s own agent in the sheet (spec 181 §3, D4
         expect(gw.agentRequests[1].link).toBe(`${LOOP}&agent=opencode&model=&effort=`);
         await w.locator('[data-act="with-reset"]').click();
         await expect.poll(() => gw.agentRequests.length).toBe(3);
-        expect(gw.agentRequests[2].link).toBe(LOOP);
+        expect(gw.agentRequests[2].link).toBe(`${LOOP}&agent=claude&model=opus&effort=medium`);
         await expect(w.locator('.read-who-tag')).toHaveCount(0);
         await expect(s.locator('#device-agent-go')).toBeEnabled();
     });
