@@ -188,5 +188,7 @@ describe('the fan over "Ancestors of": print and the saved file (spec 169 V7, V8
         const namePpu = Number(section.match(/data-fan-zoom-ppu="([\d.]+)"/)?.[1]);
         expect(namePpu).toBeGreaterThan(ppu);
         expect(Math.min(...all) * namePpu / ppu).toBeGreaterThanOrEqual(fanScreenSizes(true).min);
-    });
+    // Ten generations drawn and every name read, not a measure of speed: about 0.4 s alone, past the default 5 s
+    // under a loaded local run (test:quick, 10 Dec), so it gets room to finish.
+    }, 60_000);
 });

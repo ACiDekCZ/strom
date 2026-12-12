@@ -144,7 +144,9 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('the gift package of a tree with many photos (1127)', () => {
+// Whole packages built and compared byte for byte, not a measure of speed: up to half a second alone, past the
+// default 5 s under a loaded local run (test:quick, 10 Dec), so each test gets room to finish.
+describe('the gift package of a tree with many photos (1127)', { timeout: 60_000 }, () => {
     it('reads the pool a few images at a time and is byte for byte the package of the expanded tree', async () => {
         const { data, images } = await treeWithPhotos();
         expect(images).toBeGreaterThan(3 * STAND_IN_IMAGES_PER_READ);
