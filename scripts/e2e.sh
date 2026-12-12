@@ -8,7 +8,8 @@
 #
 #   scripts/e2e.sh [playwright args]   build, then the browser suite (all args go to Playwright)
 #   scripts/e2e.sh --quick [specs]     before a beta push: typecheck, vitest, build, the @smoke
-#                                      set and the specs touched since github/beta (plus [specs])
+#                                      set and the specs touched since github/beta (plus [specs]),
+#                                      without their @smoke tests already run
 #   scripts/e2e.sh --run <command...>  any command under the lock, in the caller's folder
 #                                      (e.g. Strom Research's suite)
 #
@@ -82,8 +83,9 @@ case "${1:-}" in
         specs=$( { touched_specs; for s in "$@"; do echo "$s"; done; } | sort -u)
         if [ -n "$specs" ]; then
             echo "e2e.sh: touched specs:" $specs
+            # Their @smoke tests just ran in the set above (same build, same config): not twice.
             # shellcheck disable=SC2086
-            npx playwright test $specs
+            npx playwright test --grep-invert @smoke $specs
         fi
         echo "e2e.sh: quick suite passed in $(( $(date +%s) - start )) s"
         ;;
