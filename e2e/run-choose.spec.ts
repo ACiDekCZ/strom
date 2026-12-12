@@ -290,4 +290,39 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
             expect(title, field).toBe(text);
         }
     });
+
+    // 1212: a run started from the overview with Codex chosen ran as Claude Code (the research's default then).
+    // The overview's Work and its own window (the link goes through the main window), the research starting
+    // without asking: the agent chosen and its model go into the link, the thoroughness equal to the default does not.
+    for (const where of ['main', 'own window'] as const) {
+        test(`the overview's Work, ${where}: Codex chosen over the default Claude Code goes into the link (1212)`, async ({ page }) => {
+            const choices = { ...structuredClone(REAL_BRIDGE), default: { agent: 'claude', model: '', effort: 'medium' }, own: { agent: true, model: false, effort: false } };
+            choices.agents[0].default = { model: '', effort: 'medium' };
+            choices.agents[1].default = { model: 'gpt-6-sol', effort: 'medium' };
+            await followRuns(page, {
+                features: [...FEATURES, 'settings.agent'], runs: [], working: [],
+                work: { gate: 'Plan 80 %', minutes: 0, confirm: 'no', choices },
+            });
+            await openOverview(page);
+            let p = page;
+            if (where === 'own window') {
+                const [popup] = await Promise.all([page.waitForEvent('popup'),
+                    page.locator('#research-overview .research-overview__head .research-overview__window').click()]);
+                await popup.setViewportSize({ width: 1440, height: 900 });
+                p = popup;
+            }
+            await p.locator('#research-overview .research-overview__work').click();
+            const d = dialog(p);
+            await expect(d).toBeVisible();
+            await expect(d.locator('.queue-work__with-val')).toHaveText('Claude Code · as the agent is set · standard (default)');
+            await d.locator('[data-act="with-open"]').click();
+            await d.locator('select[data-field="agent"]').selectOption('codex');
+            await expect(d.locator('.queue-work__with-val')).toHaveText('OpenAI Codex CLI · gpt-6-sol · standard');
+            await d.getByRole('spinbutton', { name: 'Number of tasks' }).fill('24');
+            await d.locator('#queue-work-open').click();
+            await expect(modal(p)).toHaveCount(0);
+            await expect.poll(() => launchedLinks(page)).toEqual([
+                expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&n=24&agent=codex&model=gpt-6-sol$/)]);
+        });
+    }
 });
