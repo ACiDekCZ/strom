@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Locator, Page, Request } from '@playwright/test';
 import {
     fakeBridge, fakeMaterial, materialFile, materialSha, MATERIAL_FEATURES, openResearch, openResearchMenu, poll, researchGed, HEAD, UUID, BRIDGE,
     FakeBridge, FakeMaterial, FakeMaterialFile,
@@ -1370,11 +1370,57 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         const run = [...m.sortRuns!.values()][0];
         return m.sortJobs!.get(run.parts[k])!;
     };
-    /** Lets the run take one step (each GET of the run is one) and holds it there. */
-    const step = async (m: FakeMaterial, k: number, state: string) => {
-        m.sortRunHold = false;
-        await expect.poll(() => runPart(m, k).state, { timeout: 10_000 }).toBe(state);
+    /**
+     * The app asks for the run every 2 s (POLL_MS in material-sort-ui.ts); the page's clock (installed in `start`) goes
+     * that far ahead whenever the awaited state has not come yet, so a step costs no real 2 s. Checked before each jump:
+     * one GET is one step, never two. Never while a request to the bridge is on its way: its time limit runs on the
+     * same clock (materials.ts), and jumps over it would end it as a bridge gone.
+     */
+    const SORT_POLL_MS = 2_000;
+    const asking = new WeakMap<Page, Set<Request>>();
+    const clockOn = async (page: Page) => {
+        await page.clock.install();
+        const open = new Set<Request>();
+        asking.set(page, open);
+        page.on('request', r => { if (r.url().startsWith(BRIDGE)) open.add(r); });
+        page.on('requestfinished', r => open.delete(r));
+        page.on('requestfailed', r => open.delete(r));
+    };
+    const until = async (page: Page, reached: () => boolean | Promise<boolean>) => {
+        await expect.poll(async () => {
+            if (await reached()) return true;
+            if (asking.get(page)!.size === 0) await page.clock.fastForward(SORT_POLL_MS);
+            return false;
+        }, { timeout: 15_000, intervals: [100] }).toBe(true);
+    };
+    /** The text as toHaveText compares it (white space folded). */
+    const shows = async (where: Locator, text: string) => ((await where.textContent()) ?? '').replace(/\s+/g, ' ').trim() === text;
+    /**
+     * One step of the run and no more: the bridge reads `sortRunHold` once for each GET of the run that may move it,
+     * and here it says "go on" to exactly one such GET (two GETs close together, a poll and a redraw, took two steps).
+     * Set to false, it goes on as before until set to true again.
+     */
+    const allowed = new WeakMap<FakeMaterial, { steps: number }>();
+    const oneStepAtATime = (m: FakeMaterial) => {
+        const gate = { steps: 0 };
+        let hold = !!m.sortRunHold;
+        allowed.set(m, gate);
+        Object.defineProperty(m, 'sortRunHold', {
+            configurable: true, enumerable: true,
+            get: () => {
+                if (!hold) return false;
+                if (gate.steps > 0) { gate.steps--; return false; }
+                return true;
+            },
+            set: (v: boolean) => { hold = v; },
+        });
+    };
+    /** Lets the run take one step (one GET of the run) and holds it there. */
+    const step = async (page: Page, m: FakeMaterial, k: number, state: string) => {
         m.sortRunHold = true;
+        allowed.get(m)!.steps = 1;
+        await until(page, () => runPart(m, k).state === state);
+        allowed.get(m)!.steps = 0;
     };
     /** Proposals for the first files of each batch: 2 in batch 1, 3 in batch 2, 1 in batch 3. */
     const propose = (m: FakeMaterial) => {
@@ -1383,8 +1429,10 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         })));
     };
     const start = async (page: Page) => {
+        await clockOn(page);
         const material = await setup(page, { features: RUN, batches: [OTHER], files: photos() });
         material.sortRunHold = true;
+        oneStepAtATime(material);
         await openWindow(page);
         await strip(page).locator('[data-sort="sort"]').click();
         await expect(sortDialog(page).locator('.mdlg-title')).toHaveText('Sort with the agent · 120 files');
@@ -1406,13 +1454,13 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         await expect(bar(page).locator('i')).toHaveCount(2);
         expect(await bar(page).locator('i').evaluateAll(els => els.map(e => (e as HTMLElement).style.left))).toEqual(['41.7%', '83.3%']);
 
-        await step(material, 0, 'working');
+        await step(page, material, 0, 'working');
         await expect(strip(page).locator('.mw-sort-run')).toHaveText('The agent is sorting · batch 1 of 3 · 12 of 50');
         await expect(bar(page)).toHaveAttribute('aria-valuenow', '12');
         await expect(strip(page).locator('[data-sort="open"]')).toHaveCount(0);
 
         // Batch 1 done: its proposals wait (C) while batch 2 starts.
-        await step(material, 0, 'done');
+        await step(page, material, 0, 'done');
         await expect(strip(page)).toHaveAttribute('data-state', 'C');
         await expect(strip(page).locator('.mw-sort-run')).toHaveText('The agent is sorting · batch 2 of 3 is starting');
         await expect(bar(page)).toHaveAttribute('aria-valuenow', '50');
@@ -1428,9 +1476,9 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         const first = p.locator('.msp-list .msp-row').first();
         const firstId = await first.getAttribute('data-id');
         await first.focus();
-        await step(material, 1, 'working');
+        await step(page, material, 1, 'working');
         await expect(p.locator('.msp-run .mw-sort-note')).toHaveText('12 of 50');
-        await step(material, 1, 'done');
+        await step(page, material, 1, 'done');
         await expect(p.locator('.msp-list .msp-row')).toHaveCount(5);
         await expect(p.locator('.msp-tab[data-tab="proposals"]')).toContainText('5');
         await expect(p.locator('.msp-more')).toBeVisible();
@@ -1451,8 +1499,8 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         await expect(p.locator('.msp-run:not(.msp-end-run)')).toBeHidden();
 
         // Batch 3 done: its proposal shows (nothing was waiting, no line), then the end for the whole run.
-        await step(material, 2, 'working');
-        await step(material, 2, 'done');
+        await step(page, material, 2, 'working');
+        await step(page, material, 2, 'done');
         material.sortRunHold = false;
         await expect(p.locator('.msp-list .msp-row')).toHaveCount(1);
         await expect(p.locator('.msp-list .msp-row .msp-title')).toHaveText('Talvanen letter 3.1');
@@ -1466,8 +1514,8 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
 
     test('a reload in the middle of a run: the run is watched again where it was, its finished proposals kept, nothing sent again', async ({ page }) => {
         const material = await start(page);
-        await step(material, 0, 'working');
-        await step(material, 0, 'done');
+        await step(page, material, 0, 'working');
+        await step(page, material, 0, 'done');
         await expect(strip(page)).toHaveAttribute('data-state', 'C');
         await strip(page).locator('[data-sort="open"]').click();
         await proposal(page).locator('.msp-list .msp-row').first().locator('.msp-accept').click();
@@ -1493,6 +1541,7 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         await expect(p.locator('.msp-run .mw-sort-run')).toHaveText('Batch 2 of 3 is running · more proposals will come');
 
         material.sortRunHold = false;
+        await until(page, () => runPart(material, 2).state === 'done');
         await expect(p.locator('.msp-list .msp-row')).toHaveCount(5, { timeout: 15_000 });
         await expect(p.locator('.msp-run')).toBeHidden({ timeout: 15_000 });
         await p.locator('.msp-accept-all').click();
@@ -1502,9 +1551,9 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
     });
     test('Cancel in the middle of a run: the batches not run stay unsorted, the finished proposals stay to go through', async ({ page }) => {
         const material = await start(page);
-        await step(material, 0, 'working');
-        await step(material, 0, 'done');
-        await step(material, 1, 'working');
+        await step(page, material, 0, 'working');
+        await step(page, material, 0, 'done');
+        await step(page, material, 1, 'working');
         await expect(strip(page)).toHaveAttribute('data-state', 'C');
         await strip(page).locator('[data-sort="cancel"]').click();
         const ask = page.locator('.mdlg', { hasText: 'Discard the finished proposals?' });
@@ -1531,6 +1580,7 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         const material = await start(page);
         material.sortRunFail = 2;
         material.sortRunHold = false;
+        await until(page, () => runPart(material, 2).state === 'done');
         // The research goes on after the failed batch: said once the run ended.
         await expect(strip(page)).toHaveAttribute('data-state', 'error', { timeout: 15_000 });
         await expect(strip(page)).toHaveAttribute('role', 'alert');
@@ -1559,6 +1609,7 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         await expect.poll(() => material.sorts?.length).toBe(2);
         expect(material.sorts![1].ids).toEqual(runPart(material, 1).files);
         // The new batch's proposals join the ones still waiting.
+        await until(page, async () => await strip(page).getAttribute('data-state') === 'D');
         await expect(strip(page)).toHaveAttribute('data-state', 'D', { timeout: 15_000 });
         await strip(page).locator('[data-sort="open"]').click();
         const p = proposal(page);
@@ -1571,6 +1622,7 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         const material = await start(page);
         material.sortRunStopAt = 2;
         material.sortRunHold = false;
+        await until(page, () => runPart(material, 2).state === 'cancelled');
         await expect(strip(page)).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 });
         await expect(strip(page)).toHaveClass(/is-done/);
         await expect(strip(page).locator('.mw-sort-text b')).toHaveText('Sorting stopped after batch 1 of 3.');
@@ -1586,6 +1638,7 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         await sortDialog(page).locator('.mdlg-sort-go').click();
         await expect.poll(() => material.sortRuns?.size).toBe(2);
         expect(material.sorts![1].ids).toEqual([...runPart(material, 1).files, ...runPart(material, 2).files]);
+        await until(page, async () => await strip(page).getAttribute('data-state') === 'D');
         await expect(strip(page)).toHaveAttribute('data-state', 'D', { timeout: 15_000 });
         await strip(page).locator('[data-sort="open"]').click();
         const p = proposal(page);
@@ -1598,6 +1651,7 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         const material = await start(page);
         material.sortRunStopAt = 2;
         material.sortRunHold = false;
+        await until(page, () => runPart(material, 2).state === 'cancelled');
         await expect(strip(page)).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 });
         await strip(page).locator('[data-sort="close-run"]').click();
         await expect(strip(page)).toHaveAttribute('data-state', 'D');
@@ -1607,10 +1661,11 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
 
     test('the next batch waits: the strip and the proposal say why and when it starts by itself', async ({ page }) => {
         const material = await start(page);
-        await step(material, 0, 'working');
-        await step(material, 0, 'done');
+        await step(page, material, 0, 'working');
+        await step(page, material, 0, 'done');
         material.sortRunWaiting = { why: 'read.app', retry: 300 };
         material.sortRunHold = false;
+        await until(page, () => shows(strip(page).locator('.mw-sort-run'), 'Batch 2 of 3 is waiting'));
         await expect(strip(page).locator('.mw-sort-run')).toHaveText('Batch 2 of 3 is waiting');
         const why = 'The readings the app may ask for are used up for this hour or day. It starts by itself in about 5 min.';
         await expect(strip(page).locator('.mw-sort-note').first()).toHaveText(why);
@@ -1621,25 +1676,27 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         // The readings come back: it goes on by itself (held there to read it).
         material.sortRunHold = true;
         material.sortRunWaiting = undefined;
+        await until(page, () => shows(p.locator('.msp-run .mw-sort-run'), 'Batch 2 of 3 is running · more proposals will come'));
         await expect(p.locator('.msp-run .mw-sort-run')).toHaveText('Batch 2 of 3 is running · more proposals will come', { timeout: 15_000 });
         await expect(p.locator('.msp-run .msp-run-wait')).toHaveCount(0);
     });
 
     test('the line of proposals that arrived goes once they are handled; the run\'s end says itself in the open window, no toast over it', async ({ page }) => {
         const material = await start(page);
-        await step(material, 0, 'working');
-        await step(material, 0, 'done');
+        await step(page, material, 0, 'working');
+        await step(page, material, 0, 'done');
         await strip(page).locator('[data-sort="open"]').click();
         const p = proposal(page);
         await expect(p.locator('.msp-list .msp-row')).toHaveCount(2);
-        await step(material, 1, 'working');
-        await step(material, 1, 'done');
+        await step(page, material, 1, 'working');
+        await step(page, material, 1, 'done');
         await expect(p.locator('.msp-more')).toBeVisible();
         // All of them accepted without Show: the line points at nothing any more.
         await p.locator('.msp-accept-all').click();
         await expect(p.locator('.msp-end-title')).toBeVisible();
         await expect(p.locator('.msp-more')).toBeHidden();
         material.sortRunHold = false;
+        await until(page, () => runPart(material, 2).state === 'done');
         await expect(p.locator('.msp-list .msp-row')).toHaveCount(1, { timeout: 15_000 });
         await p.locator('.msp-accept-all').click();
         await expect(p.locator('.msp-end-sub')).toHaveText('For the whole run: 3 batches · 120 files');
@@ -1651,8 +1708,10 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
         test.use({ viewport: { width: 844, height: 390 } });
 
         test('the strip of a run on one line in German: what does not fit ends with an ellipsis, nothing cut off (spec 102 §11)', async ({ page }) => {
+            await clockOn(page);
             const material = await setup(page, { features: RUN, batches: [OTHER], files: photos() });
             material.sortRunHold = true;
+            oneStepAtATime(material);
             await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
             await openWindow(page);
             await expect(strip(page)).toHaveAttribute('data-state', 'A');
@@ -1663,8 +1722,8 @@ test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)',
             await sortDialog(page).locator('.mdlg-sort-go').click();
             await expect.poll(() => material.sortRuns?.size).toBe(1);
             propose(material);
-            await step(material, 0, 'working');
-            await step(material, 0, 'done');
+            await step(page, material, 0, 'working');
+            await step(page, material, 0, 'done');
             await expect(strip(page)).toHaveAttribute('data-state', 'C');
             const fit = await strip(page).evaluate((el) => {
                 const text = el.querySelector<HTMLElement>('.mw-sort-text')!;

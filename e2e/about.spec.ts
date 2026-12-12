@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { openApp, seedSetting } from './helpers.js';
+import { COFFEE_DELAY_MS, COFFEE_RUN_MS } from '../src/ui/about-coffee-anim';
 
 const APP_VERSION = JSON.parse(readFileSync('package.json', 'utf-8')).version;
 
@@ -54,11 +55,14 @@ test('The coffee cup in About has still steam, with or without reduced motion', 
  */
 test('The coffee cup in About plays one small animation a moment after opening, none with reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    // The moment before the animation and its run on the page's clock: no real 2 s and 3.6 s of waiting.
+    await page.clock.install();
     await openApp(page);
     await page.locator('.app-logo').click();
     const wrap = page.locator('#about-modal .about-coffee-wrap');
     const link = wrap.locator('a.about-coffee');
     const cupAtRest = await link.locator('.about-coffee-cup').evaluate((el) => el.outerHTML);
+    await page.clock.fastForward(COFFEE_DELAY_MS);
     await expect(wrap).toHaveAttribute('data-acf', /^[A-CE-J]$/, { timeout: 5000 });
     const during = await link.boundingBox();
     const fx = await wrap.evaluate((w) => [...w.querySelectorAll<Element>('.acf-added')].map((el) => ({
@@ -68,6 +72,7 @@ test('The coffee cup in About plays one small animation a moment after opening, 
     expect(fx.length).toBeGreaterThan(0);
     expect(fx.every((f) => f.hidden && f.passes)).toBe(true);
     // Played once, then cleared: the same button, the same static cup.
+    await page.clock.fastForward(COFFEE_RUN_MS);
     await expect(wrap).not.toHaveAttribute('data-acf', /./, { timeout: 6000 });
     await expect(wrap.locator('.acf-added')).toHaveCount(0);
     expect(await link.boundingBox()).toEqual(during);
@@ -76,7 +81,9 @@ test('The coffee cup in About plays one small animation a moment after opening, 
     await page.evaluate(() => window.Strom.UI.closeAboutDialog());
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('.app-logo').click();
-    await page.waitForTimeout(2500);
+    await expect(page.locator('#about-modal')).toBeVisible();
+    // Longer than the moment before an animation: every timer in it runs.
+    await page.clock.runFor(COFFEE_DELAY_MS + 500);
     await expect(wrap).not.toHaveAttribute('data-acf', /./);
     await expect(wrap.locator('.acf-added')).toHaveCount(0);
 });
@@ -101,10 +108,13 @@ for (const [variant, at] of COFFEE_AT) {
             await page.addInitScript((r) => { Math.random = () => r; }, at / 9);
             await seedSetting(page, 'language', setup.lang);
             await seedSetting(page, 'theme', setup.theme);
+            // The moment before the animation on the page's clock (the run itself is swept below, paused).
+            await page.clock.install();
             await openApp(page);
             // The phone's toolbar hides the logo: About opens from the menu there, the same dialog.
             await page.evaluate(() => window.Strom.UI.showAboutDialog());
             const wrap = page.locator('#about-modal .about-coffee-wrap');
+            await page.clock.fastForward(COFFEE_DELAY_MS);
             await expect(wrap).toHaveAttribute('data-acf', variant, { timeout: 5000 });
             const covered = await wrap.evaluate((w) => {
                 const support = w.closest('.about-support')!;
