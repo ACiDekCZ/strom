@@ -201,19 +201,19 @@ konci. Všechny mají definice ve všech čtyřech jazycích.
 | de | Warteschlange | Die offenen Aufgaben aller laufenden Linien in der Reihenfolge, in der der Agent sie nimmt. |
 | pl | kolejka | Otwarte zadania wszystkich trwających linii w kolejności, w jakiej bierze je agent. |
 
-- **Čísla:** [R2.2](cs/R2-lines-and-queue.md#R2.2), R2.2.1, R2.2.2, R2.2.3, R2.4
+- **Čísla:** [R2.2](cs/R2-lines-and-queue.md#R2.2), R2.2.1, R2.2.2, R2.2.3, R2.4, S4.2.4, S4.2.5
 
 <a id="reasoning-effort"></a>
 ### Hloubka uvažování
 
 | Jazyk | Termín | Definice |
 |---|---|---|
-| cs | hloubka uvažování, `model.effort` (terminál) · Důkladnost čtenáře (aplikace) | Jak dlouho model agenta přemýšlí, než odpoví, v sezeních, která spouští strom. Doporučená je medium; vyšší rychleji spotřebuje limity předplatného a zvýšit ji smí jen člověk. |
-| en | reasoning effort, `model.effort` (terminal) · Thoroughness of a reader (app) | How long the agent's model thinks before it answers, in the sessions strom starts. Medium is recommended; a higher one uses up a plan's limits sooner, and only a person may raise it. |
-| de | Denkaufwand, `model.effort` (terminal) · Gründlichkeit des Lesers (app) | Wie lange das Modell des Agenten nachdenkt, bevor es antwortet, in den Sitzungen, die strom startet. Empfohlen ist medium; ein höherer verbraucht die Limits des Abonnements schneller, und erhöhen darf ihn nur ein Mensch. |
-| pl | głębokość rozumowania, `model.effort` (terminal) · Staranność czytelnika (aplikacja) | Jak długo model agenta się zastanawia, zanim odpowie, w sesjach, które uruchamia strom. Zalecana jest medium; większa szybciej zużywa limity subskrypcji i zwiększyć ją może tylko człowiek. |
+| cs | hloubka uvažování, `model.effort` (terminál) · Důkladnost čtenáře, Důkladnost u agenta (aplikace) | Jak dlouho model agenta přemýšlí, než odpoví, v sezeních, která spouští strom. Doporučená je medium; vyšší rychleji spotřebuje limity předplatného a zvýšit ji smí jen člověk. |
+| en | reasoning effort, `model.effort` (terminal) · Thoroughness of a reader, Thoroughness of the agent (app) | How long the agent's model thinks before it answers, in the sessions strom starts. Medium is recommended; a higher one uses up a plan's limits sooner, and only a person may raise it. |
+| de | Denkaufwand, `model.effort` (terminal) · Gründlichkeit des Lesers, Gründlichkeit des Agenten (app) | Wie lange das Modell des Agenten nachdenkt, bevor es antwortet, in den Sitzungen, die strom startet. Empfohlen ist medium; ein höherer verbraucht die Limits des Abonnements schneller, und erhöhen darf ihn nur ein Mensch. |
+| pl | głębokość rozumowania, `model.effort` (terminal) · Staranność czytelnika, Dokładność agenta (aplikacja) | Jak długo model agenta się zastanawia, zanim odpowie, w sesjach, które uruchamia strom. Zalecana jest medium; większa szybciej zużywa limity subskrypcji i zwiększyć ją może tylko człowiek. |
 
-- **Čísla:** [R12.11](cs/R12-where-the-agent-works.md#R12.11), R8.8.1
+- **Čísla:** [R12.11](cs/R12-where-the-agent-works.md#R12.11), R8.8.1, S4.2.3, S4.4.17
 
 <a id="browser-only-archive"></a>
 ### Jen přes prohlížeč člověka

@@ -1704,8 +1704,8 @@ Sloupce jsou ve skupinách. Které jsou vidět a v jakém pořadí, je část po
   ([S7](S7-reliability-and-verification.md)).
 - Sloupce **Křestní jméno**, **Ref. číslo**, **Otevřená otázka**, **⇄ V jiném stromu** a **Stav osoby** jsou ve výchozím stavu skryté.
 - **Od aplikace 3.36.0:**
-  - ve skupině **Osoba** sloupec **Další tvary jména**, ve výchozím stavu skrytý: další tvary jména osoby (jiný
-    pravopis, přezdívka, jméno po statku) oddělené čárkou;
+  - ve skupině **Osoba** sloupec **Další tvary jména** (od aplikace 3.38.0 **Jiné tvary jména**), ve výchozím stavu
+    skrytý: další tvary jména osoby (jiný pravopis, přezdívka, jméno po statku) oddělené čárkou;
   - ve skupině **Rodiče** sloupce **Vztah k otci** a **Vztah k matce**, ve výchozím stavu skryté: druh vazby
     k rodiči z dialogu osoby (**Biologický**, **Adoptivní** …; bez zápisu **Biologický**), bez toho rodiče
     **Nevztahuje se**.

@@ -253,11 +253,12 @@ aus, und derselbe Vorschlag wird nicht mehr angeboten.
 ### A4.6.1 Mehrere Ehen: der Nachname aus der letzten Ehe
 
 Eine Person mit mehreren Namen nach der Heirat hat als **Ehename** den aus der letzten Ehe, nicht den zuletzt
-geschriebenen. Die anderen Namen nach der Heirat stehen unter **Andere Schreibweisen des Namens**.
+geschriebenen. Die anderen Namen nach der Heirat stehen unter **Andere Namensformen** (bis App 3.38.0 **Andere
+Schreibweisen des Namens**).
 
 Marie Horáková hat zwei Ehen: 1880 (Ehemann Jan Vlk) und 1900 (Ehemann Josef Jaworski). Die Forschung schrieb
 zuerst „Marie Jaworska“, dann „Marie Vlková“. Der **Ehename** ist Jaworska, „Marie Vlková“ steht unter **Andere
-Schreibweisen des Namens**.
+Namensformen**.
 
 - **Grenzen:**
   - Eine Ehe ist eine Verbindung, die eine Ehe ist oder war (auch eine geschiedene); eine Verbindung ohne Ehe
@@ -269,8 +270,7 @@ Schreibweisen des Namens**.
     ([A4.5](#A4.5)) keine weibliche Form ergeben.
   - Ein Name, der zu keinem Partner gehört, kommt erst nach ihnen an die Reihe; gehört keiner, gilt der zuletzt
     geschriebene.
-  - Die nicht gewählten Namen nach der Heirat bleiben unter **Andere Schreibweisen des Namens**, mit ihren eigenen
-    Vornamen. Nichts wird gelöscht.
+  - Die nicht gewählten Namen nach der Heirat bleiben unter **Andere Namensformen**, mit ihren eigenen Vornamen. Nichts wird gelöscht.
   - Es gilt beim Laden eines Stammbaums aus der Forschung und einer GEDCOM-Datei eines anderen Programms (`NAME` mit
     `TYPE married` und `_MARNM`). Die Forschung ordnet die Namen nach der Heirat in ihrer Datei für die App nach
     derselben Regel, den aktuellen zuletzt, und die App übernimmt ihre Reihenfolge, wie sie ist. Bei einer älteren
@@ -294,7 +294,7 @@ Schreibweisen des Namens**.
 ### A4.6.2 Den Ehenamen von Hand ändern
 
 Die Änderung des **Ehename** auf einen anderen Nachnamen (im Personeneditor oder in der Tabelle) ist eine Wahl des
-Benutzers: Der frühere Ehename bleibt unter **Andere Schreibweisen des Namens**, und der gewählte verlässt sie.
+Benutzers: Der frühere Ehename bleibt unter **Andere Namensformen**, und der gewählte verlässt sie.
 
 - **Grenzen:**
   - Eine Korrektur der Schreibung (derselbe Nachname, nur diakritische Zeichen oder Groß- und Kleinschreibung
@@ -379,8 +379,9 @@ der Matrik oder eine andere Schreibweise. Jede Form hat ihre Art. Die Suche find
   - Eine Freigabe an ein Familienmitglied trägt die Formen und ihre Arten; eine lebende Person, die die Freigabe
     schützt, hat weder Formen noch Arten ([S11.4](S11-protecting-living-people.md#S11.4)).
   - GEDCOM und Forschung: [S6.1](S6-tree-from-another-program.md#S6.1), [S6.6](S6-tree-from-another-program.md#S6.6).
-  - Die Spalte der Tabelle heißt weiterhin **Andere Schreibweisen des Namens** und zeigt die Formen ohne Art
-    ([A6.7.2](A6-views.md#A6.7.2)).
+  - Die Spalte der Tabelle zeigt die Formen ohne Art ([A6.7.2](A6-views.md#A6.7.2)). Die Spalte der Tabelle, das
+    Feld beim Zusammenführen von Personen, das Hilfethema und die Meldung nach dem Zusammenführen heißen **Andere
+    Namensformen** wie im Personeneditor; früher **Andere Schreibweisen des Namens**.
 - **Daten:** die Art der Form steht in den Daten des Stammbaums ab Datenversion 30. Eine ältere App öffnet einen
   solchen Stammbaum nur zum Lesen und sagt warum, damit sie die Arten der Formen beim nächsten Speichern nicht
   verwirft.
@@ -389,6 +390,7 @@ der Matrik oder eine andere Schreibweise. Jede Form hat ihre Art. Die Suche find
 - **Gilt seit:** App 3.38.0
 
 <!-- zdroj 3.38.0: app:b199ef10, 7acdf0a5 src/name-forms.ts NAME_FORM_CHOICES, nameFormKey, setNameForms, addNameForms (tvar, který into má, nechá svůj druh, jen other převezme), src/ui/name-forms-ui.ts (setup: nový řádek nickname, refresh, setReadOnly), index.html name-forms-more, name-forms, src/ui/person-modal.ts (input-name-variants pryč, applyAdvancedFieldVisibility bez name-variants-group), src/person-merge-defaults.ts namesNotTaken (celé jméno), src/person-merge-fill.ts addNameForms, src/merge/executor.ts mergePersonData addNameForms, src/share-diff.ts MAP_FIELDS nameFormKinds, src/privacy.ts stripDetails, src/version.ts STROM_DATA_VERSION 30 (komentář v30), src/data.ts announceNewerData, src/ui/app-mode.ts syncNewerDataState (jen ke čtení, storageSafety.newerReadOnly), src/help/topics.ts nameVariants → A4.7, src/name-search.ts (hledání i v nameVariants) · table-columns.ts aka · strings.ts personModal.addNameForm, personModal.nameForms.*, table.col.aka · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1211-app-178-p3, 1211-app-178-p3-opravy -->
+<!-- zdroj: app:91d3fe40 strings.ts table.col.aka, merge pole a zpráva, téma nápovědy a nápověda nastavení: Jiné tvary jména (dřív Další tvary jména) -->
 
 <a id="A4.8"></a>
 ## A4.8 Suche und Sortierung von Namen

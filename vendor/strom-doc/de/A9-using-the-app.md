@@ -227,6 +227,9 @@ einzigen Nachricht: es hat geklappt, oder warum nicht. Ein zweiter Klick startet
   arbeiten…**, **Text aller Anfragen**, die Schaltflächen in Meldungen, Menüeinträge, Links und Symbole, Schreiben in
   die Forschung ([A9.7.2](#A9.7.2)), Berechnungen und Dateien ([A9.7.3](#A9.7.3)). Bis 3.29.0 hatten manche Stellen
   ein eigenes Rad, andere nichts, und ein arbeitendes Element wurde abgedunkelt.
+- **Ab App 3.38.0 (Forschung 1.43.0):** beim Laden einer Version aus der Forschung zählt das Limit von 120 s nur die
+  Stille der Forschung; solange die Forschung den Stammbaum zusammensetzt, wartet das Laden
+  ([S1.4](S1-connecting-app-and-research.md#S1.4)).
 
 <!-- zdroj: app:2d01dffd, 7b69dba9, 574e7ef9, 6ee5a7f7, f63cc742, 3f841191, 1473151c, d2bdabac, c02df469, 6093a386, 58539c82 src/ui/busy.ts (runBusy: zámek 0 ms aria-disabled, BUSY_SHOW_MS 120, BUSY_MIN_MS 300, BUSY_DONE_MS 2000, šířka v jedné buňce .bl, bez ztlumení, konec věta .busy-msg + retry, prvek pryč → toast, BUSY_TIMEOUTS bridge 15 s, write 30 s, tree 120 s, terminal 10 s, queueWork 30 s, network 10 s, local bez limitu; reducedMotion tři tečky) · strings.ts busy.generic, sending, openingResearch, done.written, done.saved, retry · CHANGELOG.cs.md 3.30.0 „Tlačítka, která čekají“ · app:docs/ZADANI_DEV_tlacitka-cekani.md §1, §10, §13.1 (fáze 0–1) · dirigent:prace/1118-app-tlacitka-a · fáze 2–4: app:79a05311 (00fd19b6..2e1ec36f, 727f2fa7) src/ui/busy.ts trailsSpinner (a, .link, menuitem: kolečko za textem), iconOnly (kolečko místo ikony), rowOf (§4: stav na řádku), toastWhenGone, MutationObserver přenos stavu na překreslený prvek (727f2fa7, dřív kontrola co 400 ms); 00852929 jediné .busy-spin, ztlumení pracujících pryč; ZADANI_DEV §4, §5, §10.1, §11.1 · BUSY_TIMEOUTS.satellite 10 s a busy.mainWindowSilent v kódu jsou, ale žádné místo je nepoužívá: nepopsáno (nález) · dirigent:prace/1118-app-tlacitka-b, 1118-app-tlacitka-n1 -->
 
@@ -731,11 +734,18 @@ verknüpft eine Person, die schon im Stammbaum ist (**Vorhandene Person verknüp
   Teil um es auf. Ein Datum mit Fragezeichen („1926?“, „5.1926?“) wird als um 1926 gespeichert, und unter dem Feld
   steht „wird als „um 1926“ gespeichert“; der Import von GEDCOM ändert sich nicht. Auf dem Telefon passt der Dialog
   mit einem Datumsfeld über die Tastatur.
+- **Ein leeres Formular** fügt niemanden hinzu (**Hinzufügen**, **Hinzufügen und weiteres Kind** und Strg+Enter, auf
+  dem Mac ⌘+Enter): der Dialog bleibt offen, über den Schaltflächen steht „Nichts hinzuzufügen – zuerst mindestens
+  einen Namen eintragen“, und der Cursor geht in den Namen. Der Satz verschwindet, sobald etwas geschrieben oder
+  gewählt wird. Ein vorausgefüllter Nachname und Ort, die nach **Hinzufügen und weiteres Kind** geblieben sind, und
+  das geschätzte Geschlecht zählen nicht als Ausfüllen. Früher fügte ein leeres Formular eine Person ohne Namen („?“)
+  hinzu; der zweite Elternteil „?“ bei **Kind hinzufügen** bleibt.
 - **Bedienung:** App: Menü der Person, Karte, Fenster **Beziehungen: {Name}** › **+ … hinzufügen**; im Dialog
   **Hinzufügen und weiteres Kind**, **Zwilling des vorigen Kindes**, **Heirat**.
 - **Gilt seit:** App 3.38.0
 
 <!-- zdroj 3.38.0: app:771806f1 src/ui/gender-guess.ts (ruční zadání: Přidat… a nová osoba; ne import, výzkum, Tabulka, uložená osoba), src/given-name-gender.ts guessGender (první slovo), strings.ts guessed, notGuessed, firstGenderHint · b95f438d src/ui/relation-prefill.ts prefillSurname, prefillBirthPlace (sňatek rodičů, nejmladší sourozenec), clearPrefill, fromFather … fromSiblingNamed · 77ba9a6d src/ui/relation-modal.ts addMore (Ctrl/⌘+Enter, vlastní krok undo, Přidáno), twinSource (přidané v dialogu, jinak naposledy narozené dítě páru s datem), MAX_PREV_UNIONS 2, openMarriages, Sňatek ke svazku, undo addPartner · edc722e4 src/ui/date-field-check.ts (600 ms, opuštění pole, Uložit zaměří a rozbalí, 1926? → kolem), strings.ts dates.noSuchDay, noSuchMonth, unreadable, savedAsAbout · dirigent:spec/178 §2, §3, §5, §11 · dirigent:prace/1210-app-178-p1 -->
+<!-- zdroj: app:315dc241 src/ui/relation-modal.ts (prázdný formulář: nic nepřidá, dialog zůstane; předvyplnění a odhad pohlaví se nepočítají), strings.ts relationModal.nothingToAdd · dirigent:prace/1211-app-drobnosti-338b5 T3 (důsledek: „?“ rodič/partner prázdným formulářem už ne, „?“ druhý rodič u Přidat dítě dál) -->
 <!-- zdroj: app:b49b0497 src/ui/relation-modal.ts hasRelationModalChanges (rel-firstname … rel-deathplace, rel-is-deceased, v propojení relationPicker), requestCloseRelationModal (showUnsavedEditorDialog, linkButton / buttons.add), src/ui/misc.ts (Esc: otevřený dotaz → zůstat) · strings.ts personModal.unsavedMessage, relationships.unsavedTitle, unsavedStay, unsavedDiscard · app:b2717260 (Enter a enterkeyhint next/done, nextVisible) · 63ad717d (places-datalist u místa narození a úmrtí) · 471774be src/ui/relation-modal.ts (relationPicker.search napsaného jména), src/ui/duplicate-suggest.ts alreadyChildNotes, strings.ts duplicates.alreadyChildOfCouple, alreadyChildOf · 46671b2b strings.ts personModal.dateHint, placeholders.flexDate, personModal.invalidDate · src/ui/context-menu.ts, relationships-panel.ts, renderer.ts addRelation · strings.ts relationModal.addParent, addPartner, addChild, addSibling, linkExisting · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy C2, Z2, Z7, Z9, Z12 -->
 
 <a id="A9.12"></a>

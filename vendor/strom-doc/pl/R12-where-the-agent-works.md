@@ -221,6 +221,11 @@ i nie wywołuje żadnego hooka stroma ([R12.5.1](#R12.5.1)).
   drogę stroma.
 - **Od badania 1.43.0:** w Windows instrukcje w `AGENTS.md` prowadzą Codex do przekazania tekstu plikiem
   (`strom --args-file`); hooka przed poleceniem Codex nie ma ([R12.12](#R12.12)).
+- **Od badania 1.43.0:** poniżej poziomu `full` (w sandboksie Codexu) strom uruchamia czytelników skanów poza
+  sandboksem przez przekaźnik, który otwierają `strom run` i `strom chat` w terminalu
+  ([R8.3](R8-reading-scans.md#R8.3)). Poza sandboksem działają tylko polecenia czytelników nad tym samym badaniem;
+  poziom Codexu się nie zmienia. W aplikacji ChatGPT przekaźnika nie ma: `strom read` wypisuje polecenie do terminala
+  człowieka.
 
 <!-- zdroj: research:8e0271ca src/core/codexhook.ts codexBrowserSkill (CODEX_BROWSER_PLUGINS chrome, browser; [plugins."…"] enabled v config.toml; plugins/cache/<marketplace>/<plugin>/<verze>/skills/*/SKILL.md; skill|no-skill|off; Codex 0.167.0 z aplikace ChatGPT: prázdné skills/), src/core/browserhelp.ts browserKept (trusted && skill), src/commands/setup.ts codexbrowser (jen trusted, ne chatgptApp; codex.browser.no-skill warn s strom doc R12.5, codex.browser.off ok; assets/lang/pl.json ui.doc.codexbrowser.*), src/brief/brief.ts browserRules · research:src/core/browserhelp.ts browserKept (KEPT_WHEN_CONFIRMED codex, codexHookState trusted, od v1.29.0 53dba68d; codexInChatgptApp od v1.30.0; STROM_ADDONS off od bfe05b33), browserState, agentBrowserAdvice (Codex: nástroj js, skript media save v kartě = práce přes strom, e3a84892) · src/agents/global.ts bod 8 (e3a84892) · src/agents/files.ts AGENTS.md bod 10 · src/commands/archives.ts net web --check (browserAdviceFor, browserKept) · src/commands/media.ts saveGate browserKept · src/commands/setup.ts doctor browserState · src/commands/session.ts STROM_ADDONS · research:src/agents/files.ts codexRules (allow strom; forbidden login, seal, connector add/remove, git; „read once the folder is trusted“), CODEX_HOOKS v AGENT_FILES · src/core/codexhook.ts (CODEX_BROWSER_TOOL mcp__node_repl__js, CODEX_HOOK_MATCHER, answerCodexEvent: codeUrls → answerChromeEvent navigate, >1 archiv deny, ask → deny, reachesBridge, loopback, page tool = poslední puštěný host, UNWATCHED + UNWATCHED_HINT jednou za sezení, computerUseOnly sky.* → nic; codexHookState trusted|modified|untrusted|disabled|off|folder|missing jen z config.toml) · src/commands/web.ts (unwatched v strom net web) · src/runners/codex.ts CODEX_CLEAN, codexBrowserOff · src/core/browserhelp.ts GUARDED_BROWSER_AGENTS = claude, codex (codex jen s potvrzeným hookem) · src/core/agentcli.ts cliMissing · src/core/apps.ts codex (Codex.app, ChatGPT.app) · assets/lang/cs.json ui.doc.codexhooks.*, ui.doc.codexhooks.missing (bez varování od commitu 9bd14e84), ui.doc.desktop.codex · CHANGELOG.cs.md 1.27.0, 1.29.0 · dirigent:prace/1106-vyzkum-062-codex/karta.md Výsledek · research:v1.30.0 src/core/codexhook.ts CODEX_HOOK_MATCHER ^mcp__[a-z0-9_]+_repl__js$, createBrowserTab; src/core/browserhelp.ts KEPT_WHEN_CONFIRMED, codexInChatgptApp -->
 
@@ -420,8 +425,20 @@ obowiązuje ustawienie agenta. Zalecana jest **medium**.
 - **Obsługa:** terminal: `strom setup` (krok z modelem i głębokością rozumowania), `strom config set model.effort
   medium --agent claude`, `--for-tree`; `strom config unset model.effort` przywraca ustawienie agenta.
 - **Obowiązuje od:** badanie 1.14.0; **medium** zalecana od badania 1.42.0 (wcześniej **high**)
+- **Od badania 1.43.0:**
+  - `strom run --effort <głębokość>` dotyczy tylko tego przebiegu i nigdzie się nie zapisuje (wyższą niż ustawiona
+    tylko człowiek); `strom run --agent codex --model … --effort …` wybiera agenta, model i głębokość jednego
+    przebiegu;
+  - `strom agents use <agent> --model … --effort …` wybiera domyślnego agenta razem z modelem (`model.lead`)
+    i głębokością (`model.effort`) w tym samym miejscu: dla wszystkich drzew na tym komputerze, z `--for-tree` tylko
+    dla tego drzewa. `--clear-tree` odbiera drzewu własnego agenta razem z jego modelem i głębokością. Pusta wartość
+    (`""`) = ustawienie agenta; pominięta zostaje bez zmian. Przebiegi, które już pracują, kontynuują ze swoim agentem;
+  - to samo ustawia aplikacja Strom w **Badanie dla tego drzewa** ([S4.4.17](S4-research-from-the-app.md#S4.4.17)),
+    tylko na komputerze z badaniem; jeden przebieg inaczej w oknie uruchomienia
+    ([S4.2.3](S4-research-from-the-app.md#S4.2.3), [R7.1.2](R7-when-the-agent-works.md#R7.1.2)).
 
 <!-- zdroj: research:ab2c7b2c src/agents/effort.ts (EFFORTS: codex, claude, antigravity, grok; RECOMMENDED_EFFORT medium, dřív high; offeredEfforts medium, high, xhigh, low; raisesEffort; effortArgs -c model_reasoning_effort / --effort / --reasoning-effort; OpenCode varianta s modelem), src/cli/model-choice.ts chooseEffort (předvolba současná hodnota, jinak první), src/commands/setup.ts effortDecision (zvýšení jen člověk, ui.consent.effort), src/commands/session.ts runEffort (zvýšení pro běh jen člověk), src/core/config.ts model.effort (tree: true), src/core/readchoice.ts readerDefault · assets/lang/cs.json ui.effort.medium, high, xhigh, low, own, ask, ui.consent.effort · CHANGELOG.cs.md 1.42.0 „Doporučená hloubka uvažování medium“, 1.14.0 (model.effort) · release 1.14.0 = b1637165 -->
+<!-- zdroj: research:198013dc src/commands/session.ts agents use (--model, --effort, --for-tree, --clear-tree; zvýšení jen člověk; běžící běhy pokračují), src/commands/session.ts run --effort (nikdy neuloženo), src/core/live.ts POST <token>/settings/agent, src/core/runchoice.ts · strom help agents use, strom help run -->
 
 <a id="R12.12"></a>
 ## R12.12 strom z wiersza poleceń agenta w Windows

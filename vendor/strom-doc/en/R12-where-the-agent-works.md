@@ -217,6 +217,10 @@ calls no strom hook ([R12.5.1](#R12.5.1)).
   way.
 - **From research 1.43.0:** on Windows the instructions in `AGENTS.md` lead Codex to pass a text through a file
   (`strom --args-file`); Codex has no hook before a command ([R12.12](#R12.12)).
+- **From research 1.43.0:** below the level `full` (in Codex's sandbox) strom starts the image readers outside the
+  sandbox through a relay, which `strom run` and `strom chat` open in the terminal ([R8.3](R8-reading-scans.md#R8.3)).
+  Only the readers' commands on the same research run outside the sandbox; Codex's level does not change. In the
+  ChatGPT app there is no relay: `strom read` prints the command for the person's terminal.
 
 <!-- zdroj: research:8e0271ca src/core/codexhook.ts codexBrowserSkill (CODEX_BROWSER_PLUGINS chrome, browser; [plugins."…"] enabled v config.toml; plugins/cache/<marketplace>/<plugin>/<verze>/skills/*/SKILL.md; skill|no-skill|off; Codex 0.167.0 z aplikace ChatGPT: prázdné skills/), src/core/browserhelp.ts browserKept (trusted && skill), src/commands/setup.ts codexbrowser (jen trusted, ne chatgptApp; codex.browser.no-skill warn s strom doc R12.5, codex.browser.off ok; src/cli/ui.ts ui.doc.codexbrowser.*), src/brief/brief.ts browserRules · research:src/core/browserhelp.ts browserKept (KEPT_WHEN_CONFIRMED codex, codexHookState trusted, od v1.29.0 53dba68d; codexInChatgptApp od v1.30.0; STROM_ADDONS off od bfe05b33), browserState, agentBrowserAdvice (Codex: nástroj js, skript media save v kartě = práce přes strom, e3a84892) · src/agents/global.ts bod 8 (e3a84892) · src/agents/files.ts AGENTS.md bod 10 · src/commands/archives.ts net web --check (browserAdviceFor, browserKept) · src/commands/media.ts saveGate browserKept · src/commands/setup.ts doctor browserState · src/commands/session.ts STROM_ADDONS · research:src/agents/files.ts codexRules (allow strom; forbidden login, seal, connector add/remove, git; „read once the folder is trusted“), CODEX_HOOKS v AGENT_FILES · src/core/codexhook.ts (CODEX_BROWSER_TOOL mcp__node_repl__js, CODEX_HOOK_MATCHER, answerCodexEvent: codeUrls → answerChromeEvent navigate, >1 archiv deny, ask → deny, reachesBridge, loopback, page tool = poslední puštěný host, UNWATCHED + UNWATCHED_HINT jednou za sezení, computerUseOnly sky.* → nic; codexHookState trusted|modified|untrusted|disabled|off|folder|missing jen z config.toml) · src/commands/web.ts (unwatched v strom net web) · src/runners/codex.ts CODEX_CLEAN, codexBrowserOff · src/core/browserhelp.ts GUARDED_BROWSER_AGENTS = claude, codex (codex jen s potvrzeným hookem) · src/core/agentcli.ts cliMissing · src/core/apps.ts codex (Codex.app, ChatGPT.app) · assets/lang/cs.json ui.doc.codexhooks.*, ui.doc.codexhooks.missing (bez varování od commitu 9bd14e84), ui.doc.desktop.codex · CHANGELOG.cs.md 1.27.0, 1.29.0 · dirigent:prace/1106-vyzkum-062-codex/karta.md Výsledek · research:v1.30.0 src/core/codexhook.ts CODEX_HOOK_MATCHER ^mcp__[a-z0-9_]+_repl__js$, createBrowserTab; src/core/browserhelp.ts KEPT_WHEN_CONFIRMED, codexInChatgptApp -->
 
@@ -414,8 +418,19 @@ a choice the agent's own settings hold. **medium** is recommended.
   model.effort medium --agent claude`, `--for-tree`; `strom config unset model.effort` returns to the agent's
   settings.
 - **Since:** research 1.14.0; **medium** recommended from research 1.42.0 (before **high**)
+- **From research 1.43.0:**
+  - `strom run --effort <effort>` applies only to this run and is stored nowhere (higher than the set one only by
+    a person); `strom run --agent codex --model … --effort …` chooses the agent, model and effort of one run;
+  - `strom agents use <agent> --model … --effort …` chooses the default agent together with the model (`model.lead`)
+    and the effort (`model.effort`) in the same place: for all trees on this computer, with `--for-tree` only for
+    this tree. `--clear-tree` takes from the tree its own agent with its model and effort. An empty value (`""`) =
+    the agent's settings; a value left out stays. Runs already working go on with their agent;
+  - the Strom app sets the same in **Research for this tree** ([S4.4.17](S4-research-from-the-app.md#S4.4.17)), only
+    on the computer with the research; one run differently in the start dialog
+    ([S4.2.3](S4-research-from-the-app.md#S4.2.3), [R7.1.2](R7-when-the-agent-works.md#R7.1.2)).
 
 <!-- zdroj: research:ab2c7b2c src/agents/effort.ts (EFFORTS: codex, claude, antigravity, grok; RECOMMENDED_EFFORT medium, dřív high; offeredEfforts medium, high, xhigh, low; raisesEffort; effortArgs -c model_reasoning_effort / --effort / --reasoning-effort; OpenCode varianta s modelem), src/cli/model-choice.ts chooseEffort (předvolba současná hodnota, jinak první), src/commands/setup.ts effortDecision (zvýšení jen člověk, ui.consent.effort), src/commands/session.ts runEffort (zvýšení pro běh jen člověk), src/core/config.ts model.effort (tree: true), src/core/readchoice.ts readerDefault · assets/lang/cs.json ui.effort.medium, high, xhigh, low, own, ask, ui.consent.effort · CHANGELOG.cs.md 1.42.0 „Doporučená hloubka uvažování medium“, 1.14.0 (model.effort) · release 1.14.0 = b1637165 -->
+<!-- zdroj: research:198013dc src/commands/session.ts agents use (--model, --effort, --for-tree, --clear-tree; zvýšení jen člověk; běžící běhy pokračují), src/commands/session.ts run --effort (nikdy neuloženo), src/core/live.ts POST <token>/settings/agent, src/core/runchoice.ts · strom help agents use, strom help run -->
 
 <a id="R12.12"></a>
 ## R12.12 strom from the agent's command line on Windows

@@ -222,10 +222,10 @@ Když je u ženy příjmení po sňatku prázdné, editor osoby nabídne „Náv
 ### A4.6.1 Více sňatků: příjmení z posledního sňatku
 
 Osoba, která má víc jmen po sňatku, má jako **Příjmení po sňatku** to z posledního sňatku, ne poslední zapsané.
-Ostatní jména po sňatku jsou v **Další tvary jména**.
+Ostatní jména po sňatku jsou v **Jiné tvary jména** (do aplikace 3.38.0 **Další tvary jména**).
 
 Marie Horáková má dva sňatky: roku 1880 (manžel Jan Vlk) a roku 1900 (manžel Josef Jaworski). Výzkum zapsal
-nejdřív „Marie Jaworska“, potom „Marie Vlková“. **Příjmení po sňatku** je Jaworska, „Marie Vlková“ je v **Další tvary
+nejdřív „Marie Jaworska“, potom „Marie Vlková“. **Příjmení po sňatku** je Jaworska, „Marie Vlková“ je v **Jiné tvary
 jména**.
 
 - **Hranice:**
@@ -237,7 +237,7 @@ jména**.
     a diakritiku, i ve stromu, kde pravidla tvarů ([A4.5](#A4.5)) ženský tvar nedávají.
   - Jméno, které žádnému partnerovi nepatří, přichází na řadu až za nimi; když nepatří žádné, platí poslední
     zapsané.
-  - Nevybraná jména po sňatku zůstávají v **Další tvary jména** i se svými křestními jmény. Nic se nemaže.
+  - Nevybraná jména po sňatku zůstávají v **Jiné tvary jména** i se svými křestními jmény. Nic se nemaže.
   - Platí při načtení stromu z výzkumu i souboru GEDCOM jiného programu (`NAME` s `TYPE married` i `_MARNM`).
     Výzkum řadí jména po sňatku ve svém souboru pro aplikaci podle stejného pravidla, aktuální na konec, a aplikace
     jeho pořadí bere, jak je. U staršího výzkumu a u souboru jiného programu pravidlo počítá aplikace sama. Starší
@@ -259,7 +259,7 @@ jména**.
 ### A4.6.2 Ruční změna příjmení po sňatku
 
 Změna **Příjmení po sňatku** na jiné příjmení (v editoru osoby nebo v tabulce) je volba uživatele: dřívější příjmení
-po sňatku zůstane v **Další tvary jména** a zvolené z nich odejde.
+po sňatku zůstane v **Jiné tvary jména** a zvolené z nich odejde.
 
 - **Hranice:**
   - Oprava pravopisu (stejné příjmení, jiná jen diakritika nebo velikost písmen) ani vymazání pole do dalších tvarů
@@ -332,8 +332,9 @@ Každý tvar má svůj druh. Hledání najde osobu podle kteréhokoli z nich ([A
   - Sdílení s příbuzným nese tvary i jejich druhy; žijící osoba, kterou sdílení chrání, tvary ani druhy nemá
     ([S11.4](S11-protecting-living-people.md#S11.4)).
   - GEDCOM a výzkum: [S6.1](S6-tree-from-another-program.md#S6.1), [S6.6](S6-tree-from-another-program.md#S6.6).
-  - Sloupec Tabulky se dál jmenuje **Další tvary jména** a ukazuje tvary bez druhu
-    ([A6.7.2](A6-views.md#A6.7.2)).
+  - Sloupec Tabulky ukazuje tvary bez druhu ([A6.7.2](A6-views.md#A6.7.2)). Sloupec Tabulky, pole sloučení osob,
+    téma nápovědy a zpráva po sloučení se jmenují **Jiné tvary jména** jako v editoru osoby; dřív **Další tvary
+    jména**.
 - **Data:** druh tvaru je v datech stromu od verze dat 30. Starší aplikace takový strom otevře jen ke čtení a řekne
   proč, aby druhy tvarů dalším uložením nezahodila.
 - **Ovládání:** aplikace: **Upravit…** (editor osoby) › **+ jiný tvar jména**; dřív pole **Další tvary jména**
@@ -341,6 +342,7 @@ Každý tvar má svůj druh. Hledání najde osobu podle kteréhokoli z nich ([A
 - **Platí od:** aplikace 3.38.0
 
 <!-- zdroj 3.38.0: app:b199ef10, 7acdf0a5 src/name-forms.ts NAME_FORM_CHOICES, nameFormKey, setNameForms, addNameForms (tvar, který into má, nechá svůj druh, jen other převezme), src/ui/name-forms-ui.ts (setup: nový řádek nickname, refresh, setReadOnly), index.html name-forms-more, name-forms, src/ui/person-modal.ts (input-name-variants pryč, applyAdvancedFieldVisibility bez name-variants-group), src/person-merge-defaults.ts namesNotTaken (celé jméno), src/person-merge-fill.ts addNameForms, src/merge/executor.ts mergePersonData addNameForms, src/share-diff.ts MAP_FIELDS nameFormKinds, src/privacy.ts stripDetails, src/version.ts STROM_DATA_VERSION 30 (komentář v30), src/data.ts announceNewerData, src/ui/app-mode.ts syncNewerDataState (jen ke čtení, storageSafety.newerReadOnly), src/help/topics.ts nameVariants → A4.7, src/name-search.ts (hledání i v nameVariants) · table-columns.ts aka · strings.ts personModal.addNameForm, personModal.nameForms.*, table.col.aka · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1211-app-178-p3, 1211-app-178-p3-opravy -->
+<!-- zdroj: app:91d3fe40 strings.ts table.col.aka, merge pole a zpráva, téma nápovědy a nápověda nastavení: Jiné tvary jména (dřív Další tvary jména) -->
 
 <a id="A4.8"></a>
 ## A4.8 Hledání a řazení jmen

@@ -2000,8 +2000,9 @@ Die Spalten stehen in Gruppen. Welche sichtbar sind und in welcher Reihenfolge, 
 - Die Spalten **Vorname**, **Ref.-Nummer**, **Offene Frage**, **⇄ In anderem Baum** und **Status der Person** sind
   standardmäßig ausgeblendet.
 - **Ab App 3.36.0:**
-  - in der Gruppe **Person** die Spalte **Andere Schreibweisen des Namens**, standardmäßig ausgeblendet: die anderen
-    Formen des Namens der Person (andere Schreibweise, Spitzname, Hofname), durch Kommas getrennt;
+  - in der Gruppe **Person** die Spalte **Andere Schreibweisen des Namens** (ab App 3.38.0 **Andere Namensformen**),
+    standardmäßig ausgeblendet: die anderen Formen des Namens der Person (andere Schreibweise, Spitzname, Hofname),
+    durch Kommas getrennt;
   - in der Gruppe **Eltern** die Spalten **Beziehung zum Vater** und **Beziehung zur Mutter**, standardmäßig
     ausgeblendet: die Art der Bindung an den Elternteil aus dem Personeneditor (**Leiblich**, **Adoptiv** …; ohne
     Eintrag **Leiblich**), ohne diesen Elternteil **Trifft nicht zu**.

@@ -194,8 +194,7 @@ Quellen.
 Das Familienbuch, die Familienseiten und die Seiten und das Buch des Geschenks sagen über eine Person und eine Familie
 dasselbe wie die Personenseite ([A7.6](#A7.6)). Eine Familie auf den Seiten ist wie das Kapitel der Familie im Buch.
 
-- **Andere Schreibweisen des Namens** (andere Schreibweise, Spitzname, Hofname) stehen unter dem Namen: „auch Jan,
-  Johann“.
+- **Andere Namensformen** (andere Schreibweise, Spitzname, Hofname) stehen unter dem Namen: „auch Jan, Johann“.
 - **Geschichte zu Lebzeiten** der Person ([A6.3.8](A6-views.md#A6.3.8)): im Buch der Teil **Die Zeit (Geschichte)**,
   auf jeder Personenseite der Familienseiten und im Geschenk die Gruppe **Geschichte**; eine Person, deren Eltern
   ebenfalls keinen Ort mit Jahr haben, hat nur den Satz unter der Zeitleiste.
@@ -429,10 +428,18 @@ den Abschnitt **Für Forschende**.
   Zeile **Verlässlichkeit der Angaben** (wird für den Stammbaum gemerkt, sonst aus den Einstellungen). Der Abschnitt
   **Für Forschende** hat statt der Sicherheit der Angaben die Gruppe **Belege der Angaben** („Durch Quellen belegt: 12
   von 20 Angaben“) ([S7.11](S7-reliability-and-verification.md#S7.11)).
+- **Ab App 3.38.0:** die Karte der **Lebensorte** fasst nahe Orte nach den Feldern eines Rasters zu Gruppen zusammen:
+  eine Gruppe ist eine Pille mit der Anzahl, beschriftet mit dem größten Ort „und Umgebung“ (am Computer mit Jahren);
+  ein langer Name wird am Wortende gekürzt, und die Beschriftungen passen in den Kartenausschnitt. Ein Klick auf eine
+  Marke oder eine Gruppe listet ihre Orte in einem Feld unter der Karte auf (**Auswahl aufheben**, **In der Liste
+  zeigen**), ein zweiter Klick hebt die Auswahl auf. Für den Druck und ohne JavaScript stehen unter der Karte
+  **Gruppen auf der Karte** („Dolní Lhota und Umgebung (3): 1, 2, 5“). Ebenso in den Familienseiten und in
+  gespeicherten Dateien.
 - **Bedienung:** Angebot der Personenkarte, **Personenseite**; auch aus dem Fächer; ab App 3.35.0 auch aus dem
   Personeneditor, erster Eintrag des Angebots ⋯ bei der Zeile **Stammlinie** ([A4.2](A4-surnames-and-families.md#A4.2)).
 - **Gilt seit:** App 3.18.0
 
+<!-- zdroj: app:0984be37 src/person-page-map.ts (shluky po polích mřížky, pilulka s počtem, areaMore, panel výběru pickClear/pickShow, klíč keyTitle/keyItem), src/map-label-fit.ts, src/family-pages-html.ts · strings.ts personPage.map.* -->
 <!-- zdroj 3.37.0: app:59769ebc, ffcd00aa src/person-page.ts (karty, čipy a štítky svazků, vějíř předků: krátký tvar roku), d28f9c9d (bereaved „po smrti partnera“, bez šrafy) · strings.ts personPage.chart.bereaved · CHANGELOG.cs.md 3.37.0 „Jednotné výstupy“ -->
 <!-- zdroj 3.37.0: app:df3582fe src/person-page.ts (značky, řádek původu, legenda, research.certainty), src/ui/person-page-ui.ts:1541 reliability (getPersonPageExport, isOutputReliability) · strings.ts personPage.research.certainty, sourced, reliability.help · dirigent:spec/167 §2 -->
 

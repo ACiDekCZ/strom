@@ -191,7 +191,7 @@ The family book is a book to read from the start: a family tree, families by gen
 The family book, the family pages and the gift's pages and book say about a person and a family the same as the
 person page ([A7.6](#A7.6)). A family on the pages is like the family's chapter in the book.
 
-- **Other spellings of the name** (another spelling, a nickname, the name after the farm) stand under the name:
+- **Other forms of the name** (another spelling, a nickname, the name after the farm) stand under the name:
   "also Jan, Johann".
 - **History during the life** of the person ([A6.3.8](A6-views.md#A6.3.8)): in the book the part **The times
   (history)**, on every person page of the family pages and in the gift the group **History**; a person whose parents
@@ -413,10 +413,17 @@ the places of the life on a map, a life axis with history, clippings from regist
   tree, otherwise from Settings). The section **For researchers** has the group **How the facts are backed** instead
   of the certainty of the facts (“Backed by sources: 12 of 20 facts”)
   ([S7.11](S7-reliability-and-verification.md#S7.11)).
+- **From app 3.38.0:** the map of the **Places of life** groups nearby places into clusters by the fields of a grid:
+  a cluster is a pill with a count, labelled by its biggest place and “area” (on a computer with the years); a long
+  name is shortened at the end of a word and the labels fit inside the map's frame. A click on a marker or a cluster
+  lists its places in a panel under the map (**Clear selection**, **Show in the list**), a second click clears the
+  selection. For print and without JavaScript **Groups on the map** stands under the map (“Dolní Lhota area (3): 1, 2,
+  5”). The same in the family pages and in saved files.
 - **Controls:** the menu of a person's card, **Person page**; also from the fan; from app 3.35.0 also from the person
   editor, the first item of the ⋯ menu at the row **Family line** ([A4.2](A4-surnames-and-families.md#A4.2)).
 - **Since:** app 3.18.0
 
+<!-- zdroj: app:0984be37 src/person-page-map.ts (shluky po polích mřížky, pilulka s počtem, areaMore, panel výběru pickClear/pickShow, klíč keyTitle/keyItem), src/map-label-fit.ts, src/family-pages-html.ts · strings.ts personPage.map.* -->
 <!-- zdroj 3.37.0: app:59769ebc, ffcd00aa src/person-page.ts (karty, čipy a štítky svazků, vějíř předků: krátký tvar roku), d28f9c9d (bereaved „po smrti partnera“, bez šrafy) · strings.ts personPage.chart.bereaved · CHANGELOG.cs.md 3.37.0 „Jednotné výstupy“ -->
 <!-- zdroj 3.37.0: app:df3582fe src/person-page.ts (značky, řádek původu, legenda, research.certainty), src/ui/person-page-ui.ts:1541 reliability (getPersonPageExport, isOutputReliability) · strings.ts personPage.research.certainty, sourced, reliability.help · dirigent:spec/167 §2 -->
 

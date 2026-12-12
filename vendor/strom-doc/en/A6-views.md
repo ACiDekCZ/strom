@@ -1889,8 +1889,9 @@ The columns are in groups. Which are visible and in what order is part of the vi
 - The columns **First name**, **Ref. number**, **Open question**, **⇄ In another tree** and **Person status** are hidden by
   default.
 - **From app 3.36.0:**
-  - in the group **Person** the column **Other spellings of the name**, hidden by default: the person's other forms of
-    the name (another spelling, a nickname, the name after the farm) separated by commas;
+  - in the group **Person** the column **Other spellings of the name** (from app 3.38.0 **Other forms of the name**),
+    hidden by default: the person's other forms of the name (another spelling, a nickname, the name after the farm)
+    separated by commas;
   - in the group **Parents** the columns **Relationship to father** and **Relationship to mother**, hidden by default:
     the kind of the link to the parent from the person editor (**Biological**, **Adoptive** …; without a record
     **Biological**), without that parent **Does not apply**.

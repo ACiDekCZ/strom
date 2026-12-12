@@ -398,10 +398,16 @@ miejsca życia na mapie, oś życia z historią, wycinki z ksiąg metrykalnych i
   (zapamiętywany dla drzewa, w przeciwnym razie z Ustawień). Sekcja **Dla badaczy** ma zamiast pewności danych grupę
   **Udokumentowanie danych** („Potwierdzone źródłami: 12 z 20 informacji”)
   ([S7.11](S7-reliability-and-verification.md#S7.11)).
+- **Od aplikacji 3.38.0:** mapa **Miejsc życia** grupuje bliskie miejsca w skupiska według pól siatki: skupisko to
+  pigułka z liczbą, opisana największym miejscem „i okolice” (na komputerze z latami); długa nazwa skraca się na końcu
+  słowa, a etykiety mieszczą się w wycinku mapy. Kliknięcie znacznika lub skupiska wypisuje jego miejsca w panelu pod
+  mapą (**Wyczyść wybór**, **Pokaż na liście**), drugie kliknięcie wybór kasuje. Do druku i bez JavaScriptu pod mapą
+  stoi **Grupy na mapie** („Dolní Lhota i okolice (3): 1, 2, 5”). Tak samo na stronach rodu i w zapisanych plikach.
 - **Obsługa:** menu karty osoby, **Strona osoby**; także z wachlarza; od aplikacji 3.35.0 także z edytora osoby,
   pierwsza pozycja menu ⋯ przy wierszu **Ród** ([A4.2](A4-surnames-and-families.md#A4.2)).
 - **Obowiązuje od:** aplikacja 3.18.0
 
+<!-- zdroj: app:0984be37 src/person-page-map.ts (shluky po polích mřížky, pilulka s počtem, areaMore, panel výběru pickClear/pickShow, klíč keyTitle/keyItem), src/map-label-fit.ts, src/family-pages-html.ts · strings.ts personPage.map.* -->
 <!-- zdroj 3.37.0: app:59769ebc, ffcd00aa src/person-page.ts (karty, čipy a štítky svazků, vějíř předků: krátký tvar roku), d28f9c9d (bereaved „po smrti partnera“, bez šrafy) · strings.ts personPage.chart.bereaved · CHANGELOG.cs.md 3.37.0 „Jednotné výstupy“ -->
 <!-- zdroj 3.37.0: app:df3582fe src/person-page.ts (značky, řádek původu, legenda, research.certainty), src/ui/person-page-ui.ts:1541 reliability (getPersonPageExport, isOutputReliability) · strings.ts personPage.research.certainty, sourced, reliability.help · dirigent:spec/167 §2 -->
 

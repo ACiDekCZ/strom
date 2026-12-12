@@ -182,7 +182,7 @@ Kniha rodu je kniha ke čtení od začátku: rodokmen, rodiny po generacích, vy
 Kniha rodu, rodinné stránky a stránky a kniha dárku říkají o osobě a rodině totéž co stránka osoby
 ([A7.6](#A7.6)). Rodina na stránkách je jako kapitola rodiny v knize.
 
-- **Další tvary jména** (jiný pravopis, přezdívka, jméno po statku) stojí pod jménem: „též Jan, Johann“.
+- **Jiné tvary jména** (jiný pravopis, přezdívka, jméno po statku) stojí pod jménem: „též Jan, Johann“.
 - **Dějiny za života** osoby ([A6.3.8](A6-views.md#A6.3.8)): v knize část **Doba (dějiny)**, na každé stránce osoby
   rodinných stránek a v dárku skupina **Dějiny**; osoba ani rodiče bez místa s rokem mají jen větu pod časovou osou.
 - **Časová osa osoby** v knize má i účast na cizí události (kmotr, svědek, [A10.5](A10-shared-events.md#A10.5)), jako
@@ -380,10 +380,16 @@ na mapě, osu života s dějinami, výřezy z matrik a prameny a oddíl **Pro ba
   u údajů v kartě osoby**. **Uložit jako HTML** má řádek **Spolehlivost údajů** (pamatuje se pro strom, jinak
   z Nastavení). Oddíl **Pro badatele** má místo jistoty údajů skupinu **Doložení údajů** („Doloženo prameny: 12
   z 20 údajů“) ([S7.11](S7-reliability-and-verification.md#S7.11)).
+- **Od aplikace 3.38.0:** mapa **Míst života** seskupí blízká místa do shluků podle polí mřížky: shluk je pilulka
+  s počtem, popsaná největším místem „a okolí“ (na počítači s roky); dlouhý název se zkrátí na konci slova a popisky
+  se vejdou do výřezu mapy. Klik na značku nebo shluk vypíše jeho místa v panelu pod mapou (**Zrušit výběr**,
+  **Ukázat v seznamu**), druhý klik výběr zruší. Pro tisk a bez JavaScriptu stojí pod mapou **Shluky na mapě**
+  („Dolní Lhota a okolí (3): 1, 2, 5“). Stejně ve stránkách rodu a v uložených souborech.
 - **Ovládání:** nabídka karty osoby, **Stránka osoby**; také z vějíře; od aplikace 3.35.0 i z editoru osoby, první
   položka nabídky ⋯ u řádku **Rod** ([A4.2](A4-surnames-and-families.md#A4.2)).
 - **Platí od:** aplikace 3.18.0
 
+<!-- zdroj: app:0984be37 src/person-page-map.ts (shluky po polích mřížky, pilulka s počtem, areaMore, panel výběru pickClear/pickShow, klíč keyTitle/keyItem), src/map-label-fit.ts, src/family-pages-html.ts · strings.ts personPage.map.* -->
 <!-- zdroj 3.37.0: app:59769ebc, ffcd00aa src/person-page.ts (karty, čipy a štítky svazků, vějíř předků: krátký tvar roku), d28f9c9d (bereaved „po smrti partnera“, bez šrafy) · strings.ts personPage.chart.bereaved · CHANGELOG.cs.md 3.37.0 „Jednotné výstupy“ -->
 <!-- zdroj 3.37.0: app:df3582fe src/person-page.ts (značky, řádek původu, legenda, research.certainty), src/ui/person-page-ui.ts:1541 reliability (getPersonPageExport, isOutputReliability) · strings.ts personPage.research.certainty, sourced, reliability.help · dirigent:spec/167 §2 -->
 
