@@ -191,7 +191,7 @@ test.describe('the run\'s own agent, model and thoroughness (spec 181 §2)', () 
         await expect(w.locator('[data-act="with-reset"]')).toHaveCount(0);
         await expect(open(page)).toBeEnabled();
         await open(page).click();
-        await expect.poll(() => launchedLinks(page)).toEqual([expect.stringMatching(/&do=loop&agent=claude&model=opus$/)]);
+        await expect.poll(() => launchedLinks(page)).toEqual([expect.stringMatching(/&do=loop&agent=claude&model=opus&effort=medium$/)]);
     });
 
     test('no agent can run: the footer says so, the start held', async ({ page }) => {
