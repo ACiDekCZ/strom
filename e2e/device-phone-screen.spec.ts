@@ -110,7 +110,7 @@ test.describe('en', () => {
         // The sections in their order, the research's data read.
         await expect.poll(() => asked.glances, { timeout: 10000 }).toBeGreaterThan(0);
         const titles = screen(page).locator('.phone-sec:not([hidden]) .phone-sec__title');
-        await expect(titles).toHaveText(['Now', 'Waiting · 1', 'Finds', 'Lines · in the order of work']);
+        await expect(titles).toHaveText(['Now', 'Waiting · 1', 'Finds', 'Directions · in the order of work']);
         await expect(screen(page).locator('.phone-research__more')).toHaveText('Diary and queue');
         await expect(screen(page).locator('.phone-dock__note')).toHaveText('3 people · downloaded when opened');
         // The header names the research's tree, its Connection in the magnifier's place.
@@ -301,7 +301,7 @@ test.describe('Now and Lines (en)', () => {
         await seeds(page);
         atWork(gw, () => undefined);
         await pairedOnScreen(page, gw);
-        await expect(screen(page).locator('.phone-sec[data-sec="now"] .phone-sec__title')).toHaveText('Now · 2 lines');
+        await expect(screen(page).locator('.phone-sec[data-sec="now"] .phone-sec__title')).toHaveText('Now · 2 directions');
         await expect(nowRows(page)).toHaveCount(2);
         await expect(nowRows(page).nth(0).locator('.phone-line__glyph')).toHaveText('↑');
         await expect(nowRows(page).nth(0).locator('.phone-line__name')).toHaveText('Předci Jana Pýchavky');
@@ -318,7 +318,7 @@ test.describe('Now and Lines (en)', () => {
         expect(more?.height).toBeGreaterThanOrEqual(44);
         await nowRows(page).nth(0).locator('.phone-line__more').click();
         await expect(sheet(page).locator('.bottom-sheet-menu-title')).toHaveText('Předci Jana Pýchavky');
-        await expect(sheet(page).locator('.bottom-sheet-label')).toHaveText([/^Show in tree/, /^Line actions…/, /^Stop run/]);
+        await expect(sheet(page).locator('.bottom-sheet-label')).toHaveText([/^Show in tree/, /^Direction actions…/, /^Stop run/]);
         await expect(sheet(page).locator('.bottom-sheet-sub')).toHaveText('the agent on Pracovna stops after the step in progress');
         await noMarks(page);
         await shot(page, 'vyzkum-ted-390');
@@ -332,7 +332,7 @@ test.describe('Now and Lines (en)', () => {
         await nowRows(page).nth(1).locator('.phone-line__more').click();
         await sheet(page).locator('#phone-now-stop').click();
         const ask = page.locator('.dialog-confirm.active');
-        await expect(ask).toContainText('Stop the run of the line Potomci Josefa Pýchavky?');
+        await expect(ask).toContainText('Stop the run of the direction Potomci Josefa Pýchavky?');
         await ask.locator('#confirm-cancel-btn').click();
         expect(writes('runs/stop')).toEqual([]);
         await nowRows(page).nth(1).locator('.phone-line__more').click();
@@ -389,7 +389,7 @@ test.describe('Now and Lines (en)', () => {
         await expect(sheet(page).locator('.bottom-sheet-label')).toHaveText(['Move down', 'Pause', 'Show in tree', 'End…']);
         await sheet(page).locator('#phone-line-end').click();
         const ask = page.locator('.dialog-confirm.active');
-        await expect(ask).toContainText('End the line Předci Jana Pýchavky?');
+        await expect(ask).toContainText('End the direction Předci Jana Pýchavky?');
         await expect(ask.locator('#confirm-cancel-btn')).toHaveText('Back');
         await ask.locator('#confirm-ok-btn').click();
         await expect.poll(() => writes('directions/G0001/state').map(r => r.b)).toEqual([{ do: 'done' }]);
@@ -1177,7 +1177,7 @@ test.describe('States (en)', () => {
         await expect(sec('waiting').locator('.phone-sec__head')).toBeHidden();
         await expect(sec('finds').locator('.phone-sec__quiet')).toHaveText('Nothing new found.');
         await expect(sec('finds').locator('.phone-sec__link')).toHaveText('Show older finds');
-        await expect(sec('lines').locator('.phone-sec__quiet')).toHaveText('The research has no lines yet. A new line is made on the computer with the research.');
+        await expect(sec('lines').locator('.phone-sec__quiet')).toHaveText('The research has no directions yet. A new direction is made on the computer with the research.');
         await expectScreenFits(page, 'empty 390');
         await shot(page, 'stav-prazdny-en-390');
     });

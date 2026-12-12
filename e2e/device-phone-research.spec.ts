@@ -186,12 +186,12 @@ function overlap(a: { x: number; y: number; width: number; height: number } | nu
 const L = {
     en: {
         rows: ['Research overview', 'Awaiting action', 'Materials', 'Add materials…'], waiting: 'Awaiting action',
-        idle: 'Nothing is being worked on now', last: /^Last worked .+ · line Pýchavkovi z Mlýnků po meči$/, stop: 'Stop run',
+        idle: 'Nothing is being worked on now', last: /^Last worked .+ · direction Pýchavkovi z Mlýnků po meči$/, stop: 'Stop run',
         only: 'Only on the computer with the research.', answer: 'Answer', photo: 'Take photo', gallery: 'From gallery', images: 'Add images',
     },
     de: {
         rows: ['Forschungsübersicht', 'Wartet auf Bearbeitung', 'Materialien', 'Materialien hinzufügen…'], waiting: 'Wartet auf Bearbeitung',
-        idle: 'Gerade wird nicht gearbeitet', last: /^Zuletzt gearbeitet .+ · Linie Pýchavkovi z Mlýnků po meči$/, stop: 'Lauf stoppen',
+        idle: 'Gerade wird nicht gearbeitet', last: /^Zuletzt gearbeitet .+ · Richtung Pýchavkovi z Mlýnků po meči$/, stop: 'Lauf stoppen',
         only: 'Nur auf dem Computer mit der Forschung.', answer: 'Antworten', photo: 'Foto aufnehmen', gallery: 'Aus der Galerie', images: 'Bilder hinzufügen',
     },
 } as const;

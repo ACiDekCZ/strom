@@ -131,7 +131,7 @@ describe('the sentences, in four languages', () => {
                 row: 'naposledy 14:31; uvolní se nejpozději v 15:01',
             },
             de: {
-                held: 'Die Aufgabe hält Claude Code (Sitzung N0040, Linie G3) seit 14:05, zuletzt 14:31; frei spätestens um 15:01.',
+                held: 'Die Aufgabe hält Claude Code (Sitzung N0040, Richtung G3) seit 14:05, zuletzt 14:31; frei spätestens um 15:01.',
                 live: 'Die Aufgabe hält Claude Code (Sitzung N0040) seit 14:05, zuletzt 14:31; frei, wenn sie endet.',
                 waits: 'wartet auf das Archiv www.lhota-archiv.example (höchstens bis 14:40)',
                 other: 'Das Archiv www.lhota-archiv.example nutzt gerade eine andere Forschung (seit 14:05, zuletzt 14:31); frei spätestens um 15:01.',
