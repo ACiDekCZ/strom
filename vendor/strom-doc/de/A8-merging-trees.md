@@ -276,7 +276,12 @@ Teilen**).
     geschützt wie in einer geschützten Datei ([S11.6](S11-protecting-living-people.md#S11.6)): verbunden überschreiben
     sie im Stammbaum weder Namen noch Daten, Initialen werden nicht als weitere Namensform geschrieben, und ein
     Geburtsjahr ersetzt kein Datum. Das gilt für die ganze Datei wie für das Änderungspaket. Nach dem Teilen mit
-    **Alle Angaben** und ohne bekannten Schutz (Teilen aus einer älteren Version) wird niemand geschützt;
+    **Alle Angaben** wird niemand geschützt;
+  - **unbekannter Schutz** (Teilen aus einer älteren App-Version, die sich die Stufe des Schutzes nicht merkt):
+    geschützt werden die lebenden Personen des Stammbaums, die in der Antwort geschützt aussehen: Vorname nur aus
+    Initialen, leer oder „Lebende Person“, Geburtsdatum höchstens ein Jahr und kein Geburts- oder Sterbeort. Das
+    Fenster der Antwort und Schritt 1 sagen es: „Der Schutz der ursprünglichen Freigabe ist nicht bekannt (ältere
+    Version); Namen aus Initialen und gekürzte Daten überschreiben die Angaben des Stammbaums nicht.“;
   - **nicht übernommene Änderungen:** was das Familienmitglied bei geschützten Lebenden geändert hat, ist nicht in
     der Datei (das Teilen enthielt es nicht). Das Änderungspaket trägt, bei wem und welche Angaben sich geändert
     haben, nie die Werte; es entsteht auch, wenn es sonst keine Änderungen hat. Die Vorschau des Pakets zeigt sie im
@@ -284,14 +289,78 @@ Teilen**).
     Änderungen nicht in der Datei.“) Zeile für Zeile „{Name} — geändert: {Angaben}“, und ein solches Paket meldet
     nicht, dass die Änderungen schon im Stammbaum sind. Im Assistenten zeigt sie Schritt 5 in der Gruppe **Wird nicht
     übernommen** ([A8.10](#A8.10)); bei der ganzen Datei nach dem Vergleich mit dem geteilten Inhalt. Eine ältere App
-    übergeht diesen Teil des Pakets.
+    übergeht diesen Teil des Pakets;
+  - **geschützte Häuser:** ebenso werden Änderungen an Häusern nicht übernommen, die die Freigabe mit ihren lebenden
+    Bewohnern schützte (Name, Lage). Die Vorschau des Pakets hat sie dann im Teil „Nicht übernommen: geschützte
+    lebende Personen und Häuser“ („Die Freigabe schützte die Lebenden und ihre Häuser, daher sind diese Änderungen
+    nicht in der Datei.“) mit der Zeile des Hauses „geschütztes Haus, geändert: Lage“. Die ganze zurückgeschickte
+    Datei trägt dieselbe Aufzählung. Eine Lage des Hauses, die das Familienmitglied verborgen hat, löscht die Lage im
+    Stammbaum nicht; übernommen wird nur, dass sie verborgen ist;
+  - **Fenster der Antwort** zählt, was die Datei gegenüber der Freigabe bringt: „Die Datei antwortet auf die Freigabe
+    „Horákovi“ an Marie (3.12.) und bringt 2 neue Personen und Änderungen an 3 Personen (Datum, Ort); 1 Angabe ist zu
+    entscheiden.“ In den Assistenten führt **Prüfen und zusammenführen**; **Als neuen Stammbaum importieren** ist ein
+    Link darunter;
+  - **Korrekturen an vorhandenen Personen:** der Assistent beginnt mit dem Umfang **Änderungen aus der Freigabe: neue
+    Personen und Korrekturen** ([A8.5.3](#A8.5.3)). Die Vorschau des Pakets hat den Teil „Zu entscheiden: N“
+    ([A8.5.3](#A8.5.3));
+  - **Datei einer anderen Freigabe:** ein Änderungspaket, das an eine andere Freigabe desselben Stammbaums anschließt,
+    wird nicht verwendet ([A7.10.1](A7-book-pages-and-export.md#A7.10.1)).
 - **Grenzen:** die Antwort erkennt die App auf dem Gerät, auf dem geteilt wurde: dort sind der Stammbaum und der
   gespeicherte Inhalt der Freigabe.
 - **Bedienung:** die zurückgeschickte Datei öffnen oder in die App importieren; Fenster der Antwort, Vorschau des
   Änderungspakets.
 - **Gilt seit:** App 1.6.0; Änderungspaket App 1.8.0
 
+<!-- zdroj 3.38.0: app:24a07080 src/share.ts replyProtectedIds (privacy null → looksProtected), looksProtected · src/ui/share-ui.ts replyProtection (balíček i celý soubor, replyUnknownPrivacy: privacy === null), replyCountsText, replyHeldHouses, importChangePacket (otherShare) · src/share-diff.ts heldBack domů, keepBackedDetails · strings.ts share.replyCounts, replyUnknownPrivacy, shareDiff.sectionHeldBackHouses, heldBackNoteHouses, heldHouse, sectionToDecide · CHANGELOG.cs.md 3.38.0 · dirigent:spec/179 K5.1–K5.3 · dirigent:prace/1210-app-179-poslat-rodine-2, 1210-app-179-opravy -->
 <!-- zdroj: app:a1418f4b (1.6.0), 60e374bc (1.8.0) · src/share.ts classifyShareFile, replyProtectedIds · src/ui/share-ui.ts maybeShowShareSurface, handleImportedShareEnvelope, showShareReplyDialog, shareReplyMerge (MergerUI.startMerge kind share, replyProtection), shareReplyImport, importChangePacket (treeNotFound, baselineMissing, alreadyApplied jen bez účinku a bez heldBack) · index.html share-reply-modal · strings.ts share.replyTitle, replyIntro, replyMerge, replyView, replyImport, unknownSender, shareDiff.previewTitle, accept, reviewDetail, treeNotFound, baselineMissing, alreadyApplied · 3.38.0: app:9096145a src/tree-manager.ts setLastExportId (sharedExportIds, SHARED_EXPORT_IDS_KEPT 50), findTreeBySharedExportId · 84c91a83 src/merge/matching.ts matchSharedTree (isPlaceholder, gendersCompatible, MERGED_BEFORE_SCORE), strings.ts merge.matchReasons.shared_tree · 0001db69 src/share.ts replyProtectedIds (privacy ≠ full, livingPersonIds), share-baselines getBaselinePrivacy · 7aeea9b2, 51dce35c src/share-diff.ts heldBack, src/ui/share-ui.ts replyProtection, strings.ts shareDiff.sectionHeldBack, heldBackNote, changedFields, mergeWizard.heldBackLabel, heldBackItem · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy C4, C5, C8, C9 -->
+
+<a id="A8.5.3"></a>
+### A8.5.3 Korrekturen der Verwandten an vorhandenen Personen
+
+Bei einer Antwort auf einen geteilten Stammbaum ([A8.5.2](#A8.5.2)), zu der der Stand der Freigabe gespeichert ist,
+entscheidet der Assistent danach, was das Familienmitglied gegenüber der Freigabe geändert hat. Was das
+Familienmitglied so gelassen hat, wie es ankam, zählt nicht; Änderungen des Eigentümers seit der Freigabe bleiben.
+
+- **Schritt 1:** über den Umfängen **a)**–**d)** steht **Änderungen aus der Freigabe: neue Personen und Korrekturen**
+  (Standard): „Übernimmt, was die Angaben des Stammbaums nicht verschlechtert; abweichende Werte werden in Schritt 4
+  entschieden.“ Darunter die Zahlen: „Gegenüber der Freigabe vom 3.12. bringt die Datei: 2 neue Personen ·
+  Korrekturen an vorhandenen Personen 3 (Datum, Ort) · zu entscheiden 1 · nicht übernommen 2 (geschützte lebende
+  Personen und Häuser).“ Auf dem Telefon stehen **a)**–**d)** unter **Weitere Möglichkeiten**.
+- **Anderer Umfang:** bei **a)** und **d)** weist Schritt 1 darauf hin: „Die Datei ändert 4 Angaben vorhandener
+  Personen; Option a) übernimmt sie nicht.“, bei **b)** „… Option b) übernimmt nur leere Angaben.“
+
+| Angabe, die das Familienmitglied geändert hat und die der Stammbaum anders hat | Standard |
+|---|---|
+| Angabe, für die der Stammbaum einen Grund hat: markiert als „belegt“, „bestätigt“ oder „aus der Forschung“, eine Tatsache im Stand **Belegt** oder **Wahrscheinlich**, eine zitierte Quelle bei Geburt oder Tod | in Schritt 4 zu entscheiden, es gilt der Stammbaum |
+| Vorname, Nachname, Ehename, Titel, Geschlecht | übernommen wird nur eine Präzisierung; ein anderer Wert ist in Schritt 4 zu entscheiden |
+| Datum, Ort und die übrigen Angaben | die Korrektur des Familienmitglieds wird übernommen |
+| Porträt | kommt neben das Porträt des Stammbaums |
+| leere Angabe des Stammbaums | wird ergänzt |
+
+- **Schritt 4** hat die Standardregel **Genauer, wenn nicht widersprüchlich** und die Notiz „Bei einer Antwort auf
+  eine Freigabe gilt standardmäßig „Genauer, wenn nicht widersprüchlich“: Übernommen wird, was die Angabe des
+  Stammbaums nicht verschlechtert. Eine abweichende Angabe, für die der Stammbaum eine Quelle oder Bestätigung hat,
+  wartet hier.“ ([A8.9](#A8.9)).
+- **Schritt 5** hat die Gruppen **Korrekturen an vorhandenen Personen** (jede übernommene Korrektur in einer Zeile
+  „Geburtsdatum: 1950 → 12.3.1950“; bei einer lebenden Person nur der Name der Angabe) und **In Schritt 4
+  entschieden** (Unterschiede, entschieden durch eine engere Regel, die Wahl eines Werts oder einen Grund des
+  Stammbaums, mit der Übersicht „Stammbaum gilt 1 · Datei gilt 2“) ([A8.10](#A8.10)).
+- **Änderungspaket:** **Änderungen übernehmen** schreibt die Korrekturen nach derselben Regel. Eine Angabe zu Name,
+  Geschlecht oder Geburt und Tod (Daten und Orte), für die der Stammbaum einen Grund hat und die das Paket ändert,
+  bleibt wie im Stammbaum. Die Vorschau zeigt sie im Teil „Zu entscheiden: 1“: „Der Stammbaum hat eine andere
+  Angabe mit Quelle. „Änderungen übernehmen“ lässt sie, wie sie im Stammbaum ist; auswählen lässt sie sich unter „Im
+  Detail prüfen“.“ Zeile für Zeile „Geburtsdatum: Stammbaum 12.3.1950, Änderung 1950“; nach dem Übernehmen „1 Angabe
+  wie im Stammbaum belassen“.
+- **Verkleinertes Foto:** die verkleinerte Kopie eines Fotos des Stammbaums
+  ([A7.10.2](A7-book-pages-and-export.md#A7.10.2)) ist keine Änderung.
+- **Grenzen:** ohne gespeicherten Stand der Freigabe (Freigabe aus einer älteren App-Version, gelöschter Eintrag der
+  Freigabe) gibt es den Umfang **Änderungen aus der Freigabe** nicht, und der Assistent beginnt wie bei einer anderen
+  Datei. Geschützte Lebende und geschützte Häuser werden nicht übernommen ([A8.5.2](#A8.5.2)).
+- **Bedienung:** Assistent **Empfangene Änderungen**: Schritt 1 **Was mit einer Person geschieht, die schon im
+  Stammbaum ist**, Schritt 4, Schritt 5; Vorschau des Änderungspakets.
+- **Gilt seit:** App 3.38.0
+
+<!-- zdroj 3.38.0: app:24a07080 src/merge/plan-rules.ts SHARE_ASKED, treeBacks (protectionOf, factStatusOf proven/probable, factSourceIds narození/úmrtí), resolveShareField (photo both, walk, isRefinement), changedSinceShare (zmenšená kopie není změna), shareDifferences · src/merge/plan.ts keepUnchangedSinceShare · src/merge/wizard-ui.ts freshChoices (scope s, pravidlo all precise při baseline) · src/merge/steps/step1-what.ts scopeHtml (dlaždice s, shareCounts, scopeLoses, scopeBFills, moreOptions) · index.html .merge-s1-scopes.has-share (Další možnosti jen na úzké obrazovce) · src/merge/steps/step5-plan.ts shareGroups (gFixes, gDecided, decidedSum, living jen název) · src/share-diff.ts keepBackedDetails · src/ui/share-ui.ts toDecide (sectionToDecide, toDecideNote, toDecideRow), appliedKept · strings.ts mergeWizard.scopeS, scopeSDesc, shareCounts, shareHeldWhat, scopeLoses, scopeBFills, shareRuleNote, gFixes, gDecided, decidedSum, moreOptions · dirigent:spec/179 K5.1, K5.2 · dirigent:prace/1210-app-179-poslat-rodine-2, 1210-app-179-opravy -->
 
 <a id="A8.6"></a>
 ## A8.6 Schritt 1: Was damit
@@ -345,7 +414,9 @@ die schon im Stammbaum ist.
   Daten nicht. Der neue Stammbaum heißt „{Datei} (geschützte Kopie)“.
 - **Ab App 3.38.0:** eine Antwort auf einen geteilten Stammbaum, bei dessen Teilen die Lebenden geschützt waren, hat
   die lebenden Personen des Stammbaums ebenso geschützt, auch ohne das Zeichen einer geschützten Datei
-  ([A8.5.2](#A8.5.2)).
+  ([A8.5.2](#A8.5.2)). Eine Antwort mit gespeichertem Stand der Freigabe hat über **a)**–**d)** den Umfang
+  **Änderungen aus der Freigabe: neue Personen und Korrekturen** (Standard) mit den Zahlen gegenüber der Freigabe
+  ([A8.5.3](#A8.5.3)).
 
 <!-- zdroj 3.38.0: app:0001db69 src/share.ts replyProtectedIds, src/ui/share-ui.ts replyProtection → startMerge protectedIds · dirigent:prace/1210-app-ux-opravy C9 -->
 <!-- zdroj: app:debf50cc src/merge/steps/step1-what.ts (mode, scope, notTaken, swap, repeat), src/merge/ui.ts repeatLine (isRepeatOf podle otisku souboru, importedBefore), src/merge/plan.ts:715–717 (d: updateOnly, a: joinedDetails none, b: empty) · strings.ts mergeWizard.modeNew, modeNewDesc, modeAdd, modeAddDesc, modeCompare, modeCompareDesc, modeJson, modeJsonDesc, btnJson, whichTree, existingWhat, scopeA–scopeD, scopeADesc–scopeDDesc, notTaken, notTakenNote, saveList, swap, repeat, blockLive, blockLiveAction, blockLocked, blockReadOnly, blockNewer · app:166fbffd, 5c4bcc0c (1123-134 bod 10: blokuje jen strom s běžícím sledováním, kopie stromu výzkumu jde; nabídka Vypnout sledování a sloučit sem) src/live-follow-block.ts · CHANGELOG.cs.md 3.32.0 („tentýž soubor sloučený znovu přidá jen osoby, které se minule vynechaly“) · spec 134 K0.7 · app:7b967fd8 strings.ts mergeWizard.repeatTree (134 N1 doplněk) · bcb2a0fa strings.ts research.copyOf, structure.mergeNoResearch · app:02165311 strings.ts mergeWizard.repeat, repeatTree (datum dřívějšího sloučení v závorce) · app:fcddfcab (Jen porovnat: otisk všech stromů, záloh a souborů před a po; writePlan/applyPlan plán porovnání odmítnou) src/merge/write.ts · app:ad0ea45a strings.ts mergeWizard.prefilledFrom · 3.33.0: app:47500acc, 0ad8f5e9 src/merge/ui.ts:233 (initialMode new bez cíle), :726 protectedIds, src/merge/plan.ts:306, :496, src/merge/write.ts:106 newTreeName, src/merge/steps/step1-what.ts merge-s1-protected, merge-s1-protected-merge, strings.ts privacy.importProtected, importProtectedMerge, protectedCopyName -->
@@ -497,6 +568,11 @@ Stammbaum.
 - **Grenzen:** beim Umfang **a)** und **b)** wird der Schritt übersprungen; gibt es Widersprüche bei Beziehungen,
   zeigt er nur sie. Bei **Neuer Stammbaum** wird er immer übersprungen.
 - **Gilt seit:** App 3.32.0
+- **Ab App 3.38.0:** bei einer Antwort auf einen geteilten Stammbaum mit dem Umfang **Änderungen aus der Freigabe**
+  ist die Standardregel **Genauer, wenn nicht widersprüchlich**, und der Schritt zeigt nur, was das Familienmitglied
+  gegenüber der Freigabe geändert hat. Eine Angabe, für die der Stammbaum einen Grund hat (Quelle, Bestätigung, Stand
+  der Tatsache), und ein anderer Name oder ein anderes Geschlecht warten hier auf die Entscheidung; bis dahin gilt
+  der Stammbaum ([A8.5.3](#A8.5.3)).
 
 <!-- zdroj: app:debf50cc src/merge/steps/step4-rules.ts (relOnly, s4SkippedTitle, protected), src/merge/plan.ts:438 relationConflicts, :534 (scope a), :542 (scope b jen prázdné) · src/merge/wizard-steps.ts step4 (newTree, scope a/b skip) · strings.ts mergeWizard.ruleAll, ruleOrder, rMine, rImport, rBoth, rPrecise, rEach, rDefault, importSays, kinds, protectedLine, protKinds, protTitle, protText, protAfter, relConf, relKinds, relAlways, keepMine, fromImport, both, loopNever, step4Skipped, s4SkippedTitle, relOnly · spec 134 §7, K0.3 · app:d6333eab (K10.7, K10.8: děti jednoho páru se stejným rozporem jeden řádek, počet řádků; Stejná osoba u třetího rodiče či druhého partnera, spojení jako rozhodnutí kroku 2, Zpět; ne jiné pohlaví, osoba spojená s jiným, smyčka, „?“) strings.ts mergeWizard.relChildren, samePerson, samePersonTitle, joinedSame, undoSame · dirigent:spec/134 K10.7, K10.8 -->
 
@@ -549,7 +625,10 @@ das, was die Liste zeigt.
 - **Ab App 3.38.0:** bei einer Antwort auf einen geteilten Stammbaum, bei dessen Teilen die Lebenden geschützt waren,
   nennt **Wird nicht übernommen** auch die Änderungen geschützter Lebender: die Zeile der Person „geschützte lebende
   Person, in der Antwort geändert: {Angaben}“, in der Übersicht „geschützte Lebende N“. Die Werte sind nicht in der
-  Datei, daher wird nichts davon geschrieben ([A8.5.2](#A8.5.2)).
+  Datei, daher wird nichts davon geschrieben ([A8.5.2](#A8.5.2)). Ebenso nennt sie geschützte Häuser: „geschütztes
+  Haus, in der Antwort geändert: Lage“, in der Übersicht „geschützte Häuser N“. Mit dem Umfang **Änderungen aus der
+  Freigabe** hat die Aufzählung auch die Gruppen **Korrekturen an vorhandenen Personen** und **In Schritt 4
+  entschieden** ([A8.5.3](#A8.5.3)).
 
 <!-- zdroj 3.38.0: app:7aeea9b2, 51dce35c src/merge/steps/step5-plan.ts (held, heldBackItem, heldBackLabel) · src/ui/share-ui.ts replyProtection · strings.ts mergeWizard.heldBackLabel, heldBackItem · dirigent:prace/1210-app-ux-opravy C8 -->
 <!-- zdroj: app:debf50cc src/merge/steps/step5-plan.ts (skupiny, retentionAsk, targetChanged), src/merge/write.ts (backupBeforeMerge keepFor, storageFull, badTotals, one undo step strings.undo.mergeTrees) · src/data.ts:2047 backupBeforeMerge (bez ohledu na automatické zálohy, keepFor mimo rotaci) · src/snapshots.ts planRetention (keepFor se nesmaže) · strings.ts mergeWizard.gNew, gJoined, gFields, gLinks, gSources, gPlaces, gMedia, gSkipped, gNotTaken, skipWhy, whereTo, writeInto, writeNew, writeNewDesc, backupLine, savePlan, btnWrite, btnNewTree, backupFailed, retentionAsk, keepBoth, dropOldest, targetChanged, replanned, writingSafe, badTotals · dirigent:test/vysledek-1123-scenare-app.md N1 (doplněná prázdná pole se v kroku 5 nepočítají) · spec 134 §8, K0.2, K0.4, K0.5 · app:235afcd5 (134 N4, S-N2, S-N1: gFills, btnWrite …, doplnit F, jeden počet párů a údajů) · 834ceab8 (134 S-N3: gSourcesJoined, sourcesJoinedSum, prameny zdroje se mezi sebou nespojují) · a2567f81 strings.ts mergeWizard.otherPhoto · app:fcddfcab (K10.1) src/merge/write.ts (plán compare se nezapíše), src/merge/plan-export.ts exportPlan (počty slovy cntTotal), src/merge/ui.ts savePlan (.txt a .json), src/merge/wizard-ui.ts primary (compare: savePlan, finishCompare) · app:ad0ea45a step5-plan.ts merge-s5-remember -->

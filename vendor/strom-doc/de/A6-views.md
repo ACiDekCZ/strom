@@ -49,8 +49,14 @@ Die Ansicht Familie zeigt die zentrale Person in ihrer Familie, nicht den ganzen
   der Zeitleiste, in der Tabelle und in den Ausgaben; vorher galt es nach 120 Jahren.
 - **Ab App 3.38.0:** Jahre auf der Karte, von denen eines ein Zeitraum ist, tragen die Zeichen * und †:
   „* 1925–1928 † 2001“, auf einer schmalen Karte gekürzt „*1650–55 †1720–25“. Die übrigen bleiben „1841 – 1922“,
-  „* 1958“ (lebend) und „1841 †“.
+  „* 1958“ (lebend) und „1841 †“. Ein geschätztes Jahr schreibt die Karte in Worten wie der Änderungsverlauf: „um
+  1855“, „vor 1919“, „nach 1919“ (normale Karte, Jahre der ausführlichen Karte, Datumszeile der eigenen Karte in der
+  Form eines Jahres, auch das Bild des Stammbaums). In eine schmale Zeile kommen kurze Wörter („um 1855 – v. 1919“),
+  und reichen auch die nicht, wird die Zeile um ganze Daten gekürzt („um 1855 – …“): kein Wort bleibt ohne Jahr, und
+  mindestens ein Jahr bleibt. Personenlisten und Fächer schreiben weiter Zeichen („~1855“, „>1919“); ein Zeitraum
+  bleibt „1925–1928“.
 
+<!-- zdroj 3.38.0: app:1013bcd3 src/card-fields.ts CardYearForm, cardQualifiedYear, cardYear, cardDate, cardYearsCuts, cardYears · src/renderer.ts (cardYearsCuts u řádku let) · src/export-image.ts · src/fan-labels.ts beze změny (shownYear) · src/ui/person-lists-ui.ts, person-list-*.ts (form 'signs') · strings.ts card.dateWords · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-178-p2 -->
 <!-- zdroj 3.38.0: app:2e1924eb src/card-fields.ts cardLifeYears, shortenYearRanges · src/renderer.ts metaYears · dirigent:prace/1210-app-ux-opravy Z9 -->
 <!-- zdroj 3.36.0: app:c638b6a2 src/dates.ts shownYear, lifeYears · src/card-fields.ts, src/fan-labels.ts, src/person-page.ts (formatFlexDate) · app:0231a5b6 src/privacy.ts presumedDeceasedSet (livingPersonIds, 110 let místo 120), src/renderer.ts:5343 · dirigent:spec/166 C18, C10, K2.8 -->
 <!-- zdroj: app:src/layout/pipeline/1-select-subgraph.ts selectSubgraph · src/layout/pipeline/index.ts:962 includeSpouseAncestors: false · src/renderer.ts:719 computeTreeLayout, setFocus (maxGenerations) · src/focus-depth.ts maxAncestorDepth, maxDescendantDepth · strings.ts focus.ancestorsLabel, focus.descendantsLabel · 3.33.0: app:1781fd61 src/layout/pipeline/placeholders.ts standInPartner(browse), dropLeafPlaceholders, a39839fe src/ui/context-menu.ts → person-read-ui.ts showPersonReadDetail -->
@@ -2814,7 +2820,11 @@ die in der Tabelle weit voneinander entfernt sind.
 - **Bedienung:** Zeilenmenü (rechte Maustaste, Umschalt+F10) **Zeile anheften** / **Zeilen anheften (n)** / **Zeile
   lösen**; Chip **Angeheftete Zeilen (n)** mit ×.
 - **Gilt seit:** App 3.30.0
+- **Ab App 3.38.0:** in der Tabelle der Personen wählt Umschalt+Klick Zeilen aus ([A6.7.21](#A6.7.21)), nicht Text.
+  **Zeilen anheften (n)** und das Hinzufügen zu einer Liste bieten weiterhin nur Text an, der durch Ziehen über
+  mehrere Zeilen markiert ist; die Auswahl der Zeilen verwenden sie nicht.
 
+<!-- zdroj 3.38.0: app:e48cbcd3 src/ui/table-view/table-grid.ts (Shift+mousedown preventDefault, výběr řádků), table-ui.ts tableRowPinEntry a act.toListN dál z tableAreaRowKeys · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-178-p2 -->
 <!-- zdroj: app:354e3675 src/ui/table-view/table-pins.ts PIN_MAX 10, TablePins (jeden strom a typ řádků; pohled, filtr, hledání je nechají; jen paměť okna, ne v pohledu), prune, ordered (pořadí do změny řazení, filtru, hledání, pohledu; D7 a), pinRanks · table-ui.ts tableRowPinEntry (ne isPhoneBar; many z tableAreaRowKeys, unpin, disabled + limit), tablePinnedLines (podřádky svazků jako v těle, D5 a; outside), showTableRowSheet (tablet), changeTablePins · table-grid.ts .tv-pinrows (role rowgroup, nejvýš třetina těla s vlastním posuvem), tv-outside · table-filterbar.ts štítek pinRow.chip s × (unpinAll; Zrušit filtry ukotvení nechá) · strings.ts table.pinRow.one, many, unpin, chip, unpinAll, zone, rowSr, limit; table.outsideFilter · e2e/table-view-pins.spec.ts · CHANGELOG.cs.md 3.30.0 „Odkazy v Tabulce“ · spec 103 K4.1–K4.4, D5, D7 · dirigent:test/vysledek-1116-app-103-odkazy-083-razeni.md -->
 
 <a id="A6.7.18"></a>
@@ -2956,6 +2966,45 @@ der Zeilen und lässt sich einklappen.
 - **Gilt seit:** App 3.30.0
 
 <!-- zdroj: app:src/ui/table-view/table-group.ts PERSON_KEYS, UNION_KEYS, EVENT_KEYS, offeredGroupKeys (lines jen s liniemi, done jen pracovní seznam), multiValued, groupRows (vzestupně, NO_VALUE_KEY poslední, řazení uvnitř, prázdné ne), noValueLabel (lists.earlier), groupKeysOfRow (skok otevře), groupedExportRows · table-export.ts:131 groupCol · table-views.ts:259, :273 view.group, groupingFits · table-ui.ts tableGroupOffer, tableExportGroups, setTableGroupBy, ⋯ Tabulky :3377, telefon :3423 · strings.ts table.groupBy, groupNone, grouped, groupsCollapse, groupsExpand, groupKey.*, groupNoValue, distinct, groupsN, groupCol · app:84331c31 · ZADANI_DEV §10, §11 · spec 084 K4.* -->
+
+<a id="A6.7.21"></a>
+### A6.7.21 Zeilen auswählen und Bei Ausgewählten ausfüllen
+
+In der Tabelle der Personen lassen sich mehrere Zeilen auswählen und mit einem Wert eine Spalte bei allen auf einmal
+ausfüllen, z. B. den Geburtsort bei Geschwistern aus einer Matrik.
+
+- **Zeilen auswählen:** Umschalt+Klick wählt die Zeilen ab der zuletzt angeklickten aus, Cmd+Klick (Strg+Klick)
+  fügt eine Zeile hinzu oder entfernt sie; auf dem Tablet dasselbe durch langes Drücken einer Zeile. Die erste
+  hinzugefügte Zeile lässt auch die bisherige Zeile ausgewählt. Ab zwei Zeilen zeigt die Statuszeile „3 ausgewählt“ ·
+  **Bei Ausgewählten ausfüllen…** · **Auswahl aufheben** (ausgewählt bleibt nur die aktive Zeile). Ohne Auswahl von
+  Zeilen zählt **Bei Ausgewählten ausfüllen** auch die Zeilen eines über mehrere Zeilen markierten Textes.
+- **Wo es sich öffnet:** die Statuszeile; das Zeilenmenü und das Panel der Zeile auf dem Tablet **Bei Ausgewählten
+  ausfüllen (n)…** (wählt die Spalte der angeklickten Zelle vor); **⋯** der Tabelle als erster Eintrag. Das Telefon
+  hat keine Auswahl von Zeilen: **⋯** › **Bei den Zeilen des Filters ausfüllen…** füllt alle Zeilen des Filters aus
+  („Alle Zeilen des Filters (12)“, ohne Filter „Alle angezeigten Zeilen (12)“), in einem Fenster über die ganze Höhe.
+- **Fenster:** **Spalte** (**Geburtsort**, **Sterbeort**, **Nachname**, **Geburtsname**, **Wohnort**, **Konfession**,
+  **Beruf**), **Wert** mit dem Angebot der Werte des Stammbaums (Orte, Nachnamen nach Häufigkeit, Konfessionen auch
+  die üblichen, Berufe) und **Welche Zellen**: **Nur leere** (vorgewählt) oder **Auch ausgefüllte überschreiben**.
+- **Vorschau vor dem Schreiben:** „Ändert sich bei 3 Personen“, dann Zeilen „Name: alt → neu“; gedämpft die, die sich
+  nicht ändern: „(unverändert)“, „(ausgefüllt, wird nicht überschrieben)“, „(mehrere Werte, bleibt unverändert)“
+  (eine Person mit mehreren Berufen, Wohnorten oder Konfessionen) und „(gesperrt, bleibt unverändert)“. Höchstens
+  100 Zeilen, dann „und n weitere“. Die Schaltfläche „Bei 3 Personen ausfüllen“ ist ohne Änderung inaktiv; Enter
+  füllt aus, Esc, × oder **Abbrechen** schließt.
+- **Schreiben:** jede Zelle wie ihre eigene Bearbeitung ([A6.7.15](#A6.7.15)): **Nachname** schreibt bei einer Person
+  mit Ehenamen diesen; **Wohnort** und **Konfession** schreiben das einzige Ereignis der Person, ohne es fügen sie
+  eines hinzu. Das ganze Ausfüllen ist ein Schritt **Rückgängig** („Geburtsort bei 3 Personen ausfüllen“); geänderte
+  Zeilen blinken, und die Auswahl bleibt. Im Fenster der Tabelle geht der Schritt in das Hauptfenster.
+- **Grenzen:**
+  - nur Zeilen **Personen**; die Auswahl wird nicht in der Ansicht gespeichert und geht nicht in ein neues Fenster
+    über; eine Zeile, die die Tabelle nicht mehr zeigt, fällt aus der Auswahl;
+  - nicht angeboten in einem schreibgeschützten Stammbaum, in einem Strom-Archiv und im Ansichtsmodus;
+  - **Zeilen anheften (n)** und das Hinzufügen zu einer Liste verwenden die Auswahl der Zeilen nicht
+    ([A6.7.17](#A6.7.17)).
+- **Bedienung:** App: Umschalt+Klick, Cmd/Strg+Klick, langes Drücken; **Bei Ausgewählten ausfüllen…**, **Bei
+  Ausgewählten ausfüllen (n)…**, **Bei den Zeilen des Filters ausfüllen…** (Telefon), **Auswahl aufheben**.
+- **Gilt seit:** App 3.38.0
+
+<!-- zdroj 3.38.0: app:e48cbcd3 src/ui/table-view/table-fill.ts FillStatus, fillPreview, fillCount, fillChanges, writeFill (runBatch undo.fill), table-state.ts (výběr řádků, kotva, jen p, prune), table-grid.ts (Shift+klik, Cmd/Ctrl+klik, dlouhé podržení 500 ms), table-bar.ts (selectedN, fillSelected, clearSelection), table-ui.ts (nabídka řádku fillSelectedN, ⋯ Tabulky, telefon fillFiltered, panel; tableAreaRowKeys; isReadOnly, archiv, prohlížení), table-edit.ts editChangeOf (příjmení → marriedSurname, bydliště a vyznání jedna událost) · strings.ts table.selectedN, fillSelected, fillSelectedN, fillFiltered, clearSelection, table.fill.*, undo.fill · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-178-p2 -->
 
 <a id="A6.8"></a>
 ## A6.8 Ansicht in einem eigenen Fenster

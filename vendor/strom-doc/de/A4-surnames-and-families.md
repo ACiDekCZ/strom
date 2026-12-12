@@ -332,8 +332,9 @@ auch bei später hinzugefügten Personen.
 - **Grenzen:**
   - Eine Gruppe, die sich mit einer anderen überschneidet, wird mit ihr zu einer verbunden.
   - Eine entfernte Form merkt sich der Stammbaum als abgelehntes Paar.
-  - Die Form einer einzelnen Person (Spitzname, Hofname) gehört zu **Andere Schreibweisen des Namens** bei der
-    Person, nicht zu den Gruppen des Stammbaums. Suche ([A4.8](#A4.8)) und Zusammenführen von Personen vergleichen
+  - Die Form einer einzelnen Person (Spitzname, Hofname) gehört zu **Andere Namensformen** bei der Person
+    ([A4.7.1](#A4.7.1); bis App 3.38.0 das Feld **Andere Schreibweisen des Namens**), nicht zu den Gruppen des
+    Stammbaums. Suche ([A4.8](#A4.8)) und Zusammenführen von Personen vergleichen
     auch diese Formen; nach dem Zusammenführen bleiben die Formen beider Personen, und die Schreibweise, die in einem
     Namenskonflikt unterlag, kommt hinzu.
   - **Aus der Forschung vorschlagen** zeigt die Vorschläge der Forschung in zwei Stufen: **Belegt** und **Nach
@@ -351,6 +352,43 @@ auch bei später hinzugefügten Personen.
 - **Gilt seit:** App 1.15.0 (Vorschläge aus der Forschung 3.17.0)
 
 <!-- zdroj: app:src/surnames.ts:291 addSurnameGroup · :329 removeSurnameForm · src/surname-suggest.ts:197 isRejected · :208 suggestionGroup · src/ui/surname-suggest-ui.ts:41 PAGE · src/ui/surnames-ui.ts · src/ui/tree-actions.ts:217 · strings.ts surnames.*, surnameSuggest.* · src/merge/matching.ts:197 writtenSurnames · src/merge/executor.ts:781 addLosingNameVariant, :951 nameVariants -->
+
+<a id="A4.7.1"></a>
+### A4.7.1 Andere Namensformen und ihre Art
+
+Eine Person kann neben ihrem Namen weitere Formen haben: einen Spitznamen, einen Hofnamen, eine lateinische Form aus
+der Matrik oder eine andere Schreibweise. Jede Form hat ihre Art. Die Suche findet die Person nach jeder von ihnen
+([A4.8](#A4.8)).
+
+- **Arten:** **Spitzname**, **Hofname**, **Lateinische Form**, **Andere Schreibweise**. Formen, die vor App 3.38.0
+  geschrieben wurden, sind **Andere Schreibweise**; der Stammbaum wird deswegen nicht umgeschrieben.
+- **Beim Bearbeiten der Person:** der Link **+ andere Namensform** unter dem Namen (neben **+ Ehename**) fügt eine
+  Zeile mit der vorgewählten Art **Spitzname** und dem Cursor im Feld der Form hinzu. Jede Form ist eine Zeile des
+  Teils **Andere Namensformen**: Art, Form und × (**Namensform entfernen**). Der Teil ist nur sichtbar, wenn die
+  Person eine Form hat. Eine leere Zeile wird nicht gespeichert, dieselbe Form ein zweites Mal (ohne Rücksicht auf
+  Groß- und Kleinschreibung und Leerzeichen) wird einmal gespeichert. Bei einer gesperrten Person sind die Formen
+  sichtbar, ändern sich aber nicht, und der Link fehlt.
+- **Grenzen:**
+  - Das Fenster **Personen zusammenführen** ([A5.6.3](A5-tree-check.md#A5.6.3)), das Zusammenführen von Stammbäumen
+    und die Antwort eines Familienmitglieds auf einen geteilten Stammbaum ([A8.5.2](A8-merging-trees.md#A8.5.2))
+    übertragen die Formen mit ihrer Art. Eine Form, die die behaltene Person schon hat, behält ihre Art; nur
+    **Andere Schreibweise** bekommt die Art von der anderen Person.
+  - Eine Namensform, die beim Zusammenführen zweier Personen nicht übernommen wird, wird ganz gespeichert, als
+    andere Schreibweise: aus einem Konflikt der Nachnamen „Horák“ × „Horak“ bei Jan Horák entsteht die Form „Jan
+    Horak“. Der GEDCOM-Export schreibt dann „Horak“ als Nachnamen ([S6.6](S6-tree-from-another-program.md#S6.6)).
+  - Eine Freigabe an ein Familienmitglied trägt die Formen und ihre Arten; eine lebende Person, die die Freigabe
+    schützt, hat weder Formen noch Arten ([S11.4](S11-protecting-living-people.md#S11.4)).
+  - GEDCOM und Forschung: [S6.1](S6-tree-from-another-program.md#S6.1), [S6.6](S6-tree-from-another-program.md#S6.6).
+  - Die Spalte der Tabelle heißt weiterhin **Andere Schreibweisen des Namens** und zeigt die Formen ohne Art
+    ([A6.7.2](A6-views.md#A6.7.2)).
+- **Daten:** die Art der Form steht in den Daten des Stammbaums ab Datenversion 30. Eine ältere App öffnet einen
+  solchen Stammbaum nur zum Lesen und sagt warum, damit sie die Arten der Formen beim nächsten Speichern nicht
+  verwirft.
+- **Bedienung:** App: **Bearbeiten…** (Bearbeiten der Person) › **+ andere Namensform**; früher das Feld **Andere
+  Schreibweisen des Namens** in den erweiterten Feldern, Formen durch Komma getrennt.
+- **Gilt seit:** App 3.38.0
+
+<!-- zdroj 3.38.0: app:b199ef10, 7acdf0a5 src/name-forms.ts NAME_FORM_CHOICES, nameFormKey, setNameForms, addNameForms (tvar, který into má, nechá svůj druh, jen other převezme), src/ui/name-forms-ui.ts (setup: nový řádek nickname, refresh, setReadOnly), index.html name-forms-more, name-forms, src/ui/person-modal.ts (input-name-variants pryč, applyAdvancedFieldVisibility bez name-variants-group), src/person-merge-defaults.ts namesNotTaken (celé jméno), src/person-merge-fill.ts addNameForms, src/merge/executor.ts mergePersonData addNameForms, src/share-diff.ts MAP_FIELDS nameFormKinds, src/privacy.ts stripDetails, src/version.ts STROM_DATA_VERSION 30 (komentář v30), src/data.ts announceNewerData, src/ui/app-mode.ts syncNewerDataState (jen ke čtení, storageSafety.newerReadOnly), src/help/topics.ts nameVariants → A4.7, src/name-search.ts (hledání i v nameVariants) · table-columns.ts aka · strings.ts personModal.addNameForm, personModal.nameForms.*, table.col.aka · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1211-app-178-p3, 1211-app-178-p3-opravy -->
 
 <a id="A4.8"></a>
 ## A4.8 Suche und Sortierung von Namen

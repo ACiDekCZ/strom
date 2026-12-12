@@ -310,9 +310,11 @@ nenapsáno) · `neplatí od <verze>`.
 | A3.2.1 | A3-evidence-in-the-app.md | aplikace 3.1.0 | platí | Výběr pramene | Source picker | Auswahl der Quelle | Wybór źródła |
 | A3.2.2 | A3-evidence-in-the-app.md | aplikace 3.29.0 | koncept | Pořadí citací a hlavní citace | The order of citations and the main citation | Reihenfolge der Zitate und Hauptzitat | Kolejność cytatów i cytat główny |
 | A3.2.3 | A3-evidence-in-the-app.md | aplikace 1.4.0 | koncept | Odebrat citaci | Remove citation | Zitat entfernen | Usuń cytowanie |
+| A3.2.4 | A3-evidence-in-the-app.md | aplikace 3.38.0 | platí | Stejná kniha i pro sourozence | Same book for the siblings | Dasselbe Buch auch für die Geschwister | Ta sama księga także dla rodzeństwa |
 | A3.3 | A3-evidence-in-the-app.md | aplikace 3.1.0 | platí | Výřez zápisu | Excerpt of the entry | Ausschnitt des Eintrags | Wycinek zapisu |
 | A3.4 | A3-evidence-in-the-app.md | aplikace 1.4.0 | platí | Přílohy | Attachments | Anhänge | Załączniki |
 | A3.4.1 | A3-evidence-in-the-app.md | aplikace 3.9.0 | platí | Originály pro výzkum | Originals for the research | Originale für die Forschung | Oryginały dla badania |
+| A3.4.2 | A3-evidence-in-the-app.md | aplikace 3.38.0 | platí | Údaje přílohy hned po přidání | An attachment's details right after adding it | Angaben zum Anhang gleich nach dem Hinzufügen | Dane załącznika zaraz po dodaniu |
 | A3.5 | A3-evidence-in-the-app.md | aplikace 3.9.0 | platí | Materiály | Materials | Materialien | Materiały |
 | A3.5.1 | A3-evidence-in-the-app.md | aplikace 3.30.0 | platí | Okno Materiály | The window Materials | Das Fenster Materialien | Okno Materiały |
 | A3.5.2 | A3-evidence-in-the-app.md | aplikace 3.30.0 | platí | Titulek, druh a datum | Title, kind and date | Titel, Art und Datum | Tytuł, rodzaj i data |
@@ -349,6 +351,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A4.6.1 | A4-surnames-and-families.md | aplikace 3.31.0, výzkum 1.36.0 | platí | Více sňatků: příjmení z posledního sňatku | Several marriages: the surname of the last marriage | Mehrere Ehen: der Nachname aus der letzten Ehe | Kilka małżeństw: nazwisko z ostatniego małżeństwa |
 | A4.6.2 | A4-surnames-and-families.md | aplikace 3.31.0, výzkum 1.36.0 | platí | Ruční změna příjmení po sňatku | Changing the married surname by hand | Den Ehenamen von Hand ändern | Ręczna zmiana nazwiska po ślubie |
 | A4.7 | A4-surnames-and-families.md | aplikace 1.15.0 | platí | Tvary příjmení stromu a návrhy z výzkumu | Surname spellings of the tree and suggestions from the research | Namensschreibweisen des Stammbaums und Vorschläge aus der Forschung | Formy nazwiska drzewa i propozycje z badania |
+| A4.7.1 | A4-surnames-and-families.md | aplikace 3.38.0 | platí | Jiné tvary jména a jejich druh | Other forms of the name and their kind | Andere Namensformen und ihre Art | Inne formy imienia i nazwiska i ich rodzaj |
 | A4.8 | A4-surnames-and-families.md | aplikace 3.0.0 | platí | Hledání a řazení jmen | Searching and sorting names | Suche und Sortierung von Namen | Wyszukiwanie i sortowanie imion i nazwisk |
 | A4.8.1 | A4-surnames-and-families.md | aplikace 3.28.0 | platí | Stejná jména ve výběru osoby | Same names in a person list | Gleiche Namen in der Personenauswahl | Te same imiona i nazwiska w wyborze osoby |
 | A4.8.2 | A4-surnames-and-families.md | aplikace 3.32.0 | platí | Rozsah hledání: Celý strom, Přímá linie, V pohledu | Search scope: Whole tree, Direct line, In view | Suchbereich: Ganzer Stammbaum, Direkte Linie, In der Ansicht | Zakres wyszukiwania: Całe drzewo, Linia prosta, W widoku |
@@ -371,6 +374,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A5.6 | A5-tree-check.md | aplikace 3.17.0 | platí | Možná duplicitní osoba | Possible duplicate person | Mögliche doppelte Person | Możliwy duplikat osoby |
 | A5.6.1 | A5-tree-check.md | aplikace 3.17.0 (výzkum 1.22.0) | platí | Verdikt výzkumu | The research's verdict | Urteil der Forschung | Werdykt badania |
 | A5.6.2 | A5-tree-check.md | aplikace 1.4.0 | platí | Upozornění při zadávání osoby | Warning when entering a person | Hinweis beim Erfassen einer Person | Podpowiedź przy wpisywaniu osoby |
+| A5.6.3 | A5-tree-check.md | aplikace 3.38.0 | platí | Sloučit osoby | Merge people | Personen zusammenführen | Scalanie osób |
 | A5.7 | A5-tree-check.md | aplikace 3.17.0 (výzkum 1.22.0) | platí | Není chyba | Not an error | Kein Fehler | To nie błąd |
 | A5.8 | A5-tree-check.md | aplikace 3.17.0 | platí | Přehled stromu → Kvalita dat | Tree overview → Data quality | Stammbaum-Überblick → Datenqualität | Przegląd drzewa → Jakość danych |
 | A5.9 | A5-tree-check.md | výzkum 1.38.0 | platí | `strom health` v terminálu | `strom health` in the terminal | `strom health` im Terminal | `strom health` w terminalu |
@@ -473,6 +477,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A6.7.18 | A6-views.md | aplikace 3.30.0 | platí | Výzkum v Tabulce dalšího okna | The research in the Table of another window | Die Forschung in der Tabelle eines weiteren Fensters | Badanie w tabeli innego okna |
 | A6.7.19 | A6-views.md | aplikace 3.30.0 | platí | Rozsah: seznam osob | Scope: a list of people | Umfang: eine Personenliste | Zakres: lista osób |
 | A6.7.20 | A6-views.md | aplikace 3.30.0 | platí | Seskupit podle | Group by | Gruppieren nach | Grupuj według |
+| A6.7.21 | A6-views.md | aplikace 3.38.0 | platí | Výběr řádků a Vyplnit u vybraných | Selecting rows and Fill in for the selected | Zeilen auswählen und Bei Ausgewählten ausfüllen | Zaznaczanie wierszy i Wypełnij u zaznaczonych |
 | A6.8 | A6-views.md | aplikace 3.28.0 | platí | Pohled v samostatném okně | A view in a separate window | Ansicht in einem eigenen Fenster | Widok w osobnym oknie |
 | A6.8.1 | A6-views.md | aplikace 3.28.0 | platí | Vybraná osoba | Chosen person | Gewählte Person | Wybrana osoba |
 | A6.8.2 | A6-views.md | aplikace 3.28.0 | platí | Když hlavní okno chybí | When the main window is missing | Wenn das Hauptfenster fehlt | Gdy brakuje okna głównego |
@@ -502,6 +507,10 @@ nenapsáno) · `neplatí od <verze>`.
 | A7.9.5 | A7-book-pages-and-export.md | aplikace 3.33.0 | platí | Hromadně pro seznam osob nebo výběr | In bulk for a list of people or a selection | In Serie für eine Personenliste oder Auswahl | Hurtowo dla listy osób lub wyboru |
 | A7.9.6 | A7-book-pages-and-export.md | aplikace 3.33.0 | platí | Rozsah exportu Rodokmen osoby | The export scope Person’s family tree | Exportumfang Stammbaum einer Person | Zakres eksportu Rodowód osoby |
 | A7.9.7 | A7-book-pages-and-export.md | aplikace 3.36.0 | platí | Rozšířený výřez (osoby mimo strom) | Extended cut (people outside the tree) | Erweiterter Ausschnitt (Personen außerhalb des Stammbaums) | Rozszerzony wycinek (osoby spoza drzewa) |
+| A7.10 | A7-book-pages-and-export.md | aplikace 1.6.0 | platí | Poslat rodině | Send to a relative | An Verwandte senden | Wyślij rodzinie |
+| A7.10.1 | A7-book-pages-and-export.md | aplikace 3.38.0 | platí | Pro koho a jen změny | Shared with, and only the changes | Geteilt mit und nur die Änderungen | Dla kogo i tylko zmiany |
+| A7.10.2 | A7-book-pages-and-export.md | aplikace 3.38.0 | platí | Fotky a velikost souboru | Photos and the file's size | Fotos und Dateigröße | Zdjęcia i rozmiar pliku |
+| A7.10.3 | A7-book-pages-and-export.md | aplikace 3.38.0 | platí | Poslat zpět | Send back | Zurücksenden | Odeślij |
 | A8 | A8-merging-trees.md | aplikace 1.0.0 | platí | Sloučení stromů | Merging trees | Zusammenführen von Stammbäumen | Scalanie drzew |
 | A8.1 | A8-merging-trees.md | aplikace 1.0.0 | neplatí od 3.32.0 | Sloučení vždy založí nový strom | A merge always creates a new tree | Zusammenführen legt immer einen neuen Stammbaum an | Scalenie zawsze zakłada nowe drzewo |
 | A8.2 | A8-merging-trees.md | aplikace 1.0.0 | platí | Párování osob | Pairing people | Abgleich der Personen | Łączenie osób w pary |
@@ -510,6 +519,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A8.5 | A8-merging-trees.md | aplikace 3.32.0 | platí | Průvodce Sloučení stromů | The Merge trees guide | Der Assistent Stammbäume zusammenführen | Kreator Scalanie drzew |
 | A8.5.1 | A8-merging-trees.md | aplikace 3.32.0 | platí | Soubor nebo strom puštěný myší | A file or tree dropped with the mouse | Eine mit der Maus abgelegte Datei oder ein Stammbaum | Plik lub drzewo upuszczone myszą |
 | A8.5.2 | A8-merging-trees.md | aplikace 1.6.0 | platí | Odpověď na sdílený strom | A reply to a shared tree | Antwort auf einen geteilten Stammbaum | Odpowiedź na udostępnione drzewo |
+| A8.5.3 | A8-merging-trees.md | aplikace 3.38.0 | platí | Opravy příbuzného u stávajících osob | A relative's fixes to people already in the tree | Korrekturen der Verwandten an vorhandenen Personen | Poprawki krewnego u istniejących osób |
 | A8.6 | A8-merging-trees.md | aplikace 3.32.0 | platí | Krok 1: Co s tím | Step 1: What to do | Schritt 1: Was damit | Krok 1: Co z tym |
 | A8.6.1 | A8-merging-trees.md | aplikace 3.32.0 | platí | Pravidla pro soubory jednoho programu | Rules for the files of one program | Regeln für die Dateien eines Programms | Reguły dla plików jednego programu |
 | A8.7 | A8-merging-trees.md | aplikace 3.32.0 | platí | Krok 2: Kdo je kdo | Step 2: Who is who | Schritt 2: Wer ist wer | Krok 2: Kto jest kim |
@@ -542,6 +552,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A9.11 | A9-using-the-app.md | aplikace 3.38.0 | platí | Přidat rodiče, partnera, dítě nebo sourozence | Add a parent, partner, child or sibling | Elternteil, Partner, Kind oder Geschwister hinzufügen | Dodawanie rodzica, partnera, dziecka lub rodzeństwa |
 | A9.12 | A9-using-the-app.md | aplikace 3.38.0 | platí | Průvodce Přidat rodinu | The Add family guide | Der Assistent Familie hinzufügen | Kreator Dodaj rodzinę |
 | A9.13 | A9-using-the-app.md | aplikace 3.38.0 | platí | Úprava osoby, vztahy a Zpět | Editing a person, relationships and Undo | Person bearbeiten, Beziehungen und Rückgängig | Edycja osoby, relacje i Cofnij |
+| A9.14 | A9-using-the-app.md | aplikace 3.38.0 | platí | Nová osoba se ukáže | A person just added shows | Eine neu hinzugefügte Person wird gezeigt | Nowo dodana osoba jest pokazana |
 | A10 | A10-shared-events.md | aplikace 3.28.0 | platí | Jedna událost u více osob | One event of several people | Ein Ereignis mehrerer Personen | Jedno wydarzenie wielu osób |
 | A10.1 | A10-shared-events.md | aplikace 3.28.0 | platí | Společná událost: Spolu s | A shared event: Shared with | Ein gemeinsames Ereignis: Gemeinsam mit | Wspólne wydarzenie: Razem z |
 | A10.1.1 | A10-shared-events.md | aplikace 3.28.0 | platí | Přidat osobu | Add a person | Person hinzufügen | Dodaj osobę |

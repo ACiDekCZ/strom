@@ -239,22 +239,84 @@ as well as a change packet (**Only the changes since the last share**).
     [S11.2](S11-protecting-living-people.md#S11.2)), the tree's living people are protected in the reply as in a
     protected file ([S11.6](S11-protecting-living-people.md#S11.6)): joined, they do not overwrite names or dates in the
     tree, initials are not written as another form of the name and a birth year does not replace a date. This holds
-    for the whole file and for the change packet. After a share with **Full details** and without a known protection
-    (a share from an older version) no one is protected;
+    for the whole file and for the change packet. After a share with **Full details** no one is protected;
+  - **unknown protection** (a share from an older app version that does not remember the protection mode): those of
+    the tree's living people are protected who look protected in the reply: the given name only of initials, empty or
+    “Living person”, the birth date at most a year and no place of birth or death. The reply window and step 1 say so:
+    “The original share’s protection is not known (older version); names from initials and shortened dates will not
+    overwrite the tree’s details.”;
   - **edits not taken over:** what the relative changed at protected living people is not in the file (the share did
     not have it). The change packet carries at whom and which details changed, never the values; it is made even
     when it has no other changes. The packet's preview shows them in the part “Not taken over: protected living
     people” (“The share protected the living, so these changes are not in the file.”) row by row “{name} — changed:
     {fields}”, and such a packet does not report that the changes are already in the tree. In the guide, step 5 shows
     them in the group **Not taken over** ([A8.10](#A8.10)); for a whole file by comparison with the shared content.
-    An older app skips this part of the packet.
+    An older app skips this part of the packet;
+  - **protected houses:** in the same way the changes of houses the share protected with their living residents
+    (name, location) are not taken over. The packet's preview then has them in the part “Not taken over: protected
+    living people and houses” (“The share protected the living and their houses, so these changes are not in the
+    file.”) with the house's row “protected house, changed: Location”. A whole returned file carries the same list. A
+    house location the relative hid does not delete the location in the tree; only that it is hidden is taken over;
+  - **the reply window** counts what the file brings against the share: “The file replies to the share “Horák family”
+    with Marie (Dec 3) and brings 2 new people and changes to 3 people (date, place); 1 detail to decide.” **Review and
+    merge** leads to the guide; **Import as a new tree** is a link under it;
+  - **fixes to people already in the tree:** the guide starts with the scope **Changes from the share: new people and
+    fixes** ([A8.5.3](#A8.5.3)). The packet's preview has a part “To decide: N” ([A8.5.3](#A8.5.3));
+  - **a file of another share:** a change packet that follows another share of the same tree is not used
+    ([A7.10.1](A7-book-pages-and-export.md#A7.10.1)).
 - **Limits:** the reply is recognised by the app on the device where the share was made: the tree and the share's
   saved content are there.
 - **Controls:** opening the returned file, or importing it into the app; the reply window, the change packet's
   preview.
 - **Since:** app 1.6.0; change packet app 1.8.0
 
+<!-- zdroj 3.38.0: app:24a07080 src/share.ts replyProtectedIds (privacy null → looksProtected), looksProtected · src/ui/share-ui.ts replyProtection (balíček i celý soubor, replyUnknownPrivacy: privacy === null), replyCountsText, replyHeldHouses, importChangePacket (otherShare) · src/share-diff.ts heldBack domů, keepBackedDetails · strings.ts share.replyCounts, replyUnknownPrivacy, shareDiff.sectionHeldBackHouses, heldBackNoteHouses, heldHouse, sectionToDecide · CHANGELOG.cs.md 3.38.0 · dirigent:spec/179 K5.1–K5.3 · dirigent:prace/1210-app-179-poslat-rodine-2, 1210-app-179-opravy -->
 <!-- zdroj: app:a1418f4b (1.6.0), 60e374bc (1.8.0) · src/share.ts classifyShareFile, replyProtectedIds · src/ui/share-ui.ts maybeShowShareSurface, handleImportedShareEnvelope, showShareReplyDialog, shareReplyMerge (MergerUI.startMerge kind share, replyProtection), shareReplyImport, importChangePacket (treeNotFound, baselineMissing, alreadyApplied jen bez účinku a bez heldBack) · index.html share-reply-modal · strings.ts share.replyTitle, replyIntro, replyMerge, replyView, replyImport, unknownSender, shareDiff.previewTitle, accept, reviewDetail, treeNotFound, baselineMissing, alreadyApplied · 3.38.0: app:9096145a src/tree-manager.ts setLastExportId (sharedExportIds, SHARED_EXPORT_IDS_KEPT 50), findTreeBySharedExportId · 84c91a83 src/merge/matching.ts matchSharedTree (isPlaceholder, gendersCompatible, MERGED_BEFORE_SCORE), strings.ts merge.matchReasons.shared_tree · 0001db69 src/share.ts replyProtectedIds (privacy ≠ full, livingPersonIds), share-baselines getBaselinePrivacy · 7aeea9b2, 51dce35c src/share-diff.ts heldBack, src/ui/share-ui.ts replyProtection, strings.ts shareDiff.sectionHeldBack, heldBackNote, changedFields, mergeWizard.heldBackLabel, heldBackItem · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1210-app-ux-opravy C4, C5, C8, C9 -->
+
+<a id="A8.5.3"></a>
+### A8.5.3 A relative's fixes to people already in the tree
+
+For a reply to a shared tree ([A8.5.2](#A8.5.2)) whose share's state is kept, the guide decides by what the relative
+changed against the share. What the relative left as they got it does not count; the owner's edits since the share
+stay.
+
+- **Step 1:** above the scopes **a)**–**d)** stands **Changes from the share: new people and fixes** (default): “Takes
+  what does not make the tree’s details worse; differing values are decided in step 4.” Under it the counts: “Against
+  the share of Dec 3 the file brings: 2 new people · fixes to people already in the tree 3 (date, place) · to decide 1
+  · not taken over 2 (protected living people and houses).” On a phone **a)**–**d)** are under **More options**.
+- **Another scope:** at **a)** and **d)** step 1 warns “The file changes 4 details of people already in the tree;
+  option a) does not take them over.”, at **b)** “… option b) takes over only empty details.”
+
+| A detail the relative changed and the tree has otherwise | Default |
+|---|---|
+| a detail the tree has a reason for: marked “documented”, “confirmed” or “from the research”, a fact with the status proven or probable, a cited source at birth or death | to decide in step 4, the tree's applies |
+| given name, surname, married surname, titles, sex | only a refinement is taken over; another value to decide in step 4 |
+| date, place and other details | the relative's fix is taken over |
+| portrait | added beside the tree's portrait |
+| an empty detail of the tree | filled in |
+
+- **Step 4** has the default rule **More precise, if not contradicting** and the note “For a reply to a share the
+  default is “More precise, if not contradicting”: what does not make the tree’s detail worse is taken. A differing
+  detail the tree has a source or confirmation for waits here.” ([A8.9](#A8.9)).
+- **Step 5** has the groups **Fixes to people already in the tree** (each fix taken over as one row “Birth date: 1950
+  → 12 Mar 1950”; at a living person only the detail's name) and **Decided in step 4** (differences decided by a
+  narrower rule, by choosing a value or by the tree's reason, with the summary “the tree’s 1 · the file’s 2”)
+  ([A8.10](#A8.10)).
+- **The change packet:** **Accept changes** writes the fixes by the same rule. A detail of the name, sex or birth and
+  death (dates and places) the tree has a reason for and the packet changes stays as in the tree. The preview shows it
+  in the part “To decide: 1”: “The tree has another detail with a source. Accept changes keeps it as the tree has it;
+  Review in detail lets it be chosen.” row by row “Birth date: the tree 12 Mar 1950, the change 1950”; after accepting
+  “1 detail kept as in the tree”.
+- **A smaller photo:** a smaller copy of a tree's photo ([A7.10.2](A7-book-pages-and-export.md#A7.10.2)) is not a
+  change.
+- **Limits:** without the share's kept state (a share from an older app version, a deleted share record) there is no
+  scope **Changes from the share** and the guide starts as for any other file. Protected living people and protected
+  houses are not taken over ([A8.5.2](#A8.5.2)).
+- **Controls:** the guide **Received changes**: step 1 **What to do with a person already in the tree**, step 4, step 5;
+  the change packet's preview.
+- **Since:** app 3.38.0
+
+<!-- zdroj 3.38.0: app:24a07080 src/merge/plan-rules.ts SHARE_ASKED, treeBacks (protectionOf, factStatusOf proven/probable, factSourceIds narození/úmrtí), resolveShareField (photo both, walk, isRefinement), changedSinceShare (zmenšená kopie není změna), shareDifferences · src/merge/plan.ts keepUnchangedSinceShare · src/merge/wizard-ui.ts freshChoices (scope s, pravidlo all precise při baseline) · src/merge/steps/step1-what.ts scopeHtml (dlaždice s, shareCounts, scopeLoses, scopeBFills, moreOptions) · index.html .merge-s1-scopes.has-share (Další možnosti jen na úzké obrazovce) · src/merge/steps/step5-plan.ts shareGroups (gFixes, gDecided, decidedSum, living jen název) · src/share-diff.ts keepBackedDetails · src/ui/share-ui.ts toDecide (sectionToDecide, toDecideNote, toDecideRow), appliedKept · strings.ts mergeWizard.scopeS, scopeSDesc, shareCounts, shareHeldWhat, scopeLoses, scopeBFills, shareRuleNote, gFixes, gDecided, decidedSum, moreOptions · dirigent:spec/179 K5.1, K5.2 · dirigent:prace/1210-app-179-poslat-rodine-2, 1210-app-179-opravy -->
 
 <a id="A8.6"></a>
 ## A8.6 Step 1: What to do
@@ -302,7 +364,9 @@ The first step chooses what to do with the import, into which tree, and what hap
   **Add to a tree** also “The living are added as protected (without details).” A protected person joined with a
   person of the tree does not overwrite their names or dates. The new tree is named “{file} (protected copy)”.
 - **From app 3.38.0:** a reply to a shared tree whose share protected the living has the tree's living people
-  protected the same way, even without the mark of a protected file ([A8.5.2](#A8.5.2)).
+  protected the same way, even without the mark of a protected file ([A8.5.2](#A8.5.2)). A reply with the share's
+  kept state has above **a)**–**d)** the scope **Changes from the share: new people and fixes** (default) with the
+  counts against the share ([A8.5.3](#A8.5.3)).
 
 <!-- zdroj 3.38.0: app:0001db69 src/share.ts replyProtectedIds, src/ui/share-ui.ts replyProtection → startMerge protectedIds · dirigent:prace/1210-app-ux-opravy C9 -->
 <!-- zdroj: app:debf50cc src/merge/steps/step1-what.ts (mode, scope, notTaken, swap, repeat), src/merge/ui.ts repeatLine (isRepeatOf podle otisku souboru, importedBefore), src/merge/plan.ts:715–717 (d: updateOnly, a: joinedDetails none, b: empty) · strings.ts mergeWizard.modeNew, modeNewDesc, modeAdd, modeAddDesc, modeCompare, modeCompareDesc, modeJson, modeJsonDesc, btnJson, whichTree, existingWhat, scopeA–scopeD, scopeADesc–scopeDDesc, notTaken, notTakenNote, saveList, swap, repeat, blockLive, blockLiveAction, blockLocked, blockReadOnly, blockNewer · app:166fbffd, 5c4bcc0c (1123-134 bod 10: blokuje jen strom s běžícím sledováním, kopie stromu výzkumu jde; nabídka Vypnout sledování a sloučit sem) src/live-follow-block.ts · CHANGELOG.cs.md 3.32.0 („tentýž soubor sloučený znovu přidá jen osoby, které se minule vynechaly“) · spec 134 K0.7 · app:7b967fd8 strings.ts mergeWizard.repeatTree (134 N1 doplněk) · bcb2a0fa strings.ts research.copyOf, structure.mergeNoResearch · app:02165311 strings.ts mergeWizard.repeat, repeatTree (datum dřívějšího sloučení v závorce) · app:fcddfcab (Jen porovnat: otisk všech stromů, záloh a souborů před a po; writePlan/applyPlan plán porovnání odmítnou) src/merge/write.ts · app:ad0ea45a strings.ts mergeWizard.prefilledFrom · 3.33.0: app:47500acc, 0ad8f5e9 src/merge/ui.ts:233 (initialMode new bez cíle), :726 protectedIds, src/merge/plan.ts:306, :496, src/merge/write.ts:106 newTreeName, src/merge/steps/step1-what.ts merge-s1-protected, merge-s1-protected-merge, strings.ts privacy.importProtected, importProtectedMerge, protectedCopyName -->
@@ -440,6 +504,10 @@ Step 4 decides the details that the joined people have differently. Without a pe
 - **Limits:** with the scopes **a)** and **b)** the step is skipped; when there are relationship conflicts, it shows
   only them. With **New tree** it is always skipped.
 - **Since:** app 3.32.0
+- **From app 3.38.0:** for a reply to a shared tree with the scope **Changes from the share** the default rule is
+  **More precise, if not contradicting** and the step shows only what the relative changed against the share. A detail
+  the tree has a reason for (a source, a confirmation, a fact's status) and another name or sex wait here for a
+  decision; until then the tree's applies ([A8.5.3](#A8.5.3)).
 
 <!-- zdroj: app:debf50cc src/merge/steps/step4-rules.ts (relOnly, s4SkippedTitle, protected), src/merge/plan.ts:438 relationConflicts, :534 (scope a), :542 (scope b jen prázdné) · src/merge/wizard-steps.ts step4 (newTree, scope a/b skip) · strings.ts mergeWizard.ruleAll, ruleOrder, rMine, rImport, rBoth, rPrecise, rEach, rDefault, importSays, kinds, protectedLine, protKinds, protTitle, protText, protAfter, relConf, relKinds, relAlways, keepMine, fromImport, both, loopNever, step4Skipped, s4SkippedTitle, relOnly · spec 134 §7, K0.3 · app:d6333eab (K10.7, K10.8: děti jednoho páru se stejným rozporem jeden řádek, počet řádků; Stejná osoba u třetího rodiče či druhého partnera, spojení jako rozhodnutí kroku 2, Zpět; ne jiné pohlaví, osoba spojená s jiným, smyčka, „?“) strings.ts mergeWizard.relChildren, samePerson, samePersonTitle, joinedSame, undoSame · dirigent:spec/134 K10.7, K10.8 -->
 
@@ -489,7 +557,9 @@ shows.
 - **From app 3.38.0:** for a reply to a shared tree whose share protected the living, **Not taken over** also names
   the edits of protected living people: the person's row “protected living person, changed in the reply: {fields}”,
   in the summary “protected living people N”. The values are not in the file, so none of them is written
-  ([A8.5.2](#A8.5.2)).
+  ([A8.5.2](#A8.5.2)). In the same way it names protected houses: “protected house, changed in the reply: Location”, in
+  the summary “protected houses N”. With the scope **Changes from the share** the list also has the groups **Fixes to
+  people already in the tree** and **Decided in step 4** ([A8.5.3](#A8.5.3)).
 
 <!-- zdroj 3.38.0: app:7aeea9b2, 51dce35c src/merge/steps/step5-plan.ts (held, heldBackItem, heldBackLabel) · src/ui/share-ui.ts replyProtection · strings.ts mergeWizard.heldBackLabel, heldBackItem · dirigent:prace/1210-app-ux-opravy C8 -->
 <!-- zdroj: app:debf50cc src/merge/steps/step5-plan.ts (skupiny, retentionAsk, targetChanged), src/merge/write.ts (backupBeforeMerge keepFor, storageFull, badTotals, one undo step strings.undo.mergeTrees) · src/data.ts:2047 backupBeforeMerge (bez ohledu na automatické zálohy, keepFor mimo rotaci) · src/snapshots.ts planRetention (keepFor se nesmaže) · strings.ts mergeWizard.gNew, gJoined, gFields, gLinks, gSources, gPlaces, gMedia, gSkipped, gNotTaken, skipWhy, whereTo, writeInto, writeNew, writeNewDesc, backupLine, savePlan, btnWrite, btnNewTree, backupFailed, retentionAsk, keepBoth, dropOldest, targetChanged, replanned, writingSafe, badTotals · dirigent:test/vysledek-1123-scenare-app.md N1 (doplněná prázdná pole se v kroku 5 nepočítají) · spec 134 §8, K0.2, K0.4, K0.5 · app:235afcd5 (134 N4, S-N2, S-N1: gFills, btnWrite …, doplnit F, jeden počet párů a údajů) · 834ceab8 (134 S-N3: gSourcesJoined, sourcesJoinedSum, prameny zdroje se mezi sebou nespojují) · a2567f81 strings.ts mergeWizard.otherPhoto · app:fcddfcab (K10.1) src/merge/write.ts (plán compare se nezapíše), src/merge/plan-export.ts exportPlan (počty slovy cntTotal), src/merge/ui.ts savePlan (.txt a .json), src/merge/wizard-ui.ts primary (compare: savePlan, finishCompare) · app:ad0ea45a step5-plan.ts merge-s5-remember -->
