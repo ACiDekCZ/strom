@@ -13,6 +13,11 @@
 #   scripts/e2e.sh --run <command...>  any command under the lock, in the caller's folder
 #                                      (e.g. Strom Research's suite)
 #
+# A failed run ends with the error of each failed test: the path of its
+# error-context.md and that file's "Error details" (at most 30 lines a test,
+# 150 in all), so the failure is read here and not piece by piece from the
+# artifacts.
+#
 # The lock is a directory (mkdir is atomic): $STROM_TEST_LOCK, default
 # /tmp/strom-heavy-tests.lock, holding who has it. A lock whose process is
 # gone is taken over. Nested calls (STROM_TEST_LOCK_HELD=1) do not wait.
@@ -40,7 +45,7 @@ acquire() {
         sleep 5
     done
     printf 'pid=%s\nwhere=%s\nwhat=%s\nsince=%s\n' "$$" "$(pwd)" "$*" "$(date '+%Y-%m-%d %H:%M:%S')" > "$LOCK/owner"
-    trap release EXIT
+    trap cleanup EXIT
     trap 'exit 130' INT TERM
     STROM_TEST_LOCK_HELD=1
     export STROM_TEST_LOCK_HELD
@@ -48,6 +53,55 @@ acquire() {
 
 release() {
     if [ "$(sed -n 's/^pid=//p' "$LOCK/owner" 2>/dev/null || true)" = "$$" ]; then rm -rf "$LOCK"; fi
+}
+
+cleanup() {
+    rm -f "$STAMP"
+    release
+}
+
+# The error-context.md files Playwright wrote in this run (newer than $STAMP),
+# each with its "Error details" section; the whole extract stays within 150 lines.
+failures() {
+    [ -d test-results ] || return 0
+    list=$(find test-results -name error-context.md -newer "$STAMP" 2>/dev/null | sort)
+    [ -n "$list" ] || return 0
+    n=$(printf '%s\n' "$list" | wc -l | tr -d ' ')
+    echo "e2e.sh: $n failed test(s); the error of each (the whole context in its error-context.md):"
+    left=148
+    printf '%s\n' "$list" | while IFS= read -r f; do
+        if [ "$left" -lt 3 ]; then
+            echo "e2e.sh: more in: find test-results -name error-context.md"
+            break
+        fi
+        max=30
+        [ "$left" -le "$max" ] && max=$((left - 1))
+        echo "--- $f"
+        # The test's place, its error (fences left out) and the source line marked ">" where it failed.
+        out=$(awk -v max="$max" '
+            /^- Location:/ { loc = $0; next }
+            /^# Error details/ { on = 1; next }
+            /^# / { on = 0; next }
+            on && NF && !/^```/ { err[++e] = $0; next }
+            /^> *[0-9]+ +\|/ && at == "" { at = $0 }
+            END {
+                if (loc != "") { print loc; max-- }
+                if (at != "") max--
+                for (i = 1; i <= e && i <= max; i++) print err[i]
+                if (at != "") print at
+            }' "$f")
+        [ -n "$out" ] || out=$(head -n "$max" "$f")
+        printf '%s\n' "$out"
+        left=$((left - 1 - $(printf '%s\n' "$out" | wc -l)))
+    done
+}
+
+# Runs a command; when it fails, the extract of the failures follows and the
+# command's exit code is kept.
+run() {
+    rc=0
+    "$@" || rc=$?
+    if [ "$rc" -ne 0 ]; then failures; exit "$rc"; fi
 }
 
 # Specs touched since the last push (committed or not, new ones too), and the
@@ -64,11 +118,14 @@ touched_specs() {
     done | sort -u
 }
 
+STAMP=$(mktemp "${TMPDIR:-/tmp}/strom-e2e-stamp.XXXXXX")
+trap cleanup EXIT
+
 case "${1:-}" in
     --run)
         shift
         acquire "$*"
-        "$@"
+        run "$@"
         ;;
     --quick)
         shift
@@ -79,19 +136,19 @@ case "${1:-}" in
         acquire "quick suite"
         npx vitest run
         npm run build
-        npx playwright test --grep @smoke
+        run npx playwright test --grep @smoke
         specs=$( { touched_specs; for s in "$@"; do echo "$s"; done; } | sort -u)
         if [ -n "$specs" ]; then
             echo "e2e.sh: touched specs:" $specs
             # Their @smoke tests just ran in the set above (same build, same config): not twice.
             # shellcheck disable=SC2086
-            npx playwright test --grep-invert @smoke $specs
+            run npx playwright test --grep-invert @smoke $specs
         fi
         echo "e2e.sh: quick suite passed in $(( $(date +%s) - start )) s"
         ;;
     *)
         acquire "e2e $*"
         npm run build
-        npx playwright test "$@"
+        run npx playwright test "$@"
         ;;
 esac
