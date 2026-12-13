@@ -384,17 +384,18 @@ describe('the summary without anything to check says it as the group "To check" 
 
     it('en, cs, de, pl: no "problems" left beside "To check"', () => {
         const expected: Record<'en' | 'cs' | 'de' | 'pl', [string, string, string]> = {
-            en: ['To check', 'Nothing to check', 'Nothing to check. 3 leads.'],
-            cs: ['K ověření', 'Nic k ověření', 'Nic k ověření. 3 stopy.'],
-            de: ['Zu prüfen', 'Nichts zu prüfen', 'Nichts zu prüfen. 3 Hinweise.'],
-            pl: ['Do sprawdzenia', 'Nic do sprawdzenia', 'Nic do sprawdzenia. 3 wskazówki.'],
+            en: ['To check', 'Nothing to check', '3 leads'],
+            cs: ['K ověření', 'Nic k ověření', '3 stopy'],
+            de: ['Zu prüfen', 'Nichts zu prüfen', '3 Hinweise'],
+            pl: ['Do sprawdzenia', 'Nic do sprawdzenia', '3 wskazówki'],
         };
         for (const [lang, [group, passed, leads]] of Object.entries(expected)) {
             setLanguage(lang as 'en');
             const s = strings.treeManager;
             expect(s.valProblems).toBe(group);
             expect(s.validationPassed).toBe(passed);
-            expect(s.summaryLeadsOnly(3)).toBe(leads);
+            // Only leads: the counts' one form (spec 184 §1).
+            expect(strings.health.countsText(0, 0, 3)).toBe(leads);
         }
     });
 });

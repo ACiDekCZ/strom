@@ -63,7 +63,7 @@ async function installHold(page: Page): Promise<void> {
 const hold = (page: Page) => page.evaluate(() => { (window as unknown as { __holding: boolean }).__holding = true; });
 const release = (page: Page) => page.evaluate(() => (window as unknown as { __release: () => void }).__release());
 
-async function loadTree(page: Page, width: number, wide: boolean): Promise<string> {
+async function loadTree(page: Page, width: number, wide: boolean, tree: object = TREE): Promise<string> {
     await installHold(page);
     await page.setViewportSize({ width, height: width < 641 ? 844 : 900 });
     await openApp(page);
@@ -75,7 +75,7 @@ async function loadTree(page: Page, width: number, wide: boolean): Promise<strin
         await S.TreeRenderer.renderAsync();
         S.UI.setLanguage('de' as never);
         return id as string;
-    }, TREE);
+    }, tree);
 }
 
 /** Click `btn` with the frames held: its width at rest and while it shows the working state, and the words seen. */
@@ -96,17 +96,18 @@ async function workingWidth(page: Page, btn: Locator): Promise<{ rest: number; w
 for (const wide of [false, true]) {
     test.describe(`a working button keeps its width (de${wide ? ', a wide font' : ''})`, () => {
         test('Data issues in the tree overview (C102)', async ({ page }) => {
-            const treeId = await loadTree(page, 1440, wide);
+            // Josef dies before his birth: the Data issues row with its "Show in the report ›" (spec 184 §1).
+            const treeId = await loadTree(page, 1440, wide, { ...TREE, persons: { ...TREE.persons, bro: { ...TREE.persons.bro, deathDate: '1940' } } });
             await page.evaluate((id) => window.Strom.UI.showTreeOverview(id), treeId);
             const quality = page.locator('#tree-overview-modal .tov-sec[data-section="quality"]');
             const head = quality.locator('.tov-sec-head');
             if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
-            const btn = quality.locator('.tov-actions [data-tov="validation"]');
+            const btn = quality.locator('[data-block="errors"] [data-tov="validation"]');
             const m = await workingWidth(page, btn);
             expect(Math.abs(m.working - m.rest)).toBeLessThanOrEqual(1);
             expect(m.words).toBe('Wird geprüft…');
             // Its name stays its own (the working words are hidden from the screen reader).
-            await expect(btn).toHaveAccessibleName('Fehler in den Daten ›');
+            await expect(btn).toHaveAccessibleName('Im Bericht zeigen ›');
             await release(page);
             await expect(page.locator('#tree-health-modal')).toBeVisible({ timeout: 20_000 });
         });

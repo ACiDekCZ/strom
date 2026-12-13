@@ -10,7 +10,7 @@
  * the living out by their names as written (healthLivingNames), quotes too.
  */
 
-import { strings } from './strings.js';
+import { strings, getStringsForLang, getCurrentLanguage, type Language } from './strings.js';
 import type { Person, PersonId, StromData } from './types.js';
 import {
     groupValidationIssues, validationCounts, translateValidationType,
@@ -64,15 +64,33 @@ export function validationGroupTitle(type: string): string {
     return type === 'possibleDuplicate' ? strings.treeManager.valGroupPossibleDuplicate : translateValidationType(type);
 }
 
-/** The summary sentence of the dialog and the Tree overview (ZADANI_DEV §1.1), from the counts shown. */
-export function validationSummaryText(c: { errors: number; warnings: number; traces: number }): string {
-    const s = strings.treeManager;
-    switch (summaryKind(c)) {
-        case 'errors': return s.summaryErrors(c.errors, c.warnings, c.traces);
-        case 'noErrors': return s.summaryNoErrors(c.warnings, c.traces);
-        case 'leadsOnly': return s.summaryLeadsOnly(c.traces);
-        default: return s.validationPassed;
-    }
+/** The counts of the data issues (errors, to check, leads). */
+export interface HealthCounts {
+    errors: number;
+    warnings: number;
+    traces: number;
+}
+
+/**
+ * Spec 184 §1: the data issues' counts in one form everywhere ("2 errors, 7 to check · 11 leads"): the
+ * errors and what is to check (together the number of "Data issues"), the leads only after " · ", never
+ * added to it. Nothing at all: "no errors".
+ */
+export function healthCountsText(c: HealthCounts, lang: Language = getCurrentLanguage()): string {
+    return getStringsForLang(lang).health.countsText(c.errors, c.warnings, c.traces);
+}
+
+/** The same counts as HTML, the errors in red (`.tov-sum-err`). */
+export function healthCountsHtml(c: HealthCounts, lang: Language = getCurrentLanguage()): string {
+    const text = healthCountsText(c, lang);
+    const err = c.errors > 0 ? getStringsForLang(lang).treeOverview.countErrors(c.errors) : '';
+    if (!err || !text.startsWith(err)) return textEsc(text);
+    return `<span class="tov-sum-err">${textEsc(err)}</span>${textEsc(text.slice(err.length))}`;
+}
+
+/** The summary sentence of the Data issues and the saved report, from the counts shown (spec 184 §1: the counts' one form). */
+export function validationSummaryText(c: HealthCounts): string {
+    return summaryKind(c) === null ? strings.treeManager.validationPassed : healthCountsText(c);
 }
 
 /** "* 1820, † 1881" of a person, or '' without either year. */

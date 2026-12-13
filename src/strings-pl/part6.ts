@@ -1047,16 +1047,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         ].filter(Boolean).join('; ') + '. Pozostałe wyniki pozostaną bez zmian.',
         valFixed: (count: number) => `Naprawiono ${nPl(count, 'problem', 'problemy', 'problemów')}`,
         // Problems and leads, "Not an error" (spec 021 K1.4, K1.5)
-        summaryErrors: (e: number, w: number, l: number) => [
-            e ? nPl(e, 'błąd', 'błędy', 'błędów') : '',
-            w ? `${w} do sprawdzenia` : '',
-            l ? nPl(l, 'wskazówka', 'wskazówki', 'wskazówek') : '',
-        ].filter(Boolean).join(', ') + '.',
-        summaryNoErrors: (w: number, l: number) => 'Bez błędów. ' + [
-            w ? `${w} do sprawdzenia` : '',
-            l ? nPl(l, 'wskazówka', 'wskazówki', 'wskazówek') : '',
-        ].filter(Boolean).join(', ') + '.',
-        summaryLeadsOnly: (l: number) => `Nic do sprawdzenia. ${nPl(l, 'wskazówka', 'wskazówki', 'wskazówek')}.`,
         valProblems: 'Do sprawdzenia',
         valLeads: 'Wskazówki',
         leadsIntro: 'To nie są błędy. Wskazówki, które mogą pomóc w poszukiwaniach.',

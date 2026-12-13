@@ -1204,7 +1204,7 @@ export const tableMethods = uiModule({
             empty.addEventListener('click', (e) => {
                 const act = (e.target as Element).closest<HTMLElement>('[data-empty-act]')?.dataset.emptyAct;
                 if (act === 'add') this.showAddPersonModal();
-                else if (act === 'quality') void this.openTreeHealthReport({ treeId: treeKey(), section: 'errors' });
+                else if (act === 'quality') void this.openTreeHealthErrors({ treeId: treeKey() });
                 else if (act === 'follow') this.showLiveResearchNow();
             });
             const bulk = document.createElement('div');
@@ -1594,8 +1594,9 @@ export const tableMethods = uiModule({
                 const copy = this.divergentCopyOf(f.issue.shareId);
                 if (copy) this.openEventEditorFor(copy.personId, copy.eventId);
             } else if (what === 'quality') {
-                void this.openTreeHealthReport({
-                    treeId, section: 'errors',
+                // Spec 184 §10: the newest report of the whole tree, recalculated (no new report).
+                void this.openTreeHealthErrors({
+                    treeId,
                     focus: { type: f.issue.type, category: issueCategory(f.issue), dismissed: f.dismissed },
                 });
             }

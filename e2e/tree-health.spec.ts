@@ -66,6 +66,15 @@ test.describe('tree check: the report', () => {
         const overview = await openOverview(page, treeId, { section: 'quality' });
         const row = overview.locator('.tov-block[data-block="check"]');
         await expect(row.locator('.kst-qrow-state')).toHaveText('Not run yet');
+        // Spec 184 §1: one form of the counts, the leads never added (head, row, card, Summary, section, Data issues).
+        const COUNTS = '1 error, 1 to check · 2 leads';
+        const quality = overview.locator('.tov-sec[data-section="quality"]');
+        await expect(quality.locator('.tov-sec-head .tov-sum')).toHaveText(new RegExp(`^${COUNTS}( · |$)`));
+        await expect(quality.locator('[data-block="errors"] .tov-block-title')).toHaveText('Data issues');
+        await expect(quality.locator('[data-block="errors"] .tov-summary')).toHaveText(COUNTS);
+        await expect(overview.locator('.tov-card--error')).toContainText(`${COUNTS} (e.g. Death date is before birth date)`);
+        await expect(quality.locator('.tov-findings, .tov-more, .tov-leads')).toHaveCount(0);
+        await expect(quality.locator('[data-block="actions"] [data-tov="validation"]')).toHaveCount(0);
         await expect(row.locator('[data-tov="health-report"]')).toHaveCount(0);
 
         await row.locator('[data-tov="health"]').click();
@@ -84,9 +93,12 @@ test.describe('tree check: the report', () => {
         await expect(win.locator('.kst-sub')).toContainText(' · built-in');
         // The sections' list with their counts; the Data issues hold the former dialog.
         await expect(win.locator('.stv-topic')).toHaveCount(7);
-        await expect(win.locator('.stv-topic[data-kst-topic="errors"] .stv-topic-n')).toHaveText('4');
-        await expect(section(page, 'errors').locator('.tov-sum')).toHaveText('1 error, 1 to check, 2 leads');
-        await expect(win.locator('#health-errors .vq-summary-text')).toHaveText('1 error, 1 to check, 2 leads.');
+        // The number of the section: errors and what to check (the leads are not errors).
+        await expect(win.locator('.stv-topic[data-kst-topic="errors"] .stv-topic-n')).toHaveText('2');
+        await expect(win.locator('.kst-nums .kst-counts')).toHaveText(COUNTS);
+        await expect(section(page, 'errors').locator('.tov-sum')).toHaveText(COUNTS);
+        await expect(win.locator('#health-errors .vq-summary-text')).toHaveText(COUNTS);
+        await expect(win.locator('#health-errors .kst-filter [data-filter="all"]')).toHaveText('All');
         // Steps: the errors first (no backup step: a new tree), then the people without a source.
         const steps = section(page, 'steps').locator('.kst-step');
         await expect(steps.first()).toHaveAttribute('data-step', 'errors');
@@ -250,22 +262,70 @@ test.describe('tree check: the report', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 
-    test('the former validation entries open the Data issues section; Escape closes', async ({ page }) => {
+    test('§10 Show in the report: the whole tree\'s report recalculated in place, never a new one; Escape closes', async ({ page }) => {
         const treeId = await importTree(page, lhotak());
         const overview = await openOverview(page, treeId, { section: 'quality' });
-        await expect(overview.locator('[data-block="actions"] [data-tov="validation"]')).toContainText('Data issues ›');
-        await overview.locator('[data-block="actions"] [data-tov="validation"]').click();
+        const show = overview.locator('[data-block="errors"] [data-tov="validation"]');
+        await expect(show).toHaveAccessibleName('Show in the report ›');
+        // No report of the whole tree yet: the first click makes one.
+        await show.click();
         await expect(report(page)).toBeVisible();
         await expect(report(page).locator('.stv-topic[data-kst-topic="errors"]')).toHaveAttribute('aria-current', 'true');
         await expect(section(page, 'errors').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
+        const first = await stored(page);
+        expect(first).toHaveLength(1);
+        expect(first[0].rebuiltAt).toBeUndefined();
         await page.keyboard.press('Escape');
         await expect(report(page)).toHaveCount(0);
         await expect(overview).toBeVisible();
 
-        // "Leads n ›": the Data issues on the leads.
+        // A fix, a second click later: the same report, its date kept, the built-in checks counted anew.
+        await page.evaluate(() => window.Strom.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never));
+        await page.clock.setFixedTime(new Date('2026-11-28T11:05:00'));
+        await page.evaluate((id) => { window.Strom.UI.closeTreeOverview(); return window.Strom.UI.showTreeOverview(id, { section: 'quality' }); }, treeId);
+        await show.click();
+        await expect(report(page)).toBeVisible();
+        await expect(report(page).locator('.kst-sub')).toContainText('built-in checks recalculated 11:05');
+        await expect(report(page).locator('.kst-nums .kst-counts')).toHaveText('1 to check · 2 leads');
+        const second = await stored(page);
+        expect(second).toHaveLength(1);
+        expect(second[0].id).toBe(first[0].id);
+        expect(second[0].at).toBe(first[0].at);
+        expect(second[0].rebuiltAt).toBe(new Date('2026-11-28T11:05:00').toISOString());
+        expect(second[0].errors).toEqual({ errors: 0, warnings: 1, traces: 2 });
+        await page.keyboard.press('Escape');
+
+        // "2 leads ›": the Data issues on the leads, still the one report.
         await overview.locator('[data-tov="validation-leads"]').click();
         await expect(report(page).locator('#health-errors .vq-section[data-section="trace"]')).toBeVisible();
         await expect(report(page).locator('#health-errors .vq-section[data-section="problem"]')).toHaveCount(0);
+        expect((await stored(page)).map(r => r.id)).toEqual([first[0].id]);
+    });
+
+    test('§10 a person checked, then Show in the report twice: the person\'s report stays the current one', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'vaclav' } }), treeId);
+        await expect(report(page)).toBeVisible();
+        const person = (await stored(page))[0];
+        expect(person.scope).toEqual({ kind: 'person', id: 'vaclav' });
+        await page.keyboard.press('Escape');
+
+        const overview = await openOverview(page, treeId, { section: 'quality' });
+        const show = overview.locator('[data-block="errors"] [data-tov="validation"]');
+        for (const _ of [1, 2]) {
+            await show.click();
+            await expect(report(page)).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(report(page)).toHaveCount(0);
+        }
+        const kept = await stored(page);
+        expect(kept).toHaveLength(2);
+        expect(kept.filter(r => (r.scope as { kind: string }).kind === 'tree')).toHaveLength(1);
+        expect(kept.find(r => r.id === person.id)).toEqual(person);
+        // Opened again, it is no older report (no "older" note): the person has no newer one.
+        await page.evaluate(({ id, rep }) => window.Strom.UI.openTreeHealthReport({ treeId: id, reportId: rep }), { id: treeId, rep: person.id as string });
+        await expect(section(page, 'steps').locator('.kst-older-steps')).toHaveCount(0);
+        await expect(report(page).locator('#health-errors')).toHaveCount(1);
     });
 
     test('a collapsed section stays collapsed at the next open', async ({ page }) => {

@@ -160,7 +160,7 @@ test('tree validation flags date inconsistencies with details', async ({ page })
     const treeId = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId());
     await page.evaluate((id) => window.Strom.UI.showTreeOverview(id, { section: 'quality' }), treeId);
     const quality = page.locator('#tree-overview-modal .tov-sec[data-section="quality"]');
-    await quality.getByRole('button', { name: 'Data issues ›', exact: true }).click();
+    await quality.getByRole('button', { name: 'Show in the report ›', exact: true }).click();
 
     const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();

@@ -103,7 +103,26 @@ export interface HealthReport {
     research?: { at: string; rows: ResearchHealthRow[] };
     /** The research's report of the AI checks asked with it (`C…`, `POST /health`); its findings stay in the research. */
     aiRun?: string;
+    /**
+     * Spec 184 §3: ISO time the report was opened after its AI run had finished (its findings read; the dot goes,
+     * on another device with the same data too).
+     */
+    readAt?: string;
+    /** The last known state of its AI run (`/status.health`, `GET /health/<C…>`): kept so the list, the menu and the keeping know it offline. */
+    aiState?: HealthAiState;
+    /** Findings of its AI run not decided yet. */
+    aiOpen?: number;
+    /** Findings of its finished AI run not read yet (0 once the report was opened after the run finished). */
+    aiNew?: number;
+    /** §10: ISO time its built-in checks were recalculated in place (the report's own time `at` stays). */
+    rebuiltAt?: string;
+    /** §6: the whole tree's steps a person's or a line's report leaves out (only counted). */
+    treeSteps?: number;
 }
+
+/** The states of a report's AI run the app keeps (the research's `built` is not one: no AI run). */
+export const HEALTH_AI_STATES = ['queued', 'running', 'done', 'stopped', 'failed'] as const;
+export type HealthAiState = typeof HEALTH_AI_STATES[number];
 
 /** The facts a built-in report is made of, counted by the caller. */
 export interface BuiltinFacts {
@@ -182,13 +201,57 @@ export function buildBuiltinReport(facts: BuiltinFacts, scope: HealthScope, now:
     const report: HealthReport = {
         id, at: now.toISOString(), scope, ai: [], persons: facts.persons, errors: { ...e }, sources, steps: [],
     };
-    if (research) report.research = { at: research.at, rows: researchHealthRows(research) };
-    report.steps = healthSteps(report, research?.steps ?? []);
+    if (research) report.research = { at: research.at, rows: researchHealthRows(research, scope) };
+    setHealthSteps(report, research?.steps ?? []);
     return report;
 }
 
-/** The recommended steps of a report's rows, in the order of K6.10 (all of them; the UI shows the first ten). */
-export function healthSteps(report: Pick<HealthReport, 'sources' | 'errors'>, research: readonly ResearchHealthBuiltin['steps'][number][] = []): HealthStep[] {
+/**
+ * Spec 184 §10: a kept report with its built-in checks counted anew from `facts`: its rows, counts and steps
+ * (the research's steps it had kept stay); its id, time, scope, AI run and research part stay, `rebuiltAt` says when.
+ */
+export function rebuildHealthReport(report: HealthReport, facts: BuiltinFacts, now: Date): HealthReport {
+    const fresh = buildBuiltinReport(facts, report.scope, now, report.id);
+    const research = report.steps.filter(st => (RESEARCH_STEP_KINDS as readonly string[]).includes(st.kind) && typeof st.action === 'string')
+        .map(st => ({ kind: st.kind as ResearchStepKind, action: st.action!, count: st.count, ...(st.subject ? { subject: st.subject } : {}) }));
+    return setHealthSteps({
+        ...report, persons: fresh.persons, errors: fresh.errors, sources: fresh.sources, rebuiltAt: now.toISOString(),
+    }, research);
+}
+
+/** A report's steps (and the whole tree's steps it only counts, §6) from its rows and the research's steps. */
+export function setHealthSteps(report: HealthReport, research: readonly ResearchHealthBuiltin['steps'][number][] = []): HealthReport {
+    const { steps, treeSteps } = healthSteps(report, research, report.scope);
+    report.steps = steps;
+    if (treeSteps > 0) report.treeSteps = treeSteps; else delete report.treeSteps;
+    return report;
+}
+
+/**
+ * Spec 184 §6: whether a step is a person's or a line's own. A person keeps its data issues, its sources, its
+ * ancestors, the places of its facts and the research's checks of it; a line its people's issues, sources and
+ * ancestors and its own standing, verification and sent questions (another line's are the tree's). The rest
+ * (unconnected parts, backups, the empty queue, Strom fixes, decisions, materials, new lines) is the whole tree's.
+ * The whole tree and an import keep every step.
+ */
+export function healthStepOwn(scope: HealthScope, step: Pick<HealthStep, 'kind' | 'action'>): boolean {
+    if (scope.kind === 'tree' || scope.kind === 'import') return true;
+    if (scope.kind === 'person') return PERSON_STEPS.has(step.kind);
+    if (!LINE_STEPS.has(step.kind)) return false;
+    // A line's research step names its line (`research=G…`, `verify-line:G…`); one of another line is the tree's.
+    const m = step.action ? /(?:research=|verify-line:)(G\d+)/.exec(step.action) : null;
+    return !m || m[1] === scope.id;
+}
+
+const PERSON_STEPS: ReadonlySet<string> = new Set<HealthStep['kind']>(['errors', 'noSource', 'ancestors', 'places', 'check']);
+const LINE_STEPS: ReadonlySet<string> = new Set<HealthStep['kind']>(['errors', 'noSource', 'ancestors', 'line-stuck', 'verify-line', 'sent-old', 'check']);
+
+/**
+ * The recommended steps of a report's rows, in the order of K6.10 (all of them; the UI shows the first ten).
+ * A person's or a line's report keeps only its own steps (§6); `treeSteps` counts the whole tree's it left out.
+ */
+export function healthSteps(report: Pick<HealthReport, 'sources' | 'errors'>, research: readonly ResearchHealthBuiltin['steps'][number][] = [],
+    scope: HealthScope = { kind: 'tree' }): { steps: HealthStep[]; treeSteps: number } {
     const steps: HealthStep[] = research.map(r => ({
         kind: r.kind, count: r.count ?? 1, action: r.action, ...(r.subject ? { subject: r.subject } : {}),
     }));
@@ -218,7 +281,9 @@ export function healthSteps(report: Pick<HealthReport, 'sources' | 'errors'>, re
                 break;
         }
     }
-    return steps.sort((a, b) => STEP_ORDER.indexOf(a.kind) - STEP_ORDER.indexOf(b.kind));
+    steps.sort((a, b) => STEP_ORDER.indexOf(a.kind) - STEP_ORDER.indexOf(b.kind));
+    const own = steps.filter(st => healthStepOwn(scope, st));
+    return { steps: own, treeSteps: steps.length - own.length };
 }
 
 /** Which summary sentence a report gets. */
@@ -262,25 +327,33 @@ export function compareReports(before: HealthReport, now: HealthReport): HealthC
 
 /**
  * D3: which sources a narrower scope narrows. The data issues and the
- * evidence follow the line's or the person's people; the structure, the data
- * safety, the places and the houses stay the whole tree's (the row says "whole tree").
+ * evidence follow the line's or the person's people (a person's places too, spec 184 §6);
+ * the structure, the data safety, a line's places and the houses stay the whole tree's (the row says "whole tree").
  */
 export function healthSourcesFor(scope: HealthScope): { id: HealthSourceId; narrows: boolean }[] {
     const narrowing = new Set<HealthSourceId>(['errors', 'evidence', 'ancestors']);
+    // A person's report counts the places of its own facts (spec 184 §6).
+    if (scope.kind === 'person') narrowing.add('places');
     return HEALTH_SOURCES.map(id => ({ id, narrows: scope.kind !== 'tree' && narrowing.has(id) }));
 }
 
-/** The last report and the one before it, kept in the tree's data (D2): anything malformed is dropped. */
+/** Spec 184 §3 (D1): the most reports a tree keeps, and of one scope (the current one and the one before it). */
+export const HEALTH_REPORTS_MAX = 20;
+export const HEALTH_REPORTS_PER_SCOPE = 2;
+
+/** The kept reports of a tree (spec 091 D2, spec 184 §3): anything malformed is dropped, the keeping rules applied. */
 export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined {
     if (!Array.isArray(raw)) return undefined;
     const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    const isTime = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
     const out: HealthReport[] = [];
     for (const r of raw) {
         if (!r || typeof r !== 'object') continue;
         const x = r as Record<string, unknown>;
         const scope = x.scope as HealthScope | undefined;
         const errors = x.errors as Record<string, unknown> | undefined;
-        if (typeof x.id !== 'string' || typeof x.at !== 'string' || !Number.isFinite(Date.parse(x.at))) continue;
+        if (typeof x.id !== 'string' || !isTime(x.at)) continue;
+        if (out.some(o => o.id === x.id)) continue;
         if (!scope || typeof scope !== 'object' || !['tree', 'line', 'person', 'import'].includes(scope.kind)) continue;
         if (!errors || !isCount(errors.errors) || !isCount(errors.warnings) || !isCount(errors.traces)) continue;
         if (!isCount(x.persons) || !Array.isArray(x.sources) || !Array.isArray(x.steps)) continue;
@@ -295,22 +368,119 @@ export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined 
                 && (r.state === 'ok' || r.state === 'found') && r.n && typeof r.n === 'object'
                 && Object.values(r.n).every(isCount)).map(r => ({ id: r.id, state: r.state, n: { ...r.n }, wholeTree: r.wholeTree === true }))
             : null;
+        // The fields of spec 184 (all optional): kept only with the right type, so an older app's data stays as it was.
+        const aiState = (HEALTH_AI_STATES as readonly unknown[]).includes(x.aiState) ? x.aiState as HealthAiState : undefined;
         out.push({
             id: x.id, at: x.at, scope, persons: x.persons,
             ai: Array.isArray(x.ai) ? (x.ai as unknown[]).filter((a): a is string => typeof a === 'string') : [],
             errors: { errors: errors.errors, warnings: errors.warnings, traces: errors.traces }, sources, steps,
             ...(rows ? { research: { at: rx!.at as string, rows } } : {}),
             ...(typeof x.aiRun === 'string' && /^C\d{4,9}$/.test(x.aiRun) ? { aiRun: x.aiRun } : {}),
+            ...(isTime(x.readAt) ? { readAt: x.readAt } : {}),
+            ...(aiState ? { aiState } : {}),
+            ...(isCount(x.aiOpen) ? { aiOpen: Math.floor(x.aiOpen) } : {}),
+            ...(isCount(x.aiNew) ? { aiNew: Math.floor(x.aiNew) } : {}),
+            ...(isTime(x.rebuiltAt) ? { rebuiltAt: x.rebuiltAt } : {}),
+            ...(isCount(x.treeSteps) ? { treeSteps: Math.floor(x.treeSteps) } : {}),
         });
-        if (out.length === 2) break;
     }
-    return out.length ? out : undefined;
+    const kept = trimHealthReports(out);
+    return kept.length ? kept : undefined;
 }
 
-/** The kept list after a new report: it first, then the last one (the previous of the same scope). */
+/** An AI run of the report waits or runs (spec 184 D2). */
+export function activeAi(report: Pick<HealthReport, 'aiState'>): boolean {
+    return report.aiState === 'queued' || report.aiState === 'running';
+}
+
+/** A finished AI run of the report has findings not read yet (opened before it finished, or not at all). */
+export function hasUnreadAi(report: Pick<HealthReport, 'aiState' | 'aiNew'>): boolean {
+    return report.aiState === 'done' && (report.aiNew ?? 0) > 0;
+}
+
+/** A report whose AI run is not to be dropped by the keeping: waiting, running, findings unread or not decided. */
+export function protectedHealthReport(report: Pick<HealthReport, 'aiState' | 'aiNew' | 'aiOpen'>): boolean {
+    return activeAi(report) || hasUnreadAi(report) || (report.aiState !== undefined && (report.aiOpen ?? 0) > 0);
+}
+
+/**
+ * The keeping (spec 184 §3, D1), the list newest first: of each scope at most two (the current one and the
+ * one before it, for "Compared with the previous check"), at most twenty in all. What does not fit goes from
+ * the oldest, a report with a protected AI run never: with nothing else to drop the list grows over twenty
+ * only by those.
+ */
+export function trimHealthReports(list: readonly HealthReport[]): HealthReport[] {
+    const out: HealthReport[] = [];
+    const perScope = new Map<number, number>();
+    const scopes: HealthScope[] = [];
+    const scopeOf = (r: HealthReport): number => {
+        let i = scopes.findIndex(s => sameScope(s, r.scope));
+        if (i < 0) { i = scopes.length; scopes.push(r.scope); }
+        return i;
+    };
+    for (const r of list) {
+        const k = scopeOf(r);
+        const n = perScope.get(k) ?? 0;
+        if (n >= HEALTH_REPORTS_PER_SCOPE && !protectedHealthReport(r)) continue;
+        perScope.set(k, n + 1);
+        out.push(r);
+    }
+    for (let i = out.length - 1; out.length > HEALTH_REPORTS_MAX && i >= 0; i--) {
+        if (!protectedHealthReport(out[i])) out.splice(i, 1);
+    }
+    return out;
+}
+
+/** The kept list after a report was stored: a new one first, one already kept (the same id) in its place. */
 export function keepHealthReports(list: readonly HealthReport[] | undefined, report: HealthReport): HealthReport[] {
-    const before = (list ?? []).find(r => r.id !== report.id);
-    return before ? [report, before] : [report];
+    const before = list ?? [];
+    const at = before.findIndex(r => r.id === report.id);
+    const next = at >= 0
+        ? before.map((r, i) => (i === at ? report : r))
+        : [report, ...before];
+    return trimHealthReports(next);
+}
+
+/**
+ * Spec 184 D2: the report the menu "Tree check" (and the Tree overview) opens: the newest one whose finished AI
+ * run has unread findings, else the newest of the whole tree, else the newest of any scope. Null: none kept.
+ */
+export function pickMenuReport(list: readonly HealthReport[] | undefined): HealthReport | null {
+    const sorted = [...(list ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return sorted.find(hasUnreadAi) ?? sorted.find(r => r.scope.kind === 'tree') ?? sorted[0] ?? null;
+}
+
+/** A kept report older than the newest one of the same scope (spec 184 §3): a person's report does not age by a check of the tree. */
+export function olderHealthReport(list: readonly HealthReport[], report: HealthReport): boolean {
+    const t = Date.parse(report.at);
+    return list.some(r => r.id !== report.id && sameScope(r.scope, report.scope) && Date.parse(r.at) > t);
+}
+
+/**
+ * What an AI run's state changes in its report (spec 184 §3): its state, the open findings and, once it
+ * finished, the findings not read yet. A run that finishes makes its findings unread (the report's `readAt`
+ * from before goes); later moves of the same finished run keep what was read. Null: nothing changes (the
+ * caller then stores nothing).
+ */
+export function healthAiPatch(report: HealthReport, run: { state: string; counts: { new: number } }): Partial<HealthReport> | null {
+    if (!(HEALTH_AI_STATES as readonly string[]).includes(run.state)) return null;
+    const state = run.state as HealthAiState;
+    const open = Math.max(0, Math.floor(run.counts.new));
+    const finishing = state === 'done' && report.aiState !== 'done';
+    const unread = state !== 'done' ? 0 : finishing ? open : Math.min(report.aiNew ?? 0, open);
+    const patch: Partial<HealthReport> = {};
+    if (report.aiState !== state) patch.aiState = state;
+    if (report.aiOpen !== open) patch.aiOpen = open;
+    if ((report.aiNew ?? 0) !== unread) patch.aiNew = unread;
+    if (finishing && report.readAt) patch.readAt = undefined;
+    return Object.keys(patch).length ? patch : null;
+}
+
+/** A patch applied to a report: `undefined` values remove their field. */
+export function patchHealthReport(report: HealthReport, patch: Partial<HealthReport>): HealthReport {
+    const next: HealthReport = { ...report, ...patch, id: report.id };
+    for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (next as unknown as Record<string, unknown>)[k];
+    return next;
 }
 
 /** "21. 11." / "21 Nov" / "21.11." — the year too when it is not this one. */
@@ -327,6 +497,14 @@ export function healthDay(iso: string, language: Language, now = new Date()): st
 /** "10:42": the time of a report, 24-hour in every language of the app. */
 export function healthTime(iso: string, language: Language): string {
     return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+}
+
+/** When a report's built-in checks were recalculated (§10): the time, with the day when it is not the report's own. */
+export function healthRebuiltWhen(report: Pick<HealthReport, 'at' | 'rebuiltAt'>, language: Language, now = new Date()): string {
+    if (!report.rebuiltAt) return '';
+    const sameDay = new Date(report.at).toDateString() === new Date(report.rebuiltAt).toDateString();
+    const time = healthTime(report.rebuiltAt, language);
+    return sameDay ? time : `${healthDay(report.rebuiltAt, language, now)} ${time}`;
 }
 
 /**

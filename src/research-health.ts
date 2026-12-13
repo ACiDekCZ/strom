@@ -137,10 +137,21 @@ export interface ResearchHealthRow {
     wholeTree: boolean;
 }
 
-export function researchHealthRows(b: ResearchHealthBuiltin): ResearchHealthRow[] {
+/**
+ * The rows a narrower report shows as the whole tree's besides those that always are (spec 184 §6): a person's
+ * report the lines and the queue, the decisions and the line ends; a line's the decisions and the line ends
+ * (other lines).
+ */
+const WHOLE_TREE_ROWS: Partial<Record<HealthScope['kind'], ReadonlySet<ResearchHealthRowId>>> = {
+    person: new Set<ResearchHealthRowId>(['lines', 'decide', 'edges']),
+    line: new Set<ResearchHealthRowId>(['decide', 'edges']),
+};
+
+export function researchHealthRows(b: ResearchHealthBuiltin, scope: HealthScope = { kind: 'tree' }): ResearchHealthRow[] {
     const rows: ResearchHealthRow[] = [];
+    const whole = WHOLE_TREE_ROWS[scope.kind];
     const row = (id: ResearchHealthRowId, found: boolean, n: Record<string, number>, wholeTree = false): void => {
-        rows.push({ id, state: found ? 'found' : 'ok', n, wholeTree });
+        rows.push({ id, state: found ? 'found' : 'ok', n, wholeTree: wholeTree || !!whole?.has(id) });
     };
     if (b.verify) row('confirm', b.verify.waiting > 0, { waiting: b.verify.waiting });
     row('waiting', b.sentOld + b.tasksAudit > 0, { sentOld: b.sentOld, tasksAudit: b.tasksAudit });

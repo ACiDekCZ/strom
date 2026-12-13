@@ -68,7 +68,7 @@ import { orphanedPlaceKeys } from '../places.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { shareDivergence } from '../shared-events.js';
 import { divergenceSentence, divergenceTitle, divergentPersons } from '../shared-divergence.js';
-import { healthErrorsFileHtml, healthLifeYears, validationGroupTitle, validationSummaryText } from '../tree-health-file.js';
+import { healthCountsHtml, healthCountsText, healthErrorsFileHtml, healthLifeYears, validationGroupTitle, validationSummaryText } from '../tree-health-file.js';
 
 /**
  * What a finding of the tree check shows besides the app's own word: the
@@ -151,7 +151,7 @@ let listening = false;
 
 const isPhone = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
 
-export { validationGroupTitle, validationSummaryText };
+export { healthCountsHtml, healthCountsText, validationGroupTitle, validationSummaryText };
 const lifeYears = healthLifeYears;
 
 /** The name of a mark's or a finding's person in this tree (the id when it is gone). */
@@ -796,15 +796,16 @@ export const healthErrorsMethods = uiModule({
             </div>`;
         }
 
-        // Vše · Chyby · K ověření · Stopy with their counts (§4 D1), when there is anything to filter.
+        // Vše · Chyby · K ověření · Stopy, the last three with their counts (§4 D1), when there is anything to filter.
         const total = counts.errors + counts.warnings + counts.traces;
         if (total > 0) {
             const f = strings.health;
-            const chip = (id: HealthErrorsFilter, label: string, n: number): string =>
+            // "All" without a number (spec 184 §1: the leads are never added to the data issues' number).
+            const chip = (id: HealthErrorsFilter, label: string, n: number | null): string =>
                 `<button type="button" class="sel-opt" data-sel-form="chip" data-vq="filter" data-filter="${id}" data-focus-key="filter:${id}"
-                    aria-pressed="${v.filter === id}">${esc(label)} <span class="kst-filter-n">${n}</span></button>`;
+                    aria-pressed="${v.filter === id}">${esc(label)}${n === null ? '' : ` <span class="kst-filter-n">${n}</span>`}</button>`;
             html += `<div class="kst-filter" role="group" aria-label="${esc(f.errorsFilterLabel)}">`
-                + chip('all', f.filterAll, total) + chip('error', f.filterErrors, counts.errors)
+                + chip('all', f.filterAll, null) + chip('error', f.filterErrors, counts.errors)
                 + chip('warning', f.filterWarnings, counts.warnings) + chip('trace', f.filterLeads, counts.traces) + '</div>';
         }
 

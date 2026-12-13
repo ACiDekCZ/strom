@@ -35,9 +35,9 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { Person, PersonId, StromData, TreeId } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import {
-    validateTreeData, translateValidationType, groupValidationIssues, validationCounts, ValidationResult, ValidationIssue,
+    validateTreeData, translateValidationType, validationCounts, ValidationResult, ValidationIssue,
 } from '../validation.js';
-import { validationSummaryText, validationGroupTitle } from './tree-health-errors-ui.js';
+import { healthCountsHtml, healthCountsText } from './tree-health-errors-ui.js';
 import { STATS_TOPICS, type StatsOptions, type StatsTopic } from '../tree-stats.js';
 import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
 import {
@@ -107,8 +107,6 @@ const ROOTED: ReadonlySet<SectionId> = new Set<SectionId>(['focus', 'ancestors',
  * chosen person's direct ancestors (marked per row, not on the section).
  */
 const ROOT_DEPENDENT: readonly SectionId[] = ['focus', 'ancestors', 'time', 'quality'];
-/** Findings listed under Consistency (the rest via "and N more…"). */
-const TOP_ISSUES = 5;
 /** Upcoming anniversaries: the horizon in days and the most listed. */
 const ANNIVERSARY_DAYS = 30;
 const MAX_ANNIVERSARIES = 10;
@@ -397,12 +395,6 @@ function cached<T>(section: string, rooted: boolean, compute: () => T): T {
 }
 
 const capitalize = (s: string): string => s.charAt(0).toLocaleUpperCase() + s.slice(1);
-
-/** A validation type's name inside a sentence: lower-case first letter, except in German (nouns). */
-function typeInSentence(type: string): string {
-    const name = translateValidationType(type);
-    return getCurrentLanguage() === 'de' ? name : name.charAt(0).toLocaleLowerCase() + name.slice(1);
-}
 
 /** "62 %", "5 %", "0,2 %", "< 0,1 %" (percentNumber: the one format of the overview). */
 function percentText(part: number, whole: number): string {
@@ -1090,7 +1082,9 @@ export const treeOverviewMethods = uiModule({
             switch (card.kind) {
                 case 'validation':
                     error = true;
-                    text = t.cardValidation(card.count, topErrorType ? typeInSentence(topErrorType) : '');
+                    // The counts in their one form, the type as the report names it (spec 184 §1).
+                    const vs = this.treeOverviewValidation().stats;
+                    text = t.cardValidation(healthCountsText({ errors: vs.errors, warnings: vs.warnings, traces: vs.infos }), topErrorType ? translateValidationType(topErrorType) : '');
                     // Outside the open tree nothing can be fixed, but the details only read:
                     // "Validation details" instead of a disabled "Fix".
                     button = `<button type="button" class="tov-btn tov-btn--danger" data-tov="validation" data-busy="idle">${checkBtn(st.active ? t.actFix : t.actValidation)}</button>`;
@@ -2043,31 +2037,15 @@ export const treeOverviewMethods = uiModule({
         const block = (kind: string, title: string, content: string): string =>
             `<div class="tov-block" data-block="${kind}"><span class="tov-block-title">${esc(title)}</span>${content}</div>`;
 
-        // Consistency (ZADANI_DEV §1.5): the dialog's summary sentence, the five
-        // most serious Problems in the dialog's group order, "and N more…" (the
-        // other Problems), and the Leads as one line that opens the dialog on them.
-        const sections = groupValidationIssues(q.validation.issues, validationGroupTitle);
-        const problems = sections.find(sec => sec.category === 'problem')?.groups.flatMap(g => g.issues) ?? [];
-        const leads = sections.find(sec => sec.category === 'trace')?.count ?? 0;
-        const counts = problems.length + leads === 0
+        // Data issues (spec 184 §1): only the counts, in the one form of the report, and the ways into the
+        // report (its Data issues, its leads); the findings themselves are the report's.
+        const vc = { errors: v.errors, warnings: v.warnings, traces: v.infos };
+        const errorsBody = vc.errors + vc.warnings + vc.traces === 0
             ? `<p class="tov-muted">${esc(t.noErrors(0, 0))}</p>`
-            : `<p class="tov-summary${v.errors > 0 ? ' tov-summary--err' : ''}">${esc(validationSummaryText({ errors: v.errors, warnings: v.warnings, traces: v.infos }))}</p>`;
-        const findings = problems.slice(0, TOP_ISSUES).map(issue => {
-            const who = (issue.personIds ?? []).map(id => realPerson(st.data, id)).filter((p): p is Person => !!p)
-                .map(p => `<button type="button" class="tov-link" data-tov="person" data-id="${esc(p.id)}">${esc(shownName(p))}</button>`)
-                .join(', ');
-            const subject = consistencyFindingSubject(issue);
-            return `<div class="tov-finding tov-finding--${issue.severity}"><span class="tov-dot" aria-hidden="true"></span>`
-                + `${who ? `<span class="tov-finding-who">${who}</span>` : ''}<span class="tov-finding-what">${esc(translateValidationType(issue.type))}</span>`
-                + `${subject ? `<span class="tov-finding-subject">${esc(subject)}</span>` : ''}</div>`;
-        }).join('');
-        const more = problems.length > TOP_ISSUES
-            ? `<button type="button" class="tov-link tov-more" data-tov="validation">${esc(t.moreIssues(problems.length - TOP_ISSUES))}</button>` : '';
-        const leadsRow = leads > 0
-            ? `<div class="tov-leads"><span class="tov-dot" aria-hidden="true"></span>`
-                + `<button type="button" class="tov-link" data-tov="validation-leads">${esc(`${strings.treeManager.overviewLeads(leads)} ›`)}</button></div>`
-            : '';
-        const consistency = block('consistency', t.consistencyTitle, counts + (findings ? `<div class="tov-findings">${findings}</div>` : '') + more + leadsRow);
+            : `<div class="kst-qrow kst-qrow--counts"><div class="kst-qrow-text"><span class="tov-summary">${healthCountsHtml(vc)}</span></div>
+                <div class="kst-qrow-acts"><button type="button" class="tov-link" data-tov="validation" data-busy="idle">${checkBtn(t.showInReport)}</button>${
+                    vc.traces > 0 ? `<button type="button" class="tov-link" data-tov="validation-leads" data-busy="idle">${checkBtn(`${strings.treeManager.overviewLeads(vc.traces)} ›`)}</button>` : ''}</div></div>`;
+        const errors = block('errors', t.errorsRow, errorsBody);
 
         // The tree check (spec 091 §1): its last report of the whole tree, the report and a new check.
         const h = strings.health;
@@ -2153,19 +2131,18 @@ export const treeOverviewMethods = uiModule({
             ? `<button type="button" class="tov-btn is-disabled" disabled>${esc(t.actCleanPlaces(0))}</button>`
             : this.treeOverviewActionHtml('clean-places', t.actCleanPlaces(q.orphanPlaces), 'tov-btn');
         const actions = block('actions', t.quickActions, `<div class="tov-actions">
-            <button type="button" class="tov-btn" data-tov="validation" data-busy="idle">${checkBtn(t.actValidation)}</button>
             ${clean}
             ${this.treeOverviewActionHtml('split-families', t.actSplitFamilies, 'tov-btn')}
         </div>`);
 
+        // The section's summary: the counts in their one form (spec 184 §1), "no errors" with the leads after it.
         const summary = [
-            v.errors > 0
-                ? `<span class="tov-sum-err">${esc(t.countErrors(v.errors))}</span>${v.warnings > 0 ? `, ${esc(t.countWarnings(v.warnings))}` : ''}`
-                : esc(t.qualityNoErrors) + (v.warnings > 0 ? ` · ${esc(t.countWarnings(v.warnings))}` : ''),
+            vc.errors + vc.warnings > 0 ? healthCountsHtml(vc)
+                : esc(t.qualityNoErrors) + (vc.traces > 0 ? ` · ${esc(strings.treeManager.overviewLeads(vc.traces))}` : ''),
             q.parts.length > 1 ? esc(t.qualityParts(q.parts.length)) : '',
         ].filter(Boolean).join(' · ');
         const certainty = st.research ? this.treeOverviewCertaintyHtml() : '';
-        return { body: check + consistency + completeness + certainty + evidence + structure + actions, summary };
+        return { body: check + errors + completeness + certainty + evidence + structure + actions, summary };
     },
 
     treeOverviewHighlightsData(): HighlightsData {
@@ -2296,11 +2273,12 @@ export const treeOverviewMethods = uiModule({
                 if (hint) hint.hidden = !hint.hidden;
                 return;
             }
+            // Spec 184 §10: the newest report of the whole tree, its built-in checks recalculated (no new report).
             case 'validation':
-                void this.openTreeHealthReport({ treeId: st.treeId, section: 'errors', parentDialogId: OVERLAY_ID });
+                void this.openTreeHealthErrors({ treeId: st.treeId, parentDialogId: OVERLAY_ID });
                 return;
             case 'validation-leads':
-                void this.openTreeHealthReport({ treeId: st.treeId, section: 'errors', filter: 'trace', parentDialogId: OVERLAY_ID });
+                void this.openTreeHealthErrors({ treeId: st.treeId, filter: 'trace', parentDialogId: OVERLAY_ID });
                 return;
             case 'health':
                 this.openTreeHealthDialog({ treeId: st.treeId, parentDialogId: OVERLAY_ID });

@@ -117,7 +117,8 @@ test.describe('tree overview', () => {
         const cards = focus.locator('.tov-card');
         await expect(cards).toHaveCount(3);
         await expect(cards.nth(0)).toHaveClass(/tov-card--error/);
-        await expect(cards.nth(0)).toContainText('2 errors in the data (e.g. death date is before birth date).');
+        // The counts in the one form of the report (spec 184 §1), the type as the report names it.
+        await expect(cards.nth(0)).toContainText('2 errors (e.g. Death date is before birth date)');
         await expect(cards.nth(1)).toContainText('Great-grandparents: 1 of 8 known.');
         await expect(cards.nth(2)).toContainText('5 direct ancestors have no documented birth.');
         await expect(focus.locator('.tov-sum')).toHaveText('3 steps');
@@ -235,7 +236,7 @@ test.describe('tree overview', () => {
         expect(JSON.parse(await page.evaluate(() => localStorage.getItem('overview.open') ?? '[]')).sort()).toEqual(['ancestors', 'focus']);
     });
 
-    test('Data quality: consistency, completeness, missing evidence, structure and quick actions', async ({ page }) => {
+    test('Data quality: data issues, completeness, missing evidence, structure and quick actions', async ({ page }) => {
         const treeId = await setup(page);
         const dialog = await openOverview(page, treeId, { section: 'quality', scroll: true });
         const quality = section(dialog, 'quality');
@@ -244,12 +245,11 @@ test.describe('tree overview', () => {
         await expect(quality.locator('.tov-sec-head .tov-mark')).toHaveCount(0);
         await expect(quality.locator('.tov-mark')).toHaveCount(2);
         await expect(quality.locator('.tov-sum .tov-sum-err')).toHaveText('2 errors');
-        // Consistency: the validation dialog's summary sentence, the most serious findings first,
-        // names lead to the person.
-        await expect(quality.locator('.tov-summary')).toHaveText(/^2 errors[,.]/);
-        await expect(quality.locator('.tov-finding').first()).toHaveClass(/tov-finding--error/);
-        // In the validation dialog's group order: "Child born after mother's death" (Erik, Elin) first.
-        await expect(quality.locator('.tov-finding').first().locator('.tov-link').first()).toHaveText('Erik Lindqvist');
+        // Data issues (spec 184 §1): only the counts, as in the head; the findings are the report's.
+        await expect(quality.locator('[data-block="errors"] .tov-summary')).toHaveText(/^2 errors/);
+        await expect(quality.locator('.tov-finding, .tov-findings, .tov-more, .tov-leads')).toHaveCount(0);
+        await expect(quality.locator('[data-block="errors"] [data-tov="validation"]')).toHaveAccessibleName('Show in the report ›');
+        await expect(quality.locator('[data-block="actions"] [data-tov="validation"]')).toHaveCount(0);
         // Completeness: every birth date, no birthplace (low); the share with a source is the
         // header's number ("13% with a source") and is not repeated here.
         await expect(quality.locator('.tov-comp-row[data-field="birthDate"] .tov-comp-pct')).toHaveText('100%');
@@ -283,10 +283,10 @@ test.describe('tree overview', () => {
         await expect(section(page.locator('#tree-overview-modal'), 'quality')).toHaveAttribute('data-ready', 'true');
         // Structure: one family; the quick actions (nothing to clean up: disabled).
         await expect(quality.locator('[data-block="structure"] .tov-struct-line')).toHaveText('4 unions. All people are connected into one family.');
-        // Their names (Validation details carries its working words, hidden, from the start: §1.2).
+        // Their names (the way into the Data issues is their own row's, spec 184 §1).
         await expect.poll(() => quality.locator('[data-block="actions"] .tov-btn').evaluateAll(bs =>
             bs.map(b => ((b.querySelector('.b-idle') ?? b).textContent ?? '').trim())))
-            .toEqual(['Data issues ›', 'Clean up orphaned places (0)', 'Split into families']);
+            .toEqual(['Clean up orphaned places (0)', 'Split into families']);
         await expect(quality.getByRole('button', { name: 'Clean up orphaned places (0)' })).toBeDisabled();
         // People without a source: the highlight with Cite.
         await evidence.locator('[data-kind="noSource"]').click();
@@ -833,7 +833,7 @@ test.describe('tree overview: ask the family, certainty, the Data quality shortc
         await expect(block.locator('.tov-block-title')).toHaveText('Certainty of research facts');
         // After Data completeness.
         expect(await section(dialog, 'quality').locator('[data-block]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.block)))
-            .toEqual(['check', 'consistency', 'completeness', 'certainty', 'evidence', 'structure', 'actions']);
+            .toEqual(['check', 'errors', 'completeness', 'certainty', 'evidence', 'structure', 'actions']);
         await expect(block.locator('.tov-cert-leg')).toHaveText(['Proven', 'Probable', 'Possible', 'Lead']);
         await expect(block.locator('.tov-cert-label')).toHaveText(['Birth', 'Death', 'Marriage']);
         const birth = block.locator('.tov-cert-row[data-fact="birth"]');
@@ -1118,7 +1118,7 @@ test.describe('tree overview: the jump to a section, the findings', () => {
         await context.close();
     });
 
-    test('the leads are one line under the problems; it opens the Data issues on the Leads; the comma stays next to the name', async ({ page }) => {
+    test('the leads are counted after the errors; "2 leads ›" opens the Data issues on the Leads', async ({ page }) => {
         const data = family();
         const baptism = (id: string, date: string): P => ({
             id, type: 'baptism', date, participants: [{ id: `pt_${id}`, role: 'godparent', name: 'Ivar Dahl' }],
@@ -1136,30 +1136,13 @@ test.describe('tree overview: the jump to a section, the findings', () => {
         const dialog = await openOverview(page, treeId, { section: 'quality', scroll: true });
         const quality = section(dialog, 'quality');
         await expect(quality).toHaveAttribute('data-ready', 'true');
-        // The top findings are Problems only: the godparent and the place are not among them...
-        await expect(quality.locator('.tov-finding', { hasText: 'A godparent who keeps turning up' })).toHaveCount(0);
-        await expect(quality.locator('.tov-finding', { hasText: 'One place written several ways' })).toHaveCount(0);
-        await expect(quality.locator('.tov-finding.tov-finding--info')).toHaveCount(0);
-        // ...but counted in the sentence and on the one Leads line.
-        await expect(quality.locator('.tov-summary')).toHaveText('2 errors, 2 leads.');
-        const leads = quality.locator('.tov-leads');
-        await expect(leads).toHaveText('2 leads ›');
+        // Spec 184 §1: the leads never added to the errors, written after " · ".
+        await expect(quality.locator('[data-block="errors"] .tov-summary')).toHaveText('2 errors · 2 leads');
+        const leads = quality.locator('[data-tov="validation-leads"]');
+        await expect(leads).toHaveAccessibleName('2 leads ›');
 
-        // "Oskar Lindqvist, Elin Lindqvist": the comma right after the first name's text.
-        const pair = quality.locator('.tov-finding-who').filter({ has: page.locator('.tov-link ~ .tov-link') }).first();
-        const gap = await pair.evaluate((who) => {
-            const link = who.querySelector('.tov-link')!;
-            const name = document.createRange();
-            name.selectNodeContents(link.firstChild!);
-            const comma = document.createRange();
-            comma.setStart(link.nextSibling!, 0);
-            comma.setEnd(link.nextSibling!, 1);
-            return comma.getBoundingClientRect().left - name.getBoundingClientRect().right;
-        });
-        expect(Math.abs(gap)).toBeLessThan(1.5);
-
-        // The line opens the Data issues filtered to the Leads (091): the other sections not drawn.
-        await leads.locator('.tov-link').click();
+        // The link opens the Data issues filtered to the Leads (091): the other sections not drawn.
+        await leads.click();
         const validation = page.locator('#tree-health-modal');
         await expect(validation).toBeVisible();
         await expect(validation.locator('.kst-filter [data-filter="trace"]')).toHaveAttribute('aria-pressed', 'true');
@@ -1172,11 +1155,12 @@ test.describe('tree overview: the jump to a section, the findings', () => {
         await page.keyboard.press('Escape');
         await page.evaluate(() => window.Strom.UI.setLanguage('cs' as never));
         const cs = section(await openOverview(page, treeId, { section: 'quality', scroll: true }), 'quality');
-        await expect(cs.locator('.tov-leads')).toHaveText('2 stopy ›');
+        await expect(cs.locator('[data-block="errors"] .tov-summary')).toHaveText('2 chyby · 2 stopy');
+        await expect(cs.locator('[data-tov="validation-leads"]')).toHaveAccessibleName('2 stopy ›');
         await page.keyboard.press('Escape');
         await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
         const de = section(await openOverview(page, treeId, { section: 'quality', scroll: true }), 'quality');
-        await expect(de.locator('.tov-leads')).toHaveText('2 Hinweise ›');
+        await expect(de.locator('[data-tov="validation-leads"]')).toHaveAccessibleName('2 Hinweise ›');
     });
 });
 
@@ -1267,7 +1251,7 @@ test.describe('the tree check of a large tree (C102, waiting buttons §8)', () =
         const quality = dialog.locator('.tov-sec[data-section="quality"]');
         const head = quality.locator('.tov-sec-head');
         if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
-        const button = quality.locator('.tov-sec-body').getByRole('button', { name: 'Data issues ›', exact: true });
+        const button = quality.locator('.tov-sec-body').getByRole('button', { name: 'Show in the report ›', exact: true });
         await expect(button).toBeVisible();
         // What the button says before the dialog opens (the check blocks the page: watched, not polled).
         await button.evaluate((b) => {

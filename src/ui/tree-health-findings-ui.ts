@@ -12,7 +12,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import type { Person, PersonId, TreeId } from '../types.js';
 import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
-import { healthDay, type HealthReport } from '../tree-health.js';
+import { healthAiPatch, healthDay, hasUnreadAi, patchHealthReport, type HealthReport } from '../tree-health.js';
 import { researchRunsHealthAi } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
@@ -306,6 +306,7 @@ export const treeHealthFindingsMethods = uiModule({
         let id = v.runId;
         if (!id) {
             const runs = await fetchHealthRuns(live.base);
+            if (runs) for (const run of runs) this.healthAiRecord(r.treeId, run);
             if (seq !== loadSeq || ai !== v) return;
             if (!runs) {
                 v.loading = false; v.loaded = true; v.unreachable = true;
@@ -318,6 +319,7 @@ export const treeHealthFindingsMethods = uiModule({
             id = !r.older && scope ? newestAiRun(runs, scope)?.id ?? null : null;
         }
         const got = id ? await fetchHealthRun(live.base, id) : null;
+        if (got) this.healthAiRecord(r.treeId, got.run);
         if (seq !== loadSeq || ai !== v) return;
         v.loading = false;
         v.loaded = true;
@@ -366,10 +368,35 @@ export const treeHealthFindingsMethods = uiModule({
         await this.healthAiLoad(r);
     },
 
+    /**
+     * Spec 184 §3: the state of a kept report's AI run (its own `aiRun`) kept in the report, so the list of
+     * reports, the menu's dot and the keeping know it without the research. Stored only when it changed. A
+     * finished run of the report open in the window is read at once.
+     */
+    healthAiRecord(treeId: string, run: HealthRunInfo): void {
+        if (TreeManager.getActiveTreeId() !== treeId) return;
+        const kept = DataManager.getData().healthReports?.find(x => x.aiRun === run.id);
+        if (!kept) return;
+        const patch = healthAiPatch(kept, run);
+        const open = openHealthRun();
+        const shown = open && open.treeId === treeId && open.report.id === kept.id ? open : null;
+        let now = patch ? DataManager.updateHealthReport(treeId as TreeId, kept.id, patch) : kept;
+        if (now && shown && hasUnreadAi(now) && DataManager.markHealthReportRead(treeId as TreeId, now.id)) {
+            now = DataManager.getData().healthReports?.find(x => x.id === kept.id) ?? now;
+        }
+        if (shown && now) shown.report = patchHealthReport(shown.report, {
+            aiState: now.aiState, aiOpen: now.aiOpen, aiNew: now.aiNew, readAt: now.readAt,
+        });
+    },
+
     /** The report's AI letters and its research run, kept with the tree (the subtitle follows). */
     healthAiSetReportRun(r: HealthRun, types: string[], runId: string | undefined): void {
         const next: HealthReport = { ...r.report, ai: types };
         if (runId) next.aiRun = runId; else delete next.aiRun;
+        // Another run (or none): the state of the one before does not hold for it (spec 184 §3).
+        if (runId !== r.report.aiRun) {
+            delete next.aiState; delete next.aiOpen; delete next.aiNew; delete next.readAt;
+        }
         r.report = next;
         if (ai) ai.reportId = next.id;
         if (r.stored && r.active && TreeManager.getActiveTreeId() === r.treeId) DataManager.storeHealthReport(r.treeId as TreeId, next);
@@ -529,6 +556,10 @@ export const treeHealthFindingsMethods = uiModule({
         }
         const last = after?.last;
         const was = before?.last;
+        // Spec 184 §3: the run's state kept in its report (the open tree's, when the status is of its research).
+        const active = TreeManager.getActiveTreeId();
+        const live = liveSession();
+        if (last && active && (live && !live.ended ? live.treeId === active : !!healthBridgeOf(active))) this.healthAiRecord(active, last);
         if (before && last && last.state === 'done' && (was?.id !== last.id || was.state !== 'done') && last.ai.length) {
             const s = liveSession();
             const active = TreeManager.getActiveTreeId();

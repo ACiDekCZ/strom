@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { healthErrorsFileHtml, healthLivingNames, healthLivingReplacements, HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
+import { healthErrorsFileHtml, healthLivingNames, healthLivingReplacements, HEALTH_ERRORS_FILE_CSS, healthCountsText, healthCountsHtml, validationSummaryText } from '../tree-health-file.js';
 import { healthDay, healthReportDays } from '../tree-health.js';
 import { setLanguage, strings } from '../strings.js';
 import { translateValidationType, type ValidationIssue } from '../validation.js';
@@ -204,3 +204,44 @@ describe('the report\'s rows of a protected living person (spec 166 K1.5, findin
     });
 });
 
+
+describe('spec 184 §1: the counts of the data issues in one form', () => {
+    it('0, 1, 2 and 5 in every language: errors and what to check, the leads after " · "', () => {
+        const c = (n: number) => ({ errors: n, warnings: n, traces: n });
+        expect([0, 1, 2, 5].map(n => healthCountsText(c(n), 'cs'))).toEqual([
+            'bez chyb', '1 chyba, 1 k ověření · 1 stopa', '2 chyby, 2 k ověření · 2 stopy', '5 chyb, 5 k ověření · 5 stop',
+        ]);
+        expect([0, 1, 2, 5].map(n => healthCountsText(c(n), 'en'))).toEqual([
+            'no errors', '1 error, 1 to check · 1 lead', '2 errors, 2 to check · 2 leads', '5 errors, 5 to check · 5 leads',
+        ]);
+        expect([0, 1, 2, 5].map(n => healthCountsText(c(n), 'de'))).toEqual([
+            'keine Fehler', '1 Fehler, 1 zu prüfen · 1 Hinweis', '2 Fehler, 2 zu prüfen · 2 Hinweise', '5 Fehler, 5 zu prüfen · 5 Hinweise',
+        ]);
+        expect([0, 1, 2, 5].map(n => healthCountsText(c(n), 'pl'))).toEqual([
+            'bez błędów', '1 błąd, 1 do sprawdzenia · 1 wskazówka', '2 błędy, 2 do sprawdzenia · 2 wskazówki', '5 błędów, 5 do sprawdzenia · 5 wskazówek',
+        ]);
+        // The design's tree: the leads never added to the number.
+        expect(healthCountsText({ errors: 2, warnings: 7, traces: 11 }, 'cs')).toBe('2 chyby, 7 k ověření · 11 stop');
+        expect(healthCountsText({ errors: 0, warnings: 7, traces: 0 }, 'en')).toBe('7 to check');
+        expect(healthCountsText({ errors: 0, warnings: 0, traces: 11 }, 'en')).toBe('11 leads');
+    });
+
+    it('the same text as HTML (the errors red) and as the Data issues\' summary', () => {
+        setLanguage('cs');
+        const c = { errors: 2, warnings: 7, traces: 11 };
+        expect(healthCountsHtml(c)).toBe('<span class="tov-sum-err">2 chyby</span>, 7 k ověření · 11 stop');
+        expect(healthCountsHtml({ errors: 0, warnings: 7, traces: 11 })).toBe('7 k ověření · 11 stop');
+        expect(validationSummaryText(c)).toBe('2 chyby, 7 k ověření · 11 stop');
+        expect(validationSummaryText({ errors: 0, warnings: 0, traces: 0 })).toBe(strings.treeManager.validationPassed);
+    });
+
+    it('stepFix: the number once ("66 Čeká oprav Stromu (66)" never)', () => {
+        const said = { en: '', cs: 'Čekající opravy Stromu: 66', de: '', pl: 'Czekające poprawki Stromu: 66' };
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const text = strings.health.stepFix(66);
+            expect(text.match(/66/g)).toHaveLength(1);
+            if (said[lang]) expect(text).toBe(said[lang]);
+        }
+    });
+});

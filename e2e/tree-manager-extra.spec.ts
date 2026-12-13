@@ -528,7 +528,7 @@ test('validation of another tree: a person link switches to that tree and focuse
 
     // Row ⋯ → Tree overview of the first tree → Data quality → Validation details.
     await rowAction(page, first, 'Tree overview');
-    await qualityAction(page, 'Data issues ›');
+    await qualityAction(page, 'Show in the report ›');
     const validation = page.locator('#tree-health-modal');
     await expect(validation).toBeVisible();
     const issue = validation.locator('.vq-group', { hasText: 'Death date is before birth' }).locator('.validation-issue');
@@ -587,7 +587,7 @@ test('Fix in the validation dialog of a non-active tree switches to it and repai
     await createTree(page, 'Second');
 
     await rowAction(page, first, 'Tree overview');
-    await qualityAction(page, 'Data issues ›');
+    await qualityAction(page, 'Show in the report ›');
     const modal = page.locator('#tree-health-modal');
     const group = modal.locator('.vq-group[data-type="placeSpelling"]');
     await group.locator('.vq-group-head').click();

@@ -80,7 +80,7 @@ import { StorageManager } from './storage.js';
 import { surnameForms, addSurnameGroup, removeSurnameGroup, surnameKey } from './surnames.js';
 import { tidyNameFormKinds, addNameForms } from './name-forms.js';
 import { buildLineages, cleanLineageOverrides, LineagePatch, type LineageIndex } from './lineage.js';
-import { sanitizeHealthReports, keepHealthReports, type HealthReport } from './tree-health.js';
+import { sanitizeHealthReports, keepHealthReports, patchHealthReport, hasUnreadAi, type HealthReport } from './tree-health.js';
 import { sanitizeQualityDismissed, sanitizeSurnameRejections, dismissalKey, surnameRejectionKey } from './quality-dismiss.js';
 import { ChangePacket, applyPacketOntoData } from './share-diff.js';
 import { freeCopyName } from './tree-copy-name.js';
@@ -1684,6 +1684,32 @@ class DataManagerClass {
         this.data.healthReports = keepHealthReports(this.data.healthReports, report);
         this.save('state');
         return true;
+    }
+
+    /**
+     * Change a kept report in place (spec 184 §3, §10: its AI run's state, its built-in checks recalculated),
+     * under the same conditions as storeHealthReport. `undefined` in the patch removes a field. Returns the
+     * report as kept, or null when nothing was stored (not the open tree, read-only, no such report).
+     */
+    updateHealthReport(treeId: TreeId, id: string, patch: Partial<HealthReport>): HealthReport | null {
+        if (this.currentTreeId !== treeId || this.isReadOnly() || this.windowSink) return null;
+        const list = this.data.healthReports ?? [];
+        const at = list.findIndex(r => r.id === id);
+        if (at < 0) return null;
+        const next = patchHealthReport(list[at], patch);
+        this.data.healthReports = keepHealthReports(list, next);
+        this.save('state');
+        return next;
+    }
+
+    /**
+     * A kept report opened after its AI run finished (spec 184 §3): its findings read, the dot goes. False when
+     * nothing was to mark or nothing was stored.
+     */
+    markHealthReportRead(treeId: TreeId, id: string, now = new Date()): boolean {
+        const r = this.currentTreeId === treeId ? this.data.healthReports?.find(x => x.id === id) : undefined;
+        if (!r || !hasUnreadAi(r)) return false;
+        return !!this.updateHealthReport(treeId, id, { readAt: now.toISOString(), aiNew: 0 });
     }
 
     /**

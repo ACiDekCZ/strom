@@ -99,14 +99,38 @@ function treeLines(treeId: string): Array<{ id: string; name: string; state: str
     return s.researches.filter(d => /^G\d+$/.test(d.id)).map(d => ({ id: d.id, name: d.name || d.id, state: d.state }));
 }
 
-/** A scope's words: "whole tree", "line Lhoták from Čapkov", a person's name, "What the import added". */
-export function healthScopeLabel(scope: HealthScope, data: StromData | null): string {
+/**
+ * A scope's words. `short` (the choice, a subtitle): "whole tree", "line Lhoták from Čapkov", a person's name,
+ * "What the import added". `row` (a report in the list of reports, spec 184 §3): "Whole tree", "Person …",
+ * "Direction …", "Import file.ged" / "What the merge added". A person no longer in the tree, a line whose people
+ * are all gone: "Person (no longer in the tree)", "Direction (no longer there)" in both forms.
+ */
+export function healthScopeLabel(scope: HealthScope, data: StromData | null, form: 'short' | 'row' = 'short'): string {
     const h = strings.health;
+    const row = form === 'row';
     switch (scope.kind) {
-        case 'tree': return h.scopeTree;
-        case 'line': return h.scopeLine(scope.name ?? scope.id);
-        case 'person': return (data && shownNameOrEmpty(data.persons[scope.id as PersonId])) || h.segPerson;
-        case 'import': return scope.merge ? h.scopeMerge : h.scopeImport;
+        case 'tree': return row ? h.repTree : h.scopeTree;
+        case 'line': {
+            const gone = !!data && !!scope.personIds?.length && !scope.personIds.some(id => {
+                const p = data.persons[id as PersonId];
+                return p && !p.isPlaceholder;
+            });
+            if (gone) return h.repLineGone;
+            const name = scope.name ?? scope.id;
+            return row ? h.repLine(name) : h.scopeLine(name);
+        }
+        case 'person': {
+            if (!data) return h.segPerson;
+            const p = data.persons[scope.id as PersonId];
+            const name = p && !p.isPlaceholder ? shownNameOrEmpty(p) : '';
+            if (!p || p.isPlaceholder) return h.repPersonGone;
+            return row ? h.repPerson(name || '…') : name || h.segPerson;
+        }
+        case 'import': {
+            if (scope.merge) return h.scopeMerge;
+            const file = scope.importId ? data?.imports?.find(i => i.id === scope.importId)?.file : undefined;
+            return row && file ? h.repImport(file) : h.scopeImport;
+        }
     }
 }
 

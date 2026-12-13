@@ -28,7 +28,8 @@ import { hasUnsavedChanges } from '../file-copy.js';
 import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import {
-    buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, healthSteps, healthSummary, sameScope, healthDay, HEALTH_STEPS_SHOWN,
+    buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, setHealthSteps, healthSummary, rebuildHealthReport,
+    hasUnreadAi, olderHealthReport, healthRebuiltWhen, sameScope, healthDay, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
@@ -49,7 +50,7 @@ import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
 import { evidenceIds } from './evidence-ui.js';
 import {
-    CHECK_SHOWN_AT_ONCE, HEALTH_ERRORS_ID, validationSummaryText,
+    CHECK_SHOWN_AT_ONCE, HEALTH_ERRORS_ID, healthCountsHtml, validationSummaryText,
     type HealthErrorsFilter, type HealthErrorsOptions,
 } from './tree-health-errors-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
@@ -84,6 +85,12 @@ export interface HealthReportOptions {
     reportId?: string;
     /** The AI checks to ask the research for with the report (§3): its letters and "only what changed". */
     ai?: { types: AuditType[]; changed: boolean };
+    /**
+     * Spec 184 §10: recalculate the built-in checks of the kept report (`reportId`; without it the newest report
+     * of the whole tree) in place: its id, time, AI run and research part stay, `rebuiltAt` says when. Without
+     * such a report a new one is made (the only case a link to the data issues makes one).
+     */
+    rebuild?: boolean;
 }
 
 /** Whether the research's part is in the report: no research, a research without the `health` feature, not reached, sent. */
@@ -262,6 +269,15 @@ export const treeHealthMethods = uiModule({
         cleanImportToast = null;
     },
 
+    /**
+     * Spec 184 §10: the data issues of the tree without a new check — the newest report of the whole tree opened
+     * on its Data issues, its built-in checks recalculated in place; a tree without one gets its first.
+     * Every link to the data issues (the Tree overview, its focus card, the Table view) goes here.
+     */
+    async openTreeHealthErrors(opts: Pick<HealthReportOptions, 'treeId' | 'filter' | 'focus' | 'parentDialogId'> = {}): Promise<void> {
+        await this.openTreeHealthReport({ ...opts, scope: { kind: 'tree' }, section: 'errors', rebuild: true });
+    },
+
     async openTreeHealthReport(opts: HealthReportOptions = {}): Promise<void> {
         // View mode (spec 153 §4): the check report (and its print) is not opened.
         if (!guardEdit('check')) return;
@@ -270,7 +286,15 @@ export const treeHealthMethods = uiModule({
         if (!treeId) return;
         const meta = TreeManager.getTreeMetadata(treeId as TreeId);
         if (!meta) return;
-        const scope: HealthScope = opts.scope ?? { kind: 'tree' };
+        // §10: the kept report to recalculate (the newest of the whole tree unless one is named), known before
+        // the check so it is counted over its own scope; none kept: a new report, as any check.
+        const keptBefore = opts.rebuild ? (await this.healthTreeData(treeId))?.healthReports ?? [] : [];
+        const rebuildOf = opts.rebuild
+            ? (opts.reportId ? keptBefore.find(r => r.id === opts.reportId) : keptBefore.find(r => r.scope.kind === 'tree')) ?? null
+            : null;
+        if (opts.rebuild && !rebuildOf) opts = { ...opts, rebuild: false, reportId: undefined };
+        if (rebuildOf) opts = { ...opts, reportId: rebuildOf.id };
+        const scope: HealthScope = rebuildOf?.scope ?? opts.scope ?? { kind: 'tree' };
         let researchPart = healthResearchPart(treeId);
         const live = healthBridgeOf(treeId);
         // The research's own rows (feature `health`), asked for while the app checks its own data.
@@ -299,17 +323,32 @@ export const treeHealthMethods = uiModule({
         const facts = this.healthFacts(treeId, data, result, scope, rootId);
         const builtin = await researchJob;
         const list = data.healthReports ?? [];
-        const shown = opts.reportId ? list.find(r => r.id === opts.reportId) ?? null : null;
+        let shown = opts.reportId ? list.find(r => r.id === opts.reportId) ?? null : null;
         if (researchPart === 'ok' && !builtin && !opts.reportId && param) researchPart = 'off';
-        const at = shown ? list.findIndex(r => r.id === shown.id) : -1;
+        const at = shown ? list.findIndex(r => r.id === shown!.id) : -1;
         const previous = shown
-            ? list.slice(at + 1).find(r => sameScope(r.scope, shown.scope)) ?? null
+            ? list.slice(at + 1).find(r => sameScope(r.scope, shown!.scope)) ?? null
             : list.find(r => sameScope(r.scope, scope)) ?? null;
+        let stored = !!shown;
+        if (shown && opts.rebuild) {
+            // §10: the built-in part counted anew in the kept report; stored where a check would be (else only shown).
+            const rebuilt = rebuildHealthReport(shown, facts, new Date());
+            const kept = active ? DataManager.updateHealthReport(treeId as TreeId, shown.id, {
+                persons: rebuilt.persons, errors: rebuilt.errors, sources: rebuilt.sources, steps: rebuilt.steps,
+                treeSteps: rebuilt.treeSteps, rebuiltAt: rebuilt.rebuiltAt,
+            }) : null;
+            stored = !!kept;
+            shown = kept ?? rebuilt;
+        }
+        // A kept report opened after its AI run finished: its findings are read now (spec 184 §3, the dot goes).
+        if (shown && active && hasUnreadAi(shown) && DataManager.markHealthReportRead(treeId as TreeId, shown.id)) {
+            shown = DataManager.getData().healthReports?.find(r => r.id === shown!.id) ?? shown;
+        }
         const built = shown ?? buildBuiltinReport(facts, scope, new Date(), undefined, builtin);
         // With AI (§3): the report says its letters at once, the research's run follows.
         const withAi = !shown && opts.ai?.types.length && researchPart === 'ok' && researchRunsHealthAi(live?.features) ? opts.ai : null;
         const report = withAi ? { ...built, ai: [...withAi.types] } : built;
-        const stored = shown ? true : active && DataManager.storeHealthReport(treeId as TreeId, report);
+        if (!shown) stored = active && DataManager.storeHealthReport(treeId as TreeId, report);
 
         // After an import that brought nothing to review: a toast, the report a click away (D1).
         const e = report.errors;
@@ -330,7 +369,8 @@ export const treeHealthMethods = uiModule({
         run = {
             treeId, treeName: meta.name, data, result, report, previous, stored, active,
             readOnly: this.healthReadOnly(treeId), research: !!meta.research, rootId, opts, stepsAll: false,
-            researchPart, older: !!shown && at > 0,
+            // Older only beside a newer report of the same scope (spec 184 §3): a person's report does not age by a check of the tree.
+            researchPart, older: !!shown && olderHealthReport(list, shown),
         };
         // "Check again" keeps the dialog it was opened from.
         const parent = opts.parentDialogId ?? keepParent ?? undefined;
@@ -387,7 +427,9 @@ export const treeHealthMethods = uiModule({
             else ancestors = { n: 1, known: 0, expected: 2 };
         }
         const geos = data.places ?? {};
-        const placesUnplaced = [...collectPlaces(data).keys()].filter(k => !geos[k]).length;
+        // A person's report: the places of its own facts (spec 184 §6); else the whole tree's.
+        const placesOf = scope.kind === 'person' && people ? people as ReadonlySet<PersonId> : undefined;
+        const placesUnplaced = [...collectPlaces(data, placesOf).keys()].filter(k => !geos[k]).length;
         // The checks of houses (spec 145 T9): counted as Data issues shows them (those marked "not an error" left
         // out; a narrower scope keeps a house's findings, they name no one); a tree without houses has no row.
         let houses: BuiltinFacts['houses'] = null;
@@ -442,24 +484,17 @@ export const treeHealthMethods = uiModule({
         run.result = result;
         const people = healthScopePeople(run.report.scope, run.data);
         const counts = validationCounts(this.healthErrorsShown(result, data, treeId, people).issues);
-        const total = counts.errors + counts.warnings + counts.traces;
         const overlay = overlayEl();
         const n = overlay?.querySelector<HTMLElement>('.stv-topic[data-kst-topic="errors"] .stv-topic-n');
-        if (n) n.textContent = String(total);
+        if (n) n.textContent = String(counts.errors + counts.warnings);
         const sum = overlay?.querySelector<HTMLElement>('[data-kst-sec="errors"] .tov-sum');
         if (sum) sum.innerHTML = this.healthErrorsSum(counts);
     },
 
-    /** The Data issues' line in a section's head: "2 errors, 7 to check" or "Nothing.". */
+    /** The Data issues' line in a section's head: "2 errors, 7 to check · 11 leads" (spec 184 §1) or "Nothing.". */
     healthErrorsSum(c: { errors: number; warnings: number; traces: number }): string {
-        const esc = (s: string): string => this.escapeHtml(s);
-        const t = strings.treeOverview;
-        if (c.errors + c.warnings + c.traces === 0) return esc(strings.health.nothing);
-        const parts: string[] = [];
-        if (c.errors > 0) parts.push(`<span class="tov-sum-err">${esc(t.countErrors(c.errors))}</span>`);
-        if (c.warnings > 0) parts.push(esc(t.countWarnings(c.warnings)));
-        if (c.traces > 0) parts.push(esc(strings.treeManager.overviewLeads(c.traces)));
-        return parts.join(', ');
+        if (c.errors + c.warnings + c.traces === 0) return this.escapeHtml(strings.health.nothing);
+        return healthCountsHtml(c);
     },
 
     /** The window: head, the sections' column, the sections, the footer. */
@@ -474,7 +509,8 @@ export const treeHealthMethods = uiModule({
             : h.scopeTree;
         // The AI letters of the report, else of the finished run it follows (found for it later, healthAiFollowedRun).
         const letters = rep.ai.length ? rep.ai : healthAiFollowedRun(r)?.ai ?? [];
-        return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), letters.length ? h.withAi(letters.join(', ')) : h.builtinOnly];
+        const rebuilt = rep.rebuiltAt ? [h.rebuiltAt(healthRebuiltWhen(rep, lang()))] : [];
+        return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), letters.length ? h.withAi(letters.join(', ')) : h.builtinOnly, ...rebuilt];
     },
 
     healthShellHtml(r: HealthRun): string {
@@ -485,7 +521,8 @@ export const treeHealthMethods = uiModule({
         const closed = readClosed();
         const want = r.opts.focus ? 'errors' : r.opts.section;
         const counts = rep.errors;
-        const errTotal = counts.errors + counts.warnings + counts.traces;
+        // The number of "Data issues": errors and what is to check, never the leads (spec 184 §1).
+        const errTotal = counts.errors + counts.warnings;
         const holds = this.healthHoldsLines(r);
         const topicN: Record<HealthSectionId, string> = {
             summary: '', holds: String(holds.length), steps: String(rep.steps.length), errors: String(errTotal),
@@ -567,9 +604,10 @@ export const treeHealthMethods = uiModule({
         // The AI run's own sentence may take the template's place (§4), as the research wrote it.
         const lead = healthAiSummary(r) ?? (s.kind === 'clean' ? h.summaryClean : s.kind === 'steps' ? h.summarySteps(s.steps) : h.summaryCheckOnly);
         const c = r.report.errors;
+        const counts = c.errors + c.warnings + c.traces > 0 ? ` <span class="kst-counts">${healthCountsHtml(c)}</span>` : '';
         return `<p class="kst-lead">${esc(lead)}</p>
             <div class="kst-nums"><span>${esc(h.secSteps)} <span class="kst-cnt">${r.report.steps.length}</span></span>
-            <span>${esc(h.secErrors)} <span class="kst-cnt">${c.errors + c.warnings + c.traces}</span></span></div>`;
+            <span>${esc(h.secErrors)} <span class="kst-cnt">${c.errors + c.warnings}</span>${counts}</span></div>`;
     },
 
     /** What holds the tree back, by the built-in checks: the families not connected with it. */
@@ -723,9 +761,8 @@ export const treeHealthMethods = uiModule({
         if (run !== r || !overlayEl()) return;
         r.researchPart = part === 'ok' && param && !r.report.research && !builtin ? 'off' : part;
         if (builtin) {
-            const report: HealthReport = { ...r.report, research: { at: builtin.at, rows: researchHealthRows(builtin) } };
-            report.steps = healthSteps(report, builtin.steps);
-            r.report = report;
+            const report: HealthReport = { ...r.report, research: { at: builtin.at, rows: researchHealthRows(builtin, r.report.scope) } };
+            r.report = setHealthSteps(report, builtin.steps);
             if (r.stored && r.active && TreeManager.getActiveTreeId() === r.treeId) DataManager.storeHealthReport(r.treeId as TreeId, report);
         }
         this.healthResearchPartRedraw(r);
