@@ -87,11 +87,15 @@ describe('where it is answered', () => {
         expect(waitingActions(w, { writes: NO_WAITING_WRITES, links: true, phone: false })?.[0]).toEqual({ key: 'answer', via: 'terminal', ai: false });
     });
 
-    it('a task without the question, or an older research: its actions as they are', () => {
+    it('a task without the question, or an older research: answered in the app as another item (spec 185), without Yes / No', () => {
         const [, other] = live(['waiting.groups', 'waiting.answer', TASK_TAKE_BACK_FEATURE]);
-        expect(waitingActions(other, { writes, links: true, phone: false })).toBeNull();
+        expect(other.takeBack).toBeUndefined();
+        expect(waitingActions(other, { writes, links: true, phone: false })?.[0]).toEqual({ key: 'answer', via: 'bridge', ai: false });
         const [older] = live(['waiting.groups', 'waiting.answer']);
-        expect(waitingActions(older, { writes, links: true, phone: false })).toBeNull();
+        expect(older.takeBack).toBeUndefined();
+        expect(waitingActions(older, { writes, links: true, phone: false })?.[0]).toEqual({ key: 'answer', via: 'bridge', ai: false });
+        // Without the bridge's answer: its actions as they are.
+        expect(waitingActions(older, { writes: NO_WAITING_WRITES, links: true, phone: false })).toBeNull();
     });
 });
 

@@ -16,7 +16,8 @@
 
 import {
     LiveWaiting, ResearchAccepts, WaitingInbox, researchTaskRef, isResearchHead, cleanText, withAppVersion, waitingNote, imageNumber, imageNumbers,
-    sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge,
+    sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, liveAnswered,
+    type LiveAnswered,
 } from './research-link.js';
 import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './research-waiting.js';
 import { uploadHeaders, mediaReplyId, DEFAULT_MEDIA_MAX_BYTES } from './originals.js';
@@ -39,6 +40,8 @@ export const WAITING_NOTE_FEATURE = 'waiting.note';
 export const WAITING_ANSWER_FEATURE = 'waiting.answer';
 /** A waiting task goes back to the agent from the app (`{do: "retry"}` at an item or a place; items say `retry`; spec 089). */
 export { WAITING_RETRY_FEATURE };
+/** The answer goes first in the queue and can be changed until the agent takes it up (spec 185). */
+export { WAITING_ANSWER_EDIT_FEATURE };
 /**
  * `/status.features` (spec 175 K1): a check of a site is answered from the app — works, only to be viewed there,
  * does not work, with a note or none — sealed as the app paired here (`device/x` → `device/check/<T…>`) or through
@@ -66,6 +69,11 @@ export interface WaitingWrites {
      * or through a device's gateway; the UI narrows it to where it can go (absent: no).
      */
     check?: boolean;
+    /**
+     * The answer goes first in the queue, can be changed or taken back until the agent takes it up, and a file
+     * followed by its text says so (`waiting.answer.edit`, spec 185; absent: no).
+     */
+    answerEdit?: boolean;
 }
 
 export function waitingWrites(env: {
@@ -81,11 +89,12 @@ export function waitingWrites(env: {
         images: env.accepts?.mediaTaskImages === true,
         retry: !!env.features?.includes(WAITING_RETRY_FEATURE),
         check: !!env.features?.includes(WAITING_CHECK_FEATURE),
+        answerEdit: !!env.features?.includes(WAITING_ANSWER_FEATURE) && !!env.features?.includes(WAITING_ANSWER_EDIT_FEATURE),
     };
 }
 
 /** No writes at all (no bridge answering here). */
-export const NO_WAITING_WRITES: WaitingWrites = { sent: false, sentDay: false, note: false, file: false, answer: false, images: false, retry: false, check: false };
+export const NO_WAITING_WRITES: WaitingWrites = { sent: false, sentDay: false, note: false, file: false, answer: false, images: false, retry: false, check: false, answerEdit: false };
 
 /** Kinds the bridge marks sent (anything else: 409 `waiting.not-sendable`). */
 const SENDABLE_KINDS: ReadonlySet<string> = new Set(['letter', 'family', 'other']);
@@ -166,7 +175,11 @@ export type WaitingWriteCode =
     | 'audit-none' | 'audit-changed'
     // A check sealed as the app paired here (spec 175 K1): the pairing no longer holds (401 device.unpaired, forgotten
     // here — pair again); the bridge took the request's nonce already (the first may have been written — never again).
-    | 'unpaired' | 'replay';
+    | 'unpaired' | 'replay'
+    // spec 185: the task has the person's answer already, not taken up yet (409 `waiting.answered`, `answer`); an
+    // answer's change: the agent took it up already (409 `answer.taken`), another answer is there now (409
+    // `answer.changed`, `at`), it cannot be taken back (409 `answer.no-undo`).
+    | 'answered' | 'taken' | 'answer-changed' | 'no-undo';
 
 export interface WaitingWriteRefused {
     ok: false;
@@ -196,6 +209,8 @@ export interface WaitingWriteRefused {
     sameImage?: number;
     /** `audit-changed`: the tasks changed since the fix ("T0004"). */
     changed?: string[];
+    /** `answered`: the answer the task holds already (absent: not said). */
+    answer?: LiveAnswered;
 }
 
 export interface WaitingSentDone {
@@ -242,6 +257,8 @@ export interface WaitingFileDone {
      * this is the research's sentence of where it holds the file and since when ('' = not said).
      */
     stillWaiting?: string;
+    /** Sent with `X-Strom-Answer-Follows` (spec 185): the file is the task's, which waits for the answer's text. */
+    follows?: true;
 }
 
 export type WaitingFileResult = WaitingFileDone | WaitingWriteRefused;
@@ -280,9 +297,19 @@ function refusal(status: number, body: unknown, retryAfter: string | null | unde
     });
     const held = status === 409 || status === 507 ? writeHeldOfCode(code, r.error, r.params) : null;
     if (held) return { ...out('held'), held };
-    const gone = code === 'waiting.none' || code === 'group.none';
+    const gone = code === 'waiting.none' || code === 'group.none' || code === 'task.none' || code === 'answer.none';
     if (status === 404) return out(gone ? 'none' : 'unknown');
     if (status === 409) {
+        if (code === 'waiting.answered') {
+            const answer = liveAnswered(r.answer);
+            return { ...out('answered'), ...(answer ? { answer } : {}) };
+        }
+        if (code === 'answer.taken') return out('taken');
+        if (code === 'answer.no-undo') return out('no-undo');
+        if (code === 'answer.changed') {
+            const at = cleanText(r.at, 40);
+            return { ...out('answer-changed'), ...(at ? { at } : {}) };
+        }
         if (code === 'waiting.changed') {
             const at = cleanText(r.at, 40);
             return { ...out('changed'), ...(at ? { at } : {}) };
@@ -384,6 +411,7 @@ export function waitingFileReply(status: number, body: unknown, retryAfter?: str
         return {
             ok: true, input: mediaReplyId(body) ?? '', ...(head ? { head } : {}), ...(parent ? { parent } : {}),
             ...(known ? { stillWaiting: said } : {}),
+            ...(!known && r?.state === 'waiting' && r.follows === true ? { follows: true as const } : {}),
         };
     }
     return refusal(status, body, retryAfter);
@@ -396,6 +424,12 @@ export interface WaitingAnswerDone {
     /** The research's version after the write, and the one it was made on ('' / absent: not said). */
     head: string;
     parent?: string;
+    /** spec 185 (`waiting.answer.edit`): the answer as kept, until the agent takes it up (absent: not said). */
+    answered?: LiveAnswered;
+    /** spec 185: the task's place in the queue now (1 = first; absent: not said). */
+    pos?: number;
+    /** spec 185: the task's state now (`open`; an answer taken back: `waiting`; absent: not said). */
+    state?: 'open' | 'waiting';
 }
 
 export type WaitingAnswerResult = WaitingAnswerDone | WaitingWriteRefused;
@@ -406,7 +440,13 @@ export function waitingAnswerReply(status: number, body: unknown, retryAfter?: s
         const r = asRecord(body);
         if (!r) return refusal(0, null, null);
         const parent = isResearchHead(r.parent);
-        return { ok: true, task: researchTaskRef(r.task) ?? '', head: isResearchHead(r.head) ?? '', ...(parent ? { parent } : {}) };
+        const answered = liveAnswered(r.answered);
+        const pos = typeof r.pos === 'number' && Number.isInteger(r.pos) && r.pos >= 1 && r.pos <= 1_000_000 ? r.pos : null;
+        const state = r.state === 'open' || r.state === 'waiting' ? r.state : null;
+        return {
+            ok: true, task: researchTaskRef(r.task) ?? '', head: isResearchHead(r.head) ?? '', ...(parent ? { parent } : {}),
+            ...(answered ? { answered } : {}), ...(pos !== null ? { pos } : {}), ...(state ? { state } : {}),
+        };
     }
     return refusal(status, body, retryAfter);
 }
@@ -683,13 +723,26 @@ export function getGroupNote(base: string, key: string, opts: { timeoutMs?: numb
         { method: 'GET' }, groupNoteReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
+/** A task's file followed by the answer's text (spec 185 V4): the task waits for the text, the file is the answer's. */
+export const ANSWER_FOLLOWS_HEADER = 'X-Strom-Answer-Follows';
+
+/**
+ * How an answer goes (spec 185 §3, V4): `first` — the task goes first in the queue; `follows` — a file before the text
+ * says the text follows. Both only with `waiting.answer.edit` (an older research refuses `first` as a bad body, and
+ * the header is the newer research's); `follows` only when there is a file and text after it.
+ */
+export function answerSendPlan(writes: Pick<WaitingWrites, 'answerEdit'>, opts: { file: boolean; text: boolean }): { first: boolean; follows: boolean } {
+    const edit = writes.answerEdit === true;
+    return { first: edit && opts.text, follows: edit && opts.file && opts.text };
+}
+
 /**
  * Add a file to a task: the originals' path (`PUT <base>/media/<sha256>`)
  * with `X-Strom-Task`. The person comes from the task, not from the app.
  * `maxBytes`: the research's limit (`accepts.media.max`).
  */
 export async function putWaitingFile(base: string, task: string, file: Blob & { name?: string },
-    opts: { maxBytes?: number | null; timeoutMs?: number } = {}): Promise<WaitingFileResult> {
+    opts: { maxBytes?: number | null; timeoutMs?: number; follows?: boolean } = {}): Promise<WaitingFileResult> {
     const ref = researchTaskRef(task);
     if (!ref || ref !== task) return notSent();
     if (file.size > (opts.maxBytes ?? DEFAULT_MEDIA_MAX_BYTES)) return { ok: false, code: 'too-large', status: 0, retryAfter: null, reason: '' };
@@ -700,7 +753,9 @@ export async function putWaitingFile(base: string, task: string, file: Blob & { 
         return notSent();
     }
     const headers = uploadHeaders({ mimeType: file.type, name: file.name || 'file' }, { task: ref });
-    return bridgeRequest(base, `${base}|PUT|media/${sha}|${ref}`, `${base}/media/${sha}`, { method: 'PUT', headers, body: file },
+    // The answer's text follows (spec 185 V4): the task keeps waiting for it (only with `waiting.answer.edit`).
+    if (opts.follows) headers[ANSWER_FOLLOWS_HEADER] = '1';
+    return bridgeRequest(base, `${base}|PUT|media/${sha}|${ref}${opts.follows ? '|follows' : ''}`, `${base}/media/${sha}`, { method: 'PUT', headers, body: file },
         waitingFileReply, opts.timeoutMs ?? Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000));
 }
 
@@ -721,15 +776,65 @@ export function waitingAnswerText(text: string): string | null {
  * The person's answer to a task (`POST <base>/waiting/<T…>` `{do: "answer",
  * text, expect}`, `waiting.answer`): the task goes back to the queue with it,
  * no agent starts. `expect`: the item's `at` as read (another one now: 409
- * `changed`, nothing written). The same answer twice: 404 `none` (taken as done).
+ * `changed`, nothing written). The same answer twice: 404 `none` (taken as done); with `waiting.answer.edit` a task
+ * answered already and not taken up yet: 409 `answered` with that answer.
  */
-export function answerWaiting(base: string, task: string, answer: { text: string; expect?: string }, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerResult> {
+export function answerWaiting(base: string, task: string, answer: { text: string; expect?: string; first?: boolean }, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerResult> {
     const ref = researchTaskRef(task);
     const text = waitingAnswerText(answer.text);
     if (!ref || ref !== task || !text) return Promise.resolve(notSent());
     const expect = typeof answer.expect === 'string' && answer.expect ? answer.expect : undefined;
-    const body = JSON.stringify({ do: 'answer', text, ...(expect ? { expect } : {}) });
+    // `first` (spec 185, `waiting.answer.edit` only — an older research refuses it): the task first in the queue.
+    const body = JSON.stringify({ do: 'answer', text, ...(expect ? { expect } : {}), ...(answer.first === true ? { first: true } : {}) });
     return bridgeRequest(base, `${base}|POST|waiting/${ref}|answer|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
+        { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
+}
+
+/** An answer with its files sent (sendWaitingAnswerWithFiles): the outcome, and how many files went (counted from `from`). */
+export interface WaitingAnswerSent {
+    res: WaitingAnswerResult;
+    /** The files sent so far, those of an earlier try included (`from` + this try's). */
+    sentFiles: number;
+    /** The refusal came from a file (the text was not sent). */
+    atFile?: true;
+}
+
+/**
+ * An answer and its files (spec 185 §3, V4): the files first (each once; `from` = those an earlier try sent), then
+ * the text — an answer never goes without what it speaks of. With `waiting.answer.edit` each file says the text
+ * follows (the task keeps waiting for it) and the answer goes first in the queue; an older research hands the task
+ * back with its file, so its "none" for the text after a file sent counts as saved.
+ */
+export async function sendWaitingAnswerWithFiles(base: string, task: string, answer: { text: string; expect?: string },
+    files: readonly (Blob & { name?: string })[], writes: Pick<WaitingWrites, 'answerEdit'>,
+    opts: { from?: number; maxBytes?: number | null; onFile?: (sent: number) => void } = {}): Promise<WaitingAnswerSent> {
+    let sentFiles = Math.max(0, opts.from ?? 0);
+    const plan = answerSendPlan(writes, { file: files.length > sentFiles, text: !!waitingAnswerText(answer.text) });
+    while (sentFiles < files.length) {
+        const res = await putWaitingFile(base, task, files[sentFiles], { maxBytes: opts.maxBytes, follows: plan.follows });
+        if (!res.ok) return { res, sentFiles, atFile: true };
+        sentFiles++;
+        opts.onFile?.(sentFiles);
+    }
+    const res = await answerWaiting(base, task, { ...answer, first: plan.first });
+    if (!res.ok && res.code === 'none' && sentFiles > 0 && writes.answerEdit !== true) {
+        return { res: { ok: true, task, head: '' }, sentFiles };
+    }
+    return { res, sentFiles };
+}
+
+/**
+ * The person's answer changed until the agent takes it up (`POST <base>/tasks/<T…>/answer` `{do: "edit", text,
+ * expect}`, `waiting.answer.edit`, spec 185): `expect` is the answer's `at` as read (another one there now: 409
+ * `answer-changed`; taken up already: `taken`; none any more: `none`). The task keeps its place in the queue.
+ */
+export function editWaitingAnswer(base: string, task: string, answer: { text: string; expect: string }, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerResult> {
+    const ref = researchTaskRef(task);
+    const text = waitingAnswerText(answer.text);
+    const expect = typeof answer.expect === 'string' && answer.expect.trim() && answer.expect.length <= 40 ? answer.expect : '';
+    if (!ref || ref !== task || !text || !expect) return Promise.resolve(notSent());
+    const body = JSON.stringify({ do: 'edit', text, expect });
+    return bridgeRequest(base, `${base}|POST|tasks/${ref}/answer|${body}`, `${base}/tasks/${encodeURIComponent(ref)}/answer`,
         { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 

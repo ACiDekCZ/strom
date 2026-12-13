@@ -339,7 +339,9 @@ export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-do
     // tree's way of searching (by itself / only what is planned), the places' history turned on by itself.
     | 'history-plan' | 'history-mode' | 'history-places-self'
     // A file of the tree sent to the research straight (`PUT media`, not a task's): originals, a document's pages.
-    | 'media-send';
+    | 'media-send'
+    // The person's answer changed or taken back until the agent takes it up (spec 185, `POST tasks/<T…>/answer`).
+    | 'waiting-answer-edit';
 
 export type ResearchDeviceAction = ResearchLinkAction | ResearchBridgeAction | ResearchDeviceExtra;
 
@@ -379,6 +381,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'conflict-decide': 'conflict.decide', 'hypothesis-decide': 'hypothesis.decide', 'decide-bulk': 'decide.bulk', 'here-pair': false,
     // spec 175 K1.1: a check of a site answered through the gateway when it says so (`device.actions`: waiting.check).
     'waiting-check': 'waiting.check',
+    // spec 185: an answer changed or taken back through the gateway when it says so (`device.actions`: waiting.answer.edit).
+    'waiting-answer-edit': 'waiting.answer.edit',
     // spec 177 §9: a conflict of the sources decided through the gateway when it says so (`device.actions`: conflict.claims).
     'conflict-claim': 'conflict.claims',
     // The agent's work in the research's terminal on the computer, started by the gateway (K3.15 `device/agent`): the
@@ -513,6 +517,8 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
         if (what === 'fix' || what === 'unfix' || what === 'unkeep') return 'waiting-fix';
         return 'waiting-answer';
     }
+    // The person's answer changed or taken back until the agent takes it up (spec 185).
+    if (/^tasks\/[^/]+\/answer$/.test(p)) return 'waiting-answer-edit';
     // A file or a book's images answering what waits; any other file of the tree sent straight (originals, pages).
     if (method === 'PUT' && p.startsWith('media/')) return task ? 'waiting-file' : 'media-send';
     if (p.startsWith('queue/')) {
@@ -609,7 +615,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
-    'run-finish': 'hide', 'queue-state': 'hide', 'waiting-file': 'hide', 'waiting-import': 'hide', 'waiting-fix': 'hide',
+    'run-finish': 'hide', 'queue-state': 'hide', 'waiting-file': 'hide', 'waiting-answer-edit': 'hide', 'waiting-import': 'hide', 'waiting-fix': 'hide',
     'houses-read': 'show', 'house-request': 'hide', 'house-confirm': 'hide', 'house-material': 'hide', 'houses-auto': 'hide',
     'book-aside': 'hide', 'branch-mode': 'hide', 'offline-tree': 'hide', 'history-place': 'hide', 'media-send': 'hide',
     'history-plan': 'hide', 'history-mode': 'hide', 'history-places-self': 'hide',
@@ -3778,6 +3784,51 @@ export interface WaitingConflict {
 
 /** `/status.features`: a waiting task can go back to the agent from the app (`retry` of its item, `{do: "retry"}`; spec 089). */
 export const WAITING_RETRY_FEATURE = 'waiting.retry';
+
+/**
+ * `/status.features` (spec 185): one word for the person's answer that can be changed until the agent takes it up — the
+ * answer goes first in the queue (`first: true`), the queue's tasks say `answered`, `POST tasks/<T…>/answer` edits or
+ * takes it back, an answer twice is 409 `waiting.answered`, and a task's file followed by the answer's text says so
+ * (`X-Strom-Answer-Follows: 1`). A device's gateway names it in `device.actions` too.
+ */
+export const WAITING_ANSWER_EDIT_FEATURE = 'waiting.answer.edit';
+
+/** Longest answer text kept from the research (the bridge takes 4000 characters; a cut one says `cut`). */
+const MAX_ANSWERED_TEXT = 4000;
+
+/**
+ * The person's answer a task holds until the agent takes it up (spec 185, `answered` of a queue's task, of a write's
+ * reply, and `answer` of 409 `waiting.answered`): when, its text (`cut`: the research gives only its start), where it
+ * was given (the app, or the research's own menu or window), the device it came from, and whether it can be taken
+ * back (`undo`: absent = not said).
+ */
+export interface LiveAnswered {
+    at: string;
+    text: string;
+    cut?: true;
+    givenIn: 'app' | 'terminal';
+    device?: DeviceClient;
+    undo?: boolean;
+}
+
+/** An answer as the research says it, checked (untrusted: no time or no text = none). */
+export function liveAnswered(value: unknown): LiveAnswered | null {
+    const r = asRecord(value);
+    if (!r) return null;
+    const at = typeof r.at === 'string' && Number.isFinite(Date.parse(r.at)) ? r.at.slice(0, 40) : '';
+    const raw = typeof r.text === 'string' ? r.text.replace(/\r\n?/g, '\n')
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim() : '';
+    if (!at || !raw) return null;
+    const text = raw.length > MAX_ANSWERED_TEXT ? raw.slice(0, MAX_ANSWERED_TEXT) : raw;
+    const device = sanitizeResearchClient(r.device);
+    return {
+        at, text, ...(r.cut === true || text !== raw ? { cut: true as const } : {}),
+        givenIn: r.givenIn === 'terminal' ? 'terminal' : 'app',
+        ...(device ? { device } : {}),
+        ...(typeof r.undo === 'boolean' ? { undo: r.undo } : {}),
+    };
+}
 /**
  * `/status.features` (research 1.43, `strom task wait --take-back`): a task of an instruction asks the person's yes
  * to take back facts or records of the research — its waiting item's `wait: {takeBack: [ID…], yes, no}` (the

@@ -137,8 +137,11 @@ describe('where Retry with the agent stands among an item\'s actions', () => {
     // with `retry` stand with the actions of a website, Retry first; without `retry` as before.
     describe('another kind with retry (K1.6)', () => {
         const other = { kind: 'other', url: 'https://www.mza.cz/actapublica/matrika/detail/6781', actions: ['answer', 'chat', 'file', 'sent'] };
+        // A research whose bridge does not take the answer (spec 185: with `waiting.answer` a letter, a family's question
+        // and another item are answered in the app, LETTER_ORDER — below).
+        const OLD: WaitingWrites = { ...W, answer: false };
         const full = (w: LiveWaiting, ctx: Partial<Parameters<typeof waitingActions>[1]> = {}) =>
-            waitingActions(w, { writes: W, links: true, phone: false, retry: true, ...ctx });
+            waitingActions(w, { writes: OLD, links: true, phone: false, retry: true, ...ctx });
 
         it('"Other", a letter and a family\'s question: Retry first, then the answer, the website, the chat', () => {
             for (const kind of ['other', 'letter', 'family']) {
@@ -147,7 +150,17 @@ describe('where Retry with the agent stands among an item\'s actions', () => {
                 expect(full(w)![0]).toEqual({ key: 'retry', via: 'bridge', ai: false });
             }
             // The extension not connected: outlined after the answer.
-            expect(keys(item('T1575', { why: 'no-extension', can: true }, other))).toEqual(['answer', 'retry', 'web', 'chat']);
+            expect(full(item('T1575', { why: 'no-extension', can: true }, other))!.map(v => v.key)).toEqual(['answer', 'retry', 'web', 'chat']);
+        });
+
+        it('answered in the app (spec 185): Retry first, then the answer through the bridge, a file, the website, Sent, the chat', () => {
+            for (const kind of ['other', 'letter', 'family']) {
+                const w = item('T1575', { why: 'screen', screen: true, can: true }, { ...other, kind });
+                expect(keys(w)).toEqual(['retry', 'answer', 'web', 'sent', 'chat']);
+                expect(waitingActions(w, { writes: { ...W, file: true }, links: true, phone: false, retry: true })!.map(v => `${v.key}:${v.via}`))
+                    .toEqual(['retry:bridge', 'answer:bridge', 'file:bridge', 'web:web', 'sent:terminal', 'chat:terminal']);
+            }
+            expect(keys(item('T1575', { why: 'no-extension', can: true }, other))).toEqual(['answer', 'retry', 'web', 'sent', 'chat']);
         });
 
         it('a website and a check of a website with retry', () => {
@@ -160,11 +173,13 @@ describe('where Retry with the agent stands among an item\'s actions', () => {
         it('as before (null): no retry, an older bridge, a phone, where the caller does not ask; the decisions never', () => {
             const w = item('T1575', { why: 'held', can: true }, other);
             expect(full(item('T1575', undefined, other))).toBeNull();
-            expect(full(w, { writes: { ...W, retry: false } })).toBeNull();
-            expect(full(w, { writes: { answer: true, images: true } })).toBeNull();
+            expect(full(w, { writes: { ...OLD, retry: false } })).toBeNull();
+            expect(full(w, { writes: { answer: false, images: true } })).toBeNull();
             expect(full(w, { phone: true, links: false })).toBeNull();
             expect(full(w, { retry: false })).toBeNull();
             expect(full(w, { retry: undefined })).toBeNull();
+            // The bridge takes the answer (spec 185): in the app, whatever the retry.
+            expect(full(item('T1575', undefined, other), { writes: W })!.map(v => v.key)).toEqual(['answer', 'web', 'sent', 'chat']);
             const takeover = item('T1575', { why: 'held', can: true }, { ...other, kind: 'takeover' });
             const permission = item('T1575', { why: 'held', can: true }, { ...other, kind: 'permission', host: 'www.mza.cz' });
             expect([takeover.kind, permission.kind]).toEqual(['takeover', 'permission']);

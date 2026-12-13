@@ -663,7 +663,7 @@ export const waitingTaskMethods = uiModule({
         }
         const task = researchTaskRef(w.id);
         // Back to the agent (spec 089) is never the panel's action.
-        if (v.key === 'images' || v.key === 'retry') return null;
+        if (v.key !== 'answer' && v.key !== 'chat' && v.key !== 'folder') return null;
         const taskDo = v.key === 'answer' ? undefined : v.key;
         const url = task ? this.activeResearchLink('task', { task, taskDo }) : null;
         if (!url) return null;

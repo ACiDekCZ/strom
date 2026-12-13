@@ -25,7 +25,7 @@
 import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
-import { TASK_TAKE_BACK_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeWaitingTakeBack, type WaitingTakeBack } from '../research-link.js';
+import { TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeWaitingTakeBack, type WaitingTakeBack } from '../research-link.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
 
 // ——— features ———
@@ -49,6 +49,8 @@ export interface DeviceResearchFeatures {
     runFinish?: boolean;
     /** A task asking to take back facts or records answers Yes / No (`task.takeBack`; its item's `wait`). */
     takeBack?: boolean;
+    /** The answer goes first in the queue and a file before its text says so (`waiting.answer.edit`, spec 185). */
+    answerEdit?: boolean;
 }
 
 /** The features of a `/status` (its `features`, or the list itself); anything else: none. */
@@ -64,6 +66,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(WAITING_SENT_DAY_FEATURE) ? { sentDay: true } : {}),
         ...(has.has('run.finish') ? { runFinish: true } : {}),
         ...(has.has(TASK_TAKE_BACK_FEATURE) ? { takeBack: true } : {}),
+        ...(has.has(WAITING_ANSWER_EDIT_FEATURE) ? { answerEdit: true } : {}),
     };
 }
 

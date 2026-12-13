@@ -3177,6 +3177,8 @@ export const researchOverviewMethods = uiModule({
         const actionsAnchor = (): HTMLElement => detail.querySelector<HTMLElement>('.waiting-more') ?? detail.querySelector<HTMLElement>('.waiting-actions') ?? detail;
         for (const v of views) {
             if (v.key === 'chat' && audited) continue;
+            // A letter's own actions (spec 185 §1) stand under its rolled-out answer (appendLetterAnswer), never here.
+            if (v.key === 'file' || v.key === 'sent' || v.key === 'unsent' || v.key === 'note') continue;
             // Back to the agent through the bridge (spec 089 §1.2): no mark, its count on the button.
             if (v.key === 'retry') {
                 const a = this.waitingRetryAction(s, w);

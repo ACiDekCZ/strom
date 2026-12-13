@@ -50,7 +50,7 @@ describe('what the status says (research 1.27)', () => {
         expect(sanitizeAccepts({ media: { taskImages: true } })?.mediaTaskImages).toBe(true);
         for (const v of ['true', 1, {}, false, undefined]) expect(sanitizeAccepts({ media: { taskImages: v } })).not.toHaveProperty('mediaTaskImages');
         expect(waitingWrites({ features: [WAITING_ANSWER_FEATURE], accepts: sanitizeAccepts({ media: { task: true, taskImages: true } }) }))
-            .toEqual({ sent: false, sentDay: false, note: false, file: true, answer: true, images: true, retry: false, check: false });
+            .toEqual({ sent: false, sentDay: false, note: false, file: true, answer: true, images: true, retry: false, check: false, answerEdit: false });
         expect(waitingWrites({ features: ['waiting.sent'], accepts: sanitizeAccepts({ media: { task: true } }) })).toMatchObject({ answer: false, images: false });
     });
 
@@ -130,10 +130,11 @@ describe('an item\'s actions (§1, §5, §9)', () => {
         expect(keys(waitingActions(items([checkItem()])[0], ctx({ phone: true })))).toEqual(['web:web']);
     });
 
-    it('other kinds keep their actions (null); a bad task id offers only the website', () => {
-        for (const kind of ['letter', 'family', 'other', 'takeover']) {
-            expect(waitingActions(items([{ id: 'T0001', what: 'x', kind, actions: ['answer'] }])[0], ctx())).toBeNull();
+    it('a letter, a family\'s question, another item: the answer in the app (spec 185); other kinds keep their actions (null); a bad task id offers only the website', () => {
+        for (const kind of ['letter', 'family', 'other']) {
+            expect(keys(waitingActions(items([{ id: 'T0001', what: 'x', kind, actions: ['answer'] }])[0], ctx()))).toEqual(['answer:bridge']);
         }
+        expect(waitingActions(items([{ id: 'T0001', what: 'x', kind: 'takeover', actions: ['answer'] }])[0], ctx())).toBeNull();
         expect(keys(waitingActions(items([webItem({ id: 'X12' })])[0], ctx()))).toEqual(['web:web']);
     });
 
@@ -378,7 +379,7 @@ describe('files given their numbers (§3)', () => {
 
 describe('the bridge\'s answers, typed', () => {
     it('an answer: 200 the task back; every refusal by its code', () => {
-        expect(waitingAnswerReply(200, { task: 'T0420', state: 'open', head: HEAD, parent: HEAD })).toEqual({ ok: true, task: 'T0420', head: HEAD, parent: HEAD });
+        expect(waitingAnswerReply(200, { task: 'T0420', state: 'open', head: HEAD, parent: HEAD })).toEqual({ ok: true, task: 'T0420', head: HEAD, parent: HEAD, state: 'open' });
         expect(waitingAnswerReply(404, { code: 'waiting.none', id: 'T0420' })).toMatchObject({ ok: false, code: 'none', status: 404 });
         expect(waitingAnswerReply(409, { code: 'waiting.changed', id: 'T0420', at: '2026-11-03T10:00:00Z' }))
             .toMatchObject({ ok: false, code: 'changed', at: '2026-11-03T10:00:00Z' });
@@ -459,7 +460,7 @@ describe('the requests', () => {
     it('an answer: POST <token>/waiting/<T…> {do: answer, text, expect}, the text NFC and trimmed', async () => {
         answer(200, { task: 'T0420', state: 'open', head: HEAD });
         expect(await answerWaiting(BASE, 'T0420', { text: '  Matriky jsou ve fondu Velkostatek Vzorov.\n', expect: AT }))
-            .toEqual({ ok: true, task: 'T0420', head: HEAD });
+            .toEqual({ ok: true, task: 'T0420', head: HEAD, state: 'open' });
         expect(calls).toHaveLength(1);
         expect(calls[0].url).toMatch(/\/waiting\/T0420\?app=/);
         expect(calls[0].init).toMatchObject({ method: 'POST', mode: 'cors', credentials: 'omit' });

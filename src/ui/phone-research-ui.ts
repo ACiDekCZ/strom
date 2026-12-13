@@ -43,7 +43,7 @@ import {
     type BridgeWriteResult, type DirectionStateDo, type DirectionWriteRefused,
 } from '../research-directions-write.js';
 import {
-    WAITING_FILE_ACCEPT, answerWaiting, postWaitingCheck, postWaitingSent, putWaitingFile, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
+    WAITING_FILE_ACCEPT, postWaitingCheck, postWaitingSent, sendWaitingAnswerWithFiles, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
     type WaitingRetryRefused, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 import { openSentDayPopover } from './waiting-sent-day.js';
@@ -1944,13 +1944,13 @@ export const phoneResearchMethods = uiModule({
                     return res.code === 'none' ? (setWaitingHere(item, { gone: true }), 'gone') : res.code === 'changed' ? 'changed'
                         : res.code === 'no-answer' ? 'no-answer' : res.code === 'busy' || res.code === 'locked' ? 'busy' : 'fail';
                 }
-                // The files first (each once), then the answer: an answer never goes without what it speaks of.
-                while (sentFiles < files.length) {
-                    const res = await putWaitingFile(base, item.id, files[sentFiles]);
-                    if (!res.ok) return res.code === 'busy' || res.code === 'locked' ? 'busy' : res.code === 'none' ? 'gone' : 'fail';
-                    sentFiles++;
-                }
-                const res = await answerWaiting(base, item.id, { text, expect: item.at });
+                // The files first (each once), then the answer: an answer never goes without what it speaks of; with
+                // `waiting.answer.edit` each file says its text follows and the answer goes first (spec 185 V4).
+                const sent = await sendWaitingAnswerWithFiles(base, item.id, { text, expect: item.at }, files,
+                    { answerEdit: features?.answerEdit === true }, { from: sentFiles, onFile: (n) => { sentFiles = n; } });
+                sentFiles = sent.sentFiles;
+                const res = sent.res;
+                if (!res.ok && sent.atFile) return res.code === 'busy' || res.code === 'locked' ? 'busy' : res.code === 'none' ? 'gone' : 'fail';
                 if (res.ok) {
                     setWaitingHere(item, { answered: { at: new Date().toISOString(), files: sentFiles } });
                     this.showToast(T.answerSaved, 6000);

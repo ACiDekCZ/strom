@@ -601,7 +601,9 @@ export function textWithLinks(text: string): TextPiece[] {
  * What an item waiting for images, a website or a check offers: images sent
  * from the app, its website, an answer, a talk with the agent, its folder.
  */
-export type WaitAction = 'retry' | 'images' | 'web' | 'answer' | 'chat' | 'folder';
+export type WaitAction = 'retry' | 'images' | 'web' | 'answer' | 'chat' | 'folder'
+    // A letter, a family's question, another item answered in the app (spec 185 §1): its other actions in one list.
+    | 'file' | 'sent' | 'unsent' | 'note';
 
 /**
  * One action as shown: how it goes (its mark: `bridge` none, `terminal` the
@@ -622,6 +624,28 @@ export interface WaitActionView {
 export const IMAGES_ORDER: readonly WaitAction[] = ['retry', 'images', 'web', 'answer', 'chat', 'folder'];
 /** A website without a book and a check: the answer leads (after a main "Retry with the agent"). */
 export const ANSWER_ORDER: readonly WaitAction[] = ['retry', 'answer', 'web', 'chat', 'folder'];
+/**
+ * A letter, a family's question, another item answered in the app (spec 185 §1, D5): the answer (its form rolled out),
+ * a file with it, its website, then Sent / back to do, the query's text, the folder and a talk with the agent as links.
+ */
+export const LETTER_ORDER: readonly WaitAction[] = ['answer', 'file', 'web', 'sent', 'unsent', 'note', 'folder', 'chat'];
+/** Kinds answered in the app as a letter (spec 185 §1). */
+const LETTER_KINDS: ReadonlySet<string | undefined> = new Set(['letter', 'family', 'other']);
+
+/** An item answered in the app as a letter, a family's question or another item (spec 185 §1): its kind and the research offers the answer. */
+export function waitingLetterKind(w: LiveWaiting): boolean {
+    return LETTER_KINDS.has(w.kind) && !!researchTaskRef(w.id) && (w.actions ? w.actions.includes('answer') : true);
+}
+
+/**
+ * The research's question above an answer written in the app (spec 185 §2): what the task waits on, as the research
+ * says it ('' when it says nothing more than the section's heading, "user"). The item's own text is not repeated.
+ */
+export function waitingAsk(w: Partial<Pick<LiveWaiting, 'on'>>): string {
+    const on = (w.on ?? '').trim();
+    return /^user$/i.test(on) ? '' : on;
+}
+
 /** Actions shown beside the main one (the rest under "More actions"); a wide item (≥ 760 px) one more. */
 export const MAX_SECONDARY = 2;
 export const MAX_SECONDARY_WIDE = 3;
@@ -630,7 +654,7 @@ export const PHONE_SECONDARY = 1;
 
 export interface WaitActionsContext {
     /** What the bridge takes here now (none when no bridge answers on this page). */
-    writes: Pick<WaitingWrites, 'answer' | 'images'> & Partial<Pick<WaitingWrites, 'retry' | 'check'>>;
+    writes: Pick<WaitingWrites, 'answer' | 'images'> & Partial<Pick<WaitingWrites, 'retry' | 'check' | 'file' | 'sent'>>;
     /**
      * "Retry with the agent" may stand among the actions (spec 089 §1.2): the
      * overview's item without the Deliver block only — never the small panel,
@@ -663,19 +687,33 @@ export function waitingForImages(w: LiveWaiting): boolean {
  * link and the website. Another kind the same, once the research offers
  * "Retry with the agent" at it (waitingRetryOtherKind), or a task asking to
  * take back (`takeBack`, feature task.takeBack: its Yes / No are answered
- * here); null for any other kind (its actions stay as they are).
+ * here). A letter, a family's question or another item whose answer the
+ * bridge takes (`waiting.answer`, spec 185 §1): LETTER_ORDER, the answer in
+ * the app, a file through the bridge where it takes one, Sent / back to do
+ * through the bridge where it takes them, else (and the query's text, the
+ * folder, a talk with the agent) by the task link. Null for any other kind
+ * (its actions stay as they are) and for a letter the bridge cannot answer.
  */
 export function waitingActions(w: LiveWaiting, ctx: WaitActionsContext): WaitActionView[] | null {
     const images = waitingForImages(w);
-    if (!images && w.kind !== 'web' && w.kind !== 'check' && !w.takeBack && !waitingRetryOtherKind(w, ctx)) return null;
+    const letter = !images && !w.takeBack && ctx.writes.answer && waitingLetterKind(w);
+    if (!images && !letter && w.kind !== 'web' && w.kind !== 'check' && !w.takeBack && !waitingRetryOtherKind(w, ctx)) return null;
     const task = researchTaskRef(w.id);
     const said = w.actions;
-    const offers = (a: 'answer' | 'images' | 'chat' | 'folder'): boolean => !!task && (said ? said.includes(a) : a === 'answer');
+    const offers = (a: WaitAction): boolean => !!task && (said ? (said as readonly string[]).includes(a) : a === 'answer');
     const terminal = ctx.links && !ctx.phone;
     const out: WaitActionView[] = [];
-    for (const key of images ? ctx.order ?? IMAGES_ORDER : ANSWER_ORDER) {
+    for (const key of images ? ctx.order ?? IMAGES_ORDER : letter ? LETTER_ORDER : ANSWER_ORDER) {
         if (key === 'retry') {
             continue;
+        } else if (key === 'file') {
+            if (ctx.writes.file && offers('file')) out.push({ key, via: 'bridge', ai: false });
+        } else if (key === 'sent' || key === 'unsent') {
+            // Sent while to do, back to do once sent (the research offers Sent; the bridge takes both, else the task link).
+            const phase = waitingPhase(w);
+            if (!offers('sent') || phase !== (key === 'sent' ? 'todo' : 'sent')) continue;
+            if (ctx.writes.sent) out.push({ key, via: 'bridge', ai: false });
+            else if (terminal && key === 'sent') out.push({ key, via: 'terminal', ai: false });
         } else if (key === 'web') {
             if (w.url) out.push({ key, via: 'web', ai: false });
         } else if (key === 'images') {
