@@ -4,11 +4,15 @@
  * town point's "⌂ N" counting only the houses without a point.
  */
 import { describe, expect, it } from 'vitest';
-import type { PersonId, PlaceGeo, StromData } from '../types.js';
+import type { HouseUserData, PersonId, PlaceGeo, StromData } from '../types.js';
 import type { HouseResearch } from '../house-bridge.js';
-import { collectHouses } from '../houses.js';
+import { collectHouses, type TreeHouse } from '../houses.js';
+import { MAX_ZOOM, pointInViewport } from '../map.js';
 import { collectPlaces, groupTownPoints, placeKey, type MappedPlaceInput, type TownPoint } from '../places.js';
-import { HOUSE_TOWN_GAP_PX, housesApartFromTowns, housesWithPoint, mapHouseLocation, mapHousePoints, mapHouseSummary, mapHousesSwitch } from '../map-houses.js';
+import {
+    HOUSE_TOWN_GAP_PX, housesApartFromTowns, housesWithPoint, mapHouseLocation, mapHousePoints, mapHouseSummary, mapHousesSwitch,
+    TOWN_HOUSE_ZOOM, townHousesOnMap, townHousesView, townsWithHousePoint,
+} from '../map-houses.js';
 import { HOUSE_ID, OLD_HOUSE_ID, houseResearch, houseTree } from './helpers/house-book-fixture.js';
 
 const P = (id: string) => id as PersonId;
@@ -131,5 +135,65 @@ describe('housesApartFromTowns', () => {
 
     it('a house whose town is not on the map keeps its pill', () => {
         expect(housesApartFromTowns([{ ...near, townKey: 'zalesi' }], towns, 5)).toHaveLength(1);
+    });
+});
+
+describe('the houses of a town on the map (spec 145 T13)', () => {
+    const house = (id: string, town: string, n: string): TreeHouse =>
+        ({ id: `${town}|${n}`, townKey: town, text: `čp. ${n}`, ref: { town: id, house: `čp. ${n}` }, personIds: [], numbers: [] }) as unknown as TreeHouse;
+    const houses = [house('Bělokamen', 'belokamen', '16'), house('Bělokamen', 'belokamen', '17'), house('Bělokamen', 'belokamen', '40'),
+        house('Hvozdnice', 'hvozdnice', '3')];
+    const user = {
+        'belokamen|16': { location: { lat: 49.5, lng: 15.2, how: 'manual' } },
+        'hvozdnice|3': { location: { lat: 49.7, lng: 15.4, how: 'manual' } },
+    } as unknown as Record<string, HouseUserData>;
+    const research17 = { location: { lat: 49.502, lon: 15.204, confirmed: null, sources: [] } } as unknown as HouseResearch;
+
+    it('picks the town’s houses with a point and counts the ones without', () => {
+        const none = townHousesOnMap(houses, 'belokamen', user, () => null);
+        expect(none.points.map(p => p.label)).toEqual(['16']);
+        expect(none.without).toBe(2);
+        // The research's point of čp. 17 read: two on the map, one without.
+        const read = townHousesOnMap(houses, 'belokamen', user, h => h.id === 'belokamen|17' ? research17 : null);
+        expect(read.points.map(p => [p.label, p.how])).toEqual([['16', 'manual'], ['17', 'research']]);
+        expect(read.without).toBe(1);
+        // Another town's houses are not the town's.
+        expect(townHousesOnMap(houses, 'hvozdnice', user, () => null)).toMatchObject({ without: 0, points: [{ label: '3' }] });
+        expect(townHousesOnMap(houses, 'lhota', user, () => null)).toEqual({ points: [], without: 0 });
+    });
+
+    it('offers "On the map" for a town with a point known now or one the research’s list says it placed', () => {
+        expect([...townsWithHousePoint(houses, user, () => null, () => false)].sort()).toEqual(['belokamen', 'hvozdnice']);
+        expect([...townsWithHousePoint(houses, {}, () => null, () => false)]).toEqual([]);
+        expect([...townsWithHousePoint(houses, {}, () => null, h => h.id === 'belokamen|40')]).toEqual(['belokamen']);
+        expect([...townsWithHousePoint(houses, {}, h => h.id === 'belokamen|17' ? research17 : null, () => false)]).toEqual(['belokamen']);
+    });
+
+    it('frames the town’s houses: every one in the view, a single one at the house zoom, apart from the town’s point', () => {
+        const pts = [
+            { townKey: 'belokamen', lat: 49.5, lon: 15.2 },
+            { townKey: 'belokamen', lat: 49.502, lon: 15.204 },
+            { townKey: 'belokamen', lat: 49.496, lon: 15.197 },
+        ];
+        const town: PlaceGeo = { lat: 49.499, lon: 15.201 };
+        const v = townHousesView(pts, town, 800, 600, 72);
+        for (const p of pts) {
+            const at = pointInViewport(p, v.center, v.zoom, 800, 600);
+            expect(at.x).toBeGreaterThanOrEqual(36);
+            expect(at.x).toBeLessThanOrEqual(800 - 36);
+            expect(at.y).toBeGreaterThanOrEqual(36);
+            expect(at.y).toBeLessThanOrEqual(600 - 36);
+        }
+        expect(v.zoom).toBeGreaterThanOrEqual(15);
+        expect(v.zoom).toBeLessThanOrEqual(MAX_ZOOM);
+        // One house: centred at the house zoom, more when it would still stand in its town's point.
+        expect(townHousesView([pts[0]], undefined, 800, 600)).toEqual({ center: { lat: 49.5, lon: 15.2 }, zoom: TOWN_HOUSE_ZOOM });
+        const near = townHousesView([{ townKey: 'belokamen', lat: 49.4991, lon: 15.2011 }], town, 800, 600);
+        expect(near.zoom).toBeGreaterThan(TOWN_HOUSE_ZOOM);
+        const apart = housesApartFromTowns([{ townKey: 'belokamen', lat: 49.4991, lon: 15.2011 }], new Map([['belokamen', town]]), near.zoom);
+        expect(apart.length === 1 || near.zoom === MAX_ZOOM).toBe(true);
+        // Houses far apart (two villages' worth): framed by fitBounds, never zoomed past the frame.
+        const wide = townHousesView([{ townKey: 'x', lat: 49.5, lon: 15.2 }, { townKey: 'x', lat: 49.6, lon: 15.4 }], undefined, 800, 600, 72);
+        expect(wide.zoom).toBeLessThan(13);
     });
 });

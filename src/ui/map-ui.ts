@@ -316,6 +316,7 @@ export const mapMethods = uiModule({
         this.drawMapTiles(container);
         this.drawMapMarkers(container, places);
         this.renderMapStatus(places);
+        this.renderMapTownView();
         this.renderMapTimeTip();
         // Following the research: where it works now and its trail, over the markers.
         this.applyMapFollowMarks();
@@ -674,6 +675,7 @@ export const mapMethods = uiModule({
         this.renderMapTimeControls();
         this.drawMapMarkers(container, places);
         this.renderMapStatus(places);
+        this.renderMapTownView();
         if (!openPoint) return;
         const key = openPoint;
         if (key.startsWith(MAP_HOUSE_BUBBLE)) {

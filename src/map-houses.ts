@@ -11,7 +11,7 @@
 
 import type { HouseResearch } from './house-bridge.js';
 import { housePointLabel } from './house-map.js';
-import { project } from './map.js';
+import { fitBounds, MAX_ZOOM, pointInViewport, project } from './map.js';
 import type { TreeHouse } from './houses.js';
 import { houseGroupIds } from './houses-view.js';
 import type { HouseId, HouseUserData, PersonId, PlaceGeo } from './types.js';
@@ -111,4 +111,67 @@ export function mapHousesSwitch(anyPoint: boolean, stored: boolean | null): { sh
 export function mapHouseSummary(house: Pick<TreeHouse, 'period' | 'surnames' | 'persons'>, persons: (n: number) => string): string {
     const years = house.period ? (house.period.from === house.period.to ? `${house.period.from}` : `${house.period.from}–${house.period.to}`) : '';
     return [years, house.surnames.join(' → '), house.persons > 0 ? persons(house.persons) : ''].filter(Boolean).join(' · ');
+}
+
+// ==================== THE HOUSES OF A TOWN ON THE MAP (spec 145 T13) ====================
+
+/** The houses of a town on the map: those with a point (in the tree's order) and how many have none. */
+export interface TownHousesOnMap {
+    points: MapHousePoint[];
+    /** Houses of the town without a point ("N houses without a location"). */
+    without: number;
+}
+
+/** A town's houses on the map (T13): every house of the town (with history or not) with a point, the others counted. */
+export function townHousesOnMap(
+    houses: readonly TreeHouse[], townKey: string,
+    user: Readonly<Record<HouseId, HouseUserData>> | undefined,
+    researchOf: (house: TreeHouse) => HouseResearch | null | undefined,
+): TownHousesOnMap {
+    const own = houses.filter(h => h.townKey === townKey);
+    const points = mapHousePoints(own, user, researchOf);
+    return { points, without: own.length - points.length };
+}
+
+/**
+ * The towns whose houses the Houses window offers "On the map" for (T13): a house with a point known now (the
+ * person's, the research's already read), or one the research's list says it placed (`located`, read later).
+ */
+export function townsWithHousePoint(
+    houses: readonly TreeHouse[],
+    user: Readonly<Record<HouseId, HouseUserData>> | undefined,
+    researchOf: (house: TreeHouse) => HouseResearch | null | undefined,
+    located: (house: TreeHouse) => boolean,
+): Set<string> {
+    const out = new Set<string>();
+    for (const h of houses) {
+        if (out.has(h.townKey)) continue;
+        if (mapHouseLocation(h, user, researchOf(h)) || located(h)) out.add(h.townKey);
+    }
+    return out;
+}
+
+/** The zoom a single house of a town opens at (as "On the map" of the house page). */
+export const TOWN_HOUSE_ZOOM = 16;
+
+/**
+ * The view on a town's houses (T13): every one framed (fitBounds, `padding` px), a single one at TOWN_HOUSE_ZOOM;
+ * then zoomed in while a house still stands in its town's point (HOUSE_TOWN_GAP_PX) and every one stays in the
+ * view, so the houses show as their own points where they can.
+ */
+export function townHousesView(
+    points: readonly Pick<MapHousePoint, 'townKey' | 'lat' | 'lon'>[], town: PlaceGeo | undefined,
+    width: number, height: number, padding = 60,
+): { center: PlaceGeo; zoom: number } {
+    const geos = points.map(p => ({ lat: p.lat, lon: p.lon }));
+    const fit = geos.length === 1 ? { center: geos[0], zoom: TOWN_HOUSE_ZOOM } : fitBounds(geos, width, height, padding);
+    let zoom = Math.min(fit.zoom, MAX_ZOOM);
+    const towns = town && points.length ? new Map([[points[0].townKey, town]]) : new Map<string, PlaceGeo>();
+    const allApart = (z: number): boolean => housesApartFromTowns(points, towns, z).length === points.length;
+    const allIn = (z: number): boolean => geos.every(g => {
+        const at = pointInViewport(g, fit.center, z, width, height);
+        return at.x >= padding / 2 && at.y >= padding / 2 && at.x <= width - padding / 2 && at.y <= height - padding / 2;
+    });
+    while (zoom < MAX_ZOOM && !allApart(zoom) && allIn(zoom + 1)) zoom++;
+    return { center: fit.center, zoom };
 }

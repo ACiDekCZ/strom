@@ -15649,6 +15649,12 @@ const stringsEN = {
         clearSearch: 'Clear the search',
         loadMore: (n: number) => `Show more (${n})`,
         townHouses: 'Houses in this town ›',
+        // spec 145 T13: the houses of a town on the map ("On the map" at the town in the Houses window).
+        townOnMapAria: (town: string) => `Houses of ${town} on the map`,
+        townMapTitle: (town: string) => `Houses of ${town}`,
+        townMapWithout: (n: number) => `${nEn(n, 'house', 'houses')} without a location ›`,
+        townMapList: 'The town in the Houses window',
+        townMapClose: 'Close the town view',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Family houses',
         mapLayerOffWhy: 'The research shows the houses’ points and states once it runs.',
@@ -30875,6 +30881,11 @@ const stringsCZ: StringsType = {
         clearSearch: 'Zrušit hledání',
         loadMore: (n: number) => `Zobrazit další (${n})`,
         townHouses: 'Domy obce ›',
+        townOnMapAria: (town: string) => `Domy obce ${town} na mapě`,
+        townMapTitle: (town: string) => `Domy obce ${town}`,
+        townMapWithout: (n: number) => `${nCs(n, 'dům', 'domy', 'domů')} bez polohy ›`,
+        townMapList: 'Obec v okně Domy',
+        townMapClose: 'Zavřít pohled obce',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Domy rodu',
         mapLayerOffWhy: 'Body domů z výzkumu a jejich stav ukáže výzkum, až poběží.',
@@ -45989,6 +46000,11 @@ const stringsDE: StringsType = {
         clearSearch: 'Suche aufheben',
         loadMore: (n: number) => `Weitere anzeigen (${n})`,
         townHouses: 'Häuser im Ort ›',
+        townOnMapAria: (town: string) => `Häuser von ${town} auf der Karte`,
+        townMapTitle: (town: string) => `Häuser von ${town}`,
+        townMapWithout: (n: number) => `${nDe(n, 'Haus', 'Häuser')} ohne Lage ›`,
+        townMapList: 'Der Ort im Fenster Häuser',
+        townMapClose: 'Ortsansicht schließen',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Häuser der Familie',
         mapLayerOffWhy: 'Die Punkte der Häuser und ihren Stand zeigt die Forschung, sobald sie läuft.',

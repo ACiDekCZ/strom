@@ -872,6 +872,8 @@ class TreeRendererClass {
      */
     private leaveOtherViews(): void {
         if (this.viewMode !== 'fan') this.fanView?.deactivate();
+        // A town's houses on the map (spec 145 T13) end with the map.
+        if (this.viewMode !== 'map') getUI().endMapTownView?.(false);
         if (this.viewMode === 'timeline') return;
         getUI().closeTimelinePopover?.();
         this.timelineCursor = null;

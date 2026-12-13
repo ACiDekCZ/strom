@@ -303,6 +303,12 @@ export const housesMethods = uiModule({
             input?.focus();
             return;
         }
+        // "On the map" of a town (spec 145 T13): its houses on the Map tab.
+        const townMap = t.closest<HTMLElement>('.house-town-map');
+        if (townMap) {
+            void this.showTownHousesOnMap(townMap.closest<HTMLElement>('.house-town')?.dataset.town ?? '');
+            return;
+        }
         const town = t.closest<HTMLElement>('.house-town-h');
         if (town) {
             const key = town.closest<HTMLElement>('.house-town')?.dataset.town ?? '';
@@ -410,7 +416,8 @@ export const housesMethods = uiModule({
                 <button type="button" class="secondary houses-empty-clear">${this.escapeHtml(s.clearSearch)}</button></div>`;
             return;
         }
-        list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '')).join('');
+        const onMap = this.townsWithHousePointNow();
+        list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '', onMap.has(g.townKey))).join('');
         this.watchHousesLoadMore(list);
     },
 
@@ -449,7 +456,8 @@ export const housesMethods = uiModule({
         return out;
     },
 
-    renderHouseTown(g: HouseTownGroup, district: string): string {
+    /** A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13). */
+    renderHouseTown(g: HouseTownGroup, district: string, onMap = false): string {
         if (!state) return '';
         const s = strings.houses;
         const closed = state.closedTowns.has(g.townKey);
@@ -477,11 +485,14 @@ export const housesMethods = uiModule({
             </div>` : '';
         return `
             <section class="house-town${closed ? ' is-closed' : ''}" data-town="${this.escapeHtml(g.townKey)}">
-                <button type="button" class="house-town-h" aria-expanded="${!closed}">
-                    <span class="t">${this.escapeHtml(g.town)}</span>
-                    <span class="c"><span class="c-full">${this.escapeHtml(meta)}</span><span class="c-short">${this.escapeHtml(searching ? meta : short)}</span></span>
-                    <span class="tw" aria-hidden="true">${closed ? '▸' : '▾'}</span>
-                </button>
+                <div class="house-town-hrow">
+                    <button type="button" class="house-town-h" aria-expanded="${!closed}">
+                        <span class="t">${this.escapeHtml(g.town)}</span>
+                        <span class="c"><span class="c-full">${this.escapeHtml(meta)}</span><span class="c-short">${this.escapeHtml(searching ? meta : short)}</span></span>
+                        <span class="tw" aria-hidden="true">${closed ? '▸' : '▾'}</span>
+                    </button>
+                    ${onMap ? `<button type="button" class="house-town-map" aria-label="${this.escapeHtml(s.townOnMapAria(g.town))}" title="${this.escapeHtml(s.townOnMapAria(g.town))}">${this.escapeHtml(s.page.onMap)}</button>` : ''}
+                </div>
                 ${closed ? '' : `<div class="house-town-list">${rows}${rest > 0 ? this.loadMoreHtml(g.townKey, rest) : ''}</div>${more}`}
             </section>`;
     },

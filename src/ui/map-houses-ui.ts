@@ -20,7 +20,10 @@ import { houseGroupIds } from '../houses-view.js';
 import { fetchHouse, houseCache, type HouseResearch } from '../house-bridge.js';
 import { pointInViewport } from '../map.js';
 import { HOUSE_MAP_MAX_ZOOM, houseElsewhereHtml } from '../house-map.js';
-import { housesApartFromTowns, housesWithPoint, mapHouseLocation, mapHousePoints, mapHouseSummary, mapHousesSwitch, type MapHousePoint } from '../map-houses.js';
+import {
+    housesApartFromTowns, housesWithPoint, mapHouseLocation, mapHousePoints, mapHouseSummary, mapHousesSwitch, townHousesOnMap, townHousesView,
+    townsWithHousePoint, TOWN_HOUSE_ZOOM, type MapHousePoint,
+} from '../map-houses.js';
 import { houseStateHtml } from './house-state-ui.js';
 import { requestHouseMapMove } from './house-map-ui.js';
 import { getCurrentLanguage } from '../strings.js';
@@ -65,6 +68,17 @@ let redrawQueued = false;
 
 /** The points of the houses now (every house with a point), kept until the tree, the list or a result changes. */
 let pointsNow: { sig: string; points: MapHousePoint[] } | null = null;
+
+/**
+ * The view of a town's houses (spec 145 T13): its houses highlighted, the strip over the map with the houses
+ * without a location; `forced`: the layer is on for this view only (the device's choice was off and stays so).
+ * It ends with the strip's ×, the layer's switch, Migration over time or another view than the map.
+ */
+let townView: { treeId: string; townKey: string; town: string; forced: boolean } | null = null;
+/** The research's results of a town's houses waited for before its view is framed (the rest come later). */
+const TOWN_READ_WAIT_MS = 3000;
+/** The frame's room around the houses (the corner's scope, kinds and strip stand over the map's top). */
+const TOWN_FIT_PADDING = 72;
 
 export const mapHousesMethods = uiModule({
     /** The research's result of a house for its point: the one read, else asked for in the background. */
@@ -111,9 +125,10 @@ export const mapHousesMethods = uiModule({
         return points;
     },
 
-    /** The layer's switch: shown when a house has a point, on unless switched off on this device. */
+    /** The layer's switch: shown when a house has a point, on unless switched off on this device (or on for a town's view). */
     mapHousesSwitch(): { shown: boolean; on: boolean } {
-        return mapHousesSwitch(this.mapHousePointsAll().length > 0, SettingsManager.getMapHouses());
+        const sw = mapHousesSwitch(this.mapHousePointsAll().length > 0, SettingsManager.getMapHouses());
+        return this.mapTownViewNow()?.forced && sw.shown ? { shown: true, on: true } : sw;
     },
 
     /** Is the layer drawn now (on, and not in Migration over time)? */
@@ -142,6 +157,7 @@ export const mapHousesMethods = uiModule({
         if (!this.mapCenter) return '';
         const { byId } = treeHousesNow();
         const P = strings.houses.page.map;
+        const view = this.mapTownViewNow();
         return this.mapHousePointsShown().map(p => {
             const at = pointInViewport({ lat: p.lat, lon: p.lon }, this.mapCenter!, this.mapZoom, width, height);
             if (at.x < -60 || at.y < -60 || at.x > width + 60 || at.y > height + 60) return '';
@@ -150,7 +166,9 @@ export const mapHousesMethods = uiModule({
             // Researched: the ✓ of the Houses window's row, without its day (that is in the bubble; Milan 27 Nov 2026).
             const done = !!h && this.houseResearchRow(h)?.state === 'done';
             const label = done ? `${P.point(p.label)} · ${title} · ${strings.houses.researchedMark}` : `${P.point(p.label)} · ${title}`;
-            return `<button type="button" class="map-house-pt${open === p.id ? ' is-open' : ''}${done ? ' is-done' : ''}" data-house="${esc(p.id)}"`
+            // A town's view (T13): its houses stand out, the other towns' stay quieter.
+            const town = view ? (p.townKey === view.townKey ? ' is-town' : ' is-other-town') : '';
+            return `<button type="button" class="map-house-pt${open === p.id ? ' is-open' : ''}${done ? ' is-done' : ''}${town}" data-house="${esc(p.id)}"`
                 + ` style="left:${Math.round(at.x)}px; top:${Math.round(at.y)}px;" aria-label="${esc(label)}"`
                 + ` title="${esc(title)}">${done ? '<span class="map-house-ok" aria-hidden="true">✓</span>' : ''}${esc(p.label)}</button>`;
         }).join('');
@@ -240,7 +258,10 @@ export const mapHousesMethods = uiModule({
     /** Switch the layer on or off (this device); the points and the towns' tags follow. */
     toggleMapHouses(): void {
         if (this.mapTimeOn) return;
-        SettingsManager.setMapHouses(!this.mapHousesSwitch().on);
+        const on = this.mapHousesSwitch().on;
+        // The switch ends a town's view (its layer as the device has it from now).
+        townView = null;
+        SettingsManager.setMapHouses(!on);
         this.closeMapPopup();
         this.refreshMapContent();
     },
@@ -288,4 +309,143 @@ export const mapHousesMethods = uiModule({
         TreeRenderer.presetViewMode('map');
         void TreeRenderer.renderAsync().then(() => this.showMapHouse(house.id));
     },
+
+    // ==================== THE HOUSES OF A TOWN ON THE MAP (spec 145 T13) ====================
+
+    /** The town's view now: of the tree shown and outside Migration over time; null: none (one left behind ends). */
+    mapTownViewNow(): { townKey: string; town: string; forced: boolean } | null {
+        if (townView && (townView.treeId !== (DataManager.getCurrentTreeId() ?? '') || this.mapTimeOn)) townView = null;
+        return townView;
+    },
+
+    /** The towns of the Houses window with "On the map": a house with a point, or one the research's list says it placed. */
+    townsWithHousePointNow(): ReadonlySet<string> {
+        this.houseStatesSync();
+        const b = this.houseResearchBridge();
+        const cache = b ? houseCache(b.base) : null;
+        const research = (h: TreeHouse): HouseResearch | null => {
+            const row = cache ? this.houseResearchRow(h) : null;
+            return row && cache ? cache.get(row.key) ?? null : null;
+        };
+        return townsWithHousePoint(treeHousesNow().houses, DataManager.getData().houses, research,
+            h => this.houseResearchRow(h)?.summary.located === true);
+    },
+
+    /**
+     * The research's results of a town's houses it placed and that were not read yet: read (two at a time) before the
+     * view is framed, at most TOWN_READ_WAIT_MS; what comes later shows as it comes (the frame stays).
+     */
+    async readTownHouseResults(houses: readonly TreeHouse[]): Promise<void> {
+        const b = this.houseResearchBridge();
+        if (!b) return;
+        const user = DataManager.getData().houses;
+        const cache = houseCache(b.base);
+        const todo = houses
+            .map(h => ({ h, row: this.houseResearchRow(h) }))
+            .filter(x => !!x.row?.id && x.row.summary.located !== false && !cache.get(x.row.key) && !mapHouseLocation(x.h, user, null))
+            .map(x => x.row!);
+        if (!todo.length) return;
+        for (const row of todo) asked.set(`${b.base}\u0000${row.key}`, `${row.state}|${row.at ?? ''}`);
+        const work = (async () => {
+            const next = async (): Promise<void> => {
+                const row = todo.shift();
+                if (!row) return;
+                const r = await fetchHouse(b.base, row.key);
+                if (r.ok) readCount++;
+                if (r.ok && r.house.location) this.refreshMapHouses();
+                return next();
+            };
+            await Promise.all(Array.from({ length: READ_AT_ONCE }, next));
+        })();
+        await Promise.race([work, new Promise<void>(resolve => setTimeout(resolve, TOWN_READ_WAIT_MS))]);
+    },
+
+    /**
+     * "On the map" of a town in the Houses window (T13): the Map tab framed on the town's houses with a point,
+     * those highlighted (the other towns' houses stay), the layer on for this view only, the other layers as
+     * they were; the strip over the map says how many have no location. No house with a point: the town's point.
+     */
+    async showTownHousesOnMap(townKey: string): Promise<void> {
+        const own = treeHousesNow().houses.filter(h => h.townKey === townKey);
+        if (!own.length) return;
+        await this.readTownHouseResults(own);
+        const { points } = townHousesOnMap(treeHousesNow().houses, townKey, DataManager.getData().houses, h => this.mapHouseResearch(h));
+        // To the map: the Houses window closes (as its way to the tree).
+        this.closeHousesWindow(false);
+        if (!points.length) { this.showPlaceOnMap(townKey); return; }
+        if (this.mapTimeOn) this.setMapTimeOn(false);
+        // Houses of people outside the map's scope: the whole tree (as "On the map" of the house page).
+        const scope = this.mapScopePersons();
+        if (scope && !own.some(h => h.personIds.some(id => scope.has(id)))) this.rememberMapScope('tree');
+        townView = {
+            treeId: DataManager.getCurrentTreeId() ?? '', townKey, town: own[0].ref.town,
+            forced: SettingsManager.getMapHouses() === false,
+        };
+        // A first frame (the map's own first frame of every place does not come); the real one once the map has its size.
+        this.mapCenter = { lat: points[0].lat, lon: points[0].lon };
+        this.mapZoom = TOWN_HOUSE_ZOOM;
+        this.closeMapPopup();
+        TreeRenderer.presetViewMode('map');
+        await TreeRenderer.renderAsync();
+        this.fitMapToTownHouses();
+    },
+
+    /** Frame the town's houses with a point (townHousesView) in the map as it is now. */
+    fitMapToTownHouses(): void {
+        const view = this.mapTownViewNow();
+        const container = document.getElementById('map-container');
+        if (!view || !container) return;
+        const { points } = townHousesOnMap(treeHousesNow().houses, view.townKey, DataManager.getData().houses, h => this.mapHouseResearch(h));
+        if (!points.length) return;
+        const { width, height } = this.mapViewportSize(container);
+        const fit = townHousesView(points, DataManager.getData().places?.[view.townKey], width, height, TOWN_FIT_PADDING);
+        this.mapCenter = fit.center;
+        this.mapZoom = fit.zoom;
+        if (!SettingsManager.isMapTilesAcknowledged() || !container.querySelector('.map-canvas')) return;
+        this.drawMapTiles(container);
+        this.drawMapMarkers(container, this.mapPlaces());
+        this.renderMapTownView();
+    },
+
+    /** End the town's view (the strip's ×, another view than the map); `redraw`: the open map draws without it. */
+    endMapTownView(redraw = true): void {
+        if (!townView) return;
+        townView = null;
+        const map = document.getElementById('map-container');
+        map?.querySelector('.map-town-view')?.remove();
+        if (redraw && map?.querySelector('.map-canvas') && map.getClientRects().length > 0) this.refreshMapContent();
+    },
+
+    /**
+     * The strip over the map in a town's view (T13): "Houses of <town>", "N houses without a location ›" (or
+     * "Houses of the town ›" when every one has a point) back to the Houses window on the town, and × to end the view.
+     */
+    renderMapTownView(): void {
+        const corner = document.querySelector<HTMLElement>('#map-container .map-topleft');
+        if (!corner) return;
+        const view = this.mapTownViewNow();
+        let box = corner.querySelector<HTMLElement>('.map-town-view');
+        if (!view) { box?.remove(); return; }
+        const H = strings.houses;
+        const { without } = townHousesOnMap(treeHousesNow().houses, view.townKey, DataManager.getData().houses, h => this.mapHouseResearch(h));
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'map-town-view';
+            box.setAttribute('role', 'group');
+            box.addEventListener('click', e => {
+                const t = e.target as HTMLElement;
+                const now = this.mapTownViewNow();
+                if (!now) return;
+                if (t.closest('.map-town-view-x')) { this.endMapTownView(); return; }
+                if (t.closest('.map-town-view-list')) this.showTownHouses(now.town);
+            });
+            corner.appendChild(box);
+        }
+        box.setAttribute('aria-label', H.townMapTitle(view.town));
+        box.innerHTML = `<span class="map-town-view-mark" aria-hidden="true">⌂</span>`
+            + `<span class="map-town-view-name" title="${esc(H.townMapTitle(view.town))}">${esc(H.townMapTitle(view.town))}</span>`
+            + `<button type="button" class="map-link map-town-view-list" title="${esc(H.townMapList)}">${esc(without > 0 ? H.townMapWithout(without) : H.townHouses)}</button>`
+            + `<button type="button" class="map-town-view-x" aria-label="${esc(H.townMapClose)}" title="${esc(H.townMapClose)}">×</button>`;
+    },
 });
+

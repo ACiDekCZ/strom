@@ -116,6 +116,11 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         clearSearch: 'Wyczyść wyszukiwanie',
         loadMore: (n: number) => `Pokaż więcej (${n})`,
         townHouses: 'Domy w miejscowości ›',
+        townOnMapAria: (town: string) => `Domy w miejscowości ${town} na mapie`,
+        townMapTitle: (town: string) => `Domy w miejscowości ${town}`,
+        townMapWithout: (n: number) => `${nPl(n, 'dom', 'domy', 'domów')} bez położenia ›`,
+        townMapList: 'Miejscowość w oknie Domy',
+        townMapClose: 'Zamknij widok miejscowości',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Domy rodu',
         mapLayerOffWhy: 'Punkty domów z badania i ich stan pokaże badanie, gdy będzie działać.',
