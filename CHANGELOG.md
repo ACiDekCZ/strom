@@ -2,6 +2,10 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.39.0
+
+- **Tree check in one place**: *Actions* has *Tree check* in place of *Data quality* (*Check the tree…* while the tree has no report); it opens the latest report, with every kept report in a list on its left – the whole tree, a person, a direction, an import – each with its date, its AI checks and their state, two of each scope and up to 20 in all. A finished AI check with new findings puts a dot at *Tree check*, at *Actions* and at the tree's row until its report is opened. A person's page has the row *Person check* with *Report ›* and *Check again…*, the card and a direction's ⋯ open their last report, and *Tree overview › Data quality* only counts and leads into the report: one wording of the counts everywhere (*2 errors, 7 to check · 11 leads*), and *Show in the report ›* recalculates the built-in checks of the latest whole-tree report instead of making a new one, keeping its AI findings. A report starts with *First:* and its first step, says under an action when it changes the tree's data or adds a task to the research queue, never greys out a button without a reason beside it, and an older report is read only with *Open the current one*; its AI findings can still be decided. A person's or a direction's report lists only its own steps and counts the whole tree's. *Check…* starts with no AI check ticked (*Recommended*, *As last time*) and says above the button what happens: built-in checks at once and free, or the scope, the number of AI checks, the time and that it uses the subscription. An AI check starts *Now* in the research terminal alongside the running research or *After the current task*; a check of the same scope already waiting or running is opened instead of a second one, and a slow answer of the research no longer shows as an error. On a phone the window shows the reports first, then the report.
+
 ## 3.38.0
 
 *Released 12 December 2026.*

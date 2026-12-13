@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.39.0
+
+- **Kontrola stromu na jednom místě**: v *Akcích* je *Kontrola stromu* místo *Kvality dat* (bez zprávy *Zkontrolovat strom…*); otevře poslední zprávu a vlevo seznam všech uložených zpráv – celý strom, osoba, linie, import – s datem, AI kontrolami a jejich stavem, z každého rozsahu dvě, celkem až 20. Hotová AI kontrola s novými nálezy dá tečku ke *Kontrole stromu*, k *Akcím* a k řádku stromu, dokud se zpráva neotevře. Stránka osoby má řádek *Kontrola osoby* se *Zpráva ›* a *Zkontrolovat znovu…*, karta a ⋯ linie otevřou svou poslední zprávu a *Přehled stromu › Kvalita dat* jen počítá a vede do zprávy: počty všude stejně (*2 chyby, 7 k ověření · 11 stop*) a *Ukázat ve zprávě ›* přepočítá zabudované kontroly poslední zprávy celého stromu místo nové zprávy, AI nálezy zůstanou. Zpráva začíná *Nejdřív:* s prvním krokem, pod akcí řekne, když změní data stromu nebo přidá úkol do fronty výzkumu, žádné tlačítko není šedé bez důvodu vedle něj a starší zpráva je jen ke čtení s *Otevřít aktuální*; její AI nálezy jde dál rozhodnout. Zpráva osoby nebo linie ukazuje jen své kroky, kroky celého stromu jen spočítá. *Zkontrolovat…* začíná bez zaškrtnuté AI kontroly (*Doporučené*, *Jako minule*) a nad tlačítkem říká, co se stane: zabudované kontroly hned a zdarma, nebo rozsah, počet AI kontrol, čas a že čerpá předplatné. AI kontrola začne *Hned* v terminálu výzkumu vedle běžícího výzkumu, nebo *Po aktuálním úkolu*; kontrola téhož rozsahu, která už čeká nebo běží, se otevře místo druhé a pomalá odpověď výzkumu se už neukáže jako chyba. Na telefonu okno ukáže nejdřív zprávy, pak zprávu.
+
 ## 3.38.0
 
 *Vydáno 12. prosince 2026.*

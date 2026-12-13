@@ -4,6 +4,10 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.39.0
+
+- **Kontrola drzewa w jednym miejscu**: w *Akcjach* jest *Kontrola drzewa* zamiast *Jakości danych* (bez raportu *Sprawdź drzewo…*); otwiera najnowszy raport, a po lewej listę wszystkich zapisanych raportów – całe drzewo, osoba, linia, import – z datą, kontrolami AI i ich stanem, z każdego zakresu dwa, łącznie do 20. Zakończona kontrola AI z nowymi ustaleniami stawia kropkę przy *Kontroli drzewa*, przy *Akcjach* i przy wierszu drzewa, dopóki raport nie zostanie otwarty. Strona osoby ma wiersz *Kontrola osoby* z *Raport ›* i *Sprawdź ponownie…*, karta i ⋯ linii otwierają swój ostatni raport, a *Przegląd drzewa › Jakość danych* tylko liczy i prowadzi do raportu: liczby wszędzie tak samo (*2 błędy, 7 do sprawdzenia · 11 wskazówek*), a *Pokaż w raporcie ›* przelicza wbudowane kontrole najnowszego raportu całego drzewa zamiast tworzyć nowy; ustalenia AI zostają. Raport zaczyna się od *Najpierw:* z pierwszym krokiem, pod akcją mówi, gdy zmienia dane drzewa lub dodaje zadanie do kolejki badań, żaden przycisk nie jest wyszarzony bez powodu obok, a starszy raport jest tylko do odczytu z *Otwórz aktualny*; jego ustalenia AI można dalej rozstrzygać. Raport osoby lub linii pokazuje tylko swoje kroki, kroki całego drzewa tylko liczy. *Sprawdź…* zaczyna bez zaznaczonej kontroli AI (*Zalecane*, *Jak ostatnio*) i nad przyciskiem mówi, co się stanie: wbudowane kontrole od razu i bezpłatnie albo zakres, liczba kontroli AI, czas i że zużywa subskrypcję. Kontrola AI zaczyna się *Teraz* w terminalu badań obok trwających badań albo *Po bieżącym zadaniu*; kontrola tego samego zakresu, która już czeka lub trwa, otwiera się zamiast drugiej, a wolna odpowiedź badań nie pokazuje się już jako błąd. Na telefonie okno pokazuje najpierw raporty, potem raport.
+
 ## 3.38.0
 
 *Wydano 12 grudnia 2026.*
