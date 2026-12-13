@@ -288,7 +288,7 @@ test.describe('suggested directions', () => {
         await expect(d.locator('.suggest-bulk__item')).toHaveCount(1);
         const left = d.locator('.suggest-bulk__item[data-suggestion="S-A-P0050"]');
         await expect(left.locator('.suggest-bulk__why')).toHaveClass(/is-refused/);
-        await expect(left.locator('.suggest-bulk__why')).toContainText('not saved');
+        await expect(left.locator('.suggest-bulk__why')).toContainText('The direction was not created');
         await expect(d.locator('.suggest-bulk__cancel')).toHaveText('Close');
         await expect(d.locator('.suggest-bulk__go')).toHaveText('Try again');
         // The one made is in the list already, the suggestion gone.
