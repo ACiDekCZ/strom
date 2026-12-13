@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, Locator } from '@playwright/test';
+import { card } from './helpers.js';
 
 /**
  * An answer to a letter, a family's question, another item written in the
@@ -188,6 +189,119 @@ test.describe('Answer to a letter in the overview (spec 185)', () => {
         expect(bridge.writes).toHaveLength(1);
         expect(bridge.writes[0].body).toMatchObject({ do: 'answer', text: 'Matrika odpověděla, že zápis nemá.' });
         expect(bridge.writes[0].body).not.toHaveProperty('first');
+    });
+});
+
+/** Research links handed over (the terminal): recorded, never launched. */
+async function recordLinks(page: Page): Promise<() => Promise<string[]>> {
+    await page.evaluate(() => {
+        (window as unknown as { launched: string[] }).launched = [];
+        window.Strom.UI.handOverResearchLink = (url: string) => { (window as unknown as { launched: string[] }).launched.push(url); };
+    });
+    return () => page.evaluate(() => (window as unknown as { launched: string[] }).launched);
+}
+
+/** The small panel's dialog of the letter: its question, heading and form; the answer sent first in the queue, no terminal. */
+async function answerInDialog(page: Page, bridge: Bridge, text: string, launched: () => Promise<string[]>): Promise<void> {
+    const dialog = page.locator('#waiting-dialog .waiting-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('data-id', 'T0101');
+    await expect(dialog.locator('.waiting-answer__ask')).toHaveText(ASK);
+    await expect(dialog.locator('.waiting-answer__label')).toHaveText('Answer about the letter');
+    await expect(dialog.locator('.waiting-answer__hint')).toHaveText('The answer is saved with the task and the task goes back to the queue as the first one. The agent takes it up in its next work.');
+    await expect(dialog.locator('.waiting-answer__file-add')).toHaveText('Add a file');
+    await expect(dialog.locator('.waiting-answer__text')).toBeFocused();
+    await dialog.locator('.waiting-answer__text').fill(text);
+    await dialog.locator('.waiting-answer__send').click();
+    await expect(page.locator('.toast[data-kind="waiting-answered"]')).toContainText('Answered · task T0101 is first in the queue');
+    await expect(dialog).toHaveCount(0);
+    expect(bridge.writes).toEqual([{ kind: 'answer', task: 'T0101', body: expect.objectContaining({ do: 'answer', text, first: true }) }]);
+    expect(await launched()).toEqual([]);
+}
+
+/** "Answer" through the bridge: its plain label, no terminal mark, no AI badge. */
+async function expectPlainAnswer(button: Locator): Promise<void> {
+    await expect(button).toHaveText('Answer');
+    await expect(button.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
+}
+
+test.describe('Answer to a letter from the other places (spec 185 §1)', () => {
+    const oneLetter = (b: Bridge) => { b.waiting = b.waiting.filter(w => w.id === 'T0101'); };
+
+    test('the small panel: Answer without a mark opens its dialog with the question and the form', async ({ page }) => {
+        const bridge = await follow(page, () => {});
+        const launched = await recordLinks(page);
+        const row = page.locator('#live-panel .live-waiting-row[data-waiting-id="T0101"]');
+        const answer = row.locator('.live-waiting-answer.is-bridge[data-action="answer"]');
+        await expectPlainAnswer(answer);
+        await answer.click();
+        await answerInDialog(page, bridge, 'Matrika zápis má, kopie přijde poštou.', launched);
+    });
+
+    test('a research without waiting.answer (§8): the panel\'s Answer opens the terminal (its mark), the person\'s page has none', async ({ page }) => {
+        await follow(page, b => { b.features = ['waiting.groups']; });
+        const launched = await recordLinks(page);
+        const answer = page.locator('#live-panel .live-waiting-row[data-waiting-id="T0101"] .live-waiting-answer');
+        await expect(answer.locator('.research-open-mark')).toHaveCount(1);
+        await expect(answer).not.toHaveClass(/\bis-bridge\b/);
+        await page.evaluate(() => window.Strom.UI.showPersonPage(window.Strom.DataManager.getAllPersons().find(p => p.refn === 'P0001')!.id));
+        const pp = page.locator('#person-page-modal');
+        await pp.locator('#pp-sec-research .pp-fold-h').first().click();
+        await expect(pp.getByText('Napsat matrice Smrkov o sňatek Josefa Fíška')).toBeVisible();
+        await expect(pp.locator('[data-pp-action="research:answer"]')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.closePersonPage());
+        await answer.click();
+        await expect(page.locator('#waiting-dialog')).toHaveCount(0);
+        expect((await launched()).map(u => u.split('?')[0])).toEqual(['strom-research://task']);
+    });
+
+    test('the card\'s !: one letter of the person opens its answer in the app, not the terminal', async ({ page }) => {
+        const bridge = await follow(page, oneLetter);
+        const launched = await recordLinks(page);
+        await card(page, 'Josef').locator('.card-signal').click();
+        await answerInDialog(page, bridge, 'Matrika odpověděla dopisem.', launched);
+    });
+
+    test('the person\'s page: Answer after the task\'s text opens the form, the page steps aside', async ({ page }) => {
+        const bridge = await follow(page, () => {});
+        const launched = await recordLinks(page);
+        await expect(card(page, 'Josef')).toBeVisible();
+        await page.evaluate(() => window.Strom.UI.showPersonPage(window.Strom.DataManager.getAllPersons().find(p => p.refn === 'P0001')!.id));
+        const pp = page.locator('#person-page-modal');
+        await expect(pp).toBeVisible();
+        await pp.locator('#pp-sec-research .pp-fold-h').first().click();
+        const answer = pp.locator('[data-pp-action="research:answer"][data-pp-arg="T0101"]');
+        await expectPlainAnswer(answer);
+        // The family's question is answered in the app too: its own Answer.
+        await expect(pp.locator('[data-pp-action="research:answer"]')).toHaveCount(2);
+        await answer.click();
+        await expect(pp).toBeHidden();
+        await answerInDialog(page, bridge, 'Zápis je v matrice Smrkov, svazek 3.', launched);
+    });
+
+    test('the Table\'s bubble: Answer of a waiting task without a mark opens the form', async ({ page }) => {
+        const bridge = await follow(page, oneLetter);
+        const launched = await recordLinks(page);
+        await expect(card(page, 'Josef')).toBeVisible();
+        // The small panel (not this place's subject) out of the way of the Columns panel.
+        await page.addStyleTag({ content: '#live-panel { display: none !important; }' });
+        await page.locator('#view-mode-table').click();
+        await page.locator('#table-container .tv-cols-btn').click();
+        const panel = page.getByRole('dialog', { name: 'Columns' });
+        const group = panel.locator('.tv-cp-group[data-group="research"]');
+        await group.locator('.tv-cp-gtoggle').click();
+        await group.getByRole('button', { name: 'All columns: Research' }).click();
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        const index = await page.locator('#table-container .tv-headrow [data-col="rWait"]').getAttribute('aria-colindex');
+        const cell = page.locator(`#table-container .tv-body .tv-row [aria-colindex="${index}"].has-res`).first();
+        await cell.click();
+        const bubble = page.locator('.tv-bubble--research');
+        await expect(bubble).toBeVisible();
+        const answer = bubble.locator('.tv-rbub-slot .live-waiting-answer.is-bridge');
+        await expectPlainAnswer(answer);
+        await answer.click();
+        await answerInDialog(page, bridge, 'Odpověď přišla e-mailem.', launched);
     });
 });
 
