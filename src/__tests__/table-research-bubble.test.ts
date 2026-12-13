@@ -241,12 +241,42 @@ describe('the summary bubble (rSum)', () => {
         const order = ids(b).map(id => RESEARCH_BUBBLE_ORDER.indexOf(id));
         expect(order).toEqual([...order].sort((a, c) => a - c));
         expect(RESEARCH_BUBBLE_ORDER[RESEARCH_BUBBLE_ORDER.length - 1]).toBe('mat');
-        expect(RESEARCH_BUBBLE_ORDER.slice(0, 5)).toEqual(['wait', 'conf', 'hyp', 'agent', 'tasks']);
+        expect(RESEARCH_BUBBLE_ORDER.slice(0, 6)).toEqual(['wait', 'answered', 'conf', 'hyp', 'agent', 'tasks']);
     });
 
     it('a person with an agent, tasks and a line', () => {
         expect(ids(researchBubble(env, P('P0003'), 'rSum'))).toEqual(['agent', 'tasks', 'line']);
         expect(ids(researchBubble(env, P('P0006'), 'rSum'))).toEqual(['conf', 'line']);
+    });
+});
+
+describe('answered, waiting for the agent (spec 185 §4)', () => {
+    const queue = [{
+        id: 'T0310', state: 'next' as const, person: 'P0002', text: 'Dopis na faru o křtu',
+        answered: { at: '2026-11-10T11:30:00Z', text: 'Fara zápis nemá.', givenIn: 'app' as const, undo: true },
+    }];
+
+    it('the Awaiting cell: only an answered task is the empty circle with its line', () => {
+        const { env, P } = setup({ queue });
+        const c = researchCell(env, P('P0002'), 'rWait');
+        expect(c.research?.signal).toBe('ext');
+        expect(c.text).toBe(strings.live.waitingTask.answeredTitle);
+        // A read-only copy: nothing of the live answer.
+        expect(researchCell(setup({ queue, readOnly: true }).env, P('P0002'), 'rWait').research?.signal).not.toBe('ext');
+    });
+
+    it('its section after Awaiting decision: the line and the answer; Edit answer and Take back through the bridge only where they can go', () => {
+        const { env, P } = setup({ queue });
+        const b = researchBubble(env, P('P0002'), 'rWait', { answerEdit: true })!;
+        const sec = b.sections.find(x => x.id === 'answered')!;
+        expect(sec.title).toBe(strings.live.waitingTask.answeredTitle);
+        expect(sec.items[0]).toMatchObject({ title: 'Dopis na faru o křtu', ref: 'T0310' });
+        expect(sec.items[0].lines[1]).toBe('Fara zápis nemá.');
+        expect(sec.items[0].actions.map(a => [a.id, a.via, a.mark, a.taskId])).toEqual([
+            ['answerEdit', 'bridge', null, 'T0310'], ['answerUndo', 'bridge', null, 'T0310'],
+        ]);
+        expect(researchBubble(env, P('P0002'), 'rWait')!.sections.find(x => x.id === 'answered')!.items[0].actions).toEqual([]);
+        expect(ids(researchBubble(env, P('P0002'), 'rSum'))).toContain('answered');
     });
 });
 

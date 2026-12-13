@@ -460,6 +460,53 @@ test.describe('Answered tasks in the Queue: Edit answer, Take back (spec 185 §4
         expect(bridge.writes).toHaveLength(1);
     });
 
+    test('the person\'s page: the answered task with its answer, Edit answer opens its dialog', async ({ page }) => {
+        const bridge = await follow(page, b => { b.queue = [keptTask(true)]; });
+        await expect(card(page, 'Josef')).toBeVisible();
+        await page.evaluate(() => window.Strom.UI.showPersonPage(window.Strom.DataManager.getAllPersons().find(p => p.refn === 'P0001')!.id));
+        const pp = page.locator('#person-page-modal');
+        await pp.locator('#pp-sec-research .pp-fold-h').first().click();
+        await expect(pp.getByText('Answered · the agent takes it up: Dopis na MěÚ Smrkov o křtu Anny Svobodové')).toBeVisible();
+        await expect(pp.locator('.pp-answer')).toHaveText(KEPT);
+        await expect(pp.locator('[data-pp-action="research:answer-undo"][data-pp-arg="T0105"]')).toHaveText('Take back');
+        await pp.locator('[data-pp-action="research:answer-edit"][data-pp-arg="T0105"]').click();
+        await expect(pp).toBeHidden();
+        const dialog = page.locator('#queue-answer-dialog');
+        await expect(dialog.locator('.waiting-answer__text')).toBeFocused();
+        await expect(dialog.locator('.waiting-answer__text')).toHaveValue(KEPT);
+        await dialog.locator('.waiting-answer__text').fill('Úřad zápis nenašel.');
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog).toHaveCount(0);
+        expect(bridge.writes.at(-1)).toMatchObject({ kind: 'edit', task: 'T0105', body: { do: 'edit', text: 'Úřad zápis nenašel.' } });
+    });
+
+    test('the Table: an answered task alone is the empty circle; its bubble takes the answer back', async ({ page }) => {
+        const bridge = await follow(page, b => { b.waiting = []; b.queue = [keptTask(true)]; });
+        await expect(card(page, 'Josef')).toBeVisible();
+        await page.addStyleTag({ content: '#live-panel { display: none !important; }' });
+        await page.locator('#view-mode-table').click();
+        await page.locator('#table-container .tv-cols-btn').click();
+        const panel = page.getByRole('dialog', { name: 'Columns' });
+        const group = panel.locator('.tv-cp-group[data-group="research"]');
+        await group.locator('.tv-cp-gtoggle').click();
+        await group.getByRole('button', { name: 'All columns: Research' }).click();
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        const index = await page.locator('#table-container .tv-headrow [data-col="rWait"]').getAttribute('aria-colindex');
+        const cell = page.locator(`#table-container .tv-body .tv-row [aria-colindex="${index}"].has-res`).first();
+        await expect(cell.locator('.tv-rmark--ext')).toHaveCount(1);
+        await cell.click();
+        const bubble = page.locator('.tv-bubble--research');
+        await expect(bubble).toContainText('Answered · the agent takes it up');
+        await expect(bubble).toContainText(KEPT);
+        await bubble.getByRole('button', { name: 'Take back' }).click();
+        const dialog = page.locator('#queue-answer-dialog');
+        await expect(dialog).toContainText('The answer is removed and the task waits again.');
+        await dialog.locator('.live-queue-undo__go').click();
+        await expect(dialog).toHaveCount(0);
+        expect(bridge.writes.at(-1)).toMatchObject({ kind: 'edit', task: 'T0105', body: { do: 'undo' } });
+    });
+
     test('an excerpt: Edit answer starts with its beginning and says so; the small panel has the tag and the line, its ⋯ a dialog', async ({ page }) => {
         const long = `${'Úřad zápis nenašel. '.repeat(9)}Matriky do roku 1910 předal okresnímu archivu.`;
         const bridge = await follow(page, b => {

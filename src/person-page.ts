@@ -326,11 +326,25 @@ export interface PersonPageWaiting {
     answer: boolean;
 }
 
+/**
+ * A research task about the person holding the person's answer until the agent takes it up (spec 185 §4): its
+ * text, the answer (its excerpt, or its whole text when sent here), and whether it can be edited or taken back here.
+ */
+export interface PersonPageAnswered {
+    id: string;
+    what: string;
+    text: string;
+    edit: boolean;
+    undo: boolean;
+}
+
 export interface PersonPageContext {
     /** The tree's history layer (as the person's card computes it). */
     history?: { payload: HistoryPayload; env?: PersonHistoryEnv };
     /** Research tasks about the person waiting outside the queue (their id, text, and whether the app answers them). */
     waiting?: readonly PersonPageWaiting[];
+    /** Its tasks answered, waiting in the queue for the agent (spec 185 §4). */
+    answered?: readonly PersonPageAnswered[];
     /** How many items of "Awaiting action" name the person, while the research is followed (spec 150 K2.3). */
     waitingOpen?: number;
     /** Last change of the tree (ISO), for the window's footer. */
@@ -399,6 +413,7 @@ export interface PersonPageData {
      */
     historyNoPlace?: true;
     waiting: readonly PersonPageWaiting[];
+    answered: readonly PersonPageAnswered[];
     /** "Awaiting action · N ›" in the app (spec 150 K2.3); 0: not drawn. */
     waitingOpen: number;
     /** "Person check · …" (spec 184 §4), in the app only; null: not drawn. */
@@ -744,7 +759,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     if (!src) {
         return {
             personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree,
-            living: new Set(), history: [], historyPending: false, waiting: [], waitingOpen: 0, health: null, storyDraft: false,
+            living: new Set(), history: [], historyPending: false, waiting: [], answered: [], waitingOpen: 0, health: null, storyDraft: false,
             readOnly: !!ctx.readOnly, browse: !!ctx.browse, canEdit: false, marriageClash: false,
             counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
             participations: [], places: [], geo: {}, rod: null, ancestors: null,
@@ -885,6 +900,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree, living,
         history, historyPending: groups.research && historyPending, ...(historyNoPlace ? { historyNoPlace: true as const } : {}),
         waiting: groups.research ? [...(ctx.waiting ?? [])] : [],
+        answered: groups.research ? [...(ctx.answered ?? [])] : [],
         waitingOpen: groups.research && !ctx.browse ? ctx.waitingOpen ?? 0 : 0,
         // The app's row of the check (spec 184 §4): the context decides (a research to check with, a report to read).
         health: opts.mode === 'app' && ctx.health ? ctx.health : null,
@@ -1480,6 +1496,17 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
             ? ` <button type="button" class="pp-act" data-pp-action="research:answer" data-pp-arg="${esc(w.id)}">${esc(S.live.waitingTask.answer)}</button>`
             : '';
         out.pending.push(`${esc(P.waiting)} ${esc(stripResearchIds(w.what).text)}${answer}`);
+    }
+    // Answered, waiting for the agent (spec 185 §4): in the app "Edit answer" · "Take back" and the answer under it;
+    // a saved page only the row.
+    for (const a of page.answered) {
+        const T = S.live.waitingTask;
+        const acts = a.edit && c && c.app && !page.readOnly && !page.browse
+            ? ` <button type="button" class="pp-act" data-pp-action="research:answer-edit" data-pp-arg="${esc(a.id)}">${esc(T.answerEdit)}</button>`
+                + (a.undo ? ` <button type="button" class="pp-act" data-pp-action="research:answer-undo" data-pp-arg="${esc(a.id)}">${esc(T.answerUndo)}</button>` : '')
+            : '';
+        const text = c && c.app ? `<span class="pp-answer">${esc(a.text)}</span>` : '';
+        out.pending.push(`${esc(T.answeredTitle)}: ${esc(stripResearchIds(a.what).text)}${acts}${text}`);
     }
     if (page.storyDraft) out.pending.push(esc(P.storyDraft));
     const edge = person.research?.edge;

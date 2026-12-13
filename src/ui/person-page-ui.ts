@@ -70,6 +70,8 @@ import { imageBlob, startImageHydrator } from '../image-src.js';
 import { POOL_REF, POOL_REF_ATTR } from '../image-ref.js';
 import { forgetFamilyPageImages } from './family-pages-images.js';
 import { reliabilityMarksOn } from './person-reliability-ui.js';
+import { liveQueueItem, researchSession } from './research-ui.js';
+import { ownAnswerText, queueAnswerEditable, queueAnswerTaken } from './queue-answered-ui.js';
 
 /** The page's pooled images whose catalog entries (type, size) were asked for: once each while the page is open. */
 const metaAsked = new Set<string>();
@@ -780,6 +782,16 @@ export const personPageMethods = uiModule({
                 .filter(w => waitingNames(w, ref) && w.kind !== 'story' && w.kind !== 'permission' && !!w.what)
                 .map(w => ({ id: w.id, what: w.what, answer: !!this.waitingAnswerInApp(w.id) }));
             if (waiting.length) ctx.waiting = waiting;
+            // Answered, waiting in the queue for the agent (spec 185 §4): "Edit answer" · "Take back" where they can go.
+            const rs = researchSession();
+            const editable = queueAnswerEditable(rs);
+            const answered = (rs?.queue ?? [])
+                .filter(q => q.answered && q.person === ref && !queueAnswerTaken(rs!, q.id))
+                .map(q => ({
+                    id: q.id, what: q.text, text: ownAnswerText(rs!.treeId, q.id, q.answered!) ?? q.answered!.text,
+                    edit: editable, undo: editable && q.answered!.undo === true,
+                }));
+            if (answered.length) ctx.answered = answered;
             // "Awaiting action · N ›" (spec 150 K2.3): while the research is followed here, or while its bridge answers
             // without following (1211): its overview opens for the research viewed then (openWaitingScope, 1209).
             const live = this.researchWaiting();
@@ -1276,6 +1288,15 @@ export const personPageMethods = uiModule({
             if (!this.waitingAnswerInApp(id)) return;
             this.closePersonPage({ focus: false });
             this.openWaitingAnswer(id);
+            return;
+        }
+        if (action === 'research:answer-edit' || action === 'research:answer-undo') {
+            // An answer waiting for the agent (spec 185 §5): its dialog; the page steps aside.
+            const s = researchSession();
+            const q = liveQueueItem(s, el.dataset.ppArg ?? '');
+            if (!s || !q?.answered || !queueAnswerEditable(s)) return;
+            this.closePersonPage({ focus: false });
+            this.openQueueAnswerDialog(s, q, action === 'research:answer-edit' ? 'edit' : 'undo');
             return;
         }
         if (action === 'research:claims') {

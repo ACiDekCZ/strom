@@ -23,6 +23,7 @@ import { personStoryState } from '../../card-signals.js';
 import { revertAvailability, wasRowModel } from '../../origin-was.js';
 import { shownName } from '../../person-name.js';
 import { strings } from '../../strings.js';
+import { answeredWhereWhen } from '../waiting-answer-form.js';
 import type { ResearchSignal } from './table-model.js';
 import {
     personLineRole, researchBranchName, researchCell, researchConflictWhat, researchDayText, researchExternalWaits,
@@ -32,7 +33,7 @@ import {
 // ==================== TYPES ====================
 
 /** The sections of §16.4 (`info`: a research column without its own section, its cell in words). */
-export type ResearchBubbleSectionId = 'wait' | 'conf' | 'hyp' | 'agent' | 'tasks' | 'mat' | 'line' | 'orig' | 'avail' | 'info';
+export type ResearchBubbleSectionId = 'wait' | 'answered' | 'conf' | 'hyp' | 'agent' | 'tasks' | 'mat' | 'line' | 'orig' | 'avail' | 'info';
 
 /**
  * What an action does (the table's UI runs it):
@@ -53,7 +54,7 @@ export type ResearchBubbleSectionId = 'wait' | 'conf' | 'hyp' | 'agent' | 'tasks
  */
 export type ResearchBubbleActionId =
     | 'waitAnswer' | 'storyCompare' | 'waitingPanel' | 'decide' | 'knows' | 'reviewHypothesis' | 'follow' | 'openTask'
-    | 'materials' | 'showLine' | 'changeInResearch' | 'revert' | 'source' | 'archive';
+    | 'materials' | 'showLine' | 'changeInResearch' | 'revert' | 'source' | 'archive' | 'answerEdit' | 'answerUndo';
 
 /**
  * How an action runs: `app` stays in the app, `link` launches a research link (`link`), `bridge` asks the
@@ -123,10 +124,12 @@ export interface ResearchBubbleCaps {
     onComputer?: boolean;
     /** The research's bridge answers now (the revert goes through it). */
     bridgeLive?: boolean;
+    /** An answer waiting for the agent can be edited and taken back here (`waiting.answer.edit`, spec 185 §5). */
+    answerEdit?: boolean;
 }
 
 /** The order of the summary bubble (§16.4): the most urgent first, materials last. */
-export const RESEARCH_BUBBLE_ORDER: readonly ResearchBubbleSectionId[] = ['wait', 'conf', 'hyp', 'agent', 'tasks', 'line', 'orig', 'avail', 'mat'];
+export const RESEARCH_BUBBLE_ORDER: readonly ResearchBubbleSectionId[] = ['wait', 'answered', 'conf', 'hyp', 'agent', 'tasks', 'line', 'orig', 'avail', 'mat'];
 
 /** The section of each research column with its own one; any other column shows its cell in words (`info`). */
 const COLUMN_SECTION: Partial<Record<ResearchColumnId, ResearchBubbleSectionId>> = {
@@ -201,6 +204,26 @@ function waitSection(env: ResearchTableEnv, p: Person): ResearchBubbleSection | 
         id: 'wait', title: todoCount > 0 ? R.waitTitle(todoCount) : R.externalTitle, signal: todoCount > 0 ? 'wait' : 'ext', items,
         actions: todo.length > 0 ? [appAction('waitingPanel', R.waitingPanel, p.id)] : [],
     };
+}
+
+/**
+ * Answered, waiting for the agent (spec 185 §4): each task with its line and the answer (its excerpt); "Edit answer"
+ * and "Take back" through the bridge (no mark) where they can go here.
+ */
+function answeredSection(env: ResearchTableEnv, p: Person, caps: ResearchBubbleCaps): ResearchBubbleSection | null {
+    if (dataOnly(env)) return null;
+    const T = strings.live.waitingTask;
+    const items: ResearchBubbleItem[] = (p.refn ? env.answered.get(p.refn) ?? [] : []).map(q => {
+        const a = q.answered;
+        const { when, where } = answeredWhereWhen(a);
+        const bridge = (id: ResearchBubbleActionId, label: string): ResearchBubbleAction =>
+            ({ id, label, via: 'bridge', mark: null, personId: p.id, taskId: q.id });
+        return {
+            title: q.text, ref: q.id, lines: [T.answeredLine(when, where), a.text],
+            actions: caps.answerEdit ? [bridge('answerEdit', T.answerEdit), ...(a.undo ? [bridge('answerUndo', T.answerUndo)] : [])] : [],
+        };
+    });
+    return items.length ? { id: 'answered', title: T.answeredTitle, signal: 'ext', items, actions: [] } : null;
 }
 
 /** A conflict's value in words: the value, then whose it is or its source. */
@@ -413,6 +436,7 @@ function infoSection(env: ResearchTableEnv, p: Person, col: ResearchColumnId): R
 function section(env: ResearchTableEnv, p: Person, id: ResearchBubbleSectionId, caps: ResearchBubbleCaps): ResearchBubbleSection | null {
     switch (id) {
         case 'wait': return waitSection(env, p);
+        case 'answered': return answeredSection(env, p, caps);
         case 'conf': return confSection(env, p, [...researchOpenConflicts(env, p), ...researchReviewDecidedConflicts(env, p)].map(conflict => ({ person: p, conflict })));
         case 'hyp': return hypSection(env, p);
         case 'agent': return agentSection(env, p);
@@ -450,6 +474,10 @@ export function researchBubble(env: ResearchTableEnv, p: Person, col: ResearchCo
     if (col === 'rSum') {
         const sections = RESEARCH_BUBBLE_ORDER.map(id => section(env, p, id, caps)).filter((s): s is ResearchBubbleSection => !!s);
         return bubbleOf(env, p, sections);
+    }
+    // Awaiting action: what waits for the person, then what was answered and waits for the agent (spec 185 §4).
+    if (col === 'rWait') {
+        return bubbleOf(env, p, (['wait', 'answered'] as const).map(id => section(env, p, id, caps)).filter((s): s is ResearchBubbleSection => !!s));
     }
     const id = COLUMN_SECTION[col];
     const one = id ? section(env, p, id, caps) : infoSection(env, p, col);

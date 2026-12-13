@@ -12,7 +12,7 @@
 import type {
     Partnership, Person, PersonId, ResearchBranch, ResearchConflict, ResearchLine, ResearchPlace, ResearchWait, Source, StromData,
 } from '../../types.js';
-import type { LiveQueueItem, LiveWaiting, LiveWorker } from '../../research-link.js';
+import type { LiveAnswered, LiveQueueItem, LiveWaiting, LiveWorker } from '../../research-link.js';
 import type { DirectionPlaces } from '../../research-directions-write.js';
 import type { ChangeKind } from '../../research-changes.js';
 import { todoWaiting } from '../../research-waiting.js';
@@ -45,7 +45,7 @@ export interface ResearchTableInput {
     /** The agent's work right now (live only). */
     working?: readonly (Pick<LiveWorker, 'person' | 'family' | 'task' | 'who' | 'paused'> & Partial<Pick<LiveWorker, 'since' | 'research'>>)[];
     /** The agent's queue in its order (live only). */
-    queue?: readonly (Pick<LiveQueueItem, 'state' | 'person' | 'text'> & Partial<Pick<LiveQueueItem, 'id' | 'research'>>)[];
+    queue?: readonly (Pick<LiveQueueItem, 'state' | 'person' | 'text'> & Partial<Pick<LiveQueueItem, 'id' | 'research' | 'answered'>>)[];
     /** People (REFN) the agent was just done with: since when (ms). */
     done?: ReadonlyMap<string, number>;
     /** Who stands where in the lines, read live (`directions.places`); wins over the file's. */
@@ -241,6 +241,15 @@ export interface ResearchTableEnv {
     working: Map<string, string>;
     /** The person's (REFN) places in the queue (1 = next). */
     queued: Map<string, number[]>;
+    /** Queued tasks about the person (REFN) holding the person's answer until the agent takes it up (spec 185 §4). */
+    answered: Map<string, ResearchTableAnswered[]>;
+}
+
+/** A queued task holding the person's answer (spec 185 §4): its id, text and the answer. */
+export interface ResearchTableAnswered {
+    id: string;
+    text: string;
+    answered: LiveAnswered;
 }
 
 export function researchTableEnv(data: StromData, input: ResearchTableInput): ResearchTableEnv {
@@ -263,6 +272,7 @@ export function researchTableEnv(data: StromData, input: ResearchTableInput): Re
     }
     const working = new Map<string, string>();
     const queued = new Map<string, number[]>();
+    const answered = new Map<string, ResearchTableAnswered[]>();
     if (input.live) {
         for (const w of input.working ?? []) if (w.person && !w.paused && !working.has(w.person)) working.set(w.person, w.task || w.who || '');
         let pos = 0;
@@ -270,9 +280,10 @@ export function researchTableEnv(data: StromData, input: ResearchTableInput): Re
             if (q.state !== 'next') continue;
             pos++;
             push(queued, q.person, pos);
+            if (q.answered && q.id) push(answered, q.person, { id: q.id, text: q.text, answered: q.answered });
         }
     }
-    return { data, input, lines: researchLinesOf(data, input.livePlaces), byRefn, todo, sent, working, queued };
+    return { data, input, lines: researchLinesOf(data, input.livePlaces), byRefn, todo, sent, working, queued, answered };
 }
 
 /** The research columns the tree offers (§16.1): none without research; the agent's ones not in an archive or read-only; Line only with lines. */
@@ -431,10 +442,13 @@ function waitCell(env: ResearchTableEnv, p: Person): CellValue {
     const R = strings.table.res;
     const todo = p.refn ? env.todo.get(p.refn) ?? [] : [];
     const ext = externalWaits(env, p);
-    if (todo.length === 0 && ext.length === 0) return emptyResearch();
+    // Answered, waiting for the agent (spec 185 §4): nothing more to do here, its empty circle and line.
+    const answered = p.refn && env.input.kind === 'research' && !env.input.readOnly ? env.answered.get(p.refn) ?? [] : [];
+    if (todo.length === 0 && ext.length === 0 && answered.length === 0) return emptyResearch();
     const extText = ext.length > 0 ? R.external(ext[0].text) : '';
     if (todo.length === 0) {
-        return partsCell([{ text: extText, tone: 'light' }], 0.5, { signal: 'ext', export: extText });
+        const light = extText || strings.live.waitingTask.answeredTitle;
+        return partsCell([{ text: light, tone: 'light' }], extText ? 0.5 : 0.25, { signal: 'ext', export: light });
     }
     const first = todo[0].kind === 'story' ? strings.story.nvWaitingItem : todo[0].what;
     const parts: ResearchCellPart[] = [{ text: first }];

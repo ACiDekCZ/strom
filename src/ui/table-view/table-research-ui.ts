@@ -28,7 +28,8 @@ import { ZoomPan } from '../../zoom.js';
 import { isPhoneBar } from '../../breakpoints.js';
 import type { PersonId } from '../../types.js';
 import { uiModule } from '../module.js';
-import { liveSession, researchHere } from '../research-ui.js';
+import { liveQueueItem, liveSession, researchHere, researchSession } from '../research-ui.js';
+import { queueAnswerEditable } from '../queue-answered-ui.js';
 import { closeTableBubble, openBubblePanel, researchBubbleHtml, researchBubbleTitle, sheetElement } from './table-bubble.js';
 import { researchBubble, researchBubbleActions, type ResearchBubble, type ResearchBubbleAction } from './table-research-bubble.js';
 import { inLine, researchBranchName, type ResearchTableEnv } from './table-research.js';
@@ -144,6 +145,14 @@ export const tableResearchMethods = uiModule({
                 }
                 this.launchTableResearchLink(a);
                 return;
+            case 'answerEdit':
+            case 'answerUndo': {
+                // An answer waiting for the agent (spec 185 §5): its dialog, through the bridge.
+                const s = researchSession();
+                const q = a.taskId ? liveQueueItem(s, a.taskId) : null;
+                if (s && q?.answered && queueAnswerEditable(s)) this.openQueueAnswerDialog(s, q, a.id === 'answerEdit' ? 'edit' : 'undo');
+                return;
+            }
             case 'reviewHypothesis':
             case 'openTask':
                 this.launchTableResearchLink(a);
@@ -162,7 +171,9 @@ export const tableResearchMethods = uiModule({
         const person = args ? DataManager.getPerson(args.personId as PersonId) : null;
         const env = person ? this.tableResearchEnvNow() : null;
         if (!args || !person || !env) return false;
-        const b = researchBubble(env, person, 'rSum', { onComputer: researchHere(), bridgeLive: this.researchOriginBridge() === 'live' });
+        const b = researchBubble(env, person, 'rSum', {
+            onComputer: researchHere(), bridgeLive: this.researchOriginBridge() === 'live', answerEdit: queueAnswerEditable(researchSession()),
+        });
         const a = b ? findBubbleAction(researchBubbleActions(b), args) : null;
         if (!a || bubbleRunsHere(a) || a.via === 'item' || !this.tableResearchActionShown(a)) return false;
         this.runTableResearchAction(env, a);
