@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import {
     coupleHalfCrop, initialPortraitSteps, portraitFooter, portraitStepCrop, finishPortraitStep, skipPortraitStep,
     portraitStepShownSkipped, isIdentityPortrait, isSmallPortrait, portraitFrameGeometry, formatPortraitAngle,
+    portraitFrameShape, portraitFrameRadius, houseAlsoResearchOffered,
 } from '../portrait-editor-model.js';
 import {
     defaultPortraitCrop, isDefaultPortraitCrop, isPortraitRegionSquare, zoomPortraitView, mirrorPortraitView,
@@ -154,5 +155,28 @@ describe('formatPortraitAngle', () => {
         expect(formatPortraitAngle(3.26, 'de')).toBe('3,5°');
         expect(formatPortraitAngle(0, 'en')).toBe('0°');
         expect(formatPortraitAngle(-0.1, 'en')).toBe('0°');
+    });
+});
+
+describe('a house\'s portrait (spec 145 T14 §4)', () => {
+    it('cuts a house in a square frame whatever the card photo\'s shape; a person in the card\'s shape', () => {
+        expect(portraitFrameShape('house', 'rounded')).toBe('square');
+        expect(portraitFrameShape('house', 'circle')).toBe('square');
+        expect(portraitFrameShape('person', 'circle')).toBe('circle');
+        expect(portraitFrameRadius('square', 400)).toBe('0');
+        expect(portraitFrameRadius('rounded', 400)).toBe('60px');
+        expect(portraitFrameRadius('circle', 400)).toBe('50%');
+    });
+
+    it('offers "Also to the research as house material" only for an own photo, with house material, in a tree that can change', () => {
+        expect(houseAlsoResearchOffered({ ownFile: true, houseMaterial: true, canEdit: true })).toBe(true);
+        expect(houseAlsoResearchOffered({ ownFile: false, houseMaterial: true, canEdit: true })).toBe(false);
+        expect(houseAlsoResearchOffered({ ownFile: true, houseMaterial: false, canEdit: true })).toBe(false);
+        expect(houseAlsoResearchOffered({ ownFile: true, houseMaterial: true, canEdit: false })).toBe(false);
+    });
+
+    it('opens one square step over a house\'s picture as over a person\'s', () => {
+        const [st] = initialPortraitSteps({ steps: [{}], couple: false }, W, H);
+        expect(isPortraitRegionSquare(portraitStepCrop(st, W, H)!.region, W, H)).toBe(true);
     });
 });

@@ -132,6 +132,30 @@ export function portraitFrameGeometry(layout: PortraitLayout, w: number, h: numb
     return { side, cx: w / 2, cy: (h - bar) / 2 + 4 };
 }
 
+/**
+ * The frame's shape: a person's portrait in the card photo's shape (Settings › Person card), a house's always a
+ * square (spec 145 T14 §4: the Houses list, the house page and the family pages show it square).
+ */
+export type PortraitFrameShape = 'rounded' | 'circle' | 'square';
+
+export function portraitFrameShape(subject: 'person' | 'house', cardShape: 'rounded' | 'circle'): PortraitFrameShape {
+    return subject === 'house' ? 'square' : cardShape;
+}
+
+/** The frame's corner (CSS border-radius) at a side of `side` px: the card's rounded square is 0.15 of the side. */
+export function portraitFrameRadius(shape: PortraitFrameShape, side: number): string {
+    if (shape === 'square') return '0';
+    return shape === 'rounded' ? `${Math.round(side * 0.15)}px` : '50%';
+}
+
+/**
+ * The switch "Also to the research as house material" under a house's editor (§4): only for a photo of one's own
+ * (a file, not the research's picture), with a research that takes house material, in a tree that can change.
+ */
+export function houseAlsoResearchOffered(opts: { ownFile: boolean; houseMaterial: boolean; canEdit: boolean }): boolean {
+    return opts.ownFile && opts.houseMaterial && opts.canEdit;
+}
+
 /** The angle as the slider's value shows it: the language's decimal mark, a true minus, "°" (−2,5° / −2.5°). */
 export function formatPortraitAngle(angle: number, lang: string): string {
     const v = Math.round(angle * 2) / 2;

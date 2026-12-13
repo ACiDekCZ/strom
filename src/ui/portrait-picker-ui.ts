@@ -9,11 +9,16 @@
  * sheet on touch and in narrower windows (a panel at the right on a phone
  * held sideways). One picker at a time. A person without such photos gets
  * today's file picker straight away.
+ *
+ * The same picker serves a house's portrait (spec 145 T14 §2): its groups
+ * "Pictures of the house from the research" and "House materials"
+ * (src/house-portrait-candidates.ts), the take-over of a picture the app
+ * cannot load (D5), the crop editor of src/ui/house-portrait-ui.ts.
  */
 
 import { imgSrcAttr } from '../image-src.js';
 import { DataManager } from '../data.js';
-import { PersonId, Person, PortraitCrop } from '../types.js';
+import { HouseId, PersonId, Person, PortraitCrop } from '../types.js';
 import { strings } from '../strings.js';
 import { cachedMaterialList } from '../materials.js';
 import { materialThumbs } from '../material-thumbs.js';
@@ -28,9 +33,24 @@ import { setTileState, tileFailedHtml, waitingTileHtml } from './image-slot.js';
 import { busySpinHtml } from './busy.js';
 import { uiModule } from './module.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { houseTitle } from '../houses.js';
+import { housePortraitShown, type HousePortraitCandidate, type HousePortraitCandidates } from '../house-portrait-candidates.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
+import { housePortraitCrop } from './house-portrait-ui.js';
 
 /** Where the picker was opened: the person dialog (the portrait waits for Save) or the person page (written at once). */
 export type PortraitPickWhere = 'dialog' | 'page';
+
+/** Whose portrait the picker chooses: a person's, or a house's (spec 145 T14 §2; `change`: "Change house portrait…"). */
+export type PortraitPickTarget = { kind: 'person'; personId: PersonId } | { kind: 'house'; houseId: HouseId; change?: boolean };
+
+function pickTarget(t: PersonId | PortraitPickTarget): PortraitPickTarget {
+    return typeof t === 'string' ? { kind: 'person', personId: t } : t;
+}
+
+function sameTarget(a: PortraitPickTarget, b: PortraitPickTarget): boolean {
+    return a.kind === 'person' ? b.kind === 'person' && a.personId === b.personId : b.kind === 'house' && a.houseId === b.houseId;
+}
 
 export interface PortraitPickerModel {
     shown: PortraitCandidate[];
@@ -43,7 +63,9 @@ const POPOVER_ID = 'portrait-pick';
 const TILE_PX = 112;
 
 interface PickerState {
-    personId: PersonId;
+    target: PortraitPickTarget;
+    /** The person whose portrait it is (null: a house's). */
+    personId: PersonId | null;
     anchor: HTMLElement;
     where: PortraitPickWhere;
     kind: 'popover' | 'sheet';
@@ -66,7 +88,7 @@ let pickSeq = 0;
 onResearchCameUp(function () {
     if (!picker) return;
     this.renderPortraitPicker();
-    void this.refreshPersonMaterials(picker.personId);
+    if (picker?.personId) void this.refreshPersonMaterials(picker.personId);
 });
 
 function esc(text: string): string {
@@ -156,6 +178,91 @@ export function portraitPickerHtml(v: PortraitPickerView): string {
     return head + grid + note + status + foot;
 }
 
+/** What the house's picker draws from (pure; tests). */
+export interface HousePortraitPickerView {
+    sheet: boolean;
+    touch: boolean;
+    model: HousePortraitCandidates;
+    busy: string | null;
+    failed: string | null;
+    badge: string;
+    thumbs?: { urlOf(sha: string, px: number): string | null; isWaiting(sha: string, px: number): boolean };
+    px?: number;
+}
+
+/** The letters of a picture without its preview (its type: JPG, PNG…). */
+function houseTileLetters(c: HousePortraitCandidate): string {
+    const sub = (c.mime ?? '').split('/')[1] ?? '';
+    return (sub === 'jpeg' ? 'jpg' : sub || 'img').slice(0, 4).toUpperCase();
+}
+
+/** A house's tile: as a person's, its line under the title "author · licence" or "attached {date}". */
+function houseTileHtml(c: HousePortraitCandidate, v: HousePortraitPickerView, first: boolean): string {
+    const busy = v.busy === c.key;
+    const failed = v.failed === c.key;
+    const letters = `<span class="portrait-pick-letters">${esc(houseTileLetters(c))}</span>`;
+    const tag = c.isSource ? `<span class="attachment-tag portrait-pick-tag" title="${esc(strings.attachments.portraitTagTitle)}">${esc(strings.attachments.portraitTag)}</span>` : '';
+    const over = busy ? `<span class="portrait-pick-busy">${busySpinHtml(14)}</span>` : '';
+    const px = v.px ?? 128;
+    let img: string;
+    if (failed) {
+        img = `<span class="portrait-pick-img is-failed">${tileFailedHtml(TILE_PX)}${tag}</span>`;
+    } else if (c.image) {
+        img = `<span class="portrait-pick-img" data-web="1"><img src="${esc(c.image)}" alt="" referrerpolicy="no-referrer" loading="lazy">${tag}${over}</span>`;
+    } else {
+        const ready = c.sha ? v.thumbs?.urlOf(c.sha, px) : null;
+        const veil = !ready && c.sha && v.thumbs?.isWaiting(c.sha, px) ? ' data-img-state="loading"' : '';
+        img = ready
+            ? `<span class="portrait-pick-img"><img src="${esc(ready)}" alt="">${tag}${over}</span>`
+            : `<span class="portrait-pick-img"${c.sha ? ` data-sha="${esc(c.sha)}"` : ''}${veil}>${letters}${tag}${over}</span>`;
+    }
+    const label = [c.title, c.sub, c.isSource ? strings.attachments.portraitTag : ''].filter(Boolean).join(', ');
+    const cls = `portrait-pick-tile${busy ? ' is-busy' : ''}`;
+    return `<button type="button" class="${cls}" data-key="${esc(c.key)}" tabindex="${first ? 0 : -1}" aria-label="${esc(label)}"`
+        + `${c.sub ? ` title="${esc(c.sub)}"` : ''}${busy ? ' aria-busy="true"' : ''}>`
+        + `${img}<span class="portrait-pick-cap">${esc(c.title)}</span>`
+        + `${c.sub ? `<span class="portrait-pick-others">${esc(c.sub)}</span>` : ''}</button>`;
+}
+
+/**
+ * A house's picker (spec 145 T14 §2): its header, the groups (an empty one not drawn), the research's sentence
+ * while it does not run, D5's sentence with "Take over the house picture", the state of a choice, the file.
+ */
+export function housePortraitPickerHtml(v: HousePortraitPickerView): string {
+    const p = strings.portrait;
+    const H = strings.houses.portrait;
+    const shown = housePortraitShown(v.model);
+    const n = shown.length;
+    const head = v.sheet
+        ? `<div class="bottom-sheet-section portrait-pick-section">${esc(H.pickTitle)}${n ? ` · ${n}` : ''}</div>`
+        : `<div class="portrait-pick-head"><span class="portrait-pick-title">${esc(H.pickTitle)}</span><span class="portrait-pick-count">${n || ''}</span></div>`;
+    let i = 0;
+    const group = (title: string, list: HousePortraitCandidate[]): string => list.length
+        ? `<div class="bottom-sheet-section portrait-pick-group">${esc(title)}</div>`
+            + `<div class="portrait-pick-grid">${list.map(c => houseTileHtml(c, v, i++ === 0)).join('')}</div>`
+        : '';
+    const groups = group(H.groupResearch, v.model.research) + group(H.groupMaterials, v.model.materials);
+    const note = v.model.researchOnly > 0
+        ? `<p class="portrait-pick-note" role="note">${esc(H.researchDown(v.model.researchOnly))}</p>`
+            + (v.badge ? `<div class="portrait-pick-badge">${v.badge}</div>` : '')
+        : '';
+    const take = v.model.take
+        ? `<p class="portrait-pick-note" role="note">${esc(H.cannotLoad)}</p>`
+            + `<div class="portrait-pick-take"><button type="button" class="hp-mini" data-pick-act="take">${researchBridgeActionLabel(H.take, 'house-picture')}</button></div>`
+        : '';
+    let status = '';
+    if (v.busy) status = `<p class="portrait-pick-status busy-st" role="status">${busySpinHtml(12)} ${esc(p.pickLoading)}</p>`;
+    else if (v.failed) {
+        status = `<p class="portrait-pick-status busy-msg is-err" role="status"><span>${esc(p.pickFailed)}</span> `
+            + `<button type="button" class="link" data-pick-act="retry">${esc(strings.materials.retry)}</button></p>`;
+    }
+    const fileLabel = esc(v.touch ? p.fromDevice : p.fromComputer);
+    const foot = v.sheet
+        ? `<div class="bottom-sheet-divider" role="separator"></div><button type="button" class="bottom-sheet-item portrait-pick-file" data-pick-act="file">${fileLabel}</button>`
+        : `<div class="portrait-pick-sep" role="separator"></div><button type="button" class="portrait-pick-item portrait-pick-file" data-pick-act="file">${fileLabel}</button>`;
+    return head + groups + note + take + status + foot;
+}
+
 export const portraitPickerMethods = uiModule({
     /**
      * The photos a portrait of the person can be cut from now: the person's
@@ -190,24 +297,44 @@ export const portraitPickerMethods = uiModule({
      * to offer: today's file picker (the dialog's input; on the page a picker
      * of its own whose portrait is written at once).
      */
-    openPortraitPicker(personId: PersonId, anchor: HTMLElement, opts: { where: PortraitPickWhere }): void {
-        const again = !!picker && picker.anchor === anchor && picker.personId === personId;
+    openPortraitPicker(of: PersonId | PortraitPickTarget, anchor: HTMLElement, opts: { where: PortraitPickWhere }): void {
+        const target = pickTarget(of);
+        const again = !!picker && picker.anchor === anchor && sameTarget(picker.target, target);
         this.closePortraitPicker(false);
         // Its own button again: closed.
         if (again) return;
-        const person = DataManager.getPerson(personId);
-        if (!person || !canEditPortrait(personId)) return;
-        const model = this.portraitPickerModel(personId);
-        if (model.shown.length === 0 && model.researchOnly === 0) {
-            this.portraitPickFile(personId, opts.where);
-            return;
+        let sheetTitle: string;
+        let label: string;
+        let personId: PersonId | null = null;
+        if (target.kind === 'house') {
+            // A house (spec 145 T14 §2): its title in the sheet's header; nothing to offer → the file picker at once.
+            const house = this.treeHouseOf(target.houseId);
+            if (!house || !this.housePortraitCanEdit(target.houseId)) return;
+            const model = this.housePortraitPickerModel(target.houseId);
+            if (!model || (housePortraitShown(model).length === 0 && model.researchOnly === 0 && !model.take)) {
+                this.housePortraitPickFile(target.houseId);
+                return;
+            }
+            sheetTitle = esc(houseTitle(house));
+            label = strings.houses.portrait.pickTitle;
+        } else {
+            personId = target.personId;
+            const person = DataManager.getPerson(personId);
+            if (!person || !canEditPortrait(personId)) return;
+            const model = this.portraitPickerModel(personId);
+            if (model.shown.length === 0 && model.researchOnly === 0) {
+                this.portraitPickFile(personId, opts.where);
+                return;
+            }
+            sheetTitle = nameHtml(person);
+            label = strings.portrait.pickTitle;
         }
         const sheet = isCoarsePointer() || isTabletOrMobile();
         let host: HTMLElement;
         let root: HTMLElement;
         if (sheet) {
-            host = this.presentPortraitSheet(nameHtml(person), {
-                label: strings.portrait.pickTitle,
+            host = this.presentPortraitSheet(sheetTitle, {
+                label,
                 // Closed by the sheet itself (a swipe, a tap beside it, Escape).
                 onClose: () => { if (picker?.host === host) dropPicker(); },
             });
@@ -217,7 +344,7 @@ export const portraitPickerMethods = uiModule({
             host.id = POPOVER_ID;
             host.className = 'portrait-pick';
             host.setAttribute('role', 'dialog');
-            host.setAttribute('aria-label', strings.portrait.pickTitle);
+            host.setAttribute('aria-label', label);
             document.body.appendChild(host);
             root = host;
         }
@@ -241,7 +368,7 @@ export const portraitPickerMethods = uiModule({
         window.addEventListener(IMAGES_ARRIVED_EVENT, onImages);
         window.addEventListener(IMAGES_STATE_EVENT, onImages);
         picker = {
-            personId, anchor, where: opts.where, kind: sheet ? 'sheet' : 'popover', host, root,
+            target, personId, anchor, where: opts.where, kind: sheet ? 'sheet' : 'popover', host, root,
             busy: null, failed: null, token: 0,
             off: () => {
                 document.removeEventListener('keydown', onKey, true);
@@ -276,9 +403,9 @@ export const portraitPickerMethods = uiModule({
         if (focusAnchor && st.anchor.isConnected) st.anchor.focus({ preventScroll: true });
     },
 
-    /** The picker is open (for this person). */
-    portraitPickerOpen(personId?: PersonId): boolean {
-        return !!picker && (!personId || picker.personId === personId);
+    /** The picker is open (for this person; a house's picker: `{kind: 'house', houseId}`). */
+    portraitPickerOpen(of?: PersonId | PortraitPickTarget): boolean {
+        return !!picker && (!of || sameTarget(picker.target, pickTarget(of)));
     },
 
     /**
@@ -356,7 +483,11 @@ export const portraitPickerMethods = uiModule({
     renderPortraitPicker(): void {
         const st = picker;
         if (!st) return;
-        if (!DataManager.getPerson(st.personId) || !canEditPortrait(st.personId)) {
+        if (st.target.kind === 'house') {
+            this.renderHousePortraitPicker(st.target.houseId);
+            return;
+        }
+        if (!st.personId || !DataManager.getPerson(st.personId) || !canEditPortrait(st.personId)) {
             this.closePortraitPicker(false);
             return;
         }
@@ -424,22 +555,146 @@ export const portraitPickerMethods = uiModule({
         if (st.kind === 'popover' && st.anchor.isConnected) placePopover(st);
     },
 
+    /**
+     * A house's picture chosen (§2): it comes first (the research's file over the bridge, a web picture without
+     * the referrer) while the picker stays open with its tile busy — not come, the tile says so with "Try again";
+     * then the crop editor over it, the picker closed. Another tile chosen meanwhile drops the first answer.
+     */
+    async pickHousePortraitCandidate(houseId: HouseId, key: string): Promise<void> {
+        const model = this.housePortraitPickerModel(houseId);
+        const c = model ? housePortraitShown(model).find(x => x.key === key) : undefined;
+        const st = picker && picker.target.kind === 'house' && picker.target.houseId === houseId ? picker : null;
+        if (!c || !st) return;
+        const token = ++pickSeq;
+        st.token = token;
+        st.busy = key;
+        st.failed = null;
+        this.renderPortraitPicker();
+        const blob = await this.housePortraitCandidateImage(c);
+        if (picker !== st || st.token !== token) return;
+        if (!blob) {
+            st.busy = null;
+            st.failed = key;
+            this.renderPortraitPicker();
+            return;
+        }
+        this.closePortraitPicker(false);
+        const src = DataManager.getData().houses?.[houseId]?.portraitSource;
+        const same = !!src && (c.from.kind === 'research' && src.from.kind === 'research' ? src.from.sha === c.from.sha
+            : c.from.kind === 'web' && src.from.kind === 'web' && src.from.url === c.from.url);
+        await this.editHousePortraitNow(houseId, {
+            source: blob,
+            pick: { from: c.from, ...(c.credit ? { credit: c.credit } : {}), ...(c.license ? { license: c.license } : {}), ...(c.source ? { source: c.source } : {}) },
+            ...(same && src ? { initial: housePortraitCrop(src) } : {}),
+        });
+    },
+
+    /** Draw an open house's picker again (the bridge came or went, a preview came). */
+    renderHousePortraitPicker(houseId: HouseId): void {
+        const st = picker;
+        if (!st) return;
+        const model = this.housePortraitCanEdit(houseId) ? this.housePortraitPickerModel(houseId) : null;
+        if (!model) {
+            this.closePortraitPicker(false);
+            return;
+        }
+        const shown = housePortraitShown(model);
+        if (st.busy && !shown.some(c => c.key === st.busy)) {
+            st.failed = st.busy;
+            st.busy = null;
+            st.token = ++pickSeq;
+        }
+        const active = document.activeElement as HTMLElement | null;
+        const focusKey = active && st.host.contains(active)
+            ? (active.dataset?.key ? `k:${active.dataset.key}` : active.dataset?.pickAct ? `a:${active.dataset.pickAct}` : '')
+            : '';
+        const mc = this.materialsContext();
+        const queue = materialThumbs();
+        const px = thumbPx();
+        const computer = mc?.env.onComputer ?? !isCoarsePointer();
+        const treeId = mc?.treeId ?? DataManager.getCurrentTreeId() ?? '';
+        st.host.innerHTML = housePortraitPickerHtml({
+            sheet: st.kind === 'sheet',
+            touch: !computer,
+            model,
+            busy: st.busy,
+            failed: st.failed,
+            badge: model.researchOnly > 0 && treeId ? this.researchLiveBadgeSlotHtml(treeId, strings.portrait.researchOffWhy) : '',
+            thumbs: queue,
+            px,
+        });
+        // A web picture the site does not give: the tile says it did not load (it can still be tried).
+        st.host.querySelectorAll<HTMLElement>('.portrait-pick-img[data-web] img').forEach(img => {
+            img.addEventListener('error', () => {
+                const tile = img.parentElement;
+                if (tile?.isConnected) setTileState(tile, 'failed', TILE_PX, img);
+            }, { once: true });
+        });
+        const tiles = Array.from(st.host.querySelectorAll<HTMLElement>('.portrait-pick-img[data-sha]'));
+        if (tiles.length && mc) {
+            queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, bridgeUp: mc.caps.bridgeUp });
+            for (const el of tiles) {
+                const sha = el.dataset.sha ?? '';
+                const c = shown.find(x => x.sha === sha);
+                if (!c) continue;
+                queue.want(
+                    { sha, px, mime: c.mime, name: c.name ?? c.title, bytes: c.bytes, where: strings.houses.portrait.pickTitle },
+                    url => {
+                        if (!el.isConnected) return;
+                        setTileState(el, 'none', TILE_PX);
+                        if (!url) return;
+                        el.querySelector('.portrait-pick-letters')?.remove();
+                        el.insertAdjacentHTML('afterbegin', `<img src="${esc(url)}" alt="">`);
+                    },
+                    () => el.isConnected,
+                    () => { if (el.isConnected) setTileState(el, 'loading', TILE_PX); },
+                );
+            }
+        }
+        if (focusKey) {
+            const sel = focusKey.startsWith('k:') ? `.portrait-pick-tile[data-key="${CSS.escape(focusKey.slice(2))}"]` : `[data-pick-act="${focusKey.slice(2)}"]`;
+            const again = st.host.querySelector<HTMLElement>(sel);
+            if (again) {
+                st.host.querySelectorAll<HTMLElement>('.portrait-pick-tile').forEach(t => t.setAttribute('tabindex', t === again ? '0' : '-1'));
+                again.focus({ preventScroll: true });
+            }
+        }
+        if (st.kind === 'popover' && st.anchor.isConnected) placePopover(st);
+    },
+
     portraitPickerClick(e: MouseEvent): void {
         const st = picker;
         const target = e.target as HTMLElement | null;
         if (!st || !target) return;
-        const act = target.closest<HTMLElement>('[data-pick-act]')?.dataset.pickAct;
+        const actEl = target.closest<HTMLElement>('[data-pick-act]');
+        const act = actEl?.dataset.pickAct;
+        if (st.target.kind === 'house') {
+            const houseId = st.target.houseId;
+            if (act === 'file') this.housePortraitPickFile(houseId);
+            else if (act === 'take') {
+                // D5: the research takes the picture over (§9); the picker closes once it said so.
+                void this.askHousePicture(houseId, actEl).then(() => { if (picker === st) this.closePortraitPicker(true); });
+            } else if (act === 'retry') {
+                if (st.failed) void this.pickHousePortraitCandidate(houseId, st.failed);
+            } else {
+                const tile = target.closest<HTMLElement>('.portrait-pick-tile[data-key]');
+                if (tile && tile.getAttribute('aria-disabled') !== 'true') void this.pickHousePortraitCandidate(houseId, tile.dataset.key ?? '');
+            }
+            return;
+        }
+        const personId = st.personId;
+        if (!personId) return;
         if (act === 'file') {
-            this.portraitPickFile(st.personId, st.where);
+            this.portraitPickFile(personId, st.where);
             return;
         }
         if (act === 'retry') {
-            if (st.failed) void this.pickPortraitCandidate(st.personId, st.failed);
+            if (st.failed) void this.pickPortraitCandidate(personId, st.failed);
             return;
         }
         const tile = target.closest<HTMLElement>('.portrait-pick-tile[data-key]');
         if (!tile || tile.getAttribute('aria-disabled') === 'true') return;
-        void this.pickPortraitCandidate(st.personId, tile.dataset.key ?? '');
+        void this.pickPortraitCandidate(personId, tile.dataset.key ?? '');
     },
 
     /** Arrows between the tiles (one in the tab order). */

@@ -19,6 +19,8 @@
 import { imgSrcAttr, setImageSource } from '../image-src.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { Person, PortraitCrop } from '../types.js';
+import { houseLabel, houseTitle, type TreeHouse } from '../houses.js';
+import { outputSwitchHtml, outputSwitchOn, bindOutputSwitches } from './output-switch.js';
 import {
     PHOTO_SIZE, PHOTO_QUALITY, compressPhoto, PortraitView, AffineMatrix,
     panPortraitView, zoomPortraitView, straightenPortraitView, turnPortraitView, mirrorPortraitView,
@@ -35,18 +37,34 @@ import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import {
     PortraitStepState, PortraitLayout, initialPortraitSteps, portraitFooter, portraitStepCrop, finishPortraitStep,
     skipPortraitStep, portraitStepShownSkipped, isIdentityPortrait, isSmallPortrait, portraitFrameGeometry,
-    formatPortraitAngle,
+    formatPortraitAngle, portraitFrameRadius, portraitFrameShape,
 } from '../portrait-editor-model.js';
 
-export interface PortraitEditorStep {
-    /** Whose portrait: the card preview, the name in the header or the step. */
-    person: Person;
+/** Whose portrait a step cuts: a person (the card preview) or a house (spec 145 T14 §4: a row of the Houses list). */
+export type PortraitEditorSubject = { kind: 'person'; person: Person } | { kind: 'house'; house: TreeHouse; name?: string };
+
+interface PortraitEditorStepBase {
     /** The opening crop; default the centred square (a couple: the left / right half, §7). */
     initial?: PortraitCrop;
     /** Today's portrait (one step: "Done replaces it" with Current → New; a couple: Keep / Replace). */
     current?: string;
     /** Without `initial`: the centred square zoomed in this many times (a group photo, spec 178 §14). */
     zoom?: number;
+}
+
+/** One portrait: a person's (`person`, the card preview, the name in the header or the step) or its `subject`. */
+export type PortraitEditorStep = PortraitEditorStepBase & ({ person: Person } | { subject: PortraitEditorSubject });
+
+/** Whose portrait the step cuts. */
+export function portraitStepSubject(step: PortraitEditorStep): PortraitEditorSubject {
+    return 'subject' in step ? step.subject : { kind: 'person', person: step.person };
+}
+
+/** The name a step shows (the header, the step's tab, the other partner on the stage). */
+function subjectName(subject: PortraitEditorSubject): string {
+    if (subject.kind === 'person') return shownName(subject.person);
+    const title = houseTitle(subject.house);
+    return subject.name ? `${title} ${strings.materials.quoted(subject.name)}` : title;
 }
 
 export interface PortraitEditorInput {
@@ -70,6 +88,11 @@ export interface PortraitEditorInput {
      * click, so the caller can open its file input.
      */
     onChooseAgain?: () => void;
+    /**
+     * A house's own photo (spec 145 T14 §4): the switch "Also to the research as house material" under the notes,
+     * off at first; its state comes back in the result. Only where the research takes house material.
+     */
+    alsoResearch?: boolean;
 }
 
 export interface PortraitEditorResult {
@@ -77,6 +100,8 @@ export interface PortraitEditorResult {
     steps: ({ photo: string; crop: PortraitCrop } | null)[];
     /** A new file: the whole photo, long side ≤ 1600 px JPEG, upright as decoded (no turn, no mirror). */
     original?: string;
+    /** The switch "Also to the research as house material" was on (only with `alsoResearch` offered). */
+    alsoResearch?: boolean;
 }
 
 /** Zoom buttons and keys: 10 % a step; the wheel 15 % (as the crop editor). */
@@ -114,6 +139,11 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
     const P = strings.portrait;
     const lang = getCurrentLanguage();
     const cardPhoto = SettingsManager.getCardPhoto();
+    // A house's portrait (spec 145 T14 §4): one step, a square frame, a row of the Houses list as its preview.
+    const first = portraitStepSubject(input.steps[0]);
+    const house = !couple && first.kind === 'house' ? first : null;
+    const frameShape = portraitFrameShape(house ? 'house' : 'person', cardPhoto.shape);
+    const HP = strings.houses.portrait;
     const opener = document.activeElement as HTMLElement | null;
 
     let states: PortraitStepState[] = initialPortraitSteps({ steps: input.steps, couple }, W, H);
@@ -124,7 +154,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
     let phoneSlider: 'zoom' | 'straighten' = 'zoom';
     // Closes the editor; set once the promise exists ("Choose again" in the panel reaches it through here).
     let finish: (result: PortraitEditorResult | null) => void = () => {};
-    const title = input.title ?? (couple ? P.twoTitle : P.title);
+    const title = input.title ?? (couple ? P.twoTitle : house ? HP.editorTitle : P.title);
 
     const sizeLabel = { small: strings.cardDensity.photoSmall, medium: strings.cardDensity.photoMedium, large: strings.cardDensity.photoLarge }[cardPhoto.size];
     // A 6 × 6 grid: the thirds stronger.
@@ -137,9 +167,39 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
     const stepsHtml = couple ? input.steps.map((s, i) => `
         <button type="button" class="sel-tab pe-step" role="tab" data-step="${i}">
             <span class="pe-step-num" aria-hidden="true">${i + 1}</span>
-            <span class="pe-step-name">${esc(shownName(s.person))}</span>
+            <span class="pe-step-name">${esc(subjectName(portraitStepSubject(s)))}</span>
             <span class="pe-step-skipped" hidden>${esc(P.skipped)}</span>
         </button>`).join('') : '';
+
+    // The preview: a person's card and squares, or a house's row of the Houses list and its squares (§4, no saved-shape line).
+    const previewHtml = house ? `
+                    <div class="card-signals-preview pe-card-box">
+                        <div class="pe-house-row">
+                            <span class="house-pic"><canvas class="pe-live-canvas pe-row-pic" width="64" height="64"></canvas></span>
+                            <span class="house-no"><b class="pe-house-n"></b><span class="hn" hidden></span></span>
+                            <span class="house-main"><span class="per"></span><span class="seq"></span></span>
+                        </div>
+                    </div>
+                    <div class="pe-cap">${esc(HP.previewList)}</div>
+                    <div class="pe-squares">
+                        <figure><canvas class="pe-live-canvas pe-sq64" width="128" height="128"></canvas><figcaption>${esc(HP.previewPage)}</figcaption></figure>
+                        <figure><canvas class="pe-live-canvas pe-sq48" width="96" height="96"></canvas><figcaption>${esc(HP.previewFamily)}</figcaption></figure>
+                    </div>` : `
+                    <div class="card-signals-preview pe-card-box"${cardPhoto.show ? '' : ' style="display:none"'}>
+                        <div class="person-card preview-card has-photo" data-density="normal" data-photo="${cardPhoto.size}" data-shape="${cardPhoto.shape}"${cardPhoto.place === 'above' ? ' data-place="above"' : ''}>
+                            <div class="card-avatar-wrap"><div class="card-avatar"><canvas class="pe-live-canvas pe-av" width="${PHOTO_SIZE}" height="${PHOTO_SIZE}"></canvas><img class="pe-av-current" alt="" hidden></div></div>
+                            <div class="card-body">
+                                <div class="name"><span class="name-text"></span></div>
+                                <div class="birth-date"><span class="meta-text"></span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="pe-cap">${esc(cardPhoto.show ? P.onCard(sizeLabel) : P.notOnCard)}</div>
+                    <div class="pe-squares">
+                        <figure><canvas class="pe-live-canvas pe-sq64" width="128" height="128"></canvas><figcaption>${esc(P.personPage)}</figcaption></figure>
+                        <figure><canvas class="pe-live-canvas pe-sq45" width="104" height="130"></canvas><figcaption>${esc(P.familyPages)}</figcaption></figure>
+                    </div>
+                    <p class="pe-saved">${esc(cardPhoto.shape === 'rounded' ? P.savedRounded : P.savedCircle)}</p>`;
 
     const overlay = createEditorOverlay('pe-title', `
         <div class="crop-dialog pe-dialog">
@@ -164,24 +224,11 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
             <div class="pe-panel">
                 <section class="pe-sec pe-preview">
                     <h3 class="pe-sec-title">${esc(P.preview)}</h3>
-                    <div class="card-signals-preview pe-card-box"${cardPhoto.show ? '' : ' style="display:none"'}>
-                        <div class="person-card preview-card has-photo" data-density="normal" data-photo="${cardPhoto.size}" data-shape="${cardPhoto.shape}"${cardPhoto.place === 'above' ? ' data-place="above"' : ''}>
-                            <div class="card-avatar-wrap"><div class="card-avatar"><canvas class="pe-live-canvas pe-av" width="${PHOTO_SIZE}" height="${PHOTO_SIZE}"></canvas><img class="pe-av-current" alt="" hidden></div></div>
-                            <div class="card-body">
-                                <div class="name"><span class="name-text"></span></div>
-                                <div class="birth-date"><span class="meta-text"></span></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="pe-cap">${esc(cardPhoto.show ? P.onCard(sizeLabel) : P.notOnCard)}</div>
-                    <div class="pe-squares">
-                        <figure><canvas class="pe-live-canvas pe-sq64" width="128" height="128"></canvas><figcaption>${esc(P.personPage)}</figcaption></figure>
-                        <figure><canvas class="pe-live-canvas pe-sq45" width="104" height="130"></canvas><figcaption>${esc(P.familyPages)}</figcaption></figure>
-                    </div>
-                    <p class="pe-saved">${esc(cardPhoto.shape === 'rounded' ? P.savedRounded : P.savedCircle)}</p>
+${previewHtml}
                 </section>
                 <div class="pe-choice" hidden></div>
                 <div class="pe-notes"></div>
+                ${house && input.alsoResearch ? outputSwitchHtml('house-material', HP.alsoResearch, HP.alsoResearchHint, false).replace('class="osw-row"', 'class="osw-row pe-osw"') : ''}
                 <div class="sel-seg pe-seg">
                     <button type="button" class="sel-opt" data-sel-form="seg" data-slider="zoom" aria-pressed="true">${esc(P.zoom)}</button>
                     <button type="button" class="sel-opt" data-sel-form="seg" data-slider="straighten" aria-pressed="false">${esc(P.straighten)}</button>
@@ -196,7 +243,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
                 <div class="pe-buttons"></div>
             </div>
         </div>
-        <div class="pe-live" aria-live="polite"></div>`, 'pe-overlay');
+        <div class="pe-live" aria-live="polite"></div>`, house ? 'pe-overlay pe-house' : 'pe-overlay');
 
     const q = <T extends HTMLElement>(sel: string): T => overlay.querySelector<T>(sel)!;
     const dialog = q<HTMLDivElement>('.pe-dialog');
@@ -224,9 +271,12 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
     const actions = q<HTMLDivElement>('.pe-actions');
     const footButtons = q<HTMLDivElement>('.pe-buttons');
     const live = q<HTMLDivElement>('.pe-live');
-    const avCanvas = q<HTMLCanvasElement>('.pe-av');
-    const avCurrent = q<HTMLImageElement>('.pe-av-current');
-    const cardEl = q<HTMLDivElement>('.pe-card-box .person-card');
+    // A house's own photo: "Also to the research as house material" (§4), read at Done.
+    const osw = overlay.querySelector<HTMLElement>('.pe-osw');
+    if (osw) bindOutputSwitches(osw);
+    const avCanvas = overlay.querySelector<HTMLCanvasElement>('.pe-av');
+    const avCurrent = overlay.querySelector<HTMLImageElement>('.pe-av-current');
+    const cardEl = overlay.querySelector<HTMLDivElement>('.pe-card-box .person-card');
 
     // ---------- the controls (one of each, put where the layout wants them) ----------
     const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = ''): HTMLElementTagNameMap[K] => {
@@ -301,7 +351,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
         frame.style.width = `${F}px`;
         frame.style.height = `${F}px`;
         // The card's rounded square: 12 px of an 80 px avatar (0.15 of the side).
-        shape.style.borderRadius = cardPhoto.shape === 'rounded' ? `${Math.round(F * 0.15)}px` : '50%';
+        shape.style.borderRadius = portraitFrameRadius(frameShape, F);
         keepLabel.style.left = `${geo.cx - F / 2 + 24}px`;
         keepLabel.style.width = `${Math.max(60, F - 48)}px`;
         keepLabel.style.top = `${geo.cy + F / 2 - 84}px`;
@@ -372,8 +422,8 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
         other.style.top = `${top}px`;
         other.style.width = `${side}px`;
         other.style.height = `${side}px`;
-        other.style.borderRadius = cardPhoto.shape === 'rounded' ? `${Math.round(side * 0.15)}px` : '50%';
-        q<HTMLSpanElement>('.pe-other-label').textContent = shownName(input.steps[j].person);
+        other.style.borderRadius = portraitFrameRadius(frameShape, side);
+        q<HTMLSpanElement>('.pe-other-label').textContent = subjectName(portraitStepSubject(input.steps[j]));
     };
 
     const drawPreviews = (): void => {
@@ -417,9 +467,9 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
         for (const el of [zoomOut, zoomIn, zoomRange, resetBtn, angleRange, rotL, rotR, mirrorBtn]) el.disabled = keep;
         stage.classList.toggle('is-keep', keep);
         keepLabel.hidden = !keep;
-        avCanvas.hidden = keep;
-        avCurrent.hidden = !keep;
-        if (keep) setImageSource(avCurrent, input.steps[index].current ?? '');
+        if (avCanvas) avCanvas.hidden = keep;
+        if (avCurrent) avCurrent.hidden = !keep;
+        if (keep && avCurrent) setImageSource(avCurrent, input.steps[index].current ?? '');
         // The small-photo note follows the zoom.
         const smallNote = notes.querySelector<HTMLElement>('.pe-note-small');
         if (smallNote) smallNote.hidden = squareOnly || keep || !isSmallPortrait(portraitCropFromView(v, W, H), W, H);
@@ -452,7 +502,8 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
 
     /** A name too long for one row goes on rows at the smaller size, as the tree's Normal card shows it whole (T40, 10h). */
     const fitPreviewName = (): void => {
-        const nameText = q<HTMLSpanElement>('.pe-card-box .name-text');
+        const nameText = overlay.querySelector<HTMLSpanElement>('.pe-card-box .name-text');
+        if (!nameText) return;
         const nameEl = nameText.parentElement!;
         nameEl.classList.remove('pe-name-rows');
         nameText.style.whiteSpace = 'nowrap';
@@ -466,22 +517,36 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
     const renderStep = (): void => {
         const step = input.steps[index];
         const st = states[index];
+        const subject = portraitStepSubject(step);
         const who = overlay.querySelector<HTMLSpanElement>('.pe-who');
-        if (who) who.textContent = `· ${shownName(step.person)}`;
-        cardEl.classList.remove('male', 'female', 'unknown');
-        cardEl.classList.add(step.person.gender === 'male' || step.person.gender === 'female' ? step.person.gender : 'unknown');
-        q<HTMLSpanElement>('.pe-card-box .name-text').textContent = shownName(step.person);
-        fitPreviewName();
-        const years = cardYears(step.person);
-        const meta = q<HTMLSpanElement>('.pe-card-box .meta-text');
-        meta.textContent = years;
-        meta.parentElement!.hidden = !years;
+        if (who) who.textContent = `· ${subjectName(subject)}`;
+        if (subject.kind === 'person' && cardEl) {
+            const person = subject.person;
+            cardEl.classList.remove('male', 'female', 'unknown');
+            cardEl.classList.add(person.gender === 'male' || person.gender === 'female' ? person.gender : 'unknown');
+            q<HTMLSpanElement>('.pe-card-box .name-text').textContent = shownName(person);
+            fitPreviewName();
+            const years = cardYears(person);
+            const meta = q<HTMLSpanElement>('.pe-card-box .meta-text');
+            meta.textContent = years;
+            meta.parentElement!.hidden = !years;
+        } else if (subject.kind === 'house') {
+            // The row as the Houses list draws it: the number, the name after the farm, the years and the surnames.
+            const h = subject.house;
+            q<HTMLElement>('.pe-house-n').textContent = houseLabel(h.text);
+            const hn = q<HTMLSpanElement>('.pe-house-row .hn');
+            hn.textContent = subject.name ?? '';
+            hn.hidden = !subject.name;
+            q<HTMLSpanElement>('.pe-house-row .per').textContent = h.period
+                ? (h.period.from === h.period.to ? String(h.period.from) : `${h.period.from}–${h.period.to}`) : '';
+            q<HTMLSpanElement>('.pe-house-row .seq').textContent = h.surnames.join(' → ');
+        }
         stepsEl?.querySelectorAll<HTMLButtonElement>('.pe-step').forEach((b, i) => {
             const s = states[i];
             const on = i === index;
             b.setAttribute('aria-selected', String(on));
             b.tabIndex = on ? 0 : -1;
-            b.setAttribute('aria-label', P.stepAria(i + 1, states.length, shownName(input.steps[i].person)));
+            b.setAttribute('aria-label', P.stepAria(i + 1, states.length, subjectName(portraitStepSubject(input.steps[i]))));
             const skipped = portraitStepShownSkipped(s);
             b.querySelector<HTMLElement>('.pe-step-num')!.textContent = !on && s.status === 'done' && !skipped ? '✓' : String(i + 1);
             b.querySelector<HTMLElement>('.pe-step-skipped')!.hidden = !skipped;
@@ -497,8 +562,8 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
                     ${thumb}
                 </button>`;
             choice.innerHTML = `
-                <div class="pe-choice-title">${esc(P.hasPortrait(shownName(step.person)))}</div>
-                <div class="pe-tiles" role="radiogroup" aria-label="${esc(P.hasPortrait(shownName(step.person)))}">
+                <div class="pe-choice-title">${esc(P.hasPortrait(subjectName(subject)))}</div>
+                <div class="pe-tiles" role="radiogroup" aria-label="${esc(P.hasPortrait(subjectName(subject)))}">
                     ${tile(true, P.keep, P.keepSub, `<img class="pe-thumb" ${imgSrcAttr(step.current ?? '')} alt="">`)}
                     ${tile(false, P.replace, P.replaceSub, `<canvas class="pe-thumb pe-live-canvas" width="72" height="72"></canvas>`)}
                 </div>`;
@@ -515,7 +580,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
         // The notes (§2, §4, §7, §10).
         const parts: string[] = [];
         if (!couple && step.current) {
-            parts.push(`<div class="pe-note pe-note-replace"><span>${esc(P.replaceNote)}</span>
+            parts.push(`<div class="pe-note pe-note-replace"><span>${esc(house ? HP.replaceNote : P.replaceNote)}</span>
                 <div class="pe-pair">
                     <figure><img class="pe-thumb44" ${imgSrcAttr(step.current)} alt=""><figcaption>${esc(P.current)}</figcaption></figure>
                     <span class="pe-arrow" aria-hidden="true">→</span>
@@ -526,7 +591,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
             parts.push(`<div class="pe-note pe-note-original"><span>${esc(P.noOriginal)}</span>${input.onChooseAgain
                 ? `<button type="button" class="link-button pe-choose-again">${esc(P.chooseAgain)}</button>` : ''}</div>`);
         }
-        if (!squareOnly) parts.push(`<div class="pe-note is-warn pe-note-small" hidden>${esc(P.small)}</div>`);
+        if (!squareOnly) parts.push(`<div class="pe-note is-warn pe-note-small" hidden>${esc(house ? HP.small : P.small)}</div>`);
         if (couple && input.steps.length === 1) parts.push(`<div class="pe-note pe-note-single">${esc(P.single)}</div>`);
         notes.innerHTML = parts.join('');
         notes.hidden = parts.length === 0;
@@ -751,6 +816,8 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
                     steps.push({ photo, crop });
                 }
                 const result: PortraitEditorResult = { steps };
+                const also = osw ? outputSwitchOn(osw, 'house-material') : null;
+                if (also !== null) result.alsoResearch = also;
                 if (fromFile && steps.some(Boolean)) {
                     result.original = cropToJpeg(work, { x: 0, y: 0, w: 1, h: 1 }, ATTACHMENT_MAX_SIDE, ATTACHMENT_QUALITY).dataUrl;
                 }

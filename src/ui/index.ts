@@ -53,6 +53,7 @@ import { bottomSheetMethods } from './bottom-sheet.js';
 import { personModalMethods } from './person-modal.js';
 import { portraitActionsMethods, PendingPortrait } from './portrait-actions-ui.js';
 import { portraitPickerMethods } from './portrait-picker-ui.js';
+import { housePortraitMethods } from './house-portrait-ui.js';
 import { openPhotoModel, type PhotoModel } from './person-photo-model.js';
 import { unionPhotoMethods } from './union-photo-ui.js';
 import { personEventsMethods } from './person-events.js';
@@ -739,6 +740,10 @@ Object.assign(UIClass.prototype, portraitActionsMethods);
 type PortraitPickerMethods = typeof portraitPickerMethods;
 export interface UIClass extends PortraitPickerMethods {}
 Object.assign(UIClass.prototype, portraitPickerMethods);
+
+type HousePortraitMethods = typeof housePortraitMethods;
+export interface UIClass extends HousePortraitMethods {}
+Object.assign(UIClass.prototype, housePortraitMethods);
 
 type UnionPhotoMethods = typeof unionPhotoMethods;
 export interface UIClass extends UnionPhotoMethods {}
