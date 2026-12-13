@@ -3840,3 +3840,123 @@ export async function openHistorySet(page: Page): Promise<void> {
     if (await t.getAttribute('aria-expanded') !== 'true') await t.click();
     await expect(page.locator('#hm-set-body')).toBeVisible();
 }
+
+// ==================== Houses with their pictures (spec 145 T14) ====================
+
+/**
+ * One house of the fake houses' routes: its row of `GET /houses` (without `summary.picture`, worked out from the
+ * images) and what its detail adds; `images` are its look's pictures as the research sends them (a taken one
+ * `{file, sha, mime, house: true, url, credit?, license?, at, taken: true}`, an address alone without `house`/`file`).
+ */
+export interface FakeHousePicturesHouse {
+    row: Record<string, unknown>;
+    detail?: Record<string, unknown>;
+    lookText?: string;
+    images: Record<string, unknown>[];
+    /** The row's live task of the look (`look.task`), with `picture: true` while it takes the picture over. */
+    lookTask?: { state: 'queued' | 'running'; picture?: true };
+}
+
+export interface FakeHousePictures {
+    rev: string;
+    houses: FakeHousePicturesHouse[];
+    /** Whether the research speaks of its stored pictures (`house.picture`): `summary.picture` then. */
+    picture: boolean;
+    /** The bodies of `POST /houses/picture`. */
+    asks: unknown[];
+    /** `made` of the next take-over (false: its task was there already). */
+    made: boolean;
+    /** A forced answer to the next `POST /houses/picture` (a 503, a 409…); taken once. */
+    nextReply?: { status: number; body: unknown };
+}
+
+/** The first picture the research took over and keeps (its `summary.picture`), or null. */
+export function fakeHousePicture(h: FakeHousePicturesHouse): { file: string; sha: string; at?: string } | null {
+    const i = h.images.find(x => x.taken === true && x.house === true && typeof x.file === 'string' && typeof x.sha === 'string');
+    return i ? { file: i.file as string, sha: i.sha as string, ...(typeof i.at === 'string' ? { at: i.at } : {}) } : null;
+}
+
+/** The row of `GET /houses` of a fake house: `summary.picture` (with `house.picture`), `lookImage`, `look` with its task. */
+export function fakeHousePicturesRow(f: FakeHousePictures, h: FakeHousePicturesHouse): Record<string, unknown> {
+    const picture = f.picture ? fakeHousePicture(h) : null;
+    const summary = { ...(h.row.summary as Record<string, unknown> ?? {}), lookImage: !!picture, ...(picture ? { picture } : {}) };
+    const look = h.lookTask
+        ? { status: 'known', task: { state: h.lookTask.state }, ...(h.lookTask.picture ? { picture: true } : {}) }
+        : h.row.look;
+    return { ...h.row, summary, ...(look ? { look } : {}) };
+}
+
+/** A house's picture taken over: its first address becomes the research's file `file` (a JPEG with the hash `sha`). */
+export function fakeTakeHousePicture(h: FakeHousePicturesHouse, file: string, sha: string, at = '2027-03-02T10:00:00Z'): void {
+    const i = h.images.find(x => x.house !== false && !x.file && typeof x.url === 'string');
+    if (i) Object.assign(i, { file, sha, mime: 'image/jpeg', house: true, at, taken: true });
+    else h.images.push({ file, sha, mime: 'image/jpeg', house: true, at, taken: true });
+    delete h.lookTask;
+}
+
+/** The research's file of a house's picture taken over, for `fakeMaterial` (its thumbnail served by `?thumb=`). */
+export function fakeHousePictureFile(h: FakeHousePicturesHouse, name = 'dum.jpg'): FakeMaterialFile | null {
+    const p = fakeHousePicture(h);
+    if (!p) return null;
+    return {
+        id: p.file, name, sha: p.sha, mime: 'image/jpeg', persons: [], kind: 'photo',
+        houses: [{ ...(typeof h.row.id === 'string' ? { id: h.row.id } : {}), key: h.row.key as string }],
+    };
+}
+
+/**
+ * Route `GET /houses`, `GET /houses/<key|id>` and `POST /houses/picture` of the fake bridge for these houses (spec 145
+ * T14 §9): a take-over of a house without a stored picture and with an address puts its task on top (`look.task`
+ * with `picture: true` in its row); refusals as the research's: 404 house.unknown, 400 house.body with reasonCode
+ * house.picture.none / house.picture.has. Any other route under /houses falls back to what the spec routed before.
+ */
+export async function fakeHousePictureRoutes(page: Page, init: Partial<FakeHousePictures> & { houses: FakeHousePicturesHouse[] }): Promise<FakeHousePictures> {
+    const f: FakeHousePictures = { rev: 'r1', picture: true, asks: [], made: true, ...init };
+    const find = (ref: string): FakeHousePicturesHouse | undefined => f.houses.find(h => h.row.key === ref || h.row.id === ref);
+    const detailOf = (h: FakeHousePicturesHouse): Record<string, unknown> => {
+        const row = fakeHousePicturesRow(f, h);
+        return {
+            unknown: [], passed: [], maps: [], manual: [], archiveOnly: [], sensitive: [], same: [], materials: [],
+            numbers: [], timeline: [], holders: [], residents: [],
+            ...row, ...(h.detail ?? {}),
+            ...(h.lookText || h.images.length ? { look: { text: h.lookText ?? 'Zděné stavení se dvěma okny do návsi.', images: h.images } } : {}),
+            summary: row.summary,
+            rev: f.rev,
+        };
+    };
+    await page.route(u => `${u.origin}${u.pathname}` === `${BRIDGE}/houses`, async (route: Route) => {
+        if (route.request().method() !== 'GET') { await route.fallback(); return; }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rev: f.rev, houses: f.houses.map(h => fakeHousePicturesRow(f, h)) }) });
+    });
+    await page.route(u => `${u.origin}${u.pathname}`.startsWith(`${BRIDGE}/houses/`), async (route: Route) => {
+        const req = route.request();
+        const path = decodeURIComponent(new URL(req.url()).pathname.replace(/^.*\/houses\//, ''));
+        const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (req.method() === 'POST' && path === 'picture') {
+            const body = JSON.parse(req.postData() ?? 'null') as { house?: string } | null;
+            f.asks.push(body);
+            if (f.nextReply) {
+                const r = f.nextReply;
+                delete f.nextReply;
+                await json(r.status, r.body);
+                return;
+            }
+            const h = typeof body?.house === 'string' ? find(body.house) : undefined;
+            if (!h) { await json(404, { error: 'No such house.', code: 'house.unknown' }); return; }
+            if (fakeHousePicture(h)) { await json(400, { error: 'The house already has a stored picture.', code: 'house.body', reasonCode: 'house.picture.has' }); return; }
+            if (!h.images.some(x => x.house !== false && !x.file && typeof x.url === 'string')) {
+                await json(400, { error: 'No picture address to take over.', code: 'house.body', reasonCode: 'house.picture.none' });
+                return;
+            }
+            const made = f.made && !h.lookTask?.picture;
+            h.lookTask = { state: 'queued', picture: true };
+            f.rev = `r${Number(f.rev.replace(/\D/g, '') || '1') + 1}`;
+            await json(200, { house: detailOf(h), task: 'T0077', made, head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' });
+            return;
+        }
+        const h = req.method() === 'GET' ? find(path) : undefined;
+        if (!h) { await route.fallback(); return; }
+        await json(200, detailOf(h));
+    });
+    return f;
+}

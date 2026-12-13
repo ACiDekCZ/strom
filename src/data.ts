@@ -2792,6 +2792,28 @@ class DataManagerClass {
     }
 
     /**
+     * Store what the app itself put into a house's entry (spec 145 T14: a
+     * portrait taken over from the research on its own): no undo step and no
+     * toast, but a change-log entry `logLabel`, and saved like any other edit
+     * of the tree. `next` undefined forgets the house's entry. Only in the main
+     * window (a satellite keeps no tree of its own). False while read-only,
+     * in another window or when nothing changes.
+     */
+    setHouseUserDataQuiet(id: HouseId, next: HouseUserData | undefined, logLabel: string): boolean {
+        if (this.housesReadOnly() || this.windowSink || this.viewMode || !isHouseId(id)) return false;
+        const clean = next ? sanitizeHouseUserData(id, next) : null;
+        if (JSON.stringify(this.data.houses?.[id] ?? null) === JSON.stringify(clean)) return false;
+        const houses = { ...(this.data.houses ?? {}) };
+        if (clean) houses[id] = clean;
+        else delete houses[id];
+        if (Object.keys(houses).length) this.data.houses = houses;
+        else delete this.data.houses;
+        this.save();
+        if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'house.edit', logLabel);
+        return true;
+    }
+
+    /**
      * Store what was said about several houses at once (houses joined or told
      * apart touch both sides): `undefined` or an empty record forgets that
      * house. One undo step and one change-log entry. False while read-only or

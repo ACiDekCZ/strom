@@ -179,6 +179,11 @@ describe('the map of research actions to their marks', () => {
         const story = researchBridgeActionLabel(strings.houses.writeStory, 'house-story');
         expect(story).toContain('research-ai-badge');
         expect(story).not.toContain('research-open-mark');
+        // Taking over a house's picture (spec 145 T14 §9): the agent's task through the bridge, the AI badge alone.
+        expect(RESEARCH_BRIDGE_MARKS['house-picture']).toBe('bridgeAgent');
+        const take = researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture');
+        expect(take).toContain('research-ai-badge');
+        expect(take).not.toContain('research-open-mark');
         // The tree check's AI part (spec 091 §3, §6): its run is the agent's through the bridge, the AI badge alone;
         // stopping it and deciding a finding are the research's code: nothing.
         expect(RESEARCH_BRIDGE_MARKS['health-run']).toBe('bridgeAgent');
@@ -243,7 +248,7 @@ describe('on a device of the home network (spec 094 §6)', () => {
         for (const a of ['open', 'chat', 'work', 'places', 'history', 'story', 'review', 'sessions', 'experiment', 'setup',
             'update', 'fixes', 'doctor', 'seal', 'archive', 'finish', 'task', 'new', 'research', 'sync-undo', 'verify',
             'verify-bulk', 'material-sort', 'run-limit', 'read-document', 'devices', 'research-tools', 'tree-settings',
-            'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story',
+            'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story', 'house-picture',
             'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
         // A decision only once the gateway announces it in status.device.actions.
         for (const a of ['conflict', 'hypothesis', 'hypotheses', 'sync-undo-this'] as const) expect(researchDeviceAllows(a)).toBe(false);
@@ -302,6 +307,7 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(w('houses/confirm', '{"house":"h","what":"renumber"}')).toBe('house-confirm');
         expect(w('houses/material', '{"house":"h"}')).toBe('house-material');
         expect(w('houses/story', '{"house":"h"}')).toBe('house-story');
+        expect(w('houses/picture', '{"house":"h"}')).toBe('house-picture');
         // The rest the app converted to a general error before.
         expect(w('books/aside', '{"do":"take"}')).toBe('book-aside');
         expect(w('offline', '{}')).toBe('offline-tree');
@@ -322,13 +328,13 @@ describe('on a device of the home network (spec 094 §6)', () => {
 
     it('draws the houses on a device only when the research says the gateway carries them (device.houses, spec 157 K1.1–K1.3)', () => {
         device(['agent.start']);
-        for (const a of ['houses-read', 'house-request', 'house-confirm', 'house-material', 'house-story', 'house'] as const) {
+        for (const a of ['houses-read', 'house-request', 'house-confirm', 'house-material', 'house-story', 'house-picture', 'house'] as const) {
             expect(researchDeviceAllows(a)).toBe(false);
         }
         expect(researchDeviceLinkAllows('house', { houseDo: 'search' })).toBe(false);
         // The features of a status (`/status.features`) beside the device's actions.
         noteResearchDeviceActions(['agent.start'], 0, ['house', 'device.houses']);
-        for (const a of ['houses-read', 'house-request', 'house-confirm', 'house-material', 'house-story'] as const) {
+        for (const a of ['houses-read', 'house-request', 'house-confirm', 'house-material', 'house-story', 'house-picture'] as const) {
             expect(researchDeviceAllows(a)).toBe(true);
         }
         // The agent's: searching a house's history and talking it over; taking one's own over from files never.
@@ -348,6 +354,8 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(researchDeviceAllows('house-confirm')).toBe(true);
         expect(deviceAllows('house-story', [], ['device.houses'])).toBe(true);
         expect(deviceAllows('house-story', [])).toBe(false);
+        expect(deviceAllows('house-picture', [], ['device.houses'])).toBe(true);
+        expect(deviceAllows('house-picture', [])).toBe(false);
     });
 
     it('a house\'s part the research can do is drawn on a device only where the gateway carries it (houseFeature, spec 157 K2.2)', () => {

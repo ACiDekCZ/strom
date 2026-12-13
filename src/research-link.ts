@@ -151,7 +151,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
+    'run-stop', 'run-limit', 'house-story', 'house-picture', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
@@ -172,6 +172,8 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     'run-stop': 'none', 'run-limit': 'none',
     // spec 145 T4: the agent writes a house's story; its task goes on top of the queue, no terminal.
     'house-story': 'bridgeAgent',
+    // spec 145 T14 §9: taking over a house's picture is the research's agent's task, asked through the bridge.
+    'house-picture': 'bridgeAgent',
     // spec 091 §2, Q2: the AI checks of the tree check, a task first in the queue (no terminal); stopping one and
     // the person's decision on a finding (accepted: a task in the queue, nothing done yet) carry nothing.
     'health-run': 'bridgeAgent', 'health-stop': 'none', 'audit-decide': 'none',
@@ -372,7 +374,7 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // story asked of the agent; the history of a house searched for and a conversation about it the agent's in the
     // terminal (K3.15; a research of one's own taken over from files stays the computer's: `researchDeviceLinkAllows`).
     'houses-read': DEVICE_HOUSES_FEATURE, 'house-request': DEVICE_HOUSES_FEATURE, 'house-confirm': DEVICE_HOUSES_FEATURE,
-    'house-material': DEVICE_HOUSES_FEATURE, 'house-story': DEVICE_HOUSES_FEATURE, house: [DEVICE_AGENT_START, DEVICE_HOUSES_FEATURE],
+    'house-material': DEVICE_HOUSES_FEATURE, 'house-story': DEVICE_HOUSES_FEATURE, 'house-picture': DEVICE_HOUSES_FEATURE, house: [DEVICE_AGENT_START, DEVICE_HOUSES_FEATURE],
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
@@ -532,6 +534,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'houses/confirm') return 'house-confirm';
     if (p === 'houses/material') return 'house-material';
     if (p === 'houses/story') return 'house-story';
+    if (p === 'houses/picture') return 'house-picture';
     if (p === 'books/aside') return 'book-aside';
     if (p === 'offline') return 'offline-tree';
     if (p.startsWith('offline/')) return 'branch-mode';
@@ -614,7 +617,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -4505,13 +4508,16 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // spec 145 T12: `story` and `look` ({status, task?}) in each row of `GET /houses`: the Houses window's tags.
     'house.storyState',
     // A17: `summary.lookImage` in each row of `GET /houses` (the house itself has a picture of its look its page shows).
-    'house.lookImage'] as const;
+    'house.lookImage',
+    // spec 145 T14: `summary.picture` (the house's picture the research took over and keeps as its file) in each row of
+    // `GET /houses` and in `GET /houses/<ref>`; taking over a picture known by its address (`POST /houses/picture`).
+    'house.picture', 'house.takePicture'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
  * Whether a part of the houses is drawn here besides the research saying it can (spec 157 K1.1–K1.3, K2.2):
  * always outside the device mode; on a device what the gateway carries (`device.houses`): the reads, a house
- * asked for, confirmed, given a memory or files, its story; searching and talking a house over the agent's
+ * asked for, confirmed, given a memory or files, its story, its picture taken over; searching and talking a house over the agent's
  * (K3.15); the history by itself (a setting) and a research of one's own taken over from files never.
  */
 export function houseDeviceAllows(name: HouseFeature): boolean {
@@ -4521,6 +4527,7 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
         case 'house.confirm': return researchDeviceAllows('house-confirm');
         case 'house.material': return researchDeviceAllows('house-material');
         case 'house.story': return researchDeviceAllows('house-story');
+        case 'house.takePicture': return researchDeviceAllows('house-picture');
         case 'house.auto': return researchDeviceAllows('houses-auto');
         case 'house.import': return researchDeviceLinkAllows('house', { houseDo: 'import' });
         case 'house.chat': return researchDeviceLinkAllows('house', { houseDo: 'chat' });

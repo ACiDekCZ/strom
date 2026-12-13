@@ -234,8 +234,15 @@
  *   Additive: a tree of v29 reads unchanged, its forms are other spellings
  *   (what they meant), nothing is rewritten. An older app keeps the forms and
  *   drops their kinds on a re-save, so the bump makes it warn first.
+ * - v31: a house's portrait in StromData.houses (spec 145 T14,
+ *   HouseUserData.portrait, portraitSource, photo, portraitOff): a square cut
+ *   from the house's picture in the research, from the web or from a photo of
+ *   one's own (kept made smaller, so its crop can be changed), pooled like a
+ *   person's portrait. Additive: a tree of v30 reads unchanged. An older app
+ *   would drop the fields on its next save (a photo of one's own would be
+ *   lost), so the bump makes it warn first and open such a tree read-only.
  */
-export const STROM_DATA_VERSION = 30;
+export const STROM_DATA_VERSION = 31;
 
 /**
  * Current app version, shown in the About dialog and stamped into exports.

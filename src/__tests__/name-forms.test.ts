@@ -76,8 +76,8 @@ describe('the model (src/name-forms.ts)', () => {
 });
 
 describe('data version 30: a tree before it reads unchanged', () => {
-    it('is the current version', () => {
-        expect(STROM_DATA_VERSION).toBe(30);
+    it('is in the current version (31 since a house\'s portrait, spec 145 T14)', () => {
+        expect(STROM_DATA_VERSION).toBeGreaterThanOrEqual(30);
     });
 
     it('a v29 tree keeps its forms as they were, each another spelling, no kinds made', () => {

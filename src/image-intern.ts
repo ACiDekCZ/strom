@@ -9,7 +9,8 @@
  * (imagesInterned → the open tree, its undo and redo steps, the state a
  * dialog goes back to): going back and forth and saving copy no image.
  *
- * Only the four places of an image take part. A long text starting with
+ * Only the places of an image take part (a person's or a couple's photo, a
+ * file, an excerpt, a house's portrait and its own photo). A long text starting with
  * `data:` anywhere else (a note) is text: it is stored as it is — a record
  * written before this part pooled it like an image, and reading puts it
  * back as text.
@@ -35,6 +36,11 @@ export function forEachImagePlace(data: StromData, fn: (holder: Holder, key: str
     for (const src of Object.values(data.sources ?? {})) {
         const list = src && typeof src === 'object' ? (src as { excerpts?: unknown }).excerpts : undefined;
         if (Array.isArray(list)) for (const e of list) visit(e, 'dataUrl');
+    }
+    // A house's portrait and its own photo (spec 145 T14, data version 31).
+    for (const h of Object.values(data.houses ?? {})) {
+        visit(h, 'portrait');
+        visit(h, 'photo');
     }
 }
 
@@ -112,6 +118,7 @@ export function withImagesReplaced(data: StromData, map: ReadonlyMap<string, str
     copy.persons = records(data.persons, 'photo') ?? data.persons;
     copy.partnerships = records(data.partnerships, 'photo') ?? data.partnerships;
     if (data.media) copy.media = records(data.media, 'dataUrl');
+    if (data.houses) copy.houses = records(records(data.houses, 'portrait'), 'photo');
     if (data.sources) {
         let sources: typeof data.sources | undefined;
         for (const [id, src] of Object.entries(data.sources)) {
@@ -162,8 +169,13 @@ export async function poolTreeImages(
 
 /** Every string of `value` that is exactly a pool reference, outside the places of an image. */
 function strayRefs(data: StromData): { at: Holder | unknown[]; key: string | number; id: string }[] {
-    const places = new Map<object, string>();
-    forEachImagePlace(data, (holder, key) => places.set(holder, key));
+    // A holder may have more than one place (a house: its portrait and its photo).
+    const places = new Map<object, Set<string>>();
+    forEachImagePlace(data, (holder, key) => {
+        const keys = places.get(holder);
+        if (keys) keys.add(key);
+        else places.set(holder, new Set([key]));
+    });
     const out: { at: Holder | unknown[]; key: string | number; id: string }[] = [];
     const walk = (value: object, depth: number): void => {
         if (depth > 64) return;
@@ -182,7 +194,7 @@ function strayRefs(data: StromData): { at: Holder | unknown[]; key: string | num
         for (const k in obj) {
             const v = obj[k];
             if (typeof v === 'string') {
-                if (k === own || v.length !== 46) continue;
+                if (own?.has(k) || v.length !== 46) continue;
                 const id = poolIdOf(v);
                 if (id) out.push({ at: obj, key: k, id });
             } else if (v && typeof v === 'object') walk(v, depth + 1);

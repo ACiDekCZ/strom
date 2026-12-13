@@ -133,6 +133,7 @@
   {"method": "POST", "route": "houses/confirm", "body": {"what": "notSame"}, "device": "device"},
   {"method": "POST", "route": "houses/request", "body": {}, "device": "device"},
   {"method": "POST", "route": "houses/story", "body": {}, "device": "device"},
+  {"method": "POST", "route": "houses/picture", "body": {}, "device": "device"},
   {"method": "GET", "route": "diary", "device": "device"},
   {"method": "GET", "route": "diary/search", "device": "device"},
   {"method": "GET", "route": "people", "device": "device"},

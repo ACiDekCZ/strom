@@ -1051,7 +1051,8 @@ export function portraitSourceHolds(data: StromData, person: Person): boolean {
  * Drop every pooled image reference — or text that starts like one — that
  * stands where no image may: anywhere but a person's or a couple's photo, a
  * file's data and an excerpt's data (those are checked by
- * stripUnsafeMediaDataUrls). Text no person writes (it starts with NUL): a
+ * stripUnsafeMediaDataUrls) and a house's portrait and photo (checked by
+ * houses.ts sanitizeHouseUserData). Text no person writes (it starts with NUL): a
  * forged or stray reference, which must not turn into a picture where text
  * belongs once images are put back. A reference inside longer text is only
  * text and stays. Run last on load (migrateData), over everything kept.
@@ -1059,17 +1060,19 @@ export function portraitSourceHolds(data: StromData, person: Person): boolean {
  */
 export function dropStrayPoolRefs(data: StromData): number {
     // The places an image may be (built only once a reference is met: almost never).
-    let imageKey: Map<object, string> | null = null;
-    const imageKeyOf = (holder: object): string | undefined => {
+    let imageKey: Map<object, readonly string[]> | null = null;
+    const imageKeyOf = (holder: object): readonly string[] | undefined => {
         if (!imageKey) {
-            imageKey = new Map<object, string>();
-            for (const person of Object.values(data.persons ?? {})) if (person && typeof person === 'object') imageKey.set(person, 'photo');
-            for (const union of Object.values(data.partnerships ?? {})) if (union && typeof union === 'object') imageKey.set(union, 'photo');
-            for (const att of allMedia(data)) if (att && typeof att === 'object') imageKey.set(att, 'dataUrl');
+            imageKey = new Map<object, readonly string[]>();
+            for (const person of Object.values(data.persons ?? {})) if (person && typeof person === 'object') imageKey.set(person, ['photo']);
+            for (const union of Object.values(data.partnerships ?? {})) if (union && typeof union === 'object') imageKey.set(union, ['photo']);
+            for (const att of allMedia(data)) if (att && typeof att === 'object') imageKey.set(att, ['dataUrl']);
             for (const src of Object.values(data.sources ?? {})) {
                 if (!src || typeof src !== 'object' || !Array.isArray(src.excerpts)) continue;
-                for (const exc of src.excerpts) if (exc && typeof exc === 'object') imageKey.set(exc, 'dataUrl');
+                for (const exc of src.excerpts) if (exc && typeof exc === 'object') imageKey.set(exc, ['dataUrl']);
             }
+            // A house's portrait and its own photo (spec 145 T14).
+            for (const h of Object.values(data.houses ?? {})) if (h && typeof h === 'object') imageKey.set(h, ['portrait', 'photo']);
         }
         return imageKey.get(holder);
     };
@@ -1088,13 +1091,13 @@ export function dropStrayPoolRefs(data: StromData): number {
             return;
         }
         const obj = value as Record<string, unknown>;
-        let own: string | undefined | null = null;
+        let own: readonly string[] | undefined | null = null;
         for (const key in obj) {
             const v = obj[key];
             if (typeof v === 'string') {
                 if (v.charCodeAt(0) !== 0 || !looksLikePoolRef(v)) continue;
                 if (own === null) own = imageKeyOf(value);
-                if (key !== own) { delete obj[key]; dropped++; }
+                if (!own?.includes(key)) { delete obj[key]; dropped++; }
             } else if (v && typeof v === 'object') walk(v, depth + 1);
         }
     };

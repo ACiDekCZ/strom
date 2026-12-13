@@ -335,6 +335,18 @@ describe('back to one record', () => {
         expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(30);
     });
 
+    it('the way back keeps v31 when a house has its portrait\'s word: the older app opens it read-only instead of dropping it (spec 145 T14)', async () => {
+        limits(100, 60, 20);
+        const data = bigTree(150);
+        data.houses = { 'bělokamen|16': { name: 'U Fíšků', portraitOff: true } };
+        await save(data);
+        expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        const rec = st('trees').get('t1') as StromData;
+        expect(rec.version).toBe(31);
+        expect(rec.houses?.['bělokamen|16']).toEqual({ name: 'U Fíšků', portraitOff: true });
+        expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(31);
+    });
+
     it('without its backup the tree stays in parts, nothing written', async () => {
         limits(100, 60, 20);
         await save(bigTree(150));

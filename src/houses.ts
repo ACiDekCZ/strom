@@ -14,8 +14,12 @@
  * them; the research's results stay in the research (src/house-bridge.ts).
  */
 
-import type { HouseId, HouseUserData, PersonId, StromData } from './types.js';
+import type { HouseId, HousePortraitSource, HouseUserData, PersonId, StromData } from './types.js';
 import { yearOf } from './dates.js';
+import { isPoolRef } from './image-ref.js';
+import { imageMetaOf, isOwnImage } from './image-meta.js';
+import { isPendingImageUrl } from './research-image-refs.js';
+import { isPortraitRegionShape, PORTRAIT_MAX_ANGLE } from './photo.js';
 import {
     bareOffers, coupleEventKind, compareHouses, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, placeKey, sameHouseNumber,
     townOfPlace, type PlaceFact,
@@ -632,7 +636,95 @@ export function sanitizeHouseUserData(id: HouseId, value: unknown): HouseUserDat
         if (reveal.length) out.revealInOutputs = reveal;
     }
     if (v.hideLocation === true) out.hideLocation = true;
+    // The house's portrait (spec 145 T14, data version 31).
+    if (isHouseImage(v.portrait)) out.portrait = v.portrait;
+    const source = sanitizeHousePortraitSource(v.portraitSource);
+    if (source) out.portraitSource = source;
+    if (isHouseImage(v.photo)) out.photo = v.photo;
+    if (v.portraitOff === true) out.portraitOff = true;
     return Object.keys(out).length ? out : null;
+}
+
+/** A picture a house may keep (its portrait, its own photo): a base64 JPEG, PNG or WebP. */
+const HOUSE_IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
+const HOUSE_IMAGE_HEAD = /^data:image\/(jpeg|png|webp);base64,/i;
+
+/**
+ * A house's portrait or own photo as stored: a base64 JPEG, PNG or WebP data URL, or the reference of an image of
+ * this browser's own pool (of such a type when the catalog knows it), as a person's portrait
+ * (validation.ts isSafePhotoDataUrl); never a research's stand-in of an image on its way.
+ */
+export function isHouseImage(v: unknown): v is string {
+    if (typeof v !== 'string' || !v) return false;
+    if (isPoolRef(v)) {
+        if (!isOwnImage(v)) return false;
+        const meta = imageMetaOf(v);
+        return !meta || HOUSE_IMAGE_HEAD.test(meta.head);
+    }
+    return !isPendingImageUrl(v) && HOUSE_IMAGE_DATA_URL.test(v);
+}
+
+const RESEARCH_FILE_RE = /^I\d{1,9}$/;
+const SHA_RE = /^[0-9a-f]{64}$/;
+
+/** An absolute http(s) address (as validation.ts safeHttpUrl), at most 2000 characters; else undefined. */
+function houseHttpUrl(v: unknown): string | undefined {
+    if (typeof v !== 'string' || v.length > 2000 || !/^https?:\/\//i.test(v.trim())) return undefined;
+    try {
+        const u = new URL(v.trim());
+        return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Where a house's portrait was cut from, checked (spec 145 T14 §5): who chose it, a valid origin (a research's
+ * file by its input and hash, a web address, or one's own photo) and a valid crop (as a person's portrait source:
+ * the region's centre on the picture, quarter turns 1–3, an angle within ±45°, mirror only as true); the author and
+ * the licence at most 400 characters, the original page an http(s) address. Anything else: null.
+ */
+export function sanitizeHousePortraitSource(value: unknown): HousePortraitSource | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const s = value as Record<string, unknown>;
+    if (s.by !== 'auto' && s.by !== 'user') return null;
+    const f = s.from && typeof s.from === 'object' && !Array.isArray(s.from) ? s.from as Record<string, unknown> : null;
+    let from: HousePortraitSource['from'] | null = null;
+    if (f?.kind === 'research' && typeof f.file === 'string' && RESEARCH_FILE_RE.test(f.file)
+        && typeof f.sha === 'string' && SHA_RE.test(f.sha)) from = { kind: 'research', file: f.file, sha: f.sha };
+    else if (f?.kind === 'web' && houseHttpUrl(f.url)) from = { kind: 'web', url: houseHttpUrl(f.url)! };
+    else if (f?.kind === 'own') from = { kind: 'own' };
+    if (!from || !isPortraitRegionShape(s.region)) return null;
+    const r = s.region as HousePortraitSource['region'];
+    const out: HousePortraitSource = { by: s.by, from, region: { x: r.x, y: r.y, w: r.w, h: r.h } };
+    if (s.quarterTurns !== undefined) {
+        if (s.quarterTurns !== 1 && s.quarterTurns !== 2 && s.quarterTurns !== 3) return null;
+        out.quarterTurns = s.quarterTurns;
+    }
+    if (s.angle !== undefined) {
+        if (!(typeof s.angle === 'number' && Number.isFinite(s.angle) && Math.abs(s.angle) <= PORTRAIT_MAX_ANGLE)) return null;
+        if (s.angle !== 0) out.angle = s.angle;
+    }
+    if (s.mirror !== undefined) {
+        if (s.mirror !== true) return null;
+        out.mirror = true;
+    }
+    const words = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() ? x.trim().slice(0, 400) : undefined);
+    const credit = words(s.credit);
+    const license = words(s.license);
+    const source = houseHttpUrl(s.source);
+    if (credit) out.credit = credit;
+    if (license) out.license = license;
+    if (source) out.source = source;
+    return out;
+}
+
+/** The fields of a house's portrait, moved and kept together (spec 145 T14 §5). */
+export const HOUSE_PORTRAIT_FIELDS = ['portrait', 'portraitSource', 'photo'] as const;
+
+/** Whether a house's entry has a portrait (its picture, not only its source or the word it was removed). */
+export function hasHousePortrait(entry: Pick<HouseUserData, 'portrait'> | null | undefined): boolean {
+    return !!entry?.portrait;
 }
 
 /** StromData.houses as stored, checked (data version 27): valid houses with something said; none = undefined. */
@@ -696,7 +788,8 @@ export function housesFor(part: StromData, houses: Readonly<Record<HouseId, Hous
 /**
  * What was said about houses when another tree is merged in: a house only
  * the incoming tree speaks of is taken whole; for a house both speak of, ours
- * keeps its name and location, the houses joined and told apart are the
+ * keeps its name, location and portrait (theirs fills what ours has not, a
+ * portrait not where ours was removed), the houses joined and told apart are the
  * union of both, except an incoming join that ours told apart (or an incoming
  * word that tells apart what ours joined), which is left out.
  */
@@ -729,6 +822,14 @@ export function mergeIncomingHouses(ours: Readonly<Record<HouseId, HouseUserData
         if (!mine.location && theirs.location) mine.location = theirs.location;
         // A location hidden by hand on either side stays hidden (spec 145 T3).
         if (theirs.hideLocation) mine.hideLocation = true;
+        // The house's portrait (spec 145 T14 §5): ours stays; one only the incoming tree has comes with its source
+        // and photo, unless ours was removed by hand (portraitOff).
+        if (!mine.portrait && !mine.portraitOff && theirs.portrait) {
+            for (const k of HOUSE_PORTRAIT_FIELDS) delete mine[k];
+            mine.portrait = theirs.portrait;
+            if (theirs.portraitSource) mine.portraitSource = structuredClone(theirs.portraitSource);
+            if (theirs.photo) mine.photo = theirs.photo;
+        }
     }
     return Object.keys(out).length ? out : undefined;
 }

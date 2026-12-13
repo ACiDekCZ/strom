@@ -2175,6 +2175,34 @@ export interface HouseUserData {
      * house whose location they would show. Wins over the rule of the last ~100 years.
      */
     hideLocation?: true;
+    /**
+     * The house's portrait (spec 145 T14, data version 31): a square JPEG of 256 px (a data URL, pooled like
+     * Person.photo), shown at the top of the house's page and in the Houses list. JSON and backups only, never GEDCOM.
+     */
+    portrait?: string;
+    /** Where the portrait was cut from, with the crop (absent with a portrait: not known). */
+    portraitSource?: HousePortraitSource;
+    /**
+     * The house's own photo the portrait was cut from, made smaller (its longer side at most 1600 px), so the crop
+     * can be changed without the research; only for a photo of one's own (`portraitSource.from.kind === 'own'`).
+     */
+    photo?: string;
+    /** The portrait removed by a person: the research's picture never makes it again on its own (spec 145 T14 D4). */
+    portraitOff?: true;
+}
+
+/**
+ * Where a house's portrait was cut from (HouseUserData.portraitSource, spec 145 T14): who chose it (`auto` cut on
+ * its own from the house's picture the research took in, `user` chosen or cropped by a person), the picture it is
+ * cut from (a file of the research by its input and hash, a picture on the web, or a photo of one's own) and the
+ * crop; the picture's author, licence and its original page (`source`, the "Source" link) when known.
+ */
+export interface HousePortraitSource extends PortraitCrop {
+    by: 'auto' | 'user';
+    from: { kind: 'research'; file: string; sha: string } | { kind: 'web'; url: string } | { kind: 'own' };
+    credit?: string;
+    license?: string;
+    source?: string;
 }
 
 /**

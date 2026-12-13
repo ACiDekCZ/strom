@@ -258,6 +258,14 @@ export function countImages(data: StromData): ImageCount {
             weigh(union.photo);
         }
     }
+    // The houses' portraits and own photos count with the photos (spec 145 T14).
+    for (const house of Object.values(data.houses ?? {})) {
+        for (const img of [house.portrait, house.photo]) {
+            if (!img) continue;
+            out.photos++;
+            weigh(img);
+        }
+    }
     for (const src of Object.values(data.sources ?? {})) {
         for (const exc of src.excerpts ?? []) {
             out.excerpts++;

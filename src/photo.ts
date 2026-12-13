@@ -118,7 +118,7 @@ export function dataUrlByteSize(dataUrl: string): number {
     return standIn ? pooledImageByteSize(POOL_REF + standIn.id) : dataUrlTextByteSize(dataUrl);
 }
 
-/** Total bytes of all photos in a tree: the persons' portraits and the couples' photos (spec 107). */
+/** Total bytes of all photos in a tree: the persons' portraits, the couples' photos (spec 107) and the houses' portraits and own photos (spec 145 T14). */
 export function totalPhotoBytes(data: StromData): number {
     let total = 0;
     // One on its way (the app's view, spec 116 §5) weighs as the image it stands for.
@@ -129,6 +129,10 @@ export function totalPhotoBytes(data: StromData): number {
     for (const union of Object.values(data.partnerships)) {
         if (union.photo) total += size(union.photo);
     }
+    for (const house of Object.values(data.houses ?? {})) {
+        if (house.portrait) total += size(house.portrait);
+        if (house.photo) total += size(house.photo);
+    }
     return total;
 }
 
@@ -136,7 +140,8 @@ export function totalPhotoBytes(data: StromData): number {
  * Return a deep copy of `data` with every photo removed (for "export without
  * photos"): the portraits, the originals they were cut from (the attachment a
  * portrait's photoSource names is a photo of the person, also when
- * attachments are kept) and the couples' photos. Does not mutate the original.
+ * attachments are kept), the couples' photos and the houses' portraits and
+ * own photos (their source and crop stay, spec 145 T14). Does not mutate the original.
  */
 export function stripPhotos(data: StromData): StromData {
     const copy = structuredClone(data);
@@ -155,6 +160,14 @@ export function stripPhotos(data: StromData): StromData {
         delete union.photoOriginalName;
         delete union.photoDate;
         delete union.photoOriginal;
+    }
+    if (copy.houses) {
+        for (const [id, house] of Object.entries(copy.houses)) {
+            delete house.portrait;
+            delete house.photo;
+            if (!Object.keys(house).length) delete copy.houses[id];
+        }
+        if (!Object.keys(copy.houses).length) delete copy.houses;
     }
     // An excerpt cut from such an original keeps its image, not the link.
     for (const src of Object.values(copy.sources ?? {})) {

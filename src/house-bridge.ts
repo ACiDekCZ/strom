@@ -88,6 +88,19 @@ export interface HouseSummary {
      * address, one its page shows; missing = not known (older research).
      */
     lookImage?: boolean;
+    /**
+     * spec 145 T14 (`house.picture`): the house's picture the research took over and keeps as its own file (the first
+     * stored one), the source of an automatic portrait; missing = none (or an older research). Read it through
+     * `housePicture` (the feature checked).
+     */
+    picture?: HousePicture;
+}
+
+/** A house's picture stored in the research (spec 145 T14): its file (I…), the file's SHA-256, when it was taken over. */
+export interface HousePicture {
+    file: string;
+    sha: string;
+    at?: string;
 }
 
 /** One row of `GET /houses` (a house with a record, a task or material). */
@@ -125,6 +138,8 @@ export type HouseRowTaskState = 'queued' | 'running' | 'waiting' | 'held';
 export interface HouseRowWork<S extends string> {
     status: S | null;
     task?: HouseRowTaskState;
+    /** The live task of the house's look is taking over its picture (spec 145 T14 §9, `look.picture` of the row). */
+    picture?: true;
 }
 
 /** A number of a row of `GET /houses`: `{number, from?, to?, certainty}` (listRow of the research). */
@@ -262,7 +277,29 @@ export interface HouseLook {
     text: string;
     certainty?: HouseCertainty;
     origin?: HouseOrigin;
-    images: { url?: string; license?: string; credit?: string; file?: string }[];
+    images: HouseLookImage[];
+}
+
+/**
+ * A picture of a house's look (spec 145 T14): its web address, or a file the research keeps. Taken over (stored):
+ * `{file, sha, mime, house: true, url, credit?, license?, at, taken: true}`; an overview of the town `house: false`;
+ * without `house` an address not taken over.
+ */
+export interface HouseLookImage {
+    url?: string;
+    license?: string;
+    credit?: string;
+    /** The research's file (I…). */
+    file?: string;
+    /** The file's SHA-256 (64 hex digits), with `file`. */
+    sha?: string;
+    mime?: string;
+    /** The house itself (true) or an overview (false); missing: not known. */
+    house?: boolean;
+    /** When the picture was taken over. */
+    at?: string;
+    /** The research took the picture over and keeps it as its file. */
+    taken?: true;
 }
 
 /** What the check of a house's look found next (spec 145 T1): `none` no more automatically. */
@@ -394,6 +431,8 @@ export interface HouseResearch {
     same: { id: string; key: HouseId }[];
     /** The house's story (spec 145 T4; only with `house.story`). */
     story?: HouseStory;
+    /** The house's picture stored in the research (`summary.picture` of the detail, spec 145 T14; read through `housePicture`). */
+    picture?: HousePicture;
     rev?: string;
 }
 
@@ -570,12 +609,34 @@ function look(v: unknown): HouseLook | undefined {
     if (!r || !t) return undefined;
     return {
         text: t, ...opt('certainty', oneOf(r.certainty, CERTAINTIES)), ...opt('origin', origin(r.origin)),
-        images: list(r.images, i => {
-            const url = httpUrl(i.url);
-            const file = text(i.file, 400);
-            return url || file ? { ...opt('url', url), ...opt('license', text(i.license, 200)), ...opt('credit', text(i.credit, 400)), ...opt('file', file) } : null;
-        }),
+        images: list(r.images, lookImage),
     };
+}
+
+const SHA_RE = /^[0-9a-f]{64}$/;
+const FILE_RE = /^I\d{1,9}$/;
+const MIME_RE = /^image\/[a-z0-9.+-]{1,40}$/;
+
+/** A picture of a house's look, checked (spec 145 T14); null: neither a web address nor a file. */
+export function lookImage(i: Record<string, unknown>): HouseLookImage | null {
+    const url = httpUrl(i.url);
+    const file = text(i.file, 400);
+    if (!url && !file) return null;
+    const sha = typeof i.sha === 'string' && SHA_RE.test(i.sha) ? i.sha : undefined;
+    const mime = typeof i.mime === 'string' && MIME_RE.test(i.mime) ? i.mime : undefined;
+    return {
+        ...opt('url', url), ...opt('license', text(i.license, 200)), ...opt('credit', text(i.credit, 400)), ...opt('file', file),
+        ...opt('sha', file ? sha : undefined), ...opt('mime', file ? mime : undefined),
+        ...opt('house', typeof i.house === 'boolean' ? i.house : undefined), ...opt('at', date(i.at)),
+        ...opt('taken', i.taken === true && file && sha ? true as const : undefined),
+    };
+}
+
+/** `summary.picture` checked (spec 145 T14): a file (I…) with its SHA-256; anything else none. */
+function summaryPicture(v: unknown): HousePicture | undefined {
+    const r = asRecord(v);
+    if (!r || typeof r.file !== 'string' || !FILE_RE.test(r.file) || typeof r.sha !== 'string' || !SHA_RE.test(r.sha)) return undefined;
+    return { file: r.file, sha: r.sha, ...opt('at', date(r.at)) };
 }
 
 function lookCheck(v: unknown): HouseLookCheck | undefined {
@@ -652,7 +713,7 @@ function rowWork<S extends string>(v: unknown, statuses: readonly S[]): HouseRow
     const status = oneOf(r.status, statuses) ?? null;
     const task = oneOf(asRecord(r.task)?.state, ROW_TASK_STATES);
     if (!status && !task) return undefined;
-    return { status, ...opt('task', task) };
+    return { status, ...opt('task', task), ...opt('picture', task && r.picture === true ? true as const : undefined) };
 }
 
 /** A row of `GET /houses`, checked; null: not a house the app can show. */
@@ -677,6 +738,7 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             ...opt('located', typeof s.located === 'boolean' ? s.located : undefined),
             ...opt('look', typeof s.look === 'boolean' ? s.look : undefined),
             ...opt('lookImage', typeof s.lookImage === 'boolean' ? s.lookImage : undefined),
+            ...opt('picture', summaryPicture(s.picture)),
         },
         ...opt('storyState', rowWork(r.story, ['final', 'draft'] as const)),
         ...opt('lookState', rowWork(r.look, ['known', 'unknown'] as const)),
@@ -787,6 +849,7 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
             return sid && skey ? { id: sid, key: skey } : null;
         }),
         ...opt('story', sanitizeHouseStory(r.story)),
+        ...opt('picture', summaryPicture(asRecord(r.summary)?.picture)),
         ...opt('rev', typeof outer?.rev === 'string' && outer.rev.length <= 80 ? outer.rev : typeof r.rev === 'string' && r.rev.length <= 80 ? r.rev : undefined),
     };
 }
@@ -944,8 +1007,10 @@ export async function fetchHouse(base: string, keyOrId: string, opts: { timeoutM
  * in the research); `unknown-house` 404 house.unknown; `archive` 409 house.archive; `held` sealed elsewhere / not
  * downloaded / disk full (each with its feature); `locked` 423; `busy` 503 research.busy; `full` 507;
  * `network` no answer; `timeout` no answer in time (the write may have gone through); `unknown` anything else.
+ * Taking over a house's picture (spec 145 T14 §9), 400 with reasonCode: `picture-none` house.picture.none (no address
+ * of a picture to take over), `picture-has` house.picture.has (a picture is stored already).
  */
-export type HouseWriteError = 'invalid' | 'town' | 'none' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown';
+export type HouseWriteError = 'invalid' | 'town' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown';
 
 export type HouseWriteResult =
     | { ok: true; house: HouseResearch | null; materials: string[]; head: string; parent: string }
@@ -966,7 +1031,10 @@ export function houseWriteReply(status: number, body: unknown, features: readonl
         ({ ok: false, code: c, status, reason, bridgeCode: code, ...extra });
     const held = writeHeldOfRefusal(code, r.error, features, r.params);
     if (held) return out('held', { held });
-    if (status === 400) return out(r.reasonCode === 'house.town' ? 'town' : r.reasonCode === 'house.story.none' ? 'none' : 'invalid');
+    if (status === 400) {
+        return out(r.reasonCode === 'house.town' ? 'town' : r.reasonCode === 'house.story.none' ? 'none'
+            : r.reasonCode === 'house.picture.none' ? 'picture-none' : r.reasonCode === 'house.picture.has' ? 'picture-has' : 'invalid');
+    }
     if (status === 404) return out('unknown-house');
     if (status === 409 && (code === 'house.archive' || !code)) return out('archive');
     if (status === 423 || code === 'locked') return out('locked');
@@ -1192,6 +1260,57 @@ export async function requestHouseStory(base: string, house: string, features: r
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const reply = houseStoryReply(res.status, jsonOf(res.text), features);
+    if (reply.ok && reply.house) houseCache(base).put(reply.house);
+    return reply;
+}
+
+// ==================== THE HOUSE'S PICTURE (spec 145 T14) ====================
+
+/** The house's picture stored in the research, only from a research that speaks of it (`house.picture`); else none. */
+export function housePicture(features: readonly string[] | null | undefined,
+    of: { picture?: HousePicture } | HouseListRow | null | undefined): HousePicture | undefined {
+    if (!of || !houseFeature(features, 'house.picture')) return undefined;
+    return 'summary' in of && of.summary ? of.summary.picture : (of as { picture?: HousePicture }).picture;
+}
+
+/**
+ * The little house of a row in the Houses list (§7): with `house.picture` only for a house without a portrait in the
+ * tree whose picture the research keeps (the portrait removed, the tree read-only, the automatic one not made yet);
+ * an older research as before, by `summary.lookImage`.
+ */
+export function houseLookLamp(features: readonly string[] | null | undefined, row: HouseListRow | null | undefined,
+    houseUser: { portrait?: string } | null | undefined): boolean {
+    if (!row) return false;
+    if (houseFeature(features, 'house.picture')) return !houseUser?.portrait && !!row.summary.picture;
+    return houseFeature(features, 'house.lookImage') && row.summary.lookImage === true;
+}
+
+/**
+ * What asking to take over a house's picture gave (`POST /houses/picture`, §9): its task on top of the queue
+ * (`made: false` — it was there already), the house as `GET /houses/<ref>` says it now; or a refusal as any house
+ * write (`picture-none`, `picture-has`).
+ */
+export type HousePictureWriteResult = HouseStoryWriteResult;
+
+/** The reply to `POST /houses/picture`, typed (as `/houses/story`). */
+export function housePictureReply(status: number, body: unknown, features: readonly string[] | null | undefined): HousePictureWriteResult {
+    return houseStoryReply(status, body, features);
+}
+
+/**
+ * Ask the research to take over a house's picture known only by its address (`POST <token>/houses/picture {house}`,
+ * feature `house.takePicture`): its task goes on top of the queue, through the bridge, without the research's
+ * terminal. `house` is the house's key or its record (A…); never throws.
+ */
+export async function requestHousePicture(base: string, house: string, features: readonly string[] | null | undefined): Promise<HousePictureWriteResult> {
+    const ref = keyOf(house) ?? (/^A\d{1,9}$/.test(house) ? house : undefined);
+    if (!ref || !houseFeature(features, 'house.takePicture')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    const res = await request(`${base}/houses/picture`, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ house: ref }),
+    }, HOUSE_WRITE_TIMEOUT_MS);
+    if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+    if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
+    const reply = housePictureReply(res.status, jsonOf(res.text), features);
     if (reply.ok && reply.house) houseCache(base).put(reply.house);
     return reply;
 }
