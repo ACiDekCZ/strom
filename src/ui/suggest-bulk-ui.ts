@@ -213,7 +213,7 @@ export const suggestBulkMethods = uiModule({
         let stop: DirectionWriteRefused | null = null;
         let head = await this.waitingHeadBeforeWrite(s);
         for (const r of rows) {
-            if (stop) { r.refused = directionRefusedText(stop); continue; }
+            if (stop) { r.refused = directionRefusedText(stop, true); continue; }
             const res = await withBusyRetry(() => createDirection(s.bridge.base, {
                 person: r.sg.person, direction: r.sg.direction, ...(r.name !== r.sg.person ? { name: r.name } : {}), suggestion: r.sg.id,
                 ...(r.sg.branch ? { branch: r.sg.branch } : {}),
@@ -234,9 +234,9 @@ export const suggestBulkMethods = uiModule({
                 r.existed = true;
             } else if (bulkRefusalStops(res.code)) {
                 stop = res;
-                r.refused = directionRefusedText(res);
+                r.refused = directionRefusedText(res, true);
             } else {
-                r.refused = directionRefusedText(res);
+                r.refused = directionRefusedText(res, true);
             }
         }
         b.sending = false;
@@ -267,7 +267,7 @@ export const suggestBulkMethods = uiModule({
         if (b.created === 0 && stop && refused.length === toSend(b).length) {
             // The research refused as a whole, nothing made: said above the buttons, the list as it was.
             for (const r of refused) delete r.refused;
-            b.problem = { text: directionRefusedText(stop), tone: stop.code === 'busy' ? 'warn' : 'danger', retry: directionRetryHelps(stop) };
+            b.problem = { text: directionRefusedText(stop, true), tone: stop.code === 'busy' ? 'warn' : 'danger', retry: directionRetryHelps(stop) };
         } else {
             b.partial = true;
         }

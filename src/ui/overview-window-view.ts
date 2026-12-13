@@ -56,6 +56,7 @@ import {
     type OverviewWindowScreen, type OverviewWindowStateActions,
 } from './overview-window-states.js';
 import type { DirectionFormOptions } from './direction-form-ui.js';
+import type { ClosedSuggestion, LineSuggestion } from '../research-suggest.js';
 import type { WaitingAnswerOutcome, WaitingAnswerSendResult } from './waiting-answer-form.js';
 import type { WaitingCheck } from '../research-waiting-write.js';
 import type { RowNote } from './waiting-row-notes.js';
@@ -396,6 +397,22 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             return true;
         },
         moveDirection(id: string, move: DirectionMove | { drop: number }): void { run('line-move', { directionId: id, move }); },
+        // The suggested directions (spec 183 §8): written by the main window, their state mirrored here as the lines'.
+        async createFromSuggestion(sg: LineSuggestion): Promise<void> { run('suggest-create', { suggestion: sg.id }); },
+        async closeSuggestion(sg: LineSuggestion): Promise<void> { run('suggest-close', { suggestion: sg.id }); },
+        async reopenClosedSuggestion(c: ClosedSuggestion): Promise<void> { run('suggest-reopen', { suggestion: c.id }); },
+        editFromSuggestion(_s: LiveSession, sg: LineSuggestion): void { run('suggest-edit', { suggestion: sg.id }); },
+        openSuggestBulk(): void { run('suggest-all'); },
+        // The closed ones are read by the main window (this window asks no bridge).
+        async loadClosedSuggestions(): Promise<void> { /* read there */ },
+        toggleSuggestions(this: UIClass, open: boolean): void {
+            run('suggest-toggle', { open });
+            this.renderResearchOverview();
+        },
+        toggleClosedSuggestions(this: UIClass, open: boolean): void {
+            run('suggest-closed-toggle', { open });
+            this.renderResearchOverview();
+        },
         // A task's place in the queue: written by the main window (its toast with Undo, a refusal said at the task here).
         async changeTaskOrder(this: UIClass, task: string, what: TaskOrderDo): Promise<boolean> {
             this.closeLiveTaskMenu();

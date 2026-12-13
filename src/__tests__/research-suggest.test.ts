@@ -14,6 +14,7 @@ import {
 import { sanitizeLiveStatus } from '../research-link.js';
 import { createDirection, directionCreateSent, fetchClosedSuggestions, setSuggestion } from '../research-directions-write.js';
 import { setLanguage, strings } from '../strings.js';
+import { noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
 
 const ENDS = {
     id: 'S-A-P0062', type: 'ends', person: 'P0062', direction: 'ancestors', name: 'Předci: Kateřina Hrubá',
@@ -318,5 +319,50 @@ describe('create all', () => {
         setLanguage('pl');
         expect(suggestionWhy(sg({ back: { at: '', by: 'tasks', was: 5, now: 12 } }))).toBe('od zamknięcia: dwa razy więcej zadań (12)');
         expect(suggestionWhy(sg({ back: { at: '', by: 'persons', was: 1, now: 6 } }))).toBe('od zamknięcia: +5 osób');
+    });
+});
+
+describe('the last known suggestions (spec 183 §7)', () => {
+    const TREE = 'r-fiskovi';
+    beforeEach(() => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('kept with the waiting list and given back as said (a wrong suggestion left out)', () => {
+        const said = sanitizeSuggest(SUGGEST)!;
+        noteResearchWaiting(TREE, [], { features: [DIRECTIONS_SUGGEST_FEATURE], suggest: said });
+        const stored = storedResearchWaiting(TREE)!;
+        expect(stored.suggest).toEqual(said);
+        expect(stored.suggest!.items.map(x => x.id)).toEqual(['S-A-P0062', 'S-B-P0031']);
+        expect(stored.suggest!.closed).toBe(1);
+    });
+
+    it('an older research (no directions.suggest): nothing kept, nothing given back', () => {
+        noteResearchWaiting(TREE, [], { features: [], suggest: sanitizeSuggest(SUGGEST)! });
+        expect(storedResearchWaiting(TREE)!.suggest).toBeUndefined();
+        noteResearchWaiting(TREE, [], { features: [DIRECTIONS_SUGGEST_FEATURE] });
+        expect(storedResearchWaiting(TREE)!.suggest).toBeUndefined();
+    });
+
+    it('older than a week: nothing (as the waiting list)', () => {
+        noteResearchWaiting(TREE, [], { features: [DIRECTIONS_SUGGEST_FEATURE], suggest: sanitizeSuggest(SUGGEST)! });
+        expect(storedResearchWaiting(TREE, Date.now() + 8 * 24 * 3600_000)).toBeNull();
+    });
+});
+
+describe('the overview\'s own window asks the main window (spec 183 §8)', () => {
+    it('a suggestion\'s action by its id, the toggles by open, nothing else', async () => {
+        const { readOverviewAction, OVERVIEW_ACTIONS_TO_MAIN } = await import('../windows/overview-window.js');
+        expect(readOverviewAction('suggest-create', { suggestion: 'S-A-P0062' })).toEqual({ action: 'suggest-create', args: { suggestion: 'S-A-P0062' } });
+        expect(readOverviewAction('suggest-close', { suggestion: '' })).toBeNull();
+        expect(readOverviewAction('suggest-reopen', {})).toBeNull();
+        expect(readOverviewAction('suggest-toggle', { open: true })).toEqual({ action: 'suggest-toggle', args: { open: true } });
+        expect(readOverviewAction('suggest-closed-toggle', { open: 'yes' })).toBeNull();
+        expect(readOverviewAction('suggest-all', {})).toEqual({ action: 'suggest-all' });
+        // The form and the dialog open in the main window: it comes forward.
+        expect(OVERVIEW_ACTIONS_TO_MAIN.has('suggest-edit') && OVERVIEW_ACTIONS_TO_MAIN.has('suggest-all')).toBe(true);
+        expect(OVERVIEW_ACTIONS_TO_MAIN.has('suggest-create')).toBe(false);
     });
 });

@@ -1247,7 +1247,7 @@ export const researchOverviewMethods = uiModule({
             },
             directions: () => {
                 if (!shown('directions')) return;
-                if (fromTree) this.appendOverviewSkeletonLines(host, fold('directions'));
+                if (fromTree) this.appendOverviewSkeletonLines(host, fold('directions'), s, mode);
                 else this.appendOverviewDirections(host, s, fold('directions'), mode, shown('now'));
             },
             changes: () => {
@@ -1548,19 +1548,30 @@ export const researchOverviewMethods = uiModule({
     },
 
     /** The lines as the tree's file says them (the bridge does not answer): each name with its people, nothing of the work. */
-    appendOverviewSkeletonLines(body: HTMLElement, fold: LiveFold): void {
+    appendOverviewSkeletonLines(body: HTMLElement, fold: LiveFold, s?: LiveSession, mode: Mode = 'docked'): void {
         const lines = skeletonLines(DataManager.getData());
-        if (lines.length === 0) return;
+        // The suggested directions as the research said them last (spec 183 §7): read only, with when.
+        const suggest = !!s?.suggest && s.suggest.items.length > 0;
+        if (lines.length === 0 && !suggest) return;
         const host = liveSection(body, { ...fold, title: strings.live.dirTitleEmpty });
         host.classList.add('research-directions', 'research-directions--skeleton');
-        const list = el('ul', 'live-panel-list research-overview__lines');
-        for (const l of lines) {
-            const li = el('li', 'research-overview__line');
-            li.dataset.direction = l.id;
-            li.append(el('span', 'research-overview__line-name', l.name), el('small', 'research-overview__line-meta', strings.treeManager.persons(l.persons)));
-            list.appendChild(li);
+        if (lines.length > 0) {
+            const list = el('ul', 'live-panel-list research-overview__lines');
+            for (const l of lines) {
+                const li = el('li', 'research-overview__line');
+                li.dataset.direction = l.id;
+                li.append(el('span', 'research-overview__line-name', l.name), el('small', 'research-overview__line-meta', strings.treeManager.persons(l.persons)));
+                list.appendChild(li);
+            }
+            host.appendChild(list);
         }
-        host.appendChild(list);
+        if (suggest && s) {
+            const list = el('div', 'research-directions__list');
+            host.appendChild(list);
+            this.appendSuggestSection(list, s, mode, {
+                managed: true, readOnly: false, down: true, canWrite: false, ordered: false, canOrder: false, phoneOnly: false, fromTree: true,
+            });
+        }
     },
 
     /**

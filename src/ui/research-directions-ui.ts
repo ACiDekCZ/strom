@@ -33,7 +33,7 @@ import {
     writeDirectionOrder,
 } from '../research-directions-write.js';
 import {
-    type ClosedSuggestion, type LineSuggestion, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
+    type ClosedSuggestion, type LineSuggestion, sanitizeClosedSuggestions, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
     dropWaitingOfSuggestion,
 } from '../research-suggest.js';
 import { bookYears } from '../book-blocks.js';
@@ -279,6 +279,19 @@ export interface DirectionsView {
      * in the tree, one sentence says where directions are changed.
      */
     phoneOnly: boolean;
+    /** Drawn from the tree without the bridge (the overview's `tree` source): what was said last, read only. */
+    fromTree?: boolean;
+}
+
+/**
+ * The suggested directions' actions (spec 183 §7): `write` live, `held` (the bridge does not answer: dimmed,
+ * a click says why), `none` (read only: a phone without the bridge, a device without new directions, the
+ * overview drawn from the tree). The showcase greys them (`wireSuggestAction`).
+ */
+function suggestActs(view: DirectionsView): 'write' | 'held' | 'none' {
+    if (inShowcase()) return 'write';
+    if (view.phoneOnly || view.fromTree || !researchDeviceAllows('direction-new')) return 'none';
+    return view.canWrite ? 'write' : 'held';
 }
 
 /** The app on a phone: a touch screen of a phone's size (upright or held sideways). */
@@ -338,6 +351,20 @@ export function directionsWindowState(s: LiveSession | null): OverviewLinesState
         shown: rowsBusy.snapshot(),
         problems: [...rowProblems].map(([id, p]) => ({ id, text: p.text, tone: p.tone, retry: !!p.retry })),
         archive: !!base && archiveSaid === base,
+        ...(suggestOpen || closedOpen || suggestGone.size > 0 ? { suggest: suggestWindowState(base) } : {}),
+    };
+}
+
+/** The suggested directions' state for the overview's own window (spec 183 §8). */
+function suggestWindowState(base: string): NonNullable<OverviewLinesState['suggest']> {
+    const read = closedRead && closedRead.base === base ? closedRead : null;
+    return {
+        open: suggestOpen,
+        closedOpen,
+        closed: read?.items ? read.items.map(c => ({ ...c })) : null,
+        closedProblem: read?.problem ? { text: read.problem.text, tone: read.problem.tone, retry: !!read.problem.retry } : null,
+        gone: [...suggestGone].map(([id, g]) => ({ id, rev: g.rev, at: g.at })),
+        closedGone: [...closedGone],
     };
 }
 
@@ -359,11 +386,32 @@ export function applyDirectionsWindowState(st: OverviewLinesState, s: LiveSessio
         rowProblems.set(p.id, { text: p.text, tone: p.tone, ...(p.retry ? { retry: () => retry(p.id) } : {}) });
     }
     archiveSaid = st.archive ? base : null;
+    // The suggestions as the main window holds them (spec 183 §8): read there, shown here.
+    const sg = st.suggest;
+    suggestOpen = !!sg?.open;
+    closedOpen = !!sg?.closedOpen;
+    suggestGone.clear();
+    for (const g of sg?.gone ?? []) suggestGone.set(g.id, { rev: g.rev, at: g.at });
+    closedGone.clear();
+    for (const id of sg?.closedGone ?? []) closedGone.add(id);
+    const problem = sg?.closedProblem;
+    closedRead = {
+        base, closed: s?.suggest?.closed ?? 0, items: sg?.closed ? sanitizeClosedSuggestions(sg.closed) : null,
+        problem: problem ? { text: problem.text, tone: problem.tone, ...(problem.retry ? { retry: () => retry(SUGGEST_CLOSED_RETRY) } : {}) } : null,
+    };
 }
+
+/** A closed suggestion as read for the unfolded "Closed (N)" (null: not read, or not among them). */
+export function closedSuggestionRead(id: string): ClosedSuggestion | null {
+    return closedRead?.items?.find(c => c.id === id) ?? null;
+}
+
+/** "Try again" of the closed suggestions' read asked from the overview's window (its `line-retry`). */
+export const SUGGEST_CLOSED_RETRY = 'suggest:closed';
 
 /** "Try again" at a line whose write was refused (asked from the overview's window); false: nothing to try. */
 export function retryDirectionProblem(id: string): boolean {
-    const retry = rowProblems.get(id)?.retry;
+    const retry = id === SUGGEST_CLOSED_RETRY ? closedRead?.problem?.retry : rowProblems.get(id)?.retry;
     if (!retry) return false;
     retry();
     return true;
@@ -418,15 +466,21 @@ export function directionProblemText(id: string): string {
     return rowProblems.get(id)?.text ?? '';
 }
 
-/** What a refused direction write says at its row or in its form. */
-export function directionRefusedText(r: DirectionWriteRefused): string {
+/**
+ * What a refused direction write says at its row or in its form; `created`: a new direction (a suggestion's
+ * Create, Create all…) that was not created, not a change that was not saved.
+ */
+export function directionRefusedText(r: DirectionWriteRefused, created = false): string {
     const L = strings.live;
+    const not = (): string => created
+        ? (r.reason ? L.dirNotCreatedSaid(r.reason) : L.dirNotCreated)
+        : (r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved);
     switch (r.code) {
         case 'busy': return L.dirBusy;
         case 'archive': return L.dirArchive;
         case 'network': return L.dirBridgeDown;
-        case 'held': return r.held?.said || (r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved);
-        default: return r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved;
+        case 'held': return r.held?.said || not();
+        default: return not();
     }
 }
 
@@ -975,13 +1029,23 @@ export const researchDirectionsMethods = uiModule({
         chevron.setAttribute('aria-hidden', 'true');
         toggle.append(chevron, el('span', undefined, L.sugRow(sg.items.length)));
         toggle.onclick = () => {
+            // Here at once (the overview's own window: the main window holds it too).
             suggestOpen = !suggestOpen;
-            this.renderResearchOverview();
+            this.toggleSuggestions(suggestOpen);
             document.querySelector<HTMLElement>('#research-overview [data-suggest="toggle"]')?.focus();
         };
         list.appendChild(toggle);
         if (!suggestOpen) return;
         list.appendChild(el('p', 'research-suggest__intro', L.sugIntro));
+        // The last known state (the bridge does not answer, or drawn from the tree): when the research said it.
+        if ((view.down || view.fromTree) && !view.phoneOnly && sg.at) {
+            const at = new Date(sg.at);
+            if (Number.isFinite(at.getTime())) {
+                list.appendChild(el('p', 'research-suggest__asof', L.sugAsOf(at.toLocaleString(getCurrentLanguage(), {
+                    day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
+                }))));
+            }
+        }
         const items = el('div', 'research-suggest__list');
         items.id = 'research-suggest-list';
         items.setAttribute('role', 'list');
@@ -996,6 +1060,26 @@ export const researchDirectionsMethods = uiModule({
         items.append(...rows);
         list.appendChild(items);
         this.appendSuggestFoot(list, s, mode, view);
+        // A device without new directions (the phone's own sentence stands above the section): where they are created.
+        if (!inShowcase() && !view.phoneOnly && !view.fromTree && !researchDeviceAllows('direction-new')) {
+            list.appendChild(el('p', 'research-directions__note research-suggest__where', L.dirPhoneOnly));
+        }
+    },
+
+    /** "Suggested directions (N)" unfolded or folded (kept while the overview is open). */
+    toggleSuggestions(open: boolean): void {
+        suggestOpen = open;
+        this.renderResearchOverview();
+    },
+
+    /** "Closed (N)" unfolded (its list read again each time) or folded; unfolded again: read again (Try again). */
+    toggleClosedSuggestions(open: boolean): void {
+        closedOpen = open;
+        closedRead = null;
+        closedGone.clear();
+        const s = researchSession();
+        if (open && s && !s.ended) void this.loadClosedSuggestions(s);
+        this.renderResearchOverview();
     },
 
     /**
@@ -1008,7 +1092,8 @@ export const researchDirectionsMethods = uiModule({
         const sg = s.suggest;
         if (!sg) return;
         const L = strings.live;
-        const all = sg.items.length >= 2 && (view.canWrite || inShowcase());
+        const acts = suggestActs(view);
+        const all = sg.items.length >= 2 && ((view.canWrite && acts === 'write') || inShowcase());
         if (sg.closed === 0) { closedOpen = false; closedRead = null; }
         if (!all && sg.closed === 0) return;
         const foot = el('div', 'research-suggest__foot');
@@ -1019,7 +1104,7 @@ export const researchDirectionsMethods = uiModule({
             this.wireSuggestAction(btn, view, () => this.openSuggestBulk(btn));
             foot.appendChild(btn);
         }
-        if (sg.closed > 0 && !view.canWrite) {
+        if (sg.closed > 0 && (!view.canWrite || acts !== 'write')) {
             foot.appendChild(el('span', 'research-suggest__closed is-count', L.sugClosed(sg.closed)));
         } else if (sg.closed > 0) {
             const btn = el('button', 'research-suggest__closed');
@@ -1031,11 +1116,9 @@ export const researchDirectionsMethods = uiModule({
             chevron.setAttribute('aria-hidden', 'true');
             btn.append(chevron, el('span', undefined, L.sugClosed(sg.closed)));
             btn.onclick = () => {
-                closedOpen = !closedOpen;
                 // Read again each time it unfolds (what was closed meanwhile, what no longer applies).
-                closedRead = null;
-                closedGone.clear();
-                this.renderResearchOverview();
+                closedOpen = !closedOpen;
+                this.toggleClosedSuggestions(closedOpen);
                 document.querySelector<HTMLElement>('#research-overview [data-suggest="closed"]')?.focus();
             };
             foot.appendChild(btn);
@@ -1088,7 +1171,7 @@ export const researchDirectionsMethods = uiModule({
             mine.problem = {
                 text: directionRefusedText(r), tone: r.code === 'busy' ? 'warn' : 'danger',
                 retry: () => {
-                    closedRead = null;
+                    void this.loadClosedSuggestions(s);
                     this.redrawDirections();
                     document.querySelector<HTMLElement>('#research-overview [data-suggest="closed"]')?.focus();
                 },
@@ -1169,6 +1252,7 @@ export const researchDirectionsMethods = uiModule({
         if (c.type === 'branch') forgetBranchAnswered(`W-${c.id.slice(2)}`);
         // The closed ones read again (this one no longer among them).
         closedRead = null;
+        if (closedOpen) void this.loadClosedSuggestions(s);
         this.redrawDirections();
         announceDirections(L.sugReopenToast);
         const back = document.querySelector<HTMLElement>(`#research-overview .research-suggest[data-suggestion="${CSS.escape(c.id)}"] [data-do="suggest-create"]`)
@@ -1239,6 +1323,14 @@ export const researchDirectionsMethods = uiModule({
         }
         main.appendChild(meta);
 
+        // Read only (a phone without the bridge, a device, drawn from the tree): no actions, the third column empty.
+        if (suggestActs(view) === 'none') {
+            row.classList.add('is-read-only');
+            row.appendChild(main);
+            return row;
+        }
+        // The phone's sheet (spec 183 §8): Create under the row, the rest in ⋯ (its bottom sheet).
+        const sheet = mode === 'sheet';
         const acts = el('div', 'research-direction__actions research-suggest__acts');
         const busyWords = rowBusyStatusEl(busy);
         if (busyWords) acts.appendChild(busyWords);
@@ -1249,17 +1341,30 @@ export const researchDirectionsMethods = uiModule({
             acts.appendChild(create);
             this.wireSuggestAction(create, view, () => void this.createFromSuggestion(sg, create));
         }
-        const edit = el('button', 'link-button research-suggest__edit', L.sugEditCreate);
-        edit.type = 'button';
-        edit.dataset.do = 'suggest-edit';
-        if (busy) holdForBridge(edit, L.dirCreating);
-        else this.wireSuggestAction(edit, view, () => this.editFromSuggestion(s, sg, edit));
-        acts.appendChild(edit);
+        if (!sheet) {
+            const edit = el('button', 'link-button research-suggest__edit', L.sugEditCreate);
+            edit.type = 'button';
+            edit.dataset.do = 'suggest-edit';
+            if (busy) holdForBridge(edit, L.dirCreating);
+            else this.wireSuggestAction(edit, view, () => this.editFromSuggestion(s, sg, edit));
+            acts.appendChild(edit);
+        }
         main.appendChild(acts);
         const problem = rowProblems.get(sg.id);
         if (problem) main.appendChild(directionProblemBox(problem));
         row.appendChild(main);
 
+        if (sheet) {
+            const more = el('button', 'live-queue-more research-suggest__more', '⋯');
+            more.type = 'button';
+            more.dataset.do = 'suggest-more';
+            more.setAttribute('aria-haspopup', 'menu');
+            more.setAttribute('aria-label', L.sugMenu(name));
+            if (busy) holdForBridge(more, L.dirCreating);
+            else this.wireSuggestAction(more, view, () => this.openSuggestionSheet(s, sg, name, more));
+            row.appendChild(more);
+            return row;
+        }
         const close = el('button', 'live-queue-more research-suggest__close');
         close.type = 'button';
         close.dataset.do = 'suggest-close';
@@ -1270,6 +1375,22 @@ export const researchDirectionsMethods = uiModule({
         else this.wireSuggestAction(close, view, () => void this.closeSuggestion(sg));
         row.appendChild(close);
         return row;
+    },
+
+    /**
+     * ⋯ of a suggestion on the phone (spec 183 §8): the bottom sheet with Edit and create…, Close the
+     * suggestion and Show in tree (its person); Create stays on the row.
+     */
+    openSuggestionSheet(s: LiveSession, sg: LineSuggestion, name: string, anchor: HTMLElement): void {
+        const L = strings.live;
+        const person = personByRefn(sg.person);
+        const rows: { id: string; label: string; run: () => void }[] = [
+            { id: 'suggest-sheet-edit', label: L.sugEditCreate, run: () => this.editFromSuggestion(s, sg, anchor) },
+            { id: 'suggest-sheet-close', label: L.sugCloseItem, run: () => void this.closeSuggestion(sg) },
+        ];
+        if (person) rows.push({ id: 'suggest-sheet-show', label: L.dirShow, run: () => this.overviewShowPerson(person.id, 'sheet') });
+        const sub = [suggestionWhy(sg), suggestionEstimate(sg)].filter(Boolean).join(' · ');
+        this.presentMenuSheet(name, [{ rows }], { ...(sub ? { subtitle: sub } : {}), overlayClass: 'research-suggest-sheet' });
     },
 
     /** A suggestion's control: greyed in the showcase, held while the bridge does not answer, else `run`. */
@@ -1311,7 +1432,7 @@ export const researchDirectionsMethods = uiModule({
                 rowProblems.set(sg.id, { text, tone: 'warn', ...(id ? { show: () => this.openResearchDirection(id) } : {}) });
             } else {
                 rowProblems.set(sg.id, {
-                    text: directionRefusedText(r), tone: r.code === 'busy' ? 'warn' : 'danger',
+                    text: directionRefusedText(r, true), tone: r.code === 'busy' ? 'warn' : 'danger',
                     ...(directionRetryHelps(r) ? { retry: () => void this.createFromSuggestion(sg) } : {}),
                 });
             }

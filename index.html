@@ -29739,6 +29739,14 @@
         }
         .research-overview--sheet .research-suggest { grid-template-columns: 20px minmax(0, 1fr) 44px; }
         .research-overview--sheet .research-suggest__close { width: 44px; height: 44px; }
+        /* The phone's sheet (spec 183 §8): Create under the row, ⋯ at its right (44 × 44) with the rest. */
+        .research-suggest__more { width: 44px; height: 44px; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; }
+        .research-overview--sheet .research-suggest .research-direction__meta { font-size: 13px; }
+        .research-overview--sheet .research-suggest__toggle { min-height: 44px; font-size: 14px; }
+        @media (pointer: coarse) { .research-suggest__toggle { min-height: 44px; } }
+        /* Read only (spec 183 §7): no actions, the third column stays empty. The last known state: when, faint. */
+        .research-suggest__asof { margin: 0; padding: 0 0 8px 16px; font-size: 12px; line-height: 1.45; color: var(--text-faint); }
+        .research-suggest__where { margin: 8px 0 0 16px; }
         /* Under the suggestions (spec 183 §4, §6): Create all… and the closed ones, folded, faint. */
         .research-suggest__foot {
             display: flex; flex-direction: column; align-items: flex-start; margin-left: 16px; padding-top: 8px;

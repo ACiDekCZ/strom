@@ -544,6 +544,8 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
         if (writeBodyField(body, 'historyPlaces') !== undefined) return 'history-places-self';
         return 'experiment';
     }
+    // A suggestion closed or brought back (spec 183): the computer's, as a new direction is.
+    if (p.startsWith('directions/suggest')) return 'direction-new';
     if (p.startsWith('directions/')) return 'direction';
     // An agent through the bridge (K3.15, `agent.bridge`).
     if (p === 'verify') return 'verify';

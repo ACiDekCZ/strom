@@ -15,6 +15,7 @@ import {
     researchConflictRef, sanitizeResearchClient, type SyncConflictSent, showcaseResearchKnown, showcaseBridgeBase,
 } from './research-link.js';
 import { ResearchConflict, ResearchSend } from './types.js';
+import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 import type { NotWrittenItem } from './research-changes.js';
 
 const LINKS_KEY = 'strom-research-links';
@@ -102,6 +103,8 @@ export interface StoredResearchWaiting {
     busy?: LiveBusy;
     /** The last send it took in. */
     lastIntake: LiveIntake | null;
+    /** Its suggested directions then (spec 183 §7; only from a research with `directions.suggest`). */
+    suggest?: LiveSuggest;
 }
 
 /**
@@ -113,12 +116,14 @@ export interface StoredResearchWaiting {
 export function noteResearchWaiting(
     researchId: string,
     items: readonly LiveWaiting[],
-    extra: { update?: { version: string } | null; busy?: LiveBusy; lastIntake?: LiveIntake | null; features?: readonly string[] | null } = {}
+    extra: { update?: { version: string } | null; busy?: LiveBusy; lastIntake?: LiveIntake | null; features?: readonly string[] | null; suggest?: LiveSuggest } = {}
 ): void {
     // A showcase's research (spec 143 K4): its snapshot is read from the page, nothing of it kept as waiting here.
     if (showcaseResearchKnown(researchId)) return;
     try {
         const groups = !!extra.features?.includes(WAITING_GROUPS_FEATURE);
+        // The suggested directions (spec 183 §7): shown as last said while the bridge does not answer.
+        const suggest = extra.features?.includes(DIRECTIONS_SUGGEST_FEATURE) ? sanitizeSuggest(extra.suggest) : null;
         // A file of a book's inbox set aside is kept as the research said it (made an item again when read).
         const aside = items.flatMap(w => (w.kind === 'aside' && w.aside ? [w.aside] : []));
         // A question about a send of the app (1127) is kept as the research said it (read again only with it).
@@ -152,6 +157,7 @@ export function noteResearchWaiting(
             ...(extra.update ? { update: extra.update } : {}),
             ...(extra.busy ? { busy: extra.busy } : {}),
             ...(extra.lastIntake ? { lastIntake: extra.lastIntake } : {}),
+            ...(suggest ? { suggest } : {}),
         }));
     } catch { /* no storage: the count just is not remembered */ }
 }
@@ -172,7 +178,7 @@ export function storedResearchWaiting(researchId: string, now = Date.now()): Sto
     try {
         const raw = localStorage.getItem(WAITING_KEY + researchId);
         if (!raw) return null;
-        const parsed = JSON.parse(raw) as { items?: unknown; aside?: unknown; groups?: unknown; imports?: unknown; at?: unknown; update?: unknown; busy?: unknown; lastIntake?: unknown };
+        const parsed = JSON.parse(raw) as { items?: unknown; aside?: unknown; groups?: unknown; imports?: unknown; at?: unknown; update?: unknown; busy?: unknown; lastIntake?: unknown; suggest?: unknown };
         const at = typeof parsed.at === 'string' ? Date.parse(parsed.at) : NaN;
         if (!Number.isFinite(at) || now - at > WAITING_MAX_AGE_MS) return null;
         return {
@@ -181,6 +187,7 @@ export function storedResearchWaiting(researchId: string, now = Date.now()): Sto
             update: sanitizeUpdate(parsed.update),
             ...(sanitizeBusy(parsed.busy) ? { busy: sanitizeBusy(parsed.busy)! } : {}),
             lastIntake: sanitizeIntake(parsed.lastIntake),
+            ...(sanitizeSuggest(parsed.suggest) ? { suggest: sanitizeSuggest(parsed.suggest)! } : {}),
         };
     } catch {
         return null;

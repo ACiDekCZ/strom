@@ -4354,6 +4354,9 @@ export const researchUiMethods = uiModule({
         v.logHead = '';
         const stored = this.activeResearchAgentless() ? null : storedResearchWaiting(v.researchId);
         v.session.waiting = stored?.items ?? [];
+        // The suggested directions said last (spec 183 §7): shown read only, as of when.
+        if (stored?.suggest) v.session.suggest = stored.suggest;
+        else delete v.session.suggest;
         v.waitingAt = stored?.at ?? 0;
     },
 

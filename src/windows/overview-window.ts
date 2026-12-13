@@ -73,6 +73,25 @@ export interface OverviewLinesState {
     problems: OverviewLineProblem[];
     /** The bridge said its research is an archive: the lines are read-only. */
     archive: boolean;
+    /**
+     * The suggested directions (spec 183 §8) as the main window holds them: unfolded, "Closed (N)" unfolded and
+     * its list read there (null: being read), a refused read, and the notes of suggestions that no longer apply.
+     * Their writes' state goes as the lines' (`busy`, `problems`, keyed by the suggestion). Absent: folded.
+     */
+    suggest?: OverviewSuggestState;
+}
+
+/** The suggested directions' state the main window holds (spec 183 §8). */
+export interface OverviewSuggestState {
+    open: boolean;
+    closedOpen: boolean;
+    /** The closed ones read (null: being read, or a refused read in `closedProblem`). */
+    closed: unknown[] | null;
+    closedProblem: { text: string; tone: 'warn' | 'danger'; retry: boolean } | null;
+    /** Suggestions that no longer apply, where they were (the print they were said for). */
+    gone: { id: string; rev: string; at: number }[];
+    /** Closed ones that no longer apply. */
+    closedGone: string[];
 }
 
 /** What the overview shows that only the main window knows. */
@@ -431,6 +450,17 @@ export type OverviewAction =
     | { action: 'line-move'; args: { directionId: string; move: 'up' | 'down' | 'top' | { drop: number } } }
     /** "Try again" at a line whose write was refused. */
     | { action: 'line-retry'; args: { directionId: string } }
+    /** A suggested direction (spec 183 §8): Create, Close (✕), Back to the suggestions, by its id ("S-A-P0062"). */
+    | { action: 'suggest-create'; args: { suggestion: string } }
+    | { action: 'suggest-close'; args: { suggestion: string } }
+    | { action: 'suggest-reopen'; args: { suggestion: string } }
+    /** Edit and create…: the new direction's form filled in from the suggestion (in the main window). */
+    | { action: 'suggest-edit'; args: { suggestion: string } }
+    /** Create all…: its dialog in the main window. */
+    | { action: 'suggest-all'; args?: Record<string, never> }
+    /** "Suggested directions (N)" and its "Closed (N)" unfolded or folded (the closed ones read by the main window). */
+    | { action: 'suggest-toggle'; args: { open: boolean } }
+    | { action: 'suggest-closed-toggle'; args: { open: boolean } }
     /** An answer to an item of "Awaiting action" (the outcome comes back: WaitingAnswerOutcome). */
     // `check`: a check of a site's choice (spec 175 K1.2), answered by the main window as the app paired there.
     // `files`: those chosen in the window's form to go with the answer (spec 185 §2), sent by the main window before the text.
@@ -527,6 +557,7 @@ export const OVERVIEW_ACTION_IDS = [
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
     'hover-person', 'verify-stop', 'run-stop', 'highlight-end', 'follow-live', 'stop-follow', 'follow-tree', 'follow-view', 'follow-run', 'turn-on',
     'line-select', 'line-state', 'line-move', 'line-retry',
+    'suggest-create', 'suggest-close', 'suggest-reopen', 'suggest-edit', 'suggest-all', 'suggest-toggle', 'suggest-closed-toggle',
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
@@ -536,7 +567,7 @@ export const OVERVIEW_ACTION_IDS = [
 export const OVERVIEW_ACTIONS_TO_MAIN: ReadonlySet<OverviewActionId> = new Set<OverviewActionId>([
     'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'tree-overview', 'waiting-places', 'waiting-group-note',
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
-    'agent-task', 'agent-task-changes', 'waiting-proposal',
+    'agent-task', 'agent-task-changes', 'waiting-proposal', 'suggest-edit', 'suggest-all',
 ]);
 
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
@@ -677,6 +708,16 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             return typeof a.on === 'boolean' ? { action, args: { on: a.on } } : null;
         case 'follow-view':
             return a.view === 'family' || a.view === 'fan' || a.view === 'map' ? { action, args: { view: a.view } } : null;
+        case 'suggest-create':
+        case 'suggest-close':
+        case 'suggest-reopen':
+        case 'suggest-edit':
+            return str(a.suggestion) && a.suggestion.length <= 200 ? { action, args: { suggestion: a.suggestion } } : null;
+        case 'suggest-all':
+            return { action } as OverviewAction;
+        case 'suggest-toggle':
+        case 'suggest-closed-toggle':
+            return typeof a.open === 'boolean' ? { action, args: { open: a.open } } : null;
         case 'line-state': {
             if (!str(a.directionId) || (a.do !== 'pause' && a.do !== 'resume' && a.do !== 'done')) return null;
             if (a.reason !== undefined && typeof a.reason !== 'string') return null;

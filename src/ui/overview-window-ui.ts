@@ -24,7 +24,7 @@ import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
 import { scopedWaiting } from '../research-waiting.js';
 import { followStartOf, liveSession, overviewViewing, overviewViewingForWindows, queuePaged, researchSession, setOverviewViewingForWindows, waitingFocusForWindows, type LiveSession } from './research-ui.js';
-import { directionsWindowState, retryDirectionProblem } from './research-directions-ui.js';
+import { closedSuggestionRead, directionsWindowState, retryDirectionProblem } from './research-directions-ui.js';
 import { queueNextOffered, taskOrderWindowState } from './research-offline-ui.js';
 import { hoverCard } from './research-overview-ui.js';
 import { noteSectionMoved } from './live-section-edit-ui.js';
@@ -398,6 +398,34 @@ export const overviewWindowMethods = uiModule({
                 return true;
             case 'line-retry':
                 return retryDirectionProblem(a.args.directionId);
+            // The suggested directions (spec 183 §8): written here, their state mirrored back as the lines'.
+            case 'suggest-create':
+            case 'suggest-close':
+            case 'suggest-edit': {
+                const rs = researchSession();
+                const sg = rs?.suggest?.items.find(x => x.id === a.args.suggestion);
+                if (!rs || !sg) return false;
+                if (a.action === 'suggest-create') void this.createFromSuggestion(sg);
+                else if (a.action === 'suggest-close') void this.closeSuggestion(sg);
+                else this.editFromSuggestion(rs, sg, document.body);
+                return true;
+            }
+            case 'suggest-reopen': {
+                const c = closedSuggestionRead(a.args.suggestion);
+                if (!c) return false;
+                void this.reopenClosedSuggestion(c);
+                return true;
+            }
+            case 'suggest-all':
+                if (!researchSession()) return false;
+                this.openSuggestBulk(null);
+                return true;
+            case 'suggest-toggle':
+                this.toggleSuggestions(a.args.open);
+                return true;
+            case 'suggest-closed-toggle':
+                this.toggleClosedSuggestions(a.args.open);
+                return true;
             case 'waiting-answer': {
                 const w = item(a.args.itemId);
                 if (!s || !w) return 'gone';
