@@ -11703,6 +11703,11 @@
         body.browse-mode .actions-menu-dropdown :is(#research-menu-row, #actions-tree-wrap, #actions-export-reminder) { display: none !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row { display: flex !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row + .tree-switcher-divider { display: none !important; }
+        body.browse-mode .actions-menu-dropdown #actions-view-health-row + .tree-switcher-divider { display: none !important; }
+        /* Tree check (spec 184 §11): under the overview while a report is kept (JS: hidden), never outside view mode. */
+        .actions-menu-dropdown #actions-view-health-row { display: none !important; }
+        body.browse-mode .actions-menu-dropdown #actions-view-health-row:not([hidden]) { display: flex !important; }
+        #actions-view-health-row > .kst-dot { margin-left: auto; }
         /* The source catalog row is no edit-only row any more (it is shown to read in view mode): the frozen pages keep it hidden. */
         body:is(.view-mode:not(.browse-file), .data-locked, .data-newer) #actions-sources-row { display: none !important; }
         /* A file (a gift, an HTML export) in View mode: the catalog to read, when its tree has a source (§6). */
@@ -32957,6 +32962,17 @@
         /* Unread AI findings: the dot of the tree switcher (.tree-switcher-dot); `.on-btn` on a button's corner. */
         .kst-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--research-waiting-dot); }
         .kst-dot.on-btn { position: absolute; top: -3px; right: -3px; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+        /* Spec 184 §2: the way to "Tree check" — Actions, "Tree: …", the phone's More. The dot of the tree check takes
+           the corner of the anniversaries' dot; the triangle of edits only in the browser outranks both. */
+        .actions-menu-btn:has(> .kst-dot) > #actions-menu-dot { display: none !important; }
+        .bottom-bar-icon-wrap:has(> .kst-dot) > #bottom-bar-more-dot { display: none !important; }
+        .bottom-bar-icon-wrap > .kst-dot.on-btn { top: -3px; right: -5px; }
+        body.storage-unsaved :is(.actions-menu-btn, .bottom-bar-icon-wrap) > .kst-dot.on-btn { display: none; }
+        .actions-tree-row > .kst-dot { margin-left: auto; }
+        .actions-tree-row > .kst-dot + .actions-tree-chevron { margin-left: 0; }
+        .bottom-sheet-tree-row > .kst-dot { margin-left: auto; }
+        .bottom-sheet-tree-row > .kst-dot + .bottom-sheet-tree-chevron { margin-left: 8px; }
+        .actions-tree-action > .kst-dot, .tree-actions-row > .kst-dot { flex: none; }
         .kst-secs { margin-top: 4px; }
         .kst-first { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 15px; line-height: 1.5; color: var(--text); }
         .kst-first > span { min-width: 0; overflow-wrap: anywhere; }
@@ -41626,6 +41642,10 @@
                      Tree › row (menu 1020 §10, D1). -->
                 <div class="tree-switcher-action view-only-row" id="actions-view-overview-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showActiveTreeOverview()" tabindex="0" role="menuitem">
                     <span data-i18n="treeOverview.menu"></span>
+                </div>
+                <!-- View mode of the own app (spec 184 §11): a kept report of the tree check, to read. -->
+                <div class="tree-switcher-action" id="actions-view-health-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.openBrowseTreeHealth()" tabindex="0" role="menuitem" hidden>
+                    <span class="actions-tree-action-label" data-i18n="health.title"></span>
                 </div>
                 <div class="tree-switcher-divider"></div>
                 <!-- Strom Research (3.0): permanent entry; "New" label while it is new.

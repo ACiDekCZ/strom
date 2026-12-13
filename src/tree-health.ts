@@ -453,6 +453,24 @@ export function pickMenuReport(list: readonly HealthReport[] | undefined): Healt
     return sorted.find(hasUnreadAi) ?? sorted.find(r => r.scope.kind === 'tree') ?? sorted[0] ?? null;
 }
 
+/** The newest kept report of a scope (a person's, a line's: spec 184 §4, §5), or null. */
+export function newestScopeReport(list: readonly HealthReport[] | undefined, scope: HealthScope): HealthReport | null {
+    let best: HealthReport | null = null;
+    for (const r of list ?? []) {
+        if (sameScope(r.scope, scope) && (!best || Date.parse(r.at) > Date.parse(best.at))) best = r;
+    }
+    return best;
+}
+
+/**
+ * What the entries into the check say (spec 184 §2): how many reports have a finished AI run with unread
+ * findings (the dot and the count), and whether an AI run of one waits or runs ("running", no dot).
+ */
+export function healthMenuSignal(list: readonly HealthReport[] | undefined): { unread: number; running: boolean } {
+    const all = list ?? [];
+    return { unread: all.filter(hasUnreadAi).length, running: all.some(activeAi) };
+}
+
 /** A kept report older than the newest one of the same scope (spec 184 §3): a person's report does not age by a check of the tree. */
 export function olderHealthReport(list: readonly HealthReport[], report: HealthReport): boolean {
     const t = Date.parse(report.at);

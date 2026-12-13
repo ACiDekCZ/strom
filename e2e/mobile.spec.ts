@@ -3,7 +3,7 @@ import { openApp, createFirstPerson, card } from './helpers.js';
 
 /** The open tree's sheet (More → Tree: {name}), menu 1020 §3.1: headings and rows (Change structure… one row). */
 const TREE_SHEET_HEADERS = ['Research', 'Tree settings'];
-const TREE_SHEET_KEYS = ['overview', 'stats', 'overview-quality', 'snapshots', 'researchInfo',
+const TREE_SHEET_KEYS = ['overview', 'stats', 'health', 'snapshots', 'researchInfo',
     'rename', 'defaultPerson', 'startup', 'lifeline', 'places', 'surnames', 'structure',
     'visibility', 'lock', 'delete', 'manageTrees'];
 

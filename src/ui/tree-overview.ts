@@ -65,7 +65,9 @@ import { uiModule } from './module.js';
 import { liveSession } from './research-ui.js';
 import { barHtml } from './prog-bar.js';
 import { evidenceIds, type HighlightGroup } from './evidence-ui.js';
-import { healthDay } from './tree-health-ui.js';
+import { healthDay, healthBridgeOf } from './tree-health-ui.js';
+import { healthScopeLabel } from './tree-health-dialog-ui.js';
+import { pickMenuReport, hasUnreadAi, type HealthScope } from '../tree-health.js';
 import { setRodSelection } from './rod-view.js';
 import {
     LineageIndex, Rod, RodId, SMALL_ROD_MAX_MEMBERS, buildLineages, marriedInto, otherFamilyRods, rodGenerations, rodLabels, rodOf,
@@ -89,6 +91,13 @@ export interface TreeOverviewOptions {
 }
 
 const OVERLAY_ID = 'tree-overview-modal';
+
+/** The scope inside "Last {d} · {scope} · …" (spec 184 §2): whole tree, direction X, person X. */
+function overviewScopeText(scope: HealthScope, data: StromData): string {
+    if (scope.kind !== 'person') return healthScopeLabel(scope, data, 'short');
+    const name = healthScopeLabel(scope, data, 'short');
+    return name === strings.health.repPersonGone || name === strings.health.segPerson ? name : strings.health.scopePerson(name);
+}
 /** The dialog a plain close returns to (set by `parent`, dropped by any other close). */
 let returnParent: string | null = null;
 const ALL_SECTIONS: readonly SectionId[] = ['focus', 'ancestors', 'rods', 'life', 'time', 'quality', 'highlights'];
@@ -2047,19 +2056,27 @@ export const treeOverviewMethods = uiModule({
                     vc.traces > 0 ? `<button type="button" class="tov-link" data-tov="validation-leads" data-busy="idle">${checkBtn(`${strings.treeManager.overviewLeads(vc.traces)} ›`)}</button>` : ''}</div></div>`;
         const errors = block('errors', t.errorsRow, errorsBody);
 
-        // The tree check (spec 091 §1): its last report of the whole tree, the report and a new check.
+        // The tree check (spec 184 §2): the report the menu opens (D2: unread AI findings first, else the newest of
+        // the whole tree, else the newest of any scope), its scope and steps; "Reports ›" and a new check.
         const h = strings.health;
-        const last = (st.data.healthReports ?? []).find(r => r.scope.kind === 'tree');
-        const checkState = last ? `${h.lastRun(healthDay(last.at, getCurrentLanguage()))} · ${h.stepsCount(last.steps.length)}` : h.notRun;
-        // The research's AI check of the tree (§3): waiting, running (its share), its open findings.
-        const liveHealth = st.active ? liveSession()?.health : undefined;
-        const aiRun = liveHealth?.last && !liveSession()?.ended && liveSession()?.treeId === st.treeId ? liveHealth.last : undefined;
-        const aiState = aiRun?.state === 'queued' ? `<span class="kst-qrow-ai">${barHtml(null)}<span>${esc(h.rowQueued)}</span></span>`
-            : aiRun?.state === 'running' ? `<span class="kst-qrow-ai">${barHtml((aiRun.done ?? 0) / Math.max(aiRun.total ?? aiRun.ai.length, 1))}<span>${esc(h.rowRunning(aiRun.done ?? 0, aiRun.total ?? aiRun.ai.length))}</span></span>`
-            : aiRun && aiRun.counts.new > 0 ? `<span class="kst-qrow-ai"><span>${esc(h.rowFindings(aiRun.counts.new))}</span></span>` : '';
+        const last = pickMenuReport(st.data.healthReports);
+        const checkState = last
+            ? h.overviewLast(healthDay(last.at, getCurrentLanguage()), overviewScopeText(last.scope, st.data), last.steps.length)
+            : h.noReport;
+        // Its AI run (§3): the research's state of that very run when its bridge answers, else the state kept in the report.
+        const liveRun = st.active && last?.aiRun ? healthBridgeOf(st.treeId)?.health?.last : undefined;
+        const run = liveRun && liveRun.id === last?.aiRun ? liveRun : undefined;
+        const aiKind = run && (run.state === 'queued' || run.state === 'running') ? run.state : last?.aiState;
+        const aiState = !last ? ''
+            : aiKind === 'queued' ? `<span class="kst-qrow-ai">${barHtml(null)}<span>${esc(h.rowQueued)}</span></span>`
+            : aiKind === 'running' ? (run
+                ? `<span class="kst-qrow-ai">${barHtml((run.done ?? 0) / Math.max(run.total ?? run.ai.length, 1))}<span>${esc(h.rowRunning(run.done ?? 0, run.total ?? run.ai.length))}</span></span>`
+                : `<span class="kst-qrow-ai">${barHtml(null)}<span>${esc(h.lineRunning)}</span></span>`)
+            : hasUnreadAi(last) ? `<span class="kst-qrow-ai"><span class="kst-dot" aria-hidden="true"></span><span>${esc(h.rowDoneNew(last.aiNew ?? 0))}</span></span>`
+            : last.aiState === 'done' && (last.aiOpen ?? 0) > 0 ? `<span class="kst-qrow-ai"><span>${esc(h.rowFindings(last.aiOpen ?? 0))}</span></span>` : '';
         const check = q.persons === 0 ? '' : block('check', h.title, `<div class="kst-qrow">
             <div class="kst-qrow-text"><span class="kst-qrow-state">${esc(checkState)}</span>${aiState}</div>
-            <div class="kst-qrow-acts">${last ? `<button type="button" class="tov-link" data-tov="health-report" data-busy="idle">${esc(h.report)}</button>` : ''}
+            <div class="kst-qrow-acts">${last ? `<button type="button" class="tov-link" data-tov="health-report" data-busy="idle">${esc(h.reports)}</button>` : ''}
                 ${st.active ? `<button type="button" class="tov-btn" data-tov="health" data-busy="idle">${checkBtn(h.checkTree)}</button>`
                     : this.treeOverviewActionHtml('health', h.checkTree, 'tov-btn')}</div></div>`);
 
@@ -2281,10 +2298,11 @@ export const treeOverviewMethods = uiModule({
                 void this.openTreeHealthErrors({ treeId: st.treeId, filter: 'trace', parentDialogId: OVERLAY_ID });
                 return;
             case 'health':
-                this.openTreeHealthDialog({ treeId: st.treeId, parentDialogId: OVERLAY_ID });
+                this.openTreeHealthDialog({ treeId: st.treeId, scope: { kind: 'tree' }, parentDialogId: OVERLAY_ID });
                 return;
             case 'health-report': {
-                const last = (st.data.healthReports ?? []).find(r => r.scope.kind === 'tree');
+                // The report the menu's "Tree check" opens (spec 184 §2, D2).
+                const last = pickMenuReport(st.data.healthReports);
                 void this.openTreeHealthReport({ treeId: st.treeId, parentDialogId: OVERLAY_ID, ...(last ? { reportId: last.id } : {}) });
                 return;
             }

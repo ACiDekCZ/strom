@@ -30,6 +30,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { researchReachable } from './research-ui.js';
 import { SettingsManager } from '../settings.js';
 import { inDeviceMode } from './device-mode-ui.js';
+import { pickMenuReport, healthMenuSignal } from '../tree-health.js';
 
 /** The tree's default of the person card timeline, as its settings row says it (K4.5). */
 function lifelineDefaultsSummary(treeId: TreeId): string {
@@ -68,6 +69,8 @@ export interface TreeActionRow {
     value?: string;
     /** A quiet hint (tooltip). */
     hint?: string;
+    /** Something waits for a person in it (spec 184 §2: unread AI findings): the dot before its value. */
+    dot?: boolean;
     /** Opens the research: its mark at the row's end. */
     research?: boolean;
     /** Leads to a dialog of its own steps: "›" at its end in the sheet (Change structure…). */
@@ -178,6 +181,23 @@ export const treeActionsMethods = uiModule({
         const exportRows: TreeActionRow[] = by.export
             ? [{ key: 'export', label: s.export, run: () => this.showExportDialogFromManager(id) }] : [];
 
+        // The tree check (spec 184 §2, in place of "Data quality"): its reports (the one D2 picks) once there is
+        // one, else "Check the tree…" (the choice, the whole tree). Unread AI findings: the dot and their reports
+        // counted; an AI check waiting or running: "running". View mode only reads a kept report (§11).
+        const h = strings.health;
+        const reports = (isActive ? DataManager.getData().healthReports : treeData?.healthReports) ?? [];
+        const picked = pickMenuReport(reports);
+        const signal = healthMenuSignal(reports);
+        const healthRows: TreeActionRow[] = picked
+            ? [{
+                key: 'health', label: h.title,
+                ...(signal.unread > 0 ? { dot: true, value: String(signal.unread), hint: h.menuUnread(signal.unread) }
+                    : signal.running ? { value: h.menuRunning } : {}),
+                run: () => void this.openTreeHealthReport({ treeId: id, reportId: picked.id, ...(parent ? { parentDialogId: parent } : {}) }),
+            }]
+            : DataManager.isBrowse() && isActive ? []
+                : [{ key: 'health', label: h.checkTree, run: () => this.openTreeHealthDialog({ treeId: id, scope: { kind: 'tree' }, ...(parent ? { parentDialogId: parent } : {}) }) }];
+
         // Houses… only for a tree with a numbered house (spec 030 §1); a read-only tree has it too (followed live,
         // locked, a preview: the window shows read-only, 1127), the only row of its Settings group then.
         const housesRows: TreeActionRow[] = isActive && hasNumberedHouse(DataManager.getData())
@@ -193,11 +213,7 @@ export const treeActionsMethods = uiModule({
                 { key: 'overview', label: strings.treeOverview.menu, run: () => void this.showTreeOverview(id, { parent }) },
                 // The Statistics (spec 138 §10.1): read only, so any tree; a plain close comes back to the manager.
                 { key: 'stats', label: strings.treeStats.menu, run: () => void this.showTreeStats(id, { parent }) },
-                {
-                    // A shortcut to the overview's quality section, drawn like its neighbours (T43).
-                    key: 'overview-quality', label: strings.treeOverview.menuQuality,
-                    run: () => void this.showTreeOverview(id, { section: 'quality', scroll: true, parent }),
-                },
+                ...healthRows,
                 ...(editable && !device ? [{ key: 'snapshots', label: strings.snapshots.menu, editOnly: true, run: () => void this.showSnapshotsDialog(id, parent) }] : []),
                 ...(merged ? [{ key: 'mergeHistory', label: strings.mergeWizard.menuHistory, run: () => void this.showMergeHistory(id, parent) }] : []),
                 ...(auditOffered ? [{ key: 'audit', label: strings.auditLog.viewLog, run: () => this.showAuditLogDialog(id, parent) }] : []),
@@ -383,6 +399,8 @@ export const treeActionsMethods = uiModule({
                 });
             } else {
                 btn.setAttribute('role', 'menuitem');
+                if (row.dot) btn.insertAdjacentHTML('beforeend', '<span class="kst-dot" aria-hidden="true"></span>');
+                if (row.hint && row.dot) btn.setAttribute('aria-label', `${row.label}: ${row.hint}`);
                 if (row.value !== undefined || row.key === 'defaultPerson' || row.next) {
                     const value = document.createElement('span');
                     value.className = 'tree-actions-value';

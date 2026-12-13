@@ -590,7 +590,6 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         hlNoSource: (n: number) => `Osoby bez źródła: ${nPl(n, 'osoba', 'osoby', 'osób')}`,
         // Entry points
         menu: 'Przegląd drzewa',
-        menuQuality: 'Jakość danych',
         showTooltip: 'Pokaż przegląd drzewa',
         // Life and health: age at death
         deathAgeTitle: 'Wiek w chwili zgonu',

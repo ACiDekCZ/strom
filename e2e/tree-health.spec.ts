@@ -68,7 +68,7 @@ test.describe('tree check: the report', () => {
         const treeId = await importTree(page, lhotak());
         const overview = await openOverview(page, treeId, { section: 'quality' });
         const row = overview.locator('.tov-block[data-block="check"]');
-        await expect(row.locator('.kst-qrow-state')).toHaveText('Not run yet');
+        await expect(row.locator('.kst-qrow-state')).toHaveText('No report yet');
         // Spec 184 §1: one form of the counts, the leads never added (head, row, card, Summary, section, Data issues).
         const COUNTS = '1 error, 1 to check · 2 leads';
         const quality = overview.locator('.tov-sec[data-section="quality"]');
@@ -131,7 +131,7 @@ test.describe('tree check: the report', () => {
         await expect(win).toHaveCount(0);
         await expect(overview).toBeVisible();
         await page.evaluate((id) => { window.Strom.UI.closeTreeOverview(); return window.Strom.UI.showTreeOverview(id, { section: 'quality' }); }, treeId);
-        await expect(row.locator('.kst-qrow-state')).toHaveText(/^Last run 28 Nov · \d+ suggested steps?$/);
+        await expect(row.locator('.kst-qrow-state')).toHaveText(/^Last 28 Nov · whole tree · \d+ recommended steps?$/);
         await expect(row.locator('[data-tov="health-report"]')).toBeVisible();
     });
 

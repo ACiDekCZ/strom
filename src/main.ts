@@ -1040,6 +1040,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Strom Research: light the "New" marker, maybe the one-time 3.0 card.
         UI.researchPromoAfterFirstRender();
         releaseAnniversaryCount(() => UI.refreshActionMenuBadges());
+        // The tree check's dot (spec 184 §2): a report stored, its AI state moved, a report read.
+        DataManager.onTreeSaved(() => UI.refreshTreeHealthDots());
 
         // "What's new" at the first start of a new version, once the app is free.
         UI.initReleaseNotes();

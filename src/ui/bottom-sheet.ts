@@ -14,6 +14,7 @@ import { SettingsManager } from '../settings.js';
 import { TreeRenderer } from '../renderer.js';
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
+import { pickMenuReport, healthMenuSignal } from '../tree-health.js';
 import { ZoomPan, CARD_PAN_THRESHOLD_PX } from '../zoom.js';
 import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE, MQ_SHORT_PHONE_LANDSCAPE, MQ_SHORT_PHONE_PORTRAIT } from '../breakpoints.js';
 import { currentFullscreenOffer, toggleFullscreen } from './fullscreen.js';
@@ -72,7 +73,7 @@ interface MenuRow {
 }
 /** The prominent "Strom: {name}" row that opens the second-level tree sheet
  *  (serif name + chevron + tinted background — mirrors the desktop submenu row). */
-interface TreeRow { prefix: string; name: string; run: () => void; }
+interface TreeRow { prefix: string; name: string; run: () => void; /** Unread AI findings of the tree check (spec 184 §2). */ dot?: boolean; }
 /** The "Only in browser" state row on top of the "More" sheet. */
 interface StorageRow { title: string; sub?: string; run: () => void; }
 /** "Family line · {line} ›" under the view tiles (a phone, spec 039 §5.1): the line chosen or the whole tree. */
@@ -524,6 +525,9 @@ export const bottomSheetMethods = uiModule({
                 familyRow,
                 { label: s.menu.exportAll, id: 'sheet-export', run: () => this.showExportDialog() },
                 { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
+                // A kept report of the tree check, to read (spec 184 §11).
+                ...(pickMenuReport(DataManager.getData().healthReports)
+                    ? [{ label: s.health.title, id: 'sheet-health', run: () => this.openBrowseTreeHealth() }] : []),
             ] });
         } else {
             blocks.push({ divider: blocks.length > 0, tiles, rows: [
@@ -587,6 +591,7 @@ export const bottomSheetMethods = uiModule({
                 prefix: s.menu.treeActions,
                 name: active.name,
                 run: () => this.showTreeActionsSheet(),
+                ...(healthMenuSignal(DataManager.getData().healthReports).unread > 0 ? { dot: true } : {}),
             };
         }
         if (managed.rows.length > 0 || managed.treeRow) blocks.push(managed);
@@ -919,6 +924,7 @@ export const bottomSheetMethods = uiModule({
             name.textContent = row.name;
             btn.appendChild(prefix);
             btn.appendChild(name);
+            if (row.dot) btn.insertAdjacentHTML('beforeend', '<span class="kst-dot" aria-hidden="true"></span>');
             const chevron = document.createElement('span');
             chevron.className = 'bottom-sheet-tree-chevron';
             chevron.setAttribute('aria-hidden', 'true');

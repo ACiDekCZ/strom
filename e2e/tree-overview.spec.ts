@@ -362,14 +362,15 @@ test.describe('tree overview', () => {
 
     test('entry points: the tree actions, the tree manager and back to it', async ({ page }) => {
         const treeId = await setup(page);
-        // ⋯ → Tree: the Overview group is the overview, its Data quality shortcut and (when offered) the change history.
+        // ⋯ → Tree: the Overview group is the overview, Statistics, the tree check (in place of Data quality,
+        // spec 184 §2) and (when offered) the change history.
         await page.locator('.actions-menu-btn').click();
         await page.locator('#actions-tree-row').hover();
-        const rows = page.locator('#actions-tree-submenu .tree-switcher-action[data-action^="overview"]');
-        await expect(rows).toHaveText(['Tree overview', 'Data quality']);
-        // Data quality reads like its neighbour, not muted as if it were off (T43).
-        const [overviewColor, qualityColor] = await rows.evaluateAll(els => els.map(el => getComputedStyle(el).color));
-        expect(qualityColor).toBe(overviewColor);
+        const rows = page.locator('#actions-tree-submenu .tree-switcher-action:is([data-action="overview"], [data-action="health"])');
+        await expect(rows).toHaveText(['Tree overview', 'Check the tree…']);
+        // The tree check reads like its neighbour, not muted as if it were off (T43).
+        const [overviewColor, checkColor] = await rows.evaluateAll(els => els.map(el => getComputedStyle(el).color));
+        expect(checkColor).toBe(overviewColor);
         await page.keyboard.press('Escape');
 
         // The tree manager's ⋯ → Tree overview: the manager steps aside and comes back on Escape.
@@ -941,23 +942,23 @@ test.describe('tree overview: ask the family, certainty, the Data quality shortc
             .toContainText('Geburten in der Forschung nicht bewiesen');
     });
 
-    test('Data quality in the menu: the tree actions and the manager (a tree that is not open)', async ({ page }) => {
+    test('Tree check in the menu: the tree actions and the manager (a tree that is not open)', async ({ page }) => {
         const treeId = await setup(page);
         await page.locator('.actions-menu-btn').click();
         await page.locator('#actions-tree-row').hover();
-        await page.locator('#actions-tree-submenu .tree-switcher-action', { hasText: 'Data quality' }).click();
-        let dialog = page.locator('#tree-overview-modal .modal.tov');
-        await expect(section(dialog, 'quality').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
-        await expect(section(dialog, 'quality').locator('.tov-sec-head')).toBeInViewport();
+        await page.locator('#actions-tree-submenu .tree-switcher-action[data-action="health"]', { hasText: 'Check the tree…' }).click();
+        const choice = page.locator('#tree-health-dlg');
+        await expect(choice.locator('[data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
         await page.keyboard.press('Escape');
+        await expect(choice).toHaveCount(0);
 
-        // In the manager, for a tree that is not open: drawn like its neighbours, opens Data quality read only.
+        // In the manager, for a tree that is not open: drawn like its neighbours, opens the choice of that tree.
         await importTree(page, { persons: { x: { id: 'x', firstName: 'Ida', lastName: 'Berg', gender: 'female', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [] } }, partnerships: {} }, 'Berg', 'x');
         await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
         const row = page.locator('.tree-manager-item', { hasText: 'Lindqvist' });
         await row.locator('.tree-row-menu-btn').click();
-        const item = row.locator('.tree-row-menu.open .tree-row-menu-item[data-action="overview-quality"]');
-        await expect(item).toHaveText('Data quality');
+        const item = row.locator('.tree-row-menu.open .tree-row-menu-item[data-action="health"]');
+        await expect(item).toHaveText('Check the tree…');
         const [overviewX, qualityX] = await Promise.all([
             row.locator('.tree-row-menu.open .tree-row-menu-item[data-action="overview"] .tree-row-menu-label').evaluate(el => el.getBoundingClientRect().x),
             item.locator('.tree-row-menu-label').evaluate(el => el.getBoundingClientRect().x),
@@ -967,28 +968,25 @@ test.describe('tree overview: ask the family, certainty, the Data quality shortc
         const overviewColor = await row.locator('.tree-row-menu.open .tree-row-menu-item[data-action="overview"]').evaluate(el => getComputedStyle(el).color);
         expect(await item.evaluate(el => getComputedStyle(el).color)).toBe(overviewColor);
         await item.click();
-        dialog = page.locator('#tree-overview-modal .modal.tov');
-        await expect(dialog.locator('.tov-inactive')).toBeVisible();
-        await expect(section(dialog, 'quality').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
+        await expect(choice.locator('[data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
         expect(treeId).toBeTruthy();
     });
 
-    test('phone: Data quality in the tree-actions sheet, Ask the family without horizontal scroll', async ({ browser }) => {
+    test('phone: the tree check in the tree-actions sheet, Ask the family without horizontal scroll', async ({ browser }) => {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
         const page = await context.newPage();
         await openApp(page);
         const treeId = await importTree(page, memories(), 'Holm', 'rune');
         await page.evaluate(() => window.Strom.UI.showTreeActionsSheet());
         const sheet = page.locator('.bottom-sheet-tree-actions');
-        const item = sheet.locator('.tree-actions-row[data-action="overview-quality"]');
-        await expect(item).toHaveText('Data quality');
+        const item = sheet.locator('.tree-actions-row[data-action="health"]');
+        await expect(item).toHaveText('Check the tree…');
         // The same colour as Tree overview above it, not muted as if it were off (T43).
         const overviewColor = await sheet.locator('.tree-actions-row[data-action="overview"]').evaluate(el => getComputedStyle(el).color);
         expect(await item.evaluate(el => getComputedStyle(el).color)).toBe(overviewColor);
         expect(Math.round((await item.boundingBox())!.height)).toBeGreaterThanOrEqual(48);
-        await item.click();
+        await sheet.locator('.tree-actions-row[data-action="overview"]').click();
         const dialog = page.locator('#tree-overview-modal .modal.tov');
-        await expect(section(dialog, 'quality').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
 
         // Ask the family on the phone: the button under the text, full width, 44px.
         await section(dialog, 'focus').locator('.tov-card[data-card="rememberers"] .tov-btn').click();

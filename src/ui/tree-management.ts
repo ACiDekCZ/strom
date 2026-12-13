@@ -27,6 +27,7 @@ import {
 } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import { strings, getCurrentLanguage } from '../strings.js';
+import { pickMenuReport, healthMenuSignal } from '../tree-health.js';
 import { formatRelativeDateTime, formatTreeSize } from '../format.js';
 import { pendingMergeHasTarget, pendingMergeSourceName, pendingMergeTreeId } from '../tree-row.js';
 import { treeOrigin } from './tree-origin.js';
@@ -375,6 +376,48 @@ export const treeManagementMethods = uiModule({
     },
 
     /**
+     * Spec 184 §2, §11: a finished AI check of the open tree with findings not read yet puts the dot on the way
+     * to the menu's "Tree check": the toolbar's Actions, the menu's "Tree: …" row, the phone's More. View mode
+     * (its menu has no "Tree: …") gets "Tree check" as a row of its own while a report is kept, to read it.
+     * Called with the menu's badges (a tree switched, an edit) and after every save of the open tree (a report
+     * stored, its AI state moved, a report opened and read).
+     */
+    refreshTreeHealthDots(): void {
+        const reports = DataManager.isViewMode() && !DataManager.isBrowse() ? [] : DataManager.getData().healthReports ?? [];
+        const { unread } = healthMenuSignal(reports);
+        const lit = unread > 0 && !!TreeManager.getActiveTreeId();
+        const corner = (host: Element | null): void => {
+            if (!host) return;
+            const dot = host.querySelector(':scope > .kst-dot');
+            if (lit && !dot) host.insertAdjacentHTML('beforeend', '<span class="kst-dot on-btn" aria-hidden="true"></span>');
+            else if (!lit) dot?.remove();
+        };
+        document.querySelectorAll('.actions-menu-btn').forEach(corner);
+        corner(document.querySelector('#bb-view-more .bottom-bar-icon-wrap'));
+        // In the "Tree: …" row it stands before the chevron (a menu row has no corner to ride).
+        const row = document.getElementById('actions-tree-row');
+        if (row) {
+            const dot = row.querySelector(':scope > .kst-dot');
+            if (lit && !dot) row.querySelector('.actions-tree-chevron')?.insertAdjacentHTML('beforebegin', '<span class="kst-dot" aria-hidden="true"></span>');
+            else if (!lit) dot?.remove();
+        }
+        // View mode: "Tree check" to read the report the menu would open (§11).
+        const browseRow = document.getElementById('actions-view-health-row');
+        if (browseRow) {
+            const picked = DataManager.isBrowse() ? pickMenuReport(reports) : null;
+            browseRow.hidden = !picked;
+            browseRow.querySelector('.kst-dot')?.remove();
+            if (picked && lit) browseRow.insertAdjacentHTML('beforeend', '<span class="kst-dot" aria-hidden="true"></span>');
+        }
+    },
+
+    /** View mode's "Tree check" (§11): the report the menu picks, only to read. */
+    openBrowseTreeHealth(): void {
+        const picked = pickMenuReport(DataManager.getData().healthReports);
+        if (picked) void this.openTreeHealthReport({ reportId: picked.id });
+    },
+
+    /**
      * ⋯ in view mode (spec 153 §6): Anniversaries · Lists of people · Materials · Sources, then the outputs,
      * the overview, help and Settings (the hiding in CSS, body.browse-mode); under the View mode row the
      * quiet note "The tree follows the research." while it does (§5). Back in editing, today's order.
@@ -465,6 +508,8 @@ export const treeManagementMethods = uiModule({
         }
         // View mode (spec 153 §6): its own set of rows and "The tree follows the research.".
         this.syncBrowseActionsMenu();
+        // The tree check's unread AI findings (spec 184 §2): the dot on the way to its row.
+        this.refreshTreeHealthDots();
         // Strom Research "New" label on its menu row.
         this.refreshResearchNewMarker();
         this.refreshUndoRedoToolbar();
@@ -612,6 +657,10 @@ export const treeManagementMethods = uiModule({
             if (row.research) {
                 label.insertAdjacentHTML('beforeend', researchOpenSrHtml());
                 item.insertAdjacentHTML('beforeend', researchOpenMark({ sr: false }));
+            }
+            if (row.dot) {
+                item.insertAdjacentHTML('beforeend', '<span class="kst-dot" aria-hidden="true"></span>');
+                if (row.hint) item.setAttribute('aria-label', `${row.label}: ${row.hint}`);
             }
             if (row.value !== undefined) {
                 const value = document.createElement('span');

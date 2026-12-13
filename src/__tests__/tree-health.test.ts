@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     buildBuiltinReport, healthScopePeople, healthScopeRoot, healthSteps, healthSummary, compareReports, sameScope, healthSourcesFor,
     sanitizeHealthReports, keepHealthReports, healthReportId, HEALTH_BACKUP_DAYS, HEALTH_REPORTS_MAX, HEALTH_REPORTS_PER_SCOPE,
-    pickMenuReport, hasUnreadAi, activeAi, healthAiPatch, olderHealthReport, rebuildHealthReport, healthStepOwn,
+    pickMenuReport, hasUnreadAi, activeAi, healthMenuSignal, newestScopeReport, healthAiPatch, olderHealthReport, rebuildHealthReport, healthStepOwn,
     type BuiltinFacts, type HealthReport, type HealthScope,
 } from '../tree-health.js';
 import type { StromData } from '../types.js';
@@ -220,6 +220,26 @@ describe('kept reports', () => {
         expect(activeAi({ aiState: 'running' })).toBe(true);
         expect(activeAi({ aiState: 'done' })).toBe(false);
         expect(activeAi({})).toBe(false);
+    });
+
+    it('spec 184 §2: the menu\'s signal (unread AI reports counted, one waiting or running) and a scope\'s newest report', () => {
+        const mk = (id: string, scope: HealthScope, min: number, over: Partial<HealthReport> = {}): HealthReport =>
+            ({ ...buildBuiltinReport(clean(), scope, new Date(NOW.getTime() - min * 60_000), id), ...over });
+        const old = mk('old', { kind: 'person', id: 'a' }, 30);
+        const fresh = mk('fresh', { kind: 'person', id: 'a' }, 2);
+        const other = mk('other', { kind: 'person', id: 'b' }, 1);
+        const line = mk('line', { kind: 'line', id: 'G1' }, 5, { aiRun: 'C1', aiState: 'done', aiNew: 2 });
+        const running = mk('run', { kind: 'tree' }, 7, { aiRun: 'C2', aiState: 'running' });
+        expect(healthMenuSignal(undefined)).toEqual({ unread: 0, running: false });
+        expect(healthMenuSignal([old, fresh])).toEqual({ unread: 0, running: false });
+        expect(healthMenuSignal([old, line, running])).toEqual({ unread: 1, running: true });
+        expect(healthMenuSignal([{ ...line, aiNew: 0, readAt: NOW.toISOString() }])).toEqual({ unread: 0, running: false });
+        // Not the list's order: the newest of that very scope.
+        expect(newestScopeReport([fresh, old, other], { kind: 'person', id: 'a' })!.id).toBe('fresh');
+        expect(newestScopeReport([old, fresh], { kind: 'person', id: 'a' })!.id).toBe('fresh');
+        expect(newestScopeReport([old, fresh, line], { kind: 'line', id: 'G1' })!.id).toBe('line');
+        expect(newestScopeReport([old], { kind: 'person', id: 'c' })).toBeNull();
+        expect(newestScopeReport(undefined, { kind: 'tree' })).toBeNull();
     });
 
     it('the AI run\'s state in the report: stored only on a change, unread from its end until read', () => {
