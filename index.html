@@ -26274,6 +26274,12 @@
         }
         .phone-wait-more:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
         @media (hover: hover) { .phone-wait-more:hover { background: var(--hover-bg); } }
+        /* Answered (spec 185 §7): a queued task holding the answer, as in the Queue — the tag, the line, the answer
+           indented (no frame), Edit answer · Take back, the confirmation under them; every button 44px on the screen. */
+        .phone-answered .phone-wait__tags[hidden], .phone-answered__undo:empty { display: none; }
+        .phone-answered .phone-answered__text { margin: 3px 0 0; }
+        .phone-answered .live-queue-undo { margin-top: 8px; font-size: 13.5px; }
+        .phone-answered .live-queue-undo .waiting-action { min-height: 44px; white-space: normal; }
         /* The answer of a task on the Research screen: the task's line, the field, its files, Take photo | From gallery | File, Send answer. */
         .phone-answer__meta { flex: none; margin: 0; font-size: 12.5px; color: var(--text-light); overflow-wrap: anywhere; }
         .phone-answer__files-head { flex: none; margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--text-light); }

@@ -26,6 +26,7 @@ vi.mock('../device/device-connection', () => ({
 import {
     sanitizeGlance, sanitizeFinds, sanitizePeopleHits, sanitizeResearchState, deviceResearchFeatures, findsPath, peopleQueryOk,
     searchPeople, readGlance, readFinds, readDeviceResearch, heldResearchState, keepResearchState, watchDeviceResearch,
+    readAnsweredQueue, sanitizeAnsweredQueue,
     PEOPLE_SEARCH_MAX, type DeviceResearchState,
 } from '../device/device-research-data';
 import {
@@ -257,6 +258,37 @@ describe('device research data: reading through the gateway', () => {
         const { deviceFetch } = await import('../device/gateway-client');
         vi.mocked(deviceFetch).mockRejectedValueOnce(new Error('gateway: timeout'));
         await expect(readGlance(TREE)).rejects.toThrow('timeout');
+    });
+});
+
+describe('device research data: the answered tasks of the queue (spec 185 §7)', () => {
+    const PART = { part: 'queue', rev: 'a1b2', head: '4d8b0f2a16c3', queue: [
+        { id: 'T0012', text: 'Letter to the parish of Mlýnky', state: 'next', pos: 1,
+            answered: { at: '2026-11-25T10:41:00Z', text: 'The parish holds it.', givenIn: 'app', device: { id: 'dv_1', name: 'Phone of Jana' }, by: 'person', undo: true } },
+        { id: 'T0013', text: 'Census of Smrkov 1869', state: 'next', pos: 2 },
+        { id: 'T0014', text: 'Ask the archive in Smrkov', state: 'parked', answered: { at: '2026-11-25T09:00:00Z', text: 'They have it.', givenIn: 'terminal', undo: false } },
+        { id: 'T0015', text: 'Broken answer', state: 'next', answered: { text: 'no time' } },
+    ] };
+
+    it('keeps only the tasks holding an answer, in the queue\'s order, the answer checked', () => {
+        expect(sanitizeAnsweredQueue(PART)).toEqual([
+            { id: 'T0012', text: 'Letter to the parish of Mlýnky', answered: { at: '2026-11-25T10:41:00Z', text: 'The parish holds it.', givenIn: 'app', device: { id: 'dv_1', name: 'Phone of Jana' }, undo: true } },
+            { id: 'T0014', text: 'Ask the archive in Smrkov', answered: { at: '2026-11-25T09:00:00Z', text: 'They have it.', givenIn: 'terminal', undo: false } },
+        ]);
+        expect(sanitizeAnsweredQueue(null)).toEqual([]);
+        expect(sanitizeAnsweredQueue({ queue: 'x' })).toEqual([]);
+    });
+
+    it('reads the status\'s queue part through the gateway; an older research or a refusal: null', async () => {
+        answers = { 'status/queue': { status: 200, body: PART } };
+        expect((await readAnsweredQueue(TREE))?.map(t => t.id)).toEqual(['T0012', 'T0014']);
+        expect(fetchCalls).toEqual([{ path: 'status/queue', tree: TREE }]);
+        answers = { 'status/queue': { status: 200, body: { part: 'queue', rev: 'x', head: 'y', queue: [] } } };
+        expect(await readAnsweredQueue(TREE)).toEqual([]);
+        answers = {};
+        expect(await readAnsweredQueue(TREE)).toBeNull();
+        answers = { 'status/queue': { status: 503, body: { code: 'research.busy' } } };
+        expect(await readAnsweredQueue(TREE)).toBeNull();
     });
 });
 

@@ -8,25 +8,22 @@
  */
 import { strings } from '../strings.js';
 import { inShowcase, researchDeviceAllows, researchTaskRef, type LiveAnswered, type LiveQueueItem } from '../research-link.js';
-import {
-    editWaitingAnswer, undoWaitingAnswer, waitingAnswerText, waitingWrites, writeWaitingDraft, type WaitingAnswerResult,
-} from '../research-waiting-write.js';
-import { WaitingAnswerForm, answeredWhereWhen, type WaitingAnswerSendResult } from './waiting-answer-form.js';
+import { editWaitingAnswer, undoWaitingAnswer, waitingWrites, writeWaitingDraft } from '../research-waiting-write.js';
+import type { WaitingAnswerForm } from './waiting-answer-form.js';
 import { el, liveQueueItem, researchSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
 import { showToast } from './toast.js';
+import {
+    answerEditForm, answerTakenHere, answerUndoBox, answeredLineText, forgetOwnAnswer, ownAnswerText, queueAnswerOutcome,
+    rememberOwnAnswer, type QueueAnswerOutcome,
+} from './queue-answered-core.js';
 
-/** What a change or a take-back of an answer came to. */
-export type QueueAnswerOutcome = 'saved' | 'taken' | 'none' | 'changed' | 'no-undo' | 'busy' | 'fail';
-
-export const QUEUE_ANSWER_OUTCOMES: ReadonlySet<string> = new Set<QueueAnswerOutcome>(['saved', 'taken', 'none', 'changed', 'no-undo', 'busy', 'fail']);
+export {
+    QUEUE_ANSWER_OUTCOMES, answeredLineText, answeredQueueTag, ownAnswerText, rememberOwnAnswer, type QueueAnswerOutcome,
+} from './queue-answered-core.js';
 
 const keyOf = (treeId: string, task: string): string => `${treeId}|${task}`;
 
-/** Answers sent or changed here, whole (tree|task): "more" and "Edit answer" take them instead of the excerpt. */
-const ownAnswers = new Map<string, { text: string; at?: string }>();
-/** Answers the agent took up meanwhile (a change refused with `answer.taken`): their sentence until the status drops them. */
-const takenAnswers = new Set<string>();
 /** Answers shown whole ("more"). */
 const wholeShown = new Set<string>();
 /** The edit forms (tree|task|place), kept over every redraw of the overview. */
@@ -37,31 +34,6 @@ const undoAsks = new Map<string, { busy: boolean; error: string }>();
 const DIALOG_ID = 'queue-answer-dialog';
 let dialogCleanup: (() => void) | null = null;
 
-/** An answer sent or changed here: its whole text kept for this session (`at`: as the research said it). */
-export function rememberOwnAnswer(treeId: string, task: string, text: string, at?: string): void {
-    const t = waitingAnswerText(text) ?? text.trim();
-    if (t) ownAnswers.set(keyOf(treeId, task), { text: t, ...(at ? { at } : {}) });
-}
-
-const flat = (t: string): string => t.normalize('NFC').replace(/\s+/g, ' ').trim();
-
-/** The whole text of an answer sent here, when the answer the task holds is that one; null: only the excerpt is known. */
-export function ownAnswerText(treeId: string, task: string, a: LiveAnswered): string | null {
-    const own = ownAnswers.get(keyOf(treeId, task));
-    if (!own) return null;
-    if (own.at && own.at === a.at) return own.text;
-    const start = flat(a.cut ? a.text.replace(/…$/u, '') : a.text);
-    const mine = flat(own.text);
-    return (a.cut ? mine.startsWith(start) : mine === start) ? own.text : null;
-}
-
-/** The answer's text where it is edited: the whole one known here, else the excerpt without its "…" (and `cut`). */
-function editStart(treeId: string, task: string, a: LiveAnswered): { text: string; cut: boolean } {
-    const whole = ownAnswerText(treeId, task, a);
-    if (whole) return { text: whole, cut: false };
-    return a.cut ? { text: a.text.replace(/…$/u, ''), cut: true } : { text: a.text, cut: false };
-}
-
 /** The research changes and takes back answers here (`waiting.answer.edit`, a device the gateway lets). */
 export function queueAnswerEditable(s: LiveSession | null): boolean {
     if (!s || s.ended || inShowcase()) return false;
@@ -71,46 +43,7 @@ export function queueAnswerEditable(s: LiveSession | null): boolean {
 
 /** The agent took the answer up meanwhile (spec 185 §5): no tag, its sentence instead of the line. */
 export function queueAnswerTaken(s: LiveSession, task: string): boolean {
-    return takenAnswers.has(keyOf(s.treeId, task));
-}
-
-/** The "Answered" tag after a queued task's text (instead of "next"). */
-export function answeredQueueTag(): HTMLElement {
-    const tag = el('span', 'live-queue-kind live-queue-kind--answered', strings.live.waitingTask.answeredTag);
-    tag.dataset.kind = 'answered';
-    return tag;
-}
-
-/** "Answered 14:41 in the app · the agent takes it up". */
-export function answeredLineText(a: LiveAnswered): string {
-    const { when, where } = answeredWhereWhen(a);
-    return strings.live.waitingTask.answeredLine(when, where);
-}
-
-/** A refused write as the outcome of a change or a take-back. */
-function outcomeOf(r: WaitingAnswerResult): QueueAnswerOutcome {
-    if (r.ok) return 'saved';
-    switch (r.code) {
-        case 'taken': return 'taken';
-        case 'none': return 'none';
-        case 'answer-changed': case 'answered': return 'changed';
-        case 'no-undo': return 'no-undo';
-        case 'busy': case 'locked': return 'busy';
-        default: return 'fail';
-    }
-}
-
-/** What a refusal says under the row or in the form. */
-function refusalText(out: QueueAnswerOutcome): string {
-    const T = strings.live.waitingTask;
-    switch (out) {
-        case 'taken': return T.answerTaken;
-        case 'none': return T.answerGoneNow;
-        case 'changed': return T.answerChangedMeanwhile;
-        case 'no-undo': return T.answerNoUndo;
-        case 'busy': return T.answerWriteBusy;
-        default: return T.answerWriteFail;
-    }
+    return answerTakenHere(s.treeId, task);
 }
 
 function linkButton(cls: string, label: string, focusKey: string, run: () => void): HTMLButtonElement {
@@ -135,7 +68,7 @@ export const queueAnsweredMethods = uiModule({
         if (!a) return;
         const T = strings.live.waitingTask;
         const key = keyOf(s.treeId, q.id);
-        const taken = takenAnswers.has(key);
+        const taken = answerTakenHere(s.treeId, q.id);
         const form = whole ? editForms.get(`${key}|row`) : undefined;
         const undo = whole ? undoAsks.get(key) : undefined;
         const line = el('span', 'live-queue-note live-queue-answered', taken ? T.answerTaken : answeredLineText(a));
@@ -176,56 +109,13 @@ export const queueAnsweredMethods = uiModule({
         else if (undo) undoAsks.delete(key);
     },
 
-    /** The take-back's confirmation: its sentence, "Take back" and "Keep"; what failed under them. */
+    /** The take-back's confirmation of a queued task's answer, written through the research's bridge. */
     queueAnswerUndoBox(s: LiveSession, q: LiveQueueItem, a: LiveAnswered, ask: { busy: boolean; error: string },
         close: () => void): HTMLElement {
-        const T = strings.live.waitingTask;
-        const box = el('div', 'live-queue-undo');
-        box.setAttribute('role', 'group');
-        box.appendChild(el('p', 'live-queue-undo__text', T.answerUndoConfirm));
-        const foot = el('div', 'waiting-answer__foot');
-        const go = el('button', 'waiting-action waiting-action--primary live-queue-undo__go', T.answerUndo);
-        go.type = 'button';
-        go.dataset.focusKey = `answer-undo-go-${q.id}`;
-        go.disabled = ask.busy;
-        if (ask.busy) go.setAttribute('aria-busy', 'true');
-        go.onclick = async (e) => {
-            e.stopPropagation();
-            if (ask.busy) return;
-            ask.busy = true;
-            ask.error = '';
-            go.disabled = true;
-            go.setAttribute('aria-busy', 'true');
-            const fresh = liveQueueItem(s, q.id)?.answered ?? a;
-            const out = await this.undoQueueAnswer(s, q.id, fresh.at);
-            ask.busy = false;
-            if (out === 'saved') {
-                close();
-                return;
-            }
-            if (out === 'taken') takenAnswers.add(keyOf(s.treeId, q.id));
-            if (out === 'taken' || out === 'none') {
-                if (out === 'none') showToast(T.answerGoneNow, 6000, { kind: 'queue-answer' });
-                close();
-                return;
-            }
-            ask.error = refusalText(out);
-            error.textContent = ask.error;
-            go.disabled = false;
-            go.removeAttribute('aria-busy');
-        };
-        const keep = el('button', 'waiting-action waiting-action--link live-queue-undo__keep', T.answerKeep);
-        keep.type = 'button';
-        keep.dataset.focusKey = `answer-undo-keep-${q.id}`;
-        keep.onclick = (e) => {
-            e.stopPropagation();
-            close();
-        };
-        foot.append(go, keep);
-        const error = el('p', 'waiting-answer__error', ask.error);
-        error.setAttribute('role', 'alert');
-        box.append(foot, error);
-        return box;
+        return answerUndoBox({
+            treeId: s.treeId, task: q.id, ask, close,
+            undo: () => this.undoQueueAnswer(s, q.id, (liveQueueItem(s, q.id)?.answered ?? a).at),
+        });
     },
 
     /** The edit form of a queued task's answer (`place`: under its row, or the dialog); kept until saved or closed. */
@@ -235,34 +125,10 @@ export const queueAnsweredMethods = uiModule({
         const key = `${keyOf(s.treeId, q.id)}|${place}`;
         const kept = editForms.get(key);
         if (kept && !kept.spent) return kept;
-        const T = strings.live.waitingTask;
-        let form: WaitingAnswerForm | null = null;
-        form = new WaitingAnswerForm({
-            treeId: s.treeId, task: q.id, idPrefix: `queue-answer-${place}-${q.id}`,
-            label: T.answerLabel, hint: T.answerEditHint, edit: editStart(s.treeId, q.id, a),
-            sendLabel: () => T.answerSave,
-            send: async (text): Promise<WaitingAnswerSendResult> => {
-                const fresh = liveQueueItem(s, q.id)?.answered ?? a;
-                const out = await this.editQueueAnswer(s, q.id, text, fresh.at);
-                switch (out) {
-                    case 'saved': return 'saved';
-                    case 'taken':
-                        takenAnswers.add(keyOf(s.treeId, q.id));
-                        return 'gone';
-                    case 'none':
-                        showToast(T.answerGoneNow, 6000, { kind: 'queue-answer' });
-                        return 'gone';
-                    case 'busy': return 'busy';
-                    default:
-                        if (form) form.refusal = refusalText(out);
-                        return 'fail';
-                }
-            },
-            cancel: () => {
-                editForms.delete(key);
-                close();
-            },
-            done: () => {
+        const form = answerEditForm({
+            treeId: s.treeId, task: q.id, a, idPrefix: `queue-answer-${place}-${q.id}`,
+            edit: (text) => this.editQueueAnswer(s, q.id, text, (liveQueueItem(s, q.id)?.answered ?? a).at),
+            close: () => {
                 editForms.delete(key);
                 close();
             },
@@ -385,7 +251,7 @@ export const queueAnsweredMethods = uiModule({
         } else if (result.code === 'held') {
             this.showWaitingRefused(result);
         }
-        const out = outcomeOf(result);
+        const out = queueAnswerOutcome(result);
         if (researchSession() !== s || s.ended) return out;
         this.renderLivePanel();
         this.researchStatusAfterWrite(s);
@@ -406,13 +272,13 @@ export const queueAnsweredMethods = uiModule({
             const q = s.queue.find(x => x.id === task);
             const whole = q?.answered ? ownAnswerText(s.treeId, task, q.answered) ?? (q.answered.cut ? null : q.answered.text) : null;
             if (whole) writeWaitingDraft(s.treeId, task, whole);
-            ownAnswers.delete(keyOf(s.treeId, task));
+            forgetOwnAnswer(s.treeId, task);
             s.queue = s.queue.filter(x => x.id !== task);
             this.forgetWaitingGone(s, task);
         } else if (result.code === 'held') {
             this.showWaitingRefused(result);
         }
-        const out = outcomeOf(result);
+        const out = queueAnswerOutcome(result);
         if (researchSession() !== s || s.ended) return out;
         this.renderLivePanel();
         this.researchStatusAfterWrite(s);

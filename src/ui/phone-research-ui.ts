@@ -23,14 +23,15 @@ import { MQ_PHONE_BAR } from '../breakpoints.js';
 import { chosenTreeId, chooseTree, computerLabelOf, findsSeenAt, markFindsSeen, pairingNow } from '../device/device-store.js';
 import { retryDeviceConnection } from '../device/device-connection.js';
 import {
-    heldResearchState, readDeviceResearch, readDeviceResearchFeatures, readFinds, watchDeviceResearch,
+    heldResearchState, readAnsweredQueue, readDeviceResearch, readDeviceResearchFeatures, readFinds, watchDeviceResearch,
+    type DeviceAnsweredTask,
     type DeviceFindGroup, type DeviceFindLine, type DeviceFinds,
     type DeviceGlance, type DeviceGlanceLine, type DeviceGlanceNow, type DeviceGlanceWaiting, type DeviceResearchFeatures, type DeviceResearchState,
     type DeviceWaitingDo, type DeviceWay,
 } from '../device/device-research-data.js';
 import {
     deviceBridgeBase, researchBridgeMark, researchConflictRef, researchDeviceAgentLink, researchDeviceAllows, researchDeviceState, researchLinkMark,
-    researchSchemeUrl, researchTaskRef, type ResearchLinkAction, type ResearchLinkParams,
+    liveAnswered, researchSchemeUrl, researchTaskRef, type LiveAnswered, type ResearchLinkAction, type ResearchLinkParams,
 } from '../research-link.js';
 import { researchActionLabel, researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
 import { busySpinHtml } from './busy.js';
@@ -43,11 +44,15 @@ import {
     type BridgeWriteResult, type DirectionStateDo, type DirectionWriteRefused,
 } from '../research-directions-write.js';
 import {
-    WAITING_FILE_ACCEPT, phoneAnswerNow, postWaitingCheck, postWaitingSent, sendWaitingAnswerWithFiles, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
+    WAITING_FILE_ACCEPT, editWaitingAnswer, undoWaitingAnswer, writeWaitingDraft, phoneAnswerNow, postWaitingCheck, postWaitingSent, sendWaitingAnswerWithFiles, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
     type WaitingRetryRefused, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 import { openSentDayPopover } from './waiting-sent-day.js';
 import { WaitingAnswerForm, type WaitingAnswerOutcome } from './waiting-answer-form.js';
+import {
+    answerEditForm, answerTakenHere, answerUndoBox, answeredLineText, answeredQueueTag, forgetOwnAnswer, ownAnswerText,
+    queueAnswerOutcome, rememberOwnAnswer, type QueueAnswerOutcome,
+} from './queue-answered-core.js';
 import { waitingAsk } from '../research-waiting.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
@@ -68,10 +73,10 @@ export const PHONE_TREE_STATE = 'tree';
 const FEATURES_WAIT_MS = 4000;
 
 /** The sections of the screen, top to bottom on a phone held upright (§1 point 1). */
-export const PHONE_SECTIONS = ['now', 'waiting', 'finds', 'lines'] as const;
+export const PHONE_SECTIONS = ['now', 'waiting', 'answered', 'finds', 'lines'] as const;
 export type PhoneSection = typeof PHONE_SECTIONS[number];
-/** Held sideways (§1 point 6): Now and Waiting on the left, Finds, Lines and the dock on the right. */
-export const PHONE_COLUMNS: Record<PhoneSection, 'a' | 'b'> = { now: 'a', waiting: 'a', finds: 'b', lines: 'b' };
+/** Held sideways (§1 point 6): Now, Waiting and Answered on the left, Finds, Lines and the dock on the right. */
+export const PHONE_COLUMNS: Record<PhoneSection, 'a' | 'b'> = { now: 'a', waiting: 'a', answered: 'a', finds: 'b', lines: 'b' };
 
 /** The bottom bar's items (§1 point 3, variant A). */
 export type PhoneBarItem = 'research' | 'family' | 'descendants' | 'add' | 'table' | 'more';
@@ -105,6 +110,13 @@ export type PhoneTreeOpen = 'open' | 'cancel' | 'failed' | 'offline';
 let screenTreeId: string | null = null;
 let features: DeviceResearchFeatures | null = null;
 let shownState: DeviceResearchState | null = null;
+/**
+ * The queued tasks holding an answer of the screen's tree (spec 185 §7, `waiting.answer.edit`): read with the screen's
+ * data (the status's queue part), never kept on the device; null: not read (or not offered).
+ */
+let answeredQueue: { tree: string; tasks: DeviceAnsweredTask[] } | null = null;
+/** "Take back" asked under an answered task's row (its ID): its confirmation, busy, what failed. */
+const answeredUndo = new Map<string, { busy: boolean; error: string }>();
 /** Without the computer (§8 point 1): the last state shown, its actions grey; the dock goes on. */
 let away = false;
 /** The screen's tree's last read failed (no connection): the held state is shown. */
@@ -182,7 +194,7 @@ function sectionEl(screen: HTMLElement, key: PhoneSection): { sec: HTMLElement; 
 }
 
 /** The sections whose rows are kept by their keys across a render (only their texts change). */
-const KEYED_SECTIONS: ReadonlySet<PhoneSection> = new Set<PhoneSection>(['now', 'waiting', 'finds', 'lines']);
+const KEYED_SECTIONS: ReadonlySet<PhoneSection> = new Set<PhoneSection>(['now', 'waiting', 'answered', 'finds', 'lines']);
 
 /** One quiet sentence in a section's body (an empty section, §8 point 8). */
 function quiet(body: HTMLElement, text: string): void {
@@ -1142,6 +1154,53 @@ function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
     problem.hidden = !d.problem;
 }
 
+// ——— Answered (spec 185 §7) ———
+
+/** The answers can be changed and taken back here: the research says so, and the gateway lets this device. */
+function phoneAnswerEditable(): boolean {
+    return features?.answerEdit === true && researchDeviceAllows('waiting-answer') && researchDeviceAllows('waiting-answer-edit');
+}
+
+/** The answered tasks of the screen's tree as last read (an archive: none). */
+function phoneAnsweredTasks(): DeviceAnsweredTask[] {
+    const treeId = phoneResearchTreeId();
+    if (features?.answerEdit !== true || !treeId || answeredQueue?.tree !== treeId) return [];
+    if (shownState?.glance?.tree.state === 'archive') return [];
+    return answeredQueue.tasks;
+}
+
+function phoneAnsweredFind(id: string): DeviceAnsweredTask | null {
+    return phoneAnsweredTasks().find(t => t.id === id) ?? null;
+}
+
+/**
+ * An answer sent here with `waiting.answer.edit`: no "Sent 14:41" row (the item leaves Waiting), the task under
+ * Answered at once with what the research said of it (or what was sent), its whole text kept for "Edit answer".
+ */
+function noteAnsweredHere(treeId: string, item: DeviceGlanceWaiting, text: string, said: LiveAnswered | undefined): void {
+    setWaitingHere(item, { gone: true });
+    rememberOwnAnswer(treeId, item.id, text, said?.at);
+    const pairing = pairingNow();
+    const answered = said ?? liveAnswered({
+        at: new Date().toISOString(), text, givenIn: 'app',
+        ...(pairing ? { device: { id: pairing.deviceId, name: pairing.name } } : {}),
+    });
+    if (!answered) return;
+    const tasks = (answeredQueue?.tree === treeId ? answeredQueue.tasks : []).filter(t => t.id !== item.id);
+    answeredQueue = { tree: treeId, tasks: [{ id: item.id, text: item.what, answered }, ...tasks] };
+}
+
+/** A row of Answered: the tag, the task, the line, the answer indented, Edit answer · Take back, the confirmation. */
+function makeAnsweredRow(): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'phone-wait phone-answered';
+    row.innerHTML = '<div class="phone-wait__tags"></div><p class="phone-wait__text"></p>'
+        + '<div class="phone-wait__meta"><span class="phone-wait__meta-text live-queue-answered"></span></div>'
+        + '<p class="live-queue-answer-text phone-answered__text"></p><div class="phone-wait__acts"></div><div class="phone-answered__undo"></div>';
+    row.querySelector('.phone-wait__tags')!.append(answeredQueueTag());
+    return row;
+}
+
 /** A find's words into `el`: its quiet prefix, the record's words, its quiet suffix. */
 function fillFindText(el: HTMLElement, t: PhoneFindText): void {
     const parts: Node[] = [];
@@ -1483,6 +1542,7 @@ export const phoneResearchMethods = uiModule({
             else if (act === 'finds-new') this.phoneScrollToFinds();
             else if (act === 'waiting-do' && at?.dataset.id && at.dataset.do) this.phoneWaitingDo(at.dataset.id, at.dataset.do as DeviceWaitingDo | PhoneWaitingDay, at);
             else if (act === 'waiting-agent' && at?.dataset.id && at.dataset.do) this.phoneWaitingAgent(at.dataset.id, at.dataset.do as PhoneWaitingAgent, at);
+            else if ((act === 'answered-edit' || act === 'answered-undo') && at?.dataset.id) this.phoneAnsweredDo(at.dataset.id, act === 'answered-edit' ? 'edit' : 'undo');
             else if (act === 'queue-work') this.phoneStartQueueWork(at ?? null);
             else if (act === 'agent-retry') this.phoneAgentRetry();
             else if (act === 'agent-close') this.phoneAgentClose();
@@ -1565,6 +1625,8 @@ export const phoneResearchMethods = uiModule({
         if (now) this.appendPhoneNow(now, state);
         const waiting = sectionEl(screen, 'waiting');
         if (waiting) this.appendPhoneWaiting(waiting, state);
+        const answered = sectionEl(screen, 'answered');
+        if (answered) this.appendPhoneAnswered(answered);
         const finds = sectionEl(screen, 'finds');
         if (finds) this.appendPhoneFinds(finds, state);
         const lines = sectionEl(screen, 'lines');
@@ -1712,6 +1774,202 @@ export const phoneResearchMethods = uiModule({
             });
         }
         syncRows(el.body, rows);
+    },
+
+    /**
+     * Answered (spec 185 §7, `waiting.answer.edit`): the queued tasks holding the person's answer until the agent takes
+     * it up, as the Queue shows them — the "Answered" tag, the task, "Answered 14:41 on the device … · the agent takes
+     * it up", the answer indented, "Edit answer" and "Take back" (through the gateway, no mark) where the gateway lets
+     * this device; taken up meanwhile: no tag, the sentence. No such task: no section.
+     */
+    appendPhoneAnswered(el: PhoneSectionEl): void {
+        const tasks = phoneAnsweredTasks();
+        for (const id of [...answeredUndo.keys()]) if (!tasks.some(t => t.id === id)) answeredUndo.delete(id);
+        if (!tasks.length) {
+            el.sec.hidden = true;
+            el.body.replaceChildren();
+            return;
+        }
+        const T = strings.live.waitingTask;
+        const treeId = phoneResearchTreeId() ?? '';
+        setText(el.head, T.answeredTitle);
+        const editable = phoneAnswerEditable();
+        syncRows(el.body, tasks.map(t => ({
+            key: `a:${t.id}`,
+            make: makeAnsweredRow,
+            fill: (row: HTMLElement) => {
+                const a = t.answered;
+                const taken = answerTakenHere(treeId, t.id);
+                row.dataset.id = t.id;
+                row.dataset.answered = taken ? 'taken' : 'open';
+                const tags = row.querySelector<HTMLElement>('.phone-wait__tags')!;
+                tags.hidden = taken;
+                setText(row.querySelector('.phone-wait__text'), t.text);
+                setText(row.querySelector('.phone-wait__meta-text'), taken ? T.answerTaken : answeredLineText(a));
+                setText(row.querySelector('.phone-answered__text'), ownAnswerText(treeId, t.id, a) ?? a.text);
+                const ask = editable && !taken && a.undo ? answeredUndo.get(t.id) : undefined;
+                const acts = row.querySelector<HTMLElement>('.phone-wait__acts')!;
+                const want = editable && !taken && !ask ? (a.undo ? 'edit|undo' : 'edit') : '';
+                if (acts.dataset.sig !== want) {
+                    acts.dataset.sig = want;
+                    const btn = (act: 'answered-edit' | 'answered-undo', label: string, cls: string): HTMLButtonElement => {
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = `phone-wait__btn ${cls}`;
+                        b.dataset.act = act;
+                        b.dataset.id = t.id;
+                        b.textContent = label;
+                        return b;
+                    };
+                    acts.replaceChildren(...(want ? [btn('answered-edit', T.answerEdit, 'is-outline')] : []),
+                        ...(want.includes('undo') ? [btn('answered-undo', T.answerUndo, 'is-link')] : []));
+                }
+                acts.hidden = !want;
+                for (const b of Array.from(acts.children) as HTMLButtonElement[]) b.disabled = away;
+                const slot = row.querySelector<HTMLElement>('.phone-answered__undo')!;
+                if (!ask) slot.replaceChildren();
+                else if (!slot.firstChild) {
+                    slot.append(answerUndoBox({
+                        treeId, task: t.id, ask,
+                        undo: () => this.phoneAnswerUndo(t.id),
+                        close: () => {
+                            answeredUndo.delete(t.id);
+                            this.renderPhoneResearch();
+                        },
+                    }));
+                }
+            },
+        })));
+    },
+
+    /** "Edit answer" or "Take back" of an answered task (its sheet, or its confirmation under the row). */
+    phoneAnsweredDo(id: string, what: 'edit' | 'undo'): void {
+        const t = phoneAnsweredFind(id);
+        if (!t || away || !phoneAnswerEditable() || answerTakenHere(phoneResearchTreeId() ?? '', id)) return;
+        if (what === 'edit') {
+            this.openPhoneAnswerEdit(t);
+            return;
+        }
+        if (!t.answered.undo) return;
+        answeredUndo.set(id, { busy: false, error: '' });
+        this.renderPhoneResearch();
+        document.querySelector<HTMLElement>(`#${PHONE_RESEARCH_ID} .phone-answered[data-id="${id}"] .live-queue-undo__go`)?.focus();
+    },
+
+    /** "Edit answer" on the screen: the answer's form full screen with its text, "Save" through the gateway. */
+    openPhoneAnswerEdit(t: DeviceAnsweredTask): void {
+        const treeId = phoneResearchTreeId();
+        if (!treeId) return;
+        document.getElementById(PHONE_ANSWER_ID)?.remove();
+        const T = strings.live.waitingTask;
+        const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] => {
+            const n = document.createElement(tag);
+            n.className = cls;
+            if (text !== undefined) n.textContent = text;
+            return n;
+        };
+        const sheet = node('div', 'modal-overlay active waiting-answer-sheet phone-answer');
+        sheet.id = PHONE_ANSWER_ID;
+        sheet.dataset.id = t.id;
+        sheet.dataset.kind = 'edit';
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        sheet.setAttribute('aria-labelledby', `${PHONE_ANSWER_ID}-title`);
+        const head = node('div', 'waiting-answer-sheet__head');
+        const cancel = node('button', 'waiting-answer-sheet__cancel', T.cancel);
+        cancel.type = 'button';
+        const title = node('h2', 'waiting-answer-sheet__title', T.answerEdit);
+        title.id = `${PHONE_ANSWER_ID}-title`;
+        head.append(cancel, title, node('span', 'phone-answer__spacer'));
+        const what = node('p', 'waiting-answer-sheet__task', t.text);
+        const meta = node('p', 'phone-answer__meta', answeredLineText(t.answered));
+        const body = node('div', 'waiting-answer-sheet__body');
+        const save = node('button', 'phone-answer__send', T.answerSave);
+        save.type = 'button';
+        const foot = node('div', 'phone-answer__foot');
+        foot.append(save);
+        const form = answerEditForm({
+            treeId, task: t.id, a: t.answered, idPrefix: `phone-answer-edit-${t.id}`, buttons: false,
+            edit: (text) => this.phoneAnswerEdit(t.id, text),
+            close: () => {
+                sheet.remove();
+                this.renderPhoneResearch();
+            },
+            onChange: (f) => {
+                save.setAttribute('aria-disabled', String(!f.canSend));
+                save.textContent = f.error ? T.retry : T.answerSave;
+                save.classList.toggle('is-sending', f.sending);
+            },
+        });
+        cancel.onclick = () => form.cancel();
+        save.onclick = () => {
+            if (save.getAttribute('aria-disabled') === 'true') return;
+            void form.submit();
+        };
+        sheet.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                form.cancel();
+            }
+        });
+        body.append(meta, form.root);
+        sheet.append(head, what, body, foot);
+        document.body.append(sheet);
+        save.setAttribute('aria-disabled', String(!form.canSend));
+        form.focus();
+    },
+
+    /**
+     * An answered task's answer changed through the gateway (`POST tasks/<T…>/answer {do: "edit"}`, `expect`: the
+     * answer's `at` as read): the new one shown at once and kept whole here; a refusal as the outcome.
+     */
+    async phoneAnswerEdit(id: string, text: string): Promise<QueueAnswerOutcome> {
+        const treeId = phoneResearchTreeId();
+        const t = phoneAnsweredFind(id);
+        if (!treeId || !t || !phoneAnswerEditable()) return 'fail';
+        const res = await editWaitingAnswer(deviceBridgeBase(treeId), id, { text, expect: t.answered.at });
+        const out = queueAnswerOutcome(res);
+        if (res.ok) {
+            rememberOwnAnswer(treeId, id, text, res.answered?.at);
+            if (answeredQueue?.tree === treeId) {
+                const answered = res.answered ?? { ...t.answered, text: text.trim() };
+                answeredQueue = { tree: treeId, tasks: answeredQueue.tasks.map(x => (x.id === id ? { ...x, answered } : x)) };
+            }
+            this.showToast(strings.live.waitingTask.answerEdited, 4000);
+        } else if (out === 'none' && answeredQueue?.tree === treeId) {
+            answeredQueue = { tree: treeId, tasks: answeredQueue.tasks.filter(x => x.id !== id) };
+        }
+        if (phoneResearchTreeId() === treeId) {
+            this.renderPhoneResearch();
+            void this.refreshPhoneResearch();
+        }
+        return out;
+    },
+
+    /**
+     * An answered task's answer taken back through the gateway (`{do: "undo"}`, only where the research says `undo`):
+     * the task waits again (Waiting shows it once the research says so), the answer's text its draft where it is
+     * known whole here.
+     */
+    async phoneAnswerUndo(id: string): Promise<QueueAnswerOutcome> {
+        const treeId = phoneResearchTreeId();
+        const t = phoneAnsweredFind(id);
+        if (!treeId || !t || !phoneAnswerEditable()) return 'fail';
+        const res = await undoWaitingAnswer(deviceBridgeBase(treeId), id, { expect: t.answered.at });
+        const out = queueAnswerOutcome(res);
+        if (res.ok || out === 'none') {
+            if (res.ok) {
+                const whole = ownAnswerText(treeId, id, t.answered) ?? (t.answered.cut ? null : t.answered.text);
+                if (whole) writeWaitingDraft(treeId, id, whole);
+                forgetOwnAnswer(treeId, id);
+                this.showToast(strings.live.waitingTask.answerUndone, 6000);
+            }
+            // The item waits again: no "answered here" of it hides it from Waiting.
+            waitingHere.delete(waitingHereKey(treeId, id));
+            if (answeredQueue?.tree === treeId) answeredQueue = { tree: treeId, tasks: answeredQueue.tasks.filter(x => x.id !== id) };
+        }
+        if (phoneResearchTreeId() === treeId) void this.refreshPhoneResearch();
+        return out;
     },
 
     /** An action of an item of Waiting (its `do`). */
@@ -1980,7 +2238,9 @@ export const phoneResearchMethods = uiModule({
                 const res = sent.res;
                 if (!res.ok && sent.atFile) return res.code === 'busy' || res.code === 'locked' ? 'busy' : res.code === 'none' ? 'gone' : 'fail';
                 if (res.ok) {
-                    setWaitingHere(item, { answered: { at: new Date().toISOString(), files: sentFiles } });
+                    // With `waiting.answer.edit` the task shows under Answered (spec 185 §7), never as "Sent 14:41".
+                    if (features?.answerEdit === true) noteAnsweredHere(treeId, item, text, res.answered);
+                    else setWaitingHere(item, { answered: { at: new Date().toISOString(), files: sentFiles } });
                     this.showToast(T.answerSaved, 6000);
                     return 'saved';
                 }
@@ -2583,10 +2843,16 @@ export const phoneResearchMethods = uiModule({
         reading = ctl;
         try {
             if (!features) features = await readDeviceResearchFeatures(treeId, ctl?.signal ?? null);
-            const state = await readDeviceResearch(treeId, {
-                features, lang: getCurrentLanguage(), findsSince: findsWindowSince(findsWindow.get(treeId) ?? null), signal: ctl?.signal ?? null,
-            });
+            const [state, answered] = await Promise.all([
+                readDeviceResearch(treeId, {
+                    features, lang: getCurrentLanguage(), findsSince: findsWindowSince(findsWindow.get(treeId) ?? null), signal: ctl?.signal ?? null,
+                }),
+                // The tasks holding an answer (spec 185 §7): only from a research that says them; a failed read keeps them.
+                features.answerEdit ? readAnsweredQueue(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
+            ]);
             if (reading !== ctl || phoneResearchTreeId() !== treeId) return;
+            if (answered) answeredQueue = { tree: treeId, tasks: answered };
+            else if (!features.answerEdit) answeredQueue = null;
             // Finds newer than all shown, read while the screen ran with Finds out of view: "n new ↓" (§4 point 4).
             const came = readWhileShown && phoneResearchShown() ? findsArrived(shownState?.finds, state.finds) : 0;
             if (came && !findsInView) findsCame += came;
@@ -2745,6 +3011,8 @@ export function resetPhoneResearchForTests(): void {
     orderMoving = null;
     linesBusy = false;
     waitingHere.clear();
+    answeredQueue = null;
+    answeredUndo.clear();
     waitingWriting.clear();
     waitingProblems.clear();
     findsWindow.clear();

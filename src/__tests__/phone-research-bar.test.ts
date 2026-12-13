@@ -33,8 +33,8 @@ describe('the bottom bar by where the app runs', () => {
     });
 
     it('the sections in their order, held sideways Now and Waiting on the left', () => {
-        expect(PHONE_SECTIONS).toEqual(['now', 'waiting', 'finds', 'lines']);
-        expect(PHONE_SECTIONS.filter(s => PHONE_COLUMNS[s] === 'a')).toEqual(['now', 'waiting']);
+        expect(PHONE_SECTIONS).toEqual(['now', 'waiting', 'answered', 'finds', 'lines']);
+        expect(PHONE_SECTIONS.filter(s => PHONE_COLUMNS[s] === 'a')).toEqual(['now', 'waiting', 'answered']);
         expect(PHONE_SECTIONS.filter(s => PHONE_COLUMNS[s] === 'b')).toEqual(['finds', 'lines']);
     });
 

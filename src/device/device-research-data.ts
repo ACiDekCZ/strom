@@ -25,7 +25,10 @@
 import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
-import { TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeWaitingTakeBack, type WaitingTakeBack } from '../research-link.js';
+import {
+    TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
+    type LiveAnswered, type WaitingTakeBack,
+} from '../research-link.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
 
 // ——— features ———
@@ -662,6 +665,32 @@ export async function searchPeople(treeId: string, q: string, signal?: AbortSign
     const query = q.trim().slice(0, 200);
     if (!peopleQueryOk(query)) return [];
     return sanitizePeopleHits(await readJson(`people?${new URLSearchParams({ q: query }).toString()}`, treeId, signal));
+}
+
+/** A queued task holding the person's answer until the agent takes it up (spec 185 §7): its ID, its text, the answer. */
+export interface DeviceAnsweredTask {
+    id: string;
+    text: string;
+    answered: LiveAnswered;
+}
+
+/** Most answered tasks taken from the queue's part (as the status's queue: its first 20 tasks). */
+const MAX_ANSWERED = 20;
+
+/** The answered tasks of the status's queue part (`{queue: [...]}`), in the queue's order; anything else: none. */
+export function sanitizeAnsweredQueue(value: unknown): DeviceAnsweredTask[] {
+    const queue = sanitizeQueue(asRecord(value)?.queue, false, false, MAX_ANSWERED, false, { task: false, archive: false, answered: true });
+    return queue.filter(q => q.answered).map(q => ({ id: q.id, text: q.text, answered: q.answered! }));
+}
+
+/**
+ * The tasks of a tree's queue holding an answer (feature `waiting.answer.edit`): the status's queue part
+ * (`GET status/<part>`, cheap: made once for a state of the research). Null: not answered (busy, an older
+ * research) — what is shown stays.
+ */
+export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | null): Promise<DeviceAnsweredTask[] | null> {
+    const part = await readJson('status/queue', treeId, signal);
+    return asRecord(part) && Array.isArray(asRecord(part)!.queue) ? sanitizeAnsweredQueue(part) : null;
 }
 
 // ——— the last state kept (§8, D6) ———

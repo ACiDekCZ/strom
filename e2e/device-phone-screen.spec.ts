@@ -221,7 +221,7 @@ test.describe('en', () => {
         expect(cols.a.right).toBeLessThanOrEqual(cols.b.left + 1);
         expect(cols.a.overflowY).toBe('auto');
         expect(cols.b.overflowY).toBe('auto');
-        expect(cols.aSecs).toEqual(['now', 'waiting']);
+        expect(cols.aSecs).toEqual(['now', 'waiting', 'answered']);
         expect(cols.bSecs).toEqual(['finds', 'lines']);
         // The dock under the right column.
         expect(cols.dock.left).toBeGreaterThanOrEqual(cols.b.left - 1);
@@ -573,6 +573,74 @@ function waitingResearch(gw: FakeGateway, waiting: unknown, answer: (req: { p: s
 const waitRows = (page: Page) => screen(page).locator('.phone-sec[data-sec="waiting"] .phone-wait');
 const waitRow = (page: Page, id: string) => screen(page).locator(`.phone-sec[data-sec="waiting"] .phone-wait[data-id="${id}"]`);
 
+/**
+ * A research that keeps the person's answer until the agent takes it up (spec 185 §7): the item waits until answered,
+ * then it is a queued task holding the answer (`GET status/queue`), changed and taken back through the gateway
+ * (`POST tasks/<T…>/answer`). `edit`: the reply to a change instead (a refusal).
+ */
+function answeringResearch(gw: FakeGateway, item: { id: string; what: string } & Record<string, unknown>, device: string,
+    o: { edit?: TunnelReply } = {}): { answered: Record<string, unknown> | null } {
+    const st: { answered: Record<string, unknown> | null } = { answered: null };
+    waitingResearch(gw, { n: 1, items: [item] }, (req) => {
+        const b = bodyOf(req.b) as Record<string, unknown> | undefined;
+        if (req.p === `waiting/${item.id}` && req.m === 'POST') {
+            st.answered = { at: new Date(T).toISOString(), text: b?.text, givenIn: 'app', device: { id: 'dv_kitchen', name: device }, by: 'person', undo: true };
+            return { s: 200, body: { task: item.id, head: '4d8b0f2a16c3', pos: 1, answered: st.answered } };
+        }
+        if (req.p === `tasks/${item.id}/answer` && req.m === 'POST' && st.answered) {
+            if (b?.do === 'edit') {
+                if (o.edit) return o.edit;
+                st.answered = { ...st.answered, at: new Date(T + 60_000).toISOString(), text: b.text };
+                return { s: 200, body: { task: item.id, head: '5e9c1a3b27d4', state: 'open', answered: st.answered } };
+            }
+            if (b?.do === 'undo') {
+                st.answered = null;
+                return { s: 200, body: { task: item.id, head: '6f0d2b4c38e5', state: 'waiting' } };
+            }
+        }
+        if (req.p === 'status/queue' && req.m === 'GET') {
+            const queue = st.answered ? [{ id: item.id, text: item.what, state: 'next', pos: 1, answered: st.answered }] : [];
+            return { s: 200, body: { part: 'queue', rev: String(st.answered?.at ?? 'none'), head: '4d8b0f2a16c3', queue } };
+        }
+        return undefined;
+    }, ['waiting.answer.edit'], ['waiting.answer', 'waiting.answer.edit']);
+    gw.glance = () => fakeGlance({ id: PYCH, name: NAME }, { waiting: st.answered ? { n: 0, items: [] } : { n: 1, items: [item] } });
+    return st;
+}
+
+const answeredSec = (page: Page) => screen(page).locator('.phone-sec[data-sec="answered"]');
+const answeredRow = (page: Page, id: string) => answeredSec(page).locator(`.phone-answered[data-id="${id}"]`);
+
+/** Nothing of `root` wider than its box (a box that scrolls or clips aside). */
+async function nothingWider(root: ReturnType<Page['locator']>): Promise<void> {
+    expect(await root.evaluate((o) => [o, ...o.querySelectorAll<HTMLElement>('*')]
+        .filter(n => n.scrollWidth > n.clientWidth + 1 && !['hidden', 'clip', 'auto', 'scroll'].includes(getComputedStyle(n).overflowX) && n.clientWidth > 0)
+        .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`))).toEqual([]);
+}
+
+/** The row's parts one under the other, its buttons side by side: nothing over another. */
+async function nothingOver(row: ReturnType<Page['locator']>): Promise<void> {
+    expect(await row.evaluate((r) => {
+        const seen = (n: Element) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? b : null; };
+        const out: string[] = [];
+        const parts = Array.from(r.children).map(c => ({ c, b: seen(c) })).filter(x => x.b);
+        for (let i = 1; i < parts.length; i++) {
+            if (parts[i].b!.top < parts[i - 1].b!.bottom - 0.5) out.push(`${parts[i].c.className} over ${parts[i - 1].c.className}`);
+        }
+        const btns = Array.from(r.querySelectorAll('button')).map(b => ({ b, r: seen(b) })).filter(x => x.r);
+        for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) {
+            const a = btns[i].r!, c = btns[j].r!;
+            if (a.left < c.right - 0.5 && c.left < a.right - 0.5 && a.top < c.bottom - 0.5 && c.top < a.bottom - 0.5) out.push(`${btns[i].b.textContent} × ${btns[j].b.textContent}`);
+        }
+        const box = r.getBoundingClientRect();
+        for (const n of Array.from(r.querySelectorAll<HTMLElement>('*'))) {
+            const b = seen(n);
+            if (b && (b.right > box.right + 1 || b.left < box.left - 1)) out.push(`${n.className} beyond the row`);
+        }
+        return out;
+    })).toEqual([]);
+}
+
 test.describe('Waiting (en)', () => {
     test.use({ locale: 'en-US', timezoneId: 'UTC' });
     const at = (min: number): string => new Date(T - min * 60_000).toISOString();
@@ -681,6 +749,84 @@ test.describe('Waiting (en)', () => {
         const sheet = page.locator('#phone-waiting-answer');
         await expect(sheet.locator('.waiting-answer__hint')).toHaveText(/It cannot be changed afterwards\.$/);
         await expect(sheet.locator('.phone-answer__now')).toHaveCount(0);
+    });
+
+    test('Answered (spec 185 §7): no "Sent" row, the task under Answered with its line and text; Edit answer saves through the gateway; Take back makes it wait again', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const item = letter().items[0];
+        answeringResearch(gw, item, 'Phone in the kitchen');
+        await seeds(page);
+        await pairedOnScreen(page, gw);
+        await expect(waitRow(page, 'T0012')).toBeVisible();
+        await expect(answeredSec(page)).toBeHidden();
+        await waitRow(page, 'T0012').getByRole('button', { name: 'Answer' }).click();
+        const sheet = page.locator('#phone-waiting-answer');
+        await sheet.locator('textarea').fill('The parish holds it: baptised 3 March 1851.');
+        await sheet.getByRole('button', { name: 'Send answer' }).click();
+        await expect(sheet).toHaveCount(0);
+        // Not the local "Sent 11:00" row: the task under Answered, as the Queue shows it.
+        await expect(waitRow(page, 'T0012')).toHaveCount(0);
+        await expect(answeredSec(page).locator('.phone-sec__title')).toHaveText('Answered · the agent takes it up');
+        const row = answeredRow(page, 'T0012');
+        await expect(row.locator('.live-queue-kind[data-kind="answered"]')).toHaveText('Answered');
+        await expect(row.locator('.phone-wait__text')).toHaveText(item.what);
+        await expect(row.locator('.phone-wait__meta')).toHaveText(/^Answered 11:00\sAM on the device Phone in the kitchen · the agent takes it up$/);
+        await expect(row.locator('.phone-answered__text')).toHaveText('The parish holds it: baptised 3 March 1851.');
+        await expect(row.locator('.phone-wait__btn')).toHaveText(['Edit answer', 'Take back']);
+        for (const b of await row.locator('.phone-wait__btn').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await noMarks(page);
+        expect(gw.tunnelled.filter(r => r.p === 'status/queue').length).toBeGreaterThan(0);
+
+        // Edit answer: the form full screen with the answer's text, Save through the gateway (expect: its at).
+        await row.getByRole('button', { name: 'Edit answer' }).click();
+        const edit = page.locator('#phone-waiting-answer[data-kind="edit"]');
+        await expect(edit.locator('#phone-waiting-answer-title')).toHaveText('Edit answer');
+        await expect(edit.locator('.waiting-answer__hint')).toHaveText('The fix replaces the answer. The task keeps its place in the queue.');
+        await expect(edit.locator('textarea')).toHaveValue('The parish holds it: baptised 3 March 1851.');
+        await edit.locator('textarea').fill('The parish holds it: baptised 3 March 1851; a copy is on its way.');
+        await edit.getByRole('button', { name: 'Save' }).click();
+        await expect(edit).toHaveCount(0);
+        expect(writes('tasks/T0012/answer').map(w => w.b)).toEqual([
+            { do: 'edit', text: 'The parish holds it: baptised 3 March 1851; a copy is on its way.', expect: new Date(T).toISOString() },
+        ]);
+        await expect(row.locator('.phone-answered__text')).toHaveText('The parish holds it: baptised 3 March 1851; a copy is on its way.');
+
+        // Take back: its confirmation under the row, then the task waits again.
+        await row.getByRole('button', { name: 'Take back' }).click();
+        const undo = row.locator('.live-queue-undo');
+        await expect(undo.locator('.live-queue-undo__text')).toHaveText('The answer is removed and the task waits again.');
+        await expect(row.locator('.phone-wait__acts')).toBeHidden();
+        await expect(undo.locator('.live-queue-undo__go')).toBeFocused();
+        await undo.locator('.live-queue-undo__keep').click();
+        await expect(undo).toHaveCount(0);
+        await expect(row.locator('.phone-wait__btn')).toHaveText(['Edit answer', 'Take back']);
+        await row.getByRole('button', { name: 'Take back' }).click();
+        await row.locator('.live-queue-undo__go').click();
+        await expect(answeredSec(page)).toBeHidden();
+        expect(writes('tasks/T0012/answer').map(w => w.b)[1]).toEqual({ do: 'undo', expect: new Date(T + 60_000).toISOString() });
+        await expect(waitRow(page, 'T0012').locator('.phone-wait__btn').first()).toHaveText('Answer');
+    });
+
+    test('Answered: the agent took it up meanwhile — the sentence, no tag, no actions', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const item = letter().items[0];
+        answeringResearch(gw, item, 'Phone in the kitchen', { edit: { s: 409, body: { code: 'answer.taken', error: 'taken up already' } } });
+        await seeds(page);
+        await pairedOnScreen(page, gw);
+        await waitRow(page, 'T0012').getByRole('button', { name: 'Answer' }).click();
+        const sheet = page.locator('#phone-waiting-answer');
+        await sheet.locator('textarea').fill('The parish holds it.');
+        await sheet.getByRole('button', { name: 'Send answer' }).click();
+        const row = answeredRow(page, 'T0012');
+        await row.getByRole('button', { name: 'Edit answer' }).click();
+        await sheet.locator('textarea').fill('The parish holds it, a copy follows.');
+        await sheet.getByRole('button', { name: 'Save' }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(row).toHaveAttribute('data-answered', 'taken');
+        await expect(row.locator('.phone-wait__meta')).toHaveText('The agent is already working on the answer; it cannot be changed or taken back now.');
+        await expect(row.locator('.live-queue-kind')).toBeHidden();
+        await expect(row.locator('.phone-wait__btn')).toHaveCount(0);
+        await expect(row.locator('.phone-answered__text')).toHaveText('The parish holds it.');
     });
 
     test('a check of a site (spec 175 K1.2): three choices and a note, no files, sent as device/check through the gateway', async ({ page }) => {
@@ -949,6 +1095,63 @@ test.describe('Answer on a device (de, spec 185 §7)', () => {
             expect(now.y + now.height).toBeLessThanOrEqual(844);
             const snap = process.env.SNIMKY_185;
             if (snap) await page.screenshot({ path: `${snap}/185-telefon-zarizeni-390-${theme}.png` });
+        });
+    }
+});
+
+/** The UI check of spec 185 §7: Answered on a device's Research screen in German, light and dark, a long office. */
+test.describe('Answered on a device (de, spec 185 §7)', () => {
+    test.use({ locale: 'de-DE', timezoneId: 'UTC' });
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(T);
+        gw.clockOffsetMs = T - Date.now();
+    });
+    for (const theme of ['light', 'dark'] as const) {
+        test(`at 390 (${theme}): Answered, Antwort ändern and Zurücknehmen fit, nothing over another`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.emulateMedia({ colorScheme: theme });
+            const item = {
+                id: 'T0012', kind: 'letter', section: 'letter', phase: 'todo', what: 'Brief an das Pfarramt Mlýnky nad Bystřicí wegen der Taufe von Jan Pýchavka',
+                on: 'Das Pfarramt fragen, ob es die Taufe von Jan Pýchavka (um 1851) führt.', at: new Date(T - 30 * 60_000).toISOString(),
+                group: { key: 'to:Pfarramt Mlýnky nad Bystřicí', name: 'Pfarramt Mlýnky nad Bystřicí', kind: 'office' }, person: 'P0001', do: ['answer', 'sent'],
+            };
+            answeringResearch(gw, item, 'Handy in der Küche');
+            await seeds(page);
+            await pairedOnScreen(page, gw);
+            await waitRow(page, 'T0012').locator('.phone-wait__btn').first().click();
+            const sheet = page.locator('#phone-waiting-answer');
+            await sheet.locator('textarea').fill('Das Pfarramt Mlýnky nad Bystřicí hat den Eintrag: getauft am 3. März 1851, Pate Josef aus Smrkov; eine Abschrift kommt mit der Post.');
+            await sheet.locator('.phone-answer__send').click();
+            await expect(sheet).toHaveCount(0);
+            const row = answeredRow(page, 'T0012');
+            await expect(answeredSec(page).locator('.phone-sec__title')).toHaveText('Beantwortet · der Agent bearbeitet sie');
+            await expect(row.locator('.live-queue-kind')).toHaveText('Beantwortet');
+            await expect(row.locator('.phone-wait__meta')).toContainText('auf dem Gerät Handy in der Küche');
+            await expect(row.locator('.phone-wait__btn')).toHaveText(['Antwort ändern', 'Zurücknehmen']);
+            await nothingWider(screen(page));
+            await nothingOver(row);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            const snap = process.env.SNIMKY_185;
+            await row.scrollIntoViewIfNeeded();
+            if (snap) await page.screenshot({ path: `${snap}/185d-odpovezeno-390-${theme}.png` });
+
+            await row.getByRole('button', { name: 'Zurücknehmen' }).click();
+            await expect(row.locator('.live-queue-undo__text')).toHaveText('Die Antwort wird entfernt und die Aufgabe wartet wieder.');
+            for (const b of await row.locator('.live-queue-undo button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+            await nothingWider(screen(page));
+            await nothingOver(row);
+            if (snap) await page.screenshot({ path: `${snap}/185d-vzit-zpet-390-${theme}.png` });
+            await row.locator('.live-queue-undo__keep').click();
+
+            await row.getByRole('button', { name: 'Antwort ändern' }).click();
+            const edit = page.locator('#phone-waiting-answer[data-kind="edit"]');
+            await expect(edit.locator('#phone-waiting-answer-title')).toHaveText('Antwort ändern');
+            await expect(edit.locator('.phone-answer__send')).toHaveText('Speichern');
+            await nothingWider(edit);
+            const save = (await edit.locator('.phone-answer__send').boundingBox())!;
+            expect(save.height).toBeGreaterThanOrEqual(44);
+            expect(save.y + save.height).toBeLessThanOrEqual(844);
+            if (snap) await page.screenshot({ path: `${snap}/185d-upravit-390-${theme}.png` });
         });
     }
 });
