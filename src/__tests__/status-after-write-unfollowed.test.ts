@@ -28,6 +28,8 @@ vi.mock('../research-waiting-write.js', async (importOriginal) => {
         postWaitingSent: vi.fn(async (_base: string, task: string, what: 'sent' | 'unsent') => ({ ok: true, sent: what === 'sent' ? [task] : [], unsent: what === 'unsent' ? [task] : [], head: '' })),
         answerWaiting: vi.fn(async () => ({ ok: true, head: '' })),
         putWaitingFile: vi.fn(async () => ({ ok: true, head: '' })),
+        // The answer goes through this since spec 185 (files first, then the text): its inner call is not the mock's.
+        sendWaitingAnswerWithFiles: vi.fn(async () => ({ res: { ok: true, head: '' }, sentFiles: 0 })),
     };
 });
 
@@ -43,7 +45,7 @@ vi.mock('../research-directions-write.js', async (importOriginal) => {
 import { researchWaitingWriteMethods } from '../ui/research-waiting-write-ui.js';
 import { researchDirectionsMethods } from '../ui/research-directions-ui.js';
 import { directionFormMethods } from '../ui/direction-form-ui.js';
-import { postWaitingSent, answerWaiting, putWaitingFile } from '../research-waiting-write.js';
+import { postWaitingSent, answerWaiting, putWaitingFile, sendWaitingAnswerWithFiles } from '../research-waiting-write.js';
 import { setDirectionState, editDirection } from '../research-directions-write.js';
 
 const actual = await vi.importActual<typeof import('../ui/research-ui.js')>('../ui/research-ui.js');
@@ -98,6 +100,7 @@ beforeEach(() => {
     fake.session = null;
     vi.mocked(postWaitingSent).mockClear();
     vi.mocked(answerWaiting).mockClear();
+    vi.mocked(sendWaitingAnswerWithFiles).mockClear();
     vi.mocked(putWaitingFile).mockClear();
     vi.mocked(setDirectionState).mockClear();
     vi.mocked(editDirection).mockClear();
@@ -128,7 +131,7 @@ describe('Awaiting action written through the viewed research\'s bridge: its sta
         fake.session = s;
         const ui = uiWith(researchWaitingWriteMethods);
         await expect(researchWaitingWriteMethods.sendWaitingAnswer.call(ui as never, s, s.waiting[0], 'Fara odpověděla.')).resolves.toBe('saved');
-        expect(answerWaiting).toHaveBeenCalled();
+        expect(sendWaitingAnswerWithFiles).toHaveBeenCalled();
         expect(ui.researchStatusAfterWrite).toHaveBeenCalledWith(s);
         ui.researchStatusAfterWrite.mockClear();
         const file = new File(['%PDF'], 'odpoved.pdf', { type: 'application/pdf' });

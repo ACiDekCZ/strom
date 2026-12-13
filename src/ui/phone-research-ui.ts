@@ -2203,7 +2203,7 @@ export const phoneResearchMethods = uiModule({
         // "Process now" (spec 185 §6, §7, D4): only where the gateway starts the agent (`agent.start`); the answer
         // first, then the start of exactly this task (AI + the terminal mark: the agent works in the computer's terminal).
         const nowOffered = !isCheck && phoneAnswerNow(researchDeviceState()?.actions);
-        const now = nowOffered ? setResearchActionLabel(node('button', 'phone-answer__now'), strings.verify.processNow, 'agent') : null;
+        const now = nowOffered ? setResearchActionLabel(node('button', 'phone-answer__now'), strings.verify.processNow, researchLinkMark('work')) : null;
         if (now) {
             now.type = 'button';
             foot.append(now);
