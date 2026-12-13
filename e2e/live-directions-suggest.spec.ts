@@ -66,9 +66,10 @@ test.describe('suggested directions', () => {
         await expect(first.locator('.live-person-link')).toHaveText('Marie Fíšková');
         await expect(first.locator('.research-offline__years')).toHaveText('* 1871');
         await expect(first.locator('.research-suggest__why')).toHaveAttribute('title', 'Without parents: Josef Fíšek, Anna Svobodová and 2 more');
-        await expect(first.locator('.research-suggest__why')).toContainText('4 ancestors without parents, generations 3–4');
+        // The range keeps its word joiners around the dash (it never breaks).
+        await expect(first.locator('.research-suggest__why')).toContainText('4 ancestors without parents, generations 3\u2060–\u20604');
         await expect(first.locator('.research-suggest__estimate')).toHaveText('about 6 tasks');
-        await expect(first).toHaveAttribute('aria-label', 'Suggested direction of ancestors, Ancestors: Marie Fíšková, 4 ancestors without parents, generations 3–4');
+        await expect(first).toHaveAttribute('aria-label', 'Suggested direction of ancestors, Ancestors: Marie Fíšková, 4 ancestors without parents, generations\u00a03\u2060–\u20604');
         await expect(first.locator('.research-suggest__close')).toHaveAttribute('aria-label', 'Close the suggestion Ancestors: Marie Fíšková');
         const second = suggestion(page, 'S-A-P0001');
         await expect(second.locator('.research-direction__name')).toHaveText('Předci: Josef Fíšek');

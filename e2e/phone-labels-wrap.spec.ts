@@ -132,7 +132,14 @@ test.describe('the research overview\'s own window 390 wide', () => {
         await whole(title);
         // The head's dot stays beside the title (not on a line of its own above it).
         const head = popup.locator('.research-overview__head--window');
-        const [dot, t] = await Promise.all([head.locator('> .live-dot').boundingBox(), title.boundingBox()]);
+        // Read in one go: the live window redraws its head, the dot found earlier may be gone by the next call.
+        const [dot, t] = await head.evaluate((h) => {
+            const box = (el: Element | null) => {
+                const r = el?.getBoundingClientRect();
+                return r ? { y: r.y, height: r.height } : null;
+            };
+            return [box(h.querySelector(':scope > .live-dot')), box(h.querySelector('.research-overview__title'))];
+        });
         expect(dot!.y + dot!.height / 2).toBeGreaterThan(t!.y);
         expect(dot!.y + dot!.height / 2).toBeLessThan(t!.y + t!.height);
         // The head's buttons within the window.
