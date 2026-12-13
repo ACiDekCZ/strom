@@ -439,6 +439,8 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
             sg.items = sg.items.filter(x => x !== it);
             (b.suggestClosed ??= []).unshift({ ...it, closedAt: new Date().toISOString() });
             sg.closed = b.suggestClosed.length;
+            // A grown branch's suggestion closed is its item in Awaiting action answered "keep".
+            if (typeof it.waiting === 'string') b.waiting = b.waiting.filter(w => w.id !== it.waiting);
         } else if (body.do === 'reopen') {
             const it = (b.suggestClosed ?? []).find(x => x.id === id);
             if (!it) return { status: 404, body: { error: 'not closed', code: 'suggest.none' } };
@@ -549,6 +551,16 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         const w = b.waiting.find(x => x.id === wait[1]);
         if (!w) return { status: 404, body: { error: 'waiting.none', id: wait[1] } };
         b.waiting = b.waiting.filter(x => x !== w);
+        // The same proposal among the suggested directions goes too ("keep": among the closed ones).
+        const sg = b.suggest?.items.find(x => x.waiting === w.id);
+        if (b.suggest && sg) {
+            b.suggest.items = b.suggest.items.filter(x => x !== sg);
+            if (body.do === 'keep') {
+                (b.suggestClosed ??= []).unshift({ ...sg, closedAt: new Date().toISOString() });
+                b.suggest.closed = b.suggestClosed.length;
+            }
+            b.suggest.rev = `${b.suggest.rev}+`;
+        }
         const br = branches.find(x => x.id === w.branch);
         if (br && body.do === 'line') setBranch(br, 'line', (body.line as string | undefined) ?? (w.research as string));
         if (br && body.do === 'never') setBranch(br, 'never');
@@ -596,6 +608,11 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         if (b.suggest && typeof body.suggestion === 'string') {
             b.suggest.items = b.suggest.items.filter(x => x.id !== body.suggestion);
             b.suggest.rev = `${b.suggest.rev}+`;
+        }
+        // Made from a branch: its item in Awaiting action and its suggestion are answered.
+        if (typeof body.branch === 'string') {
+            b.waiting = b.waiting.filter(w => w.branch !== body.branch);
+            if (b.suggest) b.suggest.items = b.suggest.items.filter(x => x.branch !== body.branch);
         }
         if (typeof body.moveTasks !== 'boolean') return { status: 200, body: { direction: d } };
         const moved = body.moveTasks ? b.preview?.move ?? 0 : 0;
