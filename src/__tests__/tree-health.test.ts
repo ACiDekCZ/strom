@@ -58,6 +58,12 @@ describe('buildBuiltinReport', () => {
         expect(healthSummary(r)).toEqual({ kind: 'checkOnly', steps: 0 });
     });
 
+    it('only leads: no "items to review", the clean sentence (spec 184 K0.2)', () => {
+        const r = buildBuiltinReport(clean({ errors: { errors: 0, warnings: 0, traces: 1 } }), { kind: 'tree' }, NOW);
+        expect(r.steps).toEqual([]);
+        expect(healthSummary(r)).toEqual({ kind: 'clean', steps: 0 });
+    });
+
     it('the backup step (N1) from 30 days and only with changes not in a file', () => {
         const at = (days: number, unsaved: boolean) => kinds(buildBuiltinReport(
             clean({ backup: { lastAt: '2026-10-01T00:00:00Z', days, unsaved } }), { kind: 'tree' }, NOW));

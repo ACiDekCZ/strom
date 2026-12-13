@@ -44471,7 +44471,7 @@ const stringsDE: StringsType = {
         citesTitle: 'Weitere Quellenangaben',
         noFindingsTitle: 'Keine Fehler und nichts zu prüfen',
         noFindingsText: (n: number) => (n > 0
-            ? `Die Prüfungen fanden nichts, was eine Prüfung lohnt. Spuren (${numDe(n)}) stehen in der Datenqualität.`
+            ? `Die Prüfungen fanden nichts, was eine Prüfung lohnt. Hinweise (${numDe(n)}) stehen in der Datenqualität.`
             : 'Die Prüfungen fanden nichts, was eine Prüfung lohnt.'),
         nothingMissingTitle: 'Nichts fehlt',
         nothingMissingText: (n: number) => `Alle beobachteten Felder (Geburt, Verbindungen, Tod und ihre Quellen) sind ${n === 1 ? 'bei der einen Person' : `bei allen ${numDe(n)} Personen`} ausgefüllt.`,

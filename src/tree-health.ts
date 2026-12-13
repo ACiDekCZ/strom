@@ -293,7 +293,8 @@ export type HealthSummaryKind = 'clean' | 'steps' | 'checkOnly';
 
 export function healthSummary(report: Pick<HealthReport, 'steps' | 'errors'>): { kind: HealthSummaryKind; steps: number } {
     if (report.steps.length > 0) return { kind: 'steps', steps: report.steps.length };
-    if (report.errors.warnings + report.errors.traces > 0) return { kind: 'checkOnly', steps: 0 };
+    // Leads alone are no "items to review" (spec 184 K0.2): only warnings make the check-only sentence.
+    if (report.errors.warnings > 0) return { kind: 'checkOnly', steps: 0 };
     return { kind: 'clean', steps: 0 };
 }
 
