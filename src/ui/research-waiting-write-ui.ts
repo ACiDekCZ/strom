@@ -18,13 +18,14 @@ import {
     WaitingWrites, WaitingPending, WaitingSentResult, WaitingFileResult, WaitingAnswerResult, WaitingWriteRefused, GroupNoteDone, NO_WAITING_WRITES, WAITING_SETTLE_MS, WAITING_FILE_ACCEPT,
     waitingWrites, waitingGroupSendable, waitingTaskIds, waitingFileWritable, waitingWrittenPhase, applyWaitingPending, settleWaitingPending, waitingFileTaken,
     calendarDay, localDayOf, waitingDayShown, waitingSentDayOf,
-    postWaitingSent, postGroupSent, postGroupUnsent, getGroupNote, putWaitingFile, answerWaiting, TaskImageResult, uploadTaskImage,
+    postWaitingSent, postGroupSent, postGroupUnsent, getGroupNote, putWaitingFile, TaskImageResult, uploadTaskImage,
+    sendWaitingAnswerWithFiles, editWaitingAnswer,
     retryWaiting, retryGroup, WaitingRetryResult, GroupRetryResult,
     postWaitingCheck, WAITING_CHECK_FEATURE, type WaitingCheck, type WaitingCheckTarget,
 } from '../research-waiting-write.js';
 import { herePairingFor } from '../research-here.js';
 import { deviceAwayNow, inDeviceMode } from './device-mode-ui.js';
-import type { WaitingAnswerOutcome } from './waiting-answer-form.js';
+import type { WaitingAnswerOutcome, WaitingAnswerSendResult } from './waiting-answer-form.js';
 import { WaitingPhase, groupRetryFailText, imagesState, waitingPhase, waitingRetryRefusedText } from '../research-waiting.js';
 import type { UploadOutcome } from './waiting-images-upload.js';
 import { imagesSentence, itemKey, takeOwnImages } from './waiting-images-ui.js';
@@ -58,6 +59,8 @@ interface WriteState {
     /** The rows as last shown (ids, phases, findings), and when a write here last moved them. */
     shownSig: string;
     ownMoveAt: number;
+    /** An answer's files sent by an earlier try that failed at its text (spec 185 §3): those files, how many went. */
+    answerFiles: Map<string, { files: readonly File[]; sent: number }>;
 }
 
 /** The rows' order and look in short: a new status that changes it moves them. */
@@ -99,10 +102,21 @@ const states = new WeakMap<LiveSession, WriteState>();
 function writeState(s: LiveSession): WriteState {
     let st = states.get(s);
     if (!st) {
-        st = { raw: [...s.waiting], pending: new Map(), groups: new Set(), notes: new WaitingRowNotes(), tintTimer: null, shownSig: '', ownMoveAt: -Infinity };
+        st = { raw: [...s.waiting], pending: new Map(), groups: new Set(), notes: new WaitingRowNotes(), tintTimer: null, shownSig: '', ownMoveAt: -Infinity, answerFiles: new Map() };
         states.set(s, st);
     }
     return st;
+}
+
+/** How many of an answer's files an earlier try sent already (the same files, in the same order; else none). */
+function answerFilesSent(s: LiveSession, id: string, files: readonly File[]): number {
+    const was = writeState(s).answerFiles.get(id);
+    if (!was || was.sent > files.length || was.files.slice(0, was.sent).some((f, i) => f !== files[i])) return 0;
+    return was.sent;
+}
+
+function noteAnswerFilesSent(s: LiveSession, id: string, files: readonly File[], sent: number): void {
+    if (files.length) writeState(s).answerFiles.set(id, { files: [...files], sent });
 }
 
 /**
@@ -684,10 +698,13 @@ export const researchWaitingWriteMethods = uiModule({
      * next try expects what it says (`expect`); answered in the terminal
      * (409 no-answer): the item is read again. The form says the rest.
      */
-    async sendWaitingAnswer(s: LiveSession, w: LiveWaiting, text: string, expect?: string, check?: WaitingCheck): Promise<WaitingAnswerOutcome> {
+    async sendWaitingAnswer(s: LiveSession, w: LiveWaiting, text: string, expect?: string, check?: WaitingCheck,
+        opts: { files?: readonly File[] } = {}): Promise<WaitingAnswerSendResult> {
         if (w.kind === 'check' && check) return this.sendWaitingCheck(s, w, check, text, expect);
         const task = researchTaskRef(w.id);
-        if (!task || !this.liveWaitingWrites(s).answer) return 'fail';
+        const writes = this.liveWaitingWrites(s);
+        if (!task || !writes.answer) return 'fail';
+        const files = writes.file && opts.files?.length ? opts.files : [];
         const st = writeState(s);
         if (st.pending.get(w.id)?.until === Infinity) return 'skipped';
         const back = st.pending.get(w.id);
@@ -695,21 +712,32 @@ export const researchWaitingWriteMethods = uiModule({
         let result: WaitingAnswerResult;
         try {
             const before = await this.waitingHeadBeforeWrite(s);
-            result = await answerWaiting(s.bridge.base, task, { text, expect: expect ?? w.at });
+            // The files first (those an earlier try sent not again), then the text (spec 185 §3, V4): with
+            // `waiting.answer.edit` each file says its text follows and the answer goes first in the queue.
+            const from = answerFilesSent(s, w.id, files);
+            const sent = await sendWaitingAnswerWithFiles(s.bridge.base, task, { text, expect: expect ?? w.at }, files, writes,
+                { from, maxBytes: s.accepts?.mediaMaxBytes, onFile: (n) => noteAnswerFilesSent(s, w.id, files, n) });
+            noteAnswerFilesSent(s, w.id, files, sent.sentFiles);
+            result = sent.res;
             this.takeWaitingWriteHead(s, before, result);
         } finally {
             if (back) st.pending.set(w.id, back);
             else st.pending.delete(w.id);
         }
         const taken = result.ok || result.code === 'none';
-        if (taken) st.pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
+        if (taken) {
+            st.pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
+            st.answerFiles.delete(w.id);
+        }
         if (!stillFollowing(s)) return taken ? (result.ok ? 'saved' : 'gone') : 'fail';
         if (taken) this.reshowLiveWaiting(s);
         this.researchStatusAfterWrite(s);
         if (result.ok) {
-            this.showToast(strings.live.waitingTask.answerSaved, 6000, { kind: 'waiting-answered' });
+            this.showWaitingAnsweredToast(task, writes.answerEdit === true);
             return 'saved';
         }
+        // Answered meanwhile elsewhere (409 waiting.answered, spec 185 §5): that answer in the form, nothing written.
+        if (result.code === 'answered') return result.answer ? { answered: result.answer } : 'fail';
         switch (result.code) {
             case 'none': return 'gone';
             case 'changed': return 'changed';
@@ -719,6 +747,49 @@ export const researchWaitingWriteMethods = uiModule({
             case 'held': this.showWaitingRefused(result); return 'fail';
             default: return 'fail';
         }
+    },
+
+    /**
+     * "Replace with this one" of an answer given meanwhile (spec 185 §5): the answer the task holds changed to the
+     * text written here (`POST tasks/<T…>/answer` `{do: "edit"}`, `expect`: that answer's `at`), only with
+     * `waiting.answer.edit`. Changed again meanwhile: that answer shown instead; taken up already or none any more:
+     * the item is gone from here.
+     */
+    async replaceWaitingAnswer(s: LiveSession, w: LiveWaiting, text: string, expect: string): Promise<WaitingAnswerSendResult> {
+        const task = researchTaskRef(w.id);
+        if (!task || !this.liveWaitingWrites(s).answerEdit || !researchDeviceAllows('waiting-answer-edit')) return 'fail';
+        const before = await this.waitingHeadBeforeWrite(s);
+        const result = await editWaitingAnswer(s.bridge.base, task, { text, expect });
+        this.takeWaitingWriteHead(s, before, result);
+        const st = writeState(s);
+        const gone = result.ok || result.code === 'taken' || result.code === 'none';
+        if (gone) st.pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
+        if (!stillFollowing(s)) return result.ok ? 'saved' : gone ? 'gone' : 'fail';
+        if (gone) this.reshowLiveWaiting(s);
+        this.researchStatusAfterWrite(s);
+        if (result.ok) {
+            this.showWaitingAnsweredToast(task, true);
+            return 'saved';
+        }
+        if ((result.code === 'answer-changed' || result.code === 'answered') && result.answer) return { answered: result.answer };
+        switch (result.code) {
+            case 'taken': case 'none': return 'gone';
+            case 'busy': case 'locked': return 'busy';
+            case 'held': this.showWaitingRefused(result); return 'fail';
+            default: return 'fail';
+        }
+    },
+
+    /**
+     * The toast of an answer taken (spec 185 §3): "Answered · task T is first in the queue" with `waiting.answer.edit`
+     * (else the sentence of before), and "Queue ›" to the task's row in the overview's Queue, lit for a while.
+     */
+    showWaitingAnsweredToast(task: string, first: boolean): void {
+        const T = strings.live.waitingTask;
+        this.showToast(first ? T.answeredToast(task) : T.answerSaved, 8000, {
+            kind: 'waiting-answered',
+            action: { label: T.answeredQueue, run: () => this.openQueueAt(task) },
+        });
     },
 
     /**

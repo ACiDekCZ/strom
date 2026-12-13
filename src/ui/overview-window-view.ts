@@ -12,7 +12,7 @@
 
 import type { PersonId, ResearchHypothesis } from '../types.js';
 import type { LiveDirection, LiveStatus, LiveWaiting } from '../research-link.js';
-import { researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
+import { liveAnswered, researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import type { DirectionMove } from '../research-directions.js';
 import type { DirectionStateDo, TaskOrderDo } from '../research-directions-write.js';
@@ -56,7 +56,7 @@ import {
     type OverviewWindowScreen, type OverviewWindowStateActions,
 } from './overview-window-states.js';
 import type { DirectionFormOptions } from './direction-form-ui.js';
-import type { WaitingAnswerOutcome } from './waiting-answer-form.js';
+import type { WaitingAnswerOutcome, WaitingAnswerSendResult } from './waiting-answer-form.js';
 import type { WaitingCheck } from '../research-waiting-write.js';
 import type { RowNote } from './waiting-row-notes.js';
 import type { RowBusyView } from './row-busy.js';
@@ -131,6 +131,15 @@ export function gatedOverviewPort(port: OverviewWindowPort, closed: () => boolea
 
 /** How long an answer sent from the window waits for the main window's outcome. */
 export const OVERVIEW_ANSWER_WAIT_MS = 30_000;
+
+const ANSWER_OUTCOMES: ReadonlySet<string> = new Set<WaitingAnswerOutcome>(['saved', 'gone', 'changed', 'no-answer', 'busy', 'fail', 'skipped', 'unpaired', 'answered']);
+
+/** An answer's outcome as the main window sent it (an answer given meanwhile checked as the research's own); else failed. */
+function answerOutcomeOf(r: unknown): WaitingAnswerSendResult {
+    if (typeof r === 'string') return ANSWER_OUTCOMES.has(r) && r !== 'answered' ? r as WaitingAnswerOutcome : 'fail';
+    const answered = r && typeof r === 'object' ? liveAnswered((r as { answered?: unknown }).answered) : null;
+    return answered ? { answered } : 'fail';
+}
 
 /** How long a page of the queue asked of the main window is waited for: the bridge's own time and a little more. */
 export const OVERVIEW_PAGE_WAIT_MS = BRIDGE_ANSWER_MS + 2000;
@@ -420,9 +429,14 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         },
         taskOrderRetry(): (() => void) | null { return null; },
         taskOrderProblem(id: string): string { return extras().taskOrder.problems[id] ?? ''; },
-        async sendWaitingAnswer(_s: LiveSession, w: LiveWaiting, text: string, _expect?: string, check?: WaitingCheck): Promise<WaitingAnswerOutcome> {
-            const r = await port.ask('waiting-answer', { itemId: w.id, text, ...(check ? { check } : {}) }, OVERVIEW_ANSWER_WAIT_MS);
-            return (typeof r === 'string' ? r : 'fail') as WaitingAnswerOutcome;
+        async sendWaitingAnswer(_s: LiveSession, w: LiveWaiting, text: string, _expect?: string, check?: WaitingCheck,
+            opts: { files?: readonly File[] } = {}): Promise<WaitingAnswerSendResult> {
+            const files = opts.files?.length ? { files: [...opts.files] } : {};
+            return answerOutcomeOf(await port.ask('waiting-answer', { itemId: w.id, text, ...(check ? { check } : {}), ...files }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        // "Replace with this one" (spec 185 §5): written by the main window (its toast), the outcome back.
+        async replaceWaitingAnswer(_s: LiveSession, w: LiveWaiting, text: string, expect: string): Promise<WaitingAnswerSendResult> {
+            return answerOutcomeOf(await port.ask('waiting-answer-edit', { itemId: w.id, text, expect }, OVERVIEW_ANSWER_WAIT_MS));
         },
         // A file of a book's inbox set aside: written by the main window (its toast); answered or gone, the item goes here at once.
         async writeAsideAnswer(this: UIClass, s: LiveSession, w: LiveWaiting, what: AsideDo, image?: number): Promise<AsideOutcome> {

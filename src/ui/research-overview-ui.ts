@@ -43,7 +43,7 @@ import {
     WaitActionView, imagesState, splitWaitingActions, waitingActions, waitingAllImagesOffered, waitingForImages, waitingGroupBandLines, waitingGroupMissing, waitingPhaseLines, textWithLinks,
     waitingRetryCount, waitingRetryLimitText, waitingRetryMain, waitingRetryReason,
     WaitingGroupRetry, groupRetryAria, groupRetryConfirmText, groupRetryCountText, groupRetryLaterText, waitingGroupRetry, waitingGroupRetryReason,
-    scopedWaiting, waitingItemOpenKeys, type WaitingScope,
+    scopedWaiting, waitingItemOpenKeys, waitingLetterKind, type WaitingScope,
 } from '../research-waiting.js';
 import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
 import { appendImagesDetail, bindImagesDrop, clearImagesSeen, forgetImagesArrived, imagesShortEl, itemKey, noteImagesArrived } from './waiting-images-ui.js';
@@ -72,7 +72,7 @@ import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis } from '../view-links.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
 import { endQueuePick } from './queue-pick-ui.js';
-import { queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
+import { clearQueueFilter, queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
 import {
     clearWaitingPlacePhase, resetWaitingFilter, storedWaitingSections, storeWaitingSections, toggleWaitingPhase, toggleWaitingPlace, toggleWaitingSection,
     waitingPlaceNameOf, waitingPlacePhaseOf,
@@ -85,6 +85,7 @@ import { knowsGroupOptions, knowsGroupShown, knowsGroupedRows, knowsGroups, type
 import { personLineIds, researchLinesOf } from './table-view/table-research.js';
 import { SettingsManager } from '../settings.js';
 import { activeQueueSearch, clearQueueSearch } from './queue-search-ui.js';
+import { QUEUE_ROW_LIT_MS, lightQueueRow } from './queue-row-lit.js';
 import { overviewSearches, focusFirstSectionRow, type SectionSearch } from './section-search.js';
 import { appendSearchOutcome, keepSheetOverKeyboard, mountSectionSearch, paintSearchChip, searchHitTag, searchSummaryEl } from './section-search-view.js';
 import { fieldVisible, foldSearch2, idNumber, tokenize, type SearchDoc, type SearchHit } from '../section-search-match.js';
@@ -725,6 +726,45 @@ export const researchOverviewMethods = uiModule({
         scrollHeadingToTop(body, heading);
         const chip = body.querySelector<HTMLElement>(`.queue-filter-row [data-task-kind="${kind}"]`);
         (chip ?? heading).focus({ preventScroll: true });
+    },
+
+    /**
+     * "Queue ›" of the toast of an answer taken (spec 185 §3): the overview's Queue unfolded with every narrowing
+     * cleared (line, branch, kind, search), the task's row in view, focused and lit with the "Line" selection for
+     * 4 s (queue-row-lit; a redraw meanwhile keeps it lit). The task back in the queue only with the next status:
+     * its row looked for a while. The overview in its own window comes to the front as it is.
+     */
+    openQueueAt(task: string): void {
+        if (overviewInWindow()) {
+            this.openResearchOverview();
+            return;
+        }
+        if (!this.isResearchOverviewOpen()) this.openResearchOverview();
+        const s = drawnSession();
+        if (!s) return;
+        setQueueBranchFilter(s, null);
+        clearQueueFilter(s, true);
+        setQueueDirectionFilter('all');
+        clearQueueSearch(false);
+        lightQueueRow(task);
+        this.unfoldOverviewSection('queue');
+        this.renderLivePanel();
+        const sel = `#research-overview li.live-queue-row[data-task="${CSS.escape(task)}"]`;
+        const started = Date.now();
+        const find = (): void => {
+            const row = document.querySelector<HTMLElement>(sel);
+            if (!row) {
+                if (Date.now() - started < QUEUE_ROW_LIT_MS) setTimeout(find, 100);
+                return;
+            }
+            lightQueueRow(task);
+            row.classList.add('is-lit');
+            if (!row.hasAttribute('tabindex')) row.tabIndex = -1;
+            row.scrollIntoView({ block: 'nearest' });
+            row.focus({ preventScroll: true });
+            setTimeout(() => document.querySelectorAll(`${sel}.is-lit`).forEach(e => e.classList.remove('is-lit')), QUEUE_ROW_LIT_MS);
+        };
+        find();
     },
 
     /**
@@ -2828,6 +2868,11 @@ export const researchOverviewMethods = uiModule({
                 foldOverviewImages(itemKey(s, w.id));
             }
             this.renderResearchOverview();
+            // A letter's answer rolled out (spec 185 §1, D5): opened, the caret in its field (not on a touch screen: no keyboard pops up).
+            if (!open && mode !== 'sheet' && !matchMedia('(pointer: coarse)').matches) {
+                const form = answerForms.get(answerFormKey(itemKey(s, w.id), 'answer'));
+                if (form?.root.isConnected && waitingLetterKind(w)) form.focus();
+            }
         };
         li.appendChild(row);
         // Refused (§7): back where it was, tinted until the next action in it or 10 s, its sentence with Try again.
@@ -2972,7 +3017,10 @@ export const researchOverviewMethods = uiModule({
             const retryMain = !!w.retry && this.waitingRetryOffered(s, w, mode) && waitingRetryMain(w.retry);
             detail.appendChild(this.waitingDeliverEl(s, w, { phone: phoneOnly, steps: !busy, retryMain }));
         }
-        const onBox = this.overviewWaitingOnBox(s, w);
+        // A letter, a family's question, another item answered here (spec 185 §1, D5): the answer rolled out at once,
+        // the research's question in it (not again above), its other actions as links under it, then the meta.
+        const letter = !!views && !deliver && waitingLetterKind(w) && views.some(v => v.key === 'answer' && v.via === 'bridge');
+        const onBox = letter ? null : this.overviewWaitingOnBox(s, w);
         if (onBox) detail.appendChild(onBox);
         // The addresses of its text: links here (the row is a button and holds none).
         const links = textWithLinks(w.what).filter(p => p.url);
@@ -3019,6 +3067,11 @@ export const researchOverviewMethods = uiModule({
         if (dir) meta.appendChild(el('span', 'research-overview__dir', `· ${dir}`));
         if (!img && w.inbox?.want !== undefined) meta.appendChild(el('span', 'research-overview__waiting-inbox', L.waitingInbox(w.inbox.have, w.inbox.want)));
         detail.appendChild(meta);
+        if (views && letter) {
+            this.appendLetterAnswer(detail, meta, s, w, views, mode);
+            if (detail.querySelector('.waiting-answer')) bNoteEl?.remove();
+            return detail;
+        }
         if (views) {
             this.appendWaitingTaskActions(detail, s, w, views, mode, deliver);
             // Not beside the open "Have images" area or an answer being written.
@@ -3293,6 +3346,59 @@ export const researchOverviewMethods = uiModule({
         }
     },
 
+    /**
+     * A letter's, a family's question's or another item's detail (spec 185 §1, §2, D5): the answer's form rolled out
+     * (the research's question in it, the files and the sentence by the state; a phone: "Answer" opens its sheet),
+     * under it the item's other actions as links in their order (Sent / back to do and the day through the bridge,
+     * the website, the query's text, the folder, a talk with the agent by the task link with its mark), before `meta`.
+     */
+    appendLetterAnswer(detail: HTMLElement, meta: HTMLElement, s: LiveSession, w: LiveWaiting, views: readonly WaitActionView[], mode: Mode): void {
+        const L = strings.live;
+        const T = L.waitingTask;
+        const W = L.waitingWrite;
+        const task = researchTaskRef(w.id);
+        if (!task) return;
+        const phone = mode === 'sheet';
+        if (!phone) detail.insertBefore(this.overviewAnswerForm(s, w, task).root, meta);
+        const writes = this.liveWaitingWrites(s);
+        const audited = !!waitingAuditShown(s, w);
+        const list: ItemAction[] = [];
+        const anchor = (): HTMLElement => detail.querySelector<HTMLElement>('.waiting-answer__more') ?? detail;
+        for (const v of views) {
+            if (v.key === 'answer') {
+                if (phone) list.push({ key: 'answer', label: T.answer, run: () => this.openWaitingAnswerSheet(s, w) });
+            } else if (v.key === 'retry') {
+                const a = this.waitingRetryAction(s, w);
+                if (a) list.push(a);
+            } else if (v.key === 'web') {
+                if (w.url) list.push({ key: 'web', label: T.openWeb, href: w.url });
+            } else if (v.key === 'sent' && v.via === 'bridge') {
+                list.push({ key: 'sent', label: W.sent, write: true, run: () => this.askWaitingSentDay(s, anchor(), { kind: 'sent', w }) });
+            } else if (v.key === 'unsent') {
+                list.push({ key: 'unsent', label: W.unsent, write: true, run: () => { void this.markWaitingUnsent(s, w.id); } });
+                if (writes.sentDay) list.push({ key: 'sent-day', label: W.changeSentDay, write: true, run: () => this.askWaitingSentDay(s, anchor(), { kind: 'change', w }) });
+            } else if (v.via === 'terminal' && (v.key === 'sent' || v.key === 'note' || v.key === 'folder' || (v.key === 'chat' && !audited))) {
+                const taskDo = waitingActionDo(v.key);
+                const url = this.activeResearchLink('task', { task, taskDo });
+                const label = v.key === 'chat' ? T.discuss : L.waitingActions[v.key];
+                if (url) list.push({ key: v.key, label, mark: researchLinkMark('task', { taskDo }), run: () => this.launchResearchLink(url) });
+            }
+            // "Add a file" stands in the form only (never again among the links).
+        }
+        // The showcase (spec 143 K4.1): the answer greyed, the website read; nothing else is written or asked.
+        if (inShowcase()) showcaseItemActions(list, ['answer'], showcaseOff('waiting-answer'));
+        if (list.length === 0) return;
+        const row = el('div', 'research-overview__waiting-actions waiting-actions waiting-answer__more');
+        for (const a of list) {
+            const action = row.appendChild(waitingActionEl(a, phone && a.key === 'answer' ? 'primary' : 'link'));
+            if (a.key === 'web' && a.href) appendWaitingWebHost(action, a.href);
+        }
+        detail.insertBefore(row, meta);
+        if (phone && !views.some(v => v.key === 'answer' && v.via === 'bridge')) {
+            detail.appendChild(el('p', 'research-overview__muted waiting-phone-note', T.phoneNoAnswer));
+        }
+    },
+
     /** The answer being written in the overview closes (its draft stays). */
     closeOverviewAnswer(): void {
         closeAnswerForm();
@@ -3318,7 +3424,13 @@ export const researchOverviewMethods = uiModule({
         const key = itemKey(s, w.id);
         const formKey = answerFormKey(key, mode);
         let form = answerForms.get(formKey);
-        if (form && !form.spent) return form;
+        if (form && !form.spent) {
+            // The sentence under the field by the state now (spec 185 §3: the agent started or stopped meanwhile).
+            const hint = mode === 'answer' ? this.waitingAnswerTexts(s, w).hint : undefined;
+            if (hint) form.setHint(hint);
+            return form;
+        }
+        const letter = mode === 'answer' && waitingLetterKind(w);
         const focusAnswer = (): void => {
             this.renderResearchOverview();
             const li = document.querySelector<HTMLElement>(`#research-overview .research-overview__waiting-item[data-id="${CSS.escape(w.id)}"]`);
@@ -3327,10 +3439,10 @@ export const researchOverviewMethods = uiModule({
         form = new WaitingAnswerForm({
             treeId: s.treeId, task, idPrefix: `ov-${mode}-${w.id}`,
             ...(mode === 'all-images' ? allImagesAnswerTexts() : this.waitingAnswerTexts(s, w)),
-            send: async (text, check) => {
+            send: async (text, check, files) => {
                 // The item as the research says it now (its wording may have changed meanwhile).
                 const now = s.waiting.find(x => x.id === w.id) ?? w;
-                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check);
+                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, files ? { files } : {});
                 if (outcome === 'changed') {
                     answerChanged.add(key);
                     this.renderResearchOverview();
@@ -3339,8 +3451,21 @@ export const researchOverviewMethods = uiModule({
                 }
                 return outcome;
             },
+            // An answer given meanwhile changed to this one (spec 185 §5): only where the bridge takes a change.
+            ...(mode === 'answer' ? this.waitingAnswerReplace(s, w) : {}),
+            // The showcase (spec 143 K4.1): a letter's form is seen rolled out, its Send greyed.
+            ...(inShowcase() ? { sendOff: (b: HTMLElement) => { markShowcaseOff(b, 'none'); } } : {}),
             cancel: () => {
                 closeAnswerForm();
+                // A letter's form is its detail (D5): Cancel (and Keep of an answer given meanwhile) folds the item, the
+                // draft stays for the form drawn anew.
+                if (letter) {
+                    answerForms.delete(formKey);
+                    if (s.waitingView.detail === w.id) s.waitingView.detail = null;
+                    this.renderResearchOverview();
+                    document.querySelector<HTMLElement>(`#research-overview .research-overview__waiting-item[data-id="${CSS.escape(w.id)}"] .research-overview__waiting-row`)?.focus();
+                    return;
+                }
                 focusAnswer();
             },
             done: () => {

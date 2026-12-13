@@ -152,6 +152,15 @@ describe('the actions an overview window may ask for', () => {
         expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'loop', runWith: { url: 'x' } } })).toBeNull();
         expect(readOverviewAction('research-link', { link: 'work', params: { workDo: 'loop', runWith: ['claude'] } })).toBeNull();
         expect(readOverviewAction('waiting-file', { itemId: 'W1', file: 'not a file' })).toBeNull();
+        // spec 185: an answer's files are files only; "Replace with this one" needs the answer's time it replaces.
+        expect(readOverviewAction('waiting-answer', { itemId: 'W1', text: 'x', files: ['not a file'] })).toBeNull();
+        expect(readOverviewAction('waiting-answer-edit', { itemId: 'W1', text: 'x' })).toBeNull();
+        expect(readOverviewAction('waiting-answer-edit', { itemId: 'W1', text: 'x', expect: '2026-12-13T10:00:00Z' }))
+            .toEqual({ action: 'waiting-answer-edit', args: { itemId: 'W1', text: 'x', expect: '2026-12-13T10:00:00Z' } });
+        if (typeof File !== 'undefined') {
+            const f = new File(['a'], 'odpoved.pdf', { type: 'application/pdf' });
+            expect(readOverviewAction('waiting-answer', { itemId: 'W1', text: 'x', files: [f] })).toEqual({ action: 'waiting-answer', args: { itemId: 'W1', text: 'x', files: [f] } });
+        }
         expect(readOverviewAction('queue-list', { filter: { state: 'all' }, from: 0, count: 50 })).toBeNull();
         expect(readOverviewAction('queue-list', { filter: { q: 7 }, from: 0, count: 50 })).toBeNull();
         expect(readOverviewAction('queue-list', { filter: {}, from: -1, count: 50 })).toBeNull();

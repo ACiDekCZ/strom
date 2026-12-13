@@ -113,6 +113,8 @@ export interface WaitingAnswerFormOptions {
     extra?: readonly HTMLElement[];
     /** "Replace with this one" of an answer given meanwhile (409 waiting.answered): the answer kept changed to this text. */
     replace?: (text: string, answer: LiveAnswered) => Promise<WaitingAnswerSendResult>;
+    /** The showcase (spec 143 K4.1): the form is seen, its Send greyed by the host's mark (`markShowcaseOff`), nothing sent. */
+    sendOff?: (send: HTMLElement) => void;
 }
 
 /** Where and when an answer given meanwhile was given ("on the device Phone", "14:41"; spec 185 §5). */
@@ -162,6 +164,7 @@ export class WaitingAnswerForm {
     private answered: LiveAnswered | null = null;
     private readonly answeredBox: HTMLElement;
     private readonly keepDraftLine: HTMLElement;
+    private readonly hintLine: HTMLElement;
 
     constructor(opts: WaitingAnswerFormOptions) {
         this.opts = opts;
@@ -207,6 +210,7 @@ export class WaitingAnswerForm {
         const foot = node('div', 'waiting-answer__foot');
         const hint = node('p', 'waiting-answer__hint', opts.hint ?? (opts.check ? T.checkHint : T.answerHint));
         hint.id = `${id}-hint`;
+        this.hintLine = hint;
         this.count = node('span', 'waiting-answer__count');
         this.count.setAttribute('aria-live', 'polite');
         foot.append(hint, this.count);
@@ -276,6 +280,7 @@ export class WaitingAnswerForm {
             this.root.append(row, draft);
             this.sendBtn = send;
             this.draftLine = draft;
+            opts.sendOff?.(send);
         }
         this.textarea.addEventListener('input', () => {
             this.keepDraftSoon();
@@ -306,7 +311,7 @@ export class WaitingAnswerForm {
     }
 
     get canSend(): boolean {
-        return !this.busy && !this.finished && this.text !== null && (!this.opts.check || this.check !== null);
+        return !this.opts.sendOff && !this.busy && !this.finished && this.text !== null && (!this.opts.check || this.check !== null);
     }
 
     /** The choice of a check (null: none chosen yet, or not a check). */
@@ -339,6 +344,11 @@ export class WaitingAnswerForm {
         this.textarea.setSelectionRange(end, end);
     }
 
+    /** The sentence under the field changed (spec 185 §3: the agent started or stopped working meanwhile). */
+    setHint(text: string): void {
+        if (this.hintLine.textContent !== text) this.hintLine.textContent = text;
+    }
+
     /** Close by Cancel: what is written stays as the draft. */
     cancel(): void {
         this.keepDraftNow();
@@ -355,7 +365,7 @@ export class WaitingAnswerForm {
     async submit(): Promise<WaitingAnswerOutcome | null> {
         const text = this.text;
         const check = this.check;
-        if (this.busy || this.finished || text === null || (this.opts.check && !check)) return null;
+        if (this.opts.sendOff || this.busy || this.finished || text === null || (this.opts.check && !check)) return null;
         return this.sendNow(text, check);
     }
 
@@ -522,7 +532,7 @@ export class WaitingAnswerForm {
         }
         if (this.sendBtn) {
             this.sendBtn.textContent = this.err && this.err !== 'unpaired' ? T.retry : this.opts.sendLabel?.() ?? T.answerSend;
-            this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));
+            if (!this.opts.sendOff) this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));
         }
         if (this.draftLine) this.draftLine.hidden = !(this.err && !this.opts.fixed && this.textarea.value.trim());
         this.opts.onChange?.(this);

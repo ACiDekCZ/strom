@@ -28552,6 +28552,43 @@
         .waiting-answer-changed p { margin: 0; }
         .waiting-answer-changed__title { font-weight: 600; }
         .waiting-answer-changed__more { margin-top: 2px; }
+        /* A letter's, a family's question's answer (spec 185 §2): the research's question above the label, quiet text, no frame
+           or tint; clamped to three lines with more / less on a phone and in the sheet. */
+        .waiting-answer__ask-box { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+        .waiting-answer__ask {
+            margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; white-space: pre-line;
+        }
+        .waiting-answer__ask.is-clamped:not(.is-open) {
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+        }
+        .waiting-answer__ask-more { font-size: 12.5px; }
+        .waiting-answer__ask-to { margin: 0; font-size: 12.5px; color: var(--text-light); overflow-wrap: anywhere; }
+        /* Files going with the answer: name, size, × (22 px, 44 px to the touch). */
+        .waiting-answer__files { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+        .waiting-answer__file { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--text); }
+        .waiting-answer__file-name { min-width: 0; overflow-wrap: anywhere; }
+        .waiting-answer__file-size { flex: none; font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+        .waiting-answer__file-remove {
+            flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+            border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-light);
+            font-size: 14px; line-height: 1; cursor: pointer;
+        }
+        .waiting-answer__file-remove:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        .waiting-answer__file-add { align-self: flex-start; font-size: 13px; }
+        .waiting-answer__file-remove[aria-disabled="true"], .waiting-answer__file-add[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+        /* An answer given meanwhile (409 waiting.answered): where and when, the answer quoted only by its indent. */
+        .waiting-answer__answered { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .waiting-answer__answered-head { margin: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+        .waiting-answer__answered-quote {
+            margin: 0; padding-left: 12px; font-size: 13px; line-height: 1.45; color: var(--text-light);
+            white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        .waiting-answer__answered-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+        /* The item's other actions under a rolled-out answer: links in one wrapping row. */
+        .waiting-actions.waiting-answer__more { gap: 2px 14px; }
+        @media (hover: hover) {
+            .waiting-answer__file-remove:hover { background: var(--hover-bg); color: var(--text); }
+        }
         /* The images of a book: dots and a short state in the row; the book's frame with its numbers in the detail. */
         .waiting-images { display: inline-flex; align-items: center; gap: 6px; }
         .img-dots { display: inline-flex; align-items: center; gap: 3px; }
@@ -28602,6 +28639,8 @@
             .waiting-answer__choice { min-height: 44px; align-items: center; }
             .waiting-answer__radio { margin-top: 0; }
             .waiting-answer__take-back-buttons .waiting-action { min-height: 44px; }
+            .waiting-answer__file-remove { width: 44px; height: 44px; }
+            .waiting-answer__file-add, .waiting-answer__ask-more { min-height: 44px; }
         }
         /* Tablet (the 400px overlay): actions keep wrapping, a little closer. */
         @media (min-width: 641px) and (max-width: 1024px) {
@@ -28614,12 +28653,16 @@
             .waiting-answer__text { font-size: 16px; }
             /* Yes · No side by side, each half the width. */
             .waiting-answer__take-back-buttons .waiting-action { flex: 1 1 0; min-width: 0; justify-content: center; }
+            .waiting-answer__file-remove { width: 44px; height: 44px; }
+            .waiting-answer__file-add, .waiting-answer__ask-more { min-height: 44px; }
         }
         /* Phone held sideways: little height — a shorter field, a tighter frame. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .waiting-action { min-height: 44px; }
             .waiting-answer__text { min-height: 72px; }
             .wait-book { padding: 6px 8px; gap: 2px; }
+            .waiting-answer__ask.is-clamped:not(.is-open) { -webkit-line-clamp: 2; }
+            .waiting-answer__file-remove { width: 44px; height: 44px; }
         }
         /* A task's finding (spec 109 §1.2): its mark before the item's title, and its row under the item's text —
            a warm tint, no frame or stripe; Fix and Discuss as quiet buttons, Leave as is a text button on the right. */
@@ -29508,6 +29551,8 @@
         }
         .live-queue-row { transition: background-color 0.6s ease; }
         .live-queue-row.research-queue__row--flash { background: var(--primary-soft); }
+        /* "Queue ›" of an answer's toast (spec 185 §3): the task's row with the "Line" selection for 4 s. */
+        .live-queue-row.is-lit { background: var(--sel-fill); box-shadow: inset 2px 0 0 var(--sel-line); }
         .live-queue-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 6px; }
         @media (prefers-reduced-motion: reduce) { .live-queue-row { transition: none; } }
         /* Its toast over the overview it was done in (a panel beside the tree, or over it). */

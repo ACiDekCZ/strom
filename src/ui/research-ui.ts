@@ -32,6 +32,7 @@ import { keepHouses } from '../houses.js';
 import { stampResearchTree } from '../person-lists-data.js';
 import { pressOnToast } from '../sheet-toasts.js';
 import { setResearchActionLabel, researchActionMark, researchBridgeActionLabel } from './research-open-mark.js';
+import { queueRowLit } from './queue-row-lit.js';
 import { agentTaskRowFlash, agentTasksDoneOpen, instructionRest, queueInstructionOpen, setAgentTasksDoneOpen, toggleQueueInstruction } from './agent-task-changes-ui.js';
 import { previewEl } from './material-sort-ui.js';
 import { cachedMaterialList, materialFileItem } from '../materials.js';
@@ -882,6 +883,11 @@ function markQueueNextRow(li: HTMLElement, text: HTMLElement, q: LiveQueueItem, 
     }
     if (queueRowFlash(q.id) || agentTaskRowFlash(q.id)) {
         li.classList.add('research-queue__row--flash');
+        if (!li.hasAttribute('tabindex')) li.tabIndex = -1;
+    }
+    // "Queue ›" of an answer's toast (spec 185 §3): lit with the "Line" selection for a while, over redraws too.
+    if (queueRowLit(q.id)) {
+        li.classList.add('is-lit');
         if (!li.hasAttribute('tabindex')) li.tabIndex = -1;
     }
 }

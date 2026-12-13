@@ -13,10 +13,10 @@ import { TreeManager } from '../tree-manager.js';
 import type { Source } from '../types.js';
 import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
-import { strings } from '../strings.js';
-import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
+import { strings, getCurrentLanguage } from '../strings.js';
+import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
-import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingDeliver } from '../research-waiting.js';
+import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingAsk, waitingDeliver, waitingLetterKind, waitingPhase } from '../research-waiting.js';
 import { bookById } from '../research-books.js';
 import { DEFAULT_MEDIA_MAX_BYTES } from '../originals.js';
 import { MQ_PHONE_BAR, isPhoneBar } from '../breakpoints.js';
@@ -28,13 +28,14 @@ import { WAITING_ROWS_SCOPE } from './waiting-row-notes.js';
 import { el, liveSession, LiveSession, researchSession } from './research-ui.js';
 import { rangesWhole } from './ranges-whole.js';
 import { UploadNumbers, UploadOutcome, WaitingImagesUpload } from './waiting-images-upload.js';
-import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
+import { WaitingAnswerForm, WaitingAnswerMode, type WaitingAnswerFormOptions, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
 import { bindImagesDrop, imagesShortEl, itemKey } from './waiting-images-ui.js';
 import {
     auditChangeLines, auditExplain, auditFixError, auditLeftLines, type AuditFixError, type AuditPreview, type WaitingAudit,
 } from '../research-audit.js';
 import {
-    getWaitingAuditPreview, postWaitingAudit, type WaitingAuditPreviewResult, type WaitingAuditResult, type WaitingWriteRefused,
+    WAITING_FILE_ACCEPT, getWaitingAuditPreview, postWaitingAudit, waitingDayShown, waitingFileWritable, waitingSentDayOf,
+    type WaitingAuditPreviewResult, type WaitingAuditResult, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 
 /** A device of the home network with a touch screen (spec 094 §4): the camera and the gallery for a task's images. */
@@ -402,8 +403,16 @@ export const waitingTaskMethods = uiModule({
         return !!waitingActions(w, { writes: this.liveWaitingWrites(s), links: false, phone: false })?.some(v => v.key === 'images');
     },
 
-    /** The answer's heading and hint of an item: one taking images says why they cannot be had (5b). */
-    waitingAnswerTexts(s: LiveSession, w: LiveWaiting): { label?: string; hint?: string; check?: boolean; sendLabel?: () => string; takeBack?: WaitingTakeBack } {
+    /**
+     * The answer's heading and hint of an item: one taking images says why they cannot be had (5b). A letter, a
+     * family's question, another item (spec 185 §2, §3): the heading and example by its kind, the research's
+     * question above them (a sent letter: to whom · sent on), "Add a file" where the bridge takes one, and the
+     * sentence by the state (waitingAnswerHint). `clamp`: the question to three lines (a phone, the sheet).
+     */
+    waitingAnswerTexts(s: LiveSession, w: LiveWaiting, opts: { clamp?: boolean } = {}): {
+        label?: string; hint?: string; placeholder?: string; check?: boolean; sendLabel?: () => string; takeBack?: WaitingTakeBack;
+        ask?: string; askTo?: string; askClamp?: boolean; file?: { accept: string };
+    } {
         // A check of a site answered here (spec 175 K1.2, K1.3): its three choices; "Pair and send" while unpaired.
         if (w.kind === 'check' && this.waitingCheckMode(s)) {
             return {
@@ -413,9 +422,41 @@ export const waitingTaskMethods = uiModule({
         }
         // A task asking to take back (`task.takeBack`): Yes / No above the field.
         const takeBack = w.takeBack ? { takeBack: w.takeBack } : {};
-        if (!this.waitingTakesImages(s, w)) return takeBack;
         const T = strings.live.waitingTask;
-        return { label: T.answerImagesLabel, hint: T.answerImagesHint, ...takeBack };
+        if (this.waitingTakesImages(s, w)) return { label: T.answerImagesLabel, hint: T.answerImagesHint, ...takeBack };
+        const hint = this.waitingAnswerHint(s);
+        if (w.takeBack || !waitingLetterKind(w)) return { hint, ...takeBack };
+        const sent = w.kind === 'letter' && waitingPhase(w) === 'sent';
+        const [label, placeholder] = sent ? [T.answerLabelSent, T.answerPhLetter]
+            : w.kind === 'letter' ? [T.answerLabelLetter, T.answerPhLetter]
+                : w.kind === 'family' ? [T.answerLabelFamily, T.answerPhFamily] : [T.answerLabel, T.answerPlaceholder];
+        const day = sent ? waitingSentDayOf(w.sentAt ? w : { sentAt: w.at }) : '';
+        const askTo = [w.to ?? '', day ? strings.live.waitingSentOn(waitingDayShown(day, researchNow(), getCurrentLanguage())) : '']
+            .filter(Boolean).join(' · ');
+        const ask = waitingAsk(w);
+        const file = this.liveWaitingWrites(s).file && waitingFileWritable(w) && (w.actions ? w.actions.includes('file') : false);
+        return {
+            label, placeholder, hint,
+            ...(ask ? { ask } : {}), ...(askTo ? { askTo } : {}), ...(opts.clamp ? { askClamp: true } : {}),
+            ...(file ? { file: { accept: WAITING_FILE_ACCEPT } } : {}),
+        };
+    },
+
+    /** "Replace with this one" of an answer given meanwhile (spec 185 §5): only where the bridge takes a change. */
+    waitingAnswerReplace(s: LiveSession, w: LiveWaiting): Pick<WaitingAnswerFormOptions, 'replace'> {
+        if (!this.liveWaitingWrites(s).answerEdit) return {};
+        return { replace: (text, a) => this.replaceWaitingAnswer(s, s.waiting.find(x => x.id === w.id) ?? w, text, a.at) };
+    },
+
+    /**
+     * The sentence under an answer's field by the state now (spec 185 §3, §8): with `waiting.answer.edit` the task
+     * goes back first (and comes right after the agent's current task while it works); without it, the answer is kept
+     * and cannot be changed afterwards (D1).
+     */
+    waitingAnswerHint(s: LiveSession): string {
+        const T = strings.live.waitingTask;
+        if (!this.liveWaitingWrites(s).answerEdit) return `${T.answerHint} ${T.answerNoEdit}`;
+        return s.working.length > 0 ? `${T.answerHintFirst} ${strings.agentTask.whereBusy}` : T.answerHintFirst;
     },
 
     /**
@@ -750,12 +791,13 @@ export const waitingTaskMethods = uiModule({
         const form = new WaitingAnswerForm({
             treeId: s.treeId, task, idPrefix: `dlg-answer-${w.id}`,
             ...this.waitingAnswerTexts(s, w),
-            send: async (text, check) => {
+            send: async (text, check, files) => {
                 const now = s.waiting.find(x => x.id === w.id) ?? w;
-                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check);
+                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, files ? { files } : {});
                 if (outcome === 'changed' && !body.querySelector('.waiting-answer-changed')) body.prepend(waitingAnswerChangedNote());
                 return outcome;
             },
+            ...this.waitingAnswerReplace(s, w),
             cancel: () => this.closeWaitingDialog(),
             done: () => {
                 dialogForms.delete(key);
@@ -822,10 +864,10 @@ export const waitingTaskMethods = uiModule({
         if (!form || form.spent) {
             form = new WaitingAnswerForm({
                 treeId: s.treeId, task, idPrefix: `sheet-${mode}-${w.id}`, buttons: false,
-                ...(mode === 'all-images' ? allImagesAnswerTexts() : this.waitingAnswerTexts(s, w)),
-                send: async (text, check) => {
+                ...(mode === 'all-images' ? allImagesAnswerTexts() : { ...this.waitingAnswerTexts(s, w, { clamp: true }), ...this.waitingAnswerReplace(s, w) }),
+                send: async (text, check, files) => {
                     const now = s.waiting.find(x => x.id === w.id) ?? w;
-                    const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check);
+                    const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, files ? { files } : {});
                     const sheetBody = document.querySelector(`#${SHEET_ID} .waiting-answer-sheet__body`);
                     if (outcome === 'changed' && sheetBody && !sheetBody.querySelector('.waiting-answer-changed')) sheetBody.prepend(waitingAnswerChangedNote());
                     return outcome;

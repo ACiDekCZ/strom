@@ -433,7 +433,10 @@ export type OverviewAction =
     | { action: 'line-retry'; args: { directionId: string } }
     /** An answer to an item of "Awaiting action" (the outcome comes back: WaitingAnswerOutcome). */
     // `check`: a check of a site's choice (spec 175 K1.2), answered by the main window as the app paired there.
-    | { action: 'waiting-answer'; args: { itemId: string; text: string; check?: 'works' | 'view' | 'no' } }
+    // `files`: those chosen in the window's form to go with the answer (spec 185 §2), sent by the main window before the text.
+    | { action: 'waiting-answer'; args: { itemId: string; text: string; check?: 'works' | 'view' | 'no'; files?: File[] } }
+    /** "Replace with this one" of an answer given meanwhile (spec 185 §5): `expect` = that answer's `at` (the outcome comes back). */
+    | { action: 'waiting-answer-edit'; args: { itemId: string; text: string; expect: string } }
     /** Mark an item sent, or back to do. */
     /** `day`: the day it went out ("2026-11-24", spec 149); `change`: a sent item's day changed. */
     | { action: 'waiting-sent'; args: { itemId: string; day?: string; change?: true } }
@@ -522,7 +525,7 @@ export const OVERVIEW_ACTION_IDS = [
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
     'hover-person', 'verify-stop', 'run-stop', 'highlight-end', 'follow-live', 'stop-follow', 'follow-tree', 'follow-view', 'follow-run', 'turn-on',
     'line-select', 'line-state', 'line-move', 'line-retry',
-    'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
+    'waiting-answer', 'waiting-answer-edit', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
 ] as const satisfies readonly OverviewActionId[];
@@ -687,8 +690,13 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         case 'waiting-answer': {
             if (!str(a.itemId) || typeof a.text !== 'string') return null;
             if (a.check !== undefined && a.check !== 'works' && a.check !== 'view' && a.check !== 'no') return null;
-            return { action, args: { itemId: a.itemId, text: a.text, ...(a.check ? { check: a.check } : {}) } };
+            if (a.files !== undefined && (!Array.isArray(a.files) || a.files.length > 20 || !a.files.every(isFile))) return null;
+            const files = Array.isArray(a.files) && a.files.length ? { files: [...a.files] as File[] } : {};
+            return { action, args: { itemId: a.itemId, text: a.text, ...(a.check ? { check: a.check } : {}), ...files } };
         }
+        case 'waiting-answer-edit':
+            return str(a.itemId) && typeof a.text === 'string' && str(a.expect) && a.expect.length <= 40
+                ? { action, args: { itemId: a.itemId, text: a.text, expect: a.expect } } : null;
         case 'waiting-sent': {
             if (!str(a.itemId)) return null;
             const day = a.day === undefined ? undefined : calendarDay(a.day);

@@ -401,7 +401,15 @@ export const overviewWindowMethods = uiModule({
             case 'waiting-answer': {
                 const w = item(a.args.itemId);
                 if (!s || !w) return 'gone';
-                return this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check);
+                // Files chosen in the window's form go first (spec 185 §3).
+                return a.args.files ? this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check, { files: a.args.files })
+                    : this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check);
+            }
+            case 'waiting-answer-edit': {
+                // "Replace with this one" (spec 185 §5): the answer the task holds, as the window read it, changed here.
+                const w = item(a.args.itemId);
+                if (!s || !w) return 'gone';
+                return this.replaceWaitingAnswer(s, w, a.args.text, a.args.expect);
             }
             case 'waiting-sent': {
                 const w = item(a.args.itemId);
