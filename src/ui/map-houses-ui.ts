@@ -18,7 +18,7 @@ import { TreeRenderer } from '../renderer.js';
 import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
 import { houseGroupIds } from '../houses-view.js';
 import { fetchHouse, houseCache, type HouseResearch } from '../house-bridge.js';
-import { pointInViewport } from '../map.js';
+import { pointInViewport, project, unproject } from '../map.js';
 import { HOUSE_MAP_MAX_ZOOM, houseElsewhereHtml } from '../house-map.js';
 import {
     housesApartFromTowns, housesWithPoint, mapHouseLocation, mapHousePoints, mapHouseSummary, mapHousesSwitch, townHousesOnMap, townHousesView,
@@ -77,8 +77,10 @@ let pointsNow: { sig: string; points: MapHousePoint[] } | null = null;
 let townView: { treeId: string; townKey: string; town: string; forced: boolean } | null = null;
 /** The research's results of a town's houses waited for before its view is framed (the rest come later). */
 const TOWN_READ_WAIT_MS = 3000;
-/** The frame's room around the houses (the corner's scope, kinds and strip stand over the map's top). */
-const TOWN_FIT_PADDING = 72;
+/** The frame's room around the houses inside the map's free room (mapTownFreeBox: clear of its panels). */
+const TOWN_FIT_PADDING = 48;
+/** The gap kept between the free room and a panel over the map. */
+const TOWN_PANEL_GAP = 8;
 
 export const mapHousesMethods = uiModule({
     /** The research's result of a house for its point: the one read, else asked for in the background. */
@@ -398,13 +400,46 @@ export const mapHousesMethods = uiModule({
         const { points } = townHousesOnMap(treeHousesNow().houses, view.townKey, DataManager.getData().houses, h => this.mapHouseResearch(h));
         if (!points.length) return;
         const { width, height } = this.mapViewportSize(container);
-        const fit = townHousesView(points, DataManager.getData().places?.[view.townKey], width, height, TOWN_FIT_PADDING);
-        this.mapCenter = fit.center;
+        // The strip first: the frame keeps clear of the corner with it.
+        this.renderMapTownView();
+        const free = this.mapTownFreeBox(container, width, height);
+        const fit = townHousesView(points, DataManager.getData().places?.[view.townKey], free.width, free.height, TOWN_FIT_PADDING);
+        // Centred in the free room, not in the whole map.
+        const c = project(fit.center, fit.zoom);
+        const dx = free.left + free.width / 2 - width / 2, dy = free.top + free.height / 2 - height / 2;
+        this.mapCenter = unproject({ x: c.x - dx, y: c.y - dy }, fit.zoom);
         this.mapZoom = fit.zoom;
         if (!SettingsManager.isMapTilesAcknowledged() || !container.querySelector('.map-canvas')) return;
         this.drawMapTiles(container);
         this.drawMapMarkers(container, this.mapPlaces());
         this.renderMapTownView();
+    },
+
+    /**
+     * The map's room free of its panels (a town's view frames its houses there): under the top left corner
+     * (scope, kinds, the strip), above the status and time bars, left of the zoom buttons. A room too small
+     * (a short phone held sideways) takes the whole map's height or width back.
+     */
+    mapTownFreeBox(container: HTMLElement, width: number, height: number): { left: number; top: number; width: number; height: number } {
+        const box = container.getBoundingClientRect();
+        const rectOf = (sel: string): DOMRect | null => {
+            const el = container.querySelector<HTMLElement>(sel);
+            const r = el && !el.hidden ? el.getBoundingClientRect() : null;
+            return r && r.height > 0 && r.width > 0 ? r : null;
+        };
+        const corner = rectOf('.map-topleft');
+        let top = corner ? Math.max(0, corner.bottom - box.top + TOWN_PANEL_GAP) : 0;
+        let bottom = height;
+        for (const sel of ['.map-status', '.map-timebar']) {
+            const r = rectOf(sel);
+            if (r) bottom = Math.min(bottom, r.top - box.top - TOWN_PANEL_GAP);
+        }
+        const controls = rectOf('.map-controls');
+        let right = controls ? Math.min(width, controls.left - box.left - TOWN_PANEL_GAP) : width;
+        const left = 0;
+        if (bottom - top < TOWN_FIT_PADDING * 2) { top = 0; bottom = height; }
+        if (right - left < TOWN_FIT_PADDING * 2) right = width;
+        return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
     },
 
     /** End the town's view (the strip's ×, another view than the map); `redraw`: the open map draws without it. */

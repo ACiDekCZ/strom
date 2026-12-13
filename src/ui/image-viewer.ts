@@ -517,9 +517,21 @@ function renderCredit(credit: ViewerCredit | null | undefined): void {
     note.classList.toggle('iv-credit', !!credit);
     note.textContent = '';
     if (!credit) { note.hidden = true; return; }
-    if (credit.text) note.append(credit.text);
+    // The text may be cut ("…", whole in the title), the link never: on a phone it takes a line of its own.
+    if (credit.text) {
+        const text = document.createElement('span');
+        text.className = 'iv-credit-text';
+        text.textContent = credit.text;
+        text.title = credit.text;
+        note.append(text);
+    }
     if (credit.url && credit.linkText) {
-        if (credit.text) note.append(' · ');
+        if (credit.text) {
+            const sep = document.createElement('span');
+            sep.className = 'iv-credit-sep';
+            sep.textContent = ' · ';
+            note.append(sep);
+        }
         const a = document.createElement('a');
         a.href = credit.url;
         a.target = '_blank';

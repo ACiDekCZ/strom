@@ -33,6 +33,12 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-portrait-by a { color: inherit; }
 .hp .pp-hero--photo > .pp-portrait-col { width: auto; max-width: 200px; }
 .hp .pp-hero--photo > .pp-portrait-col--pick { max-width: 128px; }
+/* A wide page (the person page's 960 px column, its text 660 px): the header with the portrait takes the column, its
+   text keeps the reading width beside the portrait, so the house's name breaks between words, not inside one. */
+@media screen and (min-width: 1280px) {
+  .pp.hp > header.hp-hero.pp-hero--photo { max-width: none; }
+  .pp.hp > header.hp-hero.pp-hero--photo > .pp-hero-main { max-width: 660px; }
+}
 /* State 2: a muted square with the little house (the list's mark, 44 px). */
 .hp .hp-portrait-sym { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--text-ghost); }
 .hp button.hp-portrait-add { cursor: pointer; }

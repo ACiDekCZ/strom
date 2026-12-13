@@ -1367,7 +1367,9 @@ export const mapMethods = uiModule({
         const toggle = container.querySelector<HTMLButtonElement>('.map-time-toggle');
         let tip = container.querySelector<HTMLElement>('.map-time-tip');
         const show = !!toggle && !toggle.disabled && !this.mapTimeOn && !mapTimeTipSeen()
-            && SettingsManager.isMapTilesAcknowledged() && this.mapTimePlacesData().length >= 2;
+            && SettingsManager.isMapTilesAcknowledged() && this.mapTimePlacesData().length >= 2
+            // A town's houses on the map (spec 145 T13): the offer waits, it would cover the houses framed.
+            && !this.mapTownViewNow();
         toggle?.classList.toggle('is-tip', show);
         if (!show) { tip?.remove(); return; }
         if (!tip) {
