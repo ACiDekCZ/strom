@@ -24,7 +24,8 @@ import { bindPrivacyBlock, closePrivacyPopover, openPrivacyPopover, privacyBlock
 import { placeKey, isMapKind } from '../places.js';
 import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
-import { researchConflictRef, researchPersonRef } from '../research-link.js';
+import { inShowcase, researchConflictRef, researchPersonRef } from '../research-link.js';
+import { markShowcaseOff } from './sample-why.js';
 import { scopedWaiting, waitingNames } from '../research-waiting.js';
 import { personSourceRows } from '../person-sources.js';
 import { citationMainShown } from '../citation-gates.js';
@@ -564,6 +565,8 @@ export const personPageMethods = uiModule({
 
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
         scroller.innerHTML = `<div class="pp-layout">${toc}${body}</div>`;
+        // The showcase (spec 143 K4.1, spec 185 §8): "Answer" seen greyed, a click says why.
+        if (inShowcase()) for (const b of scroller.querySelectorAll<HTMLElement>('[data-pp-action="research:answer"]')) markShowcaseOff(b, 'none');
         // The pooled images of the page (data-pool-ref) are put in while on screen.
         if (body.includes(POOL_REF_ATTR)) startImageHydrator(document);
         scroller.scrollTop = entry.scrollTop;
@@ -772,9 +775,10 @@ export const personPageMethods = uiModule({
         if (history) ctx.history = history;
         const ref = researchPersonRef(DataManager.getPerson(personId)?.refn);
         if (ref) {
+            // Each with "Answer" where the app answers it through the bridge (spec 185 §1).
             const waiting = (this.researchWaiting()?.items ?? [])
-                .filter(w => waitingNames(w, ref) && w.kind !== 'story' && w.kind !== 'permission')
-                .map(w => w.what).filter(Boolean);
+                .filter(w => waitingNames(w, ref) && w.kind !== 'story' && w.kind !== 'permission' && !!w.what)
+                .map(w => ({ id: w.id, what: w.what, answer: !!this.waitingAnswerInApp(w.id) }));
             if (waiting.length) ctx.waiting = waiting;
             // "Awaiting action · N ›" (spec 150 K2.3): while the research is followed here, or while its bridge answers
             // without following (1211): its overview opens for the research viewed then (openWaitingScope, 1209).
@@ -1264,6 +1268,14 @@ export const personPageMethods = uiModule({
             if (!ref || !person) return;
             this.closePersonPage({ focus: false });
             this.openWaitingScope({ kind: 'person', ref, name: shownName(person) });
+            return;
+        }
+        if (action === 'research:answer') {
+            // The answer form in the app (spec 185 §1): the panel's dialog, a phone's sheet; the page steps aside.
+            const id = el.dataset.ppArg ?? '';
+            if (!this.waitingAnswerInApp(id)) return;
+            this.closePersonPage({ focus: false });
+            this.openWaitingAnswer(id);
             return;
         }
         if (action === 'research:claims') {

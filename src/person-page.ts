@@ -316,11 +316,21 @@ export interface PersonHealthRow {
     canCheck: boolean;
 }
 
+/**
+ * A research task about the person waiting outside the queue (spec 185 §1): `answer` — the bridge takes its
+ * answer here, so the window's row has "Answer" (no mark), opening the answer form in the app.
+ */
+export interface PersonPageWaiting {
+    id: string;
+    what: string;
+    answer: boolean;
+}
+
 export interface PersonPageContext {
     /** The tree's history layer (as the person's card computes it). */
     history?: { payload: HistoryPayload; env?: PersonHistoryEnv };
-    /** Texts of research tasks about the person waiting outside the queue. */
-    waiting?: readonly string[];
+    /** Research tasks about the person waiting outside the queue (their id, text, and whether the app answers them). */
+    waiting?: readonly PersonPageWaiting[];
     /** How many items of "Awaiting action" name the person, while the research is followed (spec 150 K2.3). */
     waitingOpen?: number;
     /** Last change of the tree (ISO), for the window's footer. */
@@ -388,7 +398,7 @@ export interface PersonPageData {
      * card and the Timeline's detail (spec 166 D7). Never for a protected living person (the places are gone on purpose).
      */
     historyNoPlace?: true;
-    waiting: readonly string[];
+    waiting: readonly PersonPageWaiting[];
     /** "Awaiting action · N ›" in the app (spec 150 K2.3); 0: not drawn. */
     waitingOpen: number;
     /** "Person check · …" (spec 184 §4), in the app only; null: not drawn. */
@@ -1464,7 +1474,13 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
     if (c && c.app && page.waitingOpen > 0) {
         out.pending.push(`<button type="button" class="pp-act pp-waiting-open" data-pp-action="research:waiting">${esc(P.waitingOpen(page.waitingOpen))}</button>`);
     }
-    for (const w of page.waiting) out.pending.push(`${esc(P.waiting)} ${esc(stripResearchIds(w).text)}`);
+    for (const w of page.waiting) {
+        // "Answer" through the bridge (spec 185 §1): the form in the app, no mark; only in the app's window.
+        const answer = w.answer && c && c.app && !page.readOnly && !page.browse
+            ? ` <button type="button" class="pp-act" data-pp-action="research:answer" data-pp-arg="${esc(w.id)}">${esc(S.live.waitingTask.answer)}</button>`
+            : '';
+        out.pending.push(`${esc(P.waiting)} ${esc(stripResearchIds(w.what).text)}${answer}`);
+    }
     if (page.storyDraft) out.pending.push(esc(P.storyDraft));
     const edge = person.research?.edge;
     if (edge && edge.scope !== 'done' && edge.missing in P.edgeMissing) {

@@ -617,6 +617,28 @@ export const waitingTaskMethods = uiModule({
     },
 
     /**
+     * The followed session that answers the item in the app through the bridge (spec 185 §1): a letter, a
+     * family's question, another item with `waiting.answer`, a check where it can go — its form, not the
+     * terminal. Null: the session ended, another research's item, or answered only by the task link (§8).
+     */
+    waitingAnswerInApp(id: string): { s: LiveSession; w: LiveWaiting } | null {
+        const s = liveSession();
+        const w = s && !s.ended ? s.waiting.find(x => x.id === id) : undefined;
+        if (!s || !w) return null;
+        const views = waitingActions(w, { writes: this.liveWaitingWrites(s), links: false, phone: isPhone() });
+        return views?.some(v => v.key === 'answer' && v.via === 'bridge') ? { s, w } : null;
+    },
+
+    /** "Answer" of an item answered in the app (the person's page): the dialog, a phone's sheet. False: not here. */
+    openWaitingAnswer(id: string): boolean {
+        const at = this.waitingAnswerInApp(id);
+        if (!at) return false;
+        if (isPhone()) this.openWaitingAnswerSheet(at.s, at.w);
+        else this.openWaitingDialog(at.s, at.w, 'answer');
+        return true;
+    },
+
+    /**
      * The answer's control of one waiting item, as its row in the panel
      * Awaiting action draws it (the Table view's bubble, §16.4): while
      * following, the item's main action; a question about a place, its card;
