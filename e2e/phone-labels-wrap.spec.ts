@@ -136,10 +136,10 @@ test.describe('the research overview\'s own window 390 wide', () => {
         expect(dot!.y + dot!.height / 2).toBeGreaterThan(t!.y);
         expect(dot!.y + dot!.height / 2).toBeLessThan(t!.y + t!.height);
         // The head's buttons within the window.
-        for (const b of await head.locator('> button').all()) {
-            const box = (await b.boundingBox())!;
-            expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
-        }
+        // Read in one go: the live window redraws its head, a button found earlier may be gone by the next call.
+        const rights = await head.evaluate(h => [...h.querySelectorAll(':scope > button')].map(b => b.getBoundingClientRect().right));
+        expect(rights.length).toBeGreaterThan(0);
+        for (const right of rights) expect(right).toBeLessThanOrEqual(PHONE.width);
         await noSidewaysScroll(popup);
     });
 });
