@@ -150,6 +150,12 @@ export interface HousePageOptions {
      * preview from the bridge, the file's data URL put in by the save; null or none: not here (its caption alone).
      */
     storedPicture?: (sha: string) => string | null;
+    /**
+     * The house's portrait from the tree (spec 145 T14 §8, D6): shown (default; the saved page of one house always);
+     * false leaves it out, as an output's group of photos leaves the people's portraits out (the family pages'
+     * "no photos").
+     */
+    portrait?: boolean;
 }
 
 export type { HouseMapInput } from './house-map.js';
@@ -524,7 +530,7 @@ function heroHtml(c: Ctx): string {
 function shownPortrait(c: Ctx): { src: string; source?: HousePortraitSource } | null {
     const user = c.data.houses?.[c.house.id];
     const src = user?.portrait;
-    if (!src || (!c.app && !src.startsWith('data:'))) return null;
+    if (!src || (!c.app && (!src.startsWith('data:') || c.opts.portrait === false))) return null;
     return { src, ...(user.portraitSource ? { source: user.portraitSource } : {}) };
 }
 
@@ -938,7 +944,8 @@ function pictureImg(c: Ctx, url: string, alt: string): string {
  * Source: host ↗". The picture the portrait is cut from carries no mark.
  */
 function storedPictureFig(c: Ctx, im: HouseLookImage): string {
-    const src = im.sha ? c.opts.storedPicture?.(im.sha) ?? null : null;
+    // In a file by the setting "Web photos in outputs" as the house's other pictures (§8, D6); off: the caption alone.
+    const src = im.sha && webPictures(c) ? c.opts.storedPicture?.(im.sha) ?? null : null;
     const url = im.url ? safeHttpUrl(im.url) : null;
     const img = src ? `<img class="hp-img" src="${esc(src)}" alt="${c.app ? esc(im.credit ?? '') : ''}"${c.app ? '' : ' loading="lazy"'}>` : '';
     const parts = [im.credit, im.license].filter(Boolean).map(t => esc(t!));

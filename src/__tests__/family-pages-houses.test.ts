@@ -229,3 +229,44 @@ describe('houses in the family pages (spec 145 T6)', () => {
         expect(size('none').bytes).toBeLessThanOrEqual(size('mention').bytes);
     });
 });
+
+describe('houses in the family pages: the portrait and the research\'s stored picture (spec 145 T14 §8, D6)', () => {
+    const SHA = 'c3'.repeat(32);
+    const PORTRAIT = 'data:image/jpeg;base64,UE9SVFJBSVQ=';
+    const SOURCE = 'https://commons.wikimedia.org/wiki/File:Belokamen_16.jpg';
+    const data = (): StromData => {
+        const d = houseTree();
+        d.houses = { ...(d.houses ?? {}), [HOUSE_ID]: { ...(d.houses?.[HOUSE_ID] ?? {}), portrait: PORTRAIT, portraitSource: {
+            by: 'auto', from: { kind: 'research', file: 'I0007', sha: SHA }, region: { x: 0, y: 0, w: 1, h: 1 },
+            credit: 'Archiv Brodek', license: 'CC BY-SA 4.0', source: SOURCE,
+        } } };
+        return d;
+    };
+    const research = () => {
+        const r = houseResearch();
+        r.look = { text: 'Zděné stavení.', images: [{ url: SOURCE, license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', file: 'I0007', sha: SHA, house: true, taken: true }] };
+        return new Map([[HOUSE_ID, r]]);
+    };
+    const STORED = new Map([[SHA, 'data:image/jpeg;base64,U1RPUkVE']]);
+    const page = (extra: Record<string, unknown>): string => {
+        const set = prouzalSet(data(), { houseResearch: research(), houseStoredPictures: STORED, ...extra });
+        return section(buildPageSetHtml(set), set.houseSlug!.get(HOUSE_ID)!);
+    };
+
+    it('with the photos: the portrait with its light box and source, the stored picture put in', () => {
+        const p = page({});
+        expect(p).toContain('class="pp-portrait"');
+        expect(p).toContain(PORTRAIT);
+        expect(p).toContain('src="data:image/jpeg;base64,U1RPUkVE"');
+    });
+
+    it('without the photos no portrait (as the people\'s); "Web photos" off: the stored picture\'s caption with its link only', () => {
+        const none = page({ photos: 'none' });
+        expect(none).not.toContain('class="pp-portrait"');
+        expect(none).not.toContain(PORTRAIT);
+        const noWeb = page({ webPhotos: false });
+        expect(noWeb).toContain('class="pp-portrait"');
+        expect(noWeb).not.toContain('U1RPUkVE');
+        expect(noWeb).toMatch(/<figure class="hp-fig hp-fig--stored"><figcaption>Archiv Brodek · CC BY-SA 4\.0 · <a href="https:\/\/commons\.wikimedia\.org/);
+    });
+});

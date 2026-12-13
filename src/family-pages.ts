@@ -154,6 +154,11 @@ export interface PageSetOptions {
     houseMapShots?: ReadonlyMap<HouseId, HouseMapShots>;
     /** The pictures of the houses and their towns from the web (spec 145 T8, "Web photos in outputs"; default true). */
     webPhotos?: boolean;
+    /**
+     * The research's stored pictures of the houses (spec 145 T14 §8, D6), sha → data URL, read from the bridge before
+     * the set is built: a house page shows its stored picture with the web pictures ("Web photos in outputs").
+     */
+    houseStoredPictures?: ReadonlyMap<string, string>;
     /** The stories of houses in which a living person appears (spec 145 T8; default true): false leaves them out. */
     houseStoriesLiving?: boolean;
     /** The houses' locations and maps (spec 145 T10, "House location and map"; default true): false gives the town only. */
@@ -227,6 +232,8 @@ export interface PageSet {
     houseMapShots?: ReadonlyMap<HouseId, HouseMapShots>;
     /** The house pages show the pictures from the web (spec 145 T8); false: their captions with the links only. */
     webPhotos?: boolean;
+    /** The research's stored pictures of the houses read before the set (spec 145 T14 §8), sha → data URL. */
+    houseStoredPictures?: ReadonlyMap<string, string>;
     /** False: a house page leaves out its story when a living person appears in it (spec 145 T8). */
     houseStoriesLiving?: boolean;
     /** False: the house pages give the town only, no location, coordinates or map (spec 145 T10). */
@@ -848,6 +855,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         ...(opts.houseResearch ? { houseResearch: opts.houseResearch } : {}),
         ...(opts.houseMapShots ? { houseMapShots: opts.houseMapShots } : {}),
         ...(opts.webPhotos === false ? { webPhotos: false } : {}),
+        ...(opts.houseStoredPictures?.size && opts.webPhotos !== false ? { houseStoredPictures: opts.houseStoredPictures } : {}),
         ...(opts.houseLocations === false ? { houseLocations: false } : {}),
         ...(opts.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}), indexSlug, indexLetters, minimalIds, mapSlug,
         introSlug: intro.slug, otherSlug, otherRodIds: small.map(r => r.id), otherAnchor, otherPersonIds, images, searchIndex: [], treeName: ctx.treeName?.trim() ?? '',

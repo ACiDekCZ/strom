@@ -163,3 +163,68 @@ describe('the Houses chapter in the book: as outputs show a house', () => {
         expect(chapter(book(houseTree(), 'full'))).toContain('U Prouzalů');
     });
 });
+
+describe('the Houses chapter: the house\'s portrait and the research\'s stored picture (spec 145 T14 §8, D6)', () => {
+    beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(HOUSE_NOW); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const SHA = 'c3'.repeat(32);
+    const PORTRAIT = 'data:image/jpeg;base64,UE9SVFJBSVQ=';
+    const SOURCE = 'https://commons.wikimedia.org/wiki/File:Belokamen_16.jpg';
+    const withPortrait = (): StromData => {
+        const data = houseTree();
+        data.houses = { ...(data.houses ?? {}), [HOUSE_ID]: { ...(data.houses?.[HOUSE_ID as HouseId] ?? {}), portrait: PORTRAIT, portraitSource: {
+            by: 'auto', from: { kind: 'research', file: 'I0007', sha: SHA }, region: { x: 0, y: 0, w: 1, h: 1 },
+            credit: 'Archiv Brodek', license: 'CC BY-SA 4.0', source: SOURCE,
+        } } };
+        return data;
+    };
+    /** čp. 16's look with the picture the research took over (and its address, not drawn twice). */
+    const research = () => {
+        const r = houseResearch();
+        r.look = { text: 'Zděné stavení.', images: [
+            { url: SOURCE, license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', file: 'I0007', sha: SHA, house: true, taken: true },
+            { url: SOURCE, license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', house: true },
+        ] };
+        return r;
+    };
+    const book = (data: StromData, media: boolean, env: { webPhotos?: boolean; houseStoredPicture?: (sha: string) => string | null } = {}): string =>
+        buildFamilyBook(data, {
+            ...defaultBookOptions('cs'), privacy: 'full',
+            parts: { ...defaultBookOptions('cs').parts, houses: true, media },
+        }, { dateLabel: 'x', now: HOUSE_NOW, houseResearch: h => (h.id === HOUSE_ID ? research() : null), ...env });
+    const house16 = (html: string): string => {
+        const at = html.indexOf('<h3>Bělokamen čp.\u00a016</h3>');
+        expect(at).toBeGreaterThan(0);
+        return html.slice(at, html.indexOf('class="book-house-ch"', at));
+    };
+
+    it('the portrait right after the house\'s heading with "Record excerpts and photos", its source in its caption', () => {
+        const h = house16(book(withPortrait(), true));
+        expect(h.startsWith('<h3>Bělokamen čp.\u00a016</h3><figure class="book-photo book-house-portrait">'
+            + `<img src="${PORTRAIT}" alt="Portrét domu"><figcaption>Archiv Brodek · CC BY-SA 4.0 · `
+            + `<a href="${SOURCE}" target="_blank" rel="noopener noreferrer">Zdroj: commons.wikimedia.org ↗</a></figcaption></figure>`)).toBe(true);
+        // Without the group: no portrait (the photos of the people go too).
+        expect(book(withPortrait(), false)).not.toContain('class="book-photo book-house-portrait"');
+        // A portrait of one's own: no caption.
+        const own = withPortrait();
+        own.houses![HOUSE_ID as HouseId]!.portraitSource = { by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 } };
+        expect(house16(book(own, true))).toContain(`<figure class="book-photo book-house-portrait"><img src="${PORTRAIT}" alt="Portrét domu"></figure>`);
+    });
+
+    it('the stored picture from the file read over the bridge, not its address, once; without it or with web photos off its caption with the link', () => {
+        const stored = (sha: string) => (sha === SHA ? 'data:image/jpeg;base64,U1RPUkVE' : null);
+        const on = house16(book(houseTree(), true, { houseStoredPicture: stored }));
+        expect(on).toContain('<img class="book-house-img book-house-img--stored" src="data:image/jpeg;base64,U1RPUkVE" alt="">');
+        expect(on).not.toContain('upload.wikimedia.org');
+        expect(on).not.toContain('Special:FilePath');
+        expect(on.split('Zdroj: commons.wikimedia.org ↗').length - 1).toBe(1);
+        for (const html of [book(houseTree(), true), book(houseTree(), true, { webPhotos: false, houseStoredPicture: stored })]) {
+            const h = house16(html);
+            expect(h).not.toContain('U1RPUkVE');
+            expect(h).not.toContain('<img class="book-house-img');
+            expect(h).toContain('<figure class="book-house-fig book-house-fig--link"><figcaption><span class="book-house-fig-by">Archiv Brodek · CC BY-SA 4.0 · '
+                + `<a href="${SOURCE}" target="_blank" rel="noopener noreferrer">Zdroj: commons.wikimedia.org ↗</a></span></figcaption></figure>`);
+        }
+    });
+});

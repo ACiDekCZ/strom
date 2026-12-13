@@ -80,6 +80,8 @@ import { selectionIndex, selectionText } from './view-selection-ui.js';
 import { listDisplayName, listKind } from '../person-lists.js';
 import { listKindIcon } from './list-kind-icon.js';
 import { citationMainShown } from '../citation-gates.js';
+import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures } from '../house-stored-pictures.js';
+import { researchDeviceState } from '../research-link.js';
 import {
     giftBatchActive, giftBatchDefaultSalutation, giftBatchRows, giftBatchRowSettings, giftBatchSalutation, giftOwnDiff, giftOwnParts,
     type GiftOwnSettings, type GiftRecipientRow,
@@ -327,7 +329,8 @@ function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields
 
 /** What the making needs from the app: the app's file, PNG drawing, fonts, the book's and pages' remembered choices, the fan's look. */
 function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: (html: string) => void,
-    houseShots?: GiftPackageEnv['houseShots'], houseResearch?: GiftPackageEnv['houseResearch'], history?: GiftPackageEnv['history']): GiftPackageEnv {
+    houseShots?: GiftPackageEnv['houseShots'], houseResearch?: GiftPackageEnv['houseResearch'], history?: GiftPackageEnv['history'],
+    houseStoredPictures?: GiftPackageEnv['houseStoredPictures']): GiftPackageEnv {
     // Web photos in outputs and Embed in file (Settings › Data), as the family pages and the book follow them (prod 3.33.0 N6).
     const webPhotos = SettingsManager.isOutputWebPhotos();
     const embedWeb = SettingsManager.isOutputWebPhotosEmbed(webPhotos) ? webPictureEmbedder() : null;
@@ -371,6 +374,7 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
         ...(houseResearch ? { houseResearch } : {}),
         ...(webPhotos ? {} : { webPhotos: false }),
         ...(embedWeb ? { embedWeb } : {}),
+        ...(webPhotos && houseStoredPictures ? { houseStoredPictures } : {}),
         ...(history ? { history } : {}),
     };
 }
@@ -784,6 +788,16 @@ export const giftTreeMethods = uiModule({
     },
 
     /**
+     * The pictures the research took over and keeps of the package's houses (spec 145 T14 §8): their files from the
+     * bridge (at most 800 px); none through the gateway or without the bridge.
+     */
+    async giftHouseStored(research: ReadonlyMap<HouseId, HouseResearch>): Promise<ReadonlyMap<string, string>> {
+        const b = this.houseResearchBridge();
+        if (!b || researchDeviceState()) return new Map();
+        return loadHouseStoredPictures(houseStoredPictureShas(research.values()), bridgeStoredPictureDeps(b.base));
+    },
+
+    /**
      * The research's history layer for the package's pages and book (spec 166 O3), as the book's and the
      * pages' dialogs read it (personPageHistory: the tree's layer, not one person's); none without it.
      */
@@ -981,7 +995,8 @@ export const giftTreeMethods = uiModule({
                     if (p.size !== undefined) run.sizes.set(p.step, p.size);
                     this.giftRunTick(run);
                 },
-                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d, r) => this.giftHouseShots(d, settings.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory()),
+                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d, r) => this.giftHouseShots(d, settings.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory(),
+                    (r) => this.giftHouseStored(r)),
             });
             if (ui !== u || u.run !== run) return;
             run.phase = 'done';
@@ -1073,7 +1088,8 @@ export const giftTreeMethods = uiModule({
                 onProgress: (p) => { info.progress = p; this.giftRunTick(run); },
                 onPersonDone: (row) => { info.done.push(row); this.giftRunTick(run); },
                 ...(folder ? { onPersonZip: async (name: string, blob: Blob) => { await writeToFolder(folder, name, blob); info.written.push(name); } } : {}),
-                env: giftPackageEnv(treeId, common, () => undefined, (d, r) => this.giftHouseShots(d, common.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory()),
+                env: giftPackageEnv(treeId, common, () => undefined, (d, r) => this.giftHouseShots(d, common.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory(),
+                    (r) => this.giftHouseStored(r)),
             });
             if (ui !== u || u.run !== run) return;
             run.ctrl = null;

@@ -358,7 +358,9 @@ export function bookPartAvailability(data: StromData, options: BookOptions, env:
         || unions.some(u => partnershipSourceIds(u).some(id => !!catalog[id]));
     const hasMedia = Object.values(data.persons).some(p => !!p.photo)
         || unions.some(u => !!u.photo)
-        || Object.values(catalog).some(s => (s.excerpts ?? []).length > 0);
+        || Object.values(catalog).some(s => (s.excerpts ?? []).length > 0)
+        // A house's portrait in the Houses chapter goes with the photos (spec 145 T14 §8, D6).
+        || (options.parts.houses && Object.values(data.houses ?? {}).some(h => !!h?.portrait));
     const media = personMediaIndex(data);
     const hasMaterials = persons.some(p => { const m = bookMaterialCounts(media.get(p.id)); return m.images + m.docs > 0; });
     const state = (available: boolean, key: BookPartReasonKey): BookPartState =>

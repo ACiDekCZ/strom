@@ -265,3 +265,56 @@ test.describe('The house portrait on a phone (390)', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 });
+
+test.describe('the house\'s portrait in the saved page (spec 145 T14 §8, D6)', () => {
+    test.use({ viewport: DESKTOP });
+
+    /** Save HTML with "Web photos in outputs" as asked; the file's text. */
+    async function save(page: Page, webPhotos: boolean): Promise<string> {
+        await win(page).locator('.pp-save').click();
+        const dlg = page.locator('#house-save-modal');
+        const sw = dlg.locator('[data-osw="house-photos"]');
+        if ((await sw.getAttribute('aria-checked') === 'true') !== webPhotos) await sw.click();
+        const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('.house-save-go').click()]);
+        await expect(dlg).toHaveCount(0);
+        const chunks: Buffer[] = [];
+        for await (const c of (await download.createReadStream())) chunks.push(c as Buffer);
+        return Buffer.concat(chunks).toString('utf8');
+    }
+    const between = (html: string, from: string, to: string) => {
+        const at = html.indexOf(from);
+        return at < 0 ? '' : html.slice(at, html.indexOf(to, at));
+    };
+    /** The natural size of a picture's data URL. */
+    const sizeOf = (page: Page, src: string) => page.evaluate(async (s) => {
+        const img = new Image();
+        img.src = s;
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+    }, src);
+
+    test('the portrait whole with its light box; the stored picture put in from the file (not its preview); "Web photos" off: its caption with the link', async ({ page }) => {
+        await setup(page, { features: [...BASE_FEATURES, 'house.picture'], picture: true });
+        await openPage(page);
+        await expect.poll(async () => (await portraitOf(page)).source?.by ?? null).toBe('auto');
+        const html = await save(page, true);
+        // The portrait as a picture in the file, never a reference to the app's store.
+        expect(html).toContain('<a class="pp-portrait" href="#obr-hp"');
+        expect(html).not.toContain('\u0000sm:');
+        expect(html).not.toContain('data-pool-ref');
+        expect(html).toMatch(/<img class="pp-photo" src="data:image\/[a-z]+;base64,/);
+        expect(html).toContain('id="obr-hp"');
+        // The research's stored picture from its file (320 × 240 in the fake research; its preview would be 64 × 48).
+        const look = between(html, 'id="hp-sec-look"', '</section>');
+        const src = /<figure class="hp-fig hp-fig--stored"><img class="hp-img" src="(data:image\/[a-z]+;base64,[^"]+)"/.exec(look)?.[1];
+        expect(src).toBeTruthy();
+        expect(await sizeOf(page, src!)).toEqual([320, 240]);
+        expect(look).toContain('Source: commons.wikimedia.org ↗');
+        // The switch off: the stored picture's caption with its link alone; the portrait stays.
+        const off = await save(page, false);
+        const lookOff = between(off, 'id="hp-sec-look"', '</section>');
+        expect(lookOff).toMatch(/<figure class="hp-fig hp-fig--stored"><figcaption>Archiv Brodek · CC BY-SA 4\.0 · <a href="https:\/\/commons\.wikimedia\.org/);
+        expect(lookOff).not.toContain('<img');
+        expect(off).toContain('<a class="pp-portrait" href="#obr-hp"');
+    });
+});

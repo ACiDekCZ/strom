@@ -311,6 +311,11 @@ export interface GiftPackageEnv {
     houseResearch?: (data: StromData) => Promise<ReadonlyMap<HouseId, HouseResearch> | null>;
     /** Web photos in outputs (spec 145 T8, Settings › Data): false leaves the research's web pictures out. */
     webPhotos?: boolean;
+    /**
+     * The pictures the research took over and keeps of the package's houses (spec 145 T14 §8), read from the bridge
+     * (at most 800 px) for the research's results read: sha → data URL. Only with the photos and `webPhotos`.
+     */
+    houseStoredPictures?: (research: ReadonlyMap<HouseId, HouseResearch>) => Promise<ReadonlyMap<string, string>>;
     /** Embed in file (Settings › Data): each page's and the book's web pictures put in (webPictureEmbedder). */
     embedWeb?: (html: string) => Promise<string>;
     /**
@@ -645,6 +650,13 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         // research's web pictures nor the cuts of the map (the locations in words, as the switch of the locations says).
         const webPhotos = settings.photos && env.webPhotos !== false;
         const embedWeb = webPhotos ? env.embedWeb : undefined;
+        // The pictures the research took over and keeps (spec 145 T14 §8, D6): put in from the bridge with the photos
+        // and the web pictures, whether these are embedded or not; none read: their captions with the links.
+        let houseStored: ReadonlyMap<string, string> | null = null;
+        if ((parts.pages || parts.book) && webPhotos && houseResearch?.size && env.houseStoredPictures) {
+            try { houseStored = await env.houseStoredPictures(houseResearch); } catch { houseStored = null; }
+            checkAbort(signal);
+        }
         let houseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
         if ((parts.pages || parts.book) && settings.houseLocations !== false && settings.photos && env.houseShots) {
             try { houseShots = await env.houseShots(data, houseResearch); } catch { houseShots = null; }
@@ -667,6 +679,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(houseShots?.size ? { houseMapShots: houseShots } : {}),
                 ...(houseResearch?.size ? { houseResearch } : {}),
                 ...(webPhotos ? {} : { webPhotos: false }),
+                ...(houseStored?.size ? { houseStoredPictures: houseStored } : {}),
                 // A house's story naming a living person only when the package says so (spec 145 T8; off by default).
                 houseStoriesLiving: settings.houseStoriesLiving === true,
                 ...(history ? { history } : {}),
@@ -731,6 +744,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
                 ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
                 ...(webPhotos ? {} : { webPhotos: false }),
+                ...(houseStored?.size ? { houseStoredPicture: (sha: string) => houseStored?.get(sha.toLowerCase()) ?? null } : {}),
                 ...(env.bookFanLook ? { fanLook: env.bookFanLook } : {}),
             }, async (s) => {
                 tick(s.k, s.n);

@@ -40,6 +40,9 @@ import { researchActionLabel, researchBridgeActionLabel } from './research-open-
 import { runBusy } from './busy.js';
 import { WEB_PICTURE_PARALLEL, WEB_PICTURE_TIMEOUT_MS, embedWebPictures, webPictureSources } from '../web-pictures.js';
 import { mountHouseMap, resetHouseMapState } from './house-map-ui.js';
+import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures, storedPictureLookup } from '../house-stored-pictures.js';
+import { poolRefIds } from '../image-expand.js';
+import { withImagesWhole } from '../page-images.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
 import { HOUSE_SHOT_TIMEOUT_MS, type HouseMapShots } from '../house-map-shot.js';
 import { uiModule } from './module.js';
@@ -733,7 +736,9 @@ export const housePageMethods = uiModule({
         const P = strings.houses.page;
         try {
             const b = this.houseResearchBridge();
-            const data = DataManager.getData();
+            // The house's portrait whole (spec 145 T14 §8: a saved page always has it), not a reference to the pool.
+            const tree = DataManager.getData();
+            const data = await withImagesWhole(tree, poolRefIds(tree.houses?.[house.id]));
             const research = this.housePageResearch(house);
             const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
             const now = new Date();
@@ -746,6 +751,14 @@ export const housePageMethods = uiModule({
                 : btn ? await runBusy(btn, make, { label: strings.busy.saving, timeoutMs: limit + 3000 }) ?? new Map<HouseId, HouseMapShots>()
                     : await make();
             const webPhotos = choice.webPhotos ?? SettingsManager.isOutputWebPhotos();
+            // The research's stored picture of the house (§8, D6): put in from the bridge (at most 800 px) with the
+            // web pictures, whether they are embedded or not; the research off: its caption with the link alone.
+            const shas = webPhotos && b && !researchDeviceState() ? houseStoredPictureShas([research]) : [];
+            const readStored = (): Promise<Map<string, string>> => loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b!.base));
+            const stored = !shas.length ? new Map<string, string>()
+                : btn ? await runBusy(btn, readStored, { label: strings.busy.saving, kind: 'network', timeoutMs: WEB_PICTURE_TIMEOUT_MS * 2 + 3000 }) ?? new Map<string, string>()
+                    : await readStored();
+            const storedPicture = storedPictureLookup(stored);
             let html = buildHousePageDocument(data, house, research, {
                 lang, now, research: !!b, state: b ? this.houseResearchRow(house)?.state ?? null : null,
                 look: !!b && houseFeature(b.features, 'house.look'),
@@ -754,6 +767,7 @@ export const housePageMethods = uiModule({
                 mapShots: shots.get(house.id) ?? null,
                 // Web photos in outputs (spec 145 T8, the dialog from Settings → Data): the pictures from the web or the links only.
                 webPhotos,
+                ...(storedPicture ? { storedPicture } : {}),
                 // The protection of the living (spec 151 §7) and the location (spec 145 T10), as the dialog chose.
                 privacyMode: choice.privacy ?? SettingsManager.getOutputPrivacy(),
                 location: showLocation,

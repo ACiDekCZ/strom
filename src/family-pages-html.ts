@@ -223,11 +223,16 @@ function housePageHtml(r: Render, page: SetPage): string {
     const shown = protectedHouseOutputs(prot, set.options.now).houses.find(h => h.house.id === page.id);
     if (!shown) return '';
     const privacy = setHousePrivacy(set);
+    const stored = set.houseStoredPictures;
     const body = buildHousePage(prot.tree, shown.house, set.houseResearch?.get(shown.house.id) ?? null, 'file', {
         lang: set.options.lang, now: set.options.now, names: prot.tree, privacy,
         ...(set.options.privacy === 'omit' ? { privacyMode: 'omit' as const } : {}),
         mapShots: set.houseMapShots?.get(shown.house.id) ?? null,
         webPhotos: set.webPhotos !== false,
+        // The house's portrait by the set's group of photos as the people's (spec 145 T14 §8, D6), its stored picture
+        // from the research by "Web photos in outputs".
+        ...(set.options.photos === 'none' ? { portrait: false } : {}),
+        ...(stored?.size ? { storedPicture: (sha: string) => stored.get(sha.toLowerCase()) ?? null } : {}),
         ...(set.houseStoriesLiving === false ? { storyLiving: false } : {}),
         ...(set.houseLocations === false ? { location: false } : {}),
         personLink: (id, html) => {

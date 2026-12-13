@@ -106,6 +106,11 @@ export interface BookBuildEnv {
      */
     webPhotos?: boolean;
     /**
+     * The research's stored picture of a house by its SHA-256 (spec 145 T14 §8), a data URL read from the bridge
+     * before the book; none: its caption with the link to its page. With `webPhotos` only.
+     */
+    houseStoredPicture?: (sha: string) => string | null;
+    /**
      * How the facts' marks are worked out when the book has them (spec 167 §3; the app's outputMarkOptionsNow);
      * none: from the tree alone (no bridge, not the research's tree).
      */
@@ -557,7 +562,7 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         back.push(`<section class="book-sheet book-back" id="book-small-rods">${smallRodsHtml(model.smallRods, ctx)}</section>`);
     }
     if (parts.houses && hctx) {
-        const chapter = housesChapterHtml(ctx, chapterHouses, hctx.from, data.sources, env.webPhotos !== false);
+        const chapter = housesChapterHtml(ctx, chapterHouses, hctx.from, data.sources, env.webPhotos !== false, env.houseStoredPicture);
         if (chapter) back.push(`<section class="book-sheet book-back book-houses" id="book-houses">${chapter}</section>`);
         else parts.houses = false;
     }

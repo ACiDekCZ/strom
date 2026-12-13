@@ -80,6 +80,8 @@ import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftCutIds, type GiftDepth } from '../gift-tree.js';
 import { citationMainShown } from '../citation-gates.js';
+import { researchDeviceState } from '../research-link.js';
+import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures, storedPictureLookup } from '../house-stored-pictures.js';
 
 type Kind = 'tree' | 'rods' | 'ancestors' | 'descendants' | 'gift' | 'persons' | 'house' | 'family' | 'list';
 type PersonKind = 'ancestors' | 'descendants';
@@ -301,6 +303,8 @@ function selectionOf(s: DialogState): BookSelectionSpec | null {
 let bookHouseRead: (BookHouseResearch & { base: string }) | null = null;
 /** The cuts of today's map of the last book's houses (spec 145 T3), made before it was built: its save uses them too. */
 let bookHouseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
+/** The research's stored pictures of the last book's houses (spec 145 T14 §8), sha → data URL, read before it was built. */
+let bookHouseStored: ReadonlyMap<string, string> | null = null;
 
 function housesOf(s: DialogState): TreeHouse[] {
     if (!s.houses) s.houses = collectHouses(s.data);
@@ -1898,11 +1902,14 @@ export const bookUiMethods = uiModule({
         const houseResearch = await this.pagesHouseResearch(s.est.set);
         // The cuts of the map of its houses (spec 145 T3): pictures in the file, made once and kept.
         const houseMapShots = await this.pagesHouseShots(s.est.set, houseResearch);
+        // The pictures the research took over and keeps of those houses (spec 145 T14 §8), with "Web photos in outputs".
+        const houseStoredPictures = await this.pagesHouseStored(houseResearch, pageSetOptionsOf(s).webPhotos !== false);
         if (st !== s || s.phase !== 'options' || (running && running !== s)) return;
         // A copy of the tree as it is now: it may be browsed and edited meanwhile (7b).
         s.started = {
             sel, opts: {
                 ...pageSetOptionsOf(s), ...(houseResearch ? { houseResearch } : {}), ...(houseMapShots ? { houseMapShots } : {}),
+                ...(houseStoredPictures?.size ? { houseStoredPictures } : {}),
                 // The facts' marks as the app works them out now (spec 167 §3): the bridge, the research's tree.
                 ...(s.pages.groups.reliability ? { marks: this.outputMarkOptionsNow() } : {}),
             },
@@ -2099,6 +2106,19 @@ export const bookUiMethods = uiModule({
     },
 
     /**
+     * The research's stored pictures of a set's house pages (spec 145 T14 §8): their files from the bridge (at most
+     * 800 px) with "Web photos in outputs"; null none (no bridge, the gateway, none taken over).
+     */
+    async pagesHouseStored(research: ReadonlyMap<HouseId, HouseResearch> | null, webPhotos: boolean): Promise<ReadonlyMap<string, string> | null> {
+        const b = this.houseResearchBridge();
+        if (!research || !b || !webPhotos || researchDeviceState()) return null;
+        const shas = houseStoredPictureShas(research.values());
+        if (!shas.length) return null;
+        const got = await loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b.base));
+        return got.size ? got : null;
+    },
+
+    /**
      * The cuts of the map of a set's house pages (spec 145 T3): today's map and the research's historical layers of
      * each house whose location the pages show; null none (offline without them kept, no consent to the map: the
      * location in words, no error).
@@ -2135,6 +2155,7 @@ export const bookUiMethods = uiModule({
     async loadBookHouses(options: BookOptions, data: StromData): Promise<void> {
         bookHouseRead = null;
         bookHouseShots = null;
+        bookHouseStored = null;
         const b = this.houseResearchBridge();
         if (!(options.parts.houses || options.parts.houseIndex || options.selection.kind === 'house') || !hasNumberedHouse(data)) return;
         if (b) {
@@ -2142,6 +2163,12 @@ export const bookUiMethods = uiModule({
                 const got = await loadBookHouseResearch(b.base, bookSelectionHouses(data, options));
                 bookHouseRead = { base: b.base, ...got };
             } catch { /* built from the tree */ }
+        }
+        // The pictures the research took over and keeps of the chapter's houses (spec 145 T14 §8): their files from
+        // the bridge (at most 800 px) with "Web photos in outputs", whether the book embeds the web pictures or not.
+        if (options.parts.houses && b && bookHouseRead && SettingsManager.isOutputWebPhotos() && !researchDeviceState()) {
+            const shas = houseStoredPictureShas(bookHouseRead.research.values());
+            if (shas.length) bookHouseStored = await loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b.base));
         }
         // The Houses chapter's locations (spec 145 T3): a cut of today's map of each house whose location outputs may
         // show, made once and kept; none (offline, no consent to the map, an error): its coordinates only.
@@ -2171,6 +2198,7 @@ export const bookUiMethods = uiModule({
             houseResearch: (house) => read?.research.get(house.id) ?? this.houseResearchRead(house),
             houseMapShot: (house) => bookHouseShots?.get(house.id)?.today ?? null,
             webPhotos: SettingsManager.isOutputWebPhotos(),
+            ...(read && bookHouseStored?.size ? { houseStoredPicture: storedPictureLookup(bookHouseStored)! } : {}),
             // The facts' marks as the app works them out now (spec 167 §3): the bridge, the research's tree.
             ...(options.reliability ? { marks: this.outputMarkOptionsNow() } : {}),
             // The ancestor fan's page (spec 169 D1, D3): the look Settings keep, the centre in focus when none is chosen.

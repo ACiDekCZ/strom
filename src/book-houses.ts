@@ -18,19 +18,23 @@
  * pictures of the house and its town under a free licence (spec 145 T8): from
  * the web by the setting "Web photos in outputs" (default; a plain http(s)
  * <img>, without the network the caption with its link stays) or the caption
- * and the link only. Pure and DOM-free.
+ * and the link only; the picture the research took over and keeps from its
+ * file read over the bridge before the book (spec 145 T14 §8: no address).
+ * The house's portrait under its heading with the group "Record excerpts and
+ * photos" (§8, D6), its source in its caption. Pure and DOM-free.
  */
 
 import type { PersonId, StromData } from './types.js';
 import type { BookCtx, BookHouseEntry } from './book-blocks.js';
-import type { HouseResearch, HouseSource, HouseStoryText } from './house-bridge.js';
+import type { HouseLookImage, HouseResearch, HouseSource, HouseStoryText } from './house-bridge.js';
+import { isStoredHousePicture } from './house-stored-pictures.js';
 import { safeHttpUrl } from './validation.js';
 import { proseHtml } from './story-text.js';
 import { getStringsForLang } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
 import { houseInteresting, houseTitle, type TreeHouse } from './houses.js';
-import { houseTreeRows, pictureSrc } from './house-page.js';
+import { housePortraitCredit, housePortraitSourceUrl, houseTreeRows, pictureSrc } from './house-page.js';
 import { researchSourceRef } from './research-link.js';
 import { houseCoordsText, houseElsewhereHtml, houseSureText, type HouseMapPoint } from './house-map.js';
 import type { HouseMapShot } from './house-map-shot.js';
@@ -66,7 +70,8 @@ function hostOf(url: string): string {
  * house of the chapter (`seen`). Each its caption (what it shows, author · licence · link); with `web` the picture
  * itself from its address (no referrer, empty alt: without the network it takes no room).
  */
-function picturesHtml(research: HouseResearch | null, web: boolean, seen: Set<string>, townLabel: string): string {
+function picturesHtml(research: HouseResearch | null, web: boolean, seen: Set<string>, S: { townLabel: string; housePhoto: string; source: (host: string) => string },
+    stored?: (sha: string) => string | null): string {
     const fig = (url: string, what: string, by: string): string => {
         // A Commons file page drawn from its Special:FilePath; another page only linked (pictureSrc).
         const src = web ? pictureSrc(url) : null;
@@ -76,7 +81,28 @@ function picturesHtml(research: HouseResearch | null, web: boolean, seen: Set<st
             + `${what ? `<span class="book-house-fig-what">${esc(what)}</span>` : ''}`
             + `<span class="book-house-fig-by">${by ? `${esc(by)} · ` : ''}${link}</span></figcaption></figure>`;
     };
-    const own = (research?.look?.images ?? []).flatMap(im => {
+    // The picture the research took over and keeps (spec 145 T14 §8): from its file read before the book, whatever its
+    // licence (as the house page); not read (the research off, an older one): its caption with the link to its page.
+    const storedFig = (im: HouseLookImage & { sha: string }): string => {
+        const data = web ? stored?.(im.sha) ?? null : null;
+        const src = data && /^data:image\//.test(data) ? data : null;
+        const url = im.url ? safeHttpUrl(im.url) : null;
+        const img = src ? `<img class="book-house-img book-house-img--stored" src="${esc(src)}" alt="">` : '';
+        const by = [im.credit, im.license].filter(Boolean).map(t => esc(t!));
+        if (url) by.push(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(S.source(hostOf(url)))}</a>`);
+        return `<figure class="book-house-fig${img ? '' : ' book-house-fig--link'}">${img}<figcaption>`
+            + `<span class="book-house-fig-by">${by.length ? by.join(' · ') : esc(S.housePhoto)}</span></figcaption></figure>`;
+    };
+    const all = research?.look?.images ?? [];
+    // An address the research took over is not drawn twice.
+    for (const im of all) if (isStoredHousePicture(im) && im.url) { const u = safeHttpUrl(im.url); if (u) seen.add(u); }
+    const own = all.flatMap(im => {
+        if (isStoredHousePicture(im)) {
+            const key = `sha:${im.sha.toLowerCase()}`;
+            if (seen.has(key)) return [];
+            seen.add(key);
+            return [storedFig(im)];
+        }
         const url = im.license && im.url ? safeHttpUrl(im.url) : null;
         if (!url || seen.has(url)) return [];
         seen.add(url);
@@ -89,7 +115,7 @@ function picturesHtml(research: HouseResearch | null, web: boolean, seen: Set<st
         return [fig(url, p.shows, [p.credit, p.license].filter(Boolean).join(' · '))];
     });
     return (own.length ? `<div class="book-house-figs">${own.join('')}</div>` : '')
-        + (town.length ? `<div class="book-sub">${esc(townLabel)}</div><div class="book-house-figs">${town.join('')}</div>` : '');
+        + (town.length ? `<div class="book-sub">${esc(S.townLabel)}</div><div class="book-house-figs">${town.join('')}</div>` : '');
 }
 
 /** The chapter's notes: each source once, numbered in the order it is first cited. */
@@ -133,7 +159,7 @@ class HouseNotes {
  * book's drops a source no shown person cites, while the research's items of the house cite it).
  */
 export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapterEntry[], from: number,
-    sources: StromData['sources'] = ctx.tree.sources, webPhotos = true): string {
+    sources: StromData['sources'] = ctx.tree.sources, webPhotos = true, storedPicture?: (sha: string) => string | null): string {
     const S = getStringsForLang(ctx.lang);
     const B = S.book;
     const H = S.houses;
@@ -165,6 +191,17 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
         const out = e.out;
         if (out.hidden.events || out.hidden.facts || out.hidden.location || out.persons.some(p => p.recent || p.living) || out.livingLeft) shielded = true;
         const parts: string[] = [`<h3>${esc(houseTitle(h))}</h3>`];
+        // The house's portrait (spec 145 T14 §8, D6) with the photos of the book's people (the group "Record excerpts and
+        // photos"), its author, licence and source in its caption.
+        const portrait = ctx.parts.media ? ctx.tree.houses?.[h.id] : undefined;
+        if (portrait?.portrait && /^data:image\//.test(portrait.portrait)) {
+            const credit = housePortraitCredit(portrait.portraitSource);
+            const url = housePortraitSourceUrl(portrait.portraitSource);
+            const link = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(H.portrait.source(hostOf(url)))}</a>` : '';
+            const caption = [credit ? esc(credit) : '', link].filter(Boolean).join(' · ');
+            parts.push(`<figure class="book-photo book-house-portrait"><img src="${esc(portrait.portrait)}" alt="${esc(H.portrait.thumb)}">`
+                + `${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`);
+        }
         if (e.name) parts.push(`<div class="book-house-alias"><em>${esc(e.name)}</em></div>`);
         // Its story first (spec 145 T4): the approved text, or a draft printed as the story (T8); its sources among the chapter's notes.
         if (e.story) {
@@ -179,7 +216,8 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
         // The research's description of the building, its pictures and its town's (spec 145 T8).
         const look = e.research?.look?.text?.trim();
         if (look) parts.push(`<p class="book-house-text">${esc(look)}</p>`);
-        const pictures = picturesHtml(e.research, webPhotos, seenPictures, P.lookPictures);
+        const pictures = picturesHtml(e.research, webPhotos, seenPictures,
+            { townLabel: P.lookPictures, housePhoto: H.portrait.housePhoto, source: H.portrait.source }, storedPicture);
         if (pictures) parts.push(pictures);
         // Its location (spec 145 T3): the cut of today's map with the house's point, its coordinates, how sure it is.
         if (e.map) {

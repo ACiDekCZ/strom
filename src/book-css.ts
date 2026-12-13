@@ -192,6 +192,11 @@ a { color: inherit; }
 .book-photo--couple { width: auto; float: none; margin: 4mm 0; break-inside: avoid; page-break-inside: avoid; }
 .book-photo--couple img { display: block; width: 100%; max-height: 110mm; object-fit: contain; border-radius: 4px; }
 .book-photo--couple figcaption { margin-top: 1.5mm; font-size: 10pt; color: #5c5546; }
+/* A house's portrait in the Houses chapter (spec 145 T14 §8): as a person's photo, its source in a caption; whole on a printed page. */
+.book-house-portrait { break-inside: avoid; page-break-inside: avoid; }
+.book-house-portrait img { display: block; width: 100%; border-radius: 4px; }
+.book-house-portrait figcaption { margin-top: 1.5mm; font-size: 8pt; color: #5c5546; overflow-wrap: anywhere; }
+.book-house-portrait a { color: #8a5a2b; }
 /* "Family together" (spec 085 §2h): the family's shared events once, between two rules */
 .book-together { border-top: 1px solid #e3dccd; border-bottom: 1px solid #e3dccd; padding: 2px 0 8px; break-inside: avoid; }
 .book-together .book-sub { margin-top: 8px; }

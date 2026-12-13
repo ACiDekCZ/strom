@@ -566,6 +566,24 @@ describe('house page — the house\'s portrait (spec 145 T14 §1, §6, §9)', ()
         expect(file).toContain('src="data:image/jpeg;base64,WFla"');
     });
 
+    it('§8 (D6): the file\'s stored picture by "Web photos in outputs" (off: its caption with the link); its portrait always, false leaves it out', () => {
+        const data = withPortrait(researchSource);
+        const r = houseResearch();
+        r.look = { text: 'Stavení', images: [{ url: 'https://commons.wikimedia.org/wiki/File:Dum.jpg', license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', file: 'I0007', sha: SHA, house: true, taken: true }] };
+        const stored = () => 'data:image/jpeg;base64,WFla';
+        const on = buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true, storedPicture: stored });
+        expect(look(on)).toContain('src="data:image/jpeg;base64,WFla"');
+        expect(hero(on)).toContain('href="#obr-hp"');
+        const off = buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true, webPhotos: false, storedPicture: stored });
+        expect(look(off)).not.toContain('WFla');
+        expect(look(off)).toMatch(/<figure class="hp-fig hp-fig--stored"><figcaption>Archiv Brodek · CC BY-SA 4\.0 · <a href="https:\/\/commons\.wikimedia\.org\/wiki\/File:Dum\.jpg" target="_blank" rel="noopener noreferrer">/);
+        // The portrait is not a web photo: the saved page keeps it with the switch off.
+        expect(hero(off)).toContain('href="#obr-hp"');
+        const none = buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true, portrait: false });
+        expect(hero(none)).not.toContain('pp-portrait');
+        expect(none).not.toContain('obr-hp');
+    });
+
     it('§9: the take-over button only with an address to take; its task instead of it; the reason of one not taken', () => {
         const data = houseTree();
         const r = houseResearch();

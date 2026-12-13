@@ -5,7 +5,7 @@
  * left (no web picture, no cut of the map, the location in words). Fictional houses (helpers/house-book-fixture.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HouseId, PersonId } from '../types.js';
+import type { HouseId, PersonId, StromData } from '../types.js';
 import type { HouseResearch } from '../house-bridge.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftSettings } from '../gift-tree.js';
 import { parseGiftMemory } from '../gift-memory.js';
@@ -43,12 +43,12 @@ function settings(extra: Partial<GiftSettings> = {}): GiftSettings {
 
 interface Made { files: { path: string; text: string }[]; shotsAsked: number; embedded: number }
 
-async function make(s: GiftSettings, env: Partial<GiftPackageEnv> = {}, r: HouseResearch | null = research()): Promise<Made> {
+async function make(s: GiftSettings, env: Partial<GiftPackageEnv> = {}, r: HouseResearch | null = research(), data: StromData = houseTree()): Promise<Made> {
     let shotsAsked = 0;
     let embedded = 0;
     const shot = { view: 'today', label: 'Today', src: 'data:image/png;base64,TODAYCUT', width: 600, height: 300, attribution: 'OSM' };
     const result = await buildGiftPackage({
-        data: houseTree(), settings: s, treeName: 'Prouzal',
+        data, settings: s, treeName: 'Prouzal',
         env: {
             now: HOUSE_NOW, pause: async () => {},
             book: { parts: { houses: true } },
@@ -140,5 +140,66 @@ describe('D. "Without photos – smaller": no picture of a house or a town, no g
     it('without photos the locations still follow their own switch (Hide: none in words either)', async () => {
         const m = await make(settings({ photos: false, houseLocations: false }));
         for (const f of m.files) expect(f.text.includes('49.5000° N'), f.path).toBe(false);
+    });
+});
+
+describe('E. the house\'s portrait and the research\'s stored picture (spec 145 T14 §8, D6)', () => {
+    const SHA = 'c3'.repeat(32);
+    const PORTRAIT = 'data:image/jpeg;base64,UE9SVFJBSVQ=';
+    const SOURCE = 'https://commons.wikimedia.org/wiki/File:Belokamen_16.jpg';
+    const withPortrait = (): StromData => {
+        const d = houseTree();
+        d.houses = { ...(d.houses ?? {}), [HOUSE_ID]: { ...(d.houses?.[HOUSE_ID as HouseId] ?? {}), portrait: PORTRAIT, portraitSource: {
+            by: 'auto', from: { kind: 'research', file: 'I0007', sha: SHA }, region: { x: 0, y: 0, w: 1, h: 1 },
+            credit: 'Archiv Brodek', license: 'CC BY-SA 4.0', source: SOURCE,
+        } } };
+        return d;
+    };
+    const withStored = (): HouseResearch => {
+        const r = research();
+        r.look = { text: 'Zděné stavení.', images: [{ url: SOURCE, license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', file: 'I0007', sha: SHA, house: true, taken: true }] };
+        return r;
+    };
+    const asked: string[][] = [];
+    const stored: Partial<GiftPackageEnv> = {
+        houseStoredPictures: async (r) => {
+            const shas = [...r.values()].flatMap(x => (x.look?.images ?? []).map(im => im.sha ?? '')).filter(Boolean);
+            asked.push(shas);
+            return new Map([[SHA, 'data:image/jpeg;base64,U1RPUkVE']]);
+        },
+    };
+    beforeEach(() => { asked.length = 0; });
+
+    it('with photos: the portrait in the house page and the book, the stored picture from the bridge in both', async () => {
+        const m = await make(settings(), stored, withStored(), withPortrait());
+        expect(asked).toEqual([[SHA]]);
+        const page = housePageOf(m)!.text;
+        expect(page).toContain('class="pp-portrait"');
+        expect(page).toContain(PORTRAIT);
+        expect(page).toContain('src="data:image/jpeg;base64,U1RPUkVE"');
+        const book = bookOf(m)!.text;
+        expect(book).toContain('class="book-photo book-house-portrait"');
+        expect(book).toContain('class="book-house-img book-house-img--stored" src="data:image/jpeg;base64,U1RPUkVE"');
+    });
+
+    it('"Without photos – smaller": no portrait anywhere, the stored picture not read, its caption with the link', async () => {
+        const m = await make(settings({ photos: false }), stored, withStored(), withPortrait());
+        expect(asked).toEqual([]);
+        for (const f of m.files) {
+            expect(f.text, f.path).not.toContain(PORTRAIT);
+            expect(f.text, f.path).not.toContain('U1RPUkVE');
+            expect(f.text, f.path).not.toContain('class="pp-portrait"');
+            expect(f.text, f.path).not.toContain('class="book-photo book-house-portrait"');
+        }
+        expect(housePageOf(m)!.text).toMatch(/<figure class="hp-fig hp-fig--stored"><figcaption>Archiv Brodek · CC BY-SA 4\.0 · <a href="https:\/\/commons\.wikimedia\.org/);
+        expect(bookOf(m)!.text).toContain('book-house-fig--link');
+    });
+
+    it('"Web photos in outputs" off: the portrait stays (photos on), the stored picture not read', async () => {
+        const m = await make(settings(), { ...stored, webPhotos: false }, withStored(), withPortrait());
+        expect(asked).toEqual([]);
+        expect(housePageOf(m)!.text).toContain('class="pp-portrait"');
+        expect(bookOf(m)!.text).toContain('class="book-photo book-house-portrait"');
+        for (const f of m.files) expect(f.text, f.path).not.toContain('U1RPUkVE');
     });
 });
