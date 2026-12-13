@@ -212,7 +212,8 @@ function rootOf(data: StromData, active: boolean, scope: HealthScope): PersonId 
 }
 
 /** An import's people for the Data issues' view (undefined: the whole tree). */
-function healthImportIds(scope: HealthScope, data: StromData): string[] | undefined {
+/** The people whose findings a report's Data issues lists and counts (null: the whole tree). */
+function healthScopeIds(scope: HealthScope, data: StromData): string[] | undefined {
     const people = healthScopePeople(scope, data);
     return people ? [...people] : undefined;
 }
@@ -465,7 +466,9 @@ export const treeHealthMethods = uiModule({
         const host = document.getElementById(HEALTH_ERRORS_ID);
         if (host && !run.older) {
             this.renderHealthErrors(host, treeId, data, result, {
-                filter: opts.filter, focus: opts.focus, personIds: scope.kind === 'import' ? healthImportIds(scope, data) : undefined,
+                // The scope's people, as its Summary and section head count them (a person's report: that
+                // person's findings only, spec 184 K0.2), never the whole tree's beside them.
+                filter: opts.filter, focus: opts.focus, personIds: healthScopeIds(scope, data),
             });
         }
         const section = opts.focus ? 'errors' : opts.section;

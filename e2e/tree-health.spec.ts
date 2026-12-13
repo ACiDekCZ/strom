@@ -259,6 +259,17 @@ test.describe('tree check: the report', () => {
         await expect(win.locator('.kst-rep').nth(0)).toHaveAttribute('aria-current', 'true');
     });
 
+    test('a person\'s report counts the person\'s data issues alike in the Summary, the section head and its body (spec 184 K0.2)', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'marie' } }), treeId);
+        const summary = (await section(page, 'summary').locator('.kst-counts').first().textContent())?.trim();
+        expect(summary).toBeTruthy();
+        // Not the whole tree's numbers (1 error, 1 to check · 2 leads): Marie's own.
+        expect(summary).not.toBe('1 error, 1 to check · 2 leads');
+        await expect(section(page, 'errors').locator('.vq-summary-text')).toHaveText(summary!);
+        await expect(section(page, 'errors').locator('.vq-filter, .vq-group').filter({ hasText: 'Death date is before birth date' })).toHaveCount(0);
+    });
+
     test('a person deleted: "(no longer in the tree)" in the list, the report opens, the person\'s steps say why instead of a button', async ({ page }) => {
         const treeId = await importTree(page, lhotak());
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'vaclav' } }), treeId);

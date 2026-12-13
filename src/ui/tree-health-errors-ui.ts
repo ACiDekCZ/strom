@@ -170,7 +170,7 @@ export const healthErrorsMethods = uiModule({
      * only one severity ("Leads n ›" of the Tree overview opens on the leads).
      * `opts.focus`: opened from a finding of the Table view (spec 073 §7.4) —
      * its group open and scrolled to (a finding marked "Not an error": the
-     * marked findings). `opts.personIds`: the report of an import or a merge —
+     * marked findings). `opts.personIds`: a report of a person, a line, an import or a merge —
      * only the findings about those people.
      */
     renderHealthErrors(host: HTMLElement, treeId: string, treeData: StromData, result: TreeValidationResult, opts: HealthErrorsOptions = {}): void {
