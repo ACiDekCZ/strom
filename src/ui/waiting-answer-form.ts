@@ -17,10 +17,17 @@
  * A task asking to take back facts or records (`takeBack`, feature `task.takeBack`): what it would take back and
  * Yes / No above the field, which stays for an answer in other words; Yes and No send the research's own words
  * (`yes` / `no`) as they are, the same way as a written answer.
+ *
+ * A letter, a family's question, another item (spec 185 §2, §3, §5): the research's question above the label (`ask`,
+ * clamped to three lines with more / less on a phone), files to go with the answer (`file`; held here, never in the
+ * draft), more buttons between Send and Cancel (`extra`), and an answer given meanwhile elsewhere (409
+ * `waiting.answered`): that answer quoted, "Replace with this one" and "Keep" (the text written kept as the draft).
  */
 
-import { strings } from '../strings.js';
-import type { WaitingTakeBack } from '../research-link.js';
+import { strings, getCurrentLanguage } from '../strings.js';
+import type { LiveAnswered, WaitingTakeBack } from '../research-link.js';
+import { formatLiveClock } from '../live-time.js';
+import { formatFileSize } from '../format.js';
 import {
     WAITING_ANSWER_MAX, WAITING_CHECKS, clearWaitingDraft, readWaitingDraft, waitingAnswerText, waitingCheckNote, writeWaitingDraft,
     type WaitingCheck,
@@ -43,7 +50,12 @@ export type WaitingAnswerOutcome =
     /** Nothing sent (a send of this item runs already, or the pairing asked first was left). */
     | 'skipped'
     /** A check sealed as the app paired here: the pairing no longer holds (forgotten here; spec 175 K1.3). */
-    | 'unpaired';
+    | 'unpaired'
+    /** The task has an answer already, not taken up yet (409 waiting.answered, spec 185 §5): shown with Replace / Keep. */
+    | 'answered';
+
+/** What the host's send says: how it went, or the answer the task holds already (409 waiting.answered, spec 185 §5). */
+export type WaitingAnswerSendResult = WaitingAnswerOutcome | { answered: LiveAnswered };
 
 export type WaitingAnswerError = 'busy' | 'fail' | 'unpaired';
 
@@ -64,8 +76,8 @@ export interface WaitingAnswerFormOptions {
     task: string;
     /** Unique per place it is drawn in (ids of the field, its hint and error). */
     idPrefix: string;
-    /** `check`: the choice of a check of a site (only with `check`). */
-    send: (text: string, check?: WaitingCheck) => Promise<WaitingAnswerOutcome>;
+    /** `check`: the choice of a check of a site (only with `check`); `files`: those chosen to go with the answer (`file`). */
+    send: (text: string, check?: WaitingCheck, files?: readonly File[]) => Promise<WaitingAnswerSendResult>;
     /** Cancel: the host closes the form (the draft stays). */
     cancel: () => void;
     /** After a send that ends the form ('saved', 'gone', 'no-answer'): the host closes it. */
@@ -90,6 +102,25 @@ export interface WaitingAnswerFormOptions {
     sendLabel?: () => string;
     /** The task asks to take back (`task.takeBack`): Yes / No above the field send its `yes` / `no` word. */
     takeBack?: WaitingTakeBack;
+    /** The research's question above the label (spec 185 §2), and its second line (a sent letter: to whom · sent on). */
+    ask?: string;
+    askTo?: string;
+    /** The question clamped to three lines with more / less (a phone, the overview's sheet). */
+    askClamp?: boolean;
+    /** Files go with the answer (`writes.file`, spec 185 §2): "Add a file" under the field, the files to `send`. */
+    file?: { accept: string };
+    /** More buttons between Send and Cancel (spec 185 §6). */
+    extra?: readonly HTMLElement[];
+    /** "Replace with this one" of an answer given meanwhile (409 waiting.answered): the answer kept changed to this text. */
+    replace?: (text: string, answer: LiveAnswered) => Promise<WaitingAnswerSendResult>;
+}
+
+/** Where and when an answer given meanwhile was given ("on the device Phone", "14:41"; spec 185 §5). */
+export function answeredWhereWhen(a: LiveAnswered, now = Date.now()): { where: string; when: string } {
+    const T = strings.live.waitingTask;
+    const where = a.givenIn === 'terminal' ? T.answeredInResearch : a.device?.name ? T.answeredOnDevice(a.device.name) : T.answeredInApp;
+    const at = Date.parse(a.at);
+    return { where, when: Number.isFinite(at) ? formatLiveClock(at, now, getCurrentLanguage()) : '' };
 }
 
 /** The label of each choice of a check (the research's own words in its CLI). */
@@ -124,6 +155,13 @@ export class WaitingAnswerForm {
     private finished = false;
     private readonly choices: HTMLInputElement[] = [];
     private readonly takeBackButtons: HTMLButtonElement[] = [];
+    /** Files chosen to go with the answer (never in the draft). */
+    private files: File[] = [];
+    private readonly filesList: HTMLElement | null = null;
+    /** An answer given meanwhile (409 waiting.answered): its block above the label while shown. */
+    private answered: LiveAnswered | null = null;
+    private readonly answeredBox: HTMLElement;
+    private readonly keepDraftLine: HTMLElement;
 
     constructor(opts: WaitingAnswerFormOptions) {
         this.opts = opts;
@@ -131,6 +169,12 @@ export class WaitingAnswerForm {
         const id = opts.idPrefix.replace(/[^A-Za-z0-9_-]/g, '_');
         this.root = node('div', 'waiting-answer');
         this.root.dataset.task = opts.task;
+        // The research's question (spec 185 §2): plain text above the label, no frame.
+        if (opts.ask) this.root.appendChild(this.askEl(opts.ask, opts.askTo, !!opts.askClamp));
+        else if (opts.askTo) this.root.appendChild(node('p', 'waiting-answer__ask-to', opts.askTo));
+        this.answeredBox = node('div', 'waiting-answer__answered');
+        this.answeredBox.hidden = true;
+        this.root.appendChild(this.answeredBox);
         const label = node('label', 'waiting-answer__label', opts.label ?? (opts.check ? T.checkNoteLabel : T.answerLabel));
         label.htmlFor = `${id}-text`;
         let pick: HTMLElement | null = null;
@@ -190,7 +234,35 @@ export class WaitingAnswerForm {
             box.append(asks, row);
             this.root.appendChild(box);
         }
-        this.root.append(label, this.textarea, foot, this.errorLine);
+        this.root.append(label, this.textarea);
+        this.keepDraftLine = node('p', 'waiting-answer__draft waiting-answer__keep-draft', T.answerKeepDraft);
+        this.keepDraftLine.hidden = true;
+        this.root.appendChild(this.keepDraftLine);
+        if (opts.file && !opts.check && !opts.fixed) {
+            // Files with the answer (spec 185 §2): chosen here, sent by the host before the text.
+            const add = node('button', 'link-button waiting-answer__file-add', strings.live.waitingWrite.file);
+            add.type = 'button';
+            const input = node('input', 'waiting-answer__file-input');
+            input.type = 'file';
+            input.multiple = true;
+            input.accept = opts.file.accept;
+            input.hidden = true;
+            input.tabIndex = -1;
+            input.addEventListener('change', () => {
+                const picked = [...(input.files ?? [])];
+                input.value = '';
+                if (picked.length) {
+                    this.files = [...this.files, ...picked];
+                    this.drawFiles();
+                    this.update();
+                }
+            });
+            add.onclick = () => { if (!this.busy && !this.finished) input.click(); };
+            this.filesList = node('ul', 'waiting-answer__files');
+            this.filesList.hidden = true;
+            this.root.append(this.filesList, add, input);
+        }
+        this.root.append(foot, this.errorLine);
         if (opts.buttons !== false) {
             const row = node('div', 'waiting-answer__buttons');
             const send = node('button', 'waiting-action waiting-action--primary waiting-answer__send', opts.sendLabel?.() ?? T.answerSend);
@@ -199,7 +271,7 @@ export class WaitingAnswerForm {
             const cancel = node('button', 'waiting-action waiting-action--link waiting-answer__cancel', T.cancel);
             cancel.type = 'button';
             cancel.onclick = () => this.cancel();
-            row.append(send, cancel);
+            row.append(send, ...(opts.extra ?? []), cancel);
             const draft = node('p', 'waiting-answer__draft', T.draftKept);
             this.root.append(row, draft);
             this.sendBtn = send;
@@ -293,13 +365,26 @@ export class WaitingAnswerForm {
         return this.sendNow(word, null);
     }
 
-    private async sendNow(text: string, check: WaitingCheck | null): Promise<WaitingAnswerOutcome> {
+    private sendNow(text: string, check: WaitingCheck | null): Promise<WaitingAnswerOutcome> {
+        const files = this.files.length ? [...this.files] : undefined;
+        return this.run(() => this.opts.check && check ? this.opts.send(text, check)
+            : files ? this.opts.send(text, undefined, files) : this.opts.send(text));
+    }
+
+    private async run(go: () => Promise<WaitingAnswerSendResult>): Promise<WaitingAnswerOutcome> {
         this.keepDraftNow();
         this.busy = true;
         this.update();
         let outcome: WaitingAnswerOutcome;
         try {
-            outcome = this.opts.check && check ? await this.opts.send(text, check) : await this.opts.send(text);
+            const res = await go();
+            if (typeof res === 'object' && res) {
+                this.busy = false;
+                this.err = null;
+                this.showAnswered(res.answered);
+                return 'answered';
+            }
+            outcome = res;
         } catch {
             outcome = 'fail';
         }
@@ -307,6 +392,7 @@ export class WaitingAnswerForm {
         if (outcome === 'saved' || outcome === 'gone') {
             this.finished = true;
             this.err = null;
+            this.files = [];
             if (!this.opts.fixed) clearWaitingDraft(this.opts.treeId, this.opts.task);
         } else {
             this.err = outcome === 'busy' || outcome === 'fail' || outcome === 'unpaired' ? outcome : null;
@@ -314,6 +400,103 @@ export class WaitingAnswerForm {
         this.update();
         if (outcome === 'saved' || outcome === 'gone' || outcome === 'no-answer') this.opts.done?.(outcome);
         return outcome;
+    }
+
+    /** The files chosen to go with the answer. */
+    get chosenFiles(): readonly File[] {
+        return this.files;
+    }
+
+    /** The question: its text (addresses as plain text), the second line, and more / less when it is clamped and overflows. */
+    private askEl(ask: string, to: string | undefined, clamp: boolean): HTMLElement {
+        const T = strings.live.waitingTask;
+        const box = node('div', 'waiting-answer__ask-box');
+        const text = node('p', 'waiting-answer__ask', ask);
+        box.appendChild(text);
+        if (clamp) {
+            text.classList.add('is-clamped');
+            const more = node('button', 'link-button waiting-answer__ask-more', T.askMore);
+            more.type = 'button';
+            more.hidden = true;
+            more.setAttribute('aria-expanded', 'false');
+            more.onclick = () => {
+                const open = text.classList.toggle('is-open');
+                more.textContent = open ? T.askLess : T.askMore;
+                more.setAttribute('aria-expanded', String(open));
+            };
+            box.appendChild(more);
+            // Shown only when the three lines hide some of it (measured once drawn).
+            const measure = (): void => {
+                if (!text.isConnected) return;
+                more.hidden = !(text.scrollHeight > text.clientHeight + 1 || text.classList.contains('is-open'));
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(measure));
+        }
+        if (to) box.appendChild(node('p', 'waiting-answer__ask-to', to));
+        return box;
+    }
+
+    private drawFiles(): void {
+        const list = this.filesList;
+        if (!list) return;
+        const T = strings.live.waitingTask;
+        list.replaceChildren();
+        this.files.forEach((f, i) => {
+            const row = node('li', 'waiting-answer__file');
+            const name = node('span', 'waiting-answer__file-name', f.name || 'file');
+            name.title = f.name;
+            const size = node('span', 'waiting-answer__file-size', formatFileSize(f.size, getCurrentLanguage()));
+            const x = node('button', 'waiting-answer__file-remove', '×');
+            x.type = 'button';
+            x.setAttribute('aria-label', T.fileRemove(f.name || 'file'));
+            x.onclick = () => {
+                if (this.busy) return;
+                this.files = this.files.filter((_, j) => j !== i);
+                this.drawFiles();
+                this.update();
+            };
+            row.append(name, size, x);
+            list.appendChild(row);
+        });
+        list.hidden = this.files.length === 0;
+    }
+
+    /**
+     * An answer given meanwhile (409 waiting.answered, spec 185 §5): it quoted with where and when, "Replace with this
+     * one" (only where the host can change it) and "Keep" — the text written stays and goes to the draft.
+     */
+    private showAnswered(a: LiveAnswered): void {
+        const T = strings.live.waitingTask;
+        this.answered = a;
+        const box = this.answeredBox;
+        box.replaceChildren();
+        const { where, when } = answeredWhereWhen(a);
+        const head = node('p', 'waiting-answer__answered-head', T.answeredElsewhere(where, when));
+        const quote = node('blockquote', 'waiting-answer__answered-quote', a.text);
+        const row = node('div', 'waiting-answer__answered-buttons');
+        if (this.opts.replace) {
+            const replace = node('button', 'waiting-action waiting-action--secondary waiting-answer__replace', T.answerReplace);
+            replace.type = 'button';
+            replace.onclick = () => { void this.replaceAnswered(); };
+            row.appendChild(replace);
+        }
+        const keep = node('button', 'waiting-action waiting-action--link waiting-answer__keep', T.answerKeep);
+        keep.type = 'button';
+        keep.onclick = () => this.cancel();
+        row.appendChild(keep);
+        box.append(head, quote, row);
+        box.hidden = false;
+        this.keepDraftLine.hidden = false;
+        this.root.classList.add('is-answered');
+        this.update();
+        (row.firstElementChild as HTMLElement | null)?.focus({ preventScroll: false });
+    }
+
+    private async replaceAnswered(): Promise<void> {
+        const a = this.answered;
+        const text = this.text;
+        if (!a || !this.opts.replace || this.busy || this.finished || text === null) return;
+        await this.run(() => this.opts.replace!(text, a));
     }
 
     private keepDraftSoon(): void {
@@ -334,6 +517,9 @@ export class WaitingAnswerForm {
         this.textarea.readOnly = this.busy;
         for (const r of this.choices) r.disabled = this.busy;
         for (const b of this.takeBackButtons) b.setAttribute('aria-disabled', String(this.busy || this.finished));
+        for (const b of this.root.querySelectorAll<HTMLButtonElement>('.waiting-answer__file-add, .waiting-answer__file-remove, .waiting-answer__replace')) {
+            b.setAttribute('aria-disabled', String(this.busy || this.finished));
+        }
         if (this.sendBtn) {
             this.sendBtn.textContent = this.err && this.err !== 'unpaired' ? T.retry : this.opts.sendLabel?.() ?? T.answerSend;
             this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));
