@@ -556,13 +556,14 @@ test.describe('Finds (en)', () => {
 });
 
 /** The research's other answers as before; GET status says the gateway decides hypotheses; `answer` gives the writes. */
-function waitingResearch(gw: FakeGateway, waiting: unknown, answer: (req: { p: string; m: string; b?: unknown }) => TunnelReply | undefined = () => undefined, more: string[] = []): void {
+function waitingResearch(gw: FakeGateway, waiting: unknown, answer: (req: { p: string; m: string; b?: unknown }) => TunnelReply | undefined = () => undefined, more: string[] = [],
+    features: string[] = []): void {
     research(gw);
     gw.glance = () => fakeGlance({ id: PYCH, name: NAME }, { waiting });
     const before = gw.onTunnel;
     gw.onTunnel = async (req, device) => {
         if (req.p === 'status' && req.m === 'GET') {
-            return { s: 200, body: { ok: true, features: ['device.gateway', 'glance', 'finds', 'finds.person'], tree: { id: PYCH, name: NAME },
+            return { s: 200, body: { ok: true, features: ['device.gateway', 'glance', 'finds', 'finds.person', ...features], tree: { id: PYCH, name: NAME },
                 device: { id: device.id, name: device.name, kind: device.kind, actions: ['device.rename', 'device.unpair', 'hypothesis.decide', ...more], others: 0 } } };
         }
         return answer(req) ?? before(req, device);
@@ -629,6 +630,57 @@ test.describe('Waiting (en)', () => {
         await expect(waitRow(page, 'T0007').locator('.phone-wait__btn')).toHaveCount(0);
         // The tree was never asked for.
         expect(gw.tunnelled.filter(r => r.p === 'tree.ged')).toHaveLength(0);
+    });
+
+    /** A letter waiting for its answer, the research's question with it (spec 185). */
+    const letter = () => ({ n: 1, items: [{
+        id: 'T0012', kind: 'letter', section: 'letter', phase: 'todo', what: 'Letter to the parish of Mlýnky about the baptism of Jan Pýchavka',
+        on: 'Ask the parish whether it holds the baptism of Jan Pýchavka (around 1851) and a copy of the entry.', at: at(30),
+        group: { key: 'to:Parish of Mlýnky', name: 'Parish of Mlýnky', kind: 'office' }, person: 'P0001', do: ['answer', 'sent'],
+    }] });
+
+    test('Answer to a letter (spec 185 §7): its heading, the question, the sentence of the queue, first through the gateway; Process now with agent.start opens the start of this task', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        gw.agent = { start: true };
+        waitingResearch(gw, letter(), req => (req.p === 'waiting/T0012' && req.m === 'POST' ? { s: 200, body: { task: 'T0012', head: '4d8b0f2a16c3', pos: 1 } } : undefined),
+            ['agent.start'], ['waiting.answer', 'waiting.answer.edit']);
+        await seeds(page);
+        await pairedOnScreen(page, gw);
+        await waitRow(page, 'T0012').getByRole('button', { name: 'Answer' }).click();
+        const sheet = page.locator('#phone-waiting-answer');
+        await expect(sheet.locator('.waiting-answer__label')).toHaveText('Answer about the letter');
+        await expect(sheet.locator('.waiting-answer__ask')).toHaveText(/^Ask the parish whether it holds the baptism/);
+        await expect(sheet.locator('.waiting-answer__hint')).toHaveText('The answer is saved with the task and the task goes back to the queue as the first one. The agent takes it up in its next work.');
+        const now = sheet.locator('.phone-answer__now');
+        await expect(now).toContainText('Process now');
+        await expect(now.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(now.locator('.research-open-mark')).toHaveCount(1);
+        await expect(now).toHaveAttribute('aria-disabled', 'true');
+        const box = (await now.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(Math.abs(box.width - (await sheet.locator('.phone-answer__send').boundingBox())!.width)).toBeLessThanOrEqual(1);
+        expect(await sheet.evaluate((o) => [o, ...o.querySelectorAll<HTMLElement>('*')]
+            .filter(n => n.scrollWidth > n.clientWidth + 1 && !['hidden', 'clip', 'auto', 'scroll'].includes(getComputedStyle(n).overflowX) && n.clientWidth > 0)
+            .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`))).toEqual([]);
+        await sheet.locator('textarea').fill('The parish holds it: baptised 3 March 1851.');
+        await now.click();
+        await expect(sheet).toHaveCount(0);
+        expect(writes('waiting/T0012').map(w => w.b)).toEqual([{ do: 'answer', text: 'The parish holds it: baptised 3 March 1851.', expect: at(30), first: true }]);
+        const start = page.locator('#device-agent-sheet');
+        await expect(start).toBeVisible();
+        await expect(start.locator('#device-agent-title')).toContainText('Process now');
+        await expect(start.locator('.device-agent__first')).toHaveText('First up: Letter to the parish of Mlýnky about the baptism of Jan Pýchavka (T0012) · with the answer of 11:00 AM');
+    });
+
+    test('Answer without agent.start or without waiting.answer.edit: no Process now; the sentence says it cannot be changed afterwards', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        waitingResearch(gw, letter(), () => undefined, [], ['waiting.answer']);
+        await seeds(page);
+        await pairedOnScreen(page, gw);
+        await waitRow(page, 'T0012').getByRole('button', { name: 'Answer' }).click();
+        const sheet = page.locator('#phone-waiting-answer');
+        await expect(sheet.locator('.waiting-answer__hint')).toHaveText(/It cannot be changed afterwards\.$/);
+        await expect(sheet.locator('.phone-answer__now')).toHaveCount(0);
     });
 
     test('a check of a site (spec 175 K1.2): three choices and a note, no files, sent as device/check through the gateway', async ({ page }) => {

@@ -32,7 +32,7 @@ import {
     deviceBridgeBase, researchBridgeMark, researchConflictRef, researchDeviceAgentLink, researchDeviceAllows, researchDeviceState, researchLinkMark,
     researchSchemeUrl, researchTaskRef, type ResearchLinkAction, type ResearchLinkParams,
 } from '../research-link.js';
-import { researchActionLabel, researchMarkFlags } from './research-open-mark.js';
+import { researchActionLabel, researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
 import { busySpinHtml } from './busy.js';
 import {
     clearDeviceAgentStart, deviceAgentStartOf, noteDeviceAgentGlance, onDeviceAgentStart, type DeviceAgentStartEntry,
@@ -43,11 +43,12 @@ import {
     type BridgeWriteResult, type DirectionStateDo, type DirectionWriteRefused,
 } from '../research-directions-write.js';
 import {
-    WAITING_FILE_ACCEPT, postWaitingCheck, postWaitingSent, sendWaitingAnswerWithFiles, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
+    WAITING_FILE_ACCEPT, phoneAnswerNow, postWaitingCheck, postWaitingSent, sendWaitingAnswerWithFiles, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
     type WaitingRetryRefused, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 import { openSentDayPopover } from './waiting-sent-day.js';
 import { WaitingAnswerForm, type WaitingAnswerOutcome } from './waiting-answer-form.js';
+import { waitingAsk } from '../research-waiting.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { formatLiveClock, formatWaitingSince } from '../live-time.js';
@@ -871,6 +872,24 @@ function fillLineRow(row: HTMLElement, o: { n?: number; way: DeviceWay; name: st
 
 /** The answer's sheet of a task on the screen. */
 const PHONE_ANSWER_ID = 'phone-waiting-answer';
+
+/**
+ * The texts of an answer written on the device (spec 185 §7): the field's heading and its example by the item's kind
+ * (a letter, a letter sent, a family's question, another item), the research's question (three lines, "more") and
+ * the sentence by `waiting.answer.edit` (first in the queue, or it cannot be changed afterwards). A check and a task
+ * asking to take back keep their own.
+ */
+export function deviceAnswerTexts(item: Pick<DeviceGlanceWaiting, 'kind' | 'phase' | 'on' | 'takeBack'>, answerEdit: boolean): {
+    label?: string; placeholder?: string; hint: string; ask?: string; askClamp?: boolean;
+} {
+    const T = strings.live.waitingTask;
+    const hint = answerEdit ? T.answerHintFirst : `${T.answerHint} ${T.answerNoEdit}`;
+    if (item.takeBack || !['letter', 'family', 'other'].includes(item.kind)) return { hint };
+    const [label, placeholder] = item.kind === 'letter' ? [item.phase === 'sent' ? T.answerLabelSent : T.answerLabelLetter, T.answerPhLetter]
+        : item.kind === 'family' ? [T.answerLabelFamily, T.answerPhFamily] : [T.answerLabel, T.answerPlaceholder];
+    const ask = waitingAsk(item);
+    return { label, placeholder, hint, ...(ask ? { ask, askClamp: true } : {}) };
+}
 
 function waitingHereKey(treeId: string, id: string): string {
     return `${treeId}|${id}`;
@@ -1923,12 +1942,21 @@ export const phoneResearchMethods = uiModule({
         send.type = 'button';
         const foot = node('div', 'phone-answer__foot');
         foot.append(send);
+        // "Process now" (spec 185 §6, §7, D4): only where the gateway starts the agent (`agent.start`); the answer
+        // first, then the start of exactly this task (AI + the terminal mark: the agent works in the computer's terminal).
+        const nowOffered = !isCheck && phoneAnswerNow(researchDeviceState()?.actions);
+        const now = nowOffered ? setResearchActionLabel(node('button', 'phone-answer__now'), strings.verify.processNow, 'agent') : null;
+        if (now) {
+            now.type = 'button';
+            foot.append(now);
+        }
         const close = (): void => {
             form.keepDraftNow();
             sheet.remove();
         };
         const form: WaitingAnswerForm = new WaitingAnswerForm({
             treeId, task: item.id, idPrefix: `phone-answer-${item.id}`, buttons: false, check: isCheck,
+            ...(isCheck ? {} : deviceAnswerTexts(item, features?.answerEdit === true)),
             // A task asking to take back (`task.takeBack`): Yes / No above the field, its words through the gateway.
             ...(!isCheck && features?.takeBack && item.takeBack ? { takeBack: item.takeBack } : {}),
             send: async (text, check): Promise<WaitingAnswerOutcome> => {
@@ -1974,6 +2002,7 @@ export const phoneResearchMethods = uiModule({
                 send.setAttribute('aria-disabled', String(!f.canSend));
                 send.textContent = f.error ? T.retry : T.answerSend;
                 send.classList.toggle('is-sending', f.sending);
+                now?.setAttribute('aria-disabled', String(!f.canSend));
             },
         });
         cancel.onclick = () => form.cancel();
@@ -1981,6 +2010,14 @@ export const phoneResearchMethods = uiModule({
             if (send.getAttribute('aria-disabled') === 'true') return;
             void form.submit();
         };
+        if (now) {
+            now.onclick = async () => {
+                if (now.getAttribute('aria-disabled') === 'true') return;
+                const at = Date.now();
+                if (await form.submit() !== 'saved') return;
+                void this.phoneProcessNow(treeId, item, at);
+            };
+        }
         sheet.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 e.stopPropagation();
@@ -1992,7 +2029,22 @@ export const phoneResearchMethods = uiModule({
         drawFiles();
         document.body.append(sheet);
         send.setAttribute('aria-disabled', String(!form.canSend));
+        now?.setAttribute('aria-disabled', String(!form.canSend));
         form.focus();
+    },
+
+    /**
+     * "Process now" after the answer on a device (spec 185 §6, §7): the agent's start through the gateway on exactly
+     * this task, the sheet of the start saying it and "with the answer of HH:MM".
+     */
+    async phoneProcessNow(tree: string, item: DeviceGlanceWaiting, at: number): Promise<void> {
+        const link = researchSchemeUrl('work', { tree, workDo: 'tasks', workTasks: [item.id] });
+        if (!link || !researchDeviceAgentLink(link)) return;
+        const first = [`${item.what} (${item.id})`, strings.live.waitingTask.answerWith(formatLiveClock(at, Date.now(), getCurrentLanguage()))].join(' · ');
+        await this.startAgentFromDevice(link, {
+            tree, label: item.what,
+            sheet: { kind: 'queue', tasks: 1, title: strings.verify.processNow, picked: 1, first },
+        });
     },
 
     /**
