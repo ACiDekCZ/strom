@@ -531,3 +531,42 @@ test.describe('Answered tasks in the Queue: Edit answer, Take back (spec 185 §4
         expect(bridge.writes.at(-1)?.body).toMatchObject({ do: 'edit', text: 'Úřad zápis nenašel; matriky má okresní archiv.' });
     });
 });
+
+test.describe('German: an answered task fits', () => {
+    test.use({ locale: 'de-DE' });
+    const LONG = 'Matriční úřad Smrkov nad Lipovou: zápis o křtu Anny Svobodové nenašel, matriky předal okresnímu archivu.';
+    const task = () => ({
+        id: 'T0105', text: 'Dopis na Matriční úřad Smrkov nad Lipovou o křtu Anny Svobodové', state: 'next', pos: 1, person: 'P0001',
+        answered: { at: new Date(Date.now() - 1_800_000).toISOString(), text: LONG, givenIn: 'app', device: { id: 'dev-1', name: 'Tablet Fíškových v kuchyni 2' }, by: 'person', undo: true },
+    });
+    for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+        for (const theme of ['light', 'dark'] as const) {
+            test(`at ${width}px (${theme}) the row, its edit form and its take-back stay inside the Queue`, async ({ page }) => {
+                await page.emulateMedia({ colorScheme: theme });
+                await follow(page, b => { b.queue = [task()]; }, { width, height });
+                if (width > 640) await openOverview(page);
+                else {
+                    await page.locator('#live-panel .live-panel-toggle').click();
+                    await expect(page.locator('#research-overview')).toHaveClass(/research-overview--sheet/);
+                }
+                await page.evaluate(() => window.Strom.UI.openQueueAt('T0105'));
+                const row = page.locator('#research-overview li.live-queue-row[data-task="T0105"]');
+                await expect(row.locator('.live-queue-kind[data-kind="answered"]')).toHaveText('Beantwortet');
+                await expect(row.locator('.live-queue-answered')).toContainText('der Agent bearbeitet sie');
+                const sel = '#research-overview li.live-queue-row[data-task="T0105"]';
+                expect(await spillOf(page, sel)).toEqual([]);
+                const snap = process.env.SNIMKY_185B;
+                if (snap) await row.screenshot({ path: `${snap}/zeile-${width}-${theme}.png` });
+                await row.getByRole('button', { name: 'Antwort ändern' }).click();
+                await expect(row.locator('.waiting-answer__text')).toBeFocused();
+                expect(await spillOf(page, sel)).toEqual([]);
+                if (snap) await row.screenshot({ path: `${snap}/aendern-${width}-${theme}.png` });
+                await row.getByRole('button', { name: 'Abbrechen' }).click();
+                await row.getByRole('button', { name: 'Zurücknehmen' }).click();
+                await expect(row.locator('.live-queue-undo')).toBeVisible();
+                expect(await spillOf(page, sel)).toEqual([]);
+                if (snap) await row.screenshot({ path: `${snap}/zuruecknehmen-${width}-${theme}.png` });
+            });
+        }
+    }
+});
