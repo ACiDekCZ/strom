@@ -29783,6 +29783,9 @@
         }
         .research-suggest .research-direction__head { cursor: default; }
         .research-suggest .research-direction__meta > * { overflow-wrap: anywhere; }
+        /* A suggestion's parts are words only (the person's link sits inside its part): the dot inline, so it stays
+           with the last word before it and never stands alone on a line of a wrapped part (N1 of 1213-app-185-183). */
+        :is(.research-suggest, .research-suggest__closed-row) .research-direction__meta > :not(:last-child)::after { display: inline; }
         .research-suggest__acts { margin-top: 6px; align-items: center; }
         .research-suggest__create {
             min-height: 28px; padding: 3px 12px; border: 1px solid var(--border); border-radius: var(--r-md);

@@ -9392,7 +9392,7 @@ const stringsEN = {
         // Suggested directions (spec 183): the research suggests where a direction would make sense.
         sugRow: (n: number) => `Suggested directions (${n})`,
         sugIntro: "The research suggests them from the tree's data where no direction leads. Creating one costs nothing.",
-        sugWhyOpen: (n: number, from?: number, to?: number) => `${nEn(n, 'ancestor', 'ancestors')} without parents${from === undefined ? '' : from === to || to === undefined ? `, generation ${from}` : `, generations ${from}–${to}`}`,
+        sugWhyOpen: (n: number, from?: number, to?: number) => `${nEn(n, 'ancestor', 'ancestors')} without parents${from === undefined ? '' : from === to || to === undefined ? `, generation\u00a0${from}` : `, generations\u00a0${from}\u2060–\u2060${to}`}`,
         sugEstimate: (t: number) => `about ${nEn(t, 'task', 'tasks')}`,
         sugKindAria: (kind: 'ancestors' | 'descendants'): string => kind === 'ancestors' ? 'suggested direction of ancestors' : 'suggested direction of descendants',
         sugPeopleTitle: (names: string, more: number) => `Without parents: ${names}${more > 0 ? ` and ${more} more` : ''}`,
@@ -24828,7 +24828,7 @@ const stringsCZ: StringsType = {
         // Návrhy linií (spec 183)
         sugRow: (n: number) => `Návrhy linií (${n})`,
         sugIntro: 'Výzkum je navrhuje z dat stromu tam, kam žádná linie nevede. Založení nic nestojí.',
-        sugWhyOpen: (n: number, from?: number, to?: number) => `${nCs(n, 'předek', 'předci', 'předků')} bez rodičů${from === undefined ? '' : from === to || to === undefined ? `, generace ${from}` : `, generace ${from}–${to}`}`,
+        sugWhyOpen: (n: number, from?: number, to?: number) => `${nCs(n, 'předek', 'předci', 'předků')} bez rodičů${from === undefined ? '' : from === to || to === undefined ? `, generace\u00a0${from}` : `, generace\u00a0${from}\u2060–\u2060${to}`}`,
         sugEstimate: (t: number) => `asi ${nCs(t, 'úkol', 'úkoly', 'úkolů')}`,
         sugKindAria: (kind: 'ancestors' | 'descendants') => kind === 'ancestors' ? 'návrh linie předků' : 'návrh linie potomků',
         sugPeopleTitle: (names: string, more: number) => `Bez rodičů: ${names}${more > 0 ? ` a další ${more}` : ''}`,
@@ -39960,7 +39960,7 @@ const stringsDE: StringsType = {
         // Vorgeschlagene Richtungen (spec 183)
         sugRow: (n: number) => `Vorgeschlagene Richtungen (${n})`,
         sugIntro: 'Die Forschung schlägt sie aus den Daten des Stammbaums vor, wo keine Richtung hinführt. Das Anlegen kostet nichts.',
-        sugWhyOpen: (n: number, from?: number, to?: number) => `${nDe(n, 'Vorfahr', 'Vorfahren')} ohne Eltern${from === undefined ? '' : from === to || to === undefined ? `, Generation ${from}` : `, Generationen ${from}–${to}`}`,
+        sugWhyOpen: (n: number, from?: number, to?: number) => `${nDe(n, 'Vorfahr', 'Vorfahren')} ohne Eltern${from === undefined ? '' : from === to || to === undefined ? `, Generation\u00a0${from}` : `, Generationen\u00a0${from}\u2060–\u2060${to}`}`,
         sugEstimate: (t: number) => `etwa ${nDe(t, 'Aufgabe', 'Aufgaben')}`,
         sugKindAria: (kind: 'ancestors' | 'descendants') => kind === 'ancestors' ? 'vorgeschlagene Richtung der Vorfahren' : 'vorgeschlagene Richtung der Nachkommen',
         sugPeopleTitle: (names: string, more: number) => `Ohne Eltern: ${names}${more > 0 ? ` und ${more} weitere` : ''}`,

@@ -124,19 +124,28 @@ describe('suggestion words', () => {
 
     it('why of open ends in four languages, with the counts declined', () => {
         setLanguage('cs');
-        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 předek bez rodičů, generace 4');
-        expect(suggestionWhy(sg({ why: { ends: 4, gens: [5, 6] } }))).toBe('4 předci bez rodičů, generace 5–6');
-        expect(suggestionWhy(sg({ why: { ends: 7, gens: [5, 7] } }))).toBe('7 předků bez rodičů, generace 5–7');
+        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 předek bez rodičů, generace\u00a04');
+        expect(suggestionWhy(sg({ why: { ends: 4, gens: [5, 6] } }))).toBe('4 předci bez rodičů, generace\u00a05\u2060–\u20606');
+        expect(suggestionWhy(sg({ why: { ends: 7, gens: [5, 7] } }))).toBe('7 předků bez rodičů, generace\u00a05\u2060–\u20607');
         expect(suggestionWhy(sg({ why: { ends: 3 } }))).toBe('3 předci bez rodičů');
         setLanguage('en');
-        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 ancestor without parents, generation 4');
-        expect(suggestionWhy(sg({ why: { ends: 4, gens: [5, 6] } }))).toBe('4 ancestors without parents, generations 5–6');
+        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 ancestor without parents, generation\u00a04');
+        expect(suggestionWhy(sg({ why: { ends: 4, gens: [5, 6] } }))).toBe('4 ancestors without parents, generations\u00a05\u2060–\u20606');
         setLanguage('de');
-        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 Vorfahr ohne Eltern, Generation 4');
-        expect(suggestionWhy(sg({ why: { ends: 4, gens: [5, 6] } }))).toBe('4 Vorfahren ohne Eltern, Generationen 5–6');
+        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 Vorfahr ohne Eltern, Generation\u00a04');
+        expect(suggestionWhy(sg({ why: { ends: 4, gens: [5, 6] } }))).toBe('4 Vorfahren ohne Eltern, Generationen\u00a05\u2060–\u20606');
         setLanguage('pl');
-        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 przodek bez rodziców, pokolenie 4');
-        expect(suggestionWhy(sg({ why: { ends: 5, gens: [5, 6] } }))).toBe('5 przodków bez rodziców, pokolenia 5–6');
+        expect(suggestionWhy(sg({ why: { ends: 1, gens: [4, 4] } }))).toBe('1 przodek bez rodziców, pokolenie\u00a04');
+        expect(suggestionWhy(sg({ why: { ends: 5, gens: [5, 6] } }))).toBe('5 przodków bez rodziców, pokolenia\u00a05\u2060–\u20606');
+    });
+
+    it('the range of generations never breaks, nor its word from it (N1 of 1213-app-185-183)', () => {
+        for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(l);
+            const why = suggestionWhy(sg({ why: { ends: 12, gens: [5, 9] } }));
+            expect(why).toMatch(/\u00a05\u2060–\u20609$/);
+            expect(why).not.toMatch(/ 5|5–9/);
+        }
     });
 
     it('why of a grown branch and of one come back', () => {
@@ -174,7 +183,7 @@ describe('suggestion words', () => {
 
     it('the reader hears kind, name and why; the title names the ancestors without parents', () => {
         setLanguage('cs');
-        expect(suggestionAria(sg(), 'Předci: Kateřina Hrubá')).toBe('Návrh linie předků, Předci: Kateřina Hrubá, 4 předci bez rodičů, generace 5–6');
+        expect(suggestionAria(sg(), 'Předci: Kateřina Hrubá')).toBe('Návrh linie předků, Předci: Kateřina Hrubá, 4 předci bez rodičů, generace\u00a05\u2060–\u20606');
         const names: Record<string, string> = { P0101: 'Jan Hrubý', P0102: 'Anna Hrubá' };
         expect(suggestionPeopleTitle(sg({ people: ['P0101', 'P0102', 'P0999'] }), r => names[r] ?? '')).toBe('Bez rodičů: Jan Hrubý, Anna Hrubá a další 2');
         expect(suggestionPeopleTitle(sg(), r => names[r] ?? '')).toBe('');

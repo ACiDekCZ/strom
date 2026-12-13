@@ -33,6 +33,39 @@ const SUGGEST = {
 const CLOSED = [{ id: 'S-A-P0002', type: 'ends', person: 'P0002', direction: 'ancestors', why: { ends: 3, gens: [2, 3] },
     closedAt: '2026-11-02T10:00:00Z' }];
 
+/**
+ * N1 of 1213-app-185-183: a range of generations ("5–9") on one line, and the dot after a part never on a line of its
+ * own (the part ends on the line of its last word).
+ */
+async function rangesAndDotsHold(page: Page, what: string): Promise<void> {
+    const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const lineTops = (r: Range): number[] => [...new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top)))];
+        for (const part of document.querySelectorAll<HTMLElement>('#research-overview .research-suggest .research-direction__meta > *')) {
+            const texts: Text[] = [];
+            const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('.research-directions__sr') && n.textContent!.trim()) texts.push(n as Text);
+            for (const t of texts) {
+                const m = /\d+\u2060?–\u2060?\d+/.exec(t.data);
+                if (!m) continue;
+                const r = document.createRange();
+                r.setStart(t, m.index);
+                r.setEnd(t, m.index + m[0].length);
+                if (lineTops(r).length > 1) out.push(`range broken: ${t.data}`);
+            }
+            if (!part.nextElementSibling || !texts.length) continue;
+            const last = texts[texts.length - 1];
+            const r = document.createRange();
+            r.setStart(last, last.data.trimEnd().length - 1);
+            r.setEnd(last, last.data.trimEnd().length);
+            const end = r.getBoundingClientRect().bottom;
+            if (part.getBoundingClientRect().bottom - end > 4) out.push(`dot alone after: ${part.textContent}`);
+        }
+        return out;
+    });
+    expect(bad, what).toEqual([]);
+}
+
 const toggle = (page: Page) => overview(page).locator('[data-suggest="toggle"]');
 const suggestion = (page: Page, id: string) => overview(page).locator(`.research-suggest[data-suggestion="${id}"]`);
 
@@ -220,6 +253,7 @@ test.describe('suggested directions everywhere', () => {
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                 await toggle(page).scrollIntoViewIfNeeded();
                 await nothingOverflowsOrOverlaps(page, '#research-overview', `${w} ${theme} de`);
+                await rangesAndDotsHold(page, `${w} ${theme} de`);
                 await page.screenshot({ path: join(SHOTS, `183-vyhled-${w}-${theme}.png`) });
                 await overview(page).locator('[data-suggest="all"]').click();
                 const d = page.locator('#suggest-bulk-modal');

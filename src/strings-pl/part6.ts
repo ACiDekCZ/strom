@@ -2029,7 +2029,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         // Propozycje linii (spec 183)
         sugRow: (n: number) => `Propozycje linii (${n})`,
         sugIntro: 'Badanie proponuje je z danych drzewa tam, dokąd nie prowadzi żadna linia. Założenie nic nie kosztuje.',
-        sugWhyOpen: (n: number, from?: number, to?: number) => `${nPl(n, 'przodek', 'przodków', 'przodków')} bez rodziców${from === undefined ? '' : from === to || to === undefined ? `, pokolenie ${from}` : `, pokolenia ${from}–${to}`}`,
+        sugWhyOpen: (n: number, from?: number, to?: number) => `${nPl(n, 'przodek', 'przodków', 'przodków')} bez rodziców${from === undefined ? '' : from === to || to === undefined ? `, pokolenie\u00a0${from}` : `, pokolenia\u00a0${from}\u2060–\u2060${to}`}`,
         sugEstimate: (t: number) => `około ${nPl(t, 'zadania', 'zadań', 'zadań')}`,
         sugKindAria: (kind: 'ancestors' | 'descendants') => kind === 'ancestors' ? 'propozycja linii przodków' : 'propozycja linii potomków',
         sugPeopleTitle: (names: string, more: number) => `Bez rodziców: ${names}${more > 0 ? ` i ${more} innych` : ''}`,
