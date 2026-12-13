@@ -280,7 +280,8 @@ test.describe('Retry with the agent at an item (spec 089)', () => {
 
         const before = await openItem(page, 'T0442');
         await expect(before.locator('[data-action="retry"], .research-overview__waiting-now, .research-overview__waiting-retry')).toHaveCount(0);
-        await expect(before.locator('.research-overview__waiting-hint')).toHaveText('The answer is saved with the task; the agent takes it up in its next work.');
+        // Without retry the answer is rolled out (spec 185 §1); a research without waiting.answer.edit: it cannot be changed.
+        await expect(before.locator('.waiting-answer__hint')).toHaveText('The answer is saved with the task and the task goes back to the queue. The agent takes it up in its next work. It cannot be changed afterwards.');
 
         await (await openItem(page, 'T0440')).locator('[data-action="retry"]').click();
         await expect.poll(() => bridge.writes).toEqual([{ path: 'T0440', body: { do: 'retry', expect: at } }]);

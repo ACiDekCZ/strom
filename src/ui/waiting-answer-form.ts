@@ -239,7 +239,7 @@ export class WaitingAnswerForm {
             this.root.appendChild(box);
         }
         this.root.append(label, this.textarea);
-        this.keepDraftLine = node('p', 'waiting-answer__draft waiting-answer__keep-draft', T.answerKeepDraft);
+        this.keepDraftLine = node('p', 'waiting-answer__keep-draft', T.answerKeepDraft);
         this.keepDraftLine.hidden = true;
         this.root.appendChild(this.keepDraftLine);
         if (opts.file && !opts.check && !opts.fixed) {

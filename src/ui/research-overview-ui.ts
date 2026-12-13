@@ -3019,7 +3019,9 @@ export const researchOverviewMethods = uiModule({
         }
         // A letter, a family's question, another item answered here (spec 185 §1, D5): the answer rolled out at once,
         // the research's question in it (not again above), its other actions as links under it, then the meta.
-        const letter = !!views && !deliver && waitingLetterKind(w) && views.some(v => v.key === 'answer' && v.via === 'bridge');
+        // An item the agent can take again (spec 089) keeps its "Retry with the agent" first, as the main action.
+        const letter = !!views && !deliver && waitingLetterKind(w) && views.some(v => v.key === 'answer' && v.via === 'bridge')
+            && !views.some(v => v.key === 'retry');
         const onBox = letter ? null : this.overviewWaitingOnBox(s, w);
         if (onBox) detail.appendChild(onBox);
         // The addresses of its text: links here (the row is a button and holds none).

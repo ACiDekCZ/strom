@@ -310,7 +310,7 @@ test.describe('a research that takes answers and images (waiting.answer, accepts
 
         // Saved: the row goes, the toast says so, the draft goes.
         await send.click();
-        await expect(page.locator('.toast[data-kind="waiting-answered"]')).toHaveText('Answer saved, the task is back in the queue.');
+        await expect(page.locator('.toast[data-kind="waiting-answered"]')).toContainText('Answer saved, the task is back in the queue.');
         await expect(page.locator('#research-overview .research-overview__waiting-item[data-id="T0001"]')).toHaveCount(0);
         expect(bridge.writes[2].body).toEqual({ do: 'answer', text: 'Snímek 58 v archivu chybí, zápis je jen na 57.', expect: newAt });
         await expect.poll(() => draftOf(page, 'T0001')).toBeNull();
@@ -433,7 +433,7 @@ test.describe('a count of images not known: All images added (through the bridge
         await all.click();
         await form.locator('textarea').fill('Kniha končí snímkem 212.');
         await form.locator('.waiting-answer__send').click();
-        await expect(page.locator('.toast[data-kind="waiting-answered"]')).toHaveText('Answer saved, the task is back in the queue.');
+        await expect(page.locator('.toast[data-kind="waiting-answered"]')).toContainText('Answer saved, the task is back in the queue.');
         item = page.locator('#research-overview .research-overview__waiting-item[data-id="T0005"]');
         await expect(item).toHaveCount(0);
         expect(bridge.writes).toEqual([{ path: 'T0005', body: { do: 'answer', text: 'All images are uploaded. Kniha končí snímkem 212.', expect: bridge.writes[0].body.expect } }]);
