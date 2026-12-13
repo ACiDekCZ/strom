@@ -27,6 +27,9 @@ export const PICTURES_LICENCE = "CC BY 4.0";
 /** The two houses: the mill of the home village and the house of the other village. */
 export const HOUSE_MILL = "12";
 export const HOUSE_OTHER = "5";
+/** The house of the bride's family in the home village (the family's addresses "no. 31"): placed beside the mill, so the
+ * village has more than one house on the map (spec 145, the town's houses). */
+export const HOUSE_31 = "31";
 
 interface HousesText {
   /** The mill's name after its use. */
@@ -40,6 +43,8 @@ interface HousesText {
   memory: string;
   map: string;
   credit: string;
+  /** The material's title of the mill's picture taken in (the research titles it by its host first). */
+  pictureTitle: string;
   town: { summary: string; green: string; valley: string; fields: [string, string, string][] };
   /** The person's request answered (a person's run only): the research's sessions. */
   sessions: { townResult: string; townSummary: string; townNext: string; result: string; summary: string; next: string };
@@ -70,6 +75,7 @@ const TEXT: Record<HousesLang, HousesText> = {
     memory: "Babička vyprávěla, že kolo se točilo ještě po válce a že se tu mlelo i pro sousední Horní Lhotu.",
     map: "Dnešní letecký snímek",
     credit: "Strom, ukázková kresba",
+    pictureTitle: "Kresba mlýna čp. 12",
     town: {
       summary: "Farnost Dolní Lhota, katastrální území Dolní Lhota; pozemkové knihy od roku 1850, obecní kronika od roku 1923.",
       green: "Náves od jihu s kaplí a rybníčkem",
@@ -112,6 +118,7 @@ const TEXT: Record<HousesLang, HousesText> = {
     memory: "Grandmother used to say the wheel still turned after the war and that the mill ground corn for Oakley too.",
     map: "Today's aerial photograph",
     credit: "Strom, sample drawing",
+    pictureTitle: "Drawing of the mill no. 12",
     town: {
       summary: "The parish of Thornbury; court rolls from 1850, a parish magazine from 1923.",
       green: "The green from the south, with the chapel and the pond",
@@ -154,6 +161,7 @@ const TEXT: Record<HousesLang, HousesText> = {
     memory: "Die Großmutter erzählte, das Rad habe sich noch nach dem Krieg gedreht und man habe hier auch für Unterdorf gemahlen.",
     map: "Heutiges Luftbild",
     credit: "Strom, Beispielzeichnung",
+    pictureTitle: "Zeichnung der Mühle Nr. 12",
     town: {
       summary: "Pfarrei Oberndorf, Gemarkung Oberndorf; Grundbücher ab 1850, Ortschronik ab 1923.",
       green: "Der Dorfplatz von Süden mit Kapelle und Weiher",
@@ -196,6 +204,7 @@ const TEXT: Record<HousesLang, HousesText> = {
     memory: "Babcia opowiadała, że koło kręciło się jeszcze po wojnie i że mielono tu także dla Wierzbna Górnego.",
     map: "Dzisiejsze zdjęcie lotnicze",
     credit: "Strom, rysunek przykładowy",
+    pictureTitle: "Rysunek młyna nr 12",
     town: {
       summary: "Parafia Wierzbno Dolne, obręb Wierzbno Dolne; księgi hipoteczne od 1850 r., kronika gminy od 1923 r.",
       green: "Plac wiejski od południa z kapliczką i stawem",
@@ -240,6 +249,12 @@ export interface HousesCtx {
   consent: boolean;
   /** Minutes before now the first command is dated (the commands follow a few seconds apart). */
   from: number;
+  /**
+   * The drawn pictures served on this computer (`base`: a loopback http server of PICTURES_DIR, ending in "/") and strom
+   * as the agent allowed to fetch from it (STROM_TEST_HOSTS=1): the mill's picture is taken into the research's
+   * materials (spec 145 T14), so the app cuts the house's portrait from it. Absent: the picture stays a link.
+   */
+  pictures?: { base: string; agent: (...args: string[]) => J };
 }
 
 /** The houses of the demo research: the facts with their numbers, the mill's history, no. 5 asked for (with consent). */
@@ -265,6 +280,10 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
   resi("josef", "1925", mill);
   resi("antonin", "1921", other);
   resi("petr", "1935", other);
+  // the bride's family's house beside the mill (the family's addresses "no. 31")
+  resi("marie", "1924", [c.d.place, HOUSE_31]);
+  agent("house", "add", "location", c.d.place, HOUSE_31, `--lat=${(c.home[0] + 0.0011).toFixed(6)}`, `--lon=${(c.home[1] - 0.0016).toFixed(6)}`,
+    "--how", "description", "--certainty", "guess");
 
   // the person's word: look for the mill's history (its municipality's skeleton first) — only a person's run
   const asked = c.consent ? person("house", "request", ...mill, "--yes") as { task?: string; town?: string } : {};
@@ -310,6 +329,14 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
     item("map", "--kind", "ortho", "--url", `https://example.org/maps/${c.lang}/mill`, "--manual", "--label", T.map);
     item("look", "--text", T.look, "--certainty", "medium", "--image", pictureUrl("mill"), "--license", PICTURES_LICENCE, "--credit", T.credit);
     item("look-check", "--next", "picture", "--text", T.lookCheck);
+    // the mill's picture taken into the materials (its page the published drawing, its file from this computer), the
+    // material titled by what it shows: the house's portrait is cut from it (spec 145 T14)
+    if (c.pictures) {
+      tick();
+      const took = c.pictures.agent("house", "add", "look-picture", ...mill, "--url", pictureUrl("mill"), "--file", `${c.pictures.base}mill.jpg`,
+        "--credit", T.credit, "--license", PICTURES_LICENCE) as { input?: string };
+      if (took.input) agent("input", "edit", took.input, "--title", T.pictureTitle);
+    }
     item("unknown", "--text", T.unknown);
     item("unknown", "--look", "--text", T.unknownLook);
     item("passed", "--what", T.passed.land, "--found", "yes", "--url", `https://example.org/land/${c.lang}/12`);

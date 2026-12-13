@@ -1,7 +1,7 @@
 // The order of time in the sample research (sample-clock.ts). Run: node --test tools/ukazka/sample-clock.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SAMPLE_TAIL, SampleClock, checkThenPack, recentAtMoment } from "./sample-clock.ts";
+import { SAMPLE_TAIL, SampleClock, checkThenPack, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
 
 const NOW = Date.parse("2026-11-01T09:00:00.000Z");
 
@@ -95,4 +95,13 @@ test("1203: the bridge's day summary 0.575 s after the moment is the moment's ow
   assert.equal(recentAtMoment(null, asOf), null);
   // a summary of another span keeps it
   assert.equal(recentAtMoment({ hours: 6, at: "2026-11-01T09:00:01.000Z" }, asOf).since, "2026-11-01T03:00:00.000Z");
+});
+
+test("1213: the suggestions of new lines 0.737 s after the moment are the moment's, the rest of them as it was", () => {
+  const asOf = "2026-11-01T09:00:00.000Z";
+  const late = { at: "2026-11-01T09:00:00.737Z", head: "44e45a4c", rev: "f002593aa711", items: [{ id: "S-B-P0023" }] };
+  assert.deepEqual(suggestAtMoment(late, asOf), { ...late, at: asOf });
+  const onTime = { ...late, at: "2026-11-01T08:59:59.000Z" };
+  assert.equal(suggestAtMoment(onTime, asOf), onTime);
+  assert.equal(suggestAtMoment(null, asOf), null);
 });

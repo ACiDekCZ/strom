@@ -32,7 +32,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SAMPLE_AS_OF, SAMPLE_LANGS, sampleExportId, sampleTreeId, type SampleLang } from "./sample.ts";
-import { checkThenPack, recentAtMoment } from "./sample-clock.ts";
+import { checkThenPack, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
@@ -124,6 +124,8 @@ function cleanStatus(status: J, asOf: string): J {
   const s: J = without(status, NO_KEYS);
   // the day's summary at the moment, not a fraction of a second after it (the bridge's clock runs on)
   if ("recent" in s) s.recent = recentAtMoment(s.recent, asOf);
+  // the suggestions of new lines as of the moment too (worked out when the bridge was asked)
+  if ("suggest" in s) s.suggest = suggestAtMoment(s.suggest, asOf);
   for (const k of STATUS_DROP) delete s[k];
   for (const k of STATUS_NULL) if (k in s) s[k] = null;
   s.working = [];

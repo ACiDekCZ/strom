@@ -74,3 +74,16 @@ export function recentAtMoment<T>(recent: T, asOf: string): T {
   const hours = typeof r.hours === "number" ? r.hours : 24;
   return { ...r, at: new Date(moment).toISOString(), since: new Date(moment - hours * 3_600_000).toISOString() } as T;
 }
+
+/**
+ * The bridge's suggestions of new lines at the sample's moment (strom-research 1.44, spec 183: `status.suggest`, worked
+ * out when asked, its `at` the bridge's "now"): the same fraction of a second after the moment as `recent` (found in
+ * 1213: 0.737 s), so its `at` is the moment; at or before it, it stays as it is.
+ */
+export function suggestAtMoment<T>(suggest: T, asOf: string): T {
+  if (!suggest || typeof suggest !== "object") return suggest;
+  const r = suggest as Record<string, unknown>;
+  const moment = Date.parse(asOf);
+  if (typeof r.at !== "string" || !(Date.parse(r.at) > moment)) return suggest;
+  return { ...r, at: new Date(moment).toISOString() } as T;
+}

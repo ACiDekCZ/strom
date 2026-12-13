@@ -87,6 +87,18 @@ let cwd = dir;
 /** The environment of the next strom command only (the sample's `init`: its fixed id). */
 let once: Record<string, string> = {};
 type J = Record<string, unknown>;
+/** A server of one folder's JPEGs on 127.0.0.1 (argv[1]): says its port on stdout, no other file, no listing. */
+const PICTURE_SERVER = `
+const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
+const dir = process.argv[1];
+const s = http.createServer((q, r) => {
+  const name = decodeURIComponent((q.url || "").split("?")[0].replace(/^\\/+/, ""));
+  const file = path.join(dir, name);
+  if (!/^[a-z0-9-]+\\.jpg$/.test(name) || !fs.existsSync(file)) { r.writeHead(404).end(); return; }
+  r.writeHead(200, { "content-type": "image/jpeg" }).end(fs.readFileSync(file));
+});
+s.listen(0, "127.0.0.1", () => console.log(s.address().port));
+`;
 function strom(...args: string[]): J {
   return stromExit(0, ...args);
 }
@@ -455,7 +467,23 @@ await addPlaces({ lang, strom, at, P, d, env, from: 25, to: 15.5 });
   const homePlace = TEXT[lang].places.home;
   const consent = process.env.SHOWCASE_NO_ACCEPT === "0";
   const agent = (...a: string[]) => { once = { ...once, STROM_IN_AGENT: "1" }; return strom(...a); };
-  addHouses({ lang, strom, agent, at, P, n, d, home: [homePlace.lat, homePlace.lon], consent, from: 15.48 });
+  // the drawn pictures served on this computer only (127.0.0.1), for the mill's picture the research takes in: strom
+  // fetches it as from any page (STROM_TEST_HOSTS=1 lets it take loopback http, only for that command)
+  const { PICTURES_DIR } = await import("./demo-houses.ts");
+  const server = spawn(process.execPath, ["-e", PICTURE_SERVER, PICTURES_DIR], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const port = await new Promise<string>((ok, fail) => {
+      server.stdout!.once("data", (b: Buffer) => ok(b.toString().trim()));
+      server.once("exit", (code) => fail(new Error(`the pictures' server ended (${code})`)));
+    });
+    const pictures = {
+      base: `http://127.0.0.1:${port}/`,
+      agent: (...a: string[]) => { once = { ...once, STROM_IN_AGENT: "1", STROM_TEST_HOSTS: "1" }; return strom(...a); },
+    };
+    addHouses({ lang, strom, agent, at, P, n, d, home: [homePlace.lat, homePlace.lon], consent, from: 15.48, pictures });
+  } finally {
+    server.kill();
+  }
   if (consent) {
     // Research for this tree → History of the houses: the person's yes, typed in their own terminal
     at(15.42);
