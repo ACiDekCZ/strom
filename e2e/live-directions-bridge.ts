@@ -131,6 +131,12 @@ export interface ManagedBridge {
     gathered: Record<string, number>;
     /** `/status.health` (spec 091, `health` in `features`; absent: none sent); a test changes it as the research would. */
     health?: Record<string, unknown>;
+    /**
+     * `/status.suggest` (spec 183, `directions.suggest` in `features`; absent: none sent): its items leave with
+     * `POST directions/suggest/<S…> {do: close}` (kept in `suggestClosed`) and with a direction created from them.
+     */
+    suggest?: { at: string; head: string; rev: string; items: Record<string, unknown>[]; closed: number; againDays: number };
+    suggestClosed?: Record<string, unknown>[];
 }
 
 /** The status's window of a queue read by pages: 14 tasks up next, then up to 6 set aside. */
@@ -416,6 +422,34 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         if (!br) return { status: 404, body: { error: 'offline.none' } };
         return { status: 200, body: { branch: br, tasks: b.queue.filter(q => q.branch === br.id).map(q => ({ id: q.id, text: q.text })) } };
     }
+    // Suggested directions (spec 183): the closed ones; close and reopen.
+    if (b.suggest && method === 'GET' && path === 'directions/suggest') {
+        const closed = (b.suggestClosed ?? []).map(x => ({ id: x.id, type: x.type, person: x.person, direction: x.direction,
+            ...(x.name ? { name: x.name } : {}), at: x.closedAt ?? new Date().toISOString(), why: x.why }));
+        return { status: 200, body: { closed, head: 'h1' } };
+    }
+    const suggestWrite = /^directions\/suggest\/(S-[AB]-P\d+)$/.exec(path);
+    if (b.suggest && method === 'POST' && suggestWrite) {
+        const sg = b.suggest;
+        const id = suggestWrite[1];
+        const bump = () => { sg.rev = `r${Number(sg.rev.replace(/\D/g, '') || '0') + 1}`; };
+        if (body.do === 'close') {
+            const it = sg.items.find(x => x.id === id);
+            if (!it) return { status: 404, body: { error: 'not suggested', code: 'suggest.none' } };
+            sg.items = sg.items.filter(x => x !== it);
+            (b.suggestClosed ??= []).unshift({ ...it, closedAt: new Date().toISOString() });
+            sg.closed = b.suggestClosed.length;
+        } else if (body.do === 'reopen') {
+            const it = (b.suggestClosed ?? []).find(x => x.id === id);
+            if (!it) return { status: 404, body: { error: 'not closed', code: 'suggest.none' } };
+            b.suggestClosed = b.suggestClosed!.filter(x => x !== it);
+            const { closedAt: _c, ...back } = it;
+            sg.items = [...sg.items, back];
+            sg.closed = b.suggestClosed.length;
+        } else return { status: 400, body: { error: 'do', code: 'suggest.body' } };
+        bump();
+        return { status: 200, body: { suggest: sg, head: 'h2', parent: 'h1' } };
+    }
     if (method !== 'POST') return { status: 404, body: { error: 'not.found' } };
     // The runs (spec 126 U10).
     if (path === 'runs/stop') {
@@ -558,6 +592,11 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
             order: b.researches.filter(x => x.state !== 'done').length + 1, tasks: 0, waiting: 0, working: false, since: new Date().toISOString(),
             ...(body.limits ? { limits: body.limits } : {}), ...(typeof body.question === 'string' ? { question: body.question } : {}) };
         b.researches.push(d);
+        // Made from a suggestion: it is no longer suggested.
+        if (b.suggest && typeof body.suggestion === 'string') {
+            b.suggest.items = b.suggest.items.filter(x => x.id !== body.suggestion);
+            b.suggest.rev = `${b.suggest.rev}+`;
+        }
         if (typeof body.moveTasks !== 'boolean') return { status: 200, body: { direction: d } };
         const moved = body.moveTasks ? b.preview?.move ?? 0 : 0;
         if (moved > 0) b.gathered[id] = moved;
@@ -616,6 +655,10 @@ export async function followManaged(page: Page, opts: {
     preview?: { inside: string[]; move: number };
     /** `/status.health` (absent: none sent). */
     health?: Record<string, unknown>;
+    /** `/status.suggest` (spec 183; `directions.suggest` should be in `features`; absent: none sent). */
+    suggest?: ManagedBridge['suggest'];
+    /** The suggestions closed (`GET directions/suggest?closed=1`). */
+    suggestClosed?: Record<string, unknown>[];
     /**
      * The research's history, newest first (absent: 404, no history): the plain `/log` gives its newest 500, as the
      * research does; with `log.since` in `features`, `?since=&until=` gives those of that period (both ends in it),
@@ -660,6 +703,7 @@ export async function followManaged(page: Page, opts: {
         ...(opts.preview ? { preview: structuredClone(opts.preview) } : {}),
         gathered: {},
         ...(opts.health ? { health: structuredClone(opts.health) } : {}),
+        ...(opts.suggest ? { suggest: structuredClone(opts.suggest), suggestClosed: structuredClone(opts.suggestClosed ?? []) } : {}),
     };
     if (opts.features?.includes('queue.next')) {
         b.queueNext = { base: b.queue.map(q => String(q.id)), at: new Map(), clock: 0 };
@@ -698,6 +742,7 @@ export async function followManaged(page: Page, opts: {
         ...(b.caps ? { caps: b.caps } : {}),
         ...(b.offLine ? { offLine: b.offLine } : {}),
         ...(b.health ? { health: b.health } : {}),
+        ...(b.suggest ? { suggest: b.suggest } : {}),
         ...(opts.features ? { features: opts.features } : {}),
     });
     await page.route(`${BRIDGE}/**`, async (route) => {

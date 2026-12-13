@@ -33,6 +33,7 @@ import {
 import { LiveSession, el, researchSession } from './research-ui.js';
 import { directionGlyph, directionRefusedText, markFreshDirection } from './research-directions-ui.js';
 import { readRecent } from './tree-overview.js';
+import { withoutSuggestion } from '../research-suggest.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { researchLinkFlags } from './research-open-mark.js';
 import { uiModule } from './module.js';
@@ -61,6 +62,12 @@ export interface DirectionFormOptions {
     kindFromBranch?: boolean;
     /** `new`: a line under the person ("From the branch Alois Fíšek · brother of …"). */
     branchNote?: string;
+    /** `new`: the name filled in for this person and kind (a suggestion's, spec 183), until it is changed. */
+    name?: string;
+    /** `new`: the suggestion it is made from ("S-A-P0062"), sent while the person and kind stay its own. */
+    suggestion?: string;
+    /** `new`: why it was suggested, said under the person ("From the suggestion: …"). */
+    suggestionWhy?: string;
     /** The control focused back when the dialog closes. */
     returnFocus?: HTMLElement | null;
 }
@@ -103,6 +110,11 @@ interface FormState {
 }
 
 let form: FormState | null = null;
+
+/** The form still makes the suggestion's direction: its person and kind (changed: a direction of its own). */
+function fromSuggestion(f: FormState): boolean {
+    return !!f.opts.suggestion && f.refn === f.opts.person && f.kind === f.opts.kind;
+}
 
 const personByRefn = (refn: string | undefined): Person | null =>
     refn ? Object.values(DataManager.getData().persons).find(p => p.refn === refn) ?? null : null;
@@ -598,8 +610,8 @@ export const directionFormMethods = uiModule({
         else qInput.removeAttribute('aria-describedby');
         qInput.required = f.kind === 'question';
 
-        // Name: filled in until changed.
-        const auto = autoDirectionName(f.kind, f.person ? shownName(f.person) : '', f.question);
+        // Name: filled in until changed (a suggestion's own while its person and kind stay).
+        const auto = f.opts.name && fromSuggestion(f) ? f.opts.name : autoDirectionName(f.kind, f.person ? shownName(f.person) : '', f.question);
         const nInput = q<HTMLInputElement>(root, '#direction-form-name');
         if (!f.nameEdited) {
             f.name = auto;
@@ -728,6 +740,9 @@ export const directionFormMethods = uiModule({
             box.appendChild(card);
             if (mode === 'chosen' && f.person && !f.refn) box.appendChild(el('p', 'direction-form__hint is-warn', L.dirNoLink));
             if (mode === 'chosen' && f.opts.branchNote) box.appendChild(el('p', 'direction-form__hint', f.opts.branchNote));
+            if (mode === 'chosen' && f.opts.suggestionWhy && fromSuggestion(f)) {
+                box.appendChild(el('p', 'direction-form__hint direction-form__from', L.sugFrom(f.opts.suggestionWhy)));
+            }
         }
     },
 
@@ -924,6 +939,7 @@ export const directionFormMethods = uiModule({
             } : {}),
             ...(f.known.trim() ? { note: f.known.trim() } : {}),
             ...(branch ? { branch } : {}),
+            ...(f.opts.suggestion && fromSuggestion(f) ? { suggestion: f.opts.suggestion } : {}),
         };
     },
 
@@ -969,7 +985,7 @@ export const directionFormMethods = uiModule({
         const body = { ...this.directionFormBody(f, year), ...moveTasksSent(f.moveOffer, f.moveChecked) };
         // How many wider directions they came from, for the words of their way back (the form closes meanwhile).
         const wider = f.moveOffer?.inside.length ?? 1;
-        const r = await withBusyRetry(() => createDirection(base, body));
+        const r = await withBusyRetry(() => createDirection(base, body, s.features));
         f.sending = false;
         if (researchSession() !== s || s.ended) {
             if (form === f) this.closeDirectionForm(false);
@@ -990,9 +1006,20 @@ export const directionFormMethods = uiModule({
             return;
         }
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
-        const made = r.direction;
-        if (made && !s.researches.some(d => d.id === made.id)) s.researches = [...s.researches, made];
         if (form === f) this.closeDirectionForm();
+        this.afterDirectionCreated(s, r.direction, r.moved, wider, f.opts.suggestion && fromSuggestion(f) ? f.opts.suggestion : undefined);
+    },
+
+    /**
+     * A new direction made (the form, a suggestion's Create): last in the order, lit for 2 s, scrolled to,
+     * the toast "Direction created · at the end of the order" with "Work on this direction" (its agent in the
+     * research's terminal) or, tasks moved into it, "Undo the move" first. The suggestion it came from
+     * (`suggestion`) leaves the suggestions at once.
+     */
+    afterDirectionCreated(s: LiveSession, made: LiveDirection | null, movedSaid: number | undefined, wider = 1, suggestion?: string): void {
+        const L = strings.live;
+        if (made && !s.researches.some(d => d.id === made.id)) s.researches = [...s.researches, made];
+        if (suggestion && s.suggest) s.suggest = withoutSuggestion(s.suggest, suggestion);
         if (made) markFreshDirection(made.id);
         this.redrawDirections();
         if (made) {
@@ -1004,7 +1031,7 @@ export const directionFormMethods = uiModule({
         // "Work on this direction": an agent in the research's terminal (a computer only).
         const work = made && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: made.id }) : null;
         const workAction = work ? { label: L.dirWork, run: () => this.launchResearchLink(work, 'agent'), ...researchLinkFlags(work) } : null;
-        const moved = r.moved ?? 0;
+        const moved = movedSaid ?? 0;
         if (made && moved > 0) {
             // Tasks moved: "Undo the move" first (through the bridge, worked in the toast; the direction stays), then the work.
             this.showToast(createdToastText(moved), 10000, {
@@ -1016,7 +1043,7 @@ export const directionFormMethods = uiModule({
                 ...(workAction ? { more: workAction } : {}),
             });
         } else {
-            this.showToast(createdToastText(r.moved), 8000, {
+            this.showToast(createdToastText(movedSaid), 8000, {
                 kind: 'direction',
                 ...(workAction ? { action: workAction } : {}),
             });

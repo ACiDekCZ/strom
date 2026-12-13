@@ -63,7 +63,7 @@ import { uiModule } from './module.js';
 import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, runOnceTagEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
-    WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
+    WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, keepSuggestFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
 } from './research-directions-ui.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { conflictValueSaid, researchValueText } from './person-research-ui.js';
@@ -983,6 +983,7 @@ export const researchOverviewMethods = uiModule({
         // A pointer pressed on a control: drawn anew after its click (else the click is lost with the old control).
         if (holdRedrawWhilePressed(document.getElementById('research-overview'), () => this.renderResearchOverview())) return;
         queueMicrotask(keepLineFocus());
+        queueMicrotask(keepSuggestFocus());
         queueMicrotask(keepAnswerFocus());
         queueMicrotask(keepKeyFocus());
         queueMicrotask(keepChoiceOpen);

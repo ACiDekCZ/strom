@@ -12,7 +12,7 @@
 import { scopedWaiting, waitingForImages } from '../research-waiting.js';
 import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
-import { workingWhyText } from './research-offline-ui.js';
+import { branchViaText, workingWhyText } from './research-offline-ui.js';
 import { DataManager } from '../data.js';
 import { newestScopeReport, hasUnreadAi, activeAi, type HealthReport } from '../tree-health.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -28,7 +28,13 @@ import {
     orderDirections, withPendingOrder, moveInOrder, dropInOrder, sameOrder, DirectionOrderWriter, DirectionMove, withBusyRetry,
     foundParts, directionUnstarted, calendarDaysAgo,
 } from '../research-directions.js';
-import { DirectionStateDo, DirectionWriteRefused, directionRetryHelps, setDirectionState, writeDirectionOrder } from '../research-directions-write.js';
+import {
+    DirectionStateDo, DirectionWriteRefused, createDirection, directionRetryHelps, setDirectionState, setSuggestion, writeDirectionOrder,
+} from '../research-directions-write.js';
+import {
+    type LineSuggestion, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
+} from '../research-suggest.js';
+import { bookYears } from '../book-blocks.js';
 import { undoInToast } from './toast.js';
 import { announceBusy, busyStatusEl, prepareBusy } from './busy.js';
 import { RowBusy, drawRowLinkBusy, drawRowMoreBusy, rowBusyStatusEl } from './row-busy.js';
@@ -280,6 +286,10 @@ function onPhone(): boolean {
 
 /** "Ended" unfolded (a research that keeps the order). */
 let endedOpen = false;
+/** "Suggested directions (N)" unfolded (spec 183 §1, D4): kept while the overview is open, not remembered. */
+let suggestOpen = false;
+/** Suggestions closed here that the research no longer had (404 `suggest.none`): the note in their place while the print stays. */
+const suggestGone = new Map<string, { rev: string; at: number }>();
 /** A move not in the research's status yet: the bridge it was made at, the ids in their new order, the row moved last. */
 let pendingOrder: { base: string; order: string[]; moved: string } | null = null;
 /** The writer of the order, one per bridge. */
@@ -287,7 +297,7 @@ let orderWriter: { base: string; writer: DirectionOrderWriter } | null = null;
 /** The order is being written (the moved row's number shows a spinner). */
 let orderSaving = false;
 /** What a refused write says at its row (direction id → the box). */
-interface RowProblem { text: string; tone: 'warn' | 'danger'; retry?: () => void }
+interface RowProblem { text: string; tone: 'warn' | 'danger'; retry?: () => void; show?: () => void }
 const rowProblems = new Map<string, RowProblem>();
 /** Rows with a write on its way (§4, 4b: the row says it, also folded; its ⋯ and its state button wait). */
 const rowsBusy = new RowBusy();
@@ -483,6 +493,15 @@ function directionProblemBox(p: RowProblem): HTMLElement {
         retry.onclick = () => run();
         box.appendChild(retry);
     }
+    // The direction that is already there (a suggestion's Create, 409): "Show it" unfolds it.
+    if (p.show) {
+        const show = el('button', 'link-button research-direction__retry', strings.live.dirShowIt);
+        show.type = 'button';
+        show.dataset.do = 'show';
+        const run = p.show;
+        show.onclick = () => run();
+        box.appendChild(show);
+    }
     return box;
 }
 
@@ -503,6 +522,42 @@ function focusDirectionControl(id: string, sel: string, fallback?: HTMLElement, 
     const target = row?.querySelector<HTMLElement>(sel) ?? row?.querySelector<HTMLElement>('.research-direction__head')
         ?? (fallback?.isConnected ? fallback : null);
     target?.focus(stay ? { preventScroll: true } : undefined);
+}
+
+/**
+ * Keep the focus on a suggestion's control (or the row "Suggested directions") across a redraw of the
+ * overview: the same control of the same suggestion once drawn again (spec 183 §1: the focus stays).
+ */
+export function keepSuggestFocus(): () => void {
+    const a = document.activeElement as HTMLElement | null;
+    if (!a?.closest?.('#research-overview')) return () => {};
+    const row = a.closest<HTMLElement>('.research-suggest[data-suggestion]');
+    const sel = a.matches('[data-suggest="toggle"]') ? '[data-suggest="toggle"]'
+        : row && a.dataset.do ? `.research-suggest[data-suggestion="${CSS.escape(row.dataset.suggestion!)}"] [data-do="${CSS.escape(a.dataset.do)}"]`
+            : null;
+    if (!sel) return () => {};
+    return () => {
+        const now = document.activeElement;
+        if (now && now !== document.body && now.isConnected) return;
+        document.querySelector<HTMLElement>(`#research-overview ${sel}`)?.focus({ preventScroll: true });
+    };
+}
+
+/** After a suggestion's write: its control again (redrawn), else `fallback`. */
+function focusSuggestControl(id: string, fallback?: HTMLElement): void {
+    const row = document.querySelector<HTMLElement>(`#research-overview .research-suggest[data-suggestion="${CSS.escape(id)}"]`);
+    const target = row?.querySelector<HTMLElement>('[data-do="suggest-create"], [data-do="retry"], [data-do="show"]')
+        ?? (fallback?.isConnected ? fallback : null);
+    target?.focus();
+}
+
+/** A suggestion gone from the list (its ✕): the next one's Create, else the row "Suggested directions". */
+function focusAfterSuggestion(at: number): void {
+    const rows = document.querySelectorAll<HTMLElement>('#research-overview .research-suggest[data-suggestion]');
+    const next = rows[Math.min(at, rows.length - 1)];
+    const target = next?.querySelector<HTMLElement>('[data-do="suggest-create"]')
+        ?? document.querySelector<HTMLElement>('#research-overview [data-suggest="toggle"]');
+    target?.focus();
 }
 
 /** Where a row dragged to `y` lands: before the row whose middle is below it (the count of rows: last). */
@@ -884,6 +939,281 @@ export const researchDirectionsMethods = uiModule({
             list.appendChild(toggle);
             if (endedOpen) for (const d of ended) list.appendChild(this.endedDirectionRow(d, mode, view));
         }
+        // Last in the section (also under the empty state): what the research suggests creating (spec 183).
+        this.appendSuggestSection(list, s, mode, view);
+    },
+
+    /**
+     * "Suggested directions (N)" folded at the end of the Directions section (spec 183 §1): nothing without
+     * suggestions (closed ones alone add no row) or in an archive; unfolded, a sentence and the suggestions
+     * in the research's order. No mark, no badge, nothing in the section's head.
+     */
+    appendSuggestSection(list: HTMLElement, s: LiveSession, mode: Mode, view: DirectionsView): void {
+        const sg = s.suggest;
+        for (const [id, g] of suggestGone) if (g.rev !== sg?.rev) suggestGone.delete(id);
+        if (!sg || sg.items.length === 0 || (view.readOnly && !inShowcase())) return;
+        const L = strings.live;
+        const toggle = el('button', 'research-directions__inactive research-suggest__toggle');
+        toggle.type = 'button';
+        toggle.dataset.suggest = 'toggle';
+        toggle.setAttribute('aria-expanded', String(suggestOpen));
+        toggle.setAttribute('aria-controls', 'research-suggest-list');
+        const chevron = el('span', 'live-section__chevron', suggestOpen ? '▾' : '▸');
+        chevron.setAttribute('aria-hidden', 'true');
+        toggle.append(chevron, el('span', undefined, L.sugRow(sg.items.length)));
+        toggle.onclick = () => {
+            suggestOpen = !suggestOpen;
+            this.renderResearchOverview();
+            document.querySelector<HTMLElement>('#research-overview [data-suggest="toggle"]')?.focus();
+        };
+        list.appendChild(toggle);
+        if (!suggestOpen) return;
+        list.appendChild(el('p', 'research-suggest__intro', L.sugIntro));
+        const items = el('div', 'research-suggest__list');
+        items.id = 'research-suggest-list';
+        items.setAttribute('role', 'list');
+        const rows = sg.items.map(x => this.suggestionRow(s, x, mode, view));
+        // A suggestion that no longer applies: its note where it was.
+        const gone = [...suggestGone.values()].sort((a, b) => a.at - b.at);
+        for (const g of gone) {
+            const note = el('p', 'research-suggest__gone', L.sugGone);
+            note.setAttribute('role', 'status');
+            rows.splice(Math.min(g.at, rows.length), 0, note);
+        }
+        items.append(...rows);
+        list.appendChild(items);
+    },
+
+    /**
+     * A suggestion (spec 183 §2): the kind's arrow, its name, the person · why · the estimate (a branch: the
+     * direction it is near), Create and Edit and create…, ✕ at the right. Not ordered, not unfolded.
+     */
+    suggestionRow(s: LiveSession, sg: LineSuggestion, mode: Mode, view: DirectionsView): HTMLElement {
+        const L = strings.live;
+        const person = personByRefn(sg.person);
+        const name = suggestionName(sg, person ? fullName(person) : '') || sg.person;
+        const busy = rowsBusy.view(sg.id);
+        const row = el('div', `research-suggest${sg.direction === 'ancestors' ? ' is-ancestors' : ' is-descendants'}`);
+        row.setAttribute('role', 'listitem');
+        row.dataset.suggestion = sg.id;
+        row.setAttribute('aria-label', suggestionAria(sg, name));
+
+        const icon = el('span', 'research-direction__icon', KIND_GLYPH[sg.direction]);
+        icon.setAttribute('aria-hidden', 'true');
+        row.appendChild(icon);
+
+        const main = el('div', 'research-direction__main');
+        const head = el('div', 'research-direction__head');
+        head.appendChild(el('span', 'research-direction__name', name));
+        main.appendChild(head);
+        const meta = el('div', 'research-direction__meta');
+        if (person) {
+            const who = el('span', 'research-suggest__who');
+            const link = el('button', 'live-person-link');
+            link.type = 'button';
+            link.innerHTML = fitNameHtml(person, fullName(person));
+            link.title = L.showInTree;
+            link.onclick = () => this.overviewShowPerson(person.id, mode);
+            who.appendChild(link);
+            const years = bookYears(person);
+            if (years) who.append(' ', el('span', 'research-offline__years', years));
+            meta.appendChild(who);
+        } else {
+            meta.appendChild(el('span', 'live-person-unknown', sg.person));
+        }
+        const why = el('span', 'research-suggest__why', suggestionWhy(sg));
+        // The ancestors without parents: named in the title (and for a reader, beside the row).
+        const people = suggestionPeopleTitle(sg, ref => { const p = personByRefn(ref); return p ? fullName(p) : ''; });
+        if (people) {
+            why.title = people;
+            const sr = el('span', 'research-directions__sr', people);
+            sr.id = `research-suggest-people-${sg.id}`;
+            why.appendChild(sr);
+            row.setAttribute('aria-describedby', sr.id);
+        }
+        meta.appendChild(why);
+        const estimate = suggestionEstimate(sg);
+        if (estimate) meta.appendChild(el('span', 'research-suggest__estimate', estimate));
+        else if (sg.type === 'branch' && sg.why.nearest) {
+            const near = s.researches.find(d => d.id === sg.why.nearest);
+            if (near) meta.appendChild(el('span', 'research-suggest__near', L.dirNear(near.name)));
+        }
+        main.appendChild(meta);
+
+        const acts = el('div', 'research-direction__actions research-suggest__acts');
+        const busyWords = rowBusyStatusEl(busy);
+        if (busyWords) acts.appendChild(busyWords);
+        else {
+            const create = el('button', 'research-suggest__create', L.sugCreate);
+            create.type = 'button';
+            create.dataset.do = 'suggest-create';
+            acts.appendChild(create);
+            this.wireSuggestAction(create, view, () => void this.createFromSuggestion(sg, create));
+        }
+        const edit = el('button', 'link-button research-suggest__edit', L.sugEditCreate);
+        edit.type = 'button';
+        edit.dataset.do = 'suggest-edit';
+        if (busy) holdForBridge(edit, L.dirCreating);
+        else this.wireSuggestAction(edit, view, () => this.editFromSuggestion(s, sg, edit));
+        acts.appendChild(edit);
+        main.appendChild(acts);
+        const problem = rowProblems.get(sg.id);
+        if (problem) main.appendChild(directionProblemBox(problem));
+        row.appendChild(main);
+
+        const close = el('button', 'live-queue-more research-suggest__close');
+        close.type = 'button';
+        close.dataset.do = 'suggest-close';
+        close.setAttribute('aria-label', L.sugClose(name));
+        close.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">'
+            + '<path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>';
+        if (busy) holdForBridge(close, L.dirCreating);
+        else this.wireSuggestAction(close, view, () => void this.closeSuggestion(sg));
+        row.appendChild(close);
+        return row;
+    },
+
+    /** A suggestion's control: greyed in the showcase, held while the bridge does not answer, else `run`. */
+    wireSuggestAction(btn: HTMLElement, view: DirectionsView, run: () => void): void {
+        if (inShowcase()) markShowcaseOff(btn, 'none', btn.getAttribute('aria-label') ?? btn.textContent ?? '');
+        else if (!view.canWrite) holdForBridge(btn);
+        else btn.onclick = () => run();
+    },
+
+    /**
+     * Create the suggested direction (spec 183 §3) with its person, kind, name and branch: the row says
+     * "Creating…", then the direction as the form's (last in the order, lit, the toast with Work on this
+     * direction). Already there (409): its name with Show it; a busy research or a refusal: said with Try again.
+     */
+    async createFromSuggestion(sg: LineSuggestion, from?: HTMLElement): Promise<void> {
+        const s = researchSession();
+        if (!s || s.ended || !this.directionsView(s).canWrite || rowsBusy.has(sg.id)) return;
+        const L = strings.live;
+        const person = personByRefn(sg.person);
+        const name = suggestionName(sg, person ? fullName(person) : '');
+        rowsBusy.start(sg.id, L.dirCreating, () => this.redrawDirections());
+        rowProblems.delete(sg.id);
+        this.redrawDirections();
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => createDirection(s.bridge.base, {
+            person: sg.person, direction: sg.direction, ...(name ? { name } : {}), suggestion: sg.id,
+            ...(sg.branch ? { branch: sg.branch } : {}),
+        }, s.features));
+        await rowsBusy.end(sg.id);
+        if (researchSession() !== s || s.ended) return;
+        if (!r.ok) {
+            if (r.code === 'archive') archiveSaid = s.bridge.base;
+            if (r.code === 'exists' && r.existing) {
+                const known = s.researches.find(d => d.id === r.existing!.id);
+                const there = known?.name ?? r.existing.name ?? name;
+                const state = known?.state ?? r.existing.state;
+                const text = state === 'paused' ? L.dirDupPaused(there) : state === 'done' ? L.dirDupEnded(there) : L.dirDupActive(there);
+                const id = r.existing.id;
+                rowProblems.set(sg.id, { text, tone: 'warn', ...(id ? { show: () => this.openResearchDirection(id) } : {}) });
+            } else {
+                rowProblems.set(sg.id, {
+                    text: directionRefusedText(r), tone: r.code === 'busy' ? 'warn' : 'danger',
+                    ...(directionRetryHelps(r) ? { retry: () => void this.createFromSuggestion(sg) } : {}),
+                });
+            }
+            this.redrawDirections();
+            focusSuggestControl(sg.id, from);
+            return;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        announceDirections(L.dirToastCreated);
+        this.afterDirectionCreated(s, r.direction, r.moved, 1, sg.id);
+    },
+
+    /** Edit and create…: the new-direction form filled in from the suggestion ("From the suggestion: …" under the person). */
+    editFromSuggestion(s: LiveSession, sg: LineSuggestion, returnFocus: HTMLElement): void {
+        const person = personByRefn(sg.person);
+        const name = suggestionName(sg, person ? fullName(person) : '');
+        const b = sg.branch ? s.offLine?.branches.find(x => x.id === sg.branch) : undefined;
+        const note = b ? branchViaText(b) : '';
+        this.openDirectionForm({
+            mode: 'new', person: sg.person, kind: sg.direction, ...(name ? { name } : {}), suggestion: sg.id,
+            suggestionWhy: suggestionWhy(sg),
+            ...(sg.branch ? { branch: sg.branch, kindFromBranch: true, ...(note ? { branchNote: note } : {}) } : {}),
+            returnFocus,
+        });
+    },
+
+    /**
+     * ✕: the suggestion leaves at once and is closed in the research (a branch's: its answer "keep"), the
+     * toast with Undo; one the research no longer had: "no longer applies" in its place; a failure: the row
+     * back with Try again.
+     */
+    async closeSuggestion(sg: LineSuggestion): Promise<void> {
+        const s = researchSession();
+        if (!s || s.ended || !s.suggest || !this.directionsView(s).canWrite || rowsBusy.has(sg.id)) return;
+        const L = strings.live;
+        const before = s.suggest;
+        const at = before.items.findIndex(x => x.id === sg.id);
+        if (at < 0) return;
+        rowProblems.delete(sg.id);
+        s.suggest = withoutSuggestion(before, sg.id);
+        this.redrawDirections();
+        focusAfterSuggestion(at);
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => setSuggestion(s.bridge.base, sg.id, 'close'));
+        if (researchSession() !== s || s.ended) return;
+        if (!r.ok) {
+            if (r.code === 'none') {
+                if (s.suggest && s.suggest.items.length > 0) suggestGone.set(sg.id, { rev: s.suggest.rev, at });
+                else announceDirections(L.sugGone);
+            } else {
+                if (r.code === 'archive') archiveSaid = s.bridge.base;
+                // Back where it was (the research's suggestions unchanged meanwhile).
+                if (s.suggest && s.suggest.rev === before.rev && !s.suggest.items.some(x => x.id === sg.id)) {
+                    const items = [...s.suggest.items];
+                    items.splice(Math.min(at, items.length), 0, sg);
+                    s.suggest = { ...s.suggest, items };
+                }
+                rowProblems.set(sg.id, {
+                    text: directionRefusedText(r), tone: r.code === 'busy' ? 'warn' : 'danger',
+                    ...(directionRetryHelps(r) ? { retry: () => void this.closeSuggestion(sg) } : {}),
+                });
+            }
+            this.redrawDirections();
+            return;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        if (r.suggest) s.suggest = r.suggest;
+        this.redrawDirections();
+        const name = suggestionName(sg, (() => { const p = personByRefn(sg.person); return p ? fullName(p) : ''; })()) || sg.person;
+        this.showToast(L.sugToastClosed, 8000, {
+            kind: 'direction',
+            action: {
+                label: L.dirUndo, work: { label: strings.busy.reverting, sub: name },
+                run: () => undoInToast(said => this.reopenSuggestion(sg, said), L.sugReopenToast),
+            },
+        });
+        this.researchStatusAfterWrite(s);
+    },
+
+    /** Undo of ✕: the suggestion offered again (its failure said in the toast). */
+    async reopenSuggestion(sg: LineSuggestion, said: (text: string, final?: boolean) => void): Promise<boolean> {
+        const s = researchSession();
+        if (!s || s.ended || !this.directionsView(s).canWrite) return false;
+        const L = strings.live;
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => setSuggestion(s.bridge.base, sg.id, 'reopen'));
+        if (researchSession() !== s || s.ended) return false;
+        if (!r.ok) {
+            if (r.code === 'none') said(L.sugGone, true);
+            else {
+                const why = r.code === 'held' ? r.held?.said || r.reason : r.reason;
+                said(why ? L.dirUndoFailedSaid(why) : L.dirUndoFailed, !!why);
+            }
+            return false;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        if (r.suggest) s.suggest = r.suggest;
+        else if (s.suggest && !s.suggest.items.some(x => x.id === sg.id)) s.suggest = { ...s.suggest, items: [...s.suggest.items, sg] };
+        this.redrawDirections();
+        this.researchStatusAfterWrite(s);
+        return true;
     },
 
     /**
