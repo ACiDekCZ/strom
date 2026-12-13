@@ -32870,6 +32870,12 @@
         .kst-dlg .kst-seg .sel-opt > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
         .kst-dlg .kst-sec-t { margin: 0; }
         .kst-src-why { margin-top: 8px; }
+        /* Spec 184 §9: when the AI check starts (Now / After the current task), its sentence under the segments. */
+        .kst-when .kst-when-t { margin: 0; }
+        .kst-when .sel-opt[aria-disabled="true"] { color: var(--text-faint); cursor: default; }
+        .kst-when-short { display: none; }
+        .kst-dlg .kst-seg .sel-opt > .kst-when-short { display: none; }
+        .kst-busy { margin: 0; }
         @media (max-width: 640px) {
             #tree-health-modal .kst-head-acts { display: none; }
             #tree-health-modal .kst-icon { display: inline-flex; order: 2; flex: 0 0 44px; width: 44px; min-width: 44px; margin-left: auto; }
@@ -32880,6 +32886,10 @@
             #tree-health-dlg .buttons { position: sticky; bottom: 0; flex-direction: column-reverse; gap: 8px; background: var(--surface); }
             #tree-health-dlg .buttons button { width: 100%; min-height: 44px; margin: 0; }
             #tree-health-dlg .kst-seg .sel-opt { min-height: 44px; }
+            #tree-health-dlg .kst-when .kst-seg { display: flex; width: 100%; flex-wrap: nowrap; }
+            #tree-health-dlg .kst-when .kst-seg .sel-opt { flex: 1 1 0; justify-content: center; }
+            #tree-health-dlg .kst-when .sel-opt > .kst-when-long { display: none; }
+            #tree-health-dlg .kst-when .sel-opt > .kst-when-short { display: inline; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             #tree-health-dlg .modal.kst-dlg { max-height: 96dvh; }

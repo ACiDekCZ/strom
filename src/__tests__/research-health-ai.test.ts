@@ -4,7 +4,8 @@ import {
     parseHealthRunInfo, parseHealthFinding, parseHealthStatus, parseHealthEstimate, healthRunScopeOf, sameRunScope,
     lastDoneRun, newestAiRun, runInProgress, findingsByType, filterFindings, orderedSteps, researchDecidesAudit,
     postHealthRun, postHealthDry, postAuditDecide, postHealthStop, decideAudit, auditExpectRev, forgetAuditRevs,
-    healthRefusalText, aiOrderPlacesSteps, type HealthRunInfo, type HealthFinding,
+    healthRefusalText, aiOrderPlacesSteps, activeRun, startedRunOf, healthWhenOffer, healthWhenDefault, healthStartMark, healthWaitMinutes,
+    HEALTH_WRITE_TIMEOUT_MS, type HealthRunInfo, type HealthFinding,
 } from '../research-health-ai.js';
 import { strings, setLanguage } from '../strings.js';
 import { healthDay } from '../tree-health.js';
@@ -29,12 +30,12 @@ describe('the catalogue (spec 091 §2)', () => {
         for (const c of ['E', 'F', 'J', 'K']) expect(HEALTH_AI_CATALOG.find(e => e.code === c)).toMatchObject({ heavy: true, recommended: false });
     });
 
-    it('reads a remembered pick, kept to what is offered; unreadable or absent: the recommended ones', () => {
+    it('reads a remembered pick, kept to what is offered; unreadable or absent: none (spec 184 K0.7, nothing ticked at first)', () => {
         expect(healthAiPickOf('["E","L","Z"]', false)).toEqual(['E']);
         expect(healthAiPickOf('["E","L"]', true)).toEqual(['L', 'E']);
         expect(healthAiPickOf('[]', false)).toEqual([]);
-        expect(healthAiPickOf('{oops', false)).toEqual(healthAiRecommended(false));
-        expect(healthAiPickOf(null, false)).toEqual(healthAiRecommended(false));
+        expect(healthAiPickOf('{oops', false)).toEqual([]);
+        expect(healthAiPickOf(null, false)).toEqual([]);
     });
 
     it('decides findings only with audit.decide', () => {
@@ -131,6 +132,97 @@ describe('scopes, runs and findings', () => {
     });
 });
 
+describe('a check already at work, a late answer (spec 184 K0.9, the 8 s drobnost)', () => {
+    const info = (id: string, extra: Record<string, unknown>): HealthRunInfo => parseHealthRunInfo(run(id, extra))!;
+
+    it('the scope\'s AI check waiting or at work, the newest; a done one, another scope or no AI is none', () => {
+        const runs = [
+            info('C0005', { state: 'done' }),
+            info('C0004', { state: 'running', scope: { kind: 'person', id: 'P0012' } }),
+            info('C0003', { state: 'queued' }),
+            info('C0002', { state: 'running' }),
+        ];
+        expect(activeRun(runs, { kind: 'tree' })?.id).toBe('C0003');
+        expect(activeRun(runs, { kind: 'person', id: 'P0012' })?.id).toBe('C0004');
+        expect(activeRun(runs, { kind: 'person', id: 'P0013' })).toBeNull();
+        expect(activeRun([info('C0001', { state: 'running', ai: [] })], { kind: 'tree' })).toBeNull();
+        expect(activeRun([], { kind: 'tree' })).toBeNull();
+    });
+
+    it('the check of the scope made since the ask (a minute of clock drift allowed), whatever its state', () => {
+        const since = Date.parse('2026-11-28T09:10:00Z');
+        const runs = [info('C0004', { at: '2026-11-28T09:10:20Z', state: 'queued' }), info('C0003', { at: '2026-11-28T08:00:00Z', state: 'running' })];
+        expect(startedRunOf(runs, { kind: 'tree' }, since)?.id).toBe('C0004');
+        expect(startedRunOf(runs, { kind: 'tree' }, since + 2 * 60_000)).toBeNull();
+        expect(startedRunOf(runs, { kind: 'line', id: 'G0001' }, since)).toBeNull();
+    });
+});
+
+describe('when the AI check starts (spec 184 §9)', () => {
+    const A = ['health', 'health.ai', 'work.tasks', 'run.lines'];
+    const B = [...A, 'health.now'];
+    const limits = (running: number, maxRuns = 3) => ({ running, maxRuns });
+
+    it('variant A by /status.limits: idle, both, Now off at the most runs; none said or no work.tasks or a device: after', () => {
+        expect(healthWhenOffer(A, { limits: limits(0) })).toMatchObject({ mode: 'idle' });
+        expect(healthWhenOffer(A, { limits: limits(1) })).toEqual({ mode: 'choose', finishes: false });
+        expect(healthWhenOffer(A, { limits: limits(3) })).toMatchObject({ mode: 'choose', limit: { running: 3, max: 3 } });
+        expect(healthWhenOffer(A, {})).toMatchObject({ mode: 'after' });
+        expect(healthWhenOffer(['health', 'health.ai'], { limits: limits(1) })).toMatchObject({ mode: 'after' });
+        expect(healthWhenOffer(A, { device: true, limits: limits(1) })).toMatchObject({ mode: 'after' });
+    });
+
+    it('variant B by /status.health.now and working; a research that finishes a large check itself', () => {
+        const h = (now: { can: boolean; why?: string } | undefined, working?: number) => ({ rev: 'r1', ...(now ? { now } : {}), ...(working !== undefined ? { working } : {}) });
+        expect(healthWhenOffer(B, { health: h({ can: true }, 0) })).toMatchObject({ mode: 'idle', finishes: true });
+        expect(healthWhenOffer(B, { health: h({ can: true }, 1) })).toEqual({ mode: 'choose', finishes: true });
+        expect(healthWhenOffer(B, { health: h({ can: false, why: 'limit' }, 3), limits: limits(3, 3) })).toMatchObject({ mode: 'choose', limit: { running: 3, max: 3 } });
+        expect(healthWhenOffer(B, { health: h({ can: false, why: 'archive' }, 1) })).toMatchObject({ mode: 'after' });
+        expect(healthWhenOffer(B, { health: h(undefined) })).toMatchObject({ mode: 'after' });
+    });
+
+    it('Now by default unless it is off; the marks: Now the agent in the terminal, After the agent through the bridge', () => {
+        expect(healthWhenDefault({ mode: 'choose', finishes: false })).toBe('now');
+        expect(healthWhenDefault({ mode: 'choose', limit: { running: 3, max: 3 }, finishes: false })).toBe('after');
+        expect(healthWhenDefault({ mode: 'idle', finishes: false })).toBe('now');
+        expect(healthWhenDefault({ mode: 'after', finishes: false })).toBe('after');
+        expect(healthStartMark('now')).toEqual({ via: 'link', mark: 'agent' });
+        expect(healthStartMark('after')).toEqual({ via: 'bridge', mark: 'bridgeAgent' });
+    });
+
+    it('the wait: a session\'s length less what the first run spent in it; unknown without them', () => {
+        const now = Date.parse('2026-11-28T09:10:00Z');
+        const w = (sessionSince?: string) => ({ who: 'agent', since: '2026-11-28T08:00:00Z', task: 'T1', ...(sessionSince ? { sessionSince } : {}) });
+        expect(healthWaitMinutes([w('2026-11-28T09:00:00Z')], { gate: null, minutes: 30 }, now)).toBe(20);
+        expect(healthWaitMinutes([w('2026-11-28T08:00:00Z')], { gate: null, minutes: 30 }, now)).toBe(1);
+        expect(healthWaitMinutes([w()], { gate: null, minutes: 30 }, now)).toBeNull();
+        expect(healthWaitMinutes([w('2026-11-28T09:00:00Z')], undefined, now)).toBeNull();
+    });
+
+    it('the sentences in every language, plural forms and missing parts left out', () => {
+        try {
+            for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+                setLanguage(l);
+                const h = strings.health;
+                expect(h.afterWait(2, 20)).toMatch(/2.*20/);
+                expect(h.afterWait(null, null)).not.toMatch(/\(|null/);
+                expect(h.nowLimit(3, 3)).toMatch(/3.*3/);
+                expect(h.estWithAi('X', 3, null, null)).not.toContain('null');
+                expect(h.runStartsAfter(null)).not.toContain('null');
+            }
+            setLanguage('cs');
+            expect(strings.health.afterWait(2, 20)).toBe('Začne po aktuálním úkolu (před ní 2 úkoly, asi za 20 min).');
+            expect(strings.health.afterWait(5, null)).toBe('Začne po aktuálním úkolu (před ní 5 úkolů).');
+            expect(strings.health.nowLimit(3, 3)).toBe('Teď už běží 3 agenti (nejvíc 3). Kontrola začne po aktuálním úkolu.');
+            setLanguage('pl');
+            expect(strings.health.nowLimit(5, 5)).toBe('Działa już 5 agentów (najwyżej 5). Kontrola zacznie się po bieżącym zadaniu.');
+            expect(strings.health.nowLimit(3, 3)).toBe('Działają już 3 agenci (najwyżej 3). Kontrola zacznie się po bieżącym zadaniu.');
+        } finally {
+            setLanguage('en');
+        }
+    });
+});
+
 describe('the bridge calls', () => {
     afterEach(() => vi.unstubAllGlobals());
     const reply = (status: number, body: unknown) => {
@@ -151,6 +243,32 @@ describe('the bridge calls', () => {
         const b = await postHealthRun('http://127.0.0.1:1/abc', ['G'], { kind: 'line', id: 'G0001' }, true);
         expect(b).toMatchObject({ ok: false, status: 409, code: 'health.running', raw: { id: 'C0002' } });
         expect(sent(f).body).toMatchObject({ changed: true, scope: { kind: 'line', id: 'G0001' } });
+        // health.now: may a run take it up now, how many work.
+        reply(200, { id: 'C0004', task: 'T0401', now: { can: false, why: 'limit' }, working: 3 });
+        expect((await postHealthRun('http://b/t', ['G'], { kind: 'tree' }, false)).body).toMatchObject({ now: { can: false, why: 'limit' }, working: 3 });
+    });
+
+    it('a write waits longer than 8 s; no answer in time is said as such, not as a research that does not run', async () => {
+        expect(HEALTH_WRITE_TIMEOUT_MS).toBeGreaterThan(8000);
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-28T10:42:00'));
+        try {
+            vi.stubGlobal('fetch', vi.fn((_u: string, init?: RequestInit) => new Promise((_res, rej) => {
+                init?.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
+            })));
+            const p = postHealthRun('http://b/t', ['G'], { kind: 'tree' }, false);
+            let done = false;
+            void p.then(() => { done = true; });
+            await vi.advanceTimersByTimeAsync(9000);
+            expect(done).toBe(false);
+            await vi.advanceTimersByTimeAsync(HEALTH_WRITE_TIMEOUT_MS);
+            const a = await p;
+            expect(a).toMatchObject({ ok: false, status: 0, timedOut: true });
+            expect(healthRefusalText(a.raw, a.status, a.timedOut)).toBe(strings.health.refused.timeout);
+            expect(healthRefusalText(a.raw, a.status, a.timedOut)).not.toBe(strings.health.aiOff);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('the estimate is dry and asked only with a pick', async () => {

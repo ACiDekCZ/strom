@@ -15312,7 +15312,7 @@ const stringsEN = {
         actResearch: 'Open the research',
         // AI checks (U4, research 1.38.0): the choice, the run, the findings and the decisions.
         aiNote: 'The research agent reads the data and suggests fixes. Nothing changes until accepted. Uses the subscription.',
-        aiRecommended: 'Recommended',
+        aiRecommended: (n: number) => `Recommended (${n})`,
         aiNone: 'None',
         aiHeavy: 'demanding',
         aiTypes: {
@@ -15338,6 +15338,34 @@ const stringsEN = {
         aiBigTree: 'The whole tree is large; one direction is quicker.',
         startCheck: 'Start check',
         aiAsking: 'Asking the research for the AI check…',
+        // Spec 184 §8, §9: the choice's sentence, a check already at work, when it starts, its state after the click.
+        aiCreating: 'AI check being set up…',
+        aiTimeout: 'The research did not answer in time. If it set up the AI check, it shows here.',
+        aiLast: (n: number) => `As last time (${nEn(n, 'AI check', 'AI checks')})`,
+        estBuiltinOnly: 'Built-in checks only: right away and free. The report opens.',
+        estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>
+            `${scope} · ${nEn(n, 'AI check', 'AI checks')}${a !== null && b !== null ? ` · about ${a}–${b} min` : ''} · uses the subscription. The findings arrive in this report; when done, a dot at “Tree check” shows them.`,
+        estBusy: 'Only the built-in checks can be recalculated now.',
+        aiBusy: (kind: 'tree' | 'line' | 'person', name: string, time: string) =>
+            `An AI check of ${kind === 'tree' ? 'the whole tree' : kind === 'person' ? 'this person' : `direction ${name}`} is already running (since ${time}).`,
+        aiBusyOpen: 'AI check already running · open',
+        aiWaitOpen: 'AI check already waiting · open',
+        runInTerminal: (k: number, n: number) => `AI check running in the research terminal · ${k} of ${n} checks done`,
+        runStartsAfter: (m: number | null) => m === null ? 'starts after the current task' : `starts after the current task, in about ${m} min`,
+        whenLabel: 'Starts',
+        now: 'Now (alongside the running research)',
+        nowShort: 'Now',
+        after: 'After the current task',
+        nowTwoAgents: 'A second agent runs alongside the research; both use the same subscription.',
+        nowOpens: 'The research terminal opens and the agent starts at once.',
+        afterWait: (n: number | null, m: number | null) => {
+            const parts = [n !== null && n > 0 ? `${nEn(n, 'task', 'tasks')} ahead` : '', m !== null ? `in about ${m} min` : ''].filter(Boolean);
+            return `Starts after the current task${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
+        idleNow: 'The research is idle: the check starts right away in the research terminal.',
+        nowLimit: (n: number, max: number) => `${n === 1 ? '1 agent is' : `${n} agents are`} already running (at most ${max}). The check starts after the current task.`,
+        nowBigA: 'Large check: the research finishes the rest after the current task.',
+        effectQueue: 'Creates a task in the research queue.',
         aiAskFailed: (why: string) => `The research did not take the AI check: ${why}`,
         aiNotRun: 'No AI check ran for this report.',
         aiCheckWith: 'Check with AI…',
@@ -15403,6 +15431,7 @@ const stringsEN = {
             notDownloaded: 'Files of the research are not downloaded from its cloud folder yet.',
             failed: 'The research could not write it.',
             other: 'The research refused it.',
+            timeout: 'The research did not answer in time.',
         },
         fNoneInFilter: 'Nothing here.',
         fUnreachable: 'The findings are in the research; they show while it runs.',
@@ -30386,7 +30415,7 @@ const stringsCZ: StringsType = {
         actResearch: 'Otevřít výzkum',
         // AI checks (U4, research 1.38.0): the choice, the run, the findings and the decisions.
         aiNote: 'Agent výzkumu čte data a navrhuje opravy. Nic nemění bez přijetí. Čerpá předplatné.',
-        aiRecommended: 'Vybrat doporučené',
+        aiRecommended: (n: number) => `Doporučené (${n})`,
         aiNone: 'Žádnou',
         aiHeavy: 'náročné',
         aiTypes: {
@@ -30412,6 +30441,34 @@ const stringsCZ: StringsType = {
         aiBigTree: 'Celý strom je velký; rychlejší je jedna linie.',
         startCheck: 'Spustit kontrolu',
         aiAsking: 'Výzkum dostává AI kontrolu…',
+        // Spec 184 §8, §9: věta volby, běžící kontrola, kdy začne, stav po stisku.
+        aiCreating: 'AI kontrola se zakládá…',
+        aiTimeout: 'Výzkum neodpověděl včas. Jestli AI kontrolu založil, ukáže se tady.',
+        aiLast: (n: number) => `Jako minule (${nCs(n, 'AI kontrola', 'AI kontroly', 'AI kontrol')})`,
+        estBuiltinOnly: 'Jen zabudované kontroly: hned a zdarma. Zpráva se otevře.',
+        estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>
+            `${scope} · ${nCs(n, 'AI kontrola', 'AI kontroly', 'AI kontrol')}${a !== null && b !== null ? ` · asi ${a}–${b} min` : ''} · čerpá předplatné. Nálezy přijdou do této zprávy; po doběhnutí je ukáže tečka u „Kontrola stromu“.`,
+        estBusy: 'Jen zabudované kontroly jde přepočítat hned.',
+        aiBusy: (kind: 'tree' | 'line' | 'person', name: string, time: string) =>
+            `AI kontrola ${kind === 'tree' ? 'celého stromu' : kind === 'person' ? 'této osoby' : `linie ${name}`} už běží (od ${time}).`,
+        aiBusyOpen: 'AI kontrola už běží · otevřít',
+        aiWaitOpen: 'AI kontrola už čeká · otevřít',
+        runInTerminal: (k: number, n: number) => `AI kontrola běží v terminálu výzkumu · hotovo ${k} z ${n} kontrol`,
+        runStartsAfter: (m: number | null) => m === null ? 'začne po aktuálním úkolu' : `začne po aktuálním úkolu, asi za ${m} min`,
+        whenLabel: 'Začne',
+        now: 'Hned (vedle běžícího výzkumu)',
+        nowShort: 'Hned',
+        after: 'Po aktuálním úkolu',
+        nowTwoAgents: 'Vedle běžícího výzkumu poběží druhý agent; oba čerpají totéž předplatné.',
+        nowOpens: 'Otevře se terminál výzkumu a agent začne hned.',
+        afterWait: (n: number | null, m: number | null) => {
+            const parts = [n !== null && n > 0 ? `před ní ${nCs(n, 'úkol', 'úkoly', 'úkolů')}` : '', m !== null ? `asi za ${m} min` : ''].filter(Boolean);
+            return `Začne po aktuálním úkolu${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
+        idleNow: 'Výzkum teď nic nedělá: kontrola začne hned v terminálu výzkumu.',
+        nowLimit: (n: number, max: number) => `Teď už ${n === 1 ? 'běží 1 agent' : `běží ${nCs(n, 'agent', 'agenti', 'agentů')}`} (nejvíc ${max}). Kontrola začne po aktuálním úkolu.`,
+        nowBigA: 'Velká kontrola: zbytek dokončí výzkum po aktuálním úkolu.',
+        effectQueue: 'Založí úkol ve frontě výzkumu.',
         aiAskFailed: (why: string) => `Výzkum AI kontrolu nepřijal: ${why}`,
         aiNotRun: 'U této zprávy AI kontrola neběžela.',
         aiCheckWith: 'Zkontrolovat s AI…',
@@ -30475,6 +30532,7 @@ const stringsCZ: StringsType = {
             notDownloaded: 'Soubory výzkumu ještě nejsou stažené z jeho složky v cloudu.',
             failed: 'Výzkum to nedokázal zapsat.',
             other: 'Výzkum to odmítl.',
+            timeout: 'Výzkum neodpověděl včas.',
         },
         fNoneInFilter: 'Tady nic.',
         fUnreachable: 'Nálezy jsou ve výzkumu; ukážou se, když běží.',
@@ -45344,7 +45402,7 @@ const stringsDE: StringsType = {
         actResearch: 'Forschung öffnen',
         // AI checks (U4, research 1.38.0): the choice, the run, the findings and the decisions.
         aiNote: 'Der Forschungsagent liest die Daten und schlägt Korrekturen vor. Ohne Annahme ändert sich nichts. Verbraucht das Abonnement.',
-        aiRecommended: 'Empfohlene wählen',
+        aiRecommended: (n: number) => `Empfohlen (${n})`,
         aiNone: 'Keine',
         aiHeavy: 'aufwendig',
         aiTypes: {
@@ -45370,6 +45428,34 @@ const stringsDE: StringsType = {
         aiBigTree: 'Der ganze Stammbaum ist groß; eine Richtung geht schneller.',
         startCheck: 'Prüfung starten',
         aiAsking: 'Die Forschung erhält die KI-Prüfung…',
+        // Spec 184 §8, §9: der Satz der Auswahl, eine laufende Prüfung, wann sie beginnt, ihr Zustand nach dem Klick.
+        aiCreating: 'KI-Prüfung wird angelegt…',
+        aiTimeout: 'Die Forschung hat nicht rechtzeitig geantwortet. Hat sie die KI-Prüfung angelegt, erscheint sie hier.',
+        aiLast: (n: number) => `Wie beim letzten Mal (${nDe(n, 'KI-Prüfung', 'KI-Prüfungen')})`,
+        estBuiltinOnly: 'Nur eingebaute Prüfungen: sofort und kostenlos. Der Bericht öffnet sich.',
+        estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>
+            `${scope} · ${nDe(n, 'KI-Prüfung', 'KI-Prüfungen')}${a !== null && b !== null ? ` · etwa ${a}–${b} Min.` : ''} · verbraucht das Abonnement. Die Befunde kommen in diesen Bericht; danach zeigt sie ein Punkt bei „Stammbaum-Prüfung“.`,
+        estBusy: 'Nur die eingebauten Prüfungen lassen sich jetzt neu berechnen.',
+        aiBusy: (kind: 'tree' | 'line' | 'person', name: string, time: string) =>
+            `Eine KI-Prüfung ${kind === 'tree' ? 'des ganzen Stammbaums' : kind === 'person' ? 'dieser Person' : `der Richtung ${name}`} läuft bereits (seit ${time}).`,
+        aiBusyOpen: 'KI-Prüfung läuft bereits · öffnen',
+        aiWaitOpen: 'KI-Prüfung wartet bereits · öffnen',
+        runInTerminal: (k: number, n: number) => `KI-Prüfung läuft im Terminal der Forschung · ${k} von ${n} Prüfungen fertig`,
+        runStartsAfter: (m: number | null) => m === null ? 'beginnt nach der aktuellen Aufgabe' : `beginnt nach der aktuellen Aufgabe, in etwa ${m} Min.`,
+        whenLabel: 'Beginn',
+        now: 'Sofort (neben der laufenden Forschung)',
+        nowShort: 'Sofort',
+        after: 'Nach der aktuellen Aufgabe',
+        nowTwoAgents: 'Neben der Forschung läuft ein zweiter Agent; beide verbrauchen dasselbe Abonnement.',
+        nowOpens: 'Das Terminal der Forschung öffnet sich und der Agent beginnt sofort.',
+        afterWait: (n: number | null, m: number | null) => {
+            const parts = [n !== null && n > 0 ? `${nDe(n, 'Aufgabe', 'Aufgaben')} davor` : '', m !== null ? `in etwa ${m} Min.` : ''].filter(Boolean);
+            return `Beginnt nach der aktuellen Aufgabe${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
+        idleNow: 'Die Forschung ruht gerade: Die Prüfung beginnt sofort im Terminal der Forschung.',
+        nowLimit: (n: number, max: number) => `${n === 1 ? 'Es läuft bereits 1 Agent' : `Es laufen bereits ${n} Agenten`} (höchstens ${max}). Die Prüfung beginnt nach der aktuellen Aufgabe.`,
+        nowBigA: 'Große Prüfung: Den Rest erledigt die Forschung nach der aktuellen Aufgabe.',
+        effectQueue: 'Legt eine Aufgabe in der Warteschlange der Forschung an.',
         aiAskFailed: (why: string) => `Die Forschung hat die KI-Prüfung nicht angenommen: ${why}`,
         aiNotRun: 'Für diesen Bericht lief keine KI-Prüfung.',
         aiCheckWith: 'Mit KI prüfen…',
@@ -45433,6 +45519,7 @@ const stringsDE: StringsType = {
             notDownloaded: 'Dateien der Forschung sind noch nicht aus ihrem Cloud-Ordner heruntergeladen.',
             failed: 'Die Forschung konnte es nicht schreiben.',
             other: 'Die Forschung hat es abgelehnt.',
+            timeout: 'Die Forschung hat nicht rechtzeitig geantwortet.',
         },
         fNoneInFilter: 'Hier nichts.',
         fUnreachable: 'Die Befunde liegen in der Forschung; sie erscheinen, während sie läuft.',

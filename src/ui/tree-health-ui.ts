@@ -36,7 +36,7 @@ import {
     fetchResearchHealthBuiltin, healthBuiltinScopeParam, researchHealthRows, researchRunsHealthAi, researchSendsHealth,
     type ResearchHealthRow, type ResearchStepKind,
 } from '../research-health.js';
-import { researchPersonRef, parseLiveBridge } from '../research-link.js';
+import { researchPersonRef, parseLiveBridge, type LiveRunLimits, type LiveWork, type LiveWorker } from '../research-link.js';
 import { storedResearchBridge } from '../research-device.js';
 import { getUI } from '../ui-ref.js';
 import { isLivingPerson } from '../privacy.js';
@@ -84,8 +84,13 @@ export interface HealthReportOptions {
     onClose?: (plain: boolean) => void;
     /** A kept report to show (Report ›, Older reports) instead of checking anew. */
     reportId?: string;
-    /** The AI checks to ask the research for with the report (§3): its letters and "only what changed". */
-    ai?: { types: AuditType[]; changed: boolean };
+    /**
+     * The AI checks to ask the research for with the report (§3): its letters and "only what changed"; `now`
+     * (spec 184 §9): a run takes it up at once in the research's terminal (`work?do=tasks&task=`).
+     */
+    ai?: { types: AuditType[]; changed: boolean; now?: boolean };
+    /** Spec 184 K0.9: the AI check of the scope already waiting or at work, shown in a new report (not asked again). */
+    aiRun?: { id: string; types: string[] };
     /**
      * Spec 184 §10: recalculate the built-in checks of the kept report (`reportId`; without it the newest report
      * of the whole tree) in place: its id, time, AI run and research part stay, `rebuiltAt` says when. Without
@@ -223,6 +228,10 @@ export interface HealthBridge {
     base: string;
     features: string[] | null;
     health?: HealthStatus;
+    /** Spec 184 §9: the most runs at once and how many run (`run.lines`), who works now, a session's length. */
+    limits?: LiveRunLimits;
+    working?: LiveWorker[];
+    work?: LiveWork;
 }
 
 /**
@@ -232,7 +241,12 @@ export interface HealthBridge {
  */
 export function healthBridgeOf(treeId: string): HealthBridge | null {
     const s = liveOf(treeId);
-    if (s) return { base: s.bridge.base, features: s.features, ...(s.health ? { health: s.health } : {}) };
+    if (s) {
+        return {
+            base: s.bridge.base, features: s.features, ...(s.health ? { health: s.health } : {}), ...(s.limits ? { limits: s.limits } : {}),
+            working: s.working, ...(s.work ? { work: s.work } : {}),
+        };
+    }
     const link = TreeManager.getTreeMetadata(treeId as TreeId)?.research;
     if (!link || !TreeManager.canSendToResearch(treeId as TreeId)) return null;
     const ui = getUI();
@@ -240,7 +254,10 @@ export function healthBridgeOf(treeId: string): HealthBridge | null {
     const status = ui.researchStatusOf(link.id);
     const base = parseLiveBridge(storedResearchBridge(link.id)?.base)?.base;
     if (!status || !base) return null;
-    return { base, features: status.features, ...(status.health ? { health: status.health } : {}) };
+    return {
+        base, features: status.features, ...(status.health ? { health: status.health } : {}), ...(status.limits ? { limits: status.limits } : {}),
+        working: status.working, ...(status.work ? { work: status.work } : {}),
+    };
 }
 
 /** The research's part of a tree now (§9). */
@@ -403,7 +420,8 @@ export const treeHealthMethods = uiModule({
         const built = shown ?? buildBuiltinReport(facts, scope, new Date(), undefined, builtin);
         // With AI (§3): the report says its letters at once, the research's run follows.
         const withAi = !shown && opts.ai?.types.length && researchPart === 'ok' && researchRunsHealthAi(live?.features) ? opts.ai : null;
-        const report = withAi ? { ...built, ai: [...withAi.types] } : built;
+        const followed = !shown && !withAi && opts.aiRun && researchPart === 'ok' ? opts.aiRun : null;
+        const report = withAi ? { ...built, ai: [...withAi.types] } : followed ? { ...built, ai: [...followed.types], aiRun: followed.id } : built;
         if (!shown) stored = active && !browse && DataManager.storeHealthReport(treeId as TreeId, report);
 
         // After an import that brought nothing to review: a toast, the report a click away (D1).
@@ -453,7 +471,7 @@ export const treeHealthMethods = uiModule({
         const section = opts.focus ? 'errors' : opts.section;
         if (section) this.scrollTreeHealthTo(section, opts.focus ? this.healthErrorsTarget(opts) : null);
         else overlay.querySelector<HTMLElement>('.stv-close')?.focus({ preventScroll: true });
-        if (withAi) void this.healthAiStart(run, withAi.types, withAi.changed);
+        if (withAi) void this.healthAiStart(run, withAi.types, withAi.changed, !!withAi.now);
     },
 
     /** The facts of the built-in report (each source counted once, on the checked data). */

@@ -228,7 +228,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         actResearch: 'Otwórz badania',
         // AI checks (U4, research 1.38.0): the choice, the run, the findings and the decisions.
         aiNote: 'Agent badań czyta dane i proponuje poprawki. Bez akceptacji nic się nie zmienia. Zużywa subskrypcję.',
-        aiRecommended: 'Wybierz zalecane',
+        aiRecommended: (n: number) => `Zalecane (${n})`,
         aiNone: 'Żadnej',
         aiHeavy: 'wymagające',
         aiTypes: {
@@ -254,6 +254,34 @@ export const plPart15: Pick<StringsType, 'health'> = {
         aiBigTree: 'Całe drzewo jest duże; jedna linia będzie szybsza.',
         startCheck: 'Rozpocznij kontrolę',
         aiAsking: 'Badania otrzymują kontrolę AI…',
+        // Spec 184 §8, §9: zdanie wyboru, trwająca kontrola, kiedy się zacznie, jej stan po kliknięciu.
+        aiCreating: 'Kontrola AI jest zakładana…',
+        aiTimeout: 'Badania nie odpowiedziały na czas. Jeśli założyły kontrolę AI, pojawi się tutaj.',
+        aiLast: (n: number) => `Jak ostatnio (${nPl(n, 'kontrola AI', 'kontrole AI', 'kontroli AI')})`,
+        estBuiltinOnly: 'Tylko wbudowane kontrole: od razu i bezpłatnie. Raport się otworzy.',
+        estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>
+            `${scope} · ${nPl(n, 'kontrola AI', 'kontrole AI', 'kontroli AI')}${a !== null && b !== null ? ` · ok. ${a}–${b} min` : ''} · zużywa subskrypcję. Ustalenia trafią do tego raportu; po zakończeniu pokaże je kropka przy „Kontrola drzewa”.`,
+        estBusy: 'Teraz można przeliczyć tylko wbudowane kontrole.',
+        aiBusy: (kind: 'tree' | 'line' | 'person', name: string, time: string) =>
+            `Kontrola AI ${kind === 'tree' ? 'całego drzewa' : kind === 'person' ? 'tej osoby' : `linii ${name}`} już trwa (od ${time}).`,
+        aiBusyOpen: 'Kontrola AI już trwa · otwórz',
+        aiWaitOpen: 'Kontrola AI już czeka · otwórz',
+        runInTerminal: (k: number, n: number) => `Kontrola AI trwa w terminalu badań · ukończono ${k} z ${n} kontroli`,
+        runStartsAfter: (m: number | null) => m === null ? 'zacznie się po bieżącym zadaniu' : `zacznie się po bieżącym zadaniu, za ok. ${m} min`,
+        whenLabel: 'Początek',
+        now: 'Teraz (obok trwających badań)',
+        nowShort: 'Teraz',
+        after: 'Po bieżącym zadaniu',
+        nowTwoAgents: 'Obok badań działa drugi agent; obaj zużywają tę samą subskrypcję.',
+        nowOpens: 'Otworzy się terminal badań i agent zacznie od razu.',
+        afterWait: (n: number | null, m: number | null) => {
+            const parts = [n !== null && n > 0 ? `przed nią ${nPl(n, 'zadanie', 'zadania', 'zadań')}` : '', m !== null ? `za ok. ${m} min` : ''].filter(Boolean);
+            return `Zacznie się po bieżącym zadaniu${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
+        idleNow: 'Badania teraz nic nie robią: kontrola zacznie się od razu w terminalu badań.',
+        nowLimit: (n: number, max: number) => `${n === 1 ? 'Działa już 1 agent' : plPl(n, '', 'Działają już', 'Działa już') + ` ${n} ` + plPl(n, '', 'agenci', 'agentów')} (najwyżej ${max}). Kontrola zacznie się po bieżącym zadaniu.`,
+        nowBigA: 'Duża kontrola: resztę badania dokończą po bieżącym zadaniu.',
+        effectQueue: 'Zakłada zadanie w kolejce badań.',
         aiAskFailed: (why: string) => `Badania nie przyjęły kontroli AI: ${why}`,
         aiNotRun: 'Dla tego raportu kontrola AI się nie odbyła.',
         aiCheckWith: 'Sprawdź z AI…',
@@ -317,6 +345,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
             notDownloaded: 'Pliki badań nie zostały jeszcze pobrane z ich folderu w chmurze.',
             failed: 'Badania nie mogły tego zapisać.',
             other: 'Badania to odrzuciły.',
+            timeout: 'Badania nie odpowiedziały na czas.',
         },
         fNoneInFilter: 'Tu nic.',
         fUnreachable: 'Ustalenia są w badaniach; pokażą się, gdy badania działają.',

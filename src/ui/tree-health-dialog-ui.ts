@@ -14,9 +14,11 @@ import { healthDay, healthScopePeople, type HealthScope } from '../tree-health.j
 import { researchRunsHealthAi, RESEARCH_HEALTH_ROWS } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
-    AUDIT_TYPES, fetchHealthRuns, healthAiOffered, healthAiPickOf, healthAiRecommended, healthRunScopeOf, lastDoneRun, postHealthDry,
-    type AuditType, type HealthEstimate, type HealthRunInfo, type HealthRunScope,
+    AUDIT_TYPES, activeRun, fetchHealthRuns, healthAiOffered, healthAiPickOf, healthAiRecommended, healthRunScopeOf, healthStartMark,
+    healthWaitMinutes, healthWhenDefault, healthWhenOffer, lastDoneRun, postHealthDry, runInProgress, sameRunScope,
+    type AuditType, type HealthEstimate, type HealthRunInfo, type HealthRunScope, type HealthWhen, type HealthWhenOffer,
 } from '../research-health-ai.js';
+import { formatRelativeDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { SettingsManager } from '../settings.js';
 import { placeMenuVertically } from './menu-place.js';
@@ -61,8 +63,12 @@ interface DialogState {
     scope: HealthScope;
     opts: HealthDialogOptions;
     opener: HTMLElement | null;
-    /** The AI checks ticked (remembered for the tree). */
+    /** The AI checks ticked (none at first, spec 184 K0.7). */
     pick: AuditType[];
+    /** The AI checks of the tree's last check with AI ("As last time"). */
+    last: AuditType[];
+    /** When the AI check starts (§9), chosen; null: the offer's default. */
+    when: HealthWhen | null;
     /** "Only what changed since {d}" ticked. */
     changed: boolean;
     /** The research's reports (for the last done AI check of the scope); null until read. */
@@ -176,7 +182,7 @@ export const treeHealthDialogMethods = uiModule({
         const houses = active && hasNumberedHouse(DataManager.getData());
         dlg = {
             treeId, scope: opts.scope ?? { kind: 'tree' }, opts, opener,
-            pick: readPick(treeId, houses), changed: !!opts.aiChanged, runs: null, estimate: null, estimateKey: '',
+            pick: [], last: readPick(treeId, houses), when: null, changed: !!opts.aiChanged, runs: null, estimate: null, estimateKey: '',
         };
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active kst-dlg-overlay';
@@ -284,12 +290,15 @@ export const treeHealthDialogMethods = uiModule({
         }
         const houses = !!data && hasNumberedHouse(data);
         const est = st.estimate && st.estimateKey === this.healthDialogEstimateKey() ? st.estimate : null;
-        const dis = gated ? ' disabled aria-disabled="true"' : '';
+        // K0.9: the scope's AI check waits or works already: its letters shown, nothing to tick (Create report: built-in only).
+        const busy = this.healthDialogBusy();
+        const off = gated || !!busy;
+        const dis = off ? ' disabled aria-disabled="true"' : '';
         const rows = healthAiOffered(houses).map(c => {
             const [name, why] = h.aiTypes[c.code] ?? [c.code, ''];
-            const on = st.pick.includes(c.code);
-            const m = est?.byType[c.code];
-            return `<label class="kst-ck${gated ? ' is-off' : ''}" data-ai="${c.code}">
+            const on = busy ? busy.ai.includes(c.code) : st.pick.includes(c.code);
+            const m = busy ? undefined : est?.byType[c.code];
+            return `<label class="kst-ck${off ? ' is-off' : ''}" data-ai="${c.code}">
                 <input type="checkbox" data-kdlg-ai="${c.code}"${on ? ' checked' : ''}${dis}>
                 <span class="kst-ck-text"><span class="kst-ck-t"><span><span class="kst-grp-code">${c.code}</span> ${esc(name)}</span>${c.heavy ? `<span class="tov-chip">${esc(h.aiHeavy)}</span>` : ''}</span>
                     <span class="kst-ck-d">${esc(why)}</span></span>
@@ -301,14 +310,97 @@ export const treeHealthDialogMethods = uiModule({
                 <span>${esc(h.aiChanged(healthDay(last.at, getCurrentLanguage())))}</span></label>` : '';
         const big = st.scope.kind === 'tree' && (est ? est.large : personCount >= HEALTH_BIG_TREE)
             ? `<p class="kst-faint kst-ai-big">${esc(h.aiBigTree)}</p>` : '';
-        const links = gated ? '' : `<span class="kst-sec-links"><button type="button" class="tov-link" data-kdlg="ai-rec">${esc(h.aiRecommended)}</button>
-            <span aria-hidden="true">·</span><button type="button" class="tov-link" data-kdlg="ai-none">${esc(h.aiNone)}</button></span>`;
+        // K0.7: "As last time (n)" (only with a pick kept), "Recommended (n)", "None" (only with something ticked).
+        const link = (k: string, t: string): string => `<button type="button" class="tov-link" data-kdlg="${k}">${esc(t)}</button>`;
+        const shown = [
+            st.last.length ? link('ai-last', h.aiLast(st.last.length)) : '',
+            link('ai-rec', h.aiRecommended(healthAiRecommended(houses).length)),
+            st.pick.length ? link('ai-none', h.aiNone) : '',
+        ].filter(Boolean);
+        const links = off ? '' : `<span class="kst-sec-links">${shown.join('<span aria-hidden="true">·</span>')}</span>`;
         void active;
+        const note = busy ? `<p class="kst-muted kst-busy" role="status">${esc(this.healthDialogBusyText(busy, data))}</p>`
+            : `<p class="kst-muted">${esc(gated ? h.aiPhone : h.aiNote)}</p>`;
         return `<section class="kst-sec" data-kdlg-sec="ai">
                 <div class="kst-sec-h"><h3 class="kst-sec-t">${esc(h.aiTitle)}</h3>${links}</div>
-                <p class="kst-muted">${esc(gated ? h.aiPhone : h.aiNote)}</p>
+                ${note}
                 <div class="kst-aichk" role="group" aria-label="${esc(h.aiTitle)}">${rows}</div>
-                ${changed}${big}</section>`;
+                ${busy ? '' : changed}${busy ? '' : big}</section>${busy ? '' : this.healthDialogWhenHtml()}`;
+    },
+
+    /** The AI check of the dialog's scope that waits or works already (K0.9), or null. */
+    healthDialogBusy(): HealthRunInfo | null {
+        const st = dlg;
+        const scope = this.healthDialogRunScope();
+        if (!st || !scope || st.scope.kind === 'import') return null;
+        const found = st.runs ? activeRun(st.runs, scope) : null;
+        if (found) return found;
+        // The status may know it before the list (a check started a moment ago); the list read now knows it better.
+        const last = healthBridgeOf(st.treeId)?.health?.last;
+        if (!last || st.runs?.some(r => r.id === last.id)) return null;
+        return last.ai.length && runInProgress(last) && sameRunScope(last.scope, scope) ? last : null;
+    },
+
+    /** "An AI check of this person is already running (since 10:42)." */
+    healthDialogBusyText(run: HealthRunInfo, data: StromData | null): string {
+        const st = dlg!;
+        const lang = getCurrentLanguage();
+        const at = Date.parse(run.at);
+        const today = Number.isFinite(at) && new Date(at).toDateString() === new Date().toDateString();
+        const time = !Number.isFinite(at) ? '' : today
+            ? new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(at) : formatRelativeDateTime(at, lang);
+        const name = st.scope.kind === 'line' ? (st.scope.name ?? st.scope.id) : '';
+        void data;
+        const kind = st.scope.kind === 'line' || st.scope.kind === 'person' ? st.scope.kind : 'tree';
+        return strings.health.aiBusy(kind, name, time);
+    },
+
+    /** What the dialog offers for the AI check's start (§9). */
+    healthDialogWhenOffer(): HealthWhenOffer {
+        const st = dlg;
+        const live = st ? healthBridgeOf(st.treeId) : null;
+        return healthWhenOffer(live?.features, { device: !!researchDeviceState(), limits: live?.limits ?? null, health: live?.health ?? null });
+    },
+
+    /** When the AI check starts, as chosen (or by default). */
+    healthDialogWhen(): HealthWhen {
+        const offer = this.healthDialogWhenOffer();
+        if (offer.mode !== 'choose') return offer.mode === 'idle' ? 'now' : 'after';
+        if (offer.limit) return 'after';
+        return dlg?.when ?? healthWhenDefault(offer);
+    },
+
+    /** "Starts" (§9): Now × After the current task, with the sentence of the choice; only with AI ticked. */
+    healthDialogWhenHtml(): string {
+        const st = dlg!;
+        const h = strings.health;
+        if (!this.healthDialogWithAi()) return '';
+        const offer = this.healthDialogWhenOffer();
+        if (offer.mode !== 'choose') return '';
+        const when = this.healthDialogWhen();
+        const seg = (w: HealthWhen, long: string, short: string, off: boolean): string =>
+            `<button type="button" class="sel-opt" data-sel-form="seg" data-kdlg="when" data-when="${w}" aria-pressed="${when === w}"${off ? ' aria-disabled="true"' : ''}>`
+            + `<span class="kst-when-long">${esc(long)}</span><span class="kst-when-short" aria-hidden="true">${esc(short)}</span></button>`;
+        const est = st.estimate && st.estimateKey === this.healthDialogEstimateKey() ? st.estimate : null;
+        const said = offer.limit
+            ? [h.nowLimit(offer.limit.running, offer.limit.max), this.healthDialogAfterText()]
+            : when === 'now'
+                ? [h.nowTwoAgents, h.nowOpens, ...(!offer.finishes && est && est.sessions > 1 ? [h.nowBigA] : [])]
+                : [this.healthDialogAfterText(), h.effectQueue];
+        return `<section class="kst-sec kst-when" data-kdlg-sec="when">
+                <div class="kst-sec-h"><h3 class="kst-sec-t">${esc(h.whenLabel)}</h3></div>
+                <div class="sel-seg kst-seg" role="group" aria-label="${esc(h.whenLabel)}">${seg('now', h.now, h.nowShort, !!offer.limit)}${seg('after', h.after, h.after, false)}</div>
+                <p class="kst-muted kst-when-t" aria-live="polite">${esc(said.join(' '))}</p></section>`;
+    },
+
+    /** "Starts after the current task (2 tasks ahead, in about 20 min)." */
+    healthDialogAfterText(): string {
+        const st = dlg;
+        const live = st ? healthBridgeOf(st.treeId) : null;
+        // Ahead of it (the check is first in the queue): what works now, by the runs at work (`run.lines`) or the workers.
+        const working = live?.limits?.running ?? live?.working?.length ?? 0;
+        const before = working > 0 ? working : null;
+        return strings.health.afterWait(before, live ? healthWaitMinutes(live.working, live.work, Date.now()) : null);
     },
 
     /** The estimate line over the footer (§2): built-in at once, the AI's minutes when asked. */
@@ -316,13 +408,21 @@ export const treeHealthDialogMethods = uiModule({
         const st = dlg!;
         const h = strings.health;
         const { ready, gated } = this.healthDialogAiGate();
-        const withAi = ready && !gated && st.scope.kind !== 'import' && st.pick.length > 0;
-        if (!withAi) return '';
+        if (ready && !gated && this.healthDialogBusy()) return `<p class="kst-est" aria-live="polite">${esc(h.estBusy)}</p>`;
+        if (!this.healthDialogWithAi()) return `<p class="kst-est" aria-live="polite">${esc(h.estBuiltinOnly)}</p>`;
+        // §8: the scope, how many, about how long, the subscription; where the findings arrive.
         const est = st.estimate && st.estimateKey === this.healthDialogEstimateKey() ? st.estimate : null;
-        const aiPart = est
-            ? `${h.aiEstimate(est.minutes[0], est.minutes[1])}${est.usd !== undefined ? ` ${h.aiUsd(est.usd.toFixed(2))}` : ''}`
-            : h.aiEstimateWait;
-        return `<p class="kst-est" aria-live="polite">${esc(h.estBuiltin)} ${esc(aiPart)}</p>`;
+        const active = TreeManager.getActiveTreeId() === st.treeId && !DataManager.isViewMode();
+        const label = healthScopeLabel(st.scope, active ? DataManager.getData() : null);
+        const scope = label.charAt(0).toLocaleUpperCase(getCurrentLanguage()) + label.slice(1);
+        const parts = [h.estWithAi(scope, st.pick.length, est?.minutes[0] ?? null, est?.minutes[1] ?? null)];
+        if (!est) parts.push(h.aiEstimateWait);
+        else if (est.usd !== undefined) parts.push(h.aiUsd(est.usd.toFixed(2)));
+        // §9 without the choice of the start: today's queue (an older research, a device), or the idle research.
+        const offer = this.healthDialogWhenOffer();
+        if (offer.mode === 'idle') parts.push(h.idleNow);
+        else if (offer.mode === 'after') parts.push(this.healthDialogAfterText(), h.effectQueue);
+        return `<p class="kst-est" aria-live="polite">${esc(parts.join(' '))}</p>`;
     },
 
     closeTreeHealthDialog(restoreFocus = true): void {
@@ -404,12 +504,30 @@ export const treeHealthDialogMethods = uiModule({
                 ${builtins}${ai}
             </div>
             ${this.healthDialogEstimateHtml()}
-            <div class="buttons">
-                <button type="button" class="secondary" data-kdlg="cancel" data-dismiss>${esc(h.cancel)}</button>
-                <button type="button" class="primary kst-go" data-kdlg="go">${this.healthDialogWithAi()
-                    ? researchBridgeActionLabel(h.startCheck, 'health-run') : esc(h.createReport)}</button>
-            </div>
+            <div class="buttons">${this.healthDialogButtonsHtml()}</div>
         </div>`;
+    },
+
+    /**
+     * The footer (§8, §9): Cancel and "Create report" (built-in only, no mark) or "Start check" with its mark by
+     * when it starts; while the scope's AI check waits or works, "Create report" beside "AI check already
+     * running · open" (K0.9).
+     */
+    healthDialogButtonsHtml(): string {
+        const h = strings.health;
+        const cancel = `<button type="button" class="secondary" data-kdlg="cancel" data-dismiss>${esc(h.cancel)}</button>`;
+        const { ready, gated } = this.healthDialogAiGate();
+        const busy = ready && !gated ? this.healthDialogBusy() : null;
+        if (busy) {
+            return `${cancel}<button type="button" class="secondary" data-kdlg="go">${esc(h.createReport)}</button>
+                <button type="button" class="primary kst-go" data-kdlg="open-run">${esc(busy.state === 'queued' ? h.aiWaitOpen : h.aiBusyOpen)}</button>`;
+        }
+        let label = esc(h.createReport);
+        if (this.healthDialogWithAi()) {
+            const m = healthStartMark(this.healthDialogWhen());
+            label = m.via === 'link' ? researchActionLabel(h.startCheck, m.mark) : researchBridgeActionLabel(h.startCheck, 'health-run');
+        }
+        return `${cancel}<button type="button" class="primary kst-go" data-kdlg="go">${label}</button>`;
     },
 
     /** Whether "Start check" asks the research for AI checks too. */
@@ -426,6 +544,7 @@ export const treeHealthDialogMethods = uiModule({
         const focused = keep && document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
         const key = focused?.dataset.kdlgAi ? `[data-kdlg-ai="${focused.dataset.kdlgAi}"]`
             : focused?.hasAttribute('data-kdlg-changed') ? '[data-kdlg-changed]'
+            : focused?.dataset.kdlg === 'when' ? `[data-kdlg="when"][data-when="${focused.dataset.when}"]`
             : focused?.dataset.kdlg ? `[data-kdlg="${focused.dataset.kdlg}"]` : null;
         const scroll = el.querySelector<HTMLElement>('.modal-content')?.scrollTop ?? 0;
         // The mark "Research off" keeps its place and state across redraws (switched on: reserved until the dialog closes).
@@ -452,7 +571,6 @@ export const treeHealthDialogMethods = uiModule({
                 const set = new Set(st.pick);
                 if (input.checked) set.add(code); else set.delete(code);
                 st.pick = AUDIT_TYPES.filter(t => set.has(t));
-                writePick(st.treeId, st.pick);
             } else if (input.hasAttribute('data-kdlg-changed')) {
                 st.changed = input.checked;
             } else return;
@@ -469,18 +587,45 @@ export const treeHealthDialogMethods = uiModule({
                     return;
                 case 'go': {
                     const { treeId, scope, opts } = st;
-                    const ai = this.healthDialogWithAi() ? { types: [...st.pick], changed: st.changed && !!this.healthDialogLastDone() } : undefined;
+                    // K0.9: while the scope's AI check waits or works, only the built-in checks.
+                    const busy = this.healthDialogBusy();
+                    const ai = !busy && this.healthDialogWithAi()
+                        ? { types: [...st.pick], changed: st.changed && !!this.healthDialogLastDone(), now: this.healthDialogWhen() === 'now' } : undefined;
+                    // "As last time" ticks the pick of the last check started with AI (K0.7).
+                    if (ai) writePick(treeId, ai.types);
                     this.closeTreeHealthDialog(false);
                     void this.openTreeHealthReport({ treeId, scope, ...(opts.parentDialogId ? { parentDialogId: opts.parentDialogId } : {}), ...(ai ? { ai } : {}) });
                     return;
                 }
+                case 'open-run': {
+                    // K0.9: the report of the check that waits or works (kept, else a new one following it).
+                    const busy = this.healthDialogBusy();
+                    if (!busy) return;
+                    const { treeId, scope, opts } = st;
+                    const kept = TreeManager.getActiveTreeId() === treeId ? (DataManager.getData().healthReports ?? []).find(r => r.aiRun === busy.id) : undefined;
+                    this.closeTreeHealthDialog(false);
+                    const parent = opts.parentDialogId ? { parentDialogId: opts.parentDialogId } : {};
+                    void this.openTreeHealthReport(kept
+                        ? { treeId, reportId: kept.id, section: 'findings', ...parent }
+                        : { treeId, scope, section: 'findings', aiRun: { id: busy.id, types: [...busy.ai] }, ...parent });
+                    return;
+                }
+                case 'when': {
+                    if (el.getAttribute('aria-disabled') === 'true') return;
+                    st.when = el.dataset.when === 'now' ? 'now' : 'after';
+                    this.healthDialogRedraw(true);
+                    return;
+                }
+                case 'ai-last':
                 case 'ai-rec':
                 case 'ai-none': {
                     const houses = TreeManager.getActiveTreeId() === st.treeId && hasNumberedHouse(DataManager.getData());
-                    st.pick = el.dataset.kdlg === 'ai-rec' ? healthAiRecommended(houses) : [];
-                    writePick(st.treeId, st.pick);
+                    const k = el.dataset.kdlg;
+                    st.pick = k === 'ai-rec' ? healthAiRecommended(houses) : k === 'ai-last' ? [...st.last] : [];
                     this.healthDialogRedraw(true);
                     this.healthDialogEstimate();
+                    // "None" goes away with nothing ticked: the focus stays in the section.
+                    if (k === 'ai-none') document.querySelector<HTMLElement>(`#${HEALTH_DIALOG_ID} [data-kdlg="ai-rec"]`)?.focus({ preventScroll: true });
                     return;
                 }
                 case 'what':

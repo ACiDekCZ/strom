@@ -18,6 +18,7 @@ import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPe
 import {
     AUDIT_MAX, FINDING_FILTERS, fetchHealthRun, fetchHealthRuns, filterFindings, findingsByType, healthRunScopeOf,
     aiOrderPlacesSteps, newestAiRun, orderedSteps, decideAudit, healthRefusalText, postHealthRun, postHealthStop, researchDecidesAudit, runInProgress, saidText,
+    healthWaitMinutes, startedRunOf, type HealthRunScope,
     type AuditDo, type AuditType, type FindingFilter, type HealthFinding, type HealthRunInfo, type HealthStatus,
 } from '../research-health-ai.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
@@ -39,8 +40,15 @@ interface AiView {
     loaded: boolean;
     /** The research not reached for the list. */
     unreachable: boolean;
-    /** `POST /health` on its way. */
+    /** `POST /health` on its way (or its answer late, a run of the scope looked for: "AI check being set up…"). */
     asking: boolean;
+    /**
+     * Spec 184 §9: started Now (a run of the research's terminal takes it up at once): its line says the terminal.
+     * False after the research said it waits (`now.can` false).
+     */
+    now: boolean;
+    /** The 8 s drobnost: asked at (ms) and with these letters, the answer not come; the run of the scope found later is the one. */
+    late: { since: number; types: string[] } | null;
     /** The research's sentence why it did not take the check (or did not stop it). */
     error: string | null;
     /** The research's sentence why a decision did not reach it. */
@@ -77,7 +85,7 @@ function leftText(min: number): string {
 function freshView(reportId: string, runId: string | null): AiView {
     return {
         reportId, runId, run: null, findings: [], filter: 'new', loading: false, loaded: false, unreachable: false,
-        asking: false, error: null, note: null, busy: new Set(), proof: new Set(), rev: null,
+        asking: false, now: false, late: null, error: null, note: null, busy: new Set(), proof: new Set(), rev: null,
     };
 }
 
@@ -142,7 +150,8 @@ export const treeHealthFindingsMethods = uiModule({
         }
         const v = viewOf(r);
         if (!v.loaded && !v.loading && !v.asking) void this.healthAiLoad(r);
-        if (v.asking) return `<div class="kst-run" data-run="asking">${barHtml(null)}<p class="kst-run-t">${esc(h.aiAsking)}</p></div>`;
+        // Spec 184 §8: at once after the click (and while a late answer's run is looked for), never "needs the research".
+        if (v.asking) return `<div class="kst-run" data-run="asking">${barHtml(null)}<p class="kst-run-t">${esc(h.aiCreating)}</p></div>`;
         const err = v.error
             ? `<p class="kst-run-err" role="alert">${esc(v.error)}</p>` : '';
         if (!v.run) {
@@ -166,17 +175,24 @@ export const treeHealthFindingsMethods = uiModule({
         const day = (): string => formatDateTime(Date.parse(run.at), getCurrentLanguage());
         const n = run.findings ?? (ai?.findings.length ?? 0);
         switch (run.state) {
-            case 'queued':
-                return `<div class="kst-run" data-run="queued">${barHtml(null)}<div class="kst-run-line">
-                    <p class="kst-run-t">${esc(h.runQueued(status?.before ?? null))}</p>${stop}</div></div>`;
+            case 'queued': {
+                // Spec 184 §8: when it starts (after the current task, about when) under the queue's line.
+                const now = !!ai?.now && ai.runId === run.id;
+                const total = Math.max(run.total ?? run.ai.length, 1);
+                const t = now ? h.runInTerminal(0, total) : h.runQueued(status?.before ?? null);
+                const meta = now ? '' : h.runStartsAfter(live ? healthWaitMinutes(live.working, live.work, Date.now()) : null);
+                return `<div class="kst-run" data-run="queued">${barHtml(null)}<div class="kst-run-line"><div class="kst-run-text">
+                    <p class="kst-run-t">${esc(t)}</p>${meta ? `<p class="kst-run-meta">${esc(meta)}</p>` : ''}</div>${stop}</div></div>`;
+            }
             case 'running': {
                 const done = run.done ?? 0;
                 const total = Math.max(run.total ?? run.ai.length, 1);
                 const left = status?.left !== undefined ? h.runLeft(leftText(status.left)) : '';
                 const meta = [left, h.runSoFar(n)].filter(Boolean).join(' · ');
+                const t = ai?.now && ai.runId === run.id ? h.runInTerminal(done, total) : h.runRunning(done, total);
                 return `<div class="kst-run" data-run="running">${barHtml(done / total, {
-                    attrs: `role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${esc(h.runRunning(done, total))}"`,
-                })}<div class="kst-run-line"><div class="kst-run-text"><p class="kst-run-t">${esc(h.runRunning(done, total))}</p>
+                    attrs: `role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${esc(t)}"`,
+                })}<div class="kst-run-line"><div class="kst-run-text"><p class="kst-run-t">${esc(t)}</p>
                     <p class="kst-run-meta">${esc(meta)}</p></div>${stop}</div></div>`;
             }
             case 'stopped': {
@@ -321,7 +337,14 @@ export const treeHealthFindingsMethods = uiModule({
             // The newest report of the tree shows the newest AI run of its scope; an older one only its own.
             const personRef = r.report.scope.kind === 'person' ? researchPersonRef(r.data.persons[r.report.scope.id as PersonId]?.refn) : null;
             const scope = healthRunScopeOf(r.report.scope, personRef);
-            id = !r.older && scope ? newestAiRun(runs, scope)?.id ?? null : null;
+            // A late answer (the 8 s drobnost): the check of the scope made since the ask is this report's run.
+            const late = v.late && scope ? startedRunOf(runs, scope, v.late.since) : null;
+            if (late && v.late) {
+                this.healthAiSetReportRun(r, [...v.late.types], late.id);
+                v.late = null;
+                v.error = null;
+            }
+            id = late?.id ?? (!r.older && scope ? newestAiRun(runs, scope)?.id ?? null : null);
         }
         const got = id ? await fetchHealthRun(live.base, id) : null;
         if (got) this.healthAiRecord(r.treeId, got.run);
@@ -339,8 +362,13 @@ export const treeHealthFindingsMethods = uiModule({
         this.healthAiRedraw(reordered);
     },
 
-    /** "Start check" with AI (§3): the research asked, the report keeps its run. */
-    async healthAiStart(r: HealthRun, types: readonly AuditType[], changed: boolean): Promise<void> {
+    /**
+     * "Start check" with AI (§3): the research asked, the report keeps its run. `now` (spec 184 §9): then the
+     * research's terminal takes its task up at once (`work?do=tasks&task=`). An answer that does not come in time
+     * (the 8 s drobnost) is no refusal: the check of the scope made since the ask is looked for, "being set up"
+     * meanwhile; only a refusal of the research (4xx) takes the AI from the report.
+     */
+    async healthAiStart(r: HealthRun, types: readonly AuditType[], changed: boolean, now = false): Promise<void> {
         const h = strings.health;
         const live = liveOf(r.treeId);
         if (!live || !types.length) return;
@@ -352,25 +380,74 @@ export const treeHealthFindingsMethods = uiModule({
             this.healthAiRedraw();
             return;
         }
+        const since = Date.now();
         v.asking = true;
+        v.now = now;
+        v.late = null;
         v.error = null;
         this.healthAiRedraw();
         const a = await postHealthRun(live.base, types, scope, changed);
         if (ai !== v) return;
-        v.asking = false;
         const runningId = a.code === 'health.running' && typeof a.raw?.id === 'string' ? a.raw.id : null;
-        const id = a.ok && a.body ? a.body.id : runningId;
-        if (!id) {
+        let id = a.ok && a.body ? a.body.id : runningId;
+        let task = a.ok && a.body ? a.body.task : undefined;
+        if (!id && a.status >= 400 && a.status < 500) {
+            // A refusal of the research: the report keeps no AI.
+            v.asking = false;
             v.error = h.aiAskFailed(refusalSentence(a.raw, a.status));
             this.healthAiSetReportRun(r, [], undefined);
             this.healthAiRedraw();
             return;
         }
+        if (!id) {
+            // No answer in time (or none readable): the research may have made it; "being set up" while it is looked for.
+            const found = await this.healthAiFindStarted(r, scope, since);
+            if (ai !== v) return;
+            if (!found) {
+                v.asking = false;
+                v.now = false;
+                v.late = { since, types: [...types] };
+                v.runId = null;
+                v.run = null;
+                v.loaded = true;
+                v.error = liveOf(r.treeId) ? h.aiTimeout : refusalSentence(a.raw, a.status, a.timedOut);
+                this.healthAiRedraw();
+                return;
+            }
+            id = found.id;
+            task = found.task;
+        }
+        // 409: the scope's check at work is kept by another report: that one opens (spec 184 K0.9).
+        const kept = runningId && r.active && TreeManager.getActiveTreeId() === r.treeId
+            ? (DataManager.getData().healthReports ?? []).find(x => x.aiRun === runningId && x.id !== r.report.id) : undefined;
+        if (kept) {
+            this.healthAiSetReportRun(r, [], undefined);
+            void this.openTreeHealthReport({ treeId: r.treeId, reportId: kept.id, section: 'findings' });
+            return;
+        }
+        v.asking = false;
         v.runId = id;
         v.run = null;
         v.loaded = false;
+        // Now: a run takes it up in the research's terminal, unless the research said it waits (`now.can` false).
+        if (runningId || (a.body?.now && !a.body.now.can)) v.now = false;
         this.healthAiSetReportRun(r, runningId ? r.report.ai : [...types], id);
+        if (v.now && task) this.healthAiRunNow(task);
         await this.healthAiLoad(r);
+    },
+
+    /** The AI check of the scope the research made since `since` (an answer late), or null. */
+    async healthAiFindStarted(r: HealthRun, scope: HealthRunScope, since: number): Promise<HealthRunInfo | null> {
+        const live = liveOf(r.treeId);
+        if (!live) return null;
+        const runs = await fetchHealthRuns(live.base);
+        return runs ? startedRunOf(runs, scope, since) : null;
+    },
+
+    /** Spec 184 §9 Now: the research's terminal takes the check's task up at once (as "Work on the queue" on one task). */
+    healthAiRunNow(task: string): void {
+        const url = this.activeResearchLink('work', { workDo: 'tasks', workTasks: [task] });
+        if (url) this.beginRunWork(url);
     },
 
     /**
@@ -557,7 +634,7 @@ export const treeHealthFindingsMethods = uiModule({
     treeHealthStatusChanged(before?: HealthStatus, after?: HealthStatus): void {
         const h = strings.health;
         const r = openHealthRun();
-        if (r && ai && ai.reportId === r.report.id && after?.rev !== ai.rev) {
+        if (r && ai && ai.reportId === r.report.id && after?.rev !== ai.rev && !ai.asking) {
             const last = after?.last;
             if (!ai.runId || !last || last.id === ai.runId || !ai.run) void this.healthAiLoad(r);
         }

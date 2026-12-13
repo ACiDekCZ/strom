@@ -7,7 +7,9 @@
  * (K2.3): an accepted finding is a task in the research's queue.
  */
 
-import { withAppVersion } from './research-link.js';
+import {
+    WORK_TASKS_FEATURE, researchBridgeMark, researchLinkMark, withAppVersion, type LiveRunLimits, type LiveWork, type LiveWorker, type ResearchActionMark, type ResearchBridgeMark,
+} from './research-link.js';
 import { strings } from './strings.js';
 import { researchRunsHealthAi } from './research-health.js';
 import type { HealthScope } from './tree-health.js';
@@ -52,14 +54,17 @@ export function healthAiRecommended(hasHouses: boolean): AuditType[] {
     return healthAiOffered(hasHouses).filter(e => e.recommended).map(e => e.code);
 }
 
-/** The pick remembered for a tree, kept to the checks offered (absent or unreadable: the recommended ones). */
+/**
+ * The pick remembered for a tree (its last check with AI), kept to the checks offered; absent or unreadable:
+ * none. Only "As last time ({n})" ticks it (spec 184 K0.7): the choice opens with no AI check ticked.
+ */
 export function healthAiPickOf(raw: string | null, hasHouses: boolean): AuditType[] {
     const offered = healthAiOffered(hasHouses).map(e => e.code);
     try {
         const v = raw ? JSON.parse(raw) as unknown : null;
         if (Array.isArray(v)) return offered.filter(c => v.includes(c));
-    } catch { /* the recommended ones */ }
-    return healthAiRecommended(hasHouses);
+    } catch { /* none */ }
+    return [];
 }
 
 /** One text the research said, in its own language (`{lang: text}`, one key as a rule). */
@@ -126,6 +131,15 @@ export interface HealthFinding {
     run: string;
 }
 
+/** `/status.features` (research 1.44.0, spec 184 K3a): the check can start now beside the research at work (`now`, `working`). */
+export const HEALTH_NOW_FEATURE = 'health.now';
+
+/** May a run take a check up now (`now` of `POST /health` and `/status.health`, `health.now`): why not, when not. */
+export interface HealthNow {
+    can: boolean;
+    why?: string;
+}
+
 /** `/status.health` (feature `health`). */
 export interface HealthStatus {
     rev: string;
@@ -134,6 +148,10 @@ export interface HealthStatus {
     before?: number;
     /** Queued or running: about how many minutes are left. */
     left?: number;
+    /** `health.now`: may a run take a check up now. */
+    now?: HealthNow;
+    /** `health.now`: how many runs work now (0: the research is idle). */
+    working?: number;
 }
 
 export interface HealthEstimate {
@@ -270,7 +288,17 @@ export function parseHealthStatus(raw: unknown): HealthStatus | null {
         ...(last ? { last } : {}),
         ...(isCount(h.before) ? { before: Math.floor(h.before) } : {}),
         ...(isCount(h.left) ? { left: Math.round(h.left) } : {}),
+        ...(parseHealthNow(h.now) ? { now: parseHealthNow(h.now)! } : {}),
+        ...(isCount(h.working) ? { working: Math.floor(h.working) } : {}),
     };
+}
+
+/** `now {can, why?}` (null: not one). */
+export function parseHealthNow(raw: unknown): HealthNow | null {
+    const o = obj(raw);
+    if (!o || typeof o.can !== 'boolean') return null;
+    const why = text(o.why, 40);
+    return { can: o.can, ...(why ? { why } : {}) };
 }
 
 export function parseHealthEstimate(raw: unknown): HealthEstimate | null {
@@ -314,6 +342,87 @@ export function newestAiRun(runs: readonly HealthRunInfo[], scope: HealthRunScop
 
 /** Still to come (queued or at work). */
 export const runInProgress = (r: HealthRunInfo | null | undefined): boolean => r?.state === 'queued' || r?.state === 'running';
+
+/**
+ * The AI check of a scope still to come (spec 184 K0.9): waiting or at work, the newest; null when none. The
+ * choice does not start another one for that scope, it opens that one's report.
+ */
+export function activeRun(runs: readonly HealthRunInfo[], scope: HealthRunScope): HealthRunInfo | null {
+    return runs.find(r => r.ai.length > 0 && runInProgress(r) && sameRunScope(r.scope, scope)) ?? null;
+}
+
+/**
+ * The AI check asked a moment ago whose answer did not come in time (the 8 s drobnost, spec 184 §3): the newest
+ * check of the scope the research made since `since` (ms, a minute of clock drift allowed), whatever its state.
+ */
+export function startedRunOf(runs: readonly HealthRunInfo[], scope: HealthRunScope, since: number): HealthRunInfo | null {
+    return runs.find(r => r.ai.length > 0 && sameRunScope(r.scope, scope) && Date.parse(r.at) >= since - 60_000) ?? null;
+}
+
+/**
+ * About how many minutes until the current task's session ends (spec 184 §8, "starts after the current task, in
+ * about {m} min"): a session's length (`/status.work.minutes`) less the time the first run at work has spent in its
+ * session; null when not said (no session start, no length).
+ */
+export function healthWaitMinutes(working: readonly LiveWorker[] | undefined, work: LiveWork | undefined, now: number): number | null {
+    if (!work?.minutes) return null;
+    const starts = (working ?? []).map(w => Date.parse(w.sessionSince ?? '')).filter(t => Number.isFinite(t));
+    if (!starts.length) return null;
+    const spent = (now - Math.min(...starts)) / 60_000;
+    return Math.max(1, Math.round(work.minutes - spent));
+}
+
+/** When the AI check starts (§9): now beside the research at work (`work?do=tasks&task=`), or after the current task. */
+export type HealthWhen = 'now' | 'after';
+
+/**
+ * What the choice offers for the start (spec 184 §9, K3a): `choose` the two segments (`limit`: Now off, the most
+ * runs work), `idle` none (nothing works: it starts now), `after` none (today's: first in the queue). Now needs
+ * `work.tasks`; a device never starts it. With `health.now` (variant B) by `/status.health.now` and `working`,
+ * without it (variant A) by `/status.limits` (none said: after).
+ */
+export interface HealthWhenOffer {
+    mode: 'choose' | 'idle' | 'after';
+    limit?: { running: number; max: number };
+    /** Variant B (`health.now`): the run finishes a large check itself. */
+    finishes: boolean;
+}
+
+export function healthWhenOffer(features: readonly string[] | null | undefined, opts: {
+    device?: boolean; limits?: LiveRunLimits | null; health?: HealthStatus | null;
+}): HealthWhenOffer {
+    const finishes = !!features?.includes(HEALTH_NOW_FEATURE);
+    if (opts.device || !features?.includes(WORK_TASKS_FEATURE)) return { mode: 'after', finishes };
+    if (finishes) {
+        const h = opts.health;
+        if (!h?.now) return { mode: 'after', finishes };
+        if (h.working === 0) return { mode: 'idle', finishes };
+        if (!h.now.can) {
+            if (h.now.why !== 'limit') return { mode: 'after', finishes };
+            const running = opts.limits?.running ?? h.working ?? 0;
+            return { mode: 'choose', limit: { running, max: opts.limits?.maxRuns ?? running }, finishes };
+        }
+        return { mode: 'choose', finishes };
+    }
+    const l = opts.limits;
+    if (!l) return { mode: 'after', finishes };
+    if (l.running === 0) return { mode: 'idle', finishes };
+    if (l.running >= l.maxRuns) return { mode: 'choose', limit: { running: l.running, max: l.maxRuns }, finishes };
+    return { mode: 'choose', finishes };
+}
+
+/** The start's default by the offer: Now unless it is off (the most runs work) or not offered. */
+export function healthWhenDefault(offer: HealthWhenOffer): HealthWhen {
+    return offer.mode === 'idle' || (offer.mode === 'choose' && !offer.limit) ? 'now' : 'after';
+}
+
+/**
+ * The mark of "Start check" with AI (§9, CLAUDE.md "Marks of research actions"): Now opens the research's
+ * terminal where the agent works (`work`: AI + the terminal), After goes through the bridge (`health-run`: AI alone).
+ */
+export function healthStartMark(when: HealthWhen): { via: 'link'; mark: ResearchActionMark } | { via: 'bridge'; mark: ResearchBridgeMark } {
+    return when === 'now' ? { via: 'link', mark: researchLinkMark('work') } : { via: 'bridge', mark: researchBridgeMark('health-run') };
+}
 
 /** The findings grouped by type in the order of the catalogue. */
 export function findingsByType(findings: readonly HealthFinding[]): { type: AuditType; findings: HealthFinding[] }[] {
@@ -360,14 +469,22 @@ export interface BridgeAnswer<T> {
     raw: Record<string, unknown> | null;
     /** Seconds the research asked to wait before asking again (its Retry-After, else the body's `retry`). */
     retryAfter?: number;
+    /** No answer within the time allowed (the research may have done it anyway). */
+    timedOut?: boolean;
 }
 
 export const HEALTH_BRIDGE_TIMEOUT_MS = 8000;
+/**
+ * A write of the check (`POST /health`, `/health/stop`, `/audit`): the research builds the built-in part of a
+ * large tree first or finishes a session meanwhile, its answer can take longer than 8 s (the 8 s drobnost).
+ */
+export const HEALTH_WRITE_TIMEOUT_MS = 30000;
 
-async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRIDGE_TIMEOUT_MS): Promise<{ status: number; raw: Record<string, unknown> | null; retryAfter?: number }> {
+async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRIDGE_TIMEOUT_MS): Promise<{ status: number; raw: Record<string, unknown> | null; retryAfter?: number; timedOut?: boolean }> {
     if (typeof fetch !== 'function') return { status: 0, raw: null };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+    let late = false;
+    const timer = ctl ? setTimeout(() => { late = true; ctl.abort(); }, timeoutMs) : null;
     try {
         const res = await fetch(withAppVersion(url), { mode: 'cors', credentials: 'omit', cache: 'no-store', ...init, signal: ctl?.signal });
         let raw: Record<string, unknown> | null = null;
@@ -377,7 +494,7 @@ async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRI
         const retryAfter = Number.isFinite(header) && header >= 0 ? header : typeof raw?.retry === 'number' && raw.retry >= 0 ? raw.retry : undefined;
         return { status: res.status, raw, ...(retryAfter !== undefined ? { retryAfter } : {}) };
     } catch {
-        return { status: 0, raw: null };
+        return { status: 0, raw: null, ...(late ? { timedOut: true } : {}) };
     } finally {
         if (timer) clearTimeout(timer);
     }
@@ -387,25 +504,37 @@ function post(body: unknown): RequestInit {
     return { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body) };
 }
 
-function answer<T>(status: number, raw: Record<string, unknown> | null, read: (raw: Record<string, unknown>) => T | null, retryAfter?: number): BridgeAnswer<T> {
+function answer<T>(status: number, raw: Record<string, unknown> | null, read: (raw: Record<string, unknown>) => T | null, retryAfter?: number, timedOut?: boolean): BridgeAnswer<T> {
     const ok = status >= 200 && status < 300 && !!raw;
     const body = ok && raw ? read(raw) : null;
     const code = !ok && typeof raw?.code === 'string' ? raw.code : undefined;
-    return { ok: ok && body !== null, status, body, ...(code ? { code } : {}), raw, ...(!ok && retryAfter !== undefined ? { retryAfter } : {}) };
+    return {
+        ok: ok && body !== null, status, body, ...(code ? { code } : {}), raw,
+        ...(!ok && retryAfter !== undefined ? { retryAfter } : {}), ...(timedOut ? { timedOut: true } : {}),
+    };
 }
 
 export interface HealthRunAsked {
     id: string;
     task?: string;
     estimate: HealthEstimate | null;
+    /** `health.now`: may a run take it up now. */
+    now?: HealthNow;
+    /** `health.now`: how many runs work now. */
+    working?: number;
 }
 
 /** `POST /health {ai, scope, changed?}`: the check asked (a task first in the queue). 409 health.running: `raw.id` is the one at work. */
 export async function postHealthRun(base: string, ai: readonly AuditType[], scope: HealthRunScope, changed: boolean): Promise<BridgeAnswer<HealthRunAsked>> {
-    const { status, raw } = await bridgeCall(`${base}/health`, post({ ai, scope, ...(changed ? { changed: true } : {}) }));
-    return answer(status, raw, r => (isHealthRunId(r.id)
-        ? { id: r.id, ...(typeof r.task === 'string' ? { task: r.task } : {}), estimate: parseHealthEstimate(r.estimate) }
-        : null));
+    const { status, raw, timedOut } = await bridgeCall(`${base}/health`, post({ ai, scope, ...(changed ? { changed: true } : {}) }), HEALTH_WRITE_TIMEOUT_MS);
+    return answer(status, raw, r => {
+        if (!isHealthRunId(r.id)) return null;
+        const now = parseHealthNow(r.now);
+        return {
+            id: r.id, ...(typeof r.task === 'string' ? { task: r.task } : {}), estimate: parseHealthEstimate(r.estimate),
+            ...(now ? { now } : {}), ...(isCount(r.working) ? { working: Math.floor(r.working) } : {}),
+        };
+    }, undefined, timedOut);
 }
 
 /** `POST /health {…, dry: true}`: what it would take, nothing written. */
@@ -417,8 +546,8 @@ export async function postHealthDry(base: string, ai: readonly AuditType[], scop
 
 /** `POST /health/stop {id}`. */
 export async function postHealthStop(base: string, id: string): Promise<BridgeAnswer<{ state: string }>> {
-    const { status, raw } = await bridgeCall(`${base}/health/stop`, post({ id }));
-    return answer(status, raw, r => (r.ok === true ? { state: typeof r.state === 'string' ? r.state : '' } : null));
+    const { status, raw, timedOut } = await bridgeCall(`${base}/health/stop`, post({ id }), HEALTH_WRITE_TIMEOUT_MS);
+    return answer(status, raw, r => (r.ok === true ? { state: typeof r.state === 'string' ? r.state : '' } : null), undefined, timedOut);
 }
 
 export type AuditDo = 'accept' | 'dismiss' | 'undo';
@@ -427,12 +556,12 @@ export type AuditDo = 'accept' | 'dismiss' | 'undo';
 export async function postAuditDecide(base: string, ids: readonly string[], what: AuditDo, expect?: string): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
     const one = ids.length === 1;
     const url = one ? `${base}/audit/${encodeURIComponent(ids[0])}` : `${base}/audit`;
-    const { status, raw, retryAfter } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}) }));
+    const { status, raw, retryAfter, timedOut } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}) }), HEALTH_WRITE_TIMEOUT_MS);
     return answer(status, raw, r => {
         const list = one ? [r.finding] : Array.isArray(r.findings) ? r.findings as unknown[] : [];
         const findings = list.map(parseHealthFinding).filter((f): f is HealthFinding => !!f);
         return { findings, rev: typeof r.rev === 'string' ? r.rev : '' };
-    }, retryAfter);
+    }, retryAfter, timedOut);
 }
 
 /**
@@ -512,10 +641,12 @@ async function decideNow(
 
 /**
  * The sentence of a refusal of the research (a check, a stop, a decision) in the app's language, by its code:
- * never the research's own English sentence. Out of reach (status 0): the AI checks need it running.
+ * never the research's own English sentence. No answer in time: it did not answer in time (never "needs the
+ * research running", it runs); out of reach (status 0): the AI checks need it running.
  */
-export function healthRefusalText(raw: Record<string, unknown> | null, status: number): string {
+export function healthRefusalText(raw: Record<string, unknown> | null, status: number, timedOut = false): string {
     const s = strings.health.refused;
+    if (timedOut) return s.timeout;
     if (status === 0) return strings.health.aiOff;
     const code = typeof raw?.code === 'string' ? raw.code : '';
     switch (code) {

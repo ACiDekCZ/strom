@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { BRIDGE, followManaged, type ManagedBridge } from './live-directions-bridge.js';
+import { BRIDGE, followManaged, launchedLinks, type ManagedBridge } from './live-directions-bridge.js';
 
 /**
  * The tree check's AI part with a research that runs it (spec 091 §2, §3, §6; research 1.38.0,
@@ -48,6 +48,10 @@ interface HealthBridge {
     posts: { path: string; body: Record<string, unknown> }[];
     runs: Record<string, unknown>[];
     findings: Record<string, Record<string, unknown>[]>;
+    /** `POST /health` answers this late (ms; the 8 s drobnost, spec 184). */
+    delayMs?: number;
+    /** `POST /health`'s `now` and `working` (`health.now`). */
+    now?: { can: boolean; why?: string };
 }
 
 /** The research's `/health` and `/audit` (registered after followManaged, so they answer first). */
@@ -80,7 +84,10 @@ async function routeHealth(page: Page, b: ManagedBridge, h: HealthBridge): Promi
             h.runs.unshift(run);
             b.health = { rev: `r${rev}`, last: run, before: 2 };
             bump();
-            return route.fulfill(json({ id: 'C0003', task: 'T0400', estimate: { total: { minutes: [12, 25], sessions: 1 } }, head: 'h1' }));
+            if (h.delayMs) await new Promise(r => setTimeout(r, h.delayMs));
+            return route.fulfill(json({
+                id: 'C0003', task: 'T0400', estimate: { total: { minutes: [12, 25], sessions: 1 } }, head: 'h1', ...(h.now ? { now: h.now } : {}),
+            }));
         }
         if (path === 'health/stop') {
             const run = h.runs.find(r => r.id === body.id);
@@ -108,7 +115,7 @@ test.describe('tree check: AI checks', () => {
         await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
     });
 
-    test('the choice: the catalogue, its estimate, only what changed, the start with the AI badge', async ({ page }) => {
+    test('the choice: nothing ticked at first, the catalogue, its sentence, only what changed, the start with the AI badge', async ({ page }) => {
         const b = await followManaged(page, { features: AI_FEATURES, health: { rev: 'r1', last: runInfo('C0002', 'done') } });
         const h: HealthBridge = { posts: [], runs: [runInfo('C0002', 'done')], findings: {} };
         await routeHealth(page, b, h);
@@ -117,6 +124,16 @@ test.describe('tree check: AI checks', () => {
         await expect(ai.locator('.kst-ck')).toHaveCount(11);
         // Houses only with houses: this tree has none.
         await expect(ai.locator('[data-ai="L"]')).toHaveCount(0);
+        // Spec 184 K0.7: no AI check ticked at first, the report is built-in only; no "As last time" without a check
+        // started with AI, no "None" with nothing ticked.
+        await expect(ai.locator('input[type="checkbox"]:checked')).toHaveCount(0);
+        const go = dlg(page).locator('[data-kdlg="go"]');
+        await expect(go).toHaveText('Create report');
+        await expect(go.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await expect(dlg(page).locator('.kst-est')).toHaveText('Built-in checks only: right away and free. The report opens.');
+        await expect(ai.locator('[data-kdlg="ai-last"], [data-kdlg="ai-none"]')).toHaveCount(0);
+        await ai.locator('[data-kdlg="ai-rec"]').click();
+        await expect(ai.locator('[data-kdlg="ai-rec"]')).toHaveText('Recommended (7)');
         for (const c of RECOMMENDED) await expect(ai.locator(`[data-kdlg-ai="${c}"]`)).toBeChecked();
         for (const c of ['E', 'F', 'J', 'K']) {
             await expect(ai.locator(`[data-kdlg-ai="${c}"]`)).not.toBeChecked();
@@ -125,28 +142,29 @@ test.describe('tree check: AI checks', () => {
         await expect(ai).not.toContainText(/validat/i);
         // The last done AI check of the whole tree: "Only what changed since …".
         await expect(ai.locator('.kst-chk-line')).toContainText('Only what changed since');
-        // The research's estimate, its minutes by type.
-        await expect(dlg(page).locator('.kst-est')).toHaveText('Built-in at once. AI: about 12–25 min of agent work, at most 30 findings.');
+        // The sentence (§8): the scope, how many, the research's estimate, the subscription; its minutes by type. An
+        // older research (no `work.tasks`): no choice of the start, it waits after the current task (§9).
+        await expect(dlg(page).locator('.kst-est')).toHaveText('Whole tree · 7 AI checks · about 12–25 min · uses the subscription. '
+            + 'The findings arrive in this report; when done, a dot at “Tree check” shows them. '
+            + 'Starts after the current task (1 task ahead). Creates a task in the research queue.');
+        await expect(dlg(page).locator('[data-kdlg-sec="when"]')).toHaveCount(0);
         await expect(ai.locator('[data-ai="G"] .kst-ck-est')).toHaveText('about 3–6 min');
-        const go = dlg(page).locator('[data-kdlg="go"]');
         await expect(go).toContainText('Start check');
         // Through the bridge with an agent, no terminal: the AI badge alone.
         await expect(go.locator('.research-ai-badge')).toHaveCount(1);
         await expect(go.locator('.research-open-mark')).toHaveCount(0);
 
-        // None: only the built-in report, no estimate; the choice is remembered for the tree.
+        // None: only the built-in report.
         await ai.locator('[data-kdlg="ai-none"]').click();
         await expect(go).toHaveText('Create report');
-        await expect(dlg(page).locator('.kst-est')).toHaveCount(0);
+        await expect(dlg(page).locator('.kst-est')).toHaveText('Built-in checks only: right away and free. The report opens.');
         await ai.locator('[data-kdlg-ai="E"]').check();
         await expect(go).toContainText('Start check');
+        // A pick not started is not kept: the choice opens again with nothing ticked.
         await dlg(page).locator('[data-kdlg="cancel"]').first().click();
         await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
-        await expect(dlg(page).locator('[data-kdlg-ai="E"]')).toBeChecked();
-        await expect(dlg(page).locator('[data-kdlg-ai="G"]')).not.toBeChecked();
-        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
-        await expect(dlg(page).locator('[data-kdlg-ai="G"]')).toBeChecked();
-        await expect(dlg(page).locator('[data-kdlg-ai="E"]')).not.toBeChecked();
+        await expect(dlg(page).locator('[data-kdlg-sec="ai"] input[type="checkbox"]:checked')).toHaveCount(0);
+        await expect(dlg(page).locator('[data-kdlg="ai-last"]')).toHaveCount(0);
     });
 
     test('the run: POST /health, its progress from the status, Stop', async ({ page }) => {
@@ -154,12 +172,29 @@ test.describe('tree check: AI checks', () => {
         const h: HealthBridge = { posts: [], runs: [], findings: {} };
         await routeHealth(page, b, h);
         await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
         await dlg(page).locator('[data-kdlg="go"]').click();
         await expect(report(page)).toBeVisible();
         await expect.poll(() => h.posts.map(p => p.path)).toEqual(['health']);
         expect(h.posts[0].body).toEqual({ ai: RECOMMENDED, scope: { kind: 'tree' } });
         await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
         await expect(findings(page).locator('.kst-run[data-run="queued"]')).toContainText('AI check waiting in the research queue (2 tasks before it)');
+        await expect(findings(page).locator('.kst-run[data-run="queued"] .kst-run-meta')).toHaveText('starts after the current task');
+
+        // Spec 184 K0.9: the choice again while it waits: no second AI check of the scope, its report a click away.
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        const ai = dlg(page).locator('[data-kdlg-sec="ai"]');
+        await expect(ai.locator('.kst-busy')).toHaveText(/^An AI check of the whole tree is already running \(since \d{1,2}:42( [AP]M)?\)\.$/);
+        await expect(ai.locator('input[type="checkbox"]:checked')).toHaveCount(RECOMMENDED.length);
+        await expect(ai.locator('input[type="checkbox"]:not([disabled])')).toHaveCount(0);
+        await expect(ai.locator('.kst-ck.is-off')).toHaveCount(11);
+        await expect(ai.locator('.kst-sec-links')).toHaveCount(0);
+        await expect(dlg(page).locator('.kst-est')).toHaveText('Only the built-in checks can be recalculated now.');
+        await expect(dlg(page).locator('.buttons button')).toHaveText(['Cancel', 'Create report', 'AI check already waiting · open']);
+        await dlg(page).locator('[data-kdlg="open-run"]').click();
+        await expect(dlg(page)).toHaveCount(0);
+        await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible();
+        expect(h.posts.map(p => p.path)).toEqual(['health']);
         // The research works on it: the status says how far.
         const running = { ...h.runs[0], state: 'running', done: 3, total: 7, findings: 2 };
         h.runs[0] = running;
@@ -171,6 +206,32 @@ test.describe('tree check: AI checks', () => {
         await expect.poll(() => h.posts.map(p => p.path)).toEqual(['health', 'health/stop']);
         expect(h.posts[1].body).toEqual({ id: 'C0003' });
         await expect(findings(page).locator('.kst-run[data-run="stopped"]')).toContainText('Stopped');
+
+        // K0.7: the next choice opens with nothing ticked; "As last time" ticks the pick last started.
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await expect(dlg(page).locator('[data-kdlg-sec="ai"] input[type="checkbox"]:checked')).toHaveCount(0);
+        await expect(dlg(page).locator('[data-kdlg="ai-last"]')).toHaveText('As last time (7 AI checks)');
+        await dlg(page).locator('[data-kdlg="ai-last"]').click();
+        for (const c of RECOMMENDED) await expect(dlg(page).locator(`[data-kdlg-ai="${c}"]`)).toBeChecked();
+    });
+
+    test('an answer later than 8 s: being set up meanwhile, then the run, never an error', async ({ page }) => {
+        test.slow();
+        const b = await followManaged(page, { features: AI_FEATURES, fastReconnect: true, health: { rev: 'r1' } });
+        const h: HealthBridge = { posts: [], runs: [], findings: {}, delayMs: 9500 };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        // At once after the click.
+        await expect(findings(page).locator('.kst-run[data-run="asking"]')).toHaveText('AI check being set up…');
+        await page.waitForTimeout(8500);
+        await expect(findings(page).locator('.kst-run-err')).toHaveCount(0);
+        await expect(findings(page)).not.toContainText('need the research running');
+        await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible({ timeout: 8000 });
+        await expect(findings(page).locator('.kst-run-err')).toHaveCount(0);
+        expect(h.posts.map(p => p.path)).toEqual(['health']);
+        await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
     });
 
     test('the findings: accept and undo one, a group accepted with Undo, dismissed; the done toast', async ({ page }) => {
@@ -191,7 +252,6 @@ test.describe('tree check: AI checks', () => {
         await expect(doneToast).toHaveCount(0);
 
         await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
-        await dlg(page).locator('[data-kdlg="ai-none"]').click();
         await dlg(page).locator('[data-kdlg="go"]').click();
         const sec = findings(page);
         await expect(sec.locator('.kst-fd')).toHaveCount(3);
@@ -263,7 +323,6 @@ test.describe('tree check: AI checks', () => {
         const h: HealthBridge = { posts: [], runs: [done], findings: { C0002: [finding('A-000000a1', { state: 'accepted', task: 'T0501' })] } };
         await routeHealth(page, b, h);
         await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
-        await dlg(page).locator('[data-kdlg="ai-none"]').click();
         await dlg(page).locator('[data-kdlg="go"]').click();
         const sec = findings(page);
         await sec.locator('[data-kai="filter"][data-filter="all"]').click();
@@ -288,3 +347,72 @@ test.describe('tree check: AI checks', () => {
     });
 });
 
+/** Spec 184 §9: when the AI check starts – Now beside the research at work, or after the current task. */
+test.describe('tree check: when the AI check starts', () => {
+    const WHEN_FEATURES = [...AI_FEATURES, 'work.tasks', 'run.lines'];
+    const runAt = (id: string, task: string) => ({ id, line: 'G0001', way: 'up', since: '2026-11-28T10:30:00Z', state: 'working', task });
+    const when = (page: Page): Locator => dlg(page).locator('[data-kdlg-sec="when"]');
+
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
+    });
+
+    test('Now by default: two agents said, Start check with the terminal mark, the task taken up in the terminal', async ({ page }) => {
+        const b = await followManaged(page, {
+            features: WHEN_FEATURES, links: ['work'], fastReconnect: true, health: { rev: 'r1' },
+            runs: [runAt('run-a1', 'T0101')], limits: { maxRuns: 3, cap: 5 },
+        });
+        const h: HealthBridge = { posts: [], runs: [], findings: {} };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        // Only with an AI check ticked.
+        await expect(when(page)).toHaveCount(0);
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
+        await expect(when(page).locator('.kst-sec-t')).toHaveText('Starts');
+        await expect(when(page).locator('[data-when="now"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(when(page).locator('[data-when="now"] .kst-when-long')).toHaveText('Now (alongside the running research)');
+        await expect(when(page).locator('.kst-when-t')).toHaveText('A second agent runs alongside the research; both use the same subscription. '
+            + 'The research terminal opens and the agent starts at once.');
+        const go = dlg(page).locator('[data-kdlg="go"]');
+        await expect(go.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(go.locator('.research-open-mark')).toHaveCount(1);
+        // After: through the bridge, the AI badge alone, the queue said.
+        await when(page).locator('[data-when="after"]').click();
+        await expect(when(page).locator('.kst-when-t')).toHaveText('Starts after the current task (1 task ahead). Creates a task in the research queue.');
+        await expect(go.locator('.research-open-mark')).toHaveCount(0);
+        await when(page).locator('[data-when="now"]').click();
+        await go.click();
+        await expect.poll(() => h.posts.map(p => p.path)).toEqual(['health']);
+        await expect.poll(() => launchedLinks(page)).toEqual([expect.stringMatching(/^strom-research:\/\/work\?tree=[0-9a-f-]+&do=tasks&task=T0400$/)]);
+        await expect(findings(page).locator('.kst-run[data-run="queued"] .kst-run-t')).toHaveText('AI check running in the research terminal · 0 of 7 checks done');
+    });
+
+    test('the most runs at work: Now off with its sentence, after the current task chosen', async ({ page }) => {
+        const b = await followManaged(page, {
+            features: WHEN_FEATURES, links: ['work'], health: { rev: 'r1' },
+            runs: [runAt('run-a1', 'T0101'), runAt('run-a2', 'T0102'), runAt('run-a3', 'T0103')], limits: { maxRuns: 3, cap: 5 },
+        });
+        await routeHealth(page, b, { posts: [], runs: [], findings: {} });
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
+        await expect(when(page).locator('[data-when="now"]')).toHaveAttribute('aria-disabled', 'true');
+        await expect(when(page).locator('[data-when="after"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(when(page).locator('.kst-when-t')).toContainText('3 agents are already running (at most 3). The check starts after the current task.');
+        await when(page).locator('[data-when="now"]').click({ force: true });
+        await expect(when(page).locator('[data-when="after"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(dlg(page).locator('[data-kdlg="go"] .research-open-mark')).toHaveCount(0);
+    });
+
+    test('an idle research: no choice, it starts right away in the terminal', async ({ page }) => {
+        const b = await followManaged(page, {
+            features: WHEN_FEATURES, links: ['work'], health: { rev: 'r1' }, working: [], runs: [], limits: { maxRuns: 3, cap: 5 },
+        });
+        await routeHealth(page, b, { posts: [], runs: [], findings: {} });
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
+        await expect(dlg(page).locator('.kst-est')).toContainText('7 AI checks');
+        await expect(when(page)).toHaveCount(0);
+        await expect(dlg(page).locator('.kst-est')).toContainText('The research is idle: the check starts right away in the research terminal.');
+        await expect(dlg(page).locator('[data-kdlg="go"] .research-open-mark')).toHaveCount(1);
+    });
+});
