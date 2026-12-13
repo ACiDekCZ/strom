@@ -29,7 +29,7 @@ import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import {
     buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, setHealthSteps, healthSummary, rebuildHealthReport,
-    hasUnreadAi, olderHealthReport, healthRebuiltWhen, sameScope, healthDay, HEALTH_STEPS_SHOWN,
+    hasUnreadAi, olderHealthReport, healthRebuiltWhen, sameScope, healthDay, healthTime, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
@@ -44,7 +44,7 @@ import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, type ResearchActionMark, type ResearchLinkAction } from '../research-link.js';
 import { liveSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
-import { forgetHealthAi, healthAiFollowedRun, healthAiOrder, healthAiOrderDay, healthAiSummary } from './tree-health-findings-ui.js';
+import { forgetHealthAi, healthAiCounts, healthAiFollowedRun, healthAiOrder, healthAiOrderDay, healthAiSummary } from './tree-health-findings-ui.js';
 import type { AuditType, HealthStatus } from '../research-health-ai.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
@@ -54,6 +54,7 @@ import {
     type HealthErrorsFilter, type HealthErrorsOptions,
 } from './tree-health-errors-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { healthScopeLabel } from './tree-health-dialog-ui.js';
 
 export const HEALTH_OVERLAY_ID = 'tree-health-modal';
 
@@ -91,7 +92,21 @@ export interface HealthReportOptions {
      * such a report a new one is made (the only case a link to the data issues makes one).
      */
     rebuild?: boolean;
+    /**
+     * Spec 184 §11: what a phone (and a window too narrow for both) shows first: the list of reports, or the
+     * report (default; a report opened from a person, a line, the menu or the list goes straight to it).
+     */
+    phoneView?: HealthPhoneView;
 }
+
+/** The two steps of the window on a phone (§11): the list of reports, the report. */
+export type HealthPhoneView = 'list' | 'report';
+
+/** The list's filter by scope (§3, more than eight reports); kept only while the window is open. */
+export type HealthReportsFilter = 'all' | 'tree' | 'person' | 'line' | 'import';
+const REPORTS_FILTERS: readonly HealthReportsFilter[] = ['all', 'tree', 'person', 'line', 'import'];
+/** The list shows its filter above this many reports. */
+export const HEALTH_REPORTS_FILTER_FROM = 8;
 
 /** Whether the research's part is in the report: no research, a research without the `health` feature, not reached, sent. */
 export type HealthResearchPart = 'none' | 'old' | 'off' | 'ok';
@@ -115,10 +130,29 @@ export interface HealthRun {
     researchPart: HealthResearchPart;
     /** A kept report older than the last one: its steps read only. */
     older: boolean;
+    /** §11: the step the window shows on a phone. */
+    phoneView: HealthPhoneView;
+    /** Browse mode (spec 153): a kept report read, nothing checked, started or decided. */
+    browse: boolean;
+}
+
+/**
+ * What a step's button makes elsewhere (spec 184 §7): nothing (it shows or opens), a change of the tree's data
+ * (undoable), a task in the research's queue, an agent's work (its AI and terminal marks say it).
+ */
+export type HealthStepEffect = 'none' | 'data' | 'task' | 'agent';
+
+/** A step's effect by its kind and where its button goes (pure; `link` from researchStepTarget). */
+export function healthStepEffect(kind: HealthStep['kind'], link: ResearchLinkAction | null): HealthStepEffect {
+    if (link && researchLinkMark(link) === 'agent') return 'agent';
+    if (kind === 'places' || kind === 'parts' || kind === 'fix') return 'data';
+    return 'none';
 }
 
 let run: HealthRun | null = null;
 let returnFocus: HTMLElement | null = null;
+/** The list's filter (§3): the window's own, back to "All" once it closes. */
+let reportsFilter: HealthReportsFilter = 'all';
 /** The toast of an import that brought nothing to review ("Report ›"): it goes once another window takes over. */
 let cleanImportToast: { close(): void } | null = null;
 
@@ -161,6 +195,8 @@ const realPerson = (data: StromData, id: string | null | undefined): Person | nu
 function rootOf(data: StromData, active: boolean, scope: HealthScope): PersonId | null {
     const checked = healthScopeRoot(scope, data);
     if (checked) return checked as PersonId;
+    // A person no longer in the tree: nobody else stands in for them (spec 184 §11).
+    if (scope.kind === 'person') return null;
     if (active) {
         const focus = realPerson(data, TreeRenderer.getFocusPersonId());
         if (focus) return focus.id;
@@ -219,6 +255,20 @@ export function healthResearchPart(treeId: string): HealthResearchPart {
 /** The research steps' kinds (their buttons need the running research). */
 const RESEARCH_KINDS: ReadonlySet<string> = new Set<ResearchStepKind>(['line-stuck', 'sent-old', 'decide', 'queue-empty', 'fix', 'verify-line', 'edge', 'material', 'check']);
 const BLOCKING_KINDS: ReadonlySet<string> = new Set(['line-stuck', 'sent-old', 'decide', 'queue-empty']);
+/** A person's report: the steps about the person (gone from the tree, they have nothing to show, §11). */
+const PERSON_KINDS: ReadonlySet<string> = new Set(['noSource', 'ancestors', 'places']);
+
+/** A person's or a line's report: only its own things, the whole tree's counted in one line (§6). */
+function healthOwnScope(r: HealthRun): boolean {
+    return r.report.scope.kind === 'person' || r.report.scope.kind === 'line';
+}
+
+/** The reports of the open report's tree, newest first; the open one too when it is not kept (§3). */
+function healthReportsOf(r: HealthRun): HealthReport[] {
+    const kept = r.active && TreeManager.getActiveTreeId() === r.treeId ? DataManager.getData().healthReports ?? [] : r.data.healthReports ?? [];
+    const list = kept.some(x => x.id === r.report.id) ? kept.map(x => x.id === r.report.id ? r.report : x) : [r.report, ...kept];
+    return list.map((x, i) => ({ x, i, t: Date.parse(x.at) })).sort((a, b) => (b.t - a.t) || (a.i - b.i)).map(e => e.x);
+}
 
 /**
  * Where a research step's button goes (V7 `steps[].action`): a research link (`work?research=G…`, `open`,
@@ -279,8 +329,9 @@ export const treeHealthMethods = uiModule({
     },
 
     async openTreeHealthReport(opts: HealthReportOptions = {}): Promise<void> {
-        // View mode (spec 153 §4): the check report (and its print) is not opened.
-        if (!guardEdit('check')) return;
+        // Browse mode (spec 153 §4, spec 184 §11): a kept report opens to be read; a new check does not run.
+        const browse = DataManager.isBrowse();
+        if (browse && !opts.reportId && !opts.rebuild) { guardEdit('check'); return; }
         this.closeCleanImportToast();
         const treeId = opts.treeId ?? TreeManager.getActiveTreeId();
         if (!treeId) return;
@@ -288,13 +339,16 @@ export const treeHealthMethods = uiModule({
         if (!meta) return;
         // §10: the kept report to recalculate (the newest of the whole tree unless one is named), known before
         // the check so it is counted over its own scope; none kept: a new report, as any check.
-        const keptBefore = opts.rebuild ? (await this.healthTreeData(treeId))?.healthReports ?? [] : [];
+        // A kept report opened by its id has its own scope (its person, its line), whatever opts.scope says.
+        const keptBefore = opts.rebuild || opts.reportId ? (await this.healthTreeData(treeId))?.healthReports ?? [] : [];
         const rebuildOf = opts.rebuild
             ? (opts.reportId ? keptBefore.find(r => r.id === opts.reportId) : keptBefore.find(r => r.scope.kind === 'tree')) ?? null
             : null;
         if (opts.rebuild && !rebuildOf) opts = { ...opts, rebuild: false, reportId: undefined };
         if (rebuildOf) opts = { ...opts, reportId: rebuildOf.id };
-        const scope: HealthScope = rebuildOf?.scope ?? opts.scope ?? { kind: 'tree' };
+        if (browse && !opts.reportId) { guardEdit('check'); return; }
+        const named = !rebuildOf && opts.reportId ? keptBefore.find(r => r.id === opts.reportId) ?? null : null;
+        const scope: HealthScope = rebuildOf?.scope ?? named?.scope ?? opts.scope ?? { kind: 'tree' };
         let researchPart = healthResearchPart(treeId);
         const live = healthBridgeOf(treeId);
         // The research's own rows (feature `health`), asked for while the app checks its own data.
@@ -324,6 +378,8 @@ export const treeHealthMethods = uiModule({
         const builtin = await researchJob;
         const list = data.healthReports ?? [];
         let shown = opts.reportId ? list.find(r => r.id === opts.reportId) ?? null : null;
+        // Browse mode reads only what is kept.
+        if (browse && !shown) return;
         if (researchPart === 'ok' && !builtin && !opts.reportId && param) researchPart = 'off';
         const at = shown ? list.findIndex(r => r.id === shown!.id) : -1;
         const previous = shown
@@ -348,7 +404,7 @@ export const treeHealthMethods = uiModule({
         // With AI (§3): the report says its letters at once, the research's run follows.
         const withAi = !shown && opts.ai?.types.length && researchPart === 'ok' && researchRunsHealthAi(live?.features) ? opts.ai : null;
         const report = withAi ? { ...built, ai: [...withAi.types] } : built;
-        if (!shown) stored = active && DataManager.storeHealthReport(treeId as TreeId, report);
+        if (!shown) stored = active && !browse && DataManager.storeHealthReport(treeId as TreeId, report);
 
         // After an import that brought nothing to review: a toast, the report a click away (D1).
         const e = report.errors;
@@ -371,6 +427,7 @@ export const treeHealthMethods = uiModule({
             readOnly: this.healthReadOnly(treeId), research: !!meta.research, rootId, opts, stepsAll: false,
             // Older only beside a newer report of the same scope (spec 184 §3): a person's report does not age by a check of the tree.
             researchPart, older: !!shown && olderHealthReport(list, shown),
+            phoneView: opts.phoneView ?? 'report', browse,
         };
         // "Check again" keeps the dialog it was opened from.
         const parent = opts.parentDialogId ?? keepParent ?? undefined;
@@ -463,7 +520,10 @@ export const treeHealthMethods = uiModule({
         overlay.remove();
         this.endHealthErrors();
         this.dialogStack = this.dialogStack.filter(id => id !== HEALTH_OVERLAY_ID);
-        if (!replaced) closing?.opts.onClose?.(toParent);
+        if (!replaced) {
+            reportsFilter = 'all';
+            closing?.opts.onClose?.(toParent);
+        }
         if (!toParent) return;
         const parent = closing?.opts.parentDialogId;
         if (parent && parent !== 'tree-overview-modal') {
@@ -497,35 +557,45 @@ export const treeHealthMethods = uiModule({
         return healthCountsHtml(c);
     },
 
-    /** The window: head, the sections' column, the sections, the footer. */
     /** The subtitle: tree · scope · day and time · built-in only / + AI (letters). */
     healthSubParts(r: HealthRun): string[] {
         const h = strings.health;
         const rep = r.report;
-        const scope = rep.scope.kind === 'import'
-            ? (rep.scope.merge ? h.scopeMerge : h.scopeImport)
-            : rep.scope.kind === 'person' ? shownNameOrEmpty(r.data.persons[rep.scope.id as PersonId]) || h.scopeTree
-            : rep.scope.kind === 'line' ? h.scopeLine(rep.scope.name ?? rep.scope.id)
-            : h.scopeTree;
+        // A person or a line no longer in the tree says so (spec 184 §11), never a name it does not have.
+        const scope = healthScopeLabel(rep.scope, r.data, 'short');
         // The AI letters of the report, else of the finished run it follows (found for it later, healthAiFollowedRun).
         const letters = rep.ai.length ? rep.ai : healthAiFollowedRun(r)?.ai ?? [];
         const rebuilt = rep.rebuiltAt ? [h.rebuiltAt(healthRebuiltWhen(rep, lang()))] : [];
         return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), letters.length ? h.withAi(letters.join(', ')) : h.builtinOnly, ...rebuilt];
     },
 
+    /**
+     * The subtitle as its parts (§11): the tree, the scope, when and what. A phone's list shows the tree only,
+     * its report when and what (the scope is its title there); the text reads the same everywhere.
+     */
+    healthSubHtml(r: HealthRun): string {
+        const esc = (s: string): string => this.escapeHtml(s);
+        const [tree, scope, ...when] = this.healthSubParts(r);
+        const sep = '<span class="kst-sub-sep"> · </span>';
+        return `<span class="kst-sub-tree">${esc(tree)}</span><span class="kst-sub-scope">${sep}${esc(scope)}</span>`
+            + `<span class="kst-sub-when">${sep}${esc(when.join(' · '))}</span>`;
+    },
+
+    /** The window: head, the reports and the sections' column, the sections, the footer. */
     healthShellHtml(r: HealthRun): string {
         const h = strings.health;
         const esc = (s: string): string => this.escapeHtml(s);
         const rep = r.report;
-        const sub = this.healthSubParts(r);
         const closed = readClosed();
         const want = r.opts.focus ? 'errors' : r.opts.section;
         const counts = rep.errors;
         // The number of "Data issues": errors and what is to check, never the leads (spec 184 §1).
         const errTotal = counts.errors + counts.warnings;
-        const holds = this.healthHoldsLines(r);
+        // A person's or a line's report: what holds the whole tree back is in the tree's report (§6).
+        const own = healthOwnScope(r);
+        const holds = own ? [] : this.healthHoldsLines(r);
         const topicN: Record<HealthSectionId, string> = {
-            summary: '', holds: String(holds.length), steps: String(rep.steps.length), errors: String(errTotal),
+            summary: '', holds: own ? '–' : String(holds.length), steps: String(rep.steps.length), errors: String(errTotal),
             findings: this.healthAiSum(r) === h.nothing ? '–' : this.healthAiSum(r), builtins: String(rep.sources.length + (rep.research?.rows.length ?? 0)), compare: '',
         };
         const titles: Record<HealthSectionId, string> = {
@@ -537,7 +607,7 @@ export const treeHealthMethods = uiModule({
                 <span class="stv-topic-t">${esc(titles[id])}</span><span class="stv-topic-n">${esc(topicN[id])}</span></button>`).join('');
         const body: Record<HealthSectionId, { sum: string; html: string }> = {
             summary: { sum: '', html: this.healthSummaryHtml(r) },
-            holds: {
+            holds: own ? { sum: '–', html: this.healthTreeLineHtml(r) || `<p class="tov-muted">${esc(h.nothing)}</p>` } : {
                 sum: holds.length ? String(holds.length) : esc(h.nothing),
                 html: holds.length ? `<div class="kst-block">${holds.join('')}</div>` : `<p class="tov-muted">${esc(h.nothing)}</p>`,
             },
@@ -559,55 +629,157 @@ export const treeHealthMethods = uiModule({
                     <span class="tov-sec-title">${esc(titles[id])}</span><span class="tov-sum">${body[id].sum}</span></button></h3>
                 <div class="tov-sec-body"${open ? '' : ' hidden'}>${body[id].html}</div></section>`;
         }).join('');
-        const foot = r.stored
-            ? `${h.footStored} · ${r.previous ? h.footPrevious(healthDay(r.previous.at, lang())) : h.footNoPrevious}`
-            : h.footNotStored;
+        const foot = r.stored ? h.footKept : h.footNotStored;
         const back = r.opts.parentDialogId === 'merge-modal' || (rep.scope.kind === 'import' && rep.scope.merge && r.opts.parentDialogId)
             ? `<button type="button" class="stv-btn" data-kst="close">${esc(h.backToMerge)}</button>` : '';
-        const kept = r.data.healthReports ?? [];
-        const older = kept.length > 1 || (kept.length === 1 && kept[0].id !== rep.id)
-            ? `<button type="button" class="stv-btn kst-older" data-kst="older" aria-haspopup="listbox">${esc(h.olderReports)}</button>` : '';
-        return `<div class="modal stv kst${r.older ? ' kst--older' : ''}" role="dialog" aria-modal="true" aria-labelledby="kst-title">
+        // Browse mode (§11): read only, no check started from here.
+        const again = r.browse ? '' : `<button type="button" class="stv-btn" data-kst="again">${esc(h.checkAgain)}</button>`;
+        const checkLink = r.browse ? '' : `<button type="button" class="tov-link kst-reps-check" data-kst="check">${esc(h.checkDots)}</button>`;
+        // An older report (§6): one sentence and two actions above the sections, its steps without buttons.
+        const olderRow = r.older ? `<div class="kst-ro kst-ro-older"><p class="kst-muted">${esc(h.olderReadOnly(healthDay(rep.at, lang())))}</p>
+                <span class="kst-ro-acts"><button type="button" class="stv-btn" data-kst="current">${esc(h.openCurrent)}</button>${again}</span></div>` : '';
+        const readOnlyRow = r.readOnly ? `<p class="kst-muted kst-ro">${esc(h.readOnly)}</p>` : '';
+        return `<div class="modal stv kst${r.older ? ' kst--older' : ''}" role="dialog" aria-modal="true" aria-labelledby="kst-title" data-view="${r.phoneView}">
             <header class="stv-head">
                 <div class="stv-titlebar">
-                    <h2 class="stv-title" id="kst-title">${esc(h.title)}</h2>${r.research && !r.older ? this.researchLiveBadgeSlotHtml(r.treeId, h.researchOffWhy) : ''}
+                    <button type="button" class="stv-btn kst-back" data-kst="back" aria-label="${esc(h.backToReports)}">‹</button>
+                    <h2 class="stv-title" id="kst-title">${esc(h.title)}</h2><p class="kst-title-scope">${esc(healthScopeLabel(rep.scope, r.data, 'row'))}</p>${r.research && !r.older ? this.researchLiveBadgeSlotHtml(r.treeId, h.researchOffWhy) : ''}
                     <div class="kst-head-acts">
-                        ${older}
                         <button type="button" class="stv-btn kst-print" data-kst="print">${esc(h.print)}</button>
                         <button type="button" class="stv-btn kst-save" data-kst="save">${esc(h.saveHtml)}</button>
-                        <button type="button" class="stv-btn" data-kst="again">${esc(h.checkAgain)}</button>
+                        ${again}
                     </div>
                     <button type="button" class="stv-btn kst-icon" data-kst="more" aria-label="${esc(h.moreActs)}" aria-haspopup="menu">…</button>
                     <button type="button" class="stv-close" data-kst="close" aria-label="${esc(h.closeLabel)}">&times;</button>
                 </div>
-                <p class="kst-sub">${sub.map(esc).join(' · ')}</p>
+                <p class="kst-sub">${this.healthSubHtml(r)}</p>
                 ${this.healthPrivacyLineHtml(r.data)}
             </header>
             <div class="stv-body">
                 <nav class="stv-topics" aria-label="${esc(h.sectionsLabel)}">
-                    <div class="stv-group" role="presentation">${esc(h.sectionsLabel)}</div>${topics}</nav>
-                <div class="kst-main">${r.readOnly ? `<p class="kst-muted kst-ro">${esc(h.readOnly)}</p>` : ''}${sections}</div>
+                    <div class="kst-reps" role="group" aria-labelledby="kst-reps-h">
+                        <div class="stv-group kst-reps-h"><span id="kst-reps-h">${esc(h.reportsTitle)}</span>${checkLink}</div>
+                        <div class="kst-reps-list">${this.healthReportsListHtml(r)}</div>
+                    </div>
+                    <div class="kst-secs"><div class="stv-group" role="presentation">${esc(h.sectionsLabel)}</div>${topics}</div></nav>
+                <div class="kst-main">${olderRow}${readOnlyRow}${sections}</div>
             </div>
             <footer class="stv-foot">
                 <span class="stv-foot-what">${esc(foot)}</span>
                 ${back}
+                ${r.browse ? '' : `<button type="button" class="stv-btn kst-foot-check" data-kst="check">${esc(h.checkDots)}</button>
+                <button type="button" class="stv-btn kst-foot-again" data-kst="again">${esc(h.checkAgain)}</button>`}
                 <button type="button" class="primary stv-foot-close" data-kst="close">${esc(h.close)}</button>
             </footer>
         </div>`;
     },
 
-    /** Summary: the sentence and the counts. */
+    /**
+     * The reports of the tree (§3), newest first: scope (+ "older", + the dot of unread AI findings), when and
+     * what, the state. The open report is the selected row; one not kept (a read-only tree) stays in the list.
+     */
+    healthReportsListHtml(r: HealthRun): string {
+        const h = strings.health;
+        const esc = (s: string): string => this.escapeHtml(s);
+        const all = healthReportsOf(r);
+        const kinds = new Set(all.map(x => x.scope.kind));
+        const useFilter = all.length > HEALTH_REPORTS_FILTER_FROM;
+        if (!useFilter || (reportsFilter !== 'all' && !kinds.has(reportsFilter))) reportsFilter = 'all';
+        const filter = useFilter ? `<div class="kst-reps-filter" role="group" aria-label="${esc(h.repsFilterLabel)}">${REPORTS_FILTERS
+            .filter(f => f === 'all' || kinds.has(f))
+            .map(f => `<button type="button" class="sel-opt" data-sel-form="row" data-kst="reps-filter" data-f="${f}" aria-pressed="${reportsFilter === f}">${esc(h.repsFilter[f])}</button>`)
+            .join('')}</div>` : '';
+        const shown = reportsFilter === 'all' ? all : all.filter(x => x.scope.kind === reportsFilter || x.id === r.report.id);
+        const live = healthBridgeOf(r.treeId)?.health?.last;
+        const l = lang();
+        const rows = shown.map(rep => {
+            const current = rep.id === r.report.id;
+            const older = olderHealthReport(all, rep);
+            const dot = !current && hasUnreadAi(rep) ? '<span class="kst-dot" aria-hidden="true"></span>' : '';
+            const ai = rep.ai.length;
+            let state: string;
+            switch (rep.aiState) {
+                case 'queued': state = h.rowQueued; break;
+                case 'running': {
+                    const now = live && live.id === rep.aiRun ? live : null;
+                    state = h.repRunning(now?.done ?? 0, now?.total ?? (now?.ai.length || ai));
+                    break;
+                }
+                case 'done': {
+                    const m = rep.aiOpen ?? 0;
+                    state = h.repDone(Math.max(rep.aiFound ?? m, m), m);
+                    break;
+                }
+                case 'stopped': state = h.repStopped; break;
+                case 'failed': state = h.repFailed; break;
+                default: state = h.stepsCount(rep.steps.length);
+            }
+            if (rep.rebuiltAt) state += ` · ${h.rebuiltAt(healthRebuiltWhen(rep, l))}`;
+            return `<button type="button" class="sel-opt kst-rep${older ? ' is-older' : ''}" data-sel-form="row" data-kst="rep" data-id="${esc(rep.id)}"${current ? ' aria-current="true"' : ''}>
+                <span class="kst-rep-t"><span class="kst-rep-scope">${esc(healthScopeLabel(rep.scope, r.data, 'row'))}</span>${older ? `<span class="kst-tag">${esc(h.olderTag)}</span>` : ''}${dot}</span>
+                <span class="kst-rep-m">${esc(h.repMeta(`${healthDay(rep.at, l)} ${healthTime(rep.at, l)}`, ai))}</span>
+                <span class="kst-rep-s">${esc(state)}</span></button>`;
+        }).join('');
+        return `${filter}<div class="kst-reps-rows">${rows}</div>`;
+    },
+
+    /** The list of reports drawn again (a report's AI state moved, the filter changed). */
+    healthReportsRedraw(): void {
+        const r = openHealthRun();
+        const host = overlayEl()?.querySelector<HTMLElement>('.kst-reps-list');
+        if (!r || !host) return;
+        const focused = document.activeElement instanceof HTMLElement && host.contains(document.activeElement)
+            ? document.activeElement.dataset.f ?? document.activeElement.dataset.id ?? null : null;
+        host.innerHTML = this.healthReportsListHtml(r);
+        if (focused) host.querySelector<HTMLElement>(`[data-f="${focused}"], [data-id="${focused}"]`)?.focus({ preventScroll: true });
+    },
+
+    /** §11: the phone's step (list or report) changed in place. */
+    setHealthPhoneView(r: HealthRun, view: HealthPhoneView): void {
+        r.phoneView = view;
+        const modal = overlayEl()?.querySelector<HTMLElement>('.modal.kst');
+        if (!modal) return;
+        modal.dataset.view = view;
+        const to = view === 'list' ? modal.querySelector<HTMLElement>('.kst-rep[aria-current="true"]') : modal.querySelector<HTMLElement>('.kst-back');
+        to?.focus({ preventScroll: true });
+    },
+
+    /** A person's or a line's report: the whole tree's steps counted, with the link to the tree's report (§6). */
+    healthTreeLineHtml(r: HealthRun): string {
+        const h = strings.health;
+        const esc = (s: string): string => this.escapeHtml(s);
+        if (!healthOwnScope(r)) return '';
+        const n = r.report.treeSteps;
+        const hasTree = healthReportsOf(r).some(x => x.scope.kind === 'tree');
+        // Browse mode reads kept reports only: without one of the tree, no link.
+        const link = hasTree || !r.browse ? `<button type="button" class="tov-link" data-kst="tree-report">${esc(h.treeReport)}</button>` : '';
+        if (n === undefined && !link) return '';
+        return `<div class="kst-line kst-tree-line">${n !== undefined ? `<span class="kst-line-t">${esc(h.treeSteps(n))}</span>` : '<span class="kst-line-t"></span>'}${link}</div>`;
+    },
+
+    /** Summary: the first step with its action, then the counts (§6). */
     healthSummaryHtml(r: HealthRun): string {
         const h = strings.health;
         const esc = (s: string): string => this.escapeHtml(s);
         const s = healthSummary(r.report);
-        // The AI run's own sentence may take the template's place (§4), as the research wrote it.
-        const lead = healthAiSummary(r) ?? (s.kind === 'clean' ? h.summaryClean : s.kind === 'steps' ? h.summarySteps(s.steps) : h.summaryCheckOnly);
         const c = r.report.errors;
         const counts = c.errors + c.warnings + c.traces > 0 ? ` <span class="kst-counts">${healthCountsHtml(c)}</span>` : '';
-        return `<p class="kst-lead">${esc(lead)}</p>
-            <div class="kst-nums"><span>${esc(h.secSteps)} <span class="kst-cnt">${r.report.steps.length}</span></span>
-            <span>${esc(h.secErrors)} <span class="kst-cnt">${c.errors + c.warnings}</span>${counts}</span></div>`;
+        const aiN = healthAiCounts(r);
+        const aiNums = aiN ? `<span>${esc(h.secFindings)} <span class="kst-cnt">${aiN.n}</span>${aiN.m ? ` <span class="kst-counts">${esc(h.aiNewN(aiN.m))}</span>` : ''}</span>` : '';
+        const nums = `<div class="kst-nums"><span>${esc(h.secSteps)} <span class="kst-cnt">${r.report.steps.length}</span></span>
+            <span>${esc(h.secErrors)} <span class="kst-cnt">${c.errors + c.warnings}</span>${counts}</span>${aiNums}</div>`;
+        // The AI run's own sentence may take the template's place (§4), as the research wrote it.
+        const said = healthAiSummary(r);
+        const first = healthAiOrder(r, r.report.steps)[0];
+        if (said || !first) {
+            const lead = said ?? (s.kind === 'clean' ? h.summaryClean : s.kind === 'steps' ? h.summarySteps(s.steps) : h.summaryCheckOnly);
+            return `<p class="kst-lead">${esc(lead)}</p>${nums}`;
+        }
+        // "First: <the first step> [its action]": the button only when the step's action runs here (never greyed).
+        const parts = this.healthStepParts(r, first.step);
+        const act = !r.older && !this.healthStepHint(r, first.step, parts)
+            ? ` <button type="button" class="tov-link" data-kst="step" data-kind="${first.step.kind}" data-i="${first.i}">${researchActionLabel(parts.act, parts.mark)}</button>` : '';
+        return `<p class="kst-first"><span>${esc(h.firstStep)} <b>${esc(parts.title)}</b></span>${act}</p>${nums}`;
     },
 
     /** What holds the tree back, by the built-in checks: the families not connected with it. */
@@ -629,88 +801,107 @@ export const treeHealthMethods = uiModule({
         return out;
     },
 
-    /** Suggested steps (§5): the first ten, the rest behind "and n more steps ›". */
+    /** Suggested steps (§5): the first ten, the rest behind "and n more steps ›"; an older report's without buttons (§6). */
     healthStepsHtml(r: HealthRun): string {
         const h = strings.health;
         const esc = (s: string): string => this.escapeHtml(s);
         const steps = r.report.steps;
-        if (!steps.length) return `<p class="tov-muted">${esc(h.nothing)}</p>`;
+        const treeLine = this.healthTreeLineHtml(r);
+        if (!steps.length) return `<p class="tov-muted">${esc(h.nothing)}</p>${treeLine}`;
         // The AI run's order and its "why" (K6.10), when it sent them; `i` stays the step's place in the report.
         const ordered = healthAiOrder(r, steps);
         const shown = r.stepsAll ? ordered : ordered.slice(0, HEALTH_STEPS_SHOWN);
         const rows = shown.map(({ step, i, why: aiWhy }, n) => {
             const parts = this.healthStepParts(r, step);
-            const { title, act, changes, mark } = parts;
             const why = aiWhy ?? parts.why;
-            const research = RESEARCH_KINDS.has(step.kind);
-            // A research step needs the research running now; an older report's steps read only (one sentence above them).
-            // Off (spec 172 §7): the mark by the title says it; the greyed button keeps the hint only as its title.
-            const researchOff = !r.older && research && r.researchPart !== 'ok';
-            const hint = r.older ? '' : researchOff ? h.researchOff
-                : (changes || research) && r.readOnly ? h.readOnly : '';
-            const off = r.older || !!hint;
-            const label = researchActionLabel(act, mark);
-            const btn = `<button type="button" class="tov-btn${off ? ' is-disabled' : ''}" data-kst="step" data-kind="${step.kind}" data-i="${i}"
-                    ${off ? 'disabled aria-disabled="true"' : ''}${hint ? ` title="${esc(hint)}"` : ''}>${label}</button>`;
-            const act2 = hint && !researchOff ? `<span class="tov-disabled-wrap">${btn}<span class="tov-disabled-hint">${esc(hint)}</span></span>` : btn;
+            const act = r.older ? '' : this.healthStepActHtml(r, step, i, parts);
             return `<div class="kst-step" data-step="${step.kind}"><span class="kst-step-n">${n + 1}</span>
-                <div class="kst-step-text"><span class="kst-step-t">${esc(title)}</span>${why ? `<span class="kst-step-why">${esc(why)}</span>` : ''}</div>
-                <div class="kst-step-act">${act2}</div></div>`;
+                <div class="kst-step-text"><span class="kst-step-t">${esc(parts.title)}</span>${why ? `<span class="kst-step-why">${esc(why)}</span>` : ''}</div>
+                ${act ? `<div class="kst-step-act">${act}</div>` : ''}</div>`;
         }).join('');
         const more = steps.length > shown.length
             ? `<button type="button" class="tov-link kst-more" data-kst="more-steps">${esc(h.moreSteps(steps.length - shown.length))}</button>` : '';
-        const older = r.older ? `<p class="kst-muted kst-older-steps">${esc(h.olderNote(healthDay(r.report.at, lang())))}</p>` : '';
         const aiDay = healthAiOrderDay(r, steps);
         const byAi = aiDay ? `<p class="kst-muted kst-ai-order">${esc(h.orderByAi(aiDay))}</p>` : '';
-        return `${older}${byAi}<div class="kst-steps">${rows}</div>${more}`;
+        return `${byAi}<div class="kst-steps">${rows}</div>${more}${treeLine}`;
     },
 
-    /** A step's sentence, its "why", its button and whether it changes the tree. */
-    healthStepParts(r: HealthRun, step: HealthStep): { title: string; why: string; act: string; changes: boolean; mark: ResearchActionMark } {
+    /**
+     * Why a step's action does not run here, said next to it (§6: never a greyed button without a sentence):
+     * the person of the report gone, the research not running, the tree read-only. '' when it runs.
+     */
+    healthStepHint(r: HealthRun, step: HealthStep, parts: { effect: HealthStepEffect }): string {
+        const h = strings.health;
+        if (r.report.scope.kind === 'person' && PERSON_KINDS.has(step.kind) && !realPerson(r.data, r.report.scope.id)) return h.personGone;
+        const research = RESEARCH_KINDS.has(step.kind);
+        if (research && r.researchPart !== 'ok') return h.researchOff;
+        if ((parts.effect === 'data' || research) && r.readOnly) return h.readOnly;
+        return '';
+    },
+
+    /** A step's action (§6, §7): its button and what it makes elsewhere, or why it does not run here. */
+    healthStepActHtml(r: HealthRun, step: HealthStep, i: number, parts: ReturnType<typeof this.healthStepParts>): string {
+        const h = strings.health;
+        const esc = (s: string): string => this.escapeHtml(s);
+        const hint = this.healthStepHint(r, step, parts);
+        // The person is gone: nothing to show or open, the sentence in the button's place.
+        if (hint === h.personGone) return `<span class="tov-disabled-hint">${esc(hint)}</span>`;
+        const label = researchActionLabel(parts.act, parts.mark);
+        const btn = `<button type="button" class="tov-btn${hint ? ' is-disabled' : ''}" data-kst="step" data-kind="${step.kind}" data-i="${i}"
+                ${hint ? 'disabled aria-disabled="true"' : ''}>${label}</button>`;
+        if (hint) return `<span class="tov-disabled-wrap">${btn}<span class="tov-disabled-hint">${esc(hint)}</span></span>`;
+        const effect = parts.effect === 'data' ? h.effectData : parts.effect === 'task' ? h.effectTask : '';
+        return `${btn}${effect ? `<span class="kst-faint kst-effect">${esc(effect)}</span>` : ''}`;
+    },
+
+    /** A step's sentence, its "why", its button, what it makes elsewhere (§7) and its research mark. */
+    healthStepParts(r: HealthRun, step: HealthStep): { title: string; why: string; act: string; effect: HealthStepEffect; mark: ResearchActionMark } {
         const h = strings.health;
         const target = researchStepTarget(step.action);
         const mark: ResearchActionMark = target.link ? researchLinkMark(target.link) : 'none';
+        const effect = healthStepEffect(step.kind, target.link);
         const line = step.subject ?? '';
-        const research = (title: string, why: string, act: string): ReturnType<typeof this.healthStepParts> =>
-            ({ title, why, act, changes: false, mark });
+        const parts = (title: string, why: string, act: string): ReturnType<typeof this.healthStepParts> =>
+            ({ title, why, act, effect, mark });
         switch (step.kind) {
             case 'line-stuck':
-                return research(h.stepLineStuck(line), h.stepLineStuckWhy, target.link === 'work' ? h.actWork : h.actOpen);
+                return parts(h.stepLineStuck(line), h.stepLineStuckWhy, target.link === 'work' ? h.actWork : h.actOpen);
             case 'sent-old':
-                return research(h.stepSentOld(step.count), h.stepSentOldWhy, h.actAnswer);
+                return parts(h.stepSentOld(step.count), h.stepSentOldWhy, h.actAnswer);
             case 'decide':
-                return research(h.stepDecide(step.count), h.stepDecideWhy, h.actOpen);
+                return parts(h.stepDecide(step.count), h.stepDecideWhy, h.actOpen);
             case 'queue-empty':
-                return research(h.stepQueueEmpty, h.stepQueueEmptyWhy, target.link === 'work' ? h.actWork : h.actResearch);
+                return parts(h.stepQueueEmpty, h.stepQueueEmptyWhy, target.link === 'work' ? h.actWork : h.actResearch);
             case 'fix':
-                return research(h.stepFix(step.count), h.stepFixWhy, h.actFix);
+                return parts(h.stepFix(step.count), h.stepFixWhy, h.actFix);
             case 'verify-line':
-                return research(h.stepVerifyLine(step.count, line), h.stepVerifyLineWhy, h.actVerify);
+                return parts(h.stepVerifyLine(step.count, line), h.stepVerifyLineWhy, h.actVerify);
             case 'check':
-                return research(h.stepCheck(step.count), h.stepCheckWhy, target.link ? h.actResearch : h.actOpen);
+                return parts(h.stepCheck(step.count), h.stepCheckWhy, target.link ? h.actResearch : h.actOpen);
             case 'edge':
-                return research(h.stepEdge(step.count), h.stepEdgeWhy, h.actNewLine);
+                return parts(h.stepEdge(step.count), h.stepEdgeWhy, h.actNewLine);
             case 'material':
-                return research(h.stepMaterial(step.count), h.stepMaterialWhy, h.actMaterials);
+                return parts(h.stepMaterial(step.count), h.stepMaterialWhy, h.actMaterials);
             case 'backup':
-                return { title: h.stepBackup(step.n ?? 0), why: h.stepBackupWhy, act: h.stepBackupAct, changes: false, mark };
+                return parts(h.stepBackup(step.n ?? 0), h.stepBackupWhy, h.stepBackupAct);
             case 'errors': {
                 // The kinds of the first errors, as the Data issues name them.
                 const kinds = [...new Set(this.healthErrorsShown(r.result, r.data, r.treeId, healthScopePeople(r.report.scope, r.data)).issues
                     .filter(i => i.severity === 'error').map(i => translateValidationType(i.type)))];
-                return { title: h.stepErrors(step.count), why: kinds.slice(0, 2).join('; '), act: h.stepErrorsAct, changes: false, mark };
+                return parts(h.stepErrors(step.count), kinds.slice(0, 2).join('; '), h.stepErrorsAct);
             }
             case 'noSource':
-                return { title: h.stepNoSource(step.count), why: h.stepNoSourceWhy, act: h.stepNoSourceAct, changes: false, mark };
+                return parts(h.stepNoSource(step.count), h.stepNoSourceWhy, h.stepNoSourceAct);
             case 'ancestors': {
-                const name = shownNameOrEmpty(r.data.persons[r.rootId as PersonId]) || '';
+                const root = r.rootId ? r.data.persons[r.rootId] : undefined;
+                const name = root ? shownNameOrEmpty(root) || '' : '';
                 const gen = capitalize(ancestorGenerationLabel(step.n ?? 1, lang()));
-                return { title: h.stepAncestors(gen, name, (step.of ?? 0) - step.count, step.of ?? 0), why: h.stepAncestorsWhy, act: h.stepAncestorsAct, changes: false, mark };
+                return parts(h.stepAncestors(gen, name, (step.of ?? 0) - step.count, step.of ?? 0), h.stepAncestorsWhy, h.stepAncestorsAct);
             }
             case 'places':
-                return { title: h.stepPlaces(step.count), why: h.stepPlacesWhy, act: h.stepPlacesAct, changes: true, mark };
+                return parts(h.stepPlaces(step.count), h.stepPlacesWhy, h.stepPlacesAct);
             case 'parts':
-                return { title: h.stepParts(step.count), why: h.stepPartsWhy(step.count - 1), act: h.stepPartsAct, changes: true, mark };
+                return parts(h.stepParts(step.count), h.stepPartsWhy(step.count - 1), h.stepPartsAct);
         }
     },
 
@@ -942,9 +1133,41 @@ export const treeHealthMethods = uiModule({
                 case 'again':
                     this.healthCheckAgain(r);
                     return;
-                case 'older':
-                    this.openOlderHealthReports(r, el);
+                case 'check':
+                    // "Check…" (§3): the choice, the open report's scope chosen.
+                    this.healthCheckAgain(r);
                     return;
+                case 'rep': {
+                    // A report of the list (§3): opened in the window's place; the open one, on a phone, shown again.
+                    const id = el.dataset.id ?? '';
+                    if (id === r.report.id) { this.setHealthPhoneView(r, 'report'); return; }
+                    void this.openTreeHealthReport({
+                        treeId: r.treeId, reportId: id, phoneView: 'report', ...(r.opts.onClose ? { onClose: r.opts.onClose } : {}),
+                        ...(r.opts.parentDialogId ? { parentDialogId: r.opts.parentDialogId } : {}),
+                    });
+                    return;
+                }
+                case 'reps-filter':
+                    reportsFilter = (REPORTS_FILTERS as readonly string[]).includes(el.dataset.f ?? '') ? el.dataset.f as HealthReportsFilter : 'all';
+                    this.healthReportsRedraw();
+                    return;
+                case 'back':
+                    this.setHealthPhoneView(r, 'list');
+                    return;
+                case 'current': {
+                    // "Open the current one" (§6): the newest report of the same scope.
+                    const now = healthReportsOf(r).find(x => sameScope(x.scope, r.report.scope));
+                    if (now && now.id !== r.report.id) void this.openTreeHealthReport({ treeId: r.treeId, reportId: now.id, ...(r.opts.parentDialogId ? { parentDialogId: r.opts.parentDialogId } : {}) });
+                    return;
+                }
+                case 'tree-report': {
+                    // "Whole-tree report ›" (§6, D2): the newest report of the whole tree, else the choice with the tree.
+                    const tree = healthReportsOf(r).find(x => x.scope.kind === 'tree');
+                    const parent = r.opts.parentDialogId ? { parentDialogId: r.opts.parentDialogId } : {};
+                    if (tree) void this.openTreeHealthReport({ treeId: r.treeId, reportId: tree.id, ...parent });
+                    else if (!r.browse) this.openTreeHealthDialog({ treeId: r.treeId, scope: { kind: 'tree' }, ...parent });
+                    return;
+                }
                 case 'save':
                     this.saveHealthReportHtml(r);
                     return;

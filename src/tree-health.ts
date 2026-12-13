@@ -114,6 +114,8 @@ export interface HealthReport {
     aiOpen?: number;
     /** Findings of its finished AI run not read yet (0 once the report was opened after the run finished). */
     aiNew?: number;
+    /** All findings of its AI run, decided or not (the list's "done · 14 findings, 5 new"). */
+    aiFound?: number;
     /** §10: ISO time its built-in checks were recalculated in place (the report's own time `at` stays). */
     rebuiltAt?: string;
     /** §6: the whole tree's steps a person's or a line's report leaves out (only counted). */
@@ -380,6 +382,7 @@ export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined 
             ...(aiState ? { aiState } : {}),
             ...(isCount(x.aiOpen) ? { aiOpen: Math.floor(x.aiOpen) } : {}),
             ...(isCount(x.aiNew) ? { aiNew: Math.floor(x.aiNew) } : {}),
+            ...(isCount(x.aiFound) ? { aiFound: Math.floor(x.aiFound) } : {}),
             ...(isTime(x.rebuiltAt) ? { rebuiltAt: x.rebuiltAt } : {}),
             ...(isCount(x.treeSteps) ? { treeSteps: Math.floor(x.treeSteps) } : {}),
         });
@@ -462,7 +465,7 @@ export function olderHealthReport(list: readonly HealthReport[], report: HealthR
  * from before goes); later moves of the same finished run keep what was read. Null: nothing changes (the
  * caller then stores nothing).
  */
-export function healthAiPatch(report: HealthReport, run: { state: string; counts: { new: number } }): Partial<HealthReport> | null {
+export function healthAiPatch(report: HealthReport, run: { state: string; counts: { new: number }; findings?: number }): Partial<HealthReport> | null {
     if (!(HEALTH_AI_STATES as readonly string[]).includes(run.state)) return null;
     const state = run.state as HealthAiState;
     const open = Math.max(0, Math.floor(run.counts.new));
@@ -472,6 +475,8 @@ export function healthAiPatch(report: HealthReport, run: { state: string; counts
     if (report.aiState !== state) patch.aiState = state;
     if (report.aiOpen !== open) patch.aiOpen = open;
     if ((report.aiNew ?? 0) !== unread) patch.aiNew = unread;
+    const found = typeof run.findings === 'number' && run.findings >= 0 ? Math.floor(run.findings) : undefined;
+    if (found !== undefined && report.aiFound !== found) patch.aiFound = found;
     if (finishing && report.readAt) patch.readAt = undefined;
     return Object.keys(patch).length ? patch : null;
 }

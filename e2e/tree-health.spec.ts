@@ -53,6 +53,9 @@ async function openOverview(page: Page, treeId: string, opts?: Record<string, un
 const report = (page: Page): Locator => page.locator('#tree-health-modal');
 const section = (page: Page, id: string): Locator => report(page).locator(`[data-kst-sec="${id}"]`);
 const stored = (page: Page) => page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? []) as Array<Record<string, unknown>>);
+/** Greyed buttons of the report without a visible sentence next to them (spec 184 §6: never one). */
+const lonelyGreyed = (page: Page): Promise<number> => report(page).evaluate(el => [...el.querySelectorAll('button[disabled]:not([aria-busy]), [aria-disabled="true"]')]
+    .filter(b => { const hint = b.closest('.tov-disabled-wrap')?.querySelector<HTMLElement>('.tov-disabled-hint'); return !hint || hint.offsetParent === null; }).length);
 
 test.describe('tree check: the report', () => {
     test.beforeEach(async ({ page }) => {
@@ -107,7 +110,16 @@ test.describe('tree check: the report', () => {
         // Built-in checks: one row per source.
         await expect(section(page, 'builtins').locator('.kst-src > div')).toHaveCount(6);
         await expect(section(page, 'compare')).toContainText('This is the first check.');
-        await expect(win.locator('.stv-foot-what')).toContainText('none before');
+        // Spec 184 §3: one sentence in the footer; the list of reports holds the one report, selected.
+        await expect(win.locator('.stv-foot-what')).toHaveText('Reports are kept in the tree’s data (backup and JSON); the last two of each scope.');
+        await expect(win.locator('.kst-rep')).toHaveCount(1);
+        await expect(win.locator('.kst-rep').first()).toHaveAttribute('aria-current', 'true');
+        await expect(win.locator('.kst-rep .kst-rep-t')).toHaveText('Whole tree');
+        await expect(win.locator('.kst-rep .kst-rep-m')).toHaveText('28 Nov 10:42 · built-in');
+        // Spec 184 §6: the Summary starts with the first step and its action.
+        await expect(section(page, 'summary').locator('.kst-first')).toHaveText(/^First: 1 error in the data\s*Show errors$/);
+        await section(page, 'summary').locator('.kst-first [data-kst="step"]').click();
+        await expect(section(page, 'errors').locator('.tov-sec-body')).toBeVisible();
 
         const kept = await stored(page);
         expect(kept).toHaveLength(1);
@@ -132,44 +144,135 @@ test.describe('tree check: the report', () => {
             const S = window.Strom;
             S.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never);
         });
-        await report(page).locator('[data-kst="again"]').click();
+        await report(page).locator('.kst-head-acts [data-kst="again"]').click();
         // "Check again…" opens the choice over the report, its scope chosen.
         await expect(page.locator('#tree-health-dlg [data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
         await page.locator('#tree-health-dlg [data-kdlg="go"]').click();
         await expect(section(page, 'compare').locator('.tov-sum')).toHaveText('28 Nov');
         await expect(section(page, 'compare')).toContainText('errors 1 → 0');
-        await expect(report(page).locator('.stv-foot-what')).toContainText('previous 28 Nov');
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
         expect(await stored(page)).toHaveLength(2);
     });
 
-    test('older reports: the list, an older one read with its note, its data issues not kept', async ({ page }) => {
+    test('the list of reports: an older one read with its row, Open the current one, its data issues not kept', async ({ page }) => {
         const treeId = await importTree(page, lhotak());
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
         await expect(report(page).locator('[data-kst="older"]')).toHaveCount(0);
         await page.evaluate(() => window.Strom.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never));
-        // A second check later that day: the two rows say their times (091).
+        // A second check later that day: the rows say their times, newest first, the older one tagged.
         await page.clock.setFixedTime(new Date('2026-11-28T14:05:00'));
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
-        await report(page).locator('[data-kst="older"]').click();
-        const list = page.locator('#tree-health-pop[role="listbox"]');
-        await expect(list.locator('[role="option"]')).toHaveCount(2);
-        await expect(list.locator('[role="option"]').first()).toHaveAttribute('aria-selected', 'true');
-        await expect(list.locator('[role="option"]').first()).toHaveText(/^28 Nov 14:05 · whole tree · built-in · /);
-        await expect(list.locator('[role="option"]').nth(1)).toHaveText(/^28 Nov 10:42 · whole tree · built-in · \d+ suggested steps?$/);
-        await list.locator('[role="option"]').nth(1).click();
-        await expect(list).toHaveCount(0);
-        await expect(section(page, 'steps').locator('.kst-older-steps')).toContainText('An older report from 28 Nov');
+        const rows = report(page).locator('.kst-rep');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+        await expect(rows.first().locator('.kst-rep-m')).toHaveText('28 Nov 14:05 · built-in');
+        await expect(rows.first().locator('.kst-tag')).toHaveCount(0);
+        await expect(rows.nth(1).locator('.kst-rep-t')).toHaveText('Whole treeolder');
+        await expect(rows.nth(1).locator('.kst-rep-s')).toHaveText(/^\d+ suggested steps?$/);
+        await rows.nth(1).click();
+        // An older report (§6): one row with two actions above the sections, its steps without buttons.
+        const ro = report(page).locator('.kst-ro-older');
+        await expect(ro).toContainText('Older report from 28 Nov, read only. The steps and their actions are in the current report.');
+        await expect(ro.locator('[data-kst="current"]')).toHaveText('Open the current one');
+        await expect(ro.locator('[data-kst="again"]')).toHaveText('Check again…');
+        await expect(section(page, 'steps').locator('.kst-step')).not.toHaveCount(0);
+        await expect(section(page, 'steps').locator('[data-kst="step"]')).toHaveCount(0);
+        await expect(section(page, 'summary').locator('.kst-first [data-kst="step"]')).toHaveCount(0);
         await expect(section(page, 'errors')).toContainText('The data issues of an older report are not kept');
         await expect(report(page).locator('#health-errors')).toHaveCount(0);
-        // Its steps are read, not run.
-        await expect(section(page, 'steps').locator('[data-kst="step"]').first()).toBeDisabled();
-        // Escape closes the list first, then the report.
-        await report(page).locator('[data-kst="older"]').click();
-        await expect(list).toBeVisible();
+        await expect(report(page).locator('.kst-rep').nth(1)).toHaveAttribute('aria-current', 'true');
+        // "Open the current one": the newest report of the scope.
+        await ro.locator('[data-kst="current"]').click();
+        await expect(report(page).locator('.kst-ro-older')).toHaveCount(0);
+        await expect(report(page).locator('.kst-rep').first()).toHaveAttribute('aria-current', 'true');
+    });
+
+    test('no greyed button without its sentence; Places says it changes the data, Show errors says nothing', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        // An editable tree (spec 184 §7): what a step's button makes elsewhere, said under it; showing makes nothing.
+        const places = section(page, 'steps').locator('.kst-step[data-step="places"]');
+        await expect(places.locator('[data-kst="step"]')).toBeEnabled();
+        await expect(places.locator('.kst-effect')).toHaveText('Changes the tree’s data; can be undone.');
+        await expect(section(page, 'steps').locator('.kst-step[data-step="parts"] .kst-effect')).toHaveText('Changes the tree’s data; can be undone.');
+        await expect(section(page, 'steps').locator('.kst-step[data-step="errors"] .kst-effect')).toHaveCount(0);
+        await expect(section(page, 'steps').locator('.kst-step[data-step="noSource"] .kst-effect')).toHaveCount(0);
+        expect(await lonelyGreyed(page)).toBe(0);
+    });
+
+    test('browse mode: a kept report opens read only, no new check; its greyed steps say why', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const kept = await stored(page);
         await page.keyboard.press('Escape');
-        await expect(list).toHaveCount(0);
+        await expect(report(page)).toHaveCount(0);
+        await page.locator('.actions-menu-btn').click();
+        await page.locator('#actions-browse-row').click();
+        await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+        // A new check does not run (spec 153 §4).
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await expect(report(page)).toHaveCount(0);
+        // The kept report (spec 184 §11): read only, no Check… nor Check again…, the reason above the sections.
+        await page.evaluate(({ id, rep }) => window.Strom.UI.openTreeHealthReport({ treeId: id, reportId: rep }), { id: treeId, rep: kept[0].id as string });
         await expect(report(page)).toBeVisible();
+        await expect(report(page).locator('.kst-main > .kst-ro')).toHaveText('The tree is read-only: the report can be read, not decided on or started.');
+        await expect(report(page).locator('[data-kst="again"], [data-kst="check"]')).toHaveCount(0);
+        const places = section(page, 'steps').locator('.kst-step[data-step="places"]');
+        await expect(places.locator('[data-kst="step"]')).toBeDisabled();
+        await expect(places.locator('.tov-disabled-hint')).toBeVisible();
+        await expect(places.locator('.tov-disabled-hint')).toHaveText('The tree is read-only: the report can be read, not decided on or started.');
+        await expect(places.locator('.kst-effect')).toHaveCount(0);
+        expect(await lonelyGreyed(page)).toBe(0);
+        expect(await stored(page)).toEqual(kept);
+    });
+
+    test('a person\'s report: only the person\'s steps, the whole tree\'s counted with its link; the tree\'s report does not age it', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'vaclav' } }), treeId);
+        const win = report(page);
+        await expect(win.locator('.kst-rep .kst-rep-t')).toHaveText('Person Václav Lhoták');
+        // §6: no unconnected parts nor anything else of the whole tree; one line counts them, the tree's report a click away.
+        await expect(section(page, 'steps').locator('.kst-step[data-step="parts"]')).toHaveCount(0);
+        await expect(win).not.toContainText('Unconnected parts');
+        await expect(section(page, 'steps').locator('.kst-tree-line .kst-line-t')).toHaveText(/^Whole-tree steps: [1-9]\d*$/);
+        await expect(win.locator('.stv-topic[data-kst-topic="holds"] .stv-topic-n')).toHaveText('–');
+        await expect(section(page, 'holds').locator('.kst-block')).toHaveCount(0);
+        await expect(section(page, 'holds').locator('[data-kst="tree-report"]')).toHaveText('Whole-tree report ›');
+        // No report of the whole tree yet: the link opens the choice with the whole tree.
+        await section(page, 'steps').locator('[data-kst="tree-report"]').click();
+        const choice = page.locator('#tree-health-dlg');
+        await expect(choice.locator('[data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
+        await page.clock.setFixedTime(new Date('2026-11-28T11:20:00'));
+        await choice.locator('[data-kdlg="go"]').click();
+        await expect(section(page, 'steps').locator('.kst-step[data-step="parts"]')).toHaveCount(1);
+        // The list: the tree's report first; the person's report has no newer one of its own scope, so it is not older.
+        const rows = win.locator('.kst-rep');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(0).locator('.kst-rep-scope')).toHaveText('Whole tree');
+        await expect(rows.nth(1).locator('.kst-rep-scope')).toHaveText('Person Václav Lhoták');
+        await expect(win.locator('.kst-rep .kst-tag')).toHaveCount(0);
+        await rows.nth(1).click();
+        await expect(win.locator('.kst-ro-older')).toHaveCount(0);
+        await expect(win.locator('.kst-rep').nth(1)).toHaveAttribute('aria-current', 'true');
+        // Its link now opens the tree's report itself.
+        await section(page, 'steps').locator('[data-kst="tree-report"]').click();
+        await expect(win.locator('.kst-rep').nth(0)).toHaveAttribute('aria-current', 'true');
+    });
+
+    test('a person deleted: "(no longer in the tree)" in the list, the report opens, the person\'s steps say why instead of a button', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'vaclav' } }), treeId);
+        const rep = (await stored(page))[0].id as string;
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.Strom.DataManager.deletePerson('vaclav' as never));
+        await page.evaluate(({ id, rep }) => window.Strom.UI.openTreeHealthReport({ treeId: id, reportId: rep }), { id: treeId, rep });
+        const win = report(page);
+        await expect(win).toBeVisible();
+        await expect(win.locator('.kst-rep .kst-rep-scope')).toHaveText('Person (no longer in the tree)');
+        const noSource = section(page, 'steps').locator('.kst-step[data-step="noSource"]');
+        await expect(noSource.locator('[data-kst="step"]')).toHaveCount(0);
+        await expect(noSource.locator('.tov-disabled-hint')).toHaveText('The person is no longer in the tree.');
+        expect(await lonelyGreyed(page)).toBe(0);
     });
 
     test('Save HTML: one file named by the tree and the day, no buttons in it', async ({ page }) => {
@@ -324,7 +427,7 @@ test.describe('tree check: the report', () => {
         expect(kept.find(r => r.id === person.id)).toEqual(person);
         // Opened again, it is no older report (no "older" note): the person has no newer one.
         await page.evaluate(({ id, rep }) => window.Strom.UI.openTreeHealthReport({ treeId: id, reportId: rep }), { id: treeId, rep: person.id as string });
-        await expect(section(page, 'steps').locator('.kst-older-steps')).toHaveCount(0);
+        await expect(report(page).locator('.kst-ro-older')).toHaveCount(0);
         await expect(report(page).locator('#health-errors')).toHaveCount(1);
     });
 
@@ -352,6 +455,116 @@ test.describe('tree check: the report', () => {
         await expect(page.locator('#validation-modal')).toHaveCount(0);
     });
 });
+
+/** An invented person with a long name (≈ 30 characters) for the list's rows. */
+function withLongName(): ReturnType<typeof lhotak> {
+    const data = lhotak();
+    data.persons.bohuslava = {
+        id: 'bohuslava', firstName: 'Bohuslava', lastName: 'Lhotáková-Zvonečková', gender: 'female', birthDate: '1858',
+        isPlaceholder: false, partnerships: [], parentIds: [], childIds: [],
+    };
+    return data;
+}
+
+/** Elements of the report's window wider than their box (none may scroll sideways). */
+const sideways = (page: Page): Promise<string[]> => report(page).evaluate(el => [el, ...el.querySelectorAll<HTMLElement>(
+    '.modal.kst, .stv-head, .stv-body, .stv-topics, .kst-reps-list, .kst-main, .stv-foot')]
+    .filter(x => x.offsetParent !== null || x === el)
+    .filter(x => x.scrollWidth > x.clientWidth + 1).map(x => `${x.className || x.id} ${x.scrollWidth}>${x.clientWidth}`));
+
+test.describe('tree check: the phone (390 × 844, touch)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
+        await openApp(page);
+    });
+
+    test('two steps: the report first, ‹ to the list of reports, a row back to its report; nothing sideways', async ({ page }) => {
+        const treeId = await importTree(page, withLongName());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'bohuslava' } }), treeId);
+        await page.keyboard.press('Escape');
+        await page.clock.setFixedTime(new Date('2026-11-28T11:00:00'));
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const win = report(page);
+        const modal = win.locator('.modal.kst');
+        // The report (step 2): ‹ back, the scope as the title, the sections; the list hidden.
+        await expect(modal).toHaveAttribute('data-view', 'report');
+        const back = win.locator('[data-kst="back"]');
+        await expect(back).toBeVisible();
+        await expect(back).toHaveAttribute('aria-label', 'Back to Reports');
+        await expect(win.locator('.kst-title-scope')).toHaveText('Whole tree');
+        await expect(win.locator('.stv-title')).toBeHidden();
+        await expect(win.locator('.kst-rep').first()).toBeHidden();
+        await expect(section(page, 'summary')).toBeVisible();
+        await expect(win.locator('.kst-foot-again')).toBeVisible();
+        expect(await sideways(page)).toEqual([]);
+        // ⋯: Save HTML and Check again…, no older reports there any more.
+        await win.locator('[data-kst="more"]').click();
+        const sheet = page.locator('.bottom-sheet-overlay.active, .bottom-sheet').last();
+        await expect(sheet).toContainText('Save HTML');
+        await expect(sheet).not.toContainText(/older/i);
+        await page.keyboard.press('Escape');
+        await expect(win).toBeVisible();
+
+        // ‹: the list (step 1), the title "Tree check", the tree under it, Check… in the footer.
+        await back.click();
+        await expect(modal).toHaveAttribute('data-view', 'list');
+        await expect(win.locator('.stv-title')).toHaveText('Tree check');
+        await expect(win.locator('.kst-main')).toBeHidden();
+        const rows = win.locator('.kst-rep');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(1).locator('.kst-rep-scope')).toHaveText('Person Bohuslava Lhotáková-Zvonečková');
+        await expect(win.locator('.kst-foot-check')).toBeVisible();
+        const box = await rows.nth(1).boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(await sideways(page)).toEqual([]);
+        // A row: its report, ‹ again.
+        await rows.nth(1).click();
+        await expect(modal).toHaveAttribute('data-view', 'report');
+        await expect(win.locator('.kst-title-scope')).toHaveText('Person Bohuslava Lhotáková-Zvonečková');
+        // A kept report opened from the list has its own scope: its person, not the tree's focus.
+        await expect(section(page, 'steps').locator('.kst-step[data-step="ancestors"] .kst-step-t')).toContainText('Bohuslava Lhotáková-Zvonečková');
+        expect(await sideways(page)).toEqual([]);
+        // Opened on the list on purpose (the menu's entry): step 1 at once.
+        await page.keyboard.press('Escape');
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, reportId: (window.Strom.DataManager.getData().healthReports ?? [])[0].id, phoneView: 'list' }), treeId);
+        await expect(report(page).locator('.modal.kst')).toHaveAttribute('data-view', 'list');
+    });
+});
+
+for (const vp of [{ width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+    test.describe(`tree check: ${vp.width} × ${vp.height}, cs and de, light and dark`, () => {
+        test.use({ viewport: vp });
+
+        test('the list and the report side by side, nothing sideways', async ({ page }) => {
+            await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
+            await openApp(page);
+            const treeId = await importTree(page, withLongName());
+            await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, scope: { kind: 'person', id: 'bohuslava' } }), treeId);
+            await page.keyboard.press('Escape');
+            for (const lang of ['cs', 'de'] as const) {
+                for (const theme of ['light', 'dark'] as const) {
+                    await page.evaluate(({ lang, theme }) => {
+                        window.Strom.UI.setLanguage(lang as never);
+                        window.Strom.SettingsManager.setTheme(theme);
+                    }, { lang, theme });
+                    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+                    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+                    const win = report(page);
+                    await expect(win.locator('.kst-rep')).not.toHaveCount(0);
+                    // Both at once: the list beside the report (sideways phone 250 px, tablet 264 px).
+                    await expect(win.locator('.kst-rep').first()).toBeVisible();
+                    await expect(section(page, 'summary')).toBeVisible();
+                    await expect(win.locator('[data-kst="back"]')).toBeHidden();
+                    expect(await sideways(page), `${lang} ${theme}`).toEqual([]);
+                    await page.keyboard.press('Escape');
+                    await expect(win).toHaveCount(0);
+                }
+            }
+        });
+    });
+}
 
 test.describe('tree check: after an import', () => {
     test.beforeEach(async ({ page }) => {

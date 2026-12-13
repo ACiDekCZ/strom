@@ -3,7 +3,8 @@ import {
     parseResearchHealthBuiltin, researchHealthRows, healthBuiltinScopeParam, researchSendsHealth, researchRunsHealthAi,
 } from '../research-health.js';
 import { buildBuiltinReport, sanitizeHealthReports, type BuiltinFacts } from '../tree-health.js';
-import { researchStepTarget } from '../ui/tree-health-ui.js';
+import { researchStepTarget, healthStepEffect, type HealthStepEffect } from '../ui/tree-health-ui.js';
+import type { HealthStep } from '../tree-health.js';
 
 /** The research's part of the tree check (spec 091 §5, §9; `GET /health/builtin`, feature `health`). */
 
@@ -104,5 +105,33 @@ describe('the research\'s built-in part', () => {
         expect(researchStepTarget('work').link).toBe('open');
         expect(researchStepTarget('something-new').link).toBe('open');
         expect(researchStepTarget('').link).toBeNull();
+    });
+
+    it('what a step\'s button makes elsewhere (spec 184 §7): the data changed, an agent\'s work, else nothing', () => {
+        const effect = (kind: HealthStep['kind'], action?: string): HealthStepEffect => healthStepEffect(kind, researchStepTarget(action).link);
+        // The built-in steps: Places and Split into families change the data; the rest show, open or save a file.
+        expect(effect('places')).toBe('data');
+        expect(effect('parts')).toBe('data');
+        expect(effect('errors')).toBe('none');
+        expect(effect('noSource')).toBe('none');
+        expect(effect('ancestors')).toBe('none');
+        expect(effect('backup')).toBe('none');
+        // The research's steps: Run the fix changes the data; a line's work is its agent's (AI + terminal marks say it).
+        expect(effect('fix', 'fixes?id=F1')).toBe('data');
+        expect(effect('line-stuck', 'work?research=G0001')).toBe('agent');
+        expect(effect('line-stuck', 'waiting?research=G0001')).toBe('none');
+        expect(effect('sent-old', 'waiting')).toBe('none');
+        expect(effect('decide', 'decide')).toBe('none');
+        expect(effect('queue-empty', 'work')).toBe('none');
+        expect(effect('queue-empty', 'work?research=G0002')).toBe('agent');
+        expect(effect('verify-line', 'verify-line:G0001')).toBe('none');
+        expect(effect('edge', 'direction-new')).toBe('none');
+        expect(effect('material', 'materials')).toBe('none');
+        expect(effect('check', 'open')).toBe('none');
+        expect(effect('check', 'research')).toBe('none');
+        // A task in the queue comes from Accept and the run after the current task, never from a step.
+        const kinds: HealthStep['kind'][] = ['backup', 'errors', 'noSource', 'ancestors', 'places', 'parts',
+            'line-stuck', 'sent-old', 'decide', 'queue-empty', 'fix', 'verify-line', 'edge', 'material', 'check'];
+        for (const k of kinds) expect(effect(k, 'open')).not.toBe('task');
     });
 });

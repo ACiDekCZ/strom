@@ -212,6 +212,8 @@ test.describe('tree check: AI checks', () => {
         // No research mark on the decisions (the bridge, no agent).
         await expect(a1.locator('.kst-fd-acts .research-ai-badge, .kst-fd-acts .research-open-mark')).toHaveCount(0);
 
+        // What Accept makes elsewhere (spec 184 §7), said under the decisions.
+        await expect(a1.locator('.kst-fd-acts .kst-effect')).toHaveText('Adds a task to the research queue.');
         await a1.locator('[data-do="accept"]').click();
         await expect.poll(() => h.posts.at(-1)?.path).toBe('audit/A-000000a1');
         expect(h.posts.at(-1)!.body).toEqual({ do: 'accept', expect: 'r2' });

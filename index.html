@@ -32856,8 +32856,7 @@
         .kst-main { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
         .kst-sub { margin: 0; }
         .kst-lead, .kst-muted, .kst-faint { margin: 0; }
-        .kst-ro { padding: 12px 22px 0 20px; }
-        /* Part 2: the phone's "…", the small lists (lines, older reports), the choice as a sheet on a phone. */
+        /* Part 2: the phone's "…", the small lists (lines), the choice as a sheet on a phone. */
         #tree-health-modal .kst-icon { display: none; width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 20px; line-height: 1; }
         .kst-pop { z-index: 10060; padding: 4px 0; display: flex; flex-direction: column; }
         .kst-pop .kst-pop-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 14px; font: inherit; font-size: 13.5px; text-align: left; color: var(--text); cursor: pointer; }
@@ -32871,8 +32870,6 @@
         .kst-dlg .kst-seg .sel-opt > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
         .kst-dlg .kst-sec-t { margin: 0; }
         .kst-src-why { margin-top: 8px; }
-        .kst-older-steps { margin-bottom: 4px; }
-        .kst--older .kst-sub::after { content: ''; }
         @media (max-width: 640px) {
             #tree-health-modal .kst-head-acts { display: none; }
             #tree-health-modal .kst-icon { display: inline-flex; order: 2; flex: 0 0 44px; width: 44px; min-width: 44px; margin-left: auto; }
@@ -32897,10 +32894,6 @@
             .modal.kst .tov-sec-head { min-height: 52px; }
             .modal.kst .tov-link, .modal.tov .kst-qrow .tov-link { min-height: 44px; display: inline-flex; align-items: center; }
             .kst-head-acts .stv-btn { min-height: 44px; }
-        }
-        /* Tablet: the sections' list narrower. */
-        @media (min-width: 641px) and (max-width: 1024px) {
-            #tree-health-modal .stv-body { grid-template-columns: 200px minmax(0, 1fr); }
         }
         /* Phone and phone sideways: no sections' list; the header's actions wrap under the title. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
@@ -32930,6 +32923,95 @@
             #tree-health-modal :is(.kst-sub, .kst-pv) { display: none; }
             #tree-health-modal .kst-print { display: none; }
             #tree-health-modal .stv-body { overflow: hidden; }
+        }
+        /* Spec 184 §3: the list of reports above the report's sections (left column, newest first, the open
+           one selected by the Line); §6 the first step, an older report's row, a person's or a line's line of the
+           whole tree; §7 what an action makes elsewhere, said faintly under it. */
+        #tree-health-modal .stv-body { grid-template-columns: 264px minmax(0, 1fr); }
+        .kst-reps-h { display: flex; align-items: baseline; gap: 8px; }
+        .kst-reps-h > span { flex: 1 1 auto; min-width: 0; }
+        .modal.kst .kst-reps-h .tov-link { flex: none; font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+        .kst-reps-filter { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 16px 6px; }
+        .modal.kst .kst-reps-filter .sel-opt { height: 28px; padding: 0 8px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
+        .kst-reps-rows { display: flex; flex-direction: column; }
+        .modal.kst .kst-rep {
+            display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; padding: 6px 16px 7px;
+            font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; color: var(--text); cursor: pointer;
+        }
+        .kst-rep-t { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-weight: 500; overflow-wrap: anywhere; }
+        .kst-rep-scope { min-width: 0; overflow-wrap: anywhere; }
+        .kst-rep-m, .kst-rep-s { font-size: 12.5px; overflow-wrap: anywhere; }
+        .kst-rep-m { color: var(--text-light); }
+        .kst-rep-s { color: var(--text-faint); }
+        .kst-tag { flex: none; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--r-tag); font-size: 11px; font-weight: 400; color: var(--text-light); }
+        /* Unread AI findings: the dot of the tree switcher (.tree-switcher-dot); `.on-btn` on a button's corner. */
+        .kst-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--research-waiting-dot); }
+        .kst-dot.on-btn { position: absolute; top: -3px; right: -3px; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+        .kst-secs { margin-top: 4px; }
+        .kst-first { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 15px; line-height: 1.5; color: var(--text); }
+        .kst-first > span { min-width: 0; overflow-wrap: anywhere; }
+        .kst-first b { font-weight: 600; }
+        .modal.kst .kst-first .tov-link { font-size: 14px; }
+        .kst-ro { padding: 14px 22px 4px 20px; }
+        .kst-ro-older { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+        .kst-ro-older > p { flex: 1 1 280px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+        .kst-ro-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+        .kst-ro-acts .stv-btn { flex: none; }
+        .kst-tree-line { margin-top: 4px; border-top: 1px solid var(--divider); }
+        .kst-tree-line { flex-wrap: wrap; }
+        .kst-tree-line > .kst-line-t { flex: 1 1 12em; color: var(--text-light); }
+        .kst-step-act .kst-effect { max-width: 220px; text-align: right; }
+        .kst-step-act > .tov-disabled-hint:only-child { text-align: right; }
+        .kst-fd-acts { flex-direction: column; align-items: flex-end; gap: 4px; }
+        .kst-fd-btns { display: flex; align-items: center; gap: 6px; }
+        .kst-fd-acts .kst-effect { max-width: 260px; text-align: right; }
+        /* §11: the phone's two steps (list ‹ report); hidden where both fit side by side. */
+        /* The id keeps them hidden over .stv-btn's own display (defined later). */
+        #tree-health-modal :is(.kst-back, .kst-title-scope, .kst-foot-check, .kst-foot-again) { display: none; }
+        .kst-title-scope { margin: 0; min-width: 0; font-family: var(--font-serif); font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+        #tree-health-modal .stv-btn.kst-back { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center; align-items: center; font-size: 22px; line-height: 1; }
+        @media (pointer: coarse) {
+            .modal.kst .kst-reps-filter .sel-opt { min-height: 44px; }
+            .modal.kst .kst-rep { min-height: 44px; }
+            .kst-ro-acts .stv-btn { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .kst-ro { padding: 12px 16px 4px; }
+            .kst-ro-acts { flex: 1 0 100%; }
+            .kst-ro-acts .stv-btn { flex: 1 1 0; height: 44px; justify-content: center; }
+            .kst-step-act .kst-effect, .kst-step-act > .tov-disabled-hint:only-child { max-width: none; text-align: left; }
+            .kst-fd-acts { grid-column: 2; align-items: stretch; }
+            .kst-fd-btns { width: 100%; }
+            .kst-fd-acts .kst-effect { max-width: none; text-align: left; }
+        }
+        /* The list (264 px) and the report (at least 560 px) do not fit: one at a time, ‹ back to the list. */
+        @media (max-width: 871px) and (min-height: 501px), (max-width: 871px) and (orientation: portrait) {
+            #tree-health-modal .stv-body { display: flex; flex-direction: column; overflow: hidden; }
+            #tree-health-modal .stv-topics { display: block; flex: 1 1 auto; min-height: 0; border-right: 0; padding: 0 0 12px; }
+            #tree-health-modal .kst-secs, #tree-health-modal .kst-reps-check { display: none; }
+            .modal.kst .kst-rep { min-height: 44px; padding: 10px 16px; font-size: 15px; }
+            #tree-health-modal :is(.stv-foot-what, .stv-foot-close) { display: none; }
+            #tree-health-modal .stv-foot :is(.kst-foot-check, .kst-foot-again) { flex: 1 1 auto; height: 44px; justify-content: center; }
+            #tree-health-modal [data-view="list"] .kst-main { display: none; }
+            #tree-health-modal [data-view="list"] .kst-foot-check { display: inline-flex; }
+            #tree-health-modal [data-view="list"] :is(.kst-sub-scope, .kst-sub-when, .kst-pv, .kst-icon, .kst-head-acts) { display: none; }
+            #tree-health-modal [data-view="report"] .stv-topics { display: none; }
+            #tree-health-modal [data-view="report"] .kst-back { display: inline-flex; }
+            #tree-health-modal [data-view="report"] .stv-title { display: none; }
+            #tree-health-modal [data-view="report"] .kst-title-scope { display: block; flex: 1 1 0; }
+            #tree-health-modal [data-view="report"] :is(.kst-sub-tree, .kst-sub-scope, .kst-sub-when > .kst-sub-sep) { display: none; }
+            #tree-health-modal [data-view="report"] .kst-foot-again { display: inline-flex; }
+        }
+        /* Phone sideways: one 52 px bar, the list (250 px) on the left, the report scrolling on the right. */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            #tree-health-modal .stv-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); overflow: hidden; }
+            #tree-health-modal .stv-topics { display: block; min-height: 0; }
+            #tree-health-modal .kst-secs { display: none; }
+            #tree-health-modal .kst-main { min-height: 0; }
+            #tree-health-modal .kst-head-acts { display: none; }
+            #tree-health-modal .kst-icon { display: inline-flex; order: 2; flex: 0 0 44px; width: 44px; min-width: 44px; margin-left: auto; }
+            #tree-health-modal .stv-close { order: 3; }
+            .kst-ro { padding: 12px 16px 4px; }
         }
         /* Tree overview sections: touch, phone, phone sideways. */
         @media (pointer: coarse) {

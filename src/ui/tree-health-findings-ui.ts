@@ -96,9 +96,11 @@ function personOfRecord(r: HealthRun, rec: string): Person | null {
     return null;
 }
 
-/** Whether the findings of this report can be decided here (§8, §9). */
-function decideGate(r: HealthRun): 'ok' | 'older' | 'device' | 'readOnly' | 'off' {
-    if (r.older) return 'older';
+/**
+ * Whether the findings of this report can be decided here (§8, §9). An older report's findings too (spec 184
+ * D5): they belong to its AI run, not to the report.
+ */
+function decideGate(r: HealthRun): 'ok' | 'device' | 'readOnly' | 'off' {
     const live = liveOf(r.treeId);
     if (!live || r.researchPart !== 'ok' || !researchDecidesAudit(live.features)) return 'off';
     if (researchDeviceState() && !researchDeviceAllows('audit-decide')) return 'device';
@@ -204,7 +206,8 @@ export const treeHealthFindingsMethods = uiModule({
             aria-pressed="${v.filter === f}">${esc(h.fFilter[f])} <span class="kst-cnt">${count(f)}</span></button>`).join('');
         const filter = `<div class="kst-filter kst-ai-filter" role="group" aria-label="${esc(h.fFilterLabel)}">${chips}</div>`;
         const shown = filterFindings(v.findings, v.filter);
-        const gateNote = gate === 'older' ? h.fOlder : gate === 'device' ? h.aiPhone : gate === 'readOnly' ? h.readOnly : '';
+        // A device through the gateway (spec 184 §11): one sentence in place of the findings' actions.
+        const gateNote = gate === 'device' ? h.deviceDecide : gate === 'readOnly' ? h.readOnly : '';
         const groups = findingsByType(shown).map(g => {
             const [name] = h.aiTypes[g.type] ?? [g.type];
             const open = g.findings.filter(f => f.state === 'new' && !v.busy.has(f.id));
@@ -220,7 +223,7 @@ export const treeHealthFindingsMethods = uiModule({
         const list = groups || `<p class="tov-muted">${esc(h.fNoneInFilter)}</p>`;
         const note = v.note ? `<p class="kst-run-err" role="alert">${esc(v.note)}</p>` : '';
         const limit = v.findings.length >= AUDIT_MAX ? `<p class="kst-muted kst-ai-limit">${esc(h.fLimit)}</p>` : '';
-        return `${filter}${gateNote ? `<p class="kst-muted kst-ai-gate">${esc(gateNote)}</p>` : ''}${note}<div class="kst-afs">${list}</div>${limit}`;
+        return `${filter}${gateNote ? `<p class="${gate === 'device' ? 'kst-faint' : 'kst-muted'} kst-ai-gate">${esc(gateNote)}</p>` : ''}${note}<div class="kst-afs">${list}</div>${limit}`;
     },
 
     /** One finding: severity, whom and what, the suggestion, its evidence, its decision. */
@@ -246,10 +249,12 @@ export const treeHealthFindingsMethods = uiModule({
         const busy = v.busy.has(f.id);
         let acts = '';
         if (f.state === 'new') {
-            acts = canDecide ? `<div class="kst-fd-acts">
+            // What Accept makes elsewhere (spec 184 §7): a task in the research's queue, said under the buttons.
+            acts = canDecide ? `<div class="kst-fd-acts"><div class="kst-fd-btns">
                 <button type="button" class="tov-btn" data-kai="decide" data-do="accept" data-id="${f.id}"${busy ? ' disabled aria-busy="true"' : ''}>${esc(h.fAccept)}</button>
                 <button type="button" class="stv-btn" data-kai="decide" data-do="dismiss" data-id="${f.id}"${busy ? ' disabled' : ''}>${esc(h.fDismiss)}</button>
-                <button type="button" class="kst-more-btn" data-kai="more" data-id="${f.id}" aria-label="${esc(h.fMore)}" aria-haspopup="menu">…</button></div>` : '';
+                <button type="button" class="kst-more-btn" data-kai="more" data-id="${f.id}" aria-label="${esc(h.fMore)}" aria-haspopup="menu">…</button></div>
+                <span class="kst-faint kst-effect">${esc(h.effectTask)}</span></div>` : '';
         } else {
             const undo = canDecide && !(f.state === 'accepted' && f.taskStarted)
                 ? `<button type="button" class="tov-link" data-kai="decide" data-do="undo" data-id="${f.id}"${busy ? ' disabled' : ''}>${esc(h.fUndo)}</button>` : '';
@@ -286,7 +291,7 @@ export const treeHealthFindingsMethods = uiModule({
         if (topicN) topicN.textContent = ai?.findings.length ? String(ai.findings.filter(f => f.state === 'new').length) : '–';
         // The subtitle says the run the report follows (a run found for it later included).
         const sub = overlay.querySelector<HTMLElement>('.kst-sub');
-        if (sub) sub.textContent = this.healthSubParts(r).join(' · ');
+        if (sub) sub.innerHTML = this.healthSubHtml(r);
         if (steps) {
             const sb = overlay.querySelector<HTMLElement>('[data-kst-sec="steps"] .tov-sec-body');
             if (sb) sb.innerHTML = this.healthStepsHtml(r);
@@ -385,8 +390,10 @@ export const treeHealthFindingsMethods = uiModule({
             now = DataManager.getData().healthReports?.find(x => x.id === kept.id) ?? now;
         }
         if (shown && now) shown.report = patchHealthReport(shown.report, {
-            aiState: now.aiState, aiOpen: now.aiOpen, aiNew: now.aiNew, readAt: now.readAt,
+            aiState: now.aiState, aiOpen: now.aiOpen, aiNew: now.aiNew, aiFound: now.aiFound, readAt: now.readAt,
         });
+        // The window's list of reports says each report's AI state (§3).
+        if (open && open.treeId === treeId && patch) this.healthReportsRedraw();
     },
 
     /** The report's AI letters and its research run, kept with the tree (the subtitle follows). */
@@ -401,7 +408,7 @@ export const treeHealthFindingsMethods = uiModule({
         if (ai) ai.reportId = next.id;
         if (r.stored && r.active && TreeManager.getActiveTreeId() === r.treeId) DataManager.storeHealthReport(r.treeId as TreeId, next);
         const sub = document.querySelector<HTMLElement>(`#${HEALTH_OVERLAY_ID} .kst-sub`);
-        if (sub) sub.textContent = this.healthSubParts(r).join(' · ');
+        if (sub) sub.innerHTML = this.healthSubHtml(r);
     },
 
     /** Stop (§3): `POST /health/stop`. */
@@ -612,6 +619,19 @@ export function healthAiSummary(r: HealthRun): string | null {
     const said = v?.run?.state === 'done' ? v.run.summary : undefined;
     const t = said ? saidText(said, getCurrentLanguage()) : '';
     return t || null;
+}
+
+/**
+ * The AI findings of a report for its summary (spec 184 §6, "AI findings 14 · 5 new"): all of them and the new
+ * ones, from its loaded run, else as the report keeps them; null without a finished run.
+ */
+export function healthAiCounts(r: HealthRun): { n: number; m: number } | null {
+    const v = ai && ai.reportId === r.report.id ? ai : null;
+    if (v?.run && v.findings.length) return { n: v.findings.length, m: v.findings.filter(f => f.state === 'new').length };
+    const rep = r.report;
+    if (rep.aiState !== 'done' && rep.aiState !== 'stopped') return null;
+    const m = rep.aiOpen ?? 0;
+    return { n: Math.max(rep.aiFound ?? m, m), m };
 }
 
 /** The open report's AI view forgotten (the report closed). */

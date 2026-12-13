@@ -10,7 +10,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { PersonId, StromData, TreeId } from '../types.js';
-import { healthDay, healthReportDays, healthScopePeople, type HealthReport, type HealthScope } from '../tree-health.js';
+import { healthDay, healthScopePeople, type HealthScope } from '../tree-health.js';
 import { researchRunsHealthAi, RESEARCH_HEALTH_ROWS } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
@@ -581,22 +581,6 @@ export const treeHealthDialogMethods = uiModule({
         return true;
     },
 
-    /** "Older reports ▾" (§7): the reports kept with the tree, the one shown selected. */
-    openOlderHealthReports(r: HealthRun, anchor: HTMLElement): void {
-        const h = strings.health;
-        const list: HealthReport[] = r.data.healthReports ?? [];
-        // Two reports of one day: their times too (091).
-        const days = healthReportDays(list, getCurrentLanguage());
-        this.openTreeHealthPop(anchor, h.olderLabel, list.map((rep, i) => ({
-            label: h.olderRow(days[i], healthScopeLabel(rep.scope, r.data), rep.ai.length > 0, h.stepsCount(rep.steps.length)),
-            selected: rep.id === r.report.id,
-            run: () => {
-                if (rep.id === r.report.id) return;
-                void this.openTreeHealthReport({ treeId: r.treeId, reportId: rep.id, ...(r.opts.parentDialogId ? { parentDialogId: r.opts.parentDialogId } : {}) });
-            },
-        })), h.olderNone);
-    },
-
     /**
      * The report as one document (§7): what "Save HTML" writes and "Print" prints (spec 151: every print
      * goes out protected, O2 of the review of 4 Dec 2026). The living named as the mode of Settings ›
@@ -615,7 +599,7 @@ export const treeHealthDialogMethods = uiModule({
             errors.className = 'kst-errors';
             errors.innerHTML = this.healthErrorsFileHtml(r.result, r.data, r.treeId, SettingsManager.getOutputPrivacy());
         }
-        copy.querySelectorAll('button, .tov-disabled-hint, .kst-ro').forEach(el => {
+        copy.querySelectorAll('button, .tov-disabled-hint, .kst-ro, .kst-effect').forEach(el => {
             // A person's name stays as text; the rest of the buttons go.
             if (el.matches('.kst-name, .kst-fd-task')) el.replaceWith(document.createTextNode(el.textContent ?? ''));
             else if (el.matches('.tov-sec-head')) {
@@ -695,17 +679,14 @@ export const treeHealthDialogMethods = uiModule({
             + ` · ${esc(p.originSettings(p.originSettingsLink))}</p>`;
     },
 
-    /** The phone's "…" of the report (§8): Older reports, Save HTML, Check again…. */
+    /** The phone's "…" of the report (§8): Save HTML, Check again…. */
     openHealthMoreSheet(r: HealthRun): void {
         const h = strings.health;
         this.presentMenuSheet(h.title, [{
             rows: [
-                { label: h.olderReports.replace(/\s*▾$/, ''), run: () => {
-                    const btn = document.querySelector<HTMLElement>(`#${HEALTH_OVERLAY_ID} [data-kst="more"]`);
-                    if (btn) this.openOlderHealthReports(r, btn);
-                } },
                 { label: h.saveHtml, run: () => this.saveHealthReportHtml(r) },
-                { label: h.checkAgain, run: () => this.healthCheckAgain(r) },
+                // Browse mode (spec 184 §11): no check from here.
+                ...(r.browse ? [] : [{ label: h.checkAgain, run: () => this.healthCheckAgain(r) }]),
             ],
         }]);
     },

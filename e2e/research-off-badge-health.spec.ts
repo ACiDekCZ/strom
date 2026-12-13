@@ -116,6 +116,7 @@ test.describe('Research off: the tree check', () => {
         // Built-in checks: no research rows, no sentence why.
         await expect(section(page, 'builtins').locator('[data-src^="r-"]')).toHaveCount(0);
         await expect(section(page, 'builtins').locator('.kst-src-why')).toHaveCount(0);
+        // No research step in a report made while the research is off: nothing greyed, no sentence.
         await expect(report(page).locator('.tov-disabled-hint')).toHaveCount(0);
         // Possible duplicates: the mark under the group's head (not inside its button), no sentence of its own.
         const group = dupGroup(page);
@@ -152,13 +153,32 @@ test.describe('Research off: the tree check', () => {
         await expect(report(page)).toHaveAttribute('data-test-opened', '1');
     });
 
+    test('a kept report with a research step, the research off since: the greyed button says why next to it (spec 184 §6)', async ({ page }) => {
+        const { b } = await setup(page);
+        b.down = false;
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthReport());
+        const step = section(page, 'steps').locator('.kst-step[data-step="line-stuck"]');
+        await expect(step.locator('[data-kst="step"]')).toBeEnabled({ timeout: 15_000 });
+        const rep = await page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? [])[0].id);
+        await page.keyboard.press('Escape');
+        b.down = true;
+        await poll(page);
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ reportId: id }), rep);
+        await expect(step.locator('[data-kst="step"]')).toBeDisabled();
+        // Never only a title (spec 172 had it so): the reason is visible beside the button.
+        await expect(step.locator('.tov-disabled-wrap .tov-disabled-hint')).toBeVisible();
+        await expect(step.locator('.tov-disabled-hint')).toHaveText('The research is not running now.');
+    });
+
     test('phone (390 px): the report\'s mark on its own line under the title, nothing overflows', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await setup(page);
         await page.evaluate(() => window.Strom.UI.openTreeHealthReport());
         const badge = report(page).locator('.stv-titlebar > .research-live--badge');
         await expect(badge.getByRole('button')).toBeVisible();
-        const title = await report(page).locator('.stv-title').boundingBox();
+        // The report's step on a phone (spec 184 §11): its scope is the title.
+        const title = await report(page).locator('.kst-title-scope').boundingBox();
         const mark = await badge.boundingBox();
         expect(mark!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
         const overflow = await report(page).locator('.stv-head').evaluate(el => el.scrollWidth - el.clientWidth);
