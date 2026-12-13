@@ -16,13 +16,21 @@ import { DataManager } from '../data.js';
 import type { HouseId, HouseUserData } from '../types.js';
 import { houseTitle, type TreeHouse } from '../houses.js';
 import {
-    confirmHouse, fetchHouse, houseCache, houseFeature, houseStatus, requestHouseStory, type HouseResearch, type HouseStoryWriteResult,
-    type HouseWriteResult,
+    confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, requestHouseStory, type HouseListRow, type HouseResearch,
+    type HouseStoryWriteResult, type HouseWriteResult,
 } from '../house-bridge.js';
-import { houseImportLink, researchLinkMark, type ResearchStoryDo } from '../research-link.js';
+import { houseImportLink, researchDeviceState, researchLinkMark, type ResearchStoryDo } from '../research-link.js';
 import { houseStoryTarget } from './story-compare-ui.js';
 import { announcedResearchScheme } from '../research-device.js';
-import { buildHousePage, buildHousePageDocument, housePageFileName, housePageSectionId, housePageSections, type HousePageSectionKey } from '../house-page.js';
+import {
+    buildHousePage, buildHousePageDocument, housePageFileName, housePageSectionId, housePageSections, housePortraitCredit, housePortraitSourceUrl,
+    type HousePageApp, type HousePageSectionKey,
+} from '../house-page.js';
+import { housePortraitShown, pictureHost } from '../house-portrait-candidates.js';
+import { fetchThumb, fileUrl } from '../materials.js';
+import { openImageViewer } from './image-viewer.js';
+import { isPoolRef } from '../image-ref.js';
+import { startImageHydrator } from '../image-src.js';
 import { HOUSE_PAGE_CSS } from '../house-page-css.js';
 import { PERSON_PAGE_CSS } from '../person-page-css.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
@@ -69,6 +77,12 @@ interface PageState {
 }
 
 let page: PageState | null = null;
+
+/**
+ * The research's stored pictures of houses for The building (spec 145 T14 §6): their previews from the bridge as blob
+ * URLs, by the bridge and the SHA-256; null while one comes or when it did not come.
+ */
+const storedPictures = { base: '', urls: new Map<string, string | null>() };
 /** What opened the dialog of Save HTML (the focus goes back to it). */
 let houseSaveOpener: HTMLElement | null = null;
 /** The research's results of houses read for the page: by key, with the list's rev they were read for. */
@@ -281,13 +295,22 @@ export const housePageMethods = uiModule({
         // "Show in Materials ›" (spec 145 T9 §8): the Materials window on this house, with a research that says its files.
         const materialsLink = this.materialsHousesOn()
             ? `<button type="button" class="pp-act" data-hp-act="materials">${esc(P.showInMaterials)}</button>` : '';
+        // The house's portrait (spec 145 T14 §1): "Add house portrait…" in the header where there is something to cut it from.
+        const portraitEdit = this.housePortraitCanEdit(house.id);
+        const user = data.houses?.[house.id];
+        const pickModel = portraitEdit && !user?.portrait ? this.housePortraitPickerModel(house.id) : null;
+        const portraitPick = !!pickModel && (housePortraitShown(pickModel).length > 0 || pickModel.researchOnly > 0);
+        if (user?.portrait && isPoolRef(user.portrait)) startImageHydrator(document);
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, layers, look: !!b && houseFeature(b.features, 'house.look'),
             app: {
                 stateHtml, materialActionsHtml: materialActions, lookAttachHtml: lookAttach, materialsLinkHtml: materialsLink, canEdit,
                 canConfirm: canEdit && !!b && houseFeature(b.features, 'house.confirm'),
                 storyApproveHtml: storyApprove, storyCompareHtml: storyCompare,
+                portraitPick,
+                ...(b ? { lookTake: this.houseLookTake(b.features, row, canEdit) } : {}),
             },
+            ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) } : {}),
         });
         const sections = housePageSections(body, lang);
         const toc = sections.length >= 3
@@ -326,6 +349,60 @@ export const housePageMethods = uiModule({
             delete page.section;
             want.scrollIntoView({ block: 'start' });
         }
+    },
+
+    /**
+     * Taking the house's picture over in The building (spec 145 T14 §9): only with `house.takePicture` (on a device
+     * only where it may); the live task of the take-over from the house's row, else the button (a tree that can be
+     * changed, no picture stored yet). Undefined: the research cannot take pictures over.
+     */
+    houseLookTake(features: readonly string[], row: HouseListRow | null, canEdit: boolean): HousePageApp['lookTake'] {
+        if (!houseFeature(features, 'house.takePicture')) return undefined;
+        const look = row?.lookState;
+        if (look?.picture && look.task) return { state: look.task === 'running' ? 'running' : 'queued' };
+        if (!canEdit || housePicture(features, row)) return {};
+        return { button: `<button type="button" class="hp-mini" data-hp-act="take-picture">${researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture')}</button>` };
+    },
+
+    /**
+     * The research's stored picture of a house for its page (§6): its preview of 512 px from the bridge, read once
+     * (the page redraws when it comes); null while it comes or when it did not.
+     */
+    houseStoredPicture(base: string, sha: string): string | null {
+        if (storedPictures.base !== base) {
+            for (const url of storedPictures.urls.values()) if (url) URL.revokeObjectURL(url);
+            storedPictures.base = base;
+            storedPictures.urls.clear();
+        }
+        const key = sha.toLowerCase();
+        if (storedPictures.urls.has(key)) return storedPictures.urls.get(key) ?? null;
+        storedPictures.urls.set(key, null);
+        void fetchThumb(base, key, 512).then(r => {
+            if (!r.ok || storedPictures.base !== base) return;
+            storedPictures.urls.set(key, URL.createObjectURL(r.value));
+            this.refreshHousePage();
+        });
+        return null;
+    },
+
+    /**
+     * The house's portrait large (spec 145 T14 §6): the viewer with Portrait | Whole picture (the whole one from the
+     * own photo the tree keeps, else the research's file over the bridge) and the picture's source in its corner.
+     */
+    zoomHousePortrait(house: TreeHouse, el: HTMLElement): void {
+        const user = DataManager.getData().houses?.[house.id];
+        if (!user?.portrait) return;
+        const src = user.portraitSource;
+        const b = this.houseResearchBridge();
+        const whole = user.photo
+            ?? (src?.from.kind === 'research' && b && !researchDeviceState() ? fileUrl(b.base, src.from.sha) : null);
+        const [portrait, wholeLabel] = strings.houses.portrait.zoomSwitch.split(' · ');
+        const url = housePortraitSourceUrl(src);
+        const text = housePortraitCredit(src);
+        openImageViewer(user.portrait, () => { if (el.isConnected) el.focus({ preventScroll: true }); }, undefined, whole, {
+            labels: { portrait: portrait ?? strings.personPage.portrait, whole: wholeLabel ?? strings.personPage.wholePhoto },
+            credit: text || url ? { text, ...(url ? { url, linkText: strings.houses.portrait.source(pictureHost(url)) } : {}) } : null,
+        });
     },
 
     onHousePageKey(e: KeyboardEvent): void {
@@ -393,6 +470,8 @@ export const housePageMethods = uiModule({
             });
             return;
         }
+        const zoom = target.closest<HTMLElement>('[data-pp-zoom]');
+        if (zoom) { this.zoomHousePortrait(house, zoom); return; }
         const act = target.closest<HTMLElement>('[data-hp-act]');
         if (act) { void this.housePageAct(house, act); return; }
         if (this.houseActionClick(target)) return;
@@ -428,6 +507,9 @@ export const housePageMethods = uiModule({
             this.openMaterials({ house: house.id });
             return;
         }
+        // The house's portrait (spec 145 T14 §1, §2) and taking its picture over (§9).
+        if (act === 'portrait-pick') { this.pickHousePortrait(house.id, { anchor: el }); return; }
+        if (act === 'take-picture') { await this.askHousePicture(house.id, el); return; }
         if (act === 'story-approve') {
             const url = this.houseStoryUrl(this.housePageResearch(house), 'final');
             if (url) this.launchResearchLink(url);
@@ -766,6 +848,8 @@ export const housePageMethods = uiModule({
                 // The Map tab with the Family houses layer and the house in the middle (spec 030 §9).
                 this.houseOnMapPossible(house, this.housePageResearch(house)) ? item('map', P.onMap) : '',
                 canEdit ? item('name', P.nameMenu) : '',
+                // The house's portrait (spec 145 T14 §1): only in a tree that can be changed.
+                ...this.housePortraitMenuItems(house.id).map(([key, label]) => item(key, label)),
             ].join(''),
             b ? [
                 // The house's action, as beside its state (houseActionOf): ask, move to the top, ask again.
@@ -774,6 +858,8 @@ export const housePageMethods = uiModule({
                 this.houseChatPossible() ? item('chat', this.houseChatLabel(), false, true) : '',
                 // spec 145 T4: the agent writes the house's story, through the bridge (the AI badge alone).
                 this.houseStoryPossible() ? item('story', this.houseStoryLabel(this.housePageResearch(house)), false, true) : '',
+                // spec 145 T14 §9: the research takes over the picture it knows only by its address (the AI badge alone).
+                this.housePageTakeOffered(house) ? item('take-picture', researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture'), false, true) : '',
                 houseFeature(b.features, 'house.material') ? item('attach', H.attach) : '',
                 houseFeature(b.features, 'house.import')
                     ? item('import', researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' })), false, true) : '',
@@ -787,6 +873,24 @@ export const housePageMethods = uiModule({
         menu.hidden = false;
         overlay.querySelector('.pp-more')?.setAttribute('aria-expanded', 'true');
         [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].find(el => el.getClientRects().length > 0)?.focus();
+    },
+
+    /** The ⋯ items of the house's portrait (§1): Add…, or Change… / Edit crop / Remove; none in a tree that cannot change. */
+    housePortraitMenuItems(id: HouseId): [string, string][] {
+        if (!this.housePortraitCanEdit(id)) return [];
+        const PT = strings.houses.portrait;
+        if (!DataManager.getData().houses?.[id]?.portrait) return [['portrait-add', PT.add]];
+        return [['portrait-change', PT.change], ['portrait-crop', PT.crop], ['portrait-remove', PT.remove]];
+    },
+
+    /** "Take over the house picture" is offered (§9): the research can, the tree can change, nothing stored, an address to take, no task yet. */
+    housePageTakeOffered(house: TreeHouse): boolean {
+        const b = this.houseResearchBridge();
+        if (!b) return false;
+        const row = this.houseResearchRow(house);
+        if (!this.houseLookTake(b.features, row, !DataManager.housesReadOnly())?.button) return false;
+        const images = this.housePageResearch(house)?.look?.images ?? [];
+        return images.some(im => im.house !== false && !im.file && !!im.url) && !images.some(im => im.file && im.sha && im.house === true);
     },
 
     closeHousePageMenu(focusButton: boolean): void {
@@ -822,6 +926,11 @@ export const housePageMethods = uiModule({
         }
         if (key === 'chat') { this.openHouseChat(house, el); return; }
         if (key === 'story') { void this.askHouseStory(house, overlayEl()?.querySelector<HTMLElement>('.pp-more')); return; }
+        const more = overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null;
+        if (key === 'take-picture') { void this.askHousePicture(house.id, more); return; }
+        if (key === 'portrait-add' || key === 'portrait-change') { this.pickHousePortrait(house.id, { change: key === 'portrait-change', anchor: more }); return; }
+        if (key === 'portrait-crop') { void this.editHousePortraitCrop(house.id); return; }
+        if (key === 'portrait-remove') { this.removeHousePortrait(house.id); return; }
         if (key === 'attach') { this.showHouseMaterialDialog(house); return; }
         if (key === 'import') {
             const b = this.houseResearchBridge();

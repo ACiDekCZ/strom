@@ -462,13 +462,14 @@ let loadedBytes = 0;
  * the portrait first; the whole photo the portrait is cut from in the other.
  * Hidden without a whole photo.
  */
-function renderWholeSwitch(portrait: string, whole: string | undefined): void {
+function renderWholeSwitch(portrait: string, whole: string | undefined, labels?: ViewerWholeLabels): void {
     const bar = el('image-viewer-whole');
     if (!bar) return;
     bar.innerHTML = '';
     bar.hidden = !whole;
     if (!whole) return;
-    bar.setAttribute('aria-label', strings.personPage.portrait);
+    const names = labels ?? { portrait: strings.personPage.portrait, whole: strings.personPage.wholePhoto };
+    bar.setAttribute('aria-label', names.portrait);
     const cell = (label: string, src: string, on: boolean): HTMLButtonElement => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -485,7 +486,48 @@ function renderWholeSwitch(portrait: string, whole: string | undefined): void {
         });
         return b;
     };
-    bar.append(cell(strings.personPage.portrait, portrait, true), cell(strings.personPage.wholePhoto, whole, false));
+    bar.append(cell(names.portrait, portrait, true), cell(names.whole, whole, false));
+}
+
+/** The words of the Portrait | Whole photo switch (a house: Portrait | Whole picture, spec 145 T14 §6). */
+export interface ViewerWholeLabels {
+    portrait: string;
+    whole: string;
+}
+
+/** Where a shown picture comes from (spec 145 T14 §6): "author · licence" and the link "Source: host ↗" to its page. */
+export interface ViewerCredit {
+    text: string;
+    url?: string;
+    linkText?: string;
+}
+
+/** More of the zoom of a portrait: the switch's words, the picture's source in the top left corner. */
+export interface ViewerExtras {
+    labels?: ViewerWholeLabels;
+    credit?: ViewerCredit | null;
+}
+
+/** The line of the picture's source (`.iv-credit` on the viewer's note); none hides it. */
+function renderCredit(credit: ViewerCredit | null | undefined): void {
+    const note = el('image-viewer-note');
+    if (!note) return;
+    // The list's note (materials) is its own: only a credit shown before is taken away.
+    if (!credit && !note.classList.contains('iv-credit')) return;
+    note.classList.toggle('iv-credit', !!credit);
+    note.textContent = '';
+    if (!credit) { note.hidden = true; return; }
+    if (credit.text) note.append(credit.text);
+    if (credit.url && credit.linkText) {
+        if (credit.text) note.append(' · ');
+        const a = document.createElement('a');
+        a.href = credit.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = credit.linkText;
+        note.append(a);
+    }
+    note.hidden = !note.textContent;
 }
 
 /**
@@ -493,7 +535,7 @@ function renderWholeSwitch(portrait: string, whole: string | undefined): void {
  * `original`: its full quality from the research. `whole`: the whole photo a
  * portrait is cut from (the Portrait | Whole photo switch).
  */
-export function openImageViewer(dataUrl: string, close?: () => void, original?: ViewerOriginal, whole?: string | null): void {
+export function openImageViewer(dataUrl: string, close?: () => void, original?: ViewerOriginal, whole?: string | null, extras?: ViewerExtras): void {
     const image = img();
     const ov = overlay();
     if (!image || !ov || !dataUrl) return;
@@ -503,21 +545,23 @@ export function openImageViewer(dataUrl: string, close?: () => void, original?: 
     if (typeof at !== 'string') {
         const token = ++stageToken;
         void at.then((url) => {
-            if (url && token === stageToken) openOn(image, ov, dataUrl, url, close, original, whole);
+            if (url && token === stageToken) openOn(image, ov, dataUrl, url, close, original, whole, extras);
         });
         return;
     }
-    openOn(image, ov, dataUrl, at, close, original, whole);
+    openOn(image, ov, dataUrl, at, close, original, whole, extras);
 }
 
 /** openImageViewer once the image's address is known (`src`: the value's, `value`: the image as given). */
-function openOn(image: HTMLImageElement, ov: HTMLElement, value: string, src: string, close?: () => void, original?: ViewerOriginal, whole?: string | null): void {
+function openOn(image: HTMLImageElement, ov: HTMLElement, value: string, src: string, close?: () => void, original?: ViewerOriginal, whole?: string | null,
+    extras?: ViewerExtras): void {
     if (!src) return;
     const dataUrl = value;
     stageToken++;
     previewSrc = dataUrl;
     renderMediaBar(original);
-    renderWholeSwitch(dataUrl, whole ?? undefined);
+    renderWholeSwitch(dataUrl, whole ?? undefined, extras?.labels);
+    renderCredit(extras?.credit);
     if (original?.autoLoad) queueMicrotask(() => { void loadOriginal(original); });
     wire();
     onClose = close ?? null;
@@ -555,6 +599,7 @@ export function closeImageViewer(): void {
     originalUrl = null;
     renderMediaBar(undefined);
     renderWholeSwitch('', undefined);
+    renderCredit(null);
     document.removeEventListener('keydown', onKey, true);
     dismissHint();
     pointers.clear();

@@ -24,7 +24,12 @@ import {
 } from '../houses-view.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
-import { confirmHouse, houseFeature } from '../house-bridge.js';
+import { confirmHouse, fetchHouse, houseFeature, housePicture } from '../house-bridge.js';
+import { autoPortraitNeed } from '../house-portrait-auto.js';
+import { createAutoPortraitQueue } from '../house-portrait-queue.js';
+import { fetchThumb } from '../materials.js';
+import { compressPhoto, defaultPortraitCrop } from '../photo.js';
+import { researchDeviceState } from '../research-link.js';
 import type { HousePageSectionKey } from '../house-page.js';
 import { districtText } from '../places-dialog.js';
 import { shownName } from '../person-name.js';
@@ -34,6 +39,10 @@ import { uiModule } from './module.js';
 import { HOUSES_OPEN_ACTION, satResearchForward, type HousesOpenArgs } from '../windows/window-sat-research.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { helpMark } from './help-mark.js';
+
+/** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
+const autoPortraits = createAutoPortraitQueue();
+const autoPortraitFailed = new Set<string>();
 
 /** Rows of a town drawn at once; the rest come as the list scrolls to them. */
 export const HOUSES_BATCH = 40;
@@ -552,6 +561,71 @@ export const housesMethods = uiModule({
      * A17: a small house beside the number when the research says the house itself has a picture of its look its
      * page shows (`summary.lookImage`, feature `house.lookImage`); an older research, or none known: nothing.
      */
+    /**
+     * The houses' automatic portraits (spec 145 T14 §3, D2), after the research's houses were read: each house whose
+     * stored picture should make its portrait goes to the background queue (one at a time, at most 5 a minute).
+     * Never where the tree cannot change, in a window of its own or on a device (no media through the gateway).
+     */
+    queueAutoPortraits(): void {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.picture') || researchDeviceState() || DataManager.housesReadOnly()) return;
+        const data = DataManager.getData();
+        for (const h of collectHouses(data)) {
+            const pic = housePicture(b.features, this.houseResearchRow(h));
+            if (!pic || autoPortraitFailed.has(`${b.base}|${pic.sha}`)) continue;
+            if (!autoPortraitNeed(data.houses?.[h.id], { picture: pic }, true)) continue;
+            autoPortraits.add(`${h.id}|${pic.sha}`, () => this.makeAutoPortrait(h.id, pic.sha));
+        }
+    },
+
+    /**
+     * One automatic portrait: the stored picture's preview (512 px) from the bridge, its centre square as the
+     * portrait (JPEG 256 px), its author, licence and page from the house's look; written without an undo step and
+     * checked again just before (a person may have chosen one meanwhile). A picture that did not come is not asked
+     * again in this session.
+     */
+    async makeAutoPortrait(id: HouseId, sha: string): Promise<void> {
+        const b = this.houseResearchBridge();
+        if (!b || researchDeviceState()) return;
+        const fresh = (): { house: TreeHouse; file: string } | null => {
+            const house = collectHouses(DataManager.getData()).find(h => h.id === id);
+            const pic = house ? housePicture(b.features, this.houseResearchRow(house)) : undefined;
+            if (!house || !pic || pic.sha !== sha || DataManager.housesReadOnly()) return null;
+            return autoPortraitNeed(DataManager.getData().houses?.[id], { picture: pic }, true) ? { house, file: pic.file } : null;
+        };
+        const first = fresh();
+        if (!first) return;
+        const failed = `${b.base}|${sha}`;
+        const thumb = await fetchThumb(b.base, sha, 512);
+        if (!thumb.ok) { autoPortraitFailed.add(failed); return; }
+        let crop;
+        let portrait: string;
+        try {
+            const bmp = await createImageBitmap(thumb.value);
+            crop = defaultPortraitCrop(bmp.width, bmp.height);
+            bmp.close();
+            portrait = await compressPhoto(new File([thumb.value], 'house.jpg', { type: thumb.value.type || 'image/jpeg' }));
+        } catch {
+            autoPortraitFailed.add(failed);
+            return;
+        }
+        const key = this.houseResearchRow(first.house)?.key ?? id;
+        const detail = await fetchHouse(b.base, key);
+        const im = detail.ok ? detail.house.look?.images.find(i => i.sha?.toLowerCase() === sha.toLowerCase()) : undefined;
+        const now = fresh();
+        if (!now) return;
+        const { photo: _photo, portraitOff: _off, ...user } = DataManager.getData().houses?.[id] ?? {};
+        const written = DataManager.setHouseUserDataQuiet(id, {
+            ...user,
+            portrait,
+            portraitSource: {
+                ...crop, by: 'auto', from: { kind: 'research', file: now.file, sha },
+                ...(im?.credit ? { credit: im.credit } : {}), ...(im?.license ? { license: im.license } : {}), ...(im?.url ? { source: im.url } : {}),
+            },
+        }, strings.houses.portrait.autoLog(houseTitle(now.house)));
+        if (written) this.housePortraitChanged(id);
+    },
+
     houseLookImageHtml(h: TreeHouse): string {
         const b = this.houseResearchBridge();
         if (!b || !houseFeature(b.features, 'house.lookImage')) return '';

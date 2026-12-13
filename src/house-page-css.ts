@@ -24,6 +24,24 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-h3-row .pp-act { margin-top: 0; }
 @media (pointer: coarse) { .hp .hp-h3-row .pp-act { min-height: 44px; } }
 .hp .hp-note { margin: 18px 0 0; font-size: 14px; color: var(--text-light); }
+/* The house's portrait (spec 145 T14 §1): the person page's column (also where the person page's window rules are not
+   loaded, and in the file), its line of the source under it; the column as wide as that line needs (at most 200 px). */
+.hp .pp-portrait-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; width: 128px; }
+.hp .pp-portrait-col--pick { align-items: center; gap: 6px; width: auto; max-width: 128px; }
+.hp .pp-portrait-col .pp-portrait-link { font-size: 13px; line-height: 1.35; padding: 0; text-align: center; overflow-wrap: anywhere; }
+.hp .hp-portrait-by { margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--text-faint); overflow-wrap: normal; }
+.hp .hp-portrait-by a { color: inherit; }
+.hp .pp-hero--photo > .pp-portrait-col { width: auto; max-width: 200px; }
+.hp .pp-hero--photo > .pp-portrait-col--pick { max-width: 128px; }
+/* State 2: a muted square with the little house (the list's mark, 44 px). */
+.hp .hp-portrait-sym { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--text-ghost); }
+.hp button.hp-portrait-add { cursor: pointer; }
+.hp button.hp-portrait-add:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+/* The file's light box of the portrait (state 5): the picture whole in the box. */
+.hp .hp-lb .pp-lb-img { display: block; width: calc(100% - 24px); object-fit: contain; }
+.hp .hp-lb .pp-lb-cap a { display: inline; min-height: 0; padding: 0; color: inherit; text-decoration: underline; }
+/* The research's stored picture of the house in The building (§6). */
+.hp .hp-look-take { margin-top: 10px; }
 
 /* origin tags: research, own research, conjecture, married in */
 .hp .hp-otag { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-tag, 3px); font-size: 11px; line-height: 17px; white-space: nowrap; color: var(--text-light); }
@@ -192,6 +210,7 @@ export const HOUSE_PAGE_CSS = `
     .hp .hp-mini--primary:hover { background: var(--primary); filter: brightness(1.08); }
 }
 @media (pointer: coarse) {
+    .hp .pp-portrait-col .pp-portrait-link { min-height: 44px; }
     .hp .hp-mini, .hp .hp-name-edit, .hp .hp-reveal { min-height: 44px; }
     .hp .hp-mini { padding: 6px 14px; }
     .hp .hmap-act, .hp .hmap-layer { min-height: 44px; }
@@ -202,6 +221,9 @@ export const HOUSE_PAGE_CSS = `
     .hp .hp-nums { grid-template-columns: 96px minmax(80px, max-content) minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
+    .hp .pp-hero--photo > .pp-portrait-col { max-width: 100%; }
+    .hp .pp-portrait-col--pick { align-items: flex-start; }
+    .hp .pp-portrait-col--pick .pp-portrait-link { text-align: left; }
     .hp .hp-nums { grid-template-columns: auto minmax(0, 1fr); }
     .hp .hp-story-nv > span { flex-basis: 100%; }
     .hp .hp-num-w { grid-column: 1 / -1; }
@@ -236,5 +258,6 @@ export const HOUSE_PAGE_CSS = `
     .hp .hp-num, .hp .hp-tl-r, .hp .hp-table tr, .hp .hp-sr, .hp .hp-mat { break-inside: avoid; }
     .hp .hp-story-nv { display: none !important; }
     .hp .hp-fig { break-inside: avoid; }
+    .hp .pp-portrait-col--pick, .hp .hp-lb { display: none !important; }
 }
 `;

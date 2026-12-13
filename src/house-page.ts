@@ -26,10 +26,10 @@
  * (src/web-pictures.ts).
  */
 
-import type { PersonId, PlaceRecord, StromData } from './types.js';
+import type { HousePortraitSource, PersonId, PlaceRecord, StromData } from './types.js';
 import type {
     HouseCertainty, HouseEvent, HouseHolder, HouseMaterial, HouseNumberItem, HouseResearch, HouseResident, HouseSource, HouseState,
-    HouseUnknown,
+    HouseLookImage, HouseUnknown,
 } from './house-bridge.js';
 import type { HouseStoryText } from './house-bridge.js';
 import { storyProseHtml } from './story-text.js';
@@ -49,6 +49,7 @@ import { asciiSlug } from './filenames.js';
 import { createdWithStromHtml, personPageDocumentShell } from './person-page.js';
 import { HOUSE_PAGE_CSS, HOUSE_PAGE_FILE_TOKENS } from './house-page-css.js';
 import { houseMapHtml, type HouseMapInput } from './house-map.js';
+import { imageAddrAttr } from './image-ref.js';
 import type { HouseMapShots } from './house-map-shot.js';
 
 export type HousePageMode = 'app' | 'file';
@@ -76,6 +77,17 @@ export interface HousePageApp {
      */
     storyApproveHtml?: string;
     storyCompareHtml?: string;
+    /**
+     * The house's portrait (spec 145 T14 §1): there are pictures to cut one from and the tree can be changed —
+     * without a portrait the header offers "Add house portrait…" (state 2); false: the header as before (state 3).
+     */
+    portraitPick?: boolean;
+    /**
+     * Taking over the house's picture (spec 145 T14 §9), only with `house.takePicture`: the live task of the
+     * take-over (`state`), or its button (`button`, the window's markup; none in a tree that cannot be changed).
+     * Present: the research can take pictures over (the reason of one not taken is shown then).
+     */
+    lookTake?: { state?: 'queued' | 'running'; button?: string };
 }
 
 export interface HousePageOptions {
@@ -133,6 +145,11 @@ export interface HousePageOptions {
      * of one house always shows it.
      */
     storyLiving?: boolean;
+    /**
+     * The research's stored picture of the house by its SHA-256 (spec 145 T14 §6): the app's blob URL of its
+     * preview from the bridge, the file's data URL put in by the save; null or none: not here (its caption alone).
+     */
+    storedPicture?: (sha: string) => string | null;
 }
 
 export type { HouseMapInput } from './house-map.js';
@@ -492,10 +509,92 @@ function heroHtml(c: Ctx): string {
     const byHand = hidden?.locationBy === 'manual' ? 'manual' : null;
     const outLine = hidden && (hidden.events || byHand)
         ? `<p class="hp-out">${esc(c.H.hiddenSummary(hidden.events, byHand))}</p>` : '';
-    return `<header class="pp-sec hp-hero" id="hp-sec-facts">`
-        + `<p class="pp-kicker">${esc(P.kicker)}</p>`
+    const main = `<p class="pp-kicker">${esc(P.kicker)}</p>`
         + `<h1 class="pp-name">${esc(houseTitle(house))}</h1>${nameLine}`
-        + `<dl class="pp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${outLine}</header>`;
+        + `<dl class="pp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${outLine}`;
+    const portrait = housePortraitHtml(c);
+    if (!portrait) return `<header class="pp-sec hp-hero" id="hp-sec-facts">${main}</header>`;
+    return `<header class="pp-sec hp-hero pp-hero pp-hero--photo" id="hp-sec-facts">${portrait}<div class="pp-hero-main">${main}</div></header>`
+        + housePortraitLightbox(c);
+}
+
+// ==================== THE HOUSE'S PORTRAIT (spec 145 T14 §1, §6) ====================
+
+/** The house's portrait as the page shows it: the tree's (a file only as a data URL put in by the save); null none. */
+function shownPortrait(c: Ctx): { src: string; source?: HousePortraitSource } | null {
+    const user = c.data.houses?.[c.house.id];
+    const src = user?.portrait;
+    if (!src || (!c.app && !src.startsWith('data:'))) return null;
+    return { src, ...(user.portraitSource ? { source: user.portraitSource } : {}) };
+}
+
+/** The page of a portrait's picture (the Source link): the picture's own page, else a web picture's address. */
+export function housePortraitSourceUrl(src: HousePortraitSource | undefined): string | null {
+    if (!src || src.from.kind === 'own') return null;
+    return safeHttpUrl(src.source ?? (src.from.kind === 'web' ? src.from.url : '') ?? '');
+}
+
+/** "author · licence" of a portrait's picture ('' a photo of one's own, or neither known). */
+export function housePortraitCredit(src: HousePortraitSource | undefined): string {
+    if (!src || src.from.kind === 'own') return '';
+    return [src.credit?.trim(), src.license?.trim()].filter(Boolean).join(' · ');
+}
+
+/**
+ * The line under the portrait (§6): "author · licence" and "Source: host ↗" (a new window, no referrer) of a
+ * picture from the research or the web; a photo of one's own none; without author and licence the link alone.
+ */
+function portraitByHtml(c: Ctx, src: HousePortraitSource | undefined): string {
+    const credit = housePortraitCredit(src);
+    const url = housePortraitSourceUrl(src);
+    const link = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.H.portrait.source(hostOf(url)))}</a>` : '';
+    if (!credit && !link) return '';
+    return `<p class="hp-portrait-by">${esc(credit)}${credit && link ? '<br>' : ''}${link}</p>`;
+}
+
+/** The little house of a house without a portrait that has pictures to cut one from (the list's mark, 44 px). */
+const HOUSE_SYMBOL = '<svg viewBox="0 0 16 16" width="44" height="44" aria-hidden="true" focusable="false">'
+    + '<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5M6.75 13V9.75h2.5V13" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/**
+ * The portrait's column of the header (§1): the portrait with its line of the source (state 1; in a tree that
+ * cannot be changed the same, state 4: its zoom changes nothing), the file's link to its light box (state 5);
+ * without one the little house and "Add house portrait…" where there is something to cut it from and the tree can
+ * be changed (state 2); else '' (state 3, the header as before).
+ */
+function housePortraitHtml(c: Ctx): string {
+    const shown = shownPortrait(c);
+    const PT = c.H.portrait;
+    if (shown) {
+        const by = portraitByHtml(c, shown.source);
+        if (!c.app) {
+            return `<div class="pp-portrait-col"><a class="pp-portrait" href="#obr-hp" aria-label="${esc(PT.zoom)}">`
+                + `<img class="pp-photo" src="${esc(shown.src)}" alt=""></a>${by}</div>`;
+        }
+        const title = shown.source?.by === 'auto' ? ` title="${esc(PT.auto)}"` : '';
+        return `<div class="pp-portrait-col"><button type="button" class="pp-portrait" data-pp-zoom aria-label="${esc(PT.zoom)}"${title}>`
+            + `<img class="pp-photo" ${imageAddrAttr(shown.src)} alt=""><span class="pp-portrait-zoom" aria-hidden="true">⤢</span></button>${by}</div>`;
+    }
+    if (!c.app || !c.opts.app?.portraitPick || !c.opts.app.canEdit) return '';
+    const label = esc(PT.add);
+    return `<div class="pp-portrait-col pp-portrait-col--pick">`
+        + `<button type="button" class="pp-portrait hp-portrait-add" data-hp-act="portrait-pick" aria-haspopup="dialog" aria-label="${label}" title="${label}">`
+        + `<span class="hp-portrait-sym">${HOUSE_SYMBOL}</span></button>`
+        + `<button type="button" class="link-button pp-portrait-link" data-hp-act="portrait-pick" aria-haspopup="dialog">${label}</button></div>`;
+}
+
+/** The file's light box of the portrait (state 5, `#obr-hp` as the person's `#obr-p`): the portrait and its source. */
+function housePortraitLightbox(c: Ctx): string {
+    const shown = c.app ? null : shownPortrait(c);
+    if (!shown) return '';
+    const name = houseTitle(c.house);
+    const credit = housePortraitCredit(shown.source);
+    const url = housePortraitSourceUrl(shown.source);
+    const cap = esc(credit || name) + (url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.H.portrait.source(hostOf(url)))}</a>` : '');
+    return `<div class="pp-lb hp-lb" id="obr-hp" role="dialog" aria-label="${esc(name)}">`
+        + `<div class="pp-lb-top"><span class="pp-lb-count"></span><a class="pp-lb-close" href="#hp-sec-facts" data-pp-lb="close">${esc(getStringsForLang(c.lang).personPage.gal.closeZoom)}</a></div>`
+        + `<img class="pp-lb-img" src="${esc(shown.src)}" alt="${esc(name)}">`
+        + `<div class="pp-lb-foot"><span class="pp-lb-cap">${cap}</span></div></div>`;
 }
 
 /** One family's years at the house; the file's no longer than the records it shows (no year of the last ~100 years by sum). */
@@ -833,6 +932,21 @@ function pictureImg(c: Ctx, url: string, alt: string): string {
         : `<img class="hp-img hp-img--web" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
 }
 
+/**
+ * The research's stored picture of the house in The building (§6): its preview where the page has it
+ * (`storedPicture`), else its caption alone (the research does not run, the file without it); "author · licence ·
+ * Source: host ↗". The picture the portrait is cut from carries no mark.
+ */
+function storedPictureFig(c: Ctx, im: HouseLookImage): string {
+    const src = im.sha ? c.opts.storedPicture?.(im.sha) ?? null : null;
+    const url = im.url ? safeHttpUrl(im.url) : null;
+    const img = src ? `<img class="hp-img" src="${esc(src)}" alt="${c.app ? esc(im.credit ?? '') : ''}"${c.app ? '' : ' loading="lazy"'}>` : '';
+    const parts = [im.credit, im.license].filter(Boolean).map(t => esc(t!));
+    if (url) parts.push(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.H.portrait.source(hostOf(url)))}</a>`);
+    const caption = parts.length ? parts.join(' · ') : esc(c.H.portrait.housePhoto);
+    return `<figure class="hp-fig hp-fig--stored">${img}<figcaption>${caption}</figcaption></figure>`;
+}
+
 /** A house number without its marker ("čp. 16" → "16"), to tell a field name at this house. */
 const bareNumber = (n: string | undefined): string => (n ?? '').replace(/[^\p{N}/]+/gu, ' ').trim();
 
@@ -850,14 +964,30 @@ function lookHtml(c: Ctx): string {
     // Its certainty (a conjecture, probable), else where it came from, as elsewhere on the page.
     const tags = look ? certaintyTag(c, look.certainty) || (look.origin ? originTag(c, look.origin) : '') : '';
     const text = look?.text ? `<p class="hp-look">${esc(look.text)}${tags ? ` ${tags}` : ''}</p>` : '';
-    // Only images with a free licence; the file shows them from the web or links to them (webPhotos, spec 145 T8).
-    const images = (look?.images ?? []).filter(im => im.license && im.url && safeHttpUrl(im.url));
+    // The house's picture the research took over and keeps (spec 145 T14 §6): always, whatever its licence (R.3); an
+    // address it took over is not drawn twice. Other pictures only with a free licence; the file shows them from the
+    // web or links to them (webPhotos, spec 145 T8).
+    const all = look?.images ?? [];
+    const stored = (im: HouseLookImage): boolean => !!im.file && !!im.sha && im.house === true;
+    const takenUrls = new Set(all.filter(stored).map(im => im.url).filter((u): u is string => !!u));
+    const images = all.filter(im => stored(im)
+        || (!!im.license && !!im.url && !!safeHttpUrl(im.url) && !(!im.file && takenUrls.has(im.url))));
     const figs = images.map(im => {
+        if (stored(im)) return storedPictureFig(c, im);
         const url = safeHttpUrl(im.url)!;
         const img = pictureImg(c, url, im.credit ?? '');
         const caption = [im.credit, im.license].filter(Boolean).map(t => esc(t!)).join(' · ') + ` · ${outLink(url, hostOf(url))}`;
         return `<figure class="hp-fig">${img}<figcaption>${caption}</figcaption></figure>`;
     }).join('');
+    // Taking the house's picture over (§9, the app): its live task, the reason it was not taken, or its button.
+    const take = c.app ? c.opts.app?.lookTake : undefined;
+    const pending = all.some(im => im.house !== false && !im.file && !!im.url) && !all.some(stored);
+    const check0 = r.lookCheck;
+    let takeHtml = '';
+    if (take?.state) takeHtml = `<p class="hp-note hp-look-take">${esc(take.state === 'running' ? c.H.portrait.takeRunning : c.H.portrait.takeQueued)}</p>`;
+    else if (take && pending && check0?.next === 'none' && check0.text) {
+        takeHtml = `<p class="hp-note hp-look-take">${esc(c.H.portrait.notTaken(check0.text.replace(/[.\s]+$/, '')))}</p>`;
+    } else if (take?.button && pending) takeHtml = `<div class="hp-acts">${take.button}</div>`;
     // What the check of the look said: researched further (until the task of the look is done), or not known.
     const check = r.lookCheck;
     const lookDone = r.lookTask === true && r.state === 'done';
@@ -894,7 +1024,7 @@ function lookHtml(c: Ctx): string {
     }).join('');
     const town = fieldNames.filter(f => !atThis(f.house));
     const townNames = town.map(f => `<span class="hp-fn">${f.url ? outLink(f.url, f.name) : esc(f.name)}</span>`).join(' · ');
-    const body = text + figs + more + unknown + manual + attach
+    const body = text + figs + takeHtml + more + unknown + manual + attach
         + (pictures ? `<h3 class="hp-h3">${esc(P.lookPictures)}</h3><div class="hp-figs${webPictures(c) ? ' hp-figs--img' : ''}">${pictures}</div>` : '')
         + (names ? `<h3 class="hp-h3">${esc(P.lookFieldNames)}</h3><div class="hp-ql hp-fns">${names}</div>` : '')
         + (townNames ? `<h3 class="hp-h3">${esc(P.lookTownFieldNames(town.length))}</h3><p class="hp-fns-town">${townNames}</p>` : '');

@@ -67,6 +67,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             takeRunning: 'Przejęcie zdjęcia trwa.',
             errNone: 'Dom nie ma adresu zdjęcia do przejęcia.',
             errHas: 'Dom ma już zapisane zdjęcie.',
+            notTaken: (why: string) => `Badania nie przejęły zdjęcia: ${why}.`,
         },
         persons: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
         generations: (n: number) => nPl(n, 'pokolenie', 'pokolenia', 'pokoleń'),

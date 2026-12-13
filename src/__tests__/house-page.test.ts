@@ -459,3 +459,133 @@ describe('house page — the building (spec 145 T1)', () => {
         }
     });
 });
+
+describe('house page — the house\'s portrait (spec 145 T14 §1, §6, §9)', () => {
+    const SHA = 'a'.repeat(64);
+    const PORTRAIT = 'data:image/jpeg;base64,QUJD';
+    const hero = (html: string): string => {
+        const at = html.indexOf('id="hp-sec-facts"');
+        return at < 0 ? '' : html.slice(html.lastIndexOf('<header', at), html.indexOf('</header>', at));
+    };
+    const look = (html: string): string => {
+        const at = html.indexOf('id="hp-sec-look"');
+        return at < 0 ? '' : html.slice(at, html.indexOf('</section>', at));
+    };
+    const withPortrait = (source?: NonNullable<StromData['houses']>[string]['portraitSource']): StromData => {
+        const data = houseTree();
+        data.houses = { ...(data.houses ?? {}), [HOUSE_ID]: { ...(data.houses?.[HOUSE_ID] ?? {}), portrait: PORTRAIT, ...(source ? { portraitSource: source } : {}) } };
+        return data;
+    };
+    const researchSource = {
+        by: 'auto' as const, from: { kind: 'research' as const, file: 'I0007', sha: SHA }, region: { x: 0.1, y: 0, w: 0.8, h: 1 },
+        credit: 'Archiv Brodek', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Dum.jpg',
+    };
+    const app = (extra: Record<string, unknown> = {}) => ({ stateHtml: '', materialActionsHtml: '', canEdit: true, ...extra });
+
+    it('state 1: the portrait with its zoom, the automatic one titled, the line of its source opening a new window', () => {
+        const data = withPortrait(researchSource);
+        const h = hero(buildHousePage(data, houseOf(data, HOUSE_ID), houseResearch(), 'app', { ...opts, app: app() }));
+        expect(h).toContain('pp-hero--photo');
+        expect(h).toMatch(/<button type="button" class="pp-portrait" data-pp-zoom aria-label="[^"]+" title="[^"]+">/);
+        expect(h).toContain('pp-portrait-zoom');
+        expect(h).toContain('<p class="hp-portrait-by">Archiv Brodek · CC BY-SA 4.0<br><a href="https://commons.wikimedia.org/wiki/File:Dum.jpg" target="_blank" rel="noopener noreferrer">');
+        expect(h).toContain('commons.wikimedia.org ↗');
+        expect(h).toContain('<div class="pp-hero-main">');
+    });
+
+    it('a photo of one\'s own has no line of the source; a chosen one no automatic title; without author and licence the link alone', () => {
+        const own = withPortrait({ by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 } });
+        const hOwn = hero(buildHousePage(own, houseOf(own, HOUSE_ID), null, 'app', { ...opts, app: app() }));
+        expect(hOwn).toContain('data-pp-zoom');
+        expect(hOwn).not.toContain('hp-portrait-by');
+        expect(hOwn).not.toMatch(/data-pp-zoom[^>]+title=/);
+        const web = withPortrait({ by: 'user', from: { kind: 'web', url: 'https://example.org/dum.jpg' }, region: { x: 0, y: 0, w: 1, h: 1 } });
+        const hWeb = hero(buildHousePage(web, houseOf(web, HOUSE_ID), null, 'app', { ...opts, app: app() }));
+        expect(hWeb).toMatch(/<p class="hp-portrait-by"><a href="https:\/\/example\.org\/dum\.jpg"[^>]*>[^<]*example\.org ↗<\/a><\/p>/);
+    });
+
+    it('state 2: the little house and "Add house portrait…" only with pictures to cut from and a tree that can change; state 3 the header as before', () => {
+        const data = houseTree();
+        const pick = hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: app({ portraitPick: true }) }));
+        expect(pick).toContain('pp-portrait-col--pick');
+        expect(pick.match(/data-hp-act="portrait-pick"/g)?.length).toBe(2);
+        expect(pick).toContain('aria-haspopup="dialog"');
+        expect(pick).toContain('Add house portrait');
+        expect(pick).toContain('<svg viewBox="0 0 16 16" width="44" height="44"');
+        for (const a of [app(), app({ portraitPick: true, canEdit: false })]) {
+            const h = hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: a }));
+            expect(h).toMatch(/^<header class="pp-sec hp-hero" id="hp-sec-facts">/);
+            expect(h).not.toContain('pp-portrait');
+        }
+    });
+
+    it('state 4: a tree that cannot change shows the portrait and its zoom as state 1', () => {
+        const data = withPortrait(researchSource);
+        const h = hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: app({ canEdit: false }) }));
+        expect(h).toContain('data-pp-zoom');
+        expect(h).toContain('hp-portrait-by');
+        expect(h).not.toContain('data-hp-act');
+    });
+
+    it('state 5: the file links the portrait to its light box #obr-hp with the source; a portrait only by its pool address is left out', () => {
+        const data = withPortrait(researchSource);
+        const doc = buildHousePageDocument(data, houseOf(data, HOUSE_ID), null, opts);
+        const h = hero(doc);
+        expect(h).toContain('<a class="pp-portrait" href="#obr-hp"');
+        expect(h).toContain(`<img class="pp-photo" src="${PORTRAIT}" alt="">`);
+        expect(h).not.toContain('data-pp-zoom');
+        expect(doc).toContain('<div class="pp-lb hp-lb" id="obr-hp" role="dialog"');
+        expect(doc).toMatch(/id="obr-hp"[\s\S]*class="pp-lb-img" src="data:image\/jpeg;base64,QUJD"[\s\S]*Archiv Brodek · CC BY-SA 4\.0 · <a href="https:\/\/commons\.wikimedia\.org/);
+        const pooled = houseTree();
+        pooled.houses = { [HOUSE_ID]: { portrait: '\u0000sm:p:' + 'b'.repeat(40) } };
+        const docPool = buildHousePageDocument(pooled, houseOf(pooled, HOUSE_ID), null, opts);
+        expect(docPool).not.toContain('obr-hp');
+        expect(hero(docPool)).not.toContain('pp-portrait');
+    });
+
+    it('§6: the stored picture is drawn once, from the page\'s preview, with its source; without a preview its caption alone', () => {
+        const data = houseTree();
+        const r = houseResearch();
+        r.look = {
+            text: 'Stavení',
+            images: [
+                { url: 'https://commons.wikimedia.org/wiki/File:Dum.jpg', license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', file: 'I0007', sha: SHA, house: true, taken: true },
+                { url: 'https://commons.wikimedia.org/wiki/File:Dum.jpg', license: 'CC BY-SA 4.0', credit: 'Archiv Brodek', house: true },
+                { url: 'https://picryl.com/naves.jpg', license: 'CC0', credit: 'Picryl', house: false },
+            ],
+        };
+        const withThumb = look(buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', {
+            ...opts, look: true, app: app(), storedPicture: sha => (sha === SHA ? 'blob:thumb-1' : null),
+        }));
+        expect(withThumb).toContain('<figure class="hp-fig hp-fig--stored"><img class="hp-img" src="blob:thumb-1" alt="Archiv Brodek">');
+        expect(withThumb.split('commons.wikimedia.org ↗').length - 1).toBe(1);
+        expect(withThumb).toContain('picryl.com');
+        const down = look(buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', { ...opts, look: true, app: app() }));
+        expect(down).toMatch(/<figure class="hp-fig hp-fig--stored"><figcaption>Archiv Brodek · CC BY-SA 4\.0 · <a [^>]+>/);
+        const file = look(buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true, storedPicture: () => 'data:image/jpeg;base64,WFla' }));
+        expect(file).toContain('src="data:image/jpeg;base64,WFla"');
+    });
+
+    it('§9: the take-over button only with an address to take; its task instead of it; the reason of one not taken', () => {
+        const data = houseTree();
+        const r = houseResearch();
+        r.look = { text: 'Stavení', images: [{ url: 'https://example.org/dum.jpg', license: 'CC BY 4.0', credit: 'Archiv Brodek', house: true }] };
+        const btn = '<button type="button" class="hp-mini" data-hp-act="take-picture">Take</button>';
+        const html = (take: unknown, res = r) => look(buildHousePage(data, houseOf(data, HOUSE_ID), res, 'app', { ...opts, look: true, app: app({ lookTake: take }) }));
+        expect(html({ button: btn })).toContain(`<div class="hp-acts">${btn}</div>`);
+        expect(html(undefined)).not.toContain('take-picture');
+        expect(html({ state: 'queued' })).toMatch(/<p class="hp-note hp-look-take">[^<]+<\/p>/);
+        expect(html({ state: 'queued' })).not.toContain('take-picture');
+        expect(html({ state: 'running' })).not.toBe(html({ state: 'queued' }));
+        const refused = houseResearch();
+        refused.look = r.look;
+        refused.lookCheck = { next: 'none', text: 'the licence does not allow it.', at: '2026-11-27', origin: 'research' };
+        const nt = html({ button: btn }, refused);
+        expect(nt).toContain('The research did not take the picture over: the licence does not allow it.');
+        expect(nt).not.toContain('take-picture');
+        // A picture already stored: nothing to take.
+        const stored = houseResearch();
+        stored.look = { text: 'Stavení', images: [...r.look.images, { file: 'I0007', sha: SHA, house: true, taken: true }] };
+        expect(html({ button: btn }, stored)).not.toContain('take-picture');
+    });
+});

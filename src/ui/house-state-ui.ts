@@ -188,6 +188,8 @@ export const houseStateMethods = uiModule({
             const changed = list?.base !== b.base || list.rev !== r.rev;
             list = { base: b.base, rev: r.rev, rows: r.houses, byKey: new Map(r.houses.map(h => [h.key, h])) };
             if (changed) this.houseStatesChanged();
+            // The houses' automatic portraits from the research's stored pictures (spec 145 T14 §3).
+            this.queueAutoPortraits();
         } finally {
             loading = null;
         }
