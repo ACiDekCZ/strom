@@ -411,6 +411,12 @@ export const overviewWindowMethods = uiModule({
                 if (!s || !w) return 'gone';
                 return this.replaceWaitingAnswer(s, w, a.args.text, a.args.expect);
             }
+            case 'queue-answer': {
+                // A queued task's answer (spec 185 §5): changed or taken back here (its toast), the outcome back.
+                if (!s) return 'none';
+                return a.args.do === 'undo' ? this.undoQueueAnswer(s, a.args.task, a.args.expect)
+                    : this.editQueueAnswer(s, a.args.task, a.args.text ?? '', a.args.expect);
+            }
             case 'waiting-sent': {
                 const w = item(a.args.itemId);
                 if (!s || !w) return false;

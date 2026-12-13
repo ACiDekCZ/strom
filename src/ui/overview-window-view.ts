@@ -69,6 +69,7 @@ import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-r
 import { overviewSectionLabel } from './live-section-edit.js';
 import { noteSectionMoved } from './live-section-edit-ui.js';
 import { parseAgentTask, type AgentTask } from '../agent-task-bridge.js';
+import { QUEUE_ANSWER_OUTCOMES, type QueueAnswerOutcome } from './queue-answered-ui.js';
 
 /** How the window reaches the main window (the satellite client, or a test's double). */
 /** Longest a file written by the main window is waited for (at least; a big file longer, as its write). */
@@ -139,6 +140,11 @@ function answerOutcomeOf(r: unknown): WaitingAnswerSendResult {
     if (typeof r === 'string') return ANSWER_OUTCOMES.has(r) && r !== 'answered' ? r as WaitingAnswerOutcome : 'fail';
     const answered = r && typeof r === 'object' ? liveAnswered((r as { answered?: unknown }).answered) : null;
     return answered ? { answered } : 'fail';
+}
+
+/** A queued task's answer's outcome as the main window sent it; else failed. */
+function queueAnswerOutcomeOf(r: unknown): QueueAnswerOutcome {
+    return typeof r === 'string' && QUEUE_ANSWER_OUTCOMES.has(r) ? r as QueueAnswerOutcome : 'fail';
 }
 
 /** How long a page of the queue asked of the main window is waited for: the bridge's own time and a little more. */
@@ -437,6 +443,16 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         // "Replace with this one" (spec 185 §5): written by the main window (its toast), the outcome back.
         async replaceWaitingAnswer(_s: LiveSession, w: LiveWaiting, text: string, expect: string): Promise<WaitingAnswerSendResult> {
             return answerOutcomeOf(await port.ask('waiting-answer-edit', { itemId: w.id, text, expect }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        // A queued task's answer changed or taken back (spec 185 §5): written by the main window (its toast), the outcome back.
+        async editQueueAnswer(_s: LiveSession, task: string, text: string, expect: string): Promise<QueueAnswerOutcome> {
+            return queueAnswerOutcomeOf(await port.ask('queue-answer', { task, do: 'edit', text, expect }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        async undoQueueAnswer(s: LiveSession, task: string, expect: string): Promise<QueueAnswerOutcome> {
+            const out = queueAnswerOutcomeOf(await port.ask('queue-answer', { task, do: 'undo', expect }, OVERVIEW_ANSWER_WAIT_MS));
+            // Taken back: the task waits again, out of this window's queue at once.
+            if (out === 'saved') s.queue = s.queue.filter(x => x.id !== task);
+            return out;
         },
         // A file of a book's inbox set aside: written by the main window (its toast); answered or gone, the item goes here at once.
         async writeAsideAnswer(this: UIClass, s: LiveSession, w: LiveWaiting, what: AsideDo, image?: number): Promise<AsideOutcome> {

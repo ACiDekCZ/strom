@@ -30,6 +30,7 @@ import { WaitingPhase, groupRetryFailText, imagesState, waitingPhase, waitingRet
 import type { UploadOutcome } from './waiting-images-upload.js';
 import { imagesSentence, itemKey, takeOwnImages } from './waiting-images-ui.js';
 import { uiModule } from './module.js';
+import { rememberOwnAnswer } from './queue-answered-ui.js';
 import { el, LiveSession, researchSession } from './research-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { TreeManager } from '../tree-manager.js';
@@ -733,6 +734,8 @@ export const researchWaitingWriteMethods = uiModule({
         if (taken) this.reshowLiveWaiting(s);
         this.researchStatusAfterWrite(s);
         if (result.ok) {
+            // Its whole text, for "more" and "Edit answer" of the queued task (spec 185 §4): this session only.
+            rememberOwnAnswer(s.treeId, task, text, result.answered?.at);
             this.showWaitingAnsweredToast(task, writes.answerEdit === true);
             return 'saved';
         }
@@ -747,6 +750,12 @@ export const researchWaitingWriteMethods = uiModule({
             case 'held': this.showWaitingRefused(result); return 'fail';
             default: return 'fail';
         }
+    },
+
+    /** An answer taken back (spec 185 §5): its item no longer held as gone here, the task waits again with the next status. */
+    forgetWaitingGone(s: LiveSession, id: string): void {
+        const st = writeState(s);
+        if (st.pending.get(id)?.gone) st.pending.delete(id);
     },
 
     /**
@@ -768,6 +777,7 @@ export const researchWaitingWriteMethods = uiModule({
         if (gone) this.reshowLiveWaiting(s);
         this.researchStatusAfterWrite(s);
         if (result.ok) {
+            rememberOwnAnswer(s.treeId, task, text, result.answered?.at);
             this.showWaitingAnsweredToast(task, true);
             return 'saved';
         }

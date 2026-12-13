@@ -68,12 +68,31 @@ async function follow(page: Page, setup: (b: Bridge) => void, size = { width: 14
         queue: bridge.queue, features: bridge.features, accepts: { media: { task: true } },
     });
     const json = (s: number, body: unknown) => ({ status: s, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const answered = (task: string) => {
+    // Answered: the task first in the queue, holding the answer until the agent takes it up (waiting.answer.edit, spec 185 §4).
+    const taken = new Map<string, Record<string, unknown>>();
+    const answered = (task: string, text: unknown) => {
         const i = bridge.waiting.findIndex(w => w.id === task);
-        if (i < 0) return false;
+        if (i < 0) return null;
         const [w] = bridge.waiting.splice(i, 1);
-        bridge.queue.unshift({ id: task, text: w.what, state: 'next' });
-        return true;
+        taken.set(task, w);
+        const kept = bridge.features.includes('waiting.answer.edit') && typeof text === 'string'
+            ? { at: new Date().toISOString(), text, givenIn: 'app', by: 'person', undo: true } : null;
+        bridge.queue.unshift({ id: task, text: w.what, state: 'next', pos: 1, person: w.person, ...(kept ? { answered: kept } : {}) });
+        return kept ?? {};
+    };
+    // A change of the answer (its new text, a new at) or its take-back (the task waits again, out of the queue).
+    const changeAnswer = (task: string, body: Record<string, unknown>) => {
+        const q = bridge.queue.find(x => x.id === task);
+        const a = q?.answered as Record<string, unknown> | undefined;
+        if (!q || !a) return json(404, { error: 'no answer', code: 'answer.none' });
+        if (body.do === 'undo') {
+            bridge.queue = bridge.queue.filter(x => x !== q);
+            const w = taken.get(task);
+            if (w) bridge.waiting.unshift(w);
+            return json(200, { task, state: 'waiting', head: '' });
+        }
+        q.answered = { ...a, text: body.text, at: new Date(Date.now() + 1000).toISOString() };
+        return json(200, { task, state: 'open', head: '', answered: q.answered });
     };
     await page.route(`${BRIDGE}/**`, async (route) => {
         const req = route.request();
@@ -97,8 +116,17 @@ async function follow(page: Page, setup: (b: Bridge) => void, size = { width: 14
             bridge.writes.push({ kind: path.endsWith('/answer') ? 'edit' : 'answer', task: answer[1], body });
             const next = bridge.replies.shift();
             if (next) return route.fulfill(json(next.status, next.body));
-            if (!answered(answer[1]) && !path.endsWith('/answer')) return route.fulfill(json(404, { error: 'not waiting', code: 'waiting.none' }));
-            return route.fulfill(json(200, { task: answer[1], head: '', pos: 1 }));
+            if (path.endsWith('/answer')) {
+                // A change of an answer given meanwhile ("Replace with this one") of a task no longer in the queue here: taken.
+                if (!bridge.queue.some(x => x.id === answer[1])) {
+                    const kept = answered(answer[1], body.text);
+                    return route.fulfill(json(200, { task: answer[1], state: 'open', head: '', ...(kept && Object.keys(kept).length ? { answered: kept } : {}) }));
+                }
+                return route.fulfill(changeAnswer(answer[1], body));
+            }
+            const kept = answered(answer[1], body.text);
+            if (!kept) return route.fulfill(json(404, { error: 'not waiting', code: 'waiting.none' }));
+            return route.fulfill(json(200, { task: answer[1], head: '', pos: 1, ...(Object.keys(kept).length ? { answered: kept } : {}) }));
         }
         return route.fulfill({ status: 404, headers: cors, body: '' });
     });
@@ -346,5 +374,113 @@ test.describe('German: the letter\'s answer fits', () => {
         await expect(sheet).toBeVisible();
         await expect(sheet.locator('.waiting-answer__ask')).toHaveClass(/\bis-clamped\b/);
         expect(await spillOf(page, '.waiting-answer-sheet')).toEqual([]);
+    });
+});
+
+test.describe('Answered tasks in the Queue: Edit answer, Take back (spec 185 §4, §5)', () => {
+    const queueRow = (page: Page, id: string) => page.locator(`#research-overview li.live-queue-row[data-task="${id}"]`);
+    const KEPT = 'Úřad zápis nenašel, matriky do roku 1910 předal okresnímu archivu ve Smrkově.';
+    const keptTask = (undo: boolean) => ({
+        id: 'T0105', text: 'Dopis na MěÚ Smrkov o křtu Anny Svobodové', state: 'next', pos: 1, person: 'P0001',
+        answered: { at: new Date(Date.now() - 1_800_000).toISOString(), text: KEPT, givenIn: 'app', device: { id: 'dev-1', name: 'Telefon' }, by: 'person', undo },
+    });
+    const toastSaying = (page: Page, text: string) => page.locator('.toast[data-kind="queue-answer"]', { hasText: text });
+
+    test('answered in the overview: Answered in the Queue with the answer under it, edited, taken back', async ({ page }) => {
+        const bridge = await follow(page, () => {});
+        await openOverview(page);
+        const item = itemOf(page, 'T0101');
+        await item.locator('.research-overview__waiting-row').click();
+        await item.locator('.waiting-answer__text').fill('Matrika zápis má, kopie přijde poštou.');
+        await item.locator('.waiting-answer__send').click();
+        await page.locator('.toast[data-kind="waiting-answered"]').getByRole('button', { name: 'Queue ›' }).click();
+        const row = queueRow(page, 'T0101');
+        await expect(row.locator('.live-queue-kind[data-kind="answered"]')).toHaveText('Answered');
+        await expect(row.locator('.research-queue__tag-next')).toHaveCount(0);
+        await expect(row.locator('.live-queue-answered')).toContainText(/^Answered \S.* in the app · the agent takes it up/);
+        await expect(row.locator('.live-queue-answer-text')).toHaveText('Matrika zápis má, kopie přijde poštou.');
+
+        // Edit answer: the whole text in the field (no "only its beginning"), Save writes it with the answer's at as expected.
+        await row.getByRole('button', { name: 'Edit answer' }).click();
+        const edit = row.locator('.waiting-answer');
+        await expect(edit.locator('.waiting-answer__text')).toHaveValue('Matrika zápis má, kopie přijde poštou.');
+        await expect(edit.locator('.waiting-answer__hint')).toHaveText('The fix replaces the answer. The task keeps its place in the queue.');
+        await expect(edit.locator('.waiting-answer__cut')).toHaveCount(0);
+        const at = (bridge.queue[0].answered as { at: string }).at;
+        // Opened, the caret in the field.
+        await expect(edit.locator('.waiting-answer__text')).toBeFocused();
+        await edit.locator('.waiting-answer__text').fill('Matrika zápis má, kopie přijde do týdne.');
+        await edit.getByRole('button', { name: 'Save' }).click();
+        await expect(toastSaying(page, 'Answer changed')).toBeVisible();
+        expect(bridge.writes.at(-1)).toEqual({ kind: 'edit', task: 'T0101', body: { do: 'edit', text: 'Matrika zápis má, kopie přijde do týdne.', expect: at } });
+        await expect(edit).toHaveCount(0);
+        await expect(row.locator('.live-queue-answer-text')).toHaveText('Matrika zápis má, kopie přijde do týdne.');
+
+        // Take back: its confirmation under the row ("Keep" leaves it), then the task waits again.
+        await row.getByRole('button', { name: 'Take back' }).click();
+        const undo = row.locator('.live-queue-undo');
+        await expect(undo).toContainText('The answer is removed and the task waits again.');
+        await undo.getByRole('button', { name: 'Keep' }).click();
+        await expect(undo).toHaveCount(0);
+        const at2 = (bridge.queue[0].answered as { at: string }).at;
+        await row.getByRole('button', { name: 'Take back' }).click();
+        await row.locator('.live-queue-undo').getByRole('button', { name: 'Take back' }).click();
+        await expect(toastSaying(page, 'Answer taken back · the task waits again')).toBeVisible();
+        expect(bridge.writes.at(-1)).toEqual({ kind: 'edit', task: 'T0101', body: { do: 'undo', expect: at2 } });
+        await expect(row).toHaveCount(0);
+        await expect(itemOf(page, 'T0101')).toBeVisible();
+    });
+
+    test('an answer the agent took up meanwhile: no tag, its sentence, the answer stays; no Take back where the research says undo: false', async ({ page }) => {
+        const bridge = await follow(page, b => {
+            b.queue = [keptTask(false)];
+            b.replies.push({ status: 409, body: { error: 'taken', code: 'answer.taken', id: 'T0105', session: 'S0042' } });
+        });
+        await openOverview(page);
+        await page.evaluate(() => window.Strom.UI.openQueueAt('T0105'));
+        const row = queueRow(page, 'T0105');
+        await expect(row.locator('.live-queue-answered')).toContainText(/^Answered \S.* on the device Telefon · the agent takes it up/);
+        await expect(row.getByRole('button', { name: 'Take back' })).toHaveCount(0);
+        // Its ⋯: Edit answer first, no Do next (first already), no Take back.
+        await row.locator('.live-queue-more').click();
+        const menu = page.locator('#live-task-menu');
+        await expect(menu.locator('[data-action="answer-edit"]')).toHaveText('Edit answer');
+        await expect(menu.locator('[data-action="answer-undo"]')).toHaveCount(0);
+        await expect(menu.locator('[data-order="next"]')).toHaveCount(0);
+        await menu.locator('[data-action="answer-edit"]').click();
+        const edit = row.locator('.waiting-answer');
+        await expect(edit.locator('.waiting-answer__text')).toHaveValue(KEPT);
+        await expect(edit.locator('.waiting-answer__text')).toBeFocused();
+        await edit.locator('.waiting-answer__text').fill(`${KEPT} Poplatek se neplatí.`);
+        await edit.getByRole('button', { name: 'Save' }).click();
+        await expect(row.locator('.live-queue-answered')).toHaveText('The agent is already working on the answer; it cannot be changed or taken back now.');
+        await expect(row.locator('.live-queue-kind[data-kind="answered"]')).toHaveCount(0);
+        await expect(row.locator('.live-queue-answer-text')).toHaveText(KEPT);
+        await expect(row.getByRole('button', { name: 'Edit answer' })).toHaveCount(0);
+        expect(bridge.writes).toHaveLength(1);
+    });
+
+    test('an excerpt: Edit answer starts with its beginning and says so; the small panel has the tag and the line, its ⋯ a dialog', async ({ page }) => {
+        const long = `${'Úřad zápis nenašel. '.repeat(9)}Matriky do roku 1910 předal okresnímu archivu.`;
+        const bridge = await follow(page, b => {
+            // Nothing waiting: the small panel shows its queue.
+            b.waiting = [];
+            b.queue = [{ ...keptTask(true), answered: { ...keptTask(true).answered, text: `${long.slice(0, 199)}…`, cut: true } }];
+        });
+        const panelRow = page.locator('#live-panel li.live-queue-row[data-task="T0105"]');
+        await expect(panelRow.locator('.live-queue-kind[data-kind="answered"]')).toHaveText('Answered');
+        await expect(panelRow.locator('.live-queue-answered')).toContainText('the agent takes it up');
+        await expect(panelRow.locator('.live-queue-answer-text')).toHaveCount(0);
+        await panelRow.locator('.live-queue-more').click();
+        await page.locator('#live-task-menu [data-action="answer-edit"]').click();
+        const dialog = page.locator('#queue-answer-dialog');
+        await expect(dialog.getByRole('heading', { name: 'Edit answer' })).toBeVisible();
+        await expect(dialog.locator('.waiting-answer__text')).toHaveValue(long.slice(0, 199));
+        await expect(dialog.locator('.waiting-answer__cut')).toHaveText('The saved answer is longer; only its beginning is here.');
+        await expect(dialog.locator('.waiting-answer__text')).toBeFocused();
+        await dialog.locator('.waiting-answer__text').fill('Úřad zápis nenašel; matriky má okresní archiv.');
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog).toHaveCount(0);
+        expect(bridge.writes.at(-1)?.body).toMatchObject({ do: 'edit', text: 'Úřad zápis nenašel; matriky má okresní archiv.' });
     });
 });

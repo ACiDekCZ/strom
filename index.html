@@ -29514,6 +29514,30 @@
             .live-queue-text .live-queue-house, .research-overview__waiting-meta .live-waiting-house, .live-queue-text .live-queue-hist { min-height: 32px; }
         }
         .live-queue-note { display: block; margin-top: 1px; font-size: 12px; color: var(--text-light); overflow-wrap: anywhere; }
+        /* A task holding the person's answer until the agent takes it up (spec 185 §4): its line with Edit answer and
+           Take back, the answer's text indented under it (no frame), the edit form or the take-back's confirmation. */
+        .live-queue-note.live-queue-answered { margin-top: 2px; }
+        .live-queue-answered .live-queue-answer-acts .link-button { margin-left: 10px; font-size: 12px; }
+        .live-queue-answer-text {
+            display: block; margin-top: 3px; padding-left: 12px; font-size: 12.5px; line-height: 1.45;
+            color: var(--text-light); white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        .live-queue-answer-text .link-button { font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+        .live-queue-answer-form { display: block; margin-top: 6px; }
+        .live-queue-undo { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--text); }
+        .live-queue-undo__text { margin: 0; }
+        .live-queue-undo .waiting-answer__foot { flex-wrap: wrap; align-items: center; }
+        .live-queue-undo .waiting-answer__error:empty { display: none; }
+        .waiting-answer__cut { margin: 0; font-size: 12px; color: var(--text-faint); }
+        .queue-answer-dialog .live-queue-answered { margin: 0 0 4px; font-size: 12px; color: var(--text-light); }
+        .queue-answer-dialog .live-queue-answer-text { margin: 0 0 4px; }
+        @media (pointer: coarse) {
+            .live-queue-answered .live-queue-answer-acts .link-button, .live-queue-answer-text .link-button { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .live-queue-answered .live-queue-answer-acts { display: flex; flex-wrap: wrap; gap: 0 14px; }
+            .live-queue-answered .live-queue-answer-acts .link-button { margin-left: 0; }
+        }
         .live-queue-more {
             flex: none; width: 26px; height: 22px; padding: 0; cursor: pointer;
             border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);

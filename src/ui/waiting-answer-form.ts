@@ -115,12 +115,19 @@ export interface WaitingAnswerFormOptions {
     replace?: (text: string, answer: LiveAnswered) => Promise<WaitingAnswerSendResult>;
     /** The showcase (spec 143 K4.1): the form is seen, its Send greyed by the host's mark (`markShowcaseOff`), nothing sent. */
     sendOff?: (send: HTMLElement) => void;
+    /**
+     * An answer kept until the agent takes it up, changed (spec 185 §5): the field starts with its text, no draft is
+     * read or kept (the draft is the task's next answer's); `cut`: only its start is known here, said under the field.
+     */
+    edit?: { text: string; cut: boolean };
 }
 
 /** Where and when an answer given meanwhile was given ("on the device Phone", "14:41"; spec 185 §5). */
 export function answeredWhereWhen(a: LiveAnswered, now = Date.now()): { where: string; when: string } {
     const T = strings.live.waitingTask;
-    const where = a.givenIn === 'terminal' ? T.answeredInResearch : a.device?.name ? T.answeredOnDevice(a.device.name) : T.answeredInApp;
+    // A word of where it was given not known here (and no device): where is not said.
+    const where = a.givenIn === 'terminal' ? T.answeredInResearch : a.device?.name ? T.answeredOnDevice(a.device.name)
+        : a.givenIn === 'app' ? T.answeredInApp : '';
     const at = Date.parse(a.at);
     return { where, when: Number.isFinite(at) ? formatLiveClock(at, now, getCurrentLanguage()) : '' };
 }
@@ -154,6 +161,8 @@ export class WaitingAnswerForm {
     private timer: ReturnType<typeof setTimeout> | null = null;
     private busy = false;
     private err: WaitingAnswerError | null = null;
+    /** Why a send failed, when the host knows better than "failed" (an answer changed meanwhile, spec 185 §5); cleared by the next send. */
+    refusal = '';
     private finished = false;
     private readonly choices: HTMLInputElement[] = [];
     private readonly takeBackButtons: HTMLButtonElement[] = [];
@@ -204,7 +213,8 @@ export class WaitingAnswerForm {
         this.textarea.rows = opts.fixed || opts.check ? 2 : 4;
         this.textarea.maxLength = opts.fixed ? WAITING_ANSWER_MAX - [...opts.fixed].length - 1 : WAITING_ANSWER_MAX;
         this.textarea.placeholder = opts.placeholder ?? (opts.check ? T.checkNotePlaceholder : T.answerPlaceholder);
-        this.textarea.value = opts.fixed ? '' : readWaitingDraft(opts.treeId, opts.task);
+        this.textarea.value = opts.edit ? opts.edit.text : opts.fixed ? '' : readWaitingDraft(opts.treeId, opts.task);
+        if (opts.edit) this.root.classList.add('is-edit');
         if (opts.fixed) this.root.classList.add('is-fixed');
         this.textarea.setAttribute('aria-describedby', `${id}-hint ${id}-error`);
         const foot = node('div', 'waiting-answer__foot');
@@ -266,6 +276,8 @@ export class WaitingAnswerForm {
             this.filesList.hidden = true;
             this.root.append(this.filesList, add, input);
         }
+        // Only the answer's start is known here (its excerpt, spec 185 §5): said quietly under the field.
+        if (opts.edit?.cut) this.root.appendChild(node('p', 'waiting-answer__cut', T.answerEditCut));
         this.root.append(foot, this.errorLine);
         if (opts.buttons !== false) {
             const row = node('div', 'waiting-answer__buttons');
@@ -359,7 +371,7 @@ export class WaitingAnswerForm {
     keepDraftNow(): void {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
-        if (!this.finished && !this.opts.fixed) writeWaitingDraft(this.opts.treeId, this.opts.task, this.textarea.value);
+        if (!this.finished && !this.opts.fixed && !this.opts.edit) writeWaitingDraft(this.opts.treeId, this.opts.task, this.textarea.value);
     }
 
     async submit(): Promise<WaitingAnswerOutcome | null> {
@@ -383,6 +395,7 @@ export class WaitingAnswerForm {
 
     private async run(go: () => Promise<WaitingAnswerSendResult>): Promise<WaitingAnswerOutcome> {
         this.keepDraftNow();
+        this.refusal = '';
         this.busy = true;
         this.update();
         let outcome: WaitingAnswerOutcome;
@@ -403,7 +416,7 @@ export class WaitingAnswerForm {
             this.finished = true;
             this.err = null;
             this.files = [];
-            if (!this.opts.fixed) clearWaitingDraft(this.opts.treeId, this.opts.task);
+            if (!this.opts.fixed && !this.opts.edit) clearWaitingDraft(this.opts.treeId, this.opts.task);
         } else {
             this.err = outcome === 'busy' || outcome === 'fail' || outcome === 'unpaired' ? outcome : null;
         }
@@ -519,7 +532,10 @@ export class WaitingAnswerForm {
         const n = [...this.textarea.value].length;
         this.count.textContent = n >= WAITING_ANSWER_COUNT_FROM ? T.answerCount(n, WAITING_ANSWER_MAX) : '';
         this.count.hidden = n < WAITING_ANSWER_COUNT_FROM;
-        this.errorLine.textContent = this.err === 'busy' ? T.answerBusy : this.err === 'fail' ? T.answerFail
+        // An answer changed: no draft to speak of (spec 185 §5).
+        const edit = !!this.opts.edit;
+        this.errorLine.textContent = this.err === 'busy' ? (edit ? T.answerWriteBusy : T.answerBusy)
+            : this.err === 'fail' ? (this.refusal || (edit ? T.answerWriteFail : T.answerFail))
             : this.err === 'unpaired' ? T.checkUnpaired : '';
         this.errorLine.hidden = !this.err;
         this.root.classList.toggle('has-error', !!this.err);
@@ -534,7 +550,7 @@ export class WaitingAnswerForm {
             this.sendBtn.textContent = this.err && this.err !== 'unpaired' ? T.retry : this.opts.sendLabel?.() ?? T.answerSend;
             if (!this.opts.sendOff) this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));
         }
-        if (this.draftLine) this.draftLine.hidden = !(this.err && !this.opts.fixed && this.textarea.value.trim());
+        if (this.draftLine) this.draftLine.hidden = edit || !(this.err && !this.opts.fixed && this.textarea.value.trim());
         this.opts.onChange?.(this);
     }
 }

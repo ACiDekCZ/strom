@@ -27,6 +27,7 @@ import { allMedia } from '../media.js';
 import { cloneTreeDataAsJson } from '../clone.js';
 import { noteOverviewSectionRows } from './overview-columns-ui.js';
 import { waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
+import { answeredQueueTag, queueAnswerEditable, queueAnswerTaken } from './queue-answered-ui.js';
 import { keepTableViews } from '../table-views-data.js';
 import { keepHouses } from '../houses.js';
 import { stampResearchTree } from '../person-lists-data.js';
@@ -866,6 +867,8 @@ export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQ
 
 /** A task set to come next with `queue.next` (its "next" tag). */
 function queueNextTagged(q: LiveQueueItem, s: LiveSession): boolean {
+    // An answered task (spec 185 §4): "Answered" instead of "next".
+    if (q.answered) return false;
     return q.state === 'next' && q.own === 'next' && queueNextOffered(s);
 }
 
@@ -881,6 +884,8 @@ function markQueueNextRow(li: HTMLElement, text: HTMLElement, q: LiveQueueItem, 
         }
         text.append(' ', tag);
     }
+    // Holding the person's answer until the agent takes it up (spec 185 §4): "Answered"; taken up meanwhile, no tag.
+    if (q.answered && !queueAnswerTaken(s, q.id)) text.append(' ', answeredQueueTag());
     if (queueRowFlash(q.id) || agentTaskRowFlash(q.id)) {
         li.classList.add('research-queue__row--flash');
         if (!li.hasAttribute('tabindex')) li.tabIndex = -1;
@@ -922,7 +927,7 @@ export function queueHoldNote(q: LiveQueueItem, s: LiveSession, cls = 'live-queu
 function queueRowMenu(s: LiveSession, q: LiveQueueItem, canTask: boolean, canOrder: boolean): boolean {
     // The showcase (spec 143 K4.1): no task's ⋯ (its order and its writes), the Queue's greyed actions say why.
     if (inShowcase()) return false;
-    return canTask || canOrder || (queueNextOffered(s) && queueNextFor(s, q));
+    return canTask || canOrder || (queueNextOffered(s) && queueNextFor(s, q)) || (!!q.answered && queueAnswerEditable(s));
 }
 
 /**
@@ -934,8 +939,8 @@ function appendQueueNote(text: HTMLElement, q: LiveQueueItem, s: LiveSession): v
     // Who holds the task, or who uses its archive (spec 127): before anything else, whatever its place.
     const held = queueHoldNote(q, s);
     if (held) text.appendChild(held);
-    // `queue.next`: a task set to come next carries its tag instead of the sentence.
-    if (queueNextTagged(q, s)) return;
+    // `queue.next`: a task set to come next carries its tag instead of the sentence; an answered one its line (spec 185 §4).
+    if (queueNextTagged(q, s) || q.answered) return;
     const why = queueWhyText(q, s);
     if (why) {
         const note = el('span', 'live-queue-note live-queue-why', why);
@@ -6817,6 +6822,8 @@ export const researchUiMethods = uiModule({
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
             appendQueueNote(text, q, s);
+            // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
+            this.appendQueueAnswered(text, q, s, directions);
             this.appendQueueInstruction(text, q);
             const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
@@ -6854,6 +6861,8 @@ export const researchUiMethods = uiModule({
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
             appendQueueNote(text, q, s);
+            // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
+            this.appendQueueAnswered(text, q, s, directions);
             this.appendQueueInstruction(text, q);
             const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
@@ -7523,6 +7532,7 @@ export const researchUiMethods = uiModule({
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
             appendQueueNote(text, q, s);
+            if (!parked) this.appendQueueAnswered(text, q, s, true);
             // The task's number (lit when it matched), the person who matched, "deferred".
             const how = list.match?.[q.id];
             const meta = el('span', 'live-queue-meta');
@@ -7651,7 +7661,10 @@ export const researchUiMethods = uiModule({
         const s = researchSession();
         const q = liveQueueItem(s, task);
         // `queue.next`: "Do next" (exact Undo) first, also without branches; not for a task first already, at work or set aside.
-        const { next: nextOn, orders } = taskMenuOrders(s, q);
+        const { next: nextOn, orders: allOrders } = taskMenuOrders(s, q);
+        // An answered task is first already (spec 185 §5): its answer's change and take-back instead of "Do next".
+        const answered = s && q?.answered && !queueAnswerTaken(s, q.id) && queueAnswerEditable(s) ? q.answered : null;
+        const orders = answered ? allOrders.filter(o => o !== 'next') : allOrders;
         // On a phone, with `queue.next`: a sheet at the bottom titled by the task.
         const sheet = nextOn && !!q && window.matchMedia('(max-width: 640px)').matches;
         if (sheet && q) {
@@ -7663,6 +7676,32 @@ export const researchUiMethods = uiModule({
             const title = el('div', 'live-task-menu__title');
             title.append(el('span', 'live-task-menu__num', q.id), document.createTextNode(` ${q.text}`));
             menu.appendChild(title);
+        }
+        if (answered) {
+            const T = strings.live.waitingTask;
+            // In the overview's Queue under the row, elsewhere (the small panel) a dialog.
+            const inline = !!anchor.closest('#research-overview');
+            const items: [string, string, string | undefined, () => void][] = [
+                ['answer-edit', T.answerEdit, undefined, () => this.openQueueAnswerEdit(task, inline)],
+            ];
+            if (answered.undo) items.push(['answer-undo', T.answerUndo, T.answerUndoHint, () => this.openQueueAnswerUndo(task, inline)]);
+            for (const [what, label, hint, run] of items) {
+                const item = el('div', 'context-menu-item research-direction-menu__item');
+                item.setAttribute('role', 'menuitem');
+                item.tabIndex = -1;
+                item.dataset.action = what;
+                item.appendChild(el('span', 'research-direction-menu__label', label));
+                if (hint) item.appendChild(el('span', 'research-direction-menu__hint', hint));
+                const go = (): void => { this.closeLiveTaskMenu(); run(); };
+                item.onclick = go;
+                item.onkeydown = (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+                };
+                menu.appendChild(item);
+            }
+            const sep = el('div', 'context-menu-divider');
+            sep.setAttribute('role', 'separator');
+            menu.appendChild(sep);
         }
         if (s && q && orders.length > 0) {
             const L = strings.live;
