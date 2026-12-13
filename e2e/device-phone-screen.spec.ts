@@ -915,6 +915,44 @@ test.describe('Dock (en)', () => {
     });
 });
 
+/** The UI check of spec 185 on a device's Research screen: the answer's sheet in German, light and dark, a long office. */
+test.describe('Answer on a device (de, spec 185 §7)', () => {
+    test.use({ locale: 'de-DE', timezoneId: 'UTC' });
+    const at = (min: number): string => new Date(T - min * 60_000).toISOString();
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(T);
+        gw.clockOffsetMs = T - Date.now();
+    });
+    for (const theme of ['light', 'dark'] as const) {
+        test(`at 390 (${theme}): the letter's sheet with the question, the sentence and Process now fits`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.emulateMedia({ colorScheme: theme });
+            gw.agent = { start: true };
+            waitingResearch(gw, { n: 1, items: [{
+                id: 'T0012', kind: 'letter', section: 'letter', phase: 'todo', what: 'Brief an das Pfarramt Mlýnky nad Bystřicí wegen der Taufe von Jan Pýchavka',
+                on: 'Das Pfarramt fragen, ob es die Taufe von Jan Pýchavka (um 1851) führt und eine Abschrift des Eintrags schicken kann.', at: at(30),
+                group: { key: 'to:Pfarramt Mlýnky nad Bystřicí', name: 'Pfarramt Mlýnky nad Bystřicí', kind: 'office' }, person: 'P0001', do: ['answer', 'sent'],
+            }] }, () => undefined, ['agent.start'], ['waiting.answer', 'waiting.answer.edit']);
+            await seeds(page);
+            await pairedOnScreen(page, gw);
+            await waitRow(page, 'T0012').locator('.phone-wait__btn').first().click();
+            const sheet = page.locator('#phone-waiting-answer');
+            await expect(sheet.locator('.waiting-answer__label')).toHaveText('Antwort zum Brief');
+            await sheet.locator('textarea').fill('Das Pfarramt hat den Eintrag: getauft am 3. März 1851.');
+            await expect(sheet.locator('.phone-answer__now')).toContainText('Jetzt bearbeiten');
+            expect(await sheet.evaluate((o) => [o, ...o.querySelectorAll<HTMLElement>('*')]
+                .filter(n => n.scrollWidth > n.clientWidth + 1 && !['hidden', 'clip', 'auto', 'scroll'].includes(getComputedStyle(n).overflowX) && n.clientWidth > 0)
+                .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`))).toEqual([]);
+            const send = (await sheet.locator('.phone-answer__send').boundingBox())!;
+            const now = (await sheet.locator('.phone-answer__now').boundingBox())!;
+            expect(now.y).toBeGreaterThanOrEqual(send.y + send.height);
+            expect(now.y + now.height).toBeLessThanOrEqual(844);
+            const snap = process.env.SNIMKY_185;
+            if (snap) await page.screenshot({ path: `${snap}/185-telefon-zarizeni-390-${theme}.png` });
+        });
+    }
+});
+
 test.describe('Dock (de)', () => {
     test.use({ locale: 'de-DE' });
 

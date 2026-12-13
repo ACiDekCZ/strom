@@ -701,3 +701,96 @@ test.describe('German: an answered task fits', () => {
         }
     }
 });
+
+/** Boxes of the visible parts under `root` that overlap one another (siblings only, as drawn): their classes. */
+const overlapsIn = (page: Page, root: string, parts: string) => page.locator(root).evaluate((o, sel) => {
+    const out: string[] = [];
+    const groups = new Map<Element, DOMRect[]>();
+    for (const n of o.querySelectorAll<HTMLElement>(sel)) {
+        const r = n.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || getComputedStyle(n).visibility === 'hidden') continue;
+        const list = groups.get(n.parentElement!) ?? [];
+        for (const q of list) {
+            if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) out.push(n.className);
+        }
+        list.push(r);
+        groups.set(n.parentElement!, list);
+    }
+    return out;
+}, parts);
+
+/**
+ * The UI check of spec 185 (the role's rule): the answer's form in German at 1440, 1024 and 390, light and dark,
+ * with a long name (an office of 32 characters, a long task): the overview's form rolled out (1440), the sheet from
+ * below (1024), a phone's full-screen sheet (390), the small panel's dialog (1440) and the start of Process now with
+ * its answer's line. Nothing wider than its box, nothing over another. Screenshots when SNIMKY_185 names a folder.
+ * The Queue's Answered and Edit answer were checked by 185B ("German: an answered task fits").
+ */
+test.describe('UI check (spec 185): the answer and Process now in German', () => {
+    test.use({ locale: 'de-DE' });
+    const LONG_OFFICE = { key: 'to:Matriční úřad Smrkov nad Lipovou', name: 'Matriční úřad Smrkov nad Lipovou', kind: 'office' };
+    const long = (b: Bridge) => {
+        b.features = WORK;
+        b.waiting[0] = { ...b.waiting[0], group: LONG_OFFICE, to: LONG_OFFICE.name,
+            what: 'Napsat Matričnímu úřadu Smrkov nad Lipovou o sňatek Josefa Fíška s Annou Svobodovou' };
+    };
+    const FORM_PARTS = '.waiting-answer > *, .waiting-answer__buttons > *, .waiting-answer__foot > *';
+    const snap = process.env.SNIMKY_185;
+    for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+        for (const theme of ['light', 'dark'] as const) {
+            test(`at ${width}px (${theme}): the answer's form fits, Process now with it`, async ({ page }) => {
+                await page.clock.setFixedTime(new Date('2026-12-10T13:41:00Z'));
+                await page.emulateMedia({ colorScheme: theme });
+                await follow(page, long, { width, height });
+                if (width > 640) await openOverview(page);
+                else {
+                    await page.locator('#live-panel .live-panel-toggle').click();
+                    await expect(page.locator('#research-overview')).toHaveClass(/research-overview--sheet/);
+                }
+                const ov = page.locator('#research-overview');
+                for (const head of await ov.locator('.research-overview__waiting-group[aria-expanded="false"]').all()) await head.click();
+                const item = itemOf(page, 'T0101');
+                await item.locator('.research-overview__waiting-row').click();
+                let root: string;
+                if (width > 1024) {
+                    root = '#research-overview .research-overview__waiting-item[data-id="T0101"]';
+                    await expect(item.locator('.waiting-answer__now')).toContainText('Jetzt bearbeiten');
+                } else {
+                    await item.locator('.waiting-answer__more .waiting-action').first().click();
+                    root = width > 640 ? '.waiting-answer-list' : '.waiting-answer-sheet';
+                    await expect(page.locator(root)).toBeVisible();
+                }
+                const form = page.locator(root);
+                await form.locator('.waiting-answer__text').fill('Matrika zápis má, kopie přijde poštou do konce měsíce.');
+                await expect(form.locator('.waiting-answer__now')).toContainText('Jetzt bearbeiten');
+                expect(await spillOf(page, root)).toEqual([]);
+                expect(await overlapsIn(page, root, FORM_PARTS)).toEqual([]);
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+                if (snap) await page.screenshot({ path: `${snap}/185-formular-${width}-${theme}.png` });
+                // Process now: the start of this task, its answer's line under it.
+                await form.locator('.waiting-answer__now').click();
+                const dialog = page.locator('#queue-work-modal [role="dialog"]');
+                await expect(dialog).toBeVisible();
+                await expect(dialog.locator('.queue-work__first-with')).toHaveText(/^mit der Antwort von /);
+                expect(await spillOf(page, '#queue-work-modal [role="dialog"]')).toEqual([]);
+                if (snap) await page.screenshot({ path: `${snap}/185-zpracovat-hned-${width}-${theme}.png` });
+            });
+        }
+    }
+
+    for (const theme of ['light', 'dark'] as const) {
+        test(`the small panel's dialog at 1440 (${theme}) fits with Process now`, async ({ page }) => {
+            await page.emulateMedia({ colorScheme: theme });
+            await follow(page, long, { width: 1440, height: 900 });
+            await page.locator('#live-panel .live-waiting-row[data-waiting-id="T0101"] .live-waiting-answer[data-action="answer"]').click();
+            const root = '#waiting-dialog .waiting-dialog';
+            const dialog = page.locator(root);
+            await expect(dialog).toBeVisible();
+            await dialog.locator('.waiting-answer__text').fill('Matrika zápis má.');
+            await expect(dialog.locator('.waiting-answer__now')).toContainText('Jetzt bearbeiten');
+            expect(await spillOf(page, root)).toEqual([]);
+            expect(await overlapsIn(page, root, FORM_PARTS)).toEqual([]);
+            if (snap) await page.screenshot({ path: `${snap}/185-dialog-1440-${theme}.png` });
+        });
+    }
+});
