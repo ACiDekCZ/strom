@@ -15456,7 +15456,10 @@ const stringsEN = {
             return `Starts after the current task${parts.length ? ` (${parts.join(', ')})` : ''}.`;
         },
         idleNow: 'The research is idle: the check starts right away in the research terminal.',
-        nowLimit: (n: number, max: number) => `${n === 1 ? '1 agent is' : `${n} agents are`} already running (at most ${max}). The check starts after the current task.`,
+        nowLimit: (n: number, max: number, before: number | null = null, m: number | null = null) => {
+            const parts = [before !== null && before > 0 ? `${nEn(before, 'task', 'tasks')} ahead` : '', m !== null ? `in about ${m} min` : ''].filter(Boolean);
+            return `${n === 1 ? '1 agent is' : `${n} agents are`} already running (at most ${max}). The check starts after the current task${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
         nowBigA: 'Large check: the research finishes the rest after the current task.',
         effectQueue: 'Creates a task in the research queue.',
         aiAskFailed: (why: string) => `The research did not take the AI check: ${why}`,
@@ -30685,7 +30688,10 @@ const stringsCZ: StringsType = {
             return `Začne po aktuálním úkolu${parts.length ? ` (${parts.join(', ')})` : ''}.`;
         },
         idleNow: 'Výzkum teď nic nedělá: kontrola začne hned v terminálu výzkumu.',
-        nowLimit: (n: number, max: number) => `Teď už ${n === 1 ? 'běží 1 agent' : `běží ${nCs(n, 'agent', 'agenti', 'agentů')}`} (nejvíc ${max}). Kontrola začne po aktuálním úkolu.`,
+        nowLimit: (n: number, max: number, before: number | null = null, m: number | null = null) => {
+            const parts = [before !== null && before > 0 ? `před ní ${nCs(before, 'úkol', 'úkoly', 'úkolů')}` : '', m !== null ? `asi za ${m} min` : ''].filter(Boolean);
+            return `Teď už ${n === 1 ? 'běží 1 agent' : `běží ${nCs(n, 'agent', 'agenti', 'agentů')}`} (nejvíc ${max}). Kontrola začne po aktuálním úkolu${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
         nowBigA: 'Velká kontrola: zbytek dokončí výzkum po aktuálním úkolu.',
         effectQueue: 'Založí úkol ve frontě výzkumu.',
         aiAskFailed: (why: string) => `Výzkum AI kontrolu nepřijal: ${why}`,
@@ -45796,7 +45802,10 @@ const stringsDE: StringsType = {
             return `Beginnt nach der aktuellen Aufgabe${parts.length ? ` (${parts.join(', ')})` : ''}.`;
         },
         idleNow: 'Die Forschung ruht gerade: Die Prüfung beginnt sofort im Terminal der Forschung.',
-        nowLimit: (n: number, max: number) => `${n === 1 ? 'Es läuft bereits 1 Agent' : `Es laufen bereits ${n} Agenten`} (höchstens ${max}). Die Prüfung beginnt nach der aktuellen Aufgabe.`,
+        nowLimit: (n: number, max: number, before: number | null = null, m: number | null = null) => {
+            const parts = [before !== null && before > 0 ? `${nDe(before, 'Aufgabe', 'Aufgaben')} davor` : '', m !== null ? `in etwa ${m} Min.` : ''].filter(Boolean);
+            return `${n === 1 ? 'Es läuft bereits 1 Agent' : `Es laufen bereits ${n} Agenten`} (höchstens ${max}). Die Prüfung beginnt nach der aktuellen Aufgabe${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
         nowBigA: 'Große Prüfung: Den Rest erledigt die Forschung nach der aktuellen Aufgabe.',
         effectQueue: 'Legt eine Aufgabe in der Warteschlange der Forschung an.',
         aiAskFailed: (why: string) => `Die Forschung hat die KI-Prüfung nicht angenommen: ${why}`,

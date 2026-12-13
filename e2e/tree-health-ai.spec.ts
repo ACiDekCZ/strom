@@ -397,7 +397,8 @@ test.describe('tree check: when the AI check starts', () => {
         await dlg(page).locator('[data-kdlg="ai-rec"]').click();
         await expect(when(page).locator('[data-when="now"]')).toHaveAttribute('aria-disabled', 'true');
         await expect(when(page).locator('[data-when="after"]')).toHaveAttribute('aria-pressed', 'true');
-        await expect(when(page).locator('.kst-when-t')).toContainText('3 agents are already running (at most 3). The check starts after the current task.');
+        // 184 C1: one sentence, the wait in its brackets ("starts after the current task" said once).
+        await expect(when(page).locator('.kst-when-t')).toHaveText(/^3 agents are already running \(at most 3\)\. The check starts after the current task \(3 tasks ahead(, in about \d+ min)?\)\.$/);
         await when(page).locator('[data-when="now"]').click({ force: true });
         await expect(when(page).locator('[data-when="after"]')).toHaveAttribute('aria-pressed', 'true');
         await expect(dlg(page).locator('[data-kdlg="go"] .research-open-mark')).toHaveCount(0);

@@ -214,9 +214,22 @@ describe('when the AI check starts (spec 184 §9)', () => {
             expect(strings.health.afterWait(2, 20)).toBe('Začne po aktuálním úkolu (před ní 2 úkoly, asi za 20 min).');
             expect(strings.health.afterWait(5, null)).toBe('Začne po aktuálním úkolu (před ní 5 úkolů).');
             expect(strings.health.nowLimit(3, 3)).toBe('Teď už běží 3 agenti (nejvíc 3). Kontrola začne po aktuálním úkolu.');
+            // 184 C1: the wait in brackets of the one sentence, "starts after the current task" said once.
+            expect(strings.health.nowLimit(3, 3, 3, 20)).toBe('Teď už běží 3 agenti (nejvíc 3). Kontrola začne po aktuálním úkolu (před ní 3 úkoly, asi za 20 min).');
+            expect(strings.health.nowLimit(3, 3, null, 20)).toBe('Teď už běží 3 agenti (nejvíc 3). Kontrola začne po aktuálním úkolu (asi za 20 min).');
+            for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+                setLanguage(l);
+                const one = strings.health.nowLimit(3, 3, 2, 20);
+                expect(one).toMatch(/\(.*2.*20.*\)\.$/);
+            }
+            setLanguage('en');
+            expect(strings.health.nowLimit(1, 2, 1, null)).toBe('1 agent is already running (at most 2). The check starts after the current task (1 task ahead).');
+            setLanguage('de');
+            expect(strings.health.nowLimit(3, 3, 3, 20)).toBe('Es laufen bereits 3 Agenten (höchstens 3). Die Prüfung beginnt nach der aktuellen Aufgabe (3 Aufgaben davor, in etwa 20 Min.).');
             setLanguage('pl');
             expect(strings.health.nowLimit(5, 5)).toBe('Działa już 5 agentów (najwyżej 5). Kontrola zacznie się po bieżącym zadaniu.');
             expect(strings.health.nowLimit(3, 3)).toBe('Działają już 3 agenci (najwyżej 3). Kontrola zacznie się po bieżącym zadaniu.');
+            expect(strings.health.nowLimit(3, 3, 3, 20)).toBe('Działają już 3 agenci (najwyżej 3). Kontrola zacznie się po bieżącym zadaniu (przed nią 3 zadania, za ok. 20 min).');
         } finally {
             setLanguage('en');
         }

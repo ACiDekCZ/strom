@@ -383,7 +383,8 @@ export const treeHealthDialogMethods = uiModule({
             + `<span class="kst-when-long">${esc(long)}</span><span class="kst-when-short" aria-hidden="true">${esc(short)}</span></button>`;
         const est = st.estimate && st.estimateKey === this.healthDialogEstimateKey() ? st.estimate : null;
         const said = offer.limit
-            ? [h.nowLimit(offer.limit.running, offer.limit.max), this.healthDialogAfterText()]
+            // One sentence (184 C1): "starts after the current task" said once, the wait in its brackets.
+            ? [h.nowLimit(offer.limit.running, offer.limit.max, ...this.healthDialogAfterWait())]
             : when === 'now'
                 ? [h.nowTwoAgents, h.nowOpens, ...(!offer.finishes && est && est.sessions > 1 ? [h.nowBigA] : [])]
                 : [this.healthDialogAfterText(), h.effectQueue];
@@ -393,14 +394,19 @@ export const treeHealthDialogMethods = uiModule({
                 <p class="kst-muted kst-when-t" aria-live="polite">${esc(said.join(' '))}</p></section>`;
     },
 
-    /** "Starts after the current task (2 tasks ahead, in about 20 min)." */
-    healthDialogAfterText(): string {
+    /** What waits before the check (tasks ahead, about how many minutes); null: not known. */
+    healthDialogAfterWait(): [number | null, number | null] {
         const st = dlg;
         const live = st ? healthBridgeOf(st.treeId) : null;
         // Ahead of it (the check is first in the queue): what works now, by the runs at work (`run.lines`) or the workers.
         const working = live?.limits?.running ?? live?.working?.length ?? 0;
         const before = working > 0 ? working : null;
-        return strings.health.afterWait(before, live ? healthWaitMinutes(live.working, live.work, Date.now()) : null);
+        return [before, live ? healthWaitMinutes(live.working, live.work, Date.now()) : null];
+    },
+
+    /** "Starts after the current task (2 tasks ahead, in about 20 min)." */
+    healthDialogAfterText(): string {
+        return strings.health.afterWait(...this.healthDialogAfterWait());
     },
 
     /** The estimate line over the footer (§2): built-in at once, the AI's minutes when asked. */

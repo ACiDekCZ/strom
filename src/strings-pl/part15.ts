@@ -292,7 +292,10 @@ export const plPart15: Pick<StringsType, 'health'> = {
             return `Zacznie się po bieżącym zadaniu${parts.length ? ` (${parts.join(', ')})` : ''}.`;
         },
         idleNow: 'Badania teraz nic nie robią: kontrola zacznie się od razu w terminalu badań.',
-        nowLimit: (n: number, max: number) => `${n === 1 ? 'Działa już 1 agent' : plPl(n, '', 'Działają już', 'Działa już') + ` ${n} ` + plPl(n, '', 'agenci', 'agentów')} (najwyżej ${max}). Kontrola zacznie się po bieżącym zadaniu.`,
+        nowLimit: (n: number, max: number, before: number | null = null, m: number | null = null) => {
+            const parts = [before !== null && before > 0 ? `przed nią ${nPl(before, 'zadanie', 'zadania', 'zadań')}` : '', m !== null ? `za ok. ${m} min` : ''].filter(Boolean);
+            return `${n === 1 ? 'Działa już 1 agent' : plPl(n, '', 'Działają już', 'Działa już') + ` ${n} ` + plPl(n, '', 'agenci', 'agentów')} (najwyżej ${max}). Kontrola zacznie się po bieżącym zadaniu${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+        },
         nowBigA: 'Duża kontrola: resztę badania dokończą po bieżącym zadaniu.',
         effectQueue: 'Zakłada zadanie w kolejce badań.',
         aiAskFailed: (why: string) => `Badania nie przyjęły kontroli AI: ${why}`,
