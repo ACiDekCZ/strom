@@ -36,7 +36,7 @@ test('the overview of the sample: summaries on idle callbacks, Life and health, 
         await expect(section(dialog, 'life').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'false');
         await expect(section(dialog, 'life').locator('.tov-sum')).toHaveText('adult lifespan 75 years');
         await expect(section(dialog, 'time').locator('.tov-sum')).toHaveText(/^\d+ men, \d+ women$/);
-        await expect(section(dialog, 'quality').locator('.tov-sum')).toHaveText('no errors');
+        await expect(section(dialog, 'quality').locator('.tov-sum')).toHaveText('no errors · 1 lead'); // the leads after "no errors" (spec 184 §1)
         for (const id of ['life', 'time', 'quality', 'highlights']) {
             await expect(section(dialog, id)).toHaveAttribute('data-ready', 'true');
         }

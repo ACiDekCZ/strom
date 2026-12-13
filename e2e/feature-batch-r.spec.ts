@@ -186,8 +186,8 @@ test('R4: Data quality in the tree overview shows all its blocks', async ({ page
     await expect(quality.locator('.tov-comp-row')).toHaveCount(4);
     // Structure: the unions, all in one family.
     await expect(quality.locator('[data-block="structure"]')).toContainText('All people are connected into one family.');
-    // Quick actions: data issues, clean places, split into families.
-    await expect(quality.locator('[data-block="actions"] .tov-btn')).toHaveCount(3);
+    // Quick actions: clean places, split into families (the data issues live in the tree check's report, spec 184).
+    await expect(quality.locator('[data-block="actions"] .tov-btn')).toHaveCount(2);
 
     // The header counts the real persons in the sample.
     const people = await page.locator('#tree-overview-modal .tov-nums').innerText();

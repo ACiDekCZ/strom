@@ -95,7 +95,7 @@ test.describe('a task asking to take back (task.takeBack) on a computer', () => 
         const bridge = await follow(page, { width: 1440, height: 900 });
         await openOverview(page);
         const item = await openItem(page, 'T0410');
-        await item.locator('.waiting-actions [data-action="answer"]').click();
+        // Another item's answer is rolled out in its detail at once (spec 185 §1, D5).
         const form = item.locator('.waiting-answer');
         await expect(form.locator('.waiting-answer__take-back-what')).toHaveText('The task asks to take back: E0003, E0002');
         const yes = form.locator('[data-take-back="yes"]');
@@ -115,7 +115,6 @@ test.describe('a task asking to take back (task.takeBack) on a computer', () => 
         const bridge = await follow(page, { width: 1440, height: 900 });
         await openOverview(page);
         const item = await openItem(page, 'T0410');
-        await item.locator('.waiting-actions [data-action="answer"]').click();
         await item.locator('.waiting-answer [data-take-back="no"]').click();
         await expect(page.locator('#research-overview .research-overview__waiting-item[data-id="T0410"]')).toHaveCount(0);
         expect(bridge.writes.map(w => [w.path, w.body.text])).toEqual([['T0410', 'ne']]);
@@ -133,12 +132,13 @@ test.describe('a task asking to take back (task.takeBack) on a computer', () => 
         expect(bridge.writes.map(w => [w.path, w.body.text])).toEqual([['T0410', 'ne'], ['T0411', 'In Lhotka, by the register of 1899.']]);
     });
 
-    test('an older research (the wait without task.takeBack): the task as before, answered in the research', async ({ page }) => {
+    test('an older research (the wait without task.takeBack): the answer as for any other item, no Yes / No', async ({ page }) => {
         await follow(page, { width: 1440, height: 900 }, ['waiting.groups', 'waiting.answer']);
         await openOverview(page);
         const item = await openItem(page, 'T0410');
-        await expect(item.locator('[data-action="answer"]')).toHaveText('Answer, opens in the research');
-        await expect(item.locator('.waiting-answer')).toHaveCount(0);
+        // Another item's answer is rolled out in its detail (spec 185 §1, D5), without the take-back question.
+        await expect(item.locator('.waiting-answer textarea')).toBeVisible();
+        await expect(item.locator('.waiting-answer__take-back')).toHaveCount(0);
         await expect(page.locator('[data-take-back]')).toHaveCount(0);
     });
 });

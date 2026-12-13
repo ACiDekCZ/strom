@@ -29965,7 +29965,10 @@
             width: 12px; height: 20px; padding: 0; margin: 0; border: 0; border-radius: 3px; background: none; box-shadow: none; min-height: 0;
             color: var(--text-faint); font-size: 11px; line-height: 20px; letter-spacing: -2px; cursor: grab; opacity: 0;
             touch-action: none;
+            /* The grip centred and its glyphs' empty sides cut: a wider font (Linux) never pushes it past its column. */
+            display: inline-flex; justify-content: center; overflow: hidden; white-space: nowrap;
         }
+        .research-direction__handle > span { flex: none; }
         .research-direction__handle.is-none { cursor: default; }
         .research-direction__handle:focus-visible { opacity: 1; outline: none; box-shadow: 0 0 0 2px var(--dir-drop); }
         @media (hover: hover) { .research-direction--managed:hover .research-direction__handle:not(.is-none) { opacity: 1; } }

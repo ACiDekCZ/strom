@@ -527,8 +527,12 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         const firstHouse = await picker.locator('[role="option"]')
             .evaluateAll(rows => rows.findIndex(r => r.classList.contains('person-picker-house')));
         expect(firstHouse).toBeGreaterThan(0);
-        for (let i = 0; i < firstHouse + 2; i++) await input.press('ArrowDown');
-        await expect(picker.locator('.person-picker-house').nth(1)).toHaveClass(/selected/);
+        // From the row selected now to the second house: a late redraw of the list (a slow machine) starts the walk again.
+        await expect(async () => {
+            const at = await picker.locator('[role="option"]').evaluateAll(rows => rows.findIndex(r => r.classList.contains('selected')));
+            for (let i = at; i < firstHouse + 1; i++) await input.press('ArrowDown');
+            await expect(picker.locator('.person-picker-house').nth(1)).toHaveClass(/selected/, { timeout: 1000 });
+        }).toPass({ timeout: 10_000 });
         const second = await picker.locator('.person-picker-house').nth(1).locator('.person-picker-name').textContent();
         await input.press('Enter');
         await onHousePage(page, second ?? '');
