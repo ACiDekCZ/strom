@@ -80,6 +80,7 @@ import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, par
 import { showcaseQueueActions } from './sample-why.js';
 import { TASK_INSTRUCTION_FEATURE } from '../research-link.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
+import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
 import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
@@ -391,6 +392,11 @@ export interface LiveSession {
     browser?: BrowserInfo;
     /** Work outside the directions by branches (its last status's `offLine`; absent: not said). */
     offLine?: LiveOffLine;
+    /**
+     * Suggestions of new directions (its last status's `suggest`, spec 183; absent: not said). The same print
+     * (`rev`) keeps the object held, so they are not drawn anew and one taken here meanwhile stays gone.
+     */
+    suggest?: LiveSuggest;
     /** The books of the tasks (its last status's `books`, spec 105; absent: not said). */
     books?: LiveBooks;
     /** Sections the panel folded by itself for lack of room (not remembered). */
@@ -4307,6 +4313,7 @@ export const researchUiMethods = uiModule({
         s.researches = status.researches;
         s.caps = status.caps;
         s.offLine = status.offLine;
+        s.suggest = suggestAfterStatus(s.suggest, status.suggest);
         s.books = status.books;
         s.update = status.update;
         s.busy = status.busy;
@@ -4973,6 +4980,7 @@ export const researchUiMethods = uiModule({
                 researches: status.researches,
                 ...(status.caps ? { caps: status.caps } : {}),
                 ...(status.offLine ? { offLine: status.offLine } : {}),
+                ...(status.suggest ? { suggest: status.suggest } : {}),
                 ...(status.books ? { books: status.books } : {}),
                 autoCollapsed: new Set(window.innerHeight < 700 ? ['queue'] : []),
                 seenWaiting: new Set(status.waiting.map(w => w.id)),
@@ -5407,6 +5415,7 @@ export const researchUiMethods = uiModule({
         s.researches = status.researches;
         s.caps = status.caps;
         s.offLine = status.offLine;
+        s.suggest = suggestAfterStatus(s.suggest, status.suggest);
         s.books = status.books;
         s.update = status.update;
         s.busy = status.busy;

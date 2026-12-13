@@ -21,6 +21,9 @@ import {
     sanitizeDirections, sanitizeOffLine, sanitizeOffLineBranch, sanitizeQueue, withAppVersion,
 } from './research-link.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
+import {
+    DIRECTIONS_SUGGEST_FEATURE, sanitizeClosedSuggestions, sanitizeSuggest, suggestionRef, type ClosedSuggestion, type LiveSuggest,
+} from './research-suggest.js';
 import { noteOwnWrite } from './research-own-writes.js';
 import type { ResearchBranch, ResearchLine, ResearchPlace } from './types.js';
 
@@ -219,6 +222,11 @@ export interface DirectionCreateBody {
      * `directions.move` in `features`): sent only when said, so an older research gets the body as before.
      */
     moveTasks?: boolean;
+    /**
+     * The suggestion it is made from ("S-A-P0062"; spec 183): only to a research with `directions.suggest`
+     * in `features` (an older one refuses a field it does not know), said in the research's record only.
+     */
+    suggestion?: string;
 }
 
 /** A branch's key ("B-P0031"), or null. */
@@ -226,8 +234,11 @@ export function offLineBranchRef(id: unknown): string | null {
     return researchBranchRef(id);
 }
 
-/** The body a new direction is sent with (`moveTasks` left out), or null when it is not one the research takes. */
-function directionCreateSent(body: DirectionCreateBody): Record<string, unknown> | null {
+/**
+ * The body a new direction is sent with (`moveTasks` left out), or null when it is not one the research takes.
+ * `suggestion` only with `directions.suggest` in the research's `features` (an older research refuses it, 400).
+ */
+export function directionCreateSent(body: DirectionCreateBody, features: readonly string[] | null = null): Record<string, unknown> | null {
     const person = researchPersonRef(body.person);
     const kinds = ['ancestors', 'descendants', 'question'];
     if (!person || !kinds.includes(body.direction)) return null;
@@ -235,6 +246,7 @@ function directionCreateSent(body: DirectionCreateBody): Record<string, unknown>
     const branch = body.branch === undefined ? undefined : offLineBranchRef(body.branch);
     if (body.branch !== undefined && !branch) return null;
     const limits = body.limits && (body.limits.generations !== undefined || body.limits.before !== undefined) ? body.limits : undefined;
+    const suggestion = features?.includes(DIRECTIONS_SUGGEST_FEATURE) ? suggestionRef(body.suggestion)?.id : undefined;
     return {
         person, direction: body.direction,
         ...(body.name?.trim() ? { name: body.name.trim() } : {}),
@@ -242,6 +254,7 @@ function directionCreateSent(body: DirectionCreateBody): Record<string, unknown>
         ...(limits ? { limits } : {}),
         ...(body.note?.trim() ? { note: body.note.trim() } : {}),
         ...(branch ? { branch } : {}),
+        ...(suggestion ? { suggestion } : {}),
     };
 }
 
@@ -251,10 +264,11 @@ const countOf = (v: unknown): number => typeof v === 'number' && Number.isIntege
 /**
  * Create a direction; it comes last in the order. 409 `directions.exists`: `existing` says which is there.
  * With `moveTasks` (spec 126 U10, `directions.move`): `moved` = the tasks moved into it (absent: not said).
+ * `features`: the research's (its `suggestion` is sent only with `directions.suggest`).
  */
-export function createDirection(base: string, body: DirectionCreateBody):
+export function createDirection(base: string, body: DirectionCreateBody, features: readonly string[] | null = null):
     Promise<BridgeWriteResult<{ direction: LiveDirection | null; moved?: number }>> {
-    const sent = directionCreateSent(body);
+    const sent = directionCreateSent(body, features);
     if (!sent) return Promise.resolve(notSent());
     const move = typeof body.moveTasks === 'boolean' ? { moveTasks: body.moveTasks } : {};
     return researchBridgeWrite(base, 'POST', 'directions', { ...sent, ...move }, r => ({
@@ -292,6 +306,24 @@ export function undoGather(base: string, researchId: string): Promise<BridgeWrit
     const id = researchDirectionRef(researchId);
     if (!id || id !== researchId) return Promise.resolve(notSent());
     return researchBridgeWrite(base, 'POST', `directions/${id}/gather/undo`, {}, r => ({ back: countOf(r.back) }));
+}
+
+/**
+ * Close a suggestion of a new direction, or offer a closed one again (`POST <token>/directions/suggest/<S…>
+ * {do}`, spec 183): `suggest` is the suggestions after it (as `/status.suggest`; null: not said). A branch
+ * closed is its answer "keep" (its item W-B-P… goes too). 404 `suggest.none` (code `none`): not suggested now
+ * (close) or not closed (reopen); 400 `suggest.body`; 409 `directions.archive`; 503 busy; a device 403.
+ */
+export function setSuggestion(base: string, id: string, what: 'close' | 'reopen'): Promise<BridgeWriteResult<{ suggest: LiveSuggest | null }>> {
+    const ref = suggestionRef(id);
+    if (!ref || ref.id !== id || (what !== 'close' && what !== 'reopen')) return Promise.resolve(notSent());
+    return researchBridgeWrite(base, 'POST', `directions/suggest/${ref.id}`, { do: what }, r => ({ suggest: sanitizeSuggest(r.suggest) }));
+}
+
+/** The suggestions closed that would be valid now, newest first (`GET <token>/directions/suggest?closed=1`). */
+export function fetchClosedSuggestions(base: string): Promise<BridgeWriteResult<{ closed: ClosedSuggestion[] }>> {
+    return researchBridgeWrite(base, 'GET', 'directions/suggest?closed=1', undefined,
+        r => Array.isArray(r.closed) ? { closed: sanitizeClosedSuggestions(r.closed) } : null);
 }
 
 /** A request not sent at all (its values are not what the research takes). */
