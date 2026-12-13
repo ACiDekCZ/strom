@@ -14,6 +14,7 @@ import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
 import { workingWhyText } from './research-offline-ui.js';
 import { DataManager } from '../data.js';
+import { newestScopeReport, hasUnreadAi, activeAi, type HealthReport } from '../tree-health.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { formatLiveClock } from '../live-time.js';
 import { Person, PersonId } from '../types.js';
@@ -542,7 +543,15 @@ interface DirectionMenuItem {
     mark?: ReturnType<typeof researchLinkMark>;
     /** Shown but not available (`aria-disabled`; its hint says why). */
     disabled?: boolean;
+    /** Something new to read in it (spec 184 §5: unread AI findings): the dot after its label. */
+    dot?: boolean;
     run: () => void;
+}
+
+/** The line's newest kept report of the tree check (spec 184 §5), when its tree is the open one. */
+export function lineHealthReport(s: LiveSession, lineId: string): HealthReport | null {
+    if (s.treeId !== DataManager.getCurrentTreeId()) return null;
+    return newestScopeReport(DataManager.getData().healthReports, { kind: 'line', id: lineId });
 }
 
 /**
@@ -983,6 +992,9 @@ export const researchDirectionsMethods = uiModule({
         more.dataset.direction = d.id;
         more.setAttribute('aria-label', L.dirMenu);
         more.setAttribute('aria-haspopup', 'menu');
+        // The line's check report with unread AI findings (spec 184 §5): the dot on the ⋯ until it is opened.
+        const kept = lineHealthReport(s, d.id);
+        if (kept && hasUnreadAi(kept)) more.insertAdjacentHTML('beforeend', '<span class="kst-dot on-btn" aria-hidden="true"></span>');
         if (view.down) holdForBridge(more);
         // Its state on its way: the spinner in the ⋯'s place, no menu meanwhile.
         else if (!drawRowMoreBusy(more, rowsBusy.view(d.id))) {
@@ -1058,6 +1070,9 @@ export const researchDirectionsMethods = uiModule({
         }
         // A paused one shows no limits (they stay in Edit).
         if (d.state !== 'paused') for (const t of limitTexts(d)) meta.appendChild(el('span', 'research-direction__limit', t));
+        // The line's AI check waiting or running (spec 184 §5): faint, at its end.
+        const kept = lineHealthReport(s, d.id);
+        if (kept && activeAi(kept)) meta.appendChild(el('span', 'research-direction__health', strings.health.lineRunning));
         return meta;
     },
 
@@ -1369,15 +1384,21 @@ export const researchDirectionsMethods = uiModule({
      * The ⋯ menu of a managed direction: Edit · Pause / Restart · End… ·
      * the moves it can make · Save as list… · Work on it (its agent in the terminal).
      */
-    /** "Check the line…" (spec 091 §1): the tree check's choice with the line's people. */
-    directionHealthItem(d: LiveDirection): DirectionMenuItem {
-        return {
-            do: 'health', label: strings.health.menuLine,
-            run: () => {
-                const ids = directionPersonIds(d);
-                this.openTreeHealthDialog({ scope: { kind: 'line', id: d.id, name: d.name || d.id, ...(ids ? { personIds: ids } : {}) } });
-            },
-        };
+    /**
+     * The line's tree check (spec 184 §5): its newest report ("Direction check report ›", the dot of unread AI
+     * findings) once there is one, and "Check the direction…" (the choice with the line's people).
+     */
+    directionHealthItems(s: LiveSession, d: LiveDirection): DirectionMenuItem[] {
+        const ids = directionPersonIds(d);
+        const scope = { kind: 'line' as const, id: d.id, name: d.name || d.id, ...(ids ? { personIds: ids } : {}) };
+        const kept = lineHealthReport(s, d.id);
+        return [
+            ...(kept ? [{
+                do: 'health-report', label: strings.health.menuLineReport, ...(hasUnreadAi(kept) ? { dot: true } : {}),
+                run: () => void this.openTreeHealthReport({ treeId: s.treeId, scope, reportId: kept.id }),
+            }] : []),
+            { do: 'health', label: strings.health.menuLine, run: () => this.openTreeHealthDialog({ scope }) },
+        ];
     },
 
     openManagedDirectionMenu(anchor: HTMLElement, s: LiveSession, d: LiveDirection): void {
@@ -1399,8 +1420,8 @@ export const researchDirectionsMethods = uiModule({
         }
         // Save as list (spec 084 §6, 6e): stays in the app, so no mark.
         if (!DataManager.listsReadOnly()) items.push(null, this.directionSaveListItem(d));
-        // The tree check of the line (spec 091 §1): the choice opens in the app, no mark.
-        items.push(this.directionHealthItem(d));
+        // The tree check of the line (spec 091 §1, 184 §5): its report and the choice, in the app, no mark.
+        items.push(...this.directionHealthItems(s, d));
         // Its own run (spec 126 U10 §1), before the conversation: held with the reason as its hint; absent while it runs.
         const offer = this.lineRunOffer(s, d);
         const runItem: DirectionMenuItem | null = offer?.kind === 'offer'
@@ -1441,7 +1462,7 @@ export const researchDirectionsMethods = uiModule({
         else rows.push({ id: 'device-dir-resume', label: L.dirResume, sub: L.dirResumeHint, run: () => void this.changeDirectionState(d, 'resume') });
         if (d.state !== 'done') rows.push({ id: 'device-dir-end', label: L.dirEndMenu, sub: L.dirEndHint, run: () => this.openDirectionEnd(anchor, d) });
         if (directionPersonIds(d)) rows.push({ id: 'device-dir-show', label: L.dirShow, run: () => this.showDirectionInTree(d, 'sheet') });
-        rows.push({ id: 'device-dir-health', label: strings.health.menuLine, run: () => this.directionHealthItem(d).run() });
+        for (const it of this.directionHealthItems(s, d)) rows.push({ id: it.do === 'health' ? 'device-dir-health' : 'device-dir-health-report', label: it.label, run: it.run });
         const pc = deviceComputerName();
         // A device that starts the agent (K3.15 `agent.start`): the conversation as on the computer, through the gateway.
         const work = d.state === 'active' && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: d.id }) : null;
@@ -1470,7 +1491,7 @@ export const researchDirectionsMethods = uiModule({
             if (items.length > 0) items.push(null);
             items.push(this.directionSaveListItem(d));
         }
-        items.push(this.directionHealthItem(d));
+        items.push(...this.directionHealthItems(s, d));
         const work = d.state === 'active' && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: d.id }) : null;
         if (work) {
             if (items.length > 0) items.push(null);
@@ -2040,6 +2061,7 @@ export const researchDirectionsMethods = uiModule({
             const label = el('span', 'research-direction-menu__label');
             if (it.mark) setResearchActionLabel(label, it.label, it.mark);
             else label.textContent = it.label;
+            if (it.dot) label.insertAdjacentHTML('beforeend', '<span class="kst-dot" aria-hidden="true"></span>');
             item.appendChild(label);
             if (it.hint) item.appendChild(el('span', 'research-direction-menu__hint', it.hint));
             if (it.disabled) {

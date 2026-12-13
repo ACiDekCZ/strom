@@ -153,4 +153,48 @@ test.describe('tree check with a research', () => {
         await expect(report(page).locator('.kst-sub')).toContainText('direction Předci: Jan Fíšek');
         await expect.poll(() => asked.at(-1)).toBe('line:G0001');
     });
+
+    test('a line\'s ⋯ opens its kept report without a new check, the dot on the ⋯ until it is read, AI running in its row (spec 184 §5)', async ({ page }) => {
+        await followManaged(page, { features: ['health'] });
+        const asked = await routeBuiltin(page);
+        const scope = { kind: 'line', id: 'G0001', name: 'Předci: Jan Fíšek' };
+        await page.evaluate((scope) => window.Strom.UI.openTreeHealthReport({ scope: scope as never }), scope);
+        await expect(report(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
+        const kept = () => page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? []) as Array<{ id: string; readAt?: string }>);
+        const [line] = await kept();
+        await page.evaluate((id) => {
+            const S = window.Strom;
+            S.DataManager.updateHealthReport(S.DataManager.getCurrentTreeId() as never, id, { aiRun: 'C0001', aiState: 'done', aiNew: 2, aiOpen: 2, readAt: undefined });
+        }, line.id);
+
+        await openOverview(page);
+        const more = directionRow(page, 'G0001').locator('.research-direction__more');
+        await expect(more.locator('.kst-dot.on-btn')).toBeVisible();
+        await expect(directionRow(page, 'G0002').locator('.research-direction__more .kst-dot')).toHaveCount(0);
+        await more.click();
+        const item = page.locator('#live-direction-menu [data-do="health-report"]');
+        await expect(item).toHaveText('Direction check report ›');
+        await expect(item.locator('.kst-dot')).toBeVisible();
+        await expect(page.locator('#live-direction-menu [data-do="health"]')).toHaveText('Check the direction…');
+        await item.click();
+        await expect(report(page).locator('.kst-rep[aria-current="true"] .kst-rep-scope')).toContainText('Předci: Jan Fíšek');
+        await expect.poll(async () => (await kept())[0].readAt).toBeTruthy();
+        expect(await kept()).toHaveLength(1);
+        expect(asked).toEqual(['line:G0001']);
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
+        await expect(more.locator('.kst-dot')).toHaveCount(0);
+
+        // An AI check of the line running: "AI running", faint, in its row.
+        await page.evaluate((id) => {
+            const S = window.Strom;
+            S.DataManager.updateHealthReport(S.DataManager.getCurrentTreeId() as never, id, { aiRun: 'C0002', aiState: 'running' });
+        }, line.id);
+        await page.keyboard.press('Escape');
+        await openOverview(page);
+        await expect(directionRow(page, 'G0001').locator('.research-direction__health')).toHaveText('AI running');
+        await expect(directionRow(page, 'G0002').locator('.research-direction__health')).toHaveCount(0);
+    });
 });

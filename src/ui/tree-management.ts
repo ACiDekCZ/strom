@@ -27,7 +27,7 @@ import {
 } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { pickMenuReport, healthMenuSignal } from '../tree-health.js';
+import { pickMenuReport, healthMenuSignal, newestScopeReport, hasUnreadAi } from '../tree-health.js';
 import { formatRelativeDateTime, formatTreeSize } from '../format.js';
 import { pendingMergeHasTarget, pendingMergeSourceName, pendingMergeTreeId } from '../tree-row.js';
 import { treeOrigin } from './tree-origin.js';
@@ -401,6 +401,12 @@ export const treeManagementMethods = uiModule({
             if (lit && !dot) row.querySelector('.actions-tree-chevron')?.insertAdjacentHTML('beforebegin', '<span class="kst-dot" aria-hidden="true"></span>');
             else if (!lit) dot?.remove();
         }
+        // A line's ⋯ in the research's overview (§5): its dot goes out once its report was read.
+        document.querySelectorAll<HTMLElement>('.research-direction__more[data-direction]').forEach(btn => {
+            const line = btn.dataset.direction ?? '';
+            const kept = newestScopeReport(reports, { kind: 'line', id: line });
+            if (!(kept && hasUnreadAi(kept))) btn.querySelector(':scope > .kst-dot')?.remove();
+        });
         // View mode: "Tree check" to read the report the menu would open (§11).
         const browseRow = document.getElementById('actions-view-health-row');
         if (browseRow) {
