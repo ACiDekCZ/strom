@@ -12,7 +12,7 @@
 import { scopedWaiting, waitingForImages } from '../research-waiting.js';
 import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
-import { branchViaText, workingWhyText } from './research-offline-ui.js';
+import { branchViaText, forgetBranchAnswered, noteBranchAnswered, workingWhyText } from './research-offline-ui.js';
 import { DataManager } from '../data.js';
 import { newestScopeReport, hasUnreadAi, activeAi, type HealthReport } from '../tree-health.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -29,10 +29,12 @@ import {
     foundParts, directionUnstarted, calendarDaysAgo,
 } from '../research-directions.js';
 import {
-    DirectionStateDo, DirectionWriteRefused, createDirection, directionRetryHelps, setDirectionState, setSuggestion, writeDirectionOrder,
+    DirectionStateDo, DirectionWriteRefused, createDirection, directionRetryHelps, fetchClosedSuggestions, setDirectionState, setSuggestion,
+    writeDirectionOrder,
 } from '../research-directions-write.js';
 import {
-    type LineSuggestion, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
+    type ClosedSuggestion, type LineSuggestion, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
+    dropWaitingOfSuggestion,
 } from '../research-suggest.js';
 import { bookYears } from '../book-blocks.js';
 import { undoInToast } from './toast.js';
@@ -290,6 +292,17 @@ let endedOpen = false;
 let suggestOpen = false;
 /** Suggestions closed here that the research no longer had (404 `suggest.none`): the note in their place while the print stays. */
 const suggestGone = new Map<string, { rev: string; at: number }>();
+/** "Closed (N)" unfolded under the suggestions (spec 183 §4): its list read once each time it unfolds. */
+let closedOpen = false;
+/**
+ * The closed suggestions read for the unfolded list: the bridge and the count (`/status.suggest.closed`) they
+ * were read at (another count: read again); `items` null while being read, `problem` when it failed.
+ */
+let closedRead: { base: string; closed: number; items: ClosedSuggestion[] | null; problem: RowProblem | null } | null = null;
+/** Closed suggestions that no longer apply (404 `suggest.none` on Back to the suggestions): the note in their place until read again. */
+const closedGone = new Set<string>();
+/** The key of a closed suggestion's row in `rowsBusy` / `rowProblems` (never a live suggestion's or a direction's). */
+const closedKey = (id: string): string => `closed:${id}`;
 /** A move not in the research's status yet: the bridge it was made at, the ids in their new order, the row moved last. */
 let pendingOrder: { base: string; order: string[]; moved: string } | null = null;
 /** The writer of the order, one per bridge. */
@@ -456,7 +469,7 @@ function playDirectionMoves(before: ReadonlyMap<string, number>): void {
 }
 
 /** A polite announcement for a screen reader (the order after a move). */
-function announceDirections(text: string): void {
+export function announceDirections(text: string): void {
     let region = document.getElementById('research-directions-live');
     if (!region) {
         region = el('div', 'research-directions__sr');
@@ -531,9 +544,9 @@ function focusDirectionControl(id: string, sel: string, fallback?: HTMLElement, 
 export function keepSuggestFocus(): () => void {
     const a = document.activeElement as HTMLElement | null;
     if (!a?.closest?.('#research-overview')) return () => {};
-    const row = a.closest<HTMLElement>('.research-suggest[data-suggestion]');
-    const sel = a.matches('[data-suggest="toggle"]') ? '[data-suggest="toggle"]'
-        : row && a.dataset.do ? `.research-suggest[data-suggestion="${CSS.escape(row.dataset.suggestion!)}"] [data-do="${CSS.escape(a.dataset.do)}"]`
+    const row = a.closest<HTMLElement>('.research-suggest[data-suggestion], .research-suggest__closed-row[data-suggestion]');
+    const sel = a.dataset.suggest ? `[data-suggest="${CSS.escape(a.dataset.suggest)}"]`
+        : row && a.dataset.do ? `.${row.classList[0]}[data-suggestion="${CSS.escape(row.dataset.suggestion!)}"] [data-do="${CSS.escape(a.dataset.do)}"]`
             : null;
     if (!sel) return () => {};
     return () => {
@@ -982,6 +995,205 @@ export const researchDirectionsMethods = uiModule({
         }
         items.append(...rows);
         list.appendChild(items);
+        this.appendSuggestFoot(list, s, mode, view);
+    },
+
+    /**
+     * Under the suggestions (spec 183 §4, §6): "Create all…" (two or more, where directions can be created)
+     * and "Closed (N)" (any closed): unfolded, the closed ones read from the research with Back to the
+     * suggestions each and the sentence of when one comes back by itself. Where nothing can be written, the
+     * count alone.
+     */
+    appendSuggestFoot(list: HTMLElement, s: LiveSession, mode: Mode, view: DirectionsView): void {
+        const sg = s.suggest;
+        if (!sg) return;
+        const L = strings.live;
+        const all = sg.items.length >= 2 && (view.canWrite || inShowcase());
+        if (sg.closed === 0) { closedOpen = false; closedRead = null; }
+        if (!all && sg.closed === 0) return;
+        const foot = el('div', 'research-suggest__foot');
+        if (all) {
+            const btn = el('button', 'link-button research-suggest__all', L.sugAll);
+            btn.type = 'button';
+            btn.dataset.suggest = 'all';
+            this.wireSuggestAction(btn, view, () => this.openSuggestBulk(btn));
+            foot.appendChild(btn);
+        }
+        if (sg.closed > 0 && !view.canWrite) {
+            foot.appendChild(el('span', 'research-suggest__closed is-count', L.sugClosed(sg.closed)));
+        } else if (sg.closed > 0) {
+            const btn = el('button', 'research-suggest__closed');
+            btn.type = 'button';
+            btn.dataset.suggest = 'closed';
+            btn.setAttribute('aria-expanded', String(closedOpen));
+            btn.setAttribute('aria-controls', 'research-suggest-closed');
+            const chevron = el('span', 'live-section__chevron', closedOpen ? '▾' : '▸');
+            chevron.setAttribute('aria-hidden', 'true');
+            btn.append(chevron, el('span', undefined, L.sugClosed(sg.closed)));
+            btn.onclick = () => {
+                closedOpen = !closedOpen;
+                // Read again each time it unfolds (what was closed meanwhile, what no longer applies).
+                closedRead = null;
+                closedGone.clear();
+                this.renderResearchOverview();
+                document.querySelector<HTMLElement>('#research-overview [data-suggest="closed"]')?.focus();
+            };
+            foot.appendChild(btn);
+            if (closedOpen) foot.appendChild(this.suggestClosedList(s, sg.closed, sg.againDays, mode, view));
+        }
+        list.appendChild(foot);
+    },
+
+    /** The closed suggestions unfolded: read once (a spinner meanwhile, a failure with Try again), then each with Back to the suggestions. */
+    suggestClosedList(s: LiveSession, count: number, againDays: number, mode: Mode, view: DirectionsView): HTMLElement {
+        const L = strings.live;
+        const box = el('div', 'research-suggest__closed-list');
+        box.id = 'research-suggest-closed';
+        const base = s.bridge.base;
+        // Not read here yet, or closed / reopened meanwhile (another count): read now.
+        if (!closedRead || closedRead.base !== base || (closedRead.items && closedRead.closed !== count)) void this.loadClosedSuggestions(s);
+        const read = closedRead!;
+        if (read.problem) {
+            box.appendChild(directionProblemBox(read.problem));
+        } else if (!read.items) {
+            const loading = el('p', 'research-suggest__closed-note research-suggest__closed-loading');
+            loading.setAttribute('role', 'status');
+            const st = busyStatusEl(L.sugClosedLoading);
+            loading.appendChild(st);
+            box.appendChild(loading);
+        } else {
+            const rows = el('div', 'research-suggest__closed-rows');
+            rows.setAttribute('role', 'list');
+            for (const c of read.items) {
+                if (closedGone.has(c.id)) {
+                    const note = el('p', 'research-suggest__gone', L.sugGone);
+                    note.setAttribute('role', 'status');
+                    rows.appendChild(note);
+                } else rows.appendChild(this.suggestClosedRow(c, mode, view));
+            }
+            box.appendChild(rows);
+        }
+        box.appendChild(el('p', 'research-suggest__closed-note', L.sugClosedNote(againDays)));
+        return box;
+    },
+
+    /** Read the closed suggestions (`GET directions/suggest?closed=1`) for the unfolded list; drawn again when read. */
+    async loadClosedSuggestions(s: LiveSession): Promise<void> {
+        const mine: NonNullable<typeof closedRead> = { base: s.bridge.base, closed: s.suggest?.closed ?? 0, items: null, problem: null };
+        closedRead = mine;
+        const r = await withBusyRetry(() => fetchClosedSuggestions(mine.base));
+        if (closedRead !== mine || researchSession() !== s || s.ended) return;
+        if (r.ok) mine.items = r.closed;
+        else {
+            mine.problem = {
+                text: directionRefusedText(r), tone: r.code === 'busy' ? 'warn' : 'danger',
+                retry: () => {
+                    closedRead = null;
+                    this.redrawDirections();
+                    document.querySelector<HTMLElement>('#research-overview [data-suggest="closed"]')?.focus();
+                },
+            };
+        }
+        this.redrawDirections();
+    },
+
+    /** A closed suggestion: the kind's arrow, its name (faint), the person · "closed 2. 11.", Back to the suggestions at the right. */
+    suggestClosedRow(c: ClosedSuggestion, mode: Mode, view: DirectionsView): HTMLElement {
+        const L = strings.live;
+        const person = personByRefn(c.person);
+        const name = suggestionName(c, person ? fullName(person) : '') || c.person;
+        const key = closedKey(c.id);
+        const row = el('div', `research-suggest__closed-row${c.direction === 'ancestors' ? ' is-ancestors' : ' is-descendants'}`);
+        row.setAttribute('role', 'listitem');
+        row.dataset.suggestion = c.id;
+        const icon = el('span', 'research-direction__icon', KIND_GLYPH[c.direction]);
+        icon.setAttribute('aria-hidden', 'true');
+        row.appendChild(icon);
+        const main = el('div', 'research-direction__main');
+        const head = el('div', 'research-direction__head');
+        head.appendChild(el('span', 'research-direction__name', name));
+        main.appendChild(head);
+        const meta = el('div', 'research-direction__meta');
+        meta.appendChild(this.suggestWhoEl(c.person, mode));
+        const day = c.at ? shortDate(c.at) : '';
+        if (day) meta.appendChild(el('span', 'research-suggest__closed-at', L.sugClosedAt(day)));
+        main.appendChild(meta);
+        const problem = rowProblems.get(key);
+        if (problem) main.appendChild(directionProblemBox(problem));
+        row.appendChild(main);
+        const busy = rowBusyStatusEl(rowsBusy.view(key));
+        if (busy) row.appendChild(busy);
+        else {
+            const back = el('button', 'link-button research-suggest__reopen', L.sugReopen);
+            back.type = 'button';
+            back.dataset.do = 'suggest-reopen';
+            back.setAttribute('aria-label', `${L.sugReopen}: ${name}`);
+            this.wireSuggestAction(back, view, () => void this.reopenClosedSuggestion(c));
+            row.appendChild(back);
+        }
+        return row;
+    },
+
+    /**
+     * Back to the suggestions (spec 183 §4): through the bridge, the suggestions as the research says them after
+     * it, the closed ones read again, the toast; one that no longer applies (404): said in its place.
+     */
+    async reopenClosedSuggestion(c: ClosedSuggestion): Promise<void> {
+        const s = researchSession();
+        const key = closedKey(c.id);
+        if (!s || s.ended || !this.directionsView(s).canWrite || rowsBusy.has(key)) return;
+        const L = strings.live;
+        rowsBusy.start(key, strings.busy.saving, () => this.redrawDirections());
+        rowProblems.delete(key);
+        this.redrawDirections();
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => setSuggestion(s.bridge.base, c.id, 'reopen'));
+        await rowsBusy.end(key);
+        if (researchSession() !== s || s.ended) return;
+        if (!r.ok) {
+            if (r.code === 'none') closedGone.add(c.id);
+            else {
+                if (r.code === 'archive') archiveSaid = s.bridge.base;
+                rowProblems.set(key, {
+                    text: directionRefusedText(r), tone: r.code === 'busy' ? 'warn' : 'danger',
+                    ...(directionRetryHelps(r) ? { retry: () => void this.reopenClosedSuggestion(c) } : {}),
+                });
+            }
+            this.redrawDirections();
+            document.querySelector<HTMLElement>(`#research-overview .research-suggest__closed-row[data-suggestion="${CSS.escape(c.id)}"] [data-do]`)?.focus();
+            return;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        if (r.suggest) s.suggest = r.suggest;
+        // Its item in Awaiting action (a branch's "keep" forgotten) may come again with the next status.
+        if (c.type === 'branch') forgetBranchAnswered(`W-${c.id.slice(2)}`);
+        // The closed ones read again (this one no longer among them).
+        closedRead = null;
+        this.redrawDirections();
+        announceDirections(L.sugReopenToast);
+        const back = document.querySelector<HTMLElement>(`#research-overview .research-suggest[data-suggestion="${CSS.escape(c.id)}"] [data-do="suggest-create"]`)
+            ?? document.querySelector<HTMLElement>('#research-overview [data-suggest="closed"]')
+            ?? document.querySelector<HTMLElement>('#research-overview [data-suggest="toggle"]');
+        back?.focus();
+        this.showToast(L.sugReopenToast, 6000, { kind: 'direction' });
+        this.researchStatusAfterWrite(s);
+    },
+
+    /** A suggestion's person: their name (shows them in the tree) and years; the key alone when not in the tree. */
+    suggestWhoEl(refn: string, mode: Mode): HTMLElement {
+        const L = strings.live;
+        const person = personByRefn(refn);
+        if (!person) return el('span', 'live-person-unknown', refn);
+        const who = el('span', 'research-suggest__who');
+        const link = el('button', 'live-person-link');
+        link.type = 'button';
+        link.innerHTML = fitNameHtml(person, fullName(person));
+        link.title = L.showInTree;
+        link.onclick = () => this.overviewShowPerson(person.id, mode);
+        who.appendChild(link);
+        const years = bookYears(person);
+        if (years) who.append(' ', el('span', 'research-offline__years', years));
+        return who;
     },
 
     /**
@@ -1007,20 +1219,7 @@ export const researchDirectionsMethods = uiModule({
         head.appendChild(el('span', 'research-direction__name', name));
         main.appendChild(head);
         const meta = el('div', 'research-direction__meta');
-        if (person) {
-            const who = el('span', 'research-suggest__who');
-            const link = el('button', 'live-person-link');
-            link.type = 'button';
-            link.innerHTML = fitNameHtml(person, fullName(person));
-            link.title = L.showInTree;
-            link.onclick = () => this.overviewShowPerson(person.id, mode);
-            who.appendChild(link);
-            const years = bookYears(person);
-            if (years) who.append(' ', el('span', 'research-offline__years', years));
-            meta.appendChild(who);
-        } else {
-            meta.appendChild(el('span', 'live-person-unknown', sg.person));
-        }
+        meta.appendChild(this.suggestWhoEl(sg.person, mode));
         const why = el('span', 'research-suggest__why', suggestionWhy(sg));
         // The ancestors without parents: named in the title (and for a reader, beside the row).
         const people = suggestionPeopleTitle(sg, ref => { const p = personByRefn(ref); return p ? fullName(p) : ''; });
@@ -1122,7 +1321,7 @@ export const researchDirectionsMethods = uiModule({
         }
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
         announceDirections(L.dirToastCreated);
-        this.afterDirectionCreated(s, r.direction, r.moved, 1, sg.id);
+        this.afterDirectionCreated(s, r.direction, r.moved, 1, { suggestion: sg.id, ...(sg.waiting ? { waiting: sg.waiting } : {}), ...(sg.branch ? { branch: sg.branch } : {}) });
     },
 
     /** Edit and create…: the new-direction form filled in from the suggestion ("From the suggestion: …" under the person). */
@@ -1133,7 +1332,7 @@ export const researchDirectionsMethods = uiModule({
         const note = b ? branchViaText(b) : '';
         this.openDirectionForm({
             mode: 'new', person: sg.person, kind: sg.direction, ...(name ? { name } : {}), suggestion: sg.id,
-            suggestionWhy: suggestionWhy(sg),
+            suggestionWhy: suggestionWhy(sg), ...(sg.waiting ? { suggestionWaiting: sg.waiting } : {}),
             ...(sg.branch ? { branch: sg.branch, kindFromBranch: true, ...(note ? { branchNote: note } : {}) } : {}),
             returnFocus,
         });
@@ -1180,7 +1379,11 @@ export const researchDirectionsMethods = uiModule({
         }
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
         if (r.suggest) s.suggest = r.suggest;
-        this.redrawDirections();
+        // A branch's: its question in Awaiting action is answered too (keep; spec 183 §5, D1).
+        const waitingGone = dropWaitingOfSuggestion(s, sg);
+        if (waitingGone) noteBranchAnswered(sg.waiting!);
+        if (waitingGone) this.renderLivePanel();
+        else this.redrawDirections();
         const name = suggestionName(sg, (() => { const p = personByRefn(sg.person); return p ? fullName(p) : ''; })()) || sg.person;
         this.showToast(L.sugToastClosed, 8000, {
             kind: 'direction',
@@ -1211,6 +1414,8 @@ export const researchDirectionsMethods = uiModule({
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
         if (r.suggest) s.suggest = r.suggest;
         else if (s.suggest && !s.suggest.items.some(x => x.id === sg.id)) s.suggest = { ...s.suggest, items: [...s.suggest.items, sg] };
+        // A branch's question comes back to Awaiting action with the next status.
+        if (sg.waiting) forgetBranchAnswered(sg.waiting);
         this.redrawDirections();
         this.researchStatusAfterWrite(s);
         return true;

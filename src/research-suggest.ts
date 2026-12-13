@@ -276,3 +276,59 @@ export function suggestionPeopleTitle(s: Pick<LineSuggestion, 'people' | 'why'>,
     const more = Math.max(0, (s.why.ends ?? 0) - names.length);
     return strings.live.sugPeopleTitle(names.join(', '), more);
 }
+
+/**
+ * An answer in Awaiting action to a grown branch (its item W-B-P…: Add to the direction, Create a direction,
+ * Leave as it is, Do not research): the suggestion of the same branch leaves the suggestions at once, as the
+ * research takes it (spec 183 §5, D1: one proposal in both places). True when one left.
+ */
+export function dropSuggestionOfWaiting(s: { suggest?: LiveSuggest }, waitingId: string): boolean {
+    const sg = s.suggest?.items.find(x => x.waiting === waitingId);
+    if (!s.suggest || !sg) return false;
+    s.suggest = withoutSuggestion(s.suggest, sg.id);
+    return true;
+}
+
+/** A direction made from a branch (B-P…) some other way: the suggestion of that branch leaves too. True when one left. */
+export function dropSuggestionOfBranch(s: { suggest?: LiveSuggest }, branchId: string): boolean {
+    const sg = s.suggest?.items.find(x => x.type === 'branch' && x.branch === branchId);
+    if (!s.suggest || !sg) return false;
+    s.suggest = withoutSuggestion(s.suggest, sg.id);
+    return true;
+}
+
+/**
+ * A grown branch's suggestion taken (created, closed): its item in Awaiting action (W-B-P…) leaves at once
+ * too (spec 183 §5, D1). True when one left; the id that left is the suggestion's `waiting`.
+ */
+export function dropWaitingOfSuggestion<W extends { id: string }>(s: { waiting: W[] }, sg: Pick<LineSuggestion, 'waiting'>): boolean {
+    const id = sg.waiting;
+    if (!id || !s.waiting.some(w => w.id === id)) return false;
+    s.waiting = s.waiting.filter(w => w.id !== id);
+    return true;
+}
+
+/** A suggestion in "Create all…" (spec 183 §6): skipped when an active direction of its person and kind is there. */
+export interface BulkSuggestion {
+    sg: LineSuggestion;
+    /** The active direction of the same person and kind: not sent, said struck through. */
+    skip?: { id: string; name: string };
+}
+
+/** The suggestions "Create all…" shows (the ones shown, in their order), each with the direction that makes it a duplicate. */
+export function bulkSuggestions(items: readonly LineSuggestion[],
+    directions: readonly { id: string; name: string; state: string; focus?: string; direction?: string }[]): BulkSuggestion[] {
+    return items.map(sg => {
+        const there = directions.find(d => d.state === 'active' && d.focus === sg.person && d.direction === sg.direction);
+        return there ? { sg, skip: { id: there.id, name: there.name } } : { sg };
+    });
+}
+
+/**
+ * A refusal in "Create all…" that is the research's as a whole (an archive, busy after its second try, no
+ * answer, a seal, a full disk, a newer tree, a server failure): the rest are not sent; any other (the person
+ * unknown, a body it does not take) is that suggestion's own and the next one goes on.
+ */
+export function bulkRefusalStops(code: string): boolean {
+    return ['archive', 'busy', 'network', 'held', 'locked', 'full', 'app-only', 'failed'].includes(code);
+}

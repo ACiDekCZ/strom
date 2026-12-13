@@ -11,6 +11,7 @@
  * a write done gives a toast with Undo. Bridge text is set as text, never HTML.
  */
 
+import { dropSuggestionOfWaiting } from '../research-suggest.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { runBusy } from './busy.js';
@@ -83,6 +84,14 @@ export function resetOffLineRows(): void {
 }
 /** Growing branches answered here: hidden until the next status (item id). */
 const answered = new Set<string>();
+/** A growing branch's item answered elsewhere here (its suggestion created or closed, spec 183 §5): hidden until the status drops it. */
+export function noteBranchAnswered(id: string): void {
+    answered.add(id);
+}
+/** Its suggestion offered again (Undo, Back to the suggestions): the item shows again when the status has it. */
+export function forgetBranchAnswered(id: string): void {
+    answered.delete(id);
+}
 /** The add-to-direction picker's cleanup (null: none open). */
 let pickCleanup: (() => void) | null = null;
 /** The branch ⋯ menu's cleanup. */
@@ -1570,6 +1579,7 @@ export const researchOffLineMethods = uiModule({
             if (r.code === 'none') {
                 answered.add(w.id);
                 s.waiting = s.waiting.filter(x => x.id !== w.id);
+                dropSuggestionOfWaiting(s, w.id);
                 this.renderLivePanel();
                 this.researchStatusAfterWrite(s);
                 return false;
@@ -1584,6 +1594,8 @@ export const researchOffLineMethods = uiModule({
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
         answered.add(w.id);
         s.waiting = s.waiting.filter(x => x.id !== w.id);
+        // The same proposal among the suggested directions goes too (spec 183 §5, D1).
+        dropSuggestionOfWaiting(s, w.id);
         if (s.offLine && before && what !== 'keep') {
             const next: OffLineBranch = what === 'line'
                 ? { ...before, mode: 'line', line: line ?? before.nearest, own: true }

@@ -7,12 +7,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    DIRECTIONS_SUGGEST_FEATURE, SUGGEST_AGAIN_DAYS_DEFAULT, sanitizeClosedSuggestions, sanitizeSuggest, suggestAfterStatus, suggestionAria,
-    suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion, type LineSuggestion,
+    DIRECTIONS_SUGGEST_FEATURE, SUGGEST_AGAIN_DAYS_DEFAULT, bulkRefusalStops, bulkSuggestions, dropSuggestionOfBranch, dropSuggestionOfWaiting,
+    dropWaitingOfSuggestion, sanitizeClosedSuggestions, sanitizeSuggest, suggestAfterStatus, suggestionAria, suggestionEstimate, suggestionName,
+    suggestionPeopleTitle, suggestionWhy, withoutSuggestion, type LineSuggestion, type LiveSuggest,
 } from '../research-suggest.js';
 import { sanitizeLiveStatus } from '../research-link.js';
 import { createDirection, directionCreateSent, fetchClosedSuggestions, setSuggestion } from '../research-directions-write.js';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
 
 const ENDS = {
     id: 'S-A-P0062', type: 'ends', person: 'P0062', direction: 'ancestors', name: 'Předci: Kateřina Hrubá',
@@ -224,5 +225,98 @@ describe('suggestion writes', () => {
         expect(calls[0].url).toContain('/tok/directions/suggest?closed=1');
         expect(calls[0].init.method).toBe('GET');
         expect(r.ok && r.closed.map(c => c.id)).toEqual(['S-A-P0070']);
+    });
+});
+
+describe('one proposal in two places (a grown branch)', () => {
+    const held = (): LiveSuggest => sanitizeSuggest(SUGGEST)!;
+
+    it('an answer in Awaiting action takes the branch suggestion away, nothing else', () => {
+        const s: { suggest?: LiveSuggest } = { suggest: held() };
+        expect(dropSuggestionOfWaiting(s, 'W-B-P0099')).toBe(false);
+        expect(s.suggest!.items.map(x => x.id)).toEqual(['S-A-P0062', 'S-B-P0031']);
+        expect(dropSuggestionOfWaiting(s, 'W-B-P0031')).toBe(true);
+        expect(s.suggest!.items.map(x => x.id)).toEqual(['S-A-P0062']);
+        // The print stays: the next status with the same rev keeps it gone.
+        expect(s.suggest!.rev).toBe('0123456789ab');
+        expect(dropSuggestionOfWaiting({}, 'W-B-P0031')).toBe(false);
+    });
+
+    it('a direction made from the branch otherwise takes its suggestion away too', () => {
+        const s: { suggest?: LiveSuggest } = { suggest: held() };
+        expect(dropSuggestionOfBranch(s, 'B-P0062')).toBe(false);
+        expect(dropSuggestionOfBranch(s, 'B-P0031')).toBe(true);
+        expect(s.suggest!.items.map(x => x.id)).toEqual(['S-A-P0062']);
+    });
+
+    it('a branch suggestion taken takes its item in Awaiting action away; open ends have none', () => {
+        const s = { waiting: [{ id: 'W-B-P0031', kind: 'branch' }, { id: 'T0007', kind: 'question' }] };
+        const [ends, branch] = held().items;
+        expect(dropWaitingOfSuggestion(s, ends)).toBe(false);
+        expect(s.waiting).toHaveLength(2);
+        expect(dropWaitingOfSuggestion(s, branch)).toBe(true);
+        expect(s.waiting.map(w => w.id)).toEqual(['T0007']);
+        expect(dropWaitingOfSuggestion(s, branch)).toBe(false);
+    });
+});
+
+describe('create all', () => {
+    afterEach(() => setLanguage('en'));
+
+    it('skips the one an active direction of the same person and kind already covers', () => {
+        const items = sanitizeSuggest(SUGGEST)!.items;
+        const dirs = [
+            { id: 'G0001', name: 'Potomci: Alois Fíšek', state: 'active', focus: 'P0031', direction: 'descendants' },
+            { id: 'G0002', name: 'Předci: Kateřina Hrubá', state: 'paused', focus: 'P0062', direction: 'ancestors' },
+        ];
+        const rows = bulkSuggestions(items, dirs);
+        expect(rows.map(r => [r.sg.id, r.skip?.name ?? null])).toEqual([['S-A-P0062', null], ['S-B-P0031', 'Potomci: Alois Fíšek']]);
+        // Another kind of the same person: not a duplicate.
+        expect(bulkSuggestions(items, [{ ...dirs[0], direction: 'ancestors' }]).every(r => !r.skip)).toBe(true);
+    });
+
+    it('a refusal of the research as a whole stops the rest; a suggestion of its own goes on', () => {
+        for (const c of ['archive', 'busy', 'network', 'held', 'locked', 'full', 'app-only', 'failed']) expect(bulkRefusalStops(c)).toBe(true);
+        for (const c of ['person', 'bad-body', 'none', 'conflict', 'unknown', 'exists']) expect(bulkRefusalStops(c)).toBe(false);
+    });
+
+    it('the words of the dialog, the toast and the closed ones, declined', () => {
+        setLanguage('cs');
+        const L = () => strings.live;
+        expect(L().sugAllWill(1)).toBe('Založí se 1 linie na konci pořadí:');
+        expect(L().sugAllWill(3)).toBe('Založí se 3 linie na konci pořadí:');
+        expect(L().sugAllWill(5)).toBe('Založí se 5 linií na konci pořadí:');
+        expect(L().sugAllGo(1)).toBe('Založit 1 linii');
+        expect(L().sugAllGo(3)).toBe('Založit 3 linie');
+        expect(L().sugAllDone(3, 1)).toBe('Nové linie: 3 · na konci pořadí · přeskočeno: 1');
+        expect(L().sugAllDone(2, 0)).toBe('Nové linie: 2 · na konci pořadí');
+        expect(L().sugAllPartial(1)).toBe('Založena 1 linie. Tyto se nezaložily:');
+        expect(L().sugAllPartial(2)).toBe('Založeny 2 linie. Tyto se nezaložily:');
+        expect(L().sugAllPartial(5)).toBe('Založeno 5 linií. Tyto se nezaložily:');
+        expect(L().sugClosedNote(30)).toContain('nejdřív za 30 dní a jen při velké změně větve');
+        expect(L().sugClosedNote(1)).toContain('nejdřív za 1 den');
+        setLanguage('en');
+        expect(L().sugAllGo(1)).toBe('Create 1 direction');
+        expect(L().sugAllDone(3, 1)).toBe('3 directions created · at the end of the order · 1 skipped');
+        expect(L().sugClosedNote(30)).toContain('after 30 days at the earliest');
+        setLanguage('de');
+        expect(L().sugAllWill(1)).toBe('1 Richtung wird am Ende der Reihenfolge angelegt:');
+        expect(L().sugAllWill(3)).toBe('3 Richtungen werden am Ende der Reihenfolge angelegt:');
+        expect(L().sugClosedNote(1)).toContain('frühestens nach einem Tag');
+        setLanguage('pl');
+        expect(L().sugAllWill(1)).toBe('Na końcu kolejności zostanie założona 1 linia:');
+        expect(L().sugAllWill(3)).toBe('Na końcu kolejności zostaną założone 3 linie:');
+        expect(L().sugAllWill(5)).toBe('Na końcu kolejności zostanie założonych 5 linii:');
+        expect(L().sugAllGo(1)).toBe('Załóż 1 linię');
+        expect(L().sugAllPartial(2)).toBe('Założono 2 linie. Tych nie założono:');
+    });
+
+    it('come back by itself: what grew since closed, in German and Polish too', () => {
+        setLanguage('de');
+        expect(suggestionWhy(sg({ back: { at: '', by: 'ends', was: 2, now: 8 } }))).toBe('seit dem Schließen: +6 Vorfahren ohne Eltern');
+        expect(suggestionWhy(sg({ back: { at: '', by: 'gen', was: 6, now: 7 } }))).toBe('seit dem Schließen: eine neue Generation (7.)');
+        setLanguage('pl');
+        expect(suggestionWhy(sg({ back: { at: '', by: 'tasks', was: 5, now: 12 } }))).toBe('od zamknięcia: dwa razy więcej zadań (12)');
+        expect(suggestionWhy(sg({ back: { at: '', by: 'persons', was: 1, now: 6 } }))).toBe('od zamknięcia: +5 osób');
     });
 });

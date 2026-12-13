@@ -33,7 +33,8 @@ import {
 import { LiveSession, el, researchSession } from './research-ui.js';
 import { directionGlyph, directionRefusedText, markFreshDirection } from './research-directions-ui.js';
 import { readRecent } from './tree-overview.js';
-import { withoutSuggestion } from '../research-suggest.js';
+import { dropSuggestionOfBranch, dropWaitingOfSuggestion, withoutSuggestion } from '../research-suggest.js';
+import { noteBranchAnswered } from './research-offline-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { researchLinkFlags } from './research-open-mark.js';
 import { uiModule } from './module.js';
@@ -68,6 +69,8 @@ export interface DirectionFormOptions {
     suggestion?: string;
     /** `new`: why it was suggested, said under the person ("From the suggestion: …"). */
     suggestionWhy?: string;
+    /** `new`: the suggestion's item in Awaiting action (a grown branch's W-B-P…), answered by the direction made from it. */
+    suggestionWaiting?: string;
     /** The control focused back when the dialog closes. */
     returnFocus?: HTMLElement | null;
 }
@@ -1007,21 +1010,32 @@ export const directionFormMethods = uiModule({
         }
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
         if (form === f) this.closeDirectionForm();
-        this.afterDirectionCreated(s, r.direction, r.moved, wider, f.opts.suggestion && fromSuggestion(f) ? f.opts.suggestion : undefined);
+        const fromSg = !!f.opts.suggestion && fromSuggestion(f);
+        this.afterDirectionCreated(s, r.direction, r.moved, wider, {
+            ...(fromSg ? { suggestion: f.opts.suggestion } : {}),
+            ...(fromSg && f.opts.suggestionWaiting ? { waiting: f.opts.suggestionWaiting } : {}),
+            ...(typeof body.branch === 'string' ? { branch: body.branch } : {}),
+        });
     },
 
     /**
      * A new direction made (the form, a suggestion's Create): last in the order, lit for 2 s, scrolled to,
      * the toast "Direction created · at the end of the order" with "Work on this direction" (its agent in the
      * research's terminal) or, tasks moved into it, "Undo the move" first. The suggestion it came from
-     * (`suggestion`) leaves the suggestions at once.
+     * (`from.suggestion`, or the one of its branch `from.branch`) leaves the suggestions at once, and a grown
+     * branch's item in Awaiting action (`from.waiting`) with it (spec 183 §5, D1).
      */
-    afterDirectionCreated(s: LiveSession, made: LiveDirection | null, movedSaid: number | undefined, wider = 1, suggestion?: string): void {
+    afterDirectionCreated(s: LiveSession, made: LiveDirection | null, movedSaid: number | undefined, wider = 1,
+        from: { suggestion?: string; waiting?: string; branch?: string } = {}): void {
         const L = strings.live;
         if (made && !s.researches.some(d => d.id === made.id)) s.researches = [...s.researches, made];
-        if (suggestion && s.suggest) s.suggest = withoutSuggestion(s.suggest, suggestion);
+        if (from.suggestion && s.suggest) s.suggest = withoutSuggestion(s.suggest, from.suggestion);
+        if (from.branch) dropSuggestionOfBranch(s, from.branch);
+        const waitingGone = !!from.waiting && dropWaitingOfSuggestion(s, { waiting: from.waiting });
+        if (waitingGone) noteBranchAnswered(from.waiting!);
         if (made) markFreshDirection(made.id);
-        this.redrawDirections();
+        if (waitingGone) this.renderLivePanel();
+        else this.redrawDirections();
         if (made) {
             requestAnimationFrame(() => {
                 document.querySelector(`#research-overview .research-direction[data-direction="${CSS.escape(made.id)}"]`)

@@ -1281,6 +1281,10 @@ export const miscMethods = uiModule({
                         this.closeDirectionForm();
                         return;
                     }
+                    if (currentDialog === 'suggest-bulk-modal') {
+                        if (!document.querySelector('#suggest-bulk-modal .modal[aria-busy="true"]')) this.closeSuggestBulk();
+                        return;
+                    }
                     if (currentDialog === 'research-review-modal') {
                         this.closeResearchReviewDialog();
                         return;

@@ -170,6 +170,7 @@ import { researchDiaryMethods } from './research-diary-ui.js';
 import { overviewWindowMethods } from './overview-window-ui.js';
 import { agentWindowMethods } from './agent-window-ui.js';
 import { directionFormMethods } from './direction-form-ui.js';
+import { suggestBulkMethods } from './suggest-bulk-ui.js';
 import { researchOffLineMethods } from './research-offline-ui.js';
 import { queueWorkMethods } from './queue-work-dialog.js';
 import { liveFollowMethods } from './live-follow-ui.js';
@@ -1229,6 +1230,10 @@ Object.assign(UIClass.prototype, agentWindowMethods);
 type DirectionFormMethods = typeof directionFormMethods;
 export interface UIClass extends DirectionFormMethods {}
 Object.assign(UIClass.prototype, directionFormMethods);
+
+type SuggestBulkMethods = typeof suggestBulkMethods;
+export interface UIClass extends SuggestBulkMethods {}
+Object.assign(UIClass.prototype, suggestBulkMethods);
 
 type ResearchOffLineMethods = typeof researchOffLineMethods;
 export interface UIClass extends ResearchOffLineMethods {}
