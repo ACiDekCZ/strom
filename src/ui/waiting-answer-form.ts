@@ -288,6 +288,8 @@ export class WaitingAnswerForm {
             cancel.type = 'button';
             cancel.onclick = () => this.cancel();
             row.append(send, ...(opts.extra ?? []), cancel);
+            // A button that sends too ("Process now", spec 185 §6; `data-sends`): greyed with Send in the showcase.
+            if (opts.sendOff) for (const x of opts.extra ?? []) if (x.dataset.sends !== undefined) opts.sendOff(x);
             const draft = node('p', 'waiting-answer__draft', T.draftKept);
             this.root.append(row, draft);
             this.sendBtn = send;
@@ -549,6 +551,10 @@ export class WaitingAnswerForm {
         if (this.sendBtn) {
             this.sendBtn.textContent = this.err && this.err !== 'unpaired' ? T.retry : this.opts.sendLabel?.() ?? T.answerSend;
             if (!this.opts.sendOff) this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));
+        }
+        // The buttons that send too (spec 185 §6): sendable as Send is.
+        if (!this.opts.sendOff) {
+            for (const x of this.opts.extra ?? []) if (x.dataset.sends !== undefined) x.setAttribute('aria-disabled', String(!this.canSend));
         }
         if (this.draftLine) this.draftLine.hidden = edit || !(this.err && !this.opts.fixed && this.textarea.value.trim());
         this.opts.onChange?.(this);

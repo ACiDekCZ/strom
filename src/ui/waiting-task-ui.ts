@@ -19,7 +19,7 @@ import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingAsk, waitingDeliver, waitingLetterKind, waitingPhase } from '../research-waiting.js';
 import { bookById } from '../research-books.js';
 import { DEFAULT_MEDIA_MAX_BYTES } from '../originals.js';
-import { MQ_PHONE_BAR, isPhoneBar } from '../breakpoints.js';
+import { MQ_MOBILE, MQ_PHONE_BAR, MQ_TABLET_DOWN, isPhoneBar } from '../breakpoints.js';
 import { researchOpenSrText, setResearchActionLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
 import { shiftHeld } from './busy.js';
@@ -28,6 +28,7 @@ import { WAITING_ROWS_SCOPE } from './waiting-row-notes.js';
 import { el, liveSession, LiveSession, researchSession } from './research-ui.js';
 import { rangesWhole } from './ranges-whole.js';
 import { UploadNumbers, UploadOutcome, WaitingImagesUpload } from './waiting-images-upload.js';
+import type { AnswerNowButton } from './waiting-answer-now-ui.js';
 import { WaitingAnswerForm, WaitingAnswerMode, type WaitingAnswerFormOptions, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
 import { bindImagesDrop, imagesShortEl, itemKey } from './waiting-images-ui.js';
 import {
@@ -59,11 +60,24 @@ let dialogFor: { key: string; kind: 'images' | 'answer' } | null = null;
 let dialogCleanup: (() => void) | null = null;
 /** Answer forms of the panel's dialog and the phone's sheet (their drafts are kept per tree and task anyway). */
 const dialogForms = new Map<string, WaitingAnswerForm>();
+/** Their "Process now" / "Do next" (spec 185 §6), by the same key. */
+const dialogNows = new Map<string, AnswerNowButton>();
 const sheetForms = new Map<string, WaitingAnswerForm>();
+const sheetNows = new Map<string, AnswerNowButton>();
 let sheetCleanup: (() => void) | null = null;
 
 function isPhone(): boolean {
     return !!window.matchMedia?.(MQ_PHONE_BAR).matches;
+}
+
+/**
+ * Where an answer form opens outside the overview's own detail (spec 185 §7): a phone's full-screen sheet
+ * (≤ 640 px), the sheet from below (a tablet, a phone held sideways), else the small panel's dialog.
+ */
+export function answerPlace(): 'sheet' | 'list' | 'dialog' {
+    const mq = (q: string): boolean => !!window.matchMedia?.(q).matches;
+    if (mq(MQ_MOBILE)) return 'sheet';
+    return mq(MQ_TABLET_DOWN) ? 'list' : 'dialog';
 }
 
 /** The line the item's last upload left in its detail. */
@@ -633,7 +647,7 @@ export const waitingTaskMethods = uiModule({
     openWaitingAnswer(id: string): boolean {
         const at = this.waitingAnswerInApp(id);
         if (!at) return false;
-        if (isPhone()) this.openWaitingAnswerSheet(at.s, at.w);
+        if (answerPlace() !== 'dialog') this.openWaitingAnswerSheet(at.s, at.w);
         else this.openWaitingDialog(at.s, at.w, 'answer');
         return true;
     },
@@ -719,7 +733,7 @@ export const waitingTaskMethods = uiModule({
             btn.onclick = (e) => {
                 e.stopPropagation();
                 if (v.key === 'images') this.openWaitingDialog(s, w, 'images');
-                else if (isPhone()) this.openWaitingAnswerSheet(s, w);
+                else if (answerPlace() !== 'dialog') this.openWaitingAnswerSheet(s, w);
                 else this.openWaitingDialog(s, w, 'answer');
             };
             return btn;
@@ -749,6 +763,11 @@ export const waitingTaskMethods = uiModule({
         if (!task) return;
         const writes = this.liveWaitingWrites(s);
         if (kind === 'images' ? !writes.images || isPhone() : !(w.kind === 'check' ? writes.check : writes.answer)) return;
+        // An answer on a tablet or a phone (spec 185 §7): the sheet from below, a phone's full-screen sheet.
+        if (kind === 'answer' && answerPlace() !== 'dialog') {
+            this.openWaitingAnswerSheet(s, w);
+            return;
+        }
         const key = itemKey(s, w.id);
         // The same dialog again: only the files dropped come in.
         if (dialogFor?.key === key && dialogFor.kind === kind && document.getElementById(DIALOG_ID)) {
@@ -809,13 +828,20 @@ export const waitingTaskMethods = uiModule({
     panelAnswerForm(s: LiveSession, w: LiveWaiting, task: string, body: HTMLElement): WaitingAnswerForm {
         const key = itemKey(s, w.id);
         const kept = dialogForms.get(key);
-        if (kept && !kept.spent) return kept;
+        if (kept && !kept.spent) {
+            dialogNows.get(key)?.sync();
+            return kept;
+        }
+        // "Process now" / "Do next" between Send and Cancel (spec 185 §6).
+        const answerNow = w.kind !== 'check' ? this.waitingAnswerNowButton(s, task, w.what) : null;
         const form = new WaitingAnswerForm({
             treeId: s.treeId, task, idPrefix: `dlg-answer-${w.id}`,
             ...this.waitingAnswerTexts(s, w),
+            ...(answerNow ? { extra: [answerNow.el] } : {}),
             send: async (text, check, files) => {
                 const now = s.waiting.find(x => x.id === w.id) ?? w;
-                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, files ? { files } : {});
+                const then = answerNow?.then();
+                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                 if (outcome === 'changed' && !body.querySelector('.waiting-answer-changed')) body.prepend(waitingAnswerChangedNote());
                 return outcome;
             },
@@ -823,10 +849,15 @@ export const waitingTaskMethods = uiModule({
             cancel: () => this.closeWaitingDialog(),
             done: () => {
                 dialogForms.delete(key);
+                dialogNows.delete(key);
                 this.closeWaitingDialog();
             },
         });
         dialogForms.set(key, form);
+        if (answerNow) {
+            answerNow.bind(form);
+            dialogNows.set(key, answerNow);
+        }
         return form;
     },
 
@@ -856,6 +887,11 @@ export const waitingTaskMethods = uiModule({
         const task = researchTaskRef(w.id);
         const writes = this.liveWaitingWrites(s);
         if (!task || !(w.kind === 'check' && mode === 'answer' ? writes.check : writes.answer)) return;
+        // A tablet, a phone held sideways (spec 185 §7): the sheet from below with the form's own buttons.
+        if (mode === 'answer' && answerPlace() === 'list') {
+            this.openWaitingAnswerList(s, w, task);
+            return;
+        }
         this.closeWaitingAnswerSheet();
         this.closeWaitingMoreMenu();
         const T = strings.live.waitingTask;
@@ -883,13 +919,19 @@ export const waitingTaskMethods = uiModule({
             send.classList.toggle('is-sending', f.sending);
         };
         let form = sheetForms.get(key);
+        let answerNow = sheetNows.get(key) ?? null;
         if (!form || form.spent) {
+            // "Process now" / "Do next" under the field (spec 185 §6, §7), the full width.
+            answerNow = mode === 'answer' && w.kind !== 'check' ? this.waitingAnswerNowButton(s, task, w.what, { full: true }) : null;
+            const now0 = answerNow;
             form = new WaitingAnswerForm({
                 treeId: s.treeId, task, idPrefix: `sheet-${mode}-${w.id}`, buttons: false,
                 ...(mode === 'all-images' ? allImagesAnswerTexts() : { ...this.waitingAnswerTexts(s, w, { clamp: true }), ...this.waitingAnswerReplace(s, w) }),
+                ...(now0 ? { extra: [now0.el] } : {}),
                 send: async (text, check, files) => {
                     const now = s.waiting.find(x => x.id === w.id) ?? w;
-                    const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, files ? { files } : {});
+                    const then = now0?.then();
+                    const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                     const sheetBody = document.querySelector(`#${SHEET_ID} .waiting-answer-sheet__body`);
                     if (outcome === 'changed' && sheetBody && !sheetBody.querySelector('.waiting-answer-changed')) sheetBody.prepend(waitingAnswerChangedNote());
                     return outcome;
@@ -897,6 +939,7 @@ export const waitingTaskMethods = uiModule({
                 cancel: () => this.closeWaitingAnswerSheet(true),
                 done: () => {
                     sheetForms.delete(key);
+                    sheetNows.delete(key);
                     this.closeWaitingAnswerSheet(true);
                     if (researchSession() === s && s.overview) this.renderResearchOverview();
                 },
@@ -910,14 +953,22 @@ export const waitingTaskMethods = uiModule({
                 },
             });
             sheetForms.set(key, form);
+            if (answerNow) {
+                answerNow.bind(form);
+                sheetNows.set(key, answerNow);
+            } else {
+                sheetNows.delete(key);
+            }
         }
         const f = form;
+        answerNow?.sync();
         cancel.onclick = () => f.cancel();
         send.onclick = () => {
             if (send.getAttribute('aria-disabled') === 'true') return;
             void f.submit();
         };
         body.appendChild(f.root);
+        if (answerNow) body.appendChild(answerNow.el);
         // A device of the home network (spec 094 §4, 4.5): a photo taken now or one of the gallery goes to the task, as a
         // computer's file does.
         if (mode === 'answer' && inDeviceMode() && this.waitingTakesImages(s, w)) body.appendChild(el('div', 'waiting-answer-sheet__images'));
@@ -931,6 +982,96 @@ export const waitingTaskMethods = uiModule({
             if (!vv) return;
             sheet.style.height = `${Math.round(vv.height)}px`;
             sheet.style.top = `${Math.round(vv.offsetTop)}px`;
+        };
+        vv?.addEventListener('resize', fit);
+        vv?.addEventListener('scroll', fit);
+        fit();
+        const offKey = onEscape(() => f.cancel());
+        sheetCleanup = () => {
+            offKey();
+            vv?.removeEventListener('resize', fit);
+            vv?.removeEventListener('scroll', fit);
+            f.keepDraftNow();
+        };
+        f.focus();
+    },
+
+    /**
+     * "Answer" on a tablet, in a narrow window over 640 px and on a phone held sideways (spec 185 §7): the sheet from
+     * below – its handle, "Answer", the task, the research's question (three lines and "more"), the field (16 px, no
+     * zoom), "Add a file", the sentence and the buttons under each other the full width, each 44 px at least (long
+     * German labels wrap). With the keyboard up the sheet stays above it (`visualViewport`). Escape, a tap beside it
+     * or Cancel closes it (the draft stays).
+     */
+    openWaitingAnswerList(s: LiveSession, w: LiveWaiting, task: string): void {
+        this.closeWaitingAnswerSheet();
+        this.closeWaitingMoreMenu();
+        this.closeWaitingDialog();
+        const T = strings.live.waitingTask;
+        const key = `${answerFormKey(itemKey(s, w.id), 'answer')}|list`;
+        const overlay = el('div', 'bottom-sheet-overlay active waiting-answer-list-overlay');
+        overlay.id = SHEET_ID;
+        overlay.dataset.id = w.id;
+        overlay.dataset.mode = 'answer';
+        const sheet = el('div', 'bottom-sheet waiting-answer-list');
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        sheet.setAttribute('aria-labelledby', `${SHEET_ID}-title`);
+        const handle = el('div', 'bottom-sheet-handle');
+        handle.setAttribute('aria-hidden', 'true');
+        const title = el('h2', 'waiting-answer-list__title', T.answerTitle);
+        title.id = `${SHEET_ID}-title`;
+        const what = el('p', 'waiting-answer-list__task', w.what);
+        let form = sheetForms.get(key);
+        let answerNow = sheetNows.get(key) ?? null;
+        if (!form || form.spent) {
+            answerNow = w.kind !== 'check' ? this.waitingAnswerNowButton(s, task, w.what, { full: true }) : null;
+            const now0 = answerNow;
+            form = new WaitingAnswerForm({
+                treeId: s.treeId, task, idPrefix: `list-answer-${w.id}`,
+                ...this.waitingAnswerTexts(s, w, { clamp: true }), ...this.waitingAnswerReplace(s, w),
+                ...(now0 ? { extra: [now0.el] } : {}),
+                send: async (text, check, files) => {
+                    const now = s.waiting.find(x => x.id === w.id) ?? w;
+                    const then = now0?.then();
+                    const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
+                    const at = document.querySelector(`#${SHEET_ID} .waiting-answer-list__body`);
+                    if (outcome === 'changed' && at && !at.querySelector('.waiting-answer-changed')) at.prepend(waitingAnswerChangedNote());
+                    return outcome;
+                },
+                cancel: () => this.closeWaitingAnswerSheet(true),
+                done: () => {
+                    sheetForms.delete(key);
+                    sheetNows.delete(key);
+                    this.closeWaitingAnswerSheet(true);
+                    if (researchSession() === s && s.overview) this.renderResearchOverview();
+                },
+            });
+            sheetForms.set(key, form);
+            if (answerNow) {
+                answerNow.bind(form);
+                sheetNows.set(key, answerNow);
+            } else {
+                sheetNows.delete(key);
+            }
+        } else {
+            form.setHint(this.waitingAnswerHint(s));
+        }
+        const f = form;
+        answerNow?.sync();
+        const body = el('div', 'waiting-answer-list__body');
+        body.appendChild(f.root);
+        sheet.append(handle, title, what, body);
+        overlay.appendChild(sheet);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) f.cancel(); });
+        document.body.appendChild(overlay);
+        // The keyboard up: the sheet stands above it (the overlay as high as what is visible).
+        const vv = window.visualViewport;
+        const fit = (): void => {
+            if (!vv) return;
+            overlay.style.height = `${Math.round(vv.height)}px`;
+            overlay.style.top = `${Math.round(vv.offsetTop)}px`;
+            overlay.style.bottom = 'auto';
         };
         vv?.addEventListener('resize', fit);
         vv?.addEventListener('scroll', fit);

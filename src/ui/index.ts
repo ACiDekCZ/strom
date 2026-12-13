@@ -163,6 +163,7 @@ import { researchWaitingWriteMethods } from './research-waiting-write-ui.js';
 import { herePairMethods } from './here-pair-ui.js';
 import { waitingTaskMethods } from './waiting-task-ui.js';
 import { queueAnsweredMethods } from './queue-answered-ui.js';
+import { waitingAnswerNowMethods } from './waiting-answer-now-ui.js';
 import { researchBrowserMethods } from './research-browser-ui.js';
 import { researchRemovedMethods } from './research-removed-ui.js';
 import { researchDirectionsMethods } from './research-directions-ui.js';
@@ -1202,6 +1203,10 @@ Object.assign(UIClass.prototype, waitingTaskMethods);
 type QueueAnsweredMethods = typeof queueAnsweredMethods;
 export interface UIClass extends QueueAnsweredMethods {}
 Object.assign(UIClass.prototype, queueAnsweredMethods);
+
+type WaitingAnswerNowMethods = typeof waitingAnswerNowMethods;
+export interface UIClass extends WaitingAnswerNowMethods {}
+Object.assign(UIClass.prototype, waitingAnswerNowMethods);
 
 type ResearchBrowserMethods = typeof researchBrowserMethods;
 export interface UIClass extends ResearchBrowserMethods {}

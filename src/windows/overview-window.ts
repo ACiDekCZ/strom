@@ -464,7 +464,7 @@ export type OverviewAction =
     /** An answer to an item of "Awaiting action" (the outcome comes back: WaitingAnswerOutcome). */
     // `check`: a check of a site's choice (spec 175 K1.2), answered by the main window as the app paired there.
     // `files`: those chosen in the window's form to go with the answer (spec 185 §2), sent by the main window before the text.
-    | { action: 'waiting-answer'; args: { itemId: string; text: string; check?: 'works' | 'view' | 'no'; files?: File[] } }
+    | { action: 'waiting-answer'; args: { itemId: string; text: string; check?: 'works' | 'view' | 'no'; files?: File[]; then?: 'now' | 'next' } }
     /** "Replace with this one" of an answer given meanwhile (spec 185 §5): `expect` = that answer's `at` (the outcome comes back). */
     | { action: 'waiting-answer-edit'; args: { itemId: string; text: string; expect: string } }
     // A queued task's answer changed or taken back (spec 185 §5).
@@ -734,8 +734,11 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             if (!str(a.itemId) || typeof a.text !== 'string') return null;
             if (a.check !== undefined && a.check !== 'works' && a.check !== 'view' && a.check !== 'no') return null;
             if (a.files !== undefined && (!Array.isArray(a.files) || a.files.length > 20 || !a.files.every(isFile))) return null;
+            if (a.then !== undefined && a.then !== 'now' && a.then !== 'next') return null;
             const files = Array.isArray(a.files) && a.files.length ? { files: [...a.files] as File[] } : {};
-            return { action, args: { itemId: a.itemId, text: a.text, ...(a.check ? { check: a.check } : {}), ...files } };
+            // "Process now" / "Do next" pressed in the window (spec 185 §6): the main window's toast and next say the rest.
+            const then: { then?: 'now' | 'next' } = a.then === 'now' || a.then === 'next' ? { then: a.then } : {};
+            return { action, args: { itemId: a.itemId, text: a.text, ...(a.check ? { check: a.check } : {}), ...files, ...then } };
         }
         case 'waiting-answer-edit':
             return str(a.itemId) && typeof a.text === 'string' && str(a.expect) && a.expect.length <= 40

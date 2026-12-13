@@ -15,7 +15,7 @@ import { card } from './helpers.js';
 const UUID = '7c2e3f40-5b6c-4d7e-8f90-1a2b3c4d5e6f';
 const BRIDGE = 'http://127.0.0.1:5996/0123456789abcdef0123456789abcdef';
 const cors = { 'access-control-allow-origin': '*' };
-const LINKS = ['send', 'excerpt', 'app', 'open', 'chat', 'task', 'review', 'research', 'live'];
+const LINKS = ['send', 'excerpt', 'app', 'open', 'chat', 'task', 'review', 'research', 'live', 'work'];
 
 const GED = [
     '0 HEAD', '1 SOUR STROM_RESEARCH', '1 DATE 2 DEC 2026', `1 _STROM_TREE ${UUID}`, '1 CHAR UTF-8', '1 NOTE Fíškovi',
@@ -28,6 +28,8 @@ interface Bridge {
     waiting: Record<string, unknown>[];
     queue: Record<string, unknown>[];
     features: string[];
+    /** More of the research's status (e.g. `busy` while the agent works). */
+    status?: Record<string, unknown>;
     /** The answers the next answers get, in turn (none left: 200, the task leaves the list for the queue). */
     replies: Reply[];
     /** Every write in turn: answers, changes of an answer, files (with the header saying the text follows). */
@@ -65,7 +67,7 @@ async function follow(page: Page, setup: (b: Bridge) => void, size = { width: 14
     setup(bridge);
     const status = () => ({
         tree: { id: UUID, name: 'Fíškovi' }, head: 'h1', persons: 1, working: [], waiting: bridge.waiting, links: LINKS,
-        queue: bridge.queue, features: bridge.features, accepts: { media: { task: true } },
+        queue: bridge.queue, features: bridge.features, accepts: { media: { task: true } }, ...bridge.status,
     });
     const json = (s: number, body: unknown) => ({ status: s, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     // Answered: the task first in the queue, holding the answer until the agent takes it up (waiting.answer.edit, spec 185 §4).
@@ -253,6 +255,93 @@ async function expectPlainAnswer(button: Locator): Promise<void> {
     await expect(button.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
 }
 
+/** The research takes the `work` link on chosen tasks (spec 181 §3) and reports when its agent works (`status.busy`). */
+const WORK = ['waiting.groups', 'waiting.answer', 'waiting.answer.edit', 'work.link', 'work.tasks', 'status.busy'];
+
+test.describe('Process now after the answer (spec 185 §6)', () => {
+    test.beforeEach(async ({ page }) => {
+        // "Now" fixed away from midnight: the line under the task says the answer's time.
+        await page.clock.setFixedTime(new Date('2026-12-10T13:41:00Z'));
+    });
+
+    test('the form\'s Process now (AI + the terminal) sends the answer first, then opens the start on exactly this task with its answer', async ({ page }) => {
+        const bridge = await follow(page, b => { b.features = WORK; });
+        await openOverview(page);
+        const launched = await recordLinks(page);
+        const item = itemOf(page, 'T0101');
+        await item.locator('.research-overview__waiting-row').click();
+        const form = item.locator('.waiting-answer');
+        const now = form.locator('.waiting-answer__now');
+        await expect(now).toContainText('Process now');
+        await expect(now.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(now.locator('.research-open-mark')).toHaveCount(1);
+        // Send, Process now, Cancel – in this order; Process now waits for a text like Send.
+        await expect(form.locator('.waiting-answer__buttons > *')).toHaveText([/Send answer/, /Process now/, /Cancel/]);
+        await expect(now).toHaveAttribute('aria-disabled', 'true');
+        await form.locator('.waiting-answer__text').fill('Matrika zápis má, kopie přijde poštou.');
+        await expect(now).not.toHaveAttribute('aria-disabled', 'true');
+        await now.click();
+        await expect.poll(() => bridge.writes.length).toBe(1);
+        expect(bridge.writes[0]).toMatchObject({ kind: 'answer', task: 'T0101', body: { text: 'Matrika zápis má, kopie přijde poštou.', first: true } });
+        const dialog = page.locator('#queue-work-modal [role="dialog"]');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('#queue-work-title')).toHaveText('Process now · 1 task');
+        await expect(dialog.locator('.queue-work__first-task')).toContainText('T0101');
+        await expect(dialog.locator('.queue-work__first-with')).toHaveText(/^with the answer of \d{1,2}:\d{2}/);
+        await expect(dialog.locator('#queue-work-more-btn')).toHaveCount(0);
+        expect(await launched()).toEqual([]);
+        await dialog.locator('#queue-work-open').click();
+        await expect.poll(launched).toEqual([expect.stringMatching(new RegExp(`^strom-research://work\\?tree=${UUID}&do=tasks&task=T0101$`))]);
+    });
+
+    test('a plain Send: the toast\'s second action is Process now, it opens the same start', async ({ page }) => {
+        await follow(page, b => { b.features = WORK; });
+        await openOverview(page);
+        await recordLinks(page);
+        const item = itemOf(page, 'T0101');
+        await item.locator('.research-overview__waiting-row').click();
+        await item.locator('.waiting-answer__text').fill('Matrika zápis má.');
+        await item.locator('.waiting-answer__send').click();
+        const toast = page.locator('.toast[data-kind="waiting-answered"]');
+        await expect(toast).toContainText('Answered · task T0101 is first in the queue');
+        const acts = toast.locator('.toast-action');
+        await expect(acts).toHaveCount(2);
+        await expect(acts.nth(1)).toContainText('Process now');
+        await expect(acts.nth(1).locator('.research-ai-badge')).toHaveCount(1);
+        await acts.nth(1).click();
+        const dialog = page.locator('#queue-work-modal [role="dialog"]');
+        await expect(dialog.locator('#queue-work-title')).toHaveText('Process now · 1 task');
+    });
+
+    test('the agent at work and no other run can start: Do next (no mark) sends the answer first, no start, no Process now in the toast', async ({ page }) => {
+        const bridge = await follow(page, b => { b.features = WORK; b.status = { busy: { sessions: 1, runs: 0 } }; });
+        await openOverview(page);
+        const launched = await recordLinks(page);
+        const item = itemOf(page, 'T0101');
+        await item.locator('.research-overview__waiting-row').click();
+        const now = item.locator('.waiting-answer__now');
+        await expect(now).toHaveText('Do next');
+        await expect(now.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await item.locator('.waiting-answer__text').fill('Matrika zápis má.');
+        await now.click();
+        const toast = page.locator('.toast[data-kind="waiting-answered"]');
+        await expect(toast).toContainText('Answered · task T0101 is first in the queue');
+        await expect(toast.locator('.toast-action')).toHaveCount(1);
+        expect(bridge.writes[0]).toMatchObject({ kind: 'answer', task: 'T0101', body: { first: true } });
+        await expect(page.locator('#queue-work-modal')).toHaveCount(0);
+        expect(await launched()).toEqual([]);
+    });
+
+    test('without work.tasks: no second button', async ({ page }) => {
+        await follow(page, () => {});
+        await openOverview(page);
+        const item = itemOf(page, 'T0101');
+        await item.locator('.research-overview__waiting-row').click();
+        await expect(item.locator('.waiting-answer')).toBeVisible();
+        await expect(item.locator('.waiting-answer__now')).toBeHidden();
+    });
+});
+
 test.describe('Answer to a letter from the other places (spec 185 §1)', () => {
     const oneLetter = (b: Bridge) => { b.waiting = b.waiting.filter(w => w.id === 'T0101'); };
 
@@ -340,7 +429,7 @@ const spillOf = (page: Page, root: string) => page.locator(root).evaluate((o) =>
 
 test.describe('German: the letter\'s answer fits', () => {
     test.use({ locale: 'de-DE' });
-    for (const width of [1440, 1024]) {
+    for (const width of [1440]) {
         test(`at ${width}px the rolled-out form and its links stay inside the item`, async ({ page }) => {
             await follow(page, () => {}, { width, height: 900 });
             await openOverview(page);
@@ -354,6 +443,48 @@ test.describe('German: the letter\'s answer fits', () => {
                 const box = (await item.locator(part).boundingBox())!;
                 expect(box.x + box.width).toBeLessThanOrEqual(host.x + host.width + 1);
             }
+        });
+    }
+
+    for (const size of [{ width: 1024, height: 768, name: 'a tablet' }, { width: 844, height: 390, name: 'a phone held sideways' }]) {
+        test(`${size.name}: the item's Answer opens the sheet from below, its buttons under each other the full width, 44 px (spec 185 §7)`, async ({ page }) => {
+            await page.clock.setFixedTime(new Date('2026-12-10T13:41:00Z'));
+            const bridge = await follow(page, b => { b.features = WORK; }, size);
+            await expect(page.locator('#live-panel')).toBeVisible();
+            await page.evaluate(() => window.Strom.UI.openResearchOverview());
+            const ov = page.locator('#research-overview');
+            await expect(ov).toBeVisible();
+            for (const head of await ov.locator('.research-overview__waiting-group[aria-expanded="false"]').all()) await head.click();
+            const item = itemOf(page, 'T0101');
+            await item.locator('.research-overview__waiting-row').click();
+            await expect(item.locator('.waiting-answer')).toHaveCount(0);
+            const answer = item.locator('.waiting-answer__more .waiting-action').first();
+            await expect(answer).toHaveText('Antworten');
+            await answer.click();
+            const list = page.locator('.bottom-sheet.waiting-answer-list');
+            await expect(list).toBeVisible();
+            await expect(list.locator('.bottom-sheet-handle')).toBeVisible();
+            await expect(list.locator('.waiting-answer-list__title')).toHaveText('Antwort');
+            await expect(list.locator('.waiting-answer__ask')).toHaveText(ASK);
+            await expect(list.locator('.waiting-answer__file-add')).toBeVisible();
+            await expect(list.locator('.waiting-answer__text')).toBeFocused();
+            expect(await list.locator('.waiting-answer__text').evaluate((n) => getComputedStyle(n).fontSize)).toBe('16px');
+            const buttons = list.locator('.waiting-answer__buttons > .waiting-action:visible');
+            await expect(buttons).toHaveText([/Antwort senden/, /Jetzt bearbeiten/, /Abbrechen/]);
+            const row = (await list.locator('.waiting-answer__buttons').boundingBox())!;
+            for (const b of await buttons.all()) {
+                const box = (await b.boundingBox())!;
+                expect(box.height).toBeGreaterThanOrEqual(44);
+                expect(Math.abs(box.width - row.width)).toBeLessThanOrEqual(1);
+            }
+            expect(await spillOf(page, '.waiting-answer-list')).toEqual([]);
+            const sheet = (await list.boundingBox())!;
+            expect(sheet.x + sheet.width).toBeLessThanOrEqual(size.width);
+            expect(sheet.y + sheet.height).toBeLessThanOrEqual(size.height + 1);
+            await list.locator('.waiting-answer__text').fill('Matrika zápis má.');
+            await list.locator('.waiting-answer__send').click();
+            await expect(list).toHaveCount(0);
+            expect(bridge.writes[0]).toMatchObject({ kind: 'answer', task: 'T0101', body: { text: 'Matrika zápis má.', first: true } });
         });
     }
 

@@ -1716,6 +1716,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             answerNoEdit: 'Później nie da się jej zmienić.',
             answeredToast: (t: string) => `Odpowiedziano · zadanie ${t} jest pierwsze w kolejce`,
             answeredQueue: 'Kolejka ›',
+            answerWith: (t: string) => `z odpowiedzią z ${t}`,
             answeredElsewhere: (d: string, t: string) => `Zadanie ma już odpowiedź (${d}, ${t}):`,
             answerReplace: 'Zastąp tą',
             answerKeep: 'Zostaw',

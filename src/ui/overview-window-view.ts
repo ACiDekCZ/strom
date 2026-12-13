@@ -453,9 +453,10 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         taskOrderRetry(): (() => void) | null { return null; },
         taskOrderProblem(id: string): string { return extras().taskOrder.problems[id] ?? ''; },
         async sendWaitingAnswer(_s: LiveSession, w: LiveWaiting, text: string, _expect?: string, check?: WaitingCheck,
-            opts: { files?: readonly File[] } = {}): Promise<WaitingAnswerSendResult> {
+            opts: { files?: readonly File[]; then?: 'now' | 'next' } = {}): Promise<WaitingAnswerSendResult> {
             const files = opts.files?.length ? { files: [...opts.files] } : {};
-            return answerOutcomeOf(await port.ask('waiting-answer', { itemId: w.id, text, ...(check ? { check } : {}), ...files }, OVERVIEW_ANSWER_WAIT_MS));
+            const then = opts.then ? { then: opts.then } : {};
+            return answerOutcomeOf(await port.ask('waiting-answer', { itemId: w.id, text, ...(check ? { check } : {}), ...files, ...then }, OVERVIEW_ANSWER_WAIT_MS));
         },
         // "Replace with this one" (spec 185 §5): written by the main window (its toast), the outcome back.
         async replaceWaitingAnswer(_s: LiveSession, w: LiveWaiting, text: string, expect: string): Promise<WaitingAnswerSendResult> {

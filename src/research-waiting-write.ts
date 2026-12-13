@@ -16,7 +16,7 @@
 
 import {
     LiveWaiting, ResearchAccepts, WaitingInbox, researchTaskRef, isResearchHead, cleanText, withAppVersion, waitingNote, imageNumber, imageNumbers,
-    sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, liveAnswered,
+    sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, liveAnswered, DEVICE_AGENT_START,
     type LiveAnswered,
 } from './research-link.js';
 import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './research-waiting.js';
@@ -95,6 +95,37 @@ export function waitingWrites(env: {
 
 /** No writes at all (no bridge answering here). */
 export const NO_WAITING_WRITES: WaitingWrites = { sent: false, sentDay: false, note: false, file: false, answer: false, images: false, retry: false, check: false, answerEdit: false };
+
+/**
+ * The answer form's second button (spec 185 §6): "Process now" (`now`: sent, then the start of a run on exactly
+ * this task – AI + terminal), "Do next" while the agent works and no other run can start (`next`: sent and the
+ * task next, by `first` with `waiting.answer.edit`, else by `queue.own`), or none.
+ */
+export type AnswerNowKind = 'now' | 'next' | null;
+
+export function answerNowKind(o: {
+    /** Where "Work on the queue…" stands (queueWorkOffer): `offer` a run can start, `busy` / `limit` it cannot now. */
+    offer: 'none' | 'offer' | 'busy' | 'limit';
+    /** `work.tasks`: the `work` link on exactly these tasks. */
+    workTasks: boolean;
+    /** That link opens here (a computer's announced link, a device's `agent.start`). */
+    link: boolean;
+    /** An agent works in the research now. */
+    working: boolean;
+    answerEdit: boolean;
+    /** `queue.own`: "Do next" through the bridge. */
+    queueOwn: boolean;
+}): AnswerNowKind {
+    if (o.offer === 'offer' && o.workTasks && o.link) return 'now';
+    // Another run beside the one at work is "Process now" still; only a run that cannot start now makes it "Do next".
+    const busy = o.offer === 'busy' || o.offer === 'limit' || (o.offer !== 'offer' && o.working);
+    return busy && (o.answerEdit || o.queueOwn) ? 'next' : null;
+}
+
+/** "Process now" in the answer of a device's research screen (spec 185 §7, D4): only with the gateway's `agent.start`. */
+export function phoneAnswerNow(actions: readonly string[] | null | undefined): boolean {
+    return !!actions?.includes(DEVICE_AGENT_START);
+}
 
 /** Kinds the bridge marks sent (anything else: 409 `waiting.not-sendable`). */
 const SENDABLE_KINDS: ReadonlySet<string> = new Set(['letter', 'family', 'other']);

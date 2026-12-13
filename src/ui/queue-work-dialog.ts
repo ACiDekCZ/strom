@@ -17,7 +17,8 @@
  * the link `work` with `research=` and `agent=`.
  */
 
-import { strings } from '../strings.js';
+import { strings, getCurrentLanguage } from '../strings.js';
+import { formatLiveClock } from '../live-time.js';
 import {
     QUEUE_PAGE_FEATURE, RUN_TASKS_FEATURE, WORK_LINK_FEATURE, WORK_TASKS_MAX, WORK_TASKS_MIN, researchDeviceAgentLink, researchLinkMark,
     researchSchemeUrl, workTasksCount, inShowcase,
@@ -67,6 +68,19 @@ export interface QueueWorkState {
     agents?: LiveAgent[];
     limits?: LiveRunLimits;
     researches?: readonly LiveDirection[];
+}
+
+/**
+ * What the dialog of a start is for: the whole queue (empty), a direction's own run (`line`), exactly these tasks
+ * (`tasks`, "Process now"); `answer`: the task answered just now (spec 185 §6), its line "with the answer of 14:41"
+ * under its text in First up (its text when the status does not carry the task yet).
+ */
+export interface WorkDialogScope {
+    line?: LiveDirection;
+    researchId?: string;
+    base?: string;
+    tasks?: readonly string[];
+    answer?: { task: string; text: string; at: number };
 }
 
 /**
@@ -203,6 +217,21 @@ export function workDialogRuns(state: QueueWorkState): LiveRun[] {
         features: state.features ?? null, working: [...(state.working ?? [])], runs: state.runs, runsEnded: state.runsEnded,
         agents: state.agents, researches: [...(state.researches ?? [])],
     });
+}
+
+/** A task answered just now that the status does not carry yet: its text as the answer's form had it. */
+function withAnswerText(queue: LiveQueueItem[], answer: WorkDialogScope['answer']): LiveQueueItem[] {
+    return answer ? queue.map(q => (q.id === answer.task && !q.text ? { ...q, text: answer.text } : q)) : queue;
+}
+
+/** "with the answer of 14:41" (spec 185 §6). */
+function answerWithText(answer: NonNullable<WorkDialogScope['answer']>): string {
+    return strings.live.waitingTask.answerWith(formatLiveClock(answer.at, Date.now(), getCurrentLanguage()));
+}
+
+/** The line under the first task when it is the one answered just now (a quiet line, no box). */
+function answerWithHtml(first: LiveQueueItem, answer: WorkDialogScope['answer']): string {
+    return answer && first.id === answer.task ? `<div class="queue-work__first-with">${esc(answerWithText(answer))}</div>` : '';
 }
 
 /** The tasks of `line`'s own run, in the status's order: its own and those helping it (spec 126 U10 §2). */
@@ -539,7 +568,7 @@ export const queueWorkMethods = uiModule({
      * "Process now"): exactly these tasks (`do=tasks&task=`) – the heading with their count, no Automatically /
      * Only N, First up of them, nothing on the directions skipped or the runs adding up.
      */
-    showWorkDialog(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string; base?: string; tasks?: readonly string[] }): void {
+    showWorkDialog(state: QueueWorkState, from: HTMLElement | null, scope: WorkDialogScope): void {
         this.closeQueueWorkDialog(false);
         // A device of the home network: the same choice in the sheet of its start (10.2, 10.9), asked through the gateway.
         if (inDeviceMode()) {
@@ -556,7 +585,7 @@ export const queueWorkMethods = uiModule({
         const lineTotal = line ? state.queueCounts?.research[line.id] : undefined;
         // The whole queue: without the tasks of the directions with their own run (spec 126 U10 §6), said under the box.
         const general = line ? null : generalWorkQueue(state);
-        let queue: readonly LiveQueueItem[] = line ? lineWorkQueue(state, line.id) : picked ? pickedWorkQueue(state, picked) : general!.queue;
+        let queue: readonly LiveQueueItem[] = line ? lineWorkQueue(state, line.id) : picked ? withAnswerText(pickedWorkQueue(state, picked), scope.answer) : general!.queue;
         const skipsText = general && !picked ? queueWorkSkipsText(general.skips) : null;
         const session = queueWorkSessionLine(state.work);
         const addsUp = runLinesOn(state.features) && !picked ? workDialogAddsUp(state) : 0;
@@ -583,7 +612,7 @@ export const queueWorkMethods = uiModule({
             return `
                 <div class="queue-work__first">
                     ${first ? `<div class="queue-work__first-label">${esc(L.queueWorkFirst)}</div>
-                    <div class="queue-work__first-task"><strong>${esc(first.id)}</strong> ${esc(first.text)}</div>` : ''}
+                    <div class="queue-work__first-task"><strong>${esc(first.id)}</strong> ${esc(first.text)}</div>${answerWithHtml(first, scope.answer)}` : ''}
                     ${moreCount !== null ? `<button type="button" class="link-button queue-work__more-btn" id="queue-work-more-btn" aria-expanded="false" aria-controls="queue-work-more" aria-label="${esc(L.queueWorkMoreAria(moreCount))}" data-count="${esc(moreCount)}"><span class="queue-work__more-label">${esc(L.queueWorkMore(moreCount))}</span><span class="queue-work__chev" aria-hidden="true"></span></button>${queueWorkMoreHtml(line || picked ? { ...state, queue: q } : state, more, line ? { total: lineTotal } : undefined, pickedTotal ?? general?.total)}` : ''}
                     ${session ? `<div class="queue-work__session">${esc(session)}</div>` : ''}
                 </div>`;
@@ -825,7 +854,7 @@ export const queueWorkMethods = uiModule({
      * With the research's offer (spec 181 §3, D4, `run.choose`) the sheet has the block "Agent" too: what the run
      * works with, changed for this run only (its link asked anew); `scope.tasks`: exactly these tasks ("Process now").
      */
-    startWorkFromDevice(state: QueueWorkState, from: HTMLElement | null, scope: { line?: LiveDirection; researchId?: string; tasks?: readonly string[] }): void {
+    startWorkFromDevice(state: QueueWorkState, from: HTMLElement | null, scope: WorkDialogScope): void {
         const tree = scope.researchId ?? this.activeResearchId();
         if (!tree) return;
         const line = scope.line ?? null;
@@ -846,10 +875,11 @@ export const queueWorkMethods = uiModule({
         const link = linkFor('loop', choose?.chosen);
         if (!link) return;
         const general = line || picked ? null : generalWorkQueue(state);
-        const queue = line ? lineWorkQueue(state, line.id) : picked ? pickedWorkQueue(state, picked) : general!.queue;
+        const queue = line ? lineWorkQueue(state, line.id) : picked ? withAnswerText(pickedWorkQueue(state, picked), scope.answer) : general!.queue;
         const tasks = line ? state.queueCounts?.research[line.id] ?? queue.length : picked ? picked.length : general!.total ?? queue.length;
         const first = queueWorkFirst(queue);
-        const firstText = first ? (first.text ? `${first.text} (${first.id})` : first.id) : '';
+        const withAnswer = first && scope.answer?.task === first.id ? answerWithText(scope.answer) : '';
+        const firstText = first ? [first.text ? `${first.text} (${first.id})` : first.id, withAnswer].filter(Boolean).join(' · ') : '';
         const segment = queueWorkCounted(state) && !picked;
         void this.startAgentFromDevice(link, {
             tree, from, ...(line ? { label: line.name } : {}),

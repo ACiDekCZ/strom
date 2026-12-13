@@ -13,6 +13,7 @@
  * missing. Bridge text is set as text, never HTML. Only while following.
  */
 
+import type { AnswerNowButton } from './waiting-answer-now-ui.js';
 import { noteQueueStartStatus, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView } from './queue-start.js';
 import { NOW_LIMIT_NOTE, runsSideBySide } from './queue-work-dialog.js';
 import { RUN_ENDED_MS, linesWithRun, liveRuns, orderRuns, runCount, runFinishOn, runLinesOn, runStopOn, runsShown, type LiveRun } from '../research-runs.js';
@@ -47,7 +48,7 @@ import {
 } from '../research-waiting.js';
 import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
 import { appendImagesDetail, bindImagesDrop, clearImagesSeen, forgetImagesArrived, imagesShortEl, itemKey, noteImagesArrived } from './waiting-images-ui.js';
-import { clearOverviewImages, foldOverviewImages, overviewImagesResult, auditFixedRowDrawn, waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
+import { answerPlace, clearOverviewImages, foldOverviewImages, overviewImagesResult, auditFixedRowDrawn, waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
 import { formatLiveClock } from '../live-time.js';
 import { waitsText } from '../research-holds.js';
 import { MQ_PHONE_BAR, isMobile, isPhoneBar } from '../breakpoints.js';
@@ -347,6 +348,8 @@ const ALL_IMAGES = 'all-images';
 
 /** Answer forms by tree and item: the open one (one at a time) and those kept over a redraw. */
 const answerForms = new Map<string, WaitingAnswerForm>();
+/** Their "Process now" / "Do next" (spec 185 §6), by the same key. */
+const answerNows = new Map<string, AnswerNowButton>();
 let answeringKey: string | null = null;
 /** What the open form writes: an answer, or "All images added" (a count of images not known). */
 let answeringMode: WaitingAnswerMode = 'answer';
@@ -3372,7 +3375,8 @@ export const researchOverviewMethods = uiModule({
         const W = L.waitingWrite;
         const task = researchTaskRef(w.id);
         if (!task) return;
-        const phone = mode === 'sheet';
+        // A phone: "Answer" opens its sheet; a tablet, a phone held sideways (spec 185 §7): the sheet from below.
+        const phone = mode === 'sheet' || (mode !== 'window' && answerPlace() === 'list');
         if (!phone) detail.insertBefore(this.overviewAnswerForm(s, w, task).root, meta);
         const writes = this.liveWaitingWrites(s);
         const audited = !!waitingAuditShown(s, w);
@@ -3442,6 +3446,8 @@ export const researchOverviewMethods = uiModule({
             // The sentence under the field by the state now (spec 185 §3: the agent started or stopped meanwhile).
             const hint = mode === 'answer' ? this.waitingAnswerTexts(s, w).hint : undefined;
             if (hint) form.setHint(hint);
+            // "Process now" / "Do next" by the state now too (spec 185 §6).
+            answerNows.get(formKey)?.sync();
             return form;
         }
         const letter = mode === 'answer' && waitingLetterKind(w);
@@ -3450,13 +3456,17 @@ export const researchOverviewMethods = uiModule({
             const li = document.querySelector<HTMLElement>(`#research-overview .research-overview__waiting-item[data-id="${CSS.escape(w.id)}"]`);
             li?.querySelector<HTMLElement>(`[data-action="${mode === 'answer' ? 'answer' : ALL_IMAGES}"]`)?.focus();
         };
+        // "Process now" / "Do next" between Send and Cancel (spec 185 §6): an answer of its own, not a check.
+        const answerNow = mode === 'answer' && w.kind !== 'check' ? this.waitingAnswerNowButton(s, task, w.what) : null;
         form = new WaitingAnswerForm({
             treeId: s.treeId, task, idPrefix: `ov-${mode}-${w.id}`,
             ...(mode === 'all-images' ? allImagesAnswerTexts() : this.waitingAnswerTexts(s, w)),
+            ...(answerNow ? { extra: [answerNow.el] } : {}),
             send: async (text, check, files) => {
                 // The item as the research says it now (its wording may have changed meanwhile).
                 const now = s.waiting.find(x => x.id === w.id) ?? w;
-                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, files ? { files } : {});
+                const then = answerNow?.then();
+                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                 if (outcome === 'changed') {
                     answerChanged.add(key);
                     this.renderResearchOverview();
@@ -3475,6 +3485,7 @@ export const researchOverviewMethods = uiModule({
                 // draft stays for the form drawn anew.
                 if (letter) {
                     answerForms.delete(formKey);
+                    answerNows.delete(formKey);
                     if (s.waitingView.detail === w.id) s.waitingView.detail = null;
                     this.renderResearchOverview();
                     document.querySelector<HTMLElement>(`#research-overview .research-overview__waiting-item[data-id="${CSS.escape(w.id)}"] .research-overview__waiting-row`)?.focus();
@@ -3484,12 +3495,17 @@ export const researchOverviewMethods = uiModule({
             },
             done: () => {
                 answerForms.delete(formKey);
+                answerNows.delete(formKey);
                 if (answeringKey === key) closeAnswerForm();
                 answerChanged.delete(key);
                 this.renderResearchOverview();
             },
         });
         answerForms.set(formKey, form);
+        if (answerNow) {
+            answerNow.bind(form);
+            answerNows.set(formKey, answerNow);
+        }
         return form;
     },
 

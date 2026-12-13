@@ -430,7 +430,9 @@ export const overviewWindowMethods = uiModule({
                 const w = item(a.args.itemId);
                 if (!s || !w) return 'gone';
                 // Files chosen in the window's form go first (spec 185 §3).
-                return a.args.files ? this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check, { files: a.args.files })
+                const opts = { ...(a.args.files ? { files: a.args.files } : {}), ...(a.args.then ? { then: a.args.then } : {}) };
+                return Object.keys(opts).length > 0
+                    ? this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check, opts)
                     : this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check);
             }
             case 'waiting-answer-edit': {

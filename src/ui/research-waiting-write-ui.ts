@@ -700,7 +700,7 @@ export const researchWaitingWriteMethods = uiModule({
      * (409 no-answer): the item is read again. The form says the rest.
      */
     async sendWaitingAnswer(s: LiveSession, w: LiveWaiting, text: string, expect?: string, check?: WaitingCheck,
-        opts: { files?: readonly File[] } = {}): Promise<WaitingAnswerSendResult> {
+        opts: { files?: readonly File[]; then?: 'now' | 'next' } = {}): Promise<WaitingAnswerSendResult> {
         if (w.kind === 'check' && check) return this.sendWaitingCheck(s, w, check, text, expect);
         const task = researchTaskRef(w.id);
         const writes = this.liveWaitingWrites(s);
@@ -736,7 +736,15 @@ export const researchWaitingWriteMethods = uiModule({
         if (result.ok) {
             // Its whole text, for "more" and "Edit answer" of the queued task (spec 185 §4): this session only.
             rememberOwnAnswer(s.treeId, task, text, result.answered?.at);
-            this.showWaitingAnsweredToast(task, writes.answerEdit === true);
+            // "Do next" (spec 185 §6): with `waiting.answer.edit` the task is first already; without it the bridge puts
+            // it next (`queue.own`), its own toast with Undo said instead.
+            if (opts.then === 'next' && !writes.answerEdit) {
+                void this.doTaskNext(task);
+                return 'saved';
+            }
+            // "Process now" pressed: the start opens at once, the toast without it; else the toast offers it.
+            const now = opts.then ? null : this.answerNowToastAction(s, task, w.what);
+            this.showWaitingAnsweredToast(task, writes.answerEdit === true, now);
             return 'saved';
         }
         // Answered meanwhile elsewhere (409 waiting.answered, spec 185 §5): that answer in the form, nothing written.
@@ -794,11 +802,13 @@ export const researchWaitingWriteMethods = uiModule({
      * The toast of an answer taken (spec 185 §3): "Answered · task T is first in the queue" with `waiting.answer.edit`
      * (else the sentence of before), and "Queue ›" to the task's row in the overview's Queue, lit for a while.
      */
-    showWaitingAnsweredToast(task: string, first: boolean): void {
+    showWaitingAnsweredToast(task: string, first: boolean, now: { label: string; run: () => void; research: boolean; ai: boolean } | null = null): void {
         const T = strings.live.waitingTask;
         this.showToast(first ? T.answeredToast(task) : T.answerSaved, 8000, {
             kind: 'waiting-answered',
             action: { label: T.answeredQueue, run: () => this.openQueueAt(task) },
+            // "Process now" (spec 185 §3, §6): the second action, AI + terminal, where the form offers it.
+            ...(now ? { more: now } : {}),
         });
     },
 
