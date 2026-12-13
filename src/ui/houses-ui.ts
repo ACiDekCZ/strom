@@ -24,7 +24,8 @@ import {
 } from '../houses-view.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
-import { confirmHouse, fetchHouse, houseFeature, housePicture } from '../house-bridge.js';
+import { confirmHouse, fetchHouse, houseFeature, houseLookLamp, housePicture } from '../house-bridge.js';
+import { imgSrcAttr } from '../image-src.js';
 import { autoPortraitNeed } from '../house-portrait-auto.js';
 import { createAutoPortraitQueue } from '../house-portrait-queue.js';
 import { fetchThumb } from '../materials.js';
@@ -81,6 +82,8 @@ interface HousesWindowState {
     shown: Map<string, number>;
     observer: IntersectionObserver | null;
     closeMenu: (() => void) | null;
+    /** A house of the list (after its filter) has a portrait (spec 145 T14 §7): every row has the column of pictures. */
+    pics: boolean;
 }
 
 let state: HousesWindowState | null = null;
@@ -90,7 +93,7 @@ function freshState(parent: string | null): HousesWindowState {
         filter: { query: '', onlyHistory: false }, sort: 'number', parent,
         houses: [], byId: new Map(), texts: new Map(),
         open: new Set(), allRecords: new Set(), closedTowns: new Set(), moreOpen: new Set(), shown: new Map(),
-        observer: null, closeMenu: null,
+        observer: null, closeMenu: null, pics: false,
     };
 }
 
@@ -397,6 +400,10 @@ export const housesMethods = uiModule({
                 ? `<button type="button" class="places-chip sel-opt houses-town-chip" aria-pressed="true" aria-label="${this.escapeHtml(s.townClear)}" title="${this.escapeHtml(s.townAll)}">${this.escapeHtml(s.townOnly(town))}<span class="houses-town-chip-x" aria-hidden="true">&times;</span></button>`
                 : '';
         }
+        // The column of the houses' portraits (spec 145 T14 §7): when a house of the list has one, every row has it.
+        const data = DataManager.getData();
+        state.pics = result.groups.some(g => g.houses.some(h => !!data.houses?.[h.id]?.portrait) || g.more.some(h => !!data.houses?.[h.id]?.portrait));
+        document.querySelector('#houses-modal .houses-modal')?.classList.toggle('houses-pics', state.pics);
         if (result.groups.length === 0) {
             const text = q ? s.empty(q) : doneOf && state.filter.researched ? s.emptyResearched : s.emptyHistory;
             list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
@@ -522,6 +529,7 @@ export const housesMethods = uiModule({
         const detailId = `house-detail-${this.housesDomId(h.id)}`;
         const chev = `<button type="button" class="house-chev" aria-expanded="${open}" aria-controls="${detailId}" aria-label="${this.escapeHtml(houseTitle(h))}">${open ? '▾' : '▸'}</button>`;
         const look = this.houseLookImageHtml(h);
+        const pic = state.pics ? this.housePicHtml(h) : '';
         const num = `<b>${this.escapeHtml(houseLabel(h.text))}</b>`;
         const no = `<span class="house-no">${look ? `<span class="house-no-n">${num}${look}</span>` : num}${was}${name}</span>`;
         // ⋯ on every row, a house below the threshold too (its page first; any house of the tree may be asked for, Milan 27 Nov 2026).
@@ -531,7 +539,7 @@ export const housesMethods = uiModule({
             const line = [first ? shownName(first) : '', yearsText(h)].filter(Boolean).join(' · ');
             return `
                 <div class="house-row house-simple${open ? ' open' : ''}" data-house="${this.escapeHtml(h.id)}">
-                    ${chev}${no}<span class="house-main"><span class="l1">${this.escapeHtml(line)}</span></span>${menu}
+                    ${chev}${pic}${no}<span class="house-main"><span class="l1">${this.escapeHtml(line)}</span></span>${menu}
                 </div>${open ? this.renderHouseDetailHtml(h, detailId) : ''}`;
         }
         const query = foldSearch(state.filter.query.trim());
@@ -547,7 +555,7 @@ export const housesMethods = uiModule({
         const side = this.renderHouseStateSlot(h);
         return `
             <div class="house-row${open ? ' open' : ''}${side ? ' has-side' : ''}" data-house="${this.escapeHtml(h.id)}">
-                ${chev}${no}
+                ${chev}${pic}${no}
                 <span class="house-main">
                     <span class="l1"><span class="per">${this.escapeHtml(yearsText(h))}</span> <span class="seq">${seq}</span></span>
                     <span class="l2"><span class="l2-n">${this.escapeHtml(`${s.persons(h.persons)} · ${s.generations(h.generations)}`)}</span>${married.join('')}</span>
@@ -557,10 +565,6 @@ export const housesMethods = uiModule({
             </div>${open ? this.renderHouseDetailHtml(h, detailId) : ''}`;
     },
 
-    /**
-     * A17: a small house beside the number when the research says the house itself has a picture of its look its
-     * page shows (`summary.lookImage`, feature `house.lookImage`); an older research, or none known: nothing.
-     */
     /**
      * The houses' automatic portraits (spec 145 T14 §3, D2), after the research's houses were read: each house whose
      * stored picture should make its portrait goes to the background queue (one at a time, at most 5 a minute).
@@ -626,14 +630,48 @@ export const housesMethods = uiModule({
         if (written) this.housePortraitChanged(id);
     },
 
+    /**
+     * A17: a small house beside the number. With `house.picture` (spec 145 T14 §7) only for a house without a
+     * portrait in the tree whose research keeps a photo of it (`summary.picture`: the portrait removed, the tree
+     * read-only, the automatic one not made yet), "Photo of the house in the research"; an older research by
+     * `summary.lookImage` as before; none known: nothing.
+     */
     houseLookImageHtml(h: TreeHouse): string {
         const b = this.houseResearchBridge();
-        if (!b || !houseFeature(b.features, 'house.lookImage')) return '';
+        if (!b || !(houseFeature(b.features, 'house.lookImage') || houseFeature(b.features, 'house.picture'))) return '';
         this.houseStatesSync();
-        if (this.houseResearchRow(h)?.summary.lookImage !== true) return '';
-        const label = this.escapeHtml(strings.houses.lookImage);
+        if (!houseLookLamp(b.features, this.houseResearchRow(h), DataManager.getData().houses?.[h.id])) return '';
+        const label = this.escapeHtml(houseFeature(b.features, 'house.picture') ? strings.houses.portrait.housePhoto : strings.houses.lookImage);
         return `<span class="house-look-img" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">`
             + '<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5M6.75 13V9.75h2.5V13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+    },
+
+    /**
+     * A house's portrait changed (saved, removed, made by itself): its row drawn again, the whole list when the
+     * column of portraits comes or goes (§7). The focus stays where it is (the house page, a dialog, the queue).
+     */
+    housesListPortraitChanged(id: HouseId): void {
+        if (!state) return;
+        // A first portrait, or one removed (perhaps the last of the list): the list decides its column again.
+        if (!!DataManager.getData().houses?.[id]?.portrait !== state.pics) {
+            const content = document.getElementById('houses-list')?.closest('.modal-content');
+            const top = content?.scrollTop ?? 0;
+            this.renderHousesList();
+            if (content) content.scrollTop = top;
+            return;
+        }
+        this.redrawHouseRow(id, false);
+    },
+
+    /**
+     * The row's picture (spec 145 T14 §7) in the list's column of portraits: the house's portrait, else an empty
+     * place keeping the column. Not a control of its own: a click on it is a click on the row.
+     */
+    housePicHtml(h: TreeHouse): string {
+        const src = DataManager.getData().houses?.[h.id]?.portrait;
+        if (!src) return '<span class="house-pic" aria-hidden="true"></span>';
+        const label = this.escapeHtml(strings.houses.portrait.thumb);
+        return `<span class="house-pic" title="${label}"><img ${imgSrcAttr(src)} alt="${label}"></span>`;
     },
 
     housesDomId(id: HouseId): string {
@@ -726,7 +764,7 @@ export const housesMethods = uiModule({
     },
 
     /** Draw one row again (opened, closed, all its records) without the rest of the list. */
-    redrawHouseRow(id: HouseId): void {
+    redrawHouseRow(id: HouseId, focus = true): void {
         if (!state) return;
         const h = state.byId.get(id);
         const row = document.querySelector<HTMLElement>(`#houses-modal .house-row[data-house="${CSS.escape(id)}"]`);
@@ -736,7 +774,7 @@ export const housesMethods = uiModule({
         tmp.innerHTML = this.renderHouseRowHtml(h, row.classList.contains('house-simple'));
         detail?.remove();
         row.replaceWith(...tmp.childNodes);
-        document.querySelector<HTMLElement>(`#houses-modal .house-row[data-house="${CSS.escape(id)}"] .house-chev`)?.focus({ preventScroll: true });
+        if (focus) document.querySelector<HTMLElement>(`#houses-modal .house-row[data-house="${CSS.escape(id)}"] .house-chev`)?.focus({ preventScroll: true });
     },
 
     // ==================== MENUS ====================

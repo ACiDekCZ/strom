@@ -356,6 +356,6 @@ export const housePortraitMethods = uiModule({
     /** The house's portrait changed: its page and its row in the Houses list drawn again. */
     housePortraitChanged(houseId: HouseId): void {
         this.refreshHousePage();
-        this.redrawHouseRow(houseId);
+        this.housesListPortraitChanged(houseId);
     },
 });

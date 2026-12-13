@@ -373,6 +373,76 @@ async function openAttach(page: Page): Promise<void> {
     await expect(material(page).locator('h2')).toHaveText('Attach material to the house');
 }
 
+test.describe('Houses: the house\'s portrait in the list (spec 145 T14 §7)', () => {
+    const SHA = 'c3'.repeat(32);
+    const PICTURE = { features: [...HOUSE, 'house.lookImage', 'house.picture'],
+        houses: fakeHouses([row({ state: 'done', summary: { ...row().summary as object, lookImage: true, picture: { file: 'I0007', sha: SHA, at: '2027-03-02T10:00:00Z' } } })]) };
+    const lamp = () => (page: Page) => houseRow(page).locator('.house-look-img');
+    /** The house's portrait written as a cut in the app would write it (a square JPEG), the list told of it. */
+    const givePortrait = (page: Page) => page.evaluate((k) => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const g = c.getContext('2d')!;
+        g.fillStyle = '#b9a27a';
+        g.fillRect(0, 0, 64, 64);
+        const dm = window.Strom.DataManager;
+        const before = dm.getData().houses?.[k] ?? {};
+        dm.setHouseUserData(k as never, { ...before, portrait: c.toDataURL('image/jpeg', 0.8) } as never, 'Bělokamen čp. 16');
+        window.Strom.UI.housesListPortraitChanged(k as never);
+    }, KEY);
+    const height = (page: Page) => houseRow(page).evaluate(el => el.getBoundingClientRect().height);
+
+    for (const width of [1440, 390]) {
+        test(`${width}: the thumbnail column only with a portrait in the list, the row as high as before; the little house only without the portrait`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await setup(page, PICTURE);
+            await openHouses(page);
+            // With house.picture the little house speaks of the research's photo.
+            await expect(lamp()(page)).toHaveAttribute('aria-label', 'Photo of the house in the research');
+            await expect(page.locator('#houses-modal .houses-modal')).not.toHaveClass(/houses-pics/);
+            await expect(houseRow(page).locator('.house-pic')).toHaveCount(0);
+            const before = await height(page);
+            await givePortrait(page);
+            await expect(page.locator('#houses-modal .houses-modal')).toHaveClass(/houses-pics/);
+            const pic = houseRow(page).locator('.house-pic');
+            await expect(pic.locator('img')).toBeVisible();
+            await expect(pic).toHaveAttribute('title', 'House portrait');
+            const box = (await pic.boundingBox())!;
+            expect(Math.round(box.width)).toBe(width === 390 ? 28 : 32);
+            expect(Math.round(box.height)).toBe(width === 390 ? 28 : 32);
+            // The portrait replaces the little house.
+            await expect(lamp()(page)).toHaveCount(0);
+            expect(Math.abs(await height(page) - before)).toBeLessThan(0.5);
+            // Nothing wider than the window, nothing over the number or the name.
+            const content = page.locator('#houses-modal .modal-content');
+            expect(await content.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+            // The phone's .house-main is display: contents: its parts are the row's cells.
+            const others = await Promise.all(['.house-no', '.house-main .per', '.house-main .seq', '.house-side']
+                .map(sel => houseRow(page).locator(sel).first().boundingBox()));
+            expect(others.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+            for (const other of others) {
+                if (!other) continue;
+                const apart = box.x + box.width <= other.x + 0.5 || other.x + other.width <= box.x + 0.5
+                    || box.y + box.height <= other.y + 0.5 || other.y + other.height <= box.y + 0.5;
+                expect(apart).toBe(true);
+            }
+            // A click on the thumbnail opens the row as a click on the row does.
+            await pic.click();
+            await expect(houseRow(page)).toHaveClass(/\bopen\b/);
+        });
+    }
+
+    test('an older research (house.lookImage only): its little house as before, beside a portrait too', async ({ page }) => {
+        await setup(page, { features: [...HOUSE, 'house.lookImage'], houses: fakeHouses([row({ summary: { ...row().summary as object, lookImage: true } })]) });
+        await openHouses(page);
+        await expect(lamp()(page)).toHaveAttribute('aria-label', 'Picture of the house\'s look');
+        await givePortrait(page);
+        await expect(houseRow(page).locator('.house-pic img')).toBeVisible();
+        await expect(lamp()(page)).toHaveCount(1);
+    });
+});
+
 test.describe('Houses: material of a house', () => {
     test('Link to… a house: the research\'s file attached with houses/material, then among the house\'s materials (1128)', async ({ page }) => {
         const archive = fakeMaterial({ files: [materialFile(1, { title: 'Křest na faře' })], batches: [], people: {} });
