@@ -144,8 +144,6 @@ export const plPart15: Pick<StringsType, 'health'> = {
         // Część 2 (spec 091 §1, §2, §5, §7–§9).
         menuPerson: 'Sprawdź osobę…',
         menuLine: 'Sprawdź linię…',
-        pageRow: 'Kontrola osoby ›',
-        pageLast: (day: string) => `ostatnio ${day}`,
         pageTitle: 'Kontrola osoby',
         pageNone: 'jeszcze brak',
         pageOpen: 'Raport ›',

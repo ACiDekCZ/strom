@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { openApp } from './helpers.js';
+import { openApp, card } from './helpers.js';
 
 /**
  * The ways into the tree check (spec 184 §2, §11): the menu's "Tree check" opens the report D2 picks (a
@@ -164,6 +164,95 @@ test.describe('tree check: the ways in', () => {
         await row.click();
         await expect(report(page).locator('.kst-rep[aria-current="true"] .kst-rep-scope')).toHaveText('Person Václav Lhoták');
         expect(await stored(page)).toHaveLength(1);
+    });
+});
+
+test.describe('tree check: a person', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openApp(page);
+    });
+
+    const personPage = async (page: Page, id: string): Promise<Locator> => {
+        await page.evaluate((id) => window.Strom.UI.showPersonPage(id as never), id);
+        const modal = page.locator('#person-page-modal');
+        await expect(modal).toBeVisible();
+        return modal;
+    };
+
+    test('the page and the card open the kept report without a new check, the dot until it is read, view mode only Report ›', async ({ page }) => {
+        const treeId = await importTree(page);
+        await checkPerson(page, treeId, 'vaclav');
+        const [kept] = await stored(page);
+        await aiDone(page, treeId, kept.id, 3);
+
+        // No research: the row is there for the kept report, no new check (spec 184 §4).
+        let modal = await personPage(page, 'vaclav');
+        let row = modal.locator('.pp-health');
+        await expect(row.locator('.kst-dot')).toBeVisible();
+        await expect(row.locator('.pp-health-t')).toHaveText('Person check');
+        await expect(row.locator('.pp-health-last')).toHaveText('· done · 3 new findings');
+        await expect(row.locator('[data-pp-action="health:open"]')).toHaveText('Report ›');
+        await expect(row.locator('[data-pp-action="health:check"]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(modal).toHaveCount(0);
+        // A person without a report and nothing to check with: no row.
+        modal = await personPage(page, 'marie');
+        await expect(modal.locator('.pp-health')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+
+        // The card's menu: the report with its dot; opened, read.
+        await card(page, 'Václav').locator('.name').click();
+        const item = page.locator('.context-menu [data-action="health-person-report"]');
+        await expect(item.locator('.menu-act-text')).toHaveText('Person check report ›');
+        await expect(item.locator('.kst-dot')).toBeVisible();
+        await expect(page.locator('.context-menu [data-action="health-person"]')).toHaveCount(0);
+        await item.click();
+        await expect(report(page).locator('.kst-rep[aria-current="true"] .kst-rep-scope')).toHaveText('Person Václav Lhoták');
+        await expect.poll(async () => (await stored(page))[0].readAt).toBeTruthy();
+        expect(await stored(page)).toHaveLength(1);
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
+
+        modal = await personPage(page, 'vaclav');
+        row = modal.locator('.pp-health');
+        // Read: the section folded again (it opened for the dot only).
+        await expect(row).toBeHidden();
+        await modal.locator('[data-pp-toggle="research"]').click();
+        await expect(row.locator('.kst-dot')).toHaveCount(0);
+        await expect(row.locator('.pp-health-last')).toHaveText(/^· 28 Nov · \d+ suggested steps?$/);
+        await row.locator('[data-pp-action="health:open"]').click();
+        await expect(modal).toHaveCount(0);
+        await expect(report(page).locator('.kst-rep[aria-current="true"] .kst-rep-scope')).toHaveText('Person Václav Lhoták');
+        expect(await stored(page)).toHaveLength(1);
+        await page.keyboard.press('Escape');
+
+        // View mode: still only Report ›.
+        await page.locator('.actions-menu-btn').click();
+        await page.locator('#actions-browse-row').click();
+        await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+        modal = await personPage(page, 'vaclav');
+        row = modal.locator('.pp-health');
+        await modal.locator('[data-pp-toggle="research"]').click();
+        await expect(row.locator('[data-pp-action="health:open"]')).toBeVisible();
+        await expect(row.locator('[data-pp-action="health:open"]')).toHaveText('Report ›');
+        await expect(row.locator('[data-pp-action="health:check"]')).toHaveCount(0);
+    });
+
+    test('an AI check of the person waiting or running: its state, only Report ›', async ({ page }) => {
+        const treeId = await importTree(page);
+        await checkPerson(page, treeId, 'vaclav');
+        const [kept] = await stored(page);
+        await page.evaluate(({ treeId, id }) => window.Strom.DataManager.updateHealthReport(treeId as never, id, { aiRun: 'run-1', aiState: 'queued' }), { treeId, id: kept.id });
+        let modal = await personPage(page, 'vaclav');
+        await expect(modal.locator('.pp-health-last')).toHaveText('· AI waiting');
+        await expect(modal.locator('.pp-health .pp-act')).toHaveText(['Report ›']);
+        await page.keyboard.press('Escape');
+        await page.evaluate(({ treeId, id }) => window.Strom.DataManager.updateHealthReport(treeId as never, id, { aiState: 'running' }), { treeId, id: kept.id });
+        modal = await personPage(page, 'vaclav');
+        await expect(modal.locator('.pp-health-last')).toHaveText('· AI running');
+        await expect(modal.locator('.pp-health .pp-act')).toHaveText(['Report ›']);
     });
 });
 

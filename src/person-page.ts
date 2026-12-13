@@ -298,6 +298,24 @@ export interface PageImageWait {
 }
 
 /** What the app knows besides the tree (all optional). */
+/** The person's row of the tree check in the app (spec 184 §4). */
+export interface PersonHealthRow {
+    /** The person's newest kept report; null: none yet. */
+    reportId: string | null;
+    /** Its day and recommended steps. */
+    day?: string;
+    steps?: number;
+    /** Its AI run: waiting, running, or done with findings not read yet. */
+    ai?: 'queued' | 'running' | 'new';
+    aiNew?: number;
+    /** Waiting: tasks ahead of it (null: not known); running: checks done of all. */
+    ahead?: number | null;
+    done?: number;
+    total?: number;
+    /** A new check can start here (a research, not view mode, not a locked tree). */
+    canCheck: boolean;
+}
+
 export interface PersonPageContext {
     /** The tree's history layer (as the person's card computes it). */
     history?: { payload: HistoryPayload; env?: PersonHistoryEnv };
@@ -307,8 +325,8 @@ export interface PersonPageContext {
     waitingOpen?: number;
     /** Last change of the tree (ISO), for the window's footer. */
     changedAt?: string;
-    /** "Person check ›" in the app (spec 091 §1): a tree with a research; `last` the day of the person's last check. */
-    health?: { last: string | null };
+    /** The person's check in the app (spec 184 §4): its newest report and its AI run; null fields: none. */
+    health?: PersonHealthRow;
     /** Read-only mode or a locked person: no links into the research. */
     readOnly?: boolean;
     /** View mode (spec 153 §3): no "differs from the research" badge, no "Awaiting action" link, no "Person check". */
@@ -373,8 +391,8 @@ export interface PersonPageData {
     waiting: readonly string[];
     /** "Awaiting action · N ›" in the app (spec 150 K2.3); 0: not drawn. */
     waitingOpen: number;
-    /** "Person check ›" (spec 091 §1), in the app only; null: not drawn. */
-    health: { last: string | null } | null;
+    /** "Person check · …" (spec 184 §4), in the app only; null: not drawn. */
+    health: PersonHealthRow | null;
     storyDraft: boolean;
     changedAt?: string;
     readOnly: boolean;
@@ -858,7 +876,8 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         history, historyPending: groups.research && historyPending, ...(historyNoPlace ? { historyNoPlace: true as const } : {}),
         waiting: groups.research ? [...(ctx.waiting ?? [])] : [],
         waitingOpen: groups.research && !ctx.browse ? ctx.waitingOpen ?? 0 : 0,
-        health: groups.research && opts.mode === 'app' && !ctx.browse && ctx.health ? ctx.health : null,
+        // The app's row of the check (spec 184 §4): the context decides (a research to check with, a report to read).
+        health: opts.mode === 'app' && ctx.health ? ctx.health : null,
         storyDraft: groups.research && prot.drafts.has(id) && !!person.story?.text?.trim(),
         ...(ctx.changedAt ? { changedAt: ctx.changedAt } : {}),
         readOnly: !!ctx.readOnly,
@@ -3997,8 +4016,40 @@ function sourcesHtml(c: Ctx, rows: PersonSourceRow[]): string {
 
 // ── For researchers ──
 
+/**
+ * "Person check · {state}" (spec 184 §4): the dot of unread AI findings, the newest report's day and steps (or
+ * its AI run waiting / running / done), "Report ›" while one is kept, a new check where one can start.
+ */
+function personHealthHtml(c: Ctx): string {
+    const hr = c.page.health;
+    if (!c.app || !hr) return '';
+    const h = c.S.health;
+    const state = !hr.reportId ? h.pageNone
+        : hr.ai === 'queued' ? h.pageQueued(hr.ahead ?? null)
+        : hr.ai === 'running' ? (hr.total ? h.pageRunning(hr.done ?? 0, hr.total) : h.lineRunning)
+        : hr.ai === 'new' ? h.pageNew(hr.aiNew ?? 0)
+        : `${hr.day ?? ''} · ${h.stepsCount(hr.steps ?? 0)}`;
+    const active = hr.ai === 'queued' || hr.ai === 'running';
+    const acts = (hr.reportId ? `<button type="button" class="pp-act" data-pp-action="health:open">${esc(h.pageOpen)}</button>` : '')
+        + (hr.canCheck && !active
+            ? `<button type="button" class="pp-act" data-pp-action="health:check">${esc(hr.reportId ? h.checkAgain : h.pageCheck)}</button>` : '');
+    return `<p class="pp-health">`
+        + `<span class="pp-health-text">${hr.ai === 'new' ? '<span class="kst-dot" aria-hidden="true"></span>' : ''}`
+        + `<span class="pp-health-t">${esc(h.pageTitle)}</span> <span class="pp-health-last">· ${esc(state)}</span></span>`
+        + (acts ? `<span class="pp-health-acts">${acts}</span>` : '') + '</p>';
+}
+
 function researchHtml(c: Ctx, items: ResearchItems, rows: PersonSourceRow[]): string {
-    if (!c.page.groups.research) return '';
+    // The person's check (spec 184 §4) is the app's row: also without the research's own content (no research,
+    // view mode, a preview), the section then holds only it.
+    const health = personHealthHtml(c);
+    if (!c.page.groups.research) {
+        if (!health) return '';
+        const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(c.P.sec.research)}</span></span>` + foldState(`${c.P.expand} ▸`, `${c.P.collapse} ▾`);
+        return `<section class="pp-sec pp-sec--research" id="pp-sec-research">`
+            + fold(c, { key: 'research', id: 'pp-research', cls: 'pp-research', head, heading: true, body: health, detailsOpen: c.page.health?.ai === 'new' })
+            + `</section>`;
+    }
     const { P } = c;
     const group = (title: string, list: string[], cls = '') =>
         list.length ? `<div class="pp-rgroup${cls}"><p class="pp-kicker">${esc(title)}</p><ul>${list.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '';
@@ -4014,16 +4065,12 @@ function researchHtml(c: Ctx, items: ResearchItems, rows: PersonSourceRow[]): st
         + group(P.research.pending, items.pending) + group(P.research.hypotheses, items.hypotheses)
         + group(P.research.certainty, items.sourced ? [items.sourced] : [])
         + group(P.research.ids, ids, ' pp-ids');
-    // The person's tree check (spec 091 §1): the app's window only, not the saved page (not the person's content).
-    const health = c.app && c.page.health
-        ? `<p class="pp-health"><button type="button" class="pp-act" data-pp-action="health:person">${esc(c.S.health.pageRow)}</button>`
-            + (c.page.health.last ? ` <span class="pp-health-last">${esc(c.S.health.pageLast(c.page.health.last))}</span>` : '') + '</p>'
-        : '';
     if (!body && !health) return '';
     const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(P.sec.research)}</span></span>` + foldState(`${P.expand} ▸`, `${P.collapse} ▾`);
     const intro = `<span class="pp-research-intro">${esc(P.research.intro)}</span>`;
     return `<section class="pp-sec pp-sec--research" id="pp-sec-research">`
-        + fold(c, { key: 'research', id: 'pp-research', cls: 'pp-research', head, heading: true, after: intro, body: body + health })
+        // Unread AI findings of the person's check open the section, so its dot is seen (spec 184 §4).
+        + fold(c, { key: 'research', id: 'pp-research', cls: 'pp-research', head, heading: true, after: intro, body: body + health, detailsOpen: c.page.health?.ai === 'new' })
         + `</section>`;
 }
 

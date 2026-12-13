@@ -13,7 +13,8 @@ import { selectionPersonIds } from '../view-selection.js';
 import { selectionIndex } from './view-selection-ui.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { healthDay } from './tree-health-ui.js';
+import { healthDay, healthBridgeOf } from './tree-health-ui.js';
+import { newestScopeReport, activeAi, hasUnreadAi } from '../tree-health.js';
 import { PersonId, PartnershipId, StromData, Attachment } from '../types.js';
 import { buildLineages, type RodId } from '../lineage.js';
 import { windowFamilyPages } from '../family-pages.js';
@@ -37,7 +38,7 @@ import {
     preparePersonPageData, protectPersonPageTree, buildPersonPageBody, buildPersonPageDocument, personPageTocItems, pdfPageCount,
     personPageFileName, estimatePersonPageSize, personPageSizeMb, personPageLivingNames, personPageTocCurrent,
     personPageExportPrivacy, personPageChartInput, personPageFileToggles,
-    personPageFanModel, personPageFanSvg,
+    personPageFanModel, personPageFanSvg, type PersonHealthRow,
 } from '../person-page.js';
 import { selectMapPlace, placeOrderKey, PlacePoint, KEY_SEP } from '../person-page-map.js';
 import { fitMapLabels, wirePlacesMaps } from '../map-label-fit.js';
@@ -785,9 +786,31 @@ export const personPageMethods = uiModule({
         }
         const treeId = DataManager.getCurrentTreeId();
         const meta = treeId ? TreeManager.getTreeMetadata(treeId) : null;
-        if (meta?.research && !DataManager.isViewMode() && !DataManager.isBrowse()) {
-            const last = (DataManager.getData().healthReports ?? []).find(r => r.scope.kind === 'person' && r.scope.id === personId);
-            ctx.health = { last: last ? healthDay(last.at, getCurrentLanguage()) : null };
+        // The person's check (spec 184 §4): a new one with a research outside view mode; its newest report
+        // anywhere it is kept (view mode of the app reads it too, an exported page does not).
+        if (treeId && !(DataManager.isViewMode() && !DataManager.isBrowse())) {
+            const canCheck = !!meta?.research && !DataManager.isViewMode() && !DataManager.isBrowse();
+            const last = newestScopeReport(DataManager.getData().healthReports, { kind: 'person', id: personId });
+            if (last || canCheck) {
+                const row: PersonHealthRow = { reportId: last?.id ?? null, canCheck };
+                if (last) {
+                    row.day = healthDay(last.at, getCurrentLanguage());
+                    row.steps = last.steps.length;
+                    if (activeAi(last)) {
+                        row.ai = last.aiState === 'queued' ? 'queued' : 'running';
+                        // The research's state of that very run, when its bridge answers.
+                        const live = healthBridgeOf(treeId)?.health;
+                        const run = live?.last && live.last.id === last.aiRun ? live.last : undefined;
+                        if (run?.state === 'queued' || run?.state === 'running') row.ai = run.state;
+                        if (row.ai === 'queued') row.ahead = run ? live?.before ?? null : null;
+                        else if (run) { row.done = run.done ?? 0; row.total = run.total ?? run.ai.length; }
+                    } else if (hasUnreadAi(last)) {
+                        row.ai = 'new';
+                        row.aiNew = last.aiNew ?? 0;
+                    }
+                }
+                ctx.health = row;
+            }
         }
         const changedAt = meta?.changedAt ?? meta?.lastModifiedAt;
         if (changedAt) ctx.changedAt = changedAt;
@@ -1223,9 +1246,17 @@ export const personPageMethods = uiModule({
             });
             return;
         }
-        if (action === 'health:person') {
+        if (action === 'health:check') {
             this.closePersonPage({ focus: false });
             this.openTreeHealthDialog({ scope: { kind: 'person', id: personId } });
+            return;
+        }
+        if (action === 'health:open') {
+            // The person's newest report as kept, no new check (spec 184 §4).
+            const last = newestScopeReport(DataManager.getData().healthReports, { kind: 'person', id: personId });
+            if (!last) return;
+            this.closePersonPage({ focus: false });
+            void this.openTreeHealthReport({ scope: { kind: 'person', id: personId }, reportId: last.id });
             return;
         }
         if (action === 'research:waiting') {

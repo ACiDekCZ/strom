@@ -737,10 +737,19 @@ window.addEventListener('afterprint',function(){shut.forEach(function(f){f.open=
  * veil itself is the app's ([data-img-state], index.html).
  */
 export const PERSON_PAGE_WAIT_CSS = `
-/* The person's check (spec 091 §1): the app's window only, never a saved page. */
-.pp-health { margin: 4px 0 0; font-size: 13.5px; }
-.pp-health .pp-act { margin-top: 0; }
+/* The person's check (spec 184 §4): "[dot] Person check · {state}  Report ›  Check again…", the app's window only.
+   A phone: the actions under the text, 44px to touch. */
+.pp-health { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 4px 0 0; font-size: 13.5px; }
+.pp-health-text { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-width: 0; }
+.pp-health-text .kst-dot { align-self: center; margin-right: 2px; }
+.pp-health-t { font-weight: 600; }
 .pp-health-last { color: var(--text-light); }
+.pp-health-acts { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.pp-health .pp-act { margin-top: 0; }
+@media (pointer: coarse) {
+    .pp-health-acts { flex-basis: 100%; gap: 0 16px; }
+    .pp-health-acts .pp-act { display: inline-flex; align-items: center; min-height: 44px; }
+}
 /* The order of the marriages (spec 152 §2, §4): the Family section's link and the quiet note of a clash, the window only. */
 .pp-sec-head .pp-act[data-pp-action="marriage-order"] { margin-top: 0; }
 .pp .mo-ppnote { display: flex; align-items: baseline; gap: 7px; margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--text-light); }

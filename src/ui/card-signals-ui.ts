@@ -17,6 +17,7 @@ import { groupCrossTreeMatches } from '../cross-tree.js';
 import { HELP_TOPICS } from '../help/topics.js';
 import { openHelp } from './help-ui.js';
 import { TreeManager } from '../tree-manager.js';
+import { newestScopeReport, hasUnreadAi } from '../tree-health.js';
 import { announcedResearchLinks } from '../research-device.js';
 import { researchConflictRef } from '../research-link.js';
 import { uiModule } from './module.js';
@@ -194,12 +195,20 @@ export const cardSignalsUiMethods = uiModule({
                 ? `<button type="button" class="${cls}" role="menuitem" data-action="${action}">${body}</button>`
                 : `<div class="${cls}" role="menuitem" tabindex="-1" data-action="${action}">${body}</div>`;
         };
-        // The tree check of one person (spec 091 §1): a tree with a research only, no mark (the choice opens first).
-        // Not for a ghost of a view link: its own block stays on top of its menu (its page still has "Person check ›").
+        // The tree check of one person (spec 184 §4): its newest report once there is one ("Person check report ›",
+        // the dot of unread AI findings; view mode of the app reads it too), else "Check person…" with a research
+        // outside view mode — no mark (the choice opens first). Not for a ghost of a view link: its own block stays
+        // on top of its menu (its page still has the check).
         const treeId = TreeManager.getActiveTreeId();
-        const health = treeId && TreeManager.getTreeMetadata(treeId)?.research && !DataManager.isViewMode()
-            && !DataManager.getData().persons[personId]?.isPlaceholder && !this.viewLinkGhostOf(personId)
-            ? item('health-person', 'health', '<span class="menu-act-glyph" aria-hidden="true">✓</span>', strings.health.menuPerson) : '';
+        const checkGlyph = '<span class="menu-act-glyph" aria-hidden="true">✓</span>';
+        const own = treeId && !DataManager.getData().persons[personId]?.isPlaceholder && !this.viewLinkGhostOf(personId)
+            && !(DataManager.isViewMode() && !DataManager.isBrowse());
+        const kept = own ? newestScopeReport(DataManager.getData().healthReports, { kind: 'person', id: personId }) : null;
+        const health = kept
+            ? item('health-person-report', 'health', checkGlyph, strings.health.menuPersonReport,
+                esc(strings.health.menuPersonReport) + (hasUnreadAi(kept) ? '<span class="kst-dot" aria-hidden="true"></span>' : ''))
+            : own && TreeManager.getTreeMetadata(treeId)?.research && !DataManager.isViewMode() && !DataManager.isBrowse()
+                ? item('health-person', 'health', checkGlyph, strings.health.menuPerson) : '';
         if (!s) return health;
         const glyph = (a: ActionSignal): string => `<span class="menu-signal-glyph signal-${a}" aria-hidden="true">${ACTION_GLYPH[a]}</span>`;
         const items: string[] = [];

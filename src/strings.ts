@@ -15227,8 +15227,6 @@ const stringsEN = {
         menuPerson: 'Check this person…',
         menuLine: 'Check the direction…',
         /** Spec 184 §4: the person's page row "Person check · {state}" and its actions; the card's menu. */
-        pageRow: 'Person check ›',
-        pageLast: (day: string) => `last check ${day}`,
         pageTitle: 'Person check',
         pageNone: 'none yet',
         pageOpen: 'Report ›',
@@ -30349,8 +30347,6 @@ const stringsCZ: StringsType = {
         // Díl 2 (spec 091 §1, §2, §5, §7–§9).
         menuPerson: 'Zkontrolovat osobu…',
         menuLine: 'Zkontrolovat linii…',
-        pageRow: 'Kontrola osoby ›',
-        pageLast: (day: string) => `naposledy ${day}`,
         pageTitle: 'Kontrola osoby',
         pageNone: 'zatím žádná',
         pageOpen: 'Zpráva ›',
@@ -45350,8 +45346,6 @@ const stringsDE: StringsType = {
         // Teil 2 (Spec 091 §1, §2, §5, §7–§9).
         menuPerson: 'Person prüfen…',
         menuLine: 'Richtung prüfen…',
-        pageRow: 'Prüfung der Person ›',
-        pageLast: (day: string) => `zuletzt am ${day}`,
         pageTitle: 'Prüfung der Person',
         pageNone: 'noch keine',
         pageOpen: 'Bericht ›',

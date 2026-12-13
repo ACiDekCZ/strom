@@ -9,6 +9,7 @@ import { researchOpenMark } from './research-open-mark.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import type { ResearchShowcaseAction } from '../research-link.js';
 import { DataManager } from '../data.js';
+import { newestScopeReport } from '../tree-health.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import { PartnershipId, Person, PersonId, RelationType } from '../types.js';
@@ -779,6 +780,12 @@ export const contextMenuMethods = uiModule({
             case 'health-person':
                 this.openTreeHealthDialog({ scope: { kind: 'person', id: personId } });
                 break;
+            case 'health-person-report': {
+                // The person's newest report as kept, no new check (spec 184 §4).
+                const kept = newestScopeReport(DataManager.getData().healthReports, { kind: 'person', id: personId });
+                if (kept) void this.openTreeHealthReport({ scope: { kind: 'person', id: personId }, reportId: kept.id });
+                break;
+            }
             case 'signal-verify-first':
                 this.showVerifyPersonDialog(personId, { prioritize: true });
                 break;

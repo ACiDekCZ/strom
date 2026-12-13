@@ -111,18 +111,36 @@ test.describe('tree check with a research', () => {
         await page.keyboard.press('Escape');
         await expect(report(page)).toHaveCount(0);
 
-        // The person's page: "Person check ›" with the day of the last one, in the app's window only.
-        await page.evaluate(() => {
+        // The person's page (spec 184 §4): "Person check · {day} · {steps}", its report and a new check, the app's window only.
+        const kept = await page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? []).length);
+        const openPage = () => page.evaluate(() => {
             const S = window.Strom;
             const p = Object.values(S.DataManager.getData().persons).find(x => (x as { refn?: string }).refn === 'P0012') as { id: string };
             S.UI.showPersonPage(p.id as never);
         });
-        const row = page.locator('#person-page-modal [data-pp-action="health:person"]');
-        await expect(row).toHaveCount(1);
-        await expect(row).toHaveText('Person check ›');
-        await expect(page.locator('#person-page-modal .pp-health-last')).toHaveText('last check 28 Nov');
-        await page.keyboard.press('Escape');
+        await openPage();
+        await page.locator('#person-page-modal [data-pp-toggle="research"]').click();
+        const row = page.locator('#person-page-modal .pp-health');
+        await expect(row.locator('.pp-health-t')).toHaveText('Person check');
+        await expect(row.locator('.pp-health-last')).toHaveText(/^· 28 Nov · \d+ suggested steps?$/);
+        await expect(row.locator('[data-pp-action="health:check"]')).toHaveText('Check again…');
+        await expect(row.locator('.kst-dot')).toHaveCount(0);
+        // Report › opens the kept report, no new check.
+        await row.locator('[data-pp-action="health:open"]').click();
         await expect(page.locator('#person-page-modal')).toHaveCount(0);
+        await expect(report(page).locator('.kst-rep[aria-current="true"] .kst-rep-scope')).toContainText('Jan');
+        expect(await page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? []).length)).toBe(kept);
+        expect(asked).toEqual(['person:P0012']);
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
+        // The card's menu now opens that report too.
+        await card(page, 'Jan').locator('.name').click();
+        await expect(page.locator('.context-menu [data-action="health-person"]')).toHaveCount(0);
+        await page.locator('.context-menu [data-action="health-person-report"]').click();
+        await expect(report(page).locator('.kst-rep[aria-current="true"] .kst-rep-scope')).toContainText('Jan');
+        expect(await page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? []).length)).toBe(kept);
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
 
         // A line's ⋯: "Check the direction…".
         await openOverview(page);
