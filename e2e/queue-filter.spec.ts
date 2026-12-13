@@ -200,3 +200,35 @@ test.describe('the Queue\'s filter by tags (queue.kinds)', () => {
         await noSideways(page);
     });
 });
+
+test.describe('German: the tags picked stay readable (N3 of 3.38.0)', () => {
+    test.use({ locale: 'de-DE' });
+    for (const size of [{ width: 390, height: 844, name: 'a phone of 390' }, { width: 1024, height: 768, name: 'a tablet' }]) {
+        test(`${size.name}: two kinds picked, each tag's word whole beside its ×, nothing sideways`, async ({ page }) => {
+            await follow(page, size);
+            if (size.width <= 640) {
+                await page.locator('#live-panel .live-panel-toggle').click();
+                await expect(overview(page)).toHaveClass(/research-overview--sheet/);
+            } else await openOverview(page);
+            await unfold(page);
+            await filterBtn(page).click();
+            await popChip(page, 'kinds', '[data-task-kind="verify"]').click();
+            await popChip(page, 'kinds', '[data-task-kind="story"]').click();
+            const done = pop(page).locator('[data-do="filter-done"]');
+            if (await done.count()) await done.click();
+            else await page.keyboard.press('Escape');
+            await expect(pop(page)).toHaveCount(0);
+            const tags = overview(page).locator('.queue-filter-row .queue-filter-tag');
+            await expect(tags).toHaveCount(2);
+            for (const t of await tags.all()) {
+                const label = t.locator('.queue-filter-tag__label');
+                const fit = await label.evaluate(n => ({ w: n.clientWidth, sw: n.scrollWidth }));
+                expect(fit.w).toBeGreaterThan(0);
+                expect(fit.sw).toBeLessThanOrEqual(fit.w + 1);
+                const box = (await t.boundingBox())!;
+                expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+            }
+            await noSideways(page);
+        });
+    }
+});

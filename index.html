@@ -30188,7 +30188,9 @@
         .research-overview__queue-filters { margin: 4px 0 8px; }
         /* The Queue's filter by tags (spec 180 K2.1, src/ui/queue-filter-ui.ts): "Filter ▾", the tags picked with ×,
            Clear filter, and the row's own end on its right; one line, the tags shortened ("Filter · n" says how many). */
-        .queue-filter-row { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 0 8px; }
+        /* The tags picked keep their words (a phone, German): when the row has no room for them they take the next
+           line and wrap there, each tag at most the row's width. */
+        .queue-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 0 0 8px; }
         .research-overview__queue-filters + .queue-filter-row { margin-top: -2px; }
         .queue-filter-btn {
             flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
@@ -30200,9 +30202,10 @@
         .queue-filter-btn__caret { flex: none; font-size: 9px; color: var(--text-light); }
         .queue-filter-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
         @media (hover: hover) { .queue-filter-btn:hover { background: var(--hover-bg); } }
-        .queue-filter-row__tags { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+        .queue-filter-row__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 12em; min-width: 0; max-width: 100%; }
+        .queue-filter-row__tags:empty { display: none; }
         .queue-filter-tag {
-            display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 8px 0 10px;
+            display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 28px; padding: 0 8px 0 10px;
             font-size: 12px; cursor: pointer;
         }
         .queue-filter-tag__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
