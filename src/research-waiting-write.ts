@@ -838,6 +838,21 @@ export function editWaitingAnswer(base: string, task: string, answer: { text: st
         { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
+/**
+ * The person's answer taken back until the agent takes it up (`POST <base>/tasks/<T…>/answer` `{do: "undo", expect}`,
+ * `waiting.answer.edit`, spec 185 §5): the answer goes and the task waits again as it did before it (its letter's phase
+ * and day sent kept; the place in the queue the answer gave undone). Refused as an edit is, and `no-undo` (409
+ * `answer.no-undo`: the research kept no waiting of before it — it can only be changed).
+ */
+export function undoWaitingAnswer(base: string, task: string, answer: { expect: string }, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerResult> {
+    const ref = researchTaskRef(task);
+    const expect = typeof answer.expect === 'string' && answer.expect.trim() && answer.expect.length <= 40 ? answer.expect : '';
+    if (!ref || ref !== task || !expect) return Promise.resolve(notSent());
+    const body = JSON.stringify({ do: 'undo', expect });
+    return bridgeRequest(base, `${base}|POST|tasks/${ref}/answer|${body}`, `${base}/tasks/${encodeURIComponent(ref)}/answer`,
+        { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
+}
+
 /** What a check of a site found (spec 175 K1.2): it works, only to be viewed there, it does not work. */
 export type WaitingCheck = 'works' | 'view' | 'no';
 export const WAITING_CHECKS: readonly WaitingCheck[] = ['works', 'view', 'no'];

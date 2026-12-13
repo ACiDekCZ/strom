@@ -375,7 +375,7 @@ export function readQueuePage(v: unknown): QueuePageResult {
     return {
         ok: true,
         // The main window let through only what its research says (spec 127 holds included).
-        items: sanitizeQueue(r.items, true, true, QUEUE_PAGE_MAX, true, { task: true, archive: true }),
+        items: sanitizeQueue(r.items, true, true, QUEUE_PAGE_MAX, true, { task: true, archive: true, answered: true }),
         total,
         from,
         next: next !== null && next > from ? next : null,

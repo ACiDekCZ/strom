@@ -3493,11 +3493,19 @@ export const TASK_HOLDS_FEATURE = 'task.holds';
 /** The bridge says which archive a run waits for and who uses it now (`working[].waits`, `queue[].archiveHeld`; spec 127). */
 export const ARCHIVE_HOLDS_FEATURE = 'archive.holds';
 /** Which of the two the research says (both false: an older research, nothing shown). */
-export interface HoldsSaid { task: boolean; archive: boolean }
+export interface HoldsSaid {
+    task: boolean;
+    archive: boolean;
+    /** The person's answer a task holds until the agent takes it up (`waiting.answer.edit`, spec 185; absent: not read). */
+    answered?: boolean;
+}
 const NO_HOLDS: HoldsSaid = { task: false, archive: false };
-/** The holds a research's features let through. */
+/** The holds a research's features let through (and its tasks' answers, spec 185). */
 export function holdsSaid(features: readonly string[] | null | undefined): HoldsSaid {
-    return { task: !!features?.includes(TASK_HOLDS_FEATURE), archive: !!features?.includes(ARCHIVE_HOLDS_FEATURE) };
+    return {
+        task: !!features?.includes(TASK_HOLDS_FEATURE), archive: !!features?.includes(ARCHIVE_HOLDS_FEATURE),
+        ...(features?.includes(WAITING_ANSWER_EDIT_FEATURE) ? { answered: true } : {}),
+    };
 }
 
 /** Who started the holding session: a run, a conversation from the app, an agent working directly. */
@@ -3793,20 +3801,20 @@ export const WAITING_RETRY_FEATURE = 'waiting.retry';
  */
 export const WAITING_ANSWER_EDIT_FEATURE = 'waiting.answer.edit';
 
-/** Longest answer text kept from the research (the bridge takes 4000 characters; a cut one says `cut`). */
-const MAX_ANSWERED_TEXT = 4000;
+/** Longest answer text kept from the research: its excerpt (200 characters as a person sees them; a cut one says `cut`). */
+export const ANSWERED_TEXT_MAX = 200;
 
 /**
  * The person's answer a task holds until the agent takes it up (spec 185, `answered` of a queue's task, of a write's
- * reply, and `answer` of 409 `waiting.answered`): when, its text (`cut`: the research gives only its start), where it
- * was given (the app, or the research's own menu or window), the device it came from, and whether it can be taken
- * back (`undo`: absent = not said).
+ * reply, and `answer` of 409 `waiting.answered`): when, its text (`cut`: the research gives only its start, ending
+ * "…"), where it was given (the app, or the research's own menu or window; absent: a word not known here), the device
+ * it came from, and whether it can be taken back (`undo`: absent = not said).
  */
 export interface LiveAnswered {
     at: string;
     text: string;
     cut?: true;
-    givenIn: 'app' | 'terminal';
+    givenIn?: 'app' | 'terminal';
     device?: DeviceClient;
     undo?: boolean;
 }
@@ -3815,16 +3823,19 @@ export interface LiveAnswered {
 export function liveAnswered(value: unknown): LiveAnswered | null {
     const r = asRecord(value);
     if (!r) return null;
-    const at = typeof r.at === 'string' && Number.isFinite(Date.parse(r.at)) ? r.at.slice(0, 40) : '';
-    const raw = typeof r.text === 'string' ? r.text.replace(/\r\n?/g, '\n')
+    const at = typeof r.at === 'string' && r.at.length <= 40 && Number.isFinite(Date.parse(r.at)) ? r.at : '';
+    const raw = typeof r.text === 'string' ? r.text.normalize('NFC').replace(/\r\n?/g, '\n')
         // eslint-disable-next-line no-control-regex
         .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim() : '';
     if (!at || !raw) return null;
-    const text = raw.length > MAX_ANSWERED_TEXT ? raw.slice(0, MAX_ANSWERED_TEXT) : raw;
+    // Longer than the research's excerpt: cut by characters as a person sees them (never half an emoji), "…" at its end.
+    const chars = raw.length > ANSWERED_TEXT_MAX ? graphemes(raw) : null;
+    const text = chars && chars.length > ANSWERED_TEXT_MAX ? `${chars.slice(0, ANSWERED_TEXT_MAX - 1).join('')}…` : raw;
     const device = sanitizeResearchClient(r.device);
+    const givenIn = r.givenIn === 'app' || r.givenIn === 'terminal' ? r.givenIn : null;
     return {
         at, text, ...(r.cut === true || text !== raw ? { cut: true as const } : {}),
-        givenIn: r.givenIn === 'terminal' ? 'terminal' : 'app',
+        ...(givenIn ? { givenIn } : {}),
         ...(device ? { device } : {}),
         ...(typeof r.undo === 'boolean' ? { undo: r.undo } : {}),
     };
@@ -5181,6 +5192,8 @@ export interface LiveQueueItem {
     history?: HistoryTaskLink;
     /** The person's own instruction (spec 173, `task.instruction`): its whole text, the materials attached, where given. */
     instruction?: QueueInstruction;
+    /** The person's answer it holds until the agent takes it up (spec 185, `waiting.answer.edit`): first in the queue for it. */
+    answered?: LiveAnswered;
 }
 
 /** The instruction of a task given in the person's own words (spec 173, `/status.queue[].instruction`). */
@@ -6445,6 +6458,8 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
         const history = parseHistoryTaskLink(r.history);
         // The person's own instruction (spec 173): its whole text as the research keeps it.
         const instruction = sanitizeQueueInstruction(r.instruction);
+        // The person's answer waiting for the agent (spec 185): only from a research that says it (`waiting.answer.edit`).
+        const answered = holds.answered ? liveAnswered(r.answered) : null;
         if (state) out.push({
             id, text, state, ...(person ? { person } : {}), ...(research ? { research } : {}),
             ...(off ? { offLine: off } : {}), ...(helps ? { helps } : {}),
@@ -6452,7 +6467,7 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
             ...(kind ? { kind } : {}), ...(taskKind ? { taskKind } : {}), ...(house ? { house } : {}), ...(book ? { book } : {}), ...(sameBook ? { sameBook } : {}),
             ...(run ? { run } : {}),
             ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}), ...(history ? { history } : {}),
-            ...(instruction ? { instruction } : {}),
+            ...(instruction ? { instruction } : {}), ...(answered ? { answered } : {}),
         });
     }
     return out;

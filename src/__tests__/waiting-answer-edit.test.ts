@@ -8,11 +8,11 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
-    LiveWaiting, WAITING_ANSWER_EDIT_FEATURE, deviceActionOfBridgeWrite, liveAnswered, sanitizeWaiting,
+    LiveWaiting, WAITING_ANSWER_EDIT_FEATURE, deviceActionOfBridgeWrite, holdsSaid, liveAnswered, sanitizeQueue, sanitizeWaiting,
 } from '../research-link.js';
 import { LETTER_ORDER, waitingActions, waitingAsk, waitingLetterKind } from '../research-waiting.js';
 import {
-    ANSWER_FOLLOWS_HEADER, NO_WAITING_WRITES, WAITING_ANSWER_FEATURE, WaitingWrites, answerSendPlan, answerWaiting, editWaitingAnswer,
+    ANSWER_FOLLOWS_HEADER, NO_WAITING_WRITES, WAITING_ANSWER_FEATURE, WaitingWrites, answerSendPlan, answerWaiting, editWaitingAnswer, undoWaitingAnswer,
     putWaitingFile, sendWaitingAnswerWithFiles, waitingAnswerReply, waitingFileReply, waitingWrites,
 } from '../research-waiting-write.js';
 import { deviceResearchFeatures } from '../device/device-research-data.js';
@@ -62,6 +62,32 @@ describe('what the status says', () => {
         expect(liveAnswered({ at: ANSWERED_AT, text: '   ' })).toBeNull();
         expect(liveAnswered('x')).toBeNull();
         expect(liveAnswered({ at: ANSWERED_AT, text: 'a'.repeat(5000) })).toMatchObject({ cut: true });
+    });
+
+    it('a word of where it was given not known here is dropped; undo: false kept', () => {
+        expect(liveAnswered({ at: ANSWERED_AT, text: 'Zápis nenalezen.', givenIn: 'fax', undo: false }))
+            .toEqual({ at: ANSWERED_AT, text: 'Zápis nenalezen.', undo: false });
+    });
+
+    it('the excerpt: NFC, at most 200 characters as a person sees them, never half an emoji', () => {
+        const nfd = 'Zápis'.normalize('NFD');
+        expect(liveAnswered({ at: ANSWERED_AT, text: nfd, givenIn: 'app' })?.text).toBe('Zápis');
+        const long = `${'a'.repeat(198)}👨‍👩‍👧‍👦👨‍👩‍👧‍👦b`;
+        const a = liveAnswered({ at: ANSWERED_AT, text: long, givenIn: 'app' })!;
+        expect(a.cut).toBe(true);
+        expect(a.text).toBe(`${'a'.repeat(198)}👨‍👩‍👧‍👦…`);
+    });
+
+    it('a queued task\'s answer only from a research with waiting.answer.edit (§4)', () => {
+        const raw = [{ id: 'T0021', text: 'Dopis na MěÚ Smrkov', state: 'next', pos: 1,
+            answered: { at: ANSWERED_AT, text: 'Úřad zápis nenašel.', givenIn: 'app', device: { id: 'dev-1', name: 'Telefon' }, by: 'person', undo: true } }];
+        expect(sanitizeQueue(raw, true, true, 20, true, holdsSaid(['waiting.answer', WAITING_ANSWER_EDIT_FEATURE]))[0].answered)
+            .toEqual({ at: ANSWERED_AT, text: 'Úřad zápis nenašel.', givenIn: 'app', device: { id: 'dev-1', name: 'Telefon' }, undo: true });
+        expect(sanitizeQueue(raw, true, true, 20, true, holdsSaid(['waiting.answer']))[0].answered).toBeUndefined();
+        // Bad: no time, no text — the task stays, without an answer.
+        const bad = [{ ...raw[0], answered: { at: 'teď', text: 'x' } }];
+        expect(sanitizeQueue(bad, true, true, 20, true, holdsSaid([WAITING_ANSWER_EDIT_FEATURE]))[0]).toMatchObject({ id: 'T0021' });
+        expect(sanitizeQueue(bad, true, true, 20, true, holdsSaid([WAITING_ANSWER_EDIT_FEATURE]))[0].answered).toBeUndefined();
     });
 });
 
@@ -228,6 +254,36 @@ describe('an answer twice, an answer changed (§3, §5)', () => {
             expect(calls[0].url).toMatch(/\/tasks\/T0021\/answer\?app=/);
             expect(calls[0].init.method).toBe('POST');
             expect(JSON.parse(calls[0].init.body as string)).toEqual({ do: 'edit', text: 'Zápis je ve SOkA.', expect: ANSWERED_AT });
+        });
+
+        it('undo: only the answer\'s at as expected; the task waits again', async () => {
+            reply(200, { task: 'T0021', state: 'waiting', waitingOn: 'MěÚ Smrkov', head: HEAD, parent: 'd'.repeat(40) });
+            expect(await undoWaitingAnswer(BASE, 'T0021', { expect: ANSWERED_AT }))
+                .toMatchObject({ ok: true, task: 'T0021', state: 'waiting', head: HEAD });
+            expect(calls[0].url).toMatch(/\/tasks\/T0021\/answer\?app=/);
+            expect(calls[0].init.method).toBe('POST');
+            expect(JSON.parse(calls[0].init.body as string)).toEqual({ do: 'undo', expect: ANSWERED_AT });
+        });
+
+        it.each([
+            [409, { code: 'answer.taken', id: 'T0021', session: 'S0042' }, 'taken'],
+            [409, { code: 'answer.changed', id: 'T0021', at: '2026-12-02T15:00:00Z' }, 'answer-changed'],
+            [409, { code: 'answer.no-undo', id: 'T0021' }, 'no-undo'],
+            [404, { code: 'answer.none' }, 'none'],
+            [404, { code: 'task.none' }, 'none'],
+            [400, { code: 'answer.body' }, 'bad-body'],
+            [423, { code: 'locked' }, 'locked'],
+            [503, { code: 'research.busy' }, 'busy'],
+        ])('undo refused %i: %s', async (status, body, code) => {
+            reply(status, body);
+            expect(await undoWaitingAnswer(BASE, 'T0021', { expect: ANSWERED_AT })).toMatchObject({ ok: false, code });
+        });
+
+        it('undo not sent: no expect, a wrong task', async () => {
+            reply(200, {});
+            expect(await undoWaitingAnswer(BASE, 'T0021', { expect: '' })).toMatchObject({ ok: false, code: 'invalid' });
+            expect(await undoWaitingAnswer(BASE, 'X1', { expect: ANSWERED_AT })).toMatchObject({ ok: false, code: 'invalid' });
+            expect(calls).toHaveLength(0);
         });
 
         it('not sent: no expect, no text, a wrong task', async () => {

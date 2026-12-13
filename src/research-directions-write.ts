@@ -417,8 +417,11 @@ export function sanitizeTaskOrderWas(v: unknown): TaskOrderWas | null {
 /** A write of a task's place: the task as it is now, and its place before (`queue.next`; null: an older research). */
 export type TaskOrderWritten = BridgeWriteResult<{ task: LiveQueueItem | null; was: TaskOrderWas | null }>;
 
+/** A task in a write's reply: its answer waiting for the agent too (sent only by a research with `waiting.answer.edit`, spec 185). */
+const REPLY_SAYS = { task: false, archive: false, answered: true } as const;
+
 const taskOrderAnswer = (r: Record<string, unknown>) => ({
-    task: sanitizeQueue([r.task], true, true)[0] ?? null,
+    task: sanitizeQueue([r.task], true, true, 1, true, REPLY_SAYS)[0] ?? null,
     was: sanitizeTaskOrderWas(r.was),
 });
 
@@ -448,7 +451,7 @@ export type TaskStateWritten = BridgeWriteResult<{ task: LiveQueueItem | null; s
 
 const taskStateAnswer = (r: Record<string, unknown>): { task: LiveQueueItem | null; state: 'parked' | 'dropped' | 'open' | null } => {
     const state = r.state === 'parked' || r.state === 'dropped' || r.state === 'open' ? r.state : null;
-    return { task: sanitizeQueue([r.task], true, true)[0] ?? null, state };
+    return { task: sanitizeQueue([r.task], true, true, 1, true, REPLY_SAYS)[0] ?? null, state };
 };
 
 /**
