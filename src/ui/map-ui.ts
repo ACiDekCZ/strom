@@ -1532,6 +1532,8 @@ export const mapMethods = uiModule({
         const pending = pendingBubble;
         pendingBubble = null;
         void TreeRenderer.renderAsync().then(() => {
+            // A town's view framed behind the sentence (its bars hidden then): framed again with them shown.
+            if (TreeRenderer.getViewMode() === 'map' && this.mapTownViewNow()) this.fitMapToTownHouses();
             if (!pending || TreeRenderer.getViewMode() !== 'map') return;
             if (pending.kind === 'house') this.showMapHouse(pending.id);
             else this.showMapPlace(pending.id);

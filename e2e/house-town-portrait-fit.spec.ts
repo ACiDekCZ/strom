@@ -25,16 +25,19 @@ const KEY = keyOf(TOWN);
 const strip = (page: Page): Locator => page.locator('#map-container .map-town-view');
 const win = (page: Page): Locator => page.locator('#houses-modal');
 
-/** Today's tiles answered here: nothing reaches a map server. */
-async function stubTiles(page: Page): Promise<void> {
+/** Today's tiles answered here: nothing reaches a map server (`ack`: the first map's sentence already agreed to). */
+async function stubTiles(page: Page, ack = true): Promise<void> {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     await page.route('**://tile.openstreetmap.org/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
     await page.route('**://nominatim.openstreetmap.org/**', route => route.abort());
-    await seedSetting(page, 'mapTiles', true);
+    if (ack) await seedSetting(page, 'mapTiles', true);
 }
 
-async function seedVillage(page: Page): Promise<void> {
+async function seedVillage(page: Page, unplaced = false): Promise<void> {
     await seedTree(page, {
+        // A place without a point: the map's places bar at its foot ("N Orte auf der Karte, 1 ohne Position").
+        ...(unplaced ? { klara: { firstName: 'Klara', lastName: 'Becker', gender: 'female', birthDate: '1931', birthPlace: 'Kleinzell',
+            parents: ['wilhelm', 'anna'] } } : {}),
         wilhelm: { firstName: 'Wilhelm', lastName: 'Becker', birthDate: '1898', birthPlace: TOWN, birthAddress: 'Nr. 1',
             deathDate: '1960', deathPlace: TOWN, deathAddress: 'Nr. 2', partners: ['anna'] },
         anna: { firstName: 'Anna', lastName: 'Lorenz', gender: 'female', birthDate: '1902', birthPlace: 'Lindenau',
@@ -99,18 +102,21 @@ const snap = async (page: Page, name: string): Promise<void> => {
 test.describe('a town on the map, a phone held sideways (844 × 390)', () => {
     test.use({ viewport: { width: 844, height: 390 } });
 
-    test('the strip shows the town cut with its whole name in the title; the houses clear of the panels, no offer over them', async ({ page }) => {
+    for (const unplaced of [false, true]) test(`the strip shows the town cut with its whole name in the title; the houses clear of the panels, no offer over them${unplaced ? ' (a place without a point: the places bar)' : ''}`, async ({ page }) => {
         await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
-        await stubTiles(page);
+        // With the places bar the map's first sentence comes first (the frame is taken behind it, its bar hidden).
+        await stubTiles(page, !unplaced);
         // The offer of Migration over time not yet spent: it would come on the map.
         await openApp(page, { mapTimeTip: true });
-        await seedVillage(page);
+        await seedVillage(page, unplaced);
         for (const scheme of ['light', 'dark'] as const) {
             await page.emulateMedia({ colorScheme: scheme });
             await page.evaluate(() => window.Strom.UI.showHousesWindow());
             const onMap = win(page).locator(`.house-town[data-town="${KEY}"] .house-town-map`);
             await expect(onMap).toHaveText('Auf der Karte');
             await onMap.click();
+            const agree = page.locator('#map-container .map-tiles-notice button');
+            if (unplaced && scheme === 'light') await agree.click();
             await expect(strip(page)).toBeVisible();
             const name = strip(page).locator('.map-town-view-name');
             await expect(name).toHaveAttribute('title', `Häuser von ${TOWN}`);
@@ -138,7 +144,8 @@ test.describe('a town on the map, a phone held sideways (844 × 390)', () => {
                 expect(b.x >= map.x && b.y >= map.y && b.x + b.width <= map.x + map.width && b.y + b.height <= map.y + map.height).toBe(true);
                 for (const p of panels) expect(apart(b, p)).toBe(true);
             }
-            await snap(page, `po-de-${scheme}-844x390-mapa-obce`);
+            if (unplaced) await expect(page.locator('#map-container .map-status-find')).toBeVisible();
+            await snap(page, `po-de-${scheme}-844x390-mapa-obce${unplaced ? '-bez-polohy' : ''}`);
             await strip(page).locator('.map-town-view-x').click();
             await expect(strip(page)).toHaveCount(0);
         }
