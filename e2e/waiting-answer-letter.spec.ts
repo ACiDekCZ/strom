@@ -133,6 +133,8 @@ async function follow(page: Page, setup: (b: Bridge) => void, size = { width: 14
         return route.fulfill({ status: 404, headers: cors, body: '' });
     });
     await page.goto(`/strom.html?live=${encodeURIComponent(BRIDGE)}`);
+    // The app ready before a test reaches into it (window.Strom comes after the page's load under load).
+    await page.waitForFunction(() => !!window.Strom?.UI);
     return bridge;
 }
 
