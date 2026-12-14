@@ -79,8 +79,17 @@ function nameForms(word: string): Set<string> {
         const endings = st.length >= 3 ? NAME_ENDINGS : st.length === 2 ? SHORT_STEM_ENDINGS : [];
         for (const e of endings) forms.add(st + e);
     }
+    // A Czech "-a" softening its consonant before "-e" and in the possessive (folded, so č, ž, š read c, z, s):
+    // Jitka → Jitce, Jitčin; Olga → Olze, Olžin.
+    if (n.endsWith('a') && stem.length >= 3) {
+        const soft = /ch$/.test(stem) ? stem.slice(0, -2) + 's' : /k$/.test(stem) ? stem.slice(0, -1) + 'c' : /[gh]$/.test(stem) ? stem.slice(0, -1) + 'z' : null;
+        if (soft) for (const e of SOFTENED_ENDINGS) forms.add(soft + e);
+    }
     return forms;
 }
+
+/** The endings after a softened consonant (`nameForms`): the dative and locative "-e" and the possessive "-in". */
+const SOFTENED_ENDINGS = ['e', 'in', 'ina', 'ino', 'ine', 'iny', 'inu', 'inou', 'inych', 'inym'];
 
 /**
  * A name word as the file carries it, folded, with its other gender: the
@@ -116,6 +125,28 @@ function wholeNameOrders(p: Person): string[][] {
     return out;
 }
 
+/**
+ * The person's other forms of the name (`nameVariants`, spec 178 K11: a
+ * nickname, the name after the farm, a Latin form, another spelling), each
+ * as its words: a form of several words is a whole name as written and
+ * reversed ("Joanna Experimentalis", "Experimentalis Joanna").
+ */
+function variantOrders(p: Person): string[][] {
+    const out: string[][] = [];
+    for (const v of p.nameVariants ?? []) {
+        const words = wordsOf(v);
+        if (words.length === 0) continue;
+        out.push(words);
+        if (words.length > 1) out.push([...words].reverse());
+    }
+    return out;
+}
+
+/** The words of a person's name and of its other forms (`nameVariants`). */
+function allNameWords(p: Person): string[] {
+    return wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName, ...(p.nameVariants ?? []));
+}
+
 interface NameToken { start: number; end: number; raw: string; key: string; cap: boolean }
 
 /** A word starting with a capital (the name as a name, not "will", "mlynář"). */
@@ -146,6 +177,8 @@ interface NameMatcher {
  *   label when the protection leaves them out.
  * - Their number (P…) where the file has none for them: as the name, "…" for
  *   one left out ("H. L. (P0103)" reads "H. L.").
+ * - Another form of their name (`nameVariants`: a nickname, the name after
+ *   the farm, a Latin form) as their whole name; its words alone as below.
  * - A given name or a surname alone as "…", unless someone the file names
  *   as they are carries it too, in any of its forms (godmother Eva beside a
  *   living Eva; "the Berg farm" of the deceased Bergs beside a living Berg;
@@ -158,7 +191,8 @@ interface NameMatcher {
  *   163 K1.4: a cut never says more of a living person than the whole tree's
  *   output with the same protection).
  * Approximate: endings from NAME_ENDINGS only, no stem changes beyond a final
- * vowel, "-ová" and a fleeting "e"; a name word at a sentence's start counts as a name.
+ * vowel, "-ová", a fleeting "e" and a Czech "-ka", "-ga", "-ha", "-cha" softening
+ * (Jitce, Jitčin); a name word at a sentence's start counts as a name.
  */
 export function livingNames(data: StromData, source: StromData, omittedLabel: string, outside?: CutOutside): (text: string) => string {
     const refs = new Map<string, NameRef>();
@@ -228,29 +262,39 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
     const singles: { who: PersonId; forms: Set<string> }[] = [];
     const fileWords = new Set<string>();
     const hiddenWords: { who: PersonId; word: string }[] = [];
+    // The other forms of a protected person's name (a nickname, the name after the farm, a Latin form) name
+    // them as the whole name does: replaced with it, unless a one-word form is a word someone of the file carries.
+    const variantsOf: { who: PersonId; order: string[]; to: string }[] = [];
     for (const { src, to } of hidden) {
         for (const order of wholeNameOrders(src)) if (order.length > 1) matchers.push({ who: src.id, words: order.map(formsOf), to });
-        for (const w of wordsOf(src.firstName, src.lastName, src.marriedSurname, src.marriedFirstName)) hiddenWords.push({ who: src.id, word: w });
+        for (const order of variantOrders(src)) variantsOf.push({ who: src.id, order, to });
+        for (const w of allNameWords(src)) hiddenWords.push({ who: src.id, word: w });
     }
     // The people the file names as they are: their whole names stay, their given names are no one's secret.
+    const kept = (p: Person): void => {
+        for (const order of [...wholeNameOrders(p), ...variantOrders(p)]) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
+        for (const w of allNameWords(p)) fileWords.add(w);
+    };
     for (const p of Object.values(data.persons)) {
         if (p.isPlaceholder) continue;
         const src = source.persons[p.id];
         if (src && shownName(src) !== shownName(p)) continue;
-        for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
-        for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
+        kept(p);
     }
     // The deceased of the whole tree outside the cut: their whole names stay, and their name words are no one's
     // secret, as in the whole tree's output ("the farm Lunde" of the deceased Lundes beside a living Lunde).
     for (const p of keptOutside) {
         if (p.isPlaceholder || source.persons[p.id]) continue;
-        for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
-        for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
+        kept(p);
     }
     // A word of the name someone of the file carries too (the same word, or its other gender: Mrkvošilová beside
     // Mrkvošil) tells nothing more. Not a case form of another name ("Rose" beside Rosa, Jan beside Jana).
     const carried = new Set<string>();
     for (const w of fileWords) for (const f of genderForms(w)) carried.add(f);
+    for (const v of variantsOf) {
+        if (v.order.length === 1 && carried.has(foldWord(v.order[0]))) continue;
+        matchers.push({ who: v.who, words: v.order.map(formsOf), to: v.to });
+    }
     for (const h of hiddenWords) {
         if (carried.has(foldWord(h.word))) continue;
         singles.push({ who: h.who, forms: formsOf(h.word) });

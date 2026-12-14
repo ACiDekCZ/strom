@@ -122,6 +122,51 @@ describe('livingNames: a name of the file close to a living person\'s name cover
     });
 });
 
+describe('livingNames: the other forms of a living person\'s name (3.38.0 N1, spec 178 K11)', () => {
+    const forms = tree([
+        ['ota', 'Ota', 'Pokus', 'male', { refn: 'P0001', birthDate: '1900', deathDate: '1970' }],
+        ['bert', 'Bert', 'Hrouda', 'male', { birthDate: '1890', deathDate: '1960', nameVariants: ['Bertík'] }],
+        // The living: a nickname, the name after the farm, a Latin form; one nickname the deceased Bert carries too.
+        ['zaneta', 'Žaneta', 'Pokusná', 'female', { refn: 'P0004', birthDate: '1975',
+            nameVariants: ['Žanda', 'Mlynářova Žanetka', 'Joanna Experimentalis'] }],
+        ['kuba', 'Jakub', 'Zkusmý', 'male', { birthDate: '1980', nameVariants: ['Bertík'] }],
+    ]);
+    const source = forms;
+    const scrub = livingNames(protect(source, ['zaneta', 'kuba']), source, OMITTED);
+
+    it('a nickname, the name after the farm and a Latin form as the whole name, in their case forms and either order', () => {
+        expect(scrub('ptá se Žanda; podle Mlynářova Žanetka; ověřila Joanna Experimentalis; Experimentalis Joanna'))
+            .toBe('ptá se Ž. P.; podle Ž. P.; ověřila Ž. P.; Ž. P.');
+        expect(scrub('Řekla Žaneta Pokusná a Žanda, Žandě, Žandou; zařízení Telefon Žanda')).toBe('Řekla Ž. P. a Ž. P., Ž. P., Ž. P.; zařízení Telefon Ž. P.');
+    });
+
+    it('a word of a form alone as "…"; a form someone of the file carries stays; the deceased\'s texts otherwise as they are', () => {
+        expect(scrub('Žanetka přišla, Experimentalis psal')).toBe('… přišla, … psal');
+        expect(scrub('Bertík a Bert Hrouda, Ota Pokus')).toBe('Bertík a Bert Hrouda, Ota Pokus');
+    });
+
+    it('a person left out: each form as the omitted label', () => {
+        const omit = livingNames(protect(source, [], ['zaneta']), source, OMITTED);
+        expect(omit('ptá se Žanda, Joanna Experimentalis')).toBe(`ptá se ${OMITTED}, ${OMITTED}`);
+    });
+});
+
+describe('livingNames: a Czech name softening its consonant (3.37/3.38 N1 of the check, "Jitce", "Jitčin")', () => {
+    const soft = tree([
+        ['jitka', 'Jitka', 'Nováková', 'female', { birthDate: '1975' }],
+        ['olga', 'Olga', 'Hrubá', 'female', { birthDate: '1978' }],
+    ]);
+    const scrub = livingNames(protect(soft, ['jitka', 'olga']), soft, OMITTED);
+
+    it('the dative and the possessive with the changed consonant go like the other forms', () => {
+        expect(scrub('Jitce Novákové; Jitčin tablet; Jitčina sestra; Olze Hrubé; Olžin dopis')).toBe('J. N.; … tablet; … sestra; O. H.; … dopis');
+    });
+
+    it('words only close to them stay ("Jitro", "Olej")', () => {
+        expect(scrub('Jitro, Olej, Jitkař')).toBe('Jitro, Olej, Jitkař');
+    });
+});
+
 describe('protectResearchRefs', () => {
     it('texts scrubbed, the links\' numbers filtered not renamed', () => {
         const src = structuredClone(source);
