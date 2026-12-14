@@ -452,6 +452,12 @@ export class PersonPicker {
     private offTypes: (() => void) | null = null;
     /** The research's query (spec 165 §7), its rows by their key, its status line under the chips. */
     private ftRes: FtResearchQuery | null = null;
+    /**
+     * The list's size held while a query is still being searched (1214): the tree's groups come one by one and the
+     * research answers later, each drawing the list again; it keeps the size it had (its rows scroll inside) and
+     * takes the new one once, when everything is there. Null: the list sizes to its content.
+     */
+    private held: { w: number; h: number } | null = null;
     private ftResRows = new Map<string, FindRow>();
     private ftResNote: HTMLElement | null = null;
 
@@ -626,11 +632,13 @@ export class PersonPicker {
             this.dropdown.style.maxWidth = '';
             this.dropdown.style.width = `${width}px`;
             this.dropdown.style.left = `${left}px`;
+            this.dropdown.style.height = this.held && !upright ? `${this.held.h}px` : '';
             return;
         }
         this.dropdown.style.minWidth = `${inputRect.width}px`;
         this.dropdown.style.maxWidth = `${Math.max(inputRect.width, window.innerWidth - margin * 2)}px`;
-        this.dropdown.style.width = 'max-content';
+        this.dropdown.style.width = this.held ? `${this.held.w}px` : 'max-content';
+        this.dropdown.style.height = this.held ? `${this.held.h}px` : '';
 
         // Measure the resolved width and clamp horizontally so the dropdown
         // stays fully on-screen (extend right from the input when there is room,
@@ -682,6 +690,7 @@ export class PersonPicker {
         const wasOpen = this.isOpen;
         this.isOpen = false;
         this.dropdown.classList.remove('active', 'ft-full', 'ft-land');
+        this.releaseSize();
         this.selectedIndex = -1;
         // A search of the tree still running stops; the next opening searches anew.
         if (this.ft) { this.ft.abort?.abort(); this.ft = null; }
@@ -1352,6 +1361,31 @@ export class PersonPicker {
         if (note.innerHTML !== html) note.innerHTML = html;
     }
 
+    /** Whether everything of the query is there: the tree's groups and the research's answer (or nothing to wait for). */
+    private ftSettled(st: FtState): boolean {
+        if (!st.done) return false;
+        const res = this.ftRes;
+        return !(res && st.ready && res.query === st.query && (res.phase === 'wait' || res.phase === 'pending'));
+    }
+
+    /** Keep the list's size while its query is searched (the size it has now; the one held already stays). */
+    private holdSize(): void {
+        if (this.held || !this.isOpen || this.dropdown.classList.contains('ft-full')) return;
+        const w = this.dropdown.offsetWidth;
+        const h = this.dropdown.offsetHeight;
+        if (!w || !h) return;
+        this.held = { w, h };
+        this.dropdown.classList.add('ft-held');
+    }
+
+    /** The list sizes to its content again (positionDropdown sets its width). */
+    private releaseSize(): void {
+        if (!this.held) return;
+        this.held = null;
+        this.dropdown.classList.remove('ft-held');
+        this.dropdown.style.height = '';
+    }
+
     /**
      * Draw the list of the search of the tree: the groups in their order,
      * each below the ones drawn before; `keep` (a group came): the scroll and
@@ -1360,6 +1394,7 @@ export class PersonPicker {
     private drawFt(keep: boolean): void {
         const st = this.ft;
         if (!st) return;
+        if (this.ftSettled(st)) this.releaseSize(); else this.holdSize();
         const F = strings.search.ft;
         const chosen = getFtTypes();
         const scrollTop = keep ? this.list.scrollTop : 0;

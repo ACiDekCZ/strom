@@ -34404,6 +34404,11 @@
         .toolbar .person-picker-dropdown .link-button, .ft-results .person-picker-list .link-button { background: none; border: 0; border-radius: 0; padding: 0; height: auto; min-height: 0; color: var(--primary); font-size: 12.5px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; box-shadow: none; }
         .toolbar .person-picker-dropdown .person-picker-houseact, .ft-results .person-picker-houseact { margin-top: 4px; }
         .toolbar .person-picker-dropdown.has-groups .person-picker-list { max-height: min(60vh, 480px); }
+        /* The list's size held while its query is still searched (1214, person-picker holdSize): its rows scroll
+           inside, the head, the chips and the foot keep their height. */
+        .person-picker-dropdown.ft-held.active { display: flex; flex-direction: column; overflow: hidden; }
+        .person-picker-dropdown.ft-held > * { flex: 0 0 auto; }
+        .person-picker-dropdown.ft-held > .person-picker-list { flex: 1 1 auto; min-height: 0; }
         .toolbar .person-picker-dropdown .person-picker-whole { font-size: 13px; font-weight: 600; text-decoration: none; min-height: 28px; }
         /* A result opened where it was found (spec 165 §5): the match marked in a text, a form field tinted for 2.5 s. */
         .ft-hit { background: var(--warning-soft); color: inherit; border-radius: 2px; padding: 0 1px; }

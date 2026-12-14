@@ -143,3 +143,50 @@ test.describe('the research in the search of the tree (spec 165 §7)', () => {
         expect(find.asks.map(u => u.searchParams.get('q'))).toEqual(['Fíšek', 'Josef', 'Josef']);
     });
 });
+
+test.describe('the list of the search keeps its size while it searches (1214)', () => {
+    /** The sizes the toolbar's list took (a ResizeObserver on it), counted from now. */
+    async function watchSize(page: Page): Promise<void> {
+        await page.evaluate(() => {
+            const w = window as unknown as { __sizes: string[] };
+            w.__sizes = [];
+            const el = document.querySelector('#toolbar-search-picker .person-picker-dropdown')!;
+            let last = '';
+            new ResizeObserver(() => {
+                const r = el.getBoundingClientRect();
+                const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+                if (size !== last && r.height > 0) w.__sizes.push(size);
+                last = size;
+            }).observe(el);
+        });
+    }
+    const sizes = (page: Page) => page.evaluate(() => (window as unknown as { __sizes: string[] }).__sizes.length);
+
+    for (const width of [1440, 1024, 390]) {
+        test(`at most one change of the list's size for a character typed, the research answering late (${width})`, async ({ page }) => {
+            await openWithBridge(page, ['find'], [400, 400, 400, 400, 400, 400]);
+            if (width !== 1440) await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+            const open = page.locator('#search-open-btn');
+            if (await open.isVisible()) await open.click();
+            await input(page).click();
+            await input(page).fill('Fíš');
+            await expect(inres(page)).toHaveText('In the research · 3');
+            await watchSize(page);
+            // Each character after the research answered the one before: the tree's groups, "searching the
+            // research", its answer; the list changes its size once, when all of it is there.
+            const perChar: number[] = [];
+            for (const ch of ['e', 'k', ' ', 'J']) {
+                const before = await sizes(page);
+                await input(page).press(ch === ' ' ? 'Space' : ch);
+                await expect(note(page)).toBeHidden({ timeout: 5000 });
+                await expect.poll(() => page.evaluate(() => {
+                    const n = document.querySelector('#toolbar-search-picker .person-picker-resnote');
+                    return !!n && (n as HTMLElement).hidden;
+                })).toBe(true);
+                await page.waitForTimeout(900);
+                perChar.push((await sizes(page)) - before);
+            }
+            expect(perChar.every(n => n <= 1), `size changes per character: ${perChar.join(', ')}`).toBe(true);
+        });
+    }
+});
