@@ -36412,9 +36412,10 @@
             .pp-layout { gap: 48px; }
             .pp-toc { flex-basis: 150px; }
         }
-        /* The ⋯ menu: a popover under its button (a small sheet on a phone). */
+        /* The ⋯ menu: a popover under its button (a small sheet on a phone),
+           above the page's own layers (a map's notice and controls go up to 4). */
         .pp-menu {
-            position: absolute; top: 56px; right: 12px; z-index: 2;
+            position: absolute; top: 56px; right: 12px; z-index: 20;
             min-width: 210px; padding: 6px;
             background: var(--surface-modal); border: 1px solid var(--border); border-radius: var(--r-lg);
             box-shadow: var(--shadow-lg);

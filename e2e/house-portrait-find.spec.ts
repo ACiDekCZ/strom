@@ -213,3 +213,38 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(sw).toBeChecked();
     });
 });
+
+test.describe('Looking up a house portrait on a phone (spec 145 T15)', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('the ⋯ sheet lies above the map\'s notice: every item can be clicked (1214 N1)', async ({ page }) => {
+        await setup(page, { notFound: true });
+        await openPage(page);
+        const notice = win(page).locator('.hmap-notice');
+        // The map at the bottom of the screen, where the sheet opens
+        await expect.poll(async () => {
+            await win(page).locator('.pp-body').evaluate(b => { b.scrollTop = b.scrollHeight; });
+            const n = (await notice.boundingBox())!;
+            return n.y + n.height;
+        }).toBeLessThan(850);
+        await expect(notice).toBeVisible();
+        // The research's opening toast lies over the bottom of the screen too: not this check's concern
+        await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+        await win(page).locator('.pp-more').click();
+        const items = win(page).locator('.pp-menu .pp-menu-item:visible');
+        await expect(win(page).locator('.pp-menu [data-hp-menu="manual-task"]')).toBeVisible();
+        const covered = await items.evaluateAll(els => els.flatMap(el => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return hit && el.contains(hit) ? [] : [`${el.textContent?.trim()} → ${hit?.className ?? 'nothing'}`];
+        }));
+        expect(covered).toEqual([]);
+        // The overlap was there: the notice sits under the sheet
+        const under = await page.evaluate(() => {
+            const m = document.querySelector('#house-page-modal .pp-menu')!.getBoundingClientRect();
+            const n = document.querySelector('#house-page-modal .hmap-notice')!.getBoundingClientRect();
+            return Math.min(m.bottom, n.bottom) - Math.max(m.top, n.top);
+        });
+        expect(under).toBeGreaterThan(0);
+    });
+});

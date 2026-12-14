@@ -7,6 +7,10 @@ import { test, expect, Page } from '@playwright/test';
  * stands quietly in the detail. The toasts stay as before. Invented data only.
  */
 
+// A fixed start of "now", not at midnight UTC: the times of what was done are read exactly (ZAKLAD §10).
+const NOW = new Date('2027-03-20T10:30:00Z');
+test.use({ timezoneId: 'UTC' });
+
 const UUID = '7c2e3f40-5b6c-4d7e-8f90-a1b2c3d4e5f6';
 const BRIDGE = 'http://127.0.0.1:5997/0123456789abcdef0123456789abcdef';
 const cors = { 'access-control-allow-origin': '*' };
@@ -21,7 +25,7 @@ interface Bridge { waiting: Record<string, unknown>[]; writes: { task: string; b
 
 /** A web page's check answered in the app, a letter marked sent (a long German-length text for the widths). */
 function items(): Record<string, unknown>[] {
-    const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const at = new Date(NOW.getTime() - 2 * 86_400_000).toISOString();
     return [
         { id: 'T0041', what: 'Ověřit záznam o křtu Hostivíta Pivoňky na webu obce Dolní Pivoňkov a jeho kronice', kind: 'web', at, person: 'P0001',
             url: 'https://pivonkov.example/kronika', actions: ['answer'] },
@@ -33,6 +37,9 @@ function items(): Record<string, unknown>[] {
 
 async function follow(page: Page, width: number): Promise<Bridge> {
     await page.setViewportSize({ width, height: 900 });
+    // From NOW on, the time flowing (a frozen Date.now would keep the save of Sent waiting).
+    await page.clock.install({ time: NOW });
+    await page.clock.resume();
     await page.addInitScript(() => { (globalThis as { __LIVE_RECONNECT_MS?: number }).__LIVE_RECONNECT_MS = 250; });
     await page.addInitScript((links) => {
         if (sessionStorage.getItem('seeded')) return;
@@ -66,7 +73,7 @@ async function follow(page: Page, width: number): Promise<Bridge> {
             const i = bridge.waiting.findIndex(w => w.id === write[1]);
             if (i < 0) return route.fulfill(json(404, { error: 'not waiting', code: 'waiting.none' }));
             if (body.do === 'sent') {
-                bridge.waiting[i] = { ...bridge.waiting[i], phase: 'sent', sentAt: new Date().toISOString() };
+                bridge.waiting[i] = { ...bridge.waiting[i], phase: 'sent', sentAt: NOW.toISOString() };
                 return route.fulfill(json(200, { sent: [write[1]], task: write[1], phase: 'sent', head: '' }));
             }
             bridge.waiting.splice(i, 1);
@@ -114,7 +121,7 @@ async function answerAndSend(page: Page, bridge: Bridge): Promise<void> {
     await openItem(page, 'T0042');
 }
 
-const TIME = String.raw`\d{1,2}[:.]\d{2}(?:\s?[AP]M)?`;
+const TIME = String.raw`10[:.]30(?:\s?AM)?`;
 
 test.describe('what a hand did at an item stays after its toast', () => {
     test('answered: a quiet row in place of the item; Sent: the line in its detail; the number in the detail; until the overview closes', async ({ page }) => {
@@ -187,11 +194,14 @@ test.describe('German, three widths, light and dark', () => {
                 const spill = await body.evaluate(b => b.scrollWidth - b.clientWidth);
                 expect(spill, `${width} ${theme}`).toBeLessThanOrEqual(0);
                 expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width} ${theme}`).toBeLessThanOrEqual(0);
-                // The number stays inside the detail, the row's text is cut rather than widening it.
+                // The number stays inside the detail, the row's text is cut rather than widening it. Both boxes read
+                // in one go: the overview redraws after the bridge's statuses (the flaky :170 read them apart).
                 for (const sel of ['.research-overview__done-row', `.research-overview__waiting-item[data-id="T0042"] .research-overview__waiting-meta`]) {
-                    const box = await ov.locator(sel).first().boundingBox();
-                    const no = await ov.locator(`${sel} .research-overview__waiting-task-no`).first().boundingBox();
-                    expect(no!.x + no!.width, `${sel} ${width} ${theme}`).toBeLessThanOrEqual(box!.x + box!.width + 1);
+                    await expect.poll(() => ov.evaluate((o, s) => {
+                        const box = o.querySelector(s)?.getBoundingClientRect();
+                        const no = o.querySelector(`${s} .research-overview__waiting-task-no`)?.getBoundingClientRect();
+                        return box && no && no.width > 0 ? no.right - box.right : 'not drawn';
+                    }, sel), `${sel} ${width} ${theme}`).toBeLessThanOrEqual(1);
                 }
                 if (snaps) {
                     await ov.locator('#ov-sec-waiting').scrollIntoViewIfNeeded();
