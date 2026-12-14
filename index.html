@@ -17651,19 +17651,24 @@
            in Cite a source), so Add and another fits beside the buttons; the footer wraps where it does not fit. */
         #relation-modal .buttons { flex-wrap: wrap; }
         #relation-modal .link-button.rel-link-toggle { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; margin-right: auto; }
+        /* The buttons wrap as one group (3.38.0 N5): where they do not fit beside the link, all of them go under it
+           at the right, Add never alone on a row of its own. */
+        #relation-modal .rel-foot-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; margin-left: auto; }
+        #relation-modal .rel-foot-btns > [hidden] { display: none !important; }
         @media (max-width: 640px) { #relation-modal .link-button.rel-link-toggle { white-space: normal; min-height: 44px; } }
         /* A phone (spec 178 §3, §19): Add on top, Add and another under it, Link existing and Cancel side by side. */
         @media (max-width: 640px) {
             #relation-modal .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-            #relation-modal .buttons > * { grid-column: 1 / -1; width: 100%; margin: 0; }
-            #relation-modal .buttons > #rel-submit-btn { order: 1; }
-            #relation-modal .buttons > #rel-submit-more { order: 2; }
-            #relation-modal .buttons > #rel-preview-btn { order: 3; }
+            #relation-modal .rel-foot-btns { display: contents; }
+            #relation-modal .buttons > *, #relation-modal .rel-foot-btns > * { grid-column: 1 / -1; width: 100%; margin: 0; text-align: center; justify-content: center; }
+            #relation-modal .rel-foot-btns > #rel-submit-btn { order: 1; }
+            #relation-modal .rel-foot-btns > #rel-submit-more { order: 2; }
+            #relation-modal .rel-foot-btns > #rel-preview-btn { order: 3; }
             #relation-modal .buttons > .link-button.rel-link-toggle {
                 order: 4; grid-column: auto; align-self: stretch; justify-content: center; text-align: center;
                 margin: 0; border: 1px solid var(--border); border-radius: var(--r-lg); padding: 6px 10px;
             }
-            #relation-modal .buttons > [data-dismiss] { order: 5; grid-column: auto; }
+            #relation-modal .rel-foot-btns > [data-dismiss] { order: 5; grid-column: auto; }
         }
         /* Above the form after Add and another: the given names added (spec 178 §3). */
         .rel-added-list { margin: 0 0 12px; font-size: 12.5px; }
@@ -43215,10 +43220,12 @@
             <p class="rel-panel-note" id="relation-note" role="status" hidden></p>
             <div class="buttons">
                 <button type="button" class="link-button rel-link-toggle" id="toggle-link-mode" data-i18n-title="relationModal.linkExistingTitle"><svg class="chain-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="relationModal.linkExisting"></span></button>
+                <div class="rel-foot-btns">
                 <button class="secondary merge-btn-preview-wide" id="rel-preview-btn" onclick="window.Strom.UI.previewRelationPerson()" style="display:none;" aria-label="Preview" data-i18n-aria-label="treePreview.preview" data-i18n-title="treePreview.preview" data-i18n="treePreview.preview">Preview</button>
                 <button type="button" class="secondary rel-submit-more" id="rel-submit-more" onclick="window.Strom.UI.saveRelation({ keepOpen: true })" hidden></button>
                 <button class="secondary" data-dismiss onclick="window.Strom.UI.requestCloseRelationModal()" data-i18n="buttons.cancel"></button>
                 <button class="primary" id="rel-submit-btn" onclick="window.Strom.UI.saveRelation()" data-i18n="buttons.add"></button>
+                </div>
             </div>
         </div>
     </div>
