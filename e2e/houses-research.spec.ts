@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { test, expect, Page, Route } from '@playwright/test';
-import { fakeBridge, fakeMaterial, links, materialFile, openResearch, poll, BRIDGE, FakeBridge, FakeMaterial, MATERIAL_FEATURES } from './research-bridge.js';
+import { fakeBridge, fakeMaterial, links, materialFile, materialSha, openResearch, poll, BRIDGE, FakeBridge, FakeMaterial, MATERIAL_FEATURES } from './research-bridge.js';
 
 /**
  * The research's houses in the Houses window (spec 030 §2 K7.5, §7): the state of a house the research lists in
@@ -580,6 +580,46 @@ test.describe('Houses: material of a house', () => {
         await expect.poll(() => links(page)).toContainEqual(expect.stringMatching(/[?&]do=import\b/));
         await detail.locator('button.house-attach').click();
         await expect(material(page)).toBeVisible();
+    });
+
+    test('the open row: a photo among its materials shows its preview in the square instead of ▣; one without its file keeps ▣ (spec 145 T15, 1214)', async ({ page }) => {
+        const photo = materialFile(11, { name: 'I0011-ortho-cp16.jpg', title: 'Pohled na dům z mapy' });
+        const gone = materialSha('I0012');
+        const houses = fakeHouses([row({ state: 'done', at: '2027-03-12', summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 2, passed: 0 } })], {
+            materials: [
+                { id: 'I0011', kind: 'file', title: 'Pohled na dům z mapy', at: '2027-03-05', file: 'inputs/I0011-ortho-cp16.jpg', sha: photo.sha, mime: 'image/jpeg' },
+                { id: 'I0012', kind: 'file', title: 'Dům kolem 1930', at: '2027-03-06', file: 'inputs/I0012-dum-1930.jpg', sha: gone, mime: 'image/jpeg' },
+            ],
+        });
+        const material = fakeMaterial({ files: [photo] });
+        await setup(page, { features: [...HOUSE, ...MATERIAL_FEATURES], houses, material });
+        await openHouses(page);
+        await houseRow(page).locator('.house-chev').click();
+        const mats = page.locator('#houses-modal .house-detail .house-research .house-mat');
+        await expect(mats).toHaveCount(2);
+        const img = mats.nth(0).locator('.ic.ic--img img');
+        await expect(img).toBeVisible();
+        await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+        await expect(mats.nth(0).locator('.ic')).not.toContainText('▣');
+        // The square stays the size it was (34 px), the picture fills it.
+        const box = await mats.nth(0).locator('.ic').boundingBox();
+        expect(Math.round(box!.width)).toBe(34);
+        expect(Math.round(box!.height)).toBe(34);
+        await expect.poll(() => material.thumbAsks).toEqual(expect.arrayContaining([`${photo.sha}@128`, `${gone}@128`]));
+        await expect(mats.nth(1).locator('.ic')).toHaveText('▣');
+        await expect(mats.nth(1).locator('img')).toHaveCount(0);
+    });
+
+    test('a photo among the materials without the research\'s previews and its file not to be had: ▣', async ({ page }) => {
+        const houses = fakeHouses([row({ state: 'done', summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 1, passed: 0 } })], {
+            materials: [{ id: 'I0011', kind: 'file', title: 'Pohled na dům z mapy', file: 'inputs/I0011-ortho-cp16.jpg', sha: materialSha('I0011'), mime: 'image/jpeg' }],
+        });
+        await setup(page, { houses });
+        await openHouses(page);
+        await houseRow(page).locator('.house-chev').click();
+        const ic = page.locator('#houses-modal .house-detail .house-mat .ic');
+        await expect(ic).toHaveText('▣');
+        await expect(ic.locator('img')).toHaveCount(0);
     });
 
     test('without house.material and house.import: no attach, no take-over', async ({ page }) => {
