@@ -164,6 +164,9 @@ export const researchFollowMethods = uiModule({
             await this.researchFollowAfterSwitch(treeId as TreeId, { followed: null, open: null, panelShown: false });
         }
         if (DataManager.getCurrentTreeId() !== treeId) return;
+        // One task (`&task=T…`): its item with its detail open, where the overview draws the research (else the panel
+        // lit at it); one that waits no more is said, and the section opens as without it.
+        if (link.task && this.openDeepLinkTask(link.task, researchId, notice)) return;
         if (this.isFollowingActiveResearch() && this.canExpandLivePanel()) {
             this.unfoldOverviewSection('waiting');
             this.openResearchOverview();
@@ -171,5 +174,26 @@ export const researchFollowMethods = uiModule({
             return;
         }
         this.showResearchWaiting();
+    },
+
+    /**
+     * A link's task of Awaiting action (`?show=waiting&task=T…`): true when it was shown (the overview at its item,
+     * its detail open; the small panel lit at it where the overview cannot draw the research). False: it waits no
+     * more (`notice` says so) or is not known here; the caller shows the section.
+     */
+    openDeepLinkTask(task: string, researchId: string, notice: (text: string) => void): boolean {
+        const reach = this.waitingItemReach(task);
+        if (reach === 'answered') {
+            notice(strings.deepLink.taskNotWaiting(task));
+            return false;
+        }
+        if (reach !== 'ok') return false;
+        const s = liveSession();
+        const followed = !!s && !s.ended && s.treeId === DataManager.getCurrentTreeId();
+        const item = (followed ? s!.waiting : this.researchStatusOf(researchId)?.waiting ?? []).find(w => w.id === task);
+        if (!item) return false;
+        if ((followed || this.overviewDrawsResearch()) && !DataManager.isBrowse()) this.showOverviewWaitingItem(task);
+        else this.showPersonWaiting([item]);
+        return true;
     },
 });

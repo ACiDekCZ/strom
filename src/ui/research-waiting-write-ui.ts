@@ -13,7 +13,7 @@
 
 import { researchMarkFlags } from './research-open-mark.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { LiveWaiting, inShowcase, researchDeviceAllows, researchTaskRef } from '../research-link.js';
+import { LiveWaiting, inShowcase, researchDeviceAllows, researchNow, researchTaskRef } from '../research-link.js';
 import {
     WaitingWrites, WaitingPending, WaitingSentResult, WaitingFileResult, WaitingAnswerResult, WaitingWriteRefused, GroupNoteDone, NO_WAITING_WRITES, WAITING_SETTLE_MS, WAITING_FILE_ACCEPT,
     waitingWrites, waitingGroupSendable, waitingTaskIds, waitingFileWritable, waitingWrittenPhase, applyWaitingPending, settleWaitingPending, waitingFileTaken,
@@ -41,6 +41,7 @@ import { formatBytes } from './attachments-ui.js';
 import { RowNote, RowRefusal, WAITING_ROWS_SCOPE, WaitingRowNotes } from './waiting-row-notes.js';
 import { overviewInWindow } from '../windows/overview-window.js';
 import { openSentDayPopover } from './waiting-sent-day.js';
+import { type WaitingDoneKind, forgetWaitingDone, noteWaitingDone } from '../waiting-done.js';
 
 const NOTE_ID = 'waiting-note-modal';
 /** "All queries' text": how long its reading may take (§1.5, §10.3). */
@@ -402,6 +403,7 @@ export const researchWaitingWriteMethods = uiModule({
         if (!stillFollowing(s)) return;
         const W = strings.live.waitingWrite;
         if (ok && phase === 'sent') {
+            this.noteWaitingDone(s, w, 'sent');
             // The toast says the day the research recorded (its answer's), else the one asked.
             this.showToast(W.sentToast(waitingDayShown((result.ok && result.sentDay) || shownDay, now, getCurrentLanguage())), 6000, {
                 kind: 'waiting-sent',
@@ -459,6 +461,11 @@ export const researchWaitingWriteMethods = uiModule({
         return undefined;
     },
 
+    /** What a hand did at an item and the research took, kept for its detail or in place of its row (waiting-done). */
+    noteWaitingDone(s: LiveSession, w: LiveWaiting, kind: WaitingDoneKind): void {
+        noteWaitingDone(s.researchId, { id: w.id, kind, at: researchNow(), what: w.what });
+    },
+
     /** A refusal as its row says it: the research's sentence, "Try again" where another try may mend it, the seal's way. */
     waitingRowRefusal(result: WaitingWriteRefused, phase: WaitingPhase, retry: () => void): Omit<RowRefusal, 'at' | 'untinted' | 'said'> {
         const seal = result.held ? this.researchSealAction(result.held)[0] : undefined;
@@ -496,6 +503,7 @@ export const researchWaitingWriteMethods = uiModule({
         const ok = this.settleWaitingWrite(s, [id], phase, result, back);
         if (!stillFollowing(s)) return undefined;
         if (ok && phase === 'todo') {
+            forgetWaitingDone(s.researchId, id);
             if (opts.inToast) return { ok: true, text: strings.live.waitingWrite.unsentToast };
             this.showToast(strings.live.waitingWrite.unsentToast, 3000, { kind: 'waiting-unsent' });
         } else if (refused) {
@@ -734,6 +742,7 @@ export const researchWaitingWriteMethods = uiModule({
         if (taken) this.reshowLiveWaiting(s);
         this.researchStatusAfterWrite(s);
         if (result.ok) {
+            this.noteWaitingDone(s, w, 'answered');
             // Its whole text, for "more" and "Edit answer" of the queued task (spec 185 §4): this session only.
             rememberOwnAnswer(s.treeId, task, text, result.answered?.at);
             // "Do next" (spec 185 §6): with `waiting.answer.edit` the task is first already; without it the bridge puts
@@ -764,6 +773,7 @@ export const researchWaitingWriteMethods = uiModule({
     forgetWaitingGone(s: LiveSession, id: string): void {
         const st = writeState(s);
         if (st.pending.get(id)?.gone) st.pending.delete(id);
+        forgetWaitingDone(s.researchId, id);
     },
 
     /**
@@ -785,6 +795,7 @@ export const researchWaitingWriteMethods = uiModule({
         if (gone) this.reshowLiveWaiting(s);
         this.researchStatusAfterWrite(s);
         if (result.ok) {
+            this.noteWaitingDone(s, w, 'answered');
             rememberOwnAnswer(s.treeId, task, text, result.answered?.at);
             this.showWaitingAnsweredToast(task, true);
             return 'saved';
@@ -898,6 +909,7 @@ export const researchWaitingWriteMethods = uiModule({
         let refused: string | null = null;
         if (result.ok) {
             st.pending.set(w.id, { phase, gone: true, until: Date.now() + WAITING_SETTLE_MS });
+            this.noteWaitingDone(s, w, 'retried');
         } else if (result.code === 'limit') {
             // Held by the limit (§6): the item says when it can go back again, its button gone, until the next status.
             const until = result.until;
@@ -958,7 +970,10 @@ export const researchWaitingWriteMethods = uiModule({
         const taken = result.ok ? new Set(result.retried) : new Set<string>();
         const gone = ids.filter(id => taken.has(researchTaskRef(id)!));
         const settle = Date.now() + WAITING_SETTLE_MS;
-        for (const id of gone) st.pending.set(id, { phase: phases.get(id)!, gone: true, until: settle });
+        for (const id of gone) {
+            st.pending.set(id, { phase: phases.get(id)!, gone: true, until: settle });
+            this.noteWaitingDone(s, items.find(x => x.id === id)!, 'retried');
+        }
         this.endWaitingRows(s, ids, null);
         if (!stillFollowing(s)) return result;
         this.reshowLiveWaiting(s);
@@ -997,6 +1012,7 @@ export const researchWaitingWriteMethods = uiModule({
         const following = stillFollowing(s);
         if (outcome.woken || outcome.gone) {
             writeState(s).pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
+            if (outcome.woken) this.noteWaitingDone(s, w, 'images');
             if (following) {
                 this.reshowLiveWaiting(s);
                 this.researchStatusAfterWrite(s);

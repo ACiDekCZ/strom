@@ -50,6 +50,7 @@ import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormK
 import { appendImagesDetail, bindImagesDrop, clearImagesSeen, forgetImagesArrived, imagesShortEl, itemKey, noteImagesArrived } from './waiting-images-ui.js';
 import { answerPlace, clearOverviewImages, foldOverviewImages, overviewImagesResult, auditFixedRowDrawn, waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
 import { formatLiveClock } from '../live-time.js';
+import { type WaitingDone, clearWaitingDone, waitingDoneFor, waitingDoneGone, waitingDoneText } from '../waiting-done.js';
 import { waitsText } from '../research-holds.js';
 import { MQ_PHONE_BAR, isMobile, isPhoneBar } from '../breakpoints.js';
 import { openHeadMenu } from './table-view/table-headmenu.js';
@@ -948,6 +949,8 @@ export const researchOverviewMethods = uiModule({
         closeAnswerForm();
         clearImagesSeen();
         clearOverviewImages();
+        // What a hand did at the items is said while the overview stays open (as what a run decided at once).
+        clearWaitingDone();
         this.closeWaitingAnswerSheet();
         this.closeWaitingMoreMenu();
         if (overviewMode() !== 'sheet') {
@@ -1230,7 +1233,8 @@ export const researchOverviewMethods = uiModule({
             waiting: () => {
                 // Nothing waits: no section, unless the research offers books to download (spec 105 §3, 5i), or says
                 // what became of the last ones decided at once here (spec 174 U4 §6; until the overview closes).
-                if ((s.waiting.length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0) && (fromTree || this.decideGoneIds(s.waiting, s.researchId).length === 0))
+                if ((s.waiting.length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0)
+                    && (fromTree || (this.decideGoneIds(s.waiting, s.researchId).length === 0 && waitingDoneGone(s.researchId, new Set()).length === 0)))
                     || !shown('waiting')) return;
                 if (fromTree) {
                     this.appendOverviewWaitingAsOf(host, s, fold('waiting'), mode, viewed?.waitingAt ?? 0);
@@ -1715,7 +1719,7 @@ export const researchOverviewMethods = uiModule({
         // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped),
         // and what a run decided at once that left it (its summary and rows).
         const goneIds = this.decideGoneIds(s.waiting, s.researchId).length;
-        const goneRows = goneIds > 0 ? goneIds + 1 : 0;
+        const goneRows = (goneIds > 0 ? goneIds + 1 : 0) + waitingDoneGone(s.researchId, new Set(s.waiting.map(w => w.id))).length;
         if (grouped) {
             const all = waitingPhases(narrowWaiting(waiting, pp), filter, order, !flat, groupOpts);
             // Without groups a phase's rows count, else its bands (a wrapped title, a book's archive, facts and actions,
@@ -1763,6 +1767,9 @@ export const researchOverviewMethods = uiModule({
         // What the last run decided at once here that left "What waits": its summary and outcomes on top (spec 174 U4 §6).
         const gone = this.decideGoneEl(s.waiting, s.researchId);
         if (gone) host.appendChild(gone);
+        // What a hand did here at items that left it (answered, back to the agent, images added): in place of their rows.
+        const doneEl = this.waitingDoneGoneEl(s);
+        if (doneEl) host.appendChild(doneEl);
         // An older research: no kinds, places or phases.
         if (!grouped) {
             if (orderRow) host.appendChild(orderRow);
@@ -2961,6 +2968,44 @@ export const researchOverviewMethods = uiModule({
      * the person · direction, and its actions. A story and a growing branch
      * keep their own.
      */
+    /** The line of what a hand did at an item that still waits (Sent, while it awaits the reply), or null. */
+    waitingDoneLineEl(s: LiveSession, w: LiveWaiting): HTMLElement | null {
+        const done = waitingDoneFor(s.researchId, w.id);
+        if (!done || done.kind !== 'sent' || waitingPhase(w) !== 'sent') return null;
+        const line = el('p', 'research-overview__waiting-done', this.waitingDoneLine(done));
+        line.setAttribute('role', 'status');
+        return line;
+    },
+
+    /** "Answered 14:02 · the task is back in the queue" (the day too when not today). */
+    waitingDoneLine(done: WaitingDone): string {
+        const lang = getCurrentLanguage();
+        return waitingDoneText(done, strings.live.waitingTask.done, (ts) => formatLiveClock(ts, researchNow(), lang));
+    },
+
+    /**
+     * On top of Awaiting action, the items a hand dealt with here that left it (answered, back to the agent, their
+     * images added): a quiet row each in place of its row, what it was, its number and what became of it; until the
+     * overview closes. Null: none.
+     */
+    waitingDoneGoneEl(s: LiveSession): HTMLElement | null {
+        const gone = waitingDoneGone(s.researchId, new Set(s.waiting.map(w => w.id)));
+        if (gone.length === 0) return null;
+        const list = el('ul', 'research-overview__done-rows');
+        list.setAttribute('aria-label', strings.live.waitingTask.doneList);
+        for (const d of gone) {
+            const li = list.appendChild(el('li', 'research-overview__done-row'));
+            li.dataset.id = d.id;
+            const head = li.appendChild(el('div', 'research-overview__done-head'));
+            head.appendChild(el('span', 'research-overview__done-what', d.what)).title = d.what;
+            const no = head.appendChild(el('span', 'research-overview__waiting-task-no', d.id));
+            no.title = strings.live.waitingTask.taskNo;
+            const line = li.appendChild(el('p', 'research-overview__waiting-done', this.waitingDoneLine(d)));
+            line.setAttribute('role', 'status');
+        }
+        return list;
+    },
+
     overviewWaitingDetail(s: LiveSession, w: LiveWaiting, mode: Mode): HTMLElement {
         const L = strings.live;
         const detail = el('div', 'research-overview__waiting-detail');
@@ -3083,7 +3128,17 @@ export const researchOverviewMethods = uiModule({
         const dir = taskDirectionName(s, w.research);
         if (dir) meta.appendChild(el('span', 'research-overview__dir', `· ${dir}`));
         if (!img && w.inbox?.want !== undefined) meta.appendChild(el('span', 'research-overview__waiting-inbox', L.waitingInbox(w.inbox.have, w.inbox.want)));
+        // The task's number, quiet at the line's end (what the research and its agent call it).
+        const taskNo = researchTaskRef(w.id);
+        if (taskNo) {
+            const no = el('span', 'research-overview__waiting-task-no', taskNo);
+            no.title = L.waitingTask.taskNo;
+            meta.appendChild(no);
+        }
         detail.appendChild(meta);
+        // What a hand did here and the research took (Sent: the item stays), kept after its toast.
+        const done = this.waitingDoneLineEl(s, w);
+        if (done) detail.appendChild(done);
         if (views && letter) {
             this.appendLetterAnswer(detail, meta, s, w, views, mode);
             if (detail.querySelector('.waiting-answer')) bNoteEl?.remove();

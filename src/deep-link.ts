@@ -4,7 +4,10 @@
  *   …/run/?tree=<slug>&research=<uuid>&person=<id>   a person: the tree opens,
  *       the person is focused, centred and lit, and the person page opens;
  *   …/run/?tree=<slug>&research=<uuid>&show=waiting  "Waiting for you" of the
- *       tree's research (the overview there when the research is followed).
+ *       tree's research (the overview there when the research is followed);
+ *   …&show=waiting&task=T0412  the same at one task: its item of Awaiting
+ *       action opens with its detail (a task that waits no more: said, and
+ *       the section opens as without it).
  *
  * `person` is the research's own id of the person ("P0012", which the research
  * writes as the person's REFN and the app keeps as `Person.refn` after every
@@ -18,14 +21,14 @@
  */
 
 import type { Person, PersonId } from './types.js';
-import { normalizeResearchId, researchPersonRef } from './research-link.js';
+import { normalizeResearchId, researchPersonRef, researchTaskRef } from './research-link.js';
 
 /** The address parameters this module reads (and removes after startup). */
-export const DEEP_LINK_PARAMS = ['person', 'show'] as const;
+export const DEEP_LINK_PARAMS = ['person', 'show', 'task'] as const;
 
 export type DeepLink =
     | { kind: 'person'; ref: string }
-    | { kind: 'waiting' };
+    | { kind: 'waiting'; task?: string };
 
 /** An app person id as the app makes them (`p_<time>_<random>`); anything plain enough to look up. */
 const APP_PERSON_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -33,7 +36,8 @@ const APP_PERSON_ID = /^[A-Za-z0-9_-]{1,80}$/;
 /**
  * What the address asks for beyond the tree, or null. `person` wins over
  * `show` (the narrower target); an id of another shape is still a person
- * link (it is then not found, and that is said).
+ * link (it is then not found, and that is said). `task` counts only with
+ * `show=waiting`.
  */
 export function parseDeepLink(params: URLSearchParams): DeepLink | null {
     const person = params.get('person');
@@ -42,7 +46,11 @@ export function parseDeepLink(params: URLSearchParams): DeepLink | null {
         if (ref) return { kind: 'person', ref };
     }
     const show = params.get('show')?.trim().toLowerCase();
-    if (show === 'waiting') return { kind: 'waiting' };
+    if (show === 'waiting') {
+        // One task's item (`task=T0412`); an id of another shape is left out (the section as without it).
+        const task = researchTaskRef(params.get('task'));
+        return task ? { kind: 'waiting', task } : { kind: 'waiting' };
+    }
     return null;
 }
 

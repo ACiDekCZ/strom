@@ -843,6 +843,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         personNotFound: 'Wskazanej osoby nie ma w tym drzewie.',
         treeNotFound: 'Wskazanego drzewa nie ma w tej przeglądarce.',
         noResearch: 'Drzewo nie jest połączone z badaniem.',
+        taskNotWaiting: (t: string) => `Zadanie ${t} już nie czeka na załatwienie.`,
     },
 
     // Search filters

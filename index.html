@@ -28249,6 +28249,26 @@
         /* A conflict's sides as the research says them (spec 175): a long value wraps, never widens the row. */
         .research-overview__waiting-sides { min-width: 0; overflow-wrap: anywhere; }
         .research-overview__waiting-meta .live-time { color: var(--text-faint); font-size: 11px; }
+        /* The task's number (quiet, at the meta line's end) and what a hand did at an item, kept after its toast (no callout). */
+        .research-overview__waiting-task-no { margin-left: auto; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .research-overview__waiting-done { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .research-overview__done-rows { list-style: none; margin: 4px 0 8px; padding: 0; min-width: 0; }
+        .research-overview__done-row { padding: 6px 0; border-bottom: 1px solid var(--divider); min-width: 0; }
+        .research-overview__done-row:last-child { border-bottom: 0; }
+        .research-overview__done-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+        .research-overview__done-what { flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 1.4; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .research-overview__done-row > .research-overview__waiting-done { margin-top: 2px; }
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .research-overview__done-what { font-size: 14px; }
+        }
+        @media (max-width: 640px) {
+            .research-overview__done-what { font-size: 15px; }
+            .research-overview__done-row { padding: 8px 0; }
+            .research-overview__waiting-task-no { font-size: 12px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .research-overview__done-row { padding: 4px 0; }
+        }
         .research-overview__waiting-detail { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 10px; }
         .research-overview__waiting-text { font-size: 14px; overflow-wrap: anywhere; }
         .research-overview__waiting-on { color: var(--text-faint); font-size: 12px; overflow-wrap: anywhere; }

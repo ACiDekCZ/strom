@@ -32,6 +32,14 @@ describe('parseDeepLink', () => {
         expect(parseDeepLink(q('show=Waiting'))).toEqual({ kind: 'waiting' });
     });
 
+    it('reads one task of "Waiting for you" (only a task id, only with show=waiting)', () => {
+        expect(parseDeepLink(q(`tree=x&research=${RID}&show=waiting&task=T0412`))).toEqual({ kind: 'waiting', task: 'T0412' });
+        expect(parseDeepLink(q('show=waiting&task=%20T7%20'))).toEqual({ kind: 'waiting', task: 'T7' });
+        expect(parseDeepLink(q('show=waiting&task=P0012'))).toEqual({ kind: 'waiting' });
+        expect(parseDeepLink(q('show=waiting&task=T12345678'))).toEqual({ kind: 'waiting' });
+        expect(parseDeepLink(q('task=T0412'))).toBeNull();
+    });
+
     it('a person wins over show', () => {
         expect(parseDeepLink(q('show=waiting&person=P1'))).toEqual({ kind: 'person', ref: 'P1' });
     });
@@ -96,8 +104,8 @@ describe('deepLinkTreeMatches', () => {
 });
 
 describe('stripDeepLinkParams', () => {
-    it('drops person and show, keeps the rest', () => {
-        const url = new URL(`https://stromapp.info/run/?tree=x&research=${RID}&person=P1&show=waiting&search=Lhot`);
+    it('drops person, show and task, keeps the rest', () => {
+        const url = new URL(`https://stromapp.info/run/?tree=x&research=${RID}&person=P1&show=waiting&task=T1&search=Lhot`);
         expect(stripDeepLinkParams(url)).toBe(true);
         expect([...url.searchParams.keys()]).toEqual(['tree', 'research', 'search']);
     });

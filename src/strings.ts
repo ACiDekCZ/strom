@@ -6950,6 +6950,7 @@ const stringsEN = {
         personNotFound: 'The linked person is not in this tree.',
         treeNotFound: 'The linked tree is not in this browser.',
         noResearch: 'The tree is not linked to a research.',
+        taskNotWaiting: (t: string) => `Task ${t} no longer awaits action.`,
     },
 
     // Search filters
@@ -9079,6 +9080,15 @@ const stringsEN = {
             answeredTag: 'Answered',
             answeredLine: (t: string, where: string) => `Answered ${[t, where].filter(Boolean).join(' ')} · the agent takes it up`,
             answeredTitle: 'Answered · the agent takes it up',
+            // The task's number in its detail (quiet) and what a hand did at it (kept, not a toast).
+            taskNo: 'Task number',
+            doneList: 'Just done',
+            done: {
+                answered: (t: string) => `Answered ${t} · the task is back in the queue`,
+                retried: (t: string) => `Returned to the agent ${t} · the task is back in the queue`,
+                images: (t: string) => `Images added ${t} · the task is back in the queue`,
+                sent: (t: string) => `Marked as sent ${t} · awaiting a reply`,
+            },
             answerEdit: 'Edit answer',
             answerEditHint: 'The fix replaces the answer. The task keeps its place in the queue.',
             answerEditCut: 'The saved answer is longer; only its beginning is here.',
@@ -22447,6 +22457,7 @@ const stringsCZ: StringsType = {
         personNotFound: 'Odkazovaná osoba v tomto stromu není.',
         treeNotFound: 'Odkazovaný strom v tomto prohlížeči není.',
         noResearch: 'Strom není propojený s výzkumem.',
+        taskNotWaiting: (t: string) => `Úkol ${t} už nečeká na vyřízení.`,
     },
 
     // Search filters
@@ -24532,6 +24543,14 @@ const stringsCZ: StringsType = {
             answeredTag: 'Odpovězeno',
             answeredLine: (t: string, where: string) => `Odpovězeno ${[t, where].filter(Boolean).join(' ')} · zpracuje agent`,
             answeredTitle: 'Odpovězeno · zpracuje agent',
+            taskNo: 'Číslo úkolu',
+            doneList: 'Právě vyřízeno',
+            done: {
+                answered: (t: string) => `Odpovězeno ${t} · úkol se vrátil do fronty`,
+                retried: (t: string) => `Vráceno agentovi ${t} · úkol se vrátil do fronty`,
+                images: (t: string) => `Snímky přidány ${t} · úkol se vrátil do fronty`,
+                sent: (t: string) => `Zapsáno jako odeslané ${t} · čeká na odpověď`,
+            },
             answerEdit: 'Upravit odpověď',
             answerEditHint: 'Oprava přepíše odpověď. Úkol zůstává ve frontě na svém místě.',
             answerEditCut: 'Uložená odpověď je delší, tady je jen její začátek.',
@@ -37629,6 +37648,7 @@ const stringsDE: StringsType = {
         personNotFound: 'Die verlinkte Person ist nicht in diesem Stammbaum.',
         treeNotFound: 'Der verlinkte Stammbaum ist in diesem Browser nicht vorhanden.',
         noResearch: 'Der Stammbaum ist mit keiner Forschung verbunden.',
+        taskNotWaiting: (t: string) => `Aufgabe ${t} wartet nicht mehr auf Bearbeitung.`,
     },
 
     // Search filters
@@ -39669,6 +39689,14 @@ const stringsDE: StringsType = {
             answeredTag: 'Beantwortet',
             answeredLine: (t: string, where: string) => `Beantwortet ${[t, where].filter(Boolean).join(' ')} · der Agent bearbeitet sie`,
             answeredTitle: 'Beantwortet · der Agent bearbeitet sie',
+            taskNo: 'Aufgabennummer',
+            doneList: 'Gerade erledigt',
+            done: {
+                answered: (t: string) => `Beantwortet ${t} · die Aufgabe ist wieder in der Warteschlange`,
+                retried: (t: string) => `An den Agenten zurückgegeben ${t} · die Aufgabe ist wieder in der Warteschlange`,
+                images: (t: string) => `Bilder hinzugefügt ${t} · die Aufgabe ist wieder in der Warteschlange`,
+                sent: (t: string) => `Als gesendet vermerkt ${t} · wartet auf Antwort`,
+            },
             answerEdit: 'Antwort ändern',
             answerEditHint: 'Die Korrektur ersetzt die Antwort. Die Aufgabe bleibt an ihrem Platz in der Warteschlange.',
             answerEditCut: 'Die gespeicherte Antwort ist länger; hier steht nur ihr Anfang.',

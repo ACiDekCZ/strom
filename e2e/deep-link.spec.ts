@@ -7,7 +7,8 @@ import { dropFile } from './research-bridge.js';
  * `?tree=<slug>&research=<uuid>&person=<P-id>` opens the tree, focuses and
  * centres the person and opens the person page; `&show=waiting` opens
  * "Awaiting action" of the tree's research (the overview there when an agent
- * works and the research is followed). Another tree, an unknown person, a
+ * works and the research is followed), with `&task=T…` at that task's item
+ * (its detail open). Another tree, an unknown person, a
  * tree without a research: the tree opens with a short notice. `person` and
  * `show` leave the address; plain `?tree=` / `?research=` links do nothing
  * more than before. Invented families only.
@@ -218,6 +219,46 @@ test.describe('a link to "Awaiting action"', () => {
         await expect(overview.locator('.live-panel-heading-waiting')).toContainText('Awaiting action · 2');
         await expect(overview.locator('#ov-sec-waiting')).toBeVisible();
         expect(await page.evaluate(() => window.Strom.DataManager.isLiveFollowing())).toBe(true);
+        await expect.poll(() => params(page)).toEqual(['tree']);
+    });
+
+    test('one task (&task=T…): the overview at its item, its detail open with its number; the parameters leave', async ({ page }) => {
+        await page.addInitScript(() => {
+            (globalThis as { __OTHER_RESEARCH_MS?: unknown }).__OTHER_RESEARCH_MS = { first: 50, every: 800, fresh: 0, timeout: 600 };
+            localStorage.setItem('strom-research-auto-intro-seen', '1');
+        });
+        await serve(page, {
+            working: [{ who: 'agent-matriky', since: ago(9 * 60_000), task: 'Křest Božetěcha 1868', research: 'G0001' }],
+            waiting: [{ id: 'T0001', what: 'Confirm the father of Božetěch', on: 'user', at: ago(60_000) },
+                { id: 'T0002', what: 'Pick a register', on: 'user', at: ago(120_000) }],
+        });
+        const slug = await researchTree(page, { bridge: true });
+        await page.goto(`/strom.html?tree=${slug}&research=${UUID}&show=waiting&task=T0002`);
+        const overview = page.locator('#research-overview');
+        await expect(overview).toBeVisible({ timeout: 15_000 });
+        const item = overview.locator('.research-overview__waiting-item[data-id="T0002"]');
+        await expect(item.locator('.research-overview__waiting-detail')).toBeVisible();
+        await expect(item.locator('.research-overview__waiting-detail .research-overview__waiting-task-no')).toHaveText('T0002');
+        await expect(overview.locator('.research-overview__waiting-item[data-id="T0001"] .research-overview__waiting-detail')).toHaveCount(0);
+        await expect(item.locator('.research-overview__waiting-row')).toBeInViewport();
+        await expect.poll(() => params(page)).toEqual(['tree']);
+    });
+
+    test('a task that waits no more: said, the section opens as without it', async ({ page }) => {
+        await page.addInitScript(() => {
+            (globalThis as { __OTHER_RESEARCH_MS?: unknown }).__OTHER_RESEARCH_MS = { first: 50, every: 800, fresh: 0, timeout: 600 };
+            localStorage.setItem('strom-research-auto-intro-seen', '1');
+        });
+        await serve(page, {
+            working: [{ who: 'agent-matriky', since: ago(9 * 60_000), task: 'Křest Božetěcha 1868', research: 'G0001' }],
+            waiting: [{ id: 'T0001', what: 'Confirm the father of Božetěch', on: 'user', at: ago(60_000) }],
+        });
+        const slug = await researchTree(page, { bridge: true });
+        await page.goto(`/strom.html?tree=${slug}&research=${UUID}&show=waiting&task=T0099`);
+        await expect(notice(page, 'Task T0099 no longer awaits action.')).toBeVisible({ timeout: 15_000 });
+        const overview = page.locator('#research-overview');
+        await expect(overview.locator('#ov-sec-waiting')).toBeVisible();
+        await expect(overview.locator('.research-overview__waiting-detail')).toHaveCount(0);
         await expect.poll(() => params(page)).toEqual(['tree']);
     });
 });
