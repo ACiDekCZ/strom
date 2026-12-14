@@ -2068,7 +2068,7 @@ export class TableGrid {
      * show under the pointer only once it has been on the row away from where
      * they stand, so they never come up under a pointer that came for a cell
      * there (its click reaches the cell). The selected row shows them while
-     * the pointer is elsewhere.
+     * the pointer is elsewhere, and keeps them when the pointer comes onto them.
      */
     private armRowActions(e: PointerEvent): void {
         if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
@@ -2081,7 +2081,9 @@ export class TableGrid {
         const at = dock.getBoundingClientRect().left;
         const out = parseFloat(this.body.style.getPropertyValue('--tv-acts-out')) || 0;
         const from = this.body.classList.contains('has-acts-room') ? at : at + out - ROW_ACTIONS_ROOM;
-        if (key !== this.armedKey && e.clientX >= from) return;
+        // The selected row shows its icons already: a pointer coming onto them came for them (1212: otherwise the
+        // row's :hover hid them under it, the pointer was off the row, they came back, and so on; no click).
+        if (key !== this.armedKey && e.clientX >= from && rowEl.getAttribute('aria-selected') !== 'true') return;
         rowEl.classList.add('is-acts-armed');
         this.armedKey = key;
     }

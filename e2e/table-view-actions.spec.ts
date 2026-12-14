@@ -169,6 +169,33 @@ test('under the pointer and selected, the row\'s actions take no room from the n
     expect(chosen.actsLeft).toBeGreaterThanOrEqual(chosen.cellRight);
 });
 
+test('the selected row\'s actions stay under a pointer coming onto them from outside the row, and their click works (1212)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openTable(page);
+    await row(page, 'p:c').locator('.tv-name').click();
+    await page.mouse.move(700, 880);
+    const open = row(page, 'p:c').locator('.tv-act[data-act="open"]');
+    await expect(open).toBeVisible();
+    const b = (await open.boundingBox())!;
+    // Straight from below the table onto the icon, as a hand does: no pass over the row's cells first.
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height + 200);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    // Over a few frames the icon stays shown and is what the pointer is on (it blinked off and on before).
+    const seen = await page.evaluate(async ([x, y]) => {
+        const out: string[] = [];
+        for (let i = 0; i < 6; i++) {
+            await new Promise(r => requestAnimationFrame(() => r(null)));
+            const el = document.elementFromPoint(x, y) as HTMLElement | null;
+            out.push(el?.closest('.tv-act')?.getAttribute('data-act') ?? el?.className ?? 'none');
+        }
+        return out;
+    }, [b.x + b.width / 2, b.y + b.height / 2]);
+    expect(seen).toEqual(Array(6).fill('open'));
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator('#person-page-modal')).toBeVisible();
+});
+
 test.describe('phone (390)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
