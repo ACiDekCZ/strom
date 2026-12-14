@@ -436,6 +436,9 @@ fronty a agent ji zpracuje při další práci.
 - **Ovládání:** aplikace: **Přidat soubor** · terminál: **Přidat soubor**, **Odpovědět textem**;
   `strom intake <soubor> --answers T…`, `strom task wake T… --answer "<text>"`.
 - **Platí od:** výzkum 1.3.0 (slovy). Souborem od 1.14.0.
+- **Od výzkumu 1.44.0 (aplikace 3.39.0):** odpověď slovy jde i z aplikace, se soubory: soubory odejdou před textem
+  a úkol čeká dál, dokud nepřijde text. Zodpovězený úkol jde ve frontě první a odpověď jde do převzetí agentem
+  opravit nebo vzít zpět ([R6.7.4](#R6.7.4), [S4.4.18](S4-research-from-the-app.md#S4.4.18)).
 
 <!-- zdroj: research:src/commands/intake.ts:164-205 (--answers) · src/core/taskfiles.ts fileRefused · src/commands/tasks.ts:969 answers · src/core/live.ts PUT /media X-Strom-Task -->
 
@@ -530,6 +533,29 @@ fronty a agent ji zpracuje při další práci.
 - **Platí od:** výzkum 1.37.0 (aplikace 3.32.0)
 
 <!-- zdroj: research:9d626062 src/core/retry.ts retryOf (held, stopped, screen jen se svolením permitted, ruční awaits jen bookBrowserArchive permitted nebo viaConnector; ne letter/family/check/permission, proposal, awaitsCheck, waitPhaseOf ≠ todo, actsAsArchive), RETRY_MAX 3, RETRY_WINDOW_MS 24 h, when (HH:MM dnes, jinak humanWhen) · src/commands/tasks.ts retryWake (task.retry-answer, task.retry-person: isAgent nebo STROM_SESSION bez STROM_FOR_APP, task.not-waiting, task.changed --expect, task.retry-not, task.retry-limit; vše nebo nic pod zámkem; stateChange open, queueAt {do: next, at} stejný čas, retried {at, by, givenIn app, times}, poznámka retry.note/retry.note.app, saves bez taken zahozené) · src/core/queue.ts rankTasks (tried jen sezení po retried.at; returned → ne lacksImages/blocked) · src/cli/menu-waiting.ts (ui.wait.d.retry, ui.wait.a.retry, ui.wait.retry.until, ui.wait.retry.done, skupina back.length ≥ 2 ui.wait.group.retry) · assets/lang/cs.json retry.* · assets/archives.json mza.cz screenOnly /aron/ · src/core/live.ts POST /waiting/<T…> a /group/<key> {"do":"retry"}, feature waiting.retry · strom help task wake · CHANGELOG.cs.md 1.37.0 · dirigent:spec/089 K1.1–K1.5, K1.2b, K2.1, K3.1 · 1.39.0: research:c696ed2e src/core/retry.ts retryOf (kind letter/family/permission → nic; web/check/other bez awaits u bookBrowserArchive permitted → retry.web, jinak stav prohlížeče; other jen ownUrlOf; aside → retry.aside), resumeStoppedSaves (stopped bez held, heldTasks, retryLimit; open, queueAt next, retried, retry.note.resumed; neuložené SaveRecord zahozeny) · src/commands/session.ts resumeStopped (session start, strom run) · src/core/browserhelp.ts bookBrowserArchive (cesta z knownDisallow) · src/commands/tasks.ts retryWake (task.retry-not: „a letter, the family, an archive's permission, a request sent, a site or images its browser may not go to“), help task wake --retry · assets/lang/cs.json retry.web, retry.aside, retry.note.resumed · commits 165dd211, 9cdc7b7e · CHANGELOG.cs.md 1.39.0 (Zpět agentovi i víc z „Co čeká“) · dirigent:spec/089 K1.6–K1.9 -->
+
+<a id="R6.7.4"></a>
+### R6.7.4 Odpověď první ve frontě, úprava a vzetí zpět: `strom task answer`
+
+Odpověď člověka čeká na příští sezení agenta u úkolu. Do té doby ji člověk může opravit nebo vzít zpět.
+
+- **První ve frontě:** `strom task wake T… --answer "…" --first` dá zodpovězený úkol na začátek fronty jako
+  „udělat jako další“ člověka (za úkoly, které dal dopředu dřív). Odpověď z aplikace jde tak vždy.
+- **Odpovězeno:** `strom task show` píše „answered“, `strom task list` úkol označí.
+- **Úprava:** `strom task answer T… --edit "<text>"` napíše odpověď znovu (nejvýš 4000 znaků); úkol zůstane ve frontě
+  na svém místě.
+- **Vzít zpět:** `--undo` vrátí úkol do čekání, jak čekal před odpovědí (na co čekal, odeslaná žádost a její den);
+  místo vpředu ve frontě, které dala odpověď, zmizí.
+- **Hranice:**
+  - jakmile úkol převezme sezení (i když ho pak vrátí), výzkum úpravu i vzetí zpět odmítne;
+  - odpověď z doby, kdy výzkum čekání neuchovával, a volbu prohlížeče agenta jde jen opravit, ne vzít zpět;
+  - `--expect <at>`: jen když je odpověď pořád ta, která byla dána tehdy; jinak odmítnuto;
+  - jen člověk: jeho terminál nebo most aplikace Strom, nikdy agent.
+- **Ovládání:** terminál: `strom task answer T… --edit "…"`, `strom task answer T… --undo`; aplikace: **Fronta**
+  › **Upravit odpověď**, **Vzít zpět** ([S4.4.18](S4-research-from-the-app.md#S4.4.18)).
+- **Platí od:** výzkum 1.44.0
+
+<!-- zdroj: strom help task answer, strom help task wake (--first) · research 1.44.0 CHANGELOG.cs.md „Odpovědi z aplikace Strom“ (research:4bb83f65) · dirigent:spec/185 -->
 
 <a id="R6.8"></a>
 ## R6.8 Knihy s nejvíc úkoly

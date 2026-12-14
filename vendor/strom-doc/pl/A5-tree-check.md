@@ -25,7 +25,8 @@ obie się zgadzają.
    w miarę, jak przybywają.
 
 - **Co się zapisuje:** raport w danych drzewa: zakres, liczby, wiersze kontroli i kroki. Drzewo trzyma nowy raport
-  i jeden poprzedni ([A5.1.5](#A5.1.5)). Lista błędów w danych się nie zapisuje; oblicza się ponownie przy każdym
+  i jeden poprzedni ([A5.1.5](#A5.1.5)), od aplikacji 3.39.0 dwa z każdego zakresu ([A5.1.10](#A5.1.10)). Lista
+  błędów w danych się nie zapisuje; oblicza się ponownie przy każdym
   otwarciu raportu. Kontrola AI, jej ustalenia i decyzje o nich są w badaniu (raport C…); raport w aplikacji tylko
   do niej odsyła.
 - **Co się nie zmienia:** ani drzewo, ani badanie. Poprawkę robi człowiek albo agent, dopiero po akceptacji
@@ -81,11 +82,15 @@ Każdy wynik w **Błędy w danych** ma wagę:
   - **Od aplikacji 3.33.0:** błędy mają własną podsekcję **Błędy**. W **Do sprawdzenia** zostają wyniki do
     sprawdzenia.
   - **Od aplikacji 3.33.0:** w trybie przeglądania **Kontrola drzewa** się nie otwiera, ani klawiszem, ani
-    odnośnikiem; **Przegląd drzewa** nie ma sekcji **Jakość danych** ([A9.9](A9-using-the-app.md#A9.9)).
-- **Obsługa:** **Przegląd drzewa → Jakość danych → Kontrola drzewa** ([A5.8](#A5.8)): **Sprawdź drzewo…** (tylko
-  w otwartym drzewie) i **Raport ›** (ostatni raport całego drzewa). Wprost do **Błędy w danych** prowadzą **Szybkie
-  działania → Błędy w danych ›**, wiersz „n wskazówek ›” w **Spójność** (tylko **Wskazówki**) i karta z błędami
-  w **Na czym się skupić**. Kontrolę osoby i linii opisuje [A5.1.2](#A5.1.2).
+    odnośnikiem; **Przegląd drzewa** nie ma sekcji **Jakość danych** ([A9.9](A9-using-the-app.md#A9.9)). Od
+    aplikacji 3.39.0 w trybie przeglądania można przeczytać zapisany raport ([A5.1.10](#A5.1.10)).
+  - **Od aplikacji 3.39.0:** **Akcje** mają **Kontrola drzewa** zamiast **Jakość danych**; liczby brzmią wszędzie tak
+    samo („2 błędy, 7 do sprawdzenia · 11 wskazówek”), a drzewo tylko ze wskazówkami ma podsumowanie „Kontrola nie
+    znalazła niczego, co hamuje drzewo.” ([A5.1.10](#A5.1.10)).
+- **Obsługa:** **Akcje › Kontrola drzewa** ([A5.1.10](#A5.1.10)); **Przegląd drzewa → Jakość danych → Kontrola
+  drzewa** ([A5.8](#A5.8)): **Sprawdź drzewo…** (tylko w otwartym drzewie) i **Raporty ›**. Wprost do **Błędy
+  w danych** prowadzą **Pokaż w raporcie ›** i „n wskazówek ›” (tylko **Wskazówki**) w bloku **Błędy w danych** oraz
+  karta z błędami w **Na czym się skupić**. Kontrolę osoby i linii opisuje [A5.1.2](#A5.1.2).
   Od aplikacji 3.27.0 także **Jakość danych ›** w dymku wyniku w widoku Tabela: otwiera **Błędy w danych** na grupie
   tego wyniku (przy wyniku oznaczonym **To nie błąd** na liście oznaczonych).
   Po imporcie i po scaleniu: [A5.4](#A5.4).
@@ -152,6 +157,8 @@ przycisk nazywa się **Rozpocznij kontrolę**.
   - na stronie osoby w części badania **Kontrola osoby ›** z „ostatnio 12.3.2025”, gdy osoba ma już raport
     (zakres **Osoba**);
   - w menu **⋯** linii **Sprawdź linię…** (zakres **Linia**).
+  - od aplikacji 3.39.0 **Akcje › Kontrola drzewa** › **Sprawdź…**; na stronie osoby wiersz **Kontrola osoby**
+    ze **Sprawdź…** ([A5.1.10](#A5.1.10)).
   - **Sprawdź osobę…** i **Kontrola osoby ›** są tylko przy drzewie z badania, nie w zapisanym HTML i od aplikacji
     3.33.0 także nie w trybie przeglądania ([A9.9](A9-using-the-app.md#A9.9)).
     **Sprawdź osobę…** nie ma przy osobie zastępczej. Zapisana strona osoby wiersza nie ma.
@@ -265,6 +272,8 @@ przed nim.
     stan może być inny.”) i nie pokazuje błędów w danych („Błędy w danych starszego raportu nie są przechowywane; nowa
     kontrola pokaże bieżące.”).
   - Daty w raporcie są bez roku, gdy są z bieżącego roku („12.3.”).
+  - **Od aplikacji 3.39.0:** zamiast **Starsze raporty ▾** jest lista **Raporty** z dwoma raportami z każdego
+    zakresu, a starszy raport ma **Otwórz aktualny** ([A5.1.10](#A5.1.10)).
   - **Zapisz HTML** zapisuje plik „Kontrola drzewa – Horákovi – 2026-03-12.html” bez przycisków i ze wszystkimi
     częściami rozwiniętymi. Imiona żyjących osób zastępuje „…” i dopisuje „Żyjące osoby są ukryte zgodnie
     z ustawieniami wyników.” Kto jest żyjącą osobą: [S11.1](S11-protecting-living-people.md#S11.1).
@@ -283,7 +292,7 @@ przed nim.
     W eksporcie są 3 osoby żyjące: Inicjały + rok urodzenia · domyślnie z Ustawień”. Wiersze raportu idą
     z chronionego drzewa: przy **Ukryj imiona i nazwiska** bez roku urodzenia osób żyjących, przy **Pomiń żyjących**
     bez ustalenia, które dotyczy tylko osób żyjących ([S11.4](S11-protecting-living-people.md#S11.4)).
-- **Obsługa:** w nagłówku raportu **Starsze raporty ▾**, **Drukuj**, **Zapisz HTML**, **Sprawdź ponownie…**; na
+- **Obsługa:** w nagłówku raportu **Starsze raporty ▾** (od aplikacji 3.39.0 lista **Raporty**), **Drukuj**, **Zapisz HTML**, **Sprawdź ponownie…**; na
   telefonie w menu **…**. **Sprawdź ponownie…** przy raporcie po imporcie zachowuje zakres **Co dodał import**, **Całe
   drzewo** jest o jedno kliknięcie dalej. Import bez własnych osób (np. plik JSON do nowego drzewa) sprawdza się
   ponownie jako całe drzewo.
@@ -318,6 +327,8 @@ dostaje jako jedno zadanie na początku kolejki ([A5.1.7](#A5.1.7)). Kontrole wb
   - **Wybierz zalecane** zaznacza zalecane kontrole, **Żadnej** odznacza wszystkie. Kontrola oznaczona
     **wymagające** nigdy nie zaznacza się sama. Wybór zapamiętuje się dla każdego drzewa na tym urządzeniu; drzewo bez
     niego zaczyna od zalecanych.
+  - **Od aplikacji 3.39.0:** wybór zaczyna się bez zaznaczonej kontroli AI, z **Zalecane (n)** i **Jak ostatnio
+    (n kontroli AI)**, a nad przyciskiem mówi, co się stanie ([A5.1.11](#A5.1.11)).
   - **Szacunek:** nad przyciskami „Wbudowane od razu. AI: około 20–45 min pracy agenta, najwyżej 30 ustaleń.”, przy
     każdej kontroli „około 5–10 min”. Szacunek podaje badanie według liczby osób w zakresie (do tego czasu „AI:
     szacunek poda badania.”). Po każdej zmianie wyboru pyta ponownie.
@@ -379,6 +390,8 @@ i proponuje; drzewa ani badania nie zmienia. Raport i **Przegląd drzewa** pokaz
   - Badanie, które nie działa: „Ustalenia są w badaniach; pokażą się, gdy badania działają.”
   - **Zatrzymaj** nie ma przy starszym raporcie, w drzewie tylko do odczytu ani na telefonie, tablecie lub innym
     komputerze.
+  - **Od aplikacji 3.39.0 (badanie 1.44.0):** kontrola AI może zacząć się od razu obok trwających badań, w ich
+    terminalu ([A5.1.11](#A5.1.11)).
 - **Obsługa:** część **Ustalenia AI** raportu; wiersz **Kontrola drzewa** w **Przegląd drzewa → Jakość danych**
   ([A5.8](#A5.8)) · terminal `strom health list`, `strom health stop` ([A5.9.1](#A5.9.1)).
 - **Obowiązuje od:** aplikacja 3.33.0 (badanie 1.38.0)
@@ -458,6 +471,83 @@ wbudowanych i badania ([A5.1.3](#A5.1.3), [A5.1.4](#A5.1.4)); AI tylko zmienia i
 - **Obowiązuje od:** aplikacja 3.33.0 (badanie 1.38.0)
 
 <!-- zdroj: app:33725830, c10e7295 src/ui/tree-health-findings-ui.ts healthAiOrder, healthAiOrderDay (aiOrderPlacesSteps), healthAiSummary (state done) · src/research-health-ai.ts orderedSteps, aiOrderPlacesSteps · src/ui/tree-health-ui.ts healthSummaryHtml (lead = healthAiSummary ?? …), healthStepsHtml (byAi orderByAi) · strings.ts health.orderByAi · research:d8742230 src/commands/health.ts audit order (nejvýš 10; line-stuck, sent-old, decide, queue-empty, fix, verify-line, edge, material, check), audit summary -->
+
+<a id="A5.1.10"></a>
+### A5.1.10 Raporty w jednym miejscu i kropka nowych ustaleń
+
+**Akcje › Kontrola drzewa** otwiera okno z listą **Raporty** po lewej i jednym raportem po prawej. Drzewo bez raportu
+ma w menu zamiast tego **Sprawdź drzewo…**.
+
+| Gdzie | Co pokazuje |
+|---|---|
+| **Raporty** | każdy zapisany raport: zakres (**Całe drzewo**, „Osoba Jan Horák”, „Linia …”, „Import …”), datę, „wbudowane + 3 AI”, stan AI („AI trwa · 2 z 7 kontroli”, „gotowe · 6 ustaleń, 2 nowe”, „Kontrola AI zatrzymana”, „Kontrola AI nie powiodła się”), przy starszym raporcie tego samego zakresu „starszy”; u góry **Sprawdź…** i filtr **Wszystkie** · **Drzewo** · **Osoby** · **Linie** · **Import** |
+| **Akcje › Kontrola drzewa** | raport z nieprzeczytanymi ustaleniami AI, inaczej najnowszy raport całego drzewa, inaczej najnowszy raport dowolnego zakresu |
+| strona osoby › **Dla badaczy** | wiersz **Kontrola osoby** ze stanem („jeszcze brak”, dzień i kroki ostatniego raportu, „AI czeka”, „AI trwa · 2 z 7”, „gotowe · 2 nowe ustalenia”), **Raport ›** i **Sprawdź…** |
+| karta osoby, **⋯** linii | **Raport kontroli osoby ›**, **Raport kontroli linii ›**: ostatni raport bez nowej kontroli; wiersz linii „AI trwa”, dopóki jej kontrola AI czeka lub trwa |
+
+- **Kropka:** zakończona kontrola AI z nowymi ustaleniami daje kropkę przy **Kontrola drzewa**, przy **Akcje** i przy
+  wierszu drzewa (z liczbą takich raportów, „Zakończone kontrole AI z nowymi ustaleniami: 2”), przy **⋯** linii i przy
+  wierszu **Kontrola osoby**. Znika, gdy raport się otworzy. Dopóki kontrola AI czeka lub trwa, **Kontrola drzewa** ma
+  w menu „trwa”.
+- **Ile raportów:** z każdego zakresu dwa ostatnie, najwyżej 20 w drzewie („Raporty są zapisane w danych drzewa
+  (kopia i JSON); z każdego zakresu dwa ostatnie.”). Raport z trwającą, nieprzeczytaną lub nierozstrzygniętą kontrolą
+  AI nie wypada.
+- **Raport:** zaczyna się od „Najpierw:” z pierwszym krokiem i jego przyciskiem. Pod przyciskiem, który zmienia coś
+  gdzie indziej, stoi co: „Zmienia dane drzewa; można cofnąć.” albo „Dodaje zadanie do kolejki badań.”. Wyszarzony
+  przycisk ma obok powód.
+- **Raport osoby lub linii** pokazuje tylko swoje kroki i **Błędy w danych** tylko swoich osób; kroki całego drzewa
+  tylko liczy („Kroki całego drzewa: 4”, **Raport całego drzewa ›**). Osoba lub linia, której w drzewie już nie ma:
+  „Osoba (już jej nie ma)”, „Linia (już jej nie ma)”, „Tej osoby nie ma już w drzewie.”.
+- **Starszy raport** jest tylko do odczytu: „Starszy raport z 4.2., tylko do odczytu. Kroki i ich akcje są
+  w aktualnym raporcie.” z **Otwórz aktualny**. Jego ustalenia AI można dalej rozstrzygać.
+- **Jedno brzmienie liczb** w Przeglądzie drzewa, na karcie w **Na czym się skupić**, w podsumowaniu i w sekcji
+  raportu: „2 błędy, 7 do sprawdzenia · 11 wskazówek”, bez błędów „bez błędów”. Wskazówek nie dolicza się do błędów.
+- Drzewo, w którym zostały tylko wskazówki, ma podsumowanie „Kontrola nie znalazła niczego, co hamuje drzewo.”.
+- **Telefon:** okno pokazuje najpierw listę raportów, po stuknięciu raport z **Wróć do raportów**. Na telefonie,
+  tablecie lub innym komputerze połączonym przez sieć ustaleń AI nie można rozstrzygnąć („Ustalenia można
+  rozstrzygnąć na komputerze z badaniami.”).
+- **Tryb przeglądania:** zapisany raport można przeczytać, kontroli uruchomić nie.
+- **Obsługa:** **Akcje › Kontrola drzewa**; **Przegląd drzewa → Jakość danych → Kontrola drzewa → Raporty ›**
+  ([A5.8](#A5.8)); strona osoby › **Kontrola osoby**; karta osoby; **⋯** linii.
+- **Obowiązuje od:** aplikacja 3.39.0
+
+<!-- zdroj: app:44aadd70 src/tree-health.ts keepHealthReports (2 na rozsah, 20 celkem, běžící/nepřečtená/nerozhodnutá AI se nevyřadí), pickMenuReport (D2), healthCountsText · 2c226c60 src/ui/tree-health-dialog-ui.ts (seznam zpráv, firstStep, effectData, effectTask, olderReadOnly, openCurrent, telefon backToReports) · 3db05bd1 src/ui/tree-actions.ts healthRows (health.title/checkTree, healthMenuSignal unread → dot, menuUnread, menuRunning) · eed850ab src/ui/person-page-ui.ts (pageTitle, pageNone, pageOpen, pageCheck, pageNew, pageQueued, pageRunning), menuPersonReport · a71f3f7b menuLineReport, lineRunning · 412d19a3 · 2a7fe47c · strings.ts health.reportsTitle, checkDots, olderTag, repMeta, repDone, repRunning, repStopped, repFailed, repsFilter, footKept, treeSteps, treeReport, repPersonGone, repLineGone, personGone, deviceDecide · app:ee8531f4 · CHANGELOG.cs.md 3.39.0 „Kontrola stromu na jednom místě“ · dirigent:spec/184 -->
+
+<a id="A5.1.11"></a>
+### A5.1.11 Kontrola AI teraz lub po bieżącym zadaniu
+
+Wybór **Sprawdź…** zaczyna się bez zaznaczonej kontroli AI. **Zalecane (n)** zaznacza zalecane, **Jak ostatnio
+(n kontroli AI)** wybór ostatniej kontroli. Nad przyciskiem stoi, co się stanie: „Tylko wbudowane kontrole: od razu
+i bezpłatnie. Raport się otworzy.”, albo zakres, liczba kontroli AI, szacunek i „zużywa subskrypcję” („Całe drzewo
+· 3 kontrole AI · ok. 20–45 min · zużywa subskrypcję. Ustalenia trafią do tego raportu; po zakończeniu pokaże je
+kropka przy „Kontrola drzewa”.”).
+
+Z kontrolą AI i badaniami, które właśnie pracują, wybór oferuje **Początek**:
+
+| Opcja | Co się stanie |
+|---|---|
+| **Teraz (obok trwających badań)** (domyślnie) | otworzy się terminal badań i drugi agent zacznie od razu; obaj zużywają tę samą subskrypcję |
+| **Po bieżącym zadaniu** | zadanie trafia w kolejce badań na początek: „Zacznie się po bieżącym zadaniu (przed nią 2 zadania, za ok. 20 min).” |
+
+- **Granice:**
+  - Badania, które nic nie robią, wyboru nie mają: „Badania teraz nic nie robią: kontrola zacznie się od razu
+    w terminalu badań.”
+  - Gdy już działa najwięcej agentów naraz ([S4.4.12](S4-research-from-the-app.md#S4.4.12)), **Teraz** jest
+    wyłączone: „Działają już 2 agenci (najwyżej 2). Kontrola zacznie się po bieżącym zadaniu (…).”
+  - Duża kontrola na kilka sesji przy badaniach, które nie dokończą jej w tym samym przebiegu: „Duża kontrola: resztę
+    badania dokończą po bieżącym zadaniu.” Badanie 1.44.0 i nowsze bierze kontrolę zwróconą niedokończoną na limicie
+    czasu ponownie w tym samym przebiegu, najwyżej do jej szacunku i jednej sesji więcej.
+  - Telefon, tablet, inny komputer i starsze badanie wyboru nie mają; kontrola trafia do kolejki jak wcześniej.
+  - Kontrola AI tego samego zakresu, która już czeka lub trwa, otworzy się zamiast drugiej („Kontrola AI już trwa
+    · otwórz”, „Kontrola AI już czeka · otwórz”). Dopóki trwa, od razu można przeliczyć tylko kontrole wbudowane.
+  - Po naciśnięciu raport pokazuje „Kontrola AI jest zakładana…”. Badania, które nie odpowiedzą na czas: „Badania nie
+    odpowiedziały na czas. Jeśli założyły kontrolę AI, pojawi się tutaj.” (nie błąd). Kontrola uruchomiona od razu ma
+    w **Ustalenia AI** „Kontrola AI trwa w terminalu badań · ukończono 3 z 7 kontroli”.
+- **Obsługa:** **Sprawdź…** › **Kontrole AI** › **Początek**.
+- **Obowiązuje od:** aplikacja 3.39.0 (badanie 1.44.0: przebieg obok trwających badań i kontynuacja w tym samym
+  przebiegu)
+
+<!-- zdroj: app:d909fd5e, 2b94f7c0 src/research-health-ai.ts healthWhenOffer (choose/idle/after, limit, finishes = health.now), healthWhenDefault (now, kromě limitu), healthStartMark (now → work, after → health-run) · src/ui/tree-health-dialog-ui.ts healthDialogWhenHtml, healthDialogEstimateHtml, healthDialogAfterWait, aiLast, aiRecommended · src/ui/tree-health-findings-ui.ts runInTerminal, aiTimeout · strings.ts health.estBuiltinOnly, estWithAi, estBusy, whenLabel, now, after, nowTwoAgents, nowOpens, afterWait, idleNow, nowLimit, nowBigA, effectQueue, aiBusyOpen, aiWaitOpen, aiCreating, aiTimeout · research 1.44.0 CHANGELOG.cs.md „Kontrola stromu vedle výzkumu v práci“ (research:4bb83f65) -->
 
 <a id="A5.2"></a>
 ## A5.2 Relacje w rodzinie
@@ -787,12 +877,12 @@ oznaczonych wyników i bez par, które badanie rozróżniło.
 
 | Blok | Co pokazuje |
 |---|---|
-| **Kontrola drzewa** | „Ostatnio 12.3.2025 · 3 zalecane kroki” albo „Jeszcze nie przeprowadzono”; **Raport ›** (ostatni raport całego drzewa), **Sprawdź drzewo…** ([A5.1.2](#A5.1.2)); tylko drzewo z osobami. Stan kontroli AI badań: „Kontrola AI czeka w kolejce”, „Trwa kontrola AI · 3 z 7” z paskiem albo „2 ustalenia AI czekają na decyzję” ([A5.1.7](#A5.1.7)) |
-| **Spójność** | podsumowanie („2 błędy, 1 do sprawdzenia, 3 wskazówki.”), 5 najpoważniejszych błędów i wyników do sprawdzenia, „i jeszcze n…”, wiersz „n wskazówek ›”; przy wyniku przy domu „Dom: Lhota čp. 12” ([A5.10](#A5.10), [S10.11](S10-houses.md#S10.11)), przy numerze bez miejscowości jego dana („Miejsce zamieszkania 1851: čp. 27”) |
+| **Kontrola drzewa** | „Ostatnio 12.3. · całe drzewo · 3 zalecane kroki” (od aplikacji 3.39.0 raport, który otwiera **Akcje › Kontrola drzewa**, z zakresem) albo „Jeszcze brak raportu”; **Raporty ›**, **Sprawdź drzewo…** ([A5.1.2](#A5.1.2)); tylko drzewo z osobami. Stan kontroli AI badań: „Kontrola AI czeka w kolejce”, „Trwa kontrola AI · 3 z 7” z paskiem, „Kontrola AI gotowa · 2 nowe ustalenia” z kropką albo „2 ustalenia AI czekają na decyzję” ([A5.1.7](#A5.1.7)) |
+| **Błędy w danych** (do aplikacji 3.38.0 **Spójność**) | od aplikacji 3.39.0 tylko liczby („2 błędy, 7 do sprawdzenia · 11 wskazówek”, inaczej „bez błędów”), **Pokaż w raporcie ›** i „11 wskazówek ›”. Do aplikacji 3.38.0 podsumowanie, 5 najpoważniejszych błędów i wyników do sprawdzenia, „i jeszcze n…”, przy wyniku przy domu „Dom: Lhota čp. 12” ([A5.10](#A5.10), [S10.11](S10-houses.md#S10.11)) |
 | **Kompletność danych** | udział osób z **Data urodzenia**, **Data zgonu (u zmarłych)**, **Miejsce urodzenia**, **Zdjęcie**; poniżej 50 % wyróżnione; „Zawartość drzewa:” (zdjęcia, zdarzenia, źródła, załączniki) |
 | **Pewność danych z badania**, **Gdzie brakuje dowodów** | udokumentowanie, zob. [R3.8](R3-verification-and-citation.md#R3.8) i [A3](A3-evidence-in-the-app.md) |
 | **Struktura** | liczba związków; niepołączone części albo „Wszystkie osoby są połączone w jedną rodzinę.” |
-| **Szybkie działania** | **Błędy w danych ›**, **Usuń osierocone miejsca (n)**, **Podziel na rodziny** |
+| **Szybkie działania** | **Usuń osierocone miejsca (n)**, **Podziel na rodziny**; do aplikacji 3.38.0 także **Błędy w danych ›** |
 
 - **Granice:**
   - Powyżej 10 MB zdjęć i załączników dochodzi powiadomienie („Media zajmują ponad 10 MB. Plik drzewa wolniej się
@@ -805,12 +895,18 @@ oznaczonych wyników i bez par, które badanie rozróżniło.
     (wcześniej **Szczegóły walidacji** i okno **Walidacja drzewa**).
   - **Od aplikacji 3.33.0:** stan kontroli AI blok pokazuje tylko w otwartym drzewie, gdy działa badanie tego samego
     drzewa. To ostatnia kontrola AI badań; otwarte ustalenia liczy, gdy się zakończyła.
-- **Obsługa:** **Przegląd drzewa → Jakość danych**; w menu drzewa także bezpośrednio **Jakość danych**.
+  - **Od aplikacji 3.39.0:** **Pokaż w raporcie ›** i „n wskazówek ›” nie tworzą nowego raportu: przeliczają
+    kontrole wbudowane ostatniego raportu całego drzewa na miejscu (ten sam raport i data, „wbudowane kontrole
+    przeliczone 14:05”) i zostawiają jego ustalenia AI. Nowy raport tworzą tylko wtedy, gdy drzewo nie ma żadnego
+    raportu całego drzewa. Tak samo karta w **Na czym się skupić** i odnośnik z widoku Tabela. Raport ma z powrotem
+    **Przegląd drzewa ›**.
+- **Obsługa:** **Przegląd drzewa → Jakość danych**; w menu drzewa do aplikacji 3.38.0 także bezpośrednio **Jakość
+  danych**, od aplikacji 3.39.0 na jej miejscu **Kontrola drzewa** ([A5.1.10](#A5.1.10)).
   Działania, które zmieniają dane, są możliwe tylko w otwartym drzewie.
 - **Obowiązuje od:** aplikacja 3.13.0; wskazówki i oznaczenia 3.17.0; „do sprawdzenia” zamiast „ostrzeżenie” 3.27.0;
-  blok **Kontrola drzewa** 3.33.0
+  blok **Kontrola drzewa** 3.33.0; blok **Błędy w danych** tylko z liczbami i **Pokaż w raporcie ›** 3.39.0
 
-<!-- zdroj: app:src/ui/tree-overview.ts:101 TOP_ISSUES, :108 LOW_SHARE, :1882 treeOverviewQualityHtml, :925 selectFocusCards · src/ui/tree-actions.ts:191 overview-quality · strings.ts treeOverview.consistencyTitle, completenessTitle, field*, contentLabel, mediaWarning, structureTitle, allConnected, quickActions, actValidation, actCleanPlaces, actSplitFamilies, cardValidation · 3.33.0: app:988b0f86 src/ui/tree-overview.ts blok check (q.persons === 0 → bez bloku, last = healthReports scope tree, lastRun, stepsCount, notRun, report, checkTree jen st.active, disabledHint), akce health, health-report, validation, validation-leads · strings.ts health.title, lastRun, notRun, report, checkTree, treeOverview.actValidation „Chyby v datech ›“ · app:33725830 src/ui/tree-overview.ts aiRun (st.active, liveSession health.last, !ended, treeId), rowQueued, rowRunning, rowFindings (counts.new) · app:63230199 src/ui/tree-overview.ts consistencyFindingSubject (findingHouse, houseNumberNoTown subject) · ověřeno na app:c10e7295 -->
+<!-- zdroj: app:src/ui/tree-overview.ts:101 TOP_ISSUES, :108 LOW_SHARE, :1882 treeOverviewQualityHtml, :925 selectFocusCards · src/ui/tree-actions.ts:191 overview-quality · strings.ts treeOverview.consistencyTitle, completenessTitle, field*, contentLabel, mediaWarning, structureTitle, allConnected, quickActions, actValidation, actCleanPlaces, actSplitFamilies, cardValidation · 3.33.0: app:988b0f86 src/ui/tree-overview.ts blok check (q.persons === 0 → bez bloku, last = healthReports scope tree, lastRun, stepsCount, notRun, report, checkTree jen st.active, disabledHint), akce health, health-report, validation, validation-leads · strings.ts health.title, lastRun, notRun, report, checkTree, treeOverview.actValidation „Chyby v datech ›“ · app:33725830 src/ui/tree-overview.ts aiRun (st.active, liveSession health.last, !ended, treeId), rowQueued, rowRunning, rowFindings (counts.new) · app:63230199 src/ui/tree-overview.ts consistencyFindingSubject (findingHouse, houseNumberNoTown subject) · ověřeno na app:c10e7295 · 3.39.0: app:44aadd70 src/ui/tree-overview.ts treeOverviewQualityHtml (errorsRow, healthCountsHtml, showInReport, overviewLeads), openTreeHealthErrors (rebuiltAt) · 3db05bd1 overviewLast, noReport, reports, rowDoneNew · strings.ts treeOverview.errorsRow, showInReport, health.linkQuality, rebuiltAt · app:ee8531f4 -->
 
 <a id="A5.9"></a>
 ## A5.9 `strom health` w terminalu

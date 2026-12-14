@@ -306,6 +306,31 @@ double the size. A branch with its own choice, and the choice **never**, get no 
 
 <!-- zdroj: research:src/core/offline.ts:449-455 grows · config.ts SUGGEST_TASKS=10, SUGGEST_PERSONS=5 · cs.json ui.wait.branch.done.keep · src/commands/offline.ts:142 offline answer (person) · app:src/ui/research-offline-ui.ts answerGrowingBranch · strings.ts live.setSuggest, live.branchAddPaused -->
 
+<a id="R2.3.3"></a>
+### R2.3.3 Suggested lines: `strom research suggest`
+
+The research suggests new lines from the tree as it is: by rules, without an agent, writing nothing.
+
+| Kind | When it arises |
+|---|---|
+| end of the tree (S-A-P…) | ancestors of the main person and their partners up to 10 generations without known parents, not covered by any running line; one suggestion for each part of the pedigree without a line, when it has at least two ends or the line would get two tasks right away |
+| branch (S-B-P…) | a branch off the lines that has grown, the same as the proposal in **Awaiting action** ([R2.3.2](#R2.3.2)) |
+
+- **Limits:**
+  - at most 3 suggestions of one kind and 5 in all, those nearest the main person first;
+  - a suggestion a person closes comes back once: after `queue.suggestAgainDays` days at the earliest (default 30, 1
+    to 365) and only when the branch has grown to double (ancestors without parents or tasks) or reached a higher
+    generation;
+  - not in the archive and not with `queue.suggestLines no`;
+  - only a person may close and bring back a suggestion.
+- **Controls:** terminal: `strom research suggest`, `--closed`, `strom research suggest S-A-P… --close`,
+  `--reopen`; a line from a suggestion `strom research new … --person … --direction … --suggestion S-…` (for a branch
+  `--branch B-…`); `strom config set queue.suggestAgainDays <n>`. App: **Suggested directions (N)**
+  ([S4.3.4](S4-research-from-the-app.md#S4.3.4)).
+- **Since:** research 1.44.0
+
+<!-- zdroj: strom help research suggest · research:4bb83f65 src/core/suggest.ts · src/core/config.ts SUGGEST_AGAIN_DAYS 30, SUGGEST_AGAIN_DAYS_MAX 365, queue.suggestLines, queue.suggestAgainDays · CHANGELOG.cs.md 1.44.0 „Navržené linie“ · dirigent:spec/183 -->
+
 <a id="R2.4"></a>
 ## R2.4 Why a task stands where it stands
 

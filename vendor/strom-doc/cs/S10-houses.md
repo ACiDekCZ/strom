@@ -133,11 +133,30 @@ se slovníčkem (grunt, chalupník, výměnek, podruh, čeleď, čp.).
 - **Od aplikace 3.38.0 (výzkum 1.43.0):** u čísla domu stojí malý tlumený domeček, když má dům sám obrázek své podoby
   ([S10.7](#S10.7)); popisek „Obrázek podoby domu“. Hledání najde dům i podle kódu domu ve výzkumu (`a0043`
   i `A0043`). Se starším výzkumem bez značky a bez hledání podle kódu.
+- **Od aplikace 3.39.0:** řádek domu ukazuje malý portrét domu ([S10.3.5](#S10.3.5)); domeček u čísla znamená
+  fotku domu uloženou ve výzkumu, jen u domu bez portrétu. Obec s domem s polohou má **Na mapě**
+  ([S10.2.1](#S10.2.1)). Obec s domy bez portrétu má v upravitelném stromu s výzkumem **⋯** u názvu:
+  **Dohledat portréty** a **Vytvořit ruční úkoly: snímky z panoramatu** ([S10.3.6](#S10.3.6)).
 
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
 <!-- zdroj: 3.35.0: app:56f6db78 src/ui/house-state-ui.ts houseStoryLookHtml (jedna značka na druh, task před status, waiting/held → queued, úkol podoby se stavem řádku queued bez druhé značky), src/house-bridge.ts rowWork (neznámá hodnota nic), src/research-link.ts house.storyState · strings.ts houses.st.story, storyDraft, storyQueued, storyRunning, look, lookUnknown, lookQueued, lookRunning · e2e/houses-research.spec.ts · CHANGELOG.cs.md 3.35.0 · dirigent:spec/145 T12 -->
 <!-- zdroj: app:src/ui/houses-ui.ts (lišta, obce, řádek, HOUSES_BATCH 40, openHouseRowMenu, akce výzkumu i pod prahem 96c78f0a) · src/houses-view.ts (hledání) · src/ui/tree-actions.ts housesRows (isActive && hasNumberedHouse, 0c97014e) · strings.ts houses.menu, intro, terms, searchPh, townOnly, onlyHistory, researchedOnly (169c35b0), sortLabel, sortNumber, sortOldest, sortPeople, sortResearched, count, townMeta, more, moreWhy, emptyHistory, emptyResearched, townHouses, pageItem · nález N3: okno i u adresy s ulicí a číslem -->
+
+<a id="S10.2.1"></a>
+### S10.2.1 Domy obce na mapě
+
+Obec v okně **Domy**, která má aspoň jeden dům s polohou, má u nadpisu **Na mapě**. Otevře **Mapu** na domech obce:
+výřez je na ně, domy obce jsou zvýrazněné a domy jiných obcí tlumené.
+
+- Nad mapou je pruh „Domy obce Lhota“ s „3 domy bez polohy ›“ (zpět na obec v okně **Domy**) a **×** (**Zavřít
+  pohled obce**).
+- Vrstva **Rodinné domy** se zapne jen pro tento pohled; uložená volba vrstev se nemění. Pohled skončí **×**,
+  vypnutím vrstvy, **Migrací v čase** nebo jiným pohledem.
+- **Ovládání:** **Akce › Strom › Domy…** › **Na mapě** u nadpisu obce.
+- **Platí od:** aplikace 3.39.0
+
+<!-- zdroj: app:59d37588, 7bd0d4bf, 9d9fbfeb src/ui/houses-ui.ts (Na mapě u nadpisu obce s domem s bodem), mapa: pohled obce (výřez, zvýraznění, vrstva Rodinné domy jen pro pohled) · strings.ts houses.townOnMapAria, townMapTitle, townMapWithout, townMapList, townMapClose · CHANGELOG.cs.md 3.39.0 „Všechny domy obce na mapě“ · dirigent:spec/145 T13 -->
 
 <a id="S10.3"></a>
 ## S10.3 Stránka domu
@@ -322,6 +341,91 @@ výstupu. Jména, roky a události těch lidí chrání výstupy dál ([S10.3.2]
   výzkum je drží a vrací aplikaci, která je umí číst ([S10.15](#S10.15)).
 
 <!-- zdroj: app:438de916 src/house-privacy.ts houseOutputFilter (do 3.33.0 před T10 location jen bez recentPeople; locationBy recent|manual; locationSure confirmed: user.location nebo research.location.confirmed), src/house-map-shot.ts (HOUSE_SHOT_TIMEOUT_MS 10 000, today = OSM dlaždice, vrstvy výzkumu jen HTML, ShotCache), src/ui/house-map-shots.ts (IndexedDB strom-map-shots, tilesAllowed: isMapTilesAcknowledged), src/book-houses.ts (figure, houseCoordsText, houseSureText), src/book-options.ts bookHouseMaps (výchozí zapnuto), src/book-memory.ts houseMaps, src/ui/book-ui.ts book-house-maps, src/types.ts HouseUserData.hideLocation (ne v ged-houses.ts) · strings.ts houses.page.map.outShown, outHidden, hideOut, showOut, sureConfirmed, sureAssumed, osmAttribution; book.dlg.houseMaps, houseMapsHint; book.houseChapterProtected; map.tilesNoticeOk · 3.35.0: app:2352da98 src/privacy.ts applyLivingPrivacy (mode !== 'full' || gift || options.shared → applyHouseLocations), applyOutputPrivacy opts.shared, src/export.ts share.shared, src/ui/share-ui.ts shared: true, src/__tests__/house-location-outputs.test.ts · dirigent:spec/145 T10 · dirigent:spec/145 T3 · prace/1127-app-145-vypraveni-poloha Výsledek · T10: app:51223455 src/house-privacy.ts houseOutputFilter (locationBy manual|output, HouseOutputChoice.location; „Not personal data“), src/settings.ts isOutputHouseLocation/setOutputHouseLocation (výchozí !== false), index.html output-house-location-setting, src/ui/book-ui.ts sw houseMaps outputHouseLocation.housesSwitch/housesSwitchHint (bookHouseMapsState shown; stránky: housesWithLocation u domů jako stránky; opts.houseMaps z book-memory, jinak isOutputHouseLocation), src/ui/gift-tree-ui.ts gift-house-location (jen dům s location a bez hideLocation, dataSwitchHint, giftRestart → Nastavení), src/gift-memory.ts houseLocations, src/ui/encryption-ui.ts setupExportHouseLocation (jen html, ne rychlý export; vždy z Nastavení), src/ui/house-page-ui.ts showHouseSaveDialog house-location · app:6ec8204e src/gift-package.ts houseShots (stránky a kniha daru, ne při houseLocations false; kniha houseMaps podle přepínače balíčku), src/ui/gift-tree-ui.ts giftHouseShots (vrstvy z houseStatus), src/book-css.ts (Otevřít jinde jen na obrazovce) · app:4c403da2 · src/house-map.ts HOUSE_SHOT_SWITCH_MAX 8, src/house-page-css.ts .hmap-sw (:has, bez skriptu) · strings.ts outputHouseLocation.*, houses.page.map.outShown, houses.hiddenSummary, book.houseChapterProtected · CHANGELOG.cs.md 3.33.0 -->
+
+<a id="S10.3.5"></a>
+### S10.3.5 Portrét domu
+
+Stránka domu má nahoře čtvercový portrét domu, vyříznutý jako portrét osoby ([A12](A12-portrait-and-couple-photo.md)).
+Pod ním je autor, licence a odkaz na původní zdroj („Zdroj: commons.wikimedia.org ↗“). Klik ho zvětší; ve zvětšení
+jde přepnout **Portrét · Celý obrázek**.
+
+| Odkud portrét je | Co výběr **Portrét domu** nabízí |
+|---|---|
+| **Obrázky domu z výzkumu** | obrázky domu uložené ve výzkumu ([S10.7.2](#S10.7.2)) a obrázky podoby, které jdou načíst; když výzkum neběží, jen jejich počet |
+| **Materiály domu** | obrázky z materiálů domu, nejnovější první; tentýž obrázek jednou |
+| **Z počítače…** (na dotykovém zařízení **Ze zařízení…**) | vlastní fotka; s **Také do výzkumu jako materiál domu** jde celá fotka i do výzkumu |
+
+- **Výřez:** čtverec v editoru s náhledem řádku **Domy**, stránky domu a rodinných stránek. Malý obrázek: „Obrázek je
+  malý, portrét může být neostrý.“ Dům, který portrét už má: „Hotovo ho nahradí; jde to vrátit.“ Uložení, nový
+  výřez i odebrání jsou jeden krok zpět.
+- **Automatický portrét:** když výzkum uloží obrázek domu, aplikace z něj portrét vyřízne sama („Výřez vznikl sám
+  z obrázku domu ve výzkumu.“); po jednom, nejvýš pět za minutu, ne ve stromu, který nejde měnit. Portrét vybraný
+  ručně má vždy přednost.
+- **Jen odkaz:** dům, u kterého výzkum zná jen stránku obrázku, má **Převzít obrázek domu**: úkol výzkumu obrázek
+  stáhne ([S10.7.2](#S10.7.2)). Obrázek obce ani webová stránka portrétem být nemůže.
+- **Okno Domy:** sloupec s malým portrétem, jen když ho má aspoň jeden dům seznamu; domeček u čísla teď znamená fotku
+  domu uloženou ve výzkumu („Fotka domu ve výzkumu“), jen u domu bez portrétu.
+- **Výstupy:** uložená stránka domu má portrét vždy (vložený do souboru). Rodinné stránky, dárek a kapitola **Domy**
+  knihy (pod nadpisem domu, s autorem, licencí a zdrojem v popisku) se řídí nastavením fotek. Obrázek domu uložený ve
+  výzkumu jde do výstupů nejvýš v 800 px a jen s **Fotky z webu ve výstupech** ([S10.7.1](#S10.7.1)); jinak popisek
+  s odkazem.
+- **Hranice:**
+  - verze dat 31: starší aplikace otevře strom s portrétem domu jen ke čtení;
+  - telefon a další zařízení přes bránu: jen **Ze zařízení…**;
+  - převzetí obrázku potřebuje výzkum 1.44.0 nebo novější.
+- **Ovládání:** stránka domu: **Přidat portrét domu…** (je-li z čeho), **⋯** › **Přidat portrét domu…**, **Změnit
+  portrét domu…**, **Upravit výřez portrétu**, **Odebrat portrét**, **Převzít obrázek domu**, **Dohledat portrét
+  domu** ([S10.3.6](#S10.3.6)).
+- **Platí od:** aplikace 3.39.0 (převzetí obrázku výzkum 1.44.0)
+
+<!-- zdroj: app:e6b1954a (verze dat 31, portrét, zdroj, vlastní fotka, automatický portrét, POST /houses/picture) · 267b716d src/ui/portrait-picker-ui.ts, portrait-editor.ts, house-portrait-ui.ts (jeden krok zpět) · a6078140 hlavička, zvětšení, automatické portréty (po jednom, nejvýš 5 za minutu, ne ve stromu, který nejde měnit) · 5eb616d9 seznam Domy · 0ce14a33 výstupy (800 px, náhled 512, Fotky z webu ve výstupech) · d9352eb2 · strings.ts houses.portrait.*, portrait.fromComputer, fromDevice · CHANGELOG.cs.md 3.39.0 „Portrét domu“ · dirigent:spec/145 T14 -->
+
+<a id="S10.3.6"></a>
+### S10.3.6 Dohledat portrét domu
+
+Dům bez portrétu může dostat od výzkumu úkol, který hledá jen obrázek domu: co výzkum prohledá a v jakém pořadí, říká
+[S10.7.3](#S10.7.3). Úkol jde na začátek fronty výzkumu, pro každý dům jeden.
+
+- **Jeden dům:** **⋯** stránky domu › **Dohledat portrét domu** (se značkou AI). Hláška „Hledání portrétu domu je ve
+  frontě.“; v oddílu **Podoba domu** pak stojí „Hledání portrétu ve frontě.“ nebo „Hledání portrétu běží.“.
+- **Obec:** okno **Domy** › **⋯** u názvu obce › **Dohledat portréty** (se značkou AI). Bere všechny domy obce bez
+  portrétu, i ty, které filtr okna skrývá. Před odesláním se zeptá („Dohledat portréty · <obec>“: „N domů bez portrétu.
+  Pro každý dům jeden úkol na začátek fronty výzkumu.“, s odhadem práce agenta) a **Dohledat** pošle jeden požadavek.
+  Hláška „Hledání portrétu ve frontě: N domů.“. Obec, jejíž domy portrét mají všechny, **⋯** nemá.
+- **Bod domu:** s požadavkem jde bod domu, jak ho ukazuje stránka domu (bod od člověka, jinak od výzkumu). Výzkum podle
+  něj hledá, do domu ho nezapíše.
+- **Portrét nenalezen:** úkol skončil bez obrázku a dům portrét nemá. V oddílu **Podoba domu** (i u domu, o kterém
+  výzkum zatím nic jiného nemá) stojí „Portrét nenalezen: <co agent prošel>.“ a pod tím:
+  - **Panorama u domu**: odkazy **Street View** a **Mapy.com** u bodu domu (Mapy.com otevřou mapu u domu, panorama se
+    zapne tam); dům bez bodu má jen **Mapa obce** na Mapy.com; bez bodu domu i obce žádný odkaz. Jsou to jen odkazy:
+    aplikace ani výzkum z těchto služeb nic nestahují;
+  - **Vložit snímek ze schránky**: snímek obrazovky, který člověk udělal v panoramatu, otevře v editoru výřezu
+    portrétu ([S10.3.5](#S10.3.5)). Když ve schránce obrázek není (nebo k ní prohlížeč nepustí): „Ve schránce není
+    obrázek. Jde vybrat soubor s obrázkem.“ a výběr souboru. Snímek se uloží jen do stromu (bez **Také do výzkumu**)
+    jako obrázek pro soukromé použití ([S10.7.4](#S10.7.4)); zdrojem je odkaz panoramatu otevřený naposled u tohoto domu
+    (jinak Street View), autor „Google Street View“ nebo „Mapy.com“. Hláška „Snímek z panoramatu uložen jako portrét
+    domu.“; výzkum, který ruční úkoly zná, pak ruční úkol domu sám uzavře;
+  - **Vytvořit ruční úkol: snímek z panoramatu**.
+- **Ruční úkol: snímek z panoramatu:** čekající úkol jen pro člověka, s odkazem na panorama u bodu domu (bez bodu
+  hledání obce a čísla na mapě) ([R6](R6-awaiting-action.md)). `strom run` ho nikdy nevezme, žádný agent ho
+  neprobudí, nic se nestahuje: služby pouličních panoramat stahování obrázků žádným nástrojem nedovolují. U domu žije
+  jeden. Hláška „Ruční úkol založen.“, pro obec „Ruční úkoly založeny: N.“, nebo „Žádný ruční úkol se nezaložil.“.
+  Výzkum ho sám nezakládá: vzniká jen na slovo člověka.
+- **Popisek portrétu:** výřez z mapy má „Pohled z mapy · ČÚZK – on-line · CC BY 4.0“, obrázek pro soukromé použití
+  „<autor> · licence neznámá · soukromé použití“. Totéž u obrázků v oddílu **Podoba domu**.
+- **Hranice:**
+  - **Dohledat portrét domu** a **Dohledat portréty** jen s výzkumem, ve kterém pracuje agent (ne Archiv Stromu), jen
+    v upravitelném stromu, jen u domu bez portrétu a bez běžícího hledání;
+  - **Vytvořit ruční úkol…** jen v upravitelném stromu a u domu bez portrétu; **Vložit snímek ze schránky** jen
+    v upravitelném stromu;
+  - se starším výzkumem tyto položky nejsou.
+- **Ovládání:** aplikace: stránka domu › **⋯** › **Dohledat portrét domu**, **Vytvořit ruční úkol: snímek
+  z panoramatu**; **Domy** › **⋯** u obce › **Dohledat portréty**, **Vytvořit ruční úkoly: snímky z panoramatu**;
+  terminál: `strom house picture <dům> --find`, `strom house picture --find --town <obec>`,
+  `strom house manual <dům> --panorama` (`--done`: snímek vložen, úkol se uzavře).
+- **Platí od:** aplikace 3.39.0, výzkum 1.44.0
+
+<!-- zdroj: app:849ade8b src/ui/house-page-ui.ts housePageFindOffered (house.findPicture, upravitelný, bez portrétu, bez hledání), housePageManualOffered (house.manualTask), houseLookFind (stav z lookState.find, actionsHtml paste-panorama, manual-task) · src/house-page.ts portraitFindHtml (pictureSearch.found false a bez portrétu; notFoundWhy; Panorama u domu, data-pano), portraitFindSection (sekce look i bez jiných výsledků), housePanoramaLinks (streetview, mapy u bodu; bez bodu Mapa obce na Mapy.com; nic se nestahuje), houseShownPoint, housePortraitCredit (Pohled z mapy, licence neznámá · soukromé použití) · src/ui/house-portrait-ui.ts askHousePortraitFind (refs + points, findQueuedToast / findTownToast), askHouseManualTask (manualToast, manualNone), pasteHousePanorama (clipboardImage, pasteNone + výběr souboru, treeOnly, private, credit Google Street View / Mapy.com, manual done) · src/ui/houses-ui.ts houseTownMenuItems (most, ne housesReadOnly, ne prohlížení, domy bez portrétu všechny), askTownPortraitFind (findTownBody, odhad estimate.perPicture, findTownStart) · app:5b402529 (id výzkumu A… s body) · strings.ts houses.portrait.find* , notFound*, panorama*, mapyNote, paste*, manual*, mapView, privateUse · research:e859671f src/core/live.ts AGENT_FEATURES house.findPicture (ne house.manualTask) · strom help house picture, house manual · cs.json house.panorama.why · dirigent:spec/145 T15 -->
 
 <a id="S10.4"></a>
 ## S10.4 Vyžádat historii domu
@@ -612,6 +716,102 @@ popisek: co ukazuje (u obrázku obce), autor, licence a odkaz na jeho adresu na 
 
 <!-- zdroj: app:51223455 src/ui/house-page-ui.ts showHouseSaveDialog house-photos (outputWebPhotos.bookSwitch, fileHint, z isOutputWebPhotos, HouseSaveChoice.webPhotos) · app:45d99711 src/settings.ts isOutputWebPhotos (výchozí true), setOutputWebPhotos · index.html output-web-photos-setting (settings.groupData) · src/ui/misc.ts output-web-photos · src/house-page.ts housePicturesOf, webPictures (c.app vždy), pictureImg (alt "", referrerpolicy no-referrer, bez onerror), look.images jen s license, town.pictures safeHttpUrl · src/book-houses.ts picturesHtml (seen: obrázek jednou za kapitolu, P.lookPictures) · src/ui/book-ui.ts book-house-photos (kniha: avail.houses && parts.houses && housePicturesOf; stránky: houses === 'pages'), data-switch webPhotos → SettingsManager · strings.ts outputWebPhotos.setting, load, link, settingHint, bookSwitch, bookSwitchHint; book.dialogTitle, dlg.parts, dlg.houseMaps · dirigent:spec/145 T8, prace/1128-app-dum-export-navrh-fotky -->
 
+<a id="S10.7.2"></a>
+### S10.7.2 Obrázek domu ve výzkumu: `strom house add look-picture`, `strom house picture`
+
+Obrázek, který ukazuje dům sám, si výzkum uloží do materiálů domu, s autorem, licencí a odkazem na zdroj. Obrázek, na
+kterém je dům mezi jinými (náves, ulice), zůstane jen odkazem.
+
+- **Převzetí:** strom soubor stáhne sám: jeden požadavek v tempu webu, podle jeho robots.txt, jen https, jen obrázek
+  (JPEG, PNG, WebP, GIF, TIFF), nejvýš 25 MB; kde zdroj nabízí menší verzi, vezme ji (asi 1920 px; kde web nabízí jen své pevné šířky, nejbližší
+  z nich). Uloží ho jako
+  fotku domu a obrázek jeho podoby. Licence a autor se zapíšou, jak je zdroj uvádí; o převzetí nerozhodují. Stejná
+  stránka znovu obrázek nahradí, nikdy dva.
+- **Úkol podoby** ([S10.7](#S10.7)) převezme obrázek domu sám.
+- **Dřív nalezené obrázky** převezme `strom house picture` na slovo člověka: úkol podoby, který jen převezme obrázky,
+  jde ve frontě první. Výzkum odmítne dům bez adresy obrázku domu a dům, jehož obrázek už je převzatý.
+- **V aplikaci:** **Převzít obrázek domu** v oddílu **Podoba domu** a v **⋯** stránky domu; stav „Převzetí obrázku ve
+  frontě.“ nebo „Převzetí obrázku běží.“. Z uloženého obrázku vznikne portrét domu ([S10.3.5](#S10.3.5)).
+  **Převzít obrázek domu** zůstane i po kontrole podoby, která skončila „víc automaticky nejde“.
+- **Ovládání:** terminál: `strom house add look-picture <dům> --url <stránka> --file <soubor> --credit … --license …`
+  (`--overview`: jen odkaz), `strom house picture <dům> [--yes]`.
+- **Platí od:** výzkum 1.44.0 (aplikace 3.39.0)
+
+<!-- zdroj: strom help house add look-picture, strom help house picture · research:4bb83f65 CHANGELOG.cs.md 1.44.0 „Obrázek domu“ · app:e6b1954a, a6078140 strings.ts houses.portrait.take, takeQueued, takeRunning, notTaken · dirigent:spec/145 T14 -->
+
+<a id="S10.7.3"></a>
+### S10.7.3 Hledání obrázku domu: `strom house candidates`, `strom house add look-map`
+
+Obrázek domu hledá úkol podoby ([S10.7](#S10.7)) i úkol, který hledá jen obrázek („Dohledání obrázku domu <dům>“,
+[S10.3.6](#S10.3.6)). Otevřené služby se ptá strom sám (`strom house candidates`), nikdy webové nástroje agenta;
+agent jen vybere a převezme.
+
+| Krok | Co strom prohledá |
+|---|---|
+| 1 | Wikimedia Commons: volné obrázky do 150 m od bodu domu a z kategorie obce, které jmenují číslo domu |
+| 2 | Wikidata: položky blízko bodu (300 m, s bodem obce 1500 m) s obrázkem: památka, kostel, mlýn |
+| 3 | staré volné obrázky obce: grafika a pohlednice v Krameriu Moravské zemské knihovny; jen v Česku, pro obec jednou za měsíc |
+| 4 | pohled z mapy: zda jde u domu vyříznout ortofoto (`strom house add look-map`) |
+
+- **Kandidáti:** nejdřív ti s číslem domu, pak nejbližší. U každého stránka, adresa souboru (zmenšeného na 1920 px,
+  kde je větší), licence a autor, jak je zdroj uvádí, a zda je licence volná.
+- **Tempo:** dotazy jdou jeden po druhém v tempu služby (nejméně 2 s, podle robots.txt a pravidel služby); Wikimedia
+  Commons a Wikidata jen přes jejich API, jak to jejich pravidla pro roboty dovolují. Přetíženou službu strom chvíli
+  počká, pak řekne, že je přetížená.
+- **Bod:** bod od člověka, který přišel s požadavkem, jinak bod domu, jinak bod obce (pak bez kroku 1 a bez mapy).
+- **Výběr:** agent převezme obrázek, který jistě ukazuje tento dům (číslo v názvu nebo v kategorii, nejbližší, co
+  říká podoba), přes `strom house add look-picture` ([S10.7.2](#S10.7.2)).
+- **Pohled z mapy:** když dům žádný obrázek neukazuje, strom vyřízne dnešní ortofoto ČÚZK u bodu domu: 120 × 90 m
+  v terénu, 1024 × 768 px, jeden požadavek. Uloží ho jako materiál domu a obrázek podoby druhu mapa, s popiskem
+  „ČÚZK – on-line“ a licencí CC BY 4.0. Nový výřez starý nahradí, nikdy dva. Nikdy místo obrázku samotného domu.
+- **Konec úkolu:** obrázek převzatý, pohled z mapy, nebo kontrola podoby „víc automaticky nejde“ s tím, co agent
+  prošel. Pak aplikace ukáže **Portrét nenalezen** ([S10.3.6](#S10.3.6)). Úkol, který hledá jen obrázek, nedělá nic
+  jiného; krátkou podobu zapíše jen tam, kde žádná není.
+- **Pouliční panorama** (Street View, Mapy.com) nevezme žádný nástroj; snímek z něj je ruční úkol člověka
+  ([S10.3.6](#S10.3.6)).
+- **Hranice:**
+  - pohled z mapy jen u domu, jehož bod dal člověk nebo ho výzkum má aspoň se střední jistotou, a jen v oblasti
+    služby; odhadnutý bod by ukázal dům souseda;
+  - `strom house picture --find`: nejvýš 100 domů najednou, na začátek fronty v zadaném pořadí; dům s převzatým
+    obrázkem přeskočí (pohled z mapy se nepočítá); v terminálu se zeptá, bez terminálu je potřeba `--yes`;
+  - obrázek bez volné licence jen se zapnutým nastavením [S10.7.4](#S10.7.4).
+- **Hlídá kód:** dotazy na služby, tempo, kandidáti, výřez mapy a jeho podmínky. **Jen metodika:** výběr kandidáta.
+- **Ovládání:** terminál: `strom house candidates <dům>`, `strom house add look-map <dům>`,
+  `strom house picture <dům…> --find [--town <obec>] [--points <json>]`; aplikace [S10.3.6](#S10.3.6).
+- **Platí od:** výzkum 1.44.0
+
+<!-- zdroj: research:e859671f src/core/housefind.ts (COMMONS_RADIUS_M 150, WIKIDATA_RADIUS_M 300, WIKIDATA_TOWN_RADIUS_M 1500, THUMB_WIDTH 1920, Kramerius jednou za měsíc pro obec, kroky 1–4, bod pro výřez: člověk nebo jistota medium/high), assets/housesources.json (cz: old-pictures Kramerius MZK, ortho-cut), assets/maplayers.json attribution „ČÚZK – on-line“, assets/archives.json automatedUse Commons a Wikidata · src/core/houseauto.ts recordPictureSearch (pictureSearch found/text) · assets/method/house.md „Looking for a picture of the house“ · cs.json house.look.find.what/why/done · strom help house candidates, house add look-map, house picture (--find, --town, max 100, has) · dirigent:spec/145 T15 rozhodnutí 14. 12. (N1 API Wikimedie, 1 dotaz, 2 s) -->
+
+<a id="S10.7.4"></a>
+### S10.7.4 Obrázky pro soukromé použití
+
+Nastavení výzkumu **Obrázky bez volné licence pro soukromé použití** (`houses.privatePictures`, výchozí vypnuto).
+Zapnuté dovolí agentovi převzít obrázek domu odkudkoli z webu i bez známé licence (`strom house add look-picture
+--private`); obrázek se označí jako soukromý. Weby, které automatické nástroje odmítají, zůstanou stranou: jen odkaz.
+
+- **Označení:** popisek „<autor> · licence neznámá · soukromé použití“ v aplikaci, v knize a v uložené stránce domu,
+  vždy se zdrojem.
+- **Výstupy pro druhé:** **Poslat rodině**, **Darovat rodokmen** a stránky rodu (**Kniha a stránky**) nesou takový
+  obrázek jen jako odkaz: „Obrázek jen pro soukromé použití · Zdroj: <web> ↗“; ze souboru vypadne portrét i fotka, ze
+  které je vyříznutý, zdroj zůstane. Přepínač **I soukromé obrázky** („Obrázky bez známé licence jdou standardně jen
+  jako odkaz.“) je jen u stromu s takovým obrázkem; výchozí vypnuto, volba se nepamatuje.
+- **Snímek z panoramatu** vložený člověkem ([S10.3.6](#S10.3.6)) je také obrázek pro soukromé použití.
+- **V aplikaci:** **Výzkum u stromu › Prameny** pod **Historie domů**: **Pro soukromé použití: i obrázky bez volné
+  licence** („Takové obrázky se označí; výstupy pro druhé je nesou jen jako odkaz.“). Zapíše se hned přes most; když
+  výzkum odmítne, pod řádkem stojí proč („Nastavení se nepodařilo změnit.“).
+- **V terminálu:** před zapnutím se zeptá („Převzít v tomto výzkumu i obrázky domů bez volné licence? …“).
+- **Hranice:**
+  - zapnout smí jen člověk: v terminálu, v okně systému, které agent nevidí, nebo v aplikaci; agent nikdy. Vypnout
+    smí kdokoli. Nastavení se čte jen ze souborů nastavení, ne z proměnné ani z přepínače příkazu;
+  - řádek v aplikaci jen s výzkumem, který nastavení zná, a ne na spárovaném zařízení (je to nastavení počítače); bez
+    spojení s mostem je neaktivní.
+- **Hlídá kód:** zapnutí jen člověkem, označení a odkaz místo obrázku ve výstupech pro druhé.
+- **Ovládání:** aplikace: **Výzkum → Další → Výzkum u tohoto stromu… → Prameny**; terminál:
+  `strom config set houses.privatePictures on|off [--for-tree]`.
+- **Platí od:** výzkum 1.44.0, aplikace 3.39.0
+
+<!-- zdroj: research:e859671f src/core/config.ts houses.privatePictures (choice off|on, tree, env „“: jen soubory), privatePictures() · src/commands/setup.ts privatePicturesDecision (requireHuman, STROM_FOR_APP bez agenta, vypnout kdokoli; ui.consent.pictures(.tree)) · cs.json log.setting.name.houses.privatePictures, ui.consent.pictures.tree · assets/method/house.md (--private, web, který automatické nástroje odmítá: jen odkaz) · app:849ade8b src/ui/research-tree-settings-ui.ts researchPrivatePicturesHtml (settings.privatePictures, ne researchDeviceState, pod Historií domů, !up disabled), setResearchPrivatePictures (privateSettingErr, held, locked) · src/privacy.ts applyPrivatePictures (portrait i photo pryč, portraitSource zůstane) · src/house-page.ts privatePortraitLinkHtml, pictureCredit · src/ui/share-ui.ts (share-private, při každém otevření vypnuto), src/ui/gift-tree-ui.ts, src/ui/book-ui.ts (jen pages, volba souboru, nepamatuje se), houses.ts treeHasPrivatePictures · strings.ts houses.portrait.privateSetting*, privateOut*, privateOnlyLink, privateUse -->
+
 <a id="S10.8"></a>
 ## S10.8 Vlastní rešerše a materiál k domu
 
@@ -756,11 +956,14 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 | `strom house show <dům>` / `--town <obec>` | celý dům / kostra obce |
 | `strom house sources <dům>` | seznam pramenů úkolu ([S10.6.1](#S10.6.1)) |
 | `strom house add <obec> <číslo> [--name]` | nový dům, i bez lidí stromu |
-| `strom house add <druh> <dům> …` | zápis do domu: událost, držitel, obyvatel, číslo (`--proposed`), poloha, prošlo se, k ručnímu projití, nevíme, jen v badatelně, podoba, kontrola podoby, obrázek, pomístní jméno, mapa, shrnutí, materiál, jméno |
+| `strom house add <druh> <dům> …` | zápis do domu: událost, držitel, obyvatel, číslo (`--proposed`), poloha, prošlo se, k ručnímu projití, nevíme, jen v badatelně, podoba, kontrola podoby, obrázek, obrázek domu (`look-picture`), pohled z mapy (`look-map`), pomístní jméno, mapa, shrnutí, materiál, jméno |
 | `strom house confirm <dům> renumber\|location\|not-same` | slovo člověka ([S10.1.2](#S10.1.2)) |
 | `strom house import` | vlastní rešerše ([S10.8](#S10.8)) |
 | `strom house request` | vyžádání domu ([S10.4.1](#S10.4.1)) |
 | `strom house story <dům>` | vyžádání vyprávění o domě ([S10.14.1](#S10.14.1)) |
+| `strom house picture <dům>` | převzetí obrázků domu (od výzkumu 1.44.0, [S10.7.2](#S10.7.2)); `--find`: hledání obrázku domu ([S10.7.3](#S10.7.3)) |
+| `strom house candidates <dům>` | obrázky domu z otevřených služeb a zda jde pohled z mapy (od výzkumu 1.44.0, [S10.7.3](#S10.7.3)) |
+| `strom house manual <dům> --panorama` | ruční úkol: snímek z pouličního panoramatu (od výzkumu 1.44.0, [S10.3.6](#S10.3.6)) |
 | `strom fixes house-numbers` | domy zapsané dvojím způsobem |
 
 - **Odkaz na dům:** `A0001`, klíč (`lhota|16`), `L12 16` nebo `Lhota 16`. Nejednoznačný odkaz výzkum odmítne.

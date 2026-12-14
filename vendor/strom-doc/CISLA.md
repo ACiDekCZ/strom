@@ -43,6 +43,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R2.3 | R2-lines-and-queue.md | výzkum 1.25.0 | platí | Práce mimo linie | Work off the lines | Arbeit außerhalb der Linien | Praca poza liniami |
 | R2.3.1 | R2-lines-and-queue.md | výzkum 1.26.0 | platí | Volba pro jednu větev a jeden úkol | A choice for one branch and one task | Wahl für einen Zweig und eine Aufgabe | Wybór dla jednej gałęzi i jednego zadania |
 | R2.3.2 | R2-lines-and-queue.md | výzkum 1.26.0 | platí | Rostoucí větev dostane návrh linie | A growing branch gets a line proposed | Ein wachsender Zweig bekommt einen Vorschlag für eine Linie | Rosnąca gałąź dostaje propozycję linii |
+| R2.3.3 | R2-lines-and-queue.md | výzkum 1.44.0 | platí | Návrhy linií: `strom research suggest` | Suggested lines: `strom research suggest` | Vorgeschlagene Linien: `strom research suggest` | Propozycje linii: `strom research suggest` |
 | R2.4 | R2-lines-and-queue.md | výzkum 1.26.0 | platí | Proč úkol stojí, kde stojí | Why a task stands where it stands | Warum eine Aufgabe steht, wo sie steht | Dlaczego zadanie stoi tam, gdzie stoi |
 | R3 | R3-verification-and-citation.md | výzkum 1.0.0 | platí | Ověřování a citace | Verification and citation | Prüfung und Zitation | Weryfikacja i cytowanie |
 | R3.1 | R3-verification-and-citation.md | výzkum 1.0.0 | platí | Stupně jistoty údaje | Degrees of certainty of a fact | Grade der Sicherheit einer Angabe | Stopnie pewności danej |
@@ -126,6 +127,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R6.7.1 | R6-awaiting-action.md | výzkum 1.3.0 | platí | Odpověď souborem nebo slovy | An answer as a file or in words | Antwort als Datei oder in Worten | Odpowiedź plikiem lub słowami |
 | R6.7.2 | R6-awaiting-action.md | výzkum 1.0.0 | platí | Kdy se úkol vrátí sám a odložení | When a task returns by itself, and parking | Wann eine Aufgabe von selbst zurückkehrt, und das Zurückstellen | Kiedy zadanie wraca samo i odłożenie |
 | R6.7.3 | R6-awaiting-action.md | výzkum 1.37.0 | platí | Vrátit agentovi | Return to the agent | An den Agenten zurückgeben | Zwrócić agentowi |
+| R6.7.4 | R6-awaiting-action.md | výzkum 1.44.0 | platí | Odpověď první ve frontě, úprava a vzetí zpět: `strom task answer` | The answer first in the queue, set right or taken back: `strom task answer` | Die Antwort zuerst in der Warteschlange, berichtigt oder zurückgenommen: `strom task answer` | Odpowiedź pierwsza w kolejce, poprawa i wycofanie: `strom task answer` |
 | R6.8 | R6-awaiting-action.md | výzkum 1.35.0 | platí | Knihy s nejvíc úkoly | Books with the most tasks | Bücher mit den meisten Aufgaben | Księgi z największą liczbą zadań |
 | R6.8.1 | R6-awaiting-action.md | výzkum 1.35.0 | platí | Co z knihy jde stáhnout: podmínky archivu | What can be downloaded from a book: the archive's terms | Was sich aus einem Buch herunterladen lässt: die Bedingungen des Archivs | Co można pobrać z księgi: warunki archiwum |
 | R6.8.2 | R6-awaiting-action.md | výzkum 1.35.0 | platí | Snímky uložené do složky knihy | Images saved to the book's folder | Bilder im Ordner des Buchs | Skany zapisane w folderze księgi |
@@ -367,6 +369,8 @@ nenapsáno) · `neplatí od <verze>`.
 | A5.1.7 | A5-tree-check.md | aplikace 3.33.0 | platí | Běh AI kontroly | The AI check at work | Die KI-Prüfung bei der Arbeit | Kontrola AI w toku |
 | A5.1.8 | A5-tree-check.md | aplikace 3.33.0 | platí | Nálezy AI a rozhodnutí | AI findings and decisions | KI-Befunde und Entscheidungen | Ustalenia AI i decyzje |
 | A5.1.9 | A5-tree-check.md | aplikace 3.33.0 | platí | Souhrn a pořadí kroků podle AI | Summary and order of steps by the AI | Übersicht und Reihenfolge der Schritte nach der KI | Podsumowanie i kolejność kroków według AI |
+| A5.1.10 | A5-tree-check.md | aplikace 3.39.0 | platí | Zprávy na jednom místě a tečka nových nálezů | Reports in one place and the dot of new findings | Berichte an einem Ort und der Punkt neuer Befunde | Raporty w jednym miejscu i kropka nowych ustaleń |
+| A5.1.11 | A5-tree-check.md | aplikace 3.39.0, výzkum 1.44.0 | platí | AI kontrola hned, nebo po aktuálním úkolu | An AI check now or after the current task | KI-Prüfung sofort oder nach der aktuellen Aufgabe | Kontrola AI teraz lub po bieżącym zadaniu |
 | A5.2 | A5-tree-check.md | aplikace 1.16.0 | platí | Vazby v rodině | Family links | Verbindungen in der Familie | Relacje w rodzinie |
 | A5.3 | A5-tree-check.md | aplikace 3.17.0 | platí | Data a věk | Dates and age | Daten und Alter | Daty i wiek |
 | A5.4 | A5-tree-check.md | aplikace 3.9.0 | platí | Prameny, přílohy a sloučení při importu | Sources, attachments and merges on import | Quellen, Anhänge und Verschmelzung beim Import | Źródła, załączniki i scalenie przy imporcie |
@@ -691,6 +695,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S4.3.1 | S4-research-from-the-app.md | aplikace 3.22.0 | platí | Správa linií z aplikace | Managing directions from the app | Verwaltung der Linien aus der App | Zarządzanie liniami z aplikacji |
 | S4.3.2 | S4-research-from-the-app.md | aplikace 3.22.0 | platí | Práce mimo linie po větvích | Work outside the directions by branches | Arbeit außerhalb der Linien nach Zweigen | Praca poza liniami według gałęzi |
 | S4.3.3 | S4-research-from-the-app.md | aplikace 3.31.0, výzkum 1.36.0 | platí | Pustit agenta na tuto linii | Put an agent on this direction | Agent auf diese Richtung ansetzen | Uruchom agenta na tej linii |
+| S4.3.4 | S4-research-from-the-app.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Návrhy linií | Suggested directions | Vorgeschlagene Richtungen | Propozycje linii |
 | S4.4 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Čeká na vyřízení v aplikaci | Awaiting action in the app | Wartet auf Bearbeitung in der App | Czeka na załatwienie w aplikacji |
 | S4.4.1 | S4-research-from-the-app.md | aplikace 3.27.0 | platí | Více značek na kartě osoby | Several marks on a person card | Mehrere Marken auf der Personenkarte | Kilka oznaczeń na karcie osoby |
 | S4.4.2 | S4-research-from-the-app.md | aplikace 3.28.0 | platí | Hledání v Čeká na vyřízení | Searching Awaiting action | Suche in Wartet auf Bearbeitung | Wyszukiwanie w Czeka na załatwienie |
@@ -709,6 +714,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S4.4.15 | S4-research-from-the-app.md | aplikace 3.32.0, výzkum 1.37.0 | platí | Výzkum u stromu › Spouštění agenta: spouštět agenta bez potvrzení | Research for this tree › Starting the agent: start the agent without confirming | Forschung für diesen Stammbaum › Start des Agenten: Agenten ohne Bestätigung starten | Badanie dla drzewa › Uruchamianie agenta: start agenta bez potwierdzenia |
 | S4.4.16 | S4-research-from-the-app.md | aplikace 3.38.0 | platí | Filtr v Čeká na vyřízení | The filter in Awaiting action | Der Filter in Wartet auf Bearbeitung | Filtr w Czeka na załatwienie |
 | S4.4.17 | S4-research-from-the-app.md | aplikace 3.38.0, výzkum 1.43.0 | platí | Výzkum u stromu › Agent, model a důkladnost | Research for this tree › Agent, model and thoroughness | Forschung für diesen Stammbaum › Agent, Modell und Gründlichkeit | Badanie dla drzewa › Agent, model i dokładność |
+| S4.4.18 | S4-research-from-the-app.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Odpovědět v aplikaci | Answering in the app | In der App antworten | Odpowiedź w aplikacji |
 | S4.5 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Akce, které otevřou výzkum | Actions that open the research | Aktionen, die die Forschung öffnen | Działania, które otwierają badanie |
 | S4.5.1 | S4-research-from-the-app.md | aplikace 3.21.0 | platí | Značky akcí | Action marks | Marken der Aktionen | Oznaczenia działań |
 | S4.5.2 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Kde akce jsou | Where the actions are | Wo die Aktionen sind | Gdzie są działania |
@@ -804,11 +810,14 @@ nenapsáno) · `neplatí od <verze>`.
 | S10.1.1 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Jak se čte číslo domu | How a house number is read | Wie eine Hausnummer gelesen wird | Jak odczytuje się numer domu |
 | S10.1.2 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Čísla v čase, spojení a jméno po chalupě | Numbers over time, merging and the house name | Nummern im Lauf der Zeit, Zusammenführen und Hausname | Numery w czasie, połączenie i nazwa domu |
 | S10.2 | S10-houses.md | aplikace 3.33.0 | platí | Okno Domy | The Houses window | Das Fenster Häuser | Okno Domy |
+| S10.2.1 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce na mapě | A town's houses on the map | Häuser eines Ortes auf der Karte | Domy miejscowości na mapie |
 | S10.3 | S10-houses.md | aplikace 3.33.0 | platí | Stránka domu | The house page | Die Hausseite | Strona domu |
 | S10.3.1 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Mapa a poloha domu | Map and location of the house | Karte und Lage des Hauses | Mapa i położenie domu |
 | S10.3.2 | S10-houses.md | aplikace 3.33.0 | platí | Uložená stránka domu a ochrana lidí | The saved house page and protecting people | Die gespeicherte Hausseite und der Schutz von Personen | Zapisana strona domu i ochrona osób |
 | S10.3.3 | S10-houses.md | aplikace 3.33.0 | platí | Časová osa ze zápisů stromu | The timeline from the tree's records | Die Zeitleiste aus den Einträgen des Stammbaums | Oś czasu z zapisów drzewa |
 | S10.3.4 | S10-houses.md | aplikace 3.33.0 | platí | Poloha domu ve výstupech | The house location in outputs | Die Lage des Hauses in Ausgaben | Położenie domu w wynikach |
+| S10.3.5 | S10-houses.md | aplikace 3.39.0 | platí | Portrét domu | House portrait | Hausporträt | Portret domu |
+| S10.3.6 | S10-houses.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Dohledat portrét domu | Look up house portrait | Hausporträt suchen | Wyszukaj portret domu |
 | S10.4 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Vyžádat historii domu | Requesting a house's history | Die Geschichte eines Hauses anfordern | Zamówić historię domu |
 | S10.4.1 | S10-houses.md | výzkum 1.38.0 | platí | Vyžádání v terminálu a z odkazu | Requesting in the terminal and from a link | Anfordern im Terminal und über einen Link | Zamówienie w terminalu i z linku |
 | S10.5 | S10-houses.md | výzkum 1.38.0 | platí | Historie domů: domy samy | House history: houses on their own | Hausgeschichte: Häuser von selbst | Historia domów: domy same |
@@ -818,6 +827,9 @@ nenapsáno) · `neplatí od <verze>`.
 | S10.6.2 | S10-houses.md | výzkum 1.38.0 | platí | Převzaté údaje s pramenem na webu | Taken-over facts with a source on the web | Übernommene Angaben mit Quelle im Web | Przejęte dane ze źródłem w sieci |
 | S10.7 | S10-houses.md | výzkum 1.38.0, aplikace 3.33.0 | platí | Podoba domu | The look of the house | Das Aussehen des Hauses | Wygląd domu |
 | S10.7.1 | S10-houses.md | aplikace 3.33.0 | platí | Fotky domu a obce ve výstupech | Pictures of the house and the town in outputs | Bilder des Hauses und des Ortes in Ausgaben | Zdjęcia domu i miejscowości w wynikach |
+| S10.7.2 | S10-houses.md | výzkum 1.44.0, aplikace 3.39.0 | platí | Obrázek domu ve výzkumu: `strom house add look-picture`, `strom house picture` | A picture of the house in the research: `strom house add look-picture`, `strom house picture` | Ein Bild des Hauses in der Forschung: `strom house add look-picture`, `strom house picture` | Zdjęcie domu w badaniu: `strom house add look-picture`, `strom house picture` |
+| S10.7.3 | S10-houses.md | výzkum 1.44.0 | platí | Hledání obrázku domu: `strom house candidates`, `strom house add look-map` | Looking for a picture of the house: `strom house candidates`, `strom house add look-map` | Suche nach einem Bild des Hauses: `strom house candidates`, `strom house add look-map` | Wyszukiwanie zdjęcia domu: `strom house candidates`, `strom house add look-map` |
+| S10.7.4 | S10-houses.md | výzkum 1.44.0, aplikace 3.39.0 | platí | Obrázky pro soukromé použití | Pictures for private use | Bilder für private Nutzung | Obrazy do użytku prywatnego |
 | S10.8 | S10-houses.md | výzkum 1.38.0, aplikace 3.33.0 | platí | Vlastní rešerše a materiál k domu | Own research and material for a house | Eigene Recherche und Material zum Haus | Własna kwerenda i materiał do domu |
 | S10.9 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Probrat dům s agentem | Discussing a house with the agent | Ein Haus mit dem Agenten besprechen | Omówić dom z agentem |
 | S10.10 | S10-houses.md | aplikace 3.33.0 | platí | Domy v knize a ve stránkách | Houses in the book and the pages | Häuser im Buch und in den Seiten | Domy w księdze i na stronach |
@@ -838,3 +850,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S11.7 | S11-protecting-living-people.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Ochrana v souborech výzkumu | Protection in the research's files | Schutz in den Dateien der Forschung | Ochrona w plikach badania |
 | S11.8 | S11-protecting-living-people.md | výzkum 1.40.0 | platí | Rodokmen osoby ze souboru výzkumu | A person's family tree from the research's file | Stammbaum einer Person aus der Datei der Forschung | Rodowód osoby z pliku badania |
 | S11.8.1 | S11-protecting-living-people.md | výzkum 1.41.0 | platí | Rozšířený rodokmen osoby pro další výzkum | A person's family tree extended for further research | Stammbaum einer Person erweitert für weitere Forschung | Rodowód osoby rozszerzony do dalszych badań |
+| S12 | S12-an-agent-that-controls-the-screen.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Práce s agentem, který ovládá obrazovku | Working with an agent that controls the screen | Arbeit mit einem Agenten, der den Bildschirm steuert | Praca z agentem, który steruje ekranem |
+| S12.1 | S12-an-agent-that-controls-the-screen.md | výzkum 1.29.0 | platí | Co Strom hlídá a co ne | What Strom watches and what not | Was Strom überwacht und was nicht | Czego Strom pilnuje, a czego nie |
+| S12.2 | S12-an-agent-that-controls-the-screen.md | aplikace 3.39.0 | platí | Co jde na obrazovce udělat | What can be done on the screen | Was sich auf dem Bildschirm erledigen lässt | Co można zrobić na ekranie |
+| S12.3 | S12-an-agent-that-controls-the-screen.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Co zůstává člověku | What stays with the person | Was dem Menschen bleibt | Co pozostaje człowiekowi |

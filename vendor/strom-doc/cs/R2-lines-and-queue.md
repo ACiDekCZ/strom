@@ -289,6 +289,30 @@ velikosti. Větev s vlastní volbou a volba **nikdy** návrh nedostanou.
 
 <!-- zdroj: research:src/core/offline.ts:449-455 grows · config.ts SUGGEST_TASKS=10, SUGGEST_PERSONS=5 · cs.json ui.wait.branch.done.keep · src/commands/offline.ts:142 offline answer (person) · app:src/ui/research-offline-ui.ts answerGrowingBranch · strings.ts live.setSuggest, live.branchAddPaused -->
 
+<a id="R2.3.3"></a>
+### R2.3.3 Návrhy linií: `strom research suggest`
+
+Výzkum navrhuje nové linie ze stromu, jak je: pravidly, bez agenta, nic nezapisuje.
+
+| Druh | Kdy vznikne |
+|---|---|
+| konec stromu (S-A-P…) | předkové hlavní osoby a jejích partnerů do 10 generací bez známých rodičů, které nepokrývá žádná běžící linie; jeden návrh na každou část rodokmenu bez linie, když má aspoň dva konce nebo by linie hned dostala dva úkoly |
+| větev (S-B-P…) | větev mimo linie, která narostla, totéž co návrh v **Čeká na vyřízení** ([R2.3.2](#R2.3.2)) |
+
+- **Hranice:**
+  - nejvýš 3 návrhy jednoho druhu a 5 celkem, nejbližší hlavní osobě první;
+  - návrh, který člověk zavře, se vrátí jednou: nejdřív po `queue.suggestAgainDays` dnech (výchozí 30, 1 až 365)
+    a jen když větev narostla na dvojnásobek (předků bez rodičů nebo úkolů) nebo dosáhla vyšší generace;
+  - ne v archivu a ne s `queue.suggestLines no`;
+  - zavřít a vrátit návrh smí jen člověk.
+- **Ovládání:** terminál: `strom research suggest`, `--closed`, `strom research suggest S-A-P… --close`,
+  `--reopen`; linie z návrhu `strom research new … --person … --direction … --suggestion S-…` (u větve `--branch
+  B-…`); `strom config set queue.suggestAgainDays <n>`. Aplikace: **Návrhy linií (N)**
+  ([S4.3.4](S4-research-from-the-app.md#S4.3.4)).
+- **Platí od:** výzkum 1.44.0
+
+<!-- zdroj: strom help research suggest · research:4bb83f65 src/core/suggest.ts · src/core/config.ts SUGGEST_AGAIN_DAYS 30, SUGGEST_AGAIN_DAYS_MAX 365, queue.suggestLines, queue.suggestAgainDays · CHANGELOG.cs.md 1.44.0 „Navržené linie“ · dirigent:spec/183 -->
+
 <a id="R2.4"></a>
 ## R2.4 Proč úkol stojí, kde stojí
 

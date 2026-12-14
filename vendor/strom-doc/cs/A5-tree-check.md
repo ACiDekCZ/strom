@@ -22,7 +22,7 @@ Výzkum má vlastní kontrolu `strom check` ([R5](R5-conflicts.md)). Ta tu popsa
    sezení a čerpá přitom předplatné AI ([A5.13](#A5.13)). Nálezy se ve zprávě ukazují, jak přibývají.
 
 - **Co se ukládá:** zpráva v datech stromu: rozsah, počty, řádky kontrol a kroky. Strom drží novou zprávu a jednu
-  předchozí ([A5.1.5](#A5.1.5)). Seznam chyb v datech se neukládá; spočítá se při každém otevření zprávy znovu. AI
+  předchozí ([A5.1.5](#A5.1.5)), od aplikace 3.39.0 dvě z každého rozsahu ([A5.1.10](#A5.1.10)). Seznam chyb v datech se neukládá; spočítá se při každém otevření zprávy znovu. AI
   kontrola, její nálezy a rozhodnutí o nich jsou ve výzkumu (zpráva C…); zpráva v aplikaci na ni jen odkazuje.
 - **Co se nemění:** strom ani výzkum. Opravu dělá člověk, nebo agent až po přijetí nálezu jako úkol fronty
   ([A5.1.8](#A5.1.8)).
@@ -71,11 +71,15 @@ Každý nález v **Chyby v datech** má závažnost:
     společné údaje se liší, s **Sjednotit…** a **Oddělit rozdílnou kopii** ([A10.3](A10-shared-events.md#A10.3)).
   - **Od aplikace 3.33.0:** chyby mají vlastní pododdíl **Chyby**. V **K ověření** zůstávají nálezy k ověření.
   - **Od aplikace 3.33.0:** v režimu prohlížení se **Kontrola stromu** neotevře, ani klávesou nebo odkazem;
-    **Přehled stromu** je bez oddílu **Kvalita dat** ([A9.9](A9-using-the-app.md#A9.9)).
-- **Ovládání:** **Přehled stromu → Kvalita dat → Kontrola stromu** ([A5.8](#A5.8)): **Zkontrolovat strom…** (jen
-  v otevřeném stromu) a **Zpráva ›** (poslední zpráva celého stromu). Rovnou do **Chyby v datech** vedou **Rychlé
-  akce → Chyby v datech ›**, řádek „n stop ›“ v **Konzistence** (jen **Stopy**) a karta s chybami v **Na co se
-  zaměřit**. Osobu a linii kontroluje [A5.1.2](#A5.1.2).
+    **Přehled stromu** je bez oddílu **Kvalita dat** ([A9.9](A9-using-the-app.md#A9.9)). Od aplikace 3.39.0 jde
+    v režimu prohlížení uloženou zprávu přečíst ([A5.1.10](#A5.1.10)).
+  - **Od aplikace 3.39.0:** **Akce** mají **Kontrola stromu** místo **Kvalita dat**; počty mají všude jedno znění
+    („2 chyby, 7 k ověření · 11 stop“) a strom jen se stopami má souhrn „Kontrola nenašla nic, co by strom
+    brzdilo.“ ([A5.1.10](#A5.1.10)).
+- **Ovládání:** **Akce › Kontrola stromu** ([A5.1.10](#A5.1.10)); **Přehled stromu → Kvalita dat → Kontrola
+  stromu** ([A5.8](#A5.8)): **Zkontrolovat strom…** (jen v otevřeném stromu) a **Zprávy ›**. Rovnou do **Chyby
+  v datech** vedou **Ukázat ve zprávě ›** a „n stop ›“ (jen **Stopy**) v bloku **Chyby v datech** a karta s chybami
+  v **Na co se zaměřit**. Osobu a linii kontroluje [A5.1.2](#A5.1.2).
   Od aplikace 3.27.0 i **Kvalita dat ›** v bublině nálezu v pohledu Tabulka: otevře **Chyby v datech** na skupině
   toho nálezu (u nálezu označeného **Není chyba** na seznamu označených).
   Po importu a po sloučení: [A5.4](#A5.4).
@@ -141,6 +145,8 @@ tlačítko jmenuje **Spustit kontrolu**.
   - na stránce osoby v oddílu výzkumu **Kontrola osoby ›** s „naposledy 12. 3. 2025“, když osoba už zprávu má
     (rozsah **Osoba**);
   - v nabídce **⋯** linie **Zkontrolovat linii…** (rozsah **Linie**).
+  - od aplikace 3.39.0 **Akce › Kontrola stromu** › **Zkontrolovat…**; na stránce osoby řádek **Kontrola osoby**
+    s **Zkontrolovat…** ([A5.1.10](#A5.1.10)).
   - **Zkontrolovat osobu…** a **Kontrola osoby ›** jsou jen u stromu z výzkumu, ne v uloženém HTML a od aplikace
     3.33.0 ani v režimu prohlížení ([A9.9](A9-using-the-app.md#A9.9)).
     **Zkontrolovat osobu…** není u zástupné osoby. Uložená stránka osoby řádek nemá.
@@ -247,6 +253,8 @@ Zpráva se uloží do dat stromu, takže jde i do zálohy a JSON. Strom drží n
     jiný.“) a chyby v datech neukazuje („Chyby v datech starší zprávy se neukládají; nová kontrola ukáže ty
     aktuální.“).
   - Data ve zprávě jsou bez roku, když jsou z letošního roku („12. 3.“).
+  - **Od aplikace 3.39.0:** místo **Starší zprávy ▾** je seznam **Zprávy** se dvěma zprávami z každého rozsahu
+    a starší zpráva má **Otevřít aktuální** ([A5.1.10](#A5.1.10)).
   - **Uložit HTML** uloží soubor „Kontrola stromu – Horákovi – 2026-03-12.html“ bez tlačítek a se všemi oddíly
     rozbalenými. Jména žijících osob nahradí „…“ a připíše „Žijící osoby jsou skryté podle nastavení výstupů.“
     Kdo je žijící osoba: [S11.1](S11-protecting-living-people.md#S11.1).
@@ -264,7 +272,7 @@ Zpráva se uloží do dat stromu, takže jde i do zálohy a JSON. Strom drží n
     má řádek „Tisk a uložení HTML: Ve výstupu jsou 3 žijící osoby: Iniciály + rok narození · výchozí z Nastavení“.
     Řádky zprávy jdou z chráněného stromu: pod **Skrýt jména** bez roku narození žijících, pod **Vynechat žijící**
     bez nálezu, který se týká jen žijících ([S11.4](S11-protecting-living-people.md#S11.4)).
-- **Ovládání:** v hlavičce zprávy **Starší zprávy ▾**, **Tisk**, **Uložit HTML**, **Zkontrolovat znovu…**; na
+- **Ovládání:** v hlavičce zprávy **Starší zprávy ▾** (od aplikace 3.39.0 seznam **Zprávy**), **Tisk**, **Uložit HTML**, **Zkontrolovat znovu…**; na
   telefonu v nabídce **…**. **Zkontrolovat znovu…** u zprávy po importu nechá rozsah **Co přibylo importem**
   a **Celý strom** je o klik vedle. Import, který vlastní osoby nemá (třeba soubor JSON do nového stromu), se
   kontroluje znovu jako celý strom.
@@ -298,6 +306,8 @@ data a navrhuje opravy. Nic nemění bez přijetí. Čerpá předplatné.“ Za�
 - **Hranice:**
   - **Vybrat doporučené** zaškrtne doporučené kontroly, **Žádnou** zruší všechny. Kontrola se značkou **náročné** se
     sama nezaškrtne nikdy. Volba se pamatuje pro každý strom na tomto zařízení; strom bez ní začne doporučenými.
+  - **Od aplikace 3.39.0:** volba začíná bez zaškrtnuté AI kontroly, s **Doporučené (n)** a **Jako minule (n AI
+    kontrol)**, a nad tlačítkem říká, co se stane ([A5.1.11](#A5.1.11)).
   - **Odhad:** nad tlačítky „Zabudované hned. AI: asi 20–45 min práce agenta, nejvýš 30 nálezů.“, u každé kontroly
     „asi 5–10 min“. Odhad dává výzkum podle počtu osob v rozsahu (do té doby „AI: odhad dá výzkum.“). Po každé
     změně volby se ptá znovu.
@@ -354,6 +364,8 @@ nemění. Zpráva i **Přehled stromu** ukazují, jak daleko je.
     **Nálezy AI**, jinak otevře uloženou zprávu té kontroly (bez ní nejnovější) na **Nálezy AI**.
   - Výzkum, který neběží: „Nálezy jsou ve výzkumu; ukážou se, když běží.“
   - **Zastavit** není u starší zprávy, ve stromu jen ke čtení a na telefonu, tabletu nebo dalším počítači.
+  - **Od aplikace 3.39.0 (výzkum 1.44.0):** AI kontrola může začít hned vedle běžícího výzkumu, v jeho terminálu
+    ([A5.1.11](#A5.1.11)).
 - **Ovládání:** oddíl **Nálezy AI** zprávy; řádek **Kontrola stromu** v **Přehled stromu → Kvalita dat**
   ([A5.8](#A5.8)) · terminál `strom health list`, `strom health stop` ([A5.9.1](#A5.9.1)).
 - **Platí od:** aplikace 3.33.0 (výzkum 1.38.0)
@@ -428,6 +440,78 @@ a výzkumu ([A5.1.3](#A5.1.3), [A5.1.4](#A5.1.4)); AI je jen přeřadí a řekne
 - **Platí od:** aplikace 3.33.0 (výzkum 1.38.0)
 
 <!-- zdroj: app:33725830, c10e7295 src/ui/tree-health-findings-ui.ts healthAiOrder, healthAiOrderDay (aiOrderPlacesSteps), healthAiSummary (state done) · src/research-health-ai.ts orderedSteps, aiOrderPlacesSteps · src/ui/tree-health-ui.ts healthSummaryHtml (lead = healthAiSummary ?? …), healthStepsHtml (byAi orderByAi) · strings.ts health.orderByAi · research:d8742230 src/commands/health.ts audit order (nejvýš 10; line-stuck, sent-old, decide, queue-empty, fix, verify-line, edge, material, check), audit summary -->
+
+<a id="A5.1.10"></a>
+### A5.1.10 Zprávy na jednom místě a tečka nových nálezů
+
+**Akce › Kontrola stromu** otevře okno se seznamem **Zprávy** vlevo a jednou zprávou vpravo. Strom bez zprávy má
+v nabídce místo toho **Zkontrolovat strom…**.
+
+| Kde | Co ukáže |
+|---|---|
+| **Zprávy** | každá uložená zpráva: rozsah (**Celý strom**, „Osoba Jan Horák“, „Linie …“, „Import …“), datum, „zabudované + 3 AI“, stav AI („AI běží · 2 z 7 kontrol“, „hotovo · 6 nálezů, 2 nové“, „AI kontrola zastavena“, „AI kontrola se nepovedla“), u starší zprávy téhož rozsahu „starší“; nahoře **Zkontrolovat…** a filtr **Vše** · **Strom** · **Osoby** · **Linie** · **Import** |
+| **Akce › Kontrola stromu** | zprávu s nepřečtenými nálezy AI, jinak nejnovější zprávu celého stromu, jinak nejnovější zprávu jakéhokoli rozsahu |
+| stránka osoby › **Pro badatele** | řádek **Kontrola osoby** se stavem („zatím žádná“, den a kroky poslední zprávy, „AI čeká“, „AI běží · 2 z 7“, „hotovo · 2 nové nálezy“), **Zpráva ›** a **Zkontrolovat…** |
+| karta osoby, **⋯** linie | **Zpráva kontroly osoby ›**, **Zpráva kontroly linie ›**: poslední zpráva bez nové kontroly; řádek linie „AI běží“, dokud její AI kontrola čeká nebo běží |
+
+- **Tečka:** hotová AI kontrola s novými nálezy dá tečku u **Kontrola stromu**, u **Akce** a u řádku stromu (s počtem
+  takových zpráv, „Hotové AI kontroly s novými nálezy: 2“), u **⋯** linie a u řádku **Kontrola osoby**. Zmizí, když
+  se zpráva otevře. Dokud AI kontrola čeká nebo běží, má **Kontrola stromu** v nabídce „běží“.
+- **Kolik zpráv:** z každého rozsahu poslední dvě, nejvýš 20 ve stromu („Zprávy jsou uložené v datech stromu (záloha
+  a JSON); z každého rozsahu poslední dvě.“). Zpráva s běžící, nepřečtenou nebo nerozhodnutou AI kontrolou se
+  nevyřadí.
+- **Zpráva:** začíná „Nejdřív:“ s prvním krokem a jeho tlačítkem. Pod tlačítkem, které mění jinde, stojí co:
+  „Změní data stromu; jde vrátit.“ nebo „Přidá úkol do fronty výzkumu.“. Zašedlé tlačítko má vedle sebe důvod.
+- **Zpráva osoby nebo linie** ukazuje jen své kroky a **Chyby v datech** jen svých osob; kroky celého stromu jen
+  počítá („Kroky celého stromu: 4“, **Zpráva celého stromu ›**). Osoba nebo linie, která už ve stromu není: „Osoba
+  (již není)“, „Linie (již není)“, „Osoba už ve stromu není.“.
+- **Starší zpráva** je jen ke čtení: „Starší zpráva z 4. 2., jen ke čtení. Kroky a jejich akce jsou v aktuální
+  zprávě.“ s **Otevřít aktuální**. Její nálezy AI jde dál rozhodnout.
+- **Jedno znění počtů** v Přehledu stromu, na kartě v **Na co se zaměřit**, v souhrnu i v oddílu zprávy: „2 chyby,
+  7 k ověření · 11 stop“, bez chyb „bez chyb“. Stopy se k chybám nepřičítají.
+- Strom, ve kterém zbývají jen stopy, má souhrn „Kontrola nenašla nic, co by strom brzdilo.“.
+- **Telefon:** okno ukáže nejdřív seznam zpráv, po klepnutí zprávu se **Zpět na Zprávy**. Na telefonu, tabletu
+  nebo dalším počítači připojeném přes síť nálezy AI rozhodnout nejde („Nálezy jde rozhodnout na počítači
+  s výzkumem.“).
+- **Režim prohlížení:** uloženou zprávu jde přečíst, kontrolu spustit ne.
+- **Ovládání:** **Akce › Kontrola stromu**; **Přehled stromu → Kvalita dat → Kontrola stromu → Zprávy ›**
+  ([A5.8](#A5.8)); stránka osoby › **Kontrola osoby**; karta osoby; **⋯** linie.
+- **Platí od:** aplikace 3.39.0
+
+<!-- zdroj: app:44aadd70 src/tree-health.ts keepHealthReports (2 na rozsah, 20 celkem, běžící/nepřečtená/nerozhodnutá AI se nevyřadí), pickMenuReport (D2), healthCountsText · 2c226c60 src/ui/tree-health-dialog-ui.ts (seznam zpráv, firstStep, effectData, effectTask, olderReadOnly, openCurrent, telefon backToReports) · 3db05bd1 src/ui/tree-actions.ts healthRows (health.title/checkTree, healthMenuSignal unread → dot, menuUnread, menuRunning) · eed850ab src/ui/person-page-ui.ts (pageTitle, pageNone, pageOpen, pageCheck, pageNew, pageQueued, pageRunning), menuPersonReport · a71f3f7b menuLineReport, lineRunning · 412d19a3 · 2a7fe47c · strings.ts health.reportsTitle, checkDots, olderTag, repMeta, repDone, repRunning, repStopped, repFailed, repsFilter, footKept, treeSteps, treeReport, repPersonGone, repLineGone, personGone, deviceDecide · app:ee8531f4 · CHANGELOG.cs.md 3.39.0 „Kontrola stromu na jednom místě“ · dirigent:spec/184 -->
+
+<a id="A5.1.11"></a>
+### A5.1.11 AI kontrola hned, nebo po aktuálním úkolu
+
+Volba **Zkontrolovat…** začíná bez zaškrtnuté AI kontroly. **Doporučené (n)** zaškrtne doporučené, **Jako minule
+(n AI kontrol)** volbu minulé kontroly. Nad tlačítkem stojí, co se stane: „Jen zabudované kontroly: hned a zdarma.
+Zpráva se otevře.“, nebo rozsah, počet AI kontrol, odhad a „čerpá předplatné“ („Celý strom · 3 AI kontroly · asi
+20–45 min · čerpá předplatné. Nálezy přijdou do této zprávy; po doběhnutí je ukáže tečka u „Kontrola stromu“.“).
+
+S AI kontrolou a výzkumem, který právě pracuje, nabídne volba **Začne**:
+
+| Volba | Co se stane |
+|---|---|
+| **Hned (vedle běžícího výzkumu)** (výchozí) | otevře se terminál výzkumu a druhý agent začne hned; oba čerpají totéž předplatné |
+| **Po aktuálním úkolu** | úkol jde ve frontě výzkumu na začátek: „Začne po aktuálním úkolu (před ní 2 úkoly, asi za 20 min).“ |
+
+- **Hranice:**
+  - Výzkum, který nic nedělá, volbu nemá: „Výzkum teď nic nedělá: kontrola začne hned v terminálu výzkumu.“
+  - Když už běží nejvíc agentů najednou ([S4.4.12](S4-research-from-the-app.md#S4.4.12)), je **Hned** vypnuté:
+    „Teď už běží 2 agenti (nejvíc 2). Kontrola začne po aktuálním úkolu (…).“
+  - Velká kontrola na víc sezení u výzkumu, který ji v témže běhu nedokončí: „Velká kontrola: zbytek dokončí výzkum
+    po aktuálním úkolu.“ Výzkum 1.44.0 a novější vezme kontrolu vrácenou nedokončenou na časovém limitu znovu v témže
+    běhu, nejvýš do jejího odhadu a jednoho sezení navíc.
+  - Telefon, tablet, další počítač a starší výzkum volbu nemají; kontrola jde do fronty jako dřív.
+  - AI kontrola stejného rozsahu, která už čeká nebo běží, se otevře místo druhé („AI kontrola už běží · otevřít“,
+    „AI kontrola už čeká · otevřít“). Dokud běží, jde hned přepočítat jen zabudované kontroly.
+  - Po stisku zpráva ukáže „AI kontrola se zakládá…“. Výzkum, který neodpoví včas: „Výzkum neodpověděl včas. Jestli
+    AI kontrolu založil, ukáže se tady.“ (ne chyba). Kontrola puštěná hned má v **Nálezy AI** „AI kontrola běží
+    v terminálu výzkumu · hotovo 3 z 7 kontrol“.
+- **Ovládání:** **Zkontrolovat…** › **AI kontroly** › **Začne**.
+- **Platí od:** aplikace 3.39.0 (výzkum 1.44.0: běh vedle běžícího výzkumu a pokračování v témže běhu)
+
+<!-- zdroj: app:d909fd5e, 2b94f7c0 src/research-health-ai.ts healthWhenOffer (choose/idle/after, limit, finishes = health.now), healthWhenDefault (now, kromě limitu), healthStartMark (now → work, after → health-run) · src/ui/tree-health-dialog-ui.ts healthDialogWhenHtml, healthDialogEstimateHtml, healthDialogAfterWait, aiLast, aiRecommended · src/ui/tree-health-findings-ui.ts runInTerminal, aiTimeout · strings.ts health.estBuiltinOnly, estWithAi, estBusy, whenLabel, now, after, nowTwoAgents, nowOpens, afterWait, idleNow, nowLimit, nowBigA, effectQueue, aiBusyOpen, aiWaitOpen, aiCreating, aiTimeout · research 1.44.0 CHANGELOG.cs.md „Kontrola stromu vedle výzkumu v práci“ (research:4bb83f65) -->
 
 <a id="A5.2"></a>
 ## A5.2 Vazby v rodině
@@ -733,12 +817,12 @@ nálezů a bez dvojic, které výzkum rozlišil.
 
 | Blok | Co ukazuje |
 |---|---|
-| **Kontrola stromu** | „Naposledy 12. 3. 2025 · 3 doporučené kroky“ nebo „Zatím neproběhla“; **Zpráva ›** (poslední zpráva celého stromu), **Zkontrolovat strom…** ([A5.1.2](#A5.1.2)); jen strom s osobami. Stav AI kontroly výzkumu: „AI kontrola čeká ve frontě“, „Běží AI kontrola · 3 z 7“ s pruhem, nebo „2 nálezy AI čekají na rozhodnutí“ ([A5.1.7](#A5.1.7)) |
-| **Konzistence** | souhrn („2 chyby, 1 k ověření, 3 stopy.“), 5 nejzávažnějších chyb a nálezů k ověření, „a dalších n…“, řádek „n stop ›“; u nálezu domu „Dům: Lhota čp. 12“ ([A5.10](#A5.10), [S10.11](S10-houses.md#S10.11)), u čísla bez obce jeho údaj („Bydliště 1851: čp. 27“) |
+| **Kontrola stromu** | „Naposledy 12. 3. · celý strom · 3 doporučené kroky“ (od aplikace 3.39.0 zpráva, kterou otevře **Akce › Kontrola stromu**, s rozsahem) nebo „Zatím žádná zpráva“; **Zprávy ›**, **Zkontrolovat strom…** ([A5.1.2](#A5.1.2)); jen strom s osobami. Stav AI kontroly výzkumu: „AI kontrola čeká ve frontě“, „Běží AI kontrola · 3 z 7“ s pruhem, „AI kontrola hotová · 2 nové nálezy“ s tečkou, nebo „2 nálezy AI čekají na rozhodnutí“ ([A5.1.7](#A5.1.7)) |
+| **Chyby v datech** (do aplikace 3.38.0 **Konzistence**) | od aplikace 3.39.0 jen počty („2 chyby, 7 k ověření · 11 stop“, jinak „bez chyb“), **Ukázat ve zprávě ›** a „11 stop ›“. Do aplikace 3.38.0 souhrn, 5 nejzávažnějších chyb a nálezů k ověření, „a dalších n…“, u nálezu domu „Dům: Lhota čp. 12“ ([A5.10](#A5.10), [S10.11](S10-houses.md#S10.11)) |
 | **Úplnost dat** | podíl osob s **Datum narození**, **Datum úmrtí (u zemřelých)**, **Místo narození**, **Fotografie**; pod 50 % zvýrazněno; „Obsah stromu:“ (fotky, události, prameny, přílohy) |
 | **Jistota údajů z výzkumu**, **Kde chybí doklady** | doložení, viz [R3.8](R3-verification-and-citation.md#R3.8) a [A3](A3-evidence-in-the-app.md) |
 | **Struktura** | počet svazků; nespojené části, nebo „Všechny osoby jsou propojeny do jedné rodiny.“ |
-| **Rychlé akce** | **Chyby v datech ›**, **Vyčistit osiřelá místa (n)**, **Rozdělit na rodiny** |
+| **Rychlé akce** | **Vyčistit osiřelá místa (n)**, **Rozdělit na rodiny**; do aplikace 3.38.0 i **Chyby v datech ›** |
 
 - **Hranice:**
   - Nad 10 MB fotek a příloh přibude upozornění („Média mají přes 10 MB. Soubor stromu se pomaleji ukládá a sdílí.“). Osiřelé místo je místo, na které nic neodkazuje.
@@ -750,12 +834,17 @@ nálezů a bez dvojic, které výzkum rozlišil.
     (dřív **Detaily validace** a dialog **Validace stromu**).
   - **Od aplikace 3.33.0:** stav AI kontroly ukáže blok jen v otevřeném stromu, když běží výzkum téhož stromu.
     Jde o poslední AI kontrolu výzkumu; nerozhodnuté nálezy počítá, až skončí.
-- **Ovládání:** **Přehled stromu → Kvalita dat**; v nabídce stromu i přímo **Kvalita dat**.
+  - **Od aplikace 3.39.0:** **Ukázat ve zprávě ›** a „n stop ›“ nevytvoří novou zprávu: přepočítají zabudované
+    kontroly poslední zprávy celého stromu na místě (stejná zpráva a datum, „zabudované přepočítány 14:05“) a její
+    nálezy AI nechají. Novou zprávu vytvoří, jen když strom žádnou zprávu celého stromu nemá. Stejně karta v **Na co
+    se zaměřit** a odkaz z pohledu Tabulka. Zpráva má **Přehled stromu ›** zpátky.
+- **Ovládání:** **Přehled stromu → Kvalita dat**; v nabídce stromu do aplikace 3.38.0 i přímo **Kvalita dat**, od
+  aplikace 3.39.0 na jejím místě **Kontrola stromu** ([A5.1.10](#A5.1.10)).
   Akce, které mění data, jdou jen v otevřeném stromu.
 - **Platí od:** aplikace 3.13.0; stopy a značky 3.17.0; „k ověření“ místo „varování“ 3.27.0; blok **Kontrola stromu**
-  3.33.0
+  3.33.0; blok **Chyby v datech** jen s počty a **Ukázat ve zprávě ›** 3.39.0
 
-<!-- zdroj: app:src/ui/tree-overview.ts:101 TOP_ISSUES, :108 LOW_SHARE, :1882 treeOverviewQualityHtml, :925 selectFocusCards · src/ui/tree-actions.ts:191 overview-quality · strings.ts treeOverview.consistencyTitle, completenessTitle, field*, contentLabel, mediaWarning, structureTitle, allConnected, quickActions, actValidation, actCleanPlaces, actSplitFamilies, cardValidation · 3.33.0: app:988b0f86 src/ui/tree-overview.ts blok check (q.persons === 0 → bez bloku, last = healthReports scope tree, lastRun, stepsCount, notRun, report, checkTree jen st.active, disabledHint), akce health, health-report, validation, validation-leads · strings.ts health.title, lastRun, notRun, report, checkTree, treeOverview.actValidation „Chyby v datech ›“ · app:33725830 src/ui/tree-overview.ts aiRun (st.active, liveSession health.last, !ended, treeId), rowQueued, rowRunning, rowFindings (counts.new) · app:63230199 src/ui/tree-overview.ts consistencyFindingSubject (findingHouse, houseNumberNoTown subject) · ověřeno na app:c10e7295 -->
+<!-- zdroj: app:src/ui/tree-overview.ts:101 TOP_ISSUES, :108 LOW_SHARE, :1882 treeOverviewQualityHtml, :925 selectFocusCards · src/ui/tree-actions.ts:191 overview-quality · strings.ts treeOverview.consistencyTitle, completenessTitle, field*, contentLabel, mediaWarning, structureTitle, allConnected, quickActions, actValidation, actCleanPlaces, actSplitFamilies, cardValidation · 3.33.0: app:988b0f86 src/ui/tree-overview.ts blok check (q.persons === 0 → bez bloku, last = healthReports scope tree, lastRun, stepsCount, notRun, report, checkTree jen st.active, disabledHint), akce health, health-report, validation, validation-leads · strings.ts health.title, lastRun, notRun, report, checkTree, treeOverview.actValidation „Chyby v datech ›“ · app:33725830 src/ui/tree-overview.ts aiRun (st.active, liveSession health.last, !ended, treeId), rowQueued, rowRunning, rowFindings (counts.new) · app:63230199 src/ui/tree-overview.ts consistencyFindingSubject (findingHouse, houseNumberNoTown subject) · ověřeno na app:c10e7295 · 3.39.0: app:44aadd70 src/ui/tree-overview.ts treeOverviewQualityHtml (errorsRow, healthCountsHtml, showInReport, overviewLeads), openTreeHealthErrors (rebuiltAt) · 3db05bd1 overviewLast, noReport, reports, rowDoneNew · strings.ts treeOverview.errorsRow, showInReport, health.linkQuality, rebuiltAt · app:ee8531f4 -->
 
 <a id="A5.9"></a>
 ## A5.9 `strom health` v terminálu

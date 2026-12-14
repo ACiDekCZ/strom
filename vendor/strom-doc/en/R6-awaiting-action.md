@@ -477,6 +477,10 @@ the task to the queue, and the agent deals with it in its next work.
 - **Controls:** app: **Add a file** · terminal: **Add a file**, **Answer in words**;
   `strom intake <file> --answers T…`, `strom task wake T… --answer "<text>"`.
 - **Since:** research 1.3.0 (in words). As a file from 1.14.0.
+- **From research 1.44.0 (app 3.39.0):** an answer in words can also come from the app, with files: the files go
+  before the text and the task keeps waiting until the text arrives. An answered task goes first in the queue, and
+  until an agent takes it up the answer can be set right or taken back ([R6.7.4](#R6.7.4),
+  [S4.4.18](S4-research-from-the-app.md#S4.4.18)).
 
 <!-- zdroj: research:src/commands/intake.ts:164-205 (--answers) · src/core/taskfiles.ts fileRefused · src/commands/tasks.ts:969 answers · src/core/live.ts PUT /media X-Strom-Task -->
 
@@ -581,6 +585,32 @@ written as the person's answer, and the task goes first in the queue.
 - **Since:** research 1.37.0 (app 3.32.0)
 
 <!-- zdroj: research:9d626062 src/core/retry.ts retryOf (held, stopped, screen jen se svolením permitted, ruční awaits jen bookBrowserArchive permitted nebo viaConnector; ne letter/family/check/permission, proposal, awaitsCheck, waitPhaseOf ≠ todo, actsAsArchive), RETRY_MAX 3, RETRY_WINDOW_MS 24 h, when (HH:MM dnes, jinak humanWhen) · src/commands/tasks.ts retryWake (task.retry-answer, task.retry-person: isAgent nebo STROM_SESSION bez STROM_FOR_APP, task.not-waiting, task.changed --expect, task.retry-not, task.retry-limit; vše nebo nic pod zámkem; stateChange open, queueAt {do: next, at} stejný čas, retried {at, by, givenIn app, times}, poznámka retry.note/retry.note.app, saves bez taken zahozené) · src/core/queue.ts rankTasks (tried jen sezení po retried.at; returned → ne lacksImages/blocked) · src/cli/menu-waiting.ts (ui.wait.d.retry, ui.wait.a.retry, ui.wait.retry.until, ui.wait.retry.done, skupina back.length ≥ 2 ui.wait.group.retry) · assets/lang/cs.json retry.* · assets/archives.json mza.cz screenOnly /aron/ · src/core/live.ts POST /waiting/<T…> a /group/<key> {"do":"retry"}, feature waiting.retry · strom help task wake · CHANGELOG.cs.md 1.37.0 · dirigent:spec/089 K1.1–K1.5, K1.2b, K2.1, K3.1 · 1.39.0: research:c696ed2e src/core/retry.ts retryOf (kind letter/family/permission → nic; web/check/other bez awaits u bookBrowserArchive permitted → retry.web, jinak stav prohlížeče; other jen ownUrlOf; aside → retry.aside), resumeStoppedSaves (stopped bez held, heldTasks, retryLimit; open, queueAt next, retried, retry.note.resumed; neuložené SaveRecord zahozeny) · src/commands/session.ts resumeStopped (session start, strom run) · src/core/browserhelp.ts bookBrowserArchive (cesta z knownDisallow) · src/commands/tasks.ts retryWake (task.retry-not: „a letter, the family, an archive's permission, a request sent, a site or images its browser may not go to“), help task wake --retry · assets/lang/cs.json retry.web, retry.aside, retry.note.resumed · commits 165dd211, 9cdc7b7e · CHANGELOG.cs.md 1.39.0 (Zpět agentovi i víc z „Co čeká“) · dirigent:spec/089 K1.6–K1.9 -->
+
+<a id="R6.7.4"></a>
+### R6.7.4 The answer first in the queue, set right or taken back: `strom task answer`
+
+A person's answer waits for the agent's next session at the task. Until then the person can set it right or take it
+back.
+
+- **First in the queue:** `strom task wake T… --answer "…" --first` puts the answered task at the start of the queue
+  like a person's "do next" (behind the tasks put forward earlier). An answer from the app always goes this way.
+- **Answered:** `strom task show` writes "answered", `strom task list` marks the task.
+- **Setting right:** `strom task answer T… --edit "<text>"` writes the answer anew (at most 4000 characters); the task
+  keeps its place in the queue.
+- **Taking back:** `--undo` returns the task to waiting as it waited before the answer (what it waited for, the request
+  sent and its day); the place at the front of the queue the answer gave goes.
+- **Limits:**
+  - once a session takes the task up (even if it then returns it), the research refuses both setting right and taking
+    back;
+  - an answer from the time when the research did not keep the waiting, and the choice of the agent's browser, can
+    only be set right, not taken back;
+  - `--expect <at>`: only when the answer is still the one given then; otherwise refused;
+  - only a person: their terminal or the bridge of the Strom app, never an agent.
+- **Controls:** terminal: `strom task answer T… --edit "…"`, `strom task answer T… --undo`; app: **Queue** › **Edit
+  answer**, **Take back** ([S4.4.18](S4-research-from-the-app.md#S4.4.18)).
+- **Since:** research 1.44.0
+
+<!-- zdroj: strom help task answer, strom help task wake (--first) · research 1.44.0 CHANGELOG.cs.md „Odpovědi z aplikace Strom“ (research:4bb83f65) · dirigent:spec/185 -->
 
 <a id="R6.8"></a>
 ## R6.8 Books with the most tasks

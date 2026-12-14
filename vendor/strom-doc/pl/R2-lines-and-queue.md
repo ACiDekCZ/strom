@@ -308,6 +308,30 @@ dwukrotnej wielkości. Gałąź z własnym wyborem i wybór **nigdy** propozycji
 
 <!-- zdroj: research:src/core/offline.ts:449-455 grows · config.ts SUGGEST_TASKS=10, SUGGEST_PERSONS=5 · cs.json ui.wait.branch.done.keep · src/commands/offline.ts:142 offline answer (person) · app:src/ui/research-offline-ui.ts answerGrowingBranch · strings.ts live.setSuggest, live.branchAddPaused -->
 
+<a id="R2.3.3"></a>
+### R2.3.3 Propozycje linii: `strom research suggest`
+
+Badanie proponuje nowe linie z drzewa takiego, jakie jest: według reguł, bez agenta, niczego nie zapisuje.
+
+| Rodzaj | Kiedy powstaje |
+|---|---|
+| koniec drzewa (S-A-P…) | przodkowie osoby głównej i jej partnerów do 10 pokoleń bez znanych rodziców, których nie obejmuje żadna trwająca linia; jedna propozycja na każdą część rodowodu bez linii, gdy ma co najmniej dwa końce albo linia od razu dostałaby dwa zadania |
+| gałąź (S-B-P…) | gałąź poza liniami, która urosła, ta sama propozycja co w **Czeka na załatwienie** ([R2.3.2](#R2.3.2)) |
+
+- **Granice:**
+  - najwyżej 3 propozycje jednego rodzaju i 5 łącznie, najbliższe osobie głównej najpierw;
+  - propozycja, którą człowiek zamknie, wraca raz: najwcześniej po `queue.suggestAgainDays` dniach (domyślnie 30, od
+    1 do 365) i tylko gdy gałąź urosła dwukrotnie (przodków bez rodziców lub zadań) albo sięgnęła wyższego pokolenia;
+  - nie w archiwum i nie przy `queue.suggestLines no`;
+  - zamknąć i przywrócić propozycję może tylko człowiek.
+- **Obsługa:** terminal: `strom research suggest`, `--closed`, `strom research suggest S-A-P… --close`,
+  `--reopen`; linia z propozycji `strom research new … --person … --direction … --suggestion S-…` (przy gałęzi
+  `--branch B-…`); `strom config set queue.suggestAgainDays <n>`. Aplikacja: **Propozycje linii (N)**
+  ([S4.3.4](S4-research-from-the-app.md#S4.3.4)).
+- **Obowiązuje od:** badanie 1.44.0
+
+<!-- zdroj: strom help research suggest · research:4bb83f65 src/core/suggest.ts · src/core/config.ts SUGGEST_AGAIN_DAYS 30, SUGGEST_AGAIN_DAYS_MAX 365, queue.suggestLines, queue.suggestAgainDays · CHANGELOG.cs.md 1.44.0 „Navržené linie“ · dirigent:spec/183 -->
+
 <a id="R2.4"></a>
 ## R2.4 Dlaczego zadanie stoi tam, gdzie stoi
 

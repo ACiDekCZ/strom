@@ -333,6 +333,31 @@ Antwort „so lassen“ wird erst bei doppelter Größe wieder vorgeschlagen. Ei
 
 <!-- zdroj: research:src/core/offline.ts:449-455 grows · config.ts SUGGEST_TASKS=10, SUGGEST_PERSONS=5 · cs.json ui.wait.branch.done.keep · src/commands/offline.ts:142 offline answer (person) · app:src/ui/research-offline-ui.ts answerGrowingBranch · strings.ts live.setSuggest, live.branchAddPaused -->
 
+<a id="R2.3.3"></a>
+### R2.3.3 Vorgeschlagene Linien: `strom research suggest`
+
+Die Forschung schlägt neue Linien aus dem Stammbaum vor, wie er ist: nach Regeln, ohne Agenten, sie schreibt nichts.
+
+| Art | Wann sie entsteht |
+|---|---|
+| Ende des Stammbaums (S-A-P…) | Vorfahren der Hauptperson und ihrer Partner bis zu 10 Generationen ohne bekannte Eltern, die keine laufende Linie abdeckt; ein Vorschlag für jeden Teil der Ahnentafel ohne Linie, wenn er mindestens zwei Enden hat oder die Linie sofort zwei Aufgaben bekäme |
+| Zweig (S-B-P…) | ein Zweig außerhalb der Linien, der gewachsen ist, derselbe Vorschlag wie in **Wartet auf Bearbeitung** ([R2.3.2](#R2.3.2)) |
+
+- **Grenzen:**
+  - höchstens 3 Vorschläge einer Art und 5 insgesamt, die der Hauptperson nächsten zuerst;
+  - ein Vorschlag, den der Mensch schließt, kommt einmal wieder: frühestens nach `queue.suggestAgainDays` Tagen
+    (Vorgabe 30, 1 bis 365) und nur, wenn der Zweig auf das Doppelte gewachsen ist (Vorfahren ohne Eltern oder
+    Aufgaben) oder eine höhere Generation erreicht hat;
+  - nicht im Archiv und nicht mit `queue.suggestLines no`;
+  - einen Vorschlag schließen und zurückholen darf nur der Mensch.
+- **Bedienung:** Terminal: `strom research suggest`, `--closed`, `strom research suggest S-A-P… --close`,
+  `--reopen`; eine Linie aus einem Vorschlag `strom research new … --person … --direction … --suggestion S-…` (bei
+  einem Zweig `--branch B-…`); `strom config set queue.suggestAgainDays <n>`. App: **Vorgeschlagene Richtungen (N)**
+  ([S4.3.4](S4-research-from-the-app.md#S4.3.4)).
+- **Gilt seit:** Forschung 1.44.0
+
+<!-- zdroj: strom help research suggest · research:4bb83f65 src/core/suggest.ts · src/core/config.ts SUGGEST_AGAIN_DAYS 30, SUGGEST_AGAIN_DAYS_MAX 365, queue.suggestLines, queue.suggestAgainDays · CHANGELOG.cs.md 1.44.0 „Navržené linie“ · dirigent:spec/183 -->
+
 <a id="R2.4"></a>
 ## R2.4 Warum eine Aufgabe steht, wo sie steht
 

@@ -501,6 +501,10 @@ Eine Antwort bringt die Aufgabe in die Warteschlange zurück, und der Agent vera
 - **Bedienung:** App: **Datei hinzufügen** · Terminal: **Eine Datei hinzufügen**, **Mit Text antworten**;
   `strom intake <Datei> --answers T…`, `strom task wake T… --answer "<Text>"`.
 - **Gilt seit:** Forschung 1.3.0 (in Worten). Als Datei seit 1.14.0.
+- **Ab Forschung 1.44.0 (App 3.39.0):** eine Antwort in Worten geht auch aus der App, mit Dateien: die Dateien gehen
+  vor dem Text hinaus, und die Aufgabe wartet weiter, bis der Text kommt. Eine beantwortete Aufgabe steht in der
+  Warteschlange als erste, und bis ein Agent sie übernimmt, lässt sich die Antwort berichtigen oder zurücknehmen
+  ([R6.7.4](#R6.7.4), [S4.4.18](S4-research-from-the-app.md#S4.4.18)).
 
 <!-- zdroj: research:src/commands/intake.ts:164-205 (--answers) · src/core/taskfiles.ts fileRefused · src/commands/tasks.ts:969 answers · src/core/live.ts PUT /media X-Strom-Task -->
 
@@ -616,6 +620,33 @@ als Antwort des Menschen geschrieben, und die Aufgabe kommt sofort an die Reihe.
 - **Gilt seit:** Forschung 1.37.0 (App 3.32.0)
 
 <!-- zdroj: research:9d626062 src/core/retry.ts retryOf (held, stopped, screen jen se svolením permitted, ruční awaits jen bookBrowserArchive permitted nebo viaConnector; ne letter/family/check/permission, proposal, awaitsCheck, waitPhaseOf ≠ todo, actsAsArchive), RETRY_MAX 3, RETRY_WINDOW_MS 24 h, when (HH:MM dnes, jinak humanWhen) · src/commands/tasks.ts retryWake (task.retry-answer, task.retry-person: isAgent nebo STROM_SESSION bez STROM_FOR_APP, task.not-waiting, task.changed --expect, task.retry-not, task.retry-limit; vše nebo nic pod zámkem; stateChange open, queueAt {do: next, at} stejný čas, retried {at, by, givenIn app, times}, poznámka retry.note/retry.note.app, saves bez taken zahozené) · src/core/queue.ts rankTasks (tried jen sezení po retried.at; returned → ne lacksImages/blocked) · src/cli/menu-waiting.ts (ui.wait.d.retry, ui.wait.a.retry, ui.wait.retry.until, ui.wait.retry.done, skupina back.length ≥ 2 ui.wait.group.retry) · assets/lang/cs.json retry.* · assets/archives.json mza.cz screenOnly /aron/ · src/core/live.ts POST /waiting/<T…> a /group/<key> {"do":"retry"}, feature waiting.retry · strom help task wake · CHANGELOG.cs.md 1.37.0 · dirigent:spec/089 K1.1–K1.5, K1.2b, K2.1, K3.1 · 1.39.0: research:c696ed2e src/core/retry.ts retryOf (kind letter/family/permission → nic; web/check/other bez awaits u bookBrowserArchive permitted → retry.web, jinak stav prohlížeče; other jen ownUrlOf; aside → retry.aside), resumeStoppedSaves (stopped bez held, heldTasks, retryLimit; open, queueAt next, retried, retry.note.resumed; neuložené SaveRecord zahozeny) · src/commands/session.ts resumeStopped (session start, strom run) · src/core/browserhelp.ts bookBrowserArchive (cesta z knownDisallow) · src/commands/tasks.ts retryWake (task.retry-not: „a letter, the family, an archive's permission, a request sent, a site or images its browser may not go to“), help task wake --retry · assets/lang/cs.json retry.web, retry.aside, retry.note.resumed · commits 165dd211, 9cdc7b7e · CHANGELOG.cs.md 1.39.0 (Zpět agentovi i víc z „Co čeká“) · dirigent:spec/089 K1.6–K1.9 -->
+
+<a id="R6.7.4"></a>
+### R6.7.4 Die Antwort zuerst in der Warteschlange, berichtigt oder zurückgenommen: `strom task answer`
+
+Die Antwort des Menschen wartet bei der Aufgabe auf die nächste Sitzung des Agenten. Bis dahin kann der Mensch sie
+berichtigen oder zurücknehmen.
+
+- **Zuerst in der Warteschlange:** `strom task wake T… --answer "…" --first` stellt die beantwortete Aufgabe an den
+  Anfang der Warteschlange wie ein „als Nächstes“ des Menschen (hinter die Aufgaben, die er früher vorgezogen hat).
+  Eine Antwort aus der App geht immer so.
+- **Beantwortet:** `strom task show` schreibt „answered“, `strom task list` markiert die Aufgabe.
+- **Berichtigen:** `strom task answer T… --edit "<Text>"` schreibt die Antwort neu (höchstens 4000 Zeichen); die
+  Aufgabe bleibt an ihrem Platz in der Warteschlange.
+- **Zurücknehmen:** `--undo` bringt die Aufgabe ins Warten zurück, wie sie vor der Antwort wartete (worauf sie
+  wartete, die gesendete Anfrage und ihr Tag); der Platz vorn in der Warteschlange, den die Antwort gab, entfällt.
+- **Grenzen:**
+  - sobald eine Sitzung die Aufgabe übernimmt (auch wenn sie sie dann zurückgibt), lehnt die Forschung Berichtigen und
+    Zurücknehmen ab;
+  - eine Antwort aus der Zeit, als die Forschung das Warten nicht aufbewahrte, und die Wahl des Browsers des Agenten
+    lassen sich nur berichtigen, nicht zurücknehmen;
+  - `--expect <at>`: nur wenn die Antwort noch die ist, die damals gegeben wurde; sonst abgelehnt;
+  - nur der Mensch: sein Terminal oder die Brücke der App Strom, nie ein Agent.
+- **Bedienung:** Terminal: `strom task answer T… --edit "…"`, `strom task answer T… --undo`; App:
+  **Warteschlange** › **Antwort ändern**, **Zurücknehmen** ([S4.4.18](S4-research-from-the-app.md#S4.4.18)).
+- **Gilt seit:** Forschung 1.44.0
+
+<!-- zdroj: strom help task answer, strom help task wake (--first) · research 1.44.0 CHANGELOG.cs.md „Odpovědi z aplikace Strom“ (research:4bb83f65) · dirigent:spec/185 -->
 
 <a id="R6.8"></a>
 ## R6.8 Bücher mit den meisten Aufgaben
