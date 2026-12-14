@@ -28,6 +28,8 @@ interface HouseMapData {
 interface HouseMapState {
     houseId: string;
     zoom: number;
+    /** The zoom the map was opened at by the rule (a point: the house's street, none: its town); unchanged by hand. */
+    autoZoom: number;
     view: string;
     /** The point being moved (Move the point), null: not moving. */
     moving: HouseMapPoint | null;
@@ -78,14 +80,28 @@ function readData(wrap: HTMLElement): HouseMapData | null {
     }
 }
 
+/**
+ * The map's state for a drawing of the page: a new house opens at the rule's zoom (its own point, by a person or
+ * the research: the street, HOUSE_MAP_ZOOM; none: its town). The same house keeps its zoom, view and move; only a
+ * zoom nobody changed follows the rule when the house's point came meanwhile (the research's result read after the
+ * page first opened at the town, 1214) or went.
+ */
+export function houseMapStateFor(prev: HouseMapState | null, houseId: string, own: boolean): HouseMapState {
+    const rule = own ? HOUSE_MAP_ZOOM : HOUSE_MAP_TOWN_ZOOM;
+    if (prev?.houseId !== houseId) return { houseId, zoom: rule, autoZoom: rule, view: 'today', moving: null };
+    if (prev.zoom === prev.autoZoom && prev.autoZoom !== rule) {
+        prev.zoom = rule;
+        prev.autoZoom = rule;
+    }
+    return prev;
+}
+
 /** Draw the map of the page under `root` (no map there: nothing). */
 export function mountHouseMap(root: ParentNode, hooks: HouseMapHooks): void {
     const wrap = root.querySelector<HTMLElement>('.hmap-wrap[data-hmap]');
     const data = wrap ? readData(wrap) : null;
     if (!wrap || !data) return;
-    if (state?.houseId !== hooks.houseId) {
-        state = { houseId: hooks.houseId, zoom: data.own ? HOUSE_MAP_ZOOM : HOUSE_MAP_TOWN_ZOOM, view: 'today', moving: null };
-    }
+    state = houseMapStateFor(state, hooks.houseId, data.own);
     if (!data.views.some(v => v.id === state!.view)) state.view = 'today';
     const s = state;
     const startMove = pendingMove === hooks.houseId;
