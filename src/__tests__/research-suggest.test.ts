@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'fs';
 import {
     DIRECTIONS_SUGGEST_FEATURE, SUGGEST_AGAIN_DAYS_DEFAULT, bulkRefusalStops, bulkSuggestions, dropSuggestionOfBranch, dropSuggestionOfWaiting,
     dropWaitingOfSuggestion, sanitizeClosedSuggestions, sanitizeSuggest, suggestAfterStatus, suggestionAria, suggestionEstimate, suggestionName,
@@ -329,6 +330,23 @@ describe('create all', () => {
         expect(suggestionWhy(sg({ back: { at: '', by: 'tasks', was: 5, now: 12 } }))).toBe('od zamknięcia: dwa razy więcej zadań (12)');
         expect(suggestionWhy(sg({ back: { at: '', by: 'persons', was: 1, now: 6 } }))).toBe('od zamknięcia: +5 osób');
     });
+});
+
+describe('the changelog of 3.39.0 says what the closed note says', () => {
+    // A closed suggestion comes back after 30 days at the earliest AND only on a big change (sugClosedNote), never "or".
+    const cases: [string, string, string][] = [
+        ['CHANGELOG.md', 'after 30 days at the earliest, and only when its branch changes a lot', 'or when its branch grows'],
+        ['CHANGELOG.cs.md', 'nejdřív po 30 dnech a jen při velké změně větve', 'nebo když větev naroste'],
+        ['CHANGELOG.de.md', 'frühestens nach 30 Tagen und nur bei einer großen Änderung im Zweig', 'oder wenn der Zweig wächst'],
+        ['CHANGELOG.pl.md', 'najwcześniej po 30 dniach i tylko przy dużej zmianie w gałęzi', 'lub gdy gałąź urośnie'],
+    ];
+    for (const [file, said, never] of cases) {
+        it(file, () => {
+            const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+            expect(text).toContain(said);
+            expect(text).not.toContain(never);
+        });
+    }
 });
 
 describe('the last known suggestions (spec 183 §7)', () => {
