@@ -396,7 +396,9 @@ powiększa; w powiększeniu można przełączyć **Portret · Całe zdjęcie**.
 ### S10.3.6 Wyszukaj portret domu
 
 Dom bez portretu może dostać od badania zadanie, które szuka tylko zdjęcia domu: co badanie przeszukuje i w jakiej
-kolejności, mówi [S10.7.3](#S10.7.3). Zadanie trafia na początek kolejki badania, dla każdego domu jedno.
+kolejności, mówi [S10.7.3](#S10.7.3). Zadanie trafia na początek kolejki badania, dla każdego domu jedno. Dom bez
+znanego położenia dostaje najpierw zadanie położenia, jedno dla domów miejscowości; wyszukiwanie zdjęcia na nie czeka
+([S10.6.3](#S10.6.3)).
 
 - **Jeden dom:** **⋯** strony domu › **Wyszukaj portret domu** (z oznaczeniem AI). Komunikat „Wyszukiwanie portretu
   domu jest w kolejce.”; w sekcji **Wygląd domu** stoi potem „Wyszukiwanie portretu w kolejce.” albo „Wyszukiwanie
@@ -406,8 +408,9 @@ kolejności, mówi [S10.7.3](#S10.7.3). Zadanie trafia na początek kolejki bada
   portrety · <miejscowość>”: „N domów bez portretu. Dla każdego domu jedno zadanie na początek kolejki badania.”,
   z szacunkiem pracy agenta), a **Wyszukaj** wysyła jedno żądanie. Komunikat „Wyszukiwanie portretu w kolejce: N
   domów.”. Miejscowość, której domy wszystkie mają portret, **⋯** nie ma.
-- **Punkt domu:** z żądaniem idzie punkt domu, jak pokazuje go strona domu (punkt od człowieka, inaczej od badania).
-  Badanie według niego szuka, do domu go nie zapisuje.
+- **Punkt domu:** z żądaniem idzie punkt domu, jak pokazuje go strona domu (punkt od człowieka, inaczej od badania,
+  także punkt z pewnością przypuszczenie). Badanie według niego szuka, do domu go nie zapisuje; dom z takim punktem
+  zadania położenia nie dostaje. Bez punktu domu żądanie idzie bez punktu.
 - **Nie znaleziono portretu:** zadanie skończyło się bez zdjęcia i dom nie ma portretu. W sekcji **Wygląd domu**
   (także przy domu, o którym badanie nie ma jeszcze nic innego) stoi „Nie znaleziono portretu: <co agent
   przejrzał>.” a pod tym:
@@ -579,7 +582,7 @@ co jest do ręcznego przejrzenia, czego nie wiadomo, przejęte dane do przeczyta
 wygląd, materiał, sąsiednie domy i listę źródeł według kraju ([S10.6.1](#S10.6.1)). Lista to robocza lista agenta;
 do domu trafiają tylko znaleziska ze źródłem i jeden wiersz „przejrzano” z listą.
 
-1. **Który dom i gdzie:** najpierw zidentyfikować dom. Dzisiejszy numer według rejestru adresów; wsie numerację
+1. **Który dom i gdzie:** najpierw zidentyfikować dom; przy domu bez znanego położenia najpierw położenie ([S10.6.3](#S10.6.3)). Dzisiejszy numer według rejestru adresów; wsie numerację
    zwykle zachowały, miasta zmieniały numerację mniej więcej w latach 1805–1815 i 1884. Zmianę numeracji agent tylko
    proponuje, potwierdza ją człowiek ([S10.1.2](#S10.1.2)). Gdy domu nie da się zidentyfikować, zadanie czeka na
    odpowiedź i agent dalej nie szuka.
@@ -663,6 +666,65 @@ sekcja).
 - **Pilnuje kod:** co jest nieprzeczytane, zamknięcie zadania. **Tylko metodyka:** czytanie i pewność.
 
 <!-- zdroj: research:src/core/houseunread.ts (pramen S… s webovou adresou, bez obrázků, záznamu a výřezu, bez přepisu a čtení, ne v prošlo se, nečetlo sezení) · assets/method/house.md „Taken over, never read“ · src/core/houses.ts replaceHouseItem (--replaces jen u položek výzkumu) · commit e4ec6ff8 · dirigent:spec/145 T7 -->
+
+<a id="S10.6.3"></a>
+### S10.6.3 Położenie domu przed jego zdjęciem: `strom house add location --none`, `strom house add street`
+
+Zdjęcia domu szuka się przy punkcie domu. Dom, którego położenie nie jest znane, dostaje najpierw zadanie, które
+ustala tylko, gdzie dom stoi; wyszukiwanie jego zdjęcia czeka na to zadanie.
+
+- **Znane położenie:** punkt, który dał albo potwierdził człowiek, punkt, który przyszedł z żądaniem (z aplikacji,
+  [S10.3.6](#S10.3.6)), albo punkt badania z pewnością pewne albo prawdopodobne. Punkt z pewnością przypuszczenie ani
+  punkt miejscowości nie są położeniem domu.
+- **Zadanie położenia** („Położenie domów: <miejscowość> <numery>”): powstaje z żądaniem portretu domu
+  ([S10.3.6](#S10.3.6)) dla domów bez znanego położenia, jedno dla miejscowości, najwyżej 20 domów (więcej domów:
+  kolejne zadanie). Kolejne domy miejscowości dołączają do jej zadania położenia, które jeszcze nie trwa. Zadanie
+  położenia idzie w kolejce przed wyszukiwaniem zdjęć. Agent nie robi w nim z domem nic innego: ani zdjęcia, ani
+  wyglądu, ani historii.
+- **Według ulic:** domy idą w zadaniu według ulic, ulica naraz; co agent ustali o ulicy, służy każdemu jej domowi.
+- **Co agent dostaje:** dotychczasowy punkt domu i punkt miejscowości (nigdy jako punkt domu), numery domu w czasie
+  i to, czego wcześniej nie znaleziono. Najpierw zmiany nazwy i przenumerowania ulicy ze szkieletu miejscowości,
+  potem domy tej samej ulicy z punktem (najwyżej 5 najbliższych według numeru, z pewnością, sposobem i źródłem)
+  i domy tej samej ulicy, których położenia nie znaleziono (najwyżej 3, z tym, co przejrzano; tego nie przegląda się
+  ponownie). Dom bez ulicy, tylko z numerem, dostaje pozostałe domy miejscowości tylko z numerem.
+- **Gdzie agent szuka:** księgi adresowe i spisy domów z epoki, plany miast, kataster (dzisiejszy według numeru, mapa
+  katastru stabilnego i szkic indykacyjny), stare mapy, zmiany nazw ulic i przenumerowania domów. Tylko strony, z
+  których badanie może korzystać; pozostałe jako link do ręcznego przejrzenia.
+- **Wynik dla każdego domu osobno:** punkt ze źródłem, sposobem (dzisiejszy numer, kataster, stara mapa, opis, inny)
+  i pewnością albo „Położenie domu nieustalone: <dlaczego>” wśród tego, czego o domu nie wiadomo. Punkt wyprowadzony
+  tylko z numerów sąsiadów jest przypuszczeniem i dla zdjęcia się nie liczy.
+- **Ulice w szkielecie miejscowości:** zmiana nazwy ulicy albo przenumerowanie jej domów, ustalone przy jednym domu,
+  zapisuje się raz do szkieletu miejscowości i służy każdemu domowi tej ulicy. `strom house show --town` pokazuje je
+  w sekcji „Ulice (zmiany nazw, przenumerowania)”.
+- **Dom bez znanego położenia:** zdjęcia szuka się tylko według ulicy i numeru w kategoriach miejscowości na Wikimedia
+  Commons ([S10.7.3](#S10.7.3)). strom przeszukuje to sam między sesjami `strom run` (najwyżej 3 domy naraz; usługa
+  nie odpowiedziała: ponownie za godzinę). Nic nie znalazł: zadanie kończy się „nie znaleziono – brak położenia” bez
+  sesji agenta, a strona domu pokazuje **Nie znaleziono portretu** ([S10.3.6](#S10.3.6)). Coś znalazł: wybiera agent.
+- **Ponownie tylko z nową informacją:** dom, którego położenia nie znaleziono, dostaje zadanie położenia ponownie
+  tylko wtedy, gdy od tego czasu pojawiło się coś nowego: dom tej samej ulicy z punktem, wpis jego ulicy w szkielecie
+  miejscowości, mapa miejscowości, kolejny numer domu. Inaczej wyszukiwanie zdjęcia kończy się bez sesji: „nie
+  znaleziono – brak położenia (nieustalone <dzień>, od tego czasu nic nowego)”. Żądanie, z którym przyszedł punkt,
+  wyszukuje się zawsze, przy tym punkcie.
+- **Badanie domu** ([S10.6](#S10.6)) przy domu bez znanego położenia próbuje położenia jako pierwszego kroku, tym
+  samym sposobem; kolejne zadania domu mają wtedy punkt.
+- **Wyszukiwanie zdjęcia założone przez starszą wersję badania:** `strom run` dla jego domów najpierw zakłada zadanie
+  położenia. To dostaje miejsce tych wyszukiwań w kolejce (także na końcu, gdzie umieścił je człowiek), nigdy samo
+  na samej górze.
+- **Gotowe zadanie:** agent zamyka zadanie położenia tylko wtedy, gdy przy każdym jego domu zapisał punkt albo
+  dlaczego położenia nie znaleziono.
+- **Granice:**
+  - punktu, który potwierdził człowiek, badanie nie nadpisuje, ani wpisem „nieustalone”;
+  - „nieustalone” tylko z powodem, nigdy razem z punktem.
+- **Pilnuje kod:** zadanie położenia, jego domy i kolejność, co agent dostaje, wyszukiwanie bez położenia tylko według
+  ulicy i numeru, zamknięcie bez sesji, ponownie tylko z nową informacją, gotowe zadanie. **Tylko metodyka:** gdzie
+  agent szuka, punkt z numerów sąsiadów jako przypuszczenie.
+- **Obsługa:** aplikacja: **Wyszukaj portret domu**, **Wyszukaj portrety** ([S10.3.6](#S10.3.6)); terminal:
+  `strom house picture <dom…> --find`, `strom house add location <dom> --lat … --lon … --how … --certainty …`,
+  `strom house add location <dom> --none --text "<co przejrzano>"`, `strom house add street --town <miejscowość>
+  --name "<dziś>" --was "<dawniej>" | --renumbered "<stary → nowy>" [--since …] --source S… | --url …`.
+- **Obowiązuje od:** badanie 1.44.0
+
+<!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. -->
 
 <a id="S10.7"></a>
 ## S10.7 Wygląd domu
@@ -802,8 +864,10 @@ agenta; agent tylko wybiera i przejmuje.
 - **Tempo:** zapytania idą jedno po drugim w tempie serwisu (co najmniej 2 s, według robots.txt i zasad serwisu);
   Wikimedia Commons i Wikidata tylko przez ich API, tak jak pozwalają na to ich zasady dla botów. Na przeciążony
   serwis strom chwilę poczeka, potem powie, że jest przeciążony.
-- **Punkt:** punkt od człowieka, który przyszedł z żądaniem, inaczej punkt domu, inaczej punkt miejscowości (wtedy bez
-  kroku 1 i bez mapy).
+- **Punkt:** punkt, który przyszedł z żądaniem, inaczej punkt domu ze znanym położeniem ([S10.6.3](#S10.6.3)). Dom
+  bez znanego położenia: kroki 1–4 odpadają i strom szuka tylko według ulicy i numeru, w kategorii miejscowości
+  i wyszukiwaniem ulicy, numeru i nazwy miejscowości na Wikimedia Commons; bierze tylko zdjęcia, które wymieniają
+  jedno i drugie. Nigdy nic przy punkcie miejscowości.
 - **Wybór:** agent przejmuje obraz, który na pewno pokazuje ten dom (numer w nazwie lub w kategorii, najbliższy, co
   mówi wygląd), przez `strom house add look-picture` ([S10.7.2](#S10.7.2)).
 - **Widok z mapy:** gdy żaden obraz nie pokazuje domu, strom wycina dzisiejszą ortofotomapę ČÚZK przy punkcie domu:
@@ -1011,7 +1075,8 @@ o nie poprosi.
 | `strom house show <dom>` / `--town <miejscowość>` | cały dom / szkielet miejscowości |
 | `strom house sources <dom>` | lista źródeł zadania ([S10.6.1](#S10.6.1)) |
 | `strom house add <miejscowość> <numer> [--name]` | nowy dom, także bez osób drzewa |
-| `strom house add <rodzaj> <dom> …` | wpis do domu: wydarzenie, właściciel, mieszkaniec, numer (`--proposed`), położenie, przejrzano, do ręcznego przejrzenia, nie wiadomo, tylko w czytelni, wygląd, kontrola wyglądu, obraz, zdjęcie domu (`look-picture`), widok z mapy (`look-map`), nazwa terenowa, mapa, podsumowanie, materiał, nazwa |
+| `strom house add <rodzaj> <dom> …` | wpis do domu: wydarzenie, właściciel, mieszkaniec, numer (`--proposed`), położenie (także `--none`: nieustalone, [S10.6.3](#S10.6.3)), przejrzano, do ręcznego przejrzenia, nie wiadomo, tylko w czytelni, wygląd, kontrola wyglądu, obraz, zdjęcie domu (`look-picture`), widok z mapy (`look-map`), nazwa terenowa, mapa, podsumowanie, materiał, nazwa |
+| `strom house add street --town <miejscowość>` | zmiana nazwy ulicy albo przenumerowanie jej domów w szkielecie miejscowości (od badania 1.44.0, [S10.6.3](#S10.6.3)) |
 | `strom house confirm <dom> renumber\|location\|not-same` | słowo człowieka ([S10.1.2](#S10.1.2)) |
 | `strom house import` | własna kwerenda ([S10.8](#S10.8)) |
 | `strom house request` | zamówienie domu ([S10.4.1](#S10.4.1)) |
@@ -1040,7 +1105,8 @@ o nie poprosi.
   mówi dlaczego. Na słowo człowieka, bezpłatnie, także w Archiwum Strom; cofnąć można `strom fixes undo house-numbers`
   ([R13](R13-reporting-a-problem.md)).
 - **Granice:** przy szkielecie miejscowości (`--town`) tylko przejrzano, do ręcznego przejrzenia, nie wiadomo, tylko
-  w czytelni, mapa, podsumowanie, obraz, nazwa terenowa; podsumowanie, obraz i nazwa terenowa tylko przy miejscowości.
+  w czytelni, mapa, podsumowanie, obraz, nazwa terenowa, ulica; podsumowanie, obraz, nazwa terenowa i ulica tylko przy
+  miejscowości.
 - **Obowiązuje od:** badanie 1.38.0
 - **Od badania 1.42.0:**
   - `strom house show` przy nazwie domu mówi, kto ją nadał („nazwane przez osobę”, „nazwane przez import”), i ma

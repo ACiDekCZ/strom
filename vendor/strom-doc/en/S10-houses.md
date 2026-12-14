@@ -408,7 +408,8 @@ The house page has a square house portrait at the top, cut out like a person's p
 
 A house without a portrait can get a task from the research that looks only for a picture of the house: what the
 research searches and in what order, [S10.7.3](#S10.7.3) says. The task goes first in the research's queue, one for
-each house.
+each house. A house whose location is not known first gets a location task, one for the town's houses; the search for
+the picture waits for it ([S10.6.3](#S10.6.3)).
 
 - **One house:** **⋯** of the house page › **Look up house portrait** (with the AI mark). The notice “Looking up the
   house portrait is in the queue.”; the section **The building** then says “Portrait search queued.” or “Portrait
@@ -419,7 +420,9 @@ each house.
   with an estimate of the agent's work) and **Look up** sends one request. The notice “Portrait search in the queue for
   N houses.”. A town whose houses all have a portrait has no **⋯**.
 - **The house's point:** the request carries the house's point as the house page shows it (the point from a person,
-  otherwise from the research). The research searches by it and does not write it into the house.
+  otherwise from the research, also a point with the certainty guess). The research searches by it and does not write
+  it into the house; a house with such a point gets no location task. Without the house's point the request goes
+  without a point.
 - **Portrait not found:** the task ended without a picture and the house has no portrait. The section **The
   building** (also at a house of which the research has nothing else yet) says “Portrait not found: <what the agent
   went through>.” and under it:
@@ -596,7 +599,7 @@ skeleton, what was searched, what is to be gone through by hand, what is not kno
 ([S10.6.1](#S10.6.1)). The list is the agent's working list; only findings with a source and one “passed” line with
 the list go into the house.
 
-1. **Which house and where:** identify the house first. Today's number from the address register; villages mostly
+1. **Which house and where:** identify the house first; a house without a known location first its location ([S10.6.3](#S10.6.3)). Today's number from the address register; villages mostly
    kept their numbering, towns renumbered around 1805–1815 and 1884. The agent only proposes a renumbering; a person
    confirms it ([S10.1.2](#S10.1.2)). When the house cannot be identified, the task waits for an answer and the agent
    searches no further.
@@ -680,6 +683,68 @@ source (page, section).
 - **Enforced by the code:** what is unread, closing the task. **Method only:** reading and certainty.
 
 <!-- zdroj: research:src/core/houseunread.ts (pramen S… s webovou adresou, bez obrázků, záznamu a výřezu, bez přepisu a čtení, ne v prošlo se, nečetlo sezení) · assets/method/house.md „Taken over, never read“ · src/core/houses.ts replaceHouseItem (--replaces jen u položek výzkumu) · commit e4ec6ff8 · dirigent:spec/145 T7 -->
+
+<a id="S10.6.3"></a>
+### S10.6.3 Where the house stands before its picture: `strom house add location --none`, `strom house add street`
+
+A picture of the house is looked for at the house's point. A house whose location is not known first gets a task that
+finds out only where the house stands; the search for its picture waits for that task.
+
+- **Known location:** a point that a person gave or confirmed, a point that came with the request (from the app,
+  [S10.3.6](#S10.3.6)), or a research point with the certainty high or medium. A point with the certainty guess and
+  the town's point are not the house's location.
+- **Location task** (“Where the houses stand: <town> <numbers>”): it is created with the request for a house portrait
+  ([S10.3.6](#S10.3.6)) for houses without a known location, one for a town, at most 20 houses (more houses: another
+  task). Further houses of the town are added to its location task that is not running yet. The location task goes
+  in the queue before the picture searches. In it the agent does nothing else of the house: no picture, no look, no
+  history.
+- **By streets:** the houses in the task go by streets, a street at a time; what the agent finds out about a street
+  serves each of its houses.
+- **What the agent gets:** the house's point so far and the town's point (never as the house's point), the house's
+  numbers over time and what was not found before. First the street's renamings and renumberings from the town
+  skeleton, then houses of the same street with a point (at most the 5 nearest by number, with the certainty, the way
+  and the source) and houses of the same street whose location was not found (at most 3, with what was gone through;
+  that is not gone through again). A house without a street, only with a number, gets the town's other houses with
+  only a number.
+- **Where the agent searches:** address books and lists of houses of the time, town plans, the cadastre (today's by
+  number, the map of the stable cadastre and the indication sketch), old maps, renamings of streets and renumberings
+  of houses. Only websites the research may use; the others as a link to go through by hand.
+- **The result for each house apart:** a point with the source, the way (today's number, cadastre, old map,
+  description, other) and the certainty, or “Where the house stands not found: <why>” among what is not known about
+  the house. A point derived only from the neighbours' numbers is a guess and does not count for the picture.
+- **Streets in the town skeleton:** a renaming of a street or a renumbering of its houses, found out at one house, is
+  written once into the town skeleton and serves each house of that street. `strom house show --town` shows it in the
+  section “Streets (renamings, renumberings)”.
+- **A house without a known location:** a picture is looked for only by the street and number in the town's
+  categories on Wikimedia Commons ([S10.7.3](#S10.7.3)). strom searches that itself between `strom run` sessions (at
+  most 3 houses at a time; the service did not answer: again in an hour). It found nothing: the task ends “not found –
+  the house's location missing” without a session of the agent and the house page shows **Portrait not found**
+  ([S10.3.6](#S10.3.6)). It found something: the agent chooses.
+- **Again only with new information:** a house whose location was not found gets the location task again only when
+  something new has turned up since: a house of the same street with a point, an entry for its street in the town
+  skeleton, a map of the town, another number of the house. Otherwise the picture search ends without a session: “not
+  found – the house's location missing (not found <day>, nothing new since)”. A request that came with a point is
+  always searched, at that point.
+- **The house's research** ([S10.6](#S10.6)) of a house without a known location tries the location as the first
+  step, in the same way; the house's further tasks then have a point.
+- **A picture search created by an older version of the research:** `strom run` first creates a location task for
+  its houses. That task gets the place of these searches in the queue (also at the end, where a person put them),
+  never the top on its own.
+- **Finished task:** the agent closes the location task only when it has written for each of its houses a point, or
+  why the location was not found.
+- **Limits:**
+  - a point that a person confirmed is not overwritten by the research, not even by a “not found” entry;
+  - “not found” only with a reason, never together with a point.
+- **Enforced by the code:** the location task, its houses and order, what the agent gets, the search without a
+  location only by street and number, closing without a session, again only with new information, the finished
+  task. **Method only:** where the agent searches, a point from the neighbours' numbers as a guess.
+- **Controls:** app: **Look up house portrait**, **Look up portraits** ([S10.3.6](#S10.3.6)); terminal:
+  `strom house picture <house…> --find`, `strom house add location <house> --lat … --lon … --how … --certainty …`,
+  `strom house add location <house> --none --text "<what was gone through>"`, `strom house add street --town <town>
+  --name "<today>" --was "<before>" | --renumbered "<old → new>" [--since …] --source S… | --url …`.
+- **Since:** research 1.44.0
+
+<!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. -->
 
 <a id="S10.7"></a>
 ## S10.7 The look of the house
@@ -823,8 +888,10 @@ A picture of the house is looked for by the look task ([S10.7](#S10.7)) and by t
 - **Pace:** the queries go one after another at the service's pace (at least 2 s, by robots.txt and the service's
   rules); Wikimedia Commons and Wikidata only through their API, as their rules for bots allow. An overloaded service
   strom waits for a while, then says it is overloaded.
-- **Point:** the point from a person that came with the request, otherwise the house's point, otherwise the town's
-  point (then without step 1 and without the map).
+- **Point:** the point that came with the request, otherwise the house's point with a known location
+  ([S10.6.3](#S10.6.3)). A house without a known location: steps 1–4 are dropped and strom searches only by the street
+  and number, in the town's category and by a search for the street, number and town's name on Wikimedia Commons; it
+  takes only pictures that name both. Never anything at the town's point.
 - **Choice:** the agent takes over a picture that surely shows this house (the number in the name or in the
   category, the nearest, what the look says) through `strom house add look-picture` ([S10.7.2](#S10.7.2)).
 - **View from the map:** when no picture shows the house, strom cuts out today's ČÚZK orthophoto at the house's
@@ -1042,7 +1109,8 @@ follow-up task only when a person asks for one.
 | `strom house show <house>` / `--town <town>` | the whole house / the town skeleton |
 | `strom house sources <house>` | the task's list of sources ([S10.6.1](#S10.6.1)) |
 | `strom house add <town> <number> [--name]` | a new house, even without people of the tree |
-| `strom house add <kind> <house> …` | an entry in the house: event, holder, resident, number (`--proposed`), location, passed, to go through by hand, not known, only in the reading room, look, look check, picture, picture of the house (`look-picture`), view from the map (`look-map`), field name, map, summary, material, name |
+| `strom house add <kind> <house> …` | an entry in the house: event, holder, resident, number (`--proposed`), location (also `--none`: not found, [S10.6.3](#S10.6.3)), passed, to go through by hand, not known, only in the reading room, look, look check, picture, picture of the house (`look-picture`), view from the map (`look-map`), field name, map, summary, material, name |
+| `strom house add street --town <town>` | a renaming of a street or a renumbering of its houses in the town skeleton (from research 1.44.0, [S10.6.3](#S10.6.3)) |
 | `strom house confirm <house> renumber\|location\|not-same` | a person's word ([S10.1.2](#S10.1.2)) |
 | `strom house import` | own research ([S10.8](#S10.8)) |
 | `strom house request` | requesting a house ([S10.4.1](#S10.4.1)) |
@@ -1073,7 +1141,7 @@ follow-up task only when a person asks for one.
   stays and the research says why. On a person's word, free, also in a Strom archive; it can be undone with
   `strom fixes undo house-numbers` ([R13](R13-reporting-a-problem.md)).
 - **Limits:** for a town skeleton (`--town`) only passed, to go through by hand, not known, only in the reading room,
-  map, summary, picture, field name; summary, picture and field name only for a town.
+  map, summary, picture, field name, street; summary, picture, field name and street only for a town.
 - **Since:** research 1.38.0
 - **From research 1.42.0:**
   - `strom house show` says at the name of a house who gave it (“named by the person”, “named by an import”) and has

@@ -441,7 +441,8 @@ umschalten.
 
 Ein Haus ohne Porträt kann von der Forschung eine Aufgabe bekommen, die nur ein Bild des Hauses sucht: was die
 Forschung durchsucht und in welcher Reihenfolge, sagt [S10.7.3](#S10.7.3). Die Aufgabe kommt an den Anfang der
-Warteschlange der Forschung, für jedes Haus eine.
+Warteschlange der Forschung, für jedes Haus eine. Ein Haus ohne bekannte Lage bekommt zuerst eine Aufgabe zur Lage,
+eine für die Häuser des Ortes; die Suche nach dem Bild wartet auf sie ([S10.6.3](#S10.6.3)).
 
 - **Ein Haus:** **⋯** der Hausseite › **Hausporträt suchen** (mit der Marke KI). Meldung „Die Suche nach dem
   Hausporträt steht in der Warteschlange.“; im Abschnitt **Das Gebäude** steht dann „Porträtsuche in der
@@ -453,7 +454,9 @@ Warteschlange der Forschung, für jedes Haus eine.
   Meldung „Porträtsuche in der Warteschlange: N Häuser.“. Ein Ort, dessen Häuser alle ein Porträt haben, hat kein
   **⋯**.
 - **Punkt des Hauses:** mit der Anforderung geht der Punkt des Hauses, wie ihn die Hausseite zeigt (der Punkt vom
-  Menschen, sonst von der Forschung). Die Forschung sucht nach ihm, ins Haus trägt sie ihn nicht ein.
+  Menschen, sonst von der Forschung, auch ein Punkt mit der Sicherheit geschätzt). Die Forschung sucht nach ihm, ins
+  Haus trägt sie ihn nicht ein; ein Haus mit einem solchen Punkt bekommt keine Aufgabe zur Lage. Ohne Punkt des Hauses
+  geht die Anforderung ohne Punkt.
 - **Kein Porträt gefunden:** die Aufgabe endete ohne Bild, und das Haus hat kein Porträt. Im Abschnitt **Das
   Gebäude** (auch bei einem Haus, über das die Forschung sonst noch nichts hat) steht „Kein Porträt gefunden: <was der
   Agent durchgegangen ist>.“ und darunter:
@@ -642,7 +645,7 @@ Angaben zum Lesen ([S10.6.2](#S10.6.2)), das bisherige Aussehen, Material, Nachb
 nach Land ([S10.6.1](#S10.6.1)). Die Liste ist die Arbeitsliste des Agenten; ins Haus kommen nur Funde mit Quelle und
 eine Zeile „durchgesehen“ mit der Liste.
 
-1. **Welches Haus und wo:** zuerst das Haus bestimmen. Die heutige Nummer nach dem Adressregister; Dörfer haben ihre
+1. **Welches Haus und wo:** zuerst das Haus bestimmen; bei einem Haus ohne bekannte Lage zuerst die Lage ([S10.6.3](#S10.6.3)). Die heutige Nummer nach dem Adressregister; Dörfer haben ihre
    Nummerierung meist behalten, Städte haben um 1805–1815 und 1884 umnummeriert. Eine Umnummerierung schlägt der Agent
    nur vor, bestätigen muss sie ein Mensch ([S10.1.2](#S10.1.2)). Lässt sich das Haus nicht bestimmen, wartet die
    Aufgabe auf Antwort und der Agent sucht nicht weiter.
@@ -726,6 +729,70 @@ oder korrigiert die Angabe, mit der Stelle in der Quelle (Seite, Abschnitt).
 - **Prüft der Code:** was ungelesen ist, Schließen der Aufgabe. **Nur Methodik:** Lesen und Sicherheit.
 
 <!-- zdroj: research:src/core/houseunread.ts (pramen S… s webovou adresou, bez obrázků, záznamu a výřezu, bez přepisu a čtení, ne v prošlo se, nečetlo sezení) · assets/method/house.md „Taken over, never read“ · src/core/houses.ts replaceHouseItem (--replaces jen u položek výzkumu) · commit e4ec6ff8 · dirigent:spec/145 T7 -->
+
+<a id="S10.6.3"></a>
+### S10.6.3 Wo das Haus steht, vor seinem Bild: `strom house add location --none`, `strom house add street`
+
+Ein Bild des Hauses wird beim Punkt des Hauses gesucht. Ein Haus, dessen Lage nicht bekannt ist, bekommt zuerst eine
+Aufgabe, die nur ermittelt, wo das Haus steht; die Suche nach seinem Bild wartet auf diese Aufgabe.
+
+- **Bekannte Lage:** ein Punkt, den ein Mensch gesetzt oder bestätigt hat, ein Punkt, der mit der Anforderung kam (aus
+  der App, [S10.3.6](#S10.3.6)), oder ein Punkt der Forschung mit der Sicherheit sicher oder wahrscheinlich. Ein Punkt
+  mit der Sicherheit geschätzt und der Punkt des Ortes sind keine Lage des Hauses.
+- **Aufgabe zur Lage** („Lage der Häuser: <Ort> <Nummern>“): sie entsteht mit der Anforderung eines Hausporträts
+  ([S10.3.6](#S10.3.6)) für Häuser ohne bekannte Lage, eine je Ort, höchstens 20 Häuser (mehr Häuser: eine weitere
+  Aufgabe). Weitere Häuser des Ortes kommen in seine Aufgabe zur Lage, die noch nicht läuft. Die Aufgabe zur Lage
+  steht in der Warteschlange vor der Suche nach den Bildern. Der Agent macht in ihr vom Haus nichts anderes: weder
+  Bild noch Aussehen noch Geschichte.
+- **Nach Straßen:** die Häuser gehen in der Aufgabe nach Straßen, eine Straße auf einmal; was der Agent über eine
+  Straße ermittelt, dient jedem ihrer Häuser.
+- **Was der Agent bekommt:** den bisherigen Punkt des Hauses und den Punkt des Ortes (diesen nie als Punkt des
+  Hauses), die Nummern des Hauses im Lauf der Zeit und was früher nicht gefunden wurde. Als Erstes Umbenennungen und
+  Umnummerierungen der Straße aus dem Ortsgerüst, dann Häuser derselben Straße mit Punkt (höchstens die 5 nach der
+  Nummer nächsten, mit Sicherheit, Art und Quelle) und Häuser derselben Straße, deren Lage nicht gefunden wurde
+  (höchstens 3, mit dem, was durchgesehen wurde; das wird nicht noch einmal durchgesehen). Ein Haus ohne Straße, nur
+  mit Nummer, bekommt die übrigen Häuser des Ortes nur mit Nummer.
+- **Wo der Agent sucht:** Adressbücher und Häuserlisten der Zeit, Stadtpläne, Kataster (der heutige nach der Nummer,
+  die Karte des stabilen Katasters und die Indikationsskizze), alte Karten, Umbenennungen von Straßen und
+  Umnummerierungen von Häusern. Nur Websites, die die Forschung verwenden darf; die übrigen als Link zum Durchgehen von
+  Hand.
+- **Ergebnis für jedes Haus einzeln:** ein Punkt mit Quelle, Art (heutige Nummer, Kataster, alte Karte, Beschreibung,
+  andere) und Sicherheit, oder „Lage des Hauses nicht bestimmt: <warum>“ unter dem, was über das Haus nicht bekannt
+  ist. Ein Punkt, der nur aus den Nummern der Nachbarn abgeleitet ist, ist geschätzt und gilt für das Bild nicht.
+- **Straßen im Ortsgerüst:** eine Umbenennung einer Straße oder eine Umnummerierung ihrer Häuser, ermittelt bei einem
+  Haus, wird einmal ins Ortsgerüst eingetragen und dient jedem Haus dieser Straße. `strom house show --town` zeigt sie
+  im Abschnitt „Straßen (Umbenennungen, Umnummerierungen)“.
+- **Haus ohne bekannte Lage:** ein Bild wird nur nach Straße und Nummer in den Kategorien des Ortes auf Wikimedia
+  Commons gesucht ([S10.7.3](#S10.7.3)). strom durchsucht das selbst zwischen den Sitzungen von `strom run`
+  (höchstens 3 Häuser auf einmal; der Dienst hat nicht geantwortet: erneut nach einer Stunde). Nichts gefunden: die
+  Aufgabe endet „nicht gefunden – Lage fehlt“ ohne Sitzung des Agenten, und die Hausseite zeigt **Kein Porträt
+  gefunden** ([S10.3.6](#S10.3.6)). Etwas gefunden: der Agent wählt aus.
+- **Erneut nur mit neuer Information:** ein Haus, dessen Lage nicht gefunden wurde, bekommt die Aufgabe zur Lage nur
+  dann erneut, wenn seitdem etwas Neues dazugekommen ist: ein Haus derselben Straße mit Punkt, ein Eintrag seiner
+  Straße im Ortsgerüst, eine Karte des Ortes, eine weitere Nummer des Hauses. Sonst endet die Suche nach dem Bild ohne
+  Sitzung: „nicht gefunden – Lage fehlt (nicht bestimmt <Tag>, seitdem nichts Neues)“. Eine Anforderung, mit der ein
+  Punkt kam, wird immer gesucht, bei diesem Punkt.
+- **Die Erforschung des Hauses** ([S10.6](#S10.6)) versucht bei einem Haus ohne bekannte Lage als ersten Schritt die
+  Lage, auf dieselbe Weise; die weiteren Aufgaben des Hauses haben dann einen Punkt.
+- **Suche nach einem Bild, angelegt von einer älteren Version der Forschung:** `strom run` legt für ihre Häuser zuerst
+  eine Aufgabe zur Lage an. Diese bekommt den Platz dieser Suchen in der Warteschlange (auch am Ende, wohin sie ein
+  Mensch gestellt hat), nie von sich aus ganz oben.
+- **Fertige Aufgabe:** der Agent schließt die Aufgabe zur Lage nur, wenn er bei jedem ihrer Häuser einen Punkt
+  eingetragen hat oder warum die Lage nicht gefunden wurde.
+- **Grenzen:**
+  - einen Punkt, den ein Mensch bestätigt hat, überschreibt die Forschung nicht, auch nicht mit dem Eintrag „nicht
+    bestimmt“;
+  - „nicht bestimmt“ nur mit Grund, nie zusammen mit einem Punkt.
+- **Prüft der Code:** die Aufgabe zur Lage, ihre Häuser und ihre Reihenfolge, was der Agent bekommt, die Suche ohne
+  Lage nur nach Straße und Nummer, das Schließen ohne Sitzung, erneut nur mit neuer Information, die fertige Aufgabe.
+  **Nur Methodik:** wo der Agent sucht, ein Punkt aus den Nummern der Nachbarn als Schätzung.
+- **Bedienung:** App: **Hausporträt suchen**, **Porträts suchen** ([S10.3.6](#S10.3.6)); Terminal:
+  `strom house picture <Haus…> --find`, `strom house add location <Haus> --lat … --lon … --how … --certainty …`,
+  `strom house add location <Haus> --none --text "<was durchgesehen wurde>"`, `strom house add street --town <Ort>
+  --name "<heute>" --was "<früher>" | --renumbered "<alt → neu>" [--since …] --source S… | --url …`.
+- **Gilt seit:** Forschung 1.44.0
+
+<!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. -->
 
 <a id="S10.7"></a>
 ## S10.7 Das Aussehen des Hauses
@@ -870,8 +937,10 @@ nach einem Bild des Hauses <Haus>“, [S10.3.6](#S10.3.6)). Die offenen Dienste 
 - **Tempo:** die Anfragen gehen eine nach der anderen im Tempo des Dienstes (mindestens 2 s, nach robots.txt und den
   Regeln des Dienstes); Wikimedia Commons und Wikidata nur über ihre API, wie es ihre Regeln für Bots erlauben. Auf
   einen überlasteten Dienst wartet strom eine Weile, dann sagt es, dass er überlastet ist.
-- **Punkt:** der Punkt vom Menschen, der mit der Anforderung kam, sonst der Punkt des Hauses, sonst der Punkt des
-  Ortes (dann ohne Schritt 1 und ohne Karte).
+- **Punkt:** der Punkt, der mit der Anforderung kam, sonst der Punkt des Hauses mit bekannter Lage
+  ([S10.6.3](#S10.6.3)). Haus ohne bekannte Lage: die Schritte 1–4 entfallen, und strom sucht nur nach Straße und
+  Nummer, in der Kategorie des Ortes und mit einer Suche nach Straße, Nummer und Name des Ortes auf Wikimedia Commons;
+  es nimmt nur Bilder, die beides nennen. Nie etwas beim Punkt des Ortes.
 - **Auswahl:** der Agent übernimmt ein Bild, das sicher dieses Haus zeigt (die Nummer im Namen oder in der Kategorie,
   das nächste, was das Aussehen sagt), über `strom house add look-picture` ([S10.7.2](#S10.7.2)).
 - **Ansicht aus der Karte:** wenn kein Bild das Haus zeigt, schneidet strom beim Punkt des Hauses das heutige
@@ -1097,7 +1166,8 @@ legt eine Folgeaufgabe nur an, wenn ein Mensch darum bittet.
 | `strom house show <Haus>` / `--town <Ort>` | das ganze Haus / das Ortsgerüst |
 | `strom house sources <Haus>` | Liste der Quellen der Aufgabe ([S10.6.1](#S10.6.1)) |
 | `strom house add <Ort> <Nummer> [--name]` | ein neues Haus, auch ohne Personen des Stammbaums |
-| `strom house add <Art> <Haus> …` | Eintrag ins Haus: Ereignis, Besitzer, Bewohner, Nummer (`--proposed`), Lage, durchgesehen, von Hand durchzugehen, unbekannt, nur im Lesesaal, Aussehen, Prüfung des Aussehens, Bild, Bild des Hauses (`look-picture`), Ansicht aus der Karte (`look-map`), Flurname, Karte, Zusammenfassung, Material, Name |
+| `strom house add <Art> <Haus> …` | Eintrag ins Haus: Ereignis, Besitzer, Bewohner, Nummer (`--proposed`), Lage (auch `--none`: nicht bestimmt, [S10.6.3](#S10.6.3)), durchgesehen, von Hand durchzugehen, unbekannt, nur im Lesesaal, Aussehen, Prüfung des Aussehens, Bild, Bild des Hauses (`look-picture`), Ansicht aus der Karte (`look-map`), Flurname, Karte, Zusammenfassung, Material, Name |
+| `strom house add street --town <Ort>` | Umbenennung einer Straße oder Umnummerierung ihrer Häuser im Ortsgerüst (ab Forschung 1.44.0, [S10.6.3](#S10.6.3)) |
 | `strom house confirm <Haus> renumber\|location\|not-same` | Wort eines Menschen ([S10.1.2](#S10.1.2)) |
 | `strom house import` | eigene Recherche ([S10.8](#S10.8)) |
 | `strom house request` | Anfordern eines Hauses ([S10.4.1](#S10.4.1)) |
@@ -1129,7 +1199,7 @@ legt eine Folgeaufgabe nur an, wenn ein Mensch darum bittet.
   kostenlos, auch im Strom-Archiv; rückgängig mit `strom fixes undo house-numbers`
   ([R13](R13-reporting-a-problem.md)).
 - **Grenzen:** beim Ortsgerüst (`--town`) nur durchgesehen, von Hand durchzugehen, unbekannt, nur im Lesesaal, Karte,
-  Zusammenfassung, Bild, Flurname; Zusammenfassung, Bild und Flurname nur beim Ort.
+  Zusammenfassung, Bild, Flurname, Straße; Zusammenfassung, Bild, Flurname und Straße nur beim Ort.
 - **Gilt seit:** Forschung 1.38.0
 - **Ab Forschung 1.42.0:**
   - `strom house show` sagt beim Namen des Hauses, wer ihn gegeben hat („von der Person benannt“, „durch einen Import

@@ -384,7 +384,8 @@ jde přepnout **Portrét · Celý obrázek**.
 ### S10.3.6 Dohledat portrét domu
 
 Dům bez portrétu může dostat od výzkumu úkol, který hledá jen obrázek domu: co výzkum prohledá a v jakém pořadí, říká
-[S10.7.3](#S10.7.3). Úkol jde na začátek fronty výzkumu, pro každý dům jeden.
+[S10.7.3](#S10.7.3). Úkol jde na začátek fronty výzkumu, pro každý dům jeden. Dům bez známé polohy dostane nejdřív
+úkol polohy, jeden pro domy obce; hledání obrázku na něj počká ([S10.6.3](#S10.6.3)).
 
 - **Jeden dům:** **⋯** stránky domu › **Dohledat portrét domu** (se značkou AI). Hláška „Hledání portrétu domu je ve
   frontě.“; v oddílu **Podoba domu** pak stojí „Hledání portrétu ve frontě.“ nebo „Hledání portrétu běží.“.
@@ -392,8 +393,9 @@ Dům bez portrétu může dostat od výzkumu úkol, který hledá jen obrázek d
   portrétu, i ty, které filtr okna skrývá. Před odesláním se zeptá („Dohledat portréty · <obec>“: „N domů bez portrétu.
   Pro každý dům jeden úkol na začátek fronty výzkumu.“, s odhadem práce agenta) a **Dohledat** pošle jeden požadavek.
   Hláška „Hledání portrétu ve frontě: N domů.“. Obec, jejíž domy portrét mají všechny, **⋯** nemá.
-- **Bod domu:** s požadavkem jde bod domu, jak ho ukazuje stránka domu (bod od člověka, jinak od výzkumu). Výzkum podle
-  něj hledá, do domu ho nezapíše.
+- **Bod domu:** s požadavkem jde bod domu, jak ho ukazuje stránka domu (bod od člověka, jinak od výzkumu, i bod
+  s jistotou odhad). Výzkum podle něj hledá, do domu ho nezapíše; dům s takovým bodem úkol polohy nedostane. Bez
+  bodu domu jde požadavek bez bodu.
 - **Portrét nenalezen:** úkol skončil bez obrázku a dům portrét nemá. V oddílu **Podoba domu** (i u domu, o kterém
   výzkum zatím nic jiného nemá) stojí „Portrét nenalezen: <co agent prošel>.“ a pod tím:
   - **Panorama u domu**: odkazy **Street View** a **Mapy.com** u bodu domu (Mapy.com otevřou mapu u domu, panorama se
@@ -554,9 +556,9 @@ projití, co nevíme, převzaté údaje k přečtení ([S10.6.2](#S10.6.2)), dos
 a seznam pramenů podle země ([S10.6.1](#S10.6.1)). Seznam je pracovní seznam agenta; do domu jdou jen nálezy
 s pramenem a jedna řádka „prošlo se“ se seznamem.
 
-1. **Který dům a kde:** napřed ztotožnit dům. Dnešní číslo podle adresního registru; vesnice číslování většinou
-   držely, města přečíslovala asi 1805–1815 a 1884. Přečíslování agent jen navrhne, potvrdí ho člověk
-   ([S10.1.2](#S10.1.2)). Když dům ztotožnit nejde, úkol počká na odpověď a agent dál nehledá.
+1. **Který dům a kde:** napřed ztotožnit dům; dům bez známé polohy nejdřív polohu ([S10.6.3](#S10.6.3)). Dnešní
+   číslo podle adresního registru; vesnice číslování většinou držely, města přečíslovala asi 1805–1815 a 1884.
+   Přečíslování agent jen navrhne, potvrdí ho člověk ([S10.1.2](#S10.1.2)). Když dům ztotožnit nejde, úkol počká na odpověď a agent dál nehledá.
 2. **Seznam pramenů ze zadání:** adresní registr, pomístní jména, vodní toky, ortofoto dnes a staré letecké snímky,
    topografie z kostry, místní weby. U zvláštní stavby (mlýn, hospoda, kovárna, fara, škola) i jiné stavby téhož
    druhu v obci, vodní tok a náhon a odkud přišel držitel.
@@ -632,6 +634,60 @@ nečetl, je **nepřečtený převzatý údaj**. Typicky přišel z vlastní reš
 - **Hlídá kód:** co je nepřečtené, zavření úkolu. **Jen metodika:** čtení a jistota.
 
 <!-- zdroj: research:src/core/houseunread.ts (pramen S… s webovou adresou, bez obrázků, záznamu a výřezu, bez přepisu a čtení, ne v prošlo se, nečetlo sezení) · assets/method/house.md „Taken over, never read“ · src/core/houses.ts replaceHouseItem (--replaces jen u položek výzkumu) · commit e4ec6ff8 · dirigent:spec/145 T7 -->
+
+<a id="S10.6.3"></a>
+### S10.6.3 Poloha domu před obrázkem: `strom house add location --none`, `strom house add street`
+
+Obrázek domu se hledá u bodu domu. Dům, jehož poloha známá není, dostane nejdřív úkol, který zjistí jen, kde dům
+stojí; hledání jeho obrázku na ten úkol počká.
+
+- **Známá poloha:** bod, který dal nebo potvrdil člověk, bod, který přišel s požadavkem (z aplikace,
+  [S10.3.6](#S10.3.6)), nebo bod výzkumu s jistotou vysokou nebo střední. Bod s jistotou odhad ani bod obce polohou
+  domu nejsou.
+- **Úkol polohy** („Poloha domů: <obec> <čísla>“): vznikne s požadavkem na portrét domu ([S10.3.6](#S10.3.6)) pro
+  domy bez známé polohy, jeden pro obec, nejvýš 20 domů (víc domů: další úkol). Další domy obce se přidají do jejího
+  úkolu polohy, který ještě neběží. Úkol polohy jde ve frontě před hledáním obrázků. Agent v něm z domu nedělá nic
+  jiného: ani obrázek, ani podobu, ani historii.
+- **Po ulicích:** domy jdou v úkolu po ulicích, ulice najednou; co agent zjistí o ulici, slouží každému jejímu domu.
+- **Co agent dostane:** dosavadní bod domu a bod obce (ten nikdy jako bod domu), čísla domu v čase a co se dřív
+  nenašlo. Jako první přejmenování a přečíslování ulice z kostry obce, pak domy téže ulice s bodem (nejvýš 5
+  nejbližších podle čísla, s jistotou, způsobem a zdrojem) a domy téže ulice, jejichž poloha se nenašla (nejvýš 3,
+  s tím, co se prošlo; to se znovu neprochází). Dům bez ulice, jen s číslem, dostane ostatní domy obce jen s číslem.
+- **Kde agent hledá:** adresáře a seznamy domů té doby, plány měst, katastr (dnešní podle čísla, mapa stabilního
+  katastru a indikační skica), staré mapy, přejmenování ulic a přečíslování domů. Jen weby, které výzkum smí
+  použít; ostatní jako odkaz k ručnímu projití.
+- **Výsledek pro každý dům zvlášť:** bod se zdrojem, způsobem (dnešní číslo, katastr, stará mapa, popis, jiné)
+  a jistotou, nebo „Poloha domu neurčena: <proč>“ mezi tím, co o domě nevíme. Bod odvozený jen z čísel sousedů je
+  odhad a pro obrázek neplatí.
+- **Ulice v kostře obce:** přejmenování ulice nebo přečíslování jejích domů, zjištěné u jednoho domu, se zapíše
+  jednou do kostry obce a poslouží každému domu té ulice. `strom house show --town` ho ukáže v oddílu „Ulice
+  (přejmenování, přečíslování)“.
+- **Dům bez známé polohy:** obrázek se hledá jen podle ulice a čísla v kategoriích obce na Wikimedia Commons
+  ([S10.7.3](#S10.7.3)). Strom to prohledá sám mezi sezeními `strom run` (nejvýš 3 domy najednou; služba
+  neodpověděla: znovu za hodinu). Nic nenašel: úkol skončí „nenalezeno – chybí poloha“ bez sezení agenta a stránka
+  domu ukáže **Portrét nenalezen** ([S10.3.6](#S10.3.6)). Něco našel: vybere agent.
+- **Znovu jen s novou informací:** dům, jehož poloha se nenašla, dostane úkol polohy znovu, jen když se od té doby
+  objevilo něco nového: dům téže ulice s bodem, záznam jeho ulice v kostře obce, mapa obce, další číslo domu. Jinak
+  hledání obrázku skončí bez sezení: „nenalezeno – chybí poloha (neurčena <den>, od té doby nic nového)“.
+  Požadavek, se kterým přišel bod, se hledá vždy, u toho bodu.
+- **Výzkum domu** ([S10.6](#S10.6)) u domu bez známé polohy zkusí polohu jako první krok, stejným postupem; další
+  úkoly domu pak bod mají.
+- **Hledání obrázku založené starší verzí výzkumu:** `strom run` pro jeho domy nejdřív založí úkol polohy. Ten
+  dostane pořadí těchto hledání ve frontě (i na konci, kam je dal člověk), nikdy sám nejvýš.
+- **Hotový úkol:** agent úkol polohy zavře, jen když u každého jeho domu zapsal bod, nebo proč se poloha nenašla.
+- **Hranice:**
+  - bod, který potvrdil člověk, výzkum nepřepíše, ani zápisem „neurčena“;
+  - „neurčena“ jen s důvodem, nikdy spolu s bodem.
+- **Hlídá kód:** úkol polohy, jeho domy a pořadí, co agent dostane, hledání bez polohy jen podle ulice a čísla,
+  uzavření bez sezení, znovu jen s novou informací, hotový úkol. **Jen metodika:** kde agent hledá, bod z čísel
+  sousedů jako odhad.
+- **Ovládání:** aplikace: **Dohledat portrét domu**, **Dohledat portréty** ([S10.3.6](#S10.3.6)); terminál:
+  `strom house picture <dům…> --find`, `strom house add location <dům> --lat … --lon … --how … --certainty …`,
+  `strom house add location <dům> --none --text "<co se prošlo>"`, `strom house add street --town <obec> --name
+  "<dnes>" --was "<dřív>" | --renumbered "<staré → nové>" [--since …] --source S… | --url …`.
+- **Platí od:** výzkum 1.44.0
+
+<!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. -->
 
 <a id="S10.7"></a>
 ## S10.7 Podoba domu
@@ -758,7 +814,9 @@ agent jen vybere a převezme.
 - **Tempo:** dotazy jdou jeden po druhém v tempu služby (nejméně 2 s, podle robots.txt a pravidel služby); Wikimedia
   Commons a Wikidata jen přes jejich API, jak to jejich pravidla pro roboty dovolují. Přetíženou službu strom chvíli
   počká, pak řekne, že je přetížená.
-- **Bod:** bod od člověka, který přišel s požadavkem, jinak bod domu, jinak bod obce (pak bez kroku 1 a bez mapy).
+- **Bod:** bod, který přišel s požadavkem, jinak bod domu se známou polohou ([S10.6.3](#S10.6.3)). Dům bez známé
+  polohy: kroky 1–4 odpadnou a strom hledá jen podle ulice a čísla, v kategorii obce a hledáním ulice, čísla
+  a názvu obce na Wikimedia Commons; bere jen obrázky, které jmenují obojí. Nikdy nic u bodu obce.
 - **Výběr:** agent převezme obrázek, který jistě ukazuje tento dům (číslo v názvu nebo v kategorii, nejbližší, co
   říká podoba), přes `strom house add look-picture` ([S10.7.2](#S10.7.2)).
 - **Pohled z mapy:** když dům žádný obrázek neukazuje, strom vyřízne dnešní ortofoto ČÚZK u bodu domu: 120 × 90 m
@@ -956,7 +1014,8 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 | `strom house show <dům>` / `--town <obec>` | celý dům / kostra obce |
 | `strom house sources <dům>` | seznam pramenů úkolu ([S10.6.1](#S10.6.1)) |
 | `strom house add <obec> <číslo> [--name]` | nový dům, i bez lidí stromu |
-| `strom house add <druh> <dům> …` | zápis do domu: událost, držitel, obyvatel, číslo (`--proposed`), poloha, prošlo se, k ručnímu projití, nevíme, jen v badatelně, podoba, kontrola podoby, obrázek, obrázek domu (`look-picture`), pohled z mapy (`look-map`), pomístní jméno, mapa, shrnutí, materiál, jméno |
+| `strom house add <druh> <dům> …` | zápis do domu: událost, držitel, obyvatel, číslo (`--proposed`), poloha (i `--none`: neurčena, [S10.6.3](#S10.6.3)), prošlo se, k ručnímu projití, nevíme, jen v badatelně, podoba, kontrola podoby, obrázek, obrázek domu (`look-picture`), pohled z mapy (`look-map`), pomístní jméno, mapa, shrnutí, materiál, jméno |
+| `strom house add street --town <obec>` | přejmenování ulice nebo přečíslování jejích domů v kostře obce (od výzkumu 1.44.0, [S10.6.3](#S10.6.3)) |
 | `strom house confirm <dům> renumber\|location\|not-same` | slovo člověka ([S10.1.2](#S10.1.2)) |
 | `strom house import` | vlastní rešerše ([S10.8](#S10.8)) |
 | `strom house request` | vyžádání domu ([S10.4.1](#S10.4.1)) |
@@ -983,7 +1042,7 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
   řekne proč. Na slovo člověka, zdarma, i v Archivu Stromu; vrátit jde `strom fixes undo house-numbers`
   ([R13](R13-reporting-a-problem.md)).
 - **Hranice:** u kostry obce (`--town`) jen prošlo se, k ručnímu projití, nevíme, jen v badatelně, mapa, shrnutí,
-  obrázek, pomístní jméno; shrnutí, obrázek a pomístní jméno jen u obce.
+  obrázek, pomístní jméno, ulice; shrnutí, obrázek, pomístní jméno a ulice jen u obce.
 - **Platí od:** výzkum 1.38.0
 - **Od výzkumu 1.42.0:**
   - `strom house show` u jména domu řekne, kdo ho dal („pojmenováno člověkem“, „pojmenováno importem“), a má oddíly
