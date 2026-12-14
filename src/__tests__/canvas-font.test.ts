@@ -40,5 +40,7 @@ describe('canvas fonts from longhands (1129)', () => {
             .filter(f => !f.endsWith('canvas-font.test.ts') && !f.endsWith('canvas-font.ts'));
         const hits = files.filter(f => shorthand.test(readFileSync(f, 'utf8'))).map(f => f.slice(root.length));
         expect(hits).toEqual([]);
-    });
+    // A scan of every source file and spec, not a measure of speed: under 1 s alone, past the default 5 s under a
+    // full local run's load (1214), so it gets room to finish.
+    }, 60_000);
 });
