@@ -14,7 +14,7 @@ import {
 } from '../research-suggest.js';
 import { sanitizeLiveStatus } from '../research-link.js';
 import { createDirection, directionCreateSent, fetchClosedSuggestions, setSuggestion } from '../research-directions-write.js';
-import { setLanguage, strings } from '../strings.js';
+import { getStringsForLang, setLanguage, strings } from '../strings.js';
 import { noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
 
 const ENDS = {
@@ -347,6 +347,20 @@ describe('the changelog of 3.39.0 says what the closed note says', () => {
             expect(text).not.toContain(never);
         });
     }
+});
+
+describe('a direction not created because it is there already: its Show button in every language (1214)', () => {
+    it('the row\'s button comes from dirShowIt, translated, and the directions\' code has no Czech of its own', () => {
+        const want = { cs: 'Ukázat ji', en: 'Show it', de: 'Anzeigen', pl: 'Pokaż ją' } as const;
+        for (const [lang, text] of Object.entries(want)) {
+            expect(getStringsForLang(lang as keyof typeof want).live.dirShowIt, lang).toBe(text);
+        }
+        for (const file of ['../ui/research-directions-ui.ts', '../ui/suggest-bulk-ui.ts', '../ui/direction-form-ui.ts']) {
+            const code = readFileSync(new URL(file, import.meta.url), 'utf8');
+            expect(code, file).toContain(file.includes('research-directions') ? 'strings.live.dirShowIt' : '');
+            expect(code.match(/['"`]Ukázat/gu) ?? [], file).toEqual([]);
+        }
+    });
 });
 
 describe('the last known suggestions (spec 183 §7)', () => {
