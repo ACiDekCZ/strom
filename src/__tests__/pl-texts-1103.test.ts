@@ -83,3 +83,31 @@ describe('the Table names the research as the rest of the app does (spec 073)', 
         expect(plural).toEqual([]);
     });
 });
+
+describe('the houses and the tree check name the research as the rest of the app does (1214)', () => {
+    const textsOf = (v: unknown, out: string[] = []): string[] => {
+        if (typeof v === 'string') out.push(v);
+        else if (typeof v === 'function') {
+            try { textsOf((v as (...a: unknown[]) => unknown)(2, 'X', 'Y', 'Z'), out); } catch { /* a text that wants other arguments */ }
+        } else if (v && typeof v === 'object') for (const x of Object.values(v)) textsOf(x, out);
+        return out;
+    };
+
+    it('pl: "badanie" in the singular, never "badań", "badaniach", "badaniami" or "Badania" as the subject', () => {
+        const pl = getStringsForLang('pl');
+        for (const branch of [pl.houses, pl.health]) {
+            expect(textsOf(branch).filter(x => /Badania\b|badań|badaniach|badaniami|badania (?:działają|połączone)/u.test(x))).toEqual([]);
+        }
+        expect(pl.health.researchOff).toBe('Badanie teraz nie działa.');
+        expect(pl.health.actResearch).toBe('Otwórz badanie');
+    });
+
+    it('de: "Forschung" for the research in answering a task, "Stammbaum-Überblick" as the overview is called', () => {
+        const de = getStringsForLang('de');
+        expect(de.health.linkQuality).toBe('Stammbaum-Überblick ›');
+        expect(de.live.waitingTask.answeredInResearch).toBe('in der Forschung');
+        const texts = [...textsOf(de.health), ...textsOf(de.live)];
+        expect(texts.filter(x => /Stammbaum-Übersicht/u.test(x))).toEqual([]);
+        expect(texts.filter(x => /\bder Recherche\b/u.test(x))).toEqual([]);
+    });
+});

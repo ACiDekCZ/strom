@@ -96,7 +96,7 @@ describe('the round\'s texts (questions 2, 10, 12, 28, 30, 44)', () => {
         expect(files('de')).toEqual([
             '1 Datei geht als Hausstapel an die Forschung.', '2 Dateien gehen als Hausstapel an die Forschung.', '5 Dateien gehen als Hausstapel an die Forschung.']);
         expect(files('pl')).toEqual([
-            '1 plik trafi do badań jako partia domu.', '2 pliki trafią do badań jako partia domu.', '5 plików trafi do badań jako partia domu.']);
+            '1 plik trafi do badania jako partia domu.', '2 pliki trafią do badania jako partia domu.', '5 plików trafi do badania jako partia domu.']);
         expect(['cs', 'en', 'de', 'pl'].map(l => S(l as 'cs').houses.farmName))
             .toEqual(['Jméno po chalupě', 'House name', 'Hausname', 'Nazwa zwyczajowa domu']);
     });
@@ -114,7 +114,7 @@ describe('the round\'s texts (questions 2, 10, 12, 28, 30, 44)', () => {
         expect(pos('cs')).toEqual(['Poloha zadaná ručně', 'Poloha potvrzená', 'Poloha podle výzkumu · jistota vysoká']);
         expect(pos('en')).toEqual(['Location set by hand', 'Location confirmed', 'Location from research · high certainty']);
         expect(pos('de')).toEqual(['Lage von Hand gesetzt', 'Lage bestätigt', 'Lage laut Forschung · hohe Sicherheit']);
-        expect(pos('pl')).toEqual(['Położenie ustawione ręcznie', 'Położenie potwierdzone', 'Położenie według badań · wysoka pewność']);
+        expect(pos('pl')).toEqual(['Położenie ustawione ręcznie', 'Położenie potwierdzone', 'Położenie według badania · wysoka pewność']);
     });
 
     it('the book\'s switch for the last 100 years (44); the house location no longer by it (145 T10)', () => {
