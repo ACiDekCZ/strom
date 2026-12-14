@@ -37163,8 +37163,10 @@
         @media (hover: hover) { .person-source-row:hover { background: var(--surface-2); } }
         .person-source-row:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
         .person-source-row.is-new { animation: person-source-new 1.2s ease-out; }
-        /* The sources of the fact a status tip came from. */
-        .person-source-row.is-focus { background: var(--accent-soft, var(--surface-2)); box-shadow: inset 3px 0 0 var(--accent, var(--primary)); }
+        /* The sources of the fact a status tip came from: the app's one selection line under the row ("Linka", spec 046),
+           no coloured stripe on the left and no tint (spec 122, 1214). */
+        .person-source-row.is-focus, .modal .person-source-row.is-focus { border-radius: 0; box-shadow: inset 0 -2px 0 var(--sel-line, var(--text)); }
+        .person-source-row.is-focus:focus-visible { box-shadow: inset 0 -2px 0 var(--sel-line, var(--text)), var(--shadow-focus); }
         @keyframes person-source-new { from { background: var(--primary-soft); } to { background: transparent; } }
         @media (prefers-reduced-motion: reduce) { .person-source-row.is-new { animation: none; } }
         .person-source-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

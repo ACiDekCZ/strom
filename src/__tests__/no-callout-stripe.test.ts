@@ -88,7 +88,10 @@ const INSET_LEFT = /box-shadow\s*:\s*([^;}`]*\binset\s+(?!0\s)[^\s;}]+\s+0\s+0\s
  * - The rest mark the state of a row in a list or a table, not a box of content:
  *   the row shared with other windows or shown outside the filter/list (table
  *   view), the item with the keyboard focus (menus), the chosen line of a scan
- *   and its legend key, the focused row of a reading check and of a fact's sources.
+ *   and its legend key, the focused row of a reading check.
+ * - Never the lists of a person or a research (Sources, Materials, the Queue): their rows are cards, and a
+ *   coloured rim on a rounded, tinted row reads as a callout (the "AI arc" of 12 Dec 2026, allowed here by
+ *   mistake for the sources of a fact until 1214). NEVER_ALLOWED keeps them out of this list.
  */
 const ALLOWED: ReadonlyArray<{ file: string; selector: string }> = [
     { file: 'src/tree-health-file.ts', selector: '.kf-row--error' },
@@ -102,7 +105,6 @@ const ALLOWED: ReadonlyArray<{ file: string; selector: string }> = [
     { file: 'index.html', selector: '.read-scan-line' },
     { file: 'index.html', selector: '.read-lg-key.is-line' },
     { file: 'index.html', selector: '.modal .read-check-row.is-focus' },
-    { file: 'index.html', selector: '.person-source-row.is-focus' },
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -216,6 +218,9 @@ function allEdges(): Edge[] {
     return edges;
 }
 
+/** Rows of the person's and the research's lists, which never get a left stripe (1214). */
+const NEVER_ALLOWED = /person-source|source-row|material|waiting|queue/;
+
 const allowed = (e: Edge): boolean => ALLOWED.some(a => a.file === e.file && e.selector.split(',').map(s => s.trim()).includes(a.selector));
 
 describe('no callout boxes (spec 122)', () => {
@@ -255,6 +260,11 @@ describe('no callout boxes (spec 122)', () => {
     it('no left edge in a signal colour outside the allowed list', () => {
         const edges = allEdges();
         expect(edges.filter(e => !allowed(e)).map(e => `${e.file}: ${e.selector} { ${e.decl} }`)).toEqual([]);
+    }, SCAN_TIMEOUT);
+
+    it('the rows of the sources, materials and queue lists are never allowed a stripe (1214)', () => {
+        expect(ALLOWED.filter(a => NEVER_ALLOWED.test(a.selector)).map(a => a.selector)).toEqual([]);
+        expect(allEdges().filter(e => NEVER_ALLOWED.test(e.selector)).map(e => `${e.file}: ${e.selector}`)).toEqual([]);
     }, SCAN_TIMEOUT);
 
     it('every allowed selector is still in use (the list stays honest)', () => {
