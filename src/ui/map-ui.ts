@@ -44,9 +44,10 @@ import { shownYear, yearOf } from '../dates.js';
 import { pickMapLabels, type LabelBox } from '../map-labels.js';
 import { mapSpellingPlaces } from '../place-groups.js';
 import {
-    fitBounds, panCenter, pinchZoomStep, pointInViewport, tileUrl, tilesForViewport, zoomAround,
-    TILE_ATTRIBUTION, TILE_ATTRIBUTION_URL,
+    fitBounds, panCenter, pointInViewport, tileUrl,
+    MAX_ZOOM, MIN_ZOOM, TILE_ATTRIBUTION, TILE_ATTRIBUTION_URL,
 } from '../map.js';
+import { MapZoomMotion, syncTileLayer } from './map-zoom-motion.js';
 import { GEOCODE_TIMEOUT_MS, geocodePlaces, placesCentroid, type GeocodeFailure } from '../geocode.js';
 import { serviceFailText } from './busy.js';
 import { uiModule } from './module.js';
@@ -122,6 +123,8 @@ function markMapTimeTipSeen(): void {
 }
 /** The map listens once for the tile server's refusal (its note), for every map canvas. */
 let mapTilesBound = false;
+/** The Map tab's smooth zoom (spec 145 T16): its buttons, wheel, double click and pinch. */
+let mapMotion: { ui: object; motion: MapZoomMotion } | null = null;
 
 /** A lookup run stopped by a request without an answer (§10.3), by tree: the bar says why, with Try again. */
 const geocodeFailed = new Map<string, GeocodeFailure>();
@@ -897,33 +900,23 @@ export const mapMethods = uiModule({
         // (z/wx/y) and kept across draws: panning only re-positions the existing,
         // already-decoded images and adds/removes the few at the edges. Rebuilding
         // the whole layer instead flashed the background black for a frame while
-        // even cached images re-decoded.
-        const wanted = tilesForViewport(this.mapCenter, this.mapZoom, width, height);
-        const live = this.mapTileEls;
-        const seen = new Set<string>();
-        for (const t of wanted) {
-            const key = `${t.z}/${t.wx}/${t.y}`;
-            seen.add(key);
-            let img = live.get(key);
-            if (!img) {
-                img = document.createElement('img');
+        // even cached images re-decoded. A zoom on its way shows the tiles of the
+        // level it started at, scaled; at rest those stay under the new level's
+        // tiles until they come.
+        const { level, fetch } = this.mapZoomMotion().tiles();
+        syncTileLayer(layer, this.mapTileEls, { center: this.mapCenter, zoom: this.mapZoom }, width, height, {
+            level,
+            fetch,
+            create: t => {
+                const img = document.createElement('img');
                 img.className = 'map-tile';
                 img.alt = '';
                 img.draggable = false;
                 loadMapTile(img, tileUrl(t));
-                layer.appendChild(img);
-                live.set(key, img);
-            }
-            img.style.left = `${t.left}px`;
-            img.style.top = `${t.top}px`;
-        }
-        for (const [key, img] of live) {
-            if (!seen.has(key)) {
-                releaseMapTile(img);
-                img.remove();
-                live.delete(key);
-            }
-        }
+                return img;
+            },
+            release: releaseMapTile,
+        });
         this.renderMapTilesBlocked(container);
         this.renderMapTilesFailed(container);
         if (!mapTilesBound) {
@@ -2135,57 +2128,78 @@ export const mapMethods = uiModule({
         this.drawMapMarkers(container, places);
     },
 
-    /** The + / − buttons. */
+    /** The + / − buttons: a whole level, gliding (spec 145 T16; reduced motion: a jump). */
     zoomMap(delta: number): void {
         const container = document.getElementById('map-container');
         if (!container || !this.mapCenter) return;
         this.noteMapMovedByUser();
         const { width, height } = this.mapViewportSize(container);
-        const next = zoomAround(
-            this.mapCenter, this.mapZoom, this.mapZoom + delta,
-            { x: width / 2, y: height / 2 }, width, height,
-        );
-        this.mapCenter = next.center;
-        this.mapZoom = next.zoom;
         this.closeMapPopup();
-        this.drawMapTiles(container);
-        this.drawMapMarkers(container, this.mapPlaces());
+        this.mapZoomMotion().zoomBy(delta, { x: width / 2, y: height / 2 });
     },
 
-    /** Drag to pan, pinch (or wheel) to zoom — what everyone expects from a map. */
+    /** The Map tab's smooth zoom, made once (it outlives a rebuilt canvas: it finds the map by id). */
+    mapZoomMotion(): MapZoomMotion {
+        if (mapMotion?.ui === this) return mapMotion.motion;
+        mapMotion?.motion.stop();
+        const container = (): HTMLElement | null => {
+            const c = document.getElementById('map-container');
+            return c?.querySelector('.map-canvas') ? c : null;
+        };
+        const motion = new MapZoomMotion({
+            view: () => (this.mapCenter && container() ? { center: this.mapCenter, zoom: this.mapZoom } : null),
+            setView: v => {
+                this.mapCenter = v.center;
+                this.mapZoom = v.zoom;
+            },
+            size: () => {
+                const c = container();
+                return c ? this.mapViewportSize(c) : { width: 800, height: 600 };
+            },
+            draw: () => {
+                const c = container();
+                if (!c) return;
+                this.drawMapTiles(c);
+                this.drawMapMarkers(c, this.mapPlaces());
+            },
+            limits: () => ({ min: MIN_ZOOM, max: MAX_ZOOM }),
+        });
+        mapMotion = { ui: this, motion };
+        return motion;
+    },
+
+    /**
+     * Drag to pan, pinch (or wheel, or a double click) to zoom — what everyone
+     * expects from a map. The zoom glides and follows a touchpad or the fingers
+     * smoothly (MapZoomMotion, spec 145 T16).
+     */
     bindMapGestures(container: HTMLElement): void {
         // Active pointers by id. One = drag/pan; two = pinch zoom. Tracking them
         // ourselves (rather than a single-pointer flag) lets a second finger land
         // mid-drag without the map lurching.
         const pointers = new Map<number, { x: number; y: number }>();
+        const motion = (): MapZoomMotion => this.mapZoomMotion();
         let dragging = false;
         let lastX = 0;
         let lastY = 0;
         let pinching = false;
-        let pinchBaseline = 0;   // finger spread measured at the last zoom step
         // Where a drag started: past a few px it moves the map by hand (following there pauses its panning).
         let dragFrom: { x: number; y: number } | null = null;
-
-        // Redraws re-position tiles/markers, so during a gesture they are
-        // coalesced to one per frame instead of one per pointer event.
-        let redrawQueued = false;
-        const queueRedraw = (): void => {
-            if (redrawQueued) return;
-            redrawQueued = true;
-            requestAnimationFrame(() => {
-                redrawQueued = false;
-                this.drawMapTiles(container);
-                this.drawMapMarkers(container, this.mapPlaces());
-            });
-        };
+        // Not on the map's own things (markers, bubbles, bars): those take their own clicks and wheels.
+        const OWN = '.map-marker, .map-house-pt, .map-marker-work, .map-follow-notices, .follow-legend-host, .map-popup, .map-path-picker, .map-scope-pick, .map-empty, .map-lines-legend, .map-lines-chip, .map-lines-und, .map-time-tip, .map-controls, .map-topleft, .map-status, .map-timebar, .map-tiles-notice';
 
         const spread = (): number => {
             const [a, b] = [...pointers.values()];
             return Math.hypot(a.x - b.x, a.y - b.y);
         };
+        const mid = (): { x: number; y: number } => {
+            const [a, b] = [...pointers.values()];
+            const rect = container.getBoundingClientRect();
+            return { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top };
+        };
 
         container.addEventListener('pointerdown', (e: PointerEvent) => {
-            if ((e.target as HTMLElement).closest('.map-marker, .map-house-pt, .map-marker-work, .map-follow-notices, .follow-legend-host, .map-popup, .map-path-picker, .map-scope-pick, .map-empty, .map-lines-legend, .map-lines-chip, .map-lines-und, .map-time-tip, .map-controls, .map-topleft, .map-status, .map-timebar, .map-tiles-notice')) return;
+            if ((e.target as HTMLElement).closest(OWN)) return;
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (pointers.size === 1) dragFrom = { x: e.clientX, y: e.clientY };
             try { container.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
@@ -2199,7 +2213,7 @@ export const mapMethods = uiModule({
                 // paused so the frame the finger lands does not also pan-jump.
                 dragging = false;
                 pinching = true;
-                pinchBaseline = spread();
+                motion().pinchStart(mid(), spread());
                 container.classList.remove('map-dragging');
                 this.closeMapPopup();
             }
@@ -2209,21 +2223,8 @@ export const mapMethods = uiModule({
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
             if (pinching && pointers.size >= 2 && this.mapCenter) {
-                const { step, baseline } = pinchZoomStep(spread(), pinchBaseline);
-                pinchBaseline = baseline;
-                if (step !== 0) {
-                    this.noteMapMovedByUser();
-                    const [a, b] = [...pointers.values()];
-                    const rect = container.getBoundingClientRect();
-                    const next = zoomAround(
-                        this.mapCenter, this.mapZoom, this.mapZoom + step,
-                        { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top },
-                        Math.round(rect.width), Math.round(rect.height),
-                    );
-                    this.mapCenter = next.center;
-                    this.mapZoom = next.zoom;
-                    queueRedraw();
-                }
+                this.noteMapMovedByUser();
+                motion().pinchMove(mid(), spread());
                 return;
             }
 
@@ -2232,10 +2233,9 @@ export const mapMethods = uiModule({
                     dragFrom = null;
                     this.noteMapMovedByUser();
                 }
-                this.mapCenter = panCenter(this.mapCenter, this.mapZoom, e.clientX - lastX, e.clientY - lastY);
+                motion().pan(e.clientX - lastX, e.clientY - lastY);
                 lastX = e.clientX;
                 lastY = e.clientY;
-                queueRedraw();
             }
         });
         const endPointer = (e: PointerEvent): void => {
@@ -2254,6 +2254,8 @@ export const mapMethods = uiModule({
             } else if (pointers.size === 0) {
                 dragging = false;
                 container.classList.remove('map-dragging');
+                // All fingers up: a pinch settles on a whole level.
+                motion().pinchEnd();
             }
         };
         container.addEventListener('pointerup', endPointer);
@@ -2265,18 +2267,20 @@ export const mapMethods = uiModule({
             if ((e.target as HTMLElement).closest('.map-path-picker, .map-scope-pick, .map-lines-legend, .map-lines-und, .map-time-tip')) return;
             e.preventDefault();
             this.noteMapMovedByUser();
-            const rect = container.getBoundingClientRect();
-            const next = zoomAround(
-                this.mapCenter, this.mapZoom, this.mapZoom + (e.deltaY < 0 ? 1 : -1),
-                { x: e.clientX - rect.left, y: e.clientY - rect.top },
-                Math.round(rect.width), Math.round(rect.height),
-            );
-            this.mapCenter = next.center;
-            this.mapZoom = next.zoom;
             this.closeMapPopup();
-            this.drawMapTiles(container);
-            this.drawMapMarkers(container, this.mapPlaces());
+            const rect = container.getBoundingClientRect();
+            motion().wheel(e, { x: e.clientX - rect.left, y: e.clientY - rect.top });
         }, { passive: false });
+
+        // A double click (a double tap) on the map: one level in around it; with Shift, out.
+        container.addEventListener('dblclick', (e: MouseEvent) => {
+            if (!this.mapCenter || (e.target as HTMLElement).closest(OWN)) return;
+            e.preventDefault();
+            this.noteMapMovedByUser();
+            this.closeMapPopup();
+            const rect = container.getBoundingClientRect();
+            motion().zoomBy(e.shiftKey ? -1 : 1, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+        });
     },
 
     // ==================== GEOCODING (opt-in, place names only) ====================

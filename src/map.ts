@@ -37,6 +37,12 @@ export interface TileRef {
     /** CSS offset inside the map container. */
     left: number;
     top: number;
+    /**
+     * Edge in CSS pixels: TILE_SIZE at a whole zoom; a view between two levels
+     * shows the tiles of `z` scaled by 2^(zoom − z) (a smooth zoom on its way).
+     * tilesForViewport always sets it; absent: TILE_SIZE.
+     */
+    size?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -66,20 +72,26 @@ export function unproject(p: Point, zoom: number): PlaceGeo {
  * Every tile needed to cover a `width`×`height` viewport centred on `center`.
  * Tiles outside the world are dropped; the x axis wraps so panning across the
  * date line keeps drawing.
+ *
+ * `zoom` may lie between two levels (a smooth zoom on its way): the tiles are
+ * those of `level` (default: the nearest whole level), each scaled to `size`.
  */
-export function tilesForViewport(center: PlaceGeo, zoom: number, width: number, height: number): TileRef[] {
-    const z = Math.round(clamp(zoom, MIN_ZOOM, MAX_ZOOM));
+export function tilesForViewport(center: PlaceGeo, zoom: number, width: number, height: number, level?: number): TileRef[] {
+    const zoomNow = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    const z = Math.round(clamp(level ?? zoomNow, MIN_ZOOM, MAX_ZOOM));
+    const scale = Math.pow(2, zoomNow - z);
+    const size = TILE_SIZE * scale;
     const c = project(center, z);
-    // World pixel at the viewport's top-left corner.
-    const originX = c.x - width / 2;
-    const originY = c.y - height / 2;
+    // World pixel (at level z) at the viewport's top-left corner; the viewport spans width/scale of them.
+    const originX = c.x - width / 2 / scale;
+    const originY = c.y - height / 2 / scale;
     const count = Math.pow(2, z);
 
     const tiles: TileRef[] = [];
     const firstX = Math.floor(originX / TILE_SIZE);
-    const lastX = Math.floor((originX + width) / TILE_SIZE);
+    const lastX = Math.floor((originX + width / scale) / TILE_SIZE);
     const firstY = Math.floor(originY / TILE_SIZE);
-    const lastY = Math.floor((originY + height) / TILE_SIZE);
+    const lastY = Math.floor((originY + height / scale) / TILE_SIZE);
 
     for (let ty = firstY; ty <= lastY; ty++) {
         if (ty < 0 || ty >= count) continue;  // above the north pole / below the south
@@ -89,12 +101,28 @@ export function tilesForViewport(center: PlaceGeo, zoom: number, width: number, 
                 y: ty,
                 z,
                 wx: tx,
-                left: tx * TILE_SIZE - originX,
-                top: ty * TILE_SIZE - originY,
+                left: (tx * TILE_SIZE - originX) * scale,
+                top: (ty * TILE_SIZE - originY) * scale,
+                size,
             });
         }
     }
     return tiles;
+}
+
+/**
+ * Where one tile (level `z`, unwrapped column `wx`, row `y`) stands in a view
+ * of any zoom: a tile of the level before a zoom, kept under the new level's
+ * tiles until they come.
+ */
+export function tileRectInView(z: number, wx: number, y: number, center: PlaceGeo, zoom: number, width: number, height: number): { left: number; top: number; size: number } {
+    const scale = Math.pow(2, zoom - z);
+    const c = project(center, z);
+    return {
+        left: (wx * TILE_SIZE - c.x) * scale + width / 2,
+        top: (y * TILE_SIZE - c.y) * scale + height / 2,
+        size: TILE_SIZE * scale,
+    };
 }
 
 /** Where a place sits inside the viewport, in CSS pixels from its top-left. */

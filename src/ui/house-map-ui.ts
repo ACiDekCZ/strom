@@ -11,12 +11,13 @@
 
 import { strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
-import { pointInViewport, project, tilesForViewport, tileUrl, unproject } from '../map.js';
+import { pointInViewport, project, tileUrl, unproject } from '../map.js';
 import {
     HOUSE_MAP_MAX_ZOOM, HOUSE_MAP_MIN_ZOOM, HOUSE_MAP_TOWN_ZOOM, HOUSE_MAP_ZOOM,
     houseImageScale, houseImageUrl, houseMapAttributionHtml, wmsTileUrl, type HouseMapPoint, type HouseMapView,
 } from '../house-map.js';
 import { loadMapTile, releaseMapTile } from './map-tiles.js';
+import { MapZoomMotion, syncTileLayer } from './map-zoom-motion.js';
 
 interface HouseMapData {
     point: HouseMapPoint;
@@ -46,6 +47,8 @@ export interface HouseMapHooks {
 }
 
 let state: HouseMapState | null = null;
+/** The smooth zoom of the map drawn now (spec 145 T16, shared with the Map tab); a new drawing of the page stops it. */
+let motion: MapZoomMotion | null = null;
 /** A house whose page opens with its point being moved ("Move the point" of the Map tab's house bubble). */
 let pendingMove: string | null = null;
 
@@ -101,6 +104,9 @@ export function mountHouseMap(root: ParentNode, hooks: HouseMapHooks): void {
     const wrap = root.querySelector<HTMLElement>('.hmap-wrap[data-hmap]');
     const data = wrap ? readData(wrap) : null;
     if (!wrap || !data) return;
+    if (motion?.busy() && state) state.zoom = motion.target() ?? state.zoom;
+    motion?.stop();
+    motion = null;
     state = houseMapStateFor(state, hooks.houseId, data.own);
     if (!data.views.some(v => v.id === state!.view)) state.view = 'today';
     const s = state;
@@ -118,13 +124,36 @@ export function mountHouseMap(root: ParentNode, hooks: HouseMapHooks): void {
     const view = (): HouseMapView => data.views.find(v => v.id === s.view) ?? data.views[0];
     const shown = (): HouseMapPoint => s.moving ?? data.point;
 
+    // The view drawn: at rest the house in the middle at the state's zoom; while the zoom glides a fraction of a level.
+    const center = geo(data.point);
+    let liveCenter = center;
+    let liveZoom = s.zoom;
+    // The tiles of the layer drawn last, kept across draws (a zoom scales them until the new level's tiles come).
+    const live = new Map<string, HTMLImageElement>();
+    let drawnLayer: string | null = null;
+    const clearTiles = (keep?: Element | null): void => {
+        for (const img of tiles.querySelectorAll('img')) {
+            if (img === keep) continue;
+            releaseMapTile(img as HTMLImageElement);
+            img.remove();
+        }
+        live.clear();
+        drawnLayer = null;
+    };
+
     const drawTiles = (): void => {
-        for (const img of tiles.querySelectorAll('img')) releaseMapTile(img as HTMLImageElement);
-        tiles.innerHTML = '';
         frame.querySelector('.hmap-notice')?.remove();
         const v = view();
         const { w, h } = size();
+        const moving = !!zoom?.busy();
+        if (v.kind === 'image' && moving) {
+            // A picture of the place: it grows or shrinks around the house until the zoom is at rest.
+            const img = tiles.querySelector<HTMLElement>('.hmap-img');
+            if (img) img.style.transform = `scale(${Math.pow(2, liveZoom - s.zoom)})`;
+            return;
+        }
         if (v.kind === 'today' && !SettingsManager.isMapTilesAcknowledged()) {
+            clearTiles();
             // The first map of the app: the same sentence as the Map tab before anything is fetched.
             const notice = document.createElement('div');
             notice.className = 'hmap-notice';
@@ -137,41 +166,59 @@ export function mountHouseMap(root: ParentNode, hooks: HouseMapHooks): void {
             return;
         }
         if (v.kind === 'image' && v.layer) {
-            // A picture of the place in the layer's own system (S-JTSK), the house in the middle.
+            // A picture of the place in the layer's own system (S-JTSK), the house in the middle; the one
+            // before (a zoom) stays under it until it comes.
+            const old = tiles.querySelector('.hmap-img');
+            clearTiles(old);
             const m = houseImageScale(s.zoom);
             const dpr = Math.min(2, window.devicePixelRatio || 1);
             const k = Math.min(1, 2048 / Math.max(w * dpr, h * dpr));
             const url = houseImageUrl(v.layer, data.point, w * m, h * m, w * dpr * k, h * dpr * k);
-            if (!url) return;
+            if (!url) { old?.remove(); return; }
             const img = document.createElement('img');
             img.className = 'hmap-img';
             img.alt = strings.houses.page.map.aerialAlt;
             img.decoding = 'async';
             img.referrerPolicy = 'strict-origin-when-cross-origin';
             img.src = url;
+            if (old && old.getAttribute('src') !== url) {
+                const drop = (): void => old.remove();
+                img.addEventListener('load', drop, { once: true });
+                img.addEventListener('error', drop, { once: true });
+            } else old?.remove();
             tiles.appendChild(img);
             return;
         }
-        const minZoom = v.layer?.minZoom ?? HOUSE_MAP_MIN_ZOOM;
-        if (s.zoom < minZoom) s.zoom = Math.min(HOUSE_MAP_MAX_ZOOM, minZoom);
-        for (const t of tilesForViewport(geo(data.point), s.zoom, w, h)) {
-            const img = document.createElement('img');
-            img.alt = '';
-            img.decoding = 'async';
-            img.style.left = `${Math.round(t.left)}px`;
-            img.style.top = `${Math.round(t.top)}px`;
-            tiles.appendChild(img);
-            if (v.kind === 'today') loadMapTile(img, tileUrl(t));
-            else if (v.layer) {
-                img.referrerPolicy = 'strict-origin-when-cross-origin';
-                img.src = wmsTileUrl(v.layer, t);
-            }
+        if (!moving) {
+            const minZoom = v.layer?.minZoom ?? HOUSE_MAP_MIN_ZOOM;
+            if (s.zoom < minZoom) s.zoom = Math.min(HOUSE_MAP_MAX_ZOOM, minZoom);
+            liveZoom = s.zoom;
+            liveCenter = center;
         }
+        if (drawnLayer !== v.id) clearTiles();
+        drawnLayer = v.id;
+        const { level, fetch } = zoom ? zoom.tiles() : { level: undefined, fetch: true };
+        syncTileLayer(tiles, live, { center: liveCenter, zoom: liveZoom }, w, h, {
+            level,
+            fetch,
+            create: t => {
+                const img = document.createElement('img');
+                img.alt = '';
+                img.decoding = 'async';
+                if (v.kind === 'today') loadMapTile(img, tileUrl(t));
+                else if (v.layer) {
+                    img.referrerPolicy = 'strict-origin-when-cross-origin';
+                    img.src = wmsTileUrl(v.layer, t);
+                }
+                return img;
+            },
+            release: releaseMapTile,
+        });
     };
 
     const placePin = (): void => {
         const { w, h } = size();
-        const p = pointInViewport(geo(shown()), geo(data.point), s.zoom, w, h);
+        const p = pointInViewport(geo(shown()), liveCenter, liveZoom, w, h);
         pin.style.left = `${Math.round(p.x)}px`;
         pin.style.top = `${Math.round(p.y)}px`;
     };
@@ -212,11 +259,35 @@ export function mountHouseMap(root: ParentNode, hooks: HouseMapHooks): void {
         drawChrome();
     };
 
+    const zoom: MapZoomMotion | null = new MapZoomMotion({
+        view: () => (wrap.isConnected ? { center: liveCenter, zoom: liveZoom } : null),
+        setView: v => {
+            liveCenter = v.center;
+            liveZoom = v.zoom;
+        },
+        size: () => {
+            const { w, h } = size();
+            return { width: w, height: h };
+        },
+        draw: () => {
+            if (zoom?.busy()) {
+                drawTiles();
+                placePin();
+                return;
+            }
+            // At rest: the state takes the zoom, the house back in the very middle.
+            s.zoom = Math.round(liveZoom);
+            draw();
+        },
+        limits: () => ({ min: Math.max(HOUSE_MAP_MIN_ZOOM, view().layer?.minZoom ?? 0), max: HOUSE_MAP_MAX_ZOOM }),
+    });
+    motion = zoom;
+
     // The point's place in the frame → a point on the ground.
     const toGround = (x: number, y: number): HouseMapPoint => {
         const { w, h } = size();
-        const c = project(geo(data.point), s.zoom);
-        const g = unproject({ x: c.x - w / 2 + x, y: c.y - h / 2 + y }, s.zoom);
+        const c = project(liveCenter, liveZoom);
+        const g = unproject({ x: c.x - w / 2 + x, y: c.y - h / 2 + y }, liveZoom);
         return { lat: Math.round(g.lat * 1e6) / 1e6, lng: Math.round(g.lon * 1e6) / 1e6 };
     };
     const pinXY = (): { x: number; y: number } => ({ x: parseFloat(pin.style.left) || 0, y: parseFloat(pin.style.top) || 0 });
@@ -235,8 +306,9 @@ export function mountHouseMap(root: ParentNode, hooks: HouseMapHooks): void {
             return;
         }
         if (t.closest('.hmap-zin') || t.closest('.hmap-zout')) {
-            s.zoom = Math.min(HOUSE_MAP_MAX_ZOOM, Math.max(HOUSE_MAP_MIN_ZOOM, s.zoom + (t.closest('.hmap-zin') ? 1 : -1)));
-            draw();
+            // A whole level, gliding around the house (reduced motion: a jump, as the Map tab's + / −).
+            const { w, h } = size();
+            zoom?.zoomBy(t.closest('.hmap-zin') ? 1 : -1, { x: w / 2, y: h / 2 });
             return;
         }
         const act = t.closest<HTMLElement>('[data-hmap-act]')?.dataset.hmapAct;
