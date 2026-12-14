@@ -9,8 +9,8 @@ import { openApp } from './helpers.js';
  * person offers another page of its book as the row's action.
  */
 
-async function family(page: Page, lang: 'en' | 'cs' = 'en'): Promise<void> {
-    await page.setViewportSize({ width: 1440, height: 900 });
+async function family(page: Page, lang: 'en' | 'cs' | 'de' = 'en', width = 1440): Promise<void> {
+    await page.setViewportSize({ width, height: 900 });
     await openApp(page);
     await page.evaluate(async (lang) => {
         window.Strom.SettingsManager.setAdvancedFields(true);
@@ -35,7 +35,7 @@ async function family(page: Page, lang: 'en' | 'cs' = 'en'): Promise<void> {
             },
         } as never, 'Ostrovidové');
         window.Strom.SettingsManager.noteRecentSource(window.Strom.TreeManager.getActiveTreeId()!, 's-census');
-        if (lang === 'cs') window.Strom.UI.setLanguage('cs' as never);
+        if (lang !== 'en') window.Strom.UI.setLanguage(lang as never);
     }, lang);
 }
 
@@ -98,6 +98,27 @@ test.describe('the source picker groups (spec 178 §8)', () => {
         await expect(kvido.locator('.source-picker-tag')).toHaveText('zápis jiné osoby');
         await expect(kvido.locator('.source-picker-whole')).toHaveText('celý zápis');
     });
+});
+
+test('another person\'s record tag stays inside its text column on a phone (de, 390 and 360; 3.38.0 N6)', async ({ page }) => {
+    for (const width of [390, 360]) {
+        await family(page, 'de', width);
+        const picker = await openBirthPicker(page);
+        const tag = picker.locator('.source-picker-tag').first();
+        await expect(tag).toHaveText('Eintrag einer anderen Person');
+        const fit = await tag.evaluate((t) => {
+            const col = t.closest('.source-picker-text')!;
+            const r = t.getBoundingClientRect();
+            const c = col.getBoundingClientRect();
+            const page = t.closest('.source-picker-row')!.querySelector('.source-picker-actions');
+            return { right: r.right - c.right, colOver: col.scrollWidth - col.clientWidth,
+                gap: page ? page.getBoundingClientRect().left - r.right : 99 };
+        });
+        expect(fit.right).toBeLessThanOrEqual(0.5);
+        expect(fit.colOver).toBeLessThanOrEqual(0);
+        expect(fit.gap).toBeGreaterThanOrEqual(6);
+        await page.keyboard.press('Escape');
+    }
 });
 
 test.describe('Another page: the previous folio and image + 1 (spec 178 §6)', () => {

@@ -35772,7 +35772,9 @@
         .source-picker-cited { display: block; margin-top: 2px; font-size: 12px; color: var(--text-light); }
         .source-picker-tag {
             display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: var(--r-tag); background: var(--avatar-bg);
-            color: var(--text-light); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; vertical-align: 1px;
+            color: var(--text-light); font-size: 11px; font-weight: 600; line-height: 16px; vertical-align: 1px;
+            /* One line where it fits (a new line before it first); wider than the text's column it wraps inside it (3.38.0 N6). */
+            max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
         }
         .source-picker-actions { flex: none; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
         .source-picker-actions .source-picker-page { font-size: 13px; font-weight: 600; padding: 2px 4px; }
