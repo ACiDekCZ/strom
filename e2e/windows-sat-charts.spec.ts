@@ -309,9 +309,16 @@ test('a Map satellite: the person\'s places marked, the map moved only when none
 
     // Out of view: the map moves to them, its zoom kept.
     await sat.evaluate(() => {
-        const ui = window.Strom.UI as unknown as { mapCenter: unknown; zoomMap(d: number): void };
+        // Moved as by a drag and drawn there (zoomMap(0) no longer redraws: the zoom glides to another level only).
+        const ui = window.Strom.UI as unknown as {
+            mapCenter: unknown; noteMapMovedByUser(): void; mapPlaces(): unknown[];
+            drawMapTiles(c: HTMLElement): void; drawMapMarkers(c: HTMLElement, places: unknown[]): void;
+        };
+        const container = document.getElementById('map-container')!;
         ui.mapCenter = { lat: -45, lon: 170 };
-        ui.zoomMap(0);
+        ui.noteMapMovedByUser();
+        ui.drawMapTiles(container);
+        ui.drawMapMarkers(container, ui.mapPlaces());
     });
     await expect(sat.locator('#map-container .map-marker-window-selected')).toHaveCount(0);
     const z = await zoom();
