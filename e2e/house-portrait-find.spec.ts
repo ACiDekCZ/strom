@@ -1,0 +1,213 @@
+import { test, expect, Page, Route } from '@playwright/test';
+import {
+    fakeBridge, fakeHousePictureRoutes, fakeMaterial, openResearch, poll, researchGed, BRIDGE, UUID,
+    type FakeBridge, type FakeHousePictures, type FakeHousePicturesHouse,
+} from './research-bridge.js';
+
+/**
+ * Looking up a house's portrait (spec 145 T15): ⋯ of a house without a portrait › "Look up house portrait" (the AI
+ * badge alone: the agent through the bridge), its task queued on the page; "Portrait not found" with the panorama at
+ * the house (Street View, Mapy.com) and "Paste snapshot from clipboard" (the tree's data only, private use, the
+ * panorama's link as its source) and "Create manual task: panorama snapshot" (no mark); Houses › a town's ⋯ ›
+ * "Look up portraits" asks first, then one request for the town's houses without one; the research's setting
+ * "For private use: also pictures without a free licence" in Research for this tree. A fake bridge with invented
+ * data: the Fíšek family of Bělokamen čp. 16 and čp. 4.
+ */
+
+const DESKTOP = { width: 1440, height: 900 };
+const KEY = 'belokamen|16';
+const KEY4 = 'belokamen|4';
+const LINKS = ['send', 'open', 'live', 'app', 'setup'];
+const MEDIA_ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true,
+    media: { max: 500 * 1024 * 1024, region: true, tasks: 'open', batch: { files: 5000, bytes: 20 * 1024 * 1024 * 1024, zip: true } } };
+const FEATURES = ['house', 'house.material', 'house.look', 'house.auto', 'material.list', 'material.thumb', 'material.assign',
+    'house.findPicture', 'house.pictureKind', 'settings.privatePictures', 'house.manualTask'];
+const ESTIMATE = {
+    houses: 2, towns: 1, minutes: 60, usd: 2.4, measured: true, perHouse: { minutes: 30, usd: 1.2 }, perTown: { minutes: 20, usd: 0.9 },
+    perPicture: { minutes: 5, usd: 0.2 },
+};
+
+function house(key: string, id: string, no: string, extra: Partial<FakeHousePicturesHouse> = {}): FakeHousePicturesHouse {
+    return {
+        row: {
+            id, key, place: { key: 'belokamen', id: 'L0001', name: 'Bělokamen' }, house: no, persons: 2,
+            years: { from: 1820, to: 1880 }, state: 'done', at: '2027-03-01T09:00:00Z',
+            summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0 },
+        },
+        images: [],
+        ...extra,
+    };
+}
+
+interface Setup {
+    bridge: FakeBridge;
+    houses: FakeHousePictures;
+    settings: unknown[];
+}
+
+async function setup(page: Page, opts: { notFound?: boolean } = {}): Promise<Setup> {
+    // Not at midnight UTC: the toasts' dates stay on their day.
+    await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+    const h16 = house(KEY, 'A0001', '16', opts.notFound
+        ? { pictureSearch: { at: '2027-03-19', found: false, text: 'no picture with a free licence' } } : {});
+    const h4 = house(KEY4, 'A0002', '4');
+    const material = fakeMaterial({ files: [], batches: [], people: {} });
+    const houseState = { on: false, rev: 'r1', counts: { done: 2, running: 0, queued: 0, waiting: 0, held: 0 }, auto: { houses: 2, towns: 1 },
+        estimate: ESTIMATE, privatePictures: false };
+    const bridge = await fakeBridge(page, {
+        accepts: MEDIA_ACCEPTS, features: FEATURES, links: LINKS, material, treeGed: researchGed(),
+        statusExtra: { houses: houseState },
+    });
+    const houses = await fakeHousePictureRoutes(page, { houses: [h16, h4], picture: true });
+    const settings: unknown[] = [];
+    await page.route(u => `${u.origin}${u.pathname}` === `${BRIDGE}/settings/pictures`, async (route: Route) => {
+        const body = JSON.parse(route.request().postData() ?? 'null') as { private: boolean };
+        settings.push(body);
+        houseState.privatePictures = body.private;
+        await route.fulfill({ status: 200, contentType: 'application/json',
+            body: JSON.stringify({ private: body.private, head: 'a'.repeat(40), parent: 'b'.repeat(40) }) });
+    });
+    await openResearch(page, { media: true });
+    await page.evaluate(({ uuid, base, accepts }) => {
+        localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
+    }, { uuid: UUID, base: BRIDGE, accepts: MEDIA_ACCEPTS });
+    await page.evaluate(() => {
+        const dm = window.Strom.DataManager;
+        for (const p of Object.values(dm.getData().persons) as { id: string; firstName: string }[]) {
+            if (p.firstName === 'Josef') {
+                dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1820',
+                    deathPlace: 'Bělokamen', deathAddress: 'čp. 4', deathDate: '1880' } as never);
+            }
+            if (p.firstName === 'Jan') dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1850' } as never);
+        }
+        dm.setHousesUserData({ 'belokamen|16': { location: { lat: 49.6118, lng: 15.2251, how: 'manual' } } } as never, 'test');
+    });
+    await poll(page);
+    return { bridge, houses, settings };
+}
+
+const win = (page: Page) => page.locator('#house-page-modal');
+const toast = (page: Page, text: string) => page.locator('.toast, .undo-toast').filter({ hasText: text });
+const portraitOf = (page: Page) => page.evaluate(k => {
+    const u = window.Strom.DataManager.getData().houses?.[k] as { portrait?: string; portraitSource?: Record<string, unknown> } | undefined;
+    return { portrait: u?.portrait ?? null, source: u?.portraitSource ?? null };
+}, KEY);
+
+async function openPage(page: Page): Promise<void> {
+    await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+    await expect(win(page).locator('#hp-title')).toHaveText('Bělokamen čp. 16');
+}
+
+test.describe('Looking up a house portrait (spec 145 T15)', () => {
+    test.use({ viewport: DESKTOP });
+
+    test('⋯ › Look up house portrait: the AI badge alone, one task on top, the search queued on the page and not offered again', async ({ page }) => {
+        const { houses } = await setup(page);
+        await openPage(page);
+        await win(page).locator('.pp-more').click();
+        const item = win(page).locator('.pp-menu [data-hp-menu="find-portrait"]');
+        await expect(item).toContainText('Look up house portrait');
+        await expect(item.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(item.locator('.research-open-mark')).toHaveCount(0);
+        // A person's task: no mark at all.
+        const manual = win(page).locator('.pp-menu [data-hp-menu="manual-task"]');
+        await expect(manual).toHaveText('Create manual task: panorama snapshot');
+        await item.click();
+        await expect.poll(() => houses.asks).toEqual([{ house: 'A0001', find: true, points: { A0001: { lat: 49.6118, lon: 15.2251 } } }]);
+        await expect(toast(page, 'Looking up the house portrait is in the queue.')).toBeVisible();
+        await expect(win(page).locator('.hp-look-find')).toHaveText('Portrait search queued.');
+        await win(page).locator('.pp-more').click();
+        await expect(win(page).locator('.pp-menu [data-hp-menu="find-portrait"]')).toHaveCount(0);
+    });
+
+    test('Portrait not found: the panorama at the house, Create manual task, Paste snapshot from clipboard as a private picture with its link', async ({ page }) => {
+        const { houses } = await setup(page, { notFound: true });
+        await openPage(page);
+        const nf = win(page).locator('.hp-look-nf');
+        await expect(nf.locator('.hp-note')).toHaveText('Portrait not found: no picture with a free licence.');
+        const sv = nf.locator('a[data-pano="streetview"]');
+        await expect(sv).toHaveText('Street View ↗');
+        await expect(sv).toHaveAttribute('href', 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=49.61180,15.22510');
+        await expect(sv).toHaveAttribute('target', '_blank');
+        await expect(nf.locator('a[data-pano="mapy"]')).toHaveText('Mapy.com ↗');
+        // No mark on the actions (a person's work, the tree's data).
+        await expect(nf.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await nf.getByRole('button', { name: 'Create manual task: panorama snapshot' }).click();
+        await expect.poll(() => houses.manual).toEqual([{ houses: ['A0001'], what: 'panorama', points: { A0001: { lat: 49.6118, lon: 15.2251 } } }]);
+        await expect(toast(page, 'Manual task created.')).toBeVisible();
+
+        // Opening the panorama remembers it as the snapshot's source (the new window itself is not followed).
+        await page.context().route('https://www.google.com/**', r => r.fulfill({ status: 200, body: 'ok' }));
+        const [popup] = await Promise.all([page.waitForEvent('popup'), sv.click()]);
+        await popup.close();
+        // The clipboard holds a picture (stubbed: no permission is given to the page).
+        await page.evaluate(async () => {
+            const c = document.createElement('canvas');
+            c.width = 480;
+            c.height = 320;
+            const g = c.getContext('2d')!;
+            g.fillStyle = '#8a9bb0';
+            g.fillRect(0, 0, 480, 320);
+            const blob = await new Promise<Blob>(r => c.toBlob(b => r(b!), 'image/png'));
+            Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                read: async () => [{ types: ['image/png'], getType: async () => blob }],
+            } });
+        });
+        await nf.getByRole('button', { name: 'Paste snapshot from clipboard' }).click();
+        const editor = page.locator('.pe-overlay');
+        await expect(editor).toBeVisible();
+        // The tree's data only: no "Also to the research".
+        await expect(editor.getByText('Also to the research')).toHaveCount(0);
+        await editor.getByRole('button', { name: 'Done' }).click();
+        await expect(toast(page, 'Panorama snapshot saved as the house portrait.')).toBeVisible();
+        await expect.poll(async () => (await portraitOf(page)).source).toMatchObject({
+            by: 'user', from: { kind: 'own' }, private: true, credit: 'Google Street View',
+            source: 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=49.61180,15.22510',
+        });
+        await expect(win(page).locator('.hp-portrait-by')).toContainText('Google Street View · licence unknown · private use');
+        await expect(win(page).locator('.hp-look-nf')).toHaveCount(0);
+        // The house's open manual task closed quietly.
+        await expect.poll(() => (houses.manual ?? []).length).toBe(2);
+        expect((houses.manual ?? [])[1]).toEqual({ houses: ['A0001'], what: 'panorama', done: true });
+    });
+
+    test('Houses › a town\'s ⋯ › Look up portraits: asks with the houses and the cost, then one request for them', async ({ page }) => {
+        const { houses } = await setup(page);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        const town = page.locator('.house-town').filter({ hasText: 'Bělokamen' }).first();
+        const more = town.locator('.house-town-more');
+        await expect(more).toBeVisible();
+        await more.click();
+        const menu = page.locator('.context-menu').last();
+        await expect(menu.getByText('Look up portraits')).toBeVisible();
+        await expect(menu.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(menu.locator('.research-open-mark')).toHaveCount(0);
+        await menu.getByText('Look up portraits').click();
+        await expect(page.locator('#confirm-title')).toContainText('Bělokamen');
+        await expect(page.locator('#confirm-message')).toContainText('2');
+        await page.locator('#confirm-cancel-btn').click();
+        expect(houses.asks).toEqual([]);
+        await more.click();
+        await page.locator('.context-menu').last().getByText('Look up portraits').click();
+        await page.locator('#confirm-ok-btn').click();
+        await expect.poll(() => houses.asks.length).toBe(1);
+        const ask = houses.asks[0] as { houses: string[]; find: boolean };
+        expect(ask.find).toBe(true);
+        expect([...ask.houses].sort()).toEqual([KEY4, KEY].sort());
+    });
+
+    test('Research for this tree: For private use: also pictures without a free licence, written at once, no mark', async ({ page }) => {
+        const { settings } = await setup(page);
+        await page.evaluate(() => window.Strom.UI.showResearchTreeSettings(window.Strom.TreeManager.getActiveTreeId()!));
+        const sw = page.locator('#research-houses-private');
+        await expect(sw).not.toBeChecked();
+        const row = page.locator('.research-houses-private-row');
+        await expect(row.locator('.settings-name')).toHaveText('For private use: also pictures without a free licence');
+        await expect(row.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await row.click();
+        await expect.poll(() => settings).toEqual([{ private: true }]);
+        await expect(sw).toBeChecked();
+        await poll(page);
+        await expect(sw).toBeChecked();
+    });
+});

@@ -572,6 +572,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         // the pages, the book, the fan and the cover page the cut by blood (an unconfirmed join never looks certain there).
         const protect = (cut: GiftSettings['cut']): StromData => giftProtectedData(input.data, cut, settings.privacy, {
             photos: settings.photos, currentYear: now.getFullYear(), lang, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+            ...(settings.privatePictures ? { privatePictures: true } : {}),
         });
         const outside = giftIslandsIn(input.data, settings.cut);
         let withRefs = protect(settings.cut);
@@ -682,6 +683,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(houseStored?.size ? { houseStoredPictures: houseStored } : {}),
                 // A house's story naming a living person only when the package says so (spec 145 T8; off by default).
                 houseStoriesLiving: settings.houseStoriesLiving === true,
+                // The research's pictures for private use (spec 145 T15): only their link unless the package says otherwise.
+                ...(settings.privatePictures ? {} : { privatePictures: false }),
                 ...(history ? { history } : {}),
                 ...(env.citationMain ? { citationMain: true } : {}),
                 // The footer says how the package shows the living, not "full details" of all (spec 166 D4).

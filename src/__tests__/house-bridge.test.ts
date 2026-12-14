@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     batchDoneHouse, clearHouseCaches, confirmHouse, fetchHouse, fetchHouses, houseCache, houseFeature, houseMaterialBody, houseStatus,
     houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
+    HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
 } from '../house-bridge.js';
 import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
 
@@ -520,5 +521,77 @@ describe('spec 145 T1: the look of a house', () => {
         expect(h).toMatchObject({ work: 'house', lookTask: true });
         // `look: true` is the task's flag, not a look.
         expect(h.look).toBeUndefined();
+    });
+});
+
+describe('spec 145 T15: looking up a house\'s portrait, a person\'s panorama task, private pictures', () => {
+    const FT = ['house', 'house.findPicture', 'house.pictureKind', 'settings.privatePictures', 'house.manualTask'];
+    const SHA = 'd'.repeat(64);
+    const HEAD_ = 'a'.repeat(40);
+    const body = (i = 0): Record<string, unknown> => JSON.parse(calls[i]!.init!.body as string);
+
+    it('reads the look-up: summary.pictureSearch (row and detail), look.find of the row, kind and private of the pictures', () => {
+        const row = sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, pictureSearch: { at: '2026-12-14', found: false, text: 'Žádný volný obrázek' } },
+            look: { status: null, task: { state: 'running' }, find: true } })!;
+        expect(row.summary.pictureSearch).toEqual({ at: '2026-12-14', found: false, text: 'Žádný volný obrázek' });
+        expect(row.lookState?.find).toBe(true);
+        expect(housePictureSearch(FT, row)).toMatchObject({ found: false });
+        // A research that does not look up portraits: no search shown.
+        expect(housePictureSearch(['house'], row)).toBeUndefined();
+        expect(sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, pictureSearch: { found: 'no' } } })!.summary).not.toHaveProperty('pictureSearch');
+        const h = sanitizeHouseResearch({ ...MILL, summary: { pictureSearch: { found: true, at: '2026-12-14' } } })!;
+        expect(h.pictureSearch).toEqual({ found: true, at: '2026-12-14' });
+        expect(lookImage({ url: 'https://example.org/a.jpg', kind: 'map', private: true })).toMatchObject({ kind: 'map', private: true });
+        expect(lookImage({ url: 'https://example.org/a.jpg', kind: 'photo', private: 'yes' })).not.toHaveProperty('kind');
+        expect(lookImage({ url: 'https://example.org/a.jpg', private: 1 })).not.toHaveProperty('private');
+    });
+
+    it('asks for the look-up: one house as {house}, more as {houses} with their points, on top of the queue; nothing without the feature', async () => {
+        replies.push({ status: 200, body: { house: 'belokamen|16', task: 'T0101', made: true, head: HEAD_, parent: HEAD_ } });
+        const one = await requestHousePictureFind(BASE, ['belokamen|16'], FT, { 'belokamen|16': { lat: 49.6, lon: 15.2 } });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/picture`);
+        expect(body()).toEqual({ house: 'belokamen|16', find: true, points: { 'belokamen|16': { lat: 49.6, lon: 15.2 } } });
+        expect(one).toMatchObject({ ok: true, tasks: [{ house: 'belokamen|16', task: 'T0101', made: true }] });
+        replies.push({ status: 200, body: { tasks: [{ house: 'belokamen|4', task: 'T0102', made: true }], skipped: [{ house: 'belokamen|9', reasonCode: 'house.picture.has' }], head: HEAD_, parent: HEAD_ } });
+        const town = await requestHousePictureFind(BASE, ['belokamen|4', 'belokamen|9', 'bad key!'], FT, { 'belokamen|4': { lat: 200, lon: 0 } });
+        expect(body(1)).toEqual({ houses: ['belokamen|4', 'belokamen|9'], find: true });
+        expect(town).toMatchObject({ ok: true, skipped: [{ house: 'belokamen|9', reasonCode: 'house.picture.has' }] });
+        expect(await requestHousePictureFind(BASE, ['belokamen|16'], ['house'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(2);
+    });
+
+    it('a town of more houses than one request takes goes in parts of HOUSE_FIND_MAX; a refusal after a part keeps what was made', async () => {
+        const houses = Array.from({ length: HOUSE_FIND_MAX + 3 }, (_, i) => `belokamen|${i + 1}`);
+        replies.push({ status: 200, body: { tasks: [{ house: 'belokamen|1', task: 'T0001', made: true }], head: HEAD_, parent: HEAD_ } });
+        replies.push({ status: 503, body: { error: 'research.busy', code: 'research.busy' } });
+        const r = await requestHousePictureFind(BASE, houses, FT);
+        expect(calls).toHaveLength(2);
+        expect((body(0).houses as string[]).length).toBe(HOUSE_FIND_MAX);
+        expect((body(1).houses as string[]).length).toBe(3);
+        expect(r).toMatchObject({ ok: true, tasks: [{ task: 'T0001' }] });
+        replies.push({ status: 503, body: { error: 'research.busy', code: 'research.busy' } });
+        expect(await requestHousePictureFind(BASE, ['belokamen|1'], FT)).toMatchObject({ ok: false, code: 'busy' });
+    });
+
+    it('a person\'s panorama task: {houses, what: "panorama", points}; done: true closes it without points', async () => {
+        replies.push({ status: 200, body: { tasks: [{ house: 'belokamen|16', task: 'T0200', made: true }], head: HEAD_, parent: HEAD_ } });
+        await requestHouseManual(BASE, ['belokamen|16'], FT, { points: { 'belokamen|16': { lat: 49.6, lon: 15.2 } } });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/manual`);
+        expect(body()).toEqual({ houses: ['belokamen|16'], what: 'panorama', points: { 'belokamen|16': { lat: 49.6, lon: 15.2 } } });
+        replies.push({ status: 200, body: { tasks: [], head: HEAD_, parent: HEAD_ } });
+        await requestHouseManual(BASE, ['belokamen|16'], FT, { points: { 'belokamen|16': { lat: 49.6, lon: 15.2 } }, done: true });
+        expect(body(1)).toEqual({ houses: ['belokamen|16'], what: 'panorama', done: true });
+        expect(await requestHouseManual(BASE, ['belokamen|16'], ['house', 'house.findPicture'])).toMatchObject({ ok: false, code: 'invalid' });
+    });
+
+    it('the setting of private pictures: POST /settings/pictures {private}, the research\'s value back, refusals typed', async () => {
+        replies.push({ status: 200, body: { private: true, head: HEAD_, parent: HEAD_ } });
+        expect(await setPrivatePictures(BASE, true, FT)).toEqual({ ok: true, private: true, head: HEAD_, parent: HEAD_ });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/settings/pictures`);
+        expect(body()).toEqual({ private: true });
+        replies.push({ status: 423, body: { error: 'locked', code: 'locked' } });
+        expect(await setPrivatePictures(BASE, false, FT)).toMatchObject({ ok: false, code: 'locked' });
+        expect(await setPrivatePictures(BASE, true, ['house'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await setPrivatePictures(BASE, true, FT)).toMatchObject({ ok: false, code: 'network' });
     });
 });

@@ -19,7 +19,7 @@ import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
-import { collectHouses, hasNumberedHouse } from '../houses.js';
+import { collectHouses, hasNumberedHouse, treeHasPrivatePictures } from '../houses.js';
 import { BOOK_HOUSE_PARTS, type BookParts } from '../book-options.js';
 import { houseStatus, type HouseResearch } from '../house-bridge.js';
 import { loadBookHouseResearch } from '../book-house-research.js';
@@ -1485,6 +1485,14 @@ export const giftTreeMethods = uiModule({
             const box = el('div', 'gift-house-location');
             box.innerHTML = outputSwitchHtml('gift-house-location', L.housesSwitch, L.dataSwitchHint, s.houseLocations !== false);
             bindOutputSwitches(box, (_key, on) => { s.houseLocations = on; this.giftRender(); });
+            left.appendChild(box);
+        }
+        // The houses' portraits for private use (spec 145 T15): only for a tree with one; off by default (only their link).
+        if (treeHasPrivatePictures(u.data)) {
+            const P = strings.houses.portrait;
+            const box = el('div', 'gift-private-pictures');
+            box.innerHTML = outputSwitchHtml('gift-private-pictures', P.privateOut, P.privateOutHint, s.privatePictures === true);
+            bindOutputSwitches(box, (_key, on) => { s.privatePictures = on; this.giftRender(); });
             left.appendChild(box);
         }
         // The stories of houses with living people (spec 145 T8): for a tree with houses, with the pages or the book; off by default.

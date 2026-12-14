@@ -48,6 +48,12 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-lb .pp-lb-cap a { display: inline; min-height: 0; padding: 0; color: inherit; text-decoration: underline; }
 /* The research's stored picture of the house in The building (§6). */
 .hp .hp-look-take { margin-top: 10px; }
+/* Looking up the portrait (spec 145 T15): its task, "Portrait not found" with the panorama at the house and its actions. */
+.hp .hp-look-find { margin-top: 10px; }
+.hp .hp-look-nf { margin: 10px 0 12px; }
+.hp .hp-look-nf > .hp-note { margin: 0 0 4px; }
+.hp .hp-look-pano { margin: 0; overflow-wrap: anywhere; }
+.hp .hp-look-pano .hp-ql-s { margin-right: 6px; }
 
 /* origin tags: research, own research, conjecture, married in */
 .hp .hp-otag { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-tag, 3px); font-size: 11px; line-height: 17px; white-space: nowrap; color: var(--text-light); }
@@ -137,6 +143,8 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-mat:first-child { border-top: 0; }
 .hp .hp-mat-t { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; font-size: 14.5px; }
 .hp .hp-mat-s, .hp .hp-mat-k { font-size: 12.5px; color: var(--text-faint); }
+.hp .hp-mat--img { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; }
+.hp .hp-mat-img { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--surface-2, var(--divider)); }
 .hp .hp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* The house's story (spec 145 T4): a draft's tag in the heading, a new version's notice above the approved text. */

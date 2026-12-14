@@ -8,7 +8,9 @@
 import { describe, expect, it } from 'vitest';
 import { collectHouses, type TreeHouse } from '../houses.js';
 import { houseOutputFilter, housePrivacyContext } from '../house-privacy.js';
-import { applyLivingPrivacy, isRecentPerson, inferBirthUpperBounds } from '../privacy.js';
+import { applyContentOptions, applyLivingPrivacy, applyPrivatePictures, isRecentPerson, inferBirthUpperBounds } from '../privacy.js';
+import { treeHasPrivatePictures } from '../houses.js';
+import { defaultGiftPrivacy, giftProtectedData, type GiftCut } from '../gift-tree.js';
 import type { PersonId, StromData } from '../types.js';
 import { HOUSE_ID, HOUSE_NOW, OLD_HOUSE_ID, houseResearch, houseTree } from './helpers/house-book-fixture.js';
 
@@ -139,5 +141,47 @@ describe('houses in an export under privacy (spec 030 §10)', () => {
             expect(out.houses?.['belokamen|7']?.name).toBe('U Lípy');
             expect(out.houses?.[OLD_HOUSE_ID]?.name).toBe('Na Mlýnku');
         }
+    });
+});
+
+describe('the houses\' portraits for private use in outputs for others (spec 145 T15)', () => {
+    const PORTRAIT = 'data:image/jpeg;base64,QUJD';
+    const own = { by: 'user' as const, from: { kind: 'own' as const }, region: { x: 0, y: 0, w: 1, h: 1 } };
+    const tree = (): StromData => {
+        const data = houseTree();
+        data.houses = {
+            ...(data.houses ?? {}),
+            [HOUSE_ID]: { portrait: PORTRAIT, photo: PORTRAIT, portraitSource: { ...own, private: true, source: 'https://example.org/pano', credit: 'Google Street View' } },
+            [OLD_HOUSE_ID]: { portrait: PORTRAIT, portraitSource: { ...own, view: 'map' } },
+        };
+        return data;
+    };
+
+    it('applyPrivatePictures: false leaves out the picture and its photo, keeps the source with its mark; others and true untouched', () => {
+        const data = tree();
+        expect(treeHasPrivatePictures(data)).toBe(true);
+        const kept = applyPrivatePictures(structuredClone(data), true);
+        expect(kept.houses![HOUSE_ID]!.portrait).toBe(PORTRAIT);
+        const out = applyPrivatePictures(structuredClone(data), false);
+        expect(out.houses![HOUSE_ID]).not.toHaveProperty('portrait');
+        expect(out.houses![HOUSE_ID]).not.toHaveProperty('photo');
+        expect(out.houses![HOUSE_ID]!.portraitSource).toMatchObject({ private: true, source: 'https://example.org/pano' });
+        // A view from the map is not private: it goes.
+        expect(out.houses![OLD_HOUSE_ID]!.portrait).toBe(PORTRAIT);
+        expect(treeHasPrivatePictures(out)).toBe(false);
+        // The content options of an output for others the same way.
+        expect(applyContentOptions(data, { photos: true, attachments: true, notes: true, sources: true, privatePictures: false }).houses![HOUSE_ID]).not.toHaveProperty('portrait');
+        expect(applyContentOptions(data, { photos: true, attachments: true, notes: true, sources: true }).houses![HOUSE_ID]!.portrait).toBe(PORTRAIT);
+    });
+
+    it('a gift leaves it out unless "Also private pictures" is on', () => {
+        const data = tree();
+        const cut: GiftCut = { recipients: [pid('hostivit')], depth: 'all', branches: {} };
+        const privacy = { ...defaultGiftPrivacy(), others: 'full' as const };
+        const off = giftProtectedData(data, cut, privacy, { photos: true, currentYear: 2026 });
+        const on = giftProtectedData(data, cut, privacy, { photos: true, currentYear: 2026, privatePictures: true });
+        expect(on.houses?.[HOUSE_ID]?.portrait).toBe(PORTRAIT);
+        expect(off.houses?.[HOUSE_ID]?.portraitSource?.private).toBe(true);
+        expect(off.houses?.[HOUSE_ID]).not.toHaveProperty('portrait');
     });
 });

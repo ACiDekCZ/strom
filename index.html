@@ -8067,6 +8067,8 @@
             font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
         .houses-modal button.house-town-map:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        /* A town's ⋯ (spec 145 T15): after "On the map", the row's ⋯ in size; in the row's flow, not the house grid. */
+        .houses-modal .house-town-hrow > button.house-town-more { flex: none; align-self: center; grid-column: auto; grid-area: auto; }
         /* A house row: chevron · number (former number, name) · period and surnames · state · ⋯ */
         .house-row {
             display: grid; grid-template-columns: 18px 132px minmax(0, 1fr) auto 28px; gap: 4px 12px; align-items: start;
@@ -45396,6 +45398,8 @@
             <div id="share-privacy-section"></div>
             <!-- Photos and the file's size (spec 179 §4) -->
             <div id="share-photos-section"></div>
+            <!-- The houses' portraits for private use (spec 145 T15): only in a tree with one -->
+            <div id="share-private-section" hidden></div>
             <div class="form-group">
                 <label for="share-password" data-i18n="share.passwordLabel"></label>
                 <input type="password" id="share-password" autocomplete="new-password">

@@ -584,7 +584,7 @@ describe('house page — the house\'s portrait (spec 145 T14 §1, §6, §9)', ()
         expect(none).not.toContain('obr-hp');
     });
 
-    it('§9: the take-over button only with an address to take; its task instead of it; the reason of one not taken', () => {
+    it('§9: the take-over button only with an address to take; its task instead of it; still with a look check that ended with none (13. 12., A0079)', () => {
         const data = houseTree();
         const r = houseResearch();
         r.look = { text: 'Stavení', images: [{ url: 'https://example.org/dum.jpg', license: 'CC BY 4.0', credit: 'Archiv Brodek', house: true }] };
@@ -598,12 +598,129 @@ describe('house page — the house\'s portrait (spec 145 T14 §1, §6, §9)', ()
         const refused = houseResearch();
         refused.look = r.look;
         refused.lookCheck = { next: 'none', text: 'the licence does not allow it.', at: '2026-11-27', origin: 'research' };
+        // Regression (13. 12.): a check of the look with nothing more to look for (`next: 'none'`) is not a refusal to
+        // take a picture over; the button stays while there is a picture to take, no sentence of one not taken.
         const nt = html({ button: btn }, refused);
-        expect(nt).toContain('The research did not take the picture over: the licence does not allow it.');
-        expect(nt).not.toContain('take-picture');
+        expect(nt).toContain(`<div class="hp-acts">${btn}</div>`);
+        expect(nt).not.toContain('did not take the picture over');
         // A picture already stored: nothing to take.
         const stored = houseResearch();
         stored.look = { text: 'Stavení', images: [...r.look.images, { file: 'I0007', sha: SHA, house: true, taken: true }] };
         expect(html({ button: btn }, stored)).not.toContain('take-picture');
+    });
+});
+
+describe('house page — looking up the portrait, private pictures, views from the map (spec 145 T15)', () => {
+    const SHA = 'b'.repeat(64);
+    const PORTRAIT = 'data:image/jpeg;base64,QUJD';
+    const hero = (html: string): string => {
+        const at = html.indexOf('id="hp-sec-facts"');
+        return at < 0 ? '' : html.slice(html.lastIndexOf('<header', at), html.indexOf('</header>', at));
+    };
+    const look = (html: string): string => {
+        const at = html.indexOf('id="hp-sec-look"');
+        return at < 0 ? '' : html.slice(at, html.indexOf('</section>', at));
+    };
+    const app = (extra: Record<string, unknown> = {}) => ({ stateHtml: '', materialActionsHtml: '', canEdit: true, ...extra });
+    const privateSource = {
+        by: 'auto' as const, from: { kind: 'research' as const, file: 'I0009', sha: SHA }, region: { x: 0, y: 0, w: 1, h: 1 },
+        credit: 'Foto Novák', source: 'https://example.org/stavení', private: true as const,
+    };
+    const withPortrait = (source: NonNullable<StromData['houses']>[string]['portraitSource'], portrait: string | null = PORTRAIT): StromData => {
+        const data = houseTree();
+        data.houses = { ...(data.houses ?? {}), [HOUSE_ID]: { ...(data.houses?.[HOUSE_ID] ?? {}), ...(portrait ? { portrait } : {}), portraitSource: source } };
+        return data;
+    };
+
+    it('a portrait for private use: its mark instead of a licence in the app and an own file; only its link in an output for others', () => {
+        const data = withPortrait(privateSource);
+        const inApp = hero(buildHousePage(data, houseOf(data, HOUSE_ID), houseResearch(), 'app', { ...opts, app: app() }));
+        expect(inApp).toContain('Foto Novák · licence unknown · private use');
+        const own = hero(buildHousePageDocument(data, houseOf(data, HOUSE_ID), houseResearch(), { ...opts }));
+        expect(own).toContain(PORTRAIT);
+        expect(own).toContain('licence unknown · private use');
+        const out = hero(buildHousePageDocument(data, houseOf(data, HOUSE_ID), houseResearch(), { ...opts, privatePictures: false }));
+        expect(out).not.toContain(PORTRAIT);
+        expect(out).toContain('<p class="hp-portrait-by hp-portrait-private">Picture for private use only · <a href="https://example.org/stav');
+        // A tree sent without it (applyPrivatePictures): the source kept, the picture not — the link the same, the app too.
+        const sent = withPortrait(privateSource, null);
+        expect(hero(buildHousePage(sent, houseOf(sent, HOUSE_ID), null, 'app', { ...opts, app: app() }))).toContain('hp-portrait-private');
+    });
+
+    it('a view from the map says so first; a snapshot of a panorama keeps its source link', () => {
+        const map = withPortrait({ ...privateSource, private: undefined, view: 'map', credit: 'ČÚZK', license: 'CC BY 4.0' } as never);
+        expect(hero(buildHousePage(map, houseOf(map, HOUSE_ID), null, 'app', { ...opts, app: app() }))).toContain('View from the map · ČÚZK · CC BY 4.0');
+        const snap = withPortrait({ by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 }, private: true, source: 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=50,14', credit: 'Google Street View' });
+        const h = hero(buildHousePage(snap, houseOf(snap, HOUSE_ID), null, 'app', { ...opts, app: app() }));
+        expect(h).toContain('Google Street View · licence unknown · private use');
+        expect(h).toContain('Source: google.com ↗');
+    });
+
+    it('a stored picture for private use in an output for others: its caption with the link, no picture', () => {
+        const data = houseTree();
+        const r = houseResearch();
+        r.look = { text: 'Stavení', images: [{ url: 'https://example.org/dum.jpg', credit: 'Foto Novák', file: 'I0009', sha: SHA, house: true, taken: true, private: true }] };
+        const stored = () => 'data:image/jpeg;base64,WFla';
+        const own = look(buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true, storedPicture: stored }));
+        expect(own).toContain('WFla');
+        expect(own).toContain('licence unknown · private use');
+        const out = look(buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true, storedPicture: stored, privatePictures: false }));
+        expect(out).not.toContain('WFla');
+        expect(out).toContain('Picture for private use only');
+        expect(out).toContain('href="https://example.org/dum.jpg"');
+    });
+
+    it('"Portrait not found": the reason, the panorama links at the house, the actions; the search queued or running instead', () => {
+        const data = houseTree();
+        data.houses = { ...(data.houses ?? {}), [HOUSE_ID]: { ...(data.houses?.[HOUSE_ID] ?? {}), location: { lat: 50.1, lng: 14.2, how: 'manual' } } };
+        const r = houseResearch();
+        r.pictureSearch = { at: '2026-12-14', found: false, text: 'no free picture' };
+        const acts = '<button type="button" class="hp-mini" data-hp-act="paste-panorama">Paste</button>';
+        const html = (find: unknown, res = r) => hero(buildHousePage(data, houseOf(data, HOUSE_ID), res, 'app', { ...opts, app: app({ portraitFind: find }) }))
+            + look(buildHousePage(data, houseOf(data, HOUSE_ID), res, 'app', { ...opts, look: true, app: app({ portraitFind: find }) }));
+        const nf = html({ actionsHtml: acts });
+        expect(nf).toContain('hp-look-nf');
+        expect(nf).toContain('no free picture');
+        expect(nf).toContain('Portrait not found: no free picture.');
+        expect(nf).toContain('<a href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=50.10000,14.20000" target="_blank" rel="noopener noreferrer" data-pano="streetview">');
+        expect(nf).toMatch(/<a href="https:\/\/mapy\.com\/[^"]+center=14\.20000,50\.10000[^"]*"[^>]+data-pano="mapy" title="[^"]+">Mapy\.com ↗<\/a>/);
+        expect(nf).toContain(acts);
+        expect(html({ state: 'queued' })).toContain('hp-look-find');
+        expect(html({ state: 'queued' })).not.toContain('hp-look-nf');
+        // Found, or a portrait already in the tree: nothing of it.
+        const found = houseResearch();
+        found.pictureSearch = { at: '2026-12-14', found: true };
+        expect(html({ actionsHtml: acts }, found)).not.toContain('hp-look-nf');
+        // Never in a file.
+        expect(buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true })).not.toContain('class="hp-look-nf"');
+    });
+
+    it('"Portrait not found" and the live search also for a house the research has nothing else of yet', () => {
+        const data = houseTree();
+        data.houses = { ...(data.houses ?? {}), [HOUSE_ID]: { ...(data.houses?.[HOUSE_ID] ?? {}), location: { lat: 50.1, lng: 14.2, how: 'manual' } } };
+        const bare = houseResearch();
+        Object.assign(bare, { timeline: [], holders: [], residents: [], passed: [], unknown: [], archiveOnly: [], materials: [], numbers: [] });
+        delete bare.look;
+        delete bare.location;
+        bare.pictureSearch = { at: '2026-12-14', found: false };
+        const page = (find: unknown) => buildHousePage(data, houseOf(data, HOUSE_ID), bare, 'app', { ...opts, look: true, app: app({ portraitFind: find }) });
+        expect(look(page({ actionsHtml: '<button data-hp-act="paste-panorama">P</button>' }))).toContain('Portrait not found');
+        expect(look(page({ state: 'running' }))).toContain('hp-look-find');
+        expect(page({})).toContain('hp-look-nf');
+        // No look-up said: no section of the building.
+        delete bare.pictureSearch;
+        expect(page({})).not.toContain('id="hp-sec-look"');
+    });
+
+    it('a photo among the materials shows its thumbnail (by its sha), other materials not', () => {
+        const data = houseTree();
+        const r = houseResearch();
+        r.materials = [
+            { id: 'M1', kind: 'photo', file: 'dum.jpg', title: 'Stavení 1930', sha: SHA, mime: 'image/jpeg' },
+            { id: 'M2', kind: 'document', file: 'smlouva.pdf', title: 'Smlouva', sha: 'c'.repeat(64), mime: 'application/pdf' },
+        ];
+        const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', { ...opts, app: app({ materialThumb: (sha: string) => sha === SHA ? 'blob:m1' : 'blob:m2' }) });
+        expect(html).toContain('<img class="hp-mat-img" src="blob:m1"');
+        expect(html).not.toContain('blob:m2');
     });
 });

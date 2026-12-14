@@ -93,6 +93,11 @@ export interface ContentOptions {
      */
     houseLocations?: boolean;
     /**
+     * An output for others (spec 145 T15): the houses' portraits for private use (a picture without a free licence)
+     * go with it (true) or only their link (false, applyPrivatePictures). Missing: the data as they are.
+     */
+    privatePictures?: boolean;
+    /**
      * An output that leaves the tree (spec 167 §4, the HTML; the gift calls applyReliability itself): each fact's
      * reliability goes with the file (true) or is left out (false, applyReliability). Missing: the data as they are.
      */
@@ -291,6 +296,7 @@ export function applyContentOptions(data: StromData, content: boolean | ContentO
     // The merge history keeps the values a merge changed (notes, sources among them): not without them.
     if (!opts.notes || !opts.sources) delete out.merges;
     if (opts.houseLocations !== undefined) applyHouseLocations(out, opts.houseLocations);
+    if (opts.privatePictures !== undefined) applyPrivatePictures(out, opts.privatePictures);
     if (opts.reliability !== undefined) applyReliability(out, opts.reliability);
     // A fact left out takes its stored import value with it.
     for (const person of Object.values(out.persons)) forgetHiddenImports(person, false);
@@ -540,6 +546,21 @@ export function applyHouseLocations(data: StromData, show: boolean): StromData {
         if (!Object.keys(entry).length) delete data.houses[id];
     }
     if (!Object.keys(data.houses).length) delete data.houses;
+    return data;
+}
+
+/**
+ * The houses' portraits for private use (spec 145 T15, `portraitSource.private`: a picture without a free licence the
+ * research took over for the tree's own use) in an output for others: `keep` keeps them; false leaves out the picture
+ * and the photo it was cut from, its source (the link and the mark) stays, so the page says where it is. Mutates `data`.
+ */
+export function applyPrivatePictures(data: StromData, keep: boolean): StromData {
+    if (keep || !data.houses) return data;
+    for (const entry of Object.values(data.houses)) {
+        if (!entry.portraitSource?.private) continue;
+        delete entry.portrait;
+        delete entry.photo;
+    }
     return data;
 }
 

@@ -241,6 +241,11 @@
  *   person's portrait. Additive: a tree of v30 reads unchanged. An older app
  *   would drop the fields on its next save (a photo of one's own would be
  *   lost), so the bump makes it warn first and open such a tree read-only.
+ *   Within v31 (spec 145 T15, same release 3.39.0, no bump): portraitSource
+ *   .private (a picture whose licence is not known, for private use only:
+ *   shown in the app and one's own outputs, sent out only as a link) and
+ *   .view = 'map' (a view from the map, not a photo). The first beta of v31
+ *   drops them on a re-save; no release of the app ever did.
  */
 export const STROM_DATA_VERSION = 31;
 

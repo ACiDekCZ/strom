@@ -12,7 +12,7 @@ import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
 import { AuditLogManager } from './audit-log.js';
-import { applyContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
+import { applyContentOptions, applyPrivatePictures, ContentOptions, PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
 import { DataManager, storedTreeWithRefs } from './data.js';
@@ -258,6 +258,8 @@ export interface ShareOptions {
      * is the data as they went.
      */
     photos?: SharePhotos;
+    /** The houses' portraits for private use (spec 145 T15): false only their link (the share's "Also private pictures" off). */
+    privatePictures?: boolean;
 }
 
 /** AppExporter.appBytes, once measured. */
@@ -332,6 +334,7 @@ class AppExporterClass {
             let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
                 share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {});
             data = applyContentOptions(data, shareContent(content, share?.photos));
+            if (share?.privatePictures === false) applyPrivatePictures(data, false);
             // Smaller photos after the protection (a protected photo is never shrunk), before the file and its baseline.
             if (share?.photos) data = await shrinkMediaForShare(data, share.photos);
 
@@ -507,6 +510,7 @@ class AppExporterClass {
             // the pooled images stay references until the file is written.
             let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html', share?.whole ? { whole: share.whole } : {});
             filteredData = applyContentOptions(filteredData, shareContent(content, share?.photos));
+            if (share?.privatePictures === false) applyPrivatePictures(filteredData, false);
             if (share?.photos) filteredData = await shrinkMediaForShare(filteredData, share.photos);
             let embedDataContent: StromData | EncryptedData = filteredData;
             if (password) {

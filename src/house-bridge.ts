@@ -94,13 +94,28 @@ export interface HouseSummary {
      * `housePicture` (the feature checked).
      */
     picture?: HousePicture;
+    /** spec 145 T15 (`house.findPicture`): the last look-up of the house's portrait (read through `housePictureSearch`). */
+    pictureSearch?: HousePictureSearch;
 }
 
-/** A house's picture stored in the research (spec 145 T14): its file (I…), the file's SHA-256, when it was taken over. */
+/**
+ * A house's picture stored in the research (spec 145 T14): its file (I…), the file's SHA-256, when it was taken over;
+ * spec 145 T15 (`house.pictureKind`): `kind: 'map'` a view from the map (an orthophoto cut, not a photo), `private`
+ * its licence is not known (private use only: out of the app only as a link).
+ */
 export interface HousePicture {
     file: string;
     sha: string;
     at?: string;
+    kind?: 'map';
+    private?: true;
+}
+
+/** The last look-up of a house's portrait (spec 145 T15 §1, `summary.pictureSearch`): when, whether it found one, its word. */
+export interface HousePictureSearch {
+    at?: string;
+    found: boolean;
+    text?: string;
 }
 
 /** One row of `GET /houses` (a house with a record, a task or material). */
@@ -140,6 +155,8 @@ export interface HouseRowWork<S extends string> {
     task?: HouseRowTaskState;
     /** The live task of the house's look is taking over its picture (spec 145 T14 §9, `look.picture` of the row). */
     picture?: true;
+    /** The live task is looking up the house's portrait (spec 145 T15 §1, `look.find` of the row). */
+    find?: true;
 }
 
 /** A number of a row of `GET /houses`: `{number, from?, to?, certainty}` (listRow of the research). */
@@ -271,6 +288,9 @@ export interface HouseMaterial {
     witness?: string;
     file?: string;
     at?: string;
+    /** spec 145 T15 (V6): the file's SHA-256 and type, when the material is a file (its thumbnail in the house's materials). */
+    sha?: string;
+    mime?: string;
 }
 
 export interface HouseLook {
@@ -300,6 +320,10 @@ export interface HouseLookImage {
     at?: string;
     /** The research took the picture over and keeps it as its file. */
     taken?: true;
+    /** spec 145 T15: a view from the map (not a photo). */
+    kind?: 'map';
+    /** spec 145 T15: its licence is not known, kept for private use only. */
+    private?: true;
 }
 
 /** What the check of a house's look found next (spec 145 T1): `none` no more automatically. */
@@ -433,6 +457,8 @@ export interface HouseResearch {
     story?: HouseStory;
     /** The house's picture stored in the research (`summary.picture` of the detail, spec 145 T14; read through `housePicture`). */
     picture?: HousePicture;
+    /** spec 145 T15: the last look-up of the house's portrait (`summary.pictureSearch` of the detail). */
+    pictureSearch?: HousePictureSearch;
     rev?: string;
 }
 
@@ -576,6 +602,8 @@ function material(r: Record<string, unknown>): HouseMaterial | null {
     return {
         id, kind, ...opt('title', text(r.title, 400)), ...opt('text', text(r.text, 20_000)), ...opt('witness', text(r.witness, 400)),
         ...opt('file', text(r.file, 400)), ...opt('at', isoDay(r.at)),
+        ...opt('sha', r.file && typeof r.sha === 'string' && SHA_RE.test(r.sha) ? r.sha : undefined),
+        ...opt('mime', r.file && typeof r.mime === 'string' && ANY_MIME_RE.test(r.mime) ? r.mime : undefined),
     };
 }
 
@@ -616,6 +644,7 @@ function look(v: unknown): HouseLook | undefined {
 const SHA_RE = /^[0-9a-f]{64}$/;
 const FILE_RE = /^I\d{1,9}$/;
 const MIME_RE = /^image\/[a-z0-9.+-]{1,40}$/;
+const ANY_MIME_RE = /^[a-z]{1,20}\/[a-z0-9.+-]{1,60}$/;
 
 /** A picture of a house's look, checked (spec 145 T14); null: neither a web address nor a file. */
 export function lookImage(i: Record<string, unknown>): HouseLookImage | null {
@@ -629,6 +658,7 @@ export function lookImage(i: Record<string, unknown>): HouseLookImage | null {
         ...opt('sha', file ? sha : undefined), ...opt('mime', file ? mime : undefined),
         ...opt('house', typeof i.house === 'boolean' ? i.house : undefined), ...opt('at', date(i.at)),
         ...opt('taken', i.taken === true && file && sha ? true as const : undefined),
+        ...opt('kind', i.kind === 'map' ? 'map' as const : undefined), ...opt('private', i.private === true ? true as const : undefined),
     };
 }
 
@@ -636,7 +666,17 @@ export function lookImage(i: Record<string, unknown>): HouseLookImage | null {
 function summaryPicture(v: unknown): HousePicture | undefined {
     const r = asRecord(v);
     if (!r || typeof r.file !== 'string' || !FILE_RE.test(r.file) || typeof r.sha !== 'string' || !SHA_RE.test(r.sha)) return undefined;
-    return { file: r.file, sha: r.sha, ...opt('at', date(r.at)) };
+    return {
+        file: r.file, sha: r.sha, ...opt('at', date(r.at)),
+        ...opt('kind', r.kind === 'map' ? 'map' as const : undefined), ...opt('private', r.private === true ? true as const : undefined),
+    };
+}
+
+/** `summary.pictureSearch` checked (spec 145 T15): `found` a boolean, else none. */
+function pictureSearch(v: unknown): HousePictureSearch | undefined {
+    const r = asRecord(v);
+    if (!r || typeof r.found !== 'boolean') return undefined;
+    return { found: r.found, ...opt('at', date(r.at)), ...opt('text', text(r.text, 1000)) };
 }
 
 function lookCheck(v: unknown): HouseLookCheck | undefined {
@@ -713,7 +753,10 @@ function rowWork<S extends string>(v: unknown, statuses: readonly S[]): HouseRow
     const status = oneOf(r.status, statuses) ?? null;
     const task = oneOf(asRecord(r.task)?.state, ROW_TASK_STATES);
     if (!status && !task) return undefined;
-    return { status, ...opt('task', task), ...opt('picture', task && r.picture === true ? true as const : undefined) };
+    return {
+        status, ...opt('task', task), ...opt('picture', task && r.picture === true ? true as const : undefined),
+        ...opt('find', task && r.find === true ? true as const : undefined),
+    };
 }
 
 /** A row of `GET /houses`, checked; null: not a house the app can show. */
@@ -739,6 +782,7 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             ...opt('look', typeof s.look === 'boolean' ? s.look : undefined),
             ...opt('lookImage', typeof s.lookImage === 'boolean' ? s.lookImage : undefined),
             ...opt('picture', summaryPicture(s.picture)),
+            ...opt('pictureSearch', pictureSearch(s.pictureSearch)),
         },
         ...opt('storyState', rowWork(r.story, ['final', 'draft'] as const)),
         ...opt('lookState', rowWork(r.look, ['known', 'unknown'] as const)),
@@ -850,6 +894,7 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         }),
         ...opt('story', sanitizeHouseStory(r.story)),
         ...opt('picture', summaryPicture(asRecord(r.summary)?.picture)),
+        ...opt('pictureSearch', pictureSearch(asRecord(r.summary)?.pictureSearch)),
         ...opt('rev', typeof outer?.rev === 'string' && outer.rev.length <= 80 ? outer.rev : typeof r.rev === 'string' && r.rev.length <= 80 ? r.rev : undefined),
     };
 }
@@ -1313,4 +1358,159 @@ export async function requestHousePicture(base: string, house: string, features:
     const reply = housePictureReply(res.status, jsonOf(res.text), features);
     if (reply.ok && reply.house) houseCache(base).put(reply.house);
     return reply;
+}
+
+// ==================== LOOKING UP A HOUSE'S PORTRAIT (spec 145 T15) ====================
+
+/** The most houses in one look-up or one person's task (V2): more go in parts. */
+export const HOUSE_FIND_MAX = 100;
+
+/** A house's point the tree knows (sent with a look-up or a person's task, V13): the research uses it, keeps nothing. */
+export interface HousePoint {
+    lat: number;
+    lon: number;
+}
+
+/** The last look-up of a house's portrait, only from a research that looks up portraits (`house.findPicture`). */
+export function housePictureSearch(features: readonly string[] | null | undefined,
+    of: { pictureSearch?: HousePictureSearch } | HouseListRow | null | undefined): HousePictureSearch | undefined {
+    if (!of || !houseFeature(features, 'house.findPicture')) return undefined;
+    return 'summary' in of && of.summary ? of.summary.pictureSearch : (of as { pictureSearch?: HousePictureSearch }).pictureSearch;
+}
+
+/** One task a look-up or a person's task made (`made: false` — it was there already and moved on top). */
+export interface HouseTaskMade {
+    house: string;
+    task: string;
+    made: boolean;
+}
+
+/** A house the research left out of a look-up for a town (`house.picture.has`, an unknown house…), not an error of the whole. */
+export interface HouseTaskSkipped {
+    house: string;
+    reasonCode: string;
+}
+
+export type HouseTasksWriteResult =
+    | { ok: true; tasks: HouseTaskMade[]; skipped: HouseTaskSkipped[]; head: string; parent: string }
+    | Extract<HouseWriteResult, { ok: false }>;
+
+const houseRef = (h: string): string | undefined => keyOf(h) ?? (/^A\d{1,9}$/.test(h) ? h : undefined);
+
+/** The reply to a look-up of portraits or a person's task (`{tasks, skipped, head, parent}`; one house: `{house, task, made}`). */
+export function houseTasksReply(status: number, body: unknown, features: readonly string[] | null | undefined,
+    sent: readonly string[]): HouseTasksWriteResult {
+    const r = asRecord(body) ?? {};
+    if (status >= 200 && status < 300) {
+        const one = (x: unknown, fallback?: string): HouseTaskMade | null => {
+            const t = asRecord(x);
+            const task = idOf(t?.task);
+            const house = typeof t?.house === 'string' ? houseRef(t.house) : fallback;
+            return t && task && house ? { house, task, made: t.made === true } : null;
+        };
+        const tasks = Array.isArray(r.tasks) ? r.tasks.slice(0, MAX_ITEMS).map(x => one(x)).filter((x): x is HouseTaskMade => !!x)
+            : [one(r, sent.length === 1 ? sent[0] : undefined)].filter((x): x is HouseTaskMade => !!x);
+        const skipped = Array.isArray(r.skipped) ? r.skipped.slice(0, MAX_ITEMS).map(x => {
+            const k = asRecord(x);
+            const house = typeof k?.house === 'string' ? houseRef(k.house) : undefined;
+            const reasonCode = typeof k?.reasonCode === 'string' && /^[a-z0-9.-]{1,60}$/.test(k.reasonCode) ? k.reasonCode : '';
+            return house ? { house, reasonCode } : null;
+        }).filter((x): x is HouseTaskSkipped => !!x) : [];
+        return { ok: true, tasks, skipped, head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '' };
+    }
+    const refused = houseWriteReply(status, body, features);
+    return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: '' } : refused;
+}
+
+/** The points of the houses sent, only valid ones of the houses in the request. */
+function pointsOf(houses: readonly string[], points: Readonly<Record<string, HousePoint>> | undefined): Record<string, HousePoint> | undefined {
+    if (!points) return undefined;
+    const out: Record<string, HousePoint> = {};
+    for (const h of houses) {
+        const p = points[h];
+        if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180) out[h] = { lat: p.lat, lon: p.lon };
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+/** Sends one part (≤ HOUSE_FIND_MAX houses) to `path`; one house goes as `{house}`, more as `{houses}`. */
+async function postHouseTasks(base: string, path: string, houses: readonly string[], extra: Record<string, unknown>,
+    points: Readonly<Record<string, HousePoint>> | undefined, features: readonly string[] | null | undefined): Promise<HouseTasksWriteResult> {
+    const pts = pointsOf(houses, points);
+    const body = { ...(houses.length === 1 && path === '/houses/picture' ? { house: houses[0] } : { houses }), ...extra, ...(pts ? { points: pts } : {}) };
+    const res = await request(`${base}${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
+    }, HOUSE_WRITE_TIMEOUT_MS);
+    if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+    if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
+    return houseTasksReply(res.status, jsonOf(res.text), features, houses);
+}
+
+/** Sends the houses in parts of at most HOUSE_FIND_MAX; the first refusal ends it (the parts before it stay made). */
+async function postHouseTasksInParts(base: string, path: string, houses: readonly string[], extra: Record<string, unknown>,
+    points: Readonly<Record<string, HousePoint>> | undefined, features: readonly string[] | null | undefined): Promise<HouseTasksWriteResult> {
+    const refs = [...new Set(houses.map(houseRef).filter((h): h is string => !!h))];
+    if (!refs.length) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    const all: Extract<HouseTasksWriteResult, { ok: true }> = { ok: true, tasks: [], skipped: [], head: '', parent: '' };
+    for (let i = 0; i < refs.length; i += HOUSE_FIND_MAX) {
+        const part = await postHouseTasks(base, path, refs.slice(i, i + HOUSE_FIND_MAX), extra, points, features);
+        if (!part.ok) return all.tasks.length ? all : part;
+        all.tasks.push(...part.tasks);
+        all.skipped.push(...part.skipped);
+        all.head = part.head || all.head;
+        if (!all.parent) all.parent = part.parent;
+    }
+    return all;
+}
+
+/**
+ * Ask the research to look up the portrait of a house or of a town's houses (`POST <token>/houses/picture {house|houses,
+ * find: true, points?}`, feature `house.findPicture`): one task a house, on top of the queue in the order given,
+ * through the bridge without the research's terminal (the agent's work: the AI badge). Never throws.
+ */
+export async function requestHousePictureFind(base: string, houses: readonly string[], features: readonly string[] | null | undefined,
+    points?: Readonly<Record<string, HousePoint>>): Promise<HouseTasksWriteResult> {
+    if (!houseFeature(features, 'house.findPicture')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    return postHouseTasksInParts(base, '/houses/picture', houses, { find: true }, points, features);
+}
+
+/**
+ * Ask the research for a person's task of a panorama snapshot of houses (`POST <token>/houses/manual {houses, what:
+ * "panorama", points?}`, feature `house.manualTask`): one waiting task a house, for a person alone (no agent takes
+ * it, nothing is downloaded from a panorama). `done: true` closes the house's open task (its snapshot is in the tree
+ * now). Never throws.
+ */
+export async function requestHouseManual(base: string, houses: readonly string[], features: readonly string[] | null | undefined,
+    opts: { points?: Readonly<Record<string, HousePoint>>; done?: boolean } = {}): Promise<HouseTasksWriteResult> {
+    if (!houseFeature(features, 'house.manualTask')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    return postHouseTasksInParts(base, '/houses/manual', houses, { what: 'panorama', ...(opts.done ? { done: true } : {}) },
+        opts.done ? undefined : opts.points, features);
+}
+
+export type PrivatePicturesWriteResult =
+    | { ok: true; private: boolean; head: string; parent: string }
+    | Extract<HouseWriteResult, { ok: false }>;
+
+/** The reply to `POST /settings/pictures`, typed. */
+export function privatePicturesReply(status: number, body: unknown, features: readonly string[] | null | undefined, sent: boolean): PrivatePicturesWriteResult {
+    const r = asRecord(body) ?? {};
+    if (status >= 200 && status < 300) {
+        return { ok: true, private: typeof r.private === 'boolean' ? r.private : sent, head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '' };
+    }
+    const refused = houseWriteReply(status, body, features);
+    return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: '' } : refused;
+}
+
+/**
+ * The research's setting "for private use: also pictures without a free licence" (`POST <token>/settings/pictures
+ * {private}`, feature `settings.privatePictures`, spec 145 T15 §3). Never throws.
+ */
+export async function setPrivatePictures(base: string, on: boolean, features: readonly string[] | null | undefined): Promise<PrivatePicturesWriteResult> {
+    if (!houseFeature(features, 'settings.privatePictures')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    const res = await request(`${base}/settings/pictures`, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ private: on }),
+    }, HOUSE_WRITE_TIMEOUT_MS);
+    if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+    if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
+    return privatePicturesReply(res.status, jsonOf(res.text), features, on);
 }

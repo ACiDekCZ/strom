@@ -155,6 +155,11 @@ export interface PageSetOptions {
     /** The pictures of the houses and their towns from the web (spec 145 T8, "Web photos in outputs"; default true). */
     webPhotos?: boolean;
     /**
+     * The houses' pictures for private use (spec 145 T15, "Also private pictures"): false shows only their link
+     * (a set for others); missing: shown with their mark.
+     */
+    privatePictures?: boolean;
+    /**
      * The research's stored pictures of the houses (spec 145 T14 §8, D6), sha → data URL, read from the bridge before
      * the set is built: a house page shows its stored picture with the web pictures ("Web photos in outputs").
      */
@@ -232,6 +237,8 @@ export interface PageSet {
     houseMapShots?: ReadonlyMap<HouseId, HouseMapShots>;
     /** The house pages show the pictures from the web (spec 145 T8); false: their captions with the links only. */
     webPhotos?: boolean;
+    /** The houses' pictures for private use only as their link (spec 145 T15, a set for others). */
+    privatePictures?: boolean;
     /** The research's stored pictures of the houses read before the set (spec 145 T14 §8), sha → data URL. */
     houseStoredPictures?: ReadonlyMap<string, string>;
     /** False: a house page leaves out its story when a living person appears in it (spec 145 T8). */
@@ -855,6 +862,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         ...(opts.houseResearch ? { houseResearch: opts.houseResearch } : {}),
         ...(opts.houseMapShots ? { houseMapShots: opts.houseMapShots } : {}),
         ...(opts.webPhotos === false ? { webPhotos: false } : {}),
+        ...(opts.privatePictures === false ? { privatePictures: false } : {}),
         ...(opts.houseStoredPictures?.size && opts.webPhotos !== false ? { houseStoredPictures: opts.houseStoredPictures } : {}),
         ...(opts.houseLocations === false ? { houseLocations: false } : {}),
         ...(opts.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}), indexSlug, indexLetters, minimalIds, mapSlug,

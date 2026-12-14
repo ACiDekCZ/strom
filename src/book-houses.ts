@@ -195,7 +195,7 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
         // photos"), its author, licence and source in its caption.
         const portrait = ctx.parts.media ? ctx.tree.houses?.[h.id] : undefined;
         if (portrait?.portrait && /^data:image\//.test(portrait.portrait)) {
-            const credit = housePortraitCredit(portrait.portraitSource);
+            const credit = housePortraitCredit(portrait.portraitSource, ctx.lang);
             const url = housePortraitSourceUrl(portrait.portraitSource);
             const link = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(H.portrait.source(hostOf(url)))}</a>` : '';
             const caption = [credit ? esc(credit) : '', link].filter(Boolean).join(' · ');

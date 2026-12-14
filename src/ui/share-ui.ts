@@ -9,6 +9,8 @@
  */
 
 import { DataManager } from '../data.js';
+import { treeHasPrivatePictures } from '../houses.js';
+import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-switch.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
@@ -169,6 +171,14 @@ export const shareUiMethods = uiModule({
         this.sharePhotos = SettingsManager.getSharePhotos();
         const photosHost = document.getElementById('share-photos-section');
         if (photosHost) this.renderSharePhotos(photosHost, this.sharePhotos, (mode) => this.onSharePhotosChange(mode));
+        // "Also private pictures" (spec 145 T15): a tree with a house portrait for private use; off at each opening.
+        const privHost = document.getElementById('share-private-section');
+        if (privHost) {
+            const P = strings.houses.portrait;
+            privHost.hidden = !treeHasPrivatePictures(DataManager.getData());
+            privHost.innerHTML = privHost.hidden ? '' : outputSwitchHtml('share-private', P.privateOut, P.privateOutHint, false);
+            if (!privHost.dataset.bound) { privHost.dataset.bound = '1'; bindOutputSwitches(privHost); }
+        }
         const scope = document.getElementById('share-scope') as HTMLSelectElement | null;
         const personOpt = document.getElementById('share-scope-person') as HTMLOptionElement | null;
         if (personOpt) {
@@ -907,9 +917,11 @@ export const shareUiMethods = uiModule({
 
         // The share's photos (spec 179 §4): a reply's change file ("Only the changes") as before.
         const photos = this.sharePhotos;
+        const privHost = document.getElementById('share-private-section');
         const share = {
             shared: true,
             photos,
+            privatePictures: !!privHost && !privHost.hidden && outputSwitchOn(privHost, 'share-private') === true,
             senderName,
             ...(senderMessage ? { senderMessage } : {}),
             ...(this.shareReplyToExportId ? { replyToExportId: this.shareReplyToExportId } : {}),

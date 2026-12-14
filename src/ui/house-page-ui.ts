@@ -209,6 +209,15 @@ export const housePageMethods = uiModule({
         if (overlayEl() && page && !page.editingName) this.renderHousePage();
     },
 
+    /**
+     * An automatic portrait came (spec 145 T14 §3): on the open page of that house only its header is drawn again
+     * (13. 12.: the whole page closed an open ⋯ and lost what was being done); its row in the Houses list as before.
+     */
+    housePortraitAutoCame(id: HouseId): void {
+        if (overlayEl() && page?.id === id && !page.editingName) this.renderHousePage(true);
+        this.housesListPortraitChanged(id);
+    },
+
     /** The research's whole result of a house (read once per list rev; the page redraws when it comes), null none. */
     housePageResearch(house: TreeHouse): HouseResearch | null {
         const b = this.houseResearchBridge();
@@ -263,8 +272,11 @@ export const housePageMethods = uiModule({
         return known?.story?.status === 'final';
     },
 
-    /** Draw the page of the open house, its scroll kept. */
-    renderHousePage(): void {
+    /**
+     * Draw the page of the open house, its scroll kept. `portraitOnly` (an automatic portrait come, spec 145 T14):
+     * only its header with the portrait drawn again — an open ⋯, a focus or a section being read stay as they are.
+     */
+    renderHousePage(portraitOnly = false): void {
         const overlay = overlayEl();
         if (!overlay || !page) return;
         const house = this.treeHouseOf(page.id);
@@ -312,9 +324,22 @@ export const housePageMethods = uiModule({
                 storyApproveHtml: storyApprove, storyCompareHtml: storyCompare,
                 portraitPick,
                 ...(b ? { lookTake: this.houseLookTake(b.features, row, canEdit) } : {}),
+                ...(b ? { portraitFind: this.houseLookFind(b.features, row, canEdit) } : {}),
+                ...(b && !researchDeviceState() ? { materialThumb: (sha: string) => this.houseStoredPicture(b.base, sha, 128) } : {}),
             },
             ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) } : {}),
         });
+        if (portraitOnly) {
+            const scroller = overlay.querySelector<HTMLElement>('.pp-body');
+            const tpl = document.createElement('template');
+            tpl.innerHTML = body;
+            const fresh = tpl.content.querySelector('#hp-sec-facts');
+            const old = scroller?.querySelector('#hp-sec-facts');
+            if (fresh && old && !page.editingName) {
+                old.replaceWith(fresh);
+                return;
+            }
+        }
         const sections = housePageSections(body, lang);
         const toc = sections.length >= 3
             ? `<nav class="pp-toc" aria-label="${esc(strings.personPage.toc)}"><div class="pp-toc-h">${esc(strings.personPage.toc)}</div><ol>`
@@ -334,11 +359,23 @@ export const housePageMethods = uiModule({
         badge.classList.toggle('is-inline', !!name);
         sub.appendChild(badge);
         (overlay.querySelector('.pp-mname') as HTMLElement).textContent = title;
+        // An open ⋯ stays open over a redraw (a picture or a state come meanwhile), its items drawn again and the
+        // focus on the same item (13. 12.: it closed when the automatic portrait came).
+        const menu = overlay.querySelector<HTMLElement>('.pp-menu');
+        const menuOpen = !!menu && !menu.hidden;
+        const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const menuFocus = menuOpen && menu.contains(prevFocus) ? prevFocus?.dataset.hpMenu ?? null : null;
         this.closeHousePageMenu(false);
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
         const top = scroller.scrollTop;
         scroller.innerHTML = `<div class="pp-layout">${toc}${body}</div>`;
         scroller.scrollTop = top;
+        if (menuOpen) {
+            this.toggleHousePageMenu(house);
+            const again = menuFocus ? menu.querySelector<HTMLElement>(`[data-hp-menu="${CSS.escape(menuFocus)}"]`) : null;
+            if (again) again.focus();
+            else if (!menuFocus && prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
+        }
         mountHouseMap(scroller, {
             houseId: house.id,
             onSave: (p) => { void this.saveHousePoint(house, p, 'manual'); },
@@ -359,6 +396,23 @@ export const housePageMethods = uiModule({
      * only where it may); the live task of the take-over from the house's row, else the button (a tree that can be
      * changed, no picture stored yet). Undefined: the research cannot take pictures over.
      */
+    /**
+     * Looking up the house's portrait in The building (spec 145 T15): only with `house.findPicture`; the live search
+     * from the house's row, else under "Portrait not found" Paste snapshot from clipboard and (with `house.manualTask`)
+     * Create manual task, in a tree that can be changed.
+     */
+    houseLookFind(features: readonly string[], row: HouseListRow | null, canEdit: boolean): HousePageApp['portraitFind'] {
+        if (!houseFeature(features, 'house.findPicture')) return undefined;
+        const look = row?.lookState;
+        if (look?.find && look.task) return { state: look.task === 'running' ? 'running' : 'queued' };
+        if (!canEdit) return {};
+        const PT = strings.houses.portrait;
+        return {
+            actionsHtml: `<button type="button" class="hp-mini" data-hp-act="paste-panorama">${esc(PT.paste)}</button>`
+                + (houseFeature(features, 'house.manualTask') ? `<button type="button" class="hp-mini" data-hp-act="manual-task">${esc(PT.manual)}</button>` : ''),
+        };
+    },
+
     houseLookTake(features: readonly string[], row: HouseListRow | null, canEdit: boolean): HousePageApp['lookTake'] {
         if (!houseFeature(features, 'house.takePicture')) return undefined;
         const look = row?.lookState;
@@ -371,16 +425,17 @@ export const housePageMethods = uiModule({
      * The research's stored picture of a house for its page (§6): its preview of 512 px from the bridge, read once
      * (the page redraws when it comes); null while it comes or when it did not.
      */
-    houseStoredPicture(base: string, sha: string): string | null {
+    houseStoredPicture(base: string, sha: string, size: 128 | 512 = 512): string | null {
         if (storedPictures.base !== base) {
             for (const url of storedPictures.urls.values()) if (url) URL.revokeObjectURL(url);
             storedPictures.base = base;
             storedPictures.urls.clear();
         }
-        const key = sha.toLowerCase();
+        // A material's small preview (spec 145 T15, House materials) apart from the stored picture's.
+        const key = size === 512 ? sha.toLowerCase() : `${sha.toLowerCase()}@${size}`;
         if (storedPictures.urls.has(key)) return storedPictures.urls.get(key) ?? null;
         storedPictures.urls.set(key, null);
-        void fetchThumb(base, key, 512).then(r => {
+        void fetchThumb(base, sha.toLowerCase(), size).then(r => {
             if (!r.ok || storedPictures.base !== base) return;
             storedPictures.urls.set(key, URL.createObjectURL(r.value));
             this.refreshHousePage();
@@ -401,7 +456,7 @@ export const housePageMethods = uiModule({
             ?? (src?.from.kind === 'research' && b && !researchDeviceState() ? fileUrl(b.base, src.from.sha) : null);
         const [portrait, wholeLabel] = strings.houses.portrait.zoomSwitch.split(' · ');
         const url = housePortraitSourceUrl(src);
-        const text = housePortraitCredit(src);
+        const text = housePortraitCredit(src, getCurrentLanguage());
         openImageViewer(user.portrait, () => { if (el.isConnected) el.focus({ preventScroll: true }); }, undefined, whole, {
             labels: { portrait: portrait ?? strings.personPage.portrait, whole: wholeLabel ?? strings.personPage.wholePhoto },
             credit: text || url ? { text, ...(url ? { url, linkText: strings.houses.portrait.source(pictureHost(url)) } : {}) } : null,
@@ -475,6 +530,9 @@ export const housePageMethods = uiModule({
         }
         const zoom = target.closest<HTMLElement>('[data-pp-zoom]');
         if (zoom) { this.zoomHousePortrait(house, zoom); return; }
+        // A panorama opened at the house (spec 145 T15): the source of a snapshot pasted afterwards; the link goes on.
+        const pano = target.closest<HTMLAnchorElement>('a[data-pano]');
+        if (pano) { this.housePanoramaOpened(house.id, pano.dataset.pano ?? '', pano.href, pano.textContent?.replace(/\s*\u2197$/, '') ?? ''); return; }
         const act = target.closest<HTMLElement>('[data-hp-act]');
         if (act) { void this.housePageAct(house, act); return; }
         if (this.houseActionClick(target)) return;
@@ -513,6 +571,9 @@ export const housePageMethods = uiModule({
         // The house's portrait (spec 145 T14 §1, §2) and taking its picture over (§9).
         if (act === 'portrait-pick') { this.pickHousePortrait(house.id, { anchor: el }); return; }
         if (act === 'take-picture') { await this.askHousePicture(house.id, el); return; }
+        // Looking up the portrait (spec 145 T15): a snapshot of the panorama, a person's task.
+        if (act === 'paste-panorama') { await this.pasteHousePanorama(house.id); return; }
+        if (act === 'manual-task') { await this.askHouseManualTask([house.id], el); return; }
         if (act === 'story-approve') {
             const url = this.houseStoryUrl(this.housePageResearch(house), 'final');
             if (url) this.launchResearchLink(url);
@@ -874,6 +935,10 @@ export const housePageMethods = uiModule({
                 this.houseStoryPossible() ? item('story', this.houseStoryLabel(this.housePageResearch(house)), false, true) : '',
                 // spec 145 T14 §9: the research takes over the picture it knows only by its address (the AI badge alone).
                 this.housePageTakeOffered(house) ? item('take-picture', researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture'), false, true) : '',
+                // spec 145 T15: the agent looks up a portrait of a house without one (the AI badge alone); a person's
+                // task of a panorama snapshot (no agent, no terminal: no mark).
+                this.housePageFindOffered(house) ? item('find-portrait', researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'), false, true) : '',
+                this.housePageManualOffered(house) ? item('manual-task', strings.houses.portrait.manual) : '',
                 houseFeature(b.features, 'house.material') ? item('attach', H.attach) : '',
                 houseFeature(b.features, 'house.import')
                     ? item('import', researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' })), false, true) : '',
@@ -905,6 +970,21 @@ export const housePageMethods = uiModule({
         if (!this.houseLookTake(b.features, row, !DataManager.housesReadOnly())?.button) return false;
         const images = this.housePageResearch(house)?.look?.images ?? [];
         return images.some(im => im.house !== false && !im.file && !!im.url) && !images.some(im => im.file && im.sha && im.house === true);
+    },
+
+    /** "Look up house portrait" is offered (spec 145 T15): the research can, the tree can change, no portrait, no search yet. */
+    housePageFindOffered(house: TreeHouse): boolean {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.findPicture') || DataManager.housesReadOnly()) return false;
+        if (DataManager.getData().houses?.[house.id]?.portrait) return false;
+        return !this.houseLookFind(b.features, this.houseResearchRow(house), true)?.state;
+    },
+
+    /** "Create manual task: panorama snapshot" is offered (spec 145 T15): the research can, the tree can change, no portrait. */
+    housePageManualOffered(house: TreeHouse): boolean {
+        const b = this.houseResearchBridge();
+        return !!b && houseFeature(b.features, 'house.manualTask') && !DataManager.housesReadOnly()
+            && !DataManager.getData().houses?.[house.id]?.portrait;
     },
 
     closeHousePageMenu(focusButton: boolean): void {
@@ -942,6 +1022,8 @@ export const housePageMethods = uiModule({
         if (key === 'story') { void this.askHouseStory(house, overlayEl()?.querySelector<HTMLElement>('.pp-more')); return; }
         const more = overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null;
         if (key === 'take-picture') { void this.askHousePicture(house.id, more); return; }
+        if (key === 'find-portrait') { void this.askHousePortraitFind([house.id], more); return; }
+        if (key === 'manual-task') { void this.askHouseManualTask([house.id], more); return; }
         if (key === 'portrait-add' || key === 'portrait-change') { this.pickHousePortrait(house.id, { change: key === 'portrait-change', anchor: more }); return; }
         if (key === 'portrait-crop') { void this.editHousePortraitCrop(house.id); return; }
         if (key === 'portrait-remove') { this.removeHousePortrait(house.id); return; }

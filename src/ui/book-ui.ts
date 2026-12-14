@@ -57,7 +57,7 @@ import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { shownName } from '../person-name.js';
 import { displayYear, yearSpanText } from '../dates.js';
 import { openPersonPopover, openSearchPopover, type SearchPopoverRow } from './person-popover.js';
-import { collectHouses, findHouse, hasNumberedHouse, houseLabel, houseTitle, type TreeHouse } from '../houses.js';
+import { collectHouses, findHouse, hasNumberedHouse, houseLabel, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
 import { loadBookHouseResearch, type BookHouseResearch } from '../book-house-research.js';
 import { protectedHouseIndex } from '../person-page.js';
 import { housePicturesOf } from '../house-page.js';
@@ -498,7 +498,7 @@ function optionsHtml(s: DialogState): string {
     const seg = (name: string, items: ReadonlyArray<[string, string]>, label: string): string =>
         `<div class="book-seg sel-seg" role="radiogroup" aria-label="${esc(label)}">`
         + items.map(([v, l]) => `<button type="button" role="radio" class="sel-opt" data-sel-form="seg" data-${name}="${v}">${esc(l)}</button>`).join('') + `</div>`;
-    const sw = (key: 'reliability' | 'notes' | 'research' | 'houseRecent' | 'houseMaps' | 'webPhotos' | 'houseStoriesLiving', title: string, hintText: string): string =>
+    const sw = (key: 'reliability' | 'notes' | 'research' | 'houseRecent' | 'houseMaps' | 'webPhotos' | 'houseStoriesLiving' | 'privatePictures', title: string, hintText: string): string =>
         `<div class="book-switch-row"><button type="button" class="book-switch" role="switch" data-switch="${key}" aria-labelledby="book-sw-${key}">`
         + `<span class="book-switch-track" aria-hidden="true"></span></button>`
         + `<div class="book-switch-text"><span class="book-switch-t" id="book-sw-${key}">${esc(title)}</span><span class="book-hint">${esc(hintText)}</span></div></div>`;
@@ -553,7 +553,9 @@ function optionsHtml(s: DialogState): string {
     // Web photos in outputs (spec 145 T8): the app's setting (Settings → Data), offered where the houses are.
     const photos = `<div class="book-house-photos" hidden>${sw('webPhotos', strings.outputWebPhotos.bookSwitch, strings.outputWebPhotos.bookSwitchHint)}</div>`
         // The stories of houses with a living person in them (spec 145 T8): offered only when there is such a story.
-        + `<div class="book-house-stories" hidden>${sw('houseStoriesLiving', D.houseStoriesLiving, D.houseStoriesLivingHint)}</div>`;
+        + `<div class="book-house-stories" hidden>${sw('houseStoriesLiving', D.houseStoriesLiving, D.houseStoriesLivingHint)}</div>`
+        // The houses' portraits for private use (spec 145 T15): the pages (for others) only, with a tree that has one.
+        + (pages ? `<div class="book-private-pictures" hidden>${sw('privatePictures', strings.houses.portrait.privateOut, strings.houses.portrait.privateOutHint)}</div>` : '');
     // The houses' locations and maps (spec 145 T3, T10): for a chapter or house pages with a house that has a location.
     const maps = `<div class="book-house-maps" hidden>${sw('houseMaps', strings.outputHouseLocation.housesSwitch, strings.outputHouseLocation.housesSwitchHint)}</div>`;
     if (pages) return head + pagesOptionsHtml(sum, privacy, maps + photos);
@@ -938,6 +940,10 @@ function syncPages(s: DialogState, modal: HTMLElement): void {
     const storiesShown = housesStoryWithLiving(s.data, setHouses, photosOf);
     modal.querySelectorAll<HTMLElement>('.book-house-stories').forEach(el => { el.hidden = !storiesShown; });
     modal.querySelectorAll<HTMLElement>('[data-switch="houseStoriesLiving"]').forEach(b => b.setAttribute('aria-checked', String(p.houseStoriesLiving !== false)));
+    // The houses' portraits for private use (spec 145 T15): with house pages and a tree that has one.
+    const privShown = pagesHouses.length > 0 && treeHasPrivatePictures(s.data);
+    modal.querySelectorAll<HTMLElement>('.book-private-pictures').forEach(el => { el.hidden = !privShown; });
+    modal.querySelectorAll<HTMLElement>('[data-switch="privatePictures"]').forEach(b => b.setAttribute('aria-checked', String(p.privatePictures === true)));
     // The lines' timelines: hidden for a selection without lines (1102 §4.4).
     const noLines = s.kind === 'persons' || s.kind === 'gift' || s.kind === 'ancestors' || s.kind === 'descendants' || s.kind === 'family' || s.kind === 'list';
     const tl = modal.querySelector<HTMLElement>('[data-inc="timelines"]');
@@ -1160,6 +1166,8 @@ function pageSetOptionsOf(s: DialogState): PageSetOptions {
         // Web photos in outputs (spec 145 T8): the app's setting.
         ...(SettingsManager.isOutputWebPhotos() ? {} : { webPhotos: false }),
         ...(p.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}),
+        // The houses' portraits for private use (spec 145 T15): pages for others, only their link unless switched on.
+        ...(p.privatePictures ? {} : { privatePictures: false }),
         // The houses' locations and maps (spec 145 T10): the book's switch, from Settings.
         ...(bookHouseMaps(s.opts) ? {} : { houseLocations: false }),
     };
@@ -1705,6 +1713,11 @@ export const bookUiMethods = uiModule({
                         if (s.output === 'pages') s.pages = { ...s.pages, houseStoriesLiving: s.pages.houseStoriesLiving === false };
                         else s.opts = { ...s.opts, houseStoriesLiving: !bookHouseStoriesLiving(s.opts) };
                     });
+                    return;
+                }
+                // The pages' private pictures (spec 145 T15): this file's choice, not remembered.
+                if (sw.dataset.switch === 'privatePictures') {
+                    update(s => { s.pages = { ...s.pages, privatePictures: !s.pages.privatePictures }; });
                     return;
                 }
                 // Not a preset's value either: the Houses chapter's locations (spec 145 T3).

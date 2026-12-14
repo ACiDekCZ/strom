@@ -20,13 +20,17 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import type { HouseId, HousePortraitSource, HouseUserData, PortraitCrop } from '../types.js';
 import { houseTitle } from '../houses.js';
 import { houseGroupIds } from '../houses-view.js';
-import { houseFeature, housePicture, requestHousePicture, type HousePictureWriteResult } from '../house-bridge.js';
+import {
+    houseFeature, housePicture, requestHouseManual, requestHousePicture, requestHousePictureFind,
+    type HousePictureWriteResult, type HousePoint, type HouseTasksWriteResult,
+} from '../house-bridge.js';
 import { housePictureRefusal } from '../house-portrait-auto.js';
 import {
     housePortraitCandidates, type HousePortraitCandidate, type HousePortraitCandidates, type HousePortraitMaterialFile,
 } from '../house-portrait-candidates.js';
 import { cachedMaterialList, fileUrl } from '../materials.js';
-import { pictureSrc } from '../house-page.js';
+import { housePanoramaLinks, houseShownPoint, pictureSrc } from '../house-page.js';
+import type { TreeHouse } from '../houses.js';
 import { researchDeviceState } from '../research-link.js';
 import { WEB_PICTURE_TIMEOUT_MS } from '../web-pictures.js';
 import { houseAlsoResearchOffered } from '../portrait-editor-model.js';
@@ -43,6 +47,10 @@ export interface HousePortraitPick {
     license?: string;
     /** The picture's original page (the Source link). */
     source?: string;
+    /** A picture for private use (spec 145 T15): no known licence, outputs for others carry its link alone. */
+    private?: true;
+    /** A cut of the map, not a photo (spec 145 T15: "View from the map"). */
+    view?: 'map';
 }
 
 /** The crop alone (of a stored source: without its author and picture). */
@@ -61,6 +69,8 @@ function userSource(pick: HousePortraitPick, crop: PortraitCrop): HousePortraitS
         ...(pick.credit ? { credit: pick.credit } : {}),
         ...(pick.license ? { license: pick.license } : {}),
         ...(pick.source ? { source: pick.source } : {}),
+        ...(pick.private ? { private: true as const } : {}),
+        ...(pick.view === 'map' ? { view: 'map' as const } : {}),
     };
 }
 
@@ -90,7 +100,9 @@ export function housePortraitAfterRecrop(user: HouseUserData, portrait: string, 
     const src = user.portraitSource;
     if (src) {
         const { by: _by, from, credit, license, source } = src;
-        next.portraitSource = userSource({ from, credit, license, source }, crop ?? housePortraitCrop(src));
+        next.portraitSource = userSource({
+            from, credit, license, source, ...(src.private ? { private: true as const } : {}), ...(src.view ? { view: src.view } : {}),
+        }, crop ?? housePortraitCrop(src));
     }
     return next;
 }
@@ -129,6 +141,9 @@ async function fetchPicture(url: string, web: boolean): Promise<Blob | null> {
     }
 }
 
+/** The panorama link a person opened last at a house (spec 145 T15), the source of the snapshot pasted then. */
+const panoramaOpened = new Map<HouseId, { id: string; label: string; url: string }>();
+
 function houseUser(id: HouseId): HouseUserData | undefined {
     return DataManager.getData().houses?.[id];
 }
@@ -137,6 +152,18 @@ function formatAttached(iso: string): string {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
     return d.toLocaleDateString(getCurrentLanguage(), { day: 'numeric', month: 'numeric', year: 'numeric' });
+}
+
+/** A picture on the clipboard (the Clipboard API, a person's paste), null none or no access. */
+async function clipboardImage(): Promise<Blob | null> {
+    try {
+        const items = await navigator.clipboard?.read?.();
+        for (const item of items ?? []) {
+            const type = item.types.find(t => t.startsWith('image/'));
+            if (type) return await item.getType(type);
+        }
+    } catch { /* no access, or nothing to read */ }
+    return null;
 }
 
 export const housePortraitMethods = uiModule({
@@ -216,6 +243,10 @@ export const housePortraitMethods = uiModule({
         pick: HousePortraitPick;
         initial?: PortraitCrop;
         fileName?: string;
+        /** Into the tree only (a panorama's snapshot, spec 145 T15): no "Also to the research". */
+        treeOnly?: boolean;
+        /** The saved toast's text (with its Undo), else "House portrait saved.". */
+        savedText?: string;
     }): Promise<boolean> {
         const house = this.treeHouseOf(houseId);
         if (!house || !this.housePortraitCanEdit(houseId)) return false;
@@ -223,7 +254,7 @@ export const housePortraitMethods = uiModule({
         const b = this.houseResearchBridge();
         const own = input.pick.from.kind === 'own' && input.source instanceof Blob;
         const alsoResearch = houseAlsoResearchOffered({
-            ownFile: own,
+            ownFile: own && !input.treeOnly,
             houseMaterial: !!b && houseFeature(b.features, 'house.material') && this.batchAvailable(),
             canEdit: !DataManager.housesReadOnly(),
         });
@@ -253,7 +284,7 @@ export const housePortraitMethods = uiModule({
             portrait: step.photo, crop: step.crop, pick: input.pick, ...(own && result.original ? { photo: result.original } : {}),
         });
         DataManager.runBatch(strings.undo.houseChange(label), () => DataManager.setHouseUserData(houseId, next, label),
-            { text: strings.houses.portrait.saved });
+            { text: input.savedText ?? strings.houses.portrait.saved });
         this.housePortraitChanged(houseId);
         if (alsoResearch && result.alsoResearch && input.source instanceof Blob) {
             const name = input.fileName || (input.source instanceof File ? input.source.name : '') || 'photo.jpg';
@@ -351,6 +382,109 @@ export const housePortraitMethods = uiModule({
         void this.loadHouseStates();
         this.refreshHousePage();
         return true;
+    },
+
+    /**
+     * The houses' references for the research and the points the tree knows of them (spec 145 T15, V13): the
+     * research's house where it has one, else the tree's request key.
+     */
+    houseTaskRefs(houses: readonly TreeHouse[]): { refs: string[]; points: Record<string, HousePoint> } {
+        const data = DataManager.getData();
+        const refs: string[] = [];
+        const points: Record<string, HousePoint> = {};
+        for (const house of houses) {
+            const research = this.housePageResearch(house) ?? this.houseResearchRead(house);
+            const ref = research?.id ?? this.houseResearchRow(house)?.key ?? this.houseRequestKey(house);
+            if (!ref || refs.includes(ref)) continue;
+            refs.push(ref);
+            const p = houseShownPoint(data, house, research ?? null);
+            if (p) points[ref] = { lat: p.lat, lon: p.lng };
+        }
+        return { refs, points };
+    },
+
+    /** A refusal of the research's write as a toast (the take-over's codes, a held write, the bridge's errors). */
+    houseTasksRefused(r: Extract<HouseTasksWriteResult, { ok: false }>): void {
+        this.showToast(housePictureRefusal(r.code)
+            ?? houseMaterialError(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : '')), 6000);
+    },
+
+    /**
+     * "Look up house portrait" / "Look up portraits" (spec 145 T15): one task a house on top of the research's queue,
+     * through the bridge (the agent's work, no terminal), with the points the tree knows. `el`: busy meanwhile.
+     */
+    async askHousePortraitFind(houseIds: readonly HouseId[], el?: HTMLElement | null): Promise<boolean> {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.findPicture') || DataManager.housesReadOnly()) return false;
+        const houses = houseIds.map(id => this.treeHouseOf(id)).filter((h): h is TreeHouse => !!h);
+        const { refs, points } = this.houseTaskRefs(houses);
+        if (!refs.length) return false;
+        const send = (): Promise<HouseTasksWriteResult> => requestHousePictureFind(b.base, refs, b.features, points);
+        const r = el ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write' }) : await send();
+        if (!r) return false;
+        if (!r.ok) { this.houseTasksRefused(r); return false; }
+        const PT = strings.houses.portrait;
+        this.showToast(refs.length === 1 ? PT.findQueuedToast : PT.findTownToast(r.tasks.length), 5000);
+        void this.loadHouseStates();
+        this.refreshHousePage();
+        return true;
+    },
+
+    /**
+     * "Create manual task: panorama snapshot" (spec 145 T15): a waiting task a house for a person alone (no agent, no
+     * terminal: no mark); the research says how many it made.
+     */
+    async askHouseManualTask(houseIds: readonly HouseId[], el?: HTMLElement | null): Promise<boolean> {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.manualTask') || DataManager.housesReadOnly()) return false;
+        const houses = houseIds.map(id => this.treeHouseOf(id)).filter((h): h is TreeHouse => !!h);
+        const { refs, points } = this.houseTaskRefs(houses);
+        if (!refs.length) return false;
+        const send = (): Promise<HouseTasksWriteResult> => requestHouseManual(b.base, refs, b.features, { points });
+        const r = el ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write' }) : await send();
+        if (!r) return false;
+        if (!r.ok) { this.houseTasksRefused(r); return false; }
+        const PT = strings.houses.portrait;
+        this.showToast(r.tasks.length ? PT.manualToast(r.tasks.length) : PT.manualNone, 5000);
+        void this.loadHouseStates();
+        return true;
+    },
+
+    /** A panorama link opened at a house (its page): the source of a snapshot pasted afterwards. */
+    housePanoramaOpened(houseId: HouseId, id: string, url: string, label: string): void {
+        panoramaOpened.set(houseId, { id, url, label });
+    },
+
+    /**
+     * "Paste snapshot from clipboard" (spec 145 T15 §5): a person's snapshot of the panorama at the house, cut in the
+     * editor and saved into the tree only, as a picture for private use whose source is the panorama opened (Street
+     * View by default). No picture on the clipboard (or no access to it): the file picker. A research with
+     * `house.manualTask` then closes the house's person's task (`done`), quietly.
+     */
+    async pasteHousePanorama(houseId: HouseId): Promise<void> {
+        const house = this.treeHouseOf(houseId);
+        if (!house || !this.housePortraitCanEdit(houseId)) return;
+        const research = this.housePageResearch(house) ?? null;
+        const opened = panoramaOpened.get(houseId)
+            ?? housePanoramaLinks(DataManager.getData(), house, research, getCurrentLanguage())[0] ?? null;
+        const edit = async (blob: Blob, fileName: string): Promise<void> => {
+            const done = await this.editHousePortraitNow(houseId, {
+                source: blob, fileName, treeOnly: true, savedText: strings.houses.portrait.pasteSaved,
+                pick: {
+                    from: { kind: 'own' }, private: true,
+                    ...(opened ? { source: opened.url, credit: opened.id === 'streetview' ? 'Google Street View' : opened.id === 'mapy' ? 'Mapy.com' : opened.label } : {}),
+                },
+            });
+            if (!done) return;
+            const b = this.houseResearchBridge();
+            if (!b || !houseFeature(b.features, 'house.manualTask') || DataManager.housesReadOnly()) return;
+            const { refs } = this.houseTaskRefs([house]);
+            if (refs.length) void requestHouseManual(b.base, refs, b.features, { done: true });
+        };
+        const blob = await clipboardImage();
+        if (blob) { await edit(blob, 'panorama.png'); return; }
+        this.showToast(strings.houses.portrait.pasteNone, 5000);
+        pickImageFile(file => { void edit(file, file.name); });
     },
 
     /** The house's portrait changed: its page and its row in the Houses list drawn again. */

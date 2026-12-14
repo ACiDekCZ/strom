@@ -88,6 +88,8 @@ export interface PagesChoices {
     houses: PagesHouses;
     /** The house pages' stories with a living person in them (spec 145 T8); absent = on. */
     houseStoriesLiving?: boolean;
+    /** The houses' portraits for private use shown whole (spec 145 T15); absent = only their link. Not remembered. */
+    privatePictures?: boolean;
 }
 
 /** The option Houses of the family pages (spec 145 T6), as PageSetOptions.houses. */

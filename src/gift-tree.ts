@@ -24,7 +24,7 @@ import {
 } from './lineage.js';
 import { extractSubtree } from './subtree.js';
 import {
-    applyHouseLocations, inferBirthUpperBounds, isLivingPerson,
+    applyHouseLocations, applyPrivatePictures, inferBirthUpperBounds, isLivingPerson,
     type DeceasedDetails, type LivingSensitive, type PrivacyMode,
 } from './privacy.js';
 import { stripMedia } from './attachments.js';
@@ -178,6 +178,11 @@ export interface GiftSettings {
      * every part; absent: the app's Settings → Data (the guide fills it in). A house hidden by hand never has them.
      */
     houseLocations?: boolean;
+    /**
+     * The houses' portraits for private use (spec 145 T15, "Also private pictures"): true puts them in every part;
+     * absent or false leaves only their link (applyPrivatePictures).
+     */
+    privatePictures?: boolean;
     /**
      * The stories of houses in which a living person appears (spec 145 T8, "Stories of houses with living people"):
      * true puts every story of a house in the pages and the book; absent or false leaves such a story out.
@@ -546,7 +551,7 @@ export function giftCutData(source: StromData | LineageIndex, cut: GiftCut): Str
  */
 export function giftProtectedData(
     source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy,
-    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean; lang?: GiftLang },
+    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean; privatePictures?: boolean; lang?: GiftLang },
 ): StromData {
     const sub = giftCutData(source, cut);
     const fullIds = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
@@ -565,6 +570,8 @@ export function giftProtectedData(
     if (!opts.photos) out = stripMedia(out);
     // The houses' locations (spec 145 T10): never one hidden by hand; none when the package leaves them out.
     out = applyHouseLocations(out, opts.houseLocations !== false);
+    // The houses' portraits for private use (spec 145 T15): only their link unless the package says otherwise.
+    out = applyPrivatePictures(out, opts.privatePictures === true);
     dropDanglingPortraitSources(out);
     return out;
 }

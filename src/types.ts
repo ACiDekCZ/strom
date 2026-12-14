@@ -2196,6 +2196,9 @@ export interface HouseUserData {
  * its own from the house's picture the research took in, `user` chosen or cropped by a person), the picture it is
  * cut from (a file of the research by its input and hash, a picture on the web, or a photo of one's own) and the
  * crop; the picture's author, licence and its original page (`source`, the "Source" link) when known.
+ * `private`: the picture's licence is not known, kept for private use only (spec 145 T15: a snapshot of a street
+ * panorama, a picture the research took in for private use) – it goes out of the app only as a link to its source,
+ * unless the person lets private pictures go too. `view: 'map'`: a view from the map (an orthophoto cut), not a photo.
  */
 export interface HousePortraitSource extends PortraitCrop {
     by: 'auto' | 'user';
@@ -2203,6 +2206,8 @@ export interface HousePortraitSource extends PortraitCrop {
     credit?: string;
     license?: string;
     source?: string;
+    private?: true;
+    view?: 'map';
 }
 
 /**

@@ -645,6 +645,11 @@ export function sanitizeHouseUserData(id: HouseId, value: unknown): HouseUserDat
     return Object.keys(out).length ? out : null;
 }
 
+/** Whether a house of the tree has a portrait for private use (spec 145 T15): outputs for others then offer "Also private pictures". */
+export function treeHasPrivatePictures(data: StromData): boolean {
+    return Object.values(data.houses ?? {}).some(h => !!h.portrait && !!h.portraitSource?.private);
+}
+
 /** A picture a house may keep (its portrait, its own photo): a base64 JPEG, PNG or WebP. */
 const HOUSE_IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
 const HOUSE_IMAGE_HEAD = /^data:image\/(jpeg|png|webp);base64,/i;
@@ -716,6 +721,8 @@ export function sanitizeHousePortraitSource(value: unknown): HousePortraitSource
     if (credit) out.credit = credit;
     if (license) out.license = license;
     if (source) out.source = source;
+    if (s.private === true) out.private = true;
+    if (s.view === 'map') out.view = 'map';
     return out;
 }
 

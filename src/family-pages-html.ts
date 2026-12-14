@@ -229,6 +229,7 @@ function housePageHtml(r: Render, page: SetPage): string {
         ...(set.options.privacy === 'omit' ? { privacyMode: 'omit' as const } : {}),
         mapShots: set.houseMapShots?.get(shown.house.id) ?? null,
         webPhotos: set.webPhotos !== false,
+        ...(set.privatePictures === false ? { privatePictures: false } : {}),
         // The house's portrait by the set's group of photos as the people's (spec 145 T14 §8, D6), its stored picture
         // from the research by "Web photos in outputs".
         ...(set.options.photos === 'none' ? { portrait: false } : {}),

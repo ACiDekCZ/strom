@@ -3853,8 +3853,10 @@ export interface FakeHousePicturesHouse {
     detail?: Record<string, unknown>;
     lookText?: string;
     images: Record<string, unknown>[];
-    /** The row's live task of the look (`look.task`), with `picture: true` while it takes the picture over. */
-    lookTask?: { state: 'queued' | 'running'; picture?: true };
+    /** The row's live task of the look (`look.task`), with `picture: true` while it takes the picture over, `find: true` while it looks one up (T15). */
+    lookTask?: { state: 'queued' | 'running'; picture?: true; find?: true };
+    /** The last look-up of the portrait (spec 145 T15, `summary.pictureSearch`). */
+    pictureSearch?: { at?: string; found: boolean; text?: string };
 }
 
 export interface FakeHousePictures {
@@ -3868,6 +3870,8 @@ export interface FakeHousePictures {
     made: boolean;
     /** A forced answer to the next `POST /houses/picture` (a 503, a 409…); taken once. */
     nextReply?: { status: number; body: unknown };
+    /** The bodies of `POST /houses/manual` (spec 145 T15, a person's panorama task). */
+    manual?: unknown[];
 }
 
 /** The first picture the research took over and keeps (its `summary.picture`), or null. */
@@ -3879,9 +3883,10 @@ export function fakeHousePicture(h: FakeHousePicturesHouse): { file: string; sha
 /** The row of `GET /houses` of a fake house: `summary.picture` (with `house.picture`), `lookImage`, `look` with its task. */
 export function fakeHousePicturesRow(f: FakeHousePictures, h: FakeHousePicturesHouse): Record<string, unknown> {
     const picture = f.picture ? fakeHousePicture(h) : null;
-    const summary = { ...(h.row.summary as Record<string, unknown> ?? {}), lookImage: !!picture, ...(picture ? { picture } : {}) };
+    const summary = { ...(h.row.summary as Record<string, unknown> ?? {}), lookImage: !!picture, ...(picture ? { picture } : {}),
+        ...(h.pictureSearch ? { pictureSearch: h.pictureSearch } : {}) };
     const look = h.lookTask
-        ? { status: 'known', task: { state: h.lookTask.state }, ...(h.lookTask.picture ? { picture: true } : {}) }
+        ? { status: 'known', task: { state: h.lookTask.state }, ...(h.lookTask.picture ? { picture: true } : {}), ...(h.lookTask.find ? { find: true } : {}) }
         : h.row.look;
     return { ...h.row, summary, ...(look ? { look } : {}) };
 }
@@ -3932,13 +3937,36 @@ export async function fakeHousePictureRoutes(page: Page, init: Partial<FakeHouse
         const req = route.request();
         const path = decodeURIComponent(new URL(req.url()).pathname.replace(/^.*\/houses\//, ''));
         const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (req.method() === 'POST' && path === 'manual') {
+            const body = JSON.parse(req.postData() ?? 'null') as { houses?: string[] } | null;
+            (f.manual ??= []).push(body);
+            const tasks = (body?.houses ?? []).map((ref, i) => ({ house: ref, task: `T03${String(i).padStart(2, '0')}`, made: true }));
+            await json(200, { tasks, skipped: [], head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' });
+            return;
+        }
         if (req.method() === 'POST' && path === 'picture') {
-            const body = JSON.parse(req.postData() ?? 'null') as { house?: string } | null;
+            const body = JSON.parse(req.postData() ?? 'null') as { house?: string; houses?: string[]; find?: boolean } | null;
             f.asks.push(body);
             if (f.nextReply) {
                 const r = f.nextReply;
                 delete f.nextReply;
                 await json(r.status, r.body);
+                return;
+            }
+            // A look-up of portraits (spec 145 T15): one task a house, the look's task with `find`.
+            if (body?.find === true) {
+                const refs = body.houses ?? (body.house ? [body.house] : []);
+                const tasks: unknown[] = [];
+                const skipped: unknown[] = [];
+                refs.forEach((ref, i) => {
+                    const h = find(ref);
+                    if (!h) { skipped.push({ house: ref, reasonCode: 'house.unknown' }); return; }
+                    h.lookTask = { state: 'queued', find: true };
+                    tasks.push({ house: ref, task: `T02${String(i).padStart(2, '0')}`, made: true });
+                });
+                f.rev = `r${Number(f.rev.replace(/\D/g, '') || '1') + 1}`;
+                await json(200, refs.length === 1 && body.house ? { ...(tasks[0] as object), head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' }
+                    : { tasks, skipped, head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' });
                 return;
             }
             const h = typeof body?.house === 'string' ? find(body.house) : undefined;

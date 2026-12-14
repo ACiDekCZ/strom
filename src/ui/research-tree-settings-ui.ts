@@ -19,7 +19,7 @@ import {
     researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE,
     confirmSwitchLocked, researchDeviceAllows, researchLinkMark, researchUrlMark,
     booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, BOOKS_FIX_FEATURE, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
-    type LiveBooks, type LiveWholeArchive,
+    type LiveBooks, type LiveWholeArchive, type LiveHouses, researchDeviceState,
 } from '../research-link.js';
 import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm,
     type BooksSettingBody, type ConfirmRaiseReason, postBridgeBooksWhole, postBridgeBooksFixPreview, postBridgeBooksFixApply, postBridgeBooksFixUndo,
@@ -49,7 +49,7 @@ import { isBetaBuildHere } from '../pwa.js';
 import { runLimit, runLimitCap, runLimitOn } from '../research-runs.js';
 import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault } from '../research-runs-write.js';
 import { commandLine } from './research-live-ui.js';
-import { houseStatus, houseFeature, setHousesAuto } from '../house-bridge.js';
+import { houseStatus, houseFeature, setHousesAuto, setPrivatePictures } from '../house-bridge.js';
 import { housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from './houses-auto-view.js';
 
 const SETTINGS_ID = 'research-tree-settings-modal';
@@ -79,6 +79,8 @@ const census: { rid: string; note?: string; want?: boolean; wantHeld?: number | 
  */
 const houses: {
     rid: string; tree?: TreeId; note?: string; want?: boolean; wantHeld?: number | null; busy?: boolean; sending?: boolean; gone?: boolean; asking?: boolean;
+    /** "For private use: also pictures without a free licence" (spec 145 T15): asked value, a write on its way, a refusal. */
+    picWant?: boolean; picBusy?: boolean; picNote?: string;
 } = { rid: '' };
 
 /**
@@ -589,6 +591,7 @@ export const researchTreeSettingsMethods = uiModule({
         houses.rid = link.id;
         houses.tree = treeId;
         delete houses.note; delete houses.want; delete houses.wantHeld; delete houses.busy; delete houses.sending; delete houses.gone; delete houses.asking;
+        delete houses.picWant; delete houses.picBusy; delete houses.picNote;
         this.renderResearchCensusRow();
         intake.rid = link.id;
         delete intake.note; delete intake.want; delete intake.busy; delete intake.sending; delete intake.gone;
@@ -1159,7 +1162,11 @@ export const researchTreeSettingsMethods = uiModule({
             ${atRest ? `<p class="research-houses-st" id="research-houses-st"><span>${esc(housesAutoSummary(said!.counts))}</span>${openable
                 ? `<button type="button" class="link-button research-houses-open" id="research-houses-open">${esc(a.housesLink)}</button>` : ''}</p>` : ''}
             ${atRest && said!.look !== undefined ? `<p class="research-stories-note research-houses-look" id="research-houses-look"><span>${esc(said!.look ? a.lookOn : a.lookOff)}</span></p>` : ''}
-            ${note ? `<p class="research-stories-note research-houses-note" id="research-houses-note"><span>${esc(note)}</span></p>` : ''}`;
+            ${note ? `<p class="research-stories-note research-houses-note" id="research-houses-note"><span>${esc(note)}</span></p>` : ''}
+            ${this.researchPrivatePicturesHtml(said, last?.features ?? ctx?.features ?? [], up)}`;
+        host.querySelector<HTMLInputElement>('#research-houses-private')?.addEventListener('change', (e) => {
+            void this.setResearchPrivatePictures((e.target as HTMLInputElement).checked);
+        });
         const input = host.querySelector<HTMLInputElement>('#research-houses-on');
         input?.addEventListener('change', () => {
             if (houses.busy || houses.asking) { this.renderResearchHousesRow(); return; }
@@ -1170,6 +1177,49 @@ export const researchTreeSettingsMethods = uiModule({
             this.showHousesWindow({});
         });
         if (focused.startsWith('research-houses-')) host.querySelector<HTMLElement>(`#${focused}`)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * "For private use: also pictures without a free licence" (spec 145 T15, `settings.privatePictures`, default off):
+     * under House history, written at once (`POST /settings/pictures {private}`); not on a device (the computer's
+     * setting), inactive without the bridge. No mark: through the bridge, no terminal.
+     */
+    researchPrivatePicturesHtml(said: LiveHouses | null, features: readonly string[], up: boolean): string {
+        if (!houseFeature(features, 'settings.privatePictures') || researchDeviceState() || said?.privatePictures === undefined) return '';
+        if (houses.picWant !== undefined && said.privatePictures === houses.picWant && !houses.picBusy) delete houses.picWant;
+        const on = houses.picWant ?? said.privatePictures;
+        const PT = strings.houses.portrait;
+        const pend = !!houses.picBusy;
+        return `<label class="settings-checkbox research-census-row research-houses-private-row">
+                <input type="checkbox" id="research-houses-private"${on ? ' checked' : ''}${!up ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
+                <span class="settings-text">
+                    <span class="settings-name">${esc(PT.privateSetting)}</span>
+                    <span class="settings-desc">${esc(PT.privateSettingHint)}</span>
+                </span>
+            </label>${houses.picNote ? `<p class="research-stories-note" id="research-houses-private-note"><span>${esc(houses.picNote)}</span></p>` : ''}`;
+    },
+
+    /** Spec 145 T15: `POST /settings/pictures {private}` at once; a refusal says why under the row, the switch as the research says. */
+    async setResearchPrivatePictures(on: boolean): Promise<void> {
+        const rid = houses.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base || houses.picBusy) { this.renderResearchHousesRow(); return; }
+        houses.picBusy = true;
+        houses.picWant = on;
+        delete houses.picNote;
+        this.renderResearchHousesRow();
+        const r = await setPrivatePictures(base, on, ctx!.features);
+        if (houses.rid !== rid) return;
+        delete houses.picBusy;
+        if (r.ok) houses.picWant = r.private;
+        else {
+            delete houses.picWant;
+            const W = strings.live.waitingWrite;
+            houses.picNote = r.code === 'held' && r.held ? this.researchWriteHeldText(r.held, false).toast
+                : r.code === 'locked' ? W.locked : r.reason || strings.houses.portrait.privateSettingErr;
+        }
+        this.renderResearchHousesRow();
     },
 
     /**

@@ -151,7 +151,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story', 'house-picture', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
+    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
@@ -174,6 +174,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     'house-story': 'bridgeAgent',
     // spec 145 T14 §9: taking over a house's picture is the research's agent's task, asked through the bridge.
     'house-picture': 'bridgeAgent',
+    // spec 145 T15 §5: a task for a person alone (a snapshot of a street panorama) – the research makes it waiting, no
+    // agent and no terminal: no mark.
+    'house-manual': 'none',
     // spec 091 §2, Q2: the AI checks of the tree check, a task first in the queue (no terminal); stopping one and
     // the person's decision on a finding (accepted: a task in the queue, nothing done yet) carry nothing.
     'health-run': 'bridgeAgent', 'health-stop': 'none', 'audit-decide': 'none',
@@ -344,7 +347,9 @@ export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-do
     // A file of the tree sent to the research straight (`PUT media`, not a task's): originals, a document's pages.
     | 'media-send'
     // The person's answer changed or taken back until the agent takes it up (spec 185, `POST tasks/<T…>/answer`).
-    | 'waiting-answer-edit';
+    | 'waiting-answer-edit'
+    // spec 145 T15 §3: the research's setting "for private use: also pictures without a free licence".
+    | 'settings-pictures';
 
 export type ResearchDeviceAction = ResearchLinkAction | ResearchBridgeAction | ResearchDeviceExtra;
 
@@ -375,6 +380,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // terminal (K3.15; a research of one's own taken over from files stays the computer's: `researchDeviceLinkAllows`).
     'houses-read': DEVICE_HOUSES_FEATURE, 'house-request': DEVICE_HOUSES_FEATURE, 'house-confirm': DEVICE_HOUSES_FEATURE,
     'house-material': DEVICE_HOUSES_FEATURE, 'house-story': DEVICE_HOUSES_FEATURE, 'house-picture': DEVICE_HOUSES_FEATURE, house: [DEVICE_AGENT_START, DEVICE_HOUSES_FEATURE],
+    // spec 145 T15 (V4): a person's task of a panorama snapshot goes through the gateway (no agent); the setting of
+    // private pictures is the computer's (a device reads it).
+    'house-manual': DEVICE_HOUSES_FEATURE, 'settings-pictures': false,
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
@@ -535,6 +543,8 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'houses/material') return 'house-material';
     if (p === 'houses/story') return 'house-story';
     if (p === 'houses/picture') return 'house-picture';
+    if (p === 'houses/manual') return 'house-manual';
+    if (p === 'settings/pictures') return 'settings-pictures';
     if (p === 'books/aside') return 'book-aside';
     if (p === 'offline') return 'offline-tree';
     if (p.startsWith('offline/')) return 'branch-mode';
@@ -617,7 +627,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -4511,7 +4521,11 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     'house.lookImage',
     // spec 145 T14: `summary.picture` (the house's picture the research took over and keeps as its file) in each row of
     // `GET /houses` and in `GET /houses/<ref>`; taking over a picture known by its address (`POST /houses/picture`).
-    'house.picture', 'house.takePicture'] as const;
+    'house.picture', 'house.takePicture',
+    // spec 145 T15: looking up a house's portrait (`POST /houses/picture {find: true}`, one house or a town's), the kind
+    // of a picture (`kind: map`, `private`), the research's setting of private pictures (`/status.houses.privatePictures`,
+    // `POST /settings/pictures`), a person's task of a panorama snapshot (`POST /houses/manual`).
+    'house.findPicture', 'house.pictureKind', 'settings.privatePictures', 'house.manualTask'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
@@ -4527,7 +4541,9 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
         case 'house.confirm': return researchDeviceAllows('house-confirm');
         case 'house.material': return researchDeviceAllows('house-material');
         case 'house.story': return researchDeviceAllows('house-story');
-        case 'house.takePicture': return researchDeviceAllows('house-picture');
+        case 'house.takePicture': case 'house.findPicture': return researchDeviceAllows('house-picture');
+        case 'house.manualTask': return researchDeviceAllows('house-manual');
+        case 'settings.privatePictures': return researchDeviceAllows('settings-pictures');
         case 'house.auto': return researchDeviceAllows('houses-auto');
         case 'house.import': return researchDeviceLinkAllows('house', { houseDo: 'import' });
         case 'house.chat': return researchDeviceLinkAllows('house', { houseDo: 'chat' });
@@ -4580,6 +4596,8 @@ export interface LiveHouseEstimate {
     measured: boolean;
     perHouse: LiveHouseCost;
     perTown: LiveHouseCost;
+    /** spec 145 T15 (V3): one house's portrait looked up; absent from an older research. */
+    perPicture?: LiveHouseCost;
 }
 
 /**
@@ -4620,6 +4638,11 @@ export interface LiveHouses {
      * absent: not said (an archive, an older research).
      */
     look?: boolean;
+    /**
+     * spec 145 T15 §3 (`settings.privatePictures`): the research's setting "for private use: also pictures without a
+     * free licence"; absent: not said.
+     */
+    privatePictures?: boolean;
 }
 
 const houseCount = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : 0);
@@ -4644,10 +4667,11 @@ export function sanitizeHouseEstimate(value: unknown): LiveHouseEstimate | null 
     const perTown = houseCost(r.perTown, measured);
     if (minutes === undefined || !perHouse || !perTown) return null;
     const usd = measured ? houseNumberOrUndef(r.usd, 100_000_000) : undefined;
+    const perPicture = houseCost(r.perPicture, measured);
     return {
         ...(r.houses !== undefined ? { houses: houseCount(r.houses) } : {}),
         ...(r.towns !== undefined ? { towns: houseCount(r.towns) } : {}),
-        minutes, ...(usd !== undefined ? { usd } : {}), measured, perHouse, perTown,
+        minutes, ...(usd !== undefined ? { usd } : {}), measured, perHouse, perTown, ...(perPicture ? { perPicture } : {}),
     };
 }
 
@@ -4699,6 +4723,7 @@ export function sanitizeLiveHouses(value: unknown): LiveHouses | null {
         on: r.on, rev: r.rev, counts: { done: n(c.done), running: n(c.running), queued: n(c.queued), waiting: n(c.waiting), held: n(c.held) },
         ...(auto ? { auto } : {}), ...(estimate ? { estimate } : {}), ...(layers?.length ? { layers } : {}),
         ...(typeof r.look === 'boolean' ? { look: r.look } : {}),
+        ...(typeof r.privatePictures === 'boolean' ? { privatePictures: r.privatePictures } : {}),
     };
 }
 

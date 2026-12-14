@@ -24,7 +24,9 @@ import {
 } from '../houses-view.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
-import { confirmHouse, fetchHouse, houseFeature, houseLookLamp, housePicture } from '../house-bridge.js';
+import { confirmHouse, fetchHouse, houseFeature, houseLookLamp, housePicture, houseStatus, type HousePicture } from '../house-bridge.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
+import { houseRequestCostText } from './house-request-ui.js';
 import { imgSrcAttr } from '../image-src.js';
 import { autoPortraitNeed } from '../house-portrait-auto.js';
 import { createAutoPortraitQueue } from '../house-portrait-queue.js';
@@ -303,6 +305,12 @@ export const housesMethods = uiModule({
             input?.focus();
             return;
         }
+        // A town's ⋯ (spec 145 T15): looking up its houses' portraits, persons' tasks of panorama snapshots.
+        const townMore = t.closest<HTMLElement>('.house-town-more');
+        if (townMore) {
+            this.openHouseTownMenu(townMore, townMore.closest<HTMLElement>('.house-town')?.dataset.town ?? '');
+            return;
+        }
         // "On the map" of a town (spec 145 T13): its houses on the Map tab.
         const townMap = t.closest<HTMLElement>('.house-town-map');
         if (townMap) {
@@ -492,6 +500,7 @@ export const housesMethods = uiModule({
                         <span class="tw" aria-hidden="true">${closed ? '▸' : '▾'}</span>
                     </button>
                     ${onMap ? `<button type="button" class="house-town-map" aria-label="${this.escapeHtml(s.townOnMapAria(g.town))}" title="${this.escapeHtml(s.townOnMapAria(g.town))}">${this.escapeHtml(s.page.onMap)}</button>` : ''}
+                    ${this.houseTownMenuItems(g.townKey).length ? `<button type="button" class="house-more-btn house-town-more" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : ''}
                 </div>
                 ${closed ? '' : `<div class="house-town-list">${rows}${rest > 0 ? this.loadMoreHtml(g.townKey, rest) : ''}</div>${more}`}
             </section>`;
@@ -602,11 +611,11 @@ export const housesMethods = uiModule({
     async makeAutoPortrait(id: HouseId, sha: string): Promise<void> {
         const b = this.houseResearchBridge();
         if (!b || researchDeviceState()) return;
-        const fresh = (): { house: TreeHouse; file: string } | null => {
+        const fresh = (): { house: TreeHouse; file: string; pic: HousePicture } | null => {
             const house = collectHouses(DataManager.getData()).find(h => h.id === id);
             const pic = house ? housePicture(b.features, this.houseResearchRow(house)) : undefined;
             if (!house || !pic || pic.sha !== sha || DataManager.housesReadOnly()) return null;
-            return autoPortraitNeed(DataManager.getData().houses?.[id], { picture: pic }, true) ? { house, file: pic.file } : null;
+            return autoPortraitNeed(DataManager.getData().houses?.[id], { picture: pic }, true) ? { house, file: pic.file, pic } : null;
         };
         const first = fresh();
         if (!first) return;
@@ -629,16 +638,21 @@ export const housesMethods = uiModule({
         const im = detail.ok ? detail.house.look?.images.find(i => i.sha?.toLowerCase() === sha.toLowerCase()) : undefined;
         const now = fresh();
         if (!now) return;
+        const pic0 = now.pic;
         const { photo: _photo, portraitOff: _off, ...user } = DataManager.getData().houses?.[id] ?? {};
         const written = DataManager.setHouseUserDataQuiet(id, {
             ...user,
             portrait,
             portraitSource: {
                 ...crop, by: 'auto', from: { kind: 'research', file: now.file, sha },
-                ...(im?.credit ? { credit: im.credit } : {}), ...(im?.license ? { license: im.license } : {}), ...(im?.url ? { source: im.url } : {}),
+                ...(im?.credit ? { credit: im.credit } : {}), ...(im?.license && !(pic0.private || im.private) ? { license: im.license } : {}),
+                ...(im?.url ? { source: im.url } : {}),
+                // spec 145 T15: a view from the map and a picture for private use keep their kind in the tree (outputs offline).
+                ...(pic0.kind === 'map' || im?.kind === 'map' ? { view: 'map' as const } : {}),
+                ...(pic0.private || im?.private ? { private: true as const } : {}),
             },
         }, strings.houses.portrait.autoLog(houseTitle(now.house)));
-        if (written) this.housePortraitChanged(id);
+        if (written) this.housePortraitAutoCame(id);
     },
 
     /**
@@ -812,6 +826,60 @@ export const housesMethods = uiModule({
             ...(this.houseSplitCandidates(h).length ? [{ key: 'split', label: s.split, run: () => this.showHouseSplitDialog(h.id) }] : []),
         ];
         this.openHousesMenu(btn, s.rowMenu(houseTitle(h)), [go, research, own]);
+    },
+
+    /** The town's houses without a portrait in the tree (spec 145 T15), every one of them (not only those the filter shows). */
+    houseTownWithoutPortrait(townKey: string): TreeHouse[] {
+        const data = DataManager.getData();
+        return collectHouses(data).filter(h => h.townKey === townKey && !data.houses?.[h.id]?.portrait);
+    },
+
+    /**
+     * A town's ⋯ (spec 145 T15), in a tree that can be changed with a research that can: "Look up portraits" of its
+     * houses without one (the agent's work through the bridge: the AI badge alone) and "Create manual tasks: panorama
+     * snapshots" (a person's, no mark).
+     */
+    houseTownMenuItems(townKey: string, opener?: HTMLElement | null): HouseMenuItem[] {
+        const b = this.houseResearchBridge();
+        if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
+        const find = houseFeature(b.features, 'house.findPicture');
+        const manual = houseFeature(b.features, 'house.manualTask');
+        if (!find && !manual) return [];
+        const houses = this.houseTownWithoutPortrait(townKey);
+        if (!houses.length) return [];
+        const PT = strings.houses.portrait;
+        const ids = houses.map(h => h.id);
+        return [
+            ...(find ? [{ key: 'find', label: '', html: researchBridgeActionLabel(PT.findTown, 'house-picture'), run: () => { void this.askTownPortraitFind(townKey, opener); } }] : []),
+            ...(manual ? [{ key: 'manual', label: PT.manualTown, run: () => { void this.askHouseManualTask(ids, opener); } }] : []),
+        ];
+    },
+
+    openHouseTownMenu(btn: HTMLElement, townKey: string): void {
+        const town = collectHouses(DataManager.getData()).find(h => h.townKey === townKey)?.ref.town ?? townKey;
+        this.openHousesMenu(btn, strings.houses.rowMenu(town), [this.houseTownMenuItems(townKey, btn)]);
+    },
+
+    /**
+     * "Look up portraits" of a town (spec 145 T15): how many houses and what it takes (`estimate.perPicture`), then one
+     * task a house on top of the research's queue.
+     */
+    async askTownPortraitFind(townKey: string, opener?: HTMLElement | null): Promise<void> {
+        const b = this.houseResearchBridge();
+        const houses = this.houseTownWithoutPortrait(townKey);
+        const PT = strings.houses.portrait;
+        if (!b) return;
+        if (!houses.length) { this.showToast(PT.findTownNone, 4000); return; }
+        const per = houseStatus(this.researchStatusOf(b.researchId))?.estimate;
+        const n = houses.length;
+        const cost = per?.perPicture ? houseRequestCostText({
+            minutes: per.perPicture.minutes * n,
+            usd: per.measured && per.perPicture.usd !== undefined ? per.perPicture.usd * n : null,
+        }) : '';
+        const ok = await this.showConfirm([PT.findTownBody(n), cost].filter(Boolean).join(' '), PT.findTownTitle(houses[0]!.ref.town),
+            { confirmLabel: PT.findTownStart });
+        if (!ok) { if (opener?.isConnected) opener.focus({ preventScroll: true }); return; }
+        await this.askHousePortraitFind(houses.map(h => h.id), opener);
     },
 
     /** A small `.context-menu` under its button (groups split by a line): arrows move, Enter runs, Escape or a press outside closes it. */
