@@ -23530,8 +23530,9 @@ const stringsCZ: StringsType = {
         relationshipsTransferred: 'Vztahy budou přeneseny',
         swap: 'Prohodit',
         swapAria: 'Prohodit, kterou osobu ponechat',
-        keepWhy: (name: string) => `víc údajů a vazeb · otevřeno z ${name}`,
-        into: (a: string, b: string) => `${a} se sloučí do ${b}. Vazby, prameny a fotky se přenesou.`,
+        // A name stays in the nominative: after a preposition it follows "osoby" (3.38.0 N4).
+        keepWhy: (name: string) => `víc údajů a vazeb · otevřeno u osoby ${name}`,
+        into: (a: string, b: string) => `Osoba ${a} se sloučí do osoby ${b}. Vazby, prameny a fotky se přenesou.`,
         why: { source: 'má pramen', confirmed: 'potvrzeno', precise: 'přesnější', richer: 'víc údajů' },
         variantKept: (v: string) => `${v} se uloží jako jiný tvar jména.`,
         nearest: 'nejpodobnější osoba – jde vybrat jinou',
