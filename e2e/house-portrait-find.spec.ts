@@ -193,7 +193,9 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect.poll(() => houses.asks.length).toBe(1);
         const ask = houses.asks[0] as { houses: string[]; find: boolean };
         expect(ask.find).toBe(true);
-        expect([...ask.houses].sort()).toEqual([KEY4, KEY].sort());
+        expect([...ask.houses].sort()).toEqual(['A0001', 'A0002']);
+        // The research's ids, with the points the tree knows keyed by them.
+        expect((ask as { points?: Record<string, unknown> }).points).toEqual({ A0001: { lat: 49.6118, lon: 15.2251 } });
     });
 
     test('Research for this tree: For private use: also pictures without a free licence, written at once, no mark', async ({ page }) => {

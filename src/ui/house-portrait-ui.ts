@@ -394,7 +394,8 @@ export const housePortraitMethods = uiModule({
         const points: Record<string, HousePoint> = {};
         for (const house of houses) {
             const research = this.housePageResearch(house) ?? this.houseResearchRead(house);
-            const ref = research?.id ?? this.houseResearchRow(house)?.key ?? this.houseRequestKey(house);
+            const row = this.houseResearchRow(house);
+            const ref = research?.id ?? row?.id ?? row?.key ?? this.houseRequestKey(house);
             if (!ref || refs.includes(ref)) continue;
             refs.push(ref);
             const p = houseShownPoint(data, house, research ?? null);

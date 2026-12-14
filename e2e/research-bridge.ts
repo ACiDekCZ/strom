@@ -3965,8 +3965,8 @@ export async function fakeHousePictureRoutes(page: Page, init: Partial<FakeHouse
                     tasks.push({ house: ref, task: `T02${String(i).padStart(2, '0')}`, made: true });
                 });
                 f.rev = `r${Number(f.rev.replace(/\D/g, '') || '1') + 1}`;
-                await json(200, refs.length === 1 && body.house ? { ...(tasks[0] as object), head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' }
-                    : { tasks, skipped, head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' });
+                // One house (`house`) too: {tasks, skipped} (the research's T15 answer, not T14's {house, task, made}).
+                await json(200, { tasks, skipped, head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' });
                 return;
             }
             const h = typeof body?.house === 'string' ? find(body.house) : undefined;
