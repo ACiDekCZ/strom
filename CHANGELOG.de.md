@@ -12,6 +12,11 @@
 - **Alle Häuser eines Ortes auf der Karte**: In *Häuser* hat ein Ort mit mindestens einem platzierten Haus *Auf der Karte*: Die Karte rahmt die Häuser des Ortes ein, hebt sie hervor und sagt, wie viele Häuser des Ortes keine Lage haben, mit einem Link zurück zum Ort in *Häuser*; die Ebene *Häuser der Familie* ist nur für diese Ansicht eingeschaltet.
 - Die Zusammenfassung der Stammbaum-Prüfung sagt nicht mehr, es gebe etwas zu prüfen, wenn es nur Hinweise gibt.
 - Die Linien einer Partnerkette kreuzen sich nicht mehr, wenn ein Kind nur zu einem mittleren Partner gehört: Das Kind steht zwischen den Kindern der beiden Ehen.
+- **Häuser ohne Warten**: Das Fenster *Häuser* öffnet sich sofort, auch bei einer großen Forschung.
+- **Flüssiger Kartenzoom**: + / −, ein Mausrad-Schritt und ein Doppelklick (neu: eine Stufe näher um den Klick, mit Shift weiter weg) gleiten zur nächsten Stufe statt zu springen.
+- Die Karte auf der Seite eines Hauses zeigt das Haus auf Straßenebene auch dann, wenn die Lage des Hauses aus der Forschung erst nach dem Öffnen der Seite eintrifft.
+- Ausgaben für andere verbergen auch den Spitznamen und andere Formen des Namens einer lebenden Person, nicht nur den ganzen Namen.
+- Kleinere Korrekturen: die tschechische Formulierung in *Personen zusammenführen*, die Zeilenaktionen in der *Tabelle*, die Liste von *Im Stammbaum suchen…* springt beim Tippen nicht mehr, die Quellen einer Person und eine Leseprüfung markieren die gewählte Zeile wie der Rest der App, und ein Haus mit unbekanntem Aussehen zeigt den Satz der Forschung als Notiz.
 
 ## 3.38.0
 

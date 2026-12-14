@@ -12,6 +12,11 @@
 - **Všechny domy obce na mapě**: v *Domech* má obec s aspoň jedním umístěným domem *Na mapě*: mapa zarámuje domy obce, zvýrazní je a řekne, kolik domů obce nemá polohu, s odkazem zpět na obec v *Domech*; vrstva *Domy rodu* je zapnutá jen pro tento pohled.
 - Souhrn kontroly stromu už netvrdí, že je co ověřit, když jsou jen stopy.
 - Čáry řetězu partnerů se už nekříží, když dítě patří jen prostřednímu partnerovi: dítě stojí mezi dětmi obou manželství.
+- **Domy bez čekání**: okno *Domy* se otevře hned i u velkého výzkumu.
+- **Plynulý zoom mapy**: + / −, kolečko myši i dvojklik (nově: přiblíží o úroveň kolem kliknutí, se Shiftem oddálí) plynule přejdou na další úroveň místo skoku.
+- Mapa na stránce domu ukáže dům na úrovni ulice i tehdy, když poloha domu z výzkumu dorazí až po otevření stránky.
+- Výstupy pro druhé skryjí i přezdívku a jiné tvary jména žijící osoby, nejen celé jméno.
+- Drobné opravy: skloňování ve *Sloučit osoby*, akce řádku v *Tabulce*, seznam *Hledat ve stromu…* při psaní neposkakuje, zdroje osoby a kontrola čtení označí vybraný řádek jako zbytek aplikace a dům s neznámou podobou ukáže větu výzkumu jako poznámku.
 
 ## 3.38.0
 

@@ -12,6 +12,11 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 - **All houses of a village on the map**: in *Houses* a village with at least one placed house has *On the map*: the map frames the village's houses, highlights them and says how many houses of the village have no location, with a link back to the village in *Houses*; the layer *Family houses* is on for this view only.
 - The tree check's summary no longer says there are items to review when there are only leads.
 - The lines of a partner chain no longer cross when a child belongs to a middle partner alone: the child stands between the children of the two marriages.
+- **Houses without waiting**: the *Houses* window opens at once also with a large research.
+- **Smooth map zoom**: + / −, a wheel's notch and a double click (new: one level in around the click, with Shift out) glide to the next level instead of jumping.
+- A house page's map shows the house at street level also when the research's location of the house arrives after the page opened.
+- Outputs for others also hide a living person's nickname and the other forms of the name, not only the whole name.
+- Smaller fixes: the Czech wording of *Merge people*, the row actions in the *Table*, the list of *Search the tree…* no longer jumps while typing, the person's sources and a reading check mark the selected row like the rest of the app, and a house whose look is not known shows the research's sentence as a note.
 
 ## 3.38.0
 

@@ -14,6 +14,11 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 - **Wszystkie domy miejscowości na mapie**: w *Domach* miejscowość z co najmniej jednym umieszczonym domem ma *Na mapie*: mapa obejmuje domy miejscowości, wyróżnia je i podaje, ile domów miejscowości nie ma położenia, z odnośnikiem z powrotem do miejscowości w *Domach*; warstwa *Domy rodu* jest włączona tylko dla tego widoku.
 - Podsumowanie kontroli drzewa nie twierdzi już, że jest coś do sprawdzenia, gdy są tylko wskazówki.
 - Linie łańcucha partnerów już się nie krzyżują, gdy dziecko należy tylko do środkowego partnera: dziecko stoi między dziećmi obu małżeństw.
+- **Domy bez czekania**: okno *Domy* otwiera się od razu także przy dużym badaniu.
+- **Płynny zoom mapy**: + / −, kółko myszy i dwuklik (nowość: przybliża o poziom wokół kliknięcia, z Shiftem oddala) płynnie przechodzą na następny poziom zamiast skakać.
+- Mapa na stronie domu pokazuje dom na poziomie ulicy także wtedy, gdy położenie domu z badania dotrze dopiero po otwarciu strony.
+- Wyniki dla innych ukrywają także przezwisko i inne formy imienia żyjącej osoby, nie tylko całe imię i nazwisko.
+- Drobne poprawki: czeska odmiana w *Scalanie osób*, akcje wiersza w *Tabeli*, lista *Szukaj w drzewie…* nie skacze podczas pisania, źródła osoby i kontrola odczytu zaznaczają wybrany wiersz jak reszta aplikacji, a dom o nieznanym wyglądzie pokazuje zdanie badania jako notatkę.
 
 ## 3.38.0
 
