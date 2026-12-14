@@ -425,7 +425,18 @@ export const housesMethods = uiModule({
             return;
         }
         const onMap = this.townsWithHousePointNow();
-        list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '', onMap.has(g.townKey))).join('');
+        // The research's list of houses read (or asked for) once for the whole list, not for each row (1214).
+        this.houseStatesSync();
+        // The towns' houses without a portrait in one pass over the window's houses: a town's ⋯ asks for them
+        // (spec 145 T15), and asking `collectHouses` for each town took seconds in a big tree (1214).
+        const noPortrait = new Map<string, TreeHouse[]>();
+        for (const h of state.houses) {
+            if (data.houses?.[h.id]?.portrait) continue;
+            const town = noPortrait.get(h.townKey);
+            if (town) town.push(h); else noPortrait.set(h.townKey, [h]);
+        }
+        list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '', onMap.has(g.townKey),
+            noPortrait.get(g.townKey) ?? [])).join('');
         this.watchHousesLoadMore(list);
     },
 
@@ -464,8 +475,11 @@ export const housesMethods = uiModule({
         return out;
     },
 
-    /** A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13). */
-    renderHouseTown(g: HouseTownGroup, district: string, onMap = false): string {
+    /**
+     * A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13); `noPortrait`:
+     * its houses without a portrait (every one, not only those the filter shows), for its ⋯ (spec 145 T15).
+     */
+    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, noPortrait?: readonly TreeHouse[]): string {
         if (!state) return '';
         const s = strings.houses;
         const closed = state.closedTowns.has(g.townKey);
@@ -500,7 +514,7 @@ export const housesMethods = uiModule({
                         <span class="tw" aria-hidden="true">${closed ? '▸' : '▾'}</span>
                     </button>
                     ${onMap ? `<button type="button" class="house-town-map" aria-label="${this.escapeHtml(s.townOnMapAria(g.town))}" title="${this.escapeHtml(s.townOnMapAria(g.town))}">${this.escapeHtml(s.page.onMap)}</button>` : ''}
-                    ${this.houseTownMenuItems(g.townKey).length ? `<button type="button" class="house-more-btn house-town-more" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : ''}
+                    ${this.houseTownMenuItems(g.townKey, null, noPortrait).length ? `<button type="button" class="house-more-btn house-town-more" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : ''}
                 </div>
                 ${closed ? '' : `<div class="house-town-list">${rows}${rest > 0 ? this.loadMoreHtml(g.townKey, rest) : ''}</div>${more}`}
             </section>`;
@@ -664,7 +678,7 @@ export const housesMethods = uiModule({
     houseLookImageHtml(h: TreeHouse): string {
         const b = this.houseResearchBridge();
         if (!b || !(houseFeature(b.features, 'house.lookImage') || houseFeature(b.features, 'house.picture'))) return '';
-        this.houseStatesSync();
+        // The research's list: read by the list's drawing (renderHousesList, redrawHouseRow), once, not for each row.
         if (!houseLookLamp(b.features, this.houseResearchRow(h), DataManager.getData().houses?.[h.id])) return '';
         const label = this.escapeHtml(houseFeature(b.features, 'house.picture') ? strings.houses.portrait.housePhoto : strings.houses.lookImage);
         return `<span class="house-look-img" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">`
@@ -696,7 +710,7 @@ export const housesMethods = uiModule({
         const src = DataManager.getData().houses?.[h.id]?.portrait;
         if (!src) return '<span class="house-pic" aria-hidden="true"></span>';
         const label = this.escapeHtml(strings.houses.portrait.thumb);
-        return `<span class="house-pic" title="${label}"><img ${imgSrcAttr(src)} alt="${label}"></span>`;
+        return `<span class="house-pic" title="${label}"><img ${imgSrcAttr(src)} alt="${label}" loading="lazy" decoding="async"></span>`;
     },
 
     housesDomId(id: HouseId): string {
@@ -796,6 +810,7 @@ export const housesMethods = uiModule({
         if (!h || !row) return;
         const detail = row.nextElementSibling?.classList.contains('house-detail') ? row.nextElementSibling : null;
         const tmp = document.createElement('div');
+        this.houseStatesSync();
         tmp.innerHTML = this.renderHouseRowHtml(h, row.classList.contains('house-simple'));
         detail?.remove();
         row.replaceWith(...tmp.childNodes);
@@ -828,10 +843,13 @@ export const housesMethods = uiModule({
         this.openHousesMenu(btn, s.rowMenu(houseTitle(h)), [go, research, own]);
     },
 
-    /** The town's houses without a portrait in the tree (spec 145 T15), every one of them (not only those the filter shows). */
+    /**
+     * The town's houses without a portrait in the tree (spec 145 T15), every one of them (not only those the filter
+     * shows): from the open Houses window's houses, else collected (one action: a click, not a drawing of the list).
+     */
     houseTownWithoutPortrait(townKey: string): TreeHouse[] {
         const data = DataManager.getData();
-        return collectHouses(data).filter(h => h.townKey === townKey && !data.houses?.[h.id]?.portrait);
+        return (state?.houses ?? collectHouses(data)).filter(h => h.townKey === townKey && !data.houses?.[h.id]?.portrait);
     },
 
     /**
@@ -839,13 +857,13 @@ export const housesMethods = uiModule({
      * houses without one (the agent's work through the bridge: the AI badge alone) and "Create manual tasks: panorama
      * snapshots" (a person's, no mark).
      */
-    houseTownMenuItems(townKey: string, opener?: HTMLElement | null): HouseMenuItem[] {
+    houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[]): HouseMenuItem[] {
         const b = this.houseResearchBridge();
         if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
         const find = houseFeature(b.features, 'house.findPicture');
         const manual = houseFeature(b.features, 'house.manualTask');
         if (!find && !manual) return [];
-        const houses = this.houseTownWithoutPortrait(townKey);
+        const houses = noPortrait ?? this.houseTownWithoutPortrait(townKey);
         if (!houses.length) return [];
         const PT = strings.houses.portrait;
         const ids = houses.map(h => h.id);
@@ -856,7 +874,7 @@ export const housesMethods = uiModule({
     },
 
     openHouseTownMenu(btn: HTMLElement, townKey: string): void {
-        const town = collectHouses(DataManager.getData()).find(h => h.townKey === townKey)?.ref.town ?? townKey;
+        const town = (state?.houses ?? collectHouses(DataManager.getData())).find(h => h.townKey === townKey)?.ref.town ?? townKey;
         this.openHousesMenu(btn, strings.houses.rowMenu(town), [this.houseTownMenuItems(townKey, btn)]);
     },
 
