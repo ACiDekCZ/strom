@@ -47,8 +47,14 @@ export function auditBands(result: LayoutResult, config: LayoutConfig, uniform?:
     }
 
     // Bands follow each other: top(g+1) = top(g) + height(g) + verticalGap
-    // (+ the gap grown for the bus lanes of the dense spacing)
-    if (result.gapExtra && !config.dense) out.push('gaps grown without the dense spacing');
+    // (+ the gap grown for the bus lanes: in the dense spacing beyond one
+    // lane off the middle, in the normal spacing when the lowest lane would
+    // come too close to the cards below, 1214). The lanes depend on X only:
+    // the uniform run grows the same gaps.
+    if (uniform) {
+        const grown = (r: LayoutResult) => JSON.stringify([...(r.gapExtra ?? [])].sort((a, b) => a[0] - b[0]));
+        if (grown(result) !== grown(uniform)) out.push(`gaps grown ${grown(result)}, uniform cards ${grown(uniform)}`);
+    }
     const bandByTop = new Map<number, number>();  // rounded top -> index
     for (let i = 0; i < bands.length; i++) {
         const b = bands[i];

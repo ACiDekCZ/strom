@@ -41,25 +41,76 @@ import {
  * above and one below its middle; a gap whose lines need more lanes grows
  * (RoutedModel.gapExtra) and is routed again. The lanes depend on X only,
  * so the second routing allocates the same lanes in the taller gap.
+ * Normal spacing: the lanes go down from the gap's middle; a gap whose
+ * lanes do not fit there has them centred as in the dense spacing, and
+ * grows when they do not fit that way either (normalGapExtra, 1214).
  */
 export function routeEdges(input: RouteEdgesInput): RoutedModel {
     // The room the screen keeps under a row (LayoutConfig.roomBelow): those gaps grow first.
     const { placed } = input.constrained;
     const room = roomBelowExtra(placed.measured.genModel, placed.personX, input.config);
-    if (!input.config.dense) {
-        if (room.size === 0) return routeEdgesOnce(input).routed;
-        return { ...routeEdgesOnce(input, room).routed, gapExtra: room };
-    }
-    let gapExtra = new Map<number, number>(room);
-    let { routed, laneSpan } = routeEdgesOnce(input, gapExtra);
+    const dense = input.config.dense === true;
+    const neededFor = (laneSpan: LaneSpan) => dense ? denseGapExtra(laneSpan) : normalGapExtra(laneSpan, input.config.verticalGap);
+    // Lanes moved up per gap (centred on its middle): every gap in the dense
+    // spacing, in the normal one a gap whose lanes do not fit below the middle
+    const shiftFor = (laneSpan: LaneSpan): Map<number, number> => {
+        const shift = new Map<number, number>();
+        for (const [gen, m] of maxLanes(laneSpan)) {
+            if (dense || !lanesFitBelowMiddle(m, input.config.verticalGap)) {
+                if (Math.floor(m / 2) > 0) shift.set(gen, Math.floor(m / 2));
+            }
+        }
+        return shift;
+    };
+    const sameMap = (a: ReadonlyMap<number, number>, b: ReadonlyMap<number, number>) =>
+        a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+    const gapExtra = new Map<number, number>(room);
+    let shift = new Map<number, number>();
+    let { routed, laneSpan } = routeEdgesOnce(input, gapExtra.size > 0 ? gapExtra : undefined, shift);
     for (let pass = 0; pass < 3; pass++) {
-        const needed = denseGapExtra(laneSpan);
-        if ([...needed].every(([gen, px]) => (gapExtra.get(gen) ?? 0) >= px)) break;
+        const needed = neededFor(laneSpan);
+        const nextShift = shiftFor(laneSpan);
+        if ([...needed].every(([gen, px]) => (gapExtra.get(gen) ?? 0) >= px) && sameMap(nextShift, shift)) break;
         for (const [gen, px] of needed) gapExtra.set(gen, Math.max(px, gapExtra.get(gen) ?? 0));
-        ({ routed, laneSpan } = routeEdgesOnce(input, gapExtra));
+        shift = nextShift;
+        ({ routed, laneSpan } = routeEdgesOnce(input, gapExtra.size > 0 ? gapExtra : undefined, shift));
     }
-    centerDenseLanes(routed.connections, laneSpan);
     return gapExtra.size > 0 ? { ...routed, gapExtra } : routed;
+}
+
+/**
+ * Room a bus keeps from the cards above and below it in the normal spacing
+ * (px): its lanes go down from the gap's middle (80 px gap: lanes 0..3).
+ */
+export const NORMAL_BUS_CLEARANCE = 16;
+
+/**
+ * The normal spacing keeps its lanes below the gap's middle while they fit
+ * there (NORMAL_BUS_CLEARANCE from the cards below). A gap whose lanes do
+ * not fit (lines of different families kept apart, spaceLanes, 1214) has
+ * them centred on its middle as in the dense spacing, and grows only when
+ * they do not fit that way either: by twice the missing room, in steps of
+ * 2 * LANE_OFFSET (the bus stays in the middle of the taller gap).
+ */
+function lanesFitBelowMiddle(m: number, verticalGap: number): boolean {
+    return m * LANE_OFFSET <= verticalGap / 2 - NORMAL_BUS_CLEARANCE;
+}
+
+/** The generations whose gap has its lanes centred in the normal spacing. */
+function normalCenteredGens(laneSpan: LaneSpan, verticalGap: number): Set<number> {
+    const gens = new Set<number>();
+    for (const [gen, m] of maxLanes(laneSpan)) if (!lanesFitBelowMiddle(m, verticalGap)) gens.add(gen);
+    return gens;
+}
+
+export function normalGapExtra(laneSpan: LaneSpan, verticalGap: number): Map<number, number> {
+    const extra = new Map<number, number>();
+    for (const [gen, m] of maxLanes(laneSpan)) {
+        if (lanesFitBelowMiddle(m, verticalGap)) continue;
+        const missing = 2 * (Math.ceil(m / 2) * LANE_OFFSET + NORMAL_BUS_CLEARANCE) - verticalGap;
+        if (missing > 0) extra.set(gen, Math.ceil(missing / (2 * LANE_OFFSET)) * 2 * LANE_OFFSET);
+    }
+    return extra;
 }
 
 /**
@@ -68,17 +119,30 @@ export function routeEdges(input: RouteEdgesInput): RoutedModel {
  */
 export interface LaneSpan {
     lanes: Array<{ conn: Connection; gen: number; lane: number }>;
+    /**
+     * Per generation: the lowest lane before lines were left out. A gap too
+     * low for its lanes bends drops upward (a "crossing" that leaves a line
+     * out), so the gap grows for the lanes the lines need, not for the ones
+     * left after that.
+     */
+    before?: Map<number, number>;
+}
+
+/** The lowest lane of every gap (generation above it). */
+function maxLanes(laneSpan: LaneSpan): Map<number, number> {
+    const maxLane = new Map<number, number>(laneSpan.before ?? []);
+    for (const { gen, lane } of laneSpan.lanes) maxLane.set(gen, Math.max(lane, maxLane.get(gen) ?? 0));
+    return maxLane;
 }
 
 /**
  * The px the dense spacing adds to each gap: its lanes 0..m are centred on
- * the gap's middle (lane 0 at -floor(m/2) lanes, centerDenseLanes), so the
+ * the gap's middle (lane 0 at -floor(m/2) lanes, routeEdges), so the
  * farthest lane is ceil(m/2) lanes off the middle; every level beyond one
  * adds 2 * LANE_OFFSET, the bus staying in the middle of the taller gap.
  */
 export function denseGapExtra(laneSpan: LaneSpan): Map<number, number> {
-    const maxLane = new Map<number, number>();
-    for (const { gen, lane } of laneSpan.lanes) maxLane.set(gen, Math.max(lane, maxLane.get(gen) ?? 0));
+    const maxLane = maxLanes(laneSpan);
     const extra = new Map<number, number>();
     for (const [gen, m] of maxLane) {
         const levels = Math.ceil(m / 2) - 1;
@@ -87,28 +151,11 @@ export function denseGapExtra(laneSpan: LaneSpan): Map<number, number> {
     return extra;
 }
 
-/**
- * Dense spacing: move the lanes of every gap up by floor(m/2) lanes (m its
- * lowest lane), so they lie at most one lane above and below the middle
- * (two lanes: the middle and one below it, as in the normal spacing). A
- * whole gap moves together: the order of its lanes, and with it every
- * crossing decision, stays the same.
- */
-function centerDenseLanes(connections: readonly Connection[], laneSpan: LaneSpan): void {
-    const maxLane = new Map<number, number>();
-    for (const { gen, lane } of laneSpan.lanes) maxLane.set(gen, Math.max(lane, maxLane.get(gen) ?? 0));
-    const inRoute = new Set(connections);
-    for (const { conn, gen } of laneSpan.lanes) {
-        const shift = Math.floor((maxLane.get(gen) ?? 0) / 2) * LANE_OFFSET;
-        if (shift === 0 || !inRoute.has(conn)) continue;
-        conn.branchY -= shift;
-        conn.connectorY -= shift;
-        conn.stemBottomY -= shift;
-        for (const drop of conn.drops) drop.topY -= shift;
-    }
-}
-
-function routeEdgesOnce(input: RouteEdgesInput, gapExtra?: ReadonlyMap<number, number>): { routed: RoutedModel; laneSpan: LaneSpan } {
+function routeEdgesOnce(
+    input: RouteEdgesInput,
+    gapExtra: ReadonlyMap<number, number> | undefined,
+    shift: ReadonlyMap<number, number>
+): { routed: RoutedModel; laneSpan: LaneSpan } {
     const { constrained, config } = input;
     const { placed } = constrained;
     const { measured, unionX, personX } = placed;
@@ -252,7 +299,28 @@ function routeEdgesOnce(input: RouteEdgesInput, gapExtra?: ReadonlyMap<number, n
     // Lane 0 of every line (resolveBusCollisions moves a line's horizontal
     // runs down to its lane)
     const laneZeroY = new Map<Connection, number>(connections.map(c => [c, c.branchY]));
+    // Lanes centred on the gap's middle (routeEdges, shift): moved before the
+    // lines are checked, so a lane below the child cards never bends a drop
+    const centre = () => {
+        for (const conn of connections) {
+            const gen = unionGen.get(conn.unionId);
+            const by = (gen === undefined ? 0 : shift.get(gen) ?? 0) * LANE_OFFSET;
+            if (by === 0) continue;
+            conn.branchY -= by;
+            conn.connectorY -= by;
+            conn.stemBottomY -= by;
+            for (const drop of conn.drops) drop.topY -= by;
+        }
+    };
     resolveBusCollisions(connections, config, hasBranches ? branchModel : null);
+    const lanesBefore = new Map<number, number>();
+    for (const conn of connections) {
+        const gen = unionGen.get(conn.unionId);
+        if (gen === undefined) continue;
+        const lane = Math.round((conn.branchY - (laneZeroY.get(conn) ?? conn.branchY)) / LANE_OFFSET);
+        lanesBefore.set(gen, Math.max(lane, lanesBefore.get(gen) ?? 0));
+    }
+    centre();
 
     // Two lines whose lane order is contradictory (each must lie above the
     // other: a 2-cycle in the lane graph) or that a lane bump cannot separate
@@ -277,17 +345,17 @@ function routeEdgesOnce(input: RouteEdgesInput, gapExtra?: ReadonlyMap<number, n
             for (const drop of conn.drops) drop.topY -= offset;
         }
         resolveBusCollisions(connections, config, hasBranches ? branchModel : null);
+        centre();
         resolveElbowClearance(connections, config);
     });
 
-    const laneSpan: LaneSpan = { lanes: [] };
-    if (config.dense) {
-        for (const conn of connections) {
-            const gen = unionGen.get(conn.unionId);
-            const zero = laneZeroY.get(conn);
-            if (gen === undefined || zero === undefined) continue;
-            laneSpan.lanes.push({ conn, gen, lane: Math.round((conn.branchY - zero) / LANE_OFFSET) });
-        }
+    // The lanes as allocated (before centring)
+    const laneSpan: LaneSpan = { lanes: [], before: lanesBefore };
+    for (const conn of connections) {
+        const gen = unionGen.get(conn.unionId);
+        const zero = laneZeroY.get(conn);
+        if (gen === undefined || zero === undefined) continue;
+        laneSpan.lanes.push({ conn, gen, lane: Math.round((conn.branchY - zero) / LANE_OFFSET) + (shift.get(gen) ?? 0) });
     }
 
     return {
@@ -978,7 +1046,7 @@ export const LANE_OFFSET = 8;
  */
 function resolveBusCollisions(
     connections: Connection[],
-    config: { verticalGap: number },
+    config: { verticalGap: number; cardWidth: number; minEdgeClearance: number },
     _branchModel: BranchModel | null
 ): void {
     if (connections.length < 2) return;
@@ -1136,10 +1204,12 @@ function resolveBusCollisions(
             lane[i] = Math.min(candidate, MAX_LANES);
         }
 
+        const pos = spaceLanes(group, lane, footprint, config);
+
         for (let i = 0; i < n; i++) {
-            if (lane[i] > 0) {
+            if (pos[i] > 0) {
                 const conn = group[i];
-                const offset = lane[i] * LANE_OFFSET;
+                const offset = pos[i] * LANE_OFFSET;
                 conn.branchY += offset;
                 conn.connectorY += offset;
                 conn.stemBottomY += offset;
@@ -1149,6 +1219,109 @@ function resolveBusCollisions(
             }
         }
     }
+}
+
+/**
+ * The lanes of one gap (resolveBusCollisions' order) spread so the runs of
+ * two families read apart (1214). Returns each line's lane position in
+ * LANE_OFFSET steps.
+ *
+ * - Two lines one above the other whose runs overlap in X, or stand less
+ *   than a card apart, keep at least minEdgeClearance between their runs
+ *   (two lanes instead of one: 8 px reads as one doubled line).
+ * - Lines that do not overlap may share a position (sibling families side
+ *   by side on one bus height, as before).
+ * - Two lines on one height with a line of another height between them that
+ *   stands near both (a short run over another family's bus between them)
+ *   read as one line across: one of them moves, to the height of the line
+ *   between them when it can, otherwise to the nearest free height.
+ * The order of the lanes is kept, so every crossing decision stays.
+ */
+function spaceLanes(
+    group: Connection[],
+    lane: number[],
+    footprint: (c: Connection) => [number, number],
+    config: { cardWidth: number; minEdgeClearance: number }
+): number[] {
+    const n = group.length;
+    const EPS = 0.5;
+    const step = Math.max(1, Math.ceil(config.minEdgeClearance / LANE_OFFSET));
+    const maxPos = 8 * step;
+    const fp = group.map(footprint);
+    const overlap = (i: number, j: number) => fp[i][0] <= fp[j][1] + EPS && fp[i][1] >= fp[j][0] - EPS;
+    const gapBetween = (i: number, j: number) => Math.max(fp[i][0], fp[j][0]) - Math.min(fp[i][1], fp[j][1]);
+    const near = (i: number, j: number) => gapBetween(i, j) < config.cardWidth;
+    const pos = new Array<number>(n).fill(-1);
+
+    // Can line i stand at height p, given the lines already placed?
+    const fits = (i: number, p: number): boolean => {
+        for (let j = 0; j < n; j++) {
+            if (j === i || pos[j] < 0) continue;
+            if (overlap(i, j)) {
+                if (lane[j] === lane[i]) continue;   // a knot left on one lane
+                if (lane[j] < lane[i] ? p < pos[j] + step : p > pos[j] - step) return false;
+            } else if (near(i, j) && p !== pos[j] && Math.abs(p - pos[j]) < step) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    const order = [...Array(n).keys()].sort((a, b) => lane[a] - lane[b] || a - b);
+    for (const i of order) {
+        let p = 0;
+        for (let j = 0; j < n; j++) {
+            if (pos[j] >= 0 && overlap(i, j) && lane[j] < lane[i]) p = Math.max(p, pos[j] + step);
+        }
+        while (p < maxPos && !fits(i, p)) p++;
+        pos[i] = p;
+    }
+
+    // Two lines on one height with another line between them, near both
+    const bridged = (a: number, c: number): boolean => {
+        if (pos[a] !== pos[c] || overlap(a, c)) return false;
+        const [l, r] = fp[a][1] < fp[c][0] ? [fp[a][1], fp[c][0]] : [fp[c][1], fp[a][0]];
+        for (let b = 0; b < n; b++) {
+            if (b === a || b === c || pos[b] === pos[a]) continue;
+            if (fp[b][0] < r - EPS && fp[b][1] > l + EPS && near(a, b) && near(c, b)) return true;
+        }
+        return false;
+    };
+    const between = (a: number, c: number): number[] => {
+        const [l, r] = fp[a][1] < fp[c][0] ? [fp[a][1], fp[c][0]] : [fp[c][1], fp[a][0]];
+        return [...Array(n).keys()].filter(b => b !== a && b !== c && pos[b] !== pos[a] &&
+            fp[b][0] < r - EPS && fp[b][1] > l + EPS);
+    };
+    // Does line i, at its height, form a bridged pair or stand between one?
+    const bridgesAt = (i: number): boolean => {
+        for (let j = 0; j < n; j++) if (j !== i && bridged(i, j)) return true;
+        const around = [...Array(n).keys()].filter(j => j !== i && pos[j] >= 0 && near(i, j));
+        for (const a of around) for (const c of around) if (a < c && bridged(a, c)) return true;
+        return false;
+    };
+    for (let a = 0; a < n; a++) {
+        for (let c = 0; c < n; c++) {
+            if (a === c || !bridged(a, c)) continue;
+            // a first, then c; a line that cannot move anywhere stays
+            for (const m of [a, c]) {
+                const from = pos[m];
+                const candidates = [...new Set([...between(a, c).map(b => pos[b]),
+                    ...[...Array(maxPos).keys()].sort((x, y) => Math.abs(x - from) - Math.abs(y - from) || x - y)])]
+                    .filter(p => p !== from);
+                pos[m] = -1;
+                const p = candidates.find(q => {
+                    if (!fits(m, q)) return false;
+                    pos[m] = q;
+                    const ok = !bridgesAt(m);
+                    pos[m] = -1;
+                    return ok;
+                });
+                pos[m] = p ?? from;
+                if (p !== undefined) break;
+            }
+        }
+    }
+    return pos;
 }
 
 /**

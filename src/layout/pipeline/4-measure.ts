@@ -452,8 +452,19 @@ function buildChainBlockPersonOrder(
     visited.add(partnerA);
     if (partnerB) visited.add(partnerB);
 
+    // A hidden "?" stand-in (a family of the person alone, placeholders.ts)
+    // stands right beside its parent, before the real other partners: its
+    // children then stand next to the parent's card and their short line
+    // from that card passes over no other family's children (1214).
+    const hidden = model.hiddenPersonIds;
+    const otherOf = (uid: UnionId, p: PersonId): PersonId | null => {
+        const u = model.unions.get(uid);
+        return u ? (u.partnerA === p ? u.partnerB : u.partnerA) : null;
+    };
     function walkExtras(fromPerson: PersonId, result: PersonId[]): void {
-        const uids = personUnions.get(fromPerson) || [];
+        const all = personUnions.get(fromPerson) || [];
+        const standIn = (uid: UnionId) => { const o = otherOf(uid, fromPerson); return !!o && !!hidden?.has(o); };
+        const uids = hidden?.size ? [...all.filter(standIn), ...all.filter(u => !standIn(u))] : all;
         for (const uid of uids) {
             if (uid === primaryUnionId) continue;
             const u = model.unions.get(uid);

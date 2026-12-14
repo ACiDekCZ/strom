@@ -59,7 +59,8 @@ function lanesOffMiddle(result: LayoutResult): number[] {
 
 const FIXTURE = 'edge-ancestor-children';
 describe.skipIf(!existsSync(join(process.cwd(), 'test', `${FIXTURE}.json`)))('dense spacing: a gap with four bus lanes', () => {
-    // Four lines in the gap below the great-grandparents (lanes 0..3)
+    // Four lines in the gap below the great-grandparents, each run over the
+    // next one: lanes 0, 2, 4, 6 (two lanes apart, minEdgeClearance, 1214)
     const data = loadFixture(FIXTURE);
     const run = (config: LayoutConfig) => runLayoutPipeline({
         data, focusPersonId: 'f_m_f_m' as PersonId, config,
@@ -68,19 +69,18 @@ describe.skipIf(!existsSync(join(process.cwd(), 'test', `${FIXTURE}.json`)))('de
         displayPolicy: { mode: 'standard', autoExpand: true },
     });
 
-    it('grows only that gap, by 16 px, and keeps every bus 16 px from the cards', () => {
+    it('grows only that gap, by 32 px, and keeps every bus 16 px from the cards', () => {
         const dense = run(DENSE_LAYOUT_CONFIG);
-        expect([...(dense.gapExtra ?? [])]).toEqual([[-2, 16]]);
+        expect([...(dense.gapExtra ?? [])]).toEqual([[-2, 32]]);
         const bands = dense.bands!;
         for (let i = 1; i < bands.length; i++) {
             const gap = bands[i].top - (bands[i - 1].top + bands[i - 1].height);
-            expect(gap).toBe(bands[i - 1].generation === -2 ? 64 : 48);
+            expect(gap).toBe(bands[i - 1].generation === -2 ? 80 : 48);
         }
         expect(auditBusClearance(dense, DENSE_LAYOUT_CONFIG, 16)).toEqual([]);
-        // At most one lane above the middle; the fourth lane two below it
-        const lanes = lanesOffMiddle(dense);
-        expect(Math.min(...lanes)).toBe(-1);
-        expect(Math.max(...lanes)).toBe(2);
+        // Centred on the middle, two lanes apart
+        const lanes = lanesOffMiddle(dense).filter(l => Math.abs(l) > 1);
+        expect([...new Set(lanes)].sort((a, b) => a - b)).toEqual([-3, 3]);
     });
 
     it('the room kept under a row (roomBelow): the gap below the top row of those people grows, its buses in its middle', () => {
@@ -100,15 +100,16 @@ describe.skipIf(!existsSync(join(process.cwd(), 'test', `${FIXTURE}.json`)))('de
         // Dense: the room and the lanes' growth, the larger of them per gap.
         const dense = run({ ...DENSE_LAYOUT_CONFIG, roomBelow: [{ personIds: new Set(second), px: 100 }] });
         expect(gen).toBe(-1);
-        expect(new Map(dense.gapExtra)).toEqual(new Map([[-2, 16], [-1, 52]]));
+        expect(new Map(dense.gapExtra)).toEqual(new Map([[-2, 32], [-1, 52]]));
         expect(auditBusClearance(dense, DENSE_LAYOUT_CONFIG, 16)).toEqual([]);
     });
 
-    it('the normal spacing has no lane cap: the same tree, no gap grown', () => {
+    it('the normal spacing: lanes that do not fit below the middle are centred on it, no gap grown', () => {
         const normal = run(DEFAULT_LAYOUT_CONFIG);
         expect(normal.gapExtra).toBeUndefined();
         expect(Math.max(...lanesOffMiddle(normal))).toBe(3);
-        expect(Math.min(...lanesOffMiddle(normal))).toBe(0);
+        expect(Math.min(...lanesOffMiddle(normal))).toBe(-3);
+        expect(auditBusClearance(normal, DEFAULT_LAYOUT_CONFIG, 16)).toEqual([]);
     });
 });
 
@@ -122,14 +123,19 @@ describe.skipIf(!existsSync(join(process.cwd(), 'test', `${FIXTURE_3}.json`)))('
         displayPolicy: { mode: 'standard', autoExpand: true },
     });
 
-    it('keeps 48 px: one lane above the middle, one below', () => {
+    it('three lines one above the other: two lanes apart, the gap grows by 16 px', () => {
+        // Lanes 0, 2, 4 (minEdgeClearance between the runs, 1214), centred
         const dense = run(DENSE_LAYOUT_CONFIG);
-        expect(dense.gapExtra).toBeUndefined();
+        expect([...(dense.gapExtra ?? [])]).toEqual([[-2, 16]]);
         const lanes = lanesOffMiddle(dense);
-        expect(Math.min(...lanes)).toBe(-1);
-        expect(Math.max(...lanes)).toBe(1);
+        expect(Math.min(...lanes)).toBe(-2);
+        expect(Math.max(...lanes)).toBe(2);
         expect(auditBusClearance(dense, DENSE_LAYOUT_CONFIG, 16)).toEqual([]);
-        // The normal spacing keeps its lanes below the middle
-        expect(Math.min(...lanesOffMiddle(run(DEFAULT_LAYOUT_CONFIG)))).toBe(0);
+        // The normal spacing: they do not fit below the middle, centred there
+        // too, the gap as it is
+        const normal = run(DEFAULT_LAYOUT_CONFIG);
+        expect(normal.gapExtra).toBeUndefined();
+        expect(Math.min(...lanesOffMiddle(normal))).toBe(-2);
+        expect(auditBusClearance(normal, DEFAULT_LAYOUT_CONFIG, 16)).toEqual([]);
     });
 });

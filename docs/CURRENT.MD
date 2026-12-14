@@ -829,7 +829,14 @@ For each union with children:
 
 Post-processing:
 - `resolveBusCollisions`: lane-based bus routing for overlapping buses
-  (lane n sits n × `LANE_OFFSET` = 8 px below the gap's middle)
+  (lane n sits n × `LANE_OFFSET` = 8 px below the gap's middle).
+  `spaceLanes` keeps the runs of two families that overlap in X (or stand
+  less than a card apart) at least `minEdgeClearance` (14 px, two lanes)
+  apart, and moves one of two lines on one height that have a line of
+  another height between them (near both), so they do not read as one line
+  across. A gap whose lanes do not fit below its middle (16 px from the cards
+  below) has them centred on the middle, and grows (`normalGapExtra`,
+  `LayoutResult.gapExtra`) only when they do not fit that way either.
 - `resolveElbowClearance`: nudging drop positions for min distance
 - `omitUnroutableDrops`: lines that still cannot be drawn cleanly are left out
 
@@ -839,12 +846,14 @@ Post-processing:
 with gaps 20 / 48 / 14 (horizontal / generations / partners; normal 31 / 80
 / 18) and sets `config.dense`. Everything derived from the gaps follows by
 itself. In the dense spacing the bus lanes of a gap stay at most one lane
-above and one below its middle (`centerDenseLanes`: lanes 0..m move up by
+above and one below its middle (`routeEdges`: lanes 0..m move up by
 floor(m/2) lanes), so every bus keeps 16 px from the cards. A gap whose lines
 need more lanes grows by 2 × `LANE_OFFSET` per further level
 (`denseGapExtra`, `LayoutResult.gapExtra`, bands.ts) and is routed again; the
-lanes depend on X only, so they stay the same. The normal spacing has no lane
-cap and is laid out exactly as before.
+lanes depend on X only, so they stay the same. The lanes are centred before
+the lines are checked (`routeEdges` routes again with the shift), so a lane
+below the child cards never bends a drop into a false crossing. The normal
+spacing keeps its lanes below the middle while they fit there.
 
 The choice is the Spacing row of Settings → Person card (after the card
 type, before "Show on card"; `UI.setTreeSpacing`, stored as `treeSpacing`).
@@ -971,7 +980,12 @@ elsewhere, e.g. a widow remarried twice married to a man with another wife)
 gets ONE chain union: the second partner's chain reuses it (and its children
 leave whichever primary union held them), so the two chains share it and
 merge. Two copies would leave the second chain without a shared union, never
-built as a block, its other families' children selected but undrawn. The chain lives in one **chain block**
+built as a block, its other families' children selected but undrawn. A
+partner's hidden "?" stand-in (a family of that partner alone) stands right
+beside the partner, before the partner's real other partners
+(`buildChainBlockPersonOrder`): its children stand next to the partner's
+other children and the short line from the partner's card passes over no
+other family's children. The chain lives in one **chain block**
 (`FamilyBlock.chainInfo`) that is atomic for collision resolution.
 
 The primary union (the couple adjacent at the chain's centre) is chosen by the

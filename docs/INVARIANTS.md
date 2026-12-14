@@ -203,7 +203,9 @@ runs the same check on every layout.
 
 **Rule:** Each drawn parent-child line runs stem → (connector) → bus → drops,
 the bus between the parents' band bottom and the children's band top (lanes
-offset it inside that gap), drops strictly vertical. A union whose drops were
+offset it inside that gap), drops strictly vertical. The horizontal runs of
+two families that overlap in X keep at least `minEdgeClearance` between them
+(the test geometry audit's `close-runs`). A union whose drops were
 all left out draws no line; a union with some drops left draws its bus over
 the remaining drops only.
 
