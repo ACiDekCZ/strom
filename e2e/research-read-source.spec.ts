@@ -425,6 +425,14 @@ test.describe('Read a source again from its original', () => {
         await d.locator('.read-transcript .read-mk-chg').first().click();
         await expect(minors).toHaveAttribute('open', '');
         await expect(minors.locator('.read-check-row.is-focus')).toHaveCount(1);
+        // The row in focus carries the selection line under it, no stripe on the left and no tint (spec 122, 1214).
+        const focusStyle = await minors.locator('.read-check-row.is-focus').evaluate((r) => {
+            const cs = getComputedStyle(r);
+            return { bg: cs.backgroundColor, shadow: cs.boxShadow, radius: cs.borderTopLeftRadius };
+        });
+        expect(focusStyle.bg).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent)$/);
+        expect(focusStyle.shadow).toMatch(/ 0px -2px 0px 0px inset$/);
+        expect(focusStyle.radius).toBe('0px');
         const pop = d.locator('#read-pop');
         await expect(pop.locator('.read-pop-row')).toHaveCount(2);
         await expect(pop.locator('.read-pop-row').nth(1)).toContainText('Existing transcript');
