@@ -33,7 +33,14 @@ async function stubTiles(page: Page, ack = true): Promise<void> {
     if (ack) await seedSetting(page, 'mapTiles', true);
 }
 
-async function seedVillage(page: Page, unplaced = false): Promise<void> {
+/**
+ * All five houses of the town placed north of its point (none merged into it) and apart north to south, the frame's
+ * height is what counts (Nr. 1 and 2 moved there too).
+ */
+const SPREAD: [string, number, number][] = [
+    ['1', 49.586, 15.14], ['2', 49.581, 15.17], ['3', 49.576, 15.20], ['4', 49.571, 15.23], ['5', 49.566, 15.26]];
+
+async function seedVillage(page: Page, unplaced = false, spread = false): Promise<void> {
     await seedTree(page, {
         // A place without a point: the map's places bar at its foot ("N Orte auf der Karte, 1 ohne Position").
         ...(unplaced ? { klara: { firstName: 'Klara', lastName: 'Becker', gender: 'female', birthDate: '1931', birthPlace: 'Kleinzell',
@@ -47,9 +54,12 @@ async function seedVillage(page: Page, unplaced = false): Promise<void> {
         maria: { firstName: 'Maria', lastName: 'Becker', gender: 'female', birthDate: '1928', birthPlace: TOWN, birthAddress: 'Nr. 4',
             deathDate: '1995', deathPlace: TOWN, deathAddress: 'Nr. 5', parents: ['wilhelm', 'anna'] },
     }, 'Becker', 'thomas');
-    await page.evaluate(async ({ key, credit, source }) => {
+    await page.evaluate(async ({ key, credit, source, spread }) => {
         const S = window.Strom;
-        S.DataManager.setPlaceGeos(new Map([[key, { lat: 49.5, lon: 15.2 }], ['lindenau', { lat: 49.62, lon: 15.45 }]]));
+        // Spread: Lindenau's point set by hand, the town's by the map out of three towns of its name (the places bar's
+        // legend under its buttons, with its "!" line: the short room between the corner and the bar).
+        S.DataManager.setPlaceGeos(new Map([[key, { lat: 49.5, lon: 15.2, ...(spread.length ? { townChoices: 3 } : {}) }],
+            ['lindenau', { lat: 49.62, lon: 15.45, ...(spread.length ? { origin: 'hand' as const } : {}) }]]));
         S.DataManager.setHouseUserData(`${key}|2` as never, { location: { lat: 49.4986, lng: 15.1968, how: 'manual' } }, 'seed');
         // A portrait of the house drawn here (a web picture with its author, licence and page).
         const c = document.createElement('canvas');
@@ -63,11 +73,12 @@ async function seedVillage(page: Page, unplaced = false): Promise<void> {
             portraitSource: { by: 'user', from: { kind: 'web', url: source }, region: { x: 0, y: 0, w: 1, h: 1 },
                 credit, license: 'CC BY-SA 4.0', source },
         } as never, 'seed');
+        for (const [nr, lat, lng] of spread) S.DataManager.setHouseUserData(`${key}|${nr}` as never, { location: { lat, lng, how: 'manual' } }, 'seed');
         S.SettingsManager.setMapHouses(false);
         await S.TreeManager.flush();
         S.UI.dismissUndoToast();
         document.querySelectorAll('.toast, .family-offer').forEach(t => t.remove());
-    }, { key: KEY, credit: CREDIT, source: SOURCE });
+    }, { key: KEY, credit: CREDIT, source: SOURCE, spread: spread ? SPREAD : [] });
     await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
 }
 
@@ -146,6 +157,49 @@ test.describe('a town on the map, a phone held sideways (844 × 390)', () => {
             }
             if (unplaced) await expect(page.locator('#map-container .map-status-find')).toBeVisible();
             await snap(page, `po-de-${scheme}-844x390-mapa-obce${unplaced ? '-bez-polohy' : ''}`);
+            await strip(page).locator('.map-town-view-x').click();
+            await expect(strip(page)).toHaveCount(0);
+        }
+    });
+
+});
+
+test.describe('a town on the map, a phone held sideways (844 × 390), touch', () => {
+    test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+    // The room between the corner and the places bar is lower than twice the frame's usual room: the frame keeps a
+    // smaller one there, it does not take the whole map's height (the north house lay on the places bar, 1213).
+    test('five houses far apart north to south stay between the corner and the places bar', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+        await stubTiles(page);
+        await openApp(page, { mapTimeTip: true });
+        await seedVillage(page, true, true);
+        for (const scheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.evaluate(() => window.Strom.UI.showHousesWindow());
+            await win(page).locator(`.house-town[data-town="${KEY}"] .house-town-map`).click();
+            await expect(strip(page)).toBeVisible();
+            const pills = page.locator('#map-container .map-house-pt.is-town');
+            await expect(pills).toHaveCount(5);
+            await expect(page.locator('#map-container .map-status')).toBeVisible();
+            const corner = (await page.locator('#map-container .map-topleft').boundingBox())!;
+            const bar = (await page.locator('#map-container .map-status').boundingBox())!;
+            // The case of 1213: less than 96 px between the corner and the bar.
+            expect(bar.y - (corner.y + corner.height)).toBeLessThan(96 + 16);
+            const panels: Box[] = [];
+            for (const sel of ['.map-topleft > *', '.map-status', '.map-controls']) {
+                for (const el of await page.locator(`#map-container ${sel}`).all()) {
+                    if (await el.isVisible()) panels.push((await el.boundingBox())!);
+                }
+            }
+            for (const pill of await pills.all()) {
+                const b = (await pill.boundingBox())!;
+                expect(b.y).toBeGreaterThanOrEqual(corner.y + corner.height);
+                expect(b.y + b.height).toBeLessThanOrEqual(bar.y);
+                for (const p of panels) expect(apart(b, p)).toBe(true);
+            }
+            expect(await overflow(page)).toBe(0);
+            await snap(page, `po-de-${scheme}-844x390-mapa-obce-rozlozene`);
             await strip(page).locator('.map-town-view-x').click();
             await expect(strip(page)).toHaveCount(0);
         }

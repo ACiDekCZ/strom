@@ -79,8 +79,21 @@ let townView: { treeId: string; townKey: string; town: string; forced: boolean }
 const TOWN_READ_WAIT_MS = 3000;
 /** The frame's room around the houses inside the map's free room (mapTownFreeBox: clear of its panels). */
 const TOWN_FIT_PADDING = 48;
+/**
+ * The least room around the houses in a short free room (a phone held sideways with the places bar): a house's
+ * pill is 24 px high round its point and townHousesView keeps the points half the room from the edge.
+ */
+const TOWN_FIT_PADDING_MIN = 28;
+/** A free room lower or narrower than this takes the whole map's height or width back (fitBounds spans at least 50 px, a pill 24). */
+const TOWN_FIT_MIN_ROOM = 80;
 /** The gap kept between the free room and a panel over the map. */
 const TOWN_PANEL_GAP = 8;
+
+/** The frame's room around the houses in a free room of w × h: TOWN_FIT_PADDING, in a short or narrow room a third of it. */
+function townFitPadding(w: number, h: number): number {
+    const room = Math.min(w, h);
+    return room >= TOWN_FIT_PADDING * 2 ? TOWN_FIT_PADDING : Math.max(TOWN_FIT_PADDING_MIN, Math.floor(room / 3));
+}
 
 export const mapHousesMethods = uiModule({
     /** The research's result of a house for its point: the one read, else asked for in the background. */
@@ -403,7 +416,7 @@ export const mapHousesMethods = uiModule({
         // The strip first: the frame keeps clear of the corner with it.
         this.renderMapTownView();
         const free = this.mapTownFreeBox(container, width, height);
-        const fit = townHousesView(points, DataManager.getData().places?.[view.townKey], free.width, free.height, TOWN_FIT_PADDING);
+        const fit = townHousesView(points, DataManager.getData().places?.[view.townKey], free.width, free.height, free.padding);
         // Centred in the free room, not in the whole map.
         const c = project(fit.center, fit.zoom);
         const dx = free.left + free.width / 2 - width / 2, dy = free.top + free.height / 2 - height / 2;
@@ -417,10 +430,11 @@ export const mapHousesMethods = uiModule({
 
     /**
      * The map's room free of its panels (a town's view frames its houses there): under the top left corner
-     * (scope, kinds, the strip), above the status and time bars, left of the zoom buttons. A room too small
-     * (a short phone held sideways) takes the whole map's height or width back.
+     * (scope, kinds, the strip), above the status and time bars, left of the zoom buttons. A short room (a phone
+     * held sideways with the places bar) keeps a smaller frame's `padding` (down to TOWN_FIT_PADDING_MIN), so the
+     * houses stay clear of the panels; only a room too small even for that takes the whole map's height or width back.
      */
-    mapTownFreeBox(container: HTMLElement, width: number, height: number): { left: number; top: number; width: number; height: number } {
+    mapTownFreeBox(container: HTMLElement, width: number, height: number): { left: number; top: number; width: number; height: number; padding: number } {
         const box = container.getBoundingClientRect();
         const rectOf = (sel: string): DOMRect | null => {
             const el = container.querySelector<HTMLElement>(sel);
@@ -437,9 +451,10 @@ export const mapHousesMethods = uiModule({
         const controls = rectOf('.map-controls');
         let right = controls ? Math.min(width, controls.left - box.left - TOWN_PANEL_GAP) : width;
         const left = 0;
-        if (bottom - top < TOWN_FIT_PADDING * 2) { top = 0; bottom = height; }
-        if (right - left < TOWN_FIT_PADDING * 2) right = width;
-        return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+        if (bottom - top < TOWN_FIT_MIN_ROOM) { top = 0; bottom = height; }
+        if (right - left < TOWN_FIT_MIN_ROOM) right = width;
+        const w = Math.max(1, right - left), h = Math.max(1, bottom - top);
+        return { left, top, width: w, height: h, padding: townFitPadding(w, h) };
     },
 
     /** End the town's view (the strip's ×, another view than the map); `redraw`: the open map draws without it. */
