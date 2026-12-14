@@ -16,7 +16,7 @@
 - **Flüssiger Kartenzoom**: + / −, ein Mausrad-Schritt und ein Doppelklick (neu: eine Stufe näher um den Klick, mit Shift weiter weg) gleiten zur nächsten Stufe statt zu springen.
 - Die Karte auf der Seite eines Hauses zeigt das Haus auf Straßenebene auch dann, wenn die Lage des Hauses aus der Forschung erst nach dem Öffnen der Seite eintrifft.
 - Ausgaben für andere verbergen auch den Spitznamen und andere Formen des Namens einer lebenden Person, nicht nur den ganzen Namen.
-- Kleinere Korrekturen: die tschechische Formulierung in *Personen zusammenführen*, die Zeilenaktionen in der *Tabelle*, die Liste von *Im Stammbaum suchen…* springt beim Tippen nicht mehr, die Quellen einer Person und eine Leseprüfung markieren die gewählte Zeile wie der Rest der App, und ein Haus mit unbekanntem Aussehen zeigt den Satz der Forschung als Notiz.
+- Kleinere Korrekturen: die tschechische Formulierung in *Personen zusammenführen*, die Zeilenaktionen in der *Tabelle*, die Liste von *Im Stammbaum suchen…* springt beim Tippen nicht mehr, die Quellen einer Person und eine Leseprüfung markieren die gewählte Zeile wie der Rest der App, ein Haus mit unbekanntem Aussehen zeigt den Satz der Forschung als Notiz, und ein Foto unter den Materialien eines Hauses in *Häuser* zeigt seine Vorschau statt eines leeren Quadrats.
 
 ## 3.38.0
 

@@ -16,7 +16,7 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 - **Smooth map zoom**: + / −, a wheel's notch and a double click (new: one level in around the click, with Shift out) glide to the next level instead of jumping.
 - A house page's map shows the house at street level also when the research's location of the house arrives after the page opened.
 - Outputs for others also hide a living person's nickname and the other forms of the name, not only the whole name.
-- Smaller fixes: the Czech wording of *Merge people*, the row actions in the *Table*, the list of *Search the tree…* no longer jumps while typing, the person's sources and a reading check mark the selected row like the rest of the app, and a house whose look is not known shows the research's sentence as a note.
+- Smaller fixes: the Czech wording of *Merge people*, the row actions in the *Table*, the list of *Search the tree…* no longer jumps while typing, the person's sources and a reading check mark the selected row like the rest of the app, a house whose look is not known shows the research's sentence as a note, and a photo among a house's materials in *Houses* shows its preview instead of an empty square.
 
 ## 3.38.0
 
