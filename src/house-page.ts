@@ -1126,11 +1126,16 @@ function lookHtml(c: Ctx): string {
     return body ? section('look', P.sec.look, body) : '';
 }
 
+/** A person's pin of the house (data.houses[…].location); null none. */
+export function housePersonPoint(data: StromData, house: TreeHouse): HouseMapPoint | null {
+    const own = data.houses?.[house.id]?.location;
+    return own ? { lat: own.lat, lng: own.lng } : null;
+}
+
 /** The house's point as its page shows it: a person's first, else the research's; null none. */
 export function houseShownPoint(data: StromData, house: TreeHouse, research: HouseResearch | null): HouseMapPoint | null {
-    const own = data.houses?.[house.id]?.location;
-    if (own) return { lat: own.lat, lng: own.lng };
-    return research?.location ? { lat: research.location.lat, lng: research.location.lon } : null;
+    return housePersonPoint(data, house)
+        ?? (research?.location ? { lat: research.location.lat, lng: research.location.lon } : null);
 }
 
 /**

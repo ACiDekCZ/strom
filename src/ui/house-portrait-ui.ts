@@ -29,7 +29,7 @@ import {
     housePortraitCandidates, type HousePortraitCandidate, type HousePortraitCandidates, type HousePortraitMaterialFile,
 } from '../house-portrait-candidates.js';
 import { cachedMaterialList, fileUrl } from '../materials.js';
-import { housePanoramaLinks, houseShownPoint, pictureSrc } from '../house-page.js';
+import { housePanoramaLinks, housePersonPoint, pictureSrc } from '../house-page.js';
 import type { TreeHouse } from '../houses.js';
 import { researchDeviceState } from '../research-link.js';
 import { WEB_PICTURE_TIMEOUT_MS } from '../web-pictures.js';
@@ -385,8 +385,9 @@ export const housePortraitMethods = uiModule({
     },
 
     /**
-     * The houses' references for the research and the points the tree knows of them (spec 145 T15, V13): the
-     * research's house where it has one, else the tree's request key.
+     * The houses' references for the research and a person's pins of them (spec 145 T15, V13, T17): the research's
+     * house where it has one, else the tree's request key. A point the research gave (any certainty) is not sent
+     * back: the research knows it itself and would take it for a person's pin (no location task before the picture).
      */
     houseTaskRefs(houses: readonly TreeHouse[]): { refs: string[]; points: Record<string, HousePoint> } {
         const data = DataManager.getData();
@@ -398,7 +399,7 @@ export const housePortraitMethods = uiModule({
             const ref = research?.id ?? row?.id ?? row?.key ?? this.houseRequestKey(house);
             if (!ref || refs.includes(ref)) continue;
             refs.push(ref);
-            const p = houseShownPoint(data, house, research ?? null);
+            const p = housePersonPoint(data, house);
             if (p) points[ref] = { lat: p.lat, lon: p.lng };
         }
         return { refs, points };
