@@ -919,6 +919,8 @@ export function lookUnknownText(text: string, manual: readonly Pick<HouseManual,
         .replace(/^\s*(?:podoba(?:\s+domu)?|vzhled|look|aussehen|wygl[aą]d)\s*:\s*/iu, '')
         .replace(/\s{2,}/g, ' ')
         .replace(/\s+([,.;:)])/g, '$1')
+        // The reference's own punctuation before the sentence's end: "1880; viz ruční krok o1." → "1880.", not "1880;.".
+        .replace(/[,;:]+([.!?])(?=\s|$)/gu, '$1')
         .replace(/[\s,;:–-]+$/u, '')
         .trim();
     if (!t) return text.trim();

@@ -24,6 +24,15 @@ describe('lookUnknownText (1214)', () => {
         expect(lookUnknownText('look: the sketch by hand only, see manual step o1', manual)).toBe('The sketch by hand only');
     });
 
+    it('no punctuation of the reference left before the end of the sentence (";.", ",.", ":.")', () => {
+        expect(lookUnknownText('podoba: žádný volný obrázek za léta 1836–1880; viz ruční krok o1.', manual))
+            .toBe('Žádný volný obrázek za léta 1836–1880.');
+        expect(lookUnknownText('Look: no free picture; see manual step o3.')).toBe('No free picture.');
+        expect(lookUnknownText('podoba: skica jen ručně, ruční krok o1.', manual)).toBe('Skica jen ručně.');
+        expect(lookUnknownText('look: by hand only: manual step o2!', manual)).toBe('By hand only!');
+        expect(lookUnknownText('podoba: nic; viz ruční krok o1. Snímek chybí, ruční krok o2.', manual)).toBe('Nic. Snímek chybí.');
+    });
+
     it('nothing else changes: a text without the label and the ids as written', () => {
         expect(lookUnknownText('Jak dům vypadal před požárem 1890, není známo.')).toBe('Jak dům vypadal před požárem 1890, není známo.');
         expect(lookUnknownText('Dům č. 12 (o patro vyšší) není na snímku')).toBe('Dům č. 12 (o patro vyšší) není na snímku');
