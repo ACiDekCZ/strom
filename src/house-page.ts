@@ -29,7 +29,7 @@
 import type { HousePortraitSource, PersonId, PlaceRecord, StromData } from './types.js';
 import type {
     HouseCertainty, HouseEvent, HouseHolder, HouseMaterial, HouseNumberItem, HouseResearch, HouseResident, HouseSource, HouseState,
-    HouseLookImage, HouseUnknown,
+    HouseLookImage, HouseManual, HouseUnknown,
 } from './house-bridge.js';
 import type { HouseStoryText } from './house-bridge.js';
 import { storyProseHtml } from './story-text.js';
@@ -901,6 +901,38 @@ function treeResidentsHtml(c: Ctx): string {
 /** The house's items of what of its look is not known: The building shows them, What is not known does not. */
 const lookUnknowns = (r: HouseResearch | null): HouseUnknown[] => r?.unknown.filter(u => u.about === 'look') ?? [];
 
+/**
+ * What of the house's look is not known, as a sentence for a person (1214): the research writes it with its working
+ * label in front ("podoba: víc automaticky nejde – …") and may point at its steps by hand by their ids ("ruční krok
+ * o1"); the section's heading says the first, the steps are listed below by their names. The rest as written.
+ */
+export function lookUnknownText(text: string, manual: readonly Pick<HouseManual, 'id'>[] = []): string {
+    const ids = manual.map(m => m.id).filter(id => /^[\p{L}\p{N}_-]+$/u.test(id));
+    const id = `(?:[oO]\\d+${ids.length ? `|${ids.map(i => i.replace(/[-]/g, '\\-')).join('|')}` : ''})`;
+    const step = '(?:ruční\\s+krok|ručního\\s+kroku|ruční\\s+kroky|manual\\s+steps?|manuelle[rn]?\\s+Schritte?|krok(?:i|u)?\\s+ręczn\\p{L}*|ręczn\\p{L}*\\s+krok\\p{L}*)';
+    const t = text
+        // "(ruční krok o1)", "(o1)", "(viz ruční krok o1)": the whole parenthesis.
+        .replace(new RegExp(`\\s*\\((?:[^()]*?\\s)?(?:${step}\\s+)?${id}(?:\\s*,\\s*${id})*\\s*\\)`, 'giu'), '')
+        // "… viz ruční krok o1", "ruční krok o1": the reference alone.
+        .replace(new RegExp(`\\s*(?:\\b(?:viz|see|siehe|zob\\.)\\s+)?${step}\\s+${id}(?:\\s*,\\s*${id})*\\b`, 'giu'), '')
+        // The working label of the look in front.
+        .replace(/^\s*(?:podoba(?:\s+domu)?|vzhled|look|aussehen|wygl[aą]d)\s*:\s*/iu, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\s+([,.;:)])/g, '$1')
+        .replace(/[\s,;:–-]+$/u, '')
+        .trim();
+    if (!t) return text.trim();
+    return t.charAt(0).toLocaleUpperCase() + t.slice(1);
+}
+
+/** A row of what of the house's look is not known: the section's note (not a question's heading), its answer when asked. */
+function lookUnknownRow(c: Ctx, u: HouseUnknown, manual: readonly HouseManual[]): string {
+    const answer = c.app && u.question
+        ? `<span class="hp-ql-r"><button type="button" class="hp-mini" data-hp-act="answer" data-question="${esc(u.question)}">${esc(c.H.answer)}</button></span>` : '';
+    const note = u.question ? `<span class="hp-ql-s">${esc(c.P.questionNote)}</span>` : '';
+    return `<div class="hp-ql-i"><span class="hp-look-unk-t">${esc(lookUnknownText(u.text, manual))}</span>${answer}${note}</div>`;
+}
+
 function unknownRow(c: Ctx, u: HouseUnknown): string {
     const answer = c.app && u.question
         ? `<span class="hp-ql-r"><button type="button" class="hp-mini" data-hp-act="answer" data-question="${esc(u.question)}">${esc(c.H.answer)}</button></span>` : '';
@@ -1058,7 +1090,7 @@ function lookHtml(c: Ctx): string {
     const notKnown = !look?.text && !images.length && !more
         && (check?.next === 'none' || unknowns.length > 0 || (!!c.opts.look && r.state === 'done'));
     let unknown = '';
-    if (unknowns.length) unknown = `<div class="hp-ql hp-look-unk">${unknowns.map(u => unknownRow(c, u)).join('')}</div>`;
+    if (unknowns.length) unknown = `<div class="hp-ql hp-look-unk">${unknowns.map(u => lookUnknownRow(c, u, r.manual)).join('')}</div>`;
     else if (notKnown) unknown = `<p class="hp-note hp-look-unk">${esc(P.lookUnknown)}</p>`;
     // The steps by hand (a sketch of the cadastre to download and attach) and Attach material…, only while not known.
     const manual = notKnown && r.manual.length

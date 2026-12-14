@@ -369,13 +369,16 @@ describe('house page — the building (spec 145 T1)', () => {
         const r = fullResearch();
         r.look = undefined;
         r.lookCheck = { next: 'none', text: 'žádný volný obrázek ani popis', at: '2026-11-27', origin: 'research' };
-        r.unknown.push({ id: 'u9', text: 'podoba: víc automaticky nejde – žádný volný obrázek ani popis', question: null, about: 'look' });
+        r.unknown.push({ id: 'u9', text: 'podoba: víc automaticky nejde – žádný volný obrázek ani popis (ruční krok o1)', question: null, about: 'look' });
         r.manual = [{ id: 'o1', what: 'Indikační skica k. ú. Bělokamen, list 2', url: 'https://archiv.example.org/skica', why: 'stáhnout a přiložit k domu' }];
         const attach = '<button type="button" class="hp-mini house-attach">Attach material…</button>';
         const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', { ...opts, look: true, app: { lookAttachHtml: attach } });
         const look = section(html);
-        expect(count(html, 'podoba: víc automaticky nejde')).toBe(1);
-        expect(look).toContain('podoba: víc automaticky nejde');
+        // A sentence for a person in the section's note style (1214): no working label, no id of a step by hand.
+        expect(count(html, 'automaticky nejde')).toBe(1);
+        expect(look).toContain('<span class="hp-look-unk-t">Víc automaticky nejde – žádný volný obrázek ani popis</span>');
+        expect(look).not.toContain('hp-qt');
+        expect(look).not.toContain('o1');
         expect(look).not.toContain('What the house looked like is not known.');
         expect(count(look, 'žádný volný obrázek ani popis')).toBe(1);
         // The other unknown stays in What is not known.

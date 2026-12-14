@@ -542,7 +542,7 @@ const LOOK_NONE = {
     lookCheck: { next: 'none', text: 'žádný volný obrázek ani popis', at: '2027-03-01', origin: 'research' },
     unknown: [
         { id: 'u1', text: 'Kdo dům držel 1880–1884?', question: 'Q0001' },
-        { id: 'u9', text: 'podoba: víc automaticky nejde – žádný volný obrázek ani popis', question: null, about: 'look' },
+        { id: 'u9', text: 'podoba: víc automaticky nejde – žádný volný obrázek ani popis (ruční krok o1)', question: null, about: 'look' },
     ],
     manual: [{ id: 'o1', what: 'Indikační skica k. ú. Bělokamen, list 2', url: 'https://archiv.example.org/skica', why: 'stáhnout a přiložit k domu' }],
 };
@@ -627,8 +627,17 @@ test.describe('The house page\'s building', () => {
         await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
         const win = pageWin(page);
         const sec = win.locator('#hp-sec-look');
-        await expect(sec.locator('.hp-look-unk')).toHaveText('podoba: víc automaticky nejde – žádný volný obrázek ani popis');
-        await expect(win.getByText('podoba: víc automaticky nejde', { exact: false })).toHaveCount(1);
+        // A sentence for a person (1214): no working label, no id of a step by hand, the section's note style (no serif).
+        await expect(sec.locator('.hp-look-unk')).toHaveText('Víc automaticky nejde – žádný volný obrázek ani popis');
+        await expect(win.getByText('automaticky nejde', { exact: false })).toHaveCount(1);
+        const font = await sec.locator('.hp-look-unk-t').evaluate(el => {
+            const st = getComputedStyle(el);
+            // The step by hand's note under it: the page's own sans text.
+            const note = getComputedStyle(el.closest('#hp-sec-look')!.querySelector('.hp-look-hand .hp-ql-s')!);
+            return { family: st.fontFamily, size: st.fontSize, noteFamily: note.fontFamily };
+        });
+        expect(font.size).toBe('14px');
+        expect(font.family).toBe(font.noteFamily);
         await expect(win.locator('#hp-sec-unknown')).toContainText('Kdo dům držel 1880–1884?');
         await expect(win.locator('#hp-sec-unknown')).not.toContainText('podoba');
         await expect(sec.locator('.hp-look-hand a')).toHaveText('Indikační skica k. ú. Bělokamen, list 2 ↗');

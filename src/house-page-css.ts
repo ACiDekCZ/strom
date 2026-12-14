@@ -131,6 +131,8 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-ql-i:first-child { border-top: 0; }
 .hp .hp-qt { font-family: var(--font-serif); font-size: 16px; flex: 1 1 260px; min-width: 0; }
 .hp .hp-ql-r { flex: 0 0 auto; }
+/* What of the house's look is not known (1214): the section's note, not a question's serif heading. */
+.hp .hp-look-unk-t { flex: 1 1 260px; min-width: 0; font-size: 14px; color: var(--text-light); }
 .hp .hp-ql-s { flex: 1 1 100%; font-size: 12.5px; color: var(--text-faint); }
 
 /* sources and materials */
