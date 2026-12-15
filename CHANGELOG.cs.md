@@ -17,7 +17,7 @@
 - Mapa na stránce domu ukáže dům na úrovni ulice i tehdy, když poloha domu z výzkumu dorazí až po otevření stránky.
 - Výstupy pro druhé skryjí i přezdívku a jiné tvary jména žijící osoby, nejen celé jméno.
 - **Načtení verze výzkumu zachová nastavení stromu**: výchozí osoba a pohled, naposledy zobrazená osoba, zámek osoby, hlavní vztah, zprávy kontroly stromu a *Historie sloučení* zůstanou, jak byly; sloučení, přes které se verze načetla, zůstane v historii jako *načtena verze výzkumu* s datem, bez možnosti vrátit. Hlavní vztah je nastavení aplikace a už se nenabízí jako změna k odeslání.
-- Drobné opravy: skloňování ve *Sloučit osoby*, akce řádku v *Tabulce*, seznam *Hledat ve stromu…* při psaní neposkakuje, zdroje osoby a kontrola čtení označí vybraný řádek jako zbytek aplikace, dům s neznámou podobou ukáže větu výzkumu jako poznámku a fotka mezi materiály domu v *Domech* ukáže náhled místo prázdného čtverečku.
+- Drobné opravy: skloňování ve *Sloučit osoby*, akce řádku v *Tabulce*, seznam *Hledat ve stromu…* při psaní neposkakuje, zdroje osoby a kontrola čtení označí vybraný řádek jako zbytek aplikace, dům s neznámou podobou ukáže větu výzkumu jako poznámku a fotka mezi materiály domu v *Domech* ukáže náhled místo prázdného čtverečku. Změna, kterou výzkum sám nezapsal, říká důvod podle druhu: *odstraněno jen tady* u odebrání, *vztah dítěte jen tady: výzkum si ponechal svůj* u vztahu dítěte, *jen poznamenáno* u ostatního. *Na mapě* u obce v *Domech* ukáže její domy i při pomalém spojení s výzkumem: mapa se hned otevře na obci a domy zarámuje, jak přicházejí jejich polohy.
 
 ## 3.38.0
 
