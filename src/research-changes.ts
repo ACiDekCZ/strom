@@ -516,7 +516,8 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
         } else if (stable(a) !== stable(b)) {
             const sameSet = a.childIds.length === b.childIds.length && a.childIds.every(c => b.childIds.includes(c));
             if (sameSet && a.childIds.some((c, i) => b.childIds[i] !== c)) kinds.add('childOrder');
-            if (!!a.isPrimary !== !!b.isPrimary) kinds.add('mainMarriage');
+            // The main relationship is the app's setting, never a change to send (K077): no 'mainMarriage' any more
+            // (the kind stays for rows of sends recorded before).
             if ((a.startStatus ?? '') !== (b.startStatus ?? '') || (a.endStatus ?? '') !== (b.endStatus ?? '')) kinds.add('marriageEvidence');
             // The couple's photo (spec 107): a new or other one, or taken off.
             if (differs(a.photo, b.photo)) kinds.add(b.photo ? 'photo' : 'photoRemoved');

@@ -95,7 +95,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
 import { gedcomText } from '../ged-export-images.js';
-import { settleMergeHold } from '../merge/research-hold.js';
+import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
 /** A person's conflicts less those still open that were decided since (`settled`, by id); the same list when none goes. */
 function withoutSettled(list: ResearchConflict[], settled: Set<string> | null): ResearchConflict[] {
@@ -3036,6 +3036,8 @@ export const researchSyncMethods = uiModule({
             return undefined;
         }
         if (before) TreeManager.patchResearchLink(treeId, { syncedAt: before.syncedAt, sent: before.sent });
+        // The merges as they were before the load: one not sent holds the tree again (K077).
+        syncMergeHold(treeId, DataManager.getData());
         patchResearchAutoState(treeId, { loadBackup: undefined, held: undefined });
         fpCache = null;
         // A75, A92, 8a: the tree as it was drawn anew under the canvas overlay (painted first).

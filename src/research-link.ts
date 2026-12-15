@@ -9,7 +9,7 @@
  */
 
 import { keepPersonListData } from './person-lists-data.js';
-import { keepTreeState } from './tree-state.js';
+import { keepTreeRecords, keepTreeState } from './tree-state.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace } from './types.js';
 import { isPrimaryName } from './model-values.js';
 import { APP_VERSION } from './version.js';
@@ -1846,41 +1846,61 @@ function fnv1a(text: string, seed: number): number {
  * reads against `_STROM_HEAD`): only what differs from the research's own
  * (confirmationEdits) counts, so a tree with no such edit keeps the
  * fingerprint it had. People without such a field are the same objects.
+ * A person's lock (K077, PERSON_STATE_KEYS) is the app's too; `settings`
+ * keeps it, as fingerprints made before 3.39 did (fingerprintLike).
  */
-function withoutAppLocal(persons: StromData['persons']): StromData['persons'] {
+function withoutAppLocal(persons: StromData['persons'], settings = false): StromData['persons'] {
     let out: StromData['persons'] | null = null;
     for (const [id, p] of Object.entries(persons)) {
         if (p?.dismissedMarriedSuggestion === undefined && p?.confirmed === undefined && p?.researchVerify === undefined
-            && p?.changedAt === undefined) continue;
+            && p?.changedAt === undefined && (settings || p?.isLocked === undefined)) continue;
         out ??= { ...persons };
-        const { dismissedMarriedSuggestion: _local, confirmed: _confirmed, researchVerify: _verify, changedAt: _changed, ...rest } = p;
+        const { dismissedMarriedSuggestion: _local, confirmed: _confirmed, researchVerify: _verify, changedAt: _changed, ...all } = p;
+        // The lock where it stood in the person (the older fingerprints' text).
+        const { isLocked: _locked, ...unlocked } = all;
+        const rest = settings ? all : unlocked;
         const edits = confirmationEdits(p);
         out[id as PersonId] = (Object.keys(edits).length ? { ...rest, confirmed: edits } : rest) as Person;
     }
     return out ?? persons;
 }
 
-/** Couples without the research's verification and their id there, with their confirmation edits (see withoutAppLocal). */
-function couplesWithoutAppLocal(partnerships: StromData['partnerships']): StromData['partnerships'] {
+/**
+ * Couples without the research's verification and their id there, with their confirmation edits (see withoutAppLocal),
+ * and without the main relationship (K077, PARTNERSHIP_STATE_KEYS: the app's setting; `settings` keeps it).
+ */
+function couplesWithoutAppLocal(partnerships: StromData['partnerships'], settings = false): StromData['partnerships'] {
     let out: StromData['partnerships'] | null = null;
     for (const [id, ps] of Object.entries(partnerships)) {
-        if (ps?.confirmed === undefined && ps?.researchVerify === undefined && ps?.researchId === undefined) continue;
+        if (ps?.confirmed === undefined && ps?.researchVerify === undefined && ps?.researchId === undefined
+            && (settings || ps?.isPrimary === undefined)) continue;
         out ??= { ...partnerships };
-        const { confirmed: _confirmed, researchVerify: _verify, researchId: _id, ...rest } = ps;
+        const { confirmed: _confirmed, researchVerify: _verify, researchId: _id, ...all } = ps;
+        const { isPrimary: _primary, ...notPrimary } = all;
+        const rest = settings ? all : notPrimary;
         const edits = confirmationEdits(ps);
         out[id as PartnershipId] = (Object.keys(edits).length ? { ...rest, confirmed: edits } : rest) as Partnership;
     }
     return out ?? partnerships;
 }
 
-/** The parts of a tree the user can change (see contentFingerprint). */
-function fingerprintParts(raw: StromData): unknown[] {
+/** Whether a person is locked or a couple is the main relationship (the settings fingerprints before 3.39 counted). */
+function hasSettings(data: StromData): boolean {
+    return Object.values(data.persons ?? {}).some(p => p?.isLocked !== undefined)
+        || Object.values(data.partnerships ?? {}).some(u => u?.isPrimary !== undefined);
+}
+
+/**
+ * The parts of a tree the user can change (see contentFingerprint). `settings`: with a person's lock and the main
+ * relationship, as the fingerprints made before 3.39 (K077).
+ */
+function fingerprintParts(raw: StromData, settings = false): unknown[] {
     // The "?" families the conversion made count as the parent links they were (src/single-parent.ts):
     // a tree in step with the research before the conversion stays in step after it.
     const data = withoutConvertedStandIns(raw);
     return [
-        withoutAppLocal(data.persons ?? {}),
-        couplesWithoutAppLocal(data.partnerships ?? {}),
+        withoutAppLocal(data.persons ?? {}, settings),
+        couplesWithoutAppLocal(data.partnerships ?? {}, settings),
         data.sources ?? null,
         // Without the app's own bookkeeping of a location (who, when, "Keep"):
         // the research never has it, a tree in step stays in step.
@@ -1927,23 +1947,33 @@ function imageToken(url: string): string {
  * Images count by length and a sample (imageToken).
  */
 export function contentFingerprint(data: StromData): string {
-    const text = JSON.stringify(fingerprintParts(data), (_key, value) =>
+    return fingerprintWith(data, false);
+}
+
+function fingerprintWith(data: StromData, settings: boolean): string {
+    const text = JSON.stringify(fingerprintParts(data, settings), (_key, value) =>
         typeof value === 'string' && ((value.length >= 1024 && value.startsWith('data:')) || isPoolRef(value)) ? imageToken(value) : value);
     return `${FINGERPRINT_V2}${textFingerprint(text)}`;
 }
 
-/** The fingerprint before images counted by sample (links synced by older versions). */
+/** The fingerprint before images counted by sample (links synced by older versions; a person's lock and the main relationship counted). */
 function legacyFingerprint(data: StromData): string {
-    const text = JSON.stringify(fingerprintParts(data));
+    const text = JSON.stringify(fingerprintParts(data, true));
     return textFingerprint(text);
 }
 
 /**
  * The tree's fingerprint in the same format as `stored` (a link synced by an
- * older version keeps the old format until the next sync rewrites it).
+ * older version keeps the old format until the next sync rewrites it). A
+ * fingerprint made before 3.39 counted a person's lock and the main
+ * relationship (K077): a tree with either still matches it, so it does not
+ * turn "changed" by the update; the next sync writes the current one.
  */
 export function fingerprintLike(data: StromData, stored: string | undefined): string {
-    return stored !== undefined && !stored.startsWith(FINGERPRINT_V2) ? legacyFingerprint(data) : contentFingerprint(data);
+    if (stored !== undefined && !stored.startsWith(FINGERPRINT_V2)) return legacyFingerprint(data);
+    const current = contentFingerprint(data);
+    if (stored === undefined || current === stored || !hasSettings(data)) return current;
+    return fingerprintWith(data, true) === stored ? stored : current;
 }
 
 /** Whether `stored` is in the current format (fingerprintLike of it is contentFingerprint). */
@@ -3386,10 +3416,12 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
     // research's GEDCOM carries the coordinates only (spec 034).
     // The lists of people and the date each person came into the tree are the
     // tree's own (spec 084 §8): a person new here gets the research's date or now.
-    // Where the work stands and how the tree opens, and each person's settings (K077, src/tree-state.ts).
-    const data = keepTreeState(keepPersonListData(
+    // Where the work stands and how the tree opens, each person's and couple's settings, the tree check's
+    // reports and the merge history (K077, src/tree-state.ts).
+    const now = new Date().toISOString();
+    const data = keepTreeRecords(keepTreeState(keepPersonListData(
         keepPlaceOrigins(carryOverTreeDecisions({ ...next, persons, ...(unionsChanged ? { partnerships } : {}), ...(sources ? { sources } : {}), ...(mediaChanged ? { media } : {}) }, previous), previous),
-        previous, new Date().toISOString()), previous);
+        previous, now), previous), previous, now);
     return { data, lost, carried };
 }
 

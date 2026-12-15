@@ -24,12 +24,14 @@ function linkOf(treeId: TreeId): ResearchLink | undefined {
 /**
  * The merges of `data` not in the research yet: written into the tree
  * itself (not a new tree), not undone, not sent, and newer than the
- * tree's last send (a merge from before the tree was sent went with it).
+ * tree's last send (a merge from before the tree was sent went with it),
+ * and no version of the research loaded over it since (what it brought was
+ * replaced: nothing of it waits, K077).
  */
 export function unsentMerges(data: StromData | null | undefined, link: ResearchLink | undefined): MergeRecord[] {
     if (!data?.merges?.length || !link || link.copy) return [];
     const since = link.sent?.at ?? '';
-    return data.merges.filter(r => !r.target.newTree && r.state !== 'undone' && !r.sentAt && !r.sentToResearch && r.at > since);
+    return data.merges.filter(r => !r.target.newTree && r.state !== 'undone' && !r.sentAt && !r.sentToResearch && !r.loadedOver && r.at > since);
 }
 
 /** The hold the unsent merges make (undefined: none). */

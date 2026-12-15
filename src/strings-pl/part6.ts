@@ -405,6 +405,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             : `${numPl(a)} ${plPl(a, 'nowa', 'nowe', 'nowych')}`,
         openList: 'Otwórz zestawienie',
         undoEllipsis: 'Cofnij…',
+        histLoadedOver: (d: string) => `${d} wczytano wersję badania`,
+        histLoadedOverWhy: 'Wersja badania zastąpiła to, co wniosło scalenie: tu nie da się już go cofnąć.',
         histBackups: 'Kopie…',
         histChanges: 'Historia zmian…',
         recTitle: (d: string) => `Scalenie z ${d}`,

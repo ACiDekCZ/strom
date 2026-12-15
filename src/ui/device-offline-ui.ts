@@ -32,6 +32,7 @@ import { deviceDrafts, loadDeviceDraft, saveDeviceDraft, dropDeviceDraft, type D
 import { onGatewayOutcome } from '../device/gateway-client.js';
 import { formatLiveClock } from '../live-time.js';
 import type { TreeId } from '../types.js';
+import { keepTreeState } from '../tree-state.js';
 
 /** Why the device is without its computer (null: connected, or not in the device mode). */
 export type DeviceDownKind = 'unreachable' | 'moved' | 'offline' | 'unpaired';
@@ -366,7 +367,8 @@ export const deviceOfflineMethods = uiModule({
                 if (unpaired) await this.forgetDeviceTrees();
                 else {
                     const base = this.researchChangesBase();
-                    if (base && base !== 'same') DataManager.replaceWithSourceData(base.treeId, base.base);
+                    // The research's last version, with the tree's state of now (default person and view, last focus, K077).
+                    if (base && base !== 'same') DataManager.replaceWithSourceData(base.treeId, keepTreeState(base.base, DataManager.getData()));
                 }
             },
         });

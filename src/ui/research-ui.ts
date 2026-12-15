@@ -71,6 +71,7 @@ import {
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
 import { keepTreeOwn } from '../research-keep.js';
+import { syncMergeHold } from '../merge/research-hold.js';
 import { uiModule } from './module.js';
 import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.js';
 import { returnFocusAfterViewer } from './sources.js';
@@ -3557,6 +3558,8 @@ export const researchUiMethods = uiModule({
             // Asked with them and they did not come (the file with its images in it): its writes only add.
             else if (treeAsksAppMedia(this.researchStatusOf(source.treeId)?.features, includeImages)) this.researchMediaMissed(treeId, source.treeId);
             this.researchKeepCopy(treeId, base);
+            // The merges the load replaced wait for no send any more (K077, keepTreeRecords): their hold goes.
+            syncMergeHold(treeId, loaded);
         }
         if (copied) TreeManager.detachAsCopy(copied, { treeId, name: TreeManager.getTreeMetadata(treeId)?.name ?? '' });
         // "Restore the state before loading", offered while the tree is just what was loaded.
@@ -5622,6 +5625,8 @@ export const researchUiMethods = uiModule({
         }, { agentless: this.researchAgentlessFor(s.researchId, header.mode === 'archive' ? { mode: 'archive' } : undefined) });
         if (!titlesIn) TreeManager.patchResearchLink(s.treeId, { titlesIn: undefined });
         this.researchKeepCopy(s.treeId, base);
+        // The merges the load replaced wait for no send any more (K077, keepTreeRecords): their hold goes.
+        syncMergeHold(s.treeId, loaded);
         // With the tree's own files (asked only while images are taken): the base of the next return (spec 108 §5).
         if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carry?.carried ?? 0);
         // Asked with them and they did not come (the file with its images in it): its writes only add.

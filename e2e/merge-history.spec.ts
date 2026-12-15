@@ -260,6 +260,27 @@ test('An edit since the merge: Stays because it changed since with Keep chosen; 
     await expect(u.locator('.merge-undo-partly')).toContainText('2 people already removed');
 });
 
+test('A merge the research\'s version loaded over (K077): the history keeps it, says so instead of Undo, its record offers no undo', async ({ page }) => {
+    await mergedTree(page);
+    // As a research load leaves it (keepTreeRecords): the record kept, marked; stored and read back after a reload.
+    await page.evaluate(() => {
+        const dm = window.Strom.DataManager;
+        dm.getData().merges![0].loadedOver = new Date(2026, 10, 24, 9, 0).toISOString();
+        dm.resaveCurrent();
+    });
+    await reloadApp(page);
+    const h = await openHistory(page);
+    const row = h.locator('.merge-hist-row');
+    await expect(row.locator('button[data-act="undo"]')).toHaveCount(0);
+    await expect(row.locator('.merge-hist-loaded')).toHaveText('Research version loaded 11/24/2026');
+    await expect(row.locator('.merge-hist-loaded')).toHaveAttribute('title', 'The research\'s version replaced what the merge brought: it can no longer be undone here.');
+    await row.locator('button[data-act="open"]').click();
+    const rec = page.locator('#merge-record-modal');
+    await expect(rec).toHaveClass(/active/);
+    await expect(rec).toContainText('Research version loaded 11/24/2026. The research\'s version replaced what the merge brought');
+    await expect(rec.locator('.merge-s6-act')).not.toContainText(['Undo the merge…']);
+});
+
 test('A locked tree: the undo says why and offers no removal', async ({ page }) => {
     await mergedTree(page);
     await page.evaluate(() => window.Strom.TreeManager.toggleTreeLock(window.Strom.DataManager.getCurrentTreeId()));

@@ -124,14 +124,17 @@ describe('changes beyond the people', () => {
         expect(diffByPerson(base, cur)).toEqual([{ personId: 'p3', name: 'Petr Dvořák', kinds: ['citation'] }]);
     });
 
-    it('couples: the children\'s order, the main marriage, the wedding\'s evidence', () => {
+    it('couples: the children\'s order, the wedding\'s evidence; the main relationship is the app\'s setting, no change (K077)', () => {
         const base = baseCopy(tree());
         const cur = copyOf(tree());
         const u = cur.partnerships['u1' as PartnershipId];
         u.childIds = [P('p4'), P('p3')];
         u.isPrimary = true;
         u.startStatus = 'proven';
-        expect(diffOther(base, cur)!.couples).toEqual([{ partnershipId: 'u1', p1: P('p1'), p2: P('p2'), kinds: ['childOrder', 'mainMarriage', 'marriageEvidence'] }]);
+        expect(diffOther(base, cur)!.couples).toEqual([{ partnershipId: 'u1', p1: P('p1'), p2: P('p2'), kinds: ['childOrder', 'marriageEvidence'] }]);
+        const primary = copyOf(tree());
+        primary.partnerships['u1' as PartnershipId].isPrimary = true;
+        expect(diffOther(base, primary)?.couples ?? []).toEqual([]);
         // A changed wedding date is the partners' change (diffByPerson), not a couple row.
         const date = copyOf(tree());
         date.partnerships['u1' as PartnershipId].startDate = '1902';

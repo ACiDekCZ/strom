@@ -1,6 +1,8 @@
 /**
- * K077: the tree's state (the default person and view, the last focus) and a
- * person's settings (the lock) stay when a version of the research is loaded
+ * K077: the tree's state (the default person and view, the last focus), a
+ * person's and a couple's settings (the lock, the main relationship) and the
+ * tree's records (the tree check's reports, the merge history: no undo, no
+ * send waiting after the load) stay when a version of the research is loaded
  * over the tree — by hand (applyResearch) or followed live: both put the
  * version over the tree through keepTreeOwn, stabilizeIds and carryOverMedia.
  * And every field of StromData is named in STROM_DATA_FIELDS, every field of
@@ -12,13 +14,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
-import { carryOverMedia, stabilizeIds } from '../research-link.js';
+import { carryOverMedia, stabilizeIds, contentFingerprint, fingerprintLike } from '../research-link.js';
 import { keepTreeOwn } from '../research-keep.js';
-import { keepTreeState, copyTreeState, STROM_DATA_FIELDS, TREE_STATE_KEYS, PERSON_STATE_KEYS } from '../tree-state.js';
+import { keepTreeState, keepTreeRecords, copyTreeState, STROM_DATA_FIELDS, TREE_STATE_KEYS, PERSON_STATE_KEYS, PARTNERSHIP_STATE_KEYS } from '../tree-state.js';
+import { unsentMerges } from '../merge/research-hold.js';
+import { canUndoRecord } from '../merge/undo-view.js';
 import { startupPerson } from '../default-person.js';
 import { migrateData } from '../data.js';
 import { LAST_FOCUSED } from '../model-values.js';
-import type { PersonId, StromData } from '../types.js';
+import type { MergeRecord, PartnershipId, PersonId, ResearchLink, StromData } from '../types.js';
 import { STROM_DATA_VERSION } from '../version.js';
 
 const PEOPLE = [
@@ -142,7 +146,94 @@ describe('a person\'s settings through a research load', () => {
     it('PERSON_STATE_KEYS are all the person fields of the kind', () => {
         expect([...PERSON_STATE_KEYS]).toEqual(['isLocked']);
     });
+
+    it('the main relationship stays (by hand and as sent and given back); a couple gone takes nothing', () => {
+        const previous = load(GED());
+        const u = Object.keys(previous.partnerships)[0] as PartnershipId;
+        previous.partnerships[u].isPrimary = true;
+        for (const next of [load(GED()), roundTrip(previous)]) {
+            expect(asLoaded(next, previous).partnerships[u].isPrimary).toBe(true);
+        }
+        const without = load(GED(PEOPLE, []));
+        expect(Object.values(asLoaded(without, previous).partnerships).some(p => p.isPrimary)).toBe(false);
+        expect([...PARTNERSHIP_STATE_KEYS]).toEqual(['isPrimary']);
+    });
+
+    it('a lock and the main relationship are no change to send: the fingerprint stays, an older one (counting them) still matches', () => {
+        const set = (): StromData => {
+            const d = FIXED();
+            d.persons['i1' as PersonId].isLocked = true;
+            d.partnerships['u1' as PartnershipId].isPrimary = true;
+            return d;
+        };
+        expect(contentFingerprint(set())).toBe(contentFingerprint(FIXED()));
+        // The fingerprint 3.39.0-beta.5 stored for this tree (the lock and the main relationship counted):
+        // the tree as it was then is still in step with it, not "changed" by the update.
+        expect(contentFingerprint(set())).not.toBe(FINGERPRINT_3_39_B5);
+        expect(fingerprintLike(set(), FINGERPRINT_3_39_B5)).toBe(FINGERPRINT_3_39_B5);
+        // Changed since: not in step; the current fingerprint is what a sync writes.
+        const changed = set();
+        changed.persons['i2' as PersonId].firstName = 'Marta';
+        expect(fingerprintLike(changed, FINGERPRINT_3_39_B5)).toBe(contentFingerprint(changed));
+        // The lock taken off since: the tree without settings has the current fingerprint only.
+        expect(fingerprintLike(FIXED(), FINGERPRINT_3_39_B5)).toBe(contentFingerprint(FIXED()));
+    });
 });
+
+/** A merge into the tree that brought Vojtěch, not sent yet. */
+const MERGE = (d: StromData): MergeRecord => ({
+    id: 'm1', at: '2026-12-10T10:00:00.000Z',
+    source: { kind: 'ged', label: 'lhotakovi.ged', persons: 1 },
+    target: { name: 'Lhotákovi', newTree: false },
+    counts: { joined: 0, added: 1, skipped: 0, pending: 0, total: 1, fieldChanges: 0, fieldFills: 0, differencesKept: 0, alongside: 0,
+        partnerships: 0, links: 1, sourcesJoined: 0 },
+    state: 'valid', added: [idOf(d, 'Vojtěch')], joined: [], fields: [], partnerships: [], sources: [], places: [], media: [],
+});
+
+describe('the merge history through a research load (K077)', () => {
+    const link = { id: 'r1', sent: { at: '2026-12-01T10:00:00.000Z' } } as unknown as ResearchLink;
+
+    it('a merge not sent: before the load it holds the tree and can be undone; after it, neither, the history keeps it', () => {
+        const previous = load(GED());
+        previous.merges = [MERGE(previous)];
+        expect(unsentMerges(previous, link).map(r => r.id)).toEqual(['m1']);
+        expect(canUndoRecord(previous.merges[0])).toBe(true);
+        for (const next of [load(GED()), load(GED_WITHOUT_VOJTECH), roundTrip(previous)]) {
+            const out = asLoaded(next, previous);
+            expect(out.merges?.map(r => r.id)).toEqual(['m1']);
+            expect(out.merges![0].loadedOver).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+            expect(unsentMerges(out, link)).toEqual([]);
+            expect(canUndoRecord(out.merges![0])).toBe(false);
+        }
+        expect(previous.merges[0].loadedOver).toBeUndefined();
+    });
+
+    it('a later load keeps the first load\'s time; a stored record keeps the mark', () => {
+        const previous = load(GED());
+        previous.merges = [{ ...MERGE(previous), loadedOver: '2026-12-11T10:00:00.000Z' }];
+        expect(keepTreeRecords(load(GED()), previous, '2026-12-15T10:00:00.000Z').merges![0].loadedOver).toBe('2026-12-11T10:00:00.000Z');
+        expect(migrateData({ ...previous, version: STROM_DATA_VERSION }).merges![0].loadedOver).toBe('2026-12-11T10:00:00.000Z');
+    });
+
+    it('a tree without records: the version itself', () => {
+        const next = load(GED());
+        expect(keepTreeRecords(next, load(GED()), '2026-12-15T10:00:00.000Z')).toBe(next);
+    });
+});
+
+/** A tree of fixed ids (a parsed one gets new ids each time). */
+const FIXED = (): StromData => ({
+    version: STROM_DATA_VERSION,
+    persons: {
+        i1: { id: 'i1', firstName: 'Jan', lastName: 'Lhoták', gender: 'male', partnerships: ['u1'], parentIds: [], childIds: ['i3'] },
+        i2: { id: 'i2', firstName: 'Marie', lastName: 'Lhotáková', gender: 'female', partnerships: ['u1'], parentIds: [], childIds: ['i3'] },
+        i3: { id: 'i3', firstName: 'Vojtěch', lastName: 'Lhoták', gender: 'male', partnerships: [], parentIds: ['i1', 'i2'], childIds: [] },
+    },
+    partnerships: { u1: { id: 'u1', person1Id: 'i1', person2Id: 'i2', childIds: ['i3'], status: 'married' } },
+} as unknown as StromData);
+
+/** contentFingerprint of FIXED with Jan locked and the couple the main relationship, made by 3.39.0-beta.5 (14accf81). */
+const FINGERPRINT_3_39_B5 = 'v2-er-1k446ow-s01a0u';
 
 describe('copyTreeState (a satellite window\'s edit, a merge into the tree)', () => {
     it('takes the state as it is, a key the source lacks is removed', () => {
@@ -197,6 +288,14 @@ describe('every field of StromData is named, the tree\'s own ones survive a rese
         personListsDeleted: () => [{ id: 'l0', at: '2026-12-01T10:00:00.000Z' }],
         imports: () => [{ id: 'G1', program: 'Gramps', at: '2026-11-01T10:00:00.000Z', file: 'lhotakovi.ged' }],
         houses: () => ({ 'lhota|cp:12': { name: 'U Lhotáků' } }),
+        healthReports: () => [{ id: 'h1', at: '2026-12-01T10:00:00.000Z', scope: { kind: 'tree' }, ai: ['A'], persons: 3,
+            errors: { errors: 1, warnings: 0, traces: 0 }, sources: [], steps: [], aiRun: 'C0001', aiState: 'done', aiOpen: 2 }],
+        merges: d => [MERGE(d)],
+    };
+    /** What a load makes of a sample (the rest: the sample itself). */
+    const AFTER_LOAD: Record<string, (v: unknown) => unknown> = {
+        // Kept for the history, marked as loaded over (no undo, no send waiting).
+        merges: v => (v as MergeRecord[]).map(r => ({ ...r, loadedOver: expect.any(String) })),
     };
 
     it('each field of the tree\'s own or of its state has a sample here (a new one: add it)', () => {
@@ -211,8 +310,9 @@ describe('every field of StromData is named, the tree\'s own ones survive a rese
             const previous = migrateData({ ...raw, version: STROM_DATA_VERSION });
             const value = (previous as unknown as Record<string, unknown>)[field];
             expect(value, 'the sample is a valid value').toBeDefined();
+            const after = AFTER_LOAD[field]?.(value) ?? value;
             for (const next of [load(GED()), roundTrip(previous)]) {
-                expect((asLoaded(next, previous) as unknown as Record<string, unknown>)[field]).toEqual(value);
+                expect((asLoaded(next, previous) as unknown as Record<string, unknown>)[field]).toEqual(after);
             }
         });
     }

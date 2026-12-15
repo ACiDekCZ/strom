@@ -137,10 +137,12 @@ test.describe('loading the research version: the tree\'s settings (K077)', () =>
     const state = (page: Page) => page.evaluate(() => {
         const d = window.Strom.DataManager.getData();
         const name = (id: string | undefined) => id ? (d.persons as Record<string, { firstName: string }>)[id]?.firstName ?? id : null;
-        return { person: d.defaultPersonId === '__last_focused__' ? 'last' : name(d.defaultPersonId), view: d.defaultView ?? null, focus: name(d.lastFocusPersonId) };
+        const anna = (Object.values(d.persons) as any[]).find(p => p.firstName === 'Anna');
+        return { person: d.defaultPersonId === '__last_focused__' ? 'last' : name(d.defaultPersonId), view: d.defaultView ?? null, focus: name(d.lastFocusPersonId),
+            locked: !!anna?.isLocked, main: (Object.values(d.partnerships) as any[]).some(u => u.isPrimary) };
     });
 
-    // (A locked person, kept too, is in the unit test: locking counts as a change here the research lacks, the load asks otherwise.)
+    // A locked person and the main relationship are the app's settings: no change to send, the load asks nothing more and keeps them.
     test('a default person and the view last used stay after the research\'s version loads; "last viewed" keeps where the tree was left', async ({ page }) => {
         await page.clock.install();
         await openResearch(page);
@@ -151,15 +153,18 @@ test.describe('loading the research version: the tree\'s settings (K077)', () =>
             const by = (n: string) => (Object.values(dm.getData().persons) as any[]).find(p => p.firstName === n).id;
             dm.setDefaultPerson(by('Anna'));
             dm.setDefaultView('last');
+            dm.updatePerson(by('Anna'), { isLocked: true });
+            dm.updatePartnership((Object.values(dm.getData().partnerships)[0] as any).id, { isPrimary: true });
         });
-        expect(await state(page)).toEqual({ person: 'Anna', view: 'last', focus: null });
+        const set = { person: 'Anna', view: 'last', focus: null, locked: true, main: true };
+        expect(await state(page)).toEqual(set);
         bridge.head = NEW_HEAD;
         bridge.treeGed = researchGed(NEW_HEAD, ['1 OCCU tesař']);
         await poll(page);
         await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
         await dialog(page).locator('#research-load-ok').click();
         await expect.poll(() => head(page)).toBe(NEW_HEAD);
-        expect(await state(page)).toEqual({ person: 'Anna', view: 'last', focus: null });
+        expect(await state(page)).toEqual(set);
         // "Last viewed": the person last focused stays too.
         await page.evaluate(() => {
             const dm = window.Strom.DataManager;
@@ -173,7 +178,7 @@ test.describe('loading the research version: the tree\'s settings (K077)', () =>
         await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
         await dialog(page).locator('#research-load-ok').click();
         await expect.poll(() => head(page)).toBe(third);
-        expect(await state(page)).toEqual({ person: 'last', view: 'last', focus: 'Jan' });
+        expect(await state(page)).toEqual({ ...set, person: 'last', focus: 'Jan' });
         expect(await page.evaluate(() => window.Strom.DataManager.getStartupFocus())).toMatchObject({ depthUp: 2, depthDown: 1 });
     });
 });

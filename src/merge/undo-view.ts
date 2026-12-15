@@ -47,9 +47,12 @@ export function historyLine(r: MergeRecord): string {
     return `${historySource(r)} · ${strings.mergeWizard.histCounts(c.added, c.joined, c.fieldChanges)}`;
 }
 
-/** The merge can be undone from the history (something left of it; a merge into a tree that was there). */
+/**
+ * The merge can be undone from the history (something left of it; a merge into a tree that was there;
+ * no version of the research loaded over it since, K077).
+ */
 export function canUndoRecord(r: MergeRecord): boolean {
-    return r.state !== 'undone' && !r.target.newTree;
+    return r.state !== 'undone' && !r.target.newTree && !r.loadedOver;
 }
 
 // ==================== THE LIST OF A RECORD (9b) ====================

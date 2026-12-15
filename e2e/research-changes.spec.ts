@@ -357,7 +357,7 @@ test.describe('changes per person after a send the research took nothing from', 
 test.describe('what will be sent beyond the people', () => {
     test.use({ viewport: DESKTOP });
 
-    /** Jan's birth in Kolín, two new sources and the register retitled, the main marriage, Kolín's coordinates, a variant. */
+    /** Jan's birth in Kolín, two new sources and the register retitled, the marriage's evidence, Kolín's coordinates, a variant. */
     async function sample(page: import('@playwright/test').Page, extraSources = 0): Promise<void> {
         await editJan(page, 'Kolín');
         await page.evaluate((extra) => {
@@ -368,7 +368,9 @@ test.describe('what will be sent beyond the people', () => {
             const s1 = Object.values(dm.getData().sources ?? {}).find((s: any) => s.title === 'Oddací matrika Čapkov') as any;
             dm.updateSource(s1.id, { title: 'Oddací matrika Čapkov 1880–1890' });
             const u = Object.values(dm.getData().partnerships)[0] as any;
+            // The main relationship is the app's setting, no change to send (K077); the marriage's evidence is one.
             dm.updatePartnership(u.id, { isPrimary: true });
+            u.startStatus = 'probable';
             dm.setPlaceGeos(new Map([['kolin', { lat: 50.0281, lon: 15.2006 }]]));
             dm.addSurnameGroup(['Fíšek', 'Fischek']);
             window.Strom.UI.refreshResearchSyncUi();
@@ -395,7 +397,7 @@ test.describe('what will be sent beyond the people', () => {
         await expect(sources.nth(0).locator('.research-changes-ctx')).toHaveText('not cited');
         await expect(sources.nth(1).locator('.research-changes-kinds')).toHaveText('new · transcript');
         await expect(panel.locator('[data-kind="couple"] .research-changes-name')).toHaveText('Josef Fíšek and Anna Svobodová');
-        await expect(panel.locator('[data-kind="couple"] .research-changes-kinds')).toHaveText('main marriage');
+        await expect(panel.locator('[data-kind="couple"] .research-changes-kinds')).toHaveText('marriage evidence');
         await expect(panel.locator('[data-kind="variants"]')).toContainText('for the surname Fíšek');
         // Places: one summary row, its list on demand.
         const toggle = panel.locator('[data-toggle="places"]');
@@ -456,7 +458,7 @@ test.describe('what will be sent beyond the people', () => {
         await sample(page);
         await page.locator('#research-sync-send-more').click();
         const panel = page.locator('#research-changes-panel');
-        // The main marriage and the surname variants stay in the app; sources, places and people are read.
+        // The marriage's evidence and the surname variants stay in the app; sources, places and people are read.
         await expect(panel.locator('[data-kind="couple"] .research-changes-tag')).toHaveText('app only');
         await expect(panel.locator('[data-kind="couple"] .research-changes-tag')).toHaveAttribute('title', 'The research does not read this; it stays in the app only.');
         await expect(panel.locator('[data-kind="variants"] .research-changes-tag')).toHaveText('app only');

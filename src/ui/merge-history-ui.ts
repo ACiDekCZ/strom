@@ -102,8 +102,11 @@ export const mergeHistoryMethods = uiModule({
         modal.querySelector('#merge-history-title')!.textContent = W.histTitle(treeName(treeId));
         const list = modal.querySelector<HTMLElement>('.merge-hist-list')!;
         list.innerHTML = records.map(r => {
+            // A research's version loaded since (K077): said where Undo stood, why in its title.
             const undo = canUndoRecord(r)
-                ? `<span class="merge-hist-sep" aria-hidden="true">·</span><button type="button" class="link-button" data-act="undo">${esc(W.undoEllipsis)}</button>` : '';
+                ? `<span class="merge-hist-sep" aria-hidden="true">·</span><button type="button" class="link-button" data-act="undo">${esc(W.undoEllipsis)}</button>`
+                : r.loadedOver && r.state !== 'undone' && !r.target.newTree
+                    ? `<span class="merge-hist-sep" aria-hidden="true">·</span><span class="merge-hist-loaded" title="${esc(W.histLoadedOverWhy)}">${esc(W.histLoadedOver(dayText(r.loadedOver)))}</span>` : '';
             return `<li class="merge-hist-row" data-id="${esc(r.id)}" data-state="${r.state}">
   <div class="merge-hist-top"><span class="merge-hist-at">${esc(writtenWhen(r.at))}</span><span class="merge-state-tag" data-state="${r.state}">${esc(stateLabel(r.state))}</span></div>
   <div class="merge-hist-what" title="${esc(historyLine(r))}">${esc(historyLine(r))}</div>
@@ -178,7 +181,8 @@ export const mergeHistoryMethods = uiModule({
         renderDone(body, env, list => renderGroupsReadOnly(list, key, () => recordGroups(record, data)), {
             title: W.doneTitle(name),
             tag: { text: stateLabel(record.state), state: record.state },
-            notes: [historyLine(record)],
+            notes: [historyLine(record), ...(record.loadedOver && !record.target.newTree && record.state !== 'undone'
+                ? [`${W.histLoadedOver(dayText(record.loadedOver))}. ${W.histLoadedOverWhy}`] : [])],
         });
         if (!modal.classList.contains('active')) {
             this.clearDialogStack();

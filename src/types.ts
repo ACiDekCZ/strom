@@ -2251,6 +2251,13 @@ export interface MergeRecord {
     sentIntake?: string;
     /** The undos so far: when, and the items undone (src/merge/undo-plan.ts item ids). */
     undone?: Array<{ at: string; items: string[] }>;
+    /**
+     * When a version of the tree's research was loaded over the tree after
+     * the merge (ISO, K077): the record stays for the history, but the merge
+     * is undone no more and waits for no send (the loaded version replaced
+     * what it brought).
+     */
+    loadedOver?: string;
 }
 
 export interface StromData {
