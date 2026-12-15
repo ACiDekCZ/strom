@@ -513,14 +513,27 @@ describe('a change only noted (why: report) is worded by its kind (K1215)', () =
             setLanguage(lang);
             const s = getStringsForLang(lang).sync;
             const of = (kind?: string) => ui.nwReason({ person: 'P0003', fact: '', why: 'report', ...(kind ? { kind } : {}) });
-            for (const kind of ['person.gone', 'fact.gone', 'name.gone', 'child.gone', 'partner.gone', 'person.removed', 'fact.uncite'])
+            for (const kind of ['person.gone', 'fact.gone', 'name.gone', 'child.gone', 'partner.gone', 'person.removed', 'fact.uncite',
+                'fact.part', 'source.retract', 'media.photo.removed', 'media.couplePhoto.removed', 'media.attachment.removed', 'media.unlink'])
                 expect(of(kind), `${lang} ${kind}`).toBe(s.notWrittenReport);
-            for (const kind of ['family.union', 'fact.changed', 'source.title', 'surname.group'])
+            for (const kind of ['family.union', 'fact.changed', 'source.title', 'surname.group', 'fact.part.note', 'fact.main', 'media.link'])
                 expect(of(kind), `${lang} ${kind}`).toBe(s.notWrittenReportNoted);
             expect(of(), lang).toBe(s.notWrittenReport);
             // Every language has its own words for both.
             expect(s.notWrittenReportNoted).not.toBe(s.notWrittenReport);
             if (lang !== 'en') expect(s.notWrittenReportRelation).not.toBe(getStringsForLang('en').sync.notWrittenReportRelation);
+        }
+    });
+
+    it('a person taken off an event the research only noted (fact.part, its answer of 15 Dec): "removed here only" again', () => {
+        const reply = sanitizeSyncReply({ ok: true, inbox: false, changes: 3, applied: 2, intake: 'R20261215160502017-5c1d',
+            notWritten: [{ kind: 'fact.part', person: 'P0003', fact: 'BIRT', why: 'report', code: 'report',
+                params: { person: 'P0003', fact: 'BIRT', event: 'E0012' } }] }, CODES);
+        const [item] = replyNotWritten(reply, { written: true, codes: true, removedOn: true }).items;
+        expect(item).toMatchObject({ kind: 'fact.part', why: 'report' });
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            expect(ui.nwReason(item), lang).toBe(getStringsForLang(lang).sync.notWrittenReport);
         }
     });
 

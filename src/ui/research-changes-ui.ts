@@ -268,13 +268,16 @@ function coupleFocus(ch: CoupleChange, data: StromData): PersonId | null {
 /** The reasons an older research says in `why`, by the code that says the same (`person.removed`: removed). */
 const NW_TODAY_WHY: Record<string, string> = { kept: 'kept', report: 'report', pick: 'pick', 'person.removed': 'removed', takenBack: 'takenBack' };
 
-/** The research's kinds of a removal: something gone, a person removed, a citation taken off, a source retracted. */
-const REMOVAL_KINDS = /(\.gone|\.uncite|^person\.removed|^source\.retract)$/;
+/**
+ * The research's kinds of a removal: something gone, a person removed, a person taken off an event (`fact.part`; never
+ * `fact.part.note`), a citation taken off, a source retracted, a file's place taken off (`media.*.removed`, `media.unlink`).
+ */
+const REMOVAL_KINDS = /(\.gone|\.uncite|\.removed|^fact\.part|^source\.retract|^media\.unlink)$/;
 
 /**
  * A change the research only noted (`why: report`), by its kind: "removed here
  * only" for a removal alone (a person, a name, a fact, a child or partner gone,
- * a citation taken off); a child's relationship and any other kind their own
+ * a person taken off an event, a citation taken off); a child's relationship and any other kind their own
  * words. Without a kind (an item kept before kinds were kept): the removal's
  * words, as before.
  */
