@@ -17,6 +17,11 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 - A house page's map shows the house at street level also when the research's location of the house arrives after the page opened.
 - Outputs for others also hide a living person's nickname and the other forms of the name, not only the whole name.
 - **Loading a research version keeps the tree's setup**: the default person and view, the person last viewed, a person's lock, the main relationship, the tree check's reports and the *Merge history* stay as they were; a merge it loaded over stays in the history as *Research version loaded* with its date, without Undo. The main relationship is a setting of the app and is no longer offered as a change to send.
+- The *Tree check* choice has the help mark *?* at *Built-in checks* and *AI checks*: it opens the guide at that part.
+- An AI check started in the *Tree check* choice is no longer lost when the research sends its built-in results late. An AI check that could not start (the research not running) is said in *AI findings* with *Check with AI…*, and a report without an AI check says so.
+- A link of a *Tree check* report that leads to a person leaves *← Back to Tree check* in the tree: it opens the same report at the same place.
+- With *Family houses* on, the map can switch off its last kind of places too and shows the houses alone.
+- A portrait's crop whose original picture is not in the tree is no longer dropped: it goes back to the research unchanged.
 - Smaller fixes: the Czech wording of *Merge people*, the row actions in the *Table*, the list of *Search the tree…* no longer jumps while typing, the person's sources and a reading check mark the selected row like the rest of the app, a house whose look is not known shows the research's sentence as a note, and a photo among a house's materials in *Houses* shows its preview instead of an empty square. A change the research did not write by itself says why by its kind: *removed here only* for a removal, *child's relationship only here: the research keeps its own* for a child's relationship, *only noted* for anything else. *On the map* at a village in *Houses* shows its houses also when the connection to the research is slow: the map opens at the village at once and frames the houses as their locations come.
 
 ## 3.38.0

@@ -202,9 +202,17 @@ empfohlenen Schritt.
     der Forschung beschreibt [A5.1.4](#A5.1.4). Nach einer fertigen KI-Prüfung kann die KI die Reihenfolge ändern
     ([A5.1.9](#A5.1.9)).
   - Gezeigt werden die ersten 10 Schritte, weitere hinter „und 4 weitere Schritte ›“.
+- **In der Wahl:** die Liste **Eingebaute Prüfungen** in der Wahl **Stammbaum-Prüfung** ([A5.1.2](#A5.1.2)) nennt
+  die Prüfungen in dieser Reihenfolge: **Fehler in den Daten**, **Vollständigkeit und Belege**, bei einem Stammbaum
+  aus einer Forschung, die ihre Zeilen sendet, die 10 Zeilen der Forschung von **Sicherheit der Forschungsangaben**
+  bis **Wachstum des Stammbaums** ([A5.1.4](#A5.1.4)), dann **Struktur**, **Datensicherheit**, **Abdeckung der
+  Vorfahren**, **Zu bestimmende Orte** und in einem Stammbaum mit Hausnummern **Häuser**. Mit den Zeilen der
+  Forschung sind es 16 Positionen (mit Häusern 17), ohne sie 6 (7). Ab App 3.37.0 sind die Zeilen der Forschung in
+  der Liste bei ausgeschalteter Forschung ausgegraut.
 - **Bedienung:** was jede Prüfung sucht und was sich mit einem Befund tun lässt: [A5.11](#A5.11).
 - **Gilt seit:** App 3.33.0
 
+<!-- zdroj: ve volbě: app:c10e7295, a4d0487a src/ui/tree-health-dialog-ui.ts healthDialogHtml (app: secErrors, srcEvidence, srcStructure, srcSafety, srcAncestors, srcPlaces, srcHouses jen hasNumberedHouse; withResearch part ok|off: app[0..1] + RESEARCH_HEALTH_ROWS + app[2..]; off zašedlé bb85891d, v3.37.0; researchRows 1b446bf4, v3.33.0) · src/research-health.ts RESEARCH_HEALTH_ROWS (10) · strings.ts health.builtinsTitle, builtinsNote -->
 <!-- zdroj: app:988b0f86 src/tree-health.ts HEALTH_BACKUP_DAYS 30, HEALTH_STEPS_SHOWN 10, ANCESTOR_STEP_MAX_GEN 3, STEP_ORDER, buildBuiltinReport, healthSteps (errors jen report.errors.errors) · src/ui/tree-health-ui.ts healthFacts (fileCopyAt ?? createdAt, hasUnsavedChanges, isViewMode → null, ancestorGenerations, collectPlaces), rootOf (focus, defaultPersonId) · strings.ts health.src*, step*, link*, moreSteps · commit 2ecf9e43 · app:44031fb6 src/tree-health.ts healthScopeRoot (osoba, linie personIds[0]), src/ui/tree-health-ui.ts rootOf · app:63230199 src/tree-health.ts HEALTH_SOURCES houses, healthSourcesFor (count overlap + noTown, traces noLocation), src/ui/tree-health-ui.ts healthFacts houses (hasNumberedHouse, shown.issues), case 'houses' (linkErrors), strings.ts health.srcHouses, srcHousesOk, srcHousesValue · ověřeno na app:c10e7295 -->
 
 <a id="A5.1.4"></a>
@@ -313,6 +321,10 @@ neuen Bericht und einen davor.
 <a id="A5.1.6"></a>
 ### A5.1.6 KI-Prüfungen in der Wahl
 
+KI-Prüfungen macht der Forschungsagent: er liest die Daten und findet, was die eingebauten Prüfungen nicht sehen,
+korrigiert aber selbst nichts; jeder Befund ist ein Vorschlag, der erst durch die Annahme in die Arbeit kommt, und die
+Arbeit des Agenten verbraucht das KI-Abonnement.
+
 Bei einem Stammbaum aus der Forschung, die läuft und es kann, hat die Wahl **Stammbaum-Prüfung** den Abschnitt
 **KI-Prüfungen**: „Der Forschungsagent liest die Daten und schlägt Korrekturen vor. Ohne Annahme ändert sich nichts.
 Verbraucht das Abonnement.“ Die angekreuzten Prüfungen bekommt die Forschung als eine Aufgabe am Anfang der
@@ -332,6 +344,37 @@ Warteschlange ([A5.1.7](#A5.1.7)). Die eingebauten Prüfungen laufen immer, und 
 | F | **Zitat gegen Abschrift** | eine Angabe, deren zitierter Eintrag laut Abschrift von einer anderen Person oder einem anderen Jahr spricht | **aufwendig** |
 | J | **Familien und Lücken** | eine Lücke zwischen Taufen der Kinder, Geschwister gleichen Namens, eine Heirat nach der Geburt der Kinder | **aufwendig** |
 | K | **Lebenslauf und Zeit** | einen Paten nach dem Tod, einen Wohnort in der Abschrift gegen die Angaben | **aufwendig** |
+
+Beispiele von Befunden (erfunden; ein echter Befund nennt die Personen und Einträge und hat **Beleg ▸** mit wörtlichen
+Zitaten, [A5.1.8](#A5.1.8)) und die Aufgabenart, die aus einem angenommenen Befund in der **Warteschlange** entsteht
+([S4.2.4](S4-research-from-the-app.md#S4.2.4)):
+
+| Kode | Beispiel eines Befunds · Vorschlag | Angenommener Befund |
+|---|---|---|
+| G | „Der Vater von P… (Astende) wurde um 1835 in Lhota geboren; die Geburtsmatrik 1830–1850 kennt die Forschung, hat sie aber nicht durchsucht.“ · „Die Geburtsmatrik 1830–1850 durchsuchen.“ | Aufgabe **Kirchenbücher** |
+| A | „Die Erzählung von P… sagt ‚wurde in Lhota geboren‘, die Angabe der Geburt hat Dolní Lhota.“ · „Die Erzählung nach der Angabe korrigieren.“ | Aufgabe **Erzählungen** |
+| B | „Die Hypothese über den Vater von P… ist offen, aber der Eintrag der Hochzeit S… nennt den Vater.“ · „Die Hypothese nach dem Eintrag der Hochzeit entscheiden.“ | Aufgabe **Quellen außer Kirchenbüchern**; über die Hypothese entscheidet dann, wem die Wahl **Wer die Hypothesen entscheidet** das überlässt ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)) |
+| C | „Im Fotostapel sind 3 Aufnahmen geblieben, die niemand durchgesehen hat.“ · „Die übrigen Aufnahmen des Stapels durchsehen.“ | Aufgabe **Material** |
+| D | „‚Lhota‘ und ‚Lhota u Dolní Lhoty‘ bei den Taufen einer Familie sind wohl ein Ort.“ · „Den Ort vereinheitlichen.“ | Aufgabe **Quellen außer Kirchenbüchern** |
+| H | „Der Tod von P… in Lhota zitiert das Kirchenbuch einer anderen Pfarrei (S…).“ · „Den Eintrag im Kirchenbuch der Pfarrei von Lhota finden.“ | Aufgabe **Quellen außer Kirchenbüchern** |
+| I | „Schwestern aus einer Familie haben die Nachnamen ‚Horáková‘ (P…) und ‚Horák‘ (P…).“ · „Die Form des Nachnamens vereinheitlichen.“ | Aufgabe **Quellen außer Kirchenbüchern**, nach der Methodik nur ein Vorschlag |
+| L | „P… wohnt 1850–1870 in Lhota Nr. 12, und keine Quelle sagt das.“ · „Den Wohnort mit einer Quelle belegen.“ | Aufgabe **Quellen außer Kirchenbüchern** |
+| E | „P… ‚Joannes Horak‘ und P… ‚Jan Horák‘ haben dasselbe Geburtsjahr und dieselben Eltern.“ · „Beide Personen vergleichen; ist es eine, zusammenführen.“ | Aufgabe **Kirchenbücher**; Zusammenführen nach [R10.2](R10-people-and-hypotheses.md#R10.2) |
+| F | „Die Geburt von P… 1864 zitiert den Eintrag S…, dessen Abschrift von einer anderen Person und dem Jahr 1846 spricht.“ · „Den richtigen Eintrag finden und das Zitat korrigieren.“ | Aufgabe **Kirchenbücher** |
+| J | „Zwischen den Taufen der Kinder der Familie F… ist eine Lücke 1858–1866.“ · „Ein Kind in der Geburtsmatrik 1858–1866 suchen.“ | Aufgabe **Kirchenbücher** |
+| K | „P… ist laut Abschrift S… 1885 Pate, starb aber 1880.“ · „Prüfen, ob der Pate nicht eine andere Person gleichen Namens ist.“ | Aufgabe **Quellen außer Kirchenbüchern** |
+
+- **Annahme** (bei jeder Prüfung gleich): der Befund wird eine Aufgabe der Warteschlange der Forschung. Ziel der
+  Aufgabe ist der Vorschlag des Befunds, Gegenstand seine Einträge; die Aufgabe gehört zur Richtung des Berichts, sonst
+  zur aktiven Richtung, zu der die Einträge gehören. Im Stammbaum ändert die Annahme nichts; die Korrektur macht der
+  Agent bei seinem regulären Lauf, mit Verlauf und umkehrbar. Die Aufgabenart in der Tabelle ist die Vorgabe der
+  Prüfung; der Agent darf der Aufgabe beim Schreiben des Befunds eine andere geben. Bei einem Befund **nur ein
+  Vorschlag** (ein Wert, den der Benutzer geschrieben oder bestätigt hat oder der aus einem Stammbaum kam) sagt die
+  Aufgabe „– nur als Vorschlag (Werte der Nutzerin oder des Nutzers und des Stammbaums werden nie geändert)“.
+- **Ablehnung** (bei jeder Prüfung gleich): im Stammbaum und in der Warteschlange geschieht nichts. Denselben Befund
+  (dieselbe Prüfung, dieselben Einträge, dieselbe Art von Problem) schreibt der Agent in keinem weiteren Lauf erneut.
+  Die Ablehnung eines angenommenen Befunds verwirft seine Aufgabe, wenn sie nicht begonnen hat. **Rückgängig** bei
+  einem angenommenen und einem abgelehnten Befund: [A5.1.8](#A5.1.8).
 
 - **Grenzen:**
   - **Empfohlene wählen** kreuzt die empfohlenen Prüfungen an, **Keine** nimmt alle weg. Eine Prüfung mit der Marke
@@ -370,6 +413,7 @@ Warteschlange ([A5.1.7](#A5.1.7)). Die eingebauten Prüfungen laufen immer, und 
 - **Gilt seit:** App 3.33.0 (Forschung 1.38.0)
 
 <!-- zdroj: app:33725830, 19ca7c42, c10e7295 src/research-health-ai.ts AUDIT_TYPES (G, A, B, C, D, H, I, L, E, F, J, K), HEALTH_AI_CATALOG (heavy E, F, J, K; L houses), healthAiOffered, healthAiRecommended, healthAiPickOf, researchRunsHealthAi (health + health.ai), healthRunScopeOf (person P…, line G…, import null), lastDoneRun, postHealthRun, postHealthDry · src/ui/tree-health-dialog-ui.ts healthDialogAiGate (ready, gated: researchDeviceAllows health-run), healthDialogAiRead, healthDialogEstimate (250 ms), healthDialogAiHtml (importAiNote, is-off, ai-rec, ai-none, aiChanged jen s lastDone, aiBigTree HEALTH_BIG_TREE 2000 nebo est.large), healthDialogEstimateHtml, healthDialogHtml (aiNoResearch, aiWhatIs, aiOff, aiPhone, aiOld, aiUpdate jen active), healthDialogWithAi · src/ui/tree-health-findings-ui.ts healthAiStart (health.running → běžící), healthAiSectionHtml (import, data-kai import → scope tree, aiChanged) · src/research-link.ts health-run na zařízení ne · strings.ts health.aiTitle, aiNote, aiRecommended, aiNone, aiHeavy, aiTypes, aiChanged, aiMinutes, aiEstimate, aiEstimateWait, estBuiltin, aiBigTree, startCheck, aiAskFailed, importAiNote, importAi · research:d8742230 src/core/health.ts AUDIT_CATALOG, estimate (per100, LARGE_SCOPE 2000), changedOf (lastAiReport, changedSince) · src/core/live.ts POST /health {ai, scope, changed, dry}, 409 health.running · dirigent:ZADANI_UIX_091 Dotazy D1 · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ -->
+<!-- zdroj: ukázky a přijetí/odmítnutí: research:cc83c7f4 (1.38.0), 6c6106e9 src/core/audit.ts LEVEL_OF (A narrate, B enrich, C intake, D enrich, E link, F link, G locate, H enrich, I enrich, J locate, K enrich, L enrich; strom audit add --level jiný), decide (accept: úkol level nálezu, what = fix, subject records, linie zprávy nebo directionOf; dismiss: ruší otevřený úkol, audit.started), findingId (typ, záznamy, code) · src/core/taskkind.ts taskKind (narrate → story, intake → material, enrich → enrich, locate/link → records) · src/commands/health.ts findingTaskWords (doneWhen audit.done.suggest u suggestOnly) · assets/lang/cs.json audit.done.suggest · assets/method/audit.md (I --suggest-only jen metodika; E strom person compare) · assets/method/core.md:93 a R10.3.2 hypotheses.decide · app: strings.ts názvy druhů (S4.2.4) -->
 
 <a id="A5.1.7"></a>
 ### A5.1.7 Die KI-Prüfung bei der Arbeit
@@ -1579,7 +1623,8 @@ Sucht offene Fragen, die die Daten schon entschieden haben.
 - **Vorgabe:** empfohlen; etwa 1–2 Min. je 100 Personen.
 - **In der Forschung:** Entscheidungen ([R6.3](R6-awaiting-action.md#R6.3)), Hypothesen
   ([R10.3](R10-people-and-hypotheses.md#R10.3)), Widersprüche ([R5](R5-conflicts.md)). Ein angenommener Befund ist
-  eine Aufgabe; die Hypothese entscheidet auch dann ein Mensch.
+  eine Aufgabe; über die Hypothese entscheidet dann, wem die Wahl **Wer die Hypothesen entscheidet** das überlässt
+  ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)).
 - **Gilt seit:** App 3.33.0 (Forschung 1.38.0)
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md B · src/core/health.ts AUDIT_CATALOG B per100 [1, 2] -->

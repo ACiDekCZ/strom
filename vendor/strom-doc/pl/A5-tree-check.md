@@ -196,9 +196,16 @@ Wbudowane kontrole aplikacji działają zawsze. Każda ma w raporcie wiersz; gdz
     niepołączone części. Kroki badań opisuje [A5.1.4](#A5.1.4). Po zakończonej kontroli AI kolejność może zmienić AI
     ([A5.1.9](#A5.1.9)).
   - Pokazuje się pierwszych 10 kroków, kolejne za „i 4 kolejne kroki ›”.
+- **W wyborze:** lista **Wbudowane kontrole** w wyborze **Kontrola drzewa** ([A5.1.2](#A5.1.2)) wymienia kontrole
+  w tej kolejności: **Błędy w danych**, **Kompletność i dowody**, przy drzewie z badania, które wysyła swoje wiersze,
+  10 wierszy badania od **Pewność danych z badania** po **Wzrost drzewa** ([A5.1.4](#A5.1.4)), potem **Struktura**,
+  **Bezpieczeństwo danych**, **Pokrycie przodków**, **Miejsca do określenia** i w drzewie z numerami domów **Domy**.
+  Z wierszami badania to 16 pozycji (z domami 17), bez nich 6 (7). Od aplikacji 3.37.0 przy wyłączonym badaniu
+  wiersze badania są na liście wyszarzone.
 - **Obsługa:** czego szuka każda kontrola i co można zrobić z jej wynikiem: [A5.11](#A5.11).
 - **Obowiązuje od:** aplikacja 3.33.0
 
+<!-- zdroj: ve volbě: app:c10e7295, a4d0487a src/ui/tree-health-dialog-ui.ts healthDialogHtml (app: secErrors, srcEvidence, srcStructure, srcSafety, srcAncestors, srcPlaces, srcHouses jen hasNumberedHouse; withResearch part ok|off: app[0..1] + RESEARCH_HEALTH_ROWS + app[2..]; off zašedlé bb85891d, v3.37.0; researchRows 1b446bf4, v3.33.0) · src/research-health.ts RESEARCH_HEALTH_ROWS (10) · strings.ts health.builtinsTitle, builtinsNote -->
 <!-- zdroj: app:988b0f86 src/tree-health.ts HEALTH_BACKUP_DAYS 30, HEALTH_STEPS_SHOWN 10, ANCESTOR_STEP_MAX_GEN 3, STEP_ORDER, buildBuiltinReport, healthSteps (errors jen report.errors.errors) · src/ui/tree-health-ui.ts healthFacts (fileCopyAt ?? createdAt, hasUnsavedChanges, isViewMode → null, ancestorGenerations, collectPlaces), rootOf (focus, defaultPersonId) · strings.ts health.src*, step*, link*, moreSteps · commit 2ecf9e43 · app:44031fb6 src/tree-health.ts healthScopeRoot (osoba, linie personIds[0]), src/ui/tree-health-ui.ts rootOf · app:63230199 src/tree-health.ts HEALTH_SOURCES houses, healthSourcesFor (count overlap + noTown, traces noLocation), src/ui/tree-health-ui.ts healthFacts houses (hasNumberedHouse, shown.issues), case 'houses' (linkErrors), strings.ts health.srcHouses, srcHousesOk, srcHousesValue · ověřeno na app:c10e7295 -->
 
 <a id="A5.1.4"></a>
@@ -209,7 +216,7 @@ je o nie przy każdej kontroli i czeka najwyżej 4 s.
 
 | Wiersz | Co pokazuje |
 |---|---|
-| **Pewność danych z badań** | „8 danych do potwierdzenia” / „wszystko potwierdzone” |
+| **Pewność danych z badania** | „8 danych do potwierdzenia” / „wszystko potwierdzone” |
 | **Oczekujące i audyt zadań** | prośby wysłane ponad 30 dni temu i zadania z ustaleniem audytu / „nic starego” |
 | **Linie i kolejka** | linie, ile z nich stoi, otwarte i odłożone zadania kolejki |
 | **Poprawki Stromu** | „czeka 2” / „żadna nie czeka” |
@@ -304,6 +311,10 @@ przed nim.
 <a id="A5.1.6"></a>
 ### A5.1.6 Kontrole AI w wyborze
 
+Kontrole AI robi agent badań: czyta dane i znajduje to, czego kontrole wbudowane nie widzą, ale sam niczego nie
+poprawia; każde ustalenie jest propozycją, która trafia do pracy dopiero po akceptacji, a praca agenta zużywa
+subskrypcję AI.
+
 Przy drzewie z badania, które działa i to potrafi, wybór **Kontrola drzewa** ma część **Kontrole AI**: „Agent badań
 czyta dane i proponuje poprawki. Bez akceptacji nic się nie zmienia. Zużywa subskrypcję.” Zaznaczone kontrole badanie
 dostaje jako jedno zadanie na początku kolejki ([A5.1.7](#A5.1.7)). Kontrole wbudowane działają zawsze i od razu.
@@ -322,6 +333,37 @@ dostaje jako jedno zadanie na początku kolejki ([A5.1.7](#A5.1.7)). Kontrole wb
 | F | **Cytat a odpis** | daną, której cytowany zapis według odpisu mówi o innej osobie lub innym roku | **wymagające** |
 | J | **Rodziny i luki** | lukę między chrztami dzieci, rodzeństwo o tym samym imieniu, ślub po urodzeniu dzieci | **wymagające** |
 | K | **Życiorys i czas** | chrzestnego po śmierci, miejsce zamieszkania w odpisie wbrew danym | **wymagające** |
+
+Przykłady ustaleń (zmyślone; prawdziwe ustalenie wymienia osoby i zapisy i ma **Dowód ▸** z dosłownymi cytatami,
+[A5.1.8](#A5.1.8)) i rodzaj zadania, który z zaakceptowanego ustalenia powstaje w **Kolejce**
+([S4.2.4](S4-research-from-the-app.md#S4.2.4)):
+
+| Kod | Przykład ustalenia · propozycja | Zaakceptowane ustalenie |
+|---|---|---|
+| G | „Ojciec osoby P… (koniec gałęzi) urodził się około 1835 w Lhocie; księgę urodzeń 1830–1850 badanie zna, ale jej nie przeszukało.” · „Przeszukać księgę urodzeń 1830–1850.” | zadanie **Metryki** |
+| A | „Opowieść osoby P… mówi ‚urodził się w Lhocie’, a w danej urodzenia jest Dolní Lhota.” · „Poprawić opowieść według danej.” | zadanie **Opowieści** |
+| B | „Hipoteza o ojcu osoby P… jest otwarta, ale zapis ślubu S… wymienia ojca.” · „Rozstrzygnąć hipotezę według zapisu ślubu.” | zadanie **Źródła poza metrykami**; hipotezę rozstrzygnie potem ten, komu daje to wybór **Kto rozstrzyga hipotezy** ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)) |
+| C | „W partii zdjęć zostały 3 ujęcia, których nikt nie przejrzał.” · „Przejrzeć pozostałe ujęcia partii.” | zadanie **Materiał** |
+| D | „‚Lhota’ i ‚Lhota u Dolní Lhoty’ przy chrztach jednej rodziny to najpewniej jedno miejsce.” · „Ujednolicić miejsce.” | zadanie **Źródła poza metrykami** |
+| H | „Zgon osoby P… w Lhocie cytuje księgę metrykalną innej parafii (S…).” · „Znaleźć zapis w księdze metrykalnej parafii Lhoty.” | zadanie **Źródła poza metrykami** |
+| I | „Siostry z jednej rodziny mają nazwiska ‚Horáková’ (P…) i ‚Horák’ (P…).” · „Ujednolicić formę nazwiska.” | zadanie **Źródła poza metrykami**, według metodyki tylko propozycja |
+| L | „Osoba P… mieszka w latach 1850–1870 pod adresem Lhota nr 12 i żadne źródło tego nie mówi.” · „Udokumentować miejsce zamieszkania źródłem.” | zadanie **Źródła poza metrykami** |
+| E | „P… ‚Joannes Horak’ i P… ‚Jan Horák’ mają ten sam rok urodzenia i tych samych rodziców.” · „Porównać obie osoby; jeśli to jedna, scalić.” | zadanie **Metryki**; scalenie według [R10.2](R10-people-and-hypotheses.md#R10.2) |
+| F | „Urodzenie osoby P… w 1864 cytuje zapis S…, którego odpis mówi o innej osobie i roku 1846.” · „Znaleźć właściwy zapis i poprawić cytat.” | zadanie **Metryki** |
+| J | „Między chrztami dzieci rodziny F… jest luka 1858–1866.” · „Szukać dziecka w księdze urodzeń 1858–1866.” | zadanie **Metryki** |
+| K | „Osoba P… jest według odpisu S… chrzestnym w 1885, ale zmarła w 1880.” · „Sprawdzić, czy chrzestny nie jest inną osobą o tym samym imieniu i nazwisku.” | zadanie **Źródła poza metrykami** |
+
+- **Akceptacja** (przy każdej kontroli taka sama): ustalenie staje się zadaniem kolejki badania. Celem zadania jest
+  propozycja ustalenia, przedmiotem jego zapisy; zadanie należy do linii raportu, inaczej do aktywnej linii, do której
+  należą zapisy. W drzewie akceptacja niczego nie zmienia; poprawkę robi agent przy zwykłym przebiegu, z historią
+  i odwracalnie. Rodzaj zadania w tabeli jest domyślny dla kontroli; agent może mu przy zapisie ustalenia nadać inny.
+  Przy ustaleniu **tylko propozycja** (wartość, którą zapisał lub potwierdził użytkownik albo która przyszła z drzewa
+  genealogicznego) zadanie mówi „– tylko jako propozycja (wartości użytkownika i drzewa genealogicznego nigdy się nie
+  zmieniają)”.
+- **Odrzucenie** (przy każdej kontroli takie samo): w drzewie ani w kolejce nic się nie dzieje. Tego samego ustalenia
+  (ta sama kontrola, te same zapisy, ten sam rodzaj problemu) agent w żadnym kolejnym przebiegu nie zapisze ponownie.
+  Odrzucenie zaakceptowanego ustalenia odrzuca jego zadanie, jeśli się nie rozpoczęło. **Cofnij** przy zaakceptowanym
+  i odrzuconym ustaleniu: [A5.1.8](#A5.1.8).
 
 - **Granice:**
   - **Wybierz zalecane** zaznacza zalecane kontrole, **Żadnej** odznacza wszystkie. Kontrola oznaczona
@@ -358,6 +400,7 @@ dostaje jako jedno zadanie na początku kolejki ([A5.1.7](#A5.1.7)). Kontrole wb
 - **Obowiązuje od:** aplikacja 3.33.0 (badanie 1.38.0)
 
 <!-- zdroj: app:33725830, 19ca7c42, c10e7295 src/research-health-ai.ts AUDIT_TYPES (G, A, B, C, D, H, I, L, E, F, J, K), HEALTH_AI_CATALOG (heavy E, F, J, K; L houses), healthAiOffered, healthAiRecommended, healthAiPickOf, researchRunsHealthAi (health + health.ai), healthRunScopeOf (person P…, line G…, import null), lastDoneRun, postHealthRun, postHealthDry · src/ui/tree-health-dialog-ui.ts healthDialogAiGate (ready, gated: researchDeviceAllows health-run), healthDialogAiRead, healthDialogEstimate (250 ms), healthDialogAiHtml (importAiNote, is-off, ai-rec, ai-none, aiChanged jen s lastDone, aiBigTree HEALTH_BIG_TREE 2000 nebo est.large), healthDialogEstimateHtml, healthDialogHtml (aiNoResearch, aiWhatIs, aiOff, aiPhone, aiOld, aiUpdate jen active), healthDialogWithAi · src/ui/tree-health-findings-ui.ts healthAiStart (health.running → běžící), healthAiSectionHtml (import, data-kai import → scope tree, aiChanged) · src/research-link.ts health-run na zařízení ne · strings.ts health.aiTitle, aiNote, aiRecommended, aiNone, aiHeavy, aiTypes, aiChanged, aiMinutes, aiEstimate, aiEstimateWait, estBuiltin, aiBigTree, startCheck, aiAskFailed, importAiNote, importAi · research:d8742230 src/core/health.ts AUDIT_CATALOG, estimate (per100, LARGE_SCOPE 2000), changedOf (lastAiReport, changedSince) · src/core/live.ts POST /health {ai, scope, changed, dry}, 409 health.running · dirigent:ZADANI_UIX_091 Dotazy D1 · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ -->
+<!-- zdroj: ukázky a přijetí/odmítnutí: research:cc83c7f4 (1.38.0), 6c6106e9 src/core/audit.ts LEVEL_OF (A narrate, B enrich, C intake, D enrich, E link, F link, G locate, H enrich, I enrich, J locate, K enrich, L enrich; strom audit add --level jiný), decide (accept: úkol level nálezu, what = fix, subject records, linie zprávy nebo directionOf; dismiss: ruší otevřený úkol, audit.started), findingId (typ, záznamy, code) · src/core/taskkind.ts taskKind (narrate → story, intake → material, enrich → enrich, locate/link → records) · src/commands/health.ts findingTaskWords (doneWhen audit.done.suggest u suggestOnly) · assets/lang/cs.json audit.done.suggest · assets/method/audit.md (I --suggest-only jen metodika; E strom person compare) · assets/method/core.md:93 a R10.3.2 hypotheses.decide · app: strings.ts názvy druhů (S4.2.4) -->
 
 <a id="A5.1.7"></a>
 ### A5.1.7 Kontrola AI w toku
@@ -1220,7 +1263,7 @@ dlaczego. Te same dane wypisuje `strom health` ([A5.9](#A5.9)).
 
 | Wiersz | Wynik, gdy | Zakres | Objaśnienie |
 |---|---|---|---|
-| **Pewność danych z badań** | czeka co najmniej 1 dana do weryfikacji | zakres | [A5.12.1](#A5.12.1) |
+| **Pewność danych z badania** | czeka co najmniej 1 dana do weryfikacji | zakres | [A5.12.1](#A5.12.1) |
 | **Oczekujące i audyt zadań** | stara prośba albo zadanie z ustaleniem audytu | zakres | [A5.12.2](#A5.12.2) |
 | **Linie i kolejka** | linia stoi albo kolejka jest pusta | zakres | [A5.12.3](#A5.12.3) |
 | **Poprawki Stromu** | czeka co najmniej 1 poprawka | całe drzewo | [A5.12.4](#A5.12.4) |
@@ -1243,7 +1286,7 @@ dlaczego. Te same dane wypisuje `strom health` ([A5.9](#A5.9)).
 <!-- zdroj: app:5591f0d7 src/research-health.ts researchHealthRows (found/ok, wholeTree) · research:1b3685e0 src/core/health.ts builtin (archive, lineOk, inScope), stepsOf (pořadí, STEPS_MAX 10) · src/core/live.ts GET /health/builtin -->
 
 <a id="A5.12.1"></a>
-### A5.12.1 Pewność danych z badań
+### A5.12.1 Pewność danych z badania
 
 Liczy dane, które badanie przejęło z indeksu lub odpisu i które czekają na weryfikację z oryginałem zapisu.
 
@@ -1493,7 +1536,8 @@ Szuka otwartych pytań, które dane już rozstrzygnęły.
 - **Domyślnie:** zalecana; około 1–2 min na 100 osób.
 - **W badaniu:** decyzje ([R6.3](R6-awaiting-action.md#R6.3)), hipotezy
   ([R10.3](R10-people-and-hypotheses.md#R10.3)), sprzeczności ([R5](R5-conflicts.md)). Zaakceptowane ustalenie jest
-  zadaniem; hipotezę i tak rozstrzyga człowiek.
+  zadaniem; hipotezę rozstrzygnie potem ten, komu daje to wybór **Kto rozstrzyga hipotezy**
+  ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)).
 - **Obowiązuje od:** aplikacja 3.33.0 (badanie 1.38.0)
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md B · src/core/health.ts AUDIT_CATALOG B per100 [1, 2] -->

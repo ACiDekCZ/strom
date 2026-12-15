@@ -182,9 +182,15 @@ Zabudované kontroly aplikace běží vždy. Každá má ve zprávě řádek; kd
     linie · konzistence výzkumu · osoby bez pramene · konce větví · materiály · předci · místa · nepropojené části.
     Kroky výzkumu popisuje [A5.1.4](#A5.1.4). Po dokončené AI kontrole může pořadí upravit AI ([A5.1.9](#A5.1.9)).
   - Ukáže se prvních 10 kroků, další za „a 4 další kroky ›“.
+- **Ve volbě:** seznam **Zabudované kontroly** ve volbě **Kontrola stromu** ([A5.1.2](#A5.1.2)) jmenuje kontroly
+  v tomto pořadí: **Chyby v datech**, **Úplnost a doklady**, u stromu z výzkumu, který své řádky posílá, 10 řádků
+  výzkumu od **Jistota údajů z výzkumu** po **Růst stromu** ([A5.1.4](#A5.1.4)), pak **Struktura**, **Bezpečí dat**,
+  **Pokrytí předků**, **Místa k určení** a ve stromu s čísly domů **Domy**. Se řádky výzkumu je to 16 položek
+  (s domy 17), bez nich 6 (7). Od aplikace 3.37.0 jsou při vypnutém výzkumu řádky výzkumu v seznamu zašedlé.
 - **Ovládání:** co která kontrola hledá a co s nálezem jde udělat: [A5.11](#A5.11).
 - **Platí od:** aplikace 3.33.0
 
+<!-- zdroj: ve volbě: app:c10e7295, a4d0487a src/ui/tree-health-dialog-ui.ts healthDialogHtml (app: secErrors, srcEvidence, srcStructure, srcSafety, srcAncestors, srcPlaces, srcHouses jen hasNumberedHouse; withResearch part ok|off: app[0..1] + RESEARCH_HEALTH_ROWS + app[2..]; off zašedlé bb85891d, v3.37.0; researchRows 1b446bf4, v3.33.0) · src/research-health.ts RESEARCH_HEALTH_ROWS (10) · strings.ts health.builtinsTitle, builtinsNote -->
 <!-- zdroj: app:988b0f86 src/tree-health.ts HEALTH_BACKUP_DAYS 30, HEALTH_STEPS_SHOWN 10, ANCESTOR_STEP_MAX_GEN 3, STEP_ORDER, buildBuiltinReport, healthSteps (errors jen report.errors.errors) · src/ui/tree-health-ui.ts healthFacts (fileCopyAt ?? createdAt, hasUnsavedChanges, isViewMode → null, ancestorGenerations, collectPlaces), rootOf (focus, defaultPersonId) · strings.ts health.src*, step*, link*, moreSteps · commit 2ecf9e43 · app:44031fb6 src/tree-health.ts healthScopeRoot (osoba, linie personIds[0]), src/ui/tree-health-ui.ts rootOf · app:63230199 src/tree-health.ts HEALTH_SOURCES houses, healthSourcesFor (count overlap + noTown, traces noLocation), src/ui/tree-health-ui.ts healthFacts houses (hasNumberedHouse, shown.issues), case 'houses' (linkErrors), strings.ts health.srcHouses, srcHousesOk, srcHousesValue · ověřeno na app:c10e7295 -->
 
 <a id="A5.1.4"></a>
@@ -284,6 +290,9 @@ Zpráva se uloží do dat stromu, takže jde i do zálohy a JSON. Strom drží n
 <a id="A5.1.6"></a>
 ### A5.1.6 AI kontroly ve volbě
 
+AI kontroly dělá agent výzkumu: přečte data a najde, co zabudované kontroly nevidí, ale sám nic neopraví; každý
+nález je návrh, který se do práce dostane až přijetím, a práce agenta čerpá předplatné AI.
+
 U stromu z výzkumu, který běží a umí to, má volba **Kontrola stromu** oddíl **AI kontroly**: „Agent výzkumu čte
 data a navrhuje opravy. Nic nemění bez přijetí. Čerpá předplatné.“ Zaškrtnuté kontroly dostane výzkum jako jeden
 úkol na začátek fronty ([A5.1.7](#A5.1.7)). Zabudované kontroly proběhnou vždy a hned.
@@ -302,6 +311,33 @@ data a navrhuje opravy. Nic nemění bez přijetí. Čerpá předplatné.“ Za�
 | F | **Citace proti přepisu** | údaj, jehož citovaný záznam podle přepisu mluví o jiné osobě nebo roce | **náročné** |
 | J | **Rodiny a mezery** | mezeru mezi křty dětí, sourozence stejného jména, svatbu po narození dětí | **náročné** |
 | K | **Životopis a čas** | kmotra po úmrtí, bydliště v přepisu proti údajům | **náročné** |
+
+Ukázky nálezů (smyšlené; skutečný nález jmenuje osoby a záznamy a má **Důkaz ▸** s doslovnými citacemi,
+[A5.1.8](#A5.1.8)) a druh úkolu, který z přijatého nálezu vznikne ve **Frontě** ([S4.2.4](S4-research-from-the-app.md#S4.2.4)):
+
+| Kód | Ukázka nálezu · návrh | Přijatý nález |
+|---|---|---|
+| G | „Otec osoby P… (konec větve) se narodil kolem 1835 ve Lhotě; matriku N 1830–1850 výzkum zná, ale neprohledal.“ · „Prohledat matriku N 1830–1850.“ | úkol **Matriky** |
+| A | „Vyprávění osoby P… říká ‚narodil se ve Lhotě‘, údaj narození má Dolní Lhotu.“ · „Opravit vyprávění podle údaje.“ | úkol **Vyprávění** |
+| B | „Hypotéza o otci osoby P… je otevřená, ale zápis sňatku S… otce jmenuje.“ · „Rozhodnout hypotézu podle zápisu sňatku.“ | úkol **Zdroje mimo matriky**; hypotézu pak rozhodne ten, komu to dává volba **Kdo rozhoduje hypotézy** ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)) |
+| C | „V dávce fotek zůstaly 3 snímky, které nikdo neprošel.“ · „Projít zbylé snímky dávky.“ | úkol **Materiál** |
+| D | „‚Lhota‘ a ‚Lhota u Dolní Lhoty‘ u křtů jedné rodiny jsou nejspíš jedno místo.“ · „Sjednotit místo.“ | úkol **Zdroje mimo matriky** |
+| H | „Úmrtí osoby P… ve Lhotě cituje matriku jiné farnosti (S…).“ · „Najít zápis v matrice farnosti Lhoty.“ | úkol **Zdroje mimo matriky** |
+| I | „Sestry z jedné rodiny mají příjmení ‚Horáková‘ (P…) a ‚Horák‘ (P…).“ · „Sjednotit tvar příjmení.“ | úkol **Zdroje mimo matriky**, podle metodiky jen návrh |
+| L | „Osoba P… bydlí v Lhotě čp. 12 v letech 1850–1870 a žádný pramen to neříká.“ · „Doložit bydliště pramenem.“ | úkol **Zdroje mimo matriky** |
+| E | „P… ‚Joannes Horak‘ a P… ‚Jan Horák‘ mají stejný rok narození i rodiče.“ · „Porovnat obě osoby; je-li to jedna, sloučit.“ | úkol **Matriky**; sloučení podle [R10.2](R10-people-and-hypotheses.md#R10.2) |
+| F | „Narození osoby P… 1864 cituje zápis S…, jehož přepis zní na jinou osobu a rok 1846.“ · „Najít správný zápis a opravit citaci.“ | úkol **Matriky** |
+| J | „Mezi křty dětí rodiny F… je mezera 1858–1866.“ · „Hledat dítě v matrice N 1858–1866.“ | úkol **Matriky** |
+| K | „Osoba P… je podle přepisu S… kmotrem 1885, ale zemřela 1880.“ · „Ověřit, zda kmotr není jiná osoba stejného jména.“ | úkol **Zdroje mimo matriky** |
+
+- **Přijetí** (u každé kontroly stejné): nález se stane úkolem fronty výzkumu. Úkolem je návrh nálezu, předmětem
+  jeho záznamy; úkol patří linii zprávy, jinak aktivní linii, do které záznamy patří. Ve stromu se přijetím nic
+  nezmění; opravu udělá agent při běžném běhu, s historií a vratně. Druh úkolu v tabulce je výchozí pro kontrolu;
+  agent mu při zápisu nálezu smí dát jiný. U nálezu **jen návrh** (hodnota, kterou zapsal nebo potvrdil uživatel
+  nebo která přišla z rodokmenu) úkol říká „– jen jako návrh (hodnoty uživatele a rodokmenu se nikdy nemění)“.
+- **Odmítnutí** (u každé kontroly stejné): ve stromu ani ve frontě se nic nestane. Tentýž nález (stejná kontrola,
+  stejné záznamy, stejný druh problému) agent v žádném dalším běhu znovu nezapíše. Odmítnutí přijatého nálezu
+  zruší jeho úkol, pokud nezačal. **Vrátit** u přijatého i odmítnutého nálezu: [A5.1.8](#A5.1.8).
 
 - **Hranice:**
   - **Vybrat doporučené** zaškrtne doporučené kontroly, **Žádnou** zruší všechny. Kontrola se značkou **náročné** se
@@ -335,6 +371,7 @@ data a navrhuje opravy. Nic nemění bez přijetí. Čerpá předplatné.“ Za�
 - **Platí od:** aplikace 3.33.0 (výzkum 1.38.0)
 
 <!-- zdroj: app:33725830, 19ca7c42, c10e7295 src/research-health-ai.ts AUDIT_TYPES (G, A, B, C, D, H, I, L, E, F, J, K), HEALTH_AI_CATALOG (heavy E, F, J, K; L houses), healthAiOffered, healthAiRecommended, healthAiPickOf, researchRunsHealthAi (health + health.ai), healthRunScopeOf (person P…, line G…, import null), lastDoneRun, postHealthRun, postHealthDry · src/ui/tree-health-dialog-ui.ts healthDialogAiGate (ready, gated: researchDeviceAllows health-run), healthDialogAiRead, healthDialogEstimate (250 ms), healthDialogAiHtml (importAiNote, is-off, ai-rec, ai-none, aiChanged jen s lastDone, aiBigTree HEALTH_BIG_TREE 2000 nebo est.large), healthDialogEstimateHtml, healthDialogHtml (aiNoResearch, aiWhatIs, aiOff, aiPhone, aiOld, aiUpdate jen active), healthDialogWithAi · src/ui/tree-health-findings-ui.ts healthAiStart (health.running → běžící), healthAiSectionHtml (import, data-kai import → scope tree, aiChanged) · src/research-link.ts health-run na zařízení ne · strings.ts health.aiTitle, aiNote, aiRecommended, aiNone, aiHeavy, aiTypes, aiChanged, aiMinutes, aiEstimate, aiEstimateWait, estBuiltin, aiBigTree, startCheck, aiAskFailed, importAiNote, importAi · research:d8742230 src/core/health.ts AUDIT_CATALOG, estimate (per100, LARGE_SCOPE 2000), changedOf (lastAiReport, changedSince) · src/core/live.ts POST /health {ai, scope, changed, dry}, 409 health.running · dirigent:ZADANI_UIX_091 Dotazy D1 · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ -->
+<!-- zdroj: ukázky a přijetí/odmítnutí: research:cc83c7f4 (1.38.0), 6c6106e9 src/core/audit.ts LEVEL_OF (A narrate, B enrich, C intake, D enrich, E link, F link, G locate, H enrich, I enrich, J locate, K enrich, L enrich; strom audit add --level jiný), decide (accept: úkol level nálezu, what = fix, subject records, linie zprávy nebo directionOf; dismiss: ruší otevřený úkol, audit.started), findingId (typ, záznamy, code) · src/core/taskkind.ts taskKind (narrate → story, intake → material, enrich → enrich, locate/link → records) · src/commands/health.ts findingTaskWords (doneWhen audit.done.suggest u suggestOnly) · assets/lang/cs.json audit.done.suggest · assets/method/audit.md (I --suggest-only jen metodika; E strom person compare) · assets/method/core.md:93 a R10.3.2 hypotheses.decide · app: strings.ts názvy druhů (S4.2.4) -->
 
 <a id="A5.1.7"></a>
 ### A5.1.7 Běh AI kontroly
@@ -1403,7 +1440,8 @@ Hledá otevřené otázky, které data už rozhodla.
 - **Příklad:** hypotéza „Marie Vlková je dcera Josefa Vlka“ je otevřená, ale nový zápis sňatku ho jmenuje jako otce.
 - **Výchozí:** doporučená; asi 1–2 min na 100 osob.
 - **Ve výzkumu:** rozhodnutí ([R6.3](R6-awaiting-action.md#R6.3)), hypotézy ([R10.3](R10-people-and-hypotheses.md#R10.3)),
-  rozpory ([R5](R5-conflicts.md)). Přijatý nález je úkol; hypotézu i pak rozhoduje člověk.
+  rozpory ([R5](R5-conflicts.md)). Přijatý nález je úkol; hypotézu pak rozhodne ten, komu to dává volba **Kdo
+  rozhoduje hypotézy** ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)).
 - **Platí od:** aplikace 3.33.0 (výzkum 1.38.0)
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md B · src/core/health.ts AUDIT_CATALOG B per100 [1, 2] -->

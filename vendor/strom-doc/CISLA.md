@@ -394,7 +394,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A5.11.6 | A5-tree-check.md | aplikace 3.33.0 | platí | Místa k určení | Places to identify | Zu bestimmende Orte | Miejsca do określenia |
 | A5.11.7 | A5-tree-check.md | aplikace 3.33.0 | platí | Domy | Houses | Häuser | Domy |
 | A5.12 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Co hledají řádky výzkumu | What the research's rows look for | Was die Zeilen der Forschung suchen | Czego szukają wiersze badania |
-| A5.12.1 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Jistota údajů z výzkumu | Certainty of research facts | Sicherheit der Forschungsangaben | Pewność danych z badań |
+| A5.12.1 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Jistota údajů z výzkumu | Certainty of research facts | Sicherheit der Forschungsangaben | Pewność danych z badania |
 | A5.12.2 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Čeká na vyřízení a audit úkolů | Awaiting action and task audit | Ausstehend und Prüfung der Aufgaben | Oczekujące i audyt zadań |
 | A5.12.3 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Linie a fronta | Directions and queue | Richtungen und Warteschlange | Linie i kolejka |
 | A5.12.4 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Opravy Stromu | Strom fixes | Strom-Korrekturen | Poprawki Stromu |

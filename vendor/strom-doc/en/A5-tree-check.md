@@ -194,9 +194,16 @@ step.
     parts. The research's steps are in [A5.1.4](#A5.1.4). After a finished AI check the AI may change the order
     ([A5.1.9](#A5.1.9)).
   - The first 10 steps are shown, more behind "and 4 more steps ›".
+- **In the choice:** the list **Built-in checks** in the choice **Tree check** ([A5.1.2](#A5.1.2)) names the checks
+  in this order: **Data issues**, **Completeness and evidence**, for a tree from a research that sends its rows the 10
+  rows of the research from **Certainty of research facts** to **Tree growth** ([A5.1.4](#A5.1.4)), then
+  **Structure**, **Data safety**, **Ancestor coverage**, **Places to identify** and, in a tree with house numbers,
+  **Houses**. With the research's rows that is 16 items (17 with houses), without them 6 (7). Since app 3.37.0 the
+  research's rows in the list are greyed when the research is off.
 - **Controls:** what each check looks for and what can be done with a finding: [A5.11](#A5.11).
 - **Since:** app 3.33.0
 
+<!-- zdroj: ve volbě: app:c10e7295, a4d0487a src/ui/tree-health-dialog-ui.ts healthDialogHtml (app: secErrors, srcEvidence, srcStructure, srcSafety, srcAncestors, srcPlaces, srcHouses jen hasNumberedHouse; withResearch part ok|off: app[0..1] + RESEARCH_HEALTH_ROWS + app[2..]; off zašedlé bb85891d, v3.37.0; researchRows 1b446bf4, v3.33.0) · src/research-health.ts RESEARCH_HEALTH_ROWS (10) · strings.ts health.builtinsTitle, builtinsNote -->
 <!-- zdroj: app:988b0f86 src/tree-health.ts HEALTH_BACKUP_DAYS 30, HEALTH_STEPS_SHOWN 10, ANCESTOR_STEP_MAX_GEN 3, STEP_ORDER, buildBuiltinReport, healthSteps (errors jen report.errors.errors) · src/ui/tree-health-ui.ts healthFacts (fileCopyAt ?? createdAt, hasUnsavedChanges, isViewMode → null, ancestorGenerations, collectPlaces), rootOf (focus, defaultPersonId) · strings.ts health.src*, step*, link*, moreSteps · commit 2ecf9e43 · app:44031fb6 src/tree-health.ts healthScopeRoot (osoba, linie personIds[0]), src/ui/tree-health-ui.ts rootOf · app:63230199 src/tree-health.ts HEALTH_SOURCES houses, healthSourcesFor (count overlap + noTown, traces noLocation), src/ui/tree-health-ui.ts healthFacts houses (hasNumberedHouse, shown.issues), case 'houses' (linkErrors), strings.ts health.srcHouses, srcHousesOk, srcHousesValue · ověřeno na app:c10e7295 -->
 
 <a id="A5.1.4"></a>
@@ -301,6 +308,10 @@ one before it.
 <a id="A5.1.6"></a>
 ### A5.1.6 AI checks in the choice
 
+AI checks are done by the research agent: it reads the data and finds what the built-in checks do not see, but fixes
+nothing itself; every finding is a suggestion that gets into the work only when accepted, and the agent's work uses
+the AI subscription.
+
 For a tree from the research that is running and can do it, the choice **Tree check** has the section **AI checks**:
 "The research agent reads the data and suggests fixes. Nothing changes until accepted. Uses the subscription." The
 research gets the ticked checks as one task at the start of the queue ([A5.1.7](#A5.1.7)). The built-in checks always
@@ -320,6 +331,37 @@ run, and at once.
 | F | **Citation against transcript** | a fact whose cited record, by its transcript, speaks of another person or year | **demanding** |
 | J | **Families and gaps** | a gap between children's baptisms, siblings of the same name, a marriage after the children's births | **demanding** |
 | K | **Life and time** | a godparent after death, a residence in the transcript against the facts | **demanding** |
+
+Examples of findings (made up; a real finding names the people and records and has **Evidence ▸** with verbatim
+quotations, [A5.1.8](#A5.1.8)) and the task type an accepted finding creates in the **Queue**
+([S4.2.4](S4-research-from-the-app.md#S4.2.4)):
+
+| Code | Example finding · suggestion | Accepted finding |
+|---|---|---|
+| G | "The father of P… (branch end) was born about 1835 in Lhota; the research knows the birth register 1830–1850 but has not searched it." · "Search the birth register 1830–1850." | a **Registers** task |
+| A | "The story of P… says 'he was born in Lhota', the birth fact has Dolní Lhota." · "Correct the story by the fact." | a **Stories** task |
+| B | "The hypothesis about the father of P… is open, but the marriage record S… names the father." · "Decide the hypothesis by the marriage record." | a **Beyond the registers** task; the hypothesis is then decided by whoever the choice **Who decides the hypotheses** gives it to ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)) |
+| C | "3 images in the photo batch have not been gone through by anyone." · "Go through the remaining images of the batch." | a **Material** task |
+| D | "'Lhota' and 'Lhota u Dolní Lhoty' at the baptisms of one family are most likely one place." · "Unify the place." | a **Beyond the registers** task |
+| H | "The death of P… in Lhota cites the register of another parish (S…)." · "Find the record in the register of the parish of Lhota." | a **Beyond the registers** task |
+| I | "Sisters from one family have the surnames 'Horáková' (P…) and 'Horák' (P…)." · "Unify the form of the surname." | a **Beyond the registers** task, by the method only a suggestion |
+| L | "P… lives in Lhota No. 12 in 1850–1870 and no source says so." · "Support the residence with a source." | a **Beyond the registers** task |
+| E | "P… 'Joannes Horak' and P… 'Jan Horák' have the same year of birth and the same parents." · "Compare the two people; if they are one, merge them." | a **Registers** task; merging by [R10.2](R10-people-and-hypotheses.md#R10.2) |
+| F | "The birth of P… in 1864 cites the record S…, whose transcript speaks of another person and the year 1846." · "Find the right record and correct the citation." | a **Registers** task |
+| J | "Between the baptisms of the children of family F… there is a gap 1858–1866." · "Look for a child in the birth register 1858–1866." | a **Registers** task |
+| K | "By the transcript S…, P… is a godparent in 1885, but died in 1880." · "Check whether the godparent is another person of the same name." | a **Beyond the registers** task |
+
+- **Accepting** (the same for every check): the finding becomes a task of the research queue. The task's goal is the
+  finding's suggestion, its subject the finding's records; the task belongs to the report's direction, otherwise to
+  the active direction the records belong to. Accepting changes nothing in the tree; the agent makes the fix in its
+  regular run, with history and reversibly. The task type in the table is the default for the check; the agent may
+  give the task another when it writes the finding. At a finding **suggestion only** (a value the user wrote or
+  confirmed, or one that came from a family tree) the task says "— proposed to the user only (the user's values and
+  the family tree's are never changed)".
+- **Dismissing** (the same for every check): nothing happens in the tree or in the queue. The agent never writes the
+  same finding (the same check, the same records, the same kind of problem) again in any later run. Dismissing an
+  accepted finding drops its task, if it has not started. **Undo** at an accepted and at a dismissed finding:
+  [A5.1.8](#A5.1.8).
 
 - **Limits:**
   - **Recommended** ticks the recommended checks, **None** clears them all. A check marked **demanding** is never
@@ -356,6 +398,7 @@ run, and at once.
 - **Since:** app 3.33.0 (research 1.38.0)
 
 <!-- zdroj: app:33725830, 19ca7c42, c10e7295 src/research-health-ai.ts AUDIT_TYPES (G, A, B, C, D, H, I, L, E, F, J, K), HEALTH_AI_CATALOG (heavy E, F, J, K; L houses), healthAiOffered, healthAiRecommended, healthAiPickOf, researchRunsHealthAi (health + health.ai), healthRunScopeOf (person P…, line G…, import null), lastDoneRun, postHealthRun, postHealthDry · src/ui/tree-health-dialog-ui.ts healthDialogAiGate (ready, gated: researchDeviceAllows health-run), healthDialogAiRead, healthDialogEstimate (250 ms), healthDialogAiHtml (importAiNote, is-off, ai-rec, ai-none, aiChanged jen s lastDone, aiBigTree HEALTH_BIG_TREE 2000 nebo est.large), healthDialogEstimateHtml, healthDialogHtml (aiNoResearch, aiWhatIs, aiOff, aiPhone, aiOld, aiUpdate jen active), healthDialogWithAi · src/ui/tree-health-findings-ui.ts healthAiStart (health.running → běžící), healthAiSectionHtml (import, data-kai import → scope tree, aiChanged) · src/research-link.ts health-run na zařízení ne · strings.ts health.aiTitle, aiNote, aiRecommended, aiNone, aiHeavy, aiTypes, aiChanged, aiMinutes, aiEstimate, aiEstimateWait, estBuiltin, aiBigTree, startCheck, aiAskFailed, importAiNote, importAi · research:d8742230 src/core/health.ts AUDIT_CATALOG, estimate (per100, LARGE_SCOPE 2000), changedOf (lastAiReport, changedSince) · src/core/live.ts POST /health {ai, scope, changed, dry}, 409 health.running · dirigent:ZADANI_UIX_091 Dotazy D1 · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ -->
+<!-- zdroj: ukázky a přijetí/odmítnutí: research:cc83c7f4 (1.38.0), 6c6106e9 src/core/audit.ts LEVEL_OF (A narrate, B enrich, C intake, D enrich, E link, F link, G locate, H enrich, I enrich, J locate, K enrich, L enrich; strom audit add --level jiný), decide (accept: úkol level nálezu, what = fix, subject records, linie zprávy nebo directionOf; dismiss: ruší otevřený úkol, audit.started), findingId (typ, záznamy, code) · src/core/taskkind.ts taskKind (narrate → story, intake → material, enrich → enrich, locate/link → records) · src/commands/health.ts findingTaskWords (doneWhen audit.done.suggest u suggestOnly) · assets/lang/cs.json audit.done.suggest · assets/method/audit.md (I --suggest-only jen metodika; E strom person compare) · assets/method/core.md:93 a R10.3.2 hypotheses.decide · app: strings.ts názvy druhů (S4.2.4) -->
 
 <a id="A5.1.7"></a>
 ### A5.1.7 The AI check at work
@@ -1499,8 +1542,9 @@ Looks for open questions the data have already settled.
   as the father.
 - **Default:** recommended; about 1–2 min per 100 people.
 - **In the research:** decisions ([R6.3](R6-awaiting-action.md#R6.3)), hypotheses
-  ([R10.3](R10-people-and-hypotheses.md#R10.3)), conflicts ([R5](R5-conflicts.md)). An accepted finding is a task; a
-  person still decides the hypothesis.
+  ([R10.3](R10-people-and-hypotheses.md#R10.3)), conflicts ([R5](R5-conflicts.md)). An accepted finding is a task; the
+  hypothesis is then decided by whoever the choice **Who decides the hypotheses** gives it to
+  ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)).
 - **Since:** app 3.33.0 (research 1.38.0)
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md B · src/core/health.ts AUDIT_CATALOG B per100 [1, 2] -->
