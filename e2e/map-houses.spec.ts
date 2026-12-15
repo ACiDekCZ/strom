@@ -94,6 +94,45 @@ test.describe('Family houses on the map', () => {
         await expect(pill(page)).toHaveCount(0);
     });
 
+    test('only the houses (1215): with Family houses on the last kind goes off, the map shows the houses alone (after a reload too); Family houses off brings Births back; Over time greyed with why', async ({ page }) => {
+        await seedHouses(page);
+        await openMap(page);
+        const kind = (k: string) => page.locator(`#map-container .map-kind[data-kind="${k}"]`);
+        for (const k of ['death', 'wedding', 'event']) await kind(k).click();
+        await expect(kind('birth')).toHaveAttribute('aria-pressed', 'true');
+        // Family houses on: Births is not the last that stays.
+        await expect(kind('birth')).not.toHaveAttribute('aria-disabled', 'true');
+        await kind('birth').click();
+        for (const k of ['birth', 'death', 'wedding', 'event']) await expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('.map-kind-tip')).toHaveCount(0);
+        await expect(page.locator('#map-container .map-marker')).toHaveCount(0);
+        await expect(pill(page)).toHaveText('16');
+        await expect(page.locator('#map-status')).not.toContainText('No places');
+        expect(await page.evaluate(() => localStorage.getItem('strom.map.kinds'))).toBe('[]');
+        await page.reload();
+        await expect(page.locator('html')).not.toHaveClass(/app-loading/);
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('map'));
+        await expect(pill(page)).toBeVisible();
+        for (const k of ['birth', 'death', 'wedding', 'event']) await expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('#map-container .map-marker')).toHaveCount(0);
+
+        // Over time (no houses there) has nothing dated to show: greyed, its title says why (as with no dated place).
+        const time = page.locator('#map-container .map-time-toggle');
+        await expect(time).toBeDisabled();
+        await expect(time).toHaveAttribute('title', 'Add dates (birth, death, events) to trace the family’s migration over time.');
+
+        // Family houses off: Births on again, the last kind stays from now.
+        await chip(page).click();
+        await expect(chip(page)).toHaveAttribute('aria-pressed', 'false');
+        await expect(kind('birth')).toHaveAttribute('aria-pressed', 'true');
+        await expect(kind('birth')).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.locator('#map-container .map-marker').first()).toBeVisible();
+        expect(await page.evaluate(() => localStorage.getItem('strom.map.kinds'))).toBe('["birth"]');
+        await kind('birth').click({ force: true });
+        await expect(kind('birth')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('.map-kind-tip')).toBeVisible();
+    });
+
     test('a house over its town\'s point stays in the town (its ⌂ counts it, the town clickable) until zoomed in', async ({ page }) => {
         await seedHouses(page);
         await openMap(page, 0);
@@ -253,5 +292,28 @@ test.describe('On the map before the background is allowed', () => {
         await expect(notice).toHaveCount(0);
         await expect(pill(page)).toHaveClass(/is-open/);
         await expect(popup(page).locator('.map-popup-head strong')).toHaveText('Bělokamen čp. 16');
+    });
+});
+
+test.describe('only the houses on a phone (1215)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('the menu: Births off with Family houses on, the line "at least one kind" only without them', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+        await stubTiles(page);
+        await openApp(page);
+        await seedHouses(page);
+        await openMap(page, 0);
+        await page.locator('.map-kinds-btn').tap();
+        const menu = page.locator('.map-kinds-menu');
+        for (const name of [/Deaths/, /Marriages/, /Other events/]) await menu.getByRole('checkbox', { name }).tap();
+        await expect(menu.locator('.map-kinds-last')).toBeHidden();
+        await menu.getByRole('checkbox', { name: /Births/ }).tap();
+        await expect(menu.getByRole('checkbox', { name: /Births/ })).toHaveAttribute('aria-checked', 'false');
+        await expect(page.locator('.map-kinds-btn')).toContainText('Kinds: 0 of 4');
+        // Family houses off in the menu: Births on again, its line says it stays.
+        await menu.locator('.map-kinds-houses').tap();
+        await expect(menu.getByRole('checkbox', { name: /Births/ })).toHaveAttribute('aria-checked', 'true');
+        await expect(menu.locator('.map-kinds-last')).toBeVisible();
     });
 });

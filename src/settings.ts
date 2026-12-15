@@ -1240,14 +1240,23 @@ class SettingsManagerClass {
 
     /**
      * The kinds of places the map shows, for this device, in MAP_KINDS order.
-     * All four by default; a stored list that is empty or holds no known kind
-     * reads as all four (at least one kind always stays on).
+     * All four by default; a stored list that holds no known kind reads as all
+     * four. An empty list kept on purpose (the main map with only its Family
+     * houses, 1215) reads here as Birth: every other map shows at least one kind;
+     * the main map reads it as it is (getMapKindsStored).
      */
     getMapKinds(): MapKind[] {
+        const on = this.getMapKindsStored();
+        return on.length ? on : ['birth'];
+    }
+
+    /** The map's kinds as kept, an empty list too (only the Family houses on the main map). */
+    getMapKindsStored(): MapKind[] {
         if (this.localMapKinds) return [...this.localMapKinds];
         try {
             const parsed: unknown = JSON.parse(localStorage.getItem(MAP_KINDS_KEY) ?? 'null');
             if (Array.isArray(parsed)) {
+                if (parsed.length === 0) return [];
                 const on = MAP_KINDS.filter(k => parsed.some(v => isMapKind(v) && v === k));
                 if (on.length) return on;
             }
@@ -1255,11 +1264,11 @@ class SettingsManagerClass {
         return [...MAP_KINDS];
     }
 
-    /** Remember the map's kinds for this device; an empty list is kept as all four. */
+    /** Remember the map's kinds for this device; an empty list is kept as empty (only the Family houses). */
     setMapKinds(kinds: readonly MapKind[]): void {
         const on = MAP_KINDS.filter(k => kinds.includes(k));
-        if (this.readOnly) { this.localMapKinds = on.length ? on : [...MAP_KINDS]; return; }
-        try { localStorage.setItem(MAP_KINDS_KEY, JSON.stringify(on.length ? on : [...MAP_KINDS])); } catch { /* not kept */ }
+        if (this.readOnly) { this.localMapKinds = on; return; }
+        try { localStorage.setItem(MAP_KINDS_KEY, JSON.stringify(on)); } catch { /* not kept */ }
     }
 
     /** The person page's fan as last switched on this device (shape, colours); an empty choice: the page's default. */

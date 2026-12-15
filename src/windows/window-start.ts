@@ -496,7 +496,7 @@ const appViewStateSource: ViewStateSource = {
         scope: UI.mapScope,
         center: UI.mapCenter ? { lat: UI.mapCenter.lat, lon: UI.mapCenter.lon } : null,
         zoom: UI.mapZoom,
-        kinds: SettingsManager.getMapKinds(),
+        kinds: SettingsManager.getMapKindsStored(),
         time: {
             on: UI.mapTimeOn, year: UI.mapTimeYear,
             ...(UI.mapPathTarget ? { path: UI.mapPathTarget, mode: UI.mapLineMode, colors: UI.mapLineColors } : {}),
@@ -517,7 +517,8 @@ const appViewStateTarget: ViewStateTarget = {
         UI.mapZoom = m.zoom;
         // The kinds are this device's: the same here unless changed meanwhile (a satellite keeps them in its memory).
         const kinds = m.kinds as MapKind[];
-        if (kinds.length && kinds.join() !== SettingsManager.getMapKinds().join()) SettingsManager.setMapKinds(kinds);
+        // An empty list: only the Family houses (1215).
+        if (Array.isArray(kinds) && kinds.join() !== SettingsManager.getMapKindsStored().join()) SettingsManager.setMapKinds(kinds);
         UI.mapTimeOn = m.time.on;
         UI.mapTimeYear = m.time.year;
         UI.mapPathTarget = m.time.path && DataManager.getPerson(m.time.path) ? m.time.path : null;

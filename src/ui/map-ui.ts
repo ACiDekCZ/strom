@@ -229,9 +229,25 @@ export const mapMethods = uiModule({
         return this.mapSpellings(collectPlaces(DataManager.getData())).keyOf.get(key) ?? key;
     },
 
-    /** The kinds of places the map shows (chips above it), kept on this device. */
+    /**
+     * The kinds of places the map shows (chips above it), kept on this device. None at all only beside the
+     * Family houses switched on (1215: the map of the houses alone); without them Birth.
+     */
     mapKinds(): ReadonlySet<MapKind> {
-        return new Set(SettingsManager.getMapKinds());
+        const on = SettingsManager.getMapKindsStored();
+        if (on.length === 0 && !this.mapHousesSwitch().on) return new Set<MapKind>(['birth']);
+        return new Set(on);
+    },
+
+    /** What the map frames: its places; with no kind on (only the Family houses, 1215) the houses' points. */
+    mapFramePoints(places: readonly MappedPlace[]): { lat: number; lon: number }[] {
+        if (places.length > 0 || this.mapKinds().size > 0) return places.map(p => p.geo);
+        return this.mapHousePointsShown().map(p => ({ lat: p.lat, lon: p.lon }));
+    },
+
+    /** Can the last kind on go off: the Family houses are drawn and stay on the map alone (1215). */
+    mapKindsMayEmpty(): boolean {
+        return this.mapHousesOn();
     },
 
     /** The map's points: the places, the houses of a town found by the town grouped into one point. */
@@ -312,7 +328,7 @@ export const mapMethods = uiModule({
 
         const places = this.mapPlaces();
         // First open (or a scope with nothing framed yet): frame what we have.
-        if (!this.mapCenter && places.length > 0) this.fitMapToPlaces();
+        if (!this.mapCenter && this.mapFramePoints(places).length > 0) this.fitMapToPlaces();
         if (!this.mapCenter) this.mapCenter = { lat: 50, lon: 15 };
 
         this.renderMapTimeControls();
@@ -504,11 +520,12 @@ export const mapMethods = uiModule({
         const m = strings.map;
         const on = this.mapKinds();
         const all = on.size === MAP_KINDS.length;
+        const lastStays = on.size === 1 && !this.mapKindsMayEmpty();
         root.querySelectorAll<HTMLElement>('.map-kind, .map-kinds-row').forEach(el => {
             const kind = el.dataset.kind;
             if (!isMapKind(kind)) return;
             const pressed = on.has(kind);
-            const locked = pressed && on.size === 1;
+            const locked = pressed && lastStays;
             const chip = el.classList.contains('map-kind');
             el.setAttribute(chip ? 'aria-pressed' : 'aria-checked', String(pressed));
             if (locked) el.setAttribute('aria-disabled', 'true');
@@ -528,7 +545,7 @@ export const mapMethods = uiModule({
         const menu = root.querySelector('.map-kinds-menu') as HTMLElement | null;
         if (menu) {
             menu.hidden = !kindsMenuOpen;
-            (menu.querySelector('.map-kinds-last') as HTMLElement).hidden = on.size !== 1;
+            (menu.querySelector('.map-kinds-last') as HTMLElement).hidden = !lastStays;
         }
         this.renderMapHousesSwitch(root);
     },
@@ -634,11 +651,11 @@ export const mapMethods = uiModule({
         if (room > 0 && menu.scrollHeight > room) menu.style.maxHeight = `${Math.max(room, 96)}px`;
     },
 
-    /** Switch one kind on or off; the last one on stays (its chip says why). */
+    /** Switch one kind on or off; the last one on stays (its chip says why), unless the Family houses are drawn (1215). */
     toggleMapKind(kind: MapKind): void {
         const on = new Set(this.mapKinds());
         if (on.has(kind)) {
-            if (on.size === 1) { this.showMapKindTip(kind); return; }
+            if (on.size === 1 && !this.mapKindsMayEmpty()) { this.showMapKindTip(kind); return; }
             on.delete(kind);
         } else {
             on.add(kind);
@@ -784,6 +801,14 @@ export const mapMethods = uiModule({
 
         const missing = this.mapMissingPlaces();
         if (places.length === 0 && missing.length === 0) {
+            // Only the Family houses (no kind on, 1215): nothing to say of places; in Migration over time (no houses
+            // there) why the path is gone, as without Births.
+            if (this.mapKinds().size === 0) {
+                const why = this.mapTimeOn ? `<span class="map-status-text">${this.escapeHtml(strings.map.noFamilyPath)}</span>` : '';
+                box.innerHTML = why + lines;
+                box.style.display = why || lines ? 'flex' : 'none';
+                return;
+            }
             // With kinds off, the places may all be of those kinds: say that, not "no places".
             const text = this.mapKinds().size < MAP_KINDS.length ? strings.map.noPlacesOfKinds : strings.map.noPlaces;
             box.innerHTML = `<span class="map-status-text">${text}</span>${lines}`;
@@ -2119,9 +2144,10 @@ export const mapMethods = uiModule({
         // With the ancestors' path the Fit button frames the path.
         if (this.mapPathOn()) { this.fitMapToPath(); return; }
         const places = this.mapPlaces();
-        if (places.length === 0) return;
+        const frame = this.mapFramePoints(places);
+        if (frame.length === 0) return;
         const { width, height } = this.mapViewportSize(container);
-        const fit = fitBounds(places.map(p => p.geo), width, height);
+        const fit = fitBounds(frame, width, height);
         this.mapCenter = fit.center;
         this.mapZoom = fit.zoom;
         this.drawMapTiles(container);

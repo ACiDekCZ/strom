@@ -164,6 +164,8 @@ export const mapHousesMethods = uiModule({
         const scope = this.mapScopePersons();
         const { byId } = treeHousesNow();
         const all = scope ? this.mapHousePointsAll().filter(p => byId.get(p.id)?.personIds.some(id => scope.has(id))) : this.mapHousePointsAll();
+        // Only the houses (no kind on, 1215): no town's point to stay in.
+        if (this.mapKinds().size === 0) return all;
         // A house over its town's point stays in that point until the map is zoomed in.
         const towns = new Map(Object.entries(DataManager.getData().places ?? {}));
         return housesApartFromTowns(all, towns, this.mapZoom);
@@ -284,6 +286,8 @@ export const mapHousesMethods = uiModule({
         // The switch ends a town's view (its layer as the device has it from now).
         townView = null;
         SettingsManager.setMapHouses(!on);
+        // Only the houses were on (1215): Birth comes on again with them gone.
+        if (on && SettingsManager.getMapKindsStored().length === 0) SettingsManager.setMapKinds(['birth']);
         this.closeMapPopup();
         this.refreshMapContent();
     },
