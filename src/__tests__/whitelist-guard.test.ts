@@ -397,6 +397,7 @@ type OwnedElsewhere =
     | 'deathSourceIds'      // citePerson / uncitePerson with the death
     | 'photoOriginalName'   // set with the photo itself (import / upload)
     | 'photoDate'           // GEDCOM import only (G8): the portrait's date from the file, dropped with a new photo
+    | 'photoCropHeld'       // GEDCOM import only (spec 168 U3): a crop whose original is not here, dropped with a new photo or crop
     | 'refnType'            // GEDCOM import only; updatePerson drops it with a changed refn
     | 'research'            // written by Strom Research only (GEDCOM import), never edited
     | 'birthStatus'         // the research's status of the birth (GEDCOM import), never edited

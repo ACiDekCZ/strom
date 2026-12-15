@@ -642,6 +642,7 @@ function stripDetails(person: Person): void {
     delete person.photoDate;
     // The original the portrait was cut from (spec 107; the attachment goes below).
     delete person.photoSource;
+    delete person.photoCropHeld;
     // Life events carry places and dates — drop them for living people.
     delete person.events;
     // Source citations may point at sensitive references — drop them too.
@@ -880,6 +881,7 @@ function maskSensitive(person: Person, s: LivingSensitive): void {
         delete person.photoOriginalName;
         delete person.photoDate;
         delete person.photoSource;
+        delete person.photoCropHeld;
     }
     if (!s.notes) {
         delete person.notes;

@@ -51,7 +51,7 @@ const BIRTH_FIELDS: (keyof Person)[] = ['birthDate', 'birthPlace', 'birthAddress
 const DEATH_FIELDS: (keyof Person)[] = ['deathDate', 'deathPlace', 'deathCause', 'deathAge', 'deathAddress', 'isDeceased'];
 const CITATION_FIELDS: (keyof Person)[] = ['sourceIds', 'birthSourceIds', 'deathSourceIds'];
 /** Not the user's: the research's own knowledge and statuses, and what the app keeps for itself. */
-const IGNORED_FIELDS = new Set<string>(['research', 'birthStatus', 'deathStatus', 'nameStatus', 'marriedNameStatus', 'photoOriginalName', 'photoDate', 'photoOriginal', 'partnerships', 'childIds', 'isLocked',
+const IGNORED_FIELDS = new Set<string>(['research', 'birthStatus', 'deathStatus', 'nameStatus', 'marriedNameStatus', 'photoOriginalName', 'photoDate', 'photoOriginal', 'photoCropHeld', 'partnerships', 'childIds', 'isLocked',
     'dismissedMarriedSuggestion', 'importId', 'importedValues', 'importedParents', 'researchOrigins', 'originalIds', 'gedcomExtra', 'alsoChildOf',
     'confirmed', 'researchVerify',
     // The time of the person's last change in this app (spec 136 D4): local bookkeeping, not a change of its own.

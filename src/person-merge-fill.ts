@@ -73,6 +73,8 @@ export function fillMergeGaps(keep: Person, remove: Person, keepBefore: Person):
         }
         if (remove.photoSource) keep.photoSource = structuredClone(remove.photoSource);
         else delete keep.photoSource;
+        if (remove.photoCropHeld) keep.photoCropHeld = structuredClone(remove.photoCropHeld);
+        else delete keep.photoCropHeld;
     }
     // Links to a second family read from a file (spec 066 K3.1): both persons'.
     if (remove.alsoChildOf?.length) {

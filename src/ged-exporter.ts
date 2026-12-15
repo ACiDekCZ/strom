@@ -43,7 +43,7 @@ import { isGedcomDateFormOf } from './gedcom-date-form.js';
 import { canonicalDate } from './dates.js';
 import { applyContentOptions, ContentOptions, privacyFileMode, type PrivacyMark } from './privacy.js';
 import { gedcomHouseLat, gedcomHouseLong, gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
-import { CROPS_MARK, gedcomCropLines, gedcomListItems, gedcomNoErrItems, gedcomViewItems, type GedcomRefsOut, LIST_RECORD, LISTS_MARK, NOTERR_RECORD, NOTERRS_MARK, VIEW_RECORD, VIEWS_MARK, workingCopySha } from './ged-lists.js';
+import { CROPS_MARK, gedcomCropLines, gedcomHeldCropLines, gedcomListItems, gedcomNoErrItems, gedcomViewItems, type GedcomRefsOut, LIST_RECORD, LISTS_MARK, NOTERR_RECORD, NOTERRS_MARK, VIEW_RECORD, VIEWS_MARK, workingCopySha } from './ged-lists.js';
 import { lineageOverridesOf } from './lineage.js';
 import { citeLines, ExtraHolder, FactHolder, factImportTags, gedcomHtmlText, importedValueOf, IMPORT_TAG, joinedEventKey, joinedNoteBack, type JoinedRecord, joinedRecords, mediaDateValue, notedBack, NotedStructure, notedStructures, withoutCiteLines, withoutJoinedNotes, withoutNotedLines, XID_TAG } from './import-origin.js';
 import { CONFIRMED_TAG, EID_TAG, factResearchEid, factVerifyInfo } from './verify.js';
@@ -2227,6 +2227,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             pushMedia(person.photo, person.photoOriginalName ?? '', 'photo', undefined, undefined, undefined, undefined, person.photoDate);
             // Where the portrait was cut from (spec 168 U3 §5): under its OBJE, the source by its hash or its couple.
             if (appRecords && person.photoSource) lines.push(...gedcomCropLines(2, person.photoSource, cropSourceOf(person.photoSource)));
+            // A crop held without its original (spec 168 U3): back as the file gave it, so the research keeps it.
+            else if (appRecords && person.photoCropHeld) lines.push(...gedcomHeldCropLines(2, person.photoCropHeld, id => partnershipIdMap.get(id as PartnershipId)));
         }
         for (const att of mediaByPerson.get(personId) ?? []) {
             // The portrait's own record (data v25): written once, as the portrait above.

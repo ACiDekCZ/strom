@@ -83,7 +83,7 @@ import { openHouseRecord, readHouseRecordLine, housesFromRecords, type RawHouseR
 import { portraitSourceExists } from './photo.js';
 import {
     appRecordsInOf, CROP_TAG, CROPS_MARK, droppedOf, type GedcomRefsIn, LIST_RECORD, LISTS_MARK, listsFromRecords, MAX_LISTS, MAX_NOTERRS, MAX_VIEWS,
-    noErrsFromRecords, NOTERR_RECORD, NOTERRS_MARK, openAppItem, openNoErr, portraitSourceOf, type RawAppItem, type RawAppMarks, type RawCrop,
+    heldPortraitCropOf, noErrsFromRecords, NOTERR_RECORD, NOTERRS_MARK, openAppItem, openNoErr, portraitSourceOf, type RawAppItem, type RawAppMarks, type RawCrop,
     rawLineValue, readAppItemLine, readCropLine, readNoErrLine, type RawNoErr, VIEW_RECORD, VIEWS_MARK, viewsFromRecords, workingCopySha,
 } from './ged-lists.js';
 import { convertLegacyCensusEvents, coupleEventTypeOfTag, eventValueIsOnTag } from './events';
@@ -7272,15 +7272,19 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     const gedcomHouses = gedcom.houseRecords ? housesFromRecords(gedcom.houseRecords) : undefined;
 
     // Each portrait's crop (spec 168 U3 §5): the person's file by its
-    // original's hash or its working copy's, or the couple's photo; a source
-    // the tree does not have leaves the portrait without one.
+    // original's hash or its working copy's, or the couple's photo. A source
+    // the tree does not have as a picture (an original named only, a file
+    // the research did not give) leaves the crop held as the file wrote it
+    // (photoCropHeld): never shown or edited, written back unchanged, so the
+    // research does not read it as taken off.
     for (const [personId, crop] of portraitCrops) {
         const person = persons[personId];
         if (!person?.photo) continue;
         let source: { attachmentId: string } | { partnershipId: string } | null = null;
+        let unionId: string | undefined;
         if (crop.family) {
             const union = famPartnership.get(crop.family.trim());
-            if (union && partnerships[union.id]) source = { partnershipId: union.id };
+            if (union && partnerships[union.id]) source = { partnershipId: unionId = union.id };
         } else if (crop.sha || crop.dataSha) {
             const own = Object.values(files).filter(a => !a.originalOnly && a.places.some(pl => 'personId' in pl && pl.personId === personId));
             const sha = crop.sha?.trim().toLowerCase();
@@ -7293,6 +7297,10 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         if (photoSource) {
             person.photoSource = photoSource;
             if (!portraitSourceExists({ persons, partnerships, media: files }, person)) delete person.photoSource;
+        }
+        if (!person.photoSource) {
+            const held = heldPortraitCropOf(crop, unionId);
+            if (held) person.photoCropHeld = held;
         }
     }
 

@@ -1509,10 +1509,20 @@ function carryPortraitSources(
         const target = targetId ? data.persons[targetId] : undefined;
         if (!target) continue;
         const own = state.existingData.persons[target.id];
+        // A crop held without its original (spec 168 U3) follows the portrait that won, as a source does.
+        const heldFrom = own?.photoCropHeld && target.photo && sameImageSync(own.photo, target.photo) ? own
+            : incoming.photoCropHeld && incoming.photo && sameImageSync(incoming.photo, target.photo) ? incoming : undefined;
+        delete target.photoCropHeld;
+        if (heldFrom?.photoCropHeld) {
+            const held = structuredClone(heldFrom.photoCropHeld);
+            const union = held.partnershipId && heldFrom === incoming ? unionTarget.get(held.partnershipId) : held.partnershipId;
+            if (!held.partnershipId || union) target.photoCropHeld = { ...held, ...(union ? { partnershipId: union } : {}) };
+        }
         delete target.photoSource;
         // The tree's own portrait stayed: its own source, if it has one.
         if (own?.photoSource && target.photo && sameImageSync(own.photo, target.photo)) {
             target.photoSource = structuredClone(own.photoSource);
+            delete target.photoCropHeld;
             continue;
         }
         const src = incoming.photoSource;
@@ -1530,6 +1540,7 @@ function carryPortraitSources(
             next.partnershipId = union;
         }
         target.photoSource = next;
+        delete target.photoCropHeld;
     }
     dropDanglingPortraitSources(data);
 }
@@ -1826,6 +1837,7 @@ export function mergePersonData(
                     // The original of the losing portrait goes with it; the
                     // winner's comes in carryPortraitSources (spec 107).
                     delete existing.photoSource;
+                    delete existing.photoCropHeld;
                 }
                 break;
             default:

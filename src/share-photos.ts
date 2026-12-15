@@ -150,7 +150,7 @@ function sharedPicture(att: Attachment, shared: Attachment): Attachment {
 }
 
 /** The fields a photo carries along (Person / Partnership). */
-const PERSON_PHOTO_FIELDS = ['photo', 'photoOriginalName', 'photoDate', 'photoSource'] as const;
+const PERSON_PHOTO_FIELDS = ['photo', 'photoOriginalName', 'photoDate', 'photoSource', 'photoCropHeld'] as const;
 const UNION_PHOTO_FIELDS = ['photo', 'photoOriginalName', 'photoDate', 'photoOriginal'] as const;
 
 function copyFields<T extends object>(to: T, from: T | undefined, keys: readonly (keyof T)[]): void {

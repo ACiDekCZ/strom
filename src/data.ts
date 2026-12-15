@@ -85,7 +85,7 @@ import { sanitizeQualityDismissed, sanitizeSurnameRejections, dismissalKey, surn
 import { ChangePacket, applyPacketOntoData } from './share-diff.js';
 import { freeCopyName } from './tree-copy-name.js';
 import { createSnapshot, getSnapshotPayload, SnapshotReason, hasAutoSnapshotOnDay, type SnapshotMeta, type SnapshotOptions } from './snapshots.js';
-import { ValidationIssue, stripUnsafeMediaDataUrls, cleanPortraitSources, dropStrayPoolRefs, isSafePhotoDataUrl, translateValidationType } from './validation.js';
+import { ValidationIssue, stripUnsafeMediaDataUrls, cleanPortraitSources, cleanHeldPortraitCrops, dropStrayPoolRefs, isSafePhotoDataUrl, translateValidationType } from './validation.js';
 import { isPortraitSourceShape } from './photo.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
@@ -313,6 +313,7 @@ export function foldUnionPhoto(data: StromData, from: Partnership, into: Partner
         else delete into.photoOriginal;
         for (const person of Object.values(data.persons ?? {})) {
             if (person?.photoSource?.partnershipId === from.id) person.photoSource.partnershipId = into.id;
+            if (person?.photoCropHeld?.partnershipId === from.id) person.photoCropHeld.partnershipId = into.id;
         }
         return;
     }
@@ -449,6 +450,8 @@ export function migrateData(data: unknown): StromData {
     if (typeof d.version === 'number' && d.version < 25) givePortraitsRecords(result, typeof d.researchAsOf === 'string');
     // v23 (spec 107): only portrait sources whose original is still there.
     cleanPortraitSources(result);
+    // Spec 168 U3: a crop held without its original only beside its portrait, well-formed.
+    cleanHeldPortraitCrops(result);
     // v26 (spec 134 K0.10): the e-mails kept as residences or lines of a note
     // are the people's contact. Every load: a research version may bring
     // such a residence back, and the move changes nothing the second time.
@@ -3803,12 +3806,15 @@ class DataManagerClass {
             // removed portrait drops it unless it comes with its own.
             if (photo !== person.photo) {
                 delete person.photoDate;
+                delete person.photoCropHeld;
                 if (!('photoSource' in updates)) delete person.photoSource;
             }
             person.photo = photo;
             if (!photo) delete person.photoSource;
         }
         if ('photoSource' in updates) {
+            // A crop made (or taken off) here replaces the one held without its original (spec 168 U3).
+            delete person.photoCropHeld;
             // The original of the portrait from the crop editor: only a
             // well-formed one beside a portrait (a load drops one whose
             // attachment or union photo is gone, see cleanPortraitSources).

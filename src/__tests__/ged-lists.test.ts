@@ -23,6 +23,7 @@ import { AuditLogManager } from '../audit-log.js';
 import { UndoManager } from '../undo.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftSettings } from '../gift-tree.js';
 import { buildGiftPackage } from '../gift-package.js';
+import { researchGedcom } from '../ui/research-ui.js';
 import { blobBytes, readZipEntries } from './helpers/zip-read.js';
 import type { Attachment, DeletedItemMark, Partnership, PartnershipId, Person, PersonId, PersonList, StromData, TableView, TreeId } from '../types.js';
 
@@ -365,5 +366,116 @@ describe('deletions remembered here', () => {
         const data = DataManager.getData();
         expect(data.personListsDeleted).toContainEqual({ id: 'pl-rod', at: '2026-12-07T09:30:00.000Z' });
         expect(data.tableViewsDeleted).toContainEqual({ id: 'tv-1', at: '2026-12-07T09:30:00.000Z' });
+    });
+});
+
+describe('1215: a crop whose original the tree does not hold as a picture', () => {
+    const DATA_SHA = 'c'.repeat(64);
+    /** A research's file (media=app): portraits cut from an original it names only, from a working copy it did not give and from a couple's photo it did not give. */
+    const RESEARCH_GED = [
+        '0 HEAD', '1 SOUR STROM_RESEARCH', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8', '1 _STROM_CROPS Y',
+        '0 @I1@ INDI', '1 NAME Svatobor /Prouzal/', '1 SEX M', '1 FAMS @F1@',
+        '1 OBJE', '2 FORM png', '2 _STROM_KIND photo', `2 FILE ${FACE}`,
+        '2 _STROM_CROP 0.1000,0.2000,0.5000,0.4000', `3 _STROM_SHA ${SHA}`, '3 _TURN 1', '3 _ANGLE -2.5',
+        '1 OBJE', '2 FILE IMG_0001.jpg', `2 _STROM_SHA ${SHA}`,
+        '0 @I2@ INDI', '1 NAME Dobromila /Prouzal/', '1 SEX F', '1 FAMS @F1@',
+        '1 OBJE', '2 FORM png', '2 _STROM_KIND photo', `2 FILE ${FACE}`,
+        '2 _STROM_CROP 0.5000,0.0000,0.5000,1.0000', '3 _FAM @F1@', '3 _MIRROR Y',
+        '0 @I3@ INDI', '1 NAME Hostivít /Prouzal/', '1 SEX M', '1 FAMC @F1@',
+        '1 OBJE', '2 FORM png', '2 _STROM_KIND photo', `2 FILE ${FACE}`,
+        '2 _STROM_CROP 0.0000,0.0000,1.0000,1.0000', `3 _STROM_DATA ${DATA_SHA}`,
+        '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@',
+        '0 TRLR',
+    ].join('\n');
+    /** Each person's crop lines (a `_STROM_CROP` and the lines under it), by name. */
+    const cropLines = (ged: string): Record<string, string[]> => {
+        const out: Record<string, string[]> = {};
+        let name = '';
+        let inCrop = false;
+        for (const line of ged.split(/\r?\n/)) {
+            if (/^0 /.test(line)) { name = ''; inCrop = false; continue; }
+            const n = /^1 NAME (\S+)/.exec(line);
+            if (n && !name) name = n[1];
+            if (/^2 _STROM_CROP /.test(line)) inCrop = true;
+            else if (!/^3 /.test(line)) inCrop = false;
+            if (inCrop) (out[name] ??= []).push(line);
+        }
+        return out;
+    };
+
+    it('read: the portrait keeps the crop as the file gave it, without a source to edit it from', () => {
+        const p = byName(read(RESEARCH_GED));
+        expect(p.Svatobor.photo).toBe(FACE);
+        expect(p.Svatobor.photoSource).toBeUndefined();
+        expect(p.Svatobor.photoCropHeld).toEqual({ sha: SHA, region: { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, quarterTurns: 1, angle: -2.5 });
+        expect(p.Dobromila.photoSource).toBeUndefined();
+        expect(p.Dobromila.photoCropHeld).toEqual({ partnershipId: p.Dobromila.partnerships[0], region: { x: 0.5, y: 0, w: 0.5, h: 1 }, mirror: true });
+        expect(p['Hostivít'].photoCropHeld).toEqual({ dataSha: DATA_SHA, region: { x: 0, y: 0, w: 1, h: 1 } });
+        // The original named only is the person's file, held as an original only.
+        expect(Object.values(read(RESEARCH_GED).media ?? {}).some(a => a.originalOnly && a.original?.sha256 === SHA)).toBe(true);
+    });
+
+    it('sent back with nothing changed: the same crop lines under the same portraits, stored and loaded on the way', () => {
+        const stored = migrateData(JSON.parse(JSON.stringify(read(RESEARCH_GED))));
+        expect(byName(stored).Svatobor.photoCropHeld).toBeDefined();
+        const sent = exportToGedcom(stored, 'P', full).content;
+        expect(sent).toMatch(/\n1 _STROM_CROPS Y\n/);
+        expect(cropLines(sent)).toEqual(cropLines(RESEARCH_GED));
+        expect(Object.keys(cropLines(sent))).toEqual(['Svatobor', 'Dobromila', 'Hostivít']);
+        // …and again, a second load and send.
+        expect(cropLines(exportToGedcom(read(sent), 'P', full).content)).toEqual(cropLines(RESEARCH_GED));
+        // A file for other programs carries no crop.
+        expect(exportToGedcom(stored, 'P').content).not.toMatch(/_STROM_CROP/);
+    });
+
+    it('the send to the research (its bridge says app.media and app.records): the same crop lines, the mark with them', () => {
+        const stored = migrateData(JSON.parse(JSON.stringify(read(RESEARCH_GED))));
+        const sent = researchGedcom(stored, 'P', { id: 'r-1215' }, 'line', false, false, undefined, researchMediaOut({ features: ['app.media', 'app.records'] }));
+        expect(sent).toMatch(/\n1 _STROM_CROPS Y\n/);
+        expect(cropLines(sent)).toEqual(cropLines(RESEARCH_GED));
+    });
+
+    it('the research\'s next version over the held crops: they stay (carryOverMedia), and go to the send', () => {
+        const previous = migrateData(JSON.parse(JSON.stringify(read(RESEARCH_GED))));
+        const next = read(RESEARCH_GED);
+        const { data } = carryOverMedia(next, previous);
+        expect(cropLines(exportToGedcom(data, 'P', full).content)).toEqual(cropLines(RESEARCH_GED));
+    });
+
+    it('the working copy arrives: the crop is the portrait\'s source again, held no more', () => {
+        const ged = RESEARCH_GED.replace('1 OBJE\n2 FILE IMG_0001.jpg', `1 OBJE\n2 FORM png\n2 FILE ${PNG}`);
+        const p = byName(read(ged));
+        expect(p.Svatobor.photoSource?.attachmentId).toBeDefined();
+        expect(p.Svatobor.photoCropHeld).toBeUndefined();
+    });
+
+    it('a new portrait or a crop made here drops the held crop; a malformed one goes on load', () => {
+        vi.spyOn(TreeManager, 'saveTreeData').mockImplementation(() => {});
+        vi.spyOn(AuditLogManager, 'log').mockImplementation(() => {});
+        vi.spyOn(DataManager, 'isTreeLocked').mockReturnValue(false);
+        const dm = DataManager as unknown as { data: StromData; currentTreeId: TreeId | null; viewMode: boolean; pendingBefore: StromData | null };
+        dm.data = migrateData(JSON.parse(JSON.stringify(read(RESEARCH_GED))));
+        dm.currentTreeId = 'held-crop-tree' as TreeId;
+        dm.viewMode = false;
+        dm.pendingBefore = null;
+        UndoManager.setActiveTree(null);
+        UndoManager.setActiveTree('held-crop-tree' as TreeId);
+        const p = byName(DataManager.getData());
+        DataManager.updatePerson(p.Svatobor.id, { photo: PNG2 });
+        DataManager.updatePerson(p['Hostivít'].id, { photoSource: undefined });
+        const after = byName(DataManager.getData());
+        expect(after.Svatobor.photoCropHeld).toBeUndefined();
+        expect(after['Hostivít'].photoCropHeld).toBeUndefined();
+        expect(after.Dobromila.photoCropHeld).toBeDefined();
+        const sent = cropLines(exportToGedcom(DataManager.getData(), 'P', full).content);
+        expect(Object.keys(sent)).toEqual(['Dobromila']);
+
+        const bad = read(RESEARCH_GED);
+        const q = byName(bad);
+        (q.Svatobor.photoCropHeld as unknown as Record<string, unknown>).dataSha = DATA_SHA;
+        (q['Hostivít'].photoCropHeld as unknown as Record<string, unknown>).region = { x: 0, y: 0, w: 'x', h: 1 };
+        delete bad.persons[q.Dobromila.id].photo;
+        const loaded = byName(migrateData(bad));
+        expect([loaded.Svatobor.photoCropHeld, loaded['Hostivít'].photoCropHeld, loaded.Dobromila.photoCropHeld]).toEqual([undefined, undefined, undefined]);
     });
 });

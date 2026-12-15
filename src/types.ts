@@ -235,6 +235,24 @@ export interface PortraitSource extends PortraitCrop {
     partnershipId?: PartnershipId;
 }
 
+/**
+ * A portrait's crop whose original the tree does not hold as a picture
+ * (Person.photoCropHeld, spec 168 U3): a research's file named the original
+ * only (its name and hash), or not at all. Kept as the file wrote it and
+ * written back under the same portrait, so the research never reads it as
+ * taken off; the portrait itself is the cut already. The crop can be edited
+ * only once its original is here (then it is a photoSource). Exactly one of
+ * sha / dataSha / partnershipId.
+ */
+export interface HeldPortraitCrop extends PortraitCrop {
+    /** `_STROM_SHA`: the original's SHA-256 (lower-case hex). */
+    sha?: string;
+    /** `_STROM_DATA`: the working copy's SHA-256 (lower-case hex). */
+    dataSha?: string;
+    /** `_FAM`: a union of the person whose photo the tree does not have. */
+    partnershipId?: PartnershipId;
+}
+
 /** Whose event a person's own godparent / witness event belongs to (LifeEvent.roleAt). */
 export interface EventRoleAt {
     role: ParticipantRole;
@@ -748,6 +766,13 @@ export interface Person {
      * and backups only, never GEDCOM.
      */
     photoSource?: PortraitSource;
+    /**
+     * The portrait's crop as a research's file gave it when the tree does not
+     * hold its original (spec 168 U3, see HeldPortraitCrop): written back
+     * unchanged; goes with the photo (a new or removed photo, or a crop
+     * made here, drops it). Never beside a photoSource.
+     */
+    photoCropHeld?: HeldPortraitCrop;
     /** Life events other than birth/death (see LifeEvent). */
     events?: LifeEvent[];
     /** This person's chapter in the family book (GEDCOM _STORY on INDI). */

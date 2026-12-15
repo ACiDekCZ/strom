@@ -6,7 +6,7 @@
 import { StromData, Person, Partnership, PersonId, PartnershipId, Source, LifeEventType, PortraitSource } from './types.js';
 import { personSourceIds, partnershipSourceIds, partnershipParticipants, gendersCompatible } from './model-values.js';
 import { parseFlexDate, FlexDate, ageRangeBetween, approxAgeBetween, yearOf } from './dates.js';
-import { dataUrlImageSize, isPortraitRegionSquare, isPortraitSourceShape } from './photo.js';
+import { dataUrlImageSize, isHeldPortraitCropShape, isPortraitRegionSquare, isPortraitSourceShape } from './photo.js';
 import { collectPlaces } from './places.js';
 import { allMedia, filterMedia, mediaSourceId, personMedia, personMediaById } from './media.js';
 import { godparentLeads } from './godparents.js';
@@ -1025,6 +1025,25 @@ export function cleanPortraitSources(data: StromData): number {
         if (!person || typeof person !== 'object' || person.photoSource === undefined) continue;
         if (portraitSourceHolds(data, person)) continue;
         delete person.photoSource;
+        dropped++;
+    }
+    return dropped;
+}
+
+/**
+ * A crop held without its original (Person.photoCropHeld, spec 168 U3)
+ * stays only beside a portrait and without a photoSource, well-formed, its
+ * union (if any) one of the person's. Mutates `data`; returns how many went.
+ */
+export function cleanHeldPortraitCrops(data: StromData): number {
+    let dropped = 0;
+    for (const person of Object.values(data.persons ?? {}) as Person[]) {
+        if (!person || typeof person !== 'object' || person.photoCropHeld === undefined) continue;
+        const held = person.photoCropHeld as unknown;
+        const union = isHeldPortraitCropShape(held) && held.partnershipId ? data.partnerships?.[held.partnershipId] : undefined;
+        if (person.photo && !person.photoSource && isHeldPortraitCropShape(held)
+            && (!held.partnershipId || (!!union && (union.person1Id === person.id || union.person2Id === person.id)))) continue;
+        delete person.photoCropHeld;
         dropped++;
     }
     return dropped;

@@ -38,12 +38,12 @@
  * string that starts with `@` gets one more `@` in front.
  */
 
-import type { AppRecordsIn, DeletedItemMark, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
+import type { AppRecordsIn, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
 import { sanitizePersonList, sanitizePersonListsDropped } from './person-lists-data.js';
 import { sanitizeTableView } from './table-views-data.js';
 import { isPortraitSourceShape } from './photo.js';
 import { cachedDataUrlSha, catalogSha, dataUrlBytes } from './research-media-ref.js';
-import { createSha256 } from './sha256.js';
+import { createSha256, normalizeSha256 } from './sha256.js';
 import { isPoolRef, POOL_REF, standInOf } from './image-ref.js';
 
 /** Header marks (under HEAD, level 1). */
@@ -177,6 +177,22 @@ export function gedcomCropLines(level: number, crop: PortraitSource, source: { s
     if (crop.angle) out.push(`${level + 1} _ANGLE ${crop.angle}`);
     if (crop.mirror) out.push(`${level + 1} _MIRROR Y`);
     return out;
+}
+
+/** A held crop's stand-in source for the shape checks of a crop (never written). */
+const HELD_STAND_IN = 'held';
+
+/**
+ * The lines of a crop the tree holds without its original
+ * (Person.photoCropHeld), as the file gave it: its source by the hash it
+ * came with, or the couple's xref (`family` of the union, none when the
+ * union is not in the file: no lines).
+ */
+export function gedcomHeldCropLines(level: number, held: HeldPortraitCrop, family: (partnershipId: string) => string | undefined): string[] {
+    const { sha, dataSha, partnershipId, ...crop } = held;
+    const fam = partnershipId ? family(partnershipId) : undefined;
+    const source = sha ? { sha } : dataSha ? { dataSha } : fam ? { family: fam } : null;
+    return gedcomCropLines(level, { ...crop, attachmentId: HELD_STAND_IN }, source);
 }
 
 /**
@@ -459,6 +475,23 @@ export function portraitSourceOf(raw: RawCrop, source: { attachmentId: string } 
     if (Number.isFinite(angle) && angle !== 0) out.angle = angle;
     if (raw.mirror) out.mirror = true;
     return isPortraitSourceShape(out) ? out : null;
+}
+
+/**
+ * A crop whose source the tree does not have as a picture, to hold as the
+ * file gave it (spec 168 U3): by the original's hash, else the working
+ * copy's, or by the couple (`partnershipId`: the union `_FAM` names, when
+ * the tree has it); null when it names none of these or is not a valid crop.
+ */
+export function heldPortraitCropOf(raw: RawCrop, partnershipId?: string): HeldPortraitCrop | null {
+    const sha = raw.family ? null : normalizeSha256(raw.sha);
+    const dataSha = raw.family || sha ? null : normalizeSha256(raw.dataSha);
+    const source = raw.family ? (partnershipId ? { partnershipId } : null) : sha ? { sha } : dataSha ? { dataSha } : null;
+    if (!source) return null;
+    const read = portraitSourceOf(raw, { attachmentId: HELD_STAND_IN });
+    if (!read) return null;
+    const { attachmentId: _standIn, ...crop } = read;
+    return { ...crop, ...source } as HeldPortraitCrop;
 }
 
 /** The header's marks as the data carry them until the merge (StromData.appRecordsIn); undefined when none. */

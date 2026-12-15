@@ -6,7 +6,7 @@
  * of exported data.
  */
 
-import { Attachment, StromData, PortraitCrop, PortraitSource, Person } from './types.js';
+import { Attachment, StromData, HeldPortraitCrop, PortraitCrop, PortraitSource, Person } from './types.js';
 import { deleteMedia, personMediaById } from './media.js';
 import { pendingImageOf } from './research-image-refs.js';
 import { dataUrlTextByteSize, dataUrlTextImageSize } from './data-url-size.js';
@@ -153,6 +153,7 @@ export function stripPhotos(data: StromData): StromData {
         delete person.photoOriginalName;
         delete person.photoDate;
         delete person.photoSource;
+        delete person.photoCropHeld;
     }
     deleteMedia(copy, gone);
     for (const union of Object.values(copy.partnerships)) {
@@ -600,6 +601,21 @@ export function isPortraitSourceShape(v: unknown): v is PortraitSource {
     if (s.angle !== undefined && !(typeof s.angle === 'number' && Number.isFinite(s.angle) && Math.abs(s.angle) <= PORTRAIT_MAX_ANGLE)) return false;
     if (s.mirror !== undefined && s.mirror !== true) return false;
     return true;
+}
+
+/** A held crop as stored (Person.photoCropHeld): a valid crop with exactly one source. */
+export function isHeldPortraitCropShape(v: unknown): v is HeldPortraitCrop {
+    if (!v || typeof v !== 'object') return false;
+    const s = v as Record<string, unknown>;
+    if ('attachmentId' in s) return false;
+    const hex = (x: unknown): boolean => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x);
+    const sources = [s.sha !== undefined, s.dataSha !== undefined, s.partnershipId !== undefined].filter(Boolean).length;
+    if (sources !== 1) return false;
+    if (s.sha !== undefined && !hex(s.sha)) return false;
+    if (s.dataSha !== undefined && !hex(s.dataSha)) return false;
+    if (s.partnershipId !== undefined && (typeof s.partnershipId !== 'string' || !s.partnershipId)) return false;
+    const { sha: _a, dataSha: _b, partnershipId: _c, ...crop } = s;
+    return isPortraitSourceShape({ ...crop, attachmentId: 'held' });
 }
 
 /**
