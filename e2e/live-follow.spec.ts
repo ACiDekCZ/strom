@@ -392,6 +392,36 @@ test.describe('follow the agent in the tree', () => {
         await expect(page.locator('#live-follow-pill')).toHaveCount(0);
     });
 
+    test('a live load keeps the tree\'s default person and view, and "last viewed" its last focus (K077)', async ({ page }) => {
+        const bridge = await follow(page, { on: true, gap: 0, quick: true });
+        await expect.poll(() => focusRefn(page)).toBe('P0012');
+        const anna = await idOf(page, 'P0002');
+        const state = () => page.evaluate(() => {
+            const d = window.Strom.DataManager.getData();
+            return [d.defaultPersonId ?? null, d.defaultView ?? null];
+        });
+        await page.evaluate((id) => {
+            window.Strom.DataManager.setDefaultPerson(id as never);
+            window.Strom.DataManager.setDefaultView('last');
+        }, anna);
+        expect(await state()).toEqual([anna, 'last']);
+        bridge.ged = GED.replace('1 NAME Eva /Fíšková/', '1 NAME Eva Marie /Fíšková/');
+        bridge.head = 'h2';
+        await expect(page.locator('#tree-canvas .person-card', { hasText: 'Eva Marie' })).toBeVisible({ timeout: 10000 });
+        expect(await state()).toEqual([anna, 'last']);
+        // "Last viewed": the person last focused stays over the next load.
+        const jan = await idOf(page, 'P0012');
+        await page.evaluate((id) => {
+            window.Strom.DataManager.setDefaultPerson('__last_focused__' as never);
+            window.Strom.DataManager.saveLastFocus(id as never, 2, 1);
+        }, jan);
+        bridge.ged = GED.replace('1 NAME Eva /Fíšková/', '1 NAME Eva Marta /Fíšková/');
+        bridge.head = 'h3';
+        await expect(page.locator('#tree-canvas .person-card', { hasText: 'Eva Marta' })).toBeVisible({ timeout: 10000 });
+        expect(await page.evaluate(() => window.Strom.DataManager.getData().lastFocusPersonId)).toBe(jan);
+        expect(await page.evaluate(() => window.Strom.DataManager.getStartupFocus())).toEqual({ personId: jan, depthUp: 2, depthDown: 1 });
+    });
+
     test('a run about a couple (a pair\'s narrative, the family and no person): the husband focused, the Now row names him (1105)', async ({ page }) => {
         const bridge = await follow(page, { on: true, gap: 0, quick: true });
         await expect.poll(() => focusRefn(page)).toBe('P0012');

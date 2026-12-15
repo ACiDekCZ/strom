@@ -9,6 +9,7 @@
  */
 
 import { keepPersonListData } from './person-lists-data.js';
+import { keepTreeState } from './tree-state.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace } from './types.js';
 import { isPrimaryName } from './model-values.js';
 import { APP_VERSION } from './version.js';
@@ -3385,9 +3386,10 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
     // research's GEDCOM carries the coordinates only (spec 034).
     // The lists of people and the date each person came into the tree are the
     // tree's own (spec 084 §8): a person new here gets the research's date or now.
-    const data = keepPersonListData(
+    // Where the work stands and how the tree opens, and each person's settings (K077, src/tree-state.ts).
+    const data = keepTreeState(keepPersonListData(
         keepPlaceOrigins(carryOverTreeDecisions({ ...next, persons, ...(unionsChanged ? { partnerships } : {}), ...(sources ? { sources } : {}), ...(mediaChanged ? { media } : {}) }, previous), previous),
-        previous, new Date().toISOString());
+        previous, new Date().toISOString()), previous);
     return { data, lost, carried };
 }
 

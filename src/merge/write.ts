@@ -32,6 +32,7 @@ import { hasImageToken } from './record.js';
 import { applyUndo, type ChangedSince, type UndoChoices } from './undo-plan.js';
 import { syncMergeHold } from './research-hold.js';
 import { restoreChangedAt, stampChangedAt } from '../person-lists-data.js';
+import { copyTreeState } from '../tree-state.js';
 
 /** Where the plan goes: the target tree itself, or a new tree (a copy of the target + the import). */
 export type WriteInto = 'tree' | 'new';
@@ -95,9 +96,6 @@ export interface TargetChange {
     /** Persons whose details changed, or who are gone. */
     edited: number;
 }
-
-/** What the tree keeps of where its work stands, whatever a merge writes (data.ts WINDOW_STATE_KEYS). */
-const TREE_STATE_KEYS = ['lastFocusPersonId', 'lastFocusDepthUp', 'lastFocusDepthDown', 'defaultPersonId', 'defaultView'] as const;
 
 /** The new tree's name: "{target} + {source}" (behaviour question 6), the source alone for a new tree. */
 export function newTreeName(plan: MergePlan): string {
@@ -220,10 +218,8 @@ export async function writePlan(plan: MergePlan, opts: WriteOptions): Promise<Wr
     if (!applied.ok) return { ok: false, reason: 'verify', issues: applied.issues, message: writeIssuesMessage(applied.issues) };
     const data = applied.data;
     if (into === 'tree') {
-        for (const key of TREE_STATE_KEYS) {
-            if (target[key] === undefined) delete data[key];
-            else (data as unknown as Record<string, unknown>)[key] = target[key];
-        }
+        // What the tree keeps of where its work stands, whatever a merge writes (src/tree-state.ts).
+        copyTreeState(data, target);
     }
     progress('check', 1, 1);
 

@@ -28,8 +28,6 @@ import { cloneTreeDataAsJson } from '../clone.js';
 import { noteOverviewSectionRows } from './overview-columns-ui.js';
 import { waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
 import { answeredQueueTag, queueAnswerEditable, queueAnswerTaken } from './queue-answered-ui.js';
-import { keepTableViews } from '../table-views-data.js';
-import { keepHouses } from '../houses.js';
 import { stampResearchTree } from '../person-lists-data.js';
 import { pressOnToast } from '../sheet-toasts.js';
 import { setResearchActionLabel, researchActionMark, researchBridgeActionLabel } from './research-open-mark.js';
@@ -62,7 +60,7 @@ import { isDesktop, isMobile } from '../breakpoints.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
 import {
     readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, fingerprintLike, isCurrentFingerprint,
-    decideResearchOpen, stabilizeIds, keepContacts, keepEventShares, keepTitles, keepNameFormKinds, keepMarriedSurname, keepMarriageOrder, keepSurnameVariants, keepLineageOverrides, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
+    decideResearchOpen, stabilizeIds, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
     sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
     parseSendBridge, sanitizeSyncReply, researchSchemeUrl, researchTaskRef,
@@ -72,7 +70,7 @@ import {
     researchLinkMark, researchUrlMark, researchMediaKeys, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
-import { keepImports } from '../import-origin.js';
+import { keepTreeOwn } from '../research-keep.js';
 import { uiModule } from './module.js';
 import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.js';
 import { returnFocusAfterViewer } from './sources.js';
@@ -3347,7 +3345,7 @@ export const researchUiMethods = uiModule({
                 // knows them never got (B18-1): never asked about, never lost. The surname after marriage
                 // likewise, from a research that does not keep a name's kind, and the surname-variant groups
                 // from a version that carries none.
-                data = keepNameFormKinds(keepHouses(keepContacts(keepEventShares(keepTableViews(keepImports(keepLineageOverrides(keepSurnameVariants(keepMarriageOrder(keepMarriedSurname(keepTitles(data, previous, features, researchHasTitles(existing.research, features)), previous, features), previous, features), previous), previous), previous, features), previous), previous, features), previous, features), previous), previous);
+                data = keepTreeOwn(data, previous, features, researchHasTitles(existing.research, features));
             }
             action = decideResearchOpen(existing.research, previous ? fingerprintLike(previous, existing.research?.fingerprint) : null);
             // The app's images stay (carryOverMedia); those of people or sources
@@ -5595,7 +5593,7 @@ export const researchUiMethods = uiModule({
         const features = this.researchStatusOf(s.researchId)?.features;
         const knowsTitles = !!features?.includes(TITLES_FEATURE);
         const link = TreeManager.getTreeMetadata(s.treeId)?.research;
-        const known = previous ? keepNameFormKinds(keepHouses(keepContacts(keepEventShares(keepTableViews(keepImports(keepLineageOverrides(keepSurnameVariants(keepMarriageOrder(keepMarriedSurname(keepTitles(data, previous, features, researchHasTitles(link, features)), previous, features), previous, features), previous), previous), previous, features), previous), previous, features), previous, features), previous), previous) : data;
+        const known = previous ? keepTreeOwn(data, previous, features, researchHasTitles(link, features)) : data;
         const mediaBase = researchMediaBaseOf(s.treeId, { treeId: s.researchId, name: null, date: null, ...(appMedia ? { appMedia: true as const } : {}) });
         const carry = previous ? carryOverMedia(stabilizeIds(known, previous), previous, mediaBase) : null;
         const kept = carry ? carry.data : data;

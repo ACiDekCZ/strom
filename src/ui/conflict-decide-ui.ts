@@ -11,8 +11,6 @@
 
 import { activatedElement } from './busy.js';
 import { startTreeLoad, currentTreeLoad, countGedcomPersons, type TreeLoadRun } from './tree-load-progress.js';
-import { keepTableViews } from '../table-views-data.js';
-import { keepHouses } from '../houses.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { DataManager } from '../data.js';
@@ -23,10 +21,10 @@ import { FactPart, PartnershipId, Person, PersonId, ResearchConflict, ResearchCo
 import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
-    researchConflictRef, ResearchConflictTake, ResearchHeader, parseLiveBridge, readResearchHeader, stabilizeIds, keepContacts, keepEventShares, keepTitles, keepNameFormKinds, keepMarriedSurname, keepMarriageOrder, keepSurnameVariants, keepLineageOverrides, researchHasTitles,
+    researchConflictRef, ResearchConflictTake, ResearchHeader, parseLiveBridge, readResearchHeader, stabilizeIds, researchHasTitles,
     researchLinkMark, researchPersonRef, inShowcase,
 } from '../research-link.js';
-import { keepImports } from '../import-origin.js';
+import { keepTreeOwn } from '../research-keep.js';
 import { storedResearchBridge, researchAutoState, researchConflictSides } from '../research-device.js';
 import { conflictDeviceWords, conflictKeepWords, type ConflictDeviceWords } from '../conflict-devices.js';
 import { diffValues } from '../research-changes.js';
@@ -1249,7 +1247,7 @@ export const conflictDecideMethods = uiModule({
         const link = this.researchSyncLink()?.link;
         const here = DataManager.getData();
         const features = link ? this.researchStatusOf(link.id)?.features : null;
-        return stabilizeIds(keepNameFormKinds(keepHouses(keepContacts(keepEventShares(keepTableViews(keepImports(keepLineageOverrides(keepSurnameVariants(keepMarriageOrder(keepMarriedSurname(keepTitles(data, here, features, researchHasTitles(link, features)), here, features), here, features), here), here), here, features), here), here, features), here, features), here), here), here);
+        return stabilizeIds(keepTreeOwn(data, here, features, researchHasTitles(link, features)), here);
     },
 
     /** A card's notice action: try the same side again, send the tree, load the research's version, decide in the research. */

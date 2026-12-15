@@ -133,6 +133,7 @@ import { internImages, onImagesInterned, treeImages } from './image-intern.js';
 import { restoreWindowImages } from './embedded-images.js';
 import { registerMemoryImages } from './pool-memory.js';
 import { sameImageByCatalog } from './image-equal.js';
+import { copyTreeState } from './tree-state.js';
 
 /** Extended updates for Partnership */
 
@@ -163,12 +164,6 @@ function dropUndefinedKeys(obj: object): void {
 export type DataChangedDetail =
     | { source: 'live'; previous: StromData }
     | { source: 'window' };
-
-/**
- * The data's fields that say where the work stands in a window, not what the
- * tree holds: a satellite's edit never overwrites the main window's (spec 079).
- */
-const WINDOW_STATE_KEYS = ['lastFocusPersonId', 'lastFocusDepthUp', 'lastFocusDepthDown', 'defaultPersonId', 'defaultView'] as const satisfies readonly (keyof StromData)[];
 
 /**
  * Where a satellite window's edits go instead of storage and the undo history
@@ -2056,10 +2051,8 @@ class DataManagerClass {
             }
             return true;
         }
-        for (const key of WINDOW_STATE_KEYS) {
-            if (this.data[key] === undefined) delete next[key];
-            else (next as unknown as Record<string, unknown>)[key] = this.data[key];
-        }
+        // Where the work stands here stays (src/tree-state.ts): a satellite's edit or a merge never overwrites it.
+        copyTreeState(next, this.data);
         this.beginMutation();
         this.data = next;
         this.commitMutation(label, true);
@@ -2413,10 +2406,8 @@ class DataManagerClass {
         if (this.currentTreeId !== treeId || this.windowSink || this.isReadOnly() || this.isTreeLocked()) return false;
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
         const next = data;
-        for (const key of WINDOW_STATE_KEYS) {
-            if (this.data[key] === undefined) delete next[key];
-            else (next as unknown as Record<string, unknown>)[key] = this.data[key];
-        }
+        // Where the work stands here stays (src/tree-state.ts): a satellite's edit or a merge never overwrites it.
+        copyTreeState(next, this.data);
         this.imagesReplaced(treeId);
         this.beginMutation();
         this.data = next;
