@@ -1,5 +1,6 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { openApp, seedTree, seedSetting } from './helpers.js';
+import { fakeBridge, openResearch, poll, BRIDGE } from './research-bridge.js';
 
 /**
  * The houses of a town on the map (spec 145 T13): "On the map" at a town's
@@ -224,4 +225,105 @@ test.describe('the town on the map in German (UI check)', () => {
             }
         });
     }
+});
+
+/**
+ * A slow bridge (1215): the research placed Bělokamen's čp. 16 and čp. 4, their results held back until the
+ * town's view stopped waiting (3 s) and the test lets them go. The view comes at once on the town's point and
+ * frames the houses once their locations come; a map moved meanwhile stays where it was moved.
+ */
+test.describe('the houses of a town on the map from a slow bridge', () => {
+    test.use({ viewport: { width: 1280, height: 860 } });
+
+    /** The town's view waits 3 s for the results; the view is looked for a while longer. */
+    const WAIT_MS = 6000;
+    /** The houses' results go once the test lets them. */
+    let release: () => void = () => {};
+    const LOCATIONS: Record<string, { lat: number; lon: number }> = {
+        'belokamen|16': { lat: 49.503, lon: 15.204 },
+        'belokamen|4': { lat: 49.4985, lon: 15.1965 },
+    };
+    const row = (key: string): Record<string, unknown> => ({
+        id: key.endsWith('16') ? 'A0001' : 'A0002', key, place: { key: 'belokamen', id: 'L0001', name: 'Bělokamen' },
+        house: key.split('|')[1], persons: 1, years: { from: 1820, to: 1880 }, state: 'done', at: '2027-03-01T09:00:00Z',
+        summary: { events: 1, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0, located: true },
+    });
+    const result = (key: string): Record<string, unknown> => ({
+        ...row(key), numbers: [], timeline: [], holders: [], residents: [], unknown: [], passed: [], manual: [], archiveOnly: [],
+        sensitive: [], same: [], materials: [], maps: [],
+        location: { ...LOCATIONS[key], certainty: 'medium', how: 'old-map', confirmed: null, sources: [] },
+    });
+    const mapView = (page: Page) => page.evaluate(() => {
+        const ui = window.Strom.UI as unknown as { mapCenter: { lat: number; lon: number }; mapZoom: number };
+        return { lat: ui.mapCenter.lat, lon: ui.mapCenter.lon, zoom: ui.mapZoom };
+    });
+
+    test.beforeEach(async ({ page }) => {
+        const held = new Promise<void>(resolve => { release = resolve; });
+        await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+        await fakeBridge(page, {
+            features: ['house', 'house.material', 'house.request', 'house.confirm'], links: ['send', 'open', 'live', 'app', 'setup'],
+            statusExtra: { houses: { on: false, rev: 'r1', counts: { done: 2, running: 0, queued: 0, waiting: 0, held: 0 }, layers: [] } },
+        });
+        await page.route(u => `${u.origin}${u.pathname}` === `${BRIDGE}/houses`, route =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rev: 'r1', houses: Object.keys(LOCATIONS).map(row) }) }));
+        await page.route(u => `${u.origin}${u.pathname}`.startsWith(`${BRIDGE}/houses/`), async route => {
+            const key = decodeURIComponent(new URL(route.request().url()).pathname.split('/houses/')[1]);
+            await held;
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(result(key)) }).catch(() => {});
+        });
+        await stubTiles(page);
+        await openResearch(page);
+        await page.evaluate(async () => {
+            const S = window.Strom;
+            const dm = S.DataManager;
+            for (const p of Object.values(dm.getData().persons) as { id: string; firstName: string }[]) {
+                if (p.firstName === 'Josef') dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1820' } as never);
+                if (p.firstName === 'Anna') dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 4', birthDate: '1825' } as never);
+            }
+            dm.setPlaceGeos(new Map([['belokamen', { lat: 49.5, lon: 15.2 }]]));
+            S.SettingsManager.setMapHouses(false);
+            await S.TreeManager.flush();
+            S.UI.dismissUndoToast();
+            document.querySelectorAll('.toast, .family-offer').forEach(t => t.remove());
+        });
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await expect(onMap(page, 'belokamen')).toBeVisible();
+    });
+
+    test('the town’s view at once on the town’s point, framed on the houses once their locations come', async ({ page }) => {
+        await onMap(page, 'belokamen').click();
+        // The town's view (not the town's point alone): the strip; no house with a point yet, so no layer's switch.
+        await expect(strip(page)).toBeVisible({ timeout: WAIT_MS });
+        await expect(strip(page).locator('.map-town-view-name')).toHaveText('Houses of Bělokamen');
+        await expect(chip(page)).toBeHidden();
+        await expect(strip(page).locator('.map-town-view-list')).toHaveText('2 houses without a location ›');
+        if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/E-mapa-cekani-1280.png` });
+        release();
+        // The houses come and the view is framed on them; the strip stays, every house now has a location.
+        for (const id of Object.keys(LOCATIONS)) {
+            await expect(pill(page, id)).toHaveClass(/is-town/, { timeout: WAIT_MS });
+            expect(await insideMap(page, pill(page, id))).toBe(true);
+        }
+        await expect(strip(page).locator('.map-town-view-list')).toHaveText('Houses in this town ›');
+        // The layer on for this view only, the device's choice still off.
+        await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(async () => (await mapView(page)).zoom).toBeGreaterThan(14);
+        expect(await page.evaluate(() => localStorage.getItem('strom.map.houses'))).toBe('0');
+        if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/E-mapa-po-prichodu-1280.png` });
+    });
+
+    test('a map moved while the locations come stays where it was moved', async ({ page }) => {
+        await onMap(page, 'belokamen').click();
+        await expect(strip(page)).toBeVisible({ timeout: WAIT_MS });
+        await page.locator('#map-container .map-zoom-out').click();
+        await expect.poll(async () => (await mapView(page)).zoom).toBe(13);
+        const moved = await mapView(page);
+        release();
+        // The houses come (every one has a location now), the map not framed again.
+        await expect(strip(page).locator('.map-town-view-list')).toHaveText('Houses in this town ›', { timeout: WAIT_MS });
+        await expect(page.locator('#map-container .map-house-pt').first()).toBeVisible();
+        expect(await mapView(page)).toEqual(moved);
+    });
 });

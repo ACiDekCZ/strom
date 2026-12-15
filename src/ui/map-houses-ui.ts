@@ -74,9 +74,16 @@ let pointsNow: { sig: string; points: MapHousePoint[] } | null = null;
  * without a location; `forced`: the layer is on for this view only (the device's choice was off and stays so).
  * It ends with the strip's ×, the layer's switch, Migration over time or another view than the map.
  */
-let townView: { treeId: string; townKey: string; town: string; forced: boolean } | null = null;
+let townView: { treeId: string; townKey: string; town: string; forced: boolean; frame: TownFrame | null } | null = null;
+/**
+ * The view the town's view framed by itself last: a result that comes later frames again only while the map
+ * still shows it (moved or zoomed by hand since: not).
+ */
+interface TownFrame { lat: number; lon: number; zoom: number }
 /** The research's results of a town's houses waited for before its view is framed (the rest come later). */
 const TOWN_READ_WAIT_MS = 3000;
+/** A town's view whose houses' locations have not come yet: the town's point at this zoom until they do. */
+const TOWN_WAIT_ZOOM = 14;
 /** The frame's room around the houses inside the map's free room (mapTownFreeBox: clear of its panels). */
 const TOWN_FIT_PADDING = 48;
 /**
@@ -348,18 +355,19 @@ export const mapHousesMethods = uiModule({
 
     /**
      * The research's results of a town's houses it placed and that were not read yet: read (two at a time) before the
-     * view is framed, at most TOWN_READ_WAIT_MS; what comes later shows as it comes (the frame stays).
+     * view is framed, at most TOWN_READ_WAIT_MS; what comes later shows as it comes, and frames the town's view
+     * again while nobody moved the map. `rest`: the reading still going on after the wait (null: all came).
      */
-    async readTownHouseResults(houses: readonly TreeHouse[]): Promise<void> {
+    async readTownHouseResults(houses: readonly TreeHouse[], townKey: string): Promise<{ rest: Promise<void> | null }> {
         const b = this.houseResearchBridge();
-        if (!b) return;
+        if (!b) return { rest: null };
         const user = DataManager.getData().houses;
         const cache = houseCache(b.base);
         const todo = houses
             .map(h => ({ h, row: this.houseResearchRow(h) }))
             .filter(x => !!x.row?.id && x.row.summary.located !== false && !cache.get(x.row.key) && !mapHouseLocation(x.h, user, null))
             .map(x => x.row!);
-        if (!todo.length) return;
+        if (!todo.length) return { rest: null };
         for (const row of todo) asked.set(`${b.base}\u0000${row.key}`, `${row.state}|${row.at ?? ''}`);
         const work = (async () => {
             const next = async (): Promise<void> => {
@@ -367,12 +375,31 @@ export const mapHousesMethods = uiModule({
                 if (!row) return;
                 const r = await fetchHouse(b.base, row.key);
                 if (r.ok) readCount++;
-                if (r.ok && r.house.location) this.refreshMapHouses();
+                if (r.ok && r.house.location) {
+                    this.refreshMapHouses();
+                    this.refitMapTownView(townKey);
+                }
                 return next();
             };
             await Promise.all(Array.from({ length: READ_AT_ONCE }, next));
         })();
+        let done = false;
+        void work.then(() => { done = true; });
         await Promise.race([work, new Promise<void>(resolve => setTimeout(resolve, TOWN_READ_WAIT_MS))]);
+        return { rest: done ? null : work };
+    },
+
+    /** Is the town's view of `townKey` on the map shown now and still where it framed itself (nobody moved the map)? */
+    mapTownViewUntouched(townKey: string): boolean {
+        const view = this.mapTownViewNow();
+        const f = townView?.frame;
+        return !!view && view.townKey === townKey && !!f && TreeRenderer.getViewMode() === 'map'
+            && !!this.mapCenter && this.mapCenter.lat === f.lat && this.mapCenter.lon === f.lon && this.mapZoom === f.zoom;
+    },
+
+    /** A house of the town's view located later: the view framed on its houses again, unless the map was moved since. */
+    refitMapTownView(townKey: string): void {
+        if (this.mapTownViewUntouched(townKey)) this.fitMapToTownHouses();
     },
 
     /**
@@ -383,19 +410,46 @@ export const mapHousesMethods = uiModule({
     async showTownHousesOnMap(townKey: string): Promise<void> {
         const own = treeHousesNow().houses.filter(h => h.townKey === townKey);
         if (!own.length) return;
-        await this.readTownHouseResults(own);
-        const { points } = townHousesOnMap(treeHousesNow().houses, townKey, DataManager.getData().houses, h => this.mapHouseResearch(h));
+        let { rest } = await this.readTownHouseResults(own, townKey);
+        const townPoints = (): MapHousePoint[] =>
+            townHousesOnMap(treeHousesNow().houses, townKey, DataManager.getData().houses, h => this.mapHouseResearch(h)).points;
+        let points = townPoints();
+        const at = DataManager.getData().places?.[townKey];
+        // Still reading and no town's point to wait on: the whole reading first.
+        if (!points.length && rest && !at) {
+            await rest;
+            rest = null;
+            points = townPoints();
+        }
         // To the map: the Houses window closes (as its way to the tree).
         this.closeHousesWindow(false);
-        if (!points.length) { this.showPlaceOnMap(townKey); return; }
+        // No house with a point and none coming: the town's point.
+        if (!points.length && !rest) { this.showPlaceOnMap(townKey); return; }
         if (this.mapTimeOn) this.setMapTimeOn(false);
         // Houses of people outside the map's scope: the whole tree (as "On the map" of the house page).
         const scope = this.mapScopePersons();
         if (scope && !own.some(h => h.personIds.some(id => scope.has(id)))) this.rememberMapScope('tree');
         townView = {
             treeId: DataManager.getCurrentTreeId() ?? '', townKey, town: own[0].ref.town,
-            forced: SettingsManager.getMapHouses() === false,
+            forced: SettingsManager.getMapHouses() === false, frame: null,
         };
+        if (!points.length && at) {
+            // The locations come later (a slow bridge): the town's view on the town's point now, framed on the houses
+            // as they come (readTownHouseResults); none in the end and the map untouched: the town's point as before.
+            this.mapCenter = { lat: at.lat, lon: at.lon };
+            this.mapZoom = TOWN_WAIT_ZOOM;
+            townView.frame = { lat: at.lat, lon: at.lon, zoom: TOWN_WAIT_ZOOM };
+            this.closeMapPopup();
+            TreeRenderer.presetViewMode('map');
+            await TreeRenderer.renderAsync();
+            this.renderMapTownView();
+            void rest?.then((): void => {
+                if (!this.mapTownViewUntouched(townKey) || townPoints().length) return;
+                this.endMapTownView(false);
+                this.showPlaceOnMap(townKey);
+            });
+            return;
+        }
         // A first frame (the map's own first frame of every place does not come); the real one once the map has its size.
         this.mapCenter = { lat: points[0].lat, lon: points[0].lon };
         this.mapZoom = TOWN_HOUSE_ZOOM;
@@ -422,6 +476,7 @@ export const mapHousesMethods = uiModule({
         const dx = free.left + free.width / 2 - width / 2, dy = free.top + free.height / 2 - height / 2;
         this.mapCenter = unproject({ x: c.x - dx, y: c.y - dy }, fit.zoom);
         this.mapZoom = fit.zoom;
+        if (townView) townView.frame = { lat: this.mapCenter.lat, lon: this.mapCenter.lon, zoom: this.mapZoom };
         if (!SettingsManager.isMapTilesAcknowledged() || !container.querySelector('.map-canvas')) return;
         this.drawMapTiles(container);
         this.drawMapMarkers(container, this.mapPlaces());
