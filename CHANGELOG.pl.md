@@ -18,6 +18,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 - **Płynny zoom mapy**: + / −, kółko myszy i dwuklik (nowość: przybliża o poziom wokół kliknięcia, z Shiftem oddala) płynnie przechodzą na następny poziom zamiast skakać.
 - Mapa na stronie domu pokazuje dom na poziomie ulicy także wtedy, gdy położenie domu z badania dotrze dopiero po otwarciu strony.
 - Wyniki dla innych ukrywają także przezwisko i inne formy imienia żyjącej osoby, nie tylko całe imię i nazwisko.
+- **Wczytanie wersji badania zachowuje ustawienia drzewa**: domyślna osoba i widok, ostatnio oglądana osoba, blokada osoby, główny związek, raporty kontroli drzewa i *Historia scaleń* zostają bez zmian; scalenie, na które wczytano wersję, zostaje w historii jako *wczytano wersję badania* z datą, bez cofania. Główny związek jest ustawieniem aplikacji i nie jest już proponowany jako zmiana do wysłania.
 - Drobne poprawki: czeska odmiana w *Scalanie osób*, akcje wiersza w *Tabeli*, lista *Szukaj w drzewie…* nie skacze podczas pisania, źródła osoby i kontrola odczytu zaznaczają wybrany wiersz jak reszta aplikacji, dom o nieznanym wyglądzie pokazuje zdanie badania jako notatkę, a zdjęcie wśród materiałów domu w *Domach* pokazuje podgląd zamiast pustego kwadratu.
 
 ## 3.38.0

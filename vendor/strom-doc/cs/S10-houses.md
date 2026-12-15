@@ -393,9 +393,10 @@ Dům bez portrétu může dostat od výzkumu úkol, který hledá jen obrázek d
   portrétu, i ty, které filtr okna skrývá. Před odesláním se zeptá („Dohledat portréty · <obec>“: „N domů bez portrétu.
   Pro každý dům jeden úkol na začátek fronty výzkumu.“, s odhadem práce agenta) a **Dohledat** pošle jeden požadavek.
   Hláška „Hledání portrétu ve frontě: N domů.“. Obec, jejíž domy portrét mají všechny, **⋯** nemá.
-- **Bod domu:** s požadavkem jde bod domu, jak ho ukazuje stránka domu (bod od člověka, jinak od výzkumu, i bod
-  s jistotou odhad). Výzkum podle něj hledá, do domu ho nezapíše; dům s takovým bodem úkol polohy nedostane. Bez
-  bodu domu jde požadavek bez bodu.
+- **Bod domu:** **Dohledat portrét domu**, **Dohledat portréty** i **Vytvořit ruční úkol: snímek z panoramatu**
+  posílají jen bod, který domu dal člověk. Výzkum podle něj hledá, do domu ho nezapíše; dům s takovým bodem úkol
+  polohy nedostane. Bod výzkumu (s jakoukoli jistotou) se neposílá: výzkum ho zná sám. Dům, jehož bod je jen odhad
+  výzkumu, tak dostane nejdřív úkol polohy ([S10.6.3](#S10.6.3)). Bez bodu od člověka jde požadavek bez bodu.
 - **Portrét nenalezen:** úkol skončil bez obrázku a dům portrét nemá. V oddílu **Podoba domu** (i u domu, o kterém
   výzkum zatím nic jiného nemá) stojí „Portrét nenalezen: <co agent prošel>.“ a pod tím:
   - **Panorama u domu**: odkazy **Street View** a **Mapy.com** u bodu domu (Mapy.com otevřou mapu u domu, panorama se
@@ -427,7 +428,7 @@ Dům bez portrétu může dostat od výzkumu úkol, který hledá jen obrázek d
   `strom house manual <dům> --panorama` (`--done`: snímek vložen, úkol se uzavře).
 - **Platí od:** aplikace 3.39.0, výzkum 1.44.0
 
-<!-- zdroj: app:849ade8b src/ui/house-page-ui.ts housePageFindOffered (house.findPicture, upravitelný, bez portrétu, bez hledání), housePageManualOffered (house.manualTask), houseLookFind (stav z lookState.find, actionsHtml paste-panorama, manual-task) · src/house-page.ts portraitFindHtml (pictureSearch.found false a bez portrétu; notFoundWhy; Panorama u domu, data-pano), portraitFindSection (sekce look i bez jiných výsledků), housePanoramaLinks (streetview, mapy u bodu; bez bodu Mapa obce na Mapy.com; nic se nestahuje), houseShownPoint, housePortraitCredit (Pohled z mapy, licence neznámá · soukromé použití) · src/ui/house-portrait-ui.ts askHousePortraitFind (refs + points, findQueuedToast / findTownToast), askHouseManualTask (manualToast, manualNone), pasteHousePanorama (clipboardImage, pasteNone + výběr souboru, treeOnly, private, credit Google Street View / Mapy.com, manual done) · src/ui/houses-ui.ts houseTownMenuItems (most, ne housesReadOnly, ne prohlížení, domy bez portrétu všechny), askTownPortraitFind (findTownBody, odhad estimate.perPicture, findTownStart) · app:5b402529 (id výzkumu A… s body) · strings.ts houses.portrait.find* , notFound*, panorama*, mapyNote, paste*, manual*, mapView, privateUse · research:e859671f src/core/live.ts AGENT_FEATURES house.findPicture (ne house.manualTask) · strom help house picture, house manual · cs.json house.panorama.why · dirigent:spec/145 T15 -->
+<!-- zdroj: app:849ade8b src/ui/house-page-ui.ts housePageFindOffered (house.findPicture, upravitelný, bez portrétu, bez hledání), housePageManualOffered (house.manualTask), houseLookFind (stav z lookState.find, actionsHtml paste-panorama, manual-task) · src/house-page.ts portraitFindHtml (pictureSearch.found false a bez portrétu; notFoundWhy; Panorama u domu, data-pano), portraitFindSection (sekce look i bez jiných výsledků), housePanoramaLinks (streetview, mapy u bodu; bez bodu Mapa obce na Mapy.com; nic se nestahuje), houseShownPoint, housePortraitCredit (Pohled z mapy, licence neznámá · soukromé použití) · src/ui/house-portrait-ui.ts askHousePortraitFind (refs + points, findQueuedToast / findTownToast), askHouseManualTask (manualToast, manualNone), pasteHousePanorama (clipboardImage, pasteNone + výběr souboru, treeOnly, private, credit Google Street View / Mapy.com, manual done) · src/ui/houses-ui.ts houseTownMenuItems (most, ne housesReadOnly, ne prohlížení, domy bez portrétu všechny), askTownPortraitFind (findTownBody, odhad estimate.perPicture, findTownStart) · app:5b402529 (id výzkumu A… s body) · strings.ts houses.portrait.find* , notFound*, panorama*, mapyNote, paste*, manual*, mapView, privateUse · research:e859671f src/core/live.ts AGENT_FEATURES house.findPicture (ne house.manualTask) · strom help house picture, house manual · cs.json house.panorama.why · app:20d47d21 src/house-page.ts housePersonPoint · src/ui/house-portrait-ui.ts houseTaskRefs (jen bod člověka, pro askHousePortraitFind i askHouseManualTask) · dirigent:spec/145 T15, T17 -->
 
 <a id="S10.4"></a>
 ## S10.4 Vyžádat historii domu
@@ -641,9 +642,9 @@ nečetl, je **nepřečtený převzatý údaj**. Typicky přišel z vlastní reš
 Obrázek domu se hledá u bodu domu. Dům, jehož poloha známá není, dostane nejdřív úkol, který zjistí jen, kde dům
 stojí; hledání jeho obrázku na ten úkol počká.
 
-- **Známá poloha:** bod, který dal nebo potvrdil člověk, bod, který přišel s požadavkem (z aplikace,
-  [S10.3.6](#S10.3.6)), nebo bod výzkumu s jistotou vysokou nebo střední. Bod s jistotou odhad ani bod obce polohou
-  domu nejsou.
+- **Známá poloha:** bod, který dal nebo potvrdil člověk, bod, který přišel s požadavkem (z aplikace jen bod od
+  člověka, [S10.3.6](#S10.3.6)), nebo bod výzkumu s jistotou vysokou nebo střední. Bod s jistotou odhad ani bod obce
+  polohou domu nejsou.
 - **Úkol polohy** („Poloha domů: <obec> <čísla>“): vznikne s požadavkem na portrét domu ([S10.3.6](#S10.3.6)) pro
   domy bez známé polohy, jeden pro obec, nejvýš 20 domů (víc domů: další úkol). Další domy obce se přidají do jejího
   úkolu polohy, který ještě neběží. Úkol polohy jde ve frontě před hledáním obrázků. Agent v něm z domu nedělá nic
@@ -685,9 +686,9 @@ stojí; hledání jeho obrázku na ten úkol počká.
   `strom house picture <dům…> --find`, `strom house add location <dům> --lat … --lon … --how … --certainty …`,
   `strom house add location <dům> --none --text "<co se prošlo>"`, `strom house add street --town <obec> --name
   "<dnes>" --was "<dřív>" | --renumbered "<staré → nové>" [--since …] --source S… | --url …`.
-- **Platí od:** výzkum 1.44.0
+- **Platí od:** výzkum 1.44.0; aplikace 3.39.0 (s požadavkem jen bod od člověka)
 
-<!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. -->
+<!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. · app:20d47d21 src/ui/house-portrait-ui.ts houseTaskRefs (bod výzkumu se neposílá) -->
 
 <a id="S10.7"></a>
 ## S10.7 Podoba domu

@@ -16,6 +16,7 @@
 - **Plynulý zoom mapy**: + / −, kolečko myši i dvojklik (nově: přiblíží o úroveň kolem kliknutí, se Shiftem oddálí) plynule přejdou na další úroveň místo skoku.
 - Mapa na stránce domu ukáže dům na úrovni ulice i tehdy, když poloha domu z výzkumu dorazí až po otevření stránky.
 - Výstupy pro druhé skryjí i přezdívku a jiné tvary jména žijící osoby, nejen celé jméno.
+- **Načtení verze výzkumu zachová nastavení stromu**: výchozí osoba a pohled, naposledy zobrazená osoba, zámek osoby, hlavní vztah, zprávy kontroly stromu a *Historie sloučení* zůstanou, jak byly; sloučení, přes které se verze načetla, zůstane v historii jako *načtena verze výzkumu* s datem, bez možnosti vrátit. Hlavní vztah je nastavení aplikace a už se nenabízí jako změna k odeslání.
 - Drobné opravy: skloňování ve *Sloučit osoby*, akce řádku v *Tabulce*, seznam *Hledat ve stromu…* při psaní neposkakuje, zdroje osoby a kontrola čtení označí vybraný řádek jako zbytek aplikace, dům s neznámou podobou ukáže větu výzkumu jako poznámku a fotka mezi materiály domu v *Domech* ukáže náhled místo prázdného čtverečku.
 
 ## 3.38.0
