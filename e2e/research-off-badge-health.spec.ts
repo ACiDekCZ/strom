@@ -153,6 +153,20 @@ test.describe('Research off: the tree check', () => {
         await expect(report(page)).toHaveAttribute('data-test-opened', '1');
     });
 
+    test('AI findings with the research off: no AI check said in words, an AI check that could not be asked said with Check with AI… (1215)', async ({ page }) => {
+        await setup(page);
+        const findings = section(page, 'findings');
+        // A report without an AI check (A5.1.7): the sentence, not "Nothing.".
+        await page.evaluate(() => window.Strom.UI.openTreeHealthReport({}));
+        await expect(report(page)).toBeVisible();
+        await expect(findings.locator('.tov-muted')).toHaveText('No AI check ran for this report.');
+        // An AI check asked in the choice while the research went off: the report says it did not start.
+        await page.evaluate(() => window.Strom.UI.openTreeHealthReport({ ai: { types: ['G'], changed: false } }));
+        await expect(findings.locator('.tov-muted')).toHaveText('The AI check did not start: the research is not running. Check with AI…');
+        await findings.locator('[data-kai="check"]').click();
+        await expect(dlg(page)).toBeVisible();
+    });
+
     test('a kept report with a research step, the research off since: the greyed button says why next to it (spec 184 §6)', async ({ page }) => {
         const { b } = await setup(page);
         b.down = false;

@@ -183,6 +183,8 @@ export function healthBuiltinScopeParam(scope: HealthScope, personRef?: string |
 
 /** How long the report waits for the research's part before it opens without it. */
 export const HEALTH_BUILTIN_TIMEOUT_MS = 4000;
+/** The research's part read again beside an AI check asked (a research at work can take longer to count it). */
+export const HEALTH_BUILTIN_LATE_MS = 30000;
 
 /** `GET <base>/health/builtin`: the research's part, or null (not reached, refused, not one). */
 export async function fetchResearchHealthBuiltin(base: string, scope: string, timeoutMs = HEALTH_BUILTIN_TIMEOUT_MS): Promise<ResearchHealthBuiltin | null> {

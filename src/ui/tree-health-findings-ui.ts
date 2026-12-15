@@ -140,13 +140,18 @@ export const treeHealthFindingsMethods = uiModule({
                 ? ` <button type="button" class="tov-link" data-kai="import">${esc(h.importAi)} ›</button>` : '';
             return `<p class="tov-muted">${esc(h.nothing)} ${esc(h.importAiNote)}${btn}</p>`;
         }
+        // An AI check asked in the choice that could not be asked (1215): said, with the way to ask again.
+        const checkWith = !r.older && !r.readOnly && !r.browse && decideGate(r) !== 'device'
+            ? ` <button type="button" class="tov-link" data-kai="check">${esc(h.aiCheckWith)}</button>` : '';
         if (!aiOk) {
+            if (r.aiMissed) return `<p class="tov-muted">${esc(h.aiNotStarted)}${checkWith}</p>`;
             if (r.researchPart === 'old' || (live && !researchRunsHealthAi(live.features))) return muted(`${h.nothing} ${h.findingsOldResearch}`);
             // Off (spec 172 §7): the mark by the report's title says it; findings already read stay greyed, without
-            // their actions and without a sentence; none read: only "Nothing." (a run of the report: a dash).
+            // their actions and without a sentence; none read: a report without an AI check says so (A5.1.7, Milan
+            // 15. 12.), a run of the report: a dash.
             const v = ai && ai.reportId === r.report.id ? ai : null;
             if (v?.findings.length) return `<div class="kst-ai-off">${this.healthAiFindingsHtml(r, v)}</div>`;
-            return muted(r.report.aiRun ? '–' : h.nothing);
+            return muted(r.report.aiRun ? '–' : h.aiNotRun);
         }
         const v = viewOf(r);
         if (!v.loaded && !v.loading && !v.asking) void this.healthAiLoad(r);

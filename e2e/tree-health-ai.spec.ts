@@ -191,6 +191,37 @@ test.describe('tree check: AI checks', () => {
         expect(h.posts).toHaveLength(0);
     });
 
+    test('a research at work slow to send its rows (over 4 s): the AI check is asked all the same, the rows come later (1215)', async ({ page }) => {
+        const b = await followManaged(page, { features: AI_FEATURES, health: { rev: 'r1' } });
+        const h: HealthBridge = { posts: [], runs: [], findings: {} };
+        await routeHealth(page, b, h);
+        // The research recounts its fixes while it works: its rows come only after the report's wait (4 s).
+        let release: () => void = () => {};
+        const held = new Promise<void>(r => { release = r; });
+        let asked = 0;
+        await page.route(`${BRIDGE}/health/builtin*`, async (route) => {
+            asked++;
+            await held;
+            await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(BUILTIN) }).catch(() => {});
+        });
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg-ai="G"]').check();
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        await expect(report(page)).toBeVisible({ timeout: 10_000 });
+        // Never dropped without a word: the research is asked, the report keeps its letters and follows the run.
+        await expect.poll(() => h.posts.map(p => p.path)).toEqual(['health']);
+        expect(h.posts[0].body).toEqual({ ai: ['G'], scope: { kind: 'tree' } });
+        await expect(report(page).locator('.kst-sub')).toContainText('built-in + AI (G)');
+        await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible();
+        await expect(findings(page).locator('.tov-muted')).toHaveCount(0);
+        await expect(report(page).locator('.research-live--badge:not([hidden])')).toHaveCount(0);
+        // The rows asked again with more time come in place.
+        await expect.poll(() => asked).toBe(2);
+        release();
+        await expect(report(page).locator('[data-kst-sec="builtins"] [data-src^="r-"]').first()).toBeVisible();
+        await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible();
+    });
+
     test('the run: POST /health, its progress from the status, Stop', async ({ page }) => {
         const b = await followManaged(page, { features: AI_FEATURES, fastReconnect: true, health: { rev: 'r1' } });
         const h: HealthBridge = { posts: [], runs: [], findings: {} };

@@ -300,6 +300,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         effectQueue: 'Zakłada zadanie w kolejce badania.',
         aiAskFailed: (why: string) => `Badanie nie przyjęło kontroli AI: ${why}`,
         aiNotRun: 'Dla tego raportu kontrola AI się nie odbyła.',
+        aiNotStarted: 'Kontrola AI się nie rozpoczęła: badanie nie działa.',
         aiCheckWith: 'Sprawdź z AI…',
         importAi: 'Sprawdź import z AI',
         runQueued: (k: number | null) => k === null ? 'Kontrola AI czeka w kolejce badania' : `Kontrola AI czeka w kolejce badania (przed nią ${nPl(k, 'zadanie', 'zadania', 'zadań')})`,

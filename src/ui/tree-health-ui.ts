@@ -33,7 +33,7 @@ import {
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
-    fetchResearchHealthBuiltin, healthBuiltinScopeParam, researchHealthRows, researchRunsHealthAi, researchSendsHealth,
+    fetchResearchHealthBuiltin, HEALTH_BUILTIN_LATE_MS, healthBuiltinScopeParam, researchHealthRows, researchRunsHealthAi, researchSendsHealth,
     type ResearchHealthRow, type ResearchStepKind,
 } from '../research-health.js';
 import { researchPersonRef, parseLiveBridge, type LiveRunLimits, type LiveWork, type LiveWorker } from '../research-link.js';
@@ -139,6 +139,8 @@ export interface HealthRun {
     phoneView: HealthPhoneView;
     /** Browse mode (spec 153): a kept report read, nothing checked, started or decided. */
     browse: boolean;
+    /** An AI check asked in the choice that could not be asked of the research (the research not running): the report says so. */
+    aiMissed?: boolean;
 }
 
 /**
@@ -398,7 +400,12 @@ export const treeHealthMethods = uiModule({
         let shown = opts.reportId ? list.find(r => r.id === opts.reportId) ?? null : null;
         // Browse mode reads only what is kept.
         if (browse && !shown) return;
-        if (researchPart === 'ok' && !builtin && !opts.reportId && param) researchPart = 'off';
+        // The research's rows did not come in time: off (spec 172 §7). But a research at work may only be slow to
+        // count them: with an AI check asked and the bridge still up, the research stays on, the AI check is asked
+        // all the same and the rows are read again with more time (never an AI check dropped without a word).
+        const aiAsked = !opts.reportId && !!opts.ai?.types.length;
+        const rowsLate = researchPart === 'ok' && !builtin && !opts.reportId && !!param;
+        if (rowsLate) researchPart = aiAsked && healthResearchPart(treeId) === 'ok' && researchRunsHealthAi(healthBridgeOf(treeId)?.features) ? 'ok' : 'off';
         const at = shown ? list.findIndex(r => r.id === shown!.id) : -1;
         const previous = shown
             ? list.slice(at + 1).find(r => sameScope(r.scope, shown!.scope)) ?? null
@@ -446,7 +453,7 @@ export const treeHealthMethods = uiModule({
             readOnly: this.healthReadOnly(treeId), research: !!meta.research, rootId, opts, stepsAll: false,
             // Older only beside a newer report of the same scope (spec 184 §3): a person's report does not age by a check of the tree.
             researchPart, older: !!shown && olderHealthReport(list, shown),
-            phoneView: opts.phoneView ?? 'report', browse,
+            phoneView: opts.phoneView ?? 'report', browse, ...(aiAsked && !withAi ? { aiMissed: true } : {}),
         };
         // "Check again" keeps the dialog it was opened from.
         const parent = opts.parentDialogId ?? keepParent ?? undefined;
@@ -475,6 +482,7 @@ export const treeHealthMethods = uiModule({
         if (section) this.scrollTreeHealthTo(section, opts.focus ? this.healthErrorsTarget(opts) : null);
         else overlay.querySelector<HTMLElement>('.stv-close')?.focus({ preventScroll: true });
         if (withAi) void this.healthAiStart(run, withAi.types, withAi.changed, !!withAi.now);
+        if (withAi && rowsLate) void this.healthResearchPartRun(run, { late: true });
     },
 
     /** The facts of the built-in report (each source counted once, on the checked data). */
@@ -963,14 +971,17 @@ export const treeHealthMethods = uiModule({
      * (`GET /health/builtin`) and put in place with its steps; the built-in check is not run again. A kept or
      * older report stays as it was.
      */
-    async healthResearchPartRun(r: HealthRun): Promise<void> {
+    async healthResearchPartRun(r: HealthRun, o: { late?: boolean } = {}): Promise<void> {
         if (r.older || r.opts.reportId || !r.research) return;
         const part = healthResearchPart(r.treeId);
         const live = healthBridgeOf(r.treeId);
         const personRef = r.report.scope.kind === 'person' ? researchPersonRef(r.data.persons[r.report.scope.id as PersonId]?.refn) : null;
         const param = healthBuiltinScopeParam(r.report.scope, personRef);
-        const builtin = part === 'ok' && live && param && !r.report.research ? await fetchResearchHealthBuiltin(live.base, param) : null;
+        const builtin = part === 'ok' && live && param && !r.report.research
+            ? await fetchResearchHealthBuiltin(live.base, param, o.late ? HEALTH_BUILTIN_LATE_MS : undefined) : null;
         if (run !== r || !overlayEl()) return;
+        // The rows read again beside an AI check asked: none still, the report stays as it is.
+        if (o.late && !builtin) return;
         r.researchPart = part === 'ok' && param && !r.report.research && !builtin ? 'off' : part;
         if (builtin) {
             const report: HealthReport = { ...r.report, research: { at: builtin.at, rows: researchHealthRows(builtin, r.report.scope) } };
