@@ -13215,7 +13215,7 @@ const stringsEN = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `How it works: ${topic}`,
         markTitle: (topic: string, id: string) => `How it works: ${topic} (${id})`,
-        topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other forms of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses', privacy: 'Protecting living people' },
+        topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other forms of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses', privacy: 'Protecting living people', treeCheckBuiltins: 'Built-in checks', treeCheckAi: 'AI checks in the choice' },
     },
     // The "What next" card after a GEDCOM import from another program (src/ui/import-next-ui.ts, spec 066 §1).
     importNext: {
@@ -28602,7 +28602,7 @@ const stringsCZ: StringsType = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `Jak to funguje: ${topic}`,
         markTitle: (topic: string, id: string) => `Jak to funguje: ${topic} (${id})`,
-        topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Jiné tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy', privacy: 'Ochrana žijících osob' },
+        topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Jiné tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy', privacy: 'Ochrana žijících osob', treeCheckBuiltins: 'Zabudované kontroly', treeCheckAi: 'AI kontroly ve volbě' },
     },
     importNext: {
         title: 'Co teď',
@@ -43764,7 +43764,7 @@ const stringsDE: StringsType = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `So funktioniert es: ${topic}`,
         markTitle: (topic: string, id: string) => `So funktioniert es: ${topic} (${id})`,
-        topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Namensformen', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser', privacy: 'Schutz lebender Personen' },
+        topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Namensformen', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser', privacy: 'Schutz lebender Personen', treeCheckBuiltins: 'Eingebaute Prüfungen', treeCheckAi: 'KI-Prüfungen in der Wahl' },
     },
     importNext: {
         title: 'Wie weiter',

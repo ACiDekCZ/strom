@@ -167,6 +167,30 @@ test.describe('tree check: AI checks', () => {
         await expect(dlg(page).locator('[data-kdlg="ai-last"]')).toHaveCount(0);
     });
 
+    test('the choice\'s "?" with a research: after the AI links, kept across a redraw, opens A5.1.6; Built-in checks A5.1.3', async ({ page }) => {
+        const b = await followManaged(page, { features: AI_FEATURES, health: { rev: 'r1', last: runInfo('C0002', 'done') } });
+        const h: HealthBridge = { posts: [], runs: [runInfo('C0002', 'done')], findings: {} };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        const head = dlg(page).locator('[data-kdlg-sec="ai"] > .kst-sec-h');
+        await expect(head.locator('[data-kdlg="ai-rec"]')).toBeVisible();
+        // A redraw (a tick) keeps one mark, the last item of the row, after the links.
+        await head.locator('[data-kdlg="ai-rec"]').click();
+        await expect(head.locator('[data-kdlg="ai-none"]')).toBeVisible();
+        await expect(head.locator('> .help-mark')).toHaveCount(1);
+        expect(await head.evaluate(el => el.lastElementChild?.classList.contains('help-mark'))).toBe(true);
+        for (const [sec, rule] of [['ai', 'A5.1.6'], ['builtins', 'A5.1.3']] as const) {
+            await dlg(page).locator(`[data-kdlg-sec="${sec}"] > .kst-sec-h > .help-mark`).click();
+            await expect(page.locator(`.help-rule[data-rule="${rule}"]`)).toHaveClass(/is-target/);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.help-overlay')).toHaveCount(0);
+            await expect(dlg(page)).toBeVisible();
+        }
+        // The help did not tick or start anything.
+        for (const c of RECOMMENDED) await expect(dlg(page).locator(`[data-kdlg-ai="${c}"]`)).toBeChecked();
+        expect(h.posts).toHaveLength(0);
+    });
+
     test('the run: POST /health, its progress from the status, Stop', async ({ page }) => {
         const b = await followManaged(page, { features: AI_FEATURES, fastReconnect: true, health: { rev: 'r1' } });
         const h: HealthBridge = { posts: [], runs: [], findings: {} };

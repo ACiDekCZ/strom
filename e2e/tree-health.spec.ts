@@ -135,6 +135,34 @@ test.describe('tree check: the report', () => {
         await expect(row.locator('[data-tov="health-report"]')).toBeVisible();
     });
 
+    test('the choice\'s "?" without a research: Built-in checks → A5.1.3, AI checks → A5.1.6, last on their row, also at 390', async ({ page }) => {
+        await importTree(page, lhotak());
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        const choice = page.locator('#tree-health-dlg');
+        for (const [sec, rule, title] of [['builtins', 'A5.1.3', 'Built-in checks'], ['ai', 'A5.1.6', 'AI checks in the choice']] as const) {
+            const head = choice.locator(`[data-kdlg-sec="${sec}"] > .kst-sec-h`);
+            const mark = head.locator('> .help-mark');
+            await expect(mark).toHaveCount(1);
+            await expect(mark).toHaveAttribute('title', `How it works: ${title} (${rule})`);
+            expect(await head.evaluate(el => el.lastElementChild?.classList.contains('help-mark'))).toBe(true);
+            await mark.click();
+            await expect(page.locator(`.help-rule[data-rule="${rule}"]`)).toHaveClass(/is-target/);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.help-overlay')).toHaveCount(0);
+            await expect(choice).toBeVisible();
+            await expect(mark).toBeFocused();
+        }
+        // A phone's width: both marks shown, inside the window, at the right of their heading.
+        await page.setViewportSize({ width: 390, height: 800 });
+        for (const sec of ['builtins', 'ai']) {
+            const mark = choice.locator(`[data-kdlg-sec="${sec}"] > .kst-sec-h > .help-mark`);
+            await expect(mark).toBeVisible();
+            const [m, c] = await Promise.all([mark.boundingBox(), choice.locator('.modal-content').boundingBox()]);
+            expect(m!.x + m!.width).toBeLessThanOrEqual(c!.x + c!.width);
+        }
+        expect(await choice.locator('.modal-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    });
+
     test('a second check compares with the first; only the last two are kept', async ({ page }) => {
         const treeId = await importTree(page, lhotak());
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);

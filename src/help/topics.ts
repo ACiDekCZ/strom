@@ -29,6 +29,9 @@ export const HELP_TOPICS = {
     // The block "Protecting living people" of every output and its row in Settings (src/ui/privacy-block.ts,
     // spec 151 §1): the chapter "Protecting living people" (A7.2 only points to it since 3.33.0).
     privacy: 'S11',
+    // The Tree check choice (showTreeHealthDialog): its sections "Built-in checks" and "AI checks".
+    treeCheckBuiltins: 'A5.1.3',
+    treeCheckAi: 'A5.1.6',
 } as const;
 
 export type HelpTopic = keyof typeof HELP_TOPICS;

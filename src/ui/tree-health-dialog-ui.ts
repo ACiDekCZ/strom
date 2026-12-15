@@ -35,6 +35,8 @@ import { HEALTH_OVERLAY_ID, healthResearchPart, healthBridgeOf, openHealthRun, t
 import { hasNumberedHouse } from '../houses.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { helpMark } from './help-mark.js';
+import type { HelpTopic } from '../help/topics.js';
 
 // Spec 172 §7 (M6): switched on from the mark, the open choice shows the research's rows and AI checks, and an
 // open report takes in only the research's part (its rows and steps), without running the check again.
@@ -89,6 +91,15 @@ function readPick(treeId: string, hasHouses: boolean): AuditType[] {
     let raw: string | null = null;
     try { raw = localStorage.getItem(PICK_KEY + treeId); } catch { raw = null; }
     return healthAiPickOf(raw, hasHouses);
+}
+
+/** The help mark "?" of the choice's sections (with or without the research): the last item of each heading row. */
+const HELP_OF_SECTION: Record<string, HelpTopic> = { builtins: 'treeCheckBuiltins', ai: 'treeCheckAi' };
+
+function addHealthDialogHelpMarks(root: HTMLElement): void {
+    for (const [sec, topic] of Object.entries(HELP_OF_SECTION)) {
+        root.querySelector(`[data-kdlg-sec="${sec}"] > .kst-sec-h`)?.append(helpMark(topic));
+    }
 }
 
 function writePick(treeId: string, pick: readonly AuditType[]): void {
@@ -188,6 +199,7 @@ export const treeHealthDialogMethods = uiModule({
         overlay.className = 'modal-overlay active kst-dlg-overlay';
         overlay.id = HEALTH_DIALOG_ID;
         overlay.innerHTML = this.healthDialogHtml();
+        addHealthDialogHelpMarks(overlay);
         document.body.appendChild(overlay);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
         this.wireTreeHealthDialog(overlay);
@@ -556,6 +568,7 @@ export const treeHealthDialogMethods = uiModule({
         // The mark "Research off" keeps its place and state across redraws (switched on: reserved until the dialog closes).
         const badge = el.querySelector<HTMLElement>('.modal-header > .research-live--badge');
         el.innerHTML = this.healthDialogHtml();
+        addHealthDialogHelpMarks(el);
         if (badge) el.querySelector('.modal-header > .research-live--badge')?.replaceWith(badge);
         normalizeModal(el.querySelector('.modal') as HTMLElement);
         this.healthDialogEstimate();
