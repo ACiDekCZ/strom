@@ -268,6 +268,23 @@ function coupleFocus(ch: CoupleChange, data: StromData): PersonId | null {
 /** The reasons an older research says in `why`, by the code that says the same (`person.removed`: removed). */
 const NW_TODAY_WHY: Record<string, string> = { kept: 'kept', report: 'report', pick: 'pick', 'person.removed': 'removed', takenBack: 'takenBack' };
 
+/** The research's kinds of a removal: something gone, a person removed, a citation taken off, a source retracted. */
+const REMOVAL_KINDS = /(\.gone|\.uncite|^person\.removed|^source\.retract)$/;
+
+/**
+ * A change the research only noted (`why: report`), by its kind: "removed here
+ * only" for a removal alone (a person, a name, a fact, a child or partner gone,
+ * a citation taken off); a child's relationship and any other kind their own
+ * words. Without a kind (an item kept before kinds were kept): the removal's
+ * words, as before.
+ */
+export function reportReason(kind: string | undefined): string {
+    const s = strings.sync;
+    if (!kind || REMOVAL_KINDS.test(kind)) return s.notWrittenReport;
+    if (kind === 'child.relation') return s.notWrittenReportRelation;
+    return s.notWrittenReportNoted;
+}
+
 /**
  * Why the research did not write a change, in the app's words: by its code
  * (`sync.notWritten.codes`; a code with today's reason — kept, pick, report,
@@ -281,7 +298,7 @@ export function nwReason(item: NotWrittenItem, removedHere = false): string {
     const code = item.code ?? '';
     const why = code ? NW_TODAY_WHY[code] ?? '' : item.why;
     if (why === 'kept') return removedHere ? s.notWrittenKeptUndone : s.notWrittenKept;
-    if (why === 'report') return s.notWrittenReport;
+    if (why === 'report') return reportReason(item.kind);
     if (why === 'pick') return s.notWrittenPick;
     if (why === 'removed') return s.notWrittenRemoved;
     if (!code) return strings.changes.noReason;

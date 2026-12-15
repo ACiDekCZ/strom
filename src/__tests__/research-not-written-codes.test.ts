@@ -477,3 +477,66 @@ describe('a fact the research has since withdrawn (event.retracted)', () => {
         }
     });
 });
+
+describe('a change only noted (why: report) is worded by its kind (K1215)', () => {
+    let ui: typeof import('../ui/research-changes-ui.js');
+    beforeAll(async () => { ui = await import('../ui/research-changes-ui.js'); }, 60000);
+    afterEach(() => setLanguage('en'));
+
+    // The answer of 15 Dec: a stepchild's tie the research kept (its "unknown" beside the app's birth), only noted.
+    const relationAnswer = {
+        ok: true, inbox: false, changes: 9, applied: 8, intake: 'R20261215141129011-923e',
+        notWritten: [{ kind: 'child.relation', person: 'P1660', family: 'F0310', why: 'report', code: 'report',
+            params: { person: 'P1660', family: 'F0310', child: 'P1660' } }],
+    };
+
+    it('a child\'s relationship says so in four languages, never "removed here only"', () => {
+        const want = {
+            en: "child's relationship only here: the research keeps its own; it can be changed in the research",
+            cs: 'vztah dítěte jen tady: výzkum si ponechal svůj; změnit se dá ve výzkumu',
+            de: 'Beziehung des Kindes nur hier: die Forschung behält ihre eigene; ändern lässt sie sich in der Forschung',
+            pl: 'relacja dziecka tylko tutaj: badanie zachowało własną; zmienić można w badaniu',
+        } as const;
+        const reply = sanitizeSyncReply(relationAnswer, CODES);
+        const [item] = replyNotWritten(reply, { written: true, codes: true, removedOn: true }).items;
+        expect(item).toMatchObject({ kind: 'child.relation', why: 'report', family: 'F0310', person: 'P1660' });
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const said = ui.nwReason(item);
+            expect(said, lang).toBe(want[lang]);
+            expect(said, lang).not.toBe(getStringsForLang(lang).sync.notWrittenReport);
+        }
+    });
+
+    it('"removed here only" for a removal alone; any other kind "only noted"; an item without a kind as before', () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const s = getStringsForLang(lang).sync;
+            const of = (kind?: string) => ui.nwReason({ person: 'P0003', fact: '', why: 'report', ...(kind ? { kind } : {}) });
+            for (const kind of ['person.gone', 'fact.gone', 'name.gone', 'child.gone', 'partner.gone', 'person.removed', 'fact.uncite'])
+                expect(of(kind), `${lang} ${kind}`).toBe(s.notWrittenReport);
+            for (const kind of ['family.union', 'fact.changed', 'source.title', 'surname.group'])
+                expect(of(kind), `${lang} ${kind}`).toBe(s.notWrittenReportNoted);
+            expect(of(), lang).toBe(s.notWrittenReport);
+            // Every language has its own words for both.
+            expect(s.notWrittenReportNoted).not.toBe(s.notWrittenReport);
+            if (lang !== 'en') expect(s.notWrittenReportRelation).not.toBe(getStringsForLang('en').sync.notWrittenReportRelation);
+        }
+    });
+
+    it('the kind is kept in the state (the list read again after a restart)', () => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); },
+            removeItem: (k: string) => { store.delete(k); }, key: () => null, get length() { return store.size; },
+        });
+        try {
+            const items = replyNotWritten(sanitizeSyncReply(relationAnswer, CODES), { written: true, codes: true, removedOn: true }).items;
+            patchResearchAutoState('tree_1700000000000_nw15', { notWritten: { at: '2026-12-15T14:11:45Z', fingerprint: 'f6', written: 8, items, unexplained: 0, codes: true } });
+            expect(researchAutoState('tree_1700000000000_nw15').notWritten!.items).toEqual(items);
+            expect(researchAutoState('tree_1700000000000_nw15').notWritten!.items[0].kind).toBe('child.relation');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+});

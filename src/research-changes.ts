@@ -977,6 +977,8 @@ export interface NotWrittenItem {
     person: string;
     fact: string;
     why: string;
+    /** The research's kind of change ("child.relation", "person.gone" …), when it said one: words a `why: report`. */
+    kind?: string;
     name?: string;
     family?: string;
     /** The research's source ("S0012") or the sent file's xref of one it does not have ("@S12@"). */

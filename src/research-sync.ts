@@ -355,7 +355,7 @@ export interface ReplyNotWritten {
 const keptItem = (n: SyncNotWritten, why: string, sourceId: string, sourceIdOf?: (xref: string) => string): NotWrittenItem => {
     const citeIds = sourceIdOf && n.cites?.some(c => c.startsWith('@')) ? n.cites.map(c => c.startsWith('@') ? sourceIdOf(c) : '') : [];
     return {
-        person: n.person, fact: n.fact, why, ...(why === 'removed' && n.removedBy ? { removedBy: n.removedBy } : {}),
+        person: n.person, fact: n.fact, why, ...(n.kind ? { kind: n.kind } : {}), ...(why === 'removed' && n.removedBy ? { removedBy: n.removedBy } : {}),
         ...(n.name ? { name: n.name } : {}), ...(n.family ? { family: n.family } : {}),
         ...(n.source ? { source: n.source } : {}), ...(sourceId ? { sourceId } : {}), ...(n.place ? { place: n.place } : {}),
         ...(n.code ? { code: n.code } : {}), ...(Object.keys(n.params).length ? { params: n.params } : {}),

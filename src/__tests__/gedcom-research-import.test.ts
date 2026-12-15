@@ -178,6 +178,23 @@ describe('GEDCOM from a research tool', () => {
         expect(petr.parentRelTypes?.[anna.id]).toBeUndefined();
     });
 
+    it('a tie the research marks unknown (_MREL Unknown) beside a stepfather: no word of the app, sent back Natural (K1215)', () => {
+        // The research writes a child's unknown tie to one parent as "Unknown"; the app has no such kind (missing =
+        // biological) and sends the stepfather as Step, the mother as Natural. The research reads that Natural
+        // against its unknown as no change (ZADANI_VYZKUM_vazba-nezname): the app keeps both ties as they were.
+        const text = GED.replace('2 _MREL Natural', '2 _MREL Unknown');
+        expect(text).toContain('2 _MREL Unknown');
+        const read = importGed(text);
+        const petr = byName(read, 'Petr');
+        expect(petr.parentRelTypes).toEqual({ [byName(read, 'Josef').id]: 'step' });
+        const sent = exportToGedcom(read).content;
+        const chil = sent.slice(sent.indexOf('1 CHIL'), sent.indexOf('\n', sent.indexOf('2 _MREL')));
+        expect(chil).toMatch(/2 _FREL Step\r?\n2 _MREL Natural$/);
+        // Read again: the same ties, nothing else said of the child.
+        const again = importGed(sent);
+        expect(byName(again, 'Petr').parentRelTypes).toEqual({ [byName(again, 'Josef').id]: 'step' });
+    });
+
     it('keeps the REFN together with its TYPE', () => {
         expect(josef.refn).toBe('P0001');
         expect(josef.refnType).toBe('strom-research:3f2c');

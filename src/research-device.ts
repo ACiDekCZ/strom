@@ -1058,6 +1058,7 @@ export function researchAutoState(treeId: string): ResearchAutoState {
                 items: nw.items.slice(0, 50).map(i => i as Record<string, unknown>).filter(i => !!i && typeof i === 'object')
                     .map(i => ({ person: typeof i.person === 'string' ? i.person.slice(0, 12) : '', fact: typeof i.fact === 'string' ? i.fact.slice(0, 8) : '',
                         why: typeof i.why === 'string' ? i.why.slice(0, 12) : '',
+                        ...(typeof i.kind === 'string' && /^[a-z][a-zA-Z.-]{0,39}$/.test(i.kind) ? { kind: i.kind } : {}),
                         ...(typeof i.name === 'string' && i.name ? { name: i.name.slice(0, 120) } : {}),
                         ...(typeof i.family === 'string' && /^F\d{1,9}$/.test(i.family) ? { family: i.family } : {}),
                         ...(typeof i.source === 'string' && /^(S\d{1,9}|@[A-Za-z0-9_-]{1,20}@)$/.test(i.source) ? { source: i.source } : {}),

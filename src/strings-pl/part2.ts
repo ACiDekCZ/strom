@@ -502,6 +502,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         notWrittenKeptUndone: 'Archiwum Strom wciąż ją przechowuje, usunięcie zostało tam cofnięte',
         notWrittenReport: 'usunięto tylko tutaj: badanie odnotowało usunięcie, ale samo niczego nie usuwa; usunąć można w badaniu',
         notWrittenPick: 'brak wspólnej podstawy: wybór należy do badania',
+        notWrittenReportRelation: 'relacja dziecka tylko tutaj: badanie zachowało własną; zmienić można w badaniu',
+        notWrittenReportNoted: 'tylko odnotowano: badanie samo tego nie zapisało; zmienić można w badaniu',
         notWrittenRemoved: 'usunięte wcześniejszą wysyłką z innego okna: nie zapisano',
         notWrittenUnknown: 'nie zapisano',
         notWrittenToast: (n: number) => `${notWrittenPl(n)} w badaniu, a badanie nie podało przyczyny. ${n === 1 ? 'Zostaje' : 'Zostają'} tutaj w aplikacji. Warto sprawdzić osobę w badaniu albo wysłać ponownie po kolejnej zmianie.`,
