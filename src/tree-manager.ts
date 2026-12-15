@@ -172,6 +172,8 @@ export const RESEARCH_BASE_EVENT = 'strom:research-base-changed';
  * written, so the tree was left as stored (updateStoredData); detail: { treeId }.
  */
 export const UPDATE_BACKUP_FAILED_EVENT = 'strom:update-backup-failed';
+/** Another tree made the active one (setActiveTree), whichever way it was switched. */
+export const ACTIVE_TREE_EVENT = 'strom:active-tree';
 
 /** The research base stored with a tree's data (store `researchBases`, key = tree id). */
 interface StoredResearchBase extends ResearchBase {
@@ -1981,8 +1983,11 @@ class TreeManagerClass {
         const tree = this.index.trees.find(t => t.id === id);
         if (!tree) return false;
 
+        const changed = this.index.activeTreeId !== id;
         this.index.activeTreeId = id;
         this.saveIndex();
+        // Another tree active (any way of switching): what belongs to the former one can go (tree-health-back).
+        if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ACTIVE_TREE_EVENT, { detail: { treeId: id } }));
         return true;
     }
 

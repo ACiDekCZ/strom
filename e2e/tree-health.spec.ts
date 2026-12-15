@@ -486,6 +486,74 @@ test.describe('tree check: the report', () => {
         await expect(section(page, 'builtins').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
     });
 
+    test('← Back to Tree check (1215): a person\'s link leaves the pill, the person page keeps it, back at the same section and scroll; × another dialog another tree take it away', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 560 });
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const win = report(page);
+        await expect(win).toBeVisible();
+        const reportId = (await stored(page))[0].id;
+        // Down to the Data issues, scrolled a little further than its head.
+        await win.locator('.stv-topic[data-kst-topic="errors"]').click();
+        await expect(section(page, 'errors').locator('.tov-sec-body')).toBeVisible();
+        // The report's scrolling part (the sections' column).
+        const scroll = (by?: number): Promise<number> => win.evaluate((w, by) => {
+            let el = w.querySelector('[data-kst-sec]')?.parentElement ?? null;
+            while (el && !['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) el = el.parentElement;
+            if (!el) return -1;
+            if (by) el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + by);
+            return Math.round(el.scrollTop);
+        }, by);
+        // The section brought to the top first (in a frame), then 40 px further.
+        await expect.poll(() => scroll()).toBeGreaterThan(100);
+        const top = await scroll(40);
+
+        await win.locator('#health-errors .validation-person-link').first().click();
+        await expect(win).toHaveCount(0);
+        const pill = page.locator('#health-back-pill');
+        await expect(pill).toBeVisible();
+        await expect(pill.locator('.kst-back-go')).toHaveText('← Back to Tree check');
+        await expect(pill.locator('.evidence-pill-close')).toHaveAttribute('aria-label', 'Hide the way back');
+        const first = await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId());
+        expect(first).toBeTruthy();
+        // On along the way: another person in focus, the person page opened and closed: the pill stays.
+        await page.evaluate(() => window.Strom.TreeRenderer.setFocus('jan2' as never));
+        await page.evaluate(() => window.Strom.UI.showPersonPage('jan2' as never));
+        await expect(page.locator('#person-page-modal')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#person-page-modal')).toBeHidden();
+        await expect(pill).toBeVisible();
+
+        // Back: the same report (no new one), the Data issues marked, the scroll as it was; the pill gone.
+        await pill.locator('.kst-back-go').click();
+        await expect(win).toBeVisible();
+        await expect(pill).toHaveCount(0);
+        expect((await stored(page)).map(r => r.id)).toEqual([reportId]);
+        await expect(win.locator('.stv-topic[data-kst-topic="errors"]')).toHaveAttribute('aria-current', 'true');
+        await expect.poll(() => scroll()).toBe(top);
+
+        // × takes it away.
+        await win.locator('#health-errors .validation-person-link').first().click();
+        await expect(pill).toBeVisible();
+        await pill.locator('.evidence-pill-close').click();
+        await expect(pill).toHaveCount(0);
+        // Another dialog (Settings) takes it away.
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await win.locator('#health-errors .validation-person-link').first().click();
+        await expect(pill).toBeVisible();
+        await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+        await expect(pill).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        // Another tree takes it away.
+        const other = await importTree(page, withLongName(), 'Zvonečková');
+        await page.evaluate((id) => window.Strom.UI.switchToTree(id as never), treeId);
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await win.locator('#health-errors .validation-person-link').first().click();
+        await expect(pill).toBeVisible();
+        await page.evaluate((id) => window.Strom.UI.switchToTree(id as never), other);
+        await expect(pill).toHaveCount(0);
+    });
+
     test('no "validation" word in the report or the file dialog', async ({ page }) => {
         const treeId = await importTree(page, lhotak());
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
@@ -517,6 +585,29 @@ test.describe('tree check: the phone (390 × 844, touch)', () => {
     test.beforeEach(async ({ page }) => {
         await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
         await openApp(page);
+    });
+
+    test('← Back to Tree check (1215) on the phone: the pill above the bottom bar, clear of the zoom button, back to the report', async ({ page }) => {
+        const treeId = await importTree(page, withLongName());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const win = report(page);
+        await section(page, 'errors').scrollIntoViewIfNeeded();
+        await win.locator('#health-errors .validation-person-link').first().click();
+        await expect(win).toHaveCount(0);
+        const pill = page.locator('#health-back-pill');
+        await expect(pill).toBeVisible();
+        const p = (await pill.boundingBox())!;
+        const bar = (await page.locator('#bottom-bar').boundingBox())!;
+        expect(p.y + p.height).toBeLessThanOrEqual(bar.y);
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x + p.width).toBeLessThanOrEqual(390);
+        const go = (await pill.locator('.kst-back-go').boundingBox())!;
+        expect(go.height).toBeGreaterThanOrEqual(44);
+        expect(await pill.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await pill.locator('.kst-back-go').tap();
+        await expect(win).toBeVisible();
+        await expect(win.locator('.modal.kst')).toHaveAttribute('data-view', 'report');
+        await expect(pill).toHaveCount(0);
     });
 
     test('two steps: the report first, ‹ to the list of reports, a row back to its report; nothing sideways', async ({ page }) => {

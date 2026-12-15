@@ -31886,6 +31886,10 @@
         @media (pointer: coarse) {
             .evidence-pill-back { min-height: 44px; }
         }
+        /* "← Back to Tree check" (tree-health-back.ts) is this pill too; the highlight's own pill, when one is lit, stands
+           in its place (its own way back), the way back to the report comes again when the highlight ends. */
+        body:has(> #evidence-pill) #health-back-pill { display: none; }
+        .kst-back-pill .kst-back-go { color: var(--primary); }
         /* The pills keep clear of what stands at the top of the tree: the
            desktop's focus bar (top-left, as wide as its steppers), the
            descendants badge (top centre) and the fan's toolbar (a row that may wrap: `--fan-toolbar-bottom`).

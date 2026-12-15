@@ -59,6 +59,7 @@ import { isLivingPerson, inferBirthUpperBounds, type PrivacyMode } from '../priv
 import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
+import { healthBackHere, restoreHealthBack, showHealthBack, type HealthBack } from './tree-health-back.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
 import { yearOf, parseFlexDate, formatFlexDate } from '../dates.js';
@@ -1045,6 +1046,7 @@ export const healthErrorsMethods = uiModule({
      */
     /** Open in a shared event's finding: the dialogs closed, the editor of the first differing copy from its person's side. */
     async openSharedFromHealth(treeId: string, shareId: string): Promise<void> {
+        const back = healthBackHere();
         this.closeTreeHealthReport(false);
         if (this.isTreeOverviewOpen()) this.closeTreeOverview();
         this.closeTreeManagerDialog();
@@ -1052,6 +1054,14 @@ export const healthErrorsMethods = uiModule({
         if (TreeManager.getActiveTreeId() !== treeId) return;
         const copy = this.divergentCopyOf(shareId);
         if (copy) this.openEventEditorFor(copy.personId, copy.eventId);
+        this.showHealthBackFor(back);
+    },
+
+    /** "← Back to Tree check" in the tree after a link of the report took the way to a person (1215). */
+    showHealthBackFor(back: HealthBack | null): void {
+        if (!back || TreeManager.getActiveTreeId() !== back.treeId) return;
+        showHealthBack(back, (b) => void this.openTreeHealthReport({ treeId: b.treeId, reportId: b.reportId, phoneView: 'report' })
+            .then(() => restoreHealthBack(b)));
     },
 
     /** "Relationships…" of a finding: the dialogs closed as on the way to the person, the person's Relationships open. */
@@ -1062,6 +1072,8 @@ export const healthErrorsMethods = uiModule({
     },
 
     async focusPersonFromHealth(treeId: string, personId: string): Promise<void> {
+        // The way back to the report, taken before it closes (1215).
+        const back = healthBackHere();
         // Close all dialogs (the tree overview too, when validation was opened from it)
         this.closeTreeHealthReport(false);
         if (this.isTreeOverviewOpen()) this.closeTreeOverview();
@@ -1078,6 +1090,7 @@ export const healthErrorsMethods = uiModule({
 
         // Focus on the person
         TreeRenderer.setFocus(personId as PersonId);
+        this.showHealthBackFor(back);
     },
 
     /**
