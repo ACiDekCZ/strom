@@ -224,7 +224,8 @@ export const materialRegionsMethods = uiModule({
         const file = cachedMaterialList(ctx.treeId)?.files.find(f => f.id === m.id || (!!m.sha && f.sha === m.sha));
         if (!file?.regions?.length) return null;
         const item = { file } as MaterialItem;
-        return houseFrameOn(materialRegions(item, { research: true, refs: this.materialRegionRefs(item) }), houseId);
+        // The research's own frames (it takes them: caps.regions above), as the viewer reads them.
+        return houseFrameOn(materialRegions(item, { research: !!ctx.caps.regions, refs: this.materialRegionRefs(item) }), houseId);
     },
 
     /** The people of the photo without a frame: its places (the tree's file) and the research's people of it. */
