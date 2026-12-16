@@ -39439,6 +39439,57 @@
             .image-viewer-hint { transition: none; }
         }
 
+        /* Frames of people and houses over the viewer's image (spec 188 §1, photo-regions-layer.ts): drawn in the
+           stage's px (labels keep their size at any zoom), no pointer events (the viewer hit-tests). Kinds differ by
+           shape, not colour: confirmed = full outline, proposal = corners only, uncertain = dashed; the same light
+           line with a dark edge as the crop frame, labels on the toolbar's dark pad. */
+        .pr-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+        .image-viewer-stage.pr-over img { cursor: pointer; }
+        .pr-frame {
+            position: absolute; box-sizing: border-box; border: 1.5px solid rgba(255,255,255,0.92); border-radius: var(--r-sm);
+            filter: drop-shadow(0 0 1px rgba(0,0,0,0.9)) drop-shadow(0 0 1.5px rgba(0,0,0,0.45));
+        }
+        .pr-frame.is-hot { border-width: 2px; border-color: #fff; }
+        .pr-frame.is-prop { --cw: 1.5px; border: 0; }
+        .pr-frame.is-prop.is-hot { --cw: 2px; }
+        .pr-frame.is-prop > .pr-c { position: absolute; width: min(30%, 18px); height: min(26%, 18px); border: 0 solid rgba(255,255,255,0.92); }
+        .pr-frame.is-prop.is-hot > .pr-c { border-color: #fff; }
+        .pr-frame.is-prop > .pr-c.tl { left: 0; top: 0; border-top-width: var(--cw); border-left-width: var(--cw); border-top-left-radius: var(--r-sm); }
+        .pr-frame.is-prop > .pr-c.tr { right: 0; top: 0; border-top-width: var(--cw); border-right-width: var(--cw); border-top-right-radius: var(--r-sm); }
+        .pr-frame.is-prop > .pr-c.bl { left: 0; bottom: 0; border-bottom-width: var(--cw); border-left-width: var(--cw); border-bottom-left-radius: var(--r-sm); }
+        .pr-frame.is-prop > .pr-c.br { right: 0; bottom: 0; border-bottom-width: var(--cw); border-right-width: var(--cw); border-bottom-right-radius: var(--r-sm); }
+        .pr-frame.is-unsure { border: 1.5px dashed rgba(255,255,255,0.88); }
+        .pr-frame.is-unsure.is-hot { border: 2px dashed #fff; }
+        .pr-dot {
+            position: absolute; width: 7px; height: 7px; box-sizing: border-box; transform: translate(-50%, -50%);
+            background: #fff; border-radius: 50%; opacity: 0; transition: opacity 300ms ease;
+            filter: drop-shadow(0 0 1px rgba(0,0,0,0.95)) drop-shadow(0 0 2px rgba(0,0,0,0.5));
+        }
+        .pr-dot.is-house { border-radius: 1px; transform: none; }
+        .pr-dot.is-unknown { background: transparent; border: 1.5px solid #fff; }
+        .pr-layer.is-dots .pr-dot { opacity: 1; }
+        .pr-layer.is-leaving .pr-dot { transition: none; }
+        .pr-label {
+            position: absolute; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; box-sizing: border-box;
+            padding: 2px 8px; border-radius: var(--r-sm); background: rgba(20,20,20,0.88); color: #fff;
+            font: 400 13.5px/20px var(--font-serif);
+        }
+        .pr-label.is-sans { font-family: var(--font-sans); font-size: 13px; }
+        .pr-label.is-short { padding: 1px 6px; font-size: 12.5px; line-height: 18px; }
+        .pr-label.is-num { min-width: 20px; justify-content: center; padding: 0 5px; font: 600 12px/20px var(--font-sans); }
+        .pr-label.is-pinned { padding-right: 6px; }
+        .pr-label.is-pinned u { text-decoration: underline; text-underline-offset: 2px; }
+        .pr-label .pr-ic { display: inline-flex; flex: none; opacity: 0.9; }
+        .pr-label .pr-q { font-family: var(--font-sans); font-weight: 600; }
+        .pr-label .research-ai-badge { margin: 0; font-family: var(--font-sans); }
+        /* "Names" in the zoom bar (only with frames): on = the Line on the dark scene, as Portrait | Whole photo. */
+        .image-viewer-names { font-size: 13px; font-weight: 600; padding: 0 12px; }
+        .image-viewer-names[hidden] { display: none; }
+        .image-viewer-names[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff; }
+        @media (prefers-reduced-motion: reduce) { .pr-dot { transition: none; } }
+        /* A frame's menu on a phone: a bottom sheet over the viewer. */
+        .bottom-sheet-overlay.pr-menu-sheet { z-index: 3100; }
+
         /* The viewer's list mode (materials, spec 017 §4, material-viewer-ui.ts): position on top,
            ‹ › beside the image, a card for files the browser does not show, the details panel at the
            side (300 px on a tablet and a phone held sideways, a bottom sheet on a phone). */
@@ -43256,10 +43307,12 @@
     <div id="attachment-overlay" role="dialog" aria-modal="true" tabindex="-1" data-i18n-aria-label="imageViewer.label">
         <div id="image-viewer-stage" class="image-viewer-stage">
             <img id="attachment-overlay-img" alt="" draggable="false">
+            <div id="image-viewer-regions" class="pr-layer" aria-hidden="true"></div>
         </div>
         <div id="image-viewer-media" class="image-viewer-media" hidden></div>
         <div id="image-viewer-whole" class="image-viewer-whole sel-seg" role="group" hidden></div>
         <div class="image-viewer-tools">
+            <button type="button" id="image-viewer-names" class="image-viewer-btn image-viewer-names" aria-pressed="false" hidden data-i18n="materials.regions.names" data-i18n-title="materials.regions.namesTitle"></button>
             <button type="button" id="image-viewer-out" class="image-viewer-btn" data-i18n-aria-label="imageViewer.zoomOut" data-i18n-title="imageViewer.zoomOut">&minus;</button>
             <button type="button" id="image-viewer-level" class="image-viewer-btn image-viewer-level" data-i18n-title="imageViewer.fit">100 %</button>
             <button type="button" id="image-viewer-in" class="image-viewer-btn" data-i18n-aria-label="imageViewer.zoomIn" data-i18n-title="imageViewer.zoomIn">+</button>

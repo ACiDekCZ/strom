@@ -26,6 +26,12 @@ import { parseDeviceBridge } from '../research-link.js';
 import {
     ZoomView, ZoomBox, fitView, clampView, zoomAt, panBy, zoomPercent, isFitted, scaleLimits, ZOOM_STEP,
 } from '../image-zoom.js';
+import {
+    ViewerRegions, setViewerRegions, regionsView, regionsKey, regionsPointerMove, regionsPointerLeave, regionsTap, toggleViewerNames,
+    viewerHasRegions,
+} from './photo-regions-layer.js';
+
+export type { ViewerRegions } from './photo-regions-layer.js';
 
 /** Double-tap / double-click: the zoom it jumps to from the fit (× fit). */
 const DOUBLE_TAP_ZOOM = 3;
@@ -54,6 +60,14 @@ let gesture: {
     fitted: boolean;
 } | null = null;
 let lastTap: { t: number; x: number; y: number } | null = null;
+/** A click or tap on a frame waits for a second one (a double tap zooms and opens nothing, spec 188 §1.3). */
+let pendingTap: ReturnType<typeof setTimeout> | null = null;
+/** Who follows the view (zoom, pan, a new image): the frames' layer and others (`onViewerView`). */
+const viewHooks = new Set<(view: ZoomView, box: ZoomBox, animate: boolean) => void>();
+
+function cancelPendingTap(): void {
+    if (pendingTap) { clearTimeout(pendingTap); pendingTap = null; }
+}
 
 function el<T extends HTMLElement>(id: string): T | null {
     return document.getElementById(id) as T | null;
@@ -91,6 +105,19 @@ function render(animate = false): void {
     const zoomIn = el<HTMLButtonElement>('image-viewer-in');
     if (zoomOut) zoomOut.disabled = view.scale <= min * 1.001;
     if (zoomIn) zoomIn.disabled = view.scale >= max * 0.999;
+    regionsView(view, box, animate);
+    viewHooks.forEach(fn => fn(view, box, animate));
+}
+
+/** Follow the viewer's view (zoom, pan, a new image); returns the unsubscribe. */
+export function onViewerView(fn: (view: ZoomView, box: ZoomBox, animate: boolean) => void): () => void {
+    viewHooks.add(fn);
+    return () => { viewHooks.delete(fn); };
+}
+
+/** The viewer's view now: the image's place and scale on the stage, and the sizes. */
+export function viewerView(): { view: ZoomView; box: ZoomBox } {
+    return { view: { ...view }, box: { ...box } };
 }
 
 function setView(next: ZoomView, animate = false): void {
@@ -161,6 +188,13 @@ function onPointerDown(e: PointerEvent): void {
 }
 
 function onPointerMove(e: PointerEvent): void {
+    // A mouse over the stage with no button down: the frames' dots and the one under it (spec 188 §1.3).
+    if (e.pointerType === 'mouse' && !pointers.size) {
+        const at = stagePoint(e);
+        const over = regionsPointerMove(at.x, at.y);
+        el('image-viewer-stage')?.classList.toggle('pr-over', over);
+        return;
+    }
     if (!pointers.has(e.pointerId) || !gesture) return;
     pointers.set(e.pointerId, stagePoint(e));
     const pts = [...pointers.values()];
@@ -212,10 +246,18 @@ function onPointerUp(e: PointerEvent): void {
     const now = performance.now();
     if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < DOUBLE_TAP_SLOP) {
         lastTap = null;
+        cancelPendingTap();
         toggleZoomAt(point.x, point.y);
         return;
     }
     lastTap = { t: now, x: point.x, y: point.y };
+    cancelPendingTap();
+    // On a frame (or its label): what it does once no second tap follows.
+    const onFrame = regionsTap(point.x, point.y, e.pointerType !== 'mouse');
+    if (onFrame) {
+        pendingTap = setTimeout(() => { pendingTap = null; if (isOpen()) onFrame(); }, DOUBLE_TAP_MS);
+        return;
+    }
     if (!g.onImage) closeImageViewer();
 }
 
@@ -254,6 +296,7 @@ function onKey(e: KeyboardEvent): void {
             case 'ArrowRight': if (browse) goViewerList(1); else setView(panBy(view, -80, 0, box), true); return true;
             case 'ArrowUp': setView(panBy(view, 0, 80, box), true); return true;
             case 'ArrowDown': setView(panBy(view, 0, -80, box), true); return true;
+            case 'n': case 'N': return regionsKey(e);
             default: return false;
         }
     })();
@@ -282,6 +325,11 @@ function wire(): void {
     stage.addEventListener('pointermove', onPointerMove);
     stage.addEventListener('pointerup', onPointerUp);
     stage.addEventListener('pointercancel', onPointerUp);
+    stage.addEventListener('pointerleave', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        regionsPointerLeave();
+        stage.classList.remove('pr-over');
+    });
     stage.addEventListener('wheel', onWheel, { passive: false });
     // iOS Safari: keep its own page pinch out of the viewer.
     for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -291,6 +339,7 @@ function wire(): void {
     el('image-viewer-out')?.addEventListener('click', () => step(1 / ZOOM_STEP));
     el('image-viewer-level')?.addEventListener('click', () => { fit(true); dismissHint(); });
     el('image-viewer-close')?.addEventListener('click', () => closeImageViewer());
+    el('image-viewer-names')?.addEventListener('click', () => { toggleViewerNames(); dismissHint(); });
     el('image-viewer-prev')?.addEventListener('click', () => goViewerList(-1));
     el('image-viewer-next')?.addEventListener('click', () => goViewerList(1));
     window.addEventListener('resize', onResize);
@@ -580,6 +629,8 @@ function openOn(image: HTMLImageElement, ov: HTMLElement, value: string, src: st
     pointers.clear();
     gesture = null;
     lastTap = null;
+    cancelPendingTap();
+    setViewerRegions(null);
     const show = () => {
         measure();
         fit();
@@ -616,6 +667,9 @@ export function closeImageViewer(): void {
     dismissHint();
     pointers.clear();
     gesture = null;
+    cancelPendingTap();
+    setViewerRegions(null);
+    el('image-viewer-stage')?.classList.remove('pr-over');
     if (list) {
         list = null;
         listToken++;
@@ -660,6 +714,12 @@ export interface ViewerSlots {
     panel: HTMLElement;
     /** Only the panel is drawn again (the stage keeps its image or card). */
     redraw?: boolean;
+    /**
+     * The frames of people and houses over the image (spec 188 §1); null or
+     * not called: none (a PDF, a card, a photo without frames — the viewer
+     * as without them). On a redraw: the same item's frames as they are now.
+     */
+    regions?: (r: ViewerRegions | null) => void;
 }
 
 export interface ViewerList {
@@ -752,7 +812,22 @@ function listCard(content: HTMLElement, token: number): void {
     card.innerHTML = '';
     card.appendChild(content);
     card.hidden = false;
+    setViewerRegions(null);
     dismissHint();
+}
+
+/** Frames given for the item shown: drawn over its image; the first time on a computer the hint says N. */
+function listRegions(r: ViewerRegions | null, token: number, first: boolean): void {
+    if (token !== listToken) return;
+    const had = viewerHasRegions();
+    setViewerRegions(r);
+    if (!first || had || !viewerHasRegions() || matchMedia('(hover: none), (pointer: coarse)').matches) return;
+    const hint = el('image-viewer-hint');
+    if (!hint) return;
+    hint.textContent = `${strings.imageViewer.hintMouse} · ${strings.imageViewer.hintNames}`;
+    hint.classList.add('show');
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(dismissHint, HINT_MS);
 }
 
 /** The stage's words for an image on its way or one that did not come (white, as the viewer's tools). */
@@ -822,6 +897,8 @@ function drawListItem(): void {
     listNote(null);
     pointers.clear();
     gesture = null;
+    cancelPendingTap();
+    setViewerRegions(null);
     panel.innerHTML = '';
     panel.scrollTop = 0;
     const prev = el<HTMLButtonElement>('image-viewer-prev');
@@ -836,6 +913,7 @@ function drawListItem(): void {
         pos: (text) => { const p = el('image-viewer-pos'); if (p && token === listToken) p.textContent = text; },
         note: (text) => { if (token === listToken) listNote(text); },
         panel,
+        regions: (r) => listRegions(r, token, true),
     });
     requestAnimationFrame(() => { if (token === listToken) relayoutViewer(); });
 }
@@ -871,6 +949,7 @@ export function redrawViewerList(opts: { stage?: boolean } = {}): void {
         pos: (text) => { const p = el('image-viewer-pos'); if (p && token === listToken) p.textContent = text; },
         panel,
         redraw: true,
+        regions: (r) => listRegions(r, token, false),
     });
     panel.scrollTop = scroll;
     requestAnimationFrame(() => { if (token === listToken) relayoutViewer(); });
