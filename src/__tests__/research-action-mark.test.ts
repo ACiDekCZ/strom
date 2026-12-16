@@ -193,6 +193,15 @@ describe('the map of research actions to their marks', () => {
             expect(html).toContain('research-ai-badge');
             expect(html).not.toContain('research-open-mark');
         }
+        // Find people and houses on a photo (spec 188 §5): the agent's task through the bridge, the AI badge alone;
+        // writing the photo's frames is the research's code: nothing.
+        expect(RESEARCH_BRIDGE_MARKS['photo-regions-find']).toBe('bridgeAgent');
+        expect(RESEARCH_BRIDGE_MARKS['photo-regions']).toBe('none');
+        for (const label of [strings.materials.regions.findAct, strings.materials.regions.findAgain]) {
+            const html = researchBridgeActionLabel(label, 'photo-regions-find');
+            expect(html).toContain('research-ai-badge');
+            expect(html).not.toContain('research-open-mark');
+        }
         // The tree check's AI part (spec 091 §3, §6): its run is the agent's through the bridge, the AI badge alone;
         // stopping it and deciding a finding are the research's code: nothing.
         expect(RESEARCH_BRIDGE_MARKS['health-run']).toBe('bridgeAgent');

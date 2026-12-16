@@ -39700,7 +39700,17 @@
         .mv-op-noframe { padding-top: 0; }
         .mv-op-noframe-names { font-family: var(--font-serif); font-size: 13.5px; color: var(--text-light); }
         .mv-op-line { display: none; }
-        @media (pointer: coarse) { .mv-op-more, .mv-op-mark { min-height: 44px; } }
+        /* The agent's proposals (spec 188 §4): how many, Confirm all / Discard all. */
+        .mv-op-props { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+        .mv-op-props .lead { color: var(--text); }
+        .mv-op-props .link-button { font-size: 12.5px; padding: 0; }
+        .mv-op-props .research-ai-badge { margin-right: 2px; }
+        .mv-op-big { padding-top: 0; }
+        /* The search of §5: its state above the actions (a spinner, the queue's link, Try again). */
+        .mv-find { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); text-wrap: pretty; }
+        .mv-find .link-button { font-size: 12.5px; padding: 0; }
+        .mv-find .busy-spin { vertical-align: -2px; margin-right: 6px; }
+        @media (pointer: coarse) { .mv-op-more, .mv-op-mark, .mv-op-props .link-button, .mv-find .link-button { min-height: 44px; } }
         .mv-fields { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px 8px; margin: 0; font-size: 13px; line-height: 1.4; }
         .mv-fields dt { color: var(--text-faint); }
         .mv-fields dd { margin: 0; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }

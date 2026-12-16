@@ -11,6 +11,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom.js';
+import { regionOrder } from '../photo-regions.js';
 import type { PhotoRegion, PersonId } from '../types.js';
 
 const viewer = vi.hoisted(() => ({
@@ -225,7 +226,7 @@ describe('drawing', () => {
 });
 
 describe('a frame selected', () => {
-    it('a click selects a frame and offers its menu; a click on nothing drops it; a proposal is not selected', () => {
+    it('a click selects a frame and offers its menu; a click on nothing drops it; a proposal is selected too (§4)', () => {
         startMarking(host as unknown as Host);
         click(pt(0.15, 0.15));
         expect(regionMarkingSelected()).toBe('r1');
@@ -233,7 +234,19 @@ describe('a frame selected', () => {
         click(pt(0.95, 0.95));
         expect(regionMarkingSelected()).toBeNull();
         click(pt(0.15, 0.65));
-        expect(regionMarkingSelected()).toBeNull();
+        expect(regionMarkingSelected()).toBe('r3');
+        expect(host.menu).toHaveBeenCalledTimes(2);
+    });
+
+    it('a proposal moved is taken as the person\'s own frame, nobody in it (§4)', () => {
+        startMarking(host as unknown as Host);
+        click(pt(0.15, 0.65));
+        drag(pt(0.15, 0.65), pt(0.25, 0.7));
+        const [, after, what, r] = host.save.mock.calls[0] as [PhotoRegion[], PhotoRegion[], string, PhotoRegion];
+        expect(what).toBe('move');
+        expect(r).toMatchObject({ id: 'r3', state: 'confirmed', by: 'user', kind: 'person' });
+        expect(r.personId).toBeUndefined();
+        expect(after.find(x => x.id === 'r3')).toMatchObject({ state: 'confirmed', by: 'user' });
     });
 
     it('a drag inside it moves it; a drag on its corner resizes it; each is one write', () => {
@@ -263,16 +276,20 @@ describe('a frame selected', () => {
         expect(r.h * 400).toBeCloseTo(20, 4);
     });
 
-    it('Tab and Shift+Tab go through the confirmed frames in reading order', () => {
+    it('Tab and Shift+Tab go through the frames in reading order (the proposals too, §4)', () => {
         startMarking(host as unknown as Host);
         h.key(key('Tab'));
-        expect(regionMarkingSelected()).toBe('r1');
+        const order = regionOrder([PERSON, HOUSE, PROPOSAL]).map(r => r.id);
+        expect(order).toHaveLength(3);
+        expect(regionMarkingSelected()).toBe(order[0]);
         h.key(key('Tab'));
-        expect(regionMarkingSelected()).toBe('r2');
+        expect(regionMarkingSelected()).toBe(order[1]);
         h.key(key('Tab'));
-        expect(regionMarkingSelected()).toBe('r1');
+        expect(regionMarkingSelected()).toBe(order[2]);
+        h.key(key('Tab'));
+        expect(regionMarkingSelected()).toBe(order[0]);
         h.key(key('Tab', { shiftKey: true }));
-        expect(regionMarkingSelected()).toBe('r2');
+        expect(regionMarkingSelected()).toBe(order[2]);
     });
 
     it('arrows move it by a screen pixel (Shift ×10), Alt+arrows resize it; written once they stop', () => {

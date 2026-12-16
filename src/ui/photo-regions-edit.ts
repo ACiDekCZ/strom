@@ -36,6 +36,7 @@ import {
     regionAt, regionEditBetween, regionOrder, regionsToResearch,
 } from '../photo-regions.js';
 import { researchPersonRef } from '../research-link.js';
+import { acceptedProposal, proposalMaybe } from '../photo-region-pick.js';
 import { RECT_HANDLES, moveRect, resizeRect } from './crop-editor.js';
 import { StagePoint, ViewerMarking, redrawViewerList, setViewerMarking, showViewerHint, viewerView } from './image-viewer.js';
 import { SMALL_FRAME_PX, ViewerRegions, setViewerRegions, setViewerRegionsMarking } from './photo-regions-layer.js';
@@ -190,9 +191,30 @@ function minSize(): { w: number; h: number } {
     };
 }
 
-/** The frames marking can select and change: confirmed ones (an agent's proposal is §4's). */
+/** The frames marking can select and change: all (an agent's proposal moved or resized is taken as the person's own, §4). */
 function editable(m: Marking): PhotoRegion[] {
-    return m.regions.filter(r => r.state === 'confirmed');
+    return m.regions;
+}
+
+/**
+ * A proposal moved or resized while marking (§4): a confirmed frame by the
+ * person, nobody in it; its "Perhaps" kept for §3's Suggested (never assigned).
+ */
+function accepted(m: Marking, r: PhotoRegion, was: PhotoRegion | undefined): PhotoRegion {
+    if (was?.state !== 'proposal') return r;
+    const maybe = proposalMaybe(was);
+    if (maybe) acceptedMaybe.set(r.id, maybe);
+    const next = { ...acceptedProposal(r) };
+    m.regions = replace(m, next);
+    return next;
+}
+
+/** The "Perhaps" of proposals taken by a move (§4): the picker offers it first. */
+const acceptedMaybe = new Map<string, { personId: PersonId } | { houseId: string }>();
+
+/** The "Perhaps" a frame had as a proposal taken while marking (none: never one). */
+export function regionAcceptedMaybe(id: string): { personId?: PersonId; houseId?: string } | undefined {
+    return acceptedMaybe.get(id);
 }
 
 const CURSORS: Record<string, string> = {
@@ -373,7 +395,11 @@ function flushNudge(m: Marking): void {
     m.nudge = null;
     const sel = m.selected ? m.regions.find(r => r.id === m.selected) : undefined;
     const was = sel ? n.before.find(r => r.id === sel.id) : undefined;
-    if (sel && was && (sel.x !== was.x || sel.y !== was.y || sel.w !== was.w || sel.h !== was.h)) m.host.save(n.before, m.regions, 'move', sel);
+    if (sel && was && (sel.x !== was.x || sel.y !== was.y || sel.w !== was.w || sel.h !== was.h)) {
+        const r = accepted(m, sel, was);
+        m.host.save(n.before, m.regions, 'move', r);
+        show(m);
+    }
 }
 
 function nudge(m: Marking, change: (r: PhotoRegion) => PhotoRegion): void {
@@ -489,7 +515,10 @@ function up(_e: PointerEvent, _at: StagePoint, cancel: boolean): void {
         return;
     }
     if (now && (now.x !== d.from!.x || now.y !== d.from!.y || now.w !== d.from!.w || now.h !== d.from!.h)) {
-        m.host.save(replace(m, d.from!), m.regions, 'move', now);
+        const before = replace(m, d.from!);
+        const r = accepted(m, now, d.from);
+        if (r !== now) show(m);
+        m.host.save(before, m.regions, 'move', r);
     }
 }
 
@@ -579,7 +608,7 @@ export const regionMarkingHandlers: ViewerMarking = handlers;
  * `openRegionPortrait`: "Use as portrait…" from a person's frame.
  */
 export interface RegionMarkingHooks {
-    openRegionPicker?(item: MaterialItem, r: PhotoRegion, anchor: DOMRect, opts: { drawn: boolean }): void;
+    openRegionPicker?(item: MaterialItem, r: PhotoRegion, anchor: DOMRect, opts: { drawn: boolean; maybe?: { personId?: PersonId; houseId?: string } }): void;
     openRegionPortrait?(item: MaterialItem, r: PhotoRegion): void;
 }
 
@@ -644,7 +673,8 @@ export const photoRegionsEditMethods = uiModule({
     /** Who is in the frame (§3, when there): a frame just drawn, "Change person or house…", Enter; else its menu. */
     regionMarkingPick(item: MaterialItem, r: PhotoRegion, anchor: DOMRect, drawn: boolean): void {
         const open = (this as unknown as RegionMarkingHooks).openRegionPicker;
-        if (typeof open === 'function') { open.call(this, item, r, anchor, { drawn }); return; }
+        const maybe = regionAcceptedMaybe(r.id);
+        if (typeof open === 'function') { open.call(this, item, r, anchor, { drawn, ...(maybe ? { maybe } : {}) }); return; }
         if (!drawn) this.showRegionMenu(item, r, anchor);
     },
 
@@ -685,13 +715,20 @@ export const photoRegionsEditMethods = uiModule({
      * viewer. True: written.
      */
     async writePhotoRegions(item: MaterialItem, before: readonly PhotoRegion[], after: readonly PhotoRegion[],
-        opts: { what?: 'draw' | 'move' | 'delete' | 'pick'; region?: PhotoRegion; toast?: MutationToast; undo?: boolean; answer?: (a: RegionsWriteAnswer) => void } = {}): Promise<boolean> {
+        opts: {
+            what?: 'draw' | 'move' | 'delete' | 'pick'; region?: PhotoRegion; toast?: MutationToast; undo?: boolean;
+            answer?: (a: RegionsWriteAnswer) => void;
+            /** Said after the write with its Undo (the research's file; the tree's says it as its undo step). */
+            undoToast?: MutationToast | ((a: RegionsWriteAnswer) => MutationToast | null);
+            /** The research's proposals as it had them before (an undo sends them back exactly). */
+            originals?: readonly MaterialRegion[];
+        } = {}): Promise<boolean> {
         const R = strings.materials.regions;
         const ctx = this.materialsContext();
         const r = opts.region;
         const personName = r?.kind === 'person' && r.personId ? this.materialRegionName(item, r).full : '';
         const deleteToast: MutationToast | undefined = opts.what === 'delete'
-            ? { text: R.deleted, ...(personName ? { note: R.deletedKept(personName) } : {}) } : undefined;
+            ? r?.state === 'proposal' ? { text: R.droppedN(1) } : { text: R.deleted, ...(personName ? { note: R.deletedKept(personName) } : {}) } : undefined;
         if (item.file && ctx?.caps.regions) {
             const fileId = item.file.id;
             const run = async (): Promise<boolean> => {
@@ -702,7 +739,10 @@ export const photoRegionsEditMethods = uiModule({
                 const edit = regionEditBetween(before, after);
                 const target = applyRegionEdit(now, edit);
                 const back = this.regionRefsBack({ ...item, ...(file ? { file } : {}) });
-                const was: MaterialRegion[] = file?.regions ?? [];
+                // The research's frames, its proposals as they were before when an undo brings them back.
+                const orig = new Map((opts.originals ?? []).map(o => [o.id, o]));
+                const was: MaterialRegion[] = [...(file?.regions ?? []).map(x => orig.get(x.id) ?? x),
+                    ...(opts.originals ?? []).filter(o => !file?.regions?.some(x => x.id === o.id))];
                 const beforeM = regionsToResearch(now, back, was);
                 const afterM = regionsToResearch(target, back, was);
                 if (!beforeM || !afterM) { refreshRegionMarking(); return false; }
@@ -718,10 +758,13 @@ export const photoRegionsEditMethods = uiModule({
                 refreshRegionMarking();
                 redrawViewerList();
                 opts.answer?.(res.value);
-                if (deleteToast && !opts.undo) {
-                    this.showToast(deleteToast.text, 6000, {
-                        ...(deleteToast.note ? { note: deleteToast.note } : {}), kind: 'materials',
-                        action: { label: strings.undo.undo, run: () => void this.writePhotoRegions(item, after, before, { ...opts, undo: true }) },
+                const said = deleteToast ?? (typeof opts.undoToast === 'function' ? opts.undoToast(res.value) : opts.undoToast);
+                if (said && !opts.undo) {
+                    // The undo sends back the research's own proposals as they were (never made up anew).
+                    const originals = [...was.filter(x => x.state === 'proposal'), ...(opts.originals ?? [])];
+                    this.showToast(said.text, 6000, {
+                        ...(said.note ? { note: said.note } : {}), kind: 'materials',
+                        action: { label: strings.undo.undo, run: () => void this.writePhotoRegions(item, after, before, { ...opts, undo: true, originals }) },
                     });
                 }
                 return true;
@@ -736,7 +779,9 @@ export const photoRegionsEditMethods = uiModule({
         if (!att) return false;
         const stored = DataManager.getMedia(att.id)?.regions ?? [];
         const target = applyRegionEdit(stored, regionEditBetween(before, after));
-        const done = DataManager.setMediaRegions(att.id, target, deleteToast || opts.toast ? { toast: (deleteToast ?? opts.toast)! } : {});
+        const plain = typeof opts.undoToast === 'object' ? opts.undoToast : undefined;
+        const toast = deleteToast ?? opts.toast ?? plain;
+        const done = DataManager.setMediaRegions(att.id, target, toast ? { toast } : {});
         refreshRegionMarking();
         return done;
     },
@@ -759,4 +804,5 @@ export function resetRegionMarkingForTests(): void {
     mk = null;
     markingKey = null;
     writing.clear();
+    acceptedMaybe.clear();
 }

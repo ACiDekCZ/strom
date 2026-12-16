@@ -84,3 +84,41 @@ export function pickOnTreeFile(attachmentId: string, before: readonly PhotoRegio
     }, link ? toast : undefined);
     return { written, linked };
 }
+
+// ==================== THE AGENT'S PROPOSALS (§4) ====================
+
+/** The proposals of a photo: how many, how many uncertain, how many of people. */
+export function proposalCounts(list: readonly PhotoRegion[]): { n: number; low: number; people: number } {
+    let n = 0, low = 0, people = 0;
+    for (const r of list) {
+        if (r.state !== 'proposal') continue;
+        n++;
+        if (r.confidence === 'low') low++;
+        if (r.kind === 'person') people++;
+    }
+    return { n, low, people };
+}
+
+/** A proposal taken as the person's own frame: confirmed, by them, nobody in it (a "Perhaps" is never assigned). */
+export function acceptedProposal(r: PhotoRegion): PhotoRegion {
+    if (r.state !== 'proposal') return r;
+    return { ...regionWithWho(r, { unknown: r.kind }), by: 'user' };
+}
+
+/** Confirm all: every proposal (the uncertain ones too) a confirmed frame of the person, without people. */
+export function confirmAllProposals(list: readonly PhotoRegion[]): PhotoRegion[] {
+    return list.map(r => r.state === 'proposal' ? acceptedProposal(r) : r);
+}
+
+/** Discard all: the proposals gone, the confirmed frames stay. */
+export function dropAllProposals(list: readonly PhotoRegion[]): PhotoRegion[] {
+    return list.filter(r => r.state !== 'proposal');
+}
+
+/** The proposal's "Perhaps" (§4): its suggested person or house, when the tree has it. */
+export function proposalMaybe(r: PhotoRegion): { personId: PersonId } | { houseId: string } | null {
+    if (r.state !== 'proposal') return null;
+    if (r.kind === 'person' && r.suggestPersonId) return { personId: r.suggestPersonId };
+    if (r.kind === 'house' && r.suggestHouseId) return { houseId: r.suggestHouseId };
+    return null;
+}

@@ -1222,6 +1222,8 @@ export interface MaterialError {
     held?: ResearchWriteHeld;
     /** `changed` (spec 188): the picture's frames and their version as the research has them now. */
     regions?: { regions: MaterialRegion[]; regionsVersion: string };
+    /** The research's own sentence of a refusal (its language; never only its code), when it said one. */
+    said?: string;
 }
 
 export type MaterialResult<T> = { ok: true; value: T } | { ok: false; error: MaterialError };
@@ -1270,6 +1272,8 @@ export function materialErrorOf(status: number, body: unknown, retryAfter?: stri
     const fromHeader = retryAfter ? Number(retryAfter) : NaN;
     const retry = Number.isFinite(fromHeader) ? fromHeader : typeof b.retry === 'number' ? b.retry : NaN;
     if (Number.isFinite(retry) && retry >= 0) err.retry = retry;
+    const sentence = cleanText(typeof b.text === 'string' && b.text ? b.text : b.error, 400);
+    if (sentence && sentence !== code) err.said = sentence;
     if (kind === 'changed') {
         const now = b.regions !== undefined || b.regionsVersion !== undefined ? b : (err.params ?? {});
         err.regions = { regions: parseMaterialRegions(now.regions) ?? [], regionsVersion: regionsVersionOf(now.regionsVersion) ?? '' };

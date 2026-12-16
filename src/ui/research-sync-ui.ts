@@ -1571,6 +1571,8 @@ export const researchSyncMethods = uiModule({
         if (status) void this.batchResumeDevicePhotos();
         // A tree just imported or linked: its places not on the map, offered once (spec 034 U5 point 7).
         if (status) void this.maybeOfferPlaces();
+        // A photo's "Find people and houses" waiting or running (spec 188 §5): its file read again, no timer of its own.
+        if (status) void this.regionsFindPoll();
         return !!status;
     },
 

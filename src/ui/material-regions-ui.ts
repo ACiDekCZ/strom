@@ -25,9 +25,11 @@ import { placePersonId } from '../media.js';
 import { materialPersonLabel } from '../media-uses.js';
 import { nameWithoutYears } from '../materials-overview.js';
 import { researchPersonRef } from '../research-link.js';
-import { closeImageViewer } from './image-viewer.js';
+import { confirmAllProposals, dropAllProposals, pickOnTreeFile, proposalCounts, proposalMaybe, regionWithWho } from '../photo-region-pick.js';
+import { BIG_GROUP_PROPOSALS } from './photo-regions-find-ui.js';
+import { closeImageViewer, redrawViewerList } from './image-viewer.js';
 import { ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumbered } from './photo-regions-layer.js';
-import { endRegionMarking, regionMarkingOn, regionMarkingViewerRegions, regionScreenRect } from './photo-regions-edit.js';
+import { endRegionMarking, refreshRegionMarking, regionMarkingOn, regionMarkingViewerRegions, regionScreenRect } from './photo-regions-edit.js';
 import { viewerView } from './image-viewer.js';
 import type { MaterialsContext } from './materials-ui.js';
 import { uiModule } from './module.js';
@@ -63,6 +65,14 @@ export interface RegionMenuRow {
 export interface RegionHighlight {
     personId?: PersonId;
     houseId?: string;
+}
+
+/** The AI badge of the agent's proposals (§4), its title saying the subscription is used. */
+function aiBadge(): HTMLElement {
+    const ai = h('span', 'research-ai-badge', strings.research.aiBadge);
+    ai.title = strings.research.aiCostHint;
+    ai.setAttribute('aria-hidden', 'true');
+    return ai;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -210,6 +220,27 @@ export const materialRegionsMethods = uiModule({
         head.appendChild(h('span', 'mv-uses-count', R.count(people.length, unknown.length, houses.length)));
         block.appendChild(head);
 
+        // The agent's proposals (§4): how many (the unsure ones), Confirm all / Discard all where the frames change.
+        const props = proposalCounts(opts.regions);
+        if (props.n) {
+            const row = h('p', 'mv-op-props');
+            const lead = h('span', 'lead');
+            lead.append(aiBadge(), ` ${R.propsRow(props.n, props.low)}`);
+            row.appendChild(lead);
+            if (opts.editable && !DataManager.isBrowse()) {
+                const all = h('button', 'link-button mv-op-confirm-all', R.confirmAll);
+                all.type = 'button';
+                all.addEventListener('click', () => void this.confirmAllRegionProposals(item));
+                const drop = h('button', 'link-button mv-op-drop-all', R.dropAll);
+                drop.type = 'button';
+                drop.addEventListener('click', () => void this.dropAllRegionProposals(item));
+                row.append(all, drop);
+            }
+            block.appendChild(row);
+            // A large group (§5): the agent may miss some and shift the back rows.
+            if (props.people > BIG_GROUP_PROPOSALS) block.appendChild(h('p', 'mv-sentence is-muted mv-op-big', R.bigGroup));
+        }
+
         const hover = (el: HTMLElement, id: string) => {
             el.dataset.region = id;
             if (id === hot) el.classList.add('is-hot');
@@ -328,6 +359,8 @@ export const materialRegionsMethods = uiModule({
      */
     regionMenuRows(item: MaterialItem, r: PhotoRegion): RegionMenuRow[] {
         const R = strings.materials.regions;
+        // An agent's proposal (§4): confirm it, give it someone, or discard it (marking or not).
+        if (r.state === 'proposal') return this.regionProposalRows(item, r);
         // Marking (§2.3): the selected frame's own menu.
         if (this.regionMarkingFor(item)) return this.regionMarkingMenuRows(item, r);
         const rows: RegionMenuRow[] = [];
@@ -355,6 +388,108 @@ export const materialRegionsMethods = uiModule({
             });
         }
         return rows;
+    },
+
+    /**
+     * A proposal's menu (§4): Confirm: {name} when its "Perhaps" is the
+     * tree's, Confirm as an unidentified person or house, Assign… (§3's
+     * bubble with the "Perhaps" first), Discard proposal. Nothing where the
+     * frames do not change: a proposal is only read there.
+     */
+    regionProposalRows(item: MaterialItem, r: PhotoRegion): RegionMenuRow[] {
+        const R = strings.materials.regions;
+        if (!this.materialRegionsEditable(item, this.materialsContext()) || DataManager.isBrowse()) return [];
+        const rows: RegionMenuRow[] = [];
+        const maybe = proposalMaybe(r);
+        if (maybe) {
+            const name = 'personId' in maybe
+                ? (DataManager.getPerson(maybe.personId) ? fullName(DataManager.getPerson(maybe.personId)!) : '')
+                : (this.treeHouseOf(maybe.houseId) ? houseNamedTitle(this.treeHouseOf(maybe.houseId)!) : '');
+            if (name) rows.push({ id: 'confirmAs', label: R.confirmAs(name), run: () => void this.confirmRegionProposal(item, r, maybe) });
+        }
+        rows.push({
+            id: 'confirmUnknown', label: r.kind === 'house' ? R.confirmUnknownHouse : R.confirmUnknown,
+            run: () => void this.confirmRegionProposal(item, r, { unknown: r.kind }),
+        });
+        rows.push({
+            id: 'assign', label: R.assignAct,
+            run: () => this.openRegionPicker(item, r, regionScreenRect(r), { drawn: false, ...(maybe ? { maybe } : {}) }),
+        });
+        rows.push({
+            id: 'dropProposal', label: R.dropOne, danger: true, divider: true,
+            run: () => {
+                const fresh = this.freshMaterialItem(item);
+                const before = this.materialPhotoRegions(fresh, this.materialsContext());
+                this.regionsFindSettled(fresh);
+                void this.writePhotoRegions(fresh, before, before.filter(x => x.id !== r.id), { what: 'delete', region: r });
+            },
+        });
+        return rows;
+    },
+
+    /**
+     * A proposal confirmed (§4): with nobody, or with its "Perhaps" — the
+     * frame written as §3's bubble writes it. A person with a frame elsewhere
+     * on the photo, one a research's photo cannot name (no reference) and a
+     * research's house go through the bubble (Move the frame here, the house's
+     * material first), its "Perhaps" first.
+     */
+    async confirmRegionProposal(item: MaterialItem, r: PhotoRegion, who: { personId: PersonId } | { houseId: string } | { unknown: 'person' | 'house' }): Promise<void> {
+        const R = strings.materials.regions;
+        const fresh = this.freshMaterialItem(item);
+        const before = this.materialPhotoRegions(fresh, this.materialsContext());
+        const research = !!fresh.file && !!this.materialsContext()?.caps.regions;
+        const person = 'personId' in who ? DataManager.getPerson(who.personId) : undefined;
+        const elsewhere = person && before.some(x => x.id !== r.id && x.state === 'confirmed' && x.personId === person.id);
+        if (('personId' in who && (!person || elsewhere || (research && !researchPersonRef(person.refn)))) || ('houseId' in who && research)) {
+            this.openRegionPicker(fresh, r, regionScreenRect(r), { drawn: false, maybe: who as { personId?: PersonId; houseId?: string } });
+            return;
+        }
+        const next = regionWithWho({ ...r, by: 'user' }, who);
+        const after = before.map(x => x.id === r.id ? next : x);
+        this.regionsFindSettled(fresh);
+        const name = person ? fullName(person) : '';
+        if (research) {
+            await this.writePhotoRegions(fresh, before, after, {
+                what: 'pick', region: next,
+                undoToast: (a) => {
+                    const ref = researchPersonRef(person?.refn);
+                    // Assigned by the research with it: today's "Photo assigned" (the research's own assignment, no undo here).
+                    if (ref && a.assigned.includes(ref)) { this.showToast(R.assigned(name), 6000, { kind: 'materials' }); return null; }
+                    return { text: R.confirmedN(1) };
+                },
+                originals: [r],
+            });
+        } else if (fresh.attachment) {
+            const done = pickOnTreeFile(fresh.attachment.id, before, after, person?.id ?? null, { text: person ? R.assigned(name) : R.confirmedN(1) });
+            if (done.linked) this.afterMediaChange();
+        }
+        refreshRegionMarking();
+        if (!this.regionMarkingFor(fresh)) redrawViewerList();
+    },
+
+    /** Confirm all (§4): every proposal a frame by the person, nobody in it — one write, one undo step. */
+    async confirmAllRegionProposals(item: MaterialItem): Promise<void> {
+        await this.allRegionProposals(item, 'confirm');
+    },
+
+    /** Discard all (§4): every proposal gone — one write, one undo step. */
+    async dropAllRegionProposals(item: MaterialItem): Promise<void> {
+        await this.allRegionProposals(item, 'drop');
+    },
+
+    async allRegionProposals(item: MaterialItem, how: 'confirm' | 'drop'): Promise<void> {
+        const R = strings.materials.regions;
+        const fresh = this.freshMaterialItem(item);
+        const before = this.materialPhotoRegions(fresh, this.materialsContext());
+        const props = before.filter(x => x.state === 'proposal');
+        if (!props.length) return;
+        const after = how === 'confirm' ? confirmAllProposals(before) : dropAllProposals(before);
+        const toast = how === 'confirm' ? { text: R.confirmedN(props.length), note: R.confirmedNote } : { text: R.droppedN(props.length) };
+        this.regionsFindSettled(fresh);
+        await this.writePhotoRegions(fresh, before, after, { toast, undoToast: () => toast, originals: props });
+        refreshRegionMarking();
+        if (!this.regionMarkingFor(fresh)) redrawViewerList();
     },
 
     /**
@@ -403,15 +538,17 @@ export const materialRegionsMethods = uiModule({
         const title = this.materialRegionName(item, r).full;
         // Marking (§2.3): a head with the name and the frame's kind, the menu beside the frame (never over it).
         const marking = this.regionMarkingFor(item);
-        const kind = r.kind === 'house' ? strings.materials.regions.frameOfHouse : strings.materials.regions.frameOfPerson;
+        const prop = r.state === 'proposal';
+        const kind = prop ? strings.materials.regions.propHead
+            : r.kind === 'house' ? strings.materials.regions.frameOfHouse : strings.materials.regions.frameOfPerson;
         if (window.matchMedia('(max-width: 640px)').matches) {
             const blocks: Array<{ rows: Array<{ label: string; run: () => void; danger?: boolean }>; divider?: boolean }> = [];
             for (const x of rows) {
                 if (!blocks.length || x.divider) blocks.push({ rows: [], ...(x.divider ? { divider: true } : {}) });
                 blocks[blocks.length - 1].rows.push({ label: x.label, run: x.run, danger: x.danger });
             }
-            const sheetSub = marking ? kind : this.regionMenuYears(r);
-            this.presentMenuSheet(title, blocks, { overlayClass: 'pr-menu-sheet', ...(sheetSub ? { subtitle: sheetSub } : {}) });
+            const sheetSub = marking || prop ? kind : this.regionMenuYears(r);
+            this.presentMenuSheet(prop ? kind : title, blocks, { overlayClass: 'pr-menu-sheet', ...(sheetSub ? { subtitle: sheetSub } : {}) });
             const overlay = document.querySelector<HTMLElement>('.bottom-sheet-overlay.pr-menu-sheet');
             if (overlay) overlay.dataset.overViewer = '';
             return;
@@ -422,9 +559,11 @@ export const materialRegionsMethods = uiModule({
         menu.setAttribute('aria-label', strings.materials.regions.frameAria(title));
         menu.dataset.overViewer = '';
         // A head: the name with the frame's kind while marking, else with the person's years (§6).
-        const sub = marking ? kind : this.regionMenuYears(r);
+        // A proposal: "Agent's proposal" with its "Perhaps: …?" under it (§4).
+        const sub = prop ? title : marking ? kind : this.regionMenuYears(r);
         if (marking || sub) {
-            const head = h('div', 'materials-item-menu-head', title);
+            const head = h('div', 'materials-item-menu-head', prop ? kind : title);
+            if (prop) head.prepend(aiBadge());
             if (sub) head.appendChild(h('small', '', sub));
             menu.appendChild(head);
         }

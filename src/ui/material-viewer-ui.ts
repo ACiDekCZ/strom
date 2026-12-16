@@ -89,6 +89,12 @@ function inTextField(el: EventTarget | null): boolean {
 
 let viewer: ViewerState | null = null;
 
+/** The research's file (I…) the viewer shows now, or null (closed, another kind of item). */
+export function materialViewerShownFile(): string | null {
+    if (!viewer || !viewerListOpen()) return null;
+    return viewer.items[viewerListIndex()]?.file?.id ?? null;
+}
+
 /** The edit fields' selectors whose typed text a redraw keeps. */
 const DRAFT_FIELDS = ['.mat-edit-title', '.mat-edit-date', '.mat-edit-note'];
 
@@ -945,6 +951,20 @@ export const materialViewerMethods = uiModule({
                 ...(taskGate === 'offRun' ? { title: strings.agentTask.offRun } : {}),
             });
         }
+        // Find people and houses (spec 188 §5): the agent's task through the bridge (the AI badge, no terminal).
+        let find: HTMLElement | null = null;
+        if (this.regionsFindOffered(item, ctx)) {
+            const regions = this.materialPhotoRegions(item, ctx);
+            const state = this.regionsFindState(item, regions);
+            const again = regions.some(r => r.state === 'proposal' || r.by === 'agent') || state?.state === 'done' || state?.state === 'none';
+            const label = again ? m.regions.findAgain : m.regions.findAct;
+            const busyNow = state?.state === 'queued' || state?.state === 'running';
+            action(label, () => void this.findPhotoRegions(item), {
+                id: 'findRegions', write: true, html: researchBridgeActionLabel(label, 'photo-regions-find'),
+            });
+            if (busyNow) actions.lastElementChild?.setAttribute('aria-disabled', 'true');
+            find = this.regionsFindSentence(item, state, regions, up);
+        }
         if (inArchive && !item.tree) {
             if (item.removedId && item.hidden) {
                 // Taken out of the tree: back with its places (the tree's own write).
@@ -989,6 +1009,7 @@ export const materialViewerMethods = uiModule({
             action(m.del.forever, () => void (item.tree ? this.openTreeFileDelete(item, leave) : this.openDeleteDialog([item], leave)), { danger: true, write: true, id: 'delete' });
         }
         if ((writes || edit === 'off') && !up) foot.appendChild(h('p', 'mv-off', m.actionsWhenRunning));
+        if (find) foot.appendChild(find);
         if (actions.childElementCount) foot.appendChild(actions);
         if (mark && 'older' in mark) foot.appendChild(h('p', 'mv-sentence is-muted mv-mark-older', m.regions.olderResearch));
 

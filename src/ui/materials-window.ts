@@ -17,6 +17,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { regionsFindLive } from './photo-regions-find-ui.js';
 import { imgSrcAttr } from '../image-src.js';
 import { MENU_LOAD_LIMIT_MS, startMenuLoad, type MenuLoad } from './menu-load.js';
 import { allMedia, treeMedia, mediaPersonIds } from '../media.js';
@@ -35,6 +36,7 @@ import {
     MaterialItem, MaterialList, MaterialBatch, MaterialError, MaterialActionId, MaterialCaps,
     cachedMaterials, primeMaterials, fetchMaterial, saveMaterialList, materialKindLabel, materialErrorText,
     materialType, materialDateForInput, MATERIAL_SORT_FEATURE, DELETE_MAX_FILES,
+    cachedMaterialList,
 } from '../materials.js';
 import {
     OverviewFilters, OverviewGroupMode, OverviewView, OverviewGroup, OverviewFolder, OverviewLayout, OverviewRow,
@@ -1190,7 +1192,7 @@ export const materialsWindowMethods = uiModule({
         const inTree = win?.model === 'archive' && !hiddenLabel && itemInTree(item)
             ? `<span class="mw-intree">${esc(m.inTreeTag)}</span>` : '';
         const places = item.uses ? `<span class="mw-places" aria-label="${esc(m.places(item.uses))}" title="${esc(m.places(item.uses))}">${item.uses.toLocaleString(getCurrentLanguage())}</span>` : '';
-        const task = small ? '' : this.mwTaskTagHtml(item, 'mw-task-tag');
+        const task = small ? '' : this.mwTaskTagHtml(item, 'mw-task-tag') || this.mwRegionsTagHtml(item);
         const marks = `${label}${inTree}${places}${task}${check}`;
         const letters = `<span class="mw-type">${esc(materialTileLetters(item))}</span>`;
         const px = small ? MW_SMALL_TILE_PX : MW_TILE_PX;
@@ -1246,6 +1248,16 @@ export const materialsWindowMethods = uiModule({
         const whole = s.tag(last.undone ? s.st.undone : s.st[last.state] ?? s.tagSt[state]);
         const n = tasks?.length ?? 0;
         return { text: s.tag(s.tagSt[state]), title: n > 1 ? `${whole} · ${s.tagMore(n)}` : whole, state, stateText: s.tagSt[state] };
+    },
+
+    /** A photo's "Find people and houses" waiting or running (spec 188 §5): its tag on the tile (a task's own tag first). */
+    mwRegionsTagHtml(item: MaterialItem): string {
+        const ctx = this.materialsContext();
+        const file = item.file && ctx ? cachedMaterialList(ctx.treeId)?.files.find(f => f.id === item.file!.id) ?? item.file : item.file;
+        if (!regionsFindLive(file)) return '';
+        const text = strings.materials.regions.tileTag;
+        const body = text.split(' · ').map(x => `<span class="mw-task-tag-w">${esc(x)}</span>`).join(' · ');
+        return `<span class="mw-task-tag" data-tag="regions" data-state="${esc(file!.regionsFind!.state)}" title="${esc(text)}">${body}</span>`;
     },
 
     /** The task tag's markup: on a tile's preview (`mw-task-tag`), first before the people of a list row. */
