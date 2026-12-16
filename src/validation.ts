@@ -105,6 +105,13 @@ export function setHouseResearchSource(source: ((data: StromData) => HouseResear
 export interface ValidationOptions {
     /** What the research says of the houses (else the app's source, setHouseResearchSource). */
     houseResearch?: HouseResearchOf;
+    /**
+     * Only the errors and warnings (a summary that reads their counts, as after an import
+     * or before a merge): the checks that give only information (possible duplicates, place
+     * spellings, …) are not run at all and no information is kept, so `stats.infos` is 0.
+     * The errors and warnings are the same as those of the full check.
+     */
+    summary?: boolean;
 }
 
 export interface ValidationResult {
@@ -136,6 +143,7 @@ export function validateTreeData(data: StromData, opts: ValidationOptions = {}):
         subject?: string,
         extra?: IssueExtra
     ) => {
+        if (opts.summary && severity === 'info') return;
         issues.push({
             id: `issue_${++issueId}`,
             severity,
@@ -173,12 +181,18 @@ export function validateTreeData(data: StromData, opts: ValidationOptions = {}):
     checkDateConsistency(data, addIssue);
     checkPhotoData(data, addIssue);
     checkSourceIntegrity(data, addIssue);
-    checkPossibleDuplicates(data, addIssue);
-    checkPlaceSpellings(data, addIssue);
-    checkRecurringGodparents(data, addIssue);
+    // The checks that give only information: not run for a summary (a tree with many people of
+    // one name would otherwise build all their pairs only to count none of them).
+    if (!opts.summary) {
+        checkPossibleDuplicates(data, addIssue);
+        checkPlaceSpellings(data, addIssue);
+        checkRecurringGodparents(data, addIssue);
+    }
     checkSharedCopies(data, addIssue);
-    checkNameLinks(data, addIssue);
-    checkSeparateSameEvents(data, addIssue);
+    if (!opts.summary) {
+        checkNameLinks(data, addIssue);
+        checkSeparateSameEvents(data, addIssue);
+    }
     checkImportMerges(data, addIssue);
     checkMarriageOrders(data, addIssue);
     checkHouses(data, addIssue, () => opts.houseResearch !== undefined ? opts.houseResearch : houseResearchSource(data));
@@ -227,53 +241,58 @@ function checkCycles(
     data: StromData,
     addIssue: (s: IssueSeverity, t: string, m: string, p?: PersonId[], pp?: PartnershipId[]) => void
 ): void {
-    for (const personId of Object.keys(data.persons) as PersonId[]) {
-        const visited = new Set<PersonId>();
-        const path: PersonId[] = [];
-
-        if (hasCycle(personId, data, visited, path)) {
-            const cycleStart = path.indexOf(personId);
-            const cyclePath = path.slice(cycleStart);
-            const names = cyclePath.map(id => getPersonName(data.persons[id])).join(' → ');
-
-            addIssue(
-                'error',
-                'cycle',
-                `Cycle detected: ${names} → ${getPersonName(data.persons[personId])}`,
-                cyclePath
-            );
-            break; // Report only first cycle found
-        }
-    }
+    const cycle = findAncestorCycle(data);
+    if (!cycle) return;
+    const names = cycle.map(id => getPersonName(data.persons[id])).join(' → ');
+    // Only the first cycle found is reported.
+    addIssue('error', 'cycle', `Cycle detected: ${names} → ${getPersonName(data.persons[cycle[0]])}`, cycle);
 }
 
-function hasCycle(
-    personId: PersonId,
-    data: StromData,
-    visited: Set<PersonId>,
-    path: PersonId[]
-): boolean {
-    if (path.includes(personId)) {
-        return true;
-    }
-    if (visited.has(personId)) {
-        return false;
-    }
+/**
+ * The first cycle of child → parent links (a person who is their own ancestor), walking from
+ * each person in the tree's order: only the people on the cycle, from the one it was entered
+ * at; null without one. One iterative walk over the whole tree (each person is left once
+ * finished and never walked again), so a very deep line neither repeats work nor exhausts the stack.
+ */
+export function findAncestorCycle(data: StromData): PersonId[] | null {
+    const ON_PATH = 1, DONE = 2;
+    const state = new Map<PersonId, number>();
+    /** Position of each person on the current path. */
+    const pathIndex = new Map<PersonId, number>();
+    const path: PersonId[] = [];
+    /** The parents of each person on the path, and the next one to walk. */
+    const parentsOf: PersonId[][] = [];
+    const next: number[] = [];
 
-    visited.add(personId);
-    path.push(personId);
+    const enter = (id: PersonId): void => {
+        state.set(id, ON_PATH);
+        pathIndex.set(id, path.length);
+        path.push(id);
+        parentsOf.push(data.persons[id]?.parentIds ?? []);
+        next.push(0);
+    };
 
-    const person = data.persons[personId];
-    if (person) {
-        for (const parentId of person.parentIds) {
-            if (hasCycle(parentId, data, visited, path)) {
-                return true;
+    for (const start of Object.keys(data.persons) as PersonId[]) {
+        if (state.has(start)) continue;
+        enter(start);
+        while (path.length > 0) {
+            const top = path.length - 1;
+            const parents = parentsOf[top];
+            if (next[top] >= parents.length) {
+                const done = path.pop()!;
+                parentsOf.pop();
+                next.pop();
+                pathIndex.delete(done);
+                state.set(done, DONE);
+                continue;
             }
+            const parentId = parents[next[top]++];
+            const st = state.get(parentId);
+            if (st === ON_PATH) return path.slice(pathIndex.get(parentId)!);
+            if (st === undefined) enter(parentId);
         }
     }
-
-    path.pop();
-    return false;
+    return null;
 }
 
 // ==================== CHECK: SELF-PARTNERSHIPS ====================
@@ -730,57 +749,62 @@ function checkGenerationConsistency(
     data: StromData,
     addIssue: (s: IssueSeverity, t: string, m: string, p?: PersonId[], pp?: PartnershipId[]) => void
 ): void {
-    // Build generation map from each person's perspective
-    const personIds = Object.keys(data.persons) as PersonId[];
+    // Every group of linked people, each from a stable first person (the first by id with
+    // parents, else the first by id), so the order of the persons changes nothing.
+    // Each person is reported once.
+    const personIds = (Object.keys(data.persons) as PersonId[]).sort();
     if (personIds.length === 0) return;
+    const starts = [
+        ...personIds.filter(id => data.persons[id].parentIds.length > 0),
+        ...personIds.filter(id => data.persons[id].parentIds.length === 0),
+    ];
 
-    // Pick a reference person (first with parents or first overall)
-    let refPerson = personIds.find(id => data.persons[id].parentIds.length > 0) || personIds[0];
-
-    // Calculate generations from reference person
     const generations = new Map<PersonId, number>();
-    const queue: Array<{ id: PersonId; gen: number }> = [{ id: refPerson, gen: 0 }];
-    const visited = new Set<PersonId>();
+    const reported = new Set<PersonId>();
 
-    while (queue.length > 0) {
-        const { id, gen } = queue.shift()!;
-        if (visited.has(id)) {
-            // Check if generation is different
+    for (const refPerson of starts) {
+        if (generations.has(refPerson)) continue;
+        const queue: Array<{ id: PersonId; gen: number }> = [{ id: refPerson, gen: 0 }];
+        for (let head = 0; head < queue.length; head++) {
+            const { id, gen } = queue[head];
             const existingGen = generations.get(id);
-            if (existingGen !== undefined && existingGen !== gen) {
-                const person = data.persons[id];
-                addIssue(
-                    'error',
-                    'generationConflict',
-                    `${getPersonName(person)} appears at multiple generations (${existingGen} and ${gen}) - possible incorrect link`,
-                    [id]
-                );
+            if (existingGen !== undefined) {
+                // Check if generation is different
+                if (existingGen !== gen && !reported.has(id)) {
+                    reported.add(id);
+                    const person = data.persons[id];
+                    addIssue(
+                        'error',
+                        'generationConflict',
+                        `${getPersonName(person)} appears at multiple generations (${existingGen} and ${gen}) - possible incorrect link`,
+                        [id]
+                    );
+                }
+                continue;
             }
-            continue;
-        }
 
-        visited.add(id);
-        generations.set(id, gen);
+            generations.set(id, gen);
 
-        const person = data.persons[id];
-        if (!person) continue;
+            const person = data.persons[id];
+            if (!person) continue;
 
-        // Parents are one generation up
-        for (const parentId of person.parentIds) {
-            queue.push({ id: parentId, gen: gen - 1 });
-        }
+            // Parents are one generation up
+            for (const parentId of person.parentIds) {
+                queue.push({ id: parentId, gen: gen - 1 });
+            }
 
-        // Children are one generation down
-        for (const childId of person.childIds) {
-            queue.push({ id: childId, gen: gen + 1 });
-        }
+            // Children are one generation down
+            for (const childId of person.childIds) {
+                queue.push({ id: childId, gen: gen + 1 });
+            }
 
-        // Partners are same generation
-        for (const partnershipId of person.partnerships) {
-            const partnership = data.partnerships[partnershipId];
-            if (partnership) {
-                const partnerId = partnership.person1Id === id ? partnership.person2Id : partnership.person1Id;
-                queue.push({ id: partnerId, gen: gen });
+            // Partners are same generation
+            for (const partnershipId of person.partnerships) {
+                const partnership = data.partnerships[partnershipId];
+                if (partnership) {
+                    const partnerId = partnership.person1Id === id ? partnership.person2Id : partnership.person1Id;
+                    queue.push({ id: partnerId, gen: gen });
+                }
             }
         }
     }

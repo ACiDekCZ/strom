@@ -1306,8 +1306,8 @@ class MergerUIClass {
     private renderValidationBanner(): void {
         const banner = document.getElementById('merge-validation-banner');
         if (!banner || !this.mergeState) return;
-        const existingErrors = validateTreeData(this.mergeState.existingData).stats.errors;
-        const incomingErrors = validateTreeData(this.mergeState.incomingData).stats.errors;
+        const existingErrors = validateTreeData(this.mergeState.existingData, { summary: true }).stats.errors;
+        const incomingErrors = validateTreeData(this.mergeState.incomingData, { summary: true }).stats.errors;
         if (existingErrors === 0 && incomingErrors === 0) {
             banner.classList.remove('has-issues');
             banner.innerHTML = '';
