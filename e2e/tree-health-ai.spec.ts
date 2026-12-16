@@ -322,6 +322,9 @@ test.describe('tree check: AI checks', () => {
         await expect(findings(page)).not.toContainText('did not answer in time');
         expect(h.posts.map(p => p.path)).toEqual(['health', 'health', 'health', 'health']);
         await expect(report(page).locator('.kst-sub')).not.toContainText('+ AI');
+        // The list of reports says the same: built-in only (1216, verification of the busy package).
+        await expect(page.locator('.kst-reps-list')).toContainText('built-in');
+        await expect(page.locator('.kst-reps-list')).not.toContainText(/\+ \d+ AI/);
         // Try again: the same checks asked once more, the choice not opened again.
         await line.locator('[data-kai="busy-retry"]').click();
         await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible({ timeout: 8000 });
@@ -329,6 +332,7 @@ test.describe('tree check: AI checks', () => {
         expect(h.posts).toHaveLength(5);
         expect(h.posts[4].body.ai).toEqual(h.posts[0].body.ai);
         await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
+        await expect(page.locator('.kst-reps-list')).toContainText(`built-in + ${RECOMMENDED.length} AI`);
     });
 
     test('the findings: accept and undo one, a group accepted with Undo, dismissed; the done toast', async ({ page }) => {

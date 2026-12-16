@@ -524,6 +524,8 @@ export const treeHealthFindingsMethods = uiModule({
         if (r.stored && r.active && TreeManager.getActiveTreeId() === r.treeId) DataManager.storeHealthReport(r.treeId as TreeId, next);
         const sub = document.querySelector<HTMLElement>(`#${HEALTH_OVERLAY_ID} .kst-sub`);
         if (sub) sub.innerHTML = this.healthSubHtml(r);
+        // The list of reports says the same as the subtitle (no "+ N AI" for a check not set up).
+        this.healthReportsRedraw();
     },
 
     /** Stop (§3): `POST /health/stop`. */
