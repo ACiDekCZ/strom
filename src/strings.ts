@@ -14494,6 +14494,8 @@ const stringsEN = {
         /** A long send's progress toast (2d). */
         sendTitle: 'Sending to the research…',
         sendCheck: 'Checking the version',
+        /** Before the preview of a send: the changes against the research's version (1216). */
+        sendList: 'Preparing the list of changes',
         sendWriting: (n: number) => n === 1 ? 'Writing 1 change' : `Writing ${n} changes`,
         sendFailed: 'Writing to the research did not work.',
         /** Loading the research's version (2e). */
@@ -30002,6 +30004,7 @@ const stringsCZ: StringsType = {
         deleting: 'Maže se…',
         sendTitle: 'Posílá se do výzkumu…',
         sendCheck: 'Kontroluje se verze',
+        sendList: 'Připravuje se seznam změn',
         sendWriting: (n: number) => n === 1 ? 'Zapisuje se 1 změna' : n >= 2 && n <= 4 ? `Zapisují se ${n} změny` : `Zapisuje se ${n} změn`,
         sendFailed: 'Do výzkumu se nepodařilo zapsat.',
         loadFailed: 'Verzi výzkumu se nepodařilo načíst.',
@@ -45326,6 +45329,7 @@ const stringsDE: StringsType = {
         deleting: 'Wird gelöscht…',
         sendTitle: 'Wird an die Forschung gesendet…',
         sendCheck: 'Version wird geprüft',
+        sendList: 'Liste der Änderungen wird vorbereitet',
         sendWriting: (n: number) => n === 1 ? '1 Änderung wird geschrieben' : `${n} Änderungen werden geschrieben`,
         sendFailed: 'Das Schreiben in die Forschung ist fehlgeschlagen.',
         loadFailed: 'Die Version der Forschung konnte nicht geladen werden.',

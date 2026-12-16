@@ -2201,13 +2201,26 @@ export const researchSyncMethods = uiModule({
      */
     async researchSendNow(opts: { thenLoad?: boolean; treeId?: TreeId; undoAgain?: boolean; previewed?: boolean } = {}, el?: HTMLElement | null): Promise<void> {
         const ctx = this.researchSyncLink();
-        if (!ctx || sendingTree || handSend) return;
+        if (!ctx || handSend) return;
         if (opts.treeId && ctx.treeId !== opts.treeId) return;
         const treeId = ctx.treeId;
         const before = ctx.link.sent?.at ?? null;
         const b = strings.busy;
         // The click's element is taken before anything waits (a menu closes, focus moves).
         const target = sendBusyTarget(el ?? activatedElement());
+        const busyOpts = { label: b.sending, kind: 'tree' as const, timeoutMs: SEND_TIMEOUT_MS + 15_000, long: { title: b.sendTitle },
+            endToast: true, stepsInToast: true, toastWhenGone: true, atOnce: true };
+        // A send already on its way (by itself, or one sent again): the click shows it at once and waits for its
+        // answer — never a click that does nothing while a big tree is written there (1216). No second send.
+        if (sendingTree) {
+            await runBusy(target, async (ctl) => {
+                await this.researchSendSettled(SEND_TIMEOUT_MS + 15_000, ctl.signal);
+                // Its result says the rest (its own toast, the pill drawn anew).
+                ctl.end({ ok: true, summary: null });
+            }, busyOpts);
+            return;
+        }
+        // The state is drawn at the click (atOnce): the bridge and the list of changes come after it.
         await runBusy(target, async (ctl) => {
             let settle = (): void => undefined;
             const settled = new Promise<void>(resolve => { settle = resolve; });
@@ -2230,7 +2243,7 @@ export const researchSyncMethods = uiModule({
             const written = !!sent && sent.state === 'written' && sent.at !== before;
             // The result's own toast tells the rest: the progress toast just goes.
             ctl.end(written ? { ok: true, done: b.done.written, summary: null } : { ok: true, summary: null });
-        }, { label: b.sending, kind: 'tree', timeoutMs: SEND_TIMEOUT_MS + 15_000, long: { title: b.sendTitle }, endToast: true, stepsInToast: true, toastWhenGone: true });
+        }, busyOpts);
     },
 
     async researchSendNowRun(opts: { thenLoad?: boolean; treeId?: TreeId; undoAgain?: boolean; previewed?: boolean } = {}): Promise<void> {
@@ -2246,6 +2259,9 @@ export const researchSyncMethods = uiModule({
             await this.sendTreeToResearch(treeId);
             return;
         }
+        // A send asked by hand: its steps in its progress toast (the bridge asked, the list of changes made).
+        const hand = handSend?.treeId === treeId ? handSend : null;
+        hand?.ctl.step(strings.busy.sendCheck);
         if (!await this.researchBridgeReady(link.id)) {
             const conn = this.researchConnectionNote(link.id);
             // Not running and it can be started from here: the research starts and takes the send.
@@ -2276,6 +2292,7 @@ export const researchSyncMethods = uiModule({
         // a restore before loading, a send taken back) says so in the panel, and Send there sends (A of rc.34).
         if (!opts.previewed && !opts.undoAgain && !opts.thenLoad && researchSendMode(link) !== 'off'
             && (link.previewDue || !researchSendPreviewSkipped(treeId))) {
+            hand?.ctl.step(strings.busy.sendList);
             const list = await this.researchChangesReady();
             const fps = this.researchSyncFingerprints(treeId, link);
             const waiting = !fps.matchesBase && fps.current !== link.sent?.fingerprint;
@@ -4406,11 +4423,16 @@ export const researchSyncMethods = uiModule({
             this.closeResearchSyncNote();
             // The research's reason, when it gave one, on hover too (not only in the block).
             const tip = kind === 'rejected' && !state.sent?.failed && state.sent?.reason ? `${w.text}: ${state.sent.reason}` : w.text;
+            const sendAct = w.action === 'send' || w.action === 'retry';
+            // A send of this tree on its way not asked by hand (by itself, one sent again): its Send says so,
+            // as the toolbar's does — never a Send that seems to do nothing for the minute a big tree is written (1216).
+            const sendingNow = sendAct && sendingTree === ctx.treeId && !handSend;
             // The state (mark, text, its title) opens the details; only the button acts (R4 of the rc.49
             // round: the pill named by the state, its text hidden, had the button in its middle).
             set('is-warn', `<span class="research-sync-pill-mark" title="${esc(tip)}" aria-hidden="true">!</span>`
                 + `<span class="research-sync-pill-label" title="${esc(tip)}">${esc(w.text)}</span>`
-                + `<button type="button" class="research-sync-pill-send" data-action="${w.action}"${w.action === 'send' || w.action === 'retry' ? showcaseOffAttrs('send', w.button, '', this.researchSyncActionMark(w.action)) : ''} onclick="event.stopPropagation(); ${call('researchSyncAction', `'${w.action}'`)}">${this.researchSyncActionLabel(w.action, w.button)}</button>`);
+                + `<button type="button" class="research-sync-pill-send" data-action="${w.action}"${sendingNow ? ' disabled aria-busy="true"' : ''}${sendAct ? showcaseOffAttrs('send', w.button, '', this.researchSyncActionMark(w.action)) : ''} onclick="event.stopPropagation(); ${call('researchSyncAction', `'${w.action}'`)}">`
+                + `${sendingNow ? `<i class="busy-spin s12" aria-hidden="true"></i><span>${esc(s.sending)}</span>` : this.researchSyncActionLabel(w.action, w.button)}</button>`);
             pill.onclick = (e) => {
                 if (!(e.target as Element | null)?.closest('button')) this.openResearchSyncMenu();
             };

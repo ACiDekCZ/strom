@@ -24761,6 +24761,10 @@
             height: 22px; padding: 0 10px; border-radius: var(--r-sm); border: 0;
             background: var(--primary); color: var(--on-primary); font-size: 12px; font-weight: 600; cursor: pointer;
         }
+        /* A send on its way (by itself): the pill's Send says so, as the toolbar's Send does. */
+        .toolbar .research-sync-pill .research-sync-pill-send[disabled] {
+            display: inline-flex; align-items: center; gap: 6px; background: var(--primary-soft); color: var(--primary); cursor: progress;
+        }
         /* The label only where the tree switcher keeps its name. */
         @media (max-width: 1599px) {
             .toolbar .research-sync-pill .research-sync-pill-label { display: none; }

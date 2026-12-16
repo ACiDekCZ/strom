@@ -466,6 +466,54 @@ test('the send preview opens under the research\'s place in the toolbar from the
     await under();
 });
 
+test.describe('Send answers at the click (1216)', () => {
+    async function amberPill(page: Page, syncDelayMs = 0): Promise<FakeBridge> {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openResearch(page);
+        const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null }, syncDelayMs });
+        bridge.head = NEW_HEAD;
+        bridge.treeGed = researchGed(NEW_HEAD);
+        await previewOn(page);
+        await editJan(page, 'Praha');
+        await poll(page);
+        await expect(page.locator('#research-sync-pill')).toHaveClass(/is-warn/);
+        return bridge;
+    }
+
+    test('the amber pill\'s Send shows its working state before the bridge and the list of changes are waited for; the preview opens as before', async ({ page }) => {
+        await amberPill(page);
+        // The state, read in the same task as the click: nothing awaited (the bridge, the list of changes) has answered yet.
+        const at = await page.evaluate(() => {
+            const btn = document.querySelector<HTMLElement>('#research-sync-pill .research-sync-pill-send')!;
+            void window.Strom.UI.researchSendNow({}, btn);
+            return { busy: btn.dataset.busy, ariaBusy: btn.getAttribute('aria-busy'), text: btn.textContent ?? '' };
+        });
+        expect(at).toEqual({ busy: 'busy', ariaBusy: 'true', text: expect.stringContaining('Sending…') });
+        // What follows is unchanged: the preview, nothing posted.
+        await expect(page.locator('#research-changes-panel')).toBeVisible();
+    });
+
+    test('a send on its way by itself: the pill\'s Send says Sending… (not a Send that does nothing), a click waits for it and sends nothing more', async ({ page }) => {
+        const bridge = await amberPill(page, 2500);
+        const send = page.locator('#research-sync-pill .research-sync-pill-send');
+        await page.evaluate(() => { void window.Strom.UI.postResearchSend(window.Strom.TreeManager.getActiveTreeId()!, { auto: true }); });
+        await expect(send).toBeDisabled();
+        await expect(send).toContainText('Sending…');
+        await expect(send).toHaveAttribute('aria-busy', 'true');
+        // Asked again meanwhile (the menu, a toast's Send): its state at once, no second send.
+        const at = await page.evaluate(() => {
+            const btn = document.querySelector<HTMLElement>('#research-sync-pill .research-sync-pill-send')!;
+            void window.Strom.UI.researchSendNow({}, btn);
+            return btn.dataset.busy;
+        });
+        expect(at).toBe('busy');
+        await expect.poll(() => bridge.posts.length).toBe(1);
+        await expect(page.locator('#research-changes-panel')).toHaveCount(0);
+        await expect(send).toHaveCount(0);
+        expect(bridge.posts).toHaveLength(1);
+    });
+});
+
 test('after a send that added a person (the research gave its number) the next edit\'s preview lists what will be sent (N58-1)', async ({ page }) => {
     const { openResearch, fakeBridge, poll, editJan, researchGed } = await import('./research-bridge.js');
     await page.setViewportSize({ width: 1440, height: 900 });

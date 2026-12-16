@@ -106,6 +106,7 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
         deleting: 'Usuwanie…',
         sendTitle: 'Wysyłanie do badania…',
         sendCheck: 'Sprawdzanie wersji',
+        sendList: 'Przygotowywanie listy zmian',
         sendWriting: (n: number) => `Zapisywanie zmian: ${n}`,
         sendFailed: 'Nie udało się zapisać w badaniu.',
         loadFailed: 'Nie udało się wczytać wersji badania.',
