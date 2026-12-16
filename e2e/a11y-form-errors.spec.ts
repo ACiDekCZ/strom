@@ -124,3 +124,27 @@ test('a password error is tied to its field, focused, said once and cleared once
     await expect(confirm).not.toHaveAttribute('aria-invalid', 'true');
     await expect(error).not.toHaveAttribute('role', 'alert');
 });
+
+test('the export password marks its field; switching encryption off clears the mark', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => { window.Strom.UI.showExportDialog(); void window.Strom.UI.exportTargetTreeApp(); });
+    const d = page.locator('#export-password-modal');
+    await expect(d).toHaveClass(/active/);
+    await d.locator('#export-encrypt-row').click();
+    const input = d.locator('#export-password-input');
+    await expect(input).toBeFocused();
+    await input.fill('abc');
+    await d.locator('#export-password-confirm').fill('abc');
+    await d.locator('#export-submit-btn').click();
+    await expect(d.locator('#export-password-error')).toHaveText('Password must be at least 6 characters');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveAccessibleDescription('Password must be at least 6 characters');
+
+    // Encryption off and on again: no mark left.
+    await d.locator('#export-encrypt-row').click();
+    await expect(input).toBeHidden();
+    await d.locator('#export-encrypt-row').click();
+    await expect(input).toBeVisible();
+    await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+});

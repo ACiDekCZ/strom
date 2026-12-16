@@ -59,8 +59,11 @@ function unmarkField(field: HTMLElement, errorId: string): void {
 
 /** The fields an error line described made valid again (the dialog opened anew, another error shown). */
 export function clearPasswordFieldErrors(error: HTMLElement): void {
-    if (!error.id || typeof document === 'undefined') return;
-    for (const field of Array.from(document.querySelectorAll<HTMLElement>('[aria-invalid="true"], [aria-describedby]'))) {
+    if (!error.id || typeof error.closest !== 'function') return;
+    // Its whole tree, also when the dialog part holding it is detached (the export's password block).
+    let root: HTMLElement = error;
+    while (root.parentElement) root = root.parentElement;
+    for (const field of Array.from(root.querySelectorAll<HTMLElement>('[aria-invalid="true"], [aria-describedby]'))) {
         if ((field.getAttribute('aria-describedby') ?? '').split(/\s+/).includes(error.id)) unmarkField(field, error.id);
     }
 }

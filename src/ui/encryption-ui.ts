@@ -49,7 +49,7 @@ import { SettingsManager } from '../settings.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
 import { PERSON_CITATION_FIELDS } from '../model-values.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData, isCryptoAvailable } from '../crypto.js';
-import { cryptoErrorText, cryptoFailureText, resetPasswordError, requireCrypto, showPasswordError } from '../crypto-errors.js';
+import { cryptoErrorText, cryptoFailureText, resetPasswordError, requireCrypto, showPasswordError, clearPasswordFieldErrors } from '../crypto-errors.js';
 import { validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue } from '../validation.js';
 import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
@@ -1245,6 +1245,8 @@ export const encryptionUiMethods = uiModule({
         input.value = '';
         confirm.value = '';
         if (error) {
+            clearPasswordFieldErrors(error);
+            error.removeAttribute('role');
             error.style.display = 'none';
             error.textContent = '';
         }
@@ -1341,7 +1343,10 @@ export const encryptionUiMethods = uiModule({
         if (!on) {
             if (input) input.value = '';
             if (confirm) confirm.value = '';
-            if (error) error.style.display = 'none';
+            if (error) {
+                clearPasswordFieldErrors(error);
+                error.style.display = 'none';
+            }
         } else if (!isCryptoAvailable()) {
             // Said before a password is typed: it cannot encrypt here (GitHub #13).
             resetPasswordError(error);
