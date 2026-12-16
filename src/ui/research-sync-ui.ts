@@ -84,7 +84,7 @@ import { researchConflictTitle } from './person-research-ui.js';
 import { uiModule } from './module.js';
 import { computeUnder } from './canvas-busy.js';
 import { showProgressToast, type ProgressToastHandle, type ToastAction, type ToastWorkEnd } from './toast.js';
-import { runBusy, activatedElement, busyToast, BUSY_SHOW_MS, BUSY_TIMEOUTS, type BusyCtl, type BusyEnd } from './busy.js';
+import { runBusy, isBusy, activatedElement, busyToast, BUSY_MIN_MS, BUSY_SHOW_MS, BUSY_TIMEOUTS, type BusyCtl, type BusyEnd } from './busy.js';
 import { holdLeave, takeLeftPending } from './busy-leave.js';
 import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
 import { researchWrittenList } from './research-changes-ui.js';
@@ -2206,12 +2206,21 @@ export const researchSyncMethods = uiModule({
         if (!ctx || handSend) return;
         if (opts.treeId && ctx.treeId !== opts.treeId) return;
         const treeId = ctx.treeId;
-        const before = ctx.link.sent?.at ?? null;
         const b = strings.busy;
         // The click's element is taken before anything waits (a menu closes, focus moves).
         const target = sendBusyTarget(el ?? activatedElement());
+        // The state of the send before still ending on it (its refusal's question came within the state's
+        // minimum time and its Try again was clicked): this send waits for it — never a click that does nothing.
+        for (let waited = 0; isBusy(target) && !handSend && waited < BUSY_MIN_MS + 500; waited += 50) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        if (handSend) return;
+        const before = TreeManager.getTreeMetadata(treeId)?.research?.sent?.at ?? null;
+        // Drawn at the click (no 120 ms wait) on a Send that is seen; a state with nothing seen to stand on keeps
+        // the usual wait for its progress toast, which a quick answer then never flashes beside its result.
+        const drawn = target.isConnected && target.getClientRects().length > 0;
         const busyOpts = { label: b.sending, kind: 'tree' as const, timeoutMs: SEND_TIMEOUT_MS + 15_000, long: { title: b.sendTitle },
-            endToast: true, stepsInToast: true, toastWhenGone: true, atOnce: true };
+            endToast: true, stepsInToast: true, toastWhenGone: true, atOnce: drawn };
         // A send already on its way (by itself, or one sent again): the click shows it at once and waits for its
         // answer — never a click that does nothing while a big tree is written there (1216). No second send.
         if (sendingTree) {
@@ -2222,7 +2231,7 @@ export const researchSyncMethods = uiModule({
             }, busyOpts);
             return;
         }
-        // The state is drawn at the click (atOnce): the bridge and the list of changes come after it.
+        // The state is drawn at the click (atOnce, on a Send seen): the bridge and the list of changes come after it.
         await runBusy(target, async (ctl) => {
             let settle = (): void => undefined;
             const settled = new Promise<void>(resolve => { settle = resolve; });
