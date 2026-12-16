@@ -17,6 +17,8 @@ import {
     MaterialResult, ThumbSize, MaterialType, materialType, researchMakesThumb,
     fetchThumb, fileUrl, getCachedThumb, putCachedThumb, MAX_RETRY_WAIT_MS,
 } from './materials.js';
+import { imageSizeOfBytes, IMAGE_SIZE_HEAD_BYTES } from './data-url-size.js';
+import { exifOrientation } from './originals.js';
 
 export const THUMB_CONCURRENCY = 4;
 /** The largest file made into a preview here (without the research's previews). */
@@ -321,18 +323,66 @@ export class MaterialThumbQueue {
     }
 }
 
-/** Make an image at most `px` on its shorter side (JPEG); null: not decodable here. */
-async function shrinkImage(blob: Blob, px: number): Promise<Blob | null> {
-    if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
-    let bitmap: ImageBitmap;
+/** The size of an image of `w` × `h` made at most `px` on its shorter side. */
+export function shrinkSize(w: number, h: number, px: number): { w: number; h: number } {
+    const scale = Math.min(1, px / Math.max(1, Math.min(w, h)));
+    return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) };
+}
+
+/**
+ * An image's size as the browser shows it, from its file's head (a JPEG
+ * turned by its EXIF orientation); null when the head does not tell it.
+ */
+export function shownImageSize(head: Uint8Array): { w: number; h: number } | null {
+    const size = imageSizeOfBytes(head);
+    if (!size) return null;
+    return exifOrientation(head) >= 5 ? { w: size.h, h: size.w } : size;
+}
+
+/**
+ * The image decoded by the browser straight at `px` on its shorter side
+ * (createImageBitmap's resize, as image-thumb.ts does): no bitmap of the
+ * whole picture scaled on the page's thread. Only the shorter side is asked
+ * for, so a turn the head did not tell cannot stretch it: an answer of
+ * another size is let go. A browser that ignores the resize gives the whole
+ * image, scaled by the caller as before. Null: decoded whole by the caller.
+ */
+export async function resizedBitmap(blob: Blob, px: number): Promise<ImageBitmap | null> {
+    let head: Uint8Array;
     try {
-        bitmap = await createImageBitmap(blob);
+        head = new Uint8Array(await blob.slice(0, IMAGE_SIZE_HEAD_BYTES).arrayBuffer());
     } catch {
         return null;
     }
-    const scale = Math.min(1, px / Math.max(1, Math.min(bitmap.width, bitmap.height)));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const size = shownImageSize(head);
+    if (!size || Math.min(size.w, size.h) <= px) return null;
+    const want = shrinkSize(size.w, size.h, px);
+    let out: ImageBitmap;
+    try {
+        out = await createImageBitmap(blob, size.w <= size.h
+            ? { resizeWidth: want.w, resizeQuality: 'high' }
+            : { resizeHeight: want.h, resizeQuality: 'high' });
+    } catch {
+        return null;
+    }
+    if (Math.abs(out.width - want.w) <= 1 && Math.abs(out.height - want.h) <= 1) return out;
+    if (out.width === size.w && out.height === size.h) return out;
+    out.close?.();
+    return null;
+}
+
+/** Make an image at most `px` on its shorter side (JPEG); null: not decodable here. */
+async function shrinkImage(blob: Blob, px: number): Promise<Blob | null> {
+    if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+    let bitmap = await resizedBitmap(blob, px);
+    if (!bitmap) {
+        try {
+            bitmap = await createImageBitmap(blob);
+        } catch {
+            return null;
+        }
+    }
+    const { w, h } = shrinkSize(bitmap.width, bitmap.height, px);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;

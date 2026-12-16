@@ -32,6 +32,17 @@ export function smallPhoto(photo: string | undefined): string | undefined {
     return photo ? previewRef(photo, isPoolRef(photo) ? imageMetaOf(photo) : null) : photo;
 }
 
+/**
+ * The picture of a tree file in a tile or a row (the materials window, the
+ * person's materials): its small copy (smallPhoto; one not stored yet is made
+ * from the image when asked for, the image itself where none can be made),
+ * decoded off the main thread: a file of 1600 px shown at 96 px is not
+ * decoded whole on every scroll. `lazy`: loading="lazy" as well.
+ */
+export function smallImgHtml(src: string, lazy = false): string {
+    return `<img ${imgSrcAttr(smallPhoto(src))} alt=""${lazy ? ' loading="lazy"' : ''} decoding="async">`;
+}
+
 /** none: no image on its way (as always); loaded: it came (in place, fading in). */
 export type ImgState = 'none' | 'loading' | 'refresh' | 'loaded' | 'failed';
 

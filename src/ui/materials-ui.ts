@@ -15,7 +15,6 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
-import { imgSrcAttr } from '../image-src.js';
 import { saveImageValue } from './image-file.js';
 import { researchActionLabel, researchMarkFlags } from './research-open-mark.js';
 import { DataManager } from '../data.js';
@@ -38,7 +37,7 @@ import {
 } from '../materials.js';
 import { materialThumbs } from '../material-thumbs.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT } from '../image-loads.js';
-import { setTileState, standInState, waitingTileHtml, type ImgState } from './image-slot.js';
+import { setTileState, smallImgHtml, standInState, waitingTileHtml, type ImgState } from './image-slot.js';
 import { formatBytesShort } from './originals-ui.js';
 import { researchReachable } from './research-ui.js';
 import { openImageViewer } from './image-viewer.js';
@@ -690,7 +689,7 @@ export const materialsMethods = uiModule({
             : lazy && queue.isBroken(sha!, THUMB_PX)
                 ? waitingTileHtml('failed', { tag: 'span', cls: 'material-thumb', px: 48 })
                 : imgPreview
-                    ? `<span class="material-thumb"><img ${imgSrcAttr(att.dataUrl)} alt=""></span>`
+                    ? `<span class="material-thumb">${smallImgHtml(att.dataUrl)}</span>`
                     : `<span class="material-thumb"${lazy ? ` data-sha="${esc(sha)}"` : ''}${lazy && queue.isWaiting(sha!, THUMB_PX) ? ' data-img-state="loading"' : ''}>${letters}</span>`;
         // The attachment the person's portrait is cut from (spec 107 §4).
         const owner = this.currentId ? DataManager.getPerson(this.currentId) : null;

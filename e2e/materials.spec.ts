@@ -503,4 +503,30 @@ test.describe('Materials follow the tree\'s attachments', () => {
         await expect(treeCount).toHaveText('3');
         await expect(rows(page)).toHaveCount(3);
     });
+
+    test('a large photo of the tree: its row shows its small copy, not the whole photo (1216)', async ({ page }) => {
+        await setup(page, { before: async (page) => {
+            const id = await janId(page);
+            await page.evaluate(async (id) => {
+                const c = document.createElement('canvas');
+                c.width = 800; c.height = 600;
+                const x = c.getContext('2d')!;
+                for (let i = 0; i < 60; i++) {
+                    x.fillStyle = `hsl(${i * 37 % 360} 60% 50%)`;
+                    x.fillRect((i * 97) % 800, (i * 53) % 600, 60, 60);
+                }
+                const dataUrl = c.toDataURL('image/png');
+                window.Strom.DataManager.addAttachment(id as never, { name: 'velka-fotka.png', mimeType: 'image/png', dataUrl, sizeBytes: dataUrl.length } as never);
+                // Stored: the tree in memory holds the pooled image's reference, as a tree read from storage does.
+                await window.Strom.TreeManager.flush();
+            }, id);
+        } });
+        await editJanModal(page);
+        const img = rows(page).filter({ hasText: 'velka-fotka' }).locator('.material-thumb img');
+        await expect(img).toHaveAttribute('data-pool-ref', /^p:[0-9a-f]{40}@t$/);
+        await expect(img).toHaveAttribute('decoding', 'async');
+        // Put in once on screen.
+        await img.scrollIntoViewIfNeeded();
+        await expect.poll(() => img.evaluate(i => (i as HTMLImageElement).complete ? (i as HTMLImageElement).naturalHeight : 0)).toBe(256);
+    });
 });

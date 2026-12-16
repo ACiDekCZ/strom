@@ -305,6 +305,44 @@ test.describe('Images from the pool (desktop)', () => {
         expect(page.context().pages()).toHaveLength(1);
     });
 
+    test('the materials window shows a large pooled file by its small copy, also in the rows drawn while scrolled (1216)', async ({ page }) => {
+        await treeWithRefs(page);
+        // 150 photos of 640 × 480: the window's tiles run far past what is drawn at once.
+        const photos: string[] = [];
+        for (let i = 0; i < 150; i++) photos.push(await drawn(page, 100 + i, 640, 480));
+        await page.evaluate((photos) => {
+            photos.forEach((dataUrl, i) => window.Strom.DataManager.addAttachment('kasimir' as never,
+                { name: `zwirnhof-${String(i).padStart(3, '0')}.png`, mimeType: 'image/png', dataUrl, sizeBytes: dataUrl.length }));
+        }, photos);
+        await poolInMemory(page, photos);
+        await page.evaluate(() => window.Strom.UI.openMaterials());
+        const tiles = page.locator('#materials-modal .mw-canvas .mw-tile');
+        await expect(tiles.first()).toBeVisible();
+        const img = async (name: string) => {
+            const key = await tiles.filter({ hasText: name }).getAttribute('data-key');
+            return `#materials-modal .mw-canvas .mw-tile[data-key="${key}"] img`;
+        };
+        const first = await img((await tiles.locator('.mw-tile-title', { hasText: 'zwirnhof-' }).first().textContent())!);
+        await expect(page.locator(first)).toHaveAttribute('data-pool-ref', /^p:[0-9a-f]{40}@t$/);
+        await expect(page.locator(first)).toHaveAttribute('decoding', 'async');
+        await expectShown(page, first);
+        // The preview: 256 px on the shorter side, not the whole photo.
+        expect(await page.locator(first).evaluate(i => [(i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight])).toEqual([341, 256]);
+        // Scrolled to the end: rows not drawn before are, their tiles by their small copies as well.
+        const before = new Set(await tiles.locator('.mw-tile-title').allTextContents());
+        expect(before.size).toBeLessThan(150);
+        await page.locator('#materials-modal .mw-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await expect.poll(async () => (await tiles.locator('.mw-tile-title').allTextContents()).some(t => !before.has(t))).toBe(true);
+        const fresh = (await tiles.locator('.mw-tile-title').allTextContents()).filter(t => !before.has(t)).at(-1)!;
+        const late = await img(fresh);
+        await expect(page.locator(late)).toHaveAttribute('data-pool-ref', /@t$/);
+        await page.locator(late).scrollIntoViewIfNeeded();
+        await expectShown(page, late);
+        expect(await page.locator(late).evaluate(i => (i as HTMLImageElement).naturalHeight)).toBe(256);
+        // The tab order: one tile of those drawn.
+        await expect(page.locator('#materials-modal .mw-canvas [role="gridcell"][tabindex="0"]')).toHaveCount(1);
+    });
+
     test('a source\'s excerpt held as a reference: a research crop shows upright in the source viewer', async ({ page }) => {
         await treeWithRefs(page);
         const crop = await page.evaluate(() => {

@@ -18,7 +18,6 @@
  */
 
 import { regionsFindLive } from './photo-regions-find-ui.js';
-import { imgSrcAttr } from '../image-src.js';
 import { MENU_LOAD_LIMIT_MS, startMenuLoad, type MenuLoad } from './menu-load.js';
 import { allMedia, treeMedia, mediaPersonIds } from '../media.js';
 import { materialPersonLabel, mediaUsesIndex } from '../media-uses.js';
@@ -51,7 +50,7 @@ import {
 import { collectHouses } from '../houses.js';
 import { materialThumbs, ThumbSnapshot } from '../material-thumbs.js';
 import { imageLoads } from '../image-loads.js';
-import { setTileState, waitingTileHtml } from './image-slot.js';
+import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
 import { materialImageWait } from './materials-ui.js';
 import {
     MaterialsOpenOptions, MaterialActionCtx, fileNameBreakParts, materialShortDate, materialStaleTime, materialTileLetters, materialItemSha, treeAttachmentsKey,
@@ -229,6 +228,10 @@ interface Win {
     unsubThumbs: (() => void) | null;
     searchTimer: ReturnType<typeof setTimeout> | null;
     raf: number;
+    /** The rows' redraw asked by a scroll, once a frame (1216). */
+    scrollRaf: number;
+    /** The focused key the tiles' tab order was last set for (mwRoving): a scroll without new rows leaves it. */
+    rovedKey?: string | null;
     picker: PersonPicker | null;
     /** The tree's houses for the House filter (spec 145 T9 §8), read once per data revision. */
     houses: HouseFilterHouse[] | null;
@@ -404,6 +407,7 @@ export const materialsWindowMethods = uiModule({
             unsubThumbs: null,
             searchTimer: null,
             raf: 0,
+            scrollRaf: 0,
             picker: null,
             houses: null,
             housesRev: -1,
@@ -477,6 +481,7 @@ export const materialsWindowMethods = uiModule({
         if (w.searchTimer) clearTimeout(w.searchTimer);
         if (w.pressTimer) clearTimeout(w.pressTimer);
         if (w.raf) cancelAnimationFrame(w.raf);
+        if (w.scrollRaf) cancelAnimationFrame(w.scrollRaf);
         win = null;
     },
 
@@ -1049,6 +1054,7 @@ export const materialsWindowMethods = uiModule({
         const { start, end } = rowsInView(rows, top - OVERSCAN, top + w.scroller.clientHeight + OVERSCAN);
         const keep = new Set<string>();
         const fragment = document.createDocumentFragment();
+        const added: HTMLElement[] = [];
         for (let i = start; i < end; i++) {
             const row = rows[i];
             keep.add(row.key);
@@ -1056,19 +1062,26 @@ export const materialsWindowMethods = uiModule({
             const el = this.mwRowElement(row, i);
             w.rendered.set(row.key, el);
             fragment.appendChild(el);
+            added.push(el);
         }
+        let removed = false;
         for (const [key, el] of w.rendered) {
             if (keep.has(key)) continue;
             el.querySelectorAll('.mw-thumb[data-sha]').forEach(t => w.io?.unobserve(t));
             el.remove();
             w.rendered.delete(key);
+            removed = true;
         }
         w.canvas.appendChild(fragment);
-        w.canvas.querySelectorAll<HTMLElement>('.mw-thumb[data-sha]:not([data-obs])').forEach(t => {
-            t.dataset.obs = '1';
-            if (w.io) w.io.observe(t); else { t.dataset.vis = '1'; this.mwWantThumb(t); }
-        });
-        this.mwRoving();
+        // The new rows' previews to be asked for (rows are only ever drawn here: the others' are watched already).
+        for (const el of added) {
+            el.querySelectorAll<HTMLElement>('.mw-thumb[data-sha]:not([data-obs])').forEach(t => {
+                t.dataset.obs = '1';
+                if (w.io) w.io.observe(t); else { t.dataset.vis = '1'; this.mwWantThumb(t); }
+            });
+        }
+        // The tab order stays as it is while the same rows are drawn for the same focus.
+        if (added.length || removed || w.rovedKey !== w.focusKey) this.mwRoving();
         this.mwSticky();
         if (hadFocus && w.focusKey) w.canvas.querySelector<HTMLElement>(`[role="gridcell"][data-key="${CSS.escape(w.focusKey)}"]`)?.focus();
     },
@@ -1218,7 +1231,7 @@ export const materialsWindowMethods = uiModule({
         const waits = waitingTileHtml(materialImageWait(item), { tag: 'span', cls, px, content: letters, extra: marks });
         if (waits) return waits;
         if (att && !att.originalOnly && att.mimeType.startsWith('image/') && att.dataUrl) {
-            return `<span class="${cls} has-thumb"><img ${imgSrcAttr(att.dataUrl)} alt="" loading="lazy">${marks}</span>`;
+            return `<span class="${cls} has-thumb">${smallImgHtml(att.dataUrl, true)}${marks}</span>`;
         }
         const sha = materialItemSha(item);
         const lazy = !!sha && item.origin !== 'tree' && ['image', 'pdf'].includes(materialType(item.mime, item.name));
@@ -1519,6 +1532,7 @@ export const materialsWindowMethods = uiModule({
     mwRoving(): void {
         const w = win;
         if (!w) return;
+        w.rovedKey = w.focusKey;
         const cells = w.canvas.querySelectorAll<HTMLElement>('[data-key][role="gridcell"]');
         let has = false;
         cells.forEach(c => {
@@ -2755,10 +2769,13 @@ export const materialsWindowMethods = uiModule({
 
     mwWireBody(): void {
         const w = win!;
+        // Once a frame, however many scroll events come in it (1216).
         w.scroller.addEventListener('scroll', () => {
-            const now = alive(w.gen);
-            if (!now) return;
-            this.mwRenderRows();
+            if (!alive(w.gen) || w.scrollRaf) return;
+            w.scrollRaf = requestAnimationFrame(() => {
+                w.scrollRaf = 0;
+                if (alive(w.gen)) this.mwRenderRows();
+            });
         }, { passive: true });
         const body = w.overlay.querySelector<HTMLElement>('#materials-window-body')!;
         body.addEventListener('click', (e) => this.mwBodyClick(e));
