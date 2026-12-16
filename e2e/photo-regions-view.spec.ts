@@ -158,13 +158,14 @@ test.describe('Frames while viewing, a computer', () => {
         await page.mouse.click(again.x, again.y);
         const menu = page.locator('#pr-region-menu');
         await expect(menu).toBeVisible();
-        await expect(menu.locator('[role="menuitem"]')).toHaveText(['Go to the person']);
+        // The confirmed frame's menu (§6): where frames may change, also Change… and Delete.
+        await expect(menu.locator('[role="menuitem"]')).toHaveText(['Go to the person', 'Change person or house…', 'Delete frame']);
         // Esc closes the menu only, the viewer stays.
         await page.keyboard.press('Escape');
         await expect(menu).toHaveCount(0);
         await expect(viewer(page)).toHaveClass(/active/);
         await page.mouse.click(again.x, again.y);
-        await menu.locator('[role="menuitem"]').click();
+        await menu.locator('[data-action="goPerson"]').click();
         await expect(viewer(page)).not.toHaveClass(/active/);
         await expect.poll(() => page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe('b3');
     });
@@ -220,7 +221,7 @@ test.describe('Frames while viewing, a phone', () => {
         await page.touchscreen.tap(label!.x + 6, label!.y + label!.height / 2);
         const sheet = page.locator('.bottom-sheet-overlay.pr-menu-sheet .bottom-sheet-menu');
         await expect(sheet).toBeVisible();
-        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Go to the person']);
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Go to the person', 'Change person or house…', 'Delete frame']);
         await page.locator('.bottom-sheet-overlay.pr-menu-sheet').click({ position: { x: 20, y: 20 } });
         await expect(sheet).toHaveCount(0);
         await expect(viewer(page)).toHaveClass(/active/);

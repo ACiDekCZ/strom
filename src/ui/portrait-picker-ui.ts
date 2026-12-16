@@ -458,7 +458,7 @@ export const portraitPickerMethods = uiModule({
                 shown = { photo: pending.photo, photoSource: origin ? { ...origin, ...pending.crop } : undefined };
             } else if (preview !== person.photo) shown = { photo: preview, photoSource: undefined };
         }
-        return portraitInitialFor(c.item, shown, treePortraitCopy(c.item)?.id);
+        return portraitInitialFor(c.item, shown, treePortraitCopy(c.item)?.id, { personId: person.id, regions: this.materialPhotoRegions(c.item, this.materialsContext()) });
     },
 
     /** "From the computer…" / "From this device…" (and a person without photos): today's file picker, in the same click. */

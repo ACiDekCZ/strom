@@ -29,10 +29,10 @@ import { DataManager, MutationToast } from '../data.js';
 import { PersonId, PhotoRegion } from '../types.js';
 import { strings } from '../strings.js';
 import {
-    MaterialFile, MaterialItem, MaterialRegion, cachedMaterialList, materialType, mergeAssignIntoCache, saveMaterialRegions,
+    MaterialFile, MaterialItem, MaterialRegion, RegionsWriteAnswer, cachedMaterialList, materialType, mergeAssignIntoCache, saveMaterialRegions,
 } from '../materials.js';
 import {
-    REGION_MIN_SCREEN_PX, REGION_MIN_SIDE, REGIONS_MAX, RegionRefsBack, applyRegionEdit, canPortraitFrom, clampRegion, newRegionId,
+    REGION_MIN_SCREEN_PX, REGION_MIN_SIDE, REGIONS_MAX, RegionRefsBack, applyRegionEdit, clampRegion, newRegionId,
     regionAt, regionEditBetween, regionOrder, regionsToResearch,
 } from '../photo-regions.js';
 import { researchPersonRef } from '../research-link.js';
@@ -654,10 +654,9 @@ export const photoRegionsEditMethods = uiModule({
         const hooks = this as unknown as RegionMarkingHooks;
         const rows: RegionMenuRow[] = [];
         if (typeof hooks.openRegionPicker === 'function') {
-            rows.push({ id: 'changeWho', label: R.changeWho, run: () => this.regionMarkingPick(item, r, anchorOfRegion(r), false) });
+            rows.push({ id: 'changeWho', label: R.changeWho, run: () => this.regionMarkingPick(item, r, regionScreenRect(r), false) });
         }
-        const { box } = viewerView();
-        if (typeof hooks.openRegionPortrait === 'function' && r.kind === 'person' && r.personId && canPortraitFrom(r, box.nw, box.nh)) {
+        if (typeof hooks.openRegionPortrait === 'function' && this.regionPortraitOffered(item, r)) {
             rows.push({ id: 'portrait', label: strings.materials.useAsPortrait, run: () => hooks.openRegionPortrait!.call(this, item, r) });
         }
         rows.push({ id: 'deleteFrame', label: R.deleteFrame, run: () => deleteMarkedRegion(r.id), danger: true, divider: rows.length > 0 });
@@ -668,7 +667,13 @@ export const photoRegionsEditMethods = uiModule({
     regionRefsBack(item: MaterialItem): RegionRefsBack {
         return {
             person: (id) => researchPersonRef(DataManager.getPerson(id as PersonId)?.refn) ?? null,
-            house: (id) => item.file?.houses?.find(mh => mh.id && this.treeHouseOf(mh.key)?.id === id)?.id ?? null,
+            house: (id) => {
+                const own = item.file?.houses?.find(mh => mh.id && this.treeHouseOf(mh.key)?.id === id)?.id;
+                if (own) return own;
+                // A house of the tree the research keeps as a record (its row's A…), not at this file yet.
+                const house = this.treeHouseOf(id);
+                return (house ? this.houseResearchRow(house)?.id : undefined) ?? null;
+            },
         };
     },
 
@@ -680,7 +685,7 @@ export const photoRegionsEditMethods = uiModule({
      * viewer. True: written.
      */
     async writePhotoRegions(item: MaterialItem, before: readonly PhotoRegion[], after: readonly PhotoRegion[],
-        opts: { what?: 'draw' | 'move' | 'delete' | 'pick'; region?: PhotoRegion; toast?: MutationToast; undo?: boolean } = {}): Promise<boolean> {
+        opts: { what?: 'draw' | 'move' | 'delete' | 'pick'; region?: PhotoRegion; toast?: MutationToast; undo?: boolean; answer?: (a: RegionsWriteAnswer) => void } = {}): Promise<boolean> {
         const R = strings.materials.regions;
         const ctx = this.materialsContext();
         const r = opts.region;
@@ -712,6 +717,7 @@ export const photoRegionsEditMethods = uiModule({
                 await mergeAssignIntoCache(mc.treeId, res.value.files, res.value.people);
                 refreshRegionMarking();
                 redrawViewerList();
+                opts.answer?.(res.value);
                 if (deleteToast && !opts.undo) {
                     this.showToast(deleteToast.text, 6000, {
                         ...(deleteToast.note ? { note: deleteToast.note } : {}), kind: 'materials',
@@ -739,8 +745,8 @@ export const photoRegionsEditMethods = uiModule({
 /** The material whose image marking is on (its key). */
 let markingKey: string | null = null;
 
-/** A frame's rect on the screen now. */
-function anchorOfRegion(r: PhotoRegion): DOMRect {
+/** A frame's rect on the screen now (a picker or menu by it). */
+export function regionScreenRect(r: PhotoRegion): DOMRect {
     return anchorOf(r);
 }
 

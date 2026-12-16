@@ -9,7 +9,9 @@
  */
 
 import { DataManager } from './data.js';
-import { Attachment, Person, PersonId, PortraitCrop, PortraitSource } from './types.js';
+import { Attachment, Person, PersonId, PhotoRegion, PortraitCrop, PortraitSource } from './types.js';
+import { canPortraitFrom, regionPortraitCrop } from './photo-regions.js';
+import { dataUrlImageSize } from './photo.js';
 import { MaterialItem, directPersons } from './materials.js';
 import { researchPersonRef } from './research-link.js';
 import { shownName } from './person-name.js';
@@ -170,17 +172,29 @@ export function portraitCropOf(source: PortraitSource): PortraitCrop {
 
 /**
  * Where the crop editor starts over a photo chosen for the person: the
- * person's crop when the portrait is cut from that photo already; else the
- * editor's own start (undefined). `copyId`: the tree's file that is the item
- * at another person.
- *
- * The one place a start on the person's face will come from once the
- * research keeps where each person is in a photo (a region per person): a
- * square centred on it, about 2.2× its larger side, inside the photo.
+ * person's crop when the portrait is cut from that photo already; else,
+ * when the photo has the person's frame (spec 188 §6, `frame`: the photo's
+ * frames and the image's size), a square around their face from it
+ * (regionPortraitCrop); else the editor's own start (undefined). `copyId`:
+ * the tree's file that is the item at another person.
  */
-export function portraitInitialFor(item: MaterialItem, person: Pick<Person, 'photo' | 'photoSource'>, copyId?: string): PortraitCrop | undefined {
+export function portraitInitialFor(item: MaterialItem, person: Pick<Person, 'photo' | 'photoSource'>, copyId?: string,
+    frame?: { personId: PersonId; regions: readonly PhotoRegion[]; size?: { w: number; h: number } }): PortraitCrop | undefined {
     const source = person.photo ? person.photoSource : undefined;
     const id = item.attachment?.id ?? copyId;
     if (source?.attachmentId && id && source.attachmentId === id) return portraitCropOf(source);
-    return undefined;
+    return frame ? regionPortraitStart(item, frame.personId, frame.regions, frame.size) : undefined;
+}
+
+/**
+ * The crop from the person's frame on the photo (spec 188 §6): their
+ * confirmed frame a portrait may be cut from (canPortraitFrom), the image's
+ * size given or read from the tree's copy; undefined without one.
+ */
+export function regionPortraitStart(item: Pick<MaterialItem, 'attachment'>, personId: PersonId, regions: readonly PhotoRegion[],
+    size?: { w: number; h: number }): PortraitCrop | undefined {
+    const dims = size ?? (item.attachment?.dataUrl ? dataUrlImageSize(item.attachment.dataUrl) : null);
+    if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
+    const r = regions.find(x => x.kind === 'person' && x.personId === personId && canPortraitFrom(x, dims.w, dims.h));
+    return r ? regionPortraitCrop(r, dims.w, dims.h) : undefined;
 }

@@ -884,6 +884,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             tagBatch: 'ta sama partia',
             tagOpenedFor: 'materiały osoby',
             tagHouseOfPeople: 'dom osób ze zdjęcia',
+            tagMaybe: 'może',
             hasFrame: (name: string) => `${name} ma już ramkę na tym zdjęciu. Jedna osoba ma na zdjęciu jedną ramkę.`,
             moveHere: 'Przenieś ramkę tutaj',
             backToPick: 'Wróć do wyboru',

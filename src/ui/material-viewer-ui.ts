@@ -970,8 +970,10 @@ export const materialViewerMethods = uiModule({
         if (portrait && !DataManager.isBrowse() && !isPortraitSource && !this.materialPortraitShown(item, portrait.personId)) {
             const forId = portrait.personId;
             action(m.useAsPortrait, () => {
+                // Their frame on the photo starts the crop (spec 188 §6), read while the stage still shows it.
+                const initial = this.regionPortraitInitial(item, forId);
                 closeImageViewer();
-                void this.useMaterialAsPortrait(forId, item);
+                void this.useMaterialAsPortrait(forId, item, initial ? { initial } : {});
             }, { id: 'useAsPortrait', write: portrait.bridge });
             // Opened for that person: right after the first action, among those a phone's collapsed sheet shows (1121).
             if (forId === (st.ctx.personId ?? this.materialContextPerson()) && actions.childElementCount > 2) {
@@ -1002,6 +1004,11 @@ export const materialViewerMethods = uiModule({
     /** The person the materials were opened from (their card is open), for Link to…'s event and union targets. */
     materialContextPerson(): PersonId | null {
         return document.getElementById('person-modal')?.classList.contains('active') ? this.currentId ?? null : null;
+    },
+
+    /** The person the open viewer's materials were opened for (their section, the window filtered to them; spec 188 §3). */
+    materialViewerOpenedFor(): PersonId | null {
+        return viewer?.ctx.personId ?? null;
     },
 
     /** A tree person's chip: the viewer and the window close and the tree focuses on them (the menu does not open). */

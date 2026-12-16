@@ -122,6 +122,7 @@ import { materialDetailsMethods } from './material-details-ui.js';
 import { materialUsesMethods } from './material-uses-ui.js';
 import { materialRegionsMethods } from './material-regions-ui.js';
 import { photoRegionsEditMethods } from './photo-regions-edit.js';
+import { photoRegionPickerMethods } from './photo-region-picker.js';
 import { materialAttachMethods } from './material-attach-ui.js';
 import { materialDeleteMethods } from './material-delete-ui.js';
 import { sourceRetractMethods } from './source-retract-ui.js';
@@ -1009,6 +1010,10 @@ Object.assign(UIClass.prototype, materialRegionsMethods);
 type PhotoRegionsEditMethods = typeof photoRegionsEditMethods;
 export interface UIClass extends PhotoRegionsEditMethods {}
 Object.assign(UIClass.prototype, photoRegionsEditMethods);
+
+type PhotoRegionPickerMethods = typeof photoRegionPickerMethods;
+export interface UIClass extends PhotoRegionPickerMethods {}
+Object.assign(UIClass.prototype, photoRegionPickerMethods);
 
 type MaterialAttachMethods = typeof materialAttachMethods;
 export interface UIClass extends MaterialAttachMethods {}

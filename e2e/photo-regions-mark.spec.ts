@@ -108,6 +108,11 @@ test.describe('Marking frames, a computer', () => {
         expect(drawn.personId).toBeUndefined();
         expect(drawn.x).toBeCloseTo(0.45, 1);
         expect(drawn.w).toBeCloseTo(0.1, 1);
+        // Who is in it is asked (§3); Esc leaves an unknown person.
+        await expect(page.locator('.pr-pick-overlay')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.pr-pick-overlay')).toHaveCount(0);
+        expect((await stored(page, id))[0].personId).toBeUndefined();
         await expect(layer(page).locator('.pr-frame.is-sel')).toHaveCount(1);
         await expect(layer(page).locator('.pr-frame.is-sel .pr-handle')).toHaveCount(8);
         // A drag smaller than 20 px on the screen draws nothing.
@@ -201,6 +206,9 @@ test.describe('Marking frames, a phone', () => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await cdp.detach();
         await expect.poll(async () => (await stored(page, id)).length).toBe(1);
+        // Who is in it is asked in a sheet (§3); Cancel leaves an unknown person.
+        await page.locator('.pr-pick-overlay .mdlg-pick-foot .mdlg-btn').tap();
+        await expect(page.locator('.pr-pick-overlay')).toHaveCount(0);
         await expect(layer(page).locator('.pr-frame.is-sel .pr-handle')).toHaveCount(8);
         await bar(page).locator('button').tap();
         await expect(viewer(page)).not.toHaveClass(/is-marking/);

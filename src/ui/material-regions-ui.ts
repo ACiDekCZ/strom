@@ -11,18 +11,24 @@
  */
 
 import { DataManager } from '../data.js';
-import { Person, PersonId, PhotoRegion } from '../types.js';
+import { Person, PersonId, PhotoRegion, PortraitCrop } from '../types.js';
 import { strings } from '../strings.js';
 import { MaterialItem, cachedMaterialList, materialType } from '../materials.js';
-import { RegionRefs, materialRegions, regionNumbers, regionOrder, shortName } from '../photo-regions.js';
+import {
+    RegionRefs, canPortraitFrom, materialRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
+} from '../photo-regions.js';
+import { regionPortraitStart } from '../portrait-candidates.js';
+
 import { houseNamedTitle } from '../houses.js';
+import { lifeYears } from '../dates.js';
 import { placePersonId } from '../media.js';
 import { materialPersonLabel } from '../media-uses.js';
 import { nameWithoutYears } from '../materials-overview.js';
 import { researchPersonRef } from '../research-link.js';
 import { closeImageViewer } from './image-viewer.js';
 import { ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumbered } from './photo-regions-layer.js';
-import { regionMarkingViewerRegions } from './photo-regions-edit.js';
+import { endRegionMarking, regionMarkingOn, regionMarkingViewerRegions, regionScreenRect } from './photo-regions-edit.js';
+import { viewerView } from './image-viewer.js';
 import type { MaterialsContext } from './materials-ui.js';
 import { uiModule } from './module.js';
 
@@ -315,7 +321,11 @@ export const materialRegionsMethods = uiModule({
         this.openHouse(id);
     },
 
-    /** The rows of a frame's menu: Go to the person / Open the house (§6 adds its own). */
+    /**
+     * The rows of a confirmed frame's menu (§6): Go to the person / Open the
+     * house, Use as portrait… (a person's frame a portrait may be cut from),
+     * and where the frames can change Change person or house…, Delete frame.
+     */
     regionMenuRows(item: MaterialItem, r: PhotoRegion): RegionMenuRow[] {
         const R = strings.materials.regions;
         // Marking (§2.3): the selected frame's own menu.
@@ -330,7 +340,56 @@ export const materialRegionsMethods = uiModule({
             const house = this.treeHouseOf(r.houseId);
             if (house) rows.push({ id: 'openHouse', label: R.openHouse, run: () => this.openRegionHouse(house.id) });
         }
+        if (this.regionPortraitOffered(item, r)) {
+            rows.push({ id: 'portrait', label: strings.materials.useAsPortrait, run: () => this.openRegionPortrait(item, r) });
+        }
+        const ctx = this.materialsContext();
+        if (this.materialRegionsEditable(item, ctx) && !DataManager.isBrowse()) {
+            rows.push({ id: 'changeWho', label: R.changeWho, run: () => this.openRegionPicker(item, r, regionScreenRect(r), { drawn: false }) });
+            rows.push({
+                id: 'deleteFrame', label: R.deleteFrame, danger: true, divider: true,
+                run: () => {
+                    const before = this.materialPhotoRegions(this.freshMaterialItem(item), this.materialsContext());
+                    void this.writePhotoRegions(this.freshMaterialItem(item), before, before.filter(x => x.id !== r.id), { what: 'delete', region: r });
+                },
+            });
+        }
         return rows;
+    },
+
+    /**
+     * "Use as portrait…" from a frame (§6): a confirmed person's frame a
+     * portrait may be cut from (canPortraitFrom on the shown image's size),
+     * the material a portrait of theirs may come from, and their portrait not
+     * cut from this frame already.
+     */
+    regionPortraitOffered(item: MaterialItem, r: PhotoRegion): boolean {
+        if (r.kind !== 'person' || !r.personId || DataManager.isBrowse()) return false;
+        const { box } = viewerView();
+        if (!canPortraitFrom(r, box.nw, box.nh)) return false;
+        const ctx = this.materialsContext();
+        if (!this.materialPortraitOffer(item, r.personId, ctx?.caps ?? null)) return false;
+        const person = DataManager.getPerson(r.personId);
+        return !(this.materialPortraitShown(item, r.personId) && person?.photoSource && sameRegionPortrait(person.photoSource, r, box.nw, box.nh));
+    },
+
+    /** "Use as portrait…" from a person's frame (§6): today's editor over the photo, its crop started from the frame. */
+    openRegionPortrait(item: MaterialItem, r: PhotoRegion): void {
+        if (r.kind !== 'person' || !r.personId) return;
+        const { box } = viewerView();
+        const initial = box.nw > 0 && box.nh > 0 ? regionPortraitCrop(r, box.nw, box.nh) : undefined;
+        const id = r.personId;
+        if (regionMarkingOn()) endRegionMarking();
+        closeImageViewer();
+        void this.useMaterialAsPortrait(id, item, initial ? { initial } : {});
+    },
+
+    /** The crop a portrait of `personId` starts from when the photo has their frame (§6: the actions' Use as portrait…). */
+    regionPortraitInitial(item: MaterialItem, personId: PersonId): PortraitCrop | undefined {
+        const { box } = viewerView();
+        const regions = this.materialPhotoRegions(item, this.materialsContext());
+        const size = box.nw > 0 && box.nh > 0 ? { w: box.nw, h: box.nh } : undefined;
+        return regionPortraitStart(item, personId, regions, size);
     },
 
     /**
@@ -351,7 +410,8 @@ export const materialRegionsMethods = uiModule({
                 if (!blocks.length || x.divider) blocks.push({ rows: [], ...(x.divider ? { divider: true } : {}) });
                 blocks[blocks.length - 1].rows.push({ label: x.label, run: x.run, danger: x.danger });
             }
-            this.presentMenuSheet(title, blocks, { overlayClass: 'pr-menu-sheet', ...(marking ? { subtitle: kind } : {}) });
+            const sheetSub = marking ? kind : this.regionMenuYears(r);
+            this.presentMenuSheet(title, blocks, { overlayClass: 'pr-menu-sheet', ...(sheetSub ? { subtitle: sheetSub } : {}) });
             const overlay = document.querySelector<HTMLElement>('.bottom-sheet-overlay.pr-menu-sheet');
             if (overlay) overlay.dataset.overViewer = '';
             return;
@@ -361,9 +421,11 @@ export const materialRegionsMethods = uiModule({
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', strings.materials.regions.frameAria(title));
         menu.dataset.overViewer = '';
-        if (marking) {
+        // A head: the name with the frame's kind while marking, else with the person's years (§6).
+        const sub = marking ? kind : this.regionMenuYears(r);
+        if (marking || sub) {
             const head = h('div', 'materials-item-menu-head', title);
-            head.appendChild(h('small', '', kind));
+            if (sub) head.appendChild(h('small', '', sub));
             menu.appendChild(head);
         }
         for (const row of rows) {
@@ -414,6 +476,12 @@ export const materialRegionsMethods = uiModule({
             document.removeEventListener('mousedown', onOutside, true);
         };
         menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    },
+
+    /** A person's years under the frame menu's name (none for a house or an unknown person). */
+    regionMenuYears(r: PhotoRegion): string {
+        const p = r.kind === 'person' && r.personId ? DataManager.getPerson(r.personId) : null;
+        return p ? lifeYears(p.birthDate, p.deathDate) : '';
     },
 
     closeRegionMenu(): void {
