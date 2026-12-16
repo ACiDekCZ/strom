@@ -1008,6 +1008,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         sendingK: (k: number, n: number) => `Wysyłanie oryginałów, ${k} z ${n}`,
         sentSize: (s: string) => `wysłano ${s}`,
         refused: (r: string) => `badanie odrzuciło: ${r}`,
+        waitsForRecord: 'czeka na wersję badań z tą osobą',
+        notReady: (n: number) => `${nPl(n, 'oryginał czeka', 'oryginały czekają', 'oryginałów czeka')} na wczytanie wersji badań z osobą (lub źródłem), do której należy. Wysłanie nastąpi zaraz potem.`,
         pill: 'Oryginały czekają',
         staleTitle: (d: number) => `Oryginały czekają od ${nPl(d, 'dnia', 'dni', 'dni')}`,
         staleSub: (n: number, s: string) => `${nPl(n, 'oryginał', 'oryginały', 'oryginałów')} (${s}) ${plPl(n, 'jest', 'są', 'jest')} tylko w tej przeglądarce. Po uruchomieniu badania ${plPl(n, 'zostanie wysłany', 'zostaną wysłane', 'zostaną wysłane')}.`,

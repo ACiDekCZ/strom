@@ -162,6 +162,8 @@ const listsPut = new Map<string, string>();
 
 /** The research's id of a file it took or had (`I…`), by its SHA-256, as its bridge answered in this page. */
 const replyIds = new Map<string, string>();
+/** Send now was pressed in this page: the queue's row says what stayed for a person the research has no number for. */
+let notReadyAsked = false;
 
 export function researchReplyId(sha: string): string | null {
     return replyIds.get(sha) ?? null;
@@ -191,6 +193,16 @@ function noteSent(researchId: string, sha: string, id: string): void {
         for (const k of keys.slice(0, Math.max(0, keys.length - SENT_MAX))) delete map[k];
         localStorage.setItem(SENT_KEY + researchId, JSON.stringify(map));
     } catch { /* no storage: the bridge is asked again next time */ }
+}
+
+/**
+ * A waiting original of the open tree's research that cannot go yet: its person (or source) has no number of the
+ * research in this tree (added here and not in its version loaded yet). Gone targets are not waiting.
+ */
+function originalWaitsForRecord(r: QueuedOriginal, link: { treeId: string; researchId: string } | null, data: StromData): boolean {
+    if (!link || r.treeId !== link.treeId || r.researchId !== link.researchId || r.partnershipId) return false;
+    const t = originalTargets(r, data);
+    return !t.ready && !t.gone;
 }
 
 /** Every original hash the tree still refers to (attachments and excerpts). */
@@ -640,12 +652,22 @@ export const originalsMethods = uiModule({
         const link = this.researchOriginalsLink();
         const up = !!link && this.researchBridgeUp(link.researchId);
         const sorted = [...records].sort((a, b) => a.addedAt - b.addedAt);
+        // A person or source the research has no number for in this tree yet: said on its row (1216).
+        const waits = (r: QueuedOriginal): boolean => originalWaitsForRecord(r, link, data);
+        // After Send now, what stayed for that reason is said in the row (a toast would lie under Settings), with
+        // what brings the number: the research's version loaded here, sent first when changes wait (1216).
+        const notReady = notReadyAsked ? sorted.filter(waits).length : 0;
+        if (!notReady) notReadyAsked = false;
+        const core = notReady ? this.currentResearchSyncState().core : null;
+        const notReadyAction = core === 'newer' ? { action: 'loadNewer', label: strings.sync.loadNewer }
+            : core === 'unsentAndNewer' ? { action: 'sendThenLoad', label: strings.sync.sendThenLoad } : null;
         row.innerHTML = `
             <summary class="settings-text">
                 <span class="settings-name">${esc(q.title)}</span>
                 <span class="settings-desc">${esc(q.summary(records.length, formatBytesShort(used)))}</span>
             </summary>
             <div class="media-queue-body">
+                ${notReady ? `<p class="media-queue-not-ready" role="status">${esc(q.notReady(notReady))}${notReadyAction ? ` <button type="button" class="link-button media-queue-not-ready-btn" data-action="${notReadyAction.action}">${esc(notReadyAction.label)}</button>` : ''}</p>` : ''}
                 ${undo ? `<p class="media-queue-undo" role="status">${esc(q.discarded)} <button type="button" class="link-button media-queue-undo-btn">${esc(strings.undo.undo)}</button></p>` : ''}
                 <div class="media-queue-budget${pct >= 90 ? ' is-full' : ''}" role="img" aria-label="${esc(q.budget(formatBytesShort(used), formatBytesShort(budget)))}"><span style="width:${pct}%"></span></div>
                 <p class="media-queue-budget-text">${esc(q.budget(formatBytesShort(used), formatBytesShort(budget)))}</p>
@@ -657,6 +679,7 @@ export const originalsMethods = uiModule({
                         <span class="media-queue-target">${esc(targetOf(r))}</span>
                         <span class="media-queue-size">${esc(formatBytesShort(r.bytes))}</span>
                         <span class="media-queue-since">${esc(q.since(since(r.addedAt)))}</span>
+                        ${waits(r) ? `<span class="media-queue-wait">${esc(q.waitsForRecord)}</span>` : ''}
                         <button type="button" class="link-button media-queue-discard" data-key="${esc(queueKey(r.treeId, r.sha256))}">${esc(q.discard)}</button>
                     </li>`).join('')}
                 </ul>
@@ -671,12 +694,15 @@ export const originalsMethods = uiModule({
         }));
         row.querySelector('.media-queue-discard-all')?.addEventListener('click', () => { void this.discardAllOriginals(); });
         row.querySelector('.media-queue-undo-btn')?.addEventListener('click', () => { void this.undoDiscardOriginal(); });
+        row.querySelector<HTMLButtonElement>('.media-queue-not-ready-btn')?.addEventListener('click', (e) => {
+            this.researchSyncAction((e.currentTarget as HTMLElement).dataset.action ?? '');
+        });
         row.querySelector<HTMLButtonElement>('.media-queue-send')?.addEventListener('click', (e) => {
             const btn = e.currentTarget as HTMLElement;
             // B103: the button's working state until the bridge took the originals (a second click does nothing).
             if (btn.dataset.up) {
                 void runBusy(btn, () => this.researchOriginalsKick(true), { label: strings.busy.sending, kind: 'write', rowOf: row })
-                    .then(() => this.renderOriginalsQueueRow());
+                    .then(() => { notReadyAsked = true; return this.renderOriginalsQueueRow(); });
             }
             else this.researchSyncAction('startResearch');
         });

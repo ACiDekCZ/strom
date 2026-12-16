@@ -2901,6 +2901,10 @@ const stringsEN = {
         sendingK: (k: number, n: number) => `Sending originals, ${k} of ${n}`,
         sentSize: (s: string) => `${s} sent`,
         refused: (r: string) => `refused by the research: ${r}`,
+        /** A waiting original whose person (or source) the research does not have in this tree yet (1216). */
+        waitsForRecord: "waits for the research's version with this person",
+        /** After Send now: what stayed for that reason; it goes right after the research's version is loaded. */
+        notReady: (n: number) => `${nEn(n,'original waits','originals wait')} for the research's version with the person (or source) to be loaded here. Sending follows right after.`,
         pill: 'Originals waiting',
         staleTitle: (d: number) => `Originals have been waiting ${nEn(d,'day','days')}`,
         staleSub: (n: number, s: string) => `${nEn(n,'original','originals')} (${s}) are only in this browser. Start the research so they get sent.`,
@@ -18776,6 +18780,8 @@ const stringsCZ: StringsType = {
         sendingK: (k: number, n: number) => `Posílají se originály, ${k} z ${n}`,
         sentSize: (s: string) => `${s} odesláno`,
         refused: (r: string) => `výzkum odmítl: ${r}`,
+        waitsForRecord: 'čeká na verzi výzkumu s touto osobou',
+        notReady: (n: number) => `${nCs(n,'originál čeká','originály čekají','originálů čeká')} na načtení verze výzkumu s osobou (nebo zdrojem), ke které patří. Odeslání proběhne hned potom.`,
         pill: 'Originály čekají',
         staleTitle: (d: number) => `Originály čekají ${nCs(d,'den','dny','dní')}`,
         staleSub: (n: number, s: string) => `${nCs(n,'originál','originály','originálů')} (${s}) jsou jen v tomto prohlížeči. Po spuštění výzkumu se pošlou.`,
@@ -34200,6 +34206,8 @@ const stringsDE: StringsType = {
         sendingK: (k: number, n: number) => `Originale werden gesendet, ${k} von ${n}`,
         sentSize: (s: string) => `${s} gesendet`,
         refused: (r: string) => `von der Forschung abgelehnt: ${r}`,
+        waitsForRecord: 'wartet auf die Version der Forschung mit dieser Person',
+        notReady: (n: number) => `${nDe(n,'Original wartet','Originale warten')} darauf, dass die Version der Forschung mit der Person (oder Quelle) hier geladen wird. Das Senden folgt gleich danach.`,
         pill: 'Originale warten',
         staleTitle: (d: number) => `Originale warten seit ${nDe(d,'Tag','Tagen')}`,
         staleSub: (n: number, s: string) => `${nDe(n,'Original','Originale')} (${s}) sind nur in diesem Browser. Sie werden gesendet, sobald die Forschung läuft.`,

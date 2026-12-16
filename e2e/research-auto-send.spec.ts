@@ -109,6 +109,26 @@ test.describe('sending by itself', () => {
         expect(bridge.posts).toHaveLength(1);
     });
 
+    test('edits one after another while the research moves on (as by each original sent from here): one send after the quiet time (1216)', async ({ page }) => {
+        const bridge = await autoTree(page);
+        writesAtOnce(bridge);
+        const places = ['Brno', 'Olomouc', 'Kolín', 'Tábor'];
+        for (const [i, place] of places.entries()) {
+            await editJan(page, place);
+            // The research makes a commit of its own meanwhile (an original's): its head moves at each answer.
+            bridge.head = `9${i}aa${i}bb${i}cc${i}dd`;
+            await poll(page);
+            expect(bridge.posts, `edit ${i + 1}`).toHaveLength(0);
+            await page.clock.fastForward(20_000);
+        }
+        await page.clock.fastForward(QUIET);
+        await expect.poll(() => bridge.posts.length).toBe(1);
+        expect(bridge.posts[0]).toContain('2 PLAC Tábor');
+        await page.clock.fastForward(QUIET * 2);
+        await poll(page);
+        expect(bridge.posts).toHaveLength(1);
+    });
+
     test('two sends asked at the same moment while the window holds the research\'s lock: one POST, the other finds it going', async ({ page }) => {
         const bridge = await autoTree(page);
         writesAtOnce(bridge);
@@ -291,13 +311,16 @@ test.describe('sending by itself', () => {
         await expect.poll(() => bridge.posts.length).toBe(2);
     });
 
-    test('not sent and the research has a newer version: sent at once; its version is loaded only when asked (newer, Load)', async ({ page }) => {
+    test('not sent and the research has a newer version: sent after the quiet time, not at once; its version is loaded only when asked (newer, Load)', async ({ page }) => {
         const bridge = await autoTree(page);
         writesAtOnce(bridge);
         const headBefore = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.head);
         await editJan(page);
         bridge.head = NEW_HEAD;
         await poll(page);
+        // The edit is fresh (its quiet time runs): a research that moved meanwhile does not send it at once (1216).
+        expect(bridge.posts.length).toBe(0);
+        await page.clock.fastForward(QUIET + 1000);
         await expect.poll(() => bridge.posts.length).toBe(1);
         await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('written');
         await page.clock.fastForward(30_000);

@@ -39218,6 +39218,7 @@
         .media-queue-row summary { cursor: pointer; list-style: revert; }
         .media-queue-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
         .media-queue-undo { margin: 0; font-size: 13px; color: var(--text); }
+        .media-queue-not-ready { margin: 0; font-size: 13px; color: var(--text); line-height: 1.4; }
         .media-queue-budget { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
         .media-queue-budget span { display: block; height: 100%; background: var(--primary); }
         .media-queue-budget.is-full span { background: var(--warning); }
@@ -39234,6 +39235,7 @@
         .media-queue-since { grid-column: 2; grid-row: 2; font-size: 12px; color: var(--text-faint); }
         .media-queue-discard { grid-column: 3; grid-row: 1 / span 2; color: var(--danger); }
         .media-queue-item.is-refused .media-queue-name { color: var(--text-faint); }
+        .media-queue-wait { grid-column: 1; font-size: 12px; color: var(--text-light); line-height: 1.35; }
         .media-queue-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
         @media (max-width: 640px) {
             .media-queue-item { grid-template-columns: minmax(0, 1fr) auto; }

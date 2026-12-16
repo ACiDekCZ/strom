@@ -2179,7 +2179,12 @@ export const researchSyncMethods = uiModule({
             // each edit would go at once (a new conflict each); then the quiet time as any edit.
             const conflictsLeft = (link.sent?.state === 'written' && (link.sent.conflicts ?? 0) > 0)
                 || (this.researchHeld(treeId)?.takeovers.length ?? 0) > 0;
-            if (kind === 'unsentAndNewer' && !conflictsLeft) { await this.researchAutoSend(treeId, 'newer'); return; }
+            // Edits still coming (the quiet time after one runs): they wait for it and go as one send — a research
+            // that moved meanwhile (as by the commit of an original just sent from here) never sends each edit
+            // on its own (1216: seven portraits added one after another went as six sends).
+            const quietRuns = autoTimerTree === treeId && autoDueAt > Date.now();
+            if (kind === 'unsentAndNewer' && !conflictsLeft && !quietRuns) { await this.researchAutoSend(treeId, 'newer'); return; }
+            if (quietRuns) return;
             if (autoDue.has(treeId)) { await this.researchAutoSend(treeId, kind === 'unsentAndNewer' ? 'newer' : 'bridge'); return; }
             // A research that now keeps the app's files, and the tree's have not reached it (spec 108 K2.7): one write goes
             // by itself, even with nothing else to send — once on this page; a failure waits as any send (autoDue).

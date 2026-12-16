@@ -131,6 +131,34 @@ test.describe('originals go to the research', () => {
         await expect.poll(() => b.mediaPuts.length).toBe(1);
     });
 
+    test('a person the research does not know yet: its row says why it waits, and Send now says so instead of doing nothing (1216)', async ({ page }) => {
+        const b = await fakeBridge(page, { accepts: MEDIA_ACCEPTS });
+        await openResearch(page, { media: true });
+        await page.evaluate(() => {
+            const jan = Object.values(window.Strom.DataManager.getData().persons).find((p: any) => p.firstName === 'Jan') as any;
+            delete jan.refn;
+        });
+        await attachToJan(page);
+        await page.keyboard.press('Escape');
+        // The research moved on meanwhile: its version (with the person's number, once written) is to be loaded.
+        b.head = 'c0ffee12c0ffee12';
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.showOriginalsQueue());
+        const row = page.locator('#media-queue-row');
+        await expect(row.locator('.media-queue-item .media-queue-wait')).toHaveText("waits for the research's version with this person");
+        await row.locator('.media-queue-send').click();
+        await expect(row.locator('.media-queue-not-ready')).toContainText("1 original waits for the research's version with the person (or source) to be loaded here. Sending follows right after.");
+        await expect(row.locator('.media-queue-not-ready-btn')).toHaveText('Send, then load');
+        expect(b.mediaPuts).toEqual([]);
+        // Its number known (the version loaded): the reason is gone with the original.
+        await page.evaluate(() => {
+            const jan = Object.values(window.Strom.DataManager.getData().persons).find((p: any) => p.firstName === 'Jan') as any;
+            jan.refn = 'P0003';
+        });
+        await poll(page);
+        await expect.poll(() => b.mediaPuts.length).toBe(1);
+    });
+
     test('rc.26 ids: the number a send gives a new person lets its waiting original go, no load of the version needed (F2)', async ({ page }) => {
         const b = await fakeBridge(page, { accepts: { ...MEDIA_ACCEPTS, sync: { auto: 'write' } } });
         await openResearch(page, { media: true });
