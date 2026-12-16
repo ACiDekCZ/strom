@@ -136,7 +136,8 @@ se slovníčkem (grunt, chalupník, výměnek, podruh, čeleď, čp.).
 - **Od aplikace 3.39.0:** řádek domu ukazuje malý portrét domu ([S10.3.5](#S10.3.5)); domeček u čísla znamená
   fotku domu uloženou ve výzkumu, jen u domu bez portrétu. Obec s domem s polohou má **Na mapě**
   ([S10.2.1](#S10.2.1)). Obec s domy bez portrétu má v upravitelném stromu s výzkumem **⋯** u názvu:
-  **Dohledat portréty** a **Vytvořit ruční úkoly: snímky z panoramatu** ([S10.3.6](#S10.3.6)).
+  **Dohledat portréty** a **Vytvořit ruční úkoly: snímky z panoramatu** ([S10.3.6](#S10.3.6)). Před nimi stojí
+  **Dohledat polohu domů**, **Zjistit historii domů…** a **Napsat vyprávění o domech** ([S10.2.2](#S10.2.2)).
 
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
@@ -151,12 +152,46 @@ výřez je na ně, domy obce jsou zvýrazněné a domy jiných obcí tlumené.
 
 - Nad mapou je pruh „Domy obce Lhota“ s „3 domy bez polohy ›“ (zpět na obec v okně **Domy**) a **×** (**Zavřít
   pohled obce**).
-- Vrstva **Rodinné domy** se zapne jen pro tento pohled; uložená volba vrstev se nemění. Pohled skončí **×**,
+- Vrstva **Domy rodu** se zapne jen pro tento pohled; uložená volba vrstev se nemění. Pohled skončí **×**,
   vypnutím vrstvy, **Migrací v čase** nebo jiným pohledem.
 - **Ovládání:** **Akce › Strom › Domy…** › **Na mapě** u nadpisu obce.
 - **Platí od:** aplikace 3.39.0
 
 <!-- zdroj: app:59d37588, 7bd0d4bf, 9d9fbfeb src/ui/houses-ui.ts (Na mapě u nadpisu obce s domem s bodem), mapa: pohled obce (výřez, zvýraznění, vrstva Rodinné domy jen pro pohled) · strings.ts houses.townOnMapAria, townMapTitle, townMapWithout, townMapList, townMapClose · CHANGELOG.cs.md 3.39.0 „Všechny domy obce na mapě“ · dirigent:spec/145 T13 -->
+
+<a id="S10.2.2"></a>
+### S10.2.2 Domy obce najednou: poloha, historie, vyprávění
+
+Obec v okně **Domy** má v upravitelném stromu s výzkumem v **⋯** u názvu akce pro všechny své domy najednou,
+v tomto pořadí: **Dohledat polohu domů**, **Zjistit historii domů…**, **Napsat vyprávění o domech**, **Dohledat
+portréty** a **Vytvořit ruční úkoly: snímky z panoramatu** ([S10.3.6](#S10.3.6)). Každá je v nabídce, jen když ji
+výzkum umí; první čtyři dělá agent výzkumu (značka AI), úkoly jdou přes most bez okna terminálu.
+
+- **Nejdřív náhled:** výzkum spočítá, co by udělal, a nic nezapíše. Dialog („Dohledat polohu domů · Lhota“) řekne,
+  kolik domů práci dostane, včetně domů, které úkol ve frontě už mají („2 domy už mají úkol ve frontě.“), kolik
+  nových sezení výzkumu to bude, zhruba jak dlouho a cenu v USD, jen když je změřená. Pod tím **Vynechané domy:**
+  s důvody a počty. Teprve **Dohledat** / **Zjistit historii** / **Napsat** úkoly zapíše; oznámení pak řekne, kolik
+  domů je ve frontě („Historie domů ve frontě: 3 domy.“).
+- **Které domy která akce bere:**
+  - **Dohledat polohu domů:** domy bez polohy ([S10.6.3](#S10.6.3)). Vynechá dům, jehož poloha už je známá; dům,
+    který se dřív nenašel a od té doby není nic nového; a dům, jehož historie čeká ve frontě (ta dohledá i polohu);
+  - **Zjistit historii domů…:** sousední domy jedné rodiny se zpracují spolu jako u jednoho domu ([S10.4](#S10.4)).
+    Vynechá dům s hotovou historií (znovu jen po jednom domě). Volba **Na vršek fronty** je zaškrtnutá; bez ní jdou
+    úkoly v běžném pořadí fronty;
+  - **Napsat vyprávění o domech:** domy s hotovou historií a bez vyprávění ([S10.14](#S10.14)). Vynechá dům, jehož
+    historie ještě není probraná, dům, který vyprávění už má (nová verze po jednom domě), a dům bez záznamu;
+  - poloha a vyprávění jdou vždy na vršek fronty výzkumu. Každá akce vynechá dům, který výzkum nezná, a obec místo
+    domu.
+- **Nic k udělání:** místo dialogu jen oznámení s důvody, každý jako samostatná věta s počtem („Žádný z domů obce
+  není připravený na vyprávění. Historie domu ještě není probraná: 2.“). Není to chyba.
+- **Hranice:** v jednom požadavku nejvýš 100 domů; obec s víc domy aplikace pošle po částech. Převzetí obrázku domu
+  a vložení snímku ze schránky jsou jen u jednoho domu ([S10.3.6](#S10.3.6)).
+- **Ovládání:** aplikace: **Akce › Strom › Domy…** › **⋯** u názvu obce. Terminál: `strom house locate --town
+  <obec>`, `strom house request --town <obec>` (`--next` na vršek fronty), `strom house story --town <obec>`; místo
+  `--town` jde vyjmenovat domy. Napřed ukáže, co udělá, a zeptá se; `--yes` otázku přeskočí.
+- **Platí od:** aplikace 3.39.0, výzkum 1.44.0
+
+<!-- zdroj: app:2cf8bb41 src/ui/houses-ui.ts houseTownMenuItems (HOUSE_MANY_ORDER, houseManyFeature, housesReadOnly, isBrowse; AI značka researchBridgeActionLabel), askTownHousesMany (preview: true → showConfirm s body/alive/cost/queueTop, list skippedLead, checkbox top jen request, pak bez preview; none → toast), src/house-bridge.ts requestHousesMany (house.locate, house.requestMany, house.storyMany; po částech nad 100) · app:8e2e606d houseManyNoneText (reasonSentence) · strings.ts houses.many.* (locate, request, story, title, body, alive, cost, queueTop, top, topHint, go, skippedLead, reason, reasonSentence, none, toast) · research:618edd3f, cf8a5f9c src/commands/house.ts bulkHouses (locate|request|story, --town nebo domy, HOUSE_BULK_MAX = HOUSE_FIND_MAX 100, top = kind ≠ request || --next, previewHouses, --yes) · CHANGELOG.cs.md 3.39.0 „Dohledání portrétu domu a domy obce najednou“, research CHANGELOG 1.44.0 „Where the house stands“ · dirigent:spec/145 T18 -->
 
 <a id="S10.3"></a>
 ## S10.3 Stránka domu

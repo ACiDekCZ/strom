@@ -147,7 +147,8 @@ House numbers changed in the past; records from before a confirmed renumbering a
   means a photo of the house stored in the research, only at a house without a portrait. A town with a house with a
   location has **On the map** ([S10.2.1](#S10.2.1)). A town with houses without a portrait has, in an editable tree
   with a research, **⋯** at its name: **Look up portraits** and **Create manual tasks: panorama snapshots**
-  ([S10.3.6](#S10.3.6)).
+  ([S10.3.6](#S10.3.6)). Before them stand **Look up house locations**, **Find the houses’ history…** and **Write
+  stories about the houses** ([S10.2.2](#S10.2.2)).
 
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
@@ -169,6 +170,45 @@ towns muted.
 - **Since:** app 3.39.0
 
 <!-- zdroj: app:59d37588, 7bd0d4bf, 9d9fbfeb src/ui/houses-ui.ts (Na mapě u nadpisu obce s domem s bodem), mapa: pohled obce (výřez, zvýraznění, vrstva Rodinné domy jen pro pohled) · strings.ts houses.townOnMapAria, townMapTitle, townMapWithout, townMapList, townMapClose · CHANGELOG.cs.md 3.39.0 „Všechny domy obce na mapě“ · dirigent:spec/145 T13 -->
+
+<a id="S10.2.2"></a>
+### S10.2.2 A town's houses at once: locations, histories, stories
+
+A town in the **Houses** window has, in an editable tree with a research, actions for all its houses at once in the
+**⋯** at its name, in this order: **Look up house locations**, **Find the houses’ history…**, **Write stories about
+the houses**, **Look up portraits** and **Create manual tasks: panorama snapshots** ([S10.3.6](#S10.3.6)). Each is in
+the menu only when the research can do it; the first four are done by the research's agent (the AI mark), the tasks
+go over the bridge without a terminal window.
+
+- **A preview first:** the research counts what it would do and writes nothing. The dialog (“Look up house locations
+  · Lhota”) says how many houses get the work, including houses that already have a task in the queue (“2 houses
+  have a task in the queue already.”), how many new research sessions it will be, roughly how long, and the cost in
+  USD only when it is measured. Under that **Left out:** with the reasons and counts. Only **Look up** / **Find
+  history** / **Write** writes the tasks; a notice then says how many houses are in the queue (“House history in the
+  queue for 3 houses.”).
+- **Which houses each action takes:**
+  - **Look up house locations:** houses without a location ([S10.6.3](#S10.6.3)). It leaves out a house whose
+    location is known already; a house that was not found before, with nothing new since; and a house whose history
+    is waiting in the queue (that looks up the location too);
+  - **Find the houses’ history…:** neighbouring houses of one family are processed together as with one house
+    ([S10.4](#S10.4)). It leaves out a house with a finished history (again only one house at a time). The choice
+    **On top of the queue** is ticked; without it the tasks go in the queue's usual order;
+  - **Write stories about the houses:** houses with a finished history and no story ([S10.14](#S10.14)). It leaves
+    out a house whose history is not researched yet, a house that has a story already (a new version one house at
+    a time) and a house without a record;
+  - locations and stories always go to the top of the research's queue. Each action leaves out a house the research
+    does not know and a town in place of a house.
+- **Nothing to do:** instead of the dialog only a notice with the reasons, each as a sentence of its own with a count
+  (“None of the town’s houses is ready for a story. History not researched yet: 2.”). It is not an error.
+- **Limits:** at most 100 houses in one request; the app sends a town with more houses in parts. Taking over a picture
+  of a house and pasting a snapshot from the clipboard are only at a single house ([S10.3.6](#S10.3.6)).
+- **Controls:** app: **Actions › Tree › Houses…** › **⋯** at the town's name. Terminal: `strom house locate --town
+  <town>`, `strom house request --town <town>` (`--next` to the top of the queue), `strom house story --town
+  <town>`; instead of `--town` houses can be listed. It first shows what it will do and asks; `--yes` skips the
+  question.
+- **Since:** app 3.39.0, research 1.44.0
+
+<!-- zdroj: app:2cf8bb41 src/ui/houses-ui.ts houseTownMenuItems (HOUSE_MANY_ORDER, houseManyFeature, housesReadOnly, isBrowse; AI značka researchBridgeActionLabel), askTownHousesMany (preview: true → showConfirm s body/alive/cost/queueTop, list skippedLead, checkbox top jen request, pak bez preview; none → toast), src/house-bridge.ts requestHousesMany (house.locate, house.requestMany, house.storyMany; po částech nad 100) · app:8e2e606d houseManyNoneText (reasonSentence) · strings.ts houses.many.* (locate, request, story, title, body, alive, cost, queueTop, top, topHint, go, skippedLead, reason, reasonSentence, none, toast) · research:618edd3f, cf8a5f9c src/commands/house.ts bulkHouses (locate|request|story, --town nebo domy, HOUSE_BULK_MAX = HOUSE_FIND_MAX 100, top = kind ≠ request || --next, previewHouses, --yes) · CHANGELOG.cs.md 3.39.0 „Dohledání portrétu domu a domy obce najednou“, research CHANGELOG 1.44.0 „Where the house stands“ · dirigent:spec/145 T18 -->
 
 <a id="S10.3"></a>
 ## S10.3 The house page

@@ -141,7 +141,8 @@ domów w przeszłości się zmieniały; zapisy sprzed potwierdzonej zmiany numer
 - **Od aplikacji 3.39.0:** wiersz domu pokazuje mały portret domu ([S10.3.5](#S10.3.5)); domek przy numerze oznacza
   zdjęcie domu zapisane w badaniu, tylko przy domu bez portretu. Miejscowość z domem z położeniem ma **Na mapie**
   ([S10.2.1](#S10.2.1)). Miejscowość z domami bez portretu ma w drzewie z badaniem, które można zmieniać, **⋯** przy
-  nazwie: **Wyszukaj portrety** i **Utwórz zadania ręczne: zrzuty z panoramy** ([S10.3.6](#S10.3.6)).
+  nazwie: **Wyszukaj portrety** i **Utwórz zadania ręczne: zrzuty z panoramy** ([S10.3.6](#S10.3.6)). Przed nimi
+  stoją **Wyszukaj położenie domów**, **Ustal historię domów…** i **Napisz opowieści o domach** ([S10.2.2](#S10.2.2)).
 
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
@@ -163,6 +164,43 @@ przygaszone.
 - **Obowiązuje od:** aplikacja 3.39.0
 
 <!-- zdroj: app:59d37588, 7bd0d4bf, 9d9fbfeb src/ui/houses-ui.ts (Na mapě u nadpisu obce s domem s bodem), mapa: pohled obce (výřez, zvýraznění, vrstva Rodinné domy jen pro pohled) · strings.ts houses.townOnMapAria, townMapTitle, townMapWithout, townMapList, townMapClose · CHANGELOG.cs.md 3.39.0 „Všechny domy obce na mapě“ · dirigent:spec/145 T13 -->
+
+<a id="S10.2.2"></a>
+### S10.2.2 Domy miejscowości naraz: położenie, historia, opowieść
+
+Miejscowość w oknie **Domy** ma w drzewie z badaniem, które można zmieniać, w **⋯** przy nazwie działania dla
+wszystkich swoich domów naraz, w tej kolejności: **Wyszukaj położenie domów**, **Ustal historię domów…**, **Napisz
+opowieści o domach**, **Wyszukaj portrety** i **Utwórz zadania ręczne: zrzuty z panoramy** ([S10.3.6](#S10.3.6)).
+Każde jest w menu tylko wtedy, gdy badanie je umie; pierwsze cztery wykonuje agent badania (oznaczenie AI), zadania
+idą przez most bez okna terminala.
+
+- **Najpierw podgląd:** badanie policzy, co by zrobiło, i nic nie zapisuje. Okno („Wyszukaj położenie domów · Lhota”)
+  mówi, ile domów dostanie pracę, łącznie z domami, które już mają zadanie w kolejce („2 domy mają już zadanie
+  w kolejce.”), ile to będzie nowych sesji badania, mniej więcej jak długo i koszt w USD, tylko gdy jest zmierzony.
+  Pod tym **Pominięte:** z powodami i liczbami. Dopiero **Wyszukaj** / **Ustal historię** / **Napisz** zadania
+  zapisuje; komunikat mówi potem, ile domów jest w kolejce („Historia domów w kolejce: 3 domy.”).
+- **Które domy bierze które działanie:**
+  - **Wyszukaj położenie domów:** domy bez położenia ([S10.6.3](#S10.6.3)). Pomija dom, którego położenie jest już
+    znane; dom, którego wcześniej nie znaleziono i od tego czasu nie ma nic nowego; oraz dom, którego historia czeka
+    w kolejce (ta wyszuka też położenie);
+  - **Ustal historię domów…:** sąsiednie domy jednej rodziny przetwarza się razem jak przy jednym domu
+    ([S10.4](#S10.4)). Pomija dom z gotową historią (ponownie tylko pojedynczo). Opcja **Na początek kolejki** jest
+    zaznaczona; bez niej zadania idą w zwykłej kolejności kolejki;
+  - **Napisz opowieści o domach:** domy z gotową historią i bez opowieści ([S10.14](#S10.14)). Pomija dom, którego
+    historia nie jest jeszcze zbadana, dom, który opowieść już ma (nowa wersja pojedynczo), i dom bez zapisu;
+  - położenie i opowieść idą zawsze na początek kolejki badania. Każde działanie pomija dom, którego badanie nie zna,
+    i miejscowość zamiast domu.
+- **Nic do zrobienia:** zamiast okna tylko komunikat z powodami, każdy jako osobne zdanie z liczbą („Żaden dom
+  miejscowości nie jest gotowy na opowieść. Historia jeszcze nie zbadana: 2.”). To nie jest błąd.
+- **Granice:** w jednym żądaniu najwyżej 100 domów; miejscowość z większą liczbą domów aplikacja wyśle w częściach.
+  Przejęcie zdjęcia domu i wklejenie zrzutu ze schowka są tylko przy pojedynczym domu ([S10.3.6](#S10.3.6)).
+- **Obsługa:** aplikacja: **Akcje › Drzewo › Domy…** › **⋯** przy nazwie miejscowości. Terminal: `strom house locate
+  --town <miejscowość>`, `strom house request --town <miejscowość>` (`--next` na początek kolejki), `strom house story
+  --town <miejscowość>`; zamiast `--town` można wymienić domy. Najpierw pokaże, co zrobi, i zapyta; `--yes` pytanie
+  pomija.
+- **Obowiązuje od:** aplikacja 3.39.0, badanie 1.44.0
+
+<!-- zdroj: app:2cf8bb41 src/ui/houses-ui.ts houseTownMenuItems (HOUSE_MANY_ORDER, houseManyFeature, housesReadOnly, isBrowse; AI značka researchBridgeActionLabel), askTownHousesMany (preview: true → showConfirm s body/alive/cost/queueTop, list skippedLead, checkbox top jen request, pak bez preview; none → toast), src/house-bridge.ts requestHousesMany (house.locate, house.requestMany, house.storyMany; po částech nad 100) · app:8e2e606d houseManyNoneText (reasonSentence) · strings.ts houses.many.* (locate, request, story, title, body, alive, cost, queueTop, top, topHint, go, skippedLead, reason, reasonSentence, none, toast) · research:618edd3f, cf8a5f9c src/commands/house.ts bulkHouses (locate|request|story, --town nebo domy, HOUSE_BULK_MAX = HOUSE_FIND_MAX 100, top = kind ≠ request || --next, previewHouses, --yes) · CHANGELOG.cs.md 3.39.0 „Dohledání portrétu domu a domy obce najednou“, research CHANGELOG 1.44.0 „Where the house stands“ · dirigent:spec/145 T18 -->
 
 <a id="S10.3"></a>
 ## S10.3 Strona domu

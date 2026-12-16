@@ -455,6 +455,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A6.5.10 | A6-views.md | aplikace 3.37.0 | platí | Okno Místa: stav a co je na řadě | The Places window: the state and whose turn it is | Fenster Orte: Zustand und wer an der Reihe ist | Okno Miejsca: stan i kto jest na kolei |
 | A6.5.11 | A6-views.md | aplikace 3.37.0 | platí | Mapa nenašla | Not found by the map | Von der Karte nicht gefunden | Mapa nie znalazła |
 | A6.5.12 | A6-views.md | aplikace 3.37.0 | platí | Místo v detailu osoby | A place in the person's detail | Ort im Personendetail | Miejsce w szczegółach osoby |
+| A6.5.13 | A6-views.md | aplikace 3.39.0 | platí | Cesta předků po domech | The ancestors' path by houses | Der Weg der Vorfahren über die Häuser | Droga przodków przez domy |
 | A6.6 | A6-views.md | aplikace 3.21.0 | platí | Výběr osob | The selection of people | Personenauswahl | Wybór osób |
 | A6.6.1 | A6-views.md | aplikace 3.31.0 | platí | Nabídka Výběr ▾ | The menu Selection ▾ | Das Menü Auswahl ▾ | Menu Wybór ▾ |
 | A6.6.2 | A6-views.md | aplikace 3.31.0 | platí | Skrýt ostatní | Hide others | Andere ausblenden | Ukryj pozostałe |
@@ -811,6 +812,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S10.1.2 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Čísla v čase, spojení a jméno po chalupě | Numbers over time, merging and the house name | Nummern im Lauf der Zeit, Zusammenführen und Hausname | Numery w czasie, połączenie i nazwa domu |
 | S10.2 | S10-houses.md | aplikace 3.33.0 | platí | Okno Domy | The Houses window | Das Fenster Häuser | Okno Domy |
 | S10.2.1 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce na mapě | A town's houses on the map | Häuser eines Ortes auf der Karte | Domy miejscowości na mapie |
+| S10.2.2 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce najednou: poloha, historie, vyprávění | A town's houses at once: locations, histories, stories | Häuser eines Ortes auf einmal: Lage, Geschichte, Erzählung | Domy miejscowości naraz: położenie, historia, opowieść |
 | S10.3 | S10-houses.md | aplikace 3.33.0 | platí | Stránka domu | The house page | Die Hausseite | Strona domu |
 | S10.3.1 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Mapa a poloha domu | Map and location of the house | Karte und Lage des Hauses | Mapa i położenie domu |
 | S10.3.2 | S10-houses.md | aplikace 3.33.0 | platí | Uložená stránka domu a ochrana lidí | The saved house page and protecting people | Die gespeicherte Hausseite und der Schutz von Personen | Zapisana strona domu i ochrona osób |

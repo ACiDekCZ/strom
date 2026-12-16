@@ -160,7 +160,8 @@ Hausnummer).
   Nummer bedeutet ein in der Forschung gespeichertes Foto des Hauses, nur bei einem Haus ohne Porträt. Ein Ort mit
   einem Haus mit Lage hat **Auf der Karte** ([S10.2.1](#S10.2.1)). Ein Ort mit Häusern ohne Porträt hat in einem
   bearbeitbaren Stammbaum mit Forschung **⋯** beim Namen: **Porträts suchen** und **Manuelle Aufgaben anlegen:
-  Panorama-Schnappschüsse** ([S10.3.6](#S10.3.6)).
+  Panorama-Schnappschüsse** ([S10.3.6](#S10.3.6)). Davor stehen **Lage der Häuser suchen**, **Geschichte der Häuser
+  ermitteln…** und **Erzählungen über die Häuser schreiben** ([S10.2.2](#S10.2.2)).
 
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
@@ -183,6 +184,48 @@ hervorgehoben und die Häuser anderer Orte gedämpft.
 - **Gilt seit:** App 3.39.0
 
 <!-- zdroj: app:59d37588, 7bd0d4bf, 9d9fbfeb src/ui/houses-ui.ts (Na mapě u nadpisu obce s domem s bodem), mapa: pohled obce (výřez, zvýraznění, vrstva Rodinné domy jen pro pohled) · strings.ts houses.townOnMapAria, townMapTitle, townMapWithout, townMapList, townMapClose · CHANGELOG.cs.md 3.39.0 „Všechny domy obce na mapě“ · dirigent:spec/145 T13 -->
+
+<a id="S10.2.2"></a>
+### S10.2.2 Häuser eines Ortes auf einmal: Lage, Geschichte, Erzählung
+
+Ein Ort im Fenster **Häuser** hat in einem bearbeitbaren Stammbaum mit Forschung im **⋯** beim Namen Aktionen für alle
+seine Häuser auf einmal, in dieser Reihenfolge: **Lage der Häuser suchen**, **Geschichte der Häuser ermitteln…**,
+**Erzählungen über die Häuser schreiben**, **Porträts suchen** und **Manuelle Aufgaben anlegen:
+Panorama-Schnappschüsse** ([S10.3.6](#S10.3.6)). Jede steht nur im Menü, wenn die Forschung sie kann; die ersten vier
+erledigt der Agent der Forschung (Marke KI), die Aufgaben gehen über die Brücke ohne Terminalfenster.
+
+- **Zuerst eine Vorschau:** die Forschung zählt, was sie tun würde, und schreibt nichts. Der Dialog („Lage der Häuser
+  suchen · Lhota“) sagt, wie viele Häuser die Arbeit bekommen, einschließlich der Häuser, die schon eine Aufgabe in
+  der Warteschlange haben („2 Häuser haben schon eine Aufgabe in der Warteschlange.“), wie viele neue
+  Forschungssitzungen es werden, wie lange etwa und den Preis in USD, nur wenn er gemessen ist. Darunter
+  **Ausgelassen:** mit Gründen und Anzahlen. Erst **Suchen** / **Geschichte ermitteln** / **Schreiben** schreibt die
+  Aufgaben; eine Meldung sagt dann, wie viele Häuser in der Warteschlange sind („Hausgeschichte in der Warteschlange:
+  3 Häuser.“).
+- **Welche Häuser welche Aktion nimmt:**
+  - **Lage der Häuser suchen:** Häuser ohne Lage ([S10.6.3](#S10.6.3)). Ausgelassen wird ein Haus, dessen Lage schon
+    bekannt ist; ein Haus, das früher nicht gefunden wurde, seitdem ohne Neues; und ein Haus, dessen Geschichte in der
+    Warteschlange wartet (sie sucht auch die Lage);
+  - **Geschichte der Häuser ermitteln…:** benachbarte Häuser einer Familie werden zusammen bearbeitet wie bei einem
+    Haus ([S10.4](#S10.4)). Ausgelassen wird ein Haus mit fertiger Geschichte (erneut nur einzeln). Die Wahl **An die
+    Spitze der Warteschlange** ist angehakt; ohne sie gehen die Aufgaben in der üblichen Reihenfolge der
+    Warteschlange;
+  - **Erzählungen über die Häuser schreiben:** Häuser mit fertiger Geschichte und ohne Erzählung ([S10.14](#S10.14)).
+    Ausgelassen wird ein Haus, dessen Geschichte noch nicht erforscht ist, ein Haus, das schon eine Erzählung hat
+    (neue Fassung einzeln), und ein Haus ohne Eintrag;
+  - Lage und Erzählung kommen immer an die Spitze der Warteschlange der Forschung. Jede Aktion lässt ein Haus aus, das
+    die Forschung nicht kennt, und einen Ort statt eines Hauses.
+- **Nichts zu tun:** statt des Dialogs nur eine Meldung mit den Gründen, jeder als eigener Satz mit Anzahl („Kein Haus
+  des Ortes ist bereit für eine Erzählung. Geschichte noch nicht erforscht: 2.“). Es ist kein Fehler.
+- **Grenzen:** in einer Anforderung höchstens 100 Häuser; einen Ort mit mehr Häusern sendet die App in Teilen. Die
+  Übernahme eines Hausbildes und das Einfügen eines Schnappschusses aus der Zwischenablage gibt es nur bei einem
+  einzelnen Haus ([S10.3.6](#S10.3.6)).
+- **Bedienung:** App: **Aktionen › Stammbaum › Häuser…** › **⋯** beim Namen des Ortes. Terminal: `strom house locate
+  --town <Ort>`, `strom house request --town <Ort>` (`--next` an die Spitze der Warteschlange), `strom house story
+  --town <Ort>`; statt `--town` lassen sich Häuser aufzählen. Der Befehl zeigt zuerst, was er tun wird, und fragt;
+  `--yes` überspringt die Frage.
+- **Gilt seit:** App 3.39.0, Forschung 1.44.0
+
+<!-- zdroj: app:2cf8bb41 src/ui/houses-ui.ts houseTownMenuItems (HOUSE_MANY_ORDER, houseManyFeature, housesReadOnly, isBrowse; AI značka researchBridgeActionLabel), askTownHousesMany (preview: true → showConfirm s body/alive/cost/queueTop, list skippedLead, checkbox top jen request, pak bez preview; none → toast), src/house-bridge.ts requestHousesMany (house.locate, house.requestMany, house.storyMany; po částech nad 100) · app:8e2e606d houseManyNoneText (reasonSentence) · strings.ts houses.many.* (locate, request, story, title, body, alive, cost, queueTop, top, topHint, go, skippedLead, reason, reasonSentence, none, toast) · research:618edd3f, cf8a5f9c src/commands/house.ts bulkHouses (locate|request|story, --town nebo domy, HOUSE_BULK_MAX = HOUSE_FIND_MAX 100, top = kind ≠ request || --next, previewHouses, --yes) · CHANGELOG.cs.md 3.39.0 „Dohledání portrétu domu a domy obce najednou“, research CHANGELOG 1.44.0 „Where the house stands“ · dirigent:spec/145 T18 -->
 
 <a id="S10.3"></a>
 ## S10.3 Die Hausseite
