@@ -63,6 +63,10 @@ interface ViewerState {
     editing: string | null;
     /** "Where used" shows all its places (§3; "+ N more" clicked). */
     usesOpen: boolean;
+    /** "In the photo" shows all its names (spec 188 §1.5; "+ N more" clicked). */
+    regionsOpen?: boolean;
+    /** The item whose image the stage shows (its key; its frames are drawn over it). */
+    stageImage?: string | null;
     /** Go through (spec 102 §8c): the files saved, the shown file's unsaved change (saved when going on). */
     review: { saved: Set<string>; pending: (() => Promise<void>) | null; index: number } | null;
     /** The stage waits for a file of the tree still on its way (spec 116 §5): its coming draws the stage again. */
@@ -347,6 +351,7 @@ export const materialViewerMethods = uiModule({
                 },
             },
             () => {
+                this.closeRegionMenu();
                 releaseUrls(state);
                 if (viewer === state) viewer = null;
                 if (state.review) {
@@ -442,7 +447,26 @@ export const materialViewerMethods = uiModule({
             st.expanded = true;
         } else slots.pos(strings.materials.viewerPos(index + 1, st.items.length, st.ctx.label ?? ''));
         if (st.editing && st.editing !== item.key) st.editing = null;
-        if (!slots.redraw) this.drawMaterialStage(item, ctx, slots, st);
+        if (!slots.redraw) {
+            // The frames go over the item's image once it is on the stage (spec 188 §1); a card has none.
+            st.stageImage = null;
+            let panelDrawn = false;
+            const frames = () => {
+                if (viewer !== st) return;
+                slots.regions?.(this.materialViewerRegions(item, ctx, { highlight: st.ctx.regionHighlight }));
+                // An image that came later (a remembered preview): the panel gets its "In the photo".
+                if (panelDrawn && viewerListIndex() === index) redrawViewerList();
+            };
+            queueMicrotask(() => { panelDrawn = true; });
+            this.drawMaterialStage(item, ctx, {
+                ...slots,
+                image: (src, preview, failed) => { st.stageImage = item.key; slots.image(src, preview, failed); frames(); },
+                card: (content) => { st.stageImage = null; slots.card(content); },
+                wait: (state, retry) => { st.stageImage = null; slots.wait(state, retry); },
+            }, st);
+        } else if (st.stageImage === item.key) {
+            slots.regions?.(this.materialViewerRegions(item, ctx, { highlight: st.ctx.regionHighlight }));
+        }
         this.drawMaterialPanel(item, ctx, slots.panel, st);
         // Saved after this file is drawn: the save's redraw draws the panel anew instead of a second copy.
         if (pending) void pending();
@@ -744,6 +768,12 @@ export const materialViewerMethods = uiModule({
 
         // Where it is used (§3; it took the place of the people's chips).
         const body = h('div', 'mv-body');
+        // Who and what is in the photo (spec 188 §1.5), over its image only.
+        const onPhoto = st.stageImage === item.key ? this.materialOnPhotoBlock(item, ctx, {
+            regions: this.materialPhotoRegions(item, ctx), expanded: !!st.regionsOpen, editable: this.materialRegionsEditable(item, ctx),
+            expand: () => { st.regionsOpen = true; redrawViewerList(); },
+        }) : null;
+        if (onPhoto) body.appendChild(onPhoto);
         body.appendChild(this.materialUsesBlock(item, ctx, {
             expanded: st.usesOpen, where: 'viewer',
             expand: () => { st.usesOpen = true; redrawViewerList(); },

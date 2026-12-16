@@ -133,6 +133,8 @@ export interface MaterialOpenCtx {
     done?: (saved: number) => void;
     /** The person the items were opened for (their section, the window filtered to them): Use as portrait… is for them. */
     personId?: PersonId | null;
+    /** Opened from a person's or a house's page (spec 188 §8): its frame on the photo shown at once. */
+    regionHighlight?: { personId?: PersonId; houseId?: string };
 }
 
 /** What the materials need to know about the active tree (null: not linked to a research). */

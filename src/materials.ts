@@ -956,6 +956,8 @@ export interface MaterialCaps {
     trees?: boolean;
     /** The research keeps the tree's own files (`media.app`). */
     mediaApp: boolean;
+    /** The research keeps frames of people and houses on its photos (`material.regions`, spec 188); absent: an older research. */
+    regions?: boolean;
     /** Links into the research open (`/status.links`, also remembered); default yes. */
     openLinks?: boolean;
 }
@@ -970,6 +972,7 @@ export function materialCaps(env: MaterialEnv & { openLinks?: boolean }): Materi
     };
     if (matDecided(env)) caps.decided = true;
     if (matHouses(env)) caps.houses = true;
+    if (matRegions(env)) caps.regions = true;
     if (env.openLinks !== undefined) caps.openLinks = env.openLinks;
     return caps;
 }

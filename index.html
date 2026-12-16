@@ -39489,6 +39489,8 @@
         @media (prefers-reduced-motion: reduce) { .pr-dot { transition: none; } }
         /* A frame's menu on a phone: a bottom sheet over the viewer. */
         .bottom-sheet-overlay.pr-menu-sheet { z-index: 3100; }
+        /* Names widens the zoom bar: the position beside it gives way. */
+        #attachment-overlay.is-list:has(#image-viewer-names:not([hidden])) .image-viewer-pos { max-width: calc(100% - var(--iv-panel) - 340px); }
 
         /* The viewer's list mode (materials, spec 017 §4, material-viewer-ui.ts): position on top,
            ‹ › beside the image, a card for files the browser does not show, the details panel at the
@@ -39623,6 +39625,29 @@
         .mv-uses-arch { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-light); text-wrap: pretty; }
         .mv-uses-arch.is-faint { font-size: 12.5px; color: var(--text-faint); }
         .mdlg .mv-uses { padding-top: 12px; border-top: 1px solid var(--divider); }
+        /* "In the photo" (spec 188 §1.5): the names in reading order, linked both ways with the frames on the photo
+           (the hot one marked with the Line); numbered when the labels on the photo are numbers. */
+        .mv-onphoto { gap: 6px; }
+        .mv-onphoto .mv-uses-head { flex-wrap: wrap; row-gap: 0; }
+        .mv-onphoto .mv-uses-title { white-space: nowrap; }
+        .mv-op-names { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-light); overflow-wrap: anywhere; }
+        .mv-op-name {
+            border: 0; background: none; padding: 0 1px; border-radius: 2px; font: 14px var(--font-serif); color: var(--primary);
+            text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+        }
+        span.mv-op-name { cursor: default; }
+        .mv-op-name.mv-op-off { color: var(--text-light); text-decoration: none; }
+        .mv-op-name.is-house { font-family: var(--font-sans); font-size: 13px; }
+        .mv-op-name.is-hot { background: var(--sel-fill); box-shadow: inset 0 -2px 0 var(--sel-line); color: var(--text); text-decoration: none; }
+        .mv-op-name:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        .mv-op-name .n { display: none; font: 600 11px var(--font-sans); color: var(--text-faint); margin-right: 3px; }
+        .mv-onphoto.is-num .mv-op-name .n { display: inline; }
+        .mv-op-unk { color: var(--text-faint); font-size: 13px; }
+        .mv-op-more { font-size: 12.5px; padding: 0; }
+        .mv-op-noframe { padding-top: 0; }
+        .mv-op-noframe-names { font-family: var(--font-serif); font-size: 13.5px; color: var(--text-light); }
+        .mv-op-line { display: none; }
+        @media (pointer: coarse) { .mv-op-more, .mv-op-mark { min-height: 44px; } }
         .mv-fields { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px 8px; margin: 0; font-size: 13px; line-height: 1.4; }
         .mv-fields dt { color: var(--text-faint); }
         .mv-fields dd { margin: 0; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
@@ -39667,6 +39692,7 @@
             .is-list .image-viewer-card { bottom: var(--iv-sheet, 45vh); }
             .is-list .image-viewer-card { padding: 60px 16px 12px; }
             .is-list .image-viewer-pos { max-width: calc(100% - 234px); left: 8px; }
+            #attachment-overlay.is-list:has(#image-viewer-names:not([hidden])) .image-viewer-pos { max-width: calc(100% - 314px); }
             .is-list .image-viewer-nav { display: none; }
             .is-list .image-viewer-note { bottom: calc(var(--iv-sheet, 45vh) + 12px); }
             .is-list .image-viewer-panel {
@@ -39690,6 +39716,14 @@
             .image-viewer-panel:not(.is-expanded) .mv-actions { display: grid; grid-template-columns: 1fr 1fr; }
             .image-viewer-panel:not(.is-expanded) .mv-actions > :nth-child(n+3) { display: none; }
             .mv-act { min-height: 44px; }
+            /* The collapsed sheet: "In the photo" is one line of given names (a tap marks the frame). */
+            .image-viewer-panel:not(.is-expanded) .mv-uses.mv-onphoto { display: flex; }
+            .image-viewer-panel:not(.is-expanded) .mv-onphoto > :not(.mv-op-line) { display: none; }
+            .image-viewer-panel:not(.is-expanded) .mv-op-line {
+                display: block; margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-light);
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            }
+            .mv-op-line-lead { color: var(--text-faint); }
         }
 
         /* Dialogs over the materials viewer and window (assign, hide, remove from a batch, 5b's bubble). */

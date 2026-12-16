@@ -1,0 +1,398 @@
+/**
+ * Frames of people and houses on a material's photo in the viewer (spec 188
+ * §1): which frames the shown file has (the research's for a file it has,
+ * the tree's otherwise), their labels, the block "In the photo" in the
+ * viewer's panel (names in reading order, linked both ways with the frames
+ * on the photo; a phone's collapsed sheet shows one line), and the frame's
+ * small menu (Go to the person / Open the house; spec 188 §6 adds the rest
+ * through `regionMenuRows`).
+ *
+ * See src/ui/module.ts for the composition pattern.
+ */
+
+import { DataManager } from '../data.js';
+import { Person, PersonId, PhotoRegion } from '../types.js';
+import { strings } from '../strings.js';
+import { MaterialItem, cachedMaterialList, materialType } from '../materials.js';
+import { RegionRefs, materialRegions, regionNumbers, regionOrder, shortName } from '../photo-regions.js';
+import { houseNamedTitle } from '../houses.js';
+import { placePersonId } from '../media.js';
+import { materialPersonLabel } from '../media-uses.js';
+import { nameWithoutYears } from '../materials-overview.js';
+import { researchPersonRef } from '../research-link.js';
+import { closeImageViewer } from './image-viewer.js';
+import { ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumbered } from './photo-regions-layer.js';
+import type { MaterialsContext } from './materials-ui.js';
+import { uiModule } from './module.js';
+
+/** Over this many names the block shows the first COLLAPSED_NAMES and "+ N more". */
+const COLLAPSE_OVER = 10;
+const COLLAPSED_NAMES = 8;
+/** The phone's collapsed line: this many given names, then "+N". */
+const LINE_NAMES = 4;
+const MENU_ID = 'pr-region-menu';
+
+export interface MaterialOnPhotoOpts {
+    /** The item's frames (materialPhotoRegions). */
+    regions: PhotoRegion[];
+    /** All names shown ("+ N more" clicked). */
+    expanded: boolean;
+    expand: () => void;
+    /** The frames can change here (Mark is offered); false: only to read (§12). */
+    editable: boolean;
+}
+
+/** One row of a frame's menu (§6 adds its rows: portrait, change, delete; §4 the proposal's). */
+export interface RegionMenuRow {
+    id: string;
+    label: string;
+    run: () => void;
+    danger?: boolean;
+}
+
+/** Which frame of the item a page opened it for (spec 188 §8: a person's or a house's). */
+export interface RegionHighlight {
+    personId?: PersonId;
+    houseId?: string;
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+}
+
+function fullName(p: Pick<Person, 'firstName' | 'lastName'>): string {
+    return `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim();
+}
+
+/** The panel's names marked as the frame shown hot on the photo. */
+function markHot(id: string | null): void {
+    document.querySelectorAll<HTMLElement>('#image-viewer-panel .mv-op-name.is-hot').forEach(b => b.classList.remove('is-hot'));
+    if (!id) return;
+    document.querySelectorAll<HTMLElement>(`#image-viewer-panel .mv-op-name[data-region="${CSS.escape(id)}"]`).forEach(b => b.classList.add('is-hot'));
+}
+
+function markNumbered(on: boolean): void {
+    document.querySelectorAll<HTMLElement>('#image-viewer-panel .mv-onphoto').forEach(b => b.classList.toggle('is-num', on));
+}
+
+export const materialRegionsMethods = uiModule({
+    /** The research's P… / A… to the tree's person and house (the file's houses give the A…). */
+    materialRegionRefs(item: MaterialItem): RegionRefs {
+        const byRef = new Map<string, PersonId>();
+        for (const p of DataManager.getAllPersons()) {
+            const ref = researchPersonRef(p.refn);
+            if (ref && !byRef.has(ref)) byRef.set(ref, p.id);
+        }
+        return {
+            person: (ref) => byRef.get(ref) ?? null,
+            house: (ref) => {
+                const mh = item.file?.houses?.find(x => x.id === ref);
+                return mh ? this.treeHouseOf(mh.key)?.id ?? null : null;
+            },
+        };
+    },
+
+    /** The frames the viewer shows on the item (none: not a picture, or a picture without frames). */
+    materialPhotoRegions(item: MaterialItem, ctx: MaterialsContext | null): PhotoRegion[] {
+        if (item.tree || materialType(item.mime, item.file?.name ?? item.attachment?.name ?? item.title) !== 'image') return [];
+        return materialRegions(item, { research: !!ctx?.caps.regions && !!item.file, refs: this.materialRegionRefs(item) });
+    },
+
+    /** The frames can change here: the tree's file as its other data, the research's with `material.regions` while it runs. */
+    materialRegionsEditable(item: MaterialItem, ctx: MaterialsContext | null): boolean {
+        if (DataManager.isReadOnly()) return false;
+        if (item.file && ctx?.caps.regions) return !!ctx.caps.bridgeUp && !!ctx.base;
+        return !!item.attachment && DataManager.canEditMedia(item.attachment.id);
+    },
+
+    /** A frame's label: whole and shortened (a person's name serif; a house, "?" and a proposal sans). */
+    materialRegionName(item: MaterialItem, r: PhotoRegion): { full: string; short: string; serif: boolean } {
+        const R = strings.materials.regions;
+        if (r.kind === 'house') {
+            const id = r.state === 'proposal' ? r.suggestHouseId : r.houseId;
+            const house = id ? this.treeHouseOf(id) : null;
+            const title = house ? houseNamedTitle(house) : '';
+            if (r.state === 'proposal') return { full: title ? R.maybe(title) : R.propHouse, short: title ? R.maybe(title) : R.propHouse, serif: false };
+            return { full: title || R.unknownHouse, short: title || R.unknownHouse, serif: false };
+        }
+        if (r.state === 'proposal') {
+            const p = r.suggestPersonId ? DataManager.getPerson(r.suggestPersonId) : null;
+            const name = p ? fullName(p) : '';
+            return name ? { full: R.maybe(name), short: R.maybe(shortName(p!)), serif: true } : { full: R.propPerson, short: R.propPerson, serif: false };
+        }
+        const p = r.personId ? DataManager.getPerson(r.personId) : null;
+        const name = p ? fullName(p) : '';
+        if (p && name && name !== '?') return { full: name, short: shortName(p) || name, serif: true };
+        // A person the tree does not hold yet: the research's name of them.
+        const known = r.ref ? this.materialPersonKnownName(item, r.ref) : '';
+        if (known) return { full: known, short: known.split(/\s+/)[0] ?? known, serif: true };
+        return { full: R.unknownPerson, short: '?', serif: false };
+    },
+
+    /** The research's name of its P… (the remembered list's people), without years. */
+    materialPersonKnownName(_item: MaterialItem, ref: string): string {
+        const ctx = this.materialsContext();
+        const known = ctx ? cachedMaterialList(ctx.treeId)?.people?.[ref] : undefined;
+        return known ? nameWithoutYears(materialPersonLabel(known)) : '';
+    },
+
+    /** The frame a page opened the photo for (§8), by its person or house. */
+    materialRegionHighlight(regions: readonly PhotoRegion[], hl: RegionHighlight | undefined): string | undefined {
+        if (!hl) return undefined;
+        const r = regions.find(x => x.state === 'confirmed' && ((hl.personId && x.personId === hl.personId) || (hl.houseId && x.houseId === hl.houseId)));
+        return r?.id;
+    },
+
+    /** What the viewer draws over the item's photo (null: no frames). */
+    materialViewerRegions(item: MaterialItem, ctx: MaterialsContext | null, opts: { highlight?: RegionHighlight } = {}): ViewerRegions | null {
+        const regions = this.materialPhotoRegions(item, ctx);
+        if (!regions.length) return null;
+        return {
+            regions,
+            name: (r) => this.materialRegionName(item, r),
+            onPick: (r, anchor) => this.showRegionMenu(item, r, anchor),
+            hot: (id) => markHot(id),
+            editable: this.materialRegionsEditable(item, ctx),
+            highlight: this.materialRegionHighlight(regions, opts.highlight),
+            numbered: (on) => markNumbered(on),
+        };
+    },
+
+    /** The people of the photo without a frame: its places (the tree's file) and the research's people of it. */
+    materialPeopleWithoutFrame(item: MaterialItem, regions: readonly PhotoRegion[]): PersonId[] {
+        const framed = new Set(regions.filter(r => r.state === 'confirmed' && r.personId).map(r => r.personId!));
+        const out: PersonId[] = [];
+        const add = (id: PersonId | undefined | null) => { if (id && !framed.has(id) && !out.includes(id) && DataManager.getPerson(id)) out.push(id); };
+        const att = item.attachment ? DataManager.getMedia(item.attachment.id) : undefined;
+        for (const place of att?.places ?? []) add(placePersonId(place));
+        if (item.persons.length) {
+            const refs = this.materialRegionRefs(item);
+            for (const ref of item.persons) add(refs.person(ref));
+        }
+        return out;
+    },
+
+    /**
+     * The block "In the photo" (§1.5): the confirmed people in reading order
+     * (each a link, linked both ways with its frame), the houses and the
+     * unknown people, the people of the photo without a frame (Mark, §2);
+     * a phone's collapsed sheet only one line of given names.
+     */
+    materialOnPhotoBlock(item: MaterialItem, ctx: MaterialsContext | null, opts: MaterialOnPhotoOpts): HTMLElement | null {
+        if (!opts.regions.length) return null;
+        const R = strings.materials.regions;
+        const m = strings.materials;
+        const confirmed = regionOrder(opts.regions.filter(r => r.state === 'confirmed'));
+        const people = confirmed.filter(r => r.kind === 'person' && (r.personId || r.ref));
+        const unknown = confirmed.filter(r => r.kind === 'person' && !r.personId && !r.ref);
+        const houses = confirmed.filter(r => r.kind === 'house');
+        const numbers = regionNumbers(opts.regions);
+        const hot = viewerRegionHot();
+
+        const block = h('section', 'mv-uses mv-onphoto');
+        if (viewerRegionsNumbered()) block.classList.add('is-num');
+        const head = h('div', 'mv-uses-head');
+        head.appendChild(h('h3', 'mv-uses-title', R.onPhoto));
+        head.appendChild(h('span', 'mv-uses-count', R.count(people.length, unknown.length, houses.length)));
+        block.appendChild(head);
+
+        const hover = (el: HTMLElement, id: string) => {
+            el.dataset.region = id;
+            if (id === hot) el.classList.add('is-hot');
+            el.addEventListener('mouseenter', () => setViewerRegionHot(id));
+            el.addEventListener('mouseleave', () => setViewerRegionHot(null));
+            el.addEventListener('focus', () => setViewerRegionHot(id));
+            el.addEventListener('blur', () => setViewerRegionHot(null));
+        };
+        const nameOf = (r: PhotoRegion): HTMLElement => {
+            const label = this.materialRegionName(item, r);
+            const p = r.personId ? DataManager.getPerson(r.personId) : null;
+            const el = p ? h('button', 'mv-op-name') : h('span', 'mv-op-name mv-op-off');
+            if (el instanceof HTMLButtonElement) {
+                el.type = 'button';
+                const id = p!.id;
+                el.addEventListener('click', () => this.focusMaterialPerson(id));
+            }
+            const n = numbers.get(r.id);
+            if (n !== undefined) el.appendChild(h('span', 'n', String(n)));
+            el.append(label.full);
+            hover(el, r.id);
+            return el;
+        };
+
+        if (people.length) {
+            const list = h('p', 'mv-op-names');
+            const collapse = people.length > COLLAPSE_OVER && !opts.expanded;
+            const shown = collapse ? people.slice(0, COLLAPSED_NAMES) : people;
+            shown.forEach((r, i) => {
+                if (i) list.append(', ');
+                list.appendChild(nameOf(r));
+            });
+            if (collapse) {
+                const more = h('button', 'link-button mv-op-more', m.moreN(people.length - COLLAPSED_NAMES));
+                more.type = 'button';
+                more.setAttribute('aria-expanded', 'false');
+                more.addEventListener('click', () => opts.expand());
+                list.append(' ', more);
+            }
+            block.appendChild(list);
+        }
+
+        if (houses.length || unknown.length) {
+            const line = h('p', 'mv-op-names');
+            houses.forEach((r, i) => {
+                if (i) line.append(' · ');
+                const label = this.materialRegionName(item, r);
+                const house = r.houseId ? this.treeHouseOf(r.houseId) : null;
+                const el = house ? h('button', 'mv-op-name is-house') : h('span', 'mv-op-name is-house mv-op-off');
+                if (el instanceof HTMLButtonElement) {
+                    el.type = 'button';
+                    const id = house!.id;
+                    el.addEventListener('click', () => this.openRegionHouse(id));
+                }
+                const n = numbers.get(r.id);
+                if (n !== undefined) el.appendChild(h('span', 'n', String(n)));
+                el.append(label.full);
+                hover(el, r.id);
+                line.appendChild(el);
+            });
+            if (unknown.length) {
+                if (houses.length) line.append(' · ');
+                line.appendChild(h('span', 'mv-op-unk', R.unknownN(unknown.length)));
+            }
+            block.appendChild(line);
+        }
+
+        // The people of the photo without a frame: Mark (§2) the first of them, when marking is here.
+        const without = this.materialPeopleWithoutFrame(item, opts.regions);
+        if (without.length) {
+            const p = h('p', 'mv-sentence is-muted mv-op-noframe');
+            p.append(`${R.noFrame} `);
+            p.appendChild(h('span', 'mv-op-noframe-names', without.map(id => fullName(DataManager.getPerson(id)!)).join(', ')));
+            const start = (this as unknown as { startRegionMarking?: (i: MaterialItem, o: { personId?: PersonId }) => void }).startRegionMarking;
+            if (opts.editable && typeof start === 'function') {
+                const mark = h('button', 'link-button mv-op-mark', R.markOne);
+                mark.type = 'button';
+                const first = without[0];
+                mark.addEventListener('click', () => start.call(this, item, { personId: first }));
+                p.append(' · ', mark);
+            }
+            block.appendChild(p);
+        }
+
+        // A phone's collapsed sheet: "In the photo: Bohumil, Marie, Jan, Bohumila +9" (a tap marks the frame).
+        if (people.length) {
+            const line = h('p', 'mv-op-line');
+            line.appendChild(h('span', 'mv-op-line-lead', `${R.onPhotoLine} `));
+            people.slice(0, LINE_NAMES).forEach((r, i) => {
+                if (i) line.append(', ');
+                const label = this.materialRegionName(item, r);
+                const b = h('button', 'mv-op-name', label.short.split(/\s+/)[0] || label.full);
+                b.type = 'button';
+                b.dataset.region = r.id;
+                if (r.id === hot) b.classList.add('is-hot');
+                b.addEventListener('click', () => setViewerRegionHot(r.id, { pin: true }));
+                line.appendChild(b);
+            });
+            if (people.length > LINE_NAMES) line.append(' ', h('span', 'mv-op-unk', `+${people.length - LINE_NAMES}`));
+            block.appendChild(line);
+        }
+        return block;
+    },
+
+    /** A tree house's page from the viewer (as "Where used" does). */
+    openRegionHouse(id: string): void {
+        closeImageViewer();
+        if (document.getElementById('materials-modal')) this.closeMaterials();
+        this.openHouse(id);
+    },
+
+    /** The rows of a frame's menu: Go to the person / Open the house (§6 adds its own). */
+    regionMenuRows(_item: MaterialItem, r: PhotoRegion): RegionMenuRow[] {
+        const R = strings.materials.regions;
+        const rows: RegionMenuRow[] = [];
+        if (r.state !== 'confirmed') return rows;
+        if (r.kind === 'person' && r.personId && DataManager.getPerson(r.personId)) {
+            const id = r.personId;
+            rows.push({ id: 'goPerson', label: R.goPerson, run: () => this.focusMaterialPerson(id) });
+        }
+        if (r.kind === 'house' && r.houseId) {
+            const house = this.treeHouseOf(r.houseId);
+            if (house) rows.push({ id: 'openHouse', label: R.openHouse, run: () => this.openRegionHouse(house.id) });
+        }
+        return rows;
+    },
+
+    /**
+     * A frame's menu at `anchor` (its frame, or its pinned label on touch): a
+     * small menu over the viewer; a bottom sheet on a phone (48 px rows).
+     */
+    showRegionMenu(item: MaterialItem, r: PhotoRegion, anchor: DOMRect): void {
+        this.closeRegionMenu();
+        const rows = this.regionMenuRows(item, r);
+        if (!rows.length) return;
+        const title = this.materialRegionName(item, r).full;
+        if (window.matchMedia('(max-width: 640px)').matches) {
+            this.presentMenuSheet(title, [{ rows: rows.map(x => ({ label: x.label, run: x.run, danger: x.danger })) }], { overlayClass: 'pr-menu-sheet' });
+            const overlay = document.querySelector<HTMLElement>('.bottom-sheet-overlay.pr-menu-sheet');
+            if (overlay) overlay.dataset.overViewer = '';
+            return;
+        }
+        const menu = h('div', 'materials-item-menu pr-region-menu');
+        menu.id = MENU_ID;
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', strings.materials.regions.frameAria(title));
+        menu.dataset.overViewer = '';
+        for (const row of rows) {
+            const b = h('button', `materials-item-menu-row${row.danger ? ' is-danger' : ''}`, row.label);
+            b.type = 'button';
+            b.setAttribute('role', 'menuitem');
+            b.dataset.action = row.id;
+            b.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closeRegionMenu();
+                row.run();
+            });
+            menu.appendChild(b);
+        }
+        document.body.appendChild(menu);
+        const w = menu.offsetWidth, ht = menu.offsetHeight;
+        const left = Math.max(8, Math.min(window.innerWidth - w - 8, anchor.left));
+        const top = anchor.bottom + 4 + ht > window.innerHeight - 8 ? Math.max(8, anchor.top - ht - 4) : anchor.bottom + 4;
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                this.closeRegionMenu();
+                return;
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+                const i = items.indexOf(document.activeElement as HTMLElement);
+                e.preventDefault();
+                items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+            }
+        };
+        const onOutside = (e: MouseEvent) => { if (!menu.contains(e.target as Node)) this.closeRegionMenu(); };
+        document.addEventListener('keydown', onKey, true);
+        setTimeout(() => { if (menu.isConnected) document.addEventListener('mousedown', onOutside, true); }, 0);
+        regionMenuOff = () => {
+            document.removeEventListener('keydown', onKey, true);
+            document.removeEventListener('mousedown', onOutside, true);
+        };
+        menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    },
+
+    closeRegionMenu(): void {
+        document.getElementById(MENU_ID)?.remove();
+        regionMenuOff?.();
+        regionMenuOff = null;
+    },
+});
+
+let regionMenuOff: (() => void) | null = null;

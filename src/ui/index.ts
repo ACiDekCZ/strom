@@ -120,6 +120,7 @@ import { agentTaskMethods } from './agent-task-ui.js';
 import { agentTaskChangesMethods } from './agent-task-changes-ui.js';
 import { materialDetailsMethods } from './material-details-ui.js';
 import { materialUsesMethods } from './material-uses-ui.js';
+import { materialRegionsMethods } from './material-regions-ui.js';
 import { materialAttachMethods } from './material-attach-ui.js';
 import { materialDeleteMethods } from './material-delete-ui.js';
 import { sourceRetractMethods } from './source-retract-ui.js';
@@ -999,6 +1000,10 @@ Object.assign(UIClass.prototype, materialDetailsMethods);
 type MaterialUsesMethods = typeof materialUsesMethods;
 export interface UIClass extends MaterialUsesMethods {}
 Object.assign(UIClass.prototype, materialUsesMethods);
+
+type MaterialRegionsMethods = typeof materialRegionsMethods;
+export interface UIClass extends MaterialRegionsMethods {}
+Object.assign(UIClass.prototype, materialRegionsMethods);
 
 type MaterialAttachMethods = typeof materialAttachMethods;
 export interface UIClass extends MaterialAttachMethods {}
