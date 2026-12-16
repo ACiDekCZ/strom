@@ -1,5 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, seedTree } from './helpers.js';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { openApp, seedSetting, seedTree } from './helpers.js';
 
 /**
  * Frames on a person's page and frames that may not fit (spec 188 §8, §12):
@@ -9,6 +11,10 @@ import { openApp, seedTree } from './helpers.js';
  * mouse off it. A photo whose frames are marked stale says so in In the
  * photo with Done, which clears the mark as one undo step. Invented data
  * (Prouzal, Kvitelka, Bělokamen).
+ *
+ * PR_SNAPS=<folder>: the layout check's shots (de, 1440 / 1024 / 390 / 844,
+ * light and dark: the gallery, the photo opened from it, the stale sentence)
+ * go there, with the overflow and overlap checks.
  */
 
 const viewer = (page: Page) => page.locator('#attachment-overlay');
@@ -18,7 +24,8 @@ const pageWin = (page: Page) => page.locator('#person-page-modal');
 
 const HEADS: Array<[string, number]> = [['b1', 0.14], ['b2', 0.26], ['b3', 0.38], ['b4', 0.5], ['b5', 0.62], ['b6', 0.74]];
 
-async function tree(page: Page): Promise<void> {
+async function tree(page: Page, lang?: string): Promise<void> {
+    if (lang) await seedSetting(page, 'language', lang);
     await openApp(page);
     await seedTree(page, {
         b1: { firstName: 'Bohumil', lastName: 'Prouzal', birthPlace: 'Bělokamen', birthDate: '1898', partners: ['b2'] },
@@ -93,4 +100,63 @@ test.describe('Frames that may not fit (§12)', () => {
         await page.evaluate(() => window.Strom.DataManager.undo());
         await expect.poll(staleCount).toBe(6);
     });
+});
+
+/** The layout check (role app): nothing overflows, nothing overlaps; shots for the package. */
+test.describe('Frames on a person’s page, layout (de)', () => {
+    const dir = process.env.PR_SNAPS;
+    test.skip(!dir, 'PR_SNAPS not set');
+    const sizes: Array<{ w: number; h: number; touch?: boolean }> = [
+        { w: 1440, h: 900 }, { w: 1024, h: 768 }, { w: 390, h: 844, touch: true }, { w: 844, h: 390, touch: true },
+    ];
+    const over = (page: Page, sel: string) => page.evaluate((sel) => {
+        const bad: string[] = [];
+        for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+            if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'visible' && el.clientWidth > 0) bad.push(el.className);
+        }
+        return bad;
+    }, sel);
+    for (const size of sizes) {
+        for (const theme of ['light', 'dark'] as const) {
+            test(`${size.w} ${theme}`, async ({ browser }) => {
+                const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, hasTouch: !!size.touch, isMobile: !!size.touch && size.w < 640 });
+                const page = await ctx.newPage();
+                await tree(page, 'de');
+                if (theme === 'dark') await page.evaluate(() => window.Strom.SettingsManager.setTheme('dark'));
+                await photo(page, true);
+                mkdirSync(dir!, { recursive: true });
+                const shot = (what: string) => page.screenshot({ path: join(dir!, `S5-de-${size.w}-${theme}-${what}.png`) });
+                await page.evaluate(() => window.Strom.UI.showPersonPage('b4' as never));
+                const gal = pageWin(page).locator('#pp-sec-materials');
+                await gal.scrollIntoViewIfNeeded();
+                await expect(gal.locator('.pp-gal-img').first()).toHaveAttribute('style', /object-position/);
+                await shot('gallery');
+                expect(await over(page, '#pp-sec-materials, #pp-sec-materials *')).toEqual([]);
+                const item = (await gal.locator('.pp-gal-item').first().boundingBox())!;
+                expect(item.x + item.width).toBeLessThanOrEqual(size.w + 1);
+                await gal.locator('.pp-gal-thumb').first().click();
+                await expect(viewer(page)).toHaveClass(/active/);
+                await expect(layer(page).locator('.pr-frame.is-hot')).toHaveCount(1);
+                await shot('lit');
+                await page.keyboard.press('Escape');
+                await expect(viewer(page)).not.toHaveClass(/active/);
+                await page.evaluate(() => { const m = document.getElementById('person-page-modal'); m?.querySelector<HTMLElement>('.close-btn, [data-close]')?.click(); });
+                // The stale sentence with Done in the panel (the full sheet on a phone upright).
+                await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({}));
+                await page.locator('#materials-modal .mw-canvas .mw-tile').first().click();
+                await expect(viewer(page)).toHaveClass(/active/);
+                if (size.w < 640) await page.locator('#image-viewer-panel .mv-more').click();
+                const sentence = block(page).locator('.mv-op-stale');
+                await expect(sentence).toBeVisible();
+                await sentence.scrollIntoViewIfNeeded();
+                await shot('stale');
+                expect(await over(page, '#image-viewer-panel, #image-viewer-panel .mv-onphoto, #image-viewer-panel .mv-onphoto *')
+                    .then(b => b.filter(c => !c.includes('mv-op-line')))).toEqual([]);
+                const s = (await sentence.boundingBox())!;
+                const panelBox = (await page.locator('#image-viewer-panel').boundingBox())!;
+                expect(s.x + s.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+                await ctx.close();
+            });
+        }
+    }
 });
