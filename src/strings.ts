@@ -33698,7 +33698,7 @@ const stringsDE: StringsType = {
         stateBusy: 'Die Forschung ist beschäftigt',
         busySub: 'Der Stand der Forschung wird gerade ermittelt; der Status erscheint gleich.',
         stateSlow: 'Die Forschung antwortet langsam',
-        slowSub: 'Ihre Brücke läuft, aber die Antwort dauert länger als üblich. Die Änderungen bleiben hier; der Status erscheint, sobald sie antwortet.',
+        slowSub: 'Die Brücke der Forschung läuft, aber die Antwort dauert länger als üblich. Die Änderungen bleiben hier; der Status erscheint, sobald sie antwortet.',
         stateBlocked: 'Der Browser lässt die App nicht zur Forschung',
         blockedSub: (setting: string) => `Die Forschung läuft vielleicht. In den Website-Einstellungen (Symbol links neben der Adresse) ${setting} zulassen.`,
         settingApps: '„Apps auf dem Gerät“ (Apps on device; in älteren Versionen „Zugriff auf lokales Netzwerk“)',
