@@ -2260,6 +2260,8 @@ export interface FakeMaterialFile {
     /** Frames of people and houses on the picture (spec 188, `material.regions`) and their version (12 hex). */
     regions?: Record<string, unknown>[];
     regionsVersion?: string;
+    /** Its "Find people and houses" (spec 188 §5, `material.regions.find`): the task and its state. */
+    regionsFind?: { task: string; state: 'queued' | 'running' | 'done' | 'dropped'; ahead?: number; at: string };
     /** The tasks for the agent it is attached to (spec 173 U4, `task.instruction`). */
     tasks?: { id: string; state: string; undone?: boolean }[];
 }
@@ -2280,6 +2282,12 @@ export interface FakeMaterial {
     regionWrites?: Record<string, unknown>[];
     /** Before the next write of a picture's frames, the research's agent adds these frames to it (a 409 `material.regions-changed`). */
     regionsChangeOnce?: { id: string; regions: Record<string, unknown>[] };
+    /** The requests of "Find people and houses" (`POST /material/regions/find`), as sent. */
+    regionsFinds?: Record<string, unknown>[];
+    /** Its refusal (e.g. 403 `task.agent`) instead of queueing; `text` the research's sentence. */
+    regionsFindRefuse?: { status: number; code: string; text?: string };
+    /** How many tasks wait before a new search (`ahead`). */
+    regionsFindAhead?: number;
     batches: FakeMaterialBatch[];
     /** Names of the people it knows (REFN → name); assign accepts only these (and `knownPersons`). */
     people: Record<string, string>;
@@ -2527,7 +2535,7 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
     const m = b.material;
     const rest = url.pathname.replace(/^\/[^/]+/, '');
     const sortPath = /^\/material\/sort(?:\/([^/]+)(\/cancel|\/decided)?)?$/.exec(rest);
-    if (!m || (!sortPath && !/^\/material(\/assign|\/hide|\/edit|\/delete|\/regions)?$/.test(rest))) return null;
+    if (!m || (!sortPath && !/^\/material(\/assign|\/hide|\/edit|\/delete|\/regions|\/regions\/find)?$/.test(rest))) return null;
     const features = b.features ?? [];
     const refusal = (status: number, code: string, params?: Record<string, unknown>) =>
         ({ status, body: { error: code, code, text: code, ...(params ? { params } : {}) } });
@@ -2704,6 +2712,26 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
     let body: Record<string, unknown>;
     try { body = JSON.parse(postData ?? ''); } catch { return refusal(400, 'material.body'); }
     if (!body || typeof body !== 'object') return refusal(400, 'material.body');
+    if (rest === '/material/regions/find') {
+        // Find people and houses (spec 188 §5, the research's interface b): a task for the agent per photo,
+        // its proposals replaced when it is done; refused without the agent (403 task.agent).
+        if (!features.includes('material.regions.find')) return { status: 404, body: '' };
+        (m.regionsFinds ??= []).push(body);
+        if ((m.busyTimes ?? 0) > 0) return busy();
+        if (m.regionsFindRefuse) {
+            const r = m.regionsFindRefuse;
+            return { status: r.status, body: { error: r.text ?? r.code, code: r.code, text: r.text ?? r.code } };
+        }
+        const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : [];
+        const files = ids.map(id => m.files.find(f => f.id === id)).filter((f): f is FakeMaterialFile => !!f);
+        if (!files.length) return refusal(404, 'material.file', { id: ids[0] });
+        const tasks = files.map((f, i) => {
+            const task = `T${900 + (m.regionsFinds?.length ?? 0) * 10 + i}`;
+            f.regionsFind = { task, state: 'queued', ahead: m.regionsFindAhead ?? 0, at: new Date().toISOString() };
+            return task;
+        });
+        return { status: 200, body: { photos: files.length, skipped: [], tasks, files: files.map(shown), ...commitWrite(b) } };
+    }
     if (rest === '/material/regions') {
         // A picture's whole list of frames (spec 188, the research's interface a): on the version read (`base`),
         // a newly named person's frame assigns the picture to them (K1.3); deleting or renaming never unassigns.
