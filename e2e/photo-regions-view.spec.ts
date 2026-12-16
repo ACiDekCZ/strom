@@ -233,6 +233,25 @@ test.describe('Frames while viewing, a phone', () => {
 });
 
 /** The layout check (role app): nothing overflows, no two labels overlap; shots for the package. */
+test.describe('Frames while viewing, a phone held sideways', () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
+
+    test('Names: the house’s label at the top keeps out from under the zoom bar', async ({ page }) => {
+        await tree(page, { lang: 'de' });
+        await photo(page);
+        await view(page);
+        await names(page).click();
+        await expect(layer(page).locator('.pr-label').first()).toBeVisible();
+        const under = await page.evaluate(() => {
+            const tools = document.querySelector('#attachment-overlay .image-viewer-tools')!.getBoundingClientRect();
+            return [...document.querySelectorAll<HTMLElement>('#image-viewer-regions .pr-label')]
+                .filter(el => { const l = el.getBoundingClientRect(); return l.left < tools.right && tools.left < l.right && l.top < tools.bottom && tools.top < l.bottom; })
+                .map(el => el.textContent);
+        });
+        expect(under).toEqual([]);
+    });
+});
+
 test.describe('Frames while viewing, layout (de)', () => {
     const dir = process.env.PR_SNAPS;
     test.skip(!dir, 'PR_SNAPS not set');
@@ -284,6 +303,8 @@ test.describe('Frames while viewing, layout (de)', () => {
                     const pos = document.getElementById('image-viewer-pos')!.getBoundingClientRect();
                     const tools = document.querySelector('.image-viewer-tools')!.getBoundingClientRect();
                     if (pos.width && pos.right > tools.left && pos.top < tools.bottom && tools.top < pos.bottom) over.push('pos under the zoom bar');
+                    // No label under the zoom bar (S5: the house's label at the top on a phone held sideways).
+                    for (const l of labels) if (l.left < tools.right && tools.left < l.right && l.top < tools.bottom && tools.top < l.bottom) over.push('label under the zoom bar');
                     return { over, overlaps, outside };
                 });
                 expect(check.over).toEqual([]);

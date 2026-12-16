@@ -479,7 +479,7 @@ function draw(): void {
     };
     let level: 'names' | 'num' = 'names';
     if (all) {
-        const placed = placeLabels({ regions: d.regions, view, box, measure: measureText, name });
+        const placed = placeLabels({ regions: d.regions, view, box, measure: measureText, name, avoid: barsOver() });
         level = placed.level;
         for (const p of placed.labels) {
             const r = d.regions.find(x => x.id === p.id);
@@ -489,11 +489,21 @@ function draw(): void {
     const hotRegion = hot ? d.regions.find(r => r.id === hot) : undefined;
     if (hotRegion && !drawn.some(l => l.id === hotRegion.id)) {
         // A single label: placed as a confirmed one would be (a proposal without a name has "Person?").
-        const one = placeLabels({ regions: [{ ...hotRegion, state: 'confirmed' }], view, box, measure: measureText, name });
+        const one = placeLabels({ regions: [{ ...hotRegion, state: 'confirmed' }], view, box, measure: measureText, name, avoid: barsOver() });
         const p = one.labels[0];
         if (p) put(hotRegion, p.x, p.y, p.text, p.short);
     }
     setNumbered(all && level === 'num');
+}
+
+/** The viewer's zoom bar over the stage (stage px): labels keep out from under it (§1, a phone held sideways). */
+function barsOver(): Array<{ left: number; top: number; right: number; bottom: number }> {
+    const stage = document.getElementById('image-viewer-stage');
+    const bar = document.getElementById('attachment-overlay')?.querySelector<HTMLElement>('.image-viewer-tools');
+    if (!stage || !bar || typeof bar.getBoundingClientRect !== 'function' || typeof stage.getBoundingClientRect !== 'function') return [];
+    const s = stage.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    if (!b.width || !b.height) return [];
+    return [{ left: b.left - s.left, top: b.top - s.top, right: b.right - s.left, bottom: b.bottom - s.top }];
 }
 
 /** Tests: the remembered state back to the start. */

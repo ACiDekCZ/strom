@@ -142,6 +142,26 @@ describe('placeLabels (§1.4)', () => {
         expect(out.labels.find(l => l.id === 'rlow')!.y).toBe(440 - 4 - 20);
         expect(out.labels.find(l => l.id === 'rh')!.y).toBe(25 + 4);
     });
+    it('a label under the viewer’s zoom bar goes below it (a house’s inside its frame), else beside it (S1, 844 × 390)', () => {
+        const box: ZoomBox = { nw: 1000, nh: 1000, vw: 500, vh: 500 };
+        const view = { scale: 0.5, x: 0, y: 0 };
+        const bar = { left: 300, top: 12, right: 490, bottom: 64 };
+        const out = placeLabels({
+            regions: [region('rh', 0.5, 0.02, 0.48, 0.6, { kind: 'house', houseId: 'h16' }), region('rtop', 0.1, 0.1, 0.1, 0.1, { personId: pid('p1') })],
+            view, box, measure, name: nameOf, avoid: [bar],
+        });
+        const house = out.labels.find(l => l.id === 'rh')!;
+        expect(house.y).toBe(64 + 4);
+        expect(house.y).toBeLessThan(0.62 * 500);
+        // A label clear of the bar stays where it was.
+        expect(out.labels.find(l => l.id === 'rtop')!.y).toBe(100 + 4);
+        // No room under the bar: beside it.
+        const low = placeLabels({
+            regions: [region('rh', 0.5, 0.02, 0.48, 0.6, { kind: 'house', houseId: 'h16' })],
+            view, box, measure, name: nameOf, avoid: [{ left: 300, top: 0, right: 490, bottom: 490 }],
+        }).labels[0];
+        expect(low.x + measure(low.text)).toBeLessThanOrEqual(300 - 4);
+    });
     it('a proposal without a suggestion has no label; with one it has', () => {
         const box: ZoomBox = { nw: 1000, nh: 1000, vw: 1000, vh: 1000 };
         const out = placeLabels({

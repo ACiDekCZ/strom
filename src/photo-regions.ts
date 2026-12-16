@@ -367,8 +367,11 @@ export interface PlacedLabel { id: string; x: number; y: number; text: string; s
 export function placeLabels(input: {
     regions: readonly PhotoRegion[]; view: ZoomView; box: ZoomBox; measure: (text: string, short: boolean) => number;
     name: (r: PhotoRegion) => { full: string; short: string };
+    /** Parts of the stage covered by the viewer's own bars (the zoom bar, §1/§7): a label there goes under them. */
+    avoid?: ReadonlyArray<{ left: number; top: number; right: number; bottom: number }>;
 }): { level: 'names' | 'num'; labels: PlacedLabel[] } {
     const { view, box } = input;
+    const avoid = input.avoid ?? [];
     const iw = box.nw * view.scale, ih = box.nh * view.scale;
     const area = {
         left: Math.max(0, view.x), top: Math.max(0, view.y),
@@ -392,7 +395,13 @@ export function placeLabels(input: {
         else if (it.top - LABEL_GAP - LABEL_HEIGHT >= area.top) y = it.top - LABEL_GAP - LABEL_HEIGHT;
         else y = area.bottom - LABEL_GAP - LABEL_HEIGHT;
         const cx = (it.left + it.right) / 2;
-        const x = Math.max(LABEL_EDGE, Math.min(box.vw - LABEL_EDGE - w, cx - w / 2));
+        let x = Math.max(LABEL_EDGE, Math.min(box.vw - LABEL_EDGE - w, cx - w / 2));
+        // Under a bar of the viewer: below it (a house's label then inside its frame), else beside it.
+        for (const a of avoid) {
+            if (x >= a.right || x + w <= a.left || y >= a.bottom || y + LABEL_HEIGHT <= a.top) continue;
+            if (a.bottom + LABEL_GAP + LABEL_HEIGHT <= area.bottom) y = a.bottom + LABEL_GAP;
+            else if (a.left - LABEL_GAP - w >= LABEL_EDGE) x = a.left - LABEL_GAP - w;
+        }
         return { x, y, w };
     };
     const touch = (a: { x: number; y: number; w: number }, b: { x: number; y: number; w: number }): boolean =>
