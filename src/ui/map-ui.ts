@@ -249,7 +249,7 @@ export const mapMethods = uiModule({
         return this.mapHousePointsShown().map(p => ({ lat: p.lat, lon: p.lon }));
     },
 
-    /** Can the last kind on go off: the Family houses are drawn and stay on the map alone (1215). */
+    /** Can the last kind on go off: the Family houses are drawn and stay on the map alone (1215), with the path by houses too. */
     mapKindsMayEmpty(): boolean {
         return this.mapHousesOn();
     },
@@ -579,10 +579,10 @@ export const mapMethods = uiModule({
         return `<span class="map-houses-badge ${cls}" hidden>${slot}</span>`;
     },
 
-    /** The Family houses switch (spec 030 §9): shown with a house point, greyed in Migration over time. */
+    /** The Family houses switch (spec 030 §9): shown with a house point, greyed in Migration over time unless the path goes by houses. */
     renderMapHousesSwitch(root: ParentNode): void {
         const sw = this.mapHousesSwitch();
-        const off = this.mapTimeOn;
+        const off = !this.mapHousesLayerFree();
         const why = strings.houses.mapMigOff;
         root.querySelectorAll<HTMLElement>('.map-houses-badge').forEach(el => { el.hidden = !sw.shown; });
         root.querySelectorAll<HTMLElement>('.map-kind-houses, .map-kinds-houses, .map-kind-houses-sep').forEach(el => {
@@ -1304,7 +1304,8 @@ export const mapMethods = uiModule({
     /** Sync the toggle button, the timebar visibility and the slider bounds. */
     renderMapTimeControls(): void {
         const harvest = this.mapTimeHarvest();
-        const hasData = harvest.minYear !== null && harvest.maxYear !== null;
+        // The ancestors' path goes by its own model, not by the kinds (by houses they may all be off).
+        const hasData = (harvest.minYear !== null && harvest.maxYear !== null) || this.mapPathOn();
         const toggle = document.querySelector('.map-time-toggle') as HTMLButtonElement | null;
         if (toggle) {
             // Nothing dated → the whole feature has nothing to show.

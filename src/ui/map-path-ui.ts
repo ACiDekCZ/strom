@@ -40,7 +40,7 @@ import {
 import { ancestorHouses, houseLabel, houseTitle, type AncestorHouse, type TreeHouse } from '../houses.js';
 import { HOUSE_TOWN_GAP_PX, mapHouseLocation } from '../map-houses.js';
 import { housePointLabel } from '../house-map.js';
-import { mapHouseReadCount, treeHousesNow } from './map-houses-ui.js';
+import { MAP_HOUSE_BUBBLE, mapHouseReadCount, treeHousesNow } from './map-houses-ui.js';
 import { LINE_FOCUS_DIM, lineStyle, lineSwatch, pathFades, pointFill, pointSize, lineColorVar } from '../map-line-colors.js';
 import {
     mapRodColorOf, mapRodCss, mapRodLineStyle, mapRodOf, mapRodPointFill, mapRodPointHas, mapRodVar, mapRods, type MapRods,
@@ -582,6 +582,8 @@ export const mapPathMethods = uiModule({
     refreshMapPath(): void {
         const container = document.getElementById('map-container');
         this.renderMapTimeControls();
+        // The Family houses switch and the kinds follow the path and its unit (free only by houses).
+        this.renderMapKinds();
         if (!container) return;
         this.drawMapMarkers(container, this.mapPlaces());
         this.renderMapStatus(this.mapPlaces());
@@ -797,7 +799,10 @@ export const mapPathMethods = uiModule({
                 + (inHouse ? '' : `<span class="map-path-target-ring" aria-hidden="true"><span class="map-path-target-dot"></span></span>`)
                 + `<span class="map-path-target-label" title="${esc(label)}">${esc(label)}</span></div>`);
         }
-        markers.innerHTML = html.join('');
+        // The Family houses layer by houses (spec 145 T19): the family's houses under the path, the path's own left to it.
+        const own = new Set(this.mapPathHouses(model).map(h => h.id));
+        const layerOpen = open?.startsWith(MAP_HOUSE_BUBBLE) ? open.slice(MAP_HOUSE_BUBBLE.length) : null;
+        markers.innerHTML = this.mapHousePointsHtml(width, height, layerOpen, own) + html.join('');
         declutterMapLabels(markers);
         this.syncMapLinesCut();
     },

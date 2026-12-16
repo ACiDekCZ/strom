@@ -193,9 +193,18 @@ export const mapHousesMethods = uiModule({
         return this.mapTownViewNow()?.forced && sw.shown ? { shown: true, on: true } : sw;
     },
 
-    /** Is the layer drawn now (on, and not in Migration over time)? */
+    /**
+     * May the layer be drawn now: outside Migration over time, and in it with the ancestors' path by houses
+     * (its houses beside the family's; spec 145 T19, Milan 16 Dec 2026). The path by places and the migration
+     * without a path keep it greyed.
+     */
+    mapHousesLayerFree(): boolean {
+        return !this.mapTimeOn || (this.mapPathOn() && this.mapPathUnit() === 'houses');
+    },
+
+    /** Is the layer drawn now (on, and free: mapHousesLayerFree)? */
     mapHousesOn(): boolean {
-        return !this.mapTimeOn && this.mapHousesSwitch().on;
+        return this.mapHousesLayerFree() && this.mapHousesSwitch().on;
     },
 
     /** The houses drawn now: with someone of the map's scope among their people, apart from their town's point. */
@@ -217,12 +226,14 @@ export const mapHousesMethods = uiModule({
     },
 
     /** The houses' pills over the map; `open`: the house whose bubble is open (filled). */
-    mapHousePointsHtml(width: number, height: number, open: string | null): string {
+    mapHousePointsHtml(width: number, height: number, open: string | null, skip?: ReadonlySet<string>): string {
         if (!this.mapCenter) return '';
         const { byId } = treeHousesNow();
         const P = strings.houses.page.map;
         const view = this.mapTownViewNow();
         return this.mapHousePointsShown().map(p => {
+            // The path by houses draws its own houses (skip): one pill per house.
+            if (skip?.has(p.id)) return '';
             const at = pointInViewport({ lat: p.lat, lon: p.lon }, this.mapCenter!, this.mapZoom, width, height);
             if (at.x < -60 || at.y < -60 || at.x > width + 60 || at.y > height + 60) return '';
             const h = byId.get(p.id);
@@ -321,7 +332,7 @@ export const mapHousesMethods = uiModule({
 
     /** Switch the layer on or off (this device); the points and the towns' tags follow. */
     toggleMapHouses(): void {
-        if (this.mapTimeOn) return;
+        if (!this.mapHousesLayerFree()) return;
         const on = this.mapHousesSwitch().on;
         // The switch ends a town's view (its layer as the device has it from now).
         townView = null;

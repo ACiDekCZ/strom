@@ -117,6 +117,72 @@ test('zoomed out a house near its town folds into the town point; Places brings 
     expect(await page.evaluate(() => localStorage.getItem('strom.map.pathUnit'))).toBe('places');
 });
 
+test('the path by houses frees the Family houses: on beside the path (its own houses once), every kind may go off; by places and without the path greyed', async ({ page }) => {
+    // Pellwick čp. 40 in Eta, located, is nobody's on the path: the layer's own pill.
+    await stubTiles(page);
+    await seedPathTree(page, {
+        ...HOUSES,
+        bram: { firstName: 'Bram', lastName: 'Pellwick', gender: 'male', birthDate: '1960', birthPlace: 'Eta', birthAddress: 'čp. 40' },
+    });
+    await page.evaluate(async () => {
+        window.Strom.DataManager.setHouseUserData('eta|16' as never, { location: { lat: 49.9, lng: 15.9, how: 'manual' } }, 'seed');
+        window.Strom.DataManager.setHouseUserData('eta|40' as never, { location: { lat: 49.2, lng: 15.4, how: 'manual' } }, 'seed');
+        await window.Strom.TreeManager.flush();
+        window.Strom.TreeRenderer.render();
+    });
+    const houses = page.locator('#map-container .map-kind-houses');
+    const layerPill = (key: string) => page.locator(`#map-container .map-house-pt[data-house="${key}"]`);
+    const kind = (k: string) => page.locator(`#map-container .map-kind[data-kind="${k}"]`);
+    // Migration without a path: greyed, as before.
+    await expect(houses).toHaveAttribute('aria-disabled', 'true');
+    await expect(houses).toHaveAttribute('title', 'Houses are not shown in migration.');
+
+    await choosePerson(page, 'Tamsin', /Tamsin/);
+    // By places: greyed still.
+    await expect(houses).toHaveAttribute('aria-disabled', 'true');
+    await expect(layerPill('eta|40')).toHaveCount(0);
+
+    // By houses: free and on (this device's setting); the path's house a path pill only, the other house the layer's.
+    await unit(page).getByRole('button', { name: 'Houses' }).click();
+    await expect(houses).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(houses).toHaveAttribute('aria-pressed', 'true');
+    await expect(layerPill('eta|40')).toHaveCount(1);
+    await expect(layerPill('eta|16')).toHaveCount(0);
+    await expect(page.locator('.map-markers .map-path-house')).toHaveCount(1);
+
+    // Every kind goes off: the path and the houses stay, the time bar too.
+    for (const k of ['birth', 'death', 'wedding', 'event']) {
+        if (await kind(k).getAttribute('aria-pressed') === 'true') await kind(k).click();
+    }
+    for (const k of ['birth', 'death', 'wedding', 'event']) await expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.map-kind-tip')).toHaveCount(0);
+    await expect(page.locator('#map-timebar')).toBeVisible();
+    await expect(page.locator('.map-path-chip')).toBeVisible();
+    await expect(page.locator('.map-markers .map-path-house')).toHaveCount(1);
+    await expect(layerPill('eta|40')).toHaveCount(1);
+    // The layer's pill opens its house's bubble.
+    await layerPill('eta|40').click();
+    await expect(page.locator('.map-popup .map-popup-head strong')).toHaveText('Eta čp. 40');
+    await page.locator('.map-popup-close').click();
+
+    // Switched off and on again beside the path; off brings Births back.
+    await houses.click();
+    await expect(houses).toHaveAttribute('aria-pressed', 'false');
+    await expect(layerPill('eta|40')).toHaveCount(0);
+    await expect(kind('birth')).toHaveAttribute('aria-pressed', 'true');
+    await houses.click();
+    await expect(layerPill('eta|40')).toHaveCount(1);
+
+    // Back to places: greyed, the layer's pill gone; closing the path keeps the layer as it was set.
+    await unit(page).getByRole('button', { name: 'Places' }).click();
+    await expect(houses).toHaveAttribute('aria-disabled', 'true');
+    await expect(layerPill('eta|40')).toHaveCount(0);
+    await page.locator('.map-path-chip-clear').click();
+    await expect(houses).toHaveAttribute('aria-disabled', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('strom.map.houses'))).toBe('1');
+    await page.evaluate(() => localStorage.removeItem('strom.map.pathUnit'));
+});
+
 test('a tree without houses has no Places · Houses, the picker no "in houses"', async ({ page }) => {
     await stubTiles(page);
     await seedPathTree(page);
