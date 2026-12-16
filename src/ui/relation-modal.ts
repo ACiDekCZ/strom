@@ -54,6 +54,7 @@ import { armGenderGuess, flushGenderGuess, RELATION_GENDER_IDS } from './gender-
 import { prefillSurname, prefillBirthPlace, PrefillContext, twinSource, openMarriages } from './relation-prefill.js';
 import { focusFirstInvalidDate } from './date-field-check.js';
 import { noAutofillIn } from './no-autofill.js';
+import { focusAfterAlert } from './dialog-focus.js';
 
 /**
  * The fields Add … fills in itself (spec 178 §1: the surname and the birth
@@ -891,7 +892,9 @@ export const relationModalMethods = uiModule({
             if (!selectedId) {
                 this.clearDialogStack();
                 this.pushDialog('relation-modal');
-                this.showAlert(strings.relationModal.selectPersonError, 'warning');
+                // Back in the form, the person field takes the focus (audit of 16. 12. 2026, point 7).
+                void this.showAlert(strings.relationModal.selectPersonError, 'warning')
+                    .then(() => focusAfterAlert('relation-modal', () => document.querySelector<HTMLElement>('#existing-person-picker .person-picker-input')));
                 return;
             }
             if (!this.canLinkRelation(personId, selectedId, relationType)) {

@@ -29,6 +29,8 @@ export function cryptoErrorText(err: unknown, op: 'decrypt' | 'encrypt' = 'decry
 export function resetPasswordError(error: HTMLElement | null): boolean {
     const available = isCryptoAvailable();
     if (error) {
+        clearPasswordFieldErrors(error);
+        error.removeAttribute('role');
         error.textContent = available ? '' : strings.encryption.insecureContext;
         error.style.display = available ? 'none' : 'block';
     }
@@ -38,9 +40,57 @@ export function resetPasswordError(error: HTMLElement | null): boolean {
 /** Show the insecure-address notice in a dialog's error line. False when encryption is unavailable. */
 export function requireCrypto(error: HTMLElement | null): boolean {
     if (isCryptoAvailable()) return true;
-    if (error) {
-        error.textContent = strings.encryption.insecureContext;
-        error.style.display = 'block';
-    }
+    showPasswordError(error, strings.encryption.insecureContext);
     return false;
+}
+
+/** The `input` listener of each field marked invalid (one per field, replaced by the next error). */
+const fixWatchers = new WeakMap<HTMLElement, () => void>();
+
+function unmarkField(field: HTMLElement, errorId: string): void {
+    field.removeAttribute('aria-invalid');
+    const rest = (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(t => t && t !== errorId);
+    if (rest.length) field.setAttribute('aria-describedby', rest.join(' '));
+    else field.removeAttribute('aria-describedby');
+    const watcher = fixWatchers.get(field);
+    if (watcher) field.removeEventListener('input', watcher);
+    fixWatchers.delete(field);
+}
+
+/** The fields an error line described made valid again (the dialog opened anew, another error shown). */
+export function clearPasswordFieldErrors(error: HTMLElement): void {
+    if (!error.id || typeof document === 'undefined') return;
+    for (const field of Array.from(document.querySelectorAll<HTMLElement>('[aria-invalid="true"], [aria-describedby]'))) {
+        if ((field.getAttribute('aria-describedby') ?? '').split(/\s+/).includes(error.id)) unmarkField(field, error.id);
+    }
+}
+
+/**
+ * A password dialog's error (audit of 16. 12. 2026, point 8). With `field`: the
+ * field is marked invalid and described by the error line, and the focus goes
+ * there; `fixed` says when a typed value no longer has the fault (default: any
+ * change) and the mark goes. Said once: by the focus moving to the field (its
+ * name, "invalid", the error), or, the focus already there or no field, by the
+ * error line as an alert. How it looks does not change.
+ */
+export function showPasswordError(
+    error: HTMLElement | null, text: string, field?: HTMLElement | null, fixed?: () => boolean,
+): void {
+    if (!error) return;
+    clearPasswordFieldErrors(error);
+    const moveFocus = !!field && document.activeElement !== field;
+    if (moveFocus) error.removeAttribute('role');
+    else error.setAttribute('role', 'alert');
+    error.textContent = text;
+    error.style.display = 'block';
+    if (!field) return;
+    field.setAttribute('aria-invalid', 'true');
+    if (error.id) {
+        const tokens = (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+        if (!tokens.includes(error.id)) field.setAttribute('aria-describedby', [...tokens, error.id].join(' '));
+        const watcher = (): void => { if (!fixed || fixed()) unmarkField(field, error.id); };
+        fixWatchers.set(field, watcher);
+        field.addEventListener('input', watcher);
+    }
+    if (moveFocus) field.focus();
 }

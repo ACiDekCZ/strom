@@ -49,7 +49,7 @@ import { SettingsManager } from '../settings.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
 import { PERSON_CITATION_FIELDS } from '../model-values.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData, isCryptoAvailable } from '../crypto.js';
-import { cryptoErrorText, cryptoFailureText, resetPasswordError, requireCrypto } from '../crypto-errors.js';
+import { cryptoErrorText, cryptoFailureText, resetPasswordError, requireCrypto, showPasswordError } from '../crypto-errors.js';
 import { validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue } from '../validation.js';
 import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
@@ -177,16 +177,10 @@ export const encryptionUiMethods = uiModule({
     async tryDisableEncryption(password: string): Promise<void> {
         const error = document.getElementById('password-prompt-error');
         const showFailure = (text: string) => {
-            if (error) {
-                error.textContent = text;
-                error.style.display = 'block';
-            }
-            // Clear input for retry
+            // Clear input for retry; the field marked and focused (audit of 16. 12. 2026, point 8)
             const input = document.getElementById('password-prompt-input') as HTMLInputElement;
-            if (input) {
-                input.value = '';
-                input.focus();
-            }
+            if (input) input.value = '';
+            showPasswordError(error, text, input);
             // Keep checkbox checked since disable failed
             const toggle = document.getElementById('encryption-toggle') as HTMLInputElement;
             if (toggle) toggle.checked = true;
@@ -392,18 +386,12 @@ export const encryptionUiMethods = uiModule({
 
         // Validate password
         if (password.length < 6) {
-            if (error) {
-                error.textContent = strings.encryption.minLength;
-                error.style.display = 'block';
-            }
+            showPasswordError(error, strings.encryption.minLength, input, () => input.value.length >= 6);
             return;
         }
 
         if (password !== confirmPassword) {
-            if (error) {
-                error.textContent = strings.encryption.passwordMismatch;
-                error.style.display = 'block';
-            }
+            showPasswordError(error, strings.encryption.passwordMismatch, confirm, () => confirm.value === input.value);
             return;
         }
 
@@ -435,10 +423,7 @@ export const encryptionUiMethods = uiModule({
             this.updateEncryptionStatus();
             this.showEncryptionSwitchOutcome('on', outcome);
         } catch (err) {
-            if (error) {
-                error.textContent = cryptoErrorText(err, 'encrypt');
-                error.style.display = 'block';
-            }
+            showPasswordError(error, cryptoErrorText(err, 'encrypt'));
         } finally {
             line?.clear();
             release();
@@ -500,10 +485,7 @@ export const encryptionUiMethods = uiModule({
         if (!requireCrypto(error)) return;
 
         if (!password) {
-            if (error) {
-                error.textContent = strings.encryption.enterPassword;
-                error.style.display = 'block';
-            }
+            showPasswordError(error, strings.encryption.enterPassword, input);
             return;
         }
 
@@ -529,10 +511,7 @@ export const encryptionUiMethods = uiModule({
                 callback(password);
             } catch (err) {
                 // Wrong password, or another failure said as what it is
-                if (error) {
-                    error.textContent = cryptoErrorText(err);
-                    error.style.display = 'block';
-                }
+                showPasswordError(error, cryptoErrorText(err), input);
                 input.select();
             }
         } else if (this.passwordPromptCallbackManagesDialog) {
@@ -642,10 +621,7 @@ export const encryptionUiMethods = uiModule({
         this.passwordPromptCallback = async (password: string) => {
             const result = await DataManager.decryptEmbeddedData(password);
             if (result !== 'ok') {
-                if (error) {
-                    error.textContent = cryptoFailureText(result);
-                    error.style.display = 'block';
-                }
+                showPasswordError(error, cryptoFailureText(result), input);
                 input.select();
                 return;
             }
@@ -801,10 +777,7 @@ export const encryptionUiMethods = uiModule({
         this.passwordPromptCallback = async (password: string) => {
             const result = await TreeManager.recoverTreeWithPassword(treeId, password);
             if (result === 'wrong-password' || result === 'unavailable' || result === 'error') {
-                if (error) {
-                    error.textContent = cryptoFailureText(result);
-                    error.style.display = 'block';
-                }
+                showPasswordError(error, cryptoFailureText(result), input);
                 input.select();
                 return;
             }
@@ -1426,18 +1399,12 @@ export const encryptionUiMethods = uiModule({
 
         // Password is required for encrypted export
         if (password.length < 6) {
-            if (error) {
-                error.textContent = strings.encryption.minLength;
-                error.style.display = 'block';
-            }
+            showPasswordError(error, strings.encryption.minLength, input, () => input.value.length >= 6);
             return;
         }
 
         if (password !== confirmPassword) {
-            if (error) {
-                error.textContent = strings.encryption.passwordMismatch;
-                error.style.display = 'block';
-            }
+            showPasswordError(error, strings.encryption.passwordMismatch, confirm, () => confirm.value === input.value);
             return;
         }
 

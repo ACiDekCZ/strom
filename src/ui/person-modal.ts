@@ -96,6 +96,7 @@ import { setNameForms } from '../name-forms.js';
 import { selectionPersonIds } from '../view-selection.js';
 import { selectionIndex } from './view-selection-ui.js';
 import { noAutofillIn } from './no-autofill.js';
+import { focusAfterAlert } from './dialog-focus.js';
 
 /** The event types the person form edits by a field of its own (occupation, residence, denomination). */
 type QuickEventType = 'occupation' | 'residence' | 'religion';
@@ -2412,7 +2413,9 @@ export const personModalMethods = uiModule({
         if (!firstName && !lastName && !editedPlaceholder) {
             this.clearDialogStack();
             this.pushDialog('person-modal');
-            this.showAlert(strings.personModal.enterName, 'warning');
+            // Back in the form, the first name takes the focus (audit of 16. 12. 2026, point 7).
+            void this.showAlert(strings.personModal.enterName, 'warning')
+                .then(() => focusAfterAlert('person-modal', () => document.getElementById('input-firstname')));
             return;
         }
 

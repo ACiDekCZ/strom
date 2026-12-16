@@ -42883,9 +42883,9 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label data-i18n="labels.gender"></label>
+                    <label id="gender-label" data-i18n="labels.gender"></label>
                     <div class="gender-row">
-                        <div class="segment sel-seg gender-segment" id="gender-segment" role="group">
+                        <div class="segment sel-seg gender-segment" id="gender-segment" role="group" aria-labelledby="gender-label">
                             <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="male" onclick="window.Strom.UI.setGenderFromSegment('male')" data-i18n="gender.male"></button>
                             <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="female" onclick="window.Strom.UI.setGenderFromSegment('female')" data-i18n="gender.female"></button>
                             <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="unknown" onclick="window.Strom.UI.setGenderFromSegment('unknown')" data-i18n="gender.unknown"></button>
@@ -43141,7 +43141,7 @@
 
     <!-- Event Editor Modal -->
     <div class="modal-overlay" id="event-editor-modal">
-        <div class="modal form-modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal form-modal modal--md" role="dialog" aria-labelledby="event-editor-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
                 <h2 id="event-editor-title" data-i18n="events.addTitle"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeEventEditor()">&times;</button>
@@ -43239,9 +43239,9 @@
 
     <!-- Sources Manager Modal -->
     <div class="modal-overlay" id="sources-modal">
-        <div class="modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal modal--lg" role="dialog" aria-labelledby="sources-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="sources.title"></h2>
+                <h2 id="sources-title" data-i18n="sources.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSourcesDialog()">&times;</button>
             </div>
             <input type="text" id="sources-search" class="source-picker-search" data-i18n-placeholder="sources.searchPlaceholder" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" hidden>
@@ -43259,7 +43259,7 @@
 
     <!-- Source Editor Modal -->
     <div class="modal-overlay" id="source-editor-modal">
-        <div class="modal form-modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal form-modal modal--md" role="dialog" aria-labelledby="source-editor-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
                 <h2 id="source-editor-title" data-i18n="sources.addTitle"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSourceEditor()">&times;</button>
@@ -43453,9 +43453,9 @@
     </div>
 
     <div class="modal-overlay" id="participant-picker-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="picker" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="participant-picker-title" data-dialog-kind="picker" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="events.participantLink"></h2>
+                <h2 id="participant-picker-title" data-i18n="events.participantLink"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.cancelParticipantPicker()">&times;</button>
             </div>
             <div id="participant-picker"></div>
@@ -43466,9 +43466,9 @@
     </div>
 
     <div class="modal-overlay" id="source-picker-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="picker" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="source-picker-title" data-dialog-kind="picker" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="sources.pickTitle"></h2>
+                <h2 id="source-picker-title" data-i18n="sources.pickTitle"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSourcePicker()">&times;</button>
             </div>
             <div id="source-picker-fact" class="source-picker-fact" hidden>
@@ -43513,7 +43513,7 @@
 
     <!-- Relation Modal -->
     <div class="modal-overlay" id="relation-modal">
-        <div class="modal form-modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal form-modal modal--md" role="dialog" aria-labelledby="relation-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
                 <h2 id="relation-title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.requestCloseRelationModal()">&times;</button>
@@ -43626,7 +43626,7 @@
 
     <!-- Confirmation Modal -->
     <div class="modal-overlay" id="confirmation-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message" data-dialog-kind="decision" aria-modal="true">
             <h2 id="confirm-title"></h2>
             <div class="confirm-message" id="confirm-message"></div>
             <div class="confirm-options" id="confirm-options"></div>
@@ -43639,7 +43639,7 @@
 
     <!-- Relationships Panel Modal -->
     <div class="modal-overlay" id="relationships-modal">
-        <div class="modal modal--lg" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--lg" role="dialog" aria-labelledby="relationships-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
                 <h2 id="relationships-title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.cancelRelationshipsPanel()">&times;</button>
@@ -43655,11 +43655,11 @@
 
     <!-- About Modal -->
     <div class="modal-overlay" id="about-modal">
-        <div class="modal about-modal modal--sm" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal about-modal modal--sm" role="dialog" aria-labelledby="about-title" data-dialog-kind="info" aria-modal="true">
             <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeAboutDialog()">&times;</button>
             <div class="about-header">
                 <svg class="about-logo" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19Z"/><path d="M12 19v3"/></svg>
-                <span class="about-title">Strom <span id="about-version">2.5.0</span></span>
+                <span class="about-title" id="about-title">Strom <span id="about-version">2.5.0</span></span>
             </div>
             <p class="about-description" data-i18n="about.description"></p>
             <!-- How Strom works: About closes, the help window opens (one click). -->
@@ -43736,9 +43736,9 @@
 
     <!-- Settings Dialog -->
     <div class="modal-overlay" id="settings-modal">
-        <div class="modal settings-modal modal--md" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal settings-modal modal--md" role="dialog" aria-labelledby="settings-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="settings.title"></h2>
+                <h2 id="settings-title" data-i18n="settings.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSettingsDialog()">&times;</button>
             </div>
             <!-- Toggles grouped by topic; what the tree draws first, system-level
@@ -44286,9 +44286,9 @@
     <!-- Audit Log Dialog -->
     <!-- Backups / snapshots -->
     <div class="modal-overlay" id="snapshots-modal">
-        <div class="modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal modal--lg" role="dialog" aria-labelledby="snapshots-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="snapshots.title"></h2>
+                <h2 id="snapshots-title" data-i18n="snapshots.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSnapshotsDialog()">&times;</button>
             </div>
             <label class="settings-checkbox snapshots-auto">
@@ -44332,9 +44332,9 @@
 
     <!-- Upcoming anniversaries -->
     <div class="modal-overlay" id="anniversaries-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="anniversaries-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="anniversaries.title"></h2>
+                <h2 id="anniversaries-title" data-i18n="anniversaries.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeAnniversariesDialog()">&times;</button>
             </div>
             <!-- What the menu count means (the next days) and how far the list reaches (T33). -->
@@ -44348,9 +44348,9 @@
 
     <!-- Family wizard: add a whole family in one step -->
     <div class="modal-overlay" id="family-wizard-modal">
-        <div class="modal family-wizard-modal form-modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal family-wizard-modal form-modal modal--md" role="dialog" aria-labelledby="family-wizard-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="familyWizard.title"></h2>
+                <h2 id="family-wizard-title" data-i18n="familyWizard.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeFamilyWizard()">&times;</button>
             </div>
             <div id="family-wizard-anchor" class="wiz-anchor"></div>
@@ -44391,10 +44391,10 @@
     </div>
 
     <div class="modal-overlay" id="audit-log-modal">
-        <div class="modal audit-log-modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal audit-log-modal modal--lg" role="dialog" aria-labelledby="audit-log-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
                 <div class="audit-log-heading">
-                    <h2 class="audit-log-title-text" data-i18n="auditLog.title"></h2>
+                    <h2 id="audit-log-title" class="audit-log-title-text" data-i18n="auditLog.title"></h2>
                     <div class="audit-log-subtitle" id="audit-log-count"></div>
                 </div>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeAuditLogDialog()">&times;</button>
@@ -44442,9 +44442,9 @@
 
     <!-- Export Dialog -->
     <div class="modal-overlay" id="export-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="export-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2><span data-i18n="menu.export"></span><span id="export-modal-tree-name"></span></h2>
+                <h2 id="export-title"><span data-i18n="menu.export"></span><span id="export-modal-tree-name"></span></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeExportDialog()">&times;</button>
             </div>
             <!-- What to export: the whole tree, or only the people the view shows
@@ -44609,9 +44609,9 @@
 
     <!-- Poster Export Dialog -->
     <div class="modal-overlay" id="poster-modal">
-        <div class="modal menu-modal modal--md" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--md" role="dialog" aria-labelledby="poster-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="poster.title"></h2>
+                <h2 id="poster-title" data-i18n="poster.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closePosterDialog()">&times;</button>
             </div>
             <p class="modal-description" data-i18n="poster.description"></p>
@@ -44760,9 +44760,9 @@
 
     <!-- Import Dialog -->
     <div class="modal-overlay" id="import-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="import-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="menu.import"></h2>
+                <h2 id="import-title" data-i18n="menu.import"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeImportDialog()">&times;</button>
             </div>
             <div class="menu-options">
@@ -44800,9 +44800,9 @@
 
     <!-- GEDCOM Result Dialog -->
     <div class="modal-overlay" id="gedcom-result-modal">
-        <div class="modal menu-modal modal--md" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--md" role="dialog" aria-labelledby="gedcom-result-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="gedcom.resultTitle"></h2>
+                <h2 id="gedcom-result-title" data-i18n="gedcom.resultTitle"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeGedcomResultDialog()">&times;</button>
             </div>
             <!-- What the file holds: shown here for "Insert into tree", moved into step 1 of the import guide otherwise (spec 134 §3). -->
@@ -44891,9 +44891,9 @@
 
     <!-- Save Current Data Dialog -->
     <div class="modal-overlay" id="save-current-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="save-current-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="saveCurrent.title"></h2>
+                <h2 id="save-current-title" data-i18n="saveCurrent.title"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSaveCurrentDialog()">&times;</button>
             </div>
             <p class="save-current-message" data-i18n="saveCurrent.message"></p>
@@ -45012,9 +45012,9 @@
 
     <!-- Manual Match Dialog -->
     <div class="modal-overlay" id="merge-manual-dialog">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="merge-manual-dialog-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="merge.manualMatch">Match to existing</h2>
+                <h2 id="merge-manual-dialog-title" data-i18n="merge.manualMatch">Match to existing</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.MergerUI.closeManualMatchDialog()">&times;</button>
             </div>
             <div class="form-group">
@@ -45037,9 +45037,9 @@
 
     <!-- Merge Close Confirmation Dialog -->
     <div class="modal-overlay" id="merge-close-confirm" onclick="if(event.target===this) window.Strom.MergerUI.handleCloseCancel()">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="merge-close-confirm-title" data-dialog-kind="decision" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="merge.closeConfirmTitle">Close merge?</h2>
+                <h2 id="merge-close-confirm-title" data-i18n="merge.closeConfirmTitle">Close merge?</h2>
             </div>
             <p class="merge-close-message" data-i18n="merge.closeConfirmMessage">You have unsaved merge progress.</p>
             <div class="buttons merge-close-buttons">
@@ -45052,9 +45052,9 @@
 
     <!-- Pending Merge Dialog -->
     <div class="modal-overlay" id="pending-merge-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="pending-merge-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="merge.pendingMerges">Pending merges</h2>
+                <h2 id="pending-merge-title" data-i18n="merge.pendingMerges">Pending merges</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closePendingMergeDialog()">&times;</button>
             </div>
             <p class="pending-merge-message" data-i18n="merge.pendingMergeFound">You have a pending merge session</p>
@@ -45069,9 +45069,9 @@
 
     <!-- Person Merge Dialog -->
     <div class="modal-overlay" id="person-merge-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="person-merge-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="personMerge.title">Merge people</h2>
+                <h2 id="person-merge-title" data-i18n="personMerge.title">Merge people</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closePersonMergeDialog()">&times;</button>
             </div>
             <div class="person-merge-content">
@@ -45122,7 +45122,7 @@
 
     <!-- Validation Error Dialog -->
     <div class="modal-overlay" id="file-check-modal">
-        <div class="modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal modal--lg" role="dialog" aria-labelledby="file-check-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
                 <h2 id="file-check-title" data-i18n="validation.validationFailed">The file cannot be imported</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="document.getElementById('file-check-modal').classList.remove('active')">&times;</button>
@@ -45139,9 +45139,9 @@
 
     <!-- Tree Manager Dialog -->
     <div class="modal-overlay" id="tree-manager-modal">
-        <div class="modal tree-manager-modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal tree-manager-modal modal--lg" role="dialog" aria-labelledby="tree-manager-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="treeManager.manageTreesTitle">Manage trees</h2>
+                <h2 id="tree-manager-title" data-i18n="treeManager.manageTreesTitle">Manage trees</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeTreeManagerDialog()">&times;</button>
             </div>
             <div id="tree-manager-search-row" class="tree-manager-search-row" style="display:none;">
@@ -45166,9 +45166,9 @@
 
     <!-- New Tree Dialog -->
     <div class="modal-overlay" id="new-tree-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="new-tree-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="treeManager.newTree">New tree</h2>
+                <h2 id="new-tree-title" data-i18n="treeManager.newTree">New tree</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeNewTreeDialog()">&times;</button>
             </div>
             <div class="form-group">
@@ -45184,9 +45184,9 @@
 
     <!-- Rename Tree Dialog -->
     <div class="modal-overlay" id="rename-tree-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="rename-tree-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="treeManager.renameTitle">Rename</h2>
+                <h2 id="rename-tree-title" data-i18n="treeManager.renameTitle">Rename</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeRenameTreeDialog()">&times;</button>
             </div>
             <div class="form-group">
@@ -45318,9 +45318,9 @@
 
     <!-- Default Person Dialog -->
     <div class="modal-overlay" id="default-person-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="default-person-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="treeManager.defaultPersonViewTitle">Default person and view</h2>
+                <h2 id="default-person-title" data-i18n="treeManager.defaultPersonViewTitle">Default person and view</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeDefaultPersonDialog()">&times;</button>
             </div>
             <p class="modal-description" data-i18n="treeManager.defaultPersonDesc">When opening this tree, focus on:</p>
@@ -45361,9 +45361,9 @@
 
     <!-- Import Tree Dialog -->
     <div class="modal-overlay" id="import-tree-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="import-tree-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="treeManager.importAsNewTree">Import as new tree</h2>
+                <h2 id="import-tree-title" data-i18n="treeManager.importAsNewTree">Import as new tree</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeImportTreeDialog()">&times;</button>
             </div>
             <div class="import-tree-stats">
@@ -45389,7 +45389,7 @@
 
     <!-- New Tree Menu Dialog -->
     <div class="modal-overlay" id="new-tree-menu-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="new-tree-menu-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
                 <h2 id="new-tree-menu-title" data-i18n="treeManager.newTreeMenu">New tree</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeNewTreeMenu()">&times;</button>
@@ -45451,9 +45451,9 @@
 
     <!-- Import File Dialog (for empty state) -->
     <div class="modal-overlay" id="import-file-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="import-file-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="emptyState.importFromFile">Import from File</h2>
+                <h2 id="import-file-title" data-i18n="emptyState.importFromFile">Import from File</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeImportFileDialog()">&times;</button>
             </div>
             <div class="menu-options">
@@ -45484,9 +45484,9 @@
 
     <!-- Export All Dialog -->
     <div class="modal-overlay" id="export-all-modal">
-        <div class="modal menu-modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal menu-modal modal--sm" role="dialog" aria-labelledby="export-all-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="treeManager.exportAll">Export all trees</h2>
+                <h2 id="export-all-title" data-i18n="treeManager.exportAll">Export all trees</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeExportAllDialog()">&times;</button>
             </div>
             <div class="menu-options">
@@ -45512,9 +45512,9 @@
     <!-- Export Focus Dialog -->
     <!-- Password Prompt Dialog (unlock encrypted data) -->
     <div class="modal-overlay" id="password-prompt-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="password-prompt-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="encryption.unlockData">Unlock data</h2>
+                <h2 id="password-prompt-title" data-i18n="encryption.unlockData">Unlock data</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.cancelPasswordPrompt()">&times;</button>
             </div>
             <p class="modal-description" data-i18n="encryption.enterPasswordToView">Enter password to view</p>
@@ -45536,9 +45536,9 @@
 
     <!-- Password Setup Dialog (enable encryption) -->
     <div class="modal-overlay" id="password-setup-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="password-setup-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="encryption.setPassword">Set password</h2>
+                <h2 id="password-setup-title" data-i18n="encryption.setPassword">Set password</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closePasswordSetupDialog()">&times;</button>
             </div>
             <div class="form-warning">
@@ -45567,7 +45567,7 @@
 
     <!-- Export Password Dialog (password for export) -->
     <div class="modal-overlay" id="export-password-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="export-dialog-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
                 <h2 id="export-dialog-title">Export</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeExportPasswordDialog()">&times;</button>
@@ -45688,9 +45688,9 @@
 
     <!-- Newer Version Warning Dialog (View Mode) - Allow viewing, no import -->
     <div class="modal-overlay" id="newer-version-viewmode-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="newer-version-viewmode-title" data-dialog-kind="decision" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="validation.newerDataTitle">Newer data version detected</h2>
+                <h2 id="newer-version-viewmode-title" data-i18n="validation.newerDataTitle">Newer data version detected</h2>
             </div>
             <div class="newer-version-content">
                 <p class="warning-message" data-i18n="validation.newerDataInImport">This file was created with a newer version of the application.</p>
@@ -45738,9 +45738,9 @@
 
     <!-- Embedded Mode Info Dialog -->
     <div class="modal-overlay" id="embedded-info-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="info" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="embedded-info-title" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="embeddedMode.infoTitle">About this file</h2>
+                <h2 id="embedded-info-title" data-i18n="embeddedMode.infoTitle">About this file</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeEmbeddedInfoDialog()">&times;</button>
             </div>
             <div class="embedded-info-content">
@@ -45766,9 +45766,9 @@
     <!-- Existing Export Dialog -->
     <!-- Share (send to a relative) dialog -->
     <div class="modal-overlay" id="share-modal">
-        <div class="modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
+        <div class="modal modal--md" role="dialog" aria-labelledby="share-title" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="share.dialogTitle"></h2>
+                <h2 id="share-title" data-i18n="share.dialogTitle"></h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeShareDialog()">&times;</button>
             </div>
             <p class="modal-description" data-i18n="share.dialogIntro"></p>
@@ -45822,7 +45822,7 @@
 
     <!-- Recipient welcome (opened shared file) -->
     <div class="modal-overlay" id="share-welcome-modal">
-        <div class="modal share-welcome modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal share-welcome modal--sm" role="dialog" aria-labelledby="share-welcome-title" data-dialog-kind="decision" aria-modal="true">
             <div class="share-welcome-icon">Strom</div>
             <h2 id="share-welcome-title"></h2>
             <div id="share-welcome-counts" class="share-welcome-counts"></div>
@@ -45838,7 +45838,7 @@
 
     <!-- Sender: a relative returned the tree -->
     <div class="modal-overlay" id="share-reply-modal">
-        <div class="modal share-welcome modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal share-welcome modal--sm" role="dialog" aria-labelledby="share-reply-title" data-dialog-kind="decision" aria-modal="true">
             <div class="share-welcome-icon">Strom</div>
             <h2 id="share-reply-title"></h2>
             <p id="share-reply-intro" class="modal-description"></p>
@@ -45854,7 +45854,7 @@
 
     <!-- Recipient: preview of an opened change packet (send only changes) -->
     <div class="modal-overlay" id="share-packet-modal">
-        <div class="modal share-welcome modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal share-welcome modal--sm" role="dialog" aria-labelledby="share-packet-title" data-dialog-kind="decision" aria-modal="true">
             <div class="share-welcome-icon">Strom</div>
             <h2 id="share-packet-title"></h2>
             <p id="share-packet-intro" class="modal-description"></p>
@@ -45871,9 +45871,9 @@
     </div>
 
     <div class="modal-overlay" id="existing-export-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="decision" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="existing-export-title" data-dialog-kind="decision" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="viewMode.existingTitle">Tree already exists</h2>
+                <h2 id="existing-export-title" data-i18n="viewMode.existingTitle">Tree already exists</h2>
             </div>
             <p class="modal-description" data-i18n="viewMode.existingMessage">A tree from this export is already in your storage.</p>
             <p id="existing-export-tree-name" class="existing-tree-name"></p>
@@ -45888,9 +45888,9 @@
 
     <!-- Import from View Mode Dialog -->
     <div class="modal-overlay" id="import-view-mode-modal">
-        <div class="modal modal--sm" role="dialog" data-dialog-kind="choice" aria-modal="true">
+        <div class="modal modal--sm" role="dialog" aria-labelledby="import-view-mode-title" data-dialog-kind="choice" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="viewMode.importTitle">Import tree</h2>
+                <h2 id="import-view-mode-title" data-i18n="viewMode.importTitle">Import tree</h2>
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeImportViewModeDialog()">&times;</button>
             </div>
             <p class="modal-description" data-i18n="viewMode.importMessage">Import this tree to your local storage?</p>

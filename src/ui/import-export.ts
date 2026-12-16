@@ -89,7 +89,7 @@ import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData, classifyCryptoError, CryptoFailure } from '../crypto.js';
-import { cryptoErrorText, cryptoFailureText, resetPasswordError } from '../crypto-errors.js';
+import { cryptoErrorText, cryptoFailureText, resetPasswordError, showPasswordError } from '../crypto-errors.js';
 import { validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue } from '../validation.js';
 import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
@@ -1618,17 +1618,11 @@ export const importExportMethods = uiModule({
             decrypted = await decrypt(this.pendingEncryptedImport, password);
         } catch (err) {
             // Wrong password (or another failure, said as what it is):
-            // show the error and keep the dialog open (GitHub #13)
-            if (error) {
-                error.textContent = cryptoErrorText(err);
-                error.style.display = 'block';
-            }
-            // Clear input for retry
+            // show the error and keep the dialog open (GitHub #13);
+            // the field cleared for retry, marked and focused (audit of 16. 12. 2026, point 8)
             const input = document.getElementById('password-prompt-input') as HTMLInputElement;
-            if (input) {
-                input.value = '';
-                input.focus();
-            }
+            if (input) input.value = '';
+            showPasswordError(error, cryptoErrorText(err), input);
             return;
         }
 
@@ -1891,13 +1885,9 @@ export const importExportMethods = uiModule({
                 return;
             }
             modal.classList.add('active');
-            if (error) {
-                // Wrong password only when AES-GCM refused it (GitHub #13).
-                error.textContent = cryptoFailureText(result);
-                error.style.display = 'block';
-            }
             input.value = '';
-            input.focus();
+            // Wrong password only when AES-GCM refused it (GitHub #13); the field marked and focused (audit point 8).
+            showPasswordError(error, cryptoFailureText(result), input);
         };
         this.passwordPromptCallbackManagesDialog = true;
         modal.classList.add('active');

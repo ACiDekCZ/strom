@@ -22,7 +22,13 @@ function dropSubtle(): void {
 
 /** A dialog error line stand-in (no DOM needed). */
 function errorLine(): HTMLElement {
-    return { textContent: '', style: { display: 'none' } } as unknown as HTMLElement;
+    const attrs = new Map<string, string>();
+    return {
+        textContent: '', style: { display: 'none' }, id: '',
+        getAttribute: (n: string) => attrs.get(n) ?? null,
+        setAttribute: (n: string, v: string) => { attrs.set(n, v); },
+        removeAttribute: (n: string) => { attrs.delete(n); },
+    } as unknown as HTMLElement;
 }
 
 afterEach(() => {
@@ -124,5 +130,10 @@ describe('no Web Crypto outside a secure context', () => {
         const submit = errorLine();
         expect(requireCrypto(submit)).toBe(false);
         expect(submit.textContent).toContain('https');
+        // No field to focus: the line itself is said, as an alert (audit of 16. 12. 2026, point 8).
+        expect(submit.getAttribute('role')).toBe('alert');
+        // Opening the dialog again: no alert left over.
+        resetPasswordError(submit);
+        expect(submit.getAttribute('role')).toBeNull();
     });
 });

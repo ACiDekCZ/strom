@@ -78,7 +78,26 @@ function focusInto(overlay: HTMLElement): void {
     (field ?? dialogContainer(overlay)).focus({ preventScroll: true });
 }
 
+let autoNameSeq = 0;
+
+/**
+ * A dialog without a name of its own (no `aria-label`, no `aria-labelledby`)
+ * is named by its first heading (audit of 16. 12. 2026, point 8): the static
+ * dialogs of index.html name theirs, this covers the ones built per open.
+ */
+export function ensureDialogName(overlay: HTMLElement): void {
+    const box = overlay.matches('[role="dialog"], [role="alertdialog"]')
+        ? overlay
+        : overlay.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
+    if (!box || box.hasAttribute('aria-label') || box.hasAttribute('aria-labelledby')) return;
+    const heading = box.querySelector<HTMLElement>('h1, h2, h3');
+    if (!heading || !heading.textContent?.trim()) return;
+    if (!heading.id) heading.id = `dialog-name-${++autoNameSeq}`;
+    box.setAttribute('aria-labelledby', heading.id);
+}
+
 function onOpen(overlay: HTMLElement): void {
+    ensureDialogName(overlay);
     const active = document.activeElement as HTMLElement | null;
     openers.set(overlay, active && active !== document.body && !overlay.contains(active) ? active : null);
     openStack.push(overlay);
@@ -140,6 +159,20 @@ export function topDialog(): HTMLElement | null {
         if (openStack[i].isConnected && isVisible(openStack[i])) return openStack[i];
     }
     return null;
+}
+
+/**
+ * After an alert a form raised has closed, the field to fix takes the focus
+ * (audit of 16. 12. 2026, point 7): focus back on Save made Enter raise the
+ * same alert again. Only while the form is still open and on top.
+ */
+export function focusAfterAlert(formOverlayId: string, field: () => HTMLElement | null | undefined): void {
+    const overlay = document.getElementById(formOverlayId);
+    if (!overlay?.classList.contains('active')) return;
+    const top = topDialog();
+    if (top && top !== overlay) return;
+    const el = field();
+    if (el && el.isConnected && isVisible(el)) el.focus({ preventScroll: false });
 }
 
 /**
