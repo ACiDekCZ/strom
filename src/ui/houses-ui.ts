@@ -73,15 +73,26 @@ export const HOUSE_MANY_ORDER: readonly HouseManyKind[] = ['locate', 'request', 
 /** Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge. */
 const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
 
-/** The houses left out, one line a reason with its count ("location known already: 3"), in the order first met. */
-export function houseManySkippedLines(skipped: readonly HouseTaskSkipped[]): string[] {
+/** The houses left out counted by their reason's text, in the order first met. */
+function houseManySkippedCounts(skipped: readonly HouseTaskSkipped[]): [string, number][] {
     const M = strings.houses.many;
     const counts = new Map<string, number>();
     for (const k of skipped) {
         const reason = M.reason(k.reasonCode);
         counts.set(reason, (counts.get(reason) ?? 0) + 1);
     }
-    return [...counts].map(([reason, n]) => M.reasonLine(reason, n));
+    return [...counts];
+}
+
+/** The houses left out, one line a reason with its count ("location known already: 3"), in the order first met. */
+export function houseManySkippedLines(skipped: readonly HouseTaskSkipped[]): string[] {
+    return houseManySkippedCounts(skipped).map(([reason, n]) => strings.houses.many.reasonLine(reason, n));
+}
+
+/** "Nothing to do" of a town's houses at once: its sentence, then each reason a sentence of its own ("History not researched yet: 2."). */
+export function houseManyNoneText(kind: HouseManyKind, skipped: readonly HouseTaskSkipped[]): string {
+    const M = strings.houses.many;
+    return [M.none(kind), ...houseManySkippedCounts(skipped).map(([reason, n]) => M.reasonSentence(reason, n))].join(' ');
 }
 
 export interface HouseMenuItem {
@@ -936,7 +947,7 @@ export const housesMethods = uiModule({
         const n = preview.houses.length + preview.alive.length;
         const reasons = houseManySkippedLines(preview.skipped);
         if (!n) {
-            this.showToast([M.none(kind), reasons.join(' · ')].filter(Boolean).join(' '), 6000);
+            this.showToast(houseManyNoneText(kind, preview.skipped), 6000);
             return;
         }
         const e = preview.estimate;

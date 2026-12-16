@@ -157,7 +157,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         await expect(menu.getByText('Look up house locations')).toHaveCount(0);
         await expect(menu.getByText('Find the houses’ history…')).toHaveCount(0);
         await menu.getByText('Write stories about the houses').click();
-        await expect(toast(page, 'None of the town’s houses is ready for a story. history not researched yet: 2')).toBeVisible();
+        await expect(toast(page, 'None of the town’s houses is ready for a story. History not researched yet: 2.')).toBeVisible();
         await expect(page.locator('#confirm-title')).toBeHidden();
         expect(asked).toHaveLength(1);
     });

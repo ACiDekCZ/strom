@@ -3,7 +3,7 @@
  */
 
 import type { StringsType } from '../strings.js';
-import { nPl, plPl } from './helpers.js';
+import { capFirstPl, nPl, plPl } from './helpers.js';
 
 export const plPart14: Pick<StringsType, 'houses'> = {
     houses: {
@@ -209,6 +209,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 'house.town': 'miejscowość, nie dom',
             } as Record<string, string>)[code] ?? 'inny powód',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
+            reasonSentence: (reason: string, n: number) => `${capFirstPl(reason)}: ${n}.`,
             none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Żaden dom miejscowości nie potrzebuje wyszukania położenia.'
                 : kind === 'request' ? 'Żaden dom miejscowości nie potrzebuje ustalenia historii.'
                     : 'Żaden dom miejscowości nie jest gotowy na opowieść.',

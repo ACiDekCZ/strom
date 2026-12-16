@@ -15798,6 +15798,7 @@ const stringsEN = {
                 'house.town': 'a town, not a house',
             } as Record<string, string>)[code] ?? 'another reason',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
+            reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
             none: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'None of the town’s houses needs its location looked up.'
                 : kind === 'request' ? 'None of the town’s houses needs its history researched.'
                     : 'None of the town’s houses is ready for a story.',
@@ -31148,6 +31149,7 @@ const stringsCZ: StringsType = {
                 'house.town': 'obec, ne dům',
             } as Record<string, string>)[code] ?? 'jiný důvod',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
+            reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
             none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Žádný z domů obce nepotřebuje dohledat polohu.'
                 : kind === 'request' ? 'Žádný z domů obce nepotřebuje zjistit historii.'
                     : 'Žádný z domů obce není připravený na vyprávění.',
@@ -46388,6 +46390,7 @@ const stringsDE: StringsType = {
                 'house.town': 'ein Ort, kein Haus',
             } as Record<string, string>)[code] ?? 'anderer Grund',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
+            reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
             none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Kein Haus des Ortes braucht eine Lagesuche.'
                 : kind === 'request' ? 'Kein Haus des Ortes braucht eine Geschichte.'
                     : 'Kein Haus des Ortes ist bereit für eine Erzählung.',

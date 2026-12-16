@@ -22,10 +22,10 @@ vi.mock('../house-bridge.js', async importOriginal => {
 });
 
 const { DataManager } = await import('../data.js');
-const { housesMethods, houseManySkippedLines, HOUSE_MANY_ORDER } = await import('../ui/houses-ui.js');
+const { housesMethods, houseManySkippedLines, houseManyNoneText, HOUSE_MANY_ORDER } = await import('../ui/houses-ui.js');
 const { collectHouses } = await import('../houses.js');
 const { housePortraitMethods } = await import('../ui/house-portrait-ui.js');
-const { strings } = await import('../strings.js');
+const { strings, setLanguage, getCurrentLanguage } = await import('../strings.js');
 
 function village(): StromData {
     const persons: Record<string, Person> = {};
@@ -139,7 +139,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         expect(ui.confirms).toHaveLength(0);
         expect(sent.calls).toHaveLength(1);
         const M = strings.houses.many;
-        expect(ui.toasts[0]).toBe(`${M.none('story')} ${M.reasonLine(M.reason('house.story.early'), 2)}`);
+        expect(ui.toasts[0]).toBe(`${M.none('story')} History not researched yet: 2.`);
 
         sent.replies.push(ok({ houses: ['ves-lipnice|1'], tasks: 1 }));
         const no = fakeUi(ALL, false);
@@ -154,5 +154,30 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
             { house: 'A1', reasonCode: 'house.located' }, { house: 'A2', reasonCode: 'house.located' }, { house: 'A3', reasonCode: 'house.weird' },
         ])).toEqual([M.reasonLine(M.reason('house.located'), 2), M.reasonLine(M.reason('house.weird'), 1)]);
         expect(M.reason('house.weird')).toBe(M.reason(''));
+    });
+
+    it('nothing to do: each reason a sentence of its own with a capital letter (1216), in every language', () => {
+        const skipped = [
+            { house: 'A1', reasonCode: 'house.located' }, { house: 'A2', reasonCode: 'house.locate.history' }, { house: 'A3', reasonCode: 'house.located' },
+        ];
+        const before = getCurrentLanguage();
+        const want = {
+            en: 'None of the town’s houses needs its location looked up. Location known already: 2. The house’s history waiting in the queue looks up its location too: 1.',
+            cs: /^Žádný z domů obce nepotřebuje dohledat polohu\. Poloha už je známá: 2\. \p{Lu}[^.]*: 1\.$/u,
+            de: /^Kein Haus des Ortes braucht eine Lagesuche\. Lage schon bekannt: 2\. \p{Lu}[^.]*: 1\.$/u,
+            pl: /^Żaden dom miejscowości nie potrzebuje wyszukania położenia\. Położenie już znane: 2\. \p{Lu}[^.]*: 1\.$/u,
+        } as const;
+        try {
+            for (const [lang, text] of Object.entries(want)) {
+                setLanguage(lang as 'en');
+                const got = houseManyNoneText('locate', skipped);
+                if (typeof text === 'string') expect(got).toBe(text);
+                else expect(got).toMatch(text);
+                // No reason after a full stop in small letters.
+                expect(got).not.toMatch(/\. \p{Ll}/u);
+            }
+        } finally {
+            setLanguage(before);
+        }
     });
 });
