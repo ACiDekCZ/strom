@@ -1259,6 +1259,23 @@ class TreeManagerClass {
     }
 
     /**
+     * How the tree is stored (a switch of the encryption checks every tree by
+     * it, audit of 16. 12. 2026): encrypted or not, and the pooled images its
+     * record names (`e:` encrypted, `p:` plain); null when nothing is stored.
+     * Reads the record itself (throws when the storage does).
+     */
+    async storedForm(id: TreeId): Promise<{ encrypted: boolean; media: string[] } | null> {
+        const raw = await StorageManager.get<unknown>('trees', id);
+        if (raw) {
+            const media = isPooledTree(raw) ? Object.keys(raw.media ?? {}) : [];
+            return { encrypted: encryptedPart(raw) !== null, media };
+        }
+        const head = await StorageManager.get<unknown>('trees', partsHeadKey(id));
+        if (!isPartsHead(head)) return null;
+        return { encrypted: head.sealed === 1, media: Object.keys(head.media ?? {}) };
+    }
+
+    /**
      * Get raw encrypted data for password validation
      */
     async getEncryptedData(id: TreeId): Promise<EncryptedData | null> {
@@ -1512,12 +1529,14 @@ class TreeManagerClass {
      * stale tree) or its write failed. A failure raises strom:save-failed
      * as any save does, unless `quiet`: the caller says it itself (a merge's
      * new tree, P0 N2 - the general toast would speak of lost edits).
+     * `asStored`: the stored data written again (a switch of the encryption),
+     * keeping their version (see saveTreeData).
      */
-    async saveTreeDataConfirmed(id: TreeId, data: StromData, opts: { quiet?: boolean } = {}): Promise<boolean> {
+    async saveTreeDataConfirmed(id: TreeId, data: StromData, opts: { quiet?: boolean; asStored?: boolean } = {}): Promise<boolean> {
         const queued = this.queuedWrites.get(id) ?? 0;
         if (opts.quiet) this.quietWrites.add(id);
         try {
-            this.saveTreeData(id, data);
+            this.saveTreeData(id, data, { asStored: opts.asStored });
             if ((this.queuedWrites.get(id) ?? 0) === queued) return false;
             await this.flush(id);
             return !this.failedWrites.has(id) && this.index.trees.some(t => t.id === id);

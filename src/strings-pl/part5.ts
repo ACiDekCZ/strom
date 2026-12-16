@@ -924,8 +924,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         backupSkipped: (count: number) => `Pominięto nieczytelne drzewa (${count}).`,
         backupEmpty: 'Kopia zapasowa nie zawiera żadnego czytelnego drzewa.',
         snapshotFailed: 'Operacja na kopii zapasowej nie powiodła się.',
-        snapshotLocked: 'Praca z kopiami zapasowymi wymaga odblokowania zaszyfrowanych danych.',
-        reencodeFailed: (count: number) => `Niektórych zapisanych elementów (kopie zapasowe, wpisy zmian) nie udało się przekonwertować i pozostały w pierwotnej postaci (${count}).`
+        snapshotLocked: 'Praca z kopiami zapasowymi wymaga odblokowania zaszyfrowanych danych.'
     },
 
     // Add child - parent selection

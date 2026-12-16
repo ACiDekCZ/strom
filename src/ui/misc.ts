@@ -348,17 +348,8 @@ export const miscMethods = uiModule({
             radio.checked = radio.value === currentLanguage;
         });
 
-        // Set current encryption state
-        const encryptionToggle = document.getElementById('encryption-toggle') as HTMLInputElement;
-        const encryptionStatus = document.getElementById('encryption-status');
-        if (encryptionToggle) {
-            encryptionToggle.checked = SettingsManager.isEncryptionEnabled();
-        }
-        if (encryptionStatus) {
-            encryptionStatus.textContent = SettingsManager.isEncryptionEnabled()
-                ? strings.encryption.encryptionEnabled
-                : strings.encryption.encryptionDisabled;
-        }
+        // Set current encryption state (a switch not finished says so)
+        this.updateEncryptionStatus();
 
         // Set current audit log state
         const auditLogToggle = document.getElementById('audit-log-toggle') as HTMLInputElement;

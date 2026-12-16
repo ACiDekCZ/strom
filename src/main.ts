@@ -1119,6 +1119,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Local data unlocked (startup prompt, the "Unlock" banner, or before an
     // import): reload the tree now readable, then run the data init once.
     UI.onLocalDataUnlocked = async () => {
+        // A switch of the encryption left unfinished goes on with the key now at hand (audit A1).
+        if (!DataManager.isViewMode()) await UI.finishPendingEncryptionSwitch();
         if (!DataManager.isViewMode()) {
             await DataManager.reloadCurrentTree();
             const treeId = DataManager.getCurrentTreeId();
@@ -1141,9 +1143,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     // on disk (IndexedDB): browsers can evict them independently, and a lost
     // flag used to skip the password prompt, load the tree as silently EMPTY
     // and let a subsequent save overwrite the ciphertext (audit K4).
-    if (!SettingsManager.isEncryptionEnabled() && await TreeManager.hasEncryptedTrees()) {
+    // A switch OFF left unfinished keeps encrypted trees on purpose: not a lost flag.
+    if (!SettingsManager.isEncryptionEnabled() && SettingsManager.getEncryptionPending() !== 'off'
+        && await TreeManager.hasEncryptedTrees()) {
         SettingsManager.setEncryption(true);
     }
+    // A switch of the encryption left unfinished (a refused write, the page left
+    // midway, audit A1): settled now when no password is needed, else after the unlock.
+    const switchNeedsUnlock = await UI.settleEncryptionSwitchAtStart();
 
     // Encrypted embedded file: its password decrypts only this file, with a
     // key of its own — the local session key is never replaced (K8).
@@ -1178,8 +1185,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }, 30_000);
 
     const showingEmbedded = DataManager.isViewMode() || DataManager.hasNewerVersionData();
-    if (!showingEmbedded && SettingsManager.isEncryptionEnabled() && !CryptoSession.isUnlocked()
-        && await TreeManager.hasEncryptedTrees()) {
+    if (!showingEmbedded && !CryptoSession.isUnlocked()
+        && (switchNeedsUnlock || (SettingsManager.isEncryptionEnabled() && await TreeManager.hasEncryptedTrees()))) {
         void UI.showLocalUnlockPrompt(async () => {
             await UI.onLocalDataUnlocked?.();
             setTimeout(() => {

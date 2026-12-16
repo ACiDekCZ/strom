@@ -196,7 +196,7 @@ export const encryptionUiMethods = uiModule({
         // share baselines and audit logs. Only when nothing at all is
         // encrypted is there nothing to protect; an unlocked session alone
         // used to let ANY password switch encryption off (review S13).
-        const { findAnyEncryptedRecord, reencodeSideStores } = await import('../encryption-migrate.js');
+        const { findAnyEncryptedRecord } = await import('../encryption-migrate.js');
         const probe = await findAnyEncryptedRecord();
         if (probe) {
             try {
@@ -221,35 +221,20 @@ export const encryptionUiMethods = uiModule({
         const release = holdLeave('export');
 
         try {
-            // Disable encryption setting FIRST (so saves will be unencrypted)
-            SettingsManager.setEncryption(false);
-
-            // Re-save all trees to decrypt them
-            const trees = TreeManager.getTrees();
-            let k = 0;
-            for (const tree of trees) {
-                line?.set(strings.busy.decryptingK(++k, trees.length));
-                const data = await TreeManager.getTreeData(tree.id as TreeId);
-                if (data) {
-                    TreeManager.saveTreeData(tree.id as TreeId, data, { asStored: true });
-                }
-            }
-            await TreeManager.flush();
-
-            // Backups, share baselines and audit logs follow (review S23) —
-            // they used to stay encrypted and unreadable forever.
-            const failed = await reencodeSideStores();
-
+            // Every stored record decrypted and checked (audit of 16. 12. 2026, point 1):
+            // "Encryption disabled" only once nothing encrypted is left.
+            const { switchEncryption } = await import('../encryption-switch.js');
+            const outcome = await switchEncryption('off', (k, n) => line?.set(strings.busy.decryptingK(k, n)));
             this.updateEncryptionStatus();
-            this.showToast(strings.encryption.encryptionDisabled);
-            if (failed > 0) this.showToast(strings.storageSafety.reencodeFailed(failed), 6000);
+            this.showEncryptionSwitchOutcome('off', outcome);
         } catch (err) {
             console.error('Disabling encryption failed', err);
             this.updateEncryptionStatus();
-            this.showToast(strings.errors.saveFailed, 6000);
+            this.showEncryptionSwitchOutcome('off', 'unfinished');
         } finally {
             line?.clear();
             release();
+            this.clearPasswordFields();
             document.getElementById('password-prompt-modal')?.classList.remove('active');
             // Now lock the session
             CryptoSession.lock();
@@ -259,18 +244,88 @@ export const encryptionUiMethods = uiModule({
     },
 
     /**
+     * The one message after a switch of the encryption: switched, or not
+     * finished (the password is still needed, the rest is converted at the
+     * next opening), or switching on encrypted nothing.
+     */
+    showEncryptionSwitchOutcome(mode: 'on' | 'off', outcome: 'done' | 'unfinished' | 'unchanged'): void {
+        // Over the Settings it was switched from, clear of its footer.
+        const opts = { kind: 'encryption-switch', clearOf: '#settings-modal.active .settings-footer' };
+        if (outcome === 'done') {
+            this.showToast(mode === 'on' ? strings.encryption.encryptionEnabled : strings.encryption.encryptionDisabled, undefined, opts);
+        } else if (outcome === 'unchanged') {
+            this.showToast(strings.encryption.switchOnFailed, 8000, opts);
+        } else {
+            this.showToast(mode === 'on' ? strings.encryption.switchOnUnfinished : strings.encryption.switchOffUnfinished, 12000, opts);
+        }
+    },
+
+    /**
+     * A switch of the encryption left unfinished (a refused write, the page
+     * left midway), finished once the session is unlocked: at the unlock of
+     * an opening (or the banner's), before the data are read again. Switched
+     * off in full, the session locks (nothing encrypted is left to read).
+     */
+    async finishPendingEncryptionSwitch(): Promise<void> {
+        const mode = SettingsManager.getEncryptionPending();
+        if (!mode || !CryptoSession.isUnlocked()) return;
+        const { settlePendingSwitchAtStart } = await import('../encryption-switch.js');
+        const outcome = await settlePendingSwitchAtStart();
+        if (outcome === 'none' || outcome === 'needs-unlock') return;
+        if (mode === 'off' && outcome === 'done') {
+            CryptoSession.lock();
+            releaseImageUrls();
+        }
+        this.updateEncryptionStatus();
+        this.showEncryptionSwitchOutcome(mode, outcome);
+    },
+
+    /**
+     * At an opening, before anything asks for the password: a switch left
+     * pending that needs no password is settled now (switching on that
+     * encrypted nothing: encryption off; switching off with nothing
+     * encrypted left: confirmed). True when encrypted records wait for the
+     * password (the switch finishes after the unlock).
+     */
+    async settleEncryptionSwitchAtStart(): Promise<boolean> {
+        const mode = SettingsManager.getEncryptionPending();
+        if (!mode) return false;
+        const { settlePendingSwitchAtStart } = await import('../encryption-switch.js');
+        const outcome = await settlePendingSwitchAtStart();
+        if (outcome === 'needs-unlock') return true;
+        if (outcome !== 'none') this.showEncryptionSwitchOutcome(mode, outcome);
+        return false;
+    },
+
+    /**
+     * The password fields of both password dialogs emptied (audit of
+     * 16. 12. 2026, point 6): after the switch, a cancel, the close button,
+     * so no copy of the password stays in the page.
+     */
+    clearPasswordFields(): void {
+        for (const id of ['password-setup-input', 'password-setup-confirm', 'password-prompt-input']) {
+            const input = document.getElementById(id) as HTMLInputElement | null;
+            if (input) input.value = '';
+        }
+    },
+
+    /**
      * Update encryption status label
      */
     updateEncryptionStatus(): void {
         const status = document.getElementById('encryption-status');
         const toggle = document.getElementById('encryption-toggle') as HTMLInputElement;
+        // A switch not finished says so (audit of 16. 12. 2026, point 1); switching off
+        // the data still encrypted keep the toggle on (unticking it finishes the switch).
+        const pending = SettingsManager.getEncryptionPending();
         if (status) {
-            status.textContent = SettingsManager.isEncryptionEnabled()
-                ? strings.encryption.encryptionEnabled
+            status.textContent = pending === 'on' ? strings.encryption.statusOnUnfinished
+                : pending === 'off' ? strings.encryption.statusOffUnfinished
+                : SettingsManager.isEncryptionEnabled() ? strings.encryption.encryptionEnabled
                 : strings.encryption.encryptionDisabled;
         }
         if (toggle) {
-            toggle.checked = SettingsManager.isEncryptionEnabled();
+            toggle.checked = SettingsManager.isEncryptionEnabled() || pending === 'off';
         }
     },
 
@@ -314,6 +369,7 @@ export const encryptionUiMethods = uiModule({
      */
     closePasswordSetupDialog(): void {
         document.getElementById('password-setup-modal')?.classList.remove('active');
+        this.clearPasswordFields();
         // Reset encryption toggle if user cancels
         this.updateEncryptionStatus();
     },
@@ -366,31 +422,18 @@ export const encryptionUiMethods = uiModule({
             // Unlock session with new password
             await CryptoSession.unlock(password);
 
-            // Enable encryption in settings
-            SettingsManager.setEncryption(true);
-
-            // Re-save all trees to encrypt them immediately
-            const trees = TreeManager.getTrees();
-            let k = 0;
-            for (const tree of trees) {
-                line?.set(strings.busy.encryptingK(++k, trees.length));
-                const data = await TreeManager.getTreeData(tree.id as TreeId);
-                if (data) {
-                    TreeManager.saveTreeData(tree.id as TreeId, data, { asStored: true });
-                }
-            }
-            await TreeManager.flush();
-
-            // Backups, share baselines and audit logs are encrypted too
-            // (review S23) — they used to keep plaintext copies of the data.
-            const { reencodeSideStores } = await import('../encryption-migrate.js');
-            const failed = await reencodeSideStores();
+            // Every stored record encrypted and checked (audit of 16. 12. 2026, point 1):
+            // "Encryption enabled" only once nothing is left in plain text.
+            const { switchEncryption } = await import('../encryption-switch.js');
+            const outcome = await switchEncryption('on', (k, n) => line?.set(strings.busy.encryptingK(k, n)));
+            // Nothing encrypted: encryption stays off, the key is not kept.
+            if (outcome === 'unchanged') CryptoSession.lock();
 
             // Close dialog and update UI
+            this.clearPasswordFields();
             document.getElementById('password-setup-modal')?.classList.remove('active');
             this.updateEncryptionStatus();
-            this.showToast(strings.encryption.encryptionEnabled);
-            if (failed > 0) this.showToast(strings.storageSafety.reencodeFailed(failed), 6000);
+            this.showEncryptionSwitchOutcome('on', outcome);
         } catch (err) {
             if (error) {
                 error.textContent = cryptoErrorText(err, 'encrypt');
@@ -474,8 +517,9 @@ export const encryptionUiMethods = uiModule({
                 const salt = new Uint8Array(atob(this.pendingEncryptedData.salt).split('').map(c => c.charCodeAt(0)));
                 await CryptoSession.unlock(password, salt);
 
-                // Close dialog
+                // Close dialog (its field emptied: the password is passed on, not kept in the page)
                 document.getElementById('password-prompt-modal')?.classList.remove('active');
+                input.value = '';
 
                 // Call callback
                 const callback = this.passwordPromptCallback;
@@ -523,11 +567,9 @@ export const encryptionUiMethods = uiModule({
         this.passwordPromptOnCancel = null;
         onCancel?.();
 
-        // Reset encryption checkbox to checked (if it was being disabled)
-        if (SettingsManager.isEncryptionEnabled()) {
-            const toggle = document.getElementById('encryption-toggle') as HTMLInputElement;
-            if (toggle) toggle.checked = true;
-        }
+        this.clearPasswordFields();
+        // The encryption toggle back as the stored state says (it was being unticked).
+        this.updateEncryptionStatus();
     },
 
     /**
@@ -545,7 +587,12 @@ export const encryptionUiMethods = uiModule({
      * "Unlock" banner so the prompt can always be reopened (review V3).
      */
     async showLocalUnlockPrompt(onUnlocked?: () => Promise<void>): Promise<boolean> {
-        const probe = await TreeManager.getFirstEncryptedData();
+        let probe = await TreeManager.getFirstEncryptedData();
+        // A switch of the encryption left pending may have encrypted only a backup or a log so far.
+        if (!probe && SettingsManager.getEncryptionPending()) {
+            const { findAnyEncryptedRecord } = await import('../encryption-migrate.js');
+            probe = await findAnyEncryptedRecord();
+        }
         if (!probe) return true;
         return new Promise<boolean>((resolve) => {
             this.setPendingEncryptedData(probe);

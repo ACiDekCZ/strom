@@ -365,9 +365,25 @@ class SettingsManagerClass {
         return this.settings.encryption;
     }
 
-    setEncryption(enabled: boolean): void {
+    /**
+     * The write mode of the encryption, and with `pending` the switch still
+     * to finish (audit of 16. 12. 2026, point 1): every stored record is not
+     * in that mode yet. Stored together, in one write. Without `pending` a
+     * switch noted stays.
+     */
+    setEncryption(enabled: boolean, pending?: 'on' | 'off' | null): void {
         this.settings.encryption = enabled;
+        if (pending !== undefined) {
+            if (pending) this.settings.encryptionPending = pending;
+            else delete this.settings.encryptionPending;
+        }
         this.save();
+    }
+
+    /** A switch of the encryption not finished yet (see setEncryption): its target, or null. */
+    getEncryptionPending(): 'on' | 'off' | null {
+        const p = this.settings.encryptionPending;
+        return p === 'on' || p === 'off' ? p : null;
     }
 
     isAuditLogEnabled(): boolean {

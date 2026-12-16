@@ -7185,8 +7185,7 @@ const stringsEN = {
         backupSkipped: (count: number) => `${count} ${count === 1 ? 'tree' : 'trees'} could not be read and ${count === 1 ? 'was' : 'were'} skipped.`,
         backupEmpty: 'The backup contains no readable trees.',
         snapshotFailed: 'The backup operation failed.',
-        snapshotLocked: 'Unlock the encrypted data to work with backups.',
-        reencodeFailed: (count: number) => `${count} stored ${count === 1 ? 'item' : 'items'} (backups, logs) could not be converted and keep their previous form.`
+        snapshotLocked: 'Unlock the encrypted data to work with backups.'
     },
 
     // Add child - parent selection
@@ -8846,6 +8845,11 @@ const stringsEN = {
         minLength: 'Password must be at least 6 characters',
         encryptionEnabled: 'Encryption enabled',
         encryptionDisabled: 'Encryption disabled',
+        statusOnUnfinished: 'Enabled – conversion not finished',
+        statusOffUnfinished: 'Switching off – conversion not finished',
+        switchOnUnfinished: 'Encryption could not be completed for all stored data. The password is still needed; the conversion finishes at the next opening.',
+        switchOffUnfinished: 'Switching encryption off was not completed: part of the stored data is still encrypted. The password is still needed; the conversion finishes at the next unlock.',
+        switchOnFailed: 'Encryption could not be switched on; the data stay unencrypted.',
         unlockData: 'Unlock data',
         decryptionFailed: 'Failed to decrypt data',
         encryptionFailed: 'Failed to encrypt data',
@@ -22909,8 +22913,7 @@ const stringsCZ: StringsType = {
         backupSkipped: (count: number) => `Nečitelné stromy byly přeskočeny (${count}).`,
         backupEmpty: 'Záloha neobsahuje žádný čitelný strom.',
         snapshotFailed: 'Operace se zálohou selhala.',
-        snapshotLocked: 'Pro práci se zálohami je potřeba odemknout zašifrovaná data.',
-        reencodeFailed: (count: number) => `Některé uložené položky (zálohy, záznamy změn) se nepodařilo převést a zůstaly v původní podobě (${count}).`
+        snapshotLocked: 'Pro práci se zálohami je potřeba odemknout zašifrovaná data.'
     },
 
     // Add child - parent selection
@@ -24540,6 +24543,11 @@ const stringsCZ: StringsType = {
         minLength: 'Heslo musí mít alespoň 6 znaků',
         encryptionEnabled: 'Šifrování zapnuto',
         encryptionDisabled: 'Šifrování vypnuto',
+        statusOnUnfinished: 'Zapnuto – převod nedokončen',
+        statusOffUnfinished: 'Vypíná se – převod nedokončen',
+        switchOnUnfinished: 'Zašifrovat se nepodařilo všechna uložená data. Heslo je třeba si ponechat; převod se dokončí při dalším otevření.',
+        switchOffUnfinished: 'Vypnutí šifrování se nedokončilo: část uložených dat zůstala zašifrovaná. Heslo je třeba si ponechat; převod se dokončí při dalším odemčení.',
+        switchOnFailed: 'Šifrování se nepodařilo zapnout, data zůstala nešifrovaná.',
         unlockData: 'Odemknout data',
         decryptionFailed: 'Nepodařilo se dešifrovat data',
         encryptionFailed: 'Nepodařilo se zašifrovat data',
@@ -38321,8 +38329,7 @@ const stringsDE: StringsType = {
         backupSkipped: (count: number) => `${count} ${count === 1 ? 'Stammbaum konnte' : 'Stammbäume konnten'} nicht gelesen werden und ${count === 1 ? 'wurde' : 'wurden'} übersprungen.`,
         backupEmpty: 'Die Sicherung enthält keinen lesbaren Stammbaum.',
         snapshotFailed: 'Der Vorgang mit der Sicherung ist fehlgeschlagen.',
-        snapshotLocked: 'Für die Arbeit mit Sicherungen die verschlüsselten Daten entsperren.',
-        reencodeFailed: (count: number) => `${count} gespeicherte ${count === 1 ? 'Element' : 'Elemente'} (Sicherungen, Protokolle) konnten nicht umgewandelt werden und bleiben unverändert.`
+        snapshotLocked: 'Für die Arbeit mit Sicherungen die verschlüsselten Daten entsperren.'
     },
 
     // Add child - parent selection
@@ -39906,6 +39913,11 @@ const stringsDE: StringsType = {
         minLength: 'Das Passwort muss mindestens 6 Zeichen lang sein',
         encryptionEnabled: 'Verschlüsselung aktiviert',
         encryptionDisabled: 'Verschlüsselung deaktiviert',
+        statusOnUnfinished: 'Aktiviert – Umstellung nicht abgeschlossen',
+        statusOffUnfinished: 'Wird deaktiviert – Umstellung nicht abgeschlossen',
+        switchOnUnfinished: 'Nicht alle gespeicherten Daten konnten verschlüsselt werden. Das Passwort wird weiterhin gebraucht; die Umstellung wird beim nächsten Öffnen abgeschlossen.',
+        switchOffUnfinished: 'Das Deaktivieren der Verschlüsselung wurde nicht abgeschlossen: Ein Teil der gespeicherten Daten ist noch verschlüsselt. Das Passwort wird weiterhin gebraucht; die Umstellung wird beim nächsten Entsperren abgeschlossen.',
+        switchOnFailed: 'Die Verschlüsselung konnte nicht aktiviert werden; die Daten bleiben unverschlüsselt.',
         unlockData: 'Daten entsperren',
         decryptionFailed: 'Daten konnten nicht entschlüsselt werden',
         encryptionFailed: 'Daten konnten nicht verschlüsselt werden',

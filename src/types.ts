@@ -2803,6 +2803,12 @@ export interface AppSettings {
     theme: ThemeMode;  // default: 'system'
     language: LanguageSetting;  // default: 'system'
     encryption: boolean;  // default: false - whether data encryption is enabled
+    /**
+     * A switch of the encryption not finished (audit of 16. 12. 2026, point 1):
+     * some stored record is not in this mode yet; `encryption` is already the
+     * target. Finished at the next unlock or opening. Never the password.
+     */
+    encryptionPending?: 'on' | 'off';
     auditLog: boolean;  // default: false - whether audit log is enabled
     suggestDuplicates?: boolean;  // default: true - hint similar persons on entry
     minimap?: boolean;  // default: true - overview minimap for large trees
