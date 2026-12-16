@@ -915,6 +915,15 @@ export const materialViewerMethods = uiModule({
         if (canAttach) action(m.attach, () => this.openAttachDialog([item], { personId: st.ctx.personId ?? this.materialContextPerson() }), { primary: true, write: !inTree, id: 'attach' });
         // Create a source from this file… (spec 102 §5): the second action, the same conditions as Link to….
         if (canMakeSource && this.canEditSources()) action(m.makeSource, () => void this.makeSourceFromMaterial(item, { personId: this.materialContextPerson() }), { write: !inTree, id: 'makeSource' });
+        // Mark in the photo (spec 188 §2.1, §12): over the image shown; an older research's file greyed with its sentence.
+        // Marking needs the image on the stage (a research's file not loaded: greyed).
+        const mark = isViewableImage(item) ? this.regionMarkOffer(item, ctx) : null;
+        if (mark) {
+            const older = 'older' in mark;
+            const shown = st.stageImage === item.key;
+            action(m.regions.markAct, () => { if (shown) this.startRegionMarking(item); }, { id: 'markRegions', write: !older && mark.write });
+            if (older || !shown) actions.lastElementChild?.setAttribute('aria-disabled', 'true');
+        }
         // Task for the agent… (spec 173 U4 §1): a research's file, behind its gate; greyed while the research is off.
         const taskGate = this.agentTaskGate();
         if (taskGate && agentTaskAttachable(item)) {
@@ -967,6 +976,7 @@ export const materialViewerMethods = uiModule({
         }
         if ((writes || edit === 'off') && !up) foot.appendChild(h('p', 'mv-off', m.actionsWhenRunning));
         if (actions.childElementCount) foot.appendChild(actions);
+        if (mark && 'older' in mark) foot.appendChild(h('p', 'mv-sentence is-muted mv-mark-older', m.regions.olderResearch));
 
         panel.append(head, body, h('div', 'mv-gap'), more);
         // A file still on its way: its details only, no actions until it comes (spec 116 §5).
