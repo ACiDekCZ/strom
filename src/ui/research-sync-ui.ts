@@ -254,6 +254,13 @@ const blockedSub = (): string => strings.sync.blockedSub(currentAppBrowser() ===
 const heldLocks = new Set<TreeId>();
 /** A send pending this long with no tries said is stuck: it goes again. */
 const STUCK_PENDING_MS = 5 * 60 * 1000;
+/**
+ * When a research's bridge answered again after it was asked in this page and did not (ms): a send left
+ * unfinished is counted stuck only from then — the research first writes what it took before it stopped (1216).
+ */
+const bridgeBackAt = new Map<string, number>();
+/** Sends the research no longer knows that went once more from this page (by their mark): never a second time. */
+const unknownSentAgain = new Set<string>();
 /** Edits unsent this long are "only in the browser" again (the storage pill shows). */
 const RESEARCH_HOLD_MS = 10 * 60 * 1000;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1382,6 +1389,8 @@ export const researchSyncMethods = uiModule({
             matchesBase: fps.matchesBase,
             current: fps.current,
             bridgeUp: !!rt?.up,
+            // Asked in this page and not running (or not answering), not merely busy: a send left unfinished waits (1216).
+            bridgeDown: !!rt && !rt.up && !rt.busy,
             safari,
             remoteHead,
             ownHead: link.sent?.state === 'written' && link.sent.ownBase ? link.sent.replyHead ?? '' : '',
@@ -1479,6 +1488,7 @@ export const researchSyncMethods = uiModule({
             // An address of another research (the port went to another tree's bridge): not ours.
             if (status && status.treeId !== researchId) { status = null; why = 'refused'; }
             const downSince = status ? 0 : (prev?.up || !prev?.downSince ? Date.now() : prev.downSince);
+            if (status && prev && !prev.up) bridgeBackAt.set(researchId, Date.now());
             runtime.set(researchId, { up: !!status, checkedAt: Date.now(), status, blocked: !status && blocked, downSince,
                 busyUntil: busyFor ? Date.now() + busyFor : 0, why: status ? '' : why });
             // Down: the research builds its search index again when it comes back, its first query waits longer (spec 165 §7).
@@ -1712,13 +1722,27 @@ export const researchSyncMethods = uiModule({
         if (sent.thenLoad && Date.now() - Date.parse(sent.at) > THEN_LOAD_MAX_AGE_MS) {
             TreeManager.patchResearchLink(treeId, { sent: { ...sent, thenLoad: false } });
         }
-        const fate = pendingSendFate(sent, treeId, link.id, status);
+        let fate = pendingSendFate(sent, treeId, link.id, status);
         if (fate === null) return;
+        const mine = DataManager.getCurrentTreeId() === treeId && !link.copy;
+        // The research lists its sends and has none of this one (the research stopped before it took it in): it
+        // goes once more, as it would have gone (1216) — the research never had it, nothing is written twice.
+        if (fate.unknown) {
+            const mark = sent.intake || sent.at;
+            if (mine && !unknownSentAgain.has(mark)) {
+                unknownSentAgain.add(mark);
+                void this.postResearchSend(treeId, { auto: true, again: true, ...(sent.thenLoad ? { thenLoad: true } : {}) });
+                return;
+            }
+            fate = { ...fate, state: 'discarded', unknown: false };
+        }
         if (fate.state === 'pending') {
             // Stuck: the research is not trying it again (no tries said) and
-            // it has been a while — send again (a send is idempotent).
-            const age = Date.now() - Date.parse(sent.at);
-            if (!fate.tries && age > STUCK_PENDING_MS && DataManager.getCurrentTreeId() === treeId && !link.copy) {
+            // it has been a while — send again (a send is idempotent). Counted from
+            // when the research runs again, if it did not in this page: it first writes
+            // what it took before it stopped (1216).
+            const age = Date.now() - Math.max(Date.parse(sent.at), bridgeBackAt.get(link.id) ?? 0);
+            if (!fate.tries && age > STUCK_PENDING_MS && mine) {
                 void this.postResearchSend(treeId, { auto: true, again: true });
             }
             return;
@@ -2514,8 +2538,14 @@ export const researchSyncMethods = uiModule({
         sendingTree = treeId;
         // Before this tree first goes to the research from this browser: a backup, whatever the setting
         // (not while the page is being left — the send must go at once).
+        // A backup that throws never leaves the send marked as going (a spinner without end, 1216): it goes as after a
+        // backup that did not succeed.
         if (active && DataManager.getCurrentTreeId() === treeId && !again && !opts.keepalive && !researchAutoState(treeId).firstSendBackup) {
-            if (await DataManager.snapshotNow('pre-first-send')) patchResearchAutoState(treeId, { firstSendBackup: true });
+            try {
+                if (await DataManager.snapshotNow('pre-first-send')) patchResearchAutoState(treeId, { firstSendBackup: true });
+            } catch (err) {
+                console.warn('The backup before the first send failed', err);
+            }
         }
         if (autoTimerTree === treeId) this.clearResearchAutoTimer();
         this.refreshResearchSyncUi();
@@ -3854,6 +3884,17 @@ export const researchSyncMethods = uiModule({
                 actions: [{ action: 'send', label: s.sendNow, asLink: true }] }),
             // An archive, or a research waiting for its agent: a send is written at once.
             sending: () => ({ tone: 'quiet', title: shownArchive ? s.markWriting : s.markSending, spinner: true }),
+            // A send left unfinished and the research not running (1216): it waits, no spinner; its answer is asked
+            // once the research runs. Not running is said in its words (never beside "Sending…").
+            sendWaits: () => {
+                const conn = link ? this.researchConnectionNote(link.id) : null;
+                const thenLoad = !!state.sent?.thenLoad;
+                const writes = !!state.sent?.writing || archive;
+                const sub = conn?.warn ? `${conn.title}. ${conn.sub}`
+                    : !thenLoad ? s.sendWaitsSub : writes ? s.waitsResearchSub : `${s.stateBridgeDown}. ${s.waitThenLoadSub}`;
+                return { tone: conn?.warn ? 'warn' : 'quiet', title: thenLoad ? s.waitsResearch : s.sendWaitsTitle, sub,
+                    actions: [...start.map(a => ({ ...a, asLink: true })), ...(thenLoad ? [{ action: 'cancelLoad', label: s.cancelLoad, asLink: true }] : [])] };
+            },
             autoBridgeDown: () => shownArchive
                 ? { tone: 'warn', title: s.archiveBridgeDownSince(whenMs(rt?.downSince ?? 0) || changed), sub: s.archiveBridgeDownSub(edits), actions: start }
                 : { tone: 'warn', title: s.stateBridgeDown, sub: s.autoBridgeDownSub(changed), actions: start },
@@ -3877,7 +3918,7 @@ export const researchSyncMethods = uiModule({
         const b = blocks[state.kind]();
         // How the research is reached, said in every other state too (A1): not running, stuck, or turning this app down.
         const connNote = link ? this.researchConnectionNote(link.id) : null;
-        if (connNote && !['bridgeDown', 'unsentBridgeDown', 'autoBridgeDown', 'writtenConflicts', 'rejected', 'safari', 'stale'].includes(state.kind)) {
+        if (connNote && !['bridgeDown', 'unsentBridgeDown', 'autoBridgeDown', 'writtenConflicts', 'rejected', 'safari', 'stale', 'sendWaits'].includes(state.kind)) {
             b.sub = [b.sub, `${connNote.title}.`, connNote.sub].filter(Boolean).join(' ');
             if (connNote.warn) b.tone = 'warn';
         }
@@ -4469,6 +4510,13 @@ export const researchSyncMethods = uiModule({
                 + `<span class="research-sync-pill-label" onclick="${call('openResearchSyncMenu')}">${esc(s.waitThenLoad)}</span>`, s.waitThenLoad);
             return;
         }
+        // "Send, then load" left unfinished, the research not running: it waits for the research, no spinner (1216).
+        if (kind === 'sendWaits' && state.sent?.thenLoad) {
+            // The quiet dot of a research not running in the spinner's place (below 1600 px the pill is only that).
+            set('is-wait', '<span class="research-sync-mark-ghost" aria-hidden="true"></span>'
+                + `<span class="research-sync-pill-label" onclick="${call('openResearchSyncMenu')}">${esc(s.waitsResearch)}</span>`, s.waitsResearch);
+            return;
+        }
         // Sent by hand: the Send button while changes wait and the bridge runs.
         if (!auto) {
             if (safariBrowser()) { hide(); return; }
@@ -4486,12 +4534,13 @@ export const researchSyncMethods = uiModule({
             if (kind !== 'unsent' && kind !== 'notTaken') {
                 if (quietMarkOff) { hide(); return; }
                 // In its place the quiet mark (in step, or the research not running), at the end next to the tree switcher.
-                const down = kind === 'bridgeDown' || kind === 'unsentBridgeDown';
+                const down = kind === 'bridgeDown' || kind === 'unsentBridgeDown' || kind === 'sendWaits';
                 // Changes waiting for a research that is not running: their number stays in sight beside the mark (audit 017 a-D6).
                 const waiting = kind === 'unsentBridgeDown' ? this.researchRestingWaitingCount() : 0;
                 const lwm = researchAutoState(ctx.treeId).lastWritten;
                 const downWord = bridgeDownWord(ctx.link.id);
                 const label = waiting ? `${downWord} · ${s.waitingN(waiting)}`
+                    : kind === 'sendWaits' ? s.sendWaitsMark
                     : down ? (lwm && !runtime.get(ctx.link.id)?.busy ? s.markBridgeDown(when(lwm.at)) : downWord) : lwm ? s.writtenAt(when(lwm.at)) : s.stateInSync;
                 set('is-send is-reserved', `<button type="button" class="research-sync-mark research-sync-mark--reserved${waiting ? ' research-sync-mark--count' : ''}" id="research-sync-mark" data-look="${down ? 'ghost' : 'dot'}"`
                     + ` title="${esc(label)}" aria-label="${esc(label)}" onclick="${call('openResearchSyncMenu')}">`
@@ -4542,6 +4591,10 @@ export const researchSyncMethods = uiModule({
         } else if (kind === 'sentPending') {
             look = 'ring';
             label = s.markPending(when(state.sent?.at));
+        } else if (kind === 'sendWaits') {
+            // Left unfinished, the research not running (1216): quiet, no spinner.
+            look = 'ghost';
+            label = s.sendWaitsMark;
         } else if (kind === 'bridgeDown' || kind === 'autoBridgeDown') {
             look = 'ghost';
             label = lw && !runtime.get(ctx.link.id)?.busy ? s.markBridgeDown(when(lw.at)) : bridgeDownWord(ctx.link.id);
@@ -4682,6 +4735,7 @@ export const researchSyncMethods = uiModule({
                 : !this.researchHoldsForUndo(link) ? t.statusUndoneKept(when(state.sent?.at)) : t.statusUndone(when(state.sent?.at)),
                 warn: true, action: 'sendAgain' };
             case 'sentPending': case 'waitThenLoad': return { text: strings.sync.markPending(when(state.sent?.at)), warn: false };
+            case 'sendWaits': return { text: state.sent?.thenLoad ? strings.sync.waitsResearch : strings.sync.sendWaitsMark, warn: false };
             case 'autoBridgeDown':
                 if (runtime.get(link.id)?.why === 'denied') return { text: t.statusBlocked, warn: true };
                 if (archive) {

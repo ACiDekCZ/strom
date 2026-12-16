@@ -166,6 +166,26 @@ describe('sending by itself, the archive, one-time notices', () => {
         expect(researchSyncState(input({ matchesBase: false, sending: true })).kind).toBe('unsent');
     });
 
+    it('a send left unfinished and the research not running: it waits, never a spinner without end (1216)', () => {
+        const writing = link({ sent: sent({ writing: true }) });
+        const thenLoad = link({ sent: sent({ thenLoad: true }) });
+        const pending = link({ sent: sent() });
+        const at = (extra: Partial<ResearchSyncInput>) => researchSyncState(input({ auto: true, matchesBase: false, current: 'fp-sent', ...extra }));
+        // Asked and down: waiting, with what was sent.
+        expect(at({ link: writing, bridgeDown: true }).kind).toBe('sendWaits');
+        expect(at({ link: pending, archive: true, bridgeDown: true }).kind).toBe('sendWaits');
+        expect(at({ link: thenLoad, bridgeDown: true })).toMatchObject({ kind: 'sendWaits', sent: { thenLoad: true } });
+        // Not asked yet in this page, or running: as before.
+        expect(at({ link: writing }).kind).toBe('sending');
+        expect(at({ link: writing, bridgeUp: true }).kind).toBe('sending');
+        expect(at({ link: thenLoad, bridgeUp: true }).kind).toBe('waitThenLoad');
+        // A send going right now stays "sending"; one waiting in the research's inbox stays as it was.
+        expect(at({ link: writing, bridgeDown: true, sending: true }).kind).toBe('sending');
+        expect(at({ link: pending, bridgeDown: true }).kind).toBe('sentPending');
+        // Edits after a send being written: they wait with it (before: the spinner of that send).
+        expect(at({ link: writing, bridgeDown: true, current: 'fp-edited' }).kind).toBe('sendWaits');
+    });
+
     it('written: the last write, after the new version loaded too', () => {
         const w = { at: '2026-10-02T14:32:00Z', changes: 6, conflicts: 0 };
         expect(researchSyncState(input({ auto: true, written: w })).kind).toBe('written');
@@ -300,6 +320,22 @@ describe('what became of a send', () => {
         expect(state(pendingSendFate(sent(), 'tree_1', RID, { inbox: empty, head: 'bbbbbbb', lastIntake: { id: 'I0042', at: '2026-10-02T14:40:00Z' } }))).toBe('written');
         expect(state(pendingSendFate(sent(), 'tree_1', RID, { inbox: empty, head: 'aaaaaaa', lastIntake: { id: 'I0041', at: '2026-10-01T09:00:00Z' } }))).toBe('discarded');
         expect(state(pendingSendFate(sent(), 'tree_1', RID, { inbox: empty, head: 'aaaaaaa', lastIntake: null }))).toBe('discarded');
+    });
+
+    it('a send the research lists no record of while it lists older ones: unknown, to go once more (1216)', () => {
+        const rec = (extra: Record<string, unknown>) => ({ intake: 'R0', at: '2026-10-02T10:00:00Z', changes: 2, tree: 'tree_1', sent: 'fp-old', decidedAt: '', reason: '', state: 'written', ...extra });
+        const s = sent({ intake: 'R1', writing: true });
+        const ask = (sends: unknown[], extra: Record<string, unknown> = {}) =>
+            pendingSendFate(s, 'tree_1', RID, { inbox: { trees: [], material: 0 }, head: 'aaaaaaa', lastIntake: null, sends: sends as never, ...extra });
+        expect(ask([rec({})])).toMatchObject({ state: 'pending', unknown: true });
+        // Something written there since: written, as before.
+        expect(state(ask([rec({})], { head: 'bbbbbbb' }))).toBe('written');
+        // Still in the inbox: pending, known.
+        expect(ask([rec({})], { inbox: inbox('fp-sent') })?.unknown).toBeUndefined();
+        // Only newer records (this one fell out of the list): as before.
+        expect(ask([rec({ at: '2026-10-03T10:00:00Z' })])?.unknown).toBeUndefined();
+        // No inbox said, listed sends without it: still unknown, not "nothing known".
+        expect(pendingSendFate(s, 'tree_1', RID, { inbox: null, head: 'aaaaaaa', lastIntake: null, sends: [rec({})] as never })).toMatchObject({ unknown: true });
     });
 
     it('an older research without an inbox: unknown', () => {

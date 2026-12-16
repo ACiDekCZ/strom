@@ -86,8 +86,10 @@ describe('the search\'s state for the panel (§5)', () => {
         expect(regionsFindLive(running)).toBe(true);
     });
 
-    it('a request on its way shows as running; a refusal says why', () => {
-        expect(regionsFindShown({}, { asking: true }, none)).toEqual({ state: 'running' });
+    it('a request on its way shows as sending (finding 5); a refusal says why', () => {
+        // On its way (a busy bridge tried again): sending, never "the agent looks" before the research took it.
+        expect(regionsFindShown({}, { asking: true }, none)).toEqual({ state: 'sending' });
+        expect(regionsFindShown({ regionsFind: { task: 'T12', state: 'queued' as const, ahead: 2, at } }, { asking: true }, none)).toEqual({ state: 'sending' });
         expect(regionsFindShown({}, { refused: 'Agent nemá přístup.' }, none)).toEqual({ state: 'refused', reason: 'Agent nemá přístup.' });
     });
 

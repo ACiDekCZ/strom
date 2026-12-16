@@ -1347,6 +1347,67 @@ test('a write that takes longer (202): "writing" until the status says written; 
     await expect(block(page)).toHaveAttribute('data-state', 'written');
 });
 
+/**
+ * 1216: a send left unfinished (written by the research, or "send, then load") and the research not running
+ * at the next start: no spinner without end — it waits, quietly; when the research runs, its answer settles it.
+ */
+async function leftWriting(page: Page, thenLoad = false): Promise<FakeBridge> {
+    const bridge = await autoTree(page);
+    bridge.syncReply = { status: 202, body: { ok: true, inbox: false, pending: true, changes: 6 } };
+    await editJan(page);
+    if (thenLoad) await page.evaluate(() => { void window.Strom.UI.researchSendNow({ thenLoad: true }); });
+    else await page.clock.fastForward(QUIET + 1000);
+    await expect.poll(() => bridge.posts.length).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('pending');
+    // The research stops before it wrote it; the page starts again.
+    bridge.down = true;
+    await page.reload();
+    await poll(page);
+    return bridge;
+}
+
+test('1216: a send being written, the research not running at the start: "waiting to be sent", no spinner; running again, it is written', async ({ page }) => {
+    const bridge = await leftWriting(page);
+    await expect(mark(page)).toHaveAttribute('data-look', 'ghost');
+    await expect(mark(page).locator('.busy-spin')).toHaveCount(0);
+    await expect(mark(page)).toHaveAttribute('aria-label', /Waiting to be sent – goes once the research is running/);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'sendWaits');
+    await expect(block(page)).toContainText('Waiting to be sent');
+    await expect(block(page)).not.toContainText('Sending');
+    await expect(page.locator('.research-sync-menu .busy-spin, #actions-menu .busy-spin')).toHaveCount(0);
+    await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+    // The research wrote what it took when it ran again: settled as written, nothing sent twice.
+    Object.assign(bridge.sends[0], { state: 'written', decidedAt: new Date().toISOString() });
+    bridge.down = false;
+    await poll(page);
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('written');
+    expect(bridge.posts).toHaveLength(1);
+});
+
+test('1216: a send the research never took in (stopped before), running again: it goes once more, once', async ({ page }) => {
+    const bridge = await leftWriting(page);
+    // The research lists an older send of its own, not this one.
+    bridge.sends.splice(0, bridge.sends.length, { intake: 'R20261001090000000-old0', at: '2026-10-01T09:00:00Z', state: 'written', changes: 1, tree: 'x', sent: 'y', decidedAt: '2026-10-01T09:00:00Z' });
+    bridge.syncReply = WRITE;
+    bridge.down = false;
+    await poll(page);
+    await expect.poll(() => bridge.posts.length).toBe(2);
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('written');
+    await poll(page);
+    expect(bridge.posts).toHaveLength(2);
+});
+
+test('1216: "send, then load" left unfinished, the research not running: "waiting for the research", no spinner', async ({ page }) => {
+    await leftWriting(page, true);
+    await expect(pill(page)).toHaveClass(/is-wait/);
+    await expect(pill(page)).toContainText('Waiting for the research');
+    await expect(pill(page).locator('.busy-spin')).toHaveCount(0);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'sendWaits');
+    await expect(block(page)).toContainText('Waiting for the research');
+});
+
 test.describe('the toolbar', () => {
     test('the mark: only sending by itself, from 1180 px, for a research that tells what it has; it never moves the toolbar', async ({ page }) => {
         await page.setViewportSize({ width: 1600, height: 900 });

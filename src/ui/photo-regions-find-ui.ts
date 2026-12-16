@@ -64,6 +64,9 @@ export interface RegionsFindLocal {
 
 /** What the panel says of the search (null: nothing; the action offered as usual). */
 export type RegionsFindShown =
+    // The request on its way until the research takes the task (a busy bridge: tried again), never "the agent
+    // looks" before it does (finding 5 of the check of spec 188).
+    | { state: 'sending' }
     | { state: 'running' }
     | { state: 'queued'; ahead: number }
     | { state: 'done' }
@@ -79,7 +82,7 @@ export type RegionsFindShown =
  */
 export function regionsFindShown(file: Pick<MaterialFile, 'regionsFind' | 'regions'> | null | undefined, local: RegionsFindLocal | undefined,
     regions: readonly PhotoRegion[]): RegionsFindShown {
-    if (local?.asking) return { state: 'running' };
+    if (local?.asking) return { state: 'sending' };
     if (local?.refused) return { state: 'refused', reason: local.refused };
     const f = file?.regionsFind;
     if (!f) return null;
@@ -157,6 +160,10 @@ export const photoRegionsFindMethods = uiModule({
             p.append(' ', b);
         };
         switch (state.state) {
+            case 'sending':
+                p.innerHTML = busySpinHtml(12);
+                p.append(R.findSending);
+                break;
             case 'running':
                 p.innerHTML = busySpinHtml(12);
                 p.append(R.findRunning);

@@ -908,6 +908,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             findAct: 'Znajdź osoby i domy',
             findAgain: 'Znajdź ponownie',
             findRunning: 'Agent szuka osób i domów. Zdjęcie można dalej oglądać i zamknąć.',
+            findSending: 'Wysyłanie do badania…',
             findDone: (p: number, h: number) => `Agent zaproponował ${[
                 p || !h ? nPl(p, 'osobę', 'osoby', 'osób') : '', h ? nPl(h, 'dom', 'domy', 'domów') : '',
             ].filter(Boolean).join(' i ')}`,

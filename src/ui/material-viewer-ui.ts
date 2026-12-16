@@ -958,7 +958,7 @@ export const materialViewerMethods = uiModule({
             const state = this.regionsFindState(item, regions);
             const again = regions.some(r => r.state === 'proposal' || r.by === 'agent') || state?.state === 'done' || state?.state === 'none';
             const label = again ? m.regions.findAgain : m.regions.findAct;
-            const busyNow = state?.state === 'queued' || state?.state === 'running';
+            const busyNow = state?.state === 'sending' || state?.state === 'queued' || state?.state === 'running';
             action(label, () => void this.findPhotoRegions(item), {
                 id: 'findRegions', write: true, html: researchBridgeActionLabel(label, 'photo-regions-find'),
             });

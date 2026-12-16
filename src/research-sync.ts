@@ -63,7 +63,9 @@ export type ResearchSyncKind =
     // The last send was written with nothing taken, and the tree still differs from the research's version (N38).
     | 'notTaken'
     // Writes wait for something in the research (sealed elsewhere, files not downloaded, a full disk; 017 U7).
-    | 'writeHeld';
+    | 'writeHeld'
+    // A send left unfinished (being written, or "send, then load") and the research not running: it waits, no spinner (1216).
+    | 'sendWaits';
 
 export interface ResearchSyncInput {
     /** The tree's tie to its research (none: not a research tree). */
@@ -78,6 +80,11 @@ export interface ResearchSyncInput {
     current: string;
     /** The bridge answered lately. */
     bridgeUp: boolean;
+    /**
+     * The bridge was asked in this page and does not run (or does not answer; not merely busy): a send left
+     * unfinished waits for it, never a spinner without end (1216). Not asked yet: as before.
+     */
+    bridgeDown?: boolean;
     /** Safari: it never reaches the bridge. */
     safari: boolean;
     /** The research's head as last seen ('' = unknown). */
@@ -198,8 +205,12 @@ function sendsState(input: ResearchSyncInput): ResearchSyncState {
     }
     if (unsent && auto && input.autoDue && !input.bridgeUp && !input.sending) return st('autoBridgeDown');
     if (unsent && !auto) return st(input.bridgeUp ? 'unsent' : 'unsentBridgeDown');
+    // A send left unfinished (being written, or "send, then load") while the research does not run: it waits for
+    // the research, no spinner — its answer is asked once the research runs (1216).
+    const leftWaiting = !input.sending && !!input.bridgeDown && sent?.state === 'pending' && (!!sent.writing || !!input.archive || !!sent.thenLoad);
     // The research writing a send (a 202, an archive) is "sending", never "waiting for you".
-    if (input.sending || (sent?.state === 'pending' && (sent.writing || input.archive))) return st('sending', sent ? { sent } : {});
+    if (input.sending || (sent?.state === 'pending' && (sent.writing || input.archive) && !leftWaiting)) return st('sending', sent ? { sent } : {});
+    if (leftWaiting) return st('sendWaits', { sent });
     if (unsent) return st('autoWaiting');
     if (sent?.state === 'pending' && sent.thenLoad) return st('waitThenLoad', { sent });
     if (sent?.state === 'pending') return st('sentPending', { sent });
@@ -259,6 +270,9 @@ export function researchSyncUnsent(kind: ResearchSyncKind): boolean {
 /** "Send, then load" waits at most this long. */
 export const THEN_LOAD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+/** A send this recent is in the research's list of sends (it keeps a week's) when it has it at all. */
+const UNLISTED_RECENT_MS = 24 * 60 * 60 * 1000;
+
 /** A send closes this much before the research's intake time still counts as written by it (clock skew). */
 const INTAKE_SKEW_MS = 5000;
 
@@ -280,6 +294,11 @@ export interface SendFate {
     inherited?: boolean;
     /** Still pending: the research's tries so far (busy, it tries again by itself); null: none said. */
     tries?: number | null;
+    /**
+     * The research lists its sends and none of them, nor its inbox, has this one, and nothing was written there
+     * since (it stopped before it took it in): to go once more, never "discarded" (1216).
+     */
+    unknown?: boolean;
 }
 
 /**
@@ -297,8 +316,15 @@ export function pendingSendFate(
 ): SendFate | null {
     const fate = (state: SendFate['state'], at = '', reason = '', nothing = false): SendFate => ({ state, at, reason, nothing });
     const ours = (tree: string): boolean => tree === appTreeId || tree === researchId;
+    // Listed sends without this one, where the list would hold it (it keeps the latest: one older than this send
+    // is there, or none at all and this one is of today): the research does not know it, unless something was
+    // written there since.
+    let unlisted = false;
     if (status.sends && sent.intake) {
         let rec = status.sends.find(r => r.intake === sent.intake);
+        const sentAt = Date.parse(sent.at);
+        unlisted = !rec && Number.isFinite(sentAt) && (status.sends.some(r => Date.parse(r.at) < sentAt)
+            || (status.sends.length === 0 && Date.now() - sentAt < UNLISTED_RECENT_MS));
         let hops = 0;
         // Replaced by a newer send of this tree: that one tells.
         for (let hop = 0; rec?.state === 'replaced' && hop < 5; hop++) {
@@ -321,16 +347,16 @@ export function pendingSendFate(
             return fate('discarded', rec.decidedAt, rec.reason);
         }
     }
-    if (!status.inbox) return null;
+    if (!status.inbox && !unlisted) return null;
     // The research keeps one send per app tree (`_STROM_APP_TREE`); an entry
     // keyed by the research's id comes from a send that did not name the tree.
-    const waiting = status.inbox.trees.some(t => t.sent === sent.fingerprint && ours(t.tree));
+    const waiting = !!status.inbox?.trees.some(t => t.sent === sent.fingerprint && ours(t.tree));
     if (waiting) return fate('pending');
     const sentAt = Date.parse(sent.at);
     const intakeAt = status.lastIntake ? Date.parse(status.lastIntake.at) : NaN;
     if (Number.isFinite(intakeAt) && Number.isFinite(sentAt) && intakeAt >= sentAt - INTAKE_SKEW_MS) return fate('written', status.lastIntake!.at);
     if (!status.lastIntake && sent.head && status.head && status.head !== sent.head) return fate('written');
-    return fate('discarded');
+    return unlisted ? { ...fate('pending'), unknown: true } : fate('discarded');
 }
 
 // ==================== WHAT A SEND DID NOT WRITE ====================

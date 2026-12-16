@@ -189,6 +189,23 @@ test.describe('Find people and houses (§5)', () => {
         await expect(findAct(page)).toContainText('Find again');
     });
 
+    test('the bridge busy (409, tried again): "Sending to the research…" until it takes the task, never "the agent is looking" before (finding 5)', async ({ page }) => {
+        const bridge = await research(page, { find: true });
+        const m = bridge.material!;
+        m.busyTimes = 1;
+        m.busyRetry = 2;
+        await findAct(page).click();
+        const state = panel(page).locator('.mv-find');
+        await expect(state).toHaveClass(/is-sending/);
+        await expect(state).toHaveText('Sending to the research…');
+        await expect(state.locator('.busy-spin')).toBeVisible();
+        await expect(findAct(page)).toHaveAttribute('aria-disabled', 'true');
+        expect(m.regionsFinds).toHaveLength(1);
+        // Taken on the second try: only now the queue (then "the agent is looking").
+        await expect(state).toHaveClass(/is-queued/, { timeout: 10_000 });
+        expect(m.regionsFinds).toHaveLength(2);
+    });
+
     test('found nothing; refused with the app\'s sentence by the code (the research\'s only for a code unknown) and Try again; Find again keeps the confirmed frames', async ({ page }) => {
         const bridge = await research(page, { find: true, regions: [{ id: 'r1', x: 0.1, y: 0.1, w: 0.1, h: 0.15, kind: 'person', by: 'user', state: 'confirmed' }] });
         const m = bridge.material!;
@@ -345,8 +362,14 @@ test.describe('Find people and houses, layout (de)', () => {
                 await shot('props');
                 expect(await check()).toEqual([]);
                 bridge.material!.regionsFindAhead = 3;
+                // The bridge busy once: "being sent" first (finding 5), then the queue.
+                bridge.material!.busyTimes = 1;
+                bridge.material!.busyRetry = 3;
                 await findAct(page).click();
-                await expect(panel(page).locator('.mv-find.is-queued')).toBeVisible();
+                await expect(panel(page).locator('.mv-find.is-sending')).toBeVisible();
+                await shot('sending');
+                expect(await check()).toEqual([]);
+                await expect(panel(page).locator('.mv-find.is-queued')).toBeVisible({ timeout: 10_000 });
                 await shot('queued');
                 expect(await check()).toEqual([]);
                 bridge.material!.regionsFindRefuse = { status: 403, code: 'task.agent', text: 'Der Forschung fehlt ein Agent für die Suche nach Personen und Häusern.' };
