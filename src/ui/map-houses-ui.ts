@@ -213,8 +213,8 @@ export const mapHousesMethods = uiModule({
         const scope = this.mapScopePersons();
         const { byId } = treeHousesNow();
         const all = scope ? this.mapHousePointsAll().filter(p => byId.get(p.id)?.personIds.some(id => scope.has(id))) : this.mapHousePointsAll();
-        // Only the houses (no kind on, 1215): no town's point to stay in.
-        if (this.mapKinds().size === 0) return all;
+        // Only the houses (no kind on, 1215), or beside the path by houses (its own points, no town's): no town's point to stay in.
+        if (this.mapKinds().size === 0 || this.mapTimeOn) return all;
         // A house over its town's point stays in that point until the map is zoomed in.
         const towns = new Map(Object.entries(DataManager.getData().places ?? {}));
         return housesApartFromTowns(all, towns, this.mapZoom);

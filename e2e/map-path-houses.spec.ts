@@ -149,6 +149,11 @@ test('the path by houses frees the Family houses: on beside the path (its own ho
     await expect(layerPill('eta|40')).toHaveCount(1);
     await expect(layerPill('eta|16')).toHaveCount(0);
     await expect(page.locator('.map-markers .map-path-house')).toHaveCount(1);
+    // Zoomed out the layer's house stays a pill: the path draws no town point for it to fold into.
+    const view = await page.evaluate(() => [window.Strom.UI.mapCenter, window.Strom.UI.mapZoom]);
+    await page.evaluate(() => { window.Strom.UI.mapZoom = 3; window.Strom.UI.refreshMapPath(); });
+    await expect(layerPill('eta|40')).toHaveCount(1);
+    await page.evaluate(([c, z]) => { window.Strom.UI.mapCenter = c as never; window.Strom.UI.mapZoom = z as number; window.Strom.UI.refreshMapPath(); }, view);
 
     // Every kind goes off: the path and the houses stay, the time bar too.
     for (const k of ['birth', 'death', 'wedding', 'event']) {
