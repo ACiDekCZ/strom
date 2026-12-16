@@ -1431,6 +1431,82 @@ test('1216: "send, then load" left unfinished, the research not running: "waitin
     await expect(block(page)).toContainText('Waiting for the research');
 });
 
+/**
+ * Point 9 of the check of spec 188 (1216): "discarded" only when the research says so — a send written later
+ * (202, no count yet), one replaced by a newer send not listed yet, and a write that failed (with its reason);
+ * a bridge whose status comes late is "answering slowly", never "not running".
+ */
+test('1216: a send answered 202 without a count: waiting, no error nor "0 changes"; written later, settled', async ({ page }) => {
+    const bridge = await autoTree(page);
+    bridge.syncReply = { status: 202, body: { ok: true, inbox: false, pending: true } };
+    await editJan(page);
+    await page.clock.fastForward(QUIET + 1000);
+    await expect.poll(() => bridge.posts.length).toBe(1);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'sending');
+    await expect(block(page)).not.toContainText('0 changes');
+    await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+    await expect(page.locator('.toast')).toHaveCount(0);
+    Object.assign(bridge.sends[0], { state: 'written', decidedAt: new Date().toISOString() });
+    await poll(page);
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('written');
+    await expect(pill(page)).not.toContainText('0 changes');
+    await expect(page.locator('.toast', { hasText: 'discarded' })).toHaveCount(0);
+});
+
+test('1216: a send replaced by a newer one the slow status does not list yet is not "discarded"; a failed write says why', async ({ page }) => {
+    const bridge = await autoTree(page);
+    bridge.syncReply = { status: 202, body: { ok: true, inbox: false, pending: true } };
+    await editJan(page);
+    await page.clock.fastForward(QUIET + 1000);
+    await expect.poll(() => bridge.posts.length).toBe(1);
+    // Replaced, its successor not in the list: still on its way.
+    bridge.sends[0].state = 'replaced';
+    await poll(page);
+    await poll(page);
+    expect(await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('pending');
+    await expect(page.locator('.toast', { hasText: 'discarded' })).toHaveCount(0);
+    // Gone from the list and the inbox, nothing written: not known to be discarded — it goes once more, once.
+    bridge.sends.splice(0, bridge.sends.length, { intake: 'R20261001090000000-old0', at: '2026-10-01T09:00:00Z', state: 'written', changes: 1, tree: 'x', sent: 'y', decidedAt: '2026-10-01T09:00:00Z' });
+    await poll(page);
+    await expect.poll(() => bridge.posts.length).toBe(2);
+    bridge.sends.splice(1);
+    await poll(page);
+    await poll(page);
+    expect(bridge.posts).toHaveLength(2);
+    expect(await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sent?.state)).toBe('pending');
+    await expect(page.locator('.toast', { hasText: 'discarded' })).toHaveCount(0);
+    // The research could not write it (after its 202): the reason in the app's words, not "discarded".
+    Object.assign(bridge.sends[0], { state: 'failed', decidedAt: new Date().toISOString(), reason: 'the copy carries 3 of the research people by their IDs', reasonCode: 'tree.no-ids' });
+    await poll(page);
+    const toast = page.locator('.toast', { hasText: 'could not write the send' });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText("does not carry the research's person IDs");
+    await expect(page.locator('.toast', { hasText: 'was discarded' })).toHaveCount(0);
+});
+
+test('1216: a bridge whose status comes late from the start: "answering slowly", never "not running"; it answers, all as ever', async ({ page }) => {
+    await page.clock.install();
+    await openResearch(page, { auto: true });
+    const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'write' }, sources: true, verified: true, media: null }, statusHang: true });
+    await page.evaluate(() => localStorage.setItem('strom-research-auto-intro-seen', '1'));
+    const asked = poll(page);
+    await page.clock.fastForward(16_500);
+    await asked;
+    await openResearchMenu(page);
+    await expect(block(page)).toContainText('The research is answering slowly');
+    await expect(block(page)).not.toContainText("isn't running");
+    await expect(block(page).locator('[data-action="startResearch"]')).toHaveCount(0);
+    await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+    bridge.statusHang = false;
+    // An ask still waiting from the slow time ends first (its own limit); then the bridge answers.
+    await page.clock.fastForward(16_500);
+    await poll(page);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'inSync');
+    await expect(block(page)).not.toContainText('answering slowly');
+});
+
 test.describe('the toolbar', () => {
     test('the mark: only sending by itself, from 1180 px, for a research that tells what it has; it never moves the toolbar', async ({ page }) => {
         await page.setViewportSize({ width: 1600, height: 900 });

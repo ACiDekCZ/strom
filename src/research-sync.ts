@@ -290,6 +290,8 @@ export interface SendFate {
     conflictPersons?: string[];
     /** Discarded because the research could not write it (`failed`). */
     failed?: boolean;
+    /** Why it could not (`failed`): the research's stable code, said in the app's words; absent = not said. */
+    reasonCode?: string;
     /** Written as a newer send of this tree that replaced this one (not this window's state). */
     inherited?: boolean;
     /** Still pending: the research's tries so far (busy, it tries again by itself); null: none said. */
@@ -326,13 +328,24 @@ export function pendingSendFate(
         unlisted = !rec && Number.isFinite(sentAt) && (status.sends.some(r => Date.parse(r.at) < sentAt)
             || (status.sends.length === 0 && Date.now() - sentAt < UNLISTED_RECENT_MS));
         let hops = 0;
+        const sends = status.sends;
+        const newerOfOurs = (from: ResearchSendRecord): ResearchSendRecord | undefined => sends
+            .filter(r => ours(r.tree) && r.intake !== from.intake && r.at >= from.at)
+            .sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+        // Not listed, but a newer send of this tree is: a send carries the whole tree, so that one tells (as replaced) —
+        // never "discarded" because a slow or crowded list no longer names this one (1216).
+        if (!rec && Number.isFinite(sentAt)) {
+            const newer = sends.filter(r => ours(r.tree) && Date.parse(r.at) > sentAt).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+            if (newer) { rec = newer; hops++; unlisted = false; }
+        }
         // Replaced by a newer send of this tree: that one tells.
         for (let hop = 0; rec?.state === 'replaced' && hop < 5; hop++) {
             hops++;
             const from: ResearchSendRecord = rec;
-            rec = status.sends
-                .filter(r => ours(r.tree) && r.intake !== from.intake && r.at >= from.at)
-                .sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+            const next = newerOfOurs(from);
+            // Replaced, the newer one not listed (yet): still on its way, never "discarded" (1216).
+            if (!next) return { ...fate('pending'), tries: from.tries };
+            rec = next;
         }
         if (rec) {
             if (rec.state === 'pending' || rec.state === 'replaced') return { ...fate('pending'), tries: rec.tries };
@@ -343,7 +356,7 @@ export function pendingSendFate(
                 return { ...fate('written', rec.decidedAt), conflicts: rec.conflicts, conflictPersons: rec.conflictPersons, ...inherited };
             }
             if (rec.state === 'nothing') return { ...fate('written', rec.decidedAt, '', true), ...inherited };
-            if (rec.state === 'failed') return { ...fate('discarded', rec.decidedAt, rec.reason), failed: true };
+            if (rec.state === 'failed') return { ...fate('discarded', rec.decidedAt, rec.reason), failed: true, ...(rec.reasonCode ? { reasonCode: rec.reasonCode } : {}) };
             return fate('discarded', rec.decidedAt, rec.reason);
         }
     }
@@ -356,7 +369,9 @@ export function pendingSendFate(
     const intakeAt = status.lastIntake ? Date.parse(status.lastIntake.at) : NaN;
     if (Number.isFinite(intakeAt) && Number.isFinite(sentAt) && intakeAt >= sentAt - INTAKE_SKEW_MS) return fate('written', status.lastIntake!.at);
     if (!status.lastIntake && sent.head && status.head && status.head !== sent.head) return fate('written');
-    return unlisted ? { ...fate('pending'), unknown: true } : fate('discarded');
+    // A research that lists its sends says a discard in its record: gone from the inbox without one is not
+    // known to be discarded — it goes once more, as one the research did not take (1216).
+    return unlisted || status.sends ? { ...fate('pending'), unknown: true } : fate('discarded');
 }
 
 // ==================== WHAT A SEND DID NOT WRITE ====================

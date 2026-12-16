@@ -4977,6 +4977,11 @@ export interface ResearchSendRecord {
     decidedAt: string;
     /** The user's words when discarding ('' = none). */
     reason: string;
+    /**
+     * Why the research could not write a send it had taken (`failed`, as `tree.no-ids`): its stable code, said in the
+     * app's words (strings.sync.refusedCodes); absent = not said.
+     */
+    reasonCode?: string;
     /** Conflicts it left to decide and still open (null: not said). */
     conflicts: number | null;
     /** The persons those conflicts are about (research refs). */
@@ -5033,6 +5038,7 @@ export function sanitizeSends(value: unknown, codes = false): ResearchSendRecord
             sent: headerToken(r.sent) ?? '',
             decidedAt: iso(r.decidedAt),
             reason: cleanText(r.reason, 200),
+            ...(r.state === 'failed' && typeof r.reasonCode === 'string' && /^[a-z0-9.-]{1,40}$/.test(r.reasonCode) ? { reasonCode: r.reasonCode } : {}),
             conflicts: conflictCount(r.conflicts),
             conflictPersons: conflictPersons(r.conflicts),
             ...(conflictIds(r.conflicts).length ? { conflictIds: conflictIds(r.conflicts) } : {}),

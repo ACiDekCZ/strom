@@ -285,8 +285,10 @@ describe('what became of a send', () => {
         const withConflicts = ask([rec({ state: 'written', conflicts: 1, conflictPersons: ['P0012'] })]);
         expect(withConflicts).toMatchObject({ state: 'written', conflicts: 1, conflictPersons: ['P0012'] });
         expect(state(ask([rec({ state: 'undone', decidedAt: '2026-10-03T09:00:00Z' })]))).toBe('written');
-        // Not in the list (older than it keeps): the inbox decides, as before.
-        expect(ask([rec({ intake: 'R9' })])).toBeNull();
+        // Not in the list, a newer send of this tree is (1216): that one tells.
+        expect(state(ask([rec({ intake: 'R9' })]))).toBe('pending');
+        // Not in the list, only another tree's send there and no inbox said: nothing known.
+        expect(ask([rec({ intake: 'R9', tree: 'tree_9' })])).toBeNull();
     });
 
     it('several windows: a write inherited through "replaced", a send the research could not write, its tries', () => {
@@ -336,6 +338,24 @@ describe('what became of a send', () => {
         expect(ask([rec({ at: '2026-10-03T10:00:00Z' })])?.unknown).toBeUndefined();
         // No inbox said, listed sends without it: still unknown, not "nothing known".
         expect(pendingSendFate(s, 'tree_1', RID, { inbox: null, head: 'aaaaaaa', lastIntake: null, sends: [rec({})] as never })).toMatchObject({ unknown: true });
+    });
+
+    it('never "discarded" without the research saying so: replaced with its successor not listed, not listed beside a newer send, failed with its code (1216)', () => {
+        const rec = (extra: Record<string, unknown>) => ({ intake: 'R1', at: '2026-10-02T14:32:05Z', changes: 6, tree: 'tree_1', sent: 'fp-sent', decidedAt: '', reason: '', state: 'pending', ...extra });
+        const s = sent({ intake: 'R1' });
+        const ask = (sends: unknown[], extra: Record<string, unknown> = {}) =>
+            pendingSendFate(s, 'tree_1', RID, { inbox: { trees: [], material: 0 }, head: 'aaaaaaa', lastIntake: null, sends: sends as never, ...extra });
+        // Replaced, the newer one not in the list yet: still on its way.
+        expect(ask([rec({ state: 'replaced' })])).toMatchObject({ state: 'pending' });
+        // Not listed, a newer send of this tree is: that one tells (a send carries the whole tree).
+        expect(ask([rec({ intake: 'R2', at: '2026-10-02T14:40:00Z', state: 'written', sent: 'fp-other' })])).toMatchObject({ state: 'written', inherited: true });
+        expect(state(ask([rec({ intake: 'R2', at: '2026-10-02T14:40:00Z', state: 'pending' })]))).toBe('pending');
+        // Another tree's newer send says nothing of this one.
+        expect(state(ask([rec({ intake: 'R2', at: '2026-10-02T14:40:00Z', state: 'written', tree: 'tree_9' })]))).not.toBe('written');
+        // Gone from the inbox of a research that lists its sends, nothing written: unknown (goes once more), not discarded.
+        expect(ask([rec({ intake: 'R9', at: '2026-10-02T14:32:05Z', tree: 'tree_9' })])).toMatchObject({ state: 'pending', unknown: true });
+        // Failed: the research's code kept, to be said in the app's words.
+        expect(ask([rec({ state: 'failed', reason: 'no ids', reasonCode: 'tree.no-ids' })])).toMatchObject({ state: 'discarded', failed: true, reasonCode: 'tree.no-ids' });
     });
 
     it('an older research without an inbox: unknown', () => {

@@ -230,6 +230,8 @@ interface BridgeRuntime {
      * is still working its state out ("busy", never "not running" nor the way to start it).
      */
     busy?: boolean;
+    /** Busy as above because its status did not come in time (connected, no answer yet): "answering slowly" (1216). */
+    slow?: boolean;
     /** Since when it does not answer (ms; 0 = it answers). */
     downSince: number;
     /**
@@ -514,7 +516,8 @@ const BRIDGE_DOWN_FRESH_MS = 30_000;
 
 /** How a research not reached is named on its marks: busy working its state out, else not running. */
 function bridgeDownWord(researchId: string): string {
-    return runtime.get(researchId)?.busy ? strings.sync.stateBusy : strings.sync.stateBridgeDown;
+    const rt = runtime.get(researchId);
+    return rt?.slow ? strings.sync.stateSlow : rt?.busy ? strings.sync.stateBusy : strings.sync.stateBridgeDown;
 }
 
 /**
@@ -524,7 +527,7 @@ function bridgeDownWord(researchId: string): string {
 export function researchBridgeDownNow(researchId: string, now = Date.now()): boolean {
     const rt = runtime.get(researchId);
     if (!rt || rt.up || now - rt.checkedAt >= BRIDGE_DOWN_FRESH_MS) return false;
-    return rt.why !== 'hung' && rt.why !== 'denied' && !(rt.busyUntil && rt.busyUntil > now);
+    return rt.why !== 'hung' && rt.why !== 'denied' && !rt.slow && !(rt.busyUntil && rt.busyUntil > now);
 }
 
 // The citation gates (main citation, removal, order) read the features from here.
@@ -1293,7 +1296,7 @@ export const researchSyncMethods = uiModule({
         const rt = runtime.get(researchId);
         if (!rt || rt.up) return null;
         const s = strings.sync;
-        if (rt.busy) return { title: s.stateBusy, sub: s.busySub, warn: false };
+        if (rt.busy) return rt.slow ? { title: s.stateSlow, sub: s.slowSub, warn: false } : { title: s.stateBusy, sub: s.busySub, warn: false };
         if (rt.why === 'hung') return { title: s.stateNotResponding, sub: s.notRespondingSub, warn: true };
         if (rt.why === 'refused') return { title: s.stateAddressRefused, sub: s.addressRefusedSub, warn: true };
         if (rt.why === 'denied') return { title: s.stateBlocked, sub: blockedSub(), warn: true };
@@ -1307,7 +1310,7 @@ export const researchSyncMethods = uiModule({
     researchBridgeAnswer(researchId: string): { up: boolean; why: '' | 'hung' | 'refused' | 'denied'; busy: boolean; at: number; status: LiveStatus | null } | null {
         const rt = runtime.get(researchId);
         if (!rt) return null;
-        return { up: rt.up, why: rt.why ?? '', busy: !rt.up && !!rt.busyUntil, at: rt.checkedAt, status: rt.status };
+        return { up: rt.up, why: rt.why ?? '', busy: !rt.up && (!!rt.busyUntil || !!rt.slow), at: rt.checkedAt, status: rt.status };
     },
 
     /** The bridge was asked in this page and did not answer (stopped): what it listed waits until it runs. */
@@ -1473,8 +1476,14 @@ export const researchSyncMethods = uiModule({
             const tally = tallyBridgeAsk(strikes.get(researchId) ?? 0, timedOut ? 'timeout' : 'answer');
             strikes.set(researchId, tally.strikes);
             const prev = runtime.get(researchId);
-            // Slow, not stuck: what it said last stands (nothing is called off, no "strom live stop").
-            if (tally.keepLast) return prev?.up ? prev.status : null;
+            // Slow, not stuck: what it said last stands (nothing is called off, no "strom live stop"). Nothing known
+            // in this page yet (or it was down): it runs, answering slowly — never "not running" (1216).
+            if (tally.keepLast) {
+                if (prev?.up) return prev.status;
+                runtime.set(researchId, { up: false, checkedAt: prev?.checkedAt ?? 0, status: null, blocked: false,
+                    downSince: prev?.downSince || Date.now(), busyUntil: 0, busy: true, slow: true, why: '' });
+                return null;
+            }
             // Busy working its state out (503 research.busy): it runs. What it said last stands, as with
             // a slow answer; asked again after its Retry-After. Nothing known yet: "busy", not "not running".
             if (busy && !status) {
@@ -1540,11 +1549,14 @@ export const researchSyncMethods = uiModule({
         polling = true;
         let status: LiveStatus | null;
         const healthBefore = runtime.get(researchId)?.status?.health;
+        const askedAt = Date.now();
         try {
             status = await this.askResearchBridge(researchId, opts.timeout ?? POLL_TIMEOUT_MS);
         } finally {
             polling = false;
         }
+        // No answer in time (slow): not yet known to be an older research, asked again (1216).
+        if (!capable && runtime.get(researchId)?.slow) olderAsked.delete(researchId);
         // The tree check of an editable tree talks to this bridge (tree-health-ui healthBridgeOf, N2): its
         // `health` moved, the open report reads its run again (a followed tree's live status says it itself).
         const live = liveSession();
@@ -1558,8 +1570,12 @@ export const researchSyncMethods = uiModule({
         if (opts.reschedule !== false) this.scheduleResearchPoll();
         if (status) {
             this.researchNoteHeldSettled(researchId, status);
-            this.researchSettleLeftSend(ctx.treeId, status);
-            await this.settleResearchSend(ctx.treeId, status);
+            // What became of a send only from an answer to this ask: a slow bridge's last status (kept while it
+            // answers late) is older than the send and would call it unknown or discarded (1216).
+            if ((runtime.get(researchId)?.checkedAt ?? 0) >= askedAt) {
+                this.researchSettleLeftSend(ctx.treeId, status);
+                await this.settleResearchSend(ctx.treeId, status);
+            }
             this.researchNoteUndone(ctx.treeId, status);
             this.researchNoteWrittenAgain(ctx.treeId, status);
             this.researchNoteConflictsSettled(ctx.treeId, status);
@@ -1734,7 +1750,9 @@ export const researchSyncMethods = uiModule({
                 void this.postResearchSend(treeId, { auto: true, again: true, ...(sent.thenLoad ? { thenLoad: true } : {}) });
                 return;
             }
-            fate = { ...fate, state: 'discarded', unknown: false };
+            // Gone once more already (or not this window's): still waiting, never "discarded" without the research
+            // saying so (1216); a send left stuck goes again below.
+            fate = { ...fate, state: 'pending', unknown: false };
         }
         if (fate.state === 'pending') {
             // Stuck: the research is not trying it again (no tries said) and
@@ -1749,7 +1767,7 @@ export const researchSyncMethods = uiModule({
         }
         const closed: ResearchSend = {
             ...sent, state: fate.state, closedAt: fate.at || new Date().toISOString(),
-            // A discard keeps the user's own words from the research; a failed write's bridge text is not shown.
+            // A discard keeps the user's own words from the research; a failed write's reason is said in its toast only.
             ...(fate.reason && !fate.failed ? { reason: fate.reason } : {}),
             ...(fate.nothing ? { changes: 0 } : {}),
             ...(fate.failed ? { failed: true } : {}),
@@ -1765,7 +1783,9 @@ export const researchSyncMethods = uiModule({
         if (fate.state === 'discarded') {
             if (!sent.noticed) {
                 TreeManager.patchResearchLink(treeId, { sent: { ...closed, noticed: true } });
-                this.showToast(fate.failed ? s.failedToast(when(sent.at)) : s.rejectedToast(when(sent.at), fate.reason), Infinity, {
+                // A failed write says why: in the app's words by the research's code, else its own sentence (1216).
+                const failedWhy = fate.failed ? syncRefusalReason(fate.reasonCode ?? '', s.refusedCodes) || fate.reason : '';
+                this.showToast(fate.failed ? s.failedToast(when(sent.at), failedWhy) : s.rejectedToast(when(sent.at), fate.reason), Infinity, {
                     closable: true,
                     action: { label: s.sendAgain, run: () => { void this.researchSendTree(treeId); } },
                 });
@@ -3858,7 +3878,7 @@ export const researchSyncMethods = uiModule({
                 sub: s.waitThenLoadSub, actions: [{ action: 'cancelLoad', label: s.cancelLoad, asLink: true }] }),
             // Stuck or blocked by the browser: the way out first, starting the research always beside it (never neither).
             bridgeDown: () => rt?.busy
-                ? { tone: 'quiet', title: s.stateBusy, sub: s.busySub }
+                ? { tone: 'quiet', title: rt.slow ? s.stateSlow : s.stateBusy, sub: rt.slow ? s.slowSub : s.busySub }
                 : rt?.why === 'hung'
                 ? { tone: 'warn', title: s.stateNotResponding, sub: s.notRespondingSub, actions: start.map(a => ({ ...a, asLink: true })) }
                 : rt?.why === 'denied'
@@ -3930,9 +3950,9 @@ export const researchSyncMethods = uiModule({
         // The bridge there but busy working its state out: no "not running", no way to start it.
         if (rt && !rt.up && rt.busy && ['unsentBridgeDown', 'autoBridgeDown'].includes(state.kind)) {
             b.tone = 'quiet';
-            b.title = s.stateBusy;
+            b.title = rt.slow ? s.stateSlow : s.stateBusy;
             b.note = undefined;
-            b.sub = [b.sub, s.busySub].filter(Boolean).join(' ');
+            b.sub = [b.sub, rt.slow ? s.slowSub : s.busySub].filter(Boolean).join(' ');
             b.actions = [];
         }
         // The bridge there but stuck, or answering not to this app: said as such whatever waits (B4, B5).
