@@ -5047,13 +5047,13 @@ class DataManagerClass {
      * Refused (false) when the tree is read-only or viewed, or a person of the
      * file is locked (canEditMedia); false also when nothing changes.
      */
-    setMediaRegions(attachmentId: string, regions: readonly PhotoRegion[]): boolean {
+    setMediaRegions(attachmentId: string, regions: readonly PhotoRegion[], opts: { toast?: MutationToast } = {}): boolean {
         if (this.isReadOnly() || this.isBrowse() || !this.canEditMedia(attachmentId)) return false;
         const clean = sanitizePhotoRegions(regions) as PhotoRegion[];
         return this.runBatch(null, () => this.editMedia(attachmentId, strings.undo.regions, att => {
             if (clean.length) att.regions = clean; else delete att.regions;
             return true;
-        }));
+        }), opts.toast);
     }
 
     /** A file's kind (undefined = none). */

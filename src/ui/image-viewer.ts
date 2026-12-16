@@ -65,6 +65,54 @@ let pendingTap: ReturnType<typeof setTimeout> | null = null;
 /** Who follows the view (zoom, pan, a new image): the frames' layer and others (`onViewerView`). */
 const viewHooks = new Set<(view: ZoomView, box: ZoomBox, animate: boolean) => void>();
 
+/** A point on the stage (px from its top left). */
+export interface StagePoint { x: number; y: number }
+
+/**
+ * Marking frames on the photo (spec 188 §2, photo-regions-edit.ts): it takes
+ * the viewer's pointer and keys before the viewer. While it is on, the
+ * viewer only pans (Space + drag, two fingers, arrows without a selected
+ * frame) and zooms (the wheel, a pinch): no swipe or ← → to a neighbour, no
+ * tap closing the viewer or opening a frame's menu, no double-tap zoom.
+ */
+export interface ViewerMarking {
+    /** A pointer down on the stage; true: the marking takes it (it draws, moves or resizes a frame). */
+    down(e: PointerEvent, at: StagePoint): boolean;
+    move(e: PointerEvent, at: StagePoint): void;
+    /** The pointer let go; `cancel`: a second finger came (the two pinch) or the pointer was cancelled. */
+    up(e: PointerEvent, at: StagePoint, cancel: boolean): void;
+    /** The mouse over the stage with no button down (its cursor). */
+    hover(at: StagePoint): void;
+    /** A key, before the viewer's own; true: handled. */
+    key(e: KeyboardEvent): boolean;
+    /** The viewer closes or shows another item: the marking ends there. */
+    end(): void;
+}
+
+let marking: ViewerMarking | null = null;
+/** The pointer the marking took (its last point: a second finger hands it to the pinch). */
+let markPointer: { id: number; at: StagePoint } | null = null;
+
+/** Marking on (its handlers) or off (null). */
+export function setViewerMarking(next: ViewerMarking | null): void {
+    marking = next;
+    markPointer = null;
+}
+
+/** Is the marking of frames on. */
+export function viewerMarking(): boolean {
+    return !!marking;
+}
+
+/** The marking ends (the viewer closes, another item is shown). */
+function endMarking(): void {
+    const m = marking;
+    if (!m) return;
+    marking = null;
+    markPointer = null;
+    m.end();
+}
+
 function cancelPendingTap(): void {
     if (pendingTap) { clearTimeout(pendingTap); pendingTap = null; }
 }
@@ -143,9 +191,14 @@ function toggleZoomAt(x: number, y: number): void {
 }
 
 function showHint(touch: boolean): void {
+    showViewerHint(touch ? strings.imageViewer.hintTouch : strings.imageViewer.hintMouse);
+}
+
+/** The viewer's hint at the bottom with these words, for a while (marking's first time, spec 188 §2.2). */
+export function showViewerHint(text: string): void {
     const hint = el('image-viewer-hint');
     if (!hint) return;
-    hint.textContent = touch ? strings.imageViewer.hintTouch : strings.imageViewer.hintMouse;
+    hint.textContent = text;
     hint.classList.add('show');
     if (hintTimer) clearTimeout(hintTimer);
     hintTimer = setTimeout(dismissHint, HINT_MS);
@@ -180,7 +233,21 @@ function onPointerDown(e: PointerEvent): void {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const stage = e.currentTarget as HTMLElement;
     try { stage.setPointerCapture(e.pointerId); } catch { /* a pointer that is not active */ }
-    pointers.set(e.pointerId, stagePoint(e));
+    const at = stagePoint(e);
+    if (marking) {
+        if (markPointer && markPointer.id !== e.pointerId) {
+            // A second finger: the marking lets go of the first, the two pinch and pan.
+            const first = markPointer;
+            markPointer = null;
+            marking.up(e, first.at, true);
+            pointers.set(first.id, first.at);
+            gesture = null;
+        } else if (!pointers.size && marking.down(e, at)) {
+            markPointer = { id: e.pointerId, at };
+            return;
+        }
+    }
+    pointers.set(e.pointerId, at);
     if (pointers.size > 2) return;
     if (pointers.size === 1) gesture = null;
     beginGesture(e.target === img());
@@ -188,9 +255,15 @@ function onPointerDown(e: PointerEvent): void {
 }
 
 function onPointerMove(e: PointerEvent): void {
+    if (markPointer && markPointer.id === e.pointerId) {
+        markPointer.at = stagePoint(e);
+        marking?.move(e, markPointer.at);
+        return;
+    }
     // A mouse over the stage with no button down: the frames' dots and the one under it (spec 188 §1.3).
     if (e.pointerType === 'mouse' && !pointers.size) {
         const at = stagePoint(e);
+        if (marking) { marking.hover(at); return; }
         const over = regionsPointerMove(at.x, at.y);
         el('image-viewer-stage')?.classList.toggle('pr-over', over);
         return;
@@ -219,6 +292,11 @@ function onPointerMove(e: PointerEvent): void {
 }
 
 function onPointerUp(e: PointerEvent): void {
+    if (markPointer && markPointer.id === e.pointerId) {
+        markPointer = null;
+        marking?.up(e, stagePoint(e), e.type === 'pointercancel');
+        return;
+    }
     if (!pointers.has(e.pointerId)) return;
     const point = pointers.get(e.pointerId)!;
     pointers.delete(e.pointerId);
@@ -232,6 +310,8 @@ function onPointerUp(e: PointerEvent): void {
     const g = gesture;
     gesture = null;
     if (!g || e.type === 'pointercancel') return;
+    // Marking (spec 188 §2): a drag only panned; no swipe, no tap closing or opening anything.
+    if (marking) return;
     // List mode: a sideways swipe over a fitted image (or a card) goes to the neighbour.
     if (list && g.moved && g.fitted && g.startDist === 0) {
         const dx = point.x - g.startX, dy = point.y - g.startY;
@@ -279,13 +359,14 @@ function onKey(e: KeyboardEvent): void {
     if (document.querySelector('[data-over-viewer]')) return;
     // A form in the panel (a material's title being edited) takes its own keys too.
     if (e.target instanceof Element && e.target.closest('[data-own-keys]')) return;
-    if (list?.key?.(e)) {
+    if (marking?.key(e) || list?.key?.(e)) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
         return;
     }
-    const browse = !!list && (isFitted(view, box) || isCard());
+    // Marking: ← → move the photo, never to a neighbour.
+    const browse = !!list && !marking && (isFitted(view, box) || isCard());
     const handled = (() => {
         switch (e.key) {
             case 'Escape': closeImageViewer(); return true;
@@ -601,6 +682,7 @@ export function openImageViewer(dataUrl: string, close?: () => void, original?: 
     const ov = overlay();
     if (!image || !ov || !dataUrl) return;
     if (list && isOpen()) closeImageViewer();
+    endMarking();
     // A pooled image is read first; one the pool does not give opens nothing (as no image).
     const at = viewerSrc(dataUrl);
     if (typeof at !== 'string') {
@@ -650,6 +732,7 @@ function openOn(image: HTMLImageElement, ov: HTMLElement, value: string, src: st
 export function closeImageViewer(): void {
     const ov = overlay();
     if (!ov) return;
+    endMarking();
     ov.classList.remove('active', 'is-zoomed', 'is-panning', 'is-animating');
     const image = img();
     if (image) { image.onload = null; image.removeAttribute('src'); image.style.transform = ''; }
@@ -892,6 +975,8 @@ function drawListItem(): void {
     const panel = el('image-viewer-panel');
     if (!l || !ov || !panel) return;
     const token = ++listToken;
+    // Another item: the marking of the one before ends.
+    endMarking();
     // The object URLs of the item before go (its image stays drawn until this one's comes).
     releaseHeld();
     listNote(null);

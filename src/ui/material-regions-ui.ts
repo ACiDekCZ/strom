@@ -22,6 +22,7 @@ import { nameWithoutYears } from '../materials-overview.js';
 import { researchPersonRef } from '../research-link.js';
 import { closeImageViewer } from './image-viewer.js';
 import { ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumbered } from './photo-regions-layer.js';
+import { regionMarkingViewerRegions } from './photo-regions-edit.js';
 import type { MaterialsContext } from './materials-ui.js';
 import { uiModule } from './module.js';
 
@@ -48,6 +49,8 @@ export interface RegionMenuRow {
     label: string;
     run: () => void;
     danger?: boolean;
+    /** A line before the row (the marking menu's "Delete frame", §2.3). */
+    divider?: boolean;
 }
 
 /** Which frame of the item a page opened it for (spec 188 §8: a person's or a house's). */
@@ -148,6 +151,8 @@ export const materialRegionsMethods = uiModule({
 
     /** What the viewer draws over the item's photo (null: no frames). */
     materialViewerRegions(item: MaterialItem, ctx: MaterialsContext | null, opts: { highlight?: RegionHighlight } = {}): ViewerRegions | null {
+        // Marking (§2): its frames, with the action in hand.
+        if (this.regionMarkingFor(item)) return regionMarkingViewerRegions();
         const regions = this.materialPhotoRegions(item, ctx);
         if (!regions.length) return null;
         return {
@@ -311,8 +316,10 @@ export const materialRegionsMethods = uiModule({
     },
 
     /** The rows of a frame's menu: Go to the person / Open the house (§6 adds its own). */
-    regionMenuRows(_item: MaterialItem, r: PhotoRegion): RegionMenuRow[] {
+    regionMenuRows(item: MaterialItem, r: PhotoRegion): RegionMenuRow[] {
         const R = strings.materials.regions;
+        // Marking (§2.3): the selected frame's own menu.
+        if (this.regionMarkingFor(item)) return this.regionMarkingMenuRows(item, r);
         const rows: RegionMenuRow[] = [];
         if (r.state !== 'confirmed') return rows;
         if (r.kind === 'person' && r.personId && DataManager.getPerson(r.personId)) {
@@ -335,8 +342,16 @@ export const materialRegionsMethods = uiModule({
         const rows = this.regionMenuRows(item, r);
         if (!rows.length) return;
         const title = this.materialRegionName(item, r).full;
+        // Marking (§2.3): a head with the name and the frame's kind, the menu beside the frame (never over it).
+        const marking = this.regionMarkingFor(item);
+        const kind = r.kind === 'house' ? strings.materials.regions.frameOfHouse : strings.materials.regions.frameOfPerson;
         if (window.matchMedia('(max-width: 640px)').matches) {
-            this.presentMenuSheet(title, [{ rows: rows.map(x => ({ label: x.label, run: x.run, danger: x.danger })) }], { overlayClass: 'pr-menu-sheet' });
+            const blocks: Array<{ rows: Array<{ label: string; run: () => void; danger?: boolean }>; divider?: boolean }> = [];
+            for (const x of rows) {
+                if (!blocks.length || x.divider) blocks.push({ rows: [], ...(x.divider ? { divider: true } : {}) });
+                blocks[blocks.length - 1].rows.push({ label: x.label, run: x.run, danger: x.danger });
+            }
+            this.presentMenuSheet(title, blocks, { overlayClass: 'pr-menu-sheet', ...(marking ? { subtitle: kind } : {}) });
             const overlay = document.querySelector<HTMLElement>('.bottom-sheet-overlay.pr-menu-sheet');
             if (overlay) overlay.dataset.overViewer = '';
             return;
@@ -346,7 +361,13 @@ export const materialRegionsMethods = uiModule({
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', strings.materials.regions.frameAria(title));
         menu.dataset.overViewer = '';
+        if (marking) {
+            const head = h('div', 'materials-item-menu-head', title);
+            head.appendChild(h('small', '', kind));
+            menu.appendChild(head);
+        }
         for (const row of rows) {
+            if (row.divider) menu.appendChild(h('div', 'materials-item-menu-divider'));
             const b = h('button', `materials-item-menu-row${row.danger ? ' is-danger' : ''}`, row.label);
             b.type = 'button';
             b.setAttribute('role', 'menuitem');
@@ -360,8 +381,15 @@ export const materialRegionsMethods = uiModule({
         }
         document.body.appendChild(menu);
         const w = menu.offsetWidth, ht = menu.offsetHeight;
-        const left = Math.max(8, Math.min(window.innerWidth - w - 8, anchor.left));
-        const top = anchor.bottom + 4 + ht > window.innerHeight - 8 ? Math.max(8, anchor.top - ht - 4) : anchor.bottom + 4;
+        let left = Math.max(8, Math.min(window.innerWidth - w - 8, anchor.left));
+        let top = anchor.bottom + 4 + ht > window.innerHeight - 8 ? Math.max(8, anchor.top - ht - 4) : anchor.bottom + 4;
+        if (marking) {
+            // Right of the frame, left of it at the edge; under or over it when neither side has room.
+            const stageRight = document.getElementById('image-viewer-stage')?.getBoundingClientRect().right ?? window.innerWidth;
+            if (anchor.right + 8 + w <= stageRight - 8) left = anchor.right + 8;
+            else if (anchor.left - 8 - w >= 8) left = anchor.left - 8 - w;
+            if (left === anchor.right + 8 || left === anchor.left - 8 - w) top = Math.max(8, Math.min(window.innerHeight - ht - 8, anchor.top));
+        }
         menu.style.left = `${left}px`;
         menu.style.top = `${top}px`;
         const onKey = (e: KeyboardEvent) => {

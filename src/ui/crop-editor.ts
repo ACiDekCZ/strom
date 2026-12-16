@@ -56,6 +56,30 @@ export interface CropResult {
     rotated: boolean;
 }
 
+/** The eight handles of a frame (the crop's, the frames on a photo's, spec 188 §2): corners and edges by compass. */
+export const RECT_HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+export type RectHandle = typeof RECT_HANDLES[number];
+
+/** A frame moved by (dx, dy) in fractions, kept inside the image. */
+export function moveRect<T extends CropRegion>(r: T, dx: number, dy: number): T {
+    return { ...r, x: clamp(r.x + dx, 0, 1 - r.w), y: clamp(r.y + dy, 0, 1 - r.h) };
+}
+
+/**
+ * A frame resized by a handle (its compass letters: n, e, s, w) dragged by
+ * (dx, dy) in fractions: the opposite edges stay, nothing goes outside the
+ * image nor under `minW` × `minH`.
+ */
+export function resizeRect<T extends CropRegion>(r: T, handle: string, dx: number, dy: number, minW = 0.01, minH = 0.01): T {
+    let { x, y } = r;
+    let right = r.x + r.w, bottom = r.y + r.h;
+    if (handle.includes('w')) x = clamp(r.x + dx, 0, right - minW);
+    if (handle.includes('e')) right = clamp(right + dx, x + minW, 1);
+    if (handle.includes('n')) y = clamp(r.y + dy, 0, bottom - minH);
+    if (handle.includes('s')) bottom = clamp(bottom + dy, y + minH, 1);
+    return { ...r, x, y, w: right - x, h: bottom - y };
+}
+
 /** Largest working canvas side: enough for any register scan, bounded memory. */
 export const WORK_MAX_SIDE = 4000;
 /** Smallest usable frame, in on-screen pixels. */
@@ -215,7 +239,7 @@ export async function openCropEditor(source: Blob | string, options: CropOptions
             <div class="crop-stage">
                 <div class="crop-wrap">
                     <div class="crop-frame" tabindex="0" role="application" aria-label="${s.aria}">
-                        ${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(h => `<span class="crop-handle crop-h-${h}" data-handle="${h}"></span>`).join('')}
+                        ${RECT_HANDLES.map(h => `<span class="crop-handle crop-h-${h}" data-handle="${h}"></span>`).join('')}
                     </div>
                 </div>
             </div>
@@ -349,20 +373,13 @@ export async function openCropEditor(source: Blob | string, options: CropOptions
         const dx = fx - drag.startX, dy = fy - drag.startY;
         const r0 = drag.start;
         if (drag.kind === 'move') {
-            setRegion({ ...r0, x: clamp(r0.x + dx, 0, 1 - r0.w), y: clamp(r0.y + dy, 0, 1 - r0.h) });
+            setRegion(moveRect(r0, dx, dy));
         } else if (drag.kind === 'new') {
             const x1 = clamp(Math.min(drag.startX, fx), 0, 1), x2 = clamp(Math.max(drag.startX, fx), 0, 1);
             const y1 = clamp(Math.min(drag.startY, fy), 0, 1), y2 = clamp(Math.max(drag.startY, fy), 0, 1);
             if (x2 - x1 > 0.005 && y2 - y1 > 0.005) setRegion({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
         } else {
-            let { x, y } = r0;
-            let right = r0.x + r0.w, bottom = r0.y + r0.h;
-            const hnd = drag.handle ?? '';
-            if (hnd.includes('w')) x = clamp(r0.x + dx, 0, right - 0.01);
-            if (hnd.includes('e')) right = clamp(right + dx, x + 0.01, 1);
-            if (hnd.includes('n')) y = clamp(r0.y + dy, 0, bottom - 0.01);
-            if (hnd.includes('s')) bottom = clamp(bottom + dy, y + 0.01, 1);
-            setRegion({ x, y, w: right - x, h: bottom - y });
+            setRegion(resizeRect(r0, drag.handle ?? '', dx, dy));
         }
     });
     const endPointer = (e: PointerEvent): void => {

@@ -16,6 +16,8 @@
  * - "Names" (the toolbar's switch and the key N, remembered on the device):
  *   all frames and labels, shortened or numbered (placeLabels) anew at every
  *   change of the view.
+ * - Marking (spec 188 §2, photo-regions-edit.ts): Names on and locked, the
+ *   selected frame white with its eight handles, the frame being drawn.
  */
 
 import { strings } from '../strings.js';
@@ -23,6 +25,7 @@ import { iconSvg } from '../icons.js';
 import type { PhotoRegion } from '../types.js';
 import type { ZoomBox, ZoomView } from '../image-zoom.js';
 import { LABEL_HEIGHT, placeLabels, regionAt } from '../photo-regions.js';
+import { RECT_HANDLES } from './crop-editor.js';
 
 /** What the viewer shows over an image with frames (null: none, the viewer as without them). */
 export interface ViewerRegions {
@@ -59,6 +62,17 @@ let pinned = false;
 let tapped = false;
 let dotsTimer: ReturnType<typeof setTimeout> | null = null;
 let numbered = false;
+
+/** A frame in fractions of the image (the one being drawn). */
+export interface RegionRect { x: number; y: number; w: number; h: number }
+
+/** What marking shows over the frames (spec 188 §2): the selected one and the one being drawn. */
+export interface ViewerMarkingShown {
+    selected: string | null;
+    draft: RegionRect | null;
+}
+
+let marking: ViewerMarkingShown | null = null;
 /** The labels drawn, in stage px (their hit test). */
 let drawn: Array<{ id: string; x: number; y: number; w: number }> = [];
 const widths = new Map<string, number>();
@@ -85,9 +99,25 @@ export function viewerRegionHot(): string | null {
     return data ? hot : null;
 }
 
-/** Are all names shown ("Names" on). */
+/** Are all names shown ("Names" on; always while marking). */
 export function viewerNamesOn(): boolean {
-    return names;
+    return names || !!marking;
+}
+
+/**
+ * Marking on (what it shows: the selected frame, the one being drawn) or off
+ * (null). While on, Names is on and locked, and an image without frames keeps
+ * its (empty) list: a frame can be drawn on it.
+ */
+export function setViewerRegionsMarking(next: ViewerMarkingShown | null): void {
+    const was = marking;
+    marking = next ? { selected: next.selected, draft: next.draft ? { ...next.draft } : null } : null;
+    if (!marking && data && !data.regions.length) data = null;
+    syncButton();
+    const sel = marking?.selected ?? null;
+    if (marking && sel !== (was?.selected ?? null)) setHot(sel, !!sel);
+    else if (!marking && was?.selected && hot === was.selected) setHot(null, false);
+    draw();
 }
 
 /** Are the labels numbered now (the panel numbers its names). */
@@ -101,7 +131,7 @@ export function viewerRegionsNumbered(): boolean {
  */
 export function setViewerRegions(next: ViewerRegions | null): void {
     const again = !!data && !!next;
-    data = next && next.regions.length ? next : null;
+    data = next && (next.regions.length || marking) ? next : null;
     if (!data) {
         hot = null;
         pinned = false;
@@ -146,12 +176,14 @@ function syncButton(): void {
     const btn = namesButton();
     if (!btn) return;
     btn.hidden = !data;
-    btn.setAttribute('aria-pressed', String(!!data && names));
+    btn.setAttribute('aria-pressed', String(!!data && (names || !!marking)));
+    if (marking) btn.setAttribute('aria-disabled', 'true');
+    else btn.removeAttribute('aria-disabled');
 }
 
 /** "Names" switched (the button, the key N); remembered on the device. */
 export function toggleViewerNames(): void {
-    if (!data) return;
+    if (!data || marking) return;
     names = !names;
     try { localStorage.setItem(NAMES_KEY, names ? '1' : '0'); } catch { /* private mode: for this time only */ }
     syncButton();
@@ -162,6 +194,7 @@ export function toggleViewerNames(): void {
 export function regionsKey(e: KeyboardEvent): boolean {
     if (!data || e.altKey || e.ctrlKey || e.metaKey) return false;
     if (e.key !== 'n' && e.key !== 'N') return false;
+    // Marking: Names stays on (the key does nothing, nothing else gets it).
     toggleViewerNames();
     return true;
 }
@@ -374,14 +407,36 @@ function draw(): void {
     const iw = box.nw * view.scale, ih = box.nh * view.scale;
     const px = (r: PhotoRegion) => ({ left: view.x + r.x * iw, top: view.y + r.y * ih, w: r.w * iw, h: r.h * ih });
     const touch = coarse();
-    // Frames: all with Names, else the hot one only.
+    const all = names || !!marking;
+    const sel = marking?.selected ?? null;
+    // Frames: all with Names, else the hot one only; the selected one (marking) with its handles.
     for (const r of d.regions) {
-        if (!names && r.id !== hot) continue;
+        if (!all && r.id !== hot) continue;
         const p = px(r);
-        el.appendChild(frameEl(r, p.left, p.top, p.w, p.h, r.id === hot));
+        const f = frameEl(r, p.left, p.top, p.w, p.h, r.id === hot);
+        if (r.id === sel) {
+            f.classList.add('is-sel');
+            for (const hd of RECT_HANDLES) {
+                const handle = document.createElement('i');
+                handle.className = `pr-handle pr-h-${hd}`;
+                f.appendChild(handle);
+            }
+        }
+        el.appendChild(f);
     }
-    // Dots (a mouse only): the confirmed frames; shown while the mouse moves.
-    if (!touch) {
+    // The frame being drawn (marking).
+    if (marking?.draft) {
+        const r = marking.draft;
+        const f = document.createElement('div');
+        f.className = 'pr-frame is-draw';
+        f.style.left = `${view.x + r.x * iw}px`;
+        f.style.top = `${view.y + r.y * ih}px`;
+        f.style.width = `${r.w * iw}px`;
+        f.style.height = `${r.h * ih}px`;
+        el.appendChild(f);
+    }
+    // Dots (a mouse only): the confirmed frames; shown while the mouse moves (not while marking: all are shown).
+    if (!touch && !marking) {
         for (const r of d.regions) {
             if (r.state !== 'confirmed') continue;
             const p = px(r);
@@ -411,7 +466,7 @@ function draw(): void {
         drawn.push({ id: r.id, x, y, w: num !== undefined ? Math.max(20, measureText(text, true)) : measureText(text, short) });
     };
     let level: 'names' | 'num' = 'names';
-    if (names) {
+    if (all) {
         const placed = placeLabels({ regions: d.regions, view, box, measure: measureText, name });
         level = placed.level;
         for (const p of placed.labels) {
@@ -426,7 +481,7 @@ function draw(): void {
         const p = one.labels[0];
         if (p) put(hotRegion, p.x, p.y, p.text, p.short);
     }
-    setNumbered(names && level === 'num');
+    setNumbered(all && level === 'num');
 }
 
 /** Tests: the remembered state back to the start. */
@@ -436,6 +491,7 @@ export function resetViewerRegionsForTests(): void {
     pinned = false;
     tapped = false;
     numbered = false;
+    marking = null;
     drawn = [];
     widths.clear();
     names = readNames();

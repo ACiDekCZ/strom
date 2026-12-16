@@ -40,6 +40,7 @@ import { formatBytesShort } from './originals-ui.js';
 import { openViewerList, closeImageViewer, viewerListOpen, viewerListIndex, redrawViewerList, relayoutViewer, goViewerList, ViewerSlots } from './image-viewer.js';
 import { MaterialOpenCtx, MaterialsContext, appendBreakable, materialItemSha, materialTileLetters, treeAttachmentsKey } from './materials-ui.js';
 import { uiModule } from './module.js';
+import { refreshRegionMarking } from './photo-regions-edit.js';
 
 /** Images the browser shows itself. */
 const VIEWABLE_IMAGES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -385,6 +386,8 @@ export const materialViewerMethods = uiModule({
 
     /** A commit or an undo: the details again when the tree's attachments changed. */
     materialViewerTreeChanged(): void {
+        // Marking (spec 188 §2): its frames as the tree has them now (an undo).
+        refreshRegionMarking();
         if (!viewer || !viewerListOpen()) return;
         const key = treeAttachmentsKey();
         if (key === viewer.drawnAttachments) return;

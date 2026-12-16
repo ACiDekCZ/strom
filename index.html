@@ -39489,6 +39489,50 @@
         @media (prefers-reduced-motion: reduce) { .pr-dot { transition: none; } }
         /* A frame's menu on a phone: a bottom sheet over the viewer. */
         .bottom-sheet-overlay.pr-menu-sheet { z-index: 3100; }
+        /* Marking frames (spec 188 §2, §7, photo-regions-edit.ts): the bar "Marking · …" with Done in the position's
+           place, ‹ › hidden, a drag draws (crosshair), the selected frame white with eight handles (as the crop
+           editor's; on a touch screen 14 px with a 44 px area), the frame being drawn a plain white outline. */
+        .iv-mark[hidden] { display: none; }
+        .iv-mark {
+            position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; z-index: 2;
+            display: flex; align-items: center; gap: 12px; height: 44px; box-sizing: border-box; padding: 0 6px 0 14px;
+            max-width: calc(100% - var(--iv-panel, 0px) - 340px);
+            border-radius: var(--r-md); background: rgba(20,20,20,0.88); color: #fff; font-size: 13.5px; white-space: nowrap;
+        }
+        .iv-mark-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .iv-mark-text b { font-weight: 600; }
+        .iv-mark .k { color: #cfc8b8; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1000 auto; }
+        .iv-mark .iv-mark-done { flex: none; }
+        .iv-mark .iv-mark-done:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        @media (hover: hover) { .iv-mark .iv-mark-done:hover { background: rgba(255,255,255,0.14); } }
+        #attachment-overlay.is-marking .image-viewer-pos,
+        #attachment-overlay.is-marking .image-viewer-nav { display: none; }
+        #attachment-overlay.is-marking .image-viewer-stage img { cursor: inherit; }
+        #attachment-overlay.is-marking.is-space .image-viewer-stage { cursor: grab; }
+        #attachment-overlay.is-marking.is-panning .image-viewer-stage { cursor: grabbing; }
+        .image-viewer-names[aria-disabled="true"] { cursor: default; }
+        .pr-frame.is-draw { border: 2px solid #fff; }
+        .pr-frame.is-sel { border: 2px solid #fff; }
+        .pr-handle {
+            position: absolute; width: 12px; height: 12px; box-sizing: border-box; background: #fff; border-radius: 2px;
+            transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgba(0,0,0,0.55);
+        }
+        .pr-h-nw { left: 0; top: 0; } .pr-h-n { left: 50%; top: 0; } .pr-h-ne { left: 100%; top: 0; } .pr-h-e { left: 100%; top: 50%; }
+        .pr-h-se { left: 100%; top: 100%; } .pr-h-s { left: 50%; top: 100%; } .pr-h-sw { left: 0; top: 100%; } .pr-h-w { left: 0; top: 50%; }
+        @media (pointer: coarse) {
+            .pr-handle { width: 14px; height: 14px; }
+            .pr-handle::before { content: ''; position: absolute; inset: -15px; }
+            .iv-mark .k { display: none; }
+        }
+        @media (max-width: 1024px) { .iv-mark .k { display: none; } }
+        @media (max-width: 640px) {
+            .iv-mark { top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; max-width: none; justify-content: space-between; }
+            .iv-mark .iv-mark-done { min-height: 36px; }
+            #attachment-overlay.is-marking .image-viewer-tools { display: none; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .iv-mark { top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; }
+        }
         /* Names widens the zoom bar: the position beside it gives way. */
         #attachment-overlay.is-list:has(#image-viewer-names:not([hidden])) .image-viewer-pos { max-width: calc(100% - var(--iv-panel) - 340px); }
 
@@ -43355,6 +43399,7 @@
         <div id="image-viewer-hint" class="image-viewer-hint" aria-hidden="true"></div>
         <!-- List mode (materials): position, previous / next, a card for files the browser does not show, the details panel. -->
         <div id="image-viewer-pos" class="image-viewer-pos" aria-live="polite"></div>
+        <div id="image-viewer-mark" class="iv-mark" role="group" hidden></div>
         <div id="image-viewer-note" class="image-viewer-note" hidden></div>
         <div id="image-viewer-card" class="image-viewer-card" hidden></div>
         <button type="button" id="image-viewer-prev" class="image-viewer-nav image-viewer-prev" data-i18n-aria-label="materials.prev" data-i18n-title="materials.prev">&lsaquo;</button>
