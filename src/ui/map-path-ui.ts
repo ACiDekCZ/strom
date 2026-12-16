@@ -34,15 +34,19 @@ import { fitBounds, pointInViewport, project, unproject } from '../map.js';
 import { shownName } from '../person-name.js';
 import { PathPersonPicker } from '../person-picker.js';
 import {
-    buildPathModel, branchClass, hasAncestorOnMap, pathLastAdded, pathPlaySchedule, pathPoints, pathSegments, pointClassOf,
-    type LineClass, type PathLocate, type PathModel,
+    buildPathModel, branchClass, hasAncestorOnMap, pathFoldHouses, pathHouseGenerations, pathLastAdded, pathPlaySchedule, pathPoints,
+    pathSegments, pointClassOf, PATH_HOUSE_KEY, type LineClass, type PathHouse, type PathLocate, type PathModel,
 } from '../map-lines.js';
+import { ancestorHouses, houseLabel, houseTitle, type AncestorHouse, type TreeHouse } from '../houses.js';
+import { HOUSE_TOWN_GAP_PX, mapHouseLocation } from '../map-houses.js';
+import { housePointLabel } from '../house-map.js';
+import { mapHouseReadCount, treeHousesNow } from './map-houses-ui.js';
 import { LINE_FOCUS_DIM, lineStyle, lineSwatch, pathFades, pointFill, pointSize, lineColorVar } from '../map-line-colors.js';
 import {
     mapRodColorOf, mapRodCss, mapRodLineStyle, mapRodOf, mapRodPointFill, mapRodPointHas, mapRodVar, mapRods, type MapRods,
 } from '../map-rod-colors.js';
 import type { RodId } from '../lineage.js';
-import { SettingsManager } from '../settings.js';
+import { SettingsManager, type MapPathUnit } from '../settings.js';
 import { uiModule } from './module.js';
 import { declutterMapLabels, MAP_DIM, type MapScope } from './map-ui.js';
 
@@ -66,10 +70,19 @@ function visibleMapPathEntry(): HTMLElement | null {
 let locateCache: { rev: number; data: object; places: object | undefined; locate: PathLocate; display: Map<string, string> } | null = null;
 /** Whether the tree has an ancestor on the map (the entry shows), for the same tree state as locateCache. */
 let availableCache: { locate: PathLocate; on: boolean } | null = null;
-/** Path models by person, for the same tree state as locateCache. */
-let modelCache = new Map<PersonId, PathModel>();
+/**
+ * Path models by person and by places or houses (`p|<id>`, `h|<id>`), for the same tree state as locateCache;
+ * the models by houses also for the same houses' locations (houseSig).
+ */
+let modelCache = new Map<string, PathModel>();
 /** The models within the selection's people (the map's scope Selection), for that set of people. */
-let selModelCache: { ids: ReadonlySet<PersonId>; models: Map<PersonId, PathModel> } | null = null;
+let selModelCache: { ids: ReadonlySet<PersonId>; models: Map<string, PathModel> } | null = null;
+/** What the models by houses were worked out for: the tree, the research's results and list, the bridge. */
+let houseSig = '';
+/** The house of every person on the path (R5), for the tree's houses now. */
+let houseIndexCache: { houses: readonly TreeHouse[]; index: Map<PersonId, AncestorHouse> } | null = null;
+/** The path with the houses near their town folded into it (R6), for one model and zoom. */
+let foldCache: { model: PathModel; zoom: number; drawn: PathModel } | null = null;
 /** The open picker, its host and what opened it. */
 let picker: { ui: PathPersonPicker; host: HTMLElement; anchor: MapPathAnchor } | null = null;
 let pickerOutsideBound = false;
@@ -169,9 +182,21 @@ export const mapPathMethods = uiModule({
         return availableCache.on;
     },
 
-    /** The path model of a person (cached for the tree's state). */
-    mapPathModelOf(id: PersonId): PathModel {
+    /** The path model of a person by places or by the ancestors' houses (cached for the tree's state). */
+    mapPathModelOf(id: PersonId, unit: MapPathUnit = 'places'): PathModel {
         const { locate } = this.mapPathLocate();
+        const byHouses = unit === 'houses';
+        if (byHouses) {
+            this.houseStatesSync();
+            const b = this.houseResearchBridge();
+            const sig = [DataManager.getRevision(), mapHouseReadCount(), b?.base ?? '', b ? this.houseStatesRev() : ''].join('|');
+            if (sig !== houseSig) {
+                houseSig = sig;
+                for (const m of [modelCache, selModelCache?.models]) {
+                    if (m) for (const k of [...m.keys()]) if (k.startsWith('h|')) m.delete(k);
+                }
+            }
+        }
         // The scope Selection keeps the path to the selection's people (spec 098 §4).
         const persons = this.mapScope === 'sel' ? selectionIds() : null;
         let cache = modelCache;
@@ -179,17 +204,111 @@ export const mapPathMethods = uiModule({
             if (selModelCache?.ids !== persons) selModelCache = { ids: persons, models: new Map() };
             cache = selModelCache.models;
         }
-        let model = cache.get(id);
+        const key = `${byHouses ? 'h' : 'p'}|${id}`;
+        let model = cache.get(key);
         if (!model) {
-            model = buildPathModel(DataManager.getData(), id, persons ? { locate, persons } : { locate });
-            cache.set(id, model);
+            model = buildPathModel(DataManager.getData(), id, {
+                locate, ...(persons ? { persons } : {}), ...(byHouses ? { houseOf: this.mapPathHouseOf(locate) } : {}),
+            });
+            cache.set(key, model);
         }
         return model;
     },
 
+    /** The house of each person on the path by houses (R5): its location as known now (the person's or the research's read). */
+    mapPathHouseOf(locate: PathLocate): (personId: PersonId) => PathHouse | null {
+        const { houses } = treeHousesNow();
+        if (houseIndexCache?.houses !== houses) houseIndexCache = { houses, index: ancestorHouses(houses) };
+        const index = houseIndexCache.index;
+        const user = DataManager.getData().houses;
+        return personId => {
+            const ah = index.get(personId);
+            if (!ah) return null;
+            const h = ah.house;
+            const at = mapHouseLocation(h, user, this.mapHouseResearchRead(h));
+            const town = locate(h.townKey);
+            return {
+                houseId: h.id, label: h.text, townPointKey: town?.key ?? null, townGeo: town?.geo ?? null,
+                geo: at ? { lat: at.lat, lon: at.lon } : null,
+                ...(ah.year !== undefined ? { year: ah.year } : {}),
+            };
+        };
+    },
+
+    /** The path by places or by houses (the chip's Places · Houses, remembered on this device). */
+    mapPathUnit(): MapPathUnit {
+        return SettingsManager.getMapPathUnit();
+    },
+
+    /** Some ancestor of the shown path has a house: the chip offers Places · Houses. */
+    mapPathHasHouses(): boolean {
+        if (!this.mapPathOn() || treeHousesNow().houses.length === 0) return false;
+        return this.mapPathModelOf(this.mapPathTarget!, 'houses').ancestors.some(a => a.houseId);
+    },
+
+    /** Distinct ancestors of a person on the map in a house (the picker's "· 19 in houses"), 0 in a tree without houses. */
+    mapPathInHouses(id: PersonId): number {
+        if (treeHousesNow().houses.length === 0) return 0;
+        return new Set(this.mapPathModelOf(id, 'houses').onMap.filter(a => a.houseId).map(a => a.personId)).size;
+    },
+
+    /**
+     * Places · Houses (spec 145 T19 §3): the path redrawn on the ancestors' houses or their towns; the map stays
+     * where it is (no new framing), the pinned line stays. A bar at the path's end stays at the end.
+     */
+    setMapPathUnit(unit: MapPathUnit): void {
+        if (unit === this.mapPathUnit()) return;
+        const before = this.mapPathModel();
+        const atEnd = !!before && before.yearTo !== null && this.mapTimeYear >= before.yearTo;
+        SettingsManager.setMapPathUnit(unit);
+        this.closeMapPopup();
+        const after = this.mapPathModel();
+        if (atEnd && after?.yearTo !== null && after?.yearTo !== undefined) this.mapTimeYear = after.yearTo;
+        this.refreshMapPath();
+    },
+
+    /** The houses of the shown path's people (by houses), for the research's locations. */
+    mapPathHouses(model: PathModel): TreeHouse[] {
+        const ids = new Set<string>();
+        for (const a of model.ancestors) if (a.houseId) ids.add(a.houseId);
+        if (model.target.houseId) ids.add(model.target.houseId);
+        const { byId } = treeHousesNow();
+        return [...ids].map(id => byId.get(id)).filter((h): h is TreeHouse => !!h);
+    },
+
     /** The shown path's model, null without one. */
     mapPathModel(): PathModel | null {
-        return this.mapPathOn() ? this.mapPathModelOf(this.mapPathTarget!) : null;
+        return this.mapPathOn() ? this.mapPathModelOf(this.mapPathTarget!, this.mapPathUnit()) : null;
+    },
+
+    /**
+     * The shown path as drawn at the zoom now: by houses, a house nearer its town's point than HOUSE_TOWN_GAP_PX
+     * stands in the town's point (R6), with its records and lines. Null without the path.
+     */
+    mapPathDrawnModel(): PathModel | null {
+        const model = this.mapPathModel();
+        if (!model?.houseTowns?.size) return model;
+        const zoom = this.mapZoom;
+        if (foldCache?.model === model && foldCache.zoom === zoom) return foldCache.drawn;
+        const folded = new Set<string>();
+        for (const [key, town] of model.houseTowns) {
+            const g = model.points.get(key);
+            if (!g) continue;
+            const a = project(g, zoom), b = project(town.geo, zoom);
+            if (Math.hypot(a.x - b.x, a.y - b.y) < HOUSE_TOWN_GAP_PX) folded.add(key);
+        }
+        const drawn = pathFoldHouses(model, folded);
+        foldCache = { model, zoom, drawn };
+        return drawn;
+    },
+
+    /** A point of the path as said in the caption and the bubble: a town, a house ("Bělokamen čp. 16"). */
+    mapPathPointName(key: string): string {
+        if (key.startsWith(PATH_HOUSE_KEY)) {
+            const h = this.mapTreeHouse(key.slice(PATH_HOUSE_KEY.length));
+            return h ? houseTitle(h) : '';
+        }
+        return this.mapPathLocate().display.get(key) ?? '';
     },
 
     /** Distinct ancestors of a person on the map (the picker's rows). */
@@ -291,6 +410,7 @@ export const mapPathMethods = uiModule({
             ...(this.mapScope === 'sel' ? { persons: this.mapScopeSelectionPersons() } : {}),
             selectedId: this.mapPathOn() ? this.mapPathTarget : null,
             onMapCount: id => this.mapPathCount(id),
+            inHouses: id => this.mapPathInHouses(id),
             onSelect: id => this.setMapPathTarget(id),
             onClose: () => this.closeMapPathPicker(true),
         });
@@ -388,7 +508,7 @@ export const mapPathMethods = uiModule({
         this.mapPathTarget = id;
         this.mapLineFocus = null;
         this.mapTimeOn = true;
-        const model = this.mapPathModelOf(id);
+        const model = this.mapPathModelOf(id, this.mapPathUnit());
         const year = model.yearTo ?? model.target.year ?? model.yearFrom;
         if (year !== null && year !== undefined) this.mapTimeYear = year;
         this.refreshMapPath();
@@ -448,7 +568,17 @@ export const mapPathMethods = uiModule({
         this.renderMapScope();
         if (!chip) return;
         chip.hidden = !on;
+        const row = chip.closest<HTMLElement>('.map-path-row');
+        if (row) row.hidden = !on;
         chip.classList.toggle('is-outside', outside);
+        // Places · Houses only while some ancestor of the path has a house (spec 145 T19 §3).
+        const seg = row?.querySelector<HTMLElement>('.map-path-unit');
+        if (seg) {
+            const houses = on && !outside && this.mapPathHasHouses();
+            seg.hidden = !houses;
+            const unit = this.mapPathUnit();
+            seg.querySelectorAll<HTMLElement>('[data-unit]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.unit === unit)));
+        }
         if (!on) return;
         const name = this.mapPathName();
         const strong = chip.querySelector('.map-path-chip-name') as HTMLElement | null;
@@ -517,8 +647,11 @@ export const mapPathMethods = uiModule({
     drawMapPathLayer(container: HTMLElement): void {
         const markers = container.querySelector('.map-markers') as HTMLElement | null;
         const lines = container.querySelector('.map-lines') as SVGElement | null;
-        const model = this.mapPathModel();
+        // By houses: as drawn at this zoom (a house near its town's point stands in it, R6).
+        const model = this.mapPathDrawnModel();
         if (!markers || !model || !this.mapCenter) return;
+        // The research's locations of the path's houses, one by one; each arriving one redraws the path (no new framing).
+        if (model.houseTowns) this.mapPathHousesRead(this.mapPathHouses(model));
         const { width, height } = this.mapViewportSize(container);
         const center = this.mapCenter, zoom = this.mapZoom;
         const at = (geo: PlaceGeo) => pointInViewport(geo, center, zoom, width, height);
@@ -570,8 +703,22 @@ export const mapPathMethods = uiModule({
                 + (numbers.length ? `<g class="map-path-eighths">${numbers.join('')}</g>` : '');
         }
 
-        // Points.
+        // Points: a town's point, or by houses a house's pill (spec 145 T19 §4).
         const html: string[] = [];
+        const t = model.target;
+        const open = this.mapOpenPointKey();
+        const pill = (key: string, xy: { x: number; y: number }, fill: string, style: string, cls: string): string => {
+            const h = this.mapTreeHouse(key.slice(PATH_HOUSE_KEY.length));
+            const text = h?.text ?? '';
+            const gens = pathHouseGenerations(model, key).gens;
+            const color = fill.startsWith('conic') ? `--hf:${fill};` : `--hc:${fill};`;
+            const label = gens >= 2 ? strings.map.houseGenLabel(text, gens) : text;
+            return `<button type="button" class="map-path-house${fill.startsWith('conic') ? ' is-split' : ''}${gens >= 2 ? ' is-gens' : ''}`
+                + `${t.pointKey === key ? ' is-target' : ''}${open === key ? ' is-open' : ''}${cls}" data-key="${esc(key)}"`
+                + ` aria-label="${esc(h ? houseTitle(h) : text)}" style="left:${Math.round(xy.x)}px; top:${Math.round(xy.y)}px; ${color}${style}">`
+                + `${esc(housePointLabel(text))}<span class="map-marker-label">${esc(label)}</span></button>`;
+        };
+        let targetPill = false;
         for (const p of pathPoints(model, year, mode)) {
             const xy = at(p.geo);
             if (!visible(xy, 200)) continue;
@@ -581,15 +728,30 @@ export const mapPathMethods = uiModule({
             const dim = focusRod ? (mapRodPointHas(rods!, p.ancestors, focusRod) ? 1 : LINE_FOCUS_DIM.point)
                 : focus && !p.classes.includes(focus) ? LINE_FOCUS_DIM.point : 1;
             const out = !!hl && !p.personIds.some(id => hl.has(id));
+            const opacity = dim < 1 || out ? ` opacity:${out ? +(dim * MAP_DIM).toFixed(3) : dim};` : '';
+            if (p.key.startsWith(PATH_HOUSE_KEY)) {
+                if (t.pointKey === p.key) targetPill = true;
+                html.push(pill(p.key, xy, fill, opacity, out ? ' evidence-dim' : ''));
+                continue;
+            }
             const name = display.get(p.key) ?? '';
+            // By houses at a town's point: its houses folded into it ("⌂ 3"), else a house without a location ("čp. 30 +1").
+            const folded = new Set<string>(), unlocated: string[] = [];
+            for (const a of p.ancestors) {
+                if (!a.houseId) continue;
+                if (a.houseLocated) folded.add(a.houseId);
+                else if (a.houseLabel && !unlocated.includes(a.houseLabel)) unlocated.push(a.houseLabel);
+            }
+            const tab = folded.size >= 2
+                ? `<span class="map-marker-houses"><span aria-hidden="true">⌂</span> ${folded.size}</span>`
+                : unlocated.length ? `<span class="map-path-houseno">${esc(unlocated[0])}${unlocated.length > 1 ? ` +${unlocated.length - 1}` : ''}</span>` : '';
             html.push(`<button type="button" class="map-marker map-path-point${fresh ? ' is-fresh' : ''}${out ? ' evidence-dim' : ''}" data-key="${esc(p.key)}" data-classes="${p.classes.join(' ')}"`
-                + ` aria-label="${esc(name)}" style="left:${Math.round(xy.x)}px; top:${Math.round(xy.y)}px;${dim < 1 ? ` opacity:${out ? +(dim * MAP_DIM).toFixed(3) : dim};` : ''}">`
+                + ` aria-label="${esc(name)}" style="left:${Math.round(xy.x)}px; top:${Math.round(xy.y)}px;${opacity}">`
                 + `<span class="map-marker-dot map-path-dot" style="width:${size}px; height:${size}px; background:${fill};"></span>`
-                + `<span class="map-marker-label">${esc(name)}</span></button>`);
+                + `${tab}<span class="map-marker-label">${esc(name)}</span></button>`);
         }
 
-        // The target: dashed and faint before the end, solid with a halo at the end.
-        const t = model.target;
+        // The target: dashed and faint before the end, solid with a halo at the end; in a house, the house's pill ringed.
         const tGeo = t.pointKey ? model.points.get(t.pointKey) : undefined;
         if (tGeo && t.kind) {
             const xy = at(tGeo);
@@ -598,8 +760,10 @@ export const mapPathMethods = uiModule({
             const label = end
                 ? `◎ ${strings.map.pathGoalEnd(name, t.year ?? model.yearTo ?? undefined, t.kind)}`
                 : `◎ ${strings.map.pathGoal(name)}`;
-            html.push(`<div class="map-path-target${end ? ' is-reached' : ''}" data-key="${esc(t.pointKey!)}" style="left:${Math.round(xy.x)}px; top:${Math.round(xy.y)}px;">`
-                + `<span class="map-path-target-ring" aria-hidden="true"><span class="map-path-target-dot"></span></span>`
+            const inHouse = t.pointKey!.startsWith(PATH_HOUSE_KEY);
+            if (inHouse && !targetPill) html.push(pill(t.pointKey!, xy, 'var(--text)', '', ''));
+            html.push(`<div class="map-path-target${end ? ' is-reached' : ''}${inHouse ? ' is-house' : ''}" data-key="${esc(t.pointKey!)}" style="left:${Math.round(xy.x)}px; top:${Math.round(xy.y)}px;">`
+                + (inHouse ? '' : `<span class="map-path-target-ring" aria-hidden="true"><span class="map-path-target-dot"></span></span>`)
                 + `<span class="map-path-target-label" title="${esc(label)}">${esc(label)}</span></div>`);
         }
         markers.innerHTML = html.join('');

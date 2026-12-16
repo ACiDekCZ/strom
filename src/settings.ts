@@ -195,6 +195,10 @@ export const MAP_KINDS_KEY = 'strom.map.kinds';
 export const MAP_HOUSES_KEY = 'strom.map.houses';
 /** The ancestors' path on the map coloured by every family line (spec 166 C34) on this device; absent: the grandparent lines. */
 export const MAP_LINE_RODS_KEY = 'strom.map.lineRods';
+/** The ancestors' path on the map by places or by the ancestors' houses (spec 145 T19 §3) on this device; absent: places. */
+export const MAP_PATH_UNIT_KEY = 'strom.map.pathUnit';
+/** What the ancestors' path stands on: towns (places) or the ancestors' houses. */
+export type MapPathUnit = 'places' | 'houses';
 /** The person page's fan as last switched on this device (1. 12. 2026): shape and colours; absent: the page's default. */
 export const PERSON_PAGE_FAN_KEY = 'strom.personPage.fan';
 /** The Timeline detail's sections open or folded on this device (spec 128 §2): section key → open. */
@@ -245,6 +249,7 @@ class SettingsManagerClass {
     /** The Family houses layer switched in a read-only window: kept here, never stored. */
     private localMapHouses: boolean | null = null;
     private localMapLineRods: boolean | null = null;
+    private localMapPathUnit: MapPathUnit | null = null;
 
     /** The person page's fan switched in a read-only window: kept here, never stored. */
     private localPersonPageFan: PersonPageFanSetting | null = null;
@@ -271,7 +276,7 @@ class SettingsManagerClass {
     setReadOnly(on: boolean): void {
         this.readOnly = on;
         if (!on) {
-            this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localMapLineRods = null; this.localKnowsGroups = null;
+            this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localMapLineRods = null; this.localMapPathUnit = null; this.localKnowsGroups = null;
             this.localDiaryDefaults = null; this.localPersonPageFan = null; this.localTimelineDetailOpen = null;
         }
     }
@@ -288,7 +293,7 @@ class SettingsManagerClass {
     watchOtherWindows(onChange: (change: SettingsChange) => void): () => void {
         const handler = (e: StorageEvent): void => {
             if (e.key !== null && e.key !== SETTINGS_KEY && e.key !== CARD_SIGNALS_KEY && e.key !== MAP_KINDS_KEY && e.key !== MAP_HOUSES_KEY
-                && e.key !== MAP_LINE_RODS_KEY && e.key !== PERSON_PAGE_FAN_KEY) return;
+                && e.key !== MAP_LINE_RODS_KEY && e.key !== MAP_PATH_UNIT_KEY && e.key !== PERSON_PAGE_FAN_KEY) return;
             const languageBefore = this.settings.language;
             this.settings = { ...DEFAULT_SETTINGS };
             // What the main window stores wins over a change made here, as for the other settings.
@@ -296,6 +301,7 @@ class SettingsManagerClass {
             this.localMapKinds = null;
             this.localMapHouses = null;
             this.localMapLineRods = null;
+            this.localMapPathUnit = null;
             this.localPersonPageFan = null;
             this.localKnowsGroups = null;
             this.localDiaryDefaults = null;
@@ -1328,6 +1334,18 @@ class SettingsManagerClass {
     setMapLineRods(on: boolean): void {
         if (this.readOnly) { this.localMapLineRods = on; return; }
         try { localStorage.setItem(MAP_LINE_RODS_KEY, on ? '1' : '0'); } catch { /* not kept */ }
+    }
+
+    /** The ancestors' path by places or by houses (the chip's Places · Houses) on this device; default places. */
+    getMapPathUnit(): MapPathUnit {
+        if (this.localMapPathUnit !== null) return this.localMapPathUnit;
+        try { return localStorage.getItem(MAP_PATH_UNIT_KEY) === 'houses' ? 'houses' : 'places'; } catch { return 'places'; }
+    }
+
+    /** Remember the path's Places · Houses for this device. */
+    setMapPathUnit(unit: MapPathUnit): void {
+        if (this.readOnly) { this.localMapPathUnit = unit; return; }
+        try { localStorage.setItem(MAP_PATH_UNIT_KEY, unit); } catch { /* not kept */ }
     }
 
     /** Toolbar "Add family" button default OFF (opt-in). */

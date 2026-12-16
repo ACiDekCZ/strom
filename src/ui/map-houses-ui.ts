@@ -45,7 +45,7 @@ function esc(text: string): string {
 
 /** The tree's houses, worked out once per data revision; `byId` also by the numbers joined into them. */
 let housesNow: { data: StromData; rev: number; houses: TreeHouse[]; byId: Map<string, TreeHouse> } | null = null;
-function treeHousesNow(): { houses: TreeHouse[]; byId: Map<string, TreeHouse> } {
+export function treeHousesNow(): { houses: TreeHouse[]; byId: Map<string, TreeHouse> } {
     const data = DataManager.getData();
     const rev = DataManager.getRevision();
     if (housesNow?.data !== data || housesNow.rev !== rev) {
@@ -62,8 +62,15 @@ function treeHousesNow(): { houses: TreeHouse[]; byId: Map<string, TreeHouse> } 
 const asked = new Map<string, string>();
 const queue: { base: string; key: string }[] = [];
 let reading = 0;
+/** The results being read now: `<base>\0<key>`. */
+const inFlight = new Set<string>();
 /** Bumped by every result that came: the points worked out from the results are worked out again. */
 let readCount = 0;
+
+/** How many of the research's results came so far (the path by houses works its points out again when it grows). */
+export function mapHouseReadCount(): number {
+    return readCount;
+}
 let redrawQueued = false;
 
 /** The points of the houses now (every house with a point), kept until the tree, the list or a result changes. */
@@ -125,13 +132,46 @@ export const mapHousesMethods = uiModule({
         while (reading < READ_AT_ONCE && queue.length) {
             const next = queue.shift()!;
             reading++;
+            const id = `${next.base}\u0000${next.key}`;
+            inFlight.add(id);
             void fetchHouse(next.base, next.key).then(r => {
                 reading--;
+                inFlight.delete(id);
                 if (r.ok) readCount++;
                 this.readMapHouses();
-                if (r.ok && r.house.location) this.refreshMapHouses();
+                // The path by houses also counts the results still coming (the legend's "loading · k of n").
+                if ((r.ok && r.house.location) || this.mapPathOn()) this.refreshMapHouses();
             });
         }
+    },
+
+    /** The research's result of a house already read (none asked for): the path's points by houses. */
+    mapHouseResearchRead(house: TreeHouse): HouseResearch | null {
+        const b = this.houseResearchBridge();
+        const row = b ? this.houseResearchRow(house) : null;
+        return b && row ? houseCache(b.base).get(row.key) ?? null : null;
+    },
+
+    /**
+     * The locations of the path's houses from the research (spec 145 T19 §4): the houses without the person's own
+     * point that the research has a record of are asked for (the map's queue, two at a time); `pending` of `total`
+     * are still on their way. Without the bridge none.
+     */
+    mapPathHousesRead(houses: readonly TreeHouse[]): { pending: number; total: number } {
+        const b = this.houseResearchBridge();
+        if (!b) return { pending: 0, total: 0 };
+        const user = DataManager.getData().houses;
+        let pending = 0, total = 0;
+        for (const h of houses) {
+            if (mapHouseLocation(h, user, null)) continue;
+            const row = this.houseResearchRow(h);
+            if (!row?.id || row.summary.located === false) continue;
+            total++;
+            this.mapHouseResearch(h);
+            const id = `${b.base}\u0000${row.key}`;
+            if (inFlight.has(id) || queue.some(q => q.base === b.base && q.key === row.key)) pending++;
+        }
+        return { pending, total };
     },
 
     /** Every house of the tree with a point (no scope). */

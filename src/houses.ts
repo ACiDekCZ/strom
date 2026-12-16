@@ -488,6 +488,49 @@ export function livedAtHouse(house: Pick<TreeHouse, 'facts'>, years?: { from?: n
     return out;
 }
 
+/** An ancestor's house on the map's path (spec 145 T19 R5): the house, the fact that put the person there and its year. */
+export interface AncestorHouse {
+    house: TreeHouse;
+    kind: HouseFactKind;
+    year?: number;
+}
+
+/** How a fact names a person's house on the path: 0 birth, 1 a dated residence, census or death, 2 a marriage; −1 not at all. */
+function ancestorFactRank(f: HouseFact): number {
+    if (f.kind === 'birth') return 0;
+    if ((f.kind === 'residence' || f.kind === 'census' || f.kind === 'death') && f.year !== undefined) return 1;
+    return f.kind === 'marriage' ? 2 : -1;
+}
+
+/**
+ * The house of every person on the path (R5): the house of the birth, else
+ * of the first dated residence, census or death, else of a marriage (the
+ * earliest); moves within a life are not followed. Houses joined by hand
+ * are one already (collectHouses).
+ */
+export function ancestorHouses(houses: readonly TreeHouse[]): Map<PersonId, AncestorHouse> {
+    const best = new Map<PersonId, AncestorHouse & { rank: number }>();
+    for (const house of houses) {
+        for (const f of house.facts) {
+            const rank = ancestorFactRank(f);
+            if (rank < 0) continue;
+            const cur = best.get(f.personId);
+            const year = f.year ?? Number.POSITIVE_INFINITY;
+            if (cur && (cur.rank < rank || (cur.rank === rank && (cur.year ?? Number.POSITIVE_INFINITY) <= year))) continue;
+            best.set(f.personId, { house, kind: f.kind, ...(f.year !== undefined ? { year: f.year } : {}), rank });
+        }
+    }
+    const out = new Map<PersonId, AncestorHouse>();
+    for (const [id, { rank: _rank, ...h }] of best) out.set(id, h);
+    return out;
+}
+
+/** The house of one person on the path (R5, as ancestorHouses), null: none. */
+export function ancestorHouse(houses: readonly TreeHouse[], personId: PersonId): AncestorHouse | null {
+    const own = houses.filter(h => h.personIds.includes(personId));
+    return ancestorHouses(own).get(personId) ?? null;
+}
+
 /**
  * The house as the tree writes it, its number kept on one line with the word
  * before it: "čp.\u00a016", "Kopřivná\u00a012"; a marker of abbreviations

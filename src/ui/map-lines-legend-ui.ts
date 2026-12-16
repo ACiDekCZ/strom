@@ -23,7 +23,7 @@ import { strings } from '../strings.js';
 import { PersonId } from '../types.js';
 import { shownName } from '../person-name.js';
 import { yearOf } from '../dates.js';
-import { branchClass, pathUnlocatedPlaces, pointClassOf, type BranchInfo, type LineClass, type LineMode, type PathModel } from '../map-lines.js';
+import { branchClass, genOfRel, PATH_HOUSE_KEY, pathUnlocatedPlaces, pointClassOf, type BranchInfo, type LineClass, type LineMode, type PathModel } from '../map-lines.js';
 import { lineSwatch, lineColorVar, pointFill, sortLineClasses } from '../map-line-colors.js';
 import { MAP_ROD_ROWS, mapRodColorOf, mapRodOf, mapRodPointFill, mapRodVar, type MapRods } from '../map-rod-colors.js';
 import { SettingsManager } from '../settings.js';
@@ -172,6 +172,7 @@ export const mapLinesLegendMethods = uiModule({
         const implex = colors && !rods ? this.mapLinesImplexText(model, mode) : '';
         if (implex) foot.push(`<p class="map-lines-implex">${esc(implex)}</p>`);
         foot.push(`<p class="map-lines-cut"${this.mapLinesCutKey() ? '' : ' hidden'}>${this.mapLinesCutHtml()}</p>`);
+        if (model.houseTowns) foot.push(this.mapPathHousesFootHtml(model));
         if (model.missing.length > 0) {
             foot.push(`<p class="map-lines-undated">${esc(m.pathUndated(model.missing.length))} `
                 + `<button type="button" class="map-lines-link" data-act="undated" aria-haspopup="dialog" aria-expanded="${undatedOpen}">${esc(m.pathUndatedList)}</button></p>`);
@@ -185,6 +186,45 @@ export const mapLinesLegendMethods = uiModule({
         foot.push(`<button type="button" class="map-lines-off" data-act="colors" role="checkbox" aria-checked="${!colors}">`
             + `<span class="map-lines-off-box" aria-hidden="true">${colors ? '' : '✓'}</span>${esc(m.linesOff)}</button>`);
         return head + rows + `<div class="map-lines-foot">${foot.join('')}</div>`;
+    },
+
+    /**
+     * By houses (spec 145 T19 §4): "19 ancestors in houses, 4 in the town only. The location is known for 9 of 12 houses.",
+     * the research's locations still loading, and the key of the kinds of points when the map shows two or more.
+     */
+    mapPathHousesFootHtml(model: PathModel): string {
+        const m = strings.map;
+        const esc = (t: string): string => this.escapeHtml(t);
+        const inHouses = new Set<PersonId>(), townOnly = new Set<PersonId>();
+        const houses = new Map<string, boolean>();
+        const unlocated: string[] = [];
+        for (const a of model.onMap) {
+            if (!a.houseId) { townOnly.add(a.personId); continue; }
+            inHouses.add(a.personId);
+            houses.set(a.houseId, !!a.houseLocated);
+            if (!a.houseLocated && a.houseLabel) unlocated.push(a.houseLabel);
+        }
+        const t = model.target;
+        if (t.pointKey && t.houseId) houses.set(t.houseId, !!t.houseLocated);
+        if (houses.size === 0) return '';
+        const known = [...houses.values()].filter(Boolean).length;
+        const parts = [`<p class="map-lines-houses">${esc(m.housesSummary(inHouses.size, townOnly.size))} ${esc(m.housesKnown(known, houses.size))}</p>`];
+        const read = this.mapPathHousesRead(this.mapPathHouses(model));
+        if (read.pending > 0) parts.push(`<p class="map-lines-houses-loading" aria-live="polite">${esc(m.housesLoading(read.total - read.pending, read.total))}</p>`);
+        const kinds: string[] = [];
+        if (known > 0) {
+            kinds.push(`<li><span class="map-lines-key-glyph" aria-hidden="true"><span class="map-path-house" style="--hc: var(--text);">16</span></span>${esc(m.keyHouse)}</li>`);
+        }
+        if (unlocated.length > 0) {
+            kinds.push(`<li><span class="map-lines-key-glyph" aria-hidden="true"><span class="map-marker map-path-point" style="position: relative; transform: none; display: inline-block; width: 13px; height: 13px;">`
+                + `<span class="map-marker-dot map-path-dot" style="width: 13px; height: 13px; background: var(--text);"></span>`
+                + `<span class="map-path-houseno">30</span></span></span>${esc(m.keyHouseNoLoc)}</li>`);
+        }
+        if (townOnly.size > 0) {
+            kinds.push(`<li><span class="map-lines-key-glyph" aria-hidden="true"><span class="map-marker-dot map-path-dot" style="width: 13px; height: 13px; background: var(--text);"></span></span>${esc(m.keyTown)}</li>`);
+        }
+        if (kinds.length >= 2) parts.push(`<ul class="map-lines-key">${kinds.join('')}</ul>`);
+        return parts.join('');
     },
 
     /** "↻ Name (1788) is in two lines: A and B." for the first person in two lines of the mode; '' when none. */
@@ -278,7 +318,7 @@ export const mapLinesLegendMethods = uiModule({
             if (phone) chip.setAttribute('aria-haspopup', 'dialog');
             chip.setAttribute('aria-expanded', String(phone && sheetOpen));
             // Sideways: in the top row after the person's chip; elsewhere on the map itself.
-            const pathChip = layout === 'land' ? container.querySelector<HTMLElement>('.map-topleft .map-path-chip') : null;
+            const pathChip = layout === 'land' ? container.querySelector<HTMLElement>('.map-topleft .map-path-row') : null;
             if (pathChip) { if (pathChip.nextElementSibling !== chip) pathChip.after(chip); }
             else if (chip.parentElement !== container) container.appendChild(chip);
             const known = knownLines(model, this.mapLineMode);
@@ -692,7 +732,8 @@ export const mapLinesLegendMethods = uiModule({
      * of it here.
      */
     mapPathBubbleParts(key: string): { tags: string; implex: string; rows: string } | null {
-        const model = this.mapPathModel();
+        // By houses, as drawn at this zoom: a house near its town stands in the town's point (R6).
+        const model = this.mapPathDrawnModel();
         if (!model) return null;
         const year = this.mapTimeYear;
         const mode = this.mapLineMode;
@@ -747,17 +788,30 @@ export const mapLinesLegendMethods = uiModule({
         const implexIds = new Set(model.implex.map(i => i.personId));
         let implex = '';
         const entries = [...byPerson.entries()].sort((x, y) => firstYear.get(x[0])! - firstYear.get(y[0])!);
+        // By houses (spec 145 T19 §4): in a house's bubble each person's relation to the target; in a town's bubble
+        // the house it stood in ("čp. 30 – house location unknown"), with the way to the house's page.
+        const inHouse = key.startsWith(PATH_HOUSE_KEY);
+        const houseSub = (r: { rel: number; houseId?: string; houseLabel?: string; houseLocated?: boolean } | undefined): { sub: string; houseId?: string } => {
+            if (!r) return { sub: '' };
+            if (inHouse) return { sub: this.mapPathRelText(r.rel) };
+            if (!r.houseId || !r.houseLabel) return { sub: '' };
+            return { sub: r.houseLocated ? r.houseLabel : strings.map.houseNoLoc(r.houseLabel), houseId: r.houseId };
+        };
         const rows = entries.map(([id, classes]) => {
             const p = DataManager.getPerson(id);
             if (!p) return '';
             const twice = implexIds.has(id) && sortLineClasses(classes).length > 1;
             if (twice && !implex) implex = `${shownName(p)} ${strings.map.linesImplexShort}`;
             const dot = rods ? mapRodPointFill(rods, records.get(id) ?? []) : pointFill(classes, colors);
-            return this.mapPopupPathRow(id, shownName(p) + (twice ? ' ↻' : ''), firstYear.get(id)!, dot, false);
+            const h = houseSub(records.get(id)?.[0]);
+            return this.mapPopupPathRow(id, shownName(p) + (twice ? ' ↻' : ''), firstYear.get(id)!, dot, false, '', false, h.sub, h.houseId);
         });
         if (targetHere) {
             const name = this.mapPathName();
-            rows.push(this.mapPopupPathRow(model.targetId, `◎ ${name}`, model.target.year!, 'var(--text)', true));
+            const t = model.target;
+            const h = inHouse ? { sub: strings.map.pathRelTarget }
+                : houseSub(t.houseId ? { rel: 1, houseId: t.houseId, houseLabel: t.houseLabel, houseLocated: t.houseLocated } : undefined);
+            rows.push(this.mapPopupPathRow(model.targetId, `◎ ${name}`, model.target.year!, 'var(--text)', true, '', false, h.sub, h.houseId));
         }
         return {
             tags: tags.length ? `<div class="map-popup-lines">${tags.join('')}</div>` : '',
@@ -770,27 +824,46 @@ export const mapLinesLegendMethods = uiModule({
      * A person row of a bubble: its dot, name and year; a press unfolds its actions.
      * `dim`: outside the window's selection highlighted (spec 098 §11d).
      */
-    mapPopupPathRow(id: PersonId, name: string, year: number | undefined, dot: string, isTarget: boolean, marks = '', dim = false): string {
+    mapPopupPathRow(id: PersonId, name: string, year: number | undefined, dot: string, isTarget: boolean, marks = '', dim = false,
+        sub = '', houseId?: string): string {
         const esc = (t: string): string => this.escapeHtml(t);
         const open = bubbleExpanded === id;
         return `<div class="map-popup-prow${open ? ' is-open' : ''}${isTarget ? ' is-target' : ''}">`
-            + `<button type="button" class="map-popup-person map-popup-person--row${dim ? ' is-dim' : ''}" data-person-id="${esc(id)}" aria-expanded="${open}">`
+            + `<button type="button" class="map-popup-person map-popup-person--row${dim ? ' is-dim' : ''}" data-person-id="${esc(id)}"`
+            + `${houseId ? ` data-house="${esc(houseId)}"` : ''} aria-expanded="${open}">`
             + (dot ? `<span class="map-popup-dot" aria-hidden="true" style="background: ${dot};"></span>` : '')
             + (marks ? `<span class="map-popup-marks" aria-hidden="true">${marks}</span>` : '')
-            + `<span class="map-popup-person-name">${esc(name)}</span>`
+            + `<span class="map-popup-person-name">${esc(name)}${sub ? `<span class="map-popup-person-sub">${esc(sub)}</span>` : ''}</span>`
             + (year !== undefined ? `<span class="map-popup-person-year">* ${year}</span>` : '')
-            + `</button>${open ? this.mapPopupPersonActs(id) : ''}</div>`;
+            + `</button>${open ? this.mapPopupPersonActs(id, houseId) : ''}</div>`;
     },
 
-    /** "Person page ›" and "◎ Path to this person" (not for the person already chosen or one without an ancestor on the map). */
-    mapPopupPersonActs(id: PersonId): string {
+    /**
+     * "Person page ›", "House page ›" (a town's bubble by houses: the person's house) and "◎ Path to this person"
+     * (not for the person already chosen or one without an ancestor on the map).
+     */
+    mapPopupPersonActs(id: PersonId, houseId?: string): string {
         const esc = (t: string): string => this.escapeHtml(t);
         const chosen = this.mapPathOn() && this.mapPathTarget === id;
         const can = !chosen && this.mapPathCount(id) > 0;
         return `<div class="map-popup-person-acts">`
             + `<button type="button" class="map-popup-act" data-pact="page" data-person-id="${esc(id)}">${esc(strings.fan.personPage)} ›</button>`
+            + (houseId ? `<button type="button" class="map-popup-act map-popup-house-page" data-house="${esc(houseId)}">${esc(strings.houses.page.open)}</button>` : '')
             + (can ? `<button type="button" class="map-popup-act" data-pact="path" data-person-id="${esc(id)}">◎ ${esc(strings.map.pathThisPerson)}</button>` : '')
             + `</div>`;
+    },
+
+    /** A person's relation to the path's target, as a house's bubble says it ("father's father's father", "generation 5"). */
+    mapPathRelText(rel: number): string {
+        const m = strings.map, f = strings.fan;
+        if (rel <= 1) return m.pathRelTarget;
+        if (rel === 2) return m.pathRelFather;
+        if (rel === 3) return m.pathRelMother;
+        const four = [f.lineFatherFather, f.lineFatherMother, f.lineMotherFather, f.lineMotherMother];
+        if (rel < 8) return four[rel - 4];
+        const eight = [m.lineE8, m.lineE9, m.lineE10, m.lineE11, m.lineE12, m.lineE13, m.lineE14, m.lineE15];
+        if (rel < 16) return eight[rel - 8];
+        return m.pathRelGen(genOfRel(rel) + 1);
     },
 
     /** A person row of a bubble in Migration over time was pressed: its actions unfold (another row's fold). */
@@ -808,7 +881,7 @@ export const mapLinesLegendMethods = uiModule({
         if (!open) return;
         row.setAttribute('aria-expanded', 'true');
         row.closest('.map-popup-prow')?.classList.add('is-open');
-        row.insertAdjacentHTML('afterend', this.mapPopupPersonActs(id));
+        row.insertAdjacentHTML('afterend', this.mapPopupPersonActs(id, row.dataset.house));
     },
 
     /** A new bubble starts folded. */

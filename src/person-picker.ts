@@ -2127,6 +2127,8 @@ export interface PathPersonPickerOptions {
     selectedId?: PersonId | null;
     /** Distinct ancestors on the map of a person (0 = cannot be chosen). */
     onMapCount: (id: PersonId) => number;
+    /** Distinct ancestors on the map in a house ("· 19 in houses"), 0 = not said (a tree without houses). */
+    inHouses?: (id: PersonId) => number;
     onSelect: (id: PersonId) => void;
     onClose: () => void;
     /** At most this many found rows (default 30). */
@@ -2235,7 +2237,9 @@ export class PathPersonPicker {
         const rowsHtml = this.rows.map(({ person, count }) => {
             const year = shownYear(person.birthDate);
             const off = count === 0;
-            const sub = [year ? `* ${year}` : '', off ? m.pathPickNone : m.pathPickOnMap(count)].filter(Boolean).join(' · ');
+            const inHouses = off ? 0 : this.options.inHouses?.(person.id) ?? 0;
+            const sub = [year ? `* ${year}` : '', off ? m.pathPickNone : m.pathPickOnMap(count),
+                inHouses > 0 ? m.pathPickInHouses(inHouses) : ''].filter(Boolean).join(' · ');
             const chosen = person.id === this.options.selectedId;
             return `<div class="path-picker-row sel-opt${off ? ' is-off' : ''}${chosen ? ' is-chosen' : ''}" data-sel-form="row" role="option" tabindex="${off ? -1 : 0}"
                         data-id="${this.esc(person.id)}" aria-selected="${chosen}" aria-disabled="${off}">

@@ -19,7 +19,7 @@
  * intermarried tree bounded (its further ancestors are already in that line).
  */
 
-import { StromData, Person, PersonId, PlaceGeo } from './types.js';
+import { StromData, Person, PersonId, PlaceGeo, HouseId } from './types.js';
 import { parentSlots } from './model-values.js';
 import { placeKey } from './places.js';
 import { yearOf } from './dates.js';
@@ -48,6 +48,11 @@ export interface PathAncestor {
     /** The map point the place is drawn at (a town for its houses); set together with placeKey. */
     pointKey?: string;
     placeKind?: PathPlaceKind;
+    /** By houses (houseOf): the person's house; drawn at it when `houseLocated`, else at its town's point. */
+    houseId?: HouseId;
+    /** The house as the tree writes it ("čp. 16"). */
+    houseLabel?: string;
+    houseLocated?: boolean;
 }
 
 export interface PathTarget {
@@ -56,7 +61,30 @@ export interface PathTarget {
     pointKey?: string;
     /** Which fact the place comes from; null = no place on the map (the target is not drawn). */
     kind: PathPlaceKind | null;
+    houseId?: HouseId;
+    houseLabel?: string;
+    houseLocated?: boolean;
 }
+
+/**
+ * A person's house on the path by houses (spec 145 T19 §3–§4): the house, its
+ * town's map point and the house's own location (null: none known, the town's
+ * point stands for it).
+ */
+export interface PathHouse {
+    houseId: HouseId;
+    /** The house as the tree writes it ("čp. 16"). */
+    label: string;
+    /** The map point of the house's town, null when the town has no location. */
+    townPointKey: string | null;
+    townGeo: PlaceGeo | null;
+    geo: PlaceGeo | null;
+    /** The year of the fact that put the person there (a year for a person without one). */
+    year?: number;
+}
+
+/** The key of a house's own point on the path. */
+export const PATH_HOUSE_KEY = 'house:';
 
 /** A grandparent (quarter) or great-grandparent (eighth) line. */
 export interface BranchInfo {
@@ -127,6 +155,8 @@ export interface PathModel {
     /** The earliest year of an ancestor on the map → the target's year; null without an ancestor on the map. */
     yearFrom: number | null;
     yearTo: number | null;
+    /** By houses: the town's point of every house point (`house:<id>`) whose town has a location. */
+    houseTowns?: Map<string, { key: string; geo: PlaceGeo }>;
 }
 
 /** Where a place key is drawn: the map point's key and coordinates, or null when it has no location. */
@@ -139,6 +169,8 @@ export interface PathModelOptions {
     locate?: PathLocate;
     /** Only these people (the map's scope Selection, spec 098 §4): a parent outside ends that branch. */
     persons?: ReadonlySet<PersonId>;
+    /** By houses (spec 145 T19 §3): a person's house; one with a location is the person's point, one without names the town's point. */
+    houseOf?: (personId: PersonId) => PathHouse | null;
 }
 
 /** The hard cap of drawn path lines (as without a chosen person). */
@@ -261,22 +293,45 @@ export function buildPathModel(data: StromData, targetId: PersonId, opts: PathMo
     const target = data.persons[targetId];
     const points = new Map<string, PlaceGeo>();
 
-    const tp = target ? placeOf(target, locate) : { kind: null };
+    const houseTowns = new Map<string, { key: string; geo: PlaceGeo }>();
+    /** A person's place and year, moved to the person's house by houses. */
+    const standOf = (p: Person): ReturnType<typeof placeOf> & { house?: PathHouse } => {
+        const pl = placeOf(p, locate);
+        const h = opts.houseOf?.(p.id) ?? null;
+        if (!h) return pl;
+        const year = pl.year ?? h.year;
+        const town = h.townPointKey && h.townGeo ? { key: h.townPointKey, geo: h.townGeo } : null;
+        const at = h.geo ? { pointKey: PATH_HOUSE_KEY + h.houseId, geo: h.geo }
+            : town ? { pointKey: town.key, geo: town.geo } : null;
+        if (h.geo && town) houseTowns.set(PATH_HOUSE_KEY + h.houseId, town);
+        return {
+            ...(year !== undefined ? { year } : {}),
+            ...(at ? { placeKey: houseTownKeyOf(h.houseId), pointKey: at.pointKey, geo: at.geo }
+                : pl.pointKey ? { placeKey: pl.placeKey, pointKey: pl.pointKey, geo: pl.geo } : {}),
+            kind: at ? pl.kind ?? 'residence' : pl.kind,
+            house: h,
+        };
+    };
+    const houseFields = (h: PathHouse | undefined): Pick<PathAncestor, 'houseId' | 'houseLabel' | 'houseLocated'> =>
+        h ? { houseId: h.houseId, houseLabel: h.label, houseLocated: !!h.geo } : {};
+
+    const tp = target ? standOf(target) : { kind: null };
     if (tp.pointKey && tp.geo) points.set(tp.pointKey, tp.geo);
     const targetInfo: PathTarget = {
         ...(tp.year !== undefined ? { year: tp.year } : {}),
         ...(tp.pointKey ? { placeKey: tp.placeKey, pointKey: tp.pointKey } : {}),
         kind: tp.kind,
+        ...houseFields('house' in tp ? tp.house : undefined),
     };
 
     // Walk parents breadth-first (by rel), one record per path.
     const ancestors: PathAncestor[] = [];
     const byRel = new Map<number, PathAncestor>();
     const expanded = new Set<string>();
-    const placeCache = new Map<PersonId, ReturnType<typeof placeOf>>();
+    const placeCache = new Map<PersonId, ReturnType<typeof standOf>>();
     const placeFor = (p: Person) => {
         let v = placeCache.get(p.id);
-        if (!v) { v = placeOf(p, locate); placeCache.set(p.id, v); }
+        if (!v) { v = standOf(p); placeCache.set(p.id, v); }
         return v;
     };
     let frontier: { person: Person; rel: number }[] = target ? [{ person: target, rel: 1 }] : [];
@@ -292,6 +347,7 @@ export function buildPathModel(data: StromData, targetId: PersonId, opts: PathMo
                     personId: parent.id, rel: r, gen, quarter: quarterOfRel(r), eighth: eighthOfRel(r),
                     ...(pl.year !== undefined ? { year: pl.year } : {}),
                     ...(pl.pointKey ? { placeKey: pl.placeKey, pointKey: pl.pointKey, placeKind: pl.kind ?? undefined } : {}),
+                    ...houseFields(pl.house),
                 };
                 if (pl.pointKey && pl.geo) points.set(pl.pointKey, pl.geo);
                 ancestors.push(a);
@@ -386,7 +442,60 @@ export function buildPathModel(data: StromData, targetId: PersonId, opts: PathMo
         points,
         yearFrom,
         yearTo,
+        ...(opts.houseOf ? { houseTowns } : {}),
     };
+}
+
+/** The town part of a house's id (houses.ts houseTownKey, kept here so the model stays free of the houses' module). */
+function houseTownKeyOf(id: HouseId): string {
+    const i = id.indexOf('|');
+    return i < 0 ? id : id.slice(0, i);
+}
+
+/**
+ * The generations of the path at one point (a house): how many distinct
+ * generations stand there (the target is generation 0) and the years from →
+ * to of their records. For "čp. 16 · 3 generations", the stack of the house's
+ * pill (from 2) and the house bubble's summary.
+ */
+export function pathHouseGenerations(model: Pick<PathModel, 'onMap' | 'target'>, pointKey: string): { gens: number; from?: number; to?: number } {
+    const gens = new Set<number>();
+    const years: number[] = [];
+    for (const a of model.onMap) {
+        if (a.pointKey !== pointKey) continue;
+        gens.add(a.gen);
+        if (a.year !== undefined) years.push(a.year);
+    }
+    if (model.target.pointKey === pointKey) {
+        gens.add(0);
+        if (model.target.year !== undefined) years.push(model.target.year);
+    }
+    return { gens: gens.size, ...(years.length ? { from: Math.min(...years), to: Math.max(...years) } : {}) };
+}
+
+/**
+ * The path with some houses folded into their town's point (R6: a house too
+ * near its town at the zoom shown): their records, the target and the lines
+ * stand at the town; a line whose ends meet there is gone. The model's own
+ * records are not changed.
+ */
+export function pathFoldHouses(model: PathModel, folded: ReadonlySet<string>): PathModel {
+    if (!folded.size || !model.houseTowns) return model;
+    const towns = model.houseTowns;
+    const to = (key: string | undefined): string | undefined => (key && folded.has(key) ? towns.get(key)?.key ?? key : key);
+    const points = new Map(model.points);
+    for (const key of folded) {
+        const town = towns.get(key);
+        if (town) points.set(town.key, town.geo);
+    }
+    const move = <T extends { pointKey?: string }>(r: T): T => (r.pointKey && folded.has(r.pointKey) ? { ...r, pointKey: to(r.pointKey) } : r);
+    const ancestors = model.ancestors.map(move);
+    const byRel = new Map(ancestors.map(a => [a.rel, a]));
+    const onMap = model.onMap.map(a => byRel.get(a.rel) ?? move(a));
+    const links = model.links
+        .map(l => (folded.has(l.fromKey) || folded.has(l.toKey) ? { ...l, fromKey: to(l.fromKey)!, toKey: to(l.toKey)! } : l))
+        .filter(l => l.fromKey !== l.toKey);
+    return { ...model, target: move(model.target), ancestors, onMap, links, points };
 }
 
 // ---------------------------------------------------------------- classes

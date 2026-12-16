@@ -18,6 +18,8 @@ import { canvasBusy } from './canvas-busy.js';
 import { stampedGeo } from '../place-find.js';
 import { DataManager } from '../data.js';
 import { townHouseCount } from './houses-ui.js';
+import { houseNamedTitle } from '../houses.js';
+import { PATH_HOUSE_KEY, pathHouseGenerations } from '../map-lines.js';
 import { MAP_HOUSE_BUBBLE } from './map-houses-ui.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
@@ -281,11 +283,19 @@ export const mapMethods = uiModule({
                 </div>
                 <div class="map-topleft">
                     ${this.scopeSegHtml('map')}
+                    <div class="map-path-row" hidden>
                     <div class="map-path-chip" hidden>
                         <button type="button" class="map-path-chip-open" title="${strings.map.pathChange}" aria-haspopup="dialog" aria-expanded="false"
                                 onclick="window.Strom.UI.openMapPathPicker('chip')"><span class="map-path-chip-mark" aria-hidden="true">◎</span><span class="map-path-chip-pre">${strings.map.pathChip}</span><strong class="map-path-chip-name"></strong><span class="map-path-chip-caret" aria-hidden="true">▾</span></button>
                         <button type="button" class="map-path-chip-clear" aria-label="${strings.map.pathClear}" title="${strings.map.pathClear}"
                                 onclick="window.Strom.UI.clearMapPath()">×</button>
+                    </div>
+                    <div class="map-path-unit sel-seg" role="group" aria-label="${strings.map.pathUnitAria}" hidden>
+                        <button type="button" class="sel-opt" data-sel-form="seg" data-unit="places" aria-pressed="true"
+                                onclick="window.Strom.UI.setMapPathUnit('places')">${strings.map.pathUnitPlaces}</button>
+                        <button type="button" class="sel-opt" data-sel-form="seg" data-unit="houses" aria-pressed="false"
+                                onclick="window.Strom.UI.setMapPathUnit('houses')">${strings.map.pathUnitHouses}</button>
+                    </div>
                     </div>
                     ${this.mapKindsHtml()}
                     <button type="button" class="map-path-entry-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="${strings.map.pathPickTitle}" title="${strings.map.pathPickTitle}" hidden
@@ -376,6 +386,9 @@ export const mapMethods = uiModule({
         container.querySelectorAll<HTMLElement>('.map-path-chip-open').forEach(el => { el.title = m.pathChange; });
         text('.map-path-chip-pre', m.pathChip);
         label('.map-path-chip-clear', m.pathClear);
+        label('.map-path-unit', m.pathUnitAria, false);
+        text('.map-path-unit [data-unit="places"]', m.pathUnitPlaces);
+        text('.map-path-unit [data-unit="houses"]', m.pathUnitHouses);
         label('.map-kinds, .map-kinds-menu', m.kindsAria, false);
         container.querySelectorAll<HTMLElement>('.map-kind, .map-kinds-row').forEach(el => {
             const kind = el.dataset.kind;
@@ -711,9 +724,26 @@ export const mapMethods = uiModule({
             else this.closeMapPopup();
             return;
         }
-        const still = this.mapPoints(places).some(p => p.key === key);
+        const still = this.mapPoints(places).some(p => p.key === key)
+            // A point only the ancestors' path draws (a house by houses) stays open while the path draws it.
+            || (this.mapTimeOn && this.mapPathOn() && !!this.mapPathDrawnModel()?.points.has(key) && !!this.mapPathBubbleParts(key));
         if (still) this.showMapPlace(key, { pan: false });
         else this.closeMapPopup();
+    },
+
+    /** The path's point of a map point (`key`) or of the point pressed (`asked`): the same key, or the place the town point gathers. */
+    mapPathKeyOf(key: string, asked = key): string {
+        const drawn = this.mapPathDrawnModel();
+        if (!drawn || drawn.points.has(key)) return key;
+        if (drawn.points.has(asked)) return asked;
+        const point = this.mapPoints().find(p => p.key === key);
+        if (point?.type !== 'town') return key;
+        return [...drawn.points.keys()].find(k => !k.startsWith(PATH_HOUSE_KEY) && point.placeKeys.includes(this.mapPointKeyOf(k))) ?? key;
+    },
+
+    /** The key of the point whose bubble is open (null none), for a redraw marking it. */
+    mapOpenPointKey(): string | null {
+        return openPoint;
     },
 
     /**
@@ -1644,11 +1674,13 @@ export const mapMethods = uiModule({
         const popup = document.querySelector('.map-popup') as HTMLElement | null;
         if (!popup) return;
         const points = this.mapPoints();
+        const asked = key;
         key = points.some(p => p.key === key) ? key : this.mapPointKeyOf(key);
         const point = points.find(p => p.key === key)
             ?? points.find(p => p.type === 'town' && p.placeKeys.includes(key));
-        // The ancestors' path (spec 054): its lines met here and its people by the year shown.
-        const path = this.mapTimeOn && this.mapPathOn() ? this.mapPathBubbleParts(point?.key ?? key) : null;
+        // The ancestors' path (spec 054): its lines met here and its people by the year shown. The path draws
+        // a town with houses at its place's key, the map at its town point's: either finds the path's point.
+        const path = this.mapTimeOn && this.mapPathOn() ? this.mapPathBubbleParts(this.mapPathKeyOf(point?.key ?? key, asked)) : null;
         if (!point) {
             if (path) this.showMapPathPlace(popup, key, path, opts);
             return;
@@ -1719,7 +1751,7 @@ export const mapMethods = uiModule({
                 ${outsideLine}
             </div>
             <div class="map-popup-foot">
-                ${!path && townHouseCount(DataManager.getData(), name) > 0
+                ${(!path || this.mapPathUnit() === 'houses') && townHouseCount(DataManager.getData(), name) > 0
                     ? `<button type="button" class="map-popup-town-houses" data-town="${this.escapeHtml(name)}">${this.escapeHtml(strings.houses.townHouses)}</button>` : ''}
                 <button type="button" class="map-popup-fix" data-key="${this.escapeHtml(point.type === 'town' ? point.ownKey ?? point.key : point.key)}">${m.wrongSpot}</button>
             </div>`;
@@ -1750,22 +1782,42 @@ export const mapMethods = uiModule({
 
     /** A point only the ancestors' path draws (none of the scope's points): its name, lines and people. */
     showMapPathPlace(popup: HTMLElement, key: string, path: { tags: string; implex: string; rows: string }, opts: { pan?: boolean }): void {
-        const geo = this.mapPathModel()?.points.get(key);
-        if (!geo) return;
+        const model = this.mapPathDrawnModel();
+        const geo = model?.points.get(key);
+        if (!geo || !model) return;
         if (key !== openPoint) this.resetMapPopupPerson();
         openPoint = key;
         popup.classList.remove('map-work-bubble');
-        const name = this.mapPathLocate().display.get(key) ?? geo.label ?? '';
+        const esc = (t: string): string => this.escapeHtml(t);
+        // A house of the path by houses (spec 145 T19 §4): its name, "3 generations · 1830–1892 · Prouzal", its page and its town's houses.
+        const house = key.startsWith(PATH_HOUSE_KEY) ? this.mapTreeHouse(key.slice(PATH_HOUSE_KEY.length)) : null;
+        const name = house ? houseNamedTitle(house) : this.mapPathLocate().display.get(key) ?? geo.label ?? '';
+        let summary = '', foot = '';
+        if (house) {
+            const g = pathHouseGenerations(model, key);
+            const years = g.from === undefined ? '' : g.to !== undefined && g.to !== g.from ? `${g.from}–${g.to}` : String(g.from);
+            const ids = [...model.onMap.filter(a => a.pointKey === key).map(a => a.personId), ...(model.target.pointKey === key ? [model.targetId] : [])];
+            const surnames = [...new Set(ids.map(id => DataManager.getPerson(id)?.lastName?.trim() ?? '').filter(Boolean))].slice(0, 3).join(', ');
+            summary = [g.gens > 0 ? strings.map.houseGens(g.gens) : '', years, surnames].filter(Boolean).join(' · ');
+            const town = house.ref.town;
+            foot = `<div class="map-popup-foot map-popup-hfoot">`
+                + `<button type="button" class="map-popup-house-page" data-house="${esc(house.id)}">${esc(strings.houses.page.open)}</button>`
+                + (townHouseCount(DataManager.getData(), town) > 0
+                    ? `<button type="button" class="map-popup-town-houses" data-town="${esc(town)}">${esc(strings.houses.townHouses)}</button>` : '')
+                + `</div>`;
+        }
         popup.innerHTML = `
             <div class="map-popup-grip" aria-hidden="true"></div>
             <div class="map-popup-top">
                 <div class="map-popup-head">
-                    <strong>${this.escapeHtml(name)}</strong>
+                    <strong>${esc(name)}</strong>
                     <button type="button" class="map-popup-close" aria-label="${strings.buttons.close}">×</button>
                 </div>
+                ${summary ? `<div class="map-popup-summary">${esc(summary)}</div>` : ''}
                 ${path.tags}${path.implex}
             </div>
-            <div class="map-popup-body">${path.rows}</div>`;
+            <div class="map-popup-body">${path.rows}</div>${foot}`;
+        document.querySelectorAll<HTMLElement>('#map-container .map-path-house').forEach(el => el.classList.toggle('is-open', el.dataset.key === key));
         this.openMapPopupAt(popup, geo, opts);
     },
 
@@ -2101,7 +2153,7 @@ export const mapMethods = uiModule({
         markers?.addEventListener('click', (e: Event) => {
             const house = (e.target as HTMLElement).closest<HTMLElement>('.map-house-pt');
             if (house?.dataset.house) { this.showMapHouse(house.dataset.house); return; }
-            const btn = (e.target as HTMLElement).closest('.map-marker') as HTMLElement | null;
+            const btn = (e.target as HTMLElement).closest('.map-marker, .map-path-house') as HTMLElement | null;
             if (btn?.dataset.key !== undefined) this.showMapPlace(btn.dataset.key);
         });
         const popup = container.querySelector('.map-popup') as HTMLElement | null;
@@ -2176,7 +2228,7 @@ export const mapMethods = uiModule({
             // A button the bubble re-rendered under the click ("+ N more") is
             // no longer in the page: that click was inside the bubble.
             if (!(e.target as Node).isConnected) return;
-            if ((e.target as HTMLElement).closest('.map-marker, .map-house-pt, .map-marker-work, .map-follow-notices, .follow-legend-host, .map-popup, .map-path-picker, .map-scope-pick, .map-empty, .map-lines-legend, .map-lines-chip, .map-lines-und, .map-time-tip, .map-controls, .map-topleft, .map-status, .map-timebar, .map-tiles-notice, .map-attribution')) return;
+            if ((e.target as HTMLElement).closest('.map-marker, .map-house-pt, .map-path-house, .map-marker-work, .map-follow-notices, .follow-legend-host, .map-popup, .map-path-picker, .map-scope-pick, .map-empty, .map-lines-legend, .map-lines-chip, .map-lines-und, .map-time-tip, .map-controls, .map-topleft, .map-status, .map-timebar, .map-tiles-notice, .map-attribution')) return;
             if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
             this.closeMapPopup();
         });
@@ -2185,7 +2237,7 @@ export const mapMethods = uiModule({
     closeMapPopup(): void {
         openPoint = null;
         pendingBubble = null;
-        document.querySelectorAll('#map-container .map-house-pt.is-open').forEach(el => el.classList.remove('is-open'));
+        document.querySelectorAll('#map-container .map-house-pt.is-open, #map-container .map-path-house.is-open').forEach(el => el.classList.remove('is-open'));
         document.getElementById('map-container')?.classList.remove('map-sheet-open');
         const popup = document.querySelector('.map-popup') as HTMLElement | null;
         if (popup) {
@@ -2291,7 +2343,7 @@ export const mapMethods = uiModule({
         // Where a drag started: past a few px it moves the map by hand (following there pauses its panning).
         let dragFrom: { x: number; y: number } | null = null;
         // Not on the map's own things (markers, bubbles, bars): those take their own clicks and wheels.
-        const OWN = '.map-marker, .map-house-pt, .map-marker-work, .map-follow-notices, .follow-legend-host, .map-popup, .map-path-picker, .map-scope-pick, .map-empty, .map-lines-legend, .map-lines-chip, .map-lines-und, .map-time-tip, .map-controls, .map-topleft, .map-status, .map-timebar, .map-tiles-notice';
+        const OWN = '.map-marker, .map-house-pt, .map-path-house, .map-marker-work, .map-follow-notices, .follow-legend-host, .map-popup, .map-path-picker, .map-scope-pick, .map-empty, .map-lines-legend, .map-lines-chip, .map-lines-und, .map-time-tip, .map-controls, .map-topleft, .map-status, .map-timebar, .map-tiles-notice';
 
         const spread = (): number => {
             const [a, b] = [...pointers.values()];
