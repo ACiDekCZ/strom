@@ -32,7 +32,7 @@ import {
     sortNeedy, sortable, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
     sortNext, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
     sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortFinishedSorts, sortRunContinued, type SortRunView,
-    sortJobWithout, sortRememberedWithout,
+    sortJobWithout, sortRememberedWithout, noSortMarked, noSortWrites, noSortCarry,
     type SortNext, type SortNextOpts, type SortRow, type SortChoice, type SortChip, type SortRevert, type SortWrite, type SortCounts, type SortStripState,
 } from '../material-sort.js';
 import { researchPersonRef, sortAsksCost } from '../research-link.js';
@@ -305,6 +305,9 @@ function hasProposal(job: SortJob | null): boolean {
 /** A sorting's cancel asked and not answered yet (one request however often clicked). */
 let cancelAsking = false;
 
+/** Trees whose Don't sort of this browser is being carried into the research (1216; one carrying at a time). */
+const noSortCarrying = new Set<string>();
+
 export const materialSortMethods = uiModule({
     // ==================== GATES ====================
 
@@ -455,36 +458,93 @@ export const materialSortMethods = uiModule({
     /** The items the window shows (the research's list with the tree's files), by the research's I…. */
     materialSortItemMap(treeId: string): Map<string, MaterialItem> {
         const items = overviewItems(cachedMaterialList(treeId), treeRecords(true));
-        const noSort = researchAutoState(treeId).noSort ?? {};
+        const marked = this.materialNoSortOf(treeId);
         const out = new Map<string, MaterialItem>();
         for (const i of items) {
             if (!i.file?.id || out.has(i.file.id)) continue;
-            if (noSort[i.file.id]) i.noSort = true;
+            if (marked(i.file)) i.noSort = true;
             out.set(i.file.id, i);
         }
         return out;
     },
 
     /**
-     * Don't sort / Sort again (1216): the files are settled for sorting (not sent to the agent unless selected,
-     * not counted as unsorted), or no longer. Only this browser keeps it, with the tree's research state: it stays
-     * through a send and a load of the tree. The action stays in the app (no mark).
+     * Whether a file of the research is marked Don't sort (1216): by the research with `material.noSort` (and the
+     * marks of this browser it has not taken over yet), else by this browser's memory.
      */
-    materialSetNoSort(items: readonly MaterialItem[], on: boolean): void {
+    materialNoSortOf(treeId: string): (file: Pick<MaterialFile, 'id' | 'noSort'>) => boolean {
+        const local = researchAutoState(treeId).noSort ?? {};
+        const research = !!this.materialsContext()?.caps.noSort;
+        return file => noSortMarked(file, local, research);
+    },
+
+    /**
+     * Don't sort / Sort again (1216): the files are settled for sorting (not sent to the agent unless selected,
+     * not counted as unsorted), or no longer. A research with `material.noSort` keeps it (its edit, on every
+     * device; a refusal is said as an edit's, nothing changes here); else only this browser, with the tree's research
+     * state: it stays through a send and a load of the tree. The action stays in the app or goes through the
+     * bridge (no mark). True: done.
+     */
+    async materialSetNoSort(items: readonly MaterialItem[], on: boolean): Promise<boolean> {
         const mc = this.materialsContext();
         const files = items.filter(i => sortable(i));
-        if (!mc || !files.length) return;
+        if (!mc || !files.length) return false;
+        const ids = files.map(i => i.file!.id);
         const kept = { ...(researchAutoState(mc.treeId).noSort ?? {}) };
-        const at = new Date().toISOString();
-        for (const i of files) {
-            // The newest at the end (the oldest go first over the limit).
-            delete kept[i.file!.id];
-            if (on) kept[i.file!.id] = at;
+        if (mc.caps.noSort) {
+            if (!mc.base) return false;
+            for (const part of noSortWrites(ids)) {
+                const res = await this.writeMaterialEdit(mc, { ids: part, noSort: on });
+                if (!res.ok) {
+                    // Parts written before stay written (their files show it); the rest again with Try again.
+                    this.materialErrorToast(mc, res.error, () => void this.materialSetNoSort(items, on));
+                    this.refreshMaterialsWindow();
+                    return false;
+                }
+                for (const i of files) if (part.includes(i.file!.id)) {
+                    if (on) i.file!.noSort = true; else delete i.file!.noSort;
+                }
+            }
+            // The research has it now: this browser's own marks of these files go.
+            for (const id of ids) delete kept[id];
+        } else {
+            const at = new Date().toISOString();
+            for (const id of ids) {
+                // The newest at the end (the oldest go first over the limit).
+                delete kept[id];
+                if (on) kept[id] = at;
+            }
         }
         patchResearchAutoState(mc.treeId, { noSort: Object.keys(kept).length ? kept : undefined });
         for (const i of files) if (on) i.noSort = true; else delete i.noSort;
         const s = strings.materials.agentSort;
         this.showToast(on ? s.noSortDone(files.length) : s.sortAgainDone(files.length), TOAST_MS, { closable: true, kind: 'materials' });
+        this.refreshMaterialsWindow();
+        return true;
+    },
+
+    /**
+     * This browser's Don't sort carried into the research once (1216): with `material.noSort`, over the research's
+     * whole list just read (`files`), the marked files it has without the mark are written in one edit; the memory
+     * goes when that is done, and stays for the next list after a failure (said nowhere: the marks still count here).
+     */
+    async materialNoSortCarry(treeId: string, files: readonly MaterialFile[]): Promise<void> {
+        const mc = this.materialsContext();
+        if (!mc || mc.treeId !== treeId || !mc.caps.noSort || !mc.caps.bridgeUp || !mc.base || noSortCarrying.has(treeId)) return;
+        const plan = noSortCarry(researchAutoState(treeId).noSort, files);
+        if (!plan.keys.length) return;
+        noSortCarrying.add(treeId);
+        try {
+            for (const part of plan.send) {
+                const res = await this.writeMaterialEdit(mc, { ids: part, noSort: true });
+                if (!res.ok) return;
+            }
+            const kept = { ...(researchAutoState(treeId).noSort ?? {}) };
+            for (const id of plan.keys) delete kept[id];
+            patchResearchAutoState(treeId, { noSort: Object.keys(kept).length ? kept : undefined });
+        } finally {
+            noSortCarrying.delete(treeId);
+        }
         this.refreshMaterialsWindow();
     },
 

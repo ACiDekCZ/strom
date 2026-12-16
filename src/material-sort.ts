@@ -8,7 +8,7 @@
  * explicit click in its dialog (the agent uses the subscription or credit).
  */
 
-import type { MaterialItem } from './materials.js';
+import type { MaterialFile, MaterialItem } from './materials.js';
 import { SORT_MAX_FILES, fileExt, fileOnCouple, materialFolder, materialType, type SortJob, type SortLink, type SortProposal, type SortRunState, type SortState } from './materials.js';
 import type { ResearchSortRemembered, ResearchSortRun, SortRunErrorCode } from './research-device.js';
 import type { MaterialKind, MediaBy, MediaPlace, PartnershipId, PersonId, StromData } from './types.js';
@@ -20,6 +20,42 @@ import { researchPersonRef } from './research-link.js';
  */
 export function sortLacksPerson(i: Pick<MaterialItem, 'persons' | 'viaBatch' | 'file'>): boolean {
     return !i.persons.length && !i.viaBatch.length && !fileOnCouple(i.file);
+}
+
+/**
+ * A file marked Don't sort (1216): by the research when it keeps the mark (`material.noSort`), else by this
+ * browser's memory (ResearchAutoState.noSort). A mark of this browser not carried into the research yet counts too
+ * (so nothing goes to the agent between the gate and its carrying over).
+ */
+export function noSortMarked(file: Pick<MaterialFile, 'id' | 'noSort'>, local: Readonly<Record<string, string>>, research: boolean): boolean {
+    return (research && !!file.noSort) || Object.prototype.hasOwnProperty.call(local, file.id);
+}
+
+/** The most files one `POST /material/edit` takes. */
+export const NO_SORT_WRITE_MAX = 500;
+
+/** The research's files cut into writes of `POST /material/edit` (at most NO_SORT_WRITE_MAX each). */
+export function noSortWrites(ids: readonly string[]): string[][] {
+    const out: string[][] = [];
+    for (let i = 0; i < ids.length; i += NO_SORT_WRITE_MAX) out.push(ids.slice(i, i + NO_SORT_WRITE_MAX));
+    return out;
+}
+
+/**
+ * Carrying this browser's Don't sort into the research once (1216, `material.noSort`), over the research's whole
+ * list just read: `send` the marked files it has without the mark (in writes of NO_SORT_WRITE_MAX); `keys` the
+ * marks this covers, taken out of the memory when every write is done (at once when there is nothing to send:
+ * the research has them marked already, or the files are gone). Nothing marked: nothing to do.
+ */
+export function noSortCarry(local: Readonly<Record<string, string>> | undefined, files: readonly Pick<MaterialFile, 'id' | 'noSort' | 'tree'>[]): { send: string[][]; keys: string[] } {
+    const keys = Object.keys(local ?? {});
+    if (!keys.length) return { send: [], keys: [] };
+    const byId = new Map(files.map(f => [f.id, f]));
+    const send = keys.filter(id => {
+        const f = byId.get(id);
+        return !!f && !f.tree && !f.noSort;
+    });
+    return { send: noSortWrites(send), keys };
 }
 
 /**

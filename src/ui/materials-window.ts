@@ -569,7 +569,11 @@ export const materialsWindowMethods = uiModule({
             }
             const all = await fetchMaterial(base, { trees: ctx.caps.trees });
             if (!alive(gen)) return;
-            if (all.ok) await saveMaterialList(w.treeId, all.value, { kind: 'all' });
+            if (all.ok) {
+                await saveMaterialList(w.treeId, all.value, { kind: 'all' });
+                // This browser's Don't sort into the research once (1216).
+                void this.materialNoSortCarry(w.treeId, all.value.files);
+            }
         } finally {
             const now = alive(gen);
             if (now) {
@@ -758,14 +762,14 @@ export const materialsWindowMethods = uiModule({
     mwSortMarks(): void {
         const w = win!;
         const marks = w.model === 'archive' && this.materialSortGate() ? this.materialSortMarks(w.items) : null;
-        // Marked Don't sort (1216): this browser's memory, with a research that sorts.
-        const noSort = marks ? researchAutoState(w.treeId).noSort ?? {} : {};
+        // Marked Don't sort (1216): by the research (material.noSort) or this browser's memory, with a research that sorts.
+        const noSort = marks ? this.materialNoSortOf(w.treeId) : null;
         for (const i of w.items) {
             delete i.agentLeft;
             delete i.sortDecided;
             delete i.copyOf;
             delete i.noSort;
-            if (i.file && !i.tree && noSort[i.file.id]) i.noSort = true;
+            if (noSort && i.file && !i.tree && noSort(i.file)) i.noSort = true;
             // The file of a source is assigned (spec 102 §7): no "Not assigned by the agent", no copy tag; nor a settled one (1216).
             if (!marks || !i.file || !sortWanted(i) || i.sourceOf?.length) continue;
             const left = marks.left.get(i.file.id);
@@ -1784,12 +1788,13 @@ export const materialsWindowMethods = uiModule({
             const why = sortGate === 'offRun' ? m.agentSort.offRun : !n ? m.nothingSelected : !files ? m.skippedTree(n)
                 : this.materialSortBusy() ? m.agentSort.runNote : null;
             out.push({ id: 'sel-sort', label: m.agentSort.sort, html: researchBridgeActionLabel(m.agentSort.sort, 'material-sort'), why });
-            // Don't sort / Sort again (1216): kept in this browser, no bridge needed (no mark); Sort again when all are marked.
+            // Don't sort / Sort again (1216): kept in this browser or written through the bridge (no mark; material.noSort
+            // needs the research running); Sort again when all are marked.
             if (!readOnly) {
                 const research = items.filter(i => !!i.file && !i.hidden);
                 const again = research.length > 0 && research.every(i => i.noSort);
                 out.push({ id: again ? 'sel-sortagain' : 'sel-nosort', label: again ? m.agentSort.sortAgain : m.agentSort.noSort,
-                    why: !n ? m.nothingSelected : !research.length ? m.skippedTree(n) : null });
+                    why: !n ? m.nothingSelected : !research.length ? m.skippedTree(n) : ctx.caps.noSort && !ctx.caps.bridgeUp ? m.actionsWhenRunning : null });
             }
         }
         // A task for the agent over the selected research files (spec 173 U4 §1): only with its gate; greyed while the research is off.
@@ -1871,8 +1876,7 @@ export const materialsWindowMethods = uiModule({
             case 'sel-review': this.mwReview(items); return;
             case 'sel-sort': this.openSortDialog({ items, batch: null, selection: true }); return;
             case 'sel-nosort': case 'sel-sortagain':
-                this.materialSetNoSort(items.filter(i => !!i.file && !i.hidden), id === 'sel-nosort');
-                end();
+                void this.materialSetNoSort(items.filter(i => !!i.file && !i.hidden), id === 'sel-nosort').then(ok => { if (ok) end(); });
                 return;
             case 'sel-task': this.openAgentTaskDialog({ ...agentTaskSplit(selection), from: 'materials' }); return;
             case 'sel-attach': this.mwRun('attach', items, { selection: true }); return;

@@ -791,6 +791,8 @@ export const materialsMethods = uiModule({
         if (answer.ok) await saveMaterialList(ctx.treeId, answer.value, { kind: 'all' });
         else fullAsked.delete(ctx.treeId);
         if (answer.ok) {
+            // This browser's Don't sort into the research once (1216).
+            void this.materialNoSortCarry(ctx.treeId, answer.value.files);
             this.renderPortraitPicker();
             this.personPagePortraitOfferChanged();
         }

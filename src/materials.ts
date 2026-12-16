@@ -33,7 +33,7 @@ export const MATERIAL_ASSIGN_FEATURE = 'material.assign';
 export const MATERIAL_THUMB_FEATURE = 'material.thumb';
 /** `uses {excerpts, sources, tasks}` on each file of `/material`, `GET /material/<I…>/uses` (Strom Research 1.35, spec 102). */
 export const MATERIAL_USES_FEATURE = 'material.uses';
-/** `POST /material/edit {ids, title?, kind?, date?}`: a file's title, kind and date (Strom Research 1.35, spec 102). */
+/** `POST /material/edit {ids, title?, kind?, date?}`: a file's title, kind and date (Strom Research 1.35, spec 102); `noSort?` with `material.noSort`. */
 export const MATERIAL_EDIT_FEATURE = 'material.edit';
 /** `POST /material/sort`: the research's agent proposes titles and places for files (only a research with an agent). */
 export const MATERIAL_SORT_FEATURE = 'material.sort';
@@ -67,6 +67,11 @@ export const MATERIAL_TREES_FEATURE = 'material.trees';
 export const MATERIAL_REGIONS_FEATURE = 'material.regions';
 /** The agent's task "find people and houses" on pictures (`POST /material/regions/find`; a research with its agent only). */
 export const MATERIAL_REGIONS_FIND_FEATURE = 'material.regions.find';
+/**
+ * A file marked Don't sort is kept in the research (1216): `noSort: true` on a file of `/material`, written by
+ * `POST /material/edit {ids, noSort}` (its `was[I…].noSort` the state before).
+ */
+export const MATERIAL_NO_SORT_FEATURE = 'material.noSort';
 
 /** Preview sizes the bridge makes (longer side, px). */
 export const THUMB_SIZES = [128, 256, 512] as const;
@@ -141,6 +146,8 @@ export interface MaterialFile {
     regionsVersion?: string;
     /** The last task "find people and houses" of the picture (`material.regions.find`; a finished one for 14 days). */
     regionsFind?: MaterialRegionsFind;
+    /** Marked Don't sort in the research (`material.noSort`, 1216): settled, not sent to the agent unless selected. */
+    noSort?: true;
 }
 
 /** A frame on a picture of the research's material (spec 188): its person by the research's P…, its house by A…. */
@@ -417,6 +424,7 @@ export function parseMaterialFile(raw: unknown): MaterialFile | null {
     if (version) file.regionsVersion = version;
     const find = regionsFindOf(r.regionsFind);
     if (find) file.regionsFind = find;
+    if (r.noSort === true) file.noSort = true;
     return file;
 }
 
@@ -895,6 +903,11 @@ export function matDecided(env: MaterialEnv): boolean {
     return matSort(env) && has(env, MATERIAL_DECIDED_FEATURE);
 }
 
+/** The research keeps a file's Don't sort (`material.noSort`, 1216), written by its edit. */
+export function matNoSort(env: MaterialEnv): boolean {
+    return matEdit(env) && has(env, MATERIAL_NO_SORT_FEATURE);
+}
+
 /** The research says which houses a file is material of (`material.houses`, 1128). */
 export function matHouses(env: MaterialEnv): boolean {
     return matList(env) && has(env, MATERIAL_HOUSES_FEATURE);
@@ -955,6 +968,8 @@ export interface MaterialCaps {
     houses?: boolean;
     /** The research keeps a sorting's rows decided for good (`material.decided`, spec 147 K2); absent: an older research. */
     decided?: boolean;
+    /** The research keeps a file's Don't sort (`material.noSort`, 1216); absent: this browser keeps it. */
+    noSort?: boolean;
     /** The research deletes a file for good (`material.delete`). */
     delete: boolean;
     /** The research lists its family tree files and deletes them with their source (`material.trees`, spec 117 §5). */
@@ -977,6 +992,7 @@ export function materialCaps(env: MaterialEnv & { openLinks?: boolean }): Materi
     };
     if (matDecided(env)) caps.decided = true;
     if (matHouses(env)) caps.houses = true;
+    if (matNoSort(env)) caps.noSort = true;
     if (matRegions(env)) caps.regions = true;
     if (env.openLinks !== undefined) caps.openLinks = env.openLinks;
     return caps;
@@ -1516,10 +1532,12 @@ export interface EditRequest {
     kind?: MaterialKind | '';
     /** GEDCOM-like text; '' clears it. */
     date?: string;
+    /** Don't sort (`material.noSort`, 1216): true marks the files, false takes the mark off. */
+    noSort?: boolean;
 }
 
 /** What a file had before an edit (the undo sends it back). */
-export type EditWas = Record<string, { title?: string; kind?: MaterialKind | ''; date?: string }>;
+export type EditWas = Record<string, { title?: string; kind?: MaterialKind | ''; date?: string; noSort?: boolean }>;
 
 /** The answer to `POST /material/edit`. */
 export interface EditAnswer {
@@ -1540,18 +1558,20 @@ function parseWas(raw: unknown): EditWas {
         if (typeof o.title === 'string') was.title = cleanText(o.title, 500) ?? '';
         if (o.kind === '' || (typeof o.kind === 'string' && KINDS.includes(o.kind as MaterialKind))) was.kind = o.kind as MaterialKind | '';
         if (typeof o.date === 'string') was.date = cleanText(o.date, 100) ?? '';
+        if (typeof o.noSort === 'boolean') was.noSort = o.noSort;
         out[id] = was;
     }
     return out;
 }
 
-/** A file's title, kind and date outside the tree (`POST /material/edit`, `material.edit`; spec 102 §2). */
+/** A file's title, kind and date outside the tree (`POST /material/edit`, `material.edit`; spec 102 §2); its Don't sort (`material.noSort`). */
 export async function editMaterial(base: string, req: EditRequest, opts: BridgeOptions = {}): Promise<MaterialResult<EditAnswer>> {
     if (!req.ids.length || req.ids.length > 500 || !req.ids.every(f => FILE_ID.test(f))) return bodyError();
     const body: Record<string, unknown> = { ids: req.ids };
     if (req.title !== undefined) body.title = req.title;
     if (req.kind !== undefined) body.kind = req.kind;
     if (req.date !== undefined) body.date = req.date;
+    if (req.noSort !== undefined) body.noSort = req.noSort;
     if (Object.keys(body).length === 1) return bodyError();
     const answer = await withBusyRetry(withAppVersion(`${base}/material/edit`), postInit(body), opts);
     if ('kind' in answer) return { ok: false, error: answer };

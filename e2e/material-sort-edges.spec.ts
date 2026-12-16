@@ -281,3 +281,110 @@ test.describe('Settled files: a file of a house, Don’t sort (1216)', () => {
         expect(material.sorts![0].ids as string[]).toHaveLength(5);
     });
 });
+
+test.describe('Don’t sort kept in the research (1216, material.noSort)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    const NO_SORT = [...SORT, 'material.noSort'];
+    const tile = (page: Page, name: string) => win(page).locator('.mw-canvas .mw-tile', { hasText: name });
+    const chip = (page: Page) => win(page).locator('.mw-toggle[data-mw="nosort"]');
+    const act = (page: Page, id: string) => page.locator(`#image-viewer-panel .mv-act[data-action="${id}"]`);
+    /** This browser's own Don't sort of the tree (ResearchAutoState.noSort), as stored. */
+    const localMarks = (page: Page) => page.evaluate(() => {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i)!;
+            if (k.startsWith('strom-research-auto:')) {
+                const v = JSON.parse(localStorage.getItem(k) ?? '{}') as { noSort?: Record<string, string> };
+                if (v.noSort) return Object.keys(v.noSort);
+            }
+        }
+        return [];
+    });
+    const reload = async (page: Page) => {
+        await page.reload();
+        await expect(page.locator('.person-card').first()).toBeVisible();
+        await poll(page);
+    };
+
+    test('with the gate: Don’t sort and Sort again are written by the research’s edit; its state after a reload; a refusal changes nothing', async ({ page }) => {
+        const files = photos(4);
+        const name = (i: number) => files[i].name;
+        const { material } = await setup(page, { features: NO_SORT, files });
+        await openWindow(page);
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('4 files without title or person');
+
+        // The detail: Don't sort goes through the bridge (no mark), the research keeps it.
+        await tile(page, name(0)).click();
+        await expect(page.locator('#attachment-overlay')).toHaveClass(/active/);
+        const noSort = act(page, 'noSort');
+        await expect(noSort.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await noSort.click();
+        await expect(page.locator('.toast', { hasText: 'The file will not be sorted.' })).toBeVisible();
+        await expect(act(page, 'sortAgain')).toBeFocused();
+        expect(material.edits).toEqual([{ ids: [files[0].id], noSort: true }]);
+        expect(material.files[0].noSort).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(chip(page)).toHaveText('Don’t sort · 1');
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('3 files without title or person');
+        expect(await localMarks(page)).toEqual([]);
+
+        // Marked on another device: the research's list says it.
+        material.files[1].noSort = true;
+        await reload(page);
+        await openWindow(page);
+        await expect(chip(page)).toHaveText('Don’t sort · 2');
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('2 files without title or person');
+
+        // Sort again for the selection: one edit with noSort false.
+        await chip(page).click();
+        await win(page).locator('[data-mw="select"]').click();
+        for (const i of [0, 1]) await tile(page, name(i)).click();
+        await win(page).locator('[data-mw="sel-more"]').click();
+        await page.locator('.mw-pop-selMenu [data-action="sel-sortagain"]').click();
+        await expect(page.locator('.toast', { hasText: '2 files will be sorted again.' })).toBeVisible();
+        expect(material.edits!.at(-1)).toEqual({ ids: [files[0].id, files[1].id], noSort: false });
+        await expect(chip(page)).toHaveCount(0);
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('4 files without title or person');
+
+        // A refusal: said as an edit's, the file stays unmarked.
+        material.readonly = true;
+        await tile(page, name(2)).click();
+        await expect(page.locator('#attachment-overlay')).toHaveClass(/active/);
+        await act(page, 'noSort').click();
+        await expect(page.locator('.toast', { hasText: 'The research cannot be written to right now.' })).toBeVisible();
+        await expect(act(page, 'noSort')).toBeVisible();
+        await expect(act(page, 'sortAgain')).toHaveCount(0);
+        expect(material.files[2].noSort).toBeUndefined();
+        expect(await localMarks(page)).toEqual([]);
+    });
+
+    test('this browser’s Don’t sort goes into the research once the gate is there, then the memory goes', async ({ page }) => {
+        const files = photos(4);
+        const name = (i: number) => files[i].name;
+        const { bridge, material } = await setup(page, { files });
+        // An older research: marked in this browser only (as before).
+        await openWindow(page);
+        await win(page).locator('[data-mw="select"]').click();
+        for (const i of [0, 2]) await tile(page, name(i)).click();
+        await win(page).locator('[data-mw="sel-more"]').click();
+        await page.locator('.mw-pop-selMenu [data-action="sel-nosort"]').click();
+        await expect(chip(page)).toHaveText('Don’t sort · 2');
+        expect(await localMarks(page)).toEqual([files[0].id, files[2].id]);
+        expect(material.edits ?? []).toEqual([]);
+
+        // The research learns to keep it: one edit with both, the memory gone, the chip as before.
+        bridge.features = [...(bridge.features ?? []), 'material.noSort'];
+        await reload(page);
+        await expect.poll(() => material.edits?.length ?? 0).toBe(1);
+        expect(material.edits![0]).toEqual({ ids: [files[0].id, files[2].id], noSort: true });
+        await expect.poll(() => localMarks(page)).toEqual([]);
+        await openWindow(page);
+        await expect(chip(page)).toHaveText('Don’t sort · 2');
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('2 files without title or person');
+        // Once only: another load sends nothing.
+        await reload(page);
+        await openWindow(page);
+        await expect(chip(page)).toHaveText('Don’t sort · 2');
+        expect(material.edits).toHaveLength(1);
+    });
+});

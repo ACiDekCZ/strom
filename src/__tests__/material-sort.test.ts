@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseSortJob, parseMaterialFile, startMaterialSort, decideMaterialSort, parseSortRun, fileWithoutPerson, type MaterialItem, type SortLink, type SortJob } from '../materials.js';
 import { sortRememberedFrom, type ResearchSortRemembered } from '../research-device.js';
-import { sortNeeds, sortNeedy, sortNext, sortSettled, sortWanted, sortLeftMap, sortCopyOf, sortIsText, SORT_MAX_BATCHES, sortStripState, sortProposalCounts, sortLeftIds, sortRows, sortRowProposes, sortWrite, sortChip, sortBackRow, parseSortRevert, sortUnrelatedHideable, sortRunBatches, sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortRunContinued, sortFinishedSorts, sortRunErrorCode, sortLeftDecided, type SortChip, type SortRow, type SortTreeIndex } from '../material-sort.js';
+import { sortNeeds, sortNeedy, sortNext, sortSettled, sortWanted, sortLeftMap, sortCopyOf, sortIsText, SORT_MAX_BATCHES, sortStripState, sortProposalCounts, sortLeftIds, sortRows, sortRowProposes, sortWrite, sortChip, sortBackRow, parseSortRevert, sortUnrelatedHideable, sortRunBatches, sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortRunContinued, sortFinishedSorts, sortRunErrorCode, sortLeftDecided, noSortMarked, noSortCarry, noSortWrites, NO_SORT_WRITE_MAX, type SortChip, type SortRow, type SortTreeIndex } from '../material-sort.js';
 import type { PartnershipId } from '../types.js';
 import type { Attachment, PersonId } from '../types.js';
 
@@ -901,5 +901,52 @@ describe('a run of batches as it goes (spec 102 §3)', () => {
         expect(back.decided).toEqual({ I0001: 'accepted' });
         // Again over that: the earlier ones and this one.
         expect(sortFinishedSorts(back, null)).toEqual([SORTS[0], SORTS[2], fresh.id]);
+    });
+});
+
+describe('Don’t sort kept in the research (1216, material.noSort)', () => {
+    it('GET /material: noSort true is read, anything else is no mark', () => {
+        const base = { id: 'I0001', name: 'a.jpg', sha: 'a'.repeat(64), persons: [] };
+        expect(parseMaterialFile({ ...base, noSort: true })?.noSort).toBe(true);
+        for (const v of [false, 'true', 1, null, undefined]) expect(parseMaterialFile({ ...base, noSort: v })?.noSort).toBeUndefined();
+    });
+
+    it('marked: by the research with the gate (and this browser’s marks not carried yet), else by this browser only', () => {
+        const local = { I0002: '2026-12-16T10:00:00Z' };
+        expect(noSortMarked({ id: 'I0001', noSort: true }, {}, true)).toBe(true);
+        expect(noSortMarked({ id: 'I0001' }, {}, true)).toBe(false);
+        expect(noSortMarked({ id: 'I0002' }, local, true)).toBe(true);
+        // Without the gate the research's field is not read: this browser's memory as before.
+        expect(noSortMarked({ id: 'I0001', noSort: true }, {}, false)).toBe(false);
+        expect(noSortMarked({ id: 'I0002' }, local, false)).toBe(true);
+        // A key of Object.prototype is no mark.
+        expect(noSortMarked({ id: 'toString' }, {}, false)).toBe(false);
+    });
+
+    it('carrying over: only the marked files the research has without the mark; every mark goes when done', () => {
+        expect(noSortCarry(undefined, [])).toEqual({ send: [], keys: [] });
+        expect(noSortCarry({}, [{ id: 'I0001' }])).toEqual({ send: [], keys: [] });
+        const local = { I0001: '2026-12-16T10:00:00Z', I0002: '2026-12-16T10:01:00Z', I0003: '2026-12-16T10:02:00Z', I0004: '2026-12-16T10:03:00Z' };
+        const files = [
+            { id: 'I0001' },
+            // Marked in the research already (another device, an earlier carrying).
+            { id: 'I0002', noSort: true as const },
+            { id: 'I0004', tree: true },
+            { id: 'I0009' },
+        ];
+        // I0003 is gone from the research, I0004 is a family tree file (never sorted): neither is sent, both marks go.
+        expect(noSortCarry(local, files)).toEqual({ send: [['I0001']], keys: ['I0001', 'I0002', 'I0003', 'I0004'] });
+        // All marked there already: nothing to send, the memory goes at once.
+        expect(noSortCarry({ I0002: local.I0002 }, files)).toEqual({ send: [], keys: ['I0002'] });
+    });
+
+    it('writes of at most 500 files', () => {
+        const ids = Array.from({ length: NO_SORT_WRITE_MAX * 2 + 3 }, (_, i) => `I${String(i + 1).padStart(4, '0')}`);
+        const parts = noSortWrites(ids);
+        expect(parts.map(p => p.length)).toEqual([NO_SORT_WRITE_MAX, NO_SORT_WRITE_MAX, 3]);
+        expect(parts.flat()).toEqual(ids);
+        expect(noSortWrites([])).toEqual([]);
+        const local = Object.fromEntries(ids.map(id => [id, '2026-12-16T10:00:00Z']));
+        expect(noSortCarry(local, ids.map(id => ({ id }))).send.map(p => p.length)).toEqual([NO_SORT_WRITE_MAX, NO_SORT_WRITE_MAX, 3]);
     });
 });

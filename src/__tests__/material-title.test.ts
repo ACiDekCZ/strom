@@ -164,6 +164,19 @@ describe('POST /material/edit', () => {
         expect(res.value.was).toEqual({ I0001: { title: '', kind: 'photo', date: '1924' } });
     });
 
+    it('Don’t sort (1216, material.noSort): sent alone, its was read', async () => {
+        const f = fakeFetch([[200, {
+            files: [{ id: 'I0001', name: 'a.jpg', sha: sha(1), persons: [], noSort: true }],
+            changed: 1, was: { I0001: { noSort: false }, I0002: { noSort: 'no' } }, people: {}, head: 'a'.repeat(40),
+        }]]);
+        const res = await editMaterial(BASE, { ids: ['I0001'], noSort: true }, { fetchImpl: f.impl });
+        expect(JSON.parse(String(f.calls[0].init?.body))).toEqual({ ids: ['I0001'], noSort: true });
+        expect(res.ok).toBe(true);
+        if (!res.ok) return;
+        expect(res.value.files[0].noSort).toBe(true);
+        expect(res.value.was).toEqual({ I0001: { noSort: false }, I0002: {} });
+    });
+
     it('checks the request before sending and maps refusals', async () => {
         const f = fakeFetch([]);
         expect((await editMaterial(BASE, { ids: [] , title: 'x' }, { fetchImpl: f.impl })).ok).toBe(false);

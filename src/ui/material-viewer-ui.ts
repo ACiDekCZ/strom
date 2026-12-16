@@ -974,17 +974,20 @@ export const materialViewerMethods = uiModule({
                 if (item.hidden) action(m.restore, () => this.materialAction('restore', [item], { where: 'viewer' }), { write: true, id: 'restore' });
                 else action(m.hide, () => this.materialAction('hide', [item], { where: 'viewer' }), { write: true, id: 'hide' });
             }
-            // Don't sort / Sort again (1216): kept in this browser, no bridge (no mark); for a file a sorting takes, or one marked.
+            // Don't sort / Sort again (1216): kept in this browser or written through the bridge (no mark; with
+            // material.noSort greyed while the research is off); for a file a sorting takes, or one marked.
             const sortGate = this.materialSortGate();
             if (ctx && item.file && !item.hidden && (sortGate === 'on' || sortGate === 'offRun') && !DataManager.isReadOnly() && !DataManager.isBrowse()) {
-                const marked = !!researchAutoState(ctx.treeId).noSort?.[item.file.id];
+                const marked = this.materialNoSortOf(ctx.treeId)(item.file);
                 if (marked || sortWanted(item)) {
                     action(marked ? m.agentSort.sortAgain : m.agentSort.noSort, () => {
-                        this.materialSetNoSort([item], !marked);
-                        redrawViewerList();
-                        // The focus stays on the pair that took its place.
-                        document.querySelector<HTMLElement>(`#image-viewer-panel .mv-act[data-action="${marked ? 'noSort' : 'sortAgain'}"]`)?.focus();
-                    }, { id: marked ? 'sortAgain' : 'noSort' });
+                        void this.materialSetNoSort([item], !marked).then((ok) => {
+                            if (!ok) return;
+                            redrawViewerList();
+                            // The focus stays on the pair that took its place.
+                            document.querySelector<HTMLElement>(`#image-viewer-panel .mv-act[data-action="${marked ? 'noSort' : 'sortAgain'}"]`)?.focus();
+                        });
+                    }, { id: marked ? 'sortAgain' : 'noSort', write: !!ctx.caps.noSort });
                 }
             }
             const link = ctx && sha && ctx.caps.openLinks !== false ? materialSystemLink(ctx.researchId, sha, announcedResearchScheme()) : null;

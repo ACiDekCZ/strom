@@ -2275,6 +2275,8 @@ export interface FakeMaterialFile {
     regionsFind?: { task: string; state: 'queued' | 'running' | 'done' | 'dropped'; ahead?: number; at: string };
     /** The tasks for the agent it is attached to (spec 173 U4, `task.instruction`). */
     tasks?: { id: string; state: string; undone?: boolean }[];
+    /** Marked Don't sort in the research (`material.noSort`, 1216); written by `POST /material/edit {noSort}`. */
+    noSort?: true;
 }
 
 export interface FakeMaterialBatch {
@@ -2875,21 +2877,28 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
         if (m.readonly) return refusal(403, 'material.readonly');
         const ids = body.ids;
         const fields = (['title', 'kind', 'date'] as const).filter(k => body[k] !== undefined);
+        // Don't sort (`material.noSort`, 1216): a boolean, alone or with the rest; without the feature an unknown field.
+        const noSort = body.noSort;
         if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every(i => typeof i === 'string' && FILE_REF.test(i))
-            || fields.length === 0 || !fields.every(k => typeof body[k] === 'string')
+            || (fields.length === 0 && noSort === undefined) || !fields.every(k => typeof body[k] === 'string')
+            || (noSort !== undefined && (typeof noSort !== 'boolean' || !features.includes('material.noSort')))
             || (body.kind !== undefined && !['', 'photo', 'document', 'record', 'other'].includes(body.kind as string))) {
             return refusal(400, 'material.body');
         }
         const files = (ids as string[]).map(id => m.files.find(f => f.id === id));
         const missing = (ids as string[]).find((_, i) => !files[i]);
         if (missing) return refusal(404, 'material.file', { id: missing });
-        const was: Record<string, Record<string, string>> = {};
+        const was: Record<string, Record<string, string | boolean>> = {};
         for (const f of files as FakeMaterialFile[]) {
             was[f.id] = {};
             for (const k of fields) {
                 was[f.id][k] = (f[k] as string | undefined) ?? '';
                 const v = body[k] as string;
                 if (v) (f as unknown as Record<string, string>)[k] = v; else delete f[k];
+            }
+            if (typeof noSort === 'boolean') {
+                was[f.id].noSort = !!f.noSort;
+                if (noSort) f.noSort = true; else delete f.noSort;
             }
         }
         return { status: 200, body: { files: (files as FakeMaterialFile[]).map(shown), changed: files.length, was, people: peopleOf(files as FakeMaterialFile[], []), ...commitWrite(b) } };
