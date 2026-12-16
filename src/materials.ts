@@ -16,7 +16,8 @@
  */
 
 import { parseMaterialAgentTasks, type MaterialAgentTask } from './agent-task-bridge.js';
-import { Attachment, MaterialKind, Person, StromData } from './types.js';
+import { Attachment, MaterialKind, Person, PhotoRegionBase, StromData } from './types.js';
+import { sanitizePhotoRegions } from './photo-regions.js';
 import { personMedia } from './media.js';
 import { cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, MATERIAL_LINKS_FEATURE, MEDIA_APP_FEATURE, researchDeviceAllows } from './research-link.js';
 import { strings } from './strings.js';
@@ -127,6 +128,26 @@ export interface MaterialFile {
     tree?: boolean;
     /** The tasks with an instruction it is attached to (`task.instruction`, spec 173 §5; only those of 14 days). */
     tasks?: MaterialAgentTask[];
+    /** Frames of people and houses on the picture (`material.regions`, spec 188): only when it has some. */
+    regions?: MaterialRegion[];
+    /** The version of `regions` (12 hex): the base of their next write; missing = none (the base is ""). */
+    regionsVersion?: string;
+    /** The last task "find people and houses" of the picture (`material.regions.find`; a finished one for 14 days). */
+    regionsFind?: MaterialRegionsFind;
+}
+
+/** A frame on a picture of the research's material (spec 188): its person by the research's P…, its house by A…. */
+export interface MaterialRegion extends PhotoRegionBase {
+    personId?: string;
+    suggestPersonId?: string;
+}
+
+/** The task "find people and houses" of one picture (`regionsFind`): `ahead` = tasks before it in the queue. */
+export interface MaterialRegionsFind {
+    task: string;
+    state: 'queued' | 'running' | 'done' | 'dropped';
+    ahead?: number;
+    at: string;
 }
 
 /** A house a file is material of (`houses` of `/material`): its row's key ("belokamen|16") and record (A…). */
@@ -378,7 +399,37 @@ export function parseMaterialFile(raw: unknown): MaterialFile | null {
     if (houses) file.houses = houses;
     const tasks = parseMaterialAgentTasks(r.tasks);
     if (tasks) file.tasks = tasks;
+    const regions = parseMaterialRegions(r.regions);
+    if (regions) file.regions = regions;
+    const version = regionsVersionOf(r.regionsVersion);
+    if (version) file.regionsVersion = version;
+    const find = regionsFindOf(r.regionsFind);
+    if (find) file.regionsFind = find;
     return file;
+}
+
+/** A version of a picture's regions as the research says it (hex), else undefined. */
+export function regionsVersionOf(v: unknown): string | undefined {
+    return typeof v === 'string' && /^[0-9a-f]{1,64}$/i.test(v) ? v : undefined;
+}
+
+/** The research's frames of a picture, read defensively (sanitizePhotoRegions with P… and A…); none: undefined. */
+export function parseMaterialRegions(v: unknown): MaterialRegion[] | undefined {
+    const out = sanitizePhotoRegions(v, ref => researchPersonRef(ref), ref => (/^A\d{1,9}$/.test(ref) ? ref : null)) as MaterialRegion[];
+    return out.length ? out : undefined;
+}
+
+const FIND_STATES: readonly MaterialRegionsFind['state'][] = ['queued', 'running', 'done', 'dropped'];
+
+function regionsFindOf(v: unknown): MaterialRegionsFind | undefined {
+    if (!v || typeof v !== 'object') return undefined;
+    const o = v as Record<string, unknown>;
+    const task = typeof o.task === 'string' && /^T\d{1,9}$/.test(o.task) ? o.task : null;
+    const state = FIND_STATES.find(s => s === o.state);
+    const at = isoTime(o.at);
+    if (!task || !state || !at) return undefined;
+    const ahead = typeof o.ahead === 'number' && Number.isInteger(o.ahead) && o.ahead >= 0 ? o.ahead : undefined;
+    return { task, state, ...(ahead !== undefined ? { ahead } : {}), at };
 }
 
 /** `houses` of a file: each house once by its key ("<town>|<house>"), its A… when valid; none: undefined. */

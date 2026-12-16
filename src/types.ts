@@ -552,6 +552,54 @@ export interface Attachment {
      * own file of the same id. An older app ignores it and keeps it.
      */
     shrunkFrom?: { w: number; h: number };
+    /**
+     * Frames of people and houses on the picture (spec 188), in the order they
+     * were made; missing = none (an empty list is never kept). JSON and
+     * backups only, never GEDCOM; an older app keeps them as they are.
+     */
+    regions?: PhotoRegion[];
+}
+
+/**
+ * A frame on a photo (spec 188) as both the tree and the research keep it:
+ * fractions of the upright image (EXIF applied), as CropRegion. The person
+ * of a frame is PhotoRegion's (the tree's id) or MaterialRegion's (the
+ * research's P…); the rest is the same. src/photo-regions.ts holds the math.
+ */
+export interface PhotoRegionBase {
+    /** 'r' + 1–40 of [0-9A-Za-z_-], stable (undo, the bridge). */
+    id: string;
+    /** 0–1; w, h > 0; x + w ≤ 1; y + h ≤ 1. */
+    x: number; y: number; w: number; h: number;
+    kind: 'person' | 'house';
+    /** A person's frame only: the head (a portrait may be cut from it) or the whole figure; missing = not said. */
+    part?: 'head' | 'figure';
+    /** A house's frame only, confirmed: the tree's house (TreeHouse.id) or the research's A…; none = a house not named. */
+    houseId?: string;
+    /** Who made it: an agent only proposes, until a person confirms it. */
+    by: MediaBy;
+    /** 'proposal' ⇔ by 'agent' (an agent's proposal); a proposal names nobody. */
+    state: 'confirmed' | 'proposal';
+    /** A proposal only: 'low' = unsure (dashed, never for a portrait). */
+    confidence?: 'high' | 'low';
+    /** A house proposal only: a house suggested from the context (never assigns anything). */
+    suggestHouseId?: string;
+    /** The file was replaced or turned since: the frames may not fit (spec 188 §12). */
+    stale?: true;
+}
+
+/** A frame on a picture of the tree (Attachment.regions), its people by the tree's ids. */
+export interface PhotoRegion extends PhotoRegionBase {
+    /** A person's frame only, confirmed: the person (none = a person not named). */
+    personId?: PersonId;
+    /** A person proposal only: a person suggested from the context (caption, people of the file, date), never from a face. */
+    suggestPersonId?: PersonId;
+    /**
+     * A frame of the research's file only: the research's P… or A… of a
+     * person or house the tree does not hold (yet). Kept for the write back,
+     * never in the tree's own regions.
+     */
+    ref?: string;
 }
 
 /** What a file of the tree is (spec 102): the same words as the research's materials. */
