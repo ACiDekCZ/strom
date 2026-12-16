@@ -15,7 +15,7 @@ import { Person, PersonId, PhotoRegion, PortraitCrop } from '../types.js';
 import { strings } from '../strings.js';
 import { MaterialItem, attachmentItem, cachedMaterialList, materialType } from '../materials.js';
 import {
-    RegionRefs, canPortraitFrom, houseFrameOn, materialRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
+    RegionRefs, canPortraitFrom, houseFrameOn, materialRegions, rotateRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
 } from '../photo-regions.js';
 import { regionPortraitStart } from '../portrait-candidates.js';
 
@@ -351,6 +351,18 @@ export const materialRegionsMethods = uiModule({
             block.appendChild(line);
         }
 
+        // The file was replaced or turned (§12): the frames may not fit; Done clears it for all (one step).
+        if (opts.regions.some(r => r.stale)) {
+            const p = h('p', 'mv-sentence is-muted mv-op-stale', `${regionsTurned.has(item.key) ? R.staleRotated : R.stale} `);
+            if (opts.editable && !DataManager.isBrowse()) {
+                const ok = h('button', 'link-button mv-op-stale-ok', R.staleOk);
+                ok.type = 'button';
+                ok.addEventListener('click', () => void this.regionsStaleOk(item));
+                p.appendChild(ok);
+            }
+            block.appendChild(p);
+        }
+
         // The people of the photo without a frame: Mark (§2) the first of them, when marking is here.
         const without = this.materialPeopleWithoutFrame(item, opts.regions);
         if (without.length) {
@@ -660,6 +672,33 @@ export const materialRegionsMethods = uiModule({
         menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     },
 
+    /** "Done" under the frames that may not fit (§12): `stale` gone from all of them, one write (one undo step). */
+    async regionsStaleOk(item: MaterialItem): Promise<boolean> {
+        const fresh = this.freshMaterialItem(item);
+        const before = this.materialPhotoRegions(fresh, this.materialsContext());
+        if (!before.some(r => r.stale)) return false;
+        const after = before.map(r => { if (!r.stale) return r; const { stale: _s, ...rest } = r; return rest as PhotoRegion; });
+        const done = await this.writePhotoRegions(fresh, before, after);
+        if (done) regionsTurned.delete(item.key);
+        redrawViewerList();
+        return done;
+    },
+
+    /**
+     * The photo was turned clockwise by `quarterTurns` (§12): its frames turned
+     * with it and marked `stale`, the block saying they may not fit after
+     * turning. One write; false when nothing to turn or it was not written.
+     */
+    async turnPhotoRegions(item: MaterialItem, quarterTurns: number): Promise<boolean> {
+        const fresh = this.freshMaterialItem(item);
+        const before = this.materialPhotoRegions(fresh, this.materialsContext());
+        if (!before.length || !(((Math.round(quarterTurns) % 4) + 4) % 4)) return false;
+        const done = await this.writePhotoRegions(fresh, before, rotateRegions(before, quarterTurns));
+        if (done) regionsTurned.add(item.key);
+        redrawViewerList();
+        return done;
+    },
+
     /** A person's years under the frame menu's name (none for a house or an unknown person). */
     regionMenuYears(r: PhotoRegion): string {
         const p = r.kind === 'person' && r.personId ? DataManager.getPerson(r.personId) : null;
@@ -674,3 +713,5 @@ export const materialRegionsMethods = uiModule({
 });
 
 let regionMenuOff: (() => void) | null = null;
+/** The photos (item keys) whose frames are stale from a turn here: the block says "after turning" (§12). */
+const regionsTurned = new Set<string>();
