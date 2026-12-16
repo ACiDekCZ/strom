@@ -281,6 +281,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         intakeSection: 'Materiały',
         intakeTitle: 'Pliki wysłane do badania agent przejrzy sam',
         intakeDesc: 'Pliki wysłane do badania (paczki, pojedyncze pliki, skany źródeł) dostają zadania dla agenta: przypisuje je do osób, nazywa je i zakłada źródła. Zużywa subskrypcję lub kredyt. Wyłączone: pliki czekają w Materiałach i są porządkowane przez agenta tylko na żądanie.',
+        regionsAutoTitle: 'Przy przetwarzaniu zdjęć proponować ramki osób i domów',
+        regionsAutoDesc: 'Na zdjęciach, które przetwarza agent, proponuje ramki osób i domów; niczego nie przypisuje, propozycje potwierdza się na zdjęciu. Korzysta z subskrypcji lub kredytu. Wyłączone: ramki tylko ręcznie lub akcją „Znajdź osoby i domy” na zdjęciu.',
         sortConfirmTitle: 'Porządkowanie agentem bez pytania',
         sortConfirmDesc: 'Uporządkuj agentem… nie podaje kosztu przed każdym porządkowaniem; nadal startuje tylko po kliknięciu. Każde porządkowanie zużywa subskrypcję lub kredyt. Dotyczy tego drzewa.',
         sortConfirmRaise: 'Nie włączono. Polecenie dla terminalu badania:',

@@ -132,6 +132,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         fit: 'Cały obraz (0)',
         hintMouse: 'Powiększanie kółkiem lub dwukrotnym kliknięciem · przesuwanie przeciąganiem',
         hintTouch: 'Powiększanie palcami lub dwukrotnym stuknięciem · przesuwanie przeciąganiem',
+        hintNames: 'N pokazuje wszystkie imiona',
     },
     attachments: {
         title: 'Załączniki',

@@ -31,7 +31,9 @@ const EXCEPTIONS: Record<'en' | 'cs' | 'de' | 'pl', Set<string>> = {
     // The sample message the sender writes to a relative; the gift's cover letter (a letter to the recipient, spec 093 §6).
     en: new Set(['share.messagePlaceholder', 'giftTree.template.none', 'giftTree.template.xmas']),
     // The sample message the sender writes to a relative; the gift's cover letter.
-    cs: new Set(['share.messagePlaceholder', 'giftTree.template.none', 'giftTree.template.xmas']),
+    cs: new Set(['share.messagePlaceholder', 'giftTree.template.none', 'giftTree.template.xmas',
+        // The key "Delete" in the keys of marking frames (spec 188 §2).
+        'materials.regions.modeKeysSel']),
     // A sentence-initial "Sie" meaning "it/they" (the changes, the source, the backup, the originals, the research).
     de: new Set(['sync.notWrittenListed', 'sync.notWrittenToast', 'research.reviewIntro', 'treeSettings.guideDesc', 'sources.deleteConfirm',
         'snapshots.restoreConfirm', 'mediaQueue.browserOnly', 'mediaQueue.bridgeDownSince', 'mediaQueue.staleSub',
@@ -142,4 +144,48 @@ describe('Sentences with the sender name read well with the unknown sender', () 
             expect(bad).toEqual([]);
         });
     }
+});
+
+/**
+ * Frames on a photo (spec 188) never say a face was recognised or identified: a frame is marked by a person or
+ * proposed by the agent; every text of `materials.regions`, the research's setting and the viewer's key hint.
+ */
+describe('frames on a photo never claim recognition', () => {
+    const NOT = /rozpozn|identifik|recogni|identif|erkannt/i;
+    for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+        it(lang, () => {
+            const pack = getStringsForLang(lang as Language);
+            const all: [string, string][] = [];
+            texts(pack.materials.regions, 'materials.regions', all);
+            texts([pack.history.regionsAutoTitle, pack.history.regionsAutoDesc, pack.imageViewer.hintNames], 'more', all);
+            const r = pack.materials.regions;
+            all.push(['count', r.count(13, 2, 1)], ['unknownN', r.unknownN(2)], ['findDone', r.findDone(14, 1)],
+                ['propsRow', r.propsRow(3, 1)], ['others', r.othersOnPhoto(14)], ['queued', r.findQueued(2)]);
+            expect(all.length).toBeGreaterThan(80);
+            expect(all.filter(([, t]) => NOT.test(t)).map(([p]) => p)).toEqual([]);
+        });
+    }
+
+    it('counts read in every language', () => {
+        const en = getStringsForLang('en').materials.regions;
+        const cs = getStringsForLang('cs').materials.regions;
+        const de = getStringsForLang('de').materials.regions;
+        const pl = getStringsForLang('pl').materials.regions;
+        expect(en.count(13, 2, 1)).toBe('13 people · 2 unknown · 1 house');
+        expect(cs.count(13, 2, 1)).toBe('13 osob · 2 neurčené · 1 dům');
+        expect(de.count(13, 2, 1)).toBe('13 Personen · 2 unbestimmt · 1 Haus');
+        expect(pl.count(13, 2, 1)).toBe('13 osób · 2 nieokreślone · 1 dom');
+        expect(en.count(1, 0, 0)).toBe('1 person');
+        expect(cs.findDone(14, 1)).toBe('Agent navrhl 14 osob a 1 dům');
+        expect(en.findDone(1, 0)).toBe('The agent proposed 1 person');
+        expect(de.findDone(0, 2)).toBe('Der Agent hat 2 Häuser vorgeschlagen');
+        expect(pl.findDone(2, 0)).toBe('Agent zaproponował 2 osoby');
+        expect(en.propsRow(3, 0)).toBe('Agent’s proposals: 3');
+        expect(cs.propsRow(3, 1)).toBe('Návrhy agenta: 3 (1 nejistý)');
+        expect(cs.othersOnPhoto(1)).toBe('a 1 další na fotce');
+        expect(cs.othersOnPhoto(14)).toBe('a dalších 14 na fotce');
+        expect(pl.othersOnPhoto(14)).toBe('i 14 innych osób na zdjęciu');
+        expect(cs.findQueued(2)).toBe('Hledání čeká ve frontě agenta, před ním 2 úkoly.');
+        expect(en.findRefused('No agent.')).toBe('The research refused the search: No agent.');
+    });
 });
