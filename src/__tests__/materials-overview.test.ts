@@ -668,6 +668,12 @@ describe('review filters, counts and the list sort (spec 102 §8)', () => {
         expect(order({ col: 'source', dir: 1 })).toEqual(['a:d', 'a:b', 'a:a', 'a:c']);
         expect(order({ col: 'source', dir: -1 })).toEqual(['a:b', 'a:d', 'a:a', 'a:c']);
         expect(order(null)).toEqual(flat);
+        // The House column (1216): by the first house named, files of no house last either way.
+        const houses: Record<string, string[]> = { 'a:a': ['Lhota čp. 3'], 'a:c': ['Bělokamen čp. 16', 'Lhota čp. 3'] };
+        const byHouse = (dir: 1 | -1) => sortOverviewGroups(groups(), { col: 'house', dir }, { personName: () => null, kindLabel: () => '', houseNames: i => houses[i.key] ?? [] })
+            .flatMap(g => g.items.map(i => i.key));
+        expect(byHouse(1)).toEqual(['a:c', 'a:a', 'a:b', 'a:d']);
+        expect(byHouse(-1)).toEqual(['a:a', 'a:c', 'a:b', 'a:d']);
     });
 });
 

@@ -14,7 +14,7 @@ import { DataManager } from '../data.js';
 import { PersonId } from '../types.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { MaterialHouse, MaterialItem, MaterialSourceOf, cachedMaterialList } from '../materials.js';
-import { houseLabel, houseNamedTitle } from '../houses.js';
+import { houseLabel, houseNamedTitle, type TreeHouse } from '../houses.js';
 import { MediaUse, materialPersonLabel, mediaUseLabel, mediaUses } from '../media-uses.js';
 import { placePersonId } from '../media.js';
 import { nameWithoutYears } from '../materials-overview.js';
@@ -287,16 +287,25 @@ export const materialUsesMethods = uiModule({
     },
 
     /**
-     * A house the file is material of (1128): "House | Bělokamen čp. 16", the text of the tree's house (else of
-     * the research's row), a link to the house's page; a house the tree does not have: its text alone.
+     * A house a file is material of, named: the tree's house (its text), else the research's row, else its key's
+     * text (the list's House column and the rows of Where used).
      */
-    materialHouseRow(grid: HTMLElement, mh: MaterialHouse, opts: MaterialUsesOpts): void {
-        const m = strings.materials;
+    materialHouseNamed(mh: MaterialHouse): { tree: TreeHouse | null; text: string } {
         const row = this.houseResearchRowOf(mh.key, mh.id);
         const tree = this.treeHouseOf(mh.key) ?? (row && row.key !== mh.key ? this.treeHouseOf(row.key) : null);
         const text = tree ? houseNamedTitle(tree)
             : row ? `${row.place.name} ${houseLabel(row.house)}${row.name ? ` · ${row.name}` : ''}`
             : mh.key.slice(mh.key.indexOf('|') + 1);
+        return { tree, text };
+    },
+
+    /**
+     * A house the file is material of (1128): "House | Bělokamen čp. 16", the text of the tree's house (else of
+     * the research's row), a link to the house's page; a house the tree does not have: its text alone.
+     */
+    materialHouseRow(grid: HTMLElement, mh: MaterialHouse, opts: MaterialUsesOpts): void {
+        const m = strings.materials;
+        const { tree, text } = this.materialHouseNamed(mh);
         grid.appendChild(h('span', 'mv-use-type', m.usedType.house));
         const main = h('div', 'mv-use-main');
         if (tree) {

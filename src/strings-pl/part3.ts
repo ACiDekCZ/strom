@@ -543,6 +543,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         colKind: 'Rodzaj',
         colDate: 'Data',
         colPersons: 'Osoby',
+        colHouse: 'Dom',
         colSource: 'Źródło',
         colInTree: 'W drzewie',
         colUsed: 'Użyto',

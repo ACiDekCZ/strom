@@ -38915,6 +38915,17 @@
             grid-template-columns: auto 40px minmax(0, 2.2fr) minmax(0, 0.9fr) 92px minmax(0, 1.3fr) minmax(0, 1.2fr) 112px 84px;
         }
         #materials-modal[data-model="archive"] .mw-li-used, #materials-modal[data-model="archive"] .mw-lh-used { grid-column: 9; }
+        /* The House column (1216), after People, beside a research that says the houses of its files; from 1025 px only. */
+        .mw-li-house, .mw-lh-house { display: none; color: var(--text-light); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        @media (min-width: 1025px) {
+            #materials-modal[data-model="archive"][data-houses] .mw-li, #materials-modal[data-model="archive"][data-houses] .mw-lh {
+                grid-template-columns: auto 40px minmax(0, 2fr) minmax(0, 0.8fr) 92px minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr) 112px 84px;
+            }
+            #materials-modal[data-houses] .mw-li-house, #materials-modal[data-houses] .mw-lh-house { display: block; grid-column: 7; }
+            #materials-modal[data-houses] .mw-li-source, #materials-modal[data-houses] .mw-lh-source { grid-column: 8; }
+            #materials-modal[data-houses] .mw-li-intree, #materials-modal[data-houses] .mw-lh-intree { grid-column: 9; }
+            #materials-modal[data-model="archive"][data-houses] .mw-li-used, #materials-modal[data-model="archive"][data-houses] .mw-lh-used { grid-column: 10; }
+        }
         .mw-li .is-none, .mw-li-source.is-none { color: var(--text-faint); font-style: italic; }
         .mw-intree-tag { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 1px 7px; border: 1px solid var(--border); border-radius: var(--r-tag); font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
         /* A tag before the people of a tile or a row: "Not assigned by the agent", "Same content" (spec 102 §4). */

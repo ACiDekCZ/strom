@@ -493,6 +493,48 @@ test.describe('Houses: material of a house', () => {
         await expect(page.locator('#house-page-modal')).toContainText('Bělokamen');
     });
 
+    test('the list\'s House column after People: the houses named (several with a comma), "—" without; sorted by it; hidden at 1024 (1216)', async ({ page }) => {
+        const archive = fakeMaterial({ files: [
+            materialFile(1, { title: 'Křest na faře', houses: [{ id: 'A0001', key: KEY }, { key: 'lhota|9' }] }),
+            materialFile(2, { title: 'Dopis z Lhoty' }),
+            materialFile(3, { title: 'Stodola u Prouzalů', houses: [{ key: 'lhota|9' }] }),
+        ], batches: [], people: {} });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await setup(page, { material: archive, houses: fakeHouses([row(), row({ id: 'A0002', key: 'lhota|9', place: { key: 'lhota', name: 'Lhota' }, house: '9' })]),
+            features: [...HOUSE, ...MATERIAL_FEATURES, 'material.houses'] });
+        await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({}));
+        const win = page.locator('#materials-modal');
+        await win.locator('[data-mw="view-list"]').click();
+        const head = win.locator('.mw-lhead');
+        await expect(head.locator('[role="columnheader"]')).toHaveText(['Title', 'Kind', 'Date', 'People', 'House', 'Source', 'In the tree', 'Used']);
+        const house = (title: string) => win.locator('.mw-canvas .mw-li', { hasText: title }).locator('.mw-li-house');
+        await expect(house('Křest na faře')).toHaveText(/^Bělokamen čp.\s16, Lhota 9$/);
+        await expect(house('Stodola u Prouzalů')).toHaveText('Lhota 9');
+        await expect(house('Dopis z Lhoty')).toHaveText('—');
+        await expect(house('Dopis z Lhoty')).toHaveClass(/is-none/);
+        // People and House side by side, House before Source.
+        const row1 = win.locator('.mw-canvas .mw-li', { hasText: 'Křest na faře' });
+        const [p, hs, src] = await Promise.all(['.mw-li-persons', '.mw-li-house', '.mw-li-source'].map(sel => row1.locator(sel).boundingBox()));
+        expect(hs!.x).toBeGreaterThan(p!.x + p!.width - 1);
+        expect(src!.x).toBeGreaterThan(hs!.x + hs!.width - 1);
+        const titles = () => win.locator('.mw-canvas .mw-li .mw-li-title').allTextContents();
+        await head.locator('.mw-lh-house button').click();
+        await expect(head.locator('.mw-lh-house')).toHaveAttribute('aria-sort', 'ascending');
+        expect(await titles()).toEqual(['Křest na faře', 'Stodola u Prouzalů', 'Dopis z Lhoty']);
+        await head.locator('.mw-lh-house button').click();
+        expect(await titles()).toEqual(['Stodola u Prouzalů', 'Křest na faře', 'Dopis z Lhoty']);
+        const over = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#materials-modal .mw-lh, #materials-modal .mw-li')]
+            .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className));
+        expect(await over()).toEqual([]);
+        if (process.env.PR_SNAPS) await page.screenshot({ path: `${process.env.PR_SNAPS}/S1216-house-column-1440.png` });
+        // Narrower: the column goes as the other less needed ones.
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await expect(head.locator('.mw-lh-house')).toBeHidden();
+        await expect(house('Křest na faře')).toBeHidden();
+        expect(await over()).toEqual([]);
+        if (process.env.PR_SNAPS) await page.screenshot({ path: `${process.env.PR_SNAPS}/S1216-house-column-1024.png` });
+    });
+
     test('Where used of an older research (no material.houses): no house, as before', async ({ page }) => {
         const archive = fakeMaterial({ files: [materialFile(1, { title: 'Křest na faře', houses: [{ id: 'A0001', key: KEY }] })], batches: [], people: {} });
         await setup(page, { material: archive, features: [...HOUSE, ...MATERIAL_FEATURES] });

@@ -228,6 +228,8 @@ interface Win {
     /** The tree's houses for the House filter (spec 145 T9 §8), read once per data revision. */
     houses: HouseFilterHouse[] | null;
     housesRev: number;
+    /** The list's House column (1216): for these items at this data revision. */
+    houseColumn?: { items: MaterialItem[]; rev: number; on: boolean };
     pop: HTMLElement | null;
     popKind: PopKind | null;
     popAnchor: HTMLElement | null;
@@ -705,12 +707,17 @@ export const materialsWindowMethods = uiModule({
             personName: key => w.names.get(key) ?? null,
         });
         // One sort for the grid and the list (the viewer and Go through follow the groups' order).
-        sortOverviewGroups(w.groups, w.sort, { personName: key => w.names.get(key) ?? null, kindLabel: materialKindLabel });
+        const houseColumn = this.mwHouseColumn();
+        if (houseColumn) this.houseStatesSync();
+        sortOverviewGroups(w.groups, w.sort, { personName: key => w.names.get(key) ?? null, kindLabel: materialKindLabel,
+            ...(houseColumn ? { houseNames: (i: MaterialItem) => this.mwItemHouseNames(i) } : {}) });
         w.drawnCaps = capsKey(ctx.caps, ctx.base);
         w.metrics = this.mwMetrics();
         w.layout = overviewRows(w.groups, key => this.mwIsOpen(key), w.metrics);
         w.overlay.dataset.group = w.group;
         w.overlay.dataset.model = model;
+        // The list's House column (1216): its own place in the grid.
+        if (this.mwHouseColumn()) w.overlay.dataset.houses = ''; else delete w.overlay.dataset.houses;
         w.overlay.classList.toggle('can-select', this.mwCanSelect());
         w.overlay.classList.toggle('is-selecting', w.selecting);
         w.overlay.classList.toggle('is-list', w.view === 'list');
@@ -1332,6 +1339,7 @@ export const materialsWindowMethods = uiModule({
             <span class="mw-li-kind" title="${esc(kind)}">${esc(kind)}</span>
             <span class="mw-li-date">${esc(date)}</span>
             <span class="mw-li-persons${persons.none ? ' is-none' : ''}${item.tree ? ' is-tree' : ''}">${this.mwTaskTagHtml(item, 'mw-intree-tag mw-sort-tag')}${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item, 'mw-li-srctag')}${item.tree ? `<span class="mw-li-treeline">${esc(this.mwTreeFileLine(item))}</span>` : esc(persons.text)}</span>
+            ${this.mwListHouseHtml(item)}
             ${this.mwListSourceHtml(item)}
             ${inTree}
             <span class="mw-li-used">${used}</span>
@@ -1349,6 +1357,38 @@ export const materialsWindowMethods = uiModule({
     mwSourceOfTagHtml(item: MaterialItem, cls = ''): string {
         const tag = this.mwSourceOfTag(item);
         return tag ? `<span class="mw-intree-tag mw-srcof-tag${cls ? ` ${cls}` : ''}">${esc(tag)}</span>` : '';
+    },
+
+    /**
+     * The list has a House column (1216): beside a research that says which houses a file is material of, with
+     * a house in the tree or a file of one.
+     */
+    mwHouseColumn(): boolean {
+        const w = win;
+        const ctx = this.materialsWindowContext();
+        if (!w || !ctx || w.model !== 'archive' || !ctx.caps.houses) return false;
+        const rev = DataManager.getRevision();
+        if (w.houseColumn?.items !== w.items || w.houseColumn.rev !== rev) {
+            w.houseColumn = { items: w.items, rev, on: this.mwHouses(w).length > 0 || w.items.some(i => !!i.file?.houses?.length) };
+        }
+        return w.houseColumn.on;
+    },
+
+    /** The houses a file is material of, named (each once, in the research's order). */
+    mwItemHouseNames(item: MaterialItem): string[] {
+        const names: string[] = [];
+        for (const mh of item.file?.houses ?? []) {
+            const text = this.materialHouseNamed(mh).text;
+            if (text && !names.includes(text)) names.push(text);
+        }
+        return names;
+    },
+
+    /** A list row's House: the houses it is material of ("Bělokamen čp. 16, Lhota čp. 3"), else a quiet "—". */
+    mwListHouseHtml(item: MaterialItem): string {
+        if (!this.mwHouseColumn()) return '';
+        const names = this.mwItemHouseNames(item).join(', ');
+        return names ? `<span class="mw-li-house" title="${esc(names)}">${esc(names)}</span>` : '<span class="mw-li-house is-none">—</span>';
     },
 
     /** A list row's Source: the file of a source with its tag and the first source's title (", + 1"), else the tree's source. */
@@ -1382,7 +1422,8 @@ export const materialsWindowMethods = uiModule({
     mwSortColumns(): [ListColumn, string][] {
         const m = strings.materials;
         return [
-            ['title', m.colTitle], ['kind', m.colKind], ['date', m.colDate], ['persons', m.colPersons], ['source', m.colSource],
+            ['title', m.colTitle], ['kind', m.colKind], ['date', m.colDate], ['persons', m.colPersons],
+            ...(this.mwHouseColumn() ? [['house', m.colHouse] as [ListColumn, string]] : []), ['source', m.colSource],
             ...(win?.model === 'archive' ? [['intree', m.colInTree] as [ListColumn, string]] : []), ['used', m.colUsed],
         ];
     },

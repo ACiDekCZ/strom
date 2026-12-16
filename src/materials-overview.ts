@@ -885,8 +885,8 @@ export function personsShort(persons: readonly string[], name: (refn: string) =>
 
 // ==================== LIST COLUMNS (spec 102 §8f) ====================
 
-export type ListColumn = 'title' | 'kind' | 'date' | 'persons' | 'source' | 'intree' | 'used';
-export const LIST_COLUMNS: readonly ListColumn[] = ['title', 'kind', 'date', 'persons', 'source', 'intree', 'used'];
+export type ListColumn = 'title' | 'kind' | 'date' | 'persons' | 'house' | 'source' | 'intree' | 'used';
+export const LIST_COLUMNS: readonly ListColumn[] = ['title', 'kind', 'date', 'persons', 'house', 'source', 'intree', 'used'];
 
 export interface ListSort {
     col: ListColumn;
@@ -903,7 +903,11 @@ function dateYear(date: string | undefined): number | null {
  * Sort the groups' items by a list column (within each group and folder,
  * the groups keep their order). Empty values go last either way.
  */
-export function sortOverviewGroups(groups: OverviewGroup[], sort: ListSort | null, ctx: { personName: (key: string) => string | null; kindLabel: (item: MaterialItem) => string }): OverviewGroup[] {
+export function sortOverviewGroups(groups: OverviewGroup[], sort: ListSort | null, ctx: {
+    personName: (key: string) => string | null; kindLabel: (item: MaterialItem) => string;
+    /** The houses a file is material of, named (the House column; none: no house). */
+    houseNames?: (item: MaterialItem) => readonly string[];
+}): OverviewGroup[] {
     if (!sort) return groups;
     const keyOf = (i: MaterialItem): string | number | null => {
         switch (sort.col) {
@@ -911,6 +915,7 @@ export function sortOverviewGroups(groups: OverviewGroup[], sort: ListSort | nul
             case 'kind': return i.kind ? ctx.kindLabel(i) : null;
             case 'date': return dateYear(i.date);
             case 'persons': return i.persons.length ? nameWithoutYears(ctx.personName(i.persons[0]) ?? i.persons[0]) : null;
+            case 'house': return ctx.houseNames?.(i)[0] ?? null;
             case 'source': return i.source ?? null;
             case 'intree': return itemInTree(i) ? 0 : 1;
             case 'used': return i.uses ?? 0;
