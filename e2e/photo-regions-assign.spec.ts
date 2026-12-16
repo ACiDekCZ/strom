@@ -191,6 +191,35 @@ test.describe('Who is in a frame, a tree photo', () => {
         expect(region!.y + region!.h / 2).toBeCloseTo(0.5, 1);
         expect(region!.w).toBeLessThan(0.4);
     });
+
+    test('Use as portrait… shows the other people’s confirmed frames dashed with their names, not a proposal (§6)', async ({ page }) => {
+        await tree(page);
+        const id = await photo(page, true);
+        await page.evaluate((id) => {
+            const dm = window.Strom.DataManager;
+            dm.setMediaRegions(id as never, [...(dm.getMedia(id as never)?.regions ?? []),
+                { id: 'r2', x: 0.37, y: 0.42, w: 0.08, h: 0.16, kind: 'person', personId: 'b4', by: 'user', state: 'confirmed' },
+                { id: 'r3', x: 0.65, y: 0.42, w: 0.1, h: 0.16, kind: 'person', personId: 'b2', by: 'agent', state: 'proposal' }] as never);
+        }, id);
+        await view(page);
+        const head = await at(page, 0.3, 0.5);
+        await page.mouse.click(head.x, head.y);
+        await page.locator('#pr-region-menu [data-action="portrait"]').click();
+        const editor = page.locator('.pe-overlay');
+        await expect(editor).toBeVisible();
+        const others = editor.locator('.pe-other-frame:not([hidden])');
+        await expect(others).toHaveCount(1);
+        // The proposal has none at all, shown or not.
+        await expect(editor.locator('.pe-other-frame')).toHaveCount(1);
+        await expect(others.locator('.pe-other-label')).toHaveText('Bohumila Kvitelková-Prouzalová');
+        await expect(others).toHaveCSS('border-top-style', 'dashed');
+        // Beside Bohumil's crop on the right, as on the photo (Bohumila stands right of him; the proposal further off).
+        const frameBox = (await editor.locator('.pe-frame').boundingBox())!;
+        const otherBox = (await others.boundingBox())!;
+        expect(otherBox.x).toBeGreaterThan(frameBox.x + frameBox.width / 2);
+        await editor.locator('.pe-close').click();
+        await expect(editor).toHaveCount(0);
+    });
 });
 
 test.describe('Who is in a frame, a phone', () => {

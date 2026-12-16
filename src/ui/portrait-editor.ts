@@ -50,7 +50,16 @@ interface PortraitEditorStepBase {
     current?: string;
     /** Without `initial`: the centred square zoomed in this many times (a group photo, spec 178 §14). */
     zoom?: number;
+    /**
+     * Other people's confirmed frames on the photo (spec 188 §6), in fractions
+     * of the upright image: shown dashed with their names, as the other
+     * partner's frame of a couple.
+     */
+    others?: PortraitOtherFrame[];
 }
+
+/** Another person's frame on the photo the portrait is cut from: fractions 0–1 of the upright image. */
+export interface PortraitOtherFrame { x: number; y: number; w: number; h: number; name: string }
 
 /** One portrait: a person's (`person`, the card preview, the name in the header or the step) or its `subject`. */
 export type PortraitEditorStep = PortraitEditorStepBase & ({ person: Person } | { subject: PortraitEditorSubject });
@@ -259,6 +268,8 @@ ${previewHtml}
     const shape = q<HTMLDivElement>('.pe-shape');
     const grid = q<HTMLDivElement>('.pe-grid');
     const other = q<HTMLDivElement>('.pe-other');
+    /** The other people's frames on the photo (spec 188 §6), one element each, made on first need. */
+    const frameEls: HTMLDivElement[] = [];
     const keepLabel = q<HTMLDivElement>('.pe-keep-label');
     const bar = q<HTMLDivElement>('.pe-bar');
     const panel = q<HTMLDivElement>('.pe-panel');
@@ -426,6 +437,38 @@ ${previewHtml}
         q<HTMLSpanElement>('.pe-other-label').textContent = subjectName(portraitStepSubject(input.steps[j]));
     };
 
+    /** Other people's confirmed frames on the photo (spec 188 §6), dashed with their names, as the partner's frame. */
+    const drawFrames = (): void => {
+        const list = input.steps[index]?.others ?? [];
+        const m = stageMatrix(view());
+        list.forEach((f, i) => {
+            let el = frameEls[i];
+            if (!el) {
+                el = document.createElement('div');
+                el.className = 'pe-other pe-other-frame';
+                el.hidden = true;
+                const label = document.createElement('span');
+                label.className = 'pe-other-label';
+                el.appendChild(label);
+                stage.insertBefore(el, frame);
+                frameEls[i] = el;
+            }
+            // The corners on the stage (the photo may be turned or mirrored): their bounding box.
+            const pts = [[f.x, f.y], [f.x + f.w, f.y], [f.x, f.y + f.h], [f.x + f.w, f.y + f.h]].map(([fx, fy]) => applyMatrix(m, fx * W, fy * H));
+            const left = Math.min(...pts.map(p => p.x)), right = Math.max(...pts.map(p => p.x));
+            const top = Math.min(...pts.map(p => p.y)), bottom = Math.max(...pts.map(p => p.y));
+            if (right < 0 || bottom < 0 || left > stageW || top > stageH) { el.hidden = true; return; }
+            el.hidden = false;
+            el.style.left = `${left}px`;
+            el.style.top = `${top}px`;
+            el.style.width = `${right - left}px`;
+            el.style.height = `${bottom - top}px`;
+            el.style.borderRadius = portraitFrameRadius(frameShape, Math.min(right - left, bottom - top));
+            el.firstElementChild!.textContent = f.name;
+        });
+        for (let i = list.length; i < frameEls.length; i++) frameEls[i].hidden = true;
+    };
+
     const drawPreviews = (): void => {
         drawPortrait(out, view(), work);
         overlay.querySelectorAll<HTMLCanvasElement>('.pe-live-canvas').forEach(c => {
@@ -483,6 +526,7 @@ ${previewHtml}
             frameReq = 0;
             drawStage();
             drawOther();
+            drawFrames();
             drawPreviews();
         });
     };

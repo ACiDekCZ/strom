@@ -273,6 +273,19 @@ export function othersOnPhoto(regions: readonly Pick<PhotoRegion, 'kind' | 'stat
     return people.size + unknown;
 }
 
+/**
+ * Other people's frames shown in the portrait editor (§6): one confirmed
+ * frame (the head first) for each other person named on the photo; no
+ * proposals, no unknown people, not the person whose portrait is cut.
+ */
+export function portraitOtherFrames<T extends Pick<PhotoRegion, 'kind' | 'state' | 'personId' | 'part'>>(regions: readonly T[] | undefined, personId: string): T[] {
+    const ids: string[] = [];
+    for (const r of regions ?? []) {
+        if (r.kind === 'person' && r.state === 'confirmed' && r.personId && r.personId !== personId && !ids.includes(r.personId)) ids.push(r.personId);
+    }
+    return ids.map(id => personFrameOn(regions, id)).filter((r): r is T => !!r);
+}
+
 /** A preview aimed at a frame (§8): its centre in percent, for `object-position` / `background-position`. */
 export function regionFocus(r: Pick<PhotoRegion, 'x' | 'y' | 'w' | 'h'>): string {
     const pct = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 1000) / 10}%`;

@@ -15,7 +15,7 @@ import { Person, PersonId, PhotoRegion, PortraitCrop } from '../types.js';
 import { strings } from '../strings.js';
 import { MaterialItem, attachmentItem, cachedMaterialList, materialType } from '../materials.js';
 import {
-    RegionRefs, canPortraitFrom, houseFrameOn, materialRegions, rotateRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
+    RegionRefs, canPortraitFrom, houseFrameOn, materialRegions, portraitOtherFrames, rotateRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
 } from '../photo-regions.js';
 import { regionPortraitStart } from '../portrait-candidates.js';
 
@@ -32,6 +32,8 @@ import { ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumber
 import { endRegionMarking, refreshRegionMarking, regionMarkingOn, regionMarkingViewerRegions, regionScreenRect } from './photo-regions-edit.js';
 import { viewerView } from './image-viewer.js';
 import type { MaterialsContext } from './materials-ui.js';
+import type { PortraitOtherFrame } from './portrait-editor.js';
+import { shownName } from '../person-name.js';
 import { uiModule } from './module.js';
 
 /** Over this many names the block shows the first COLLAPSED_NAMES and "+ N more". */
@@ -572,6 +574,15 @@ export const materialRegionsMethods = uiModule({
         if (regionMarkingOn()) endRegionMarking();
         closeImageViewer();
         void this.useMaterialAsPortrait(id, item, initial ? { initial } : {});
+    },
+
+    /** Other people's confirmed frames on the photo with their names, dashed in the portrait editor (§6). */
+    regionPortraitOthers(item: MaterialItem, personId: PersonId): PortraitOtherFrame[] {
+        const regions = this.materialPhotoRegions(item, this.materialsContext());
+        return portraitOtherFrames(regions, personId).flatMap(r => {
+            const p = r.personId ? DataManager.getPerson(r.personId) : undefined;
+            return p ? [{ x: r.x, y: r.y, w: r.w, h: r.h, name: shownName(p) }] : [];
+        });
     },
 
     /** The crop a portrait of `personId` starts from when the photo has their frame (§6: the actions' Use as portrait…). */

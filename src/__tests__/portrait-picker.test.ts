@@ -146,6 +146,7 @@ function makeUi(): Ui {
         pendingPortraitFor: () => null,
         // The photo's frames (spec 188 §6): none here, the crop starts as before.
         materialPhotoRegions: () => [],
+        regionPortraitOthers: () => [],
         materialWorkingCopy: vi.fn(),
         showAlert: vi.fn(),
         showToast: vi.fn(),

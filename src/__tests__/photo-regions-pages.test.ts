@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { buildPersonPageBody, buildPersonPageDocument, preparePersonPageData, PERSON_PAGE_ALL_GROUPS, type PersonPageOptions } from '../person-page.js';
-import { houseFrameOn, othersOnPhoto, personFrameOn, regionFocus } from '../photo-regions.js';
+import { houseFrameOn, othersOnPhoto, personFrameOn, portraitOtherFrames, regionFocus } from '../photo-regions.js';
 import { houseMaterialRowHtml } from '../ui/house-material-ui.js';
 import { addPersonMedia } from '../media.js';
 import type { Attachment, Person, PersonId, PhotoRegion, StromData } from '../types.js';
@@ -113,5 +113,20 @@ describe('the pages’ frames (spec 188 §8)', () => {
         expect(plain).not.toContain('house frame');
         // Still on its way: the place the picture comes to keeps the aim.
         expect(houseMaterialRowHtml(m, 'cs', { url: null, wanted: true }, { x: 0, y: 0, w: 1, h: 0.6 })).toContain('data-focus="50% 30%"');
+    });
+
+    it('the portrait editor shows the other people’s confirmed frames: one each, the head first; no proposals, no unknown, not the person (§6)', () => {
+        const regions: PhotoRegion[] = [
+            frame('r1', 0.1, 0.1, { personId: 'jan' as PersonId }),
+            frame('r2', 0.3, 0.1, { personId: 'bohumila' as PersonId, part: 'figure' }),
+            frame('r3', 0.3, 0.05, { personId: 'bohumila' as PersonId, part: 'head' }),
+            frame('r4', 0.5, 0.1, { personId: 'marie' as PersonId, state: 'proposal', by: 'agent' }),
+            frame('r5', 0.7, 0.1),
+            frame('r6', 0.8, 0.1, { personId: 'vaclav' as PersonId }),
+            { id: 'rh', x: 0, y: 0, w: 1, h: 0.6, kind: 'house', houseId: 'h16', by: 'user', state: 'confirmed' },
+        ];
+        expect(portraitOtherFrames(regions, 'jan').map(r => r.id)).toEqual(['r3', 'r6']);
+        expect(portraitOtherFrames(regions, 'vaclav').map(r => r.id)).toEqual(['r1', 'r3']);
+        expect(portraitOtherFrames(undefined, 'jan')).toEqual([]);
     });
 });

@@ -37,7 +37,7 @@ import { armGenderGuess, flushGenderGuess, PERSON_GENDER_IDS } from './gender-gu
 import { storyFactText } from '../story-sources.js';
 import { isLivingPerson, inferBirthUpperBounds } from '../privacy.js';
 import { dataUrlByteSize } from '../photo.js';
-import { openPortraitEditor } from './portrait-editor.js';
+import { openPortraitEditor, type PortraitOtherFrame } from './portrait-editor.js';
 import { PendingPortrait, PortraitFileLink, PortraitOrigin, portraitCropOf, portraitOriginOf, portraitOriginImage, canEditPortrait, linkPortraitFile, portraitLinkImage } from './portrait-actions-ui.js';
 import { personInitials } from '../initials.js';
 import { shownName, shownNameOrEmpty, nameHtml } from '../person-name.js';
@@ -1832,6 +1832,8 @@ export const personModalMethods = uiModule({
         link?: PortraitFileLink;
         /** A group photo: the crop starts zoomed in (spec 178 §14). */
         zoom?: number;
+        /** Other people's frames on the photo (spec 188 §6). */
+        others?: PortraitOtherFrame[];
     }): Promise<void> {
         const current = this.photoModel.value;
         let result: Awaited<ReturnType<typeof openPortraitEditor>>;
@@ -1840,7 +1842,8 @@ export const personModalMethods = uiModule({
                 source: opts.source,
                 squareOnly: opts.squareOnly,
                 onChooseAgain: opts.onChooseAgain,
-                steps: [{ person: this.personFromForm(), ...(opts.initial ? { initial: opts.initial } : opts.zoom ? { zoom: opts.zoom } : {}), ...(opts.replace && current ? { current } : {}) }],
+                steps: [{ person: this.personFromForm(), ...(opts.initial ? { initial: opts.initial } : opts.zoom ? { zoom: opts.zoom } : {}), ...(opts.replace && current ? { current } : {}),
+                    ...(opts.others?.length ? { others: opts.others } : {}) }],
             });
         } catch (e) {
             console.error('Photo processing failed:', e);
