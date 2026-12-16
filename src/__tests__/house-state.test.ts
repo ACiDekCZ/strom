@@ -39,6 +39,18 @@ describe('houseStateHtml', () => {
         expect(text(held)).toBe('odloženo');
     });
 
+    it('the task\'s number quiet after the badge while it is under way (1216); not when done, nor in a line of words, nor a non-task id', () => {
+        setLanguage('cs');
+        for (const state of ['queued', 'running', 'waiting', 'held'] as const) {
+            const html = houseStateHtml({ state, task: 'T0412' }, { lang: 'cs' });
+            expect(html).toMatch(/<span class="hs-code task-code" title="Číslo úkolu">T0412<\/span>$/);
+        }
+        expect(houseStateHtml({ state: 'done', at: '2026-11-27', task: 'T0412' }, { lang: 'cs' })).not.toContain('T0412');
+        expect(houseStateHtml({ state: 'none', task: 'T0412' }, { lang: 'cs' })).not.toContain('T0412');
+        expect(houseStateHtml({ state: 'queued', task: 'T0412' }, { lang: 'cs', plain: true })).not.toContain('T0412');
+        expect(houseStateHtml({ state: 'queued', task: 'x"><b>' }, { lang: 'cs' })).not.toContain('task-code');
+    });
+
     it('a queued task of the house\'s look (spec 145 T1) says so; running and done as any other', () => {
         setLanguage('cs');
         expect(text(houseStateHtml({ state: 'queued', work: 'house', look: true }, { lang: 'cs' }))).toBe('ve frontě: podoba domu');

@@ -62,7 +62,7 @@ import {
 import { browserGroupNote, browserNote } from '../research-browser.js';
 import { closeDecideBatchRuns } from '../research-decide-bulk.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, runOnceTagEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, taskCodeEl, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, runOnceTagEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, keepSuggestFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
@@ -2859,6 +2859,9 @@ export const researchOverviewMethods = uiModule({
         }
         // Without groups: the place it belongs to (spec 083 K5.2).
         if (drawnAs.flat) meta.appendChild(waitingGroupTagEl(w));
+        // The task's number, quiet at the line's end: the open detail says it in its own line, a search hit in its tag.
+        const code = open || hit?.t ? null : taskCodeEl(w.id, 'research-overview__waiting-task-no');
+        if (code) meta.appendChild(code);
         row.appendChild(meta);
         // "Most helpful" (spec 105 K4.1): why it helps, quiet under the row.
         const gainWhy = waitingGainEl(w, drawnAs.order, 'span', 'research-overview__muted');

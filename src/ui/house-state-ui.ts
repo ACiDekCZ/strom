@@ -9,7 +9,7 @@ import { redrawViewerList } from './image-viewer.js';
 import { strings, getCurrentLanguage, type Language } from '../strings.js';
 import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
 import { houseOfQuestion, houseTaskView, type HouseTaskView } from '../house-tasks.js';
-import type { LiveQueueItem } from '../research-link.js';
+import { researchTaskRef, type LiveQueueItem } from '../research-link.js';
 import { houseGroupIds, type HouseDoneOf } from '../houses-view.js';
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
@@ -75,6 +75,8 @@ export interface HouseStateOf {
     /** The task is the house's look (spec 145 T1). */
     look?: true;
     question?: { id: string; text?: string };
+    /** The research's task of the house (T…), shown quiet after the badge while it is under way. */
+    task?: string;
 }
 
 /**
@@ -83,6 +85,16 @@ export interface HouseStateOf {
  * `plain`: a line of words (the place menu's item), without the done tag's ✓.
  */
 export function houseStateHtml(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean }): string {
+    const html = houseStateBadge(row, opts);
+    // The task's number, quiet after the badge while the task is under way (Milan 16 Dec 2026); not in a line of words.
+    const code = html && !opts.plain && row && TASK_STATES.has(row.state) ? researchTaskRef(row.task) : null;
+    return code ? `${html}<span class="hs-code task-code" title="${esc(strings.live.waitingTask.taskNo)}">${esc(code)}</span>` : html;
+}
+
+/** The states of a house with its task under way (queued, at work, waiting, held). */
+const TASK_STATES: ReadonlySet<HouseState> = new Set<HouseState>(['queued', 'running', 'waiting', 'held']);
+
+function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean }): string {
     if (!row) return '';
     const st = strings.houses.st;
     switch (row.state) {

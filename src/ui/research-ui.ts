@@ -2402,6 +2402,18 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
 }
 
 /**
+ * A task's number, quiet and small (the queue search's style): where a list shows research tasks, so a task is
+ * known by what the research and its agent call it (Milan 16 Dec 2026). Null for an id that is no task number.
+ */
+export function taskCodeEl(id: unknown, cls = 'live-queue-id'): HTMLElement | null {
+    const ref = researchTaskRef(id);
+    if (!ref) return null;
+    const node = el('span', `${cls} task-code`, ref);
+    node.title = strings.live.waitingTask.taskNo;
+    return node;
+}
+
+/**
  * The Research overview in a window of its own (spec 079 K3): what it draws,
  * taken from the main window's snapshot (null: this is not that window).
  * Its session is the followed one or the viewed one; nothing here follows or
@@ -6845,6 +6857,9 @@ export const researchUiMethods = uiModule({
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             if (queuePickFlashing(q.id)) li.classList.add('is-moved');
             li.appendChild(text);
+            // Its number, quiet at the row's end: in the overview (the small panel stays compact, its height budgeted).
+            const code = directions ? taskCodeEl(q.id) : null;
+            if (code) li.appendChild(code);
             // A phone: a long press on the task starts the selection with it (spec 180 §7).
             if (!picking && pickBtn) this.queuePickPress(s, li, q);
             if (picking) this.queuePickRow(s, li, q);
@@ -6884,6 +6899,8 @@ export const researchUiMethods = uiModule({
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             if (queuePickFlashing(q.id)) li.classList.add('is-moved');
             li.appendChild(text);
+            const code = directions ? taskCodeEl(q.id) : null;
+            if (code) li.appendChild(code);
             if (!picking && pickBtn) this.queuePickPress(s, li, q);
             if (picking) this.queuePickRow(s, li, q);
             else if (canTask) {
@@ -7274,6 +7291,8 @@ export const researchUiMethods = uiModule({
                 const parts = [s.st[state] ?? state, Number.isFinite(at) ? formatLiveClock(at, now, lang) : '', t.result ?? ''].filter(Boolean);
                 text.appendChild(el('span', 'live-queue-note live-queue-state', parts.join(' · ')));
                 li.appendChild(text);
+                const code = taskCodeEl(t.id);
+                if (code) li.appendChild(code);
                 if (t.state === 'done' || t.undone) {
                     const show = el('button', 'link-button live-queue-changes', s.showChanges);
                     show.type = 'button';

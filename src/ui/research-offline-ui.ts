@@ -23,7 +23,7 @@ import {
 } from '../research-link.js';
 import { uiModule } from './module.js';
 import { forgetQueueBulkUndo } from './queue-pick-ui.js';
-import { LiveSession, el, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, queuePaged, queueNoteText, researchSession } from './research-ui.js';
+import { LiveSession, el, taskCodeEl, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, queuePaged, queueNoteText, researchSession } from './research-ui.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { bookYears } from '../book-blocks.js';
 import { withBusyRetry } from '../research-directions.js';
@@ -907,6 +907,9 @@ export const researchOffLineMethods = uiModule({
                 }
                 li.appendChild(more);
             }
+            // The task's number, quiet under its text (after the ⋯: the grid's next line).
+            const code = taskCodeEl(q.id);
+            if (code) li.appendChild(code);
             list.appendChild(li);
         }
         for (const q of view.parked) {
@@ -917,6 +920,8 @@ export const researchOffLineMethods = uiModule({
             const why = queueWhyText(q, s) || queueNoteText(q);
             if (why) text.appendChild(el('span', 'research-offline__task-why', why));
             li.appendChild(text);
+            const code = taskCodeEl(q.id);
+            if (code) li.appendChild(code);
             list.appendChild(li);
         }
         if (list.childElementCount > 0) box.appendChild(list);

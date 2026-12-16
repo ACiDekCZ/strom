@@ -392,6 +392,7 @@ span.pp-gal-thumb { cursor: default; }
 .pp-open-mark { display: inline-flex; vertical-align: -1px; margin-left: 5px; opacity: .8; }
 .pp-act { display: inline-block; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 /* An answer waiting for the agent (spec 185 §4): its text under the task's row, indented, without a frame. */
+.pp-task-code { color: var(--text-faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pp-answer { display: block; margin-top: 3px; padding-left: 12px; font-size: 13.5px; line-height: 1.45; color: var(--text-light); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pp .pp-src-intro { margin: 4px 0 12px; font-size: 14px; color: var(--text-light); }
 .pp-src-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }

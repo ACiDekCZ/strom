@@ -8116,6 +8116,8 @@
         @keyframes hs-pulse { 0%, 100% { opacity: .7; } 50% { opacity: .25; } }
         @media (prefers-reduced-motion: reduce) { .hs-pulse { animation: none; } }
         .hs-note { font-size: 12px; color: var(--text-faint); }
+        /* The house's task number after its badge (1216): quiet as the note. */
+        .hs-code { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
         /* The house's story and look (spec 145 T12): quiet tags under the state, wrapping to the right. */
         .hs-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 100%; }
         .hs.is-muted { border-color: var(--border); background: var(--surface-2); color: var(--text-light); font-weight: 500; }
@@ -26455,6 +26457,8 @@
         .phone-wait__text { margin: 2px 0 0; font-size: 14.5px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
         .phone-wait__meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; font-size: 12.5px; line-height: 1.35; color: var(--text-light); }
         .phone-wait__meta-text { min-width: 0; overflow-wrap: anywhere; }
+        .phone-wait__code { margin-left: auto; padding-left: 8px; color: var(--text-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+        .phone-wait__code[hidden] { display: none; }
         .phone-wait__person {
             display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; padding: 0; border: 0; background: none;
             color: var(--primary-dark); font: inherit; font-weight: 500; text-align: start; cursor: pointer; overflow-wrap: anywhere;
@@ -29780,7 +29784,8 @@
         .research-overview__waiting-meta .live-waiting-house { padding: 0; font-size: 13px; }
         /* A task of history (spec 171 §3): "History: Moravia ›" back to its region, place or Places in History of places. */
         .live-queue-text .live-queue-hist { margin-left: 2px; padding: 0; font-size: 12.5px; white-space: nowrap; text-align: left; }
-        @media (max-width: 640px) {
+        /* Up to the tablet the row's end also holds the task's number (1216): the link wraps rather than spill. */
+        @media (max-width: 1024px) {
             .live-queue-text .live-queue-hist { white-space: normal; overflow-wrap: anywhere; }
         }
         @media (pointer: coarse) {
@@ -30572,6 +30577,9 @@
         .research-overview__queue-result .link-button { padding: 0; font-size: 13px; }
         .live-queue-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 2px; }
         .live-queue-id { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+        /* A task's number in a list (Milan 16 Dec 2026): quiet at a row's end, never wrapped. */
+        .task-code { white-space: nowrap; }
+        .live-panel-list li.live-queue-row > .task-code { flex: none; }
         .research-queue__match {
             display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--warning-soft); color: var(--warning-text);
             font-size: 11px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums;
@@ -31020,6 +31028,8 @@
         .research-offline__task-text { min-width: 0; font-size: 13.5px; color: var(--text); overflow-wrap: anywhere; }
         .research-offline__task.is-parked .research-offline__task-text { color: var(--text-faint); }
         .research-offline__task-why { display: block; margin-top: 1px; font-size: 12px; color: var(--text-light); }
+        /* The task's number (live-queue-id, quiet): under its text in the grid's next line. */
+        .research-offline__task > .task-code { grid-column: 2; margin-top: 1px; }
         .research-offline__task .live-queue-problem { display: block; }
         .research-offline__queue-empty {
             margin: 0; padding: 8px 0 2px 30px; border-top: 1px solid var(--divider); font-size: 13px; color: var(--text-light);

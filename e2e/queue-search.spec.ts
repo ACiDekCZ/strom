@@ -79,8 +79,9 @@ test.describe('the queue searched through the bridge (queue.search)', () => {
         // The field stands over the chips.
         const order = await overview(page).locator('#ov-sec-queue').evaluate(n => [...n.children].map(c => c.className.split(' ')[0]));
         expect(order.slice(0, 2)).toEqual(['research-overview__queue-search', 'research-overview__filters']);
-        // Rows of the plain queue carry no task number.
-        await expect(rows(page).first().locator('.live-queue-id, .research-queue__match')).toHaveCount(0);
+        // Rows of the plain queue carry their task's number quiet at the end (1216), never lit as a match.
+        await expect(rows(page).first().locator('.research-queue__match, .live-queue-meta')).toHaveCount(0);
+        await expect(rows(page).first().locator(':scope > .task-code')).toHaveCount(1);
 
         for (const text of ['T0815', 't815', '815']) {
             await search(page, text);

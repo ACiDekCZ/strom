@@ -29,7 +29,7 @@ import {
 import { placeKey, type MapKind } from './places.js';
 import { shownCitationsOn } from './citation-order.js';
 import { researchOpenSvg, historyKindSvg, HISTORY_KIND_OPTICAL_DY } from './history-symbols.js';
-import { researchLinkMark, type ResearchActionMark } from './research-link.js';
+import { researchLinkMark, researchTaskRef, type ResearchActionMark } from './research-link.js';
 import { lifelineGlyphOrDot } from './lifeline-glyphs.js';
 import { getStringsForLang, getCurrentLanguage, setLanguage, joinAnd, Language, PersonPageCaptionEvent, PersonPageRegister } from './strings.js';
 import { parseFlexDate, formatFlexDate, yearOf, ageBetween, toCanonical, shownYear, yearSpanText, lifeYears } from './dates.js';
@@ -539,6 +539,12 @@ type PP = S['personPage'];
 
 /** Research ids in texts: "[S0042]", "[M-12]", "[G0001]", "[D-…]". */
 const ID_IN_TEXT = /\s*\[(S\d{4}|M-\d+|G\d{4}|D[\w-]+)\]/g;
+
+/** A waiting task's number, quiet after its text, in the app only (Milan 16 Dec 2026: tasks known by their number). */
+function ppTaskCode(id: unknown, app: boolean, title: string): string {
+    const ref = app ? researchTaskRef(id) : null;
+    return ref ? ` <span class="pp-task-code" title="${esc(title)}">${esc(ref)}</span>` : '';
+}
 
 /** A text without its research ids, and the ids it carried. */
 export function stripResearchIds(text: string): { text: string; ids: string[] } {
@@ -1495,7 +1501,7 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
         const answer = w.answer && c && c.app && !page.readOnly && !page.browse
             ? ` <button type="button" class="pp-act" data-pp-action="research:answer" data-pp-arg="${esc(w.id)}">${esc(S.live.waitingTask.answer)}</button>`
             : '';
-        out.pending.push(`${esc(P.waiting)} ${esc(stripResearchIds(w.what).text)}${answer}`);
+        out.pending.push(`${esc(P.waiting)} ${esc(stripResearchIds(w.what).text)}${ppTaskCode(w.id, !!c?.app, S.live.waitingTask.taskNo)}${answer}`);
     }
     // Answered, waiting for the agent (spec 185 §4): in the app "Edit answer" · "Take back" and the answer under it;
     // a saved page only the row.
@@ -1506,7 +1512,7 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
                 + (a.undo ? ` <button type="button" class="pp-act" data-pp-action="research:answer-undo" data-pp-arg="${esc(a.id)}">${esc(T.answerUndo)}</button>` : '')
             : '';
         const text = c && c.app ? `<span class="pp-answer">${esc(a.text)}</span>` : '';
-        out.pending.push(`${esc(T.answeredTitle)}: ${esc(stripResearchIds(a.what).text)}${acts}${text}`);
+        out.pending.push(`${esc(T.answeredTitle)}: ${esc(stripResearchIds(a.what).text)}${ppTaskCode(a.id, !!c?.app, S.live.waitingTask.taskNo)}${acts}${text}`);
     }
     if (page.storyDraft) out.pending.push(esc(P.storyDraft));
     const edge = person.research?.edge;

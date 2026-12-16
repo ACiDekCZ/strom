@@ -770,7 +770,9 @@ test.describe('Waiting (en)', () => {
         const row = answeredRow(page, 'T0012');
         await expect(row.locator('.live-queue-kind[data-kind="answered"]')).toHaveText('Answered');
         await expect(row.locator('.phone-wait__text')).toHaveText(item.what);
-        await expect(row.locator('.phone-wait__meta')).toHaveText(/^Answered 11:00\sAM on the device Phone in the kitchen · the agent takes it up$/);
+        await expect(row.locator('.phone-wait__meta-text')).toHaveText(/^Answered 11:00\sAM on the device Phone in the kitchen · the agent takes it up$/);
+        // The task's number quiet at the line's end (1216).
+        await expect(row.locator('.phone-wait__code')).toHaveText('T0012');
         await expect(row.locator('.phone-answered__text')).toHaveText('The parish holds it: baptised 3 March 1851.');
         await expect(row.locator('.phone-wait__btn')).toHaveText(['Edit answer', 'Take back']);
         for (const b of await row.locator('.phone-wait__btn').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -823,7 +825,7 @@ test.describe('Waiting (en)', () => {
         await sheet.getByRole('button', { name: 'Save' }).click();
         await expect(sheet).toHaveCount(0);
         await expect(row).toHaveAttribute('data-answered', 'taken');
-        await expect(row.locator('.phone-wait__meta')).toHaveText('The agent is already working on the answer; it cannot be changed or taken back now.');
+        await expect(row.locator('.phone-wait__meta-text')).toHaveText('The agent is already working on the answer; it cannot be changed or taken back now.');
         await expect(row.locator('.live-queue-kind')).toBeHidden();
         await expect(row.locator('.phone-wait__btn')).toHaveCount(0);
         await expect(row.locator('.phone-answered__text')).toHaveText('The parish holds it.');
@@ -886,6 +888,8 @@ test.describe('Waiting (en)', () => {
         await expect(sheet(page)).toContainText('As the agent proposes');
         await sheet(page).getByText('Version A holds').click();
         await expect(waitRow(page, 'H0002').locator('.phone-wait__meta')).toHaveText('Decided in the research · version A');
+        // No task, no number (1216).
+        await expect(waitRow(page, 'H0002').locator('.phone-wait__code')).toBeHidden();
         await expect(waitRow(page, 'H0002').locator('.phone-wait__btn')).toHaveCount(0);
         expect(writes('device/hypothesis/H0002').map(w => w.b)).toEqual([{ variant: 'A' }]);
     });

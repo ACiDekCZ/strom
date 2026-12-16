@@ -1109,9 +1109,20 @@ function makeWaitingRow(): HTMLElement {
     row.className = 'phone-wait';
     row.innerHTML = '<div class="phone-wait__tags"><span class="phone-wait__tag"></span><span class="phone-wait__tag is-new"></span></div>'
         + '<p class="phone-wait__text"></p>'
-        + '<div class="phone-wait__meta"><button type="button" class="phone-wait__person" data-act="waiting-person"></button><span class="phone-wait__meta-text"></span></div>'
+        + '<div class="phone-wait__meta"><button type="button" class="phone-wait__person" data-act="waiting-person"></button><span class="phone-wait__meta-text"></span>'
+        + '<span class="phone-wait__code task-code"></span></div>'
         + '<p class="phone-wait__note"></p><div class="phone-wait__acts"></div><p class="phone-wait__problem" role="status"></p>';
     return row;
+}
+
+/** A row's task number, quiet at its meta line's end (Milan 16 Dec 2026); hidden for an item that is no task. */
+function fillTaskCode(row: HTMLElement, id: string): void {
+    const code = row.querySelector<HTMLElement>('.phone-wait__code');
+    if (!code) return;
+    const ref = researchTaskRef(id);
+    setText(code, ref ?? '');
+    code.hidden = !ref;
+    code.title = ref ? strings.live.waitingTask.taskNo : '';
 }
 
 function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
@@ -1127,6 +1138,7 @@ function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
     if (d.person) person.dataset.person = d.person;
     else delete person.dataset.person;
     setText(row.querySelector('.phone-wait__meta-text'), d.person && d.meta ? `· ${d.meta}` : d.meta);
+    fillTaskCode(row, d.id);
     const note = row.querySelector<HTMLElement>('.phone-wait__note')!;
     setText(note, d.note ?? '');
     note.hidden = !d.note;
@@ -1195,7 +1207,7 @@ function makeAnsweredRow(): HTMLElement {
     const row = document.createElement('div');
     row.className = 'phone-wait phone-answered';
     row.innerHTML = '<div class="phone-wait__tags"></div><p class="phone-wait__text"></p>'
-        + '<div class="phone-wait__meta"><span class="phone-wait__meta-text live-queue-answered"></span></div>'
+        + '<div class="phone-wait__meta"><span class="phone-wait__meta-text live-queue-answered"></span><span class="phone-wait__code task-code"></span></div>'
         + '<p class="live-queue-answer-text phone-answered__text"></p><div class="phone-wait__acts"></div><div class="phone-answered__undo"></div>';
     row.querySelector('.phone-wait__tags')!.append(answeredQueueTag());
     return row;
@@ -1806,6 +1818,7 @@ export const phoneResearchMethods = uiModule({
                 tags.hidden = taken;
                 setText(row.querySelector('.phone-wait__text'), t.text);
                 setText(row.querySelector('.phone-wait__meta-text'), taken ? T.answerTaken : answeredLineText(a));
+                fillTaskCode(row, t.id);
                 setText(row.querySelector('.phone-answered__text'), ownAnswerText(treeId, t.id, a) ?? a.text);
                 const ask = editable && !taken && a.undo ? answeredUndo.get(t.id) : undefined;
                 const acts = row.querySelector<HTMLElement>('.phone-wait__acts')!;

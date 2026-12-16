@@ -436,7 +436,10 @@ test.describe('work outside the directions through the bridge', () => {
         await expect(tasks.locator('.research-offline__task-num')).toHaveText(['', '4', '5']);
         await expect(tasks.first().locator('.agent-mark--spin')).toHaveAttribute('aria-label', '2 in the queue');
         await expect(tasks.nth(1).locator('.research-offline__task-num')).toHaveAttribute('aria-label', '4 in the queue');
-        await expect(list.locator('.research-offline__task.is-parked')).toHaveText('Set aside: Křest Karla Fíškawaiting: the direction is paused');
+        // Each with its task's number, quiet under its text (1216).
+        await expect(tasks.locator('.task-code')).toHaveCount(3);
+        await expect(list.locator('.research-offline__task.is-parked')).toHaveText('Set aside: Křest Karla Fíškawaiting: the direction is pausedT0418');
+        await expect(list.locator('.research-offline__task.is-parked .task-code')).toHaveAttribute('title', 'Task number');
         await expect(list.locator('.research-offline__task.is-parked .live-queue-more')).toHaveCount(0);
         const order = await alois.locator('.research-offline__queue, .research-offline__choices').evaluateAll(els => els.map(e => e.className));
         expect(order).toEqual(['research-offline__queue', 'research-offline__choices']);
