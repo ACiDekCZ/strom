@@ -14,7 +14,7 @@
 
 import {
     cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, type ResearchExperiment, type ResearchHypothesesDecide,
-    sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeSortSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
+    sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeRegionsSetting, sanitizeSortSetting, type LiveRegionsSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
     type LiveSortSetting, type SortConfirm, sanitizeQueue, type HistoryMode, type LiveQueueItem,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
@@ -1136,6 +1136,39 @@ export function intakeReply(status: number, body: unknown, features: readonly st
 export async function postBridgeIntake(base: string, auto: boolean, features: readonly string[] | null | undefined): Promise<IntakeWriteResult> {
     const res = await postWrite(base, '/intake', { auto });
     return res ? intakeReply(res.status, res.body, features) : { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+}
+
+// ==================== FRAMES PROPOSED WHEN SORTING PHOTOS (spec 188 §9) ====================
+
+export type RegionsAutoWriteResult =
+    | { ok: true; regions: LiveRegionsSetting | null; head: string; parent: string }
+    | { ok: false; code: IntakeWriteError; status: number; reason: string; bridgeCode: string; held?: ResearchWriteHeld };
+
+/**
+ * The reply to `POST /settings/regions`, typed as `POST /intake`'s: the setting the research keeps now (null: not
+ * said validly) and its commit; `archive` for a research without its agent (409 `*.archive`, 403 `task.agent`).
+ */
+export function regionsAutoReply(status: number, body: unknown, features: readonly string[] | null | undefined): RegionsAutoWriteResult {
+    const r = asRecord(body) ?? {};
+    if (status >= 200 && status < 300) return { ok: true, regions: sanitizeRegionsSetting(r.regions), ...headsOf(body) };
+    const reason = bridgeSentence(body);
+    const code = bridgeCode(body);
+    const out = (c: IntakeWriteError, extra: { held?: ResearchWriteHeld } = {}): RegionsAutoWriteResult =>
+        ({ ok: false, code: c, status, reason, bridgeCode: code, ...extra });
+    const held = writeHeldOfRefusal(code, r.error, features, r.params);
+    if (held) return out('held', { held });
+    if (status === 400) return out('invalid');
+    if ((status === 409 && code.endsWith('.archive')) || code === 'task.agent') return out('archive');
+    if (status === 503 || code === 'research.busy' || code === 'busy') return out('busy');
+    if (status === 423 || code === 'locked') return out('locked');
+    if (status === 507 || code === 'disk.full') return out('full');
+    return out('unknown');
+}
+
+/** Frames proposed by the agent when photos are sorted, or not (`POST <token>/settings/regions {"auto": bool}`), at once, no terminal. */
+export async function postBridgeRegionsAuto(base: string, auto: boolean, features: readonly string[] | null | undefined): Promise<RegionsAutoWriteResult> {
+    const res = await postWrite(base, '/settings/regions', { auto });
+    return res ? regionsAutoReply(res.status, res.body, features) : { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
 }
 
 // ==================== SORTING WITHOUT ASKING (spec 102 U8) ====================

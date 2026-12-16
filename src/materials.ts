@@ -17,9 +17,9 @@
 
 import { parseMaterialAgentTasks, type MaterialAgentTask } from './agent-task-bridge.js';
 import { Attachment, MaterialKind, Person, PhotoRegionBase, StromData } from './types.js';
-import { sanitizePhotoRegions } from './photo-regions.js';
+import { rebaseRegions, REGIONS_MAX, sanitizePhotoRegions } from './photo-regions.js';
 import { personMedia } from './media.js';
-import { cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, MATERIAL_LINKS_FEATURE, MEDIA_APP_FEATURE, researchDeviceAllows } from './research-link.js';
+import { cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, MATERIAL_LINKS_FEATURE, MEDIA_APP_FEATURE, researchDeviceAllows, REGIONS_AUTO_FEATURE } from './research-link.js';
 import { strings } from './strings.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import { formatDateForInput, formatFlexDate, normalizeDateInput, parseFlexDate } from './dates.js';
@@ -60,6 +60,13 @@ export const MATERIAL_DELETE_FEATURE = 'material.delete';
  * `material.delete`: the app takes it as all three.
  */
 export const MATERIAL_TREES_FEATURE = 'material.trees';
+/**
+ * Frames of people and houses on the research's pictures (spec 188): `regions`, `regionsVersion` and `regionsFind`
+ * on a file of `/material`, written whole by `POST /material/regions` (also in an archive: a person's work).
+ */
+export const MATERIAL_REGIONS_FEATURE = 'material.regions';
+/** The agent's task "find people and houses" on pictures (`POST /material/regions/find`; a research with its agent only). */
+export const MATERIAL_REGIONS_FIND_FEATURE = 'material.regions.find';
 
 /** Preview sizes the bridge makes (longer side, px). */
 export const THUMB_SIZES = [128, 256, 512] as const;
@@ -903,6 +910,21 @@ export function matTrees(env: MaterialEnv): boolean {
     return matDelete(env) && has(env, MATERIAL_TREES_FEATURE);
 }
 
+/** Frames on the research's pictures are read and written there (spec 188). */
+export function matRegions(env: MaterialEnv): boolean {
+    return matList(env) && has(env, MATERIAL_REGIONS_FEATURE);
+}
+
+/** The agent may be asked to find people and houses on the research's pictures (spec 188 §5, §10). */
+export function matRegionsFind(env: MaterialEnv): boolean {
+    return matRegions(env) && has(env, MATERIAL_REGIONS_FIND_FEATURE);
+}
+
+/** The research's setting "propose frames when sorting photos" may be shown and written (spec 188 §9). */
+export function matRegionsAuto(env: MaterialEnv): boolean {
+    return matRegionsFind(env) && has(env, REGIONS_AUTO_FEATURE);
+}
+
 export interface MaterialCaps {
     list: boolean;
     assign: boolean;
@@ -1180,7 +1202,10 @@ export type MaterialErrorKind =
     | 'person' | 'file' | 'batch' | 'readonly' | 'busy' | 'body' | 'query'
     | 'gone' | 'missing' | 'type' | 'size' | 'unknown' | 'down' | 'aborted'
     // Held until something is settled in the research (sealed elsewhere, files not downloaded, its disk full; 017 U7).
-    | 'held';
+    | 'held'
+    // spec 188: a picture's frames changed in the research meanwhile (409 material.regions-changed: `regions` the
+    // research's now); a house it does not know (404 material.house); no agent to find people and houses (403 task.agent).
+    | 'changed' | 'house' | 'agent';
 
 export interface MaterialError {
     kind: MaterialErrorKind;
@@ -1192,6 +1217,8 @@ export interface MaterialError {
     retry?: number;
     /** `held`: what holds it, with the research's sentence (its language, shown as it is). */
     held?: ResearchWriteHeld;
+    /** `changed` (spec 188): the picture's frames and their version as the research has them now. */
+    regions?: { regions: MaterialRegion[]; regionsVersion: string };
 }
 
 export type MaterialResult<T> = { ok: true; value: T } | { ok: false; error: MaterialError };
@@ -1213,6 +1240,10 @@ const CODE_KINDS: Record<string, MaterialErrorKind> = {
     'thumb.type': 'type',
     'thumb.size': 'size',
     'thumb.busy': 'busy',
+    'material.regions-changed': 'changed',
+    'material.not-image': 'type',
+    'material.house': 'house',
+    'task.agent': 'agent',
 };
 
 /** A refusal of the bridge (`{error, code, text, params?}`) as an error of the app. */
@@ -1236,6 +1267,10 @@ export function materialErrorOf(status: number, body: unknown, retryAfter?: stri
     const fromHeader = retryAfter ? Number(retryAfter) : NaN;
     const retry = Number.isFinite(fromHeader) ? fromHeader : typeof b.retry === 'number' ? b.retry : NaN;
     if (Number.isFinite(retry) && retry >= 0) err.retry = retry;
+    if (kind === 'changed') {
+        const now = b.regions !== undefined || b.regionsVersion !== undefined ? b : (err.params ?? {});
+        err.regions = { regions: parseMaterialRegions(now.regions) ?? [], regionsVersion: regionsVersionOf(now.regionsVersion) ?? '' };
+    }
     return err;
 }
 
@@ -1501,6 +1536,143 @@ export async function editMaterial(base: string, req: EditRequest, opts: BridgeO
     if (answer.status === 200 && answer.body && typeof answer.body === 'object') {
         const b = answer.body as Record<string, unknown>;
         return { ok: true, value: { files: parseFiles(b.files), people: parsePeople(b.people), was: parseWas(b.was), head: isResearchHead(b.head) ?? '', parent: isResearchHead(b.parent) ?? '' } };
+    }
+    return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
+}
+
+// ==================== FRAMES ON PICTURES (`material.regions`, spec 188) ====================
+
+/** `POST /material/regions`: a picture's whole list of frames, on the version the app read (`base`, "" = none). */
+export interface RegionsWriteRequest {
+    id: string;
+    regions: MaterialRegion[];
+    base: string;
+}
+
+/** The answer to `POST /material/regions`. */
+export interface RegionsWriteAnswer {
+    files: MaterialFile[];
+    /** false: the same list as the research had (nothing written). */
+    changed: boolean;
+    /** People (P…) the picture was assigned to by a newly named frame (K1.3), as `POST /material/assign` would. */
+    assigned: string[];
+    people: Record<string, string>;
+    head: string;
+    parent: string;
+}
+
+/** A changed list of frames is never asked again quietly (the app applies its edit on the research's list). */
+const busyNotChanged = (a: RawAnswer): boolean =>
+    !(a.body && typeof a.body === 'object' && (a.body as Record<string, unknown>).code === 'material.regions-changed');
+
+/**
+ * A picture's frames written whole (`POST /material/regions`, `material.regions`). A list changed in the
+ * research meanwhile: error `changed` with the research's list and version (saveMaterialRegions applies the
+ * edit on it and sends once more).
+ */
+export async function writeMaterialRegions(base: string, req: RegionsWriteRequest, opts: BridgeOptions = {}): Promise<MaterialResult<RegionsWriteAnswer>> {
+    if (!FILE_ID.test(req.id) || req.regions.length > REGIONS_MAX || typeof req.base !== 'string') return bodyError();
+    const body = { id: req.id, regions: req.regions, base: req.base };
+    const answer = await withBusyRetry(withAppVersion(`${base}/material/regions`), postInit(body), opts, false, busyNotChanged);
+    if ('kind' in answer) return { ok: false, error: answer };
+    if (answer.status === 200 && answer.body && typeof answer.body === 'object') {
+        const b = answer.body as Record<string, unknown>;
+        return {
+            ok: true,
+            value: {
+                files: parseFiles(b.files), changed: b.changed !== false, assigned: refs(b.assigned), people: parsePeople(b.people),
+                head: isResearchHead(b.head) ?? '', parent: isResearchHead(b.parent) ?? '',
+            },
+        };
+    }
+    return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
+}
+
+/**
+ * One action on a picture's frames (`before` the list it was made on, `after` the list it made) written to the
+ * research; when the research's list changed meanwhile (409 `material.regions-changed`), the same action
+ * (rebaseRegions) is applied on the research's list and sent once more. A second change: the error.
+ */
+export async function saveMaterialRegions(
+    base: string, req: { id: string; base: string; before: readonly MaterialRegion[]; after: readonly MaterialRegion[] }, opts: BridgeOptions = {},
+): Promise<MaterialResult<RegionsWriteAnswer>> {
+    const first = await writeMaterialRegions(base, { id: req.id, regions: [...req.after], base: req.base }, opts);
+    if (first.ok || first.error.kind !== 'changed' || !first.error.regions) return first;
+    const now = first.error.regions;
+    return writeMaterialRegions(base, { id: req.id, regions: rebaseRegions(req.before, req.after, now.regions), base: now.regionsVersion }, opts);
+}
+
+/** `POST /material/regions/find`: pictures for the agent to find people and houses on (1–100). */
+export interface RegionsFindRequest {
+    ids: string[];
+    /** The agent replaces its proposals (confirmed frames stay); pictures with frames are not skipped then. */
+    replaceProposals?: boolean;
+    /** On top of the queue. */
+    top?: boolean;
+    /** Nothing written: what it would take (pictures, tasks, the estimate). */
+    preview?: boolean;
+}
+
+/** The answer to `POST /material/regions/find` (and its preview). */
+export interface RegionsFindAnswer {
+    preview: boolean;
+    /** Pictures the agent takes. */
+    photos: number;
+    /** Pictures left out, by why: `has` (frames already), `notImage`, `small` (under 300 px), `queued` (a live task). */
+    skipped: Record<string, number>;
+    /** The tasks made (T…); a preview: none. */
+    tasks: string[];
+    /** How many tasks it makes (a preview) or made. */
+    taskCount: number;
+    /** A preview's estimate: minutes, and the price only once measured on finished tasks (`measured`). */
+    estimate?: { minutes: number; usd?: number; measured: boolean };
+    /** The files with their `regionsFind` now (not a preview). */
+    files: MaterialFile[];
+    head: string;
+    parent: string;
+}
+
+/** The most pictures of one `POST /material/regions/find`. */
+export const REGIONS_FIND_MAX = 100;
+
+function skippedOf(v: unknown): Record<string, number> {
+    const out: Record<string, number> = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+        if (/^[A-Za-z][\w.-]{0,40}$/.test(k) && count(n) > 0) out[k] = count(n);
+    }
+    return out;
+}
+
+function estimateOf(v: unknown): RegionsFindAnswer['estimate'] {
+    if (!v || typeof v !== 'object') return undefined;
+    const o = v as Record<string, unknown>;
+    if (typeof o.minutes !== 'number' || !Number.isFinite(o.minutes) || o.minutes < 0) return undefined;
+    const measured = o.measured === true;
+    const usd = measured && typeof o.usd === 'number' && Number.isFinite(o.usd) && o.usd >= 0 ? o.usd : undefined;
+    return { minutes: o.minutes, ...(usd !== undefined ? { usd } : {}), measured };
+}
+
+/** The agent asked to find people and houses on pictures (`POST /material/regions/find`, `material.regions.find`). */
+export async function findMaterialRegions(base: string, req: RegionsFindRequest, opts: BridgeOptions = {}): Promise<MaterialResult<RegionsFindAnswer>> {
+    const ids = [...new Set(req.ids)];
+    if (!ids.length || ids.length > REGIONS_FIND_MAX || !ids.every(f => FILE_ID.test(f))) return bodyError();
+    const body = { ids, replaceProposals: !!req.replaceProposals, top: !!req.top, preview: !!req.preview };
+    const answer = await withBusyRetry(withAppVersion(`${base}/material/regions/find`), postInit(body), opts);
+    if ('kind' in answer) return { ok: false, error: answer };
+    if (answer.status === 200 && answer.body && typeof answer.body === 'object') {
+        const b = answer.body as Record<string, unknown>;
+        const tasks = Array.isArray(b.tasks) ? b.tasks.filter((t): t is string => typeof t === 'string' && /^T\d{1,9}$/.test(t)) : [];
+        const estimate = estimateOf(b.estimate);
+        return {
+            ok: true,
+            value: {
+                preview: b.preview === true, photos: count(b.photos), skipped: skippedOf(b.skipped), tasks,
+                taskCount: typeof b.tasks === 'number' ? count(b.tasks) : tasks.length,
+                ...(estimate ? { estimate } : {}),
+                files: parseFiles(b.files), head: isResearchHead(b.head) ?? '', parent: isResearchHead(b.parent) ?? '',
+            },
+        };
     }
     return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
 }

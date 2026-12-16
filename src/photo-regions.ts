@@ -441,3 +441,12 @@ export function applyRegionEdit<R extends { id: string; stale?: true }>(list: re
     if (!edit.clearStale) return out;
     return out.map(r => { if (!r.stale) return r; const { stale: _s, ...rest } = r; return rest as R; });
 }
+
+/**
+ * An action made on `before` (giving `after`) applied on the list the research has now (`current`, 409
+ * `material.regions-changed`): frames added or changed by it, removed by it, stale cleared by it; the rest
+ * (an agent's new proposals) as the research has it.
+ */
+export function rebaseRegions<R extends { id: string; stale?: true }>(before: readonly R[], after: readonly R[], current: readonly R[]): R[] {
+    return applyRegionEdit(current, regionEditBetween(before, after));
+}

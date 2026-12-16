@@ -210,6 +210,17 @@ describe('the map of research actions to their marks', () => {
         const look = researchBridgeActionLabel(strings.places.onMap.lookResearchShort, 'places-queue');
         expect(look).toContain('research-ai-badge');
         expect(look).not.toContain('research-open-mark');
+        // Frames on a photo (spec 188): a person's writes carry nothing; finding people and houses on one photo or on
+        // many is the AI badge alone (no terminal).
+        expect(RESEARCH_BRIDGE_MARKS['photo-regions']).toBe('none');
+        expect(RESEARCH_BRIDGE_MARKS['photo-regions-find']).toBe('bridgeAgent');
+        expect(RESEARCH_BRIDGE_MARKS['photo-regions-find-many']).toBe('bridgeAgent');
+        expect(researchBridgeActionLabel('Mark', 'photo-regions')).toBe('Mark');
+        for (const a of ['photo-regions-find', 'photo-regions-find-many'] as const) {
+            const find = researchBridgeActionLabel('Find people and houses', a);
+            expect(find).toContain('research-ai-badge');
+            expect(find).not.toContain('research-open-mark');
+        }
     });
 
     it('marks the search of the tree\'s ways into the research (spec 165 §7): a record shown and its files searched open its terminal', () => {

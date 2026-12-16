@@ -154,7 +154,8 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
     'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
-    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim'] as const;
+    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim',
+    'photo-regions', 'photo-regions-find', 'photo-regions-find-many'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -204,6 +205,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 177 U4: a conflict of the sources decided in the app (a claim or a conclusion, with a reason) goes sealed
     // through the bridge or a device's gateway — no terminal, no agent starts.
     'conflict-claim': 'none',
+    // spec 188: frames on a photo of the research written by a person (marked, named, confirmed, dropped, deleted) carry
+    // nothing; "Find people and houses" on one photo (§5) or on many (§10) is the agent's work without a terminal.
+    'photo-regions': 'none', 'photo-regions-find': 'bridgeAgent', 'photo-regions-find-many': 'bridgeAgent',
 };
 
 /**
@@ -410,6 +414,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     history: DEVICE_AGENT_START, fixes: DEVICE_AGENT_START, 'direction-work': DEVICE_AGENT_START, 'conflict-agent': DEVICE_AGENT_START,
     // An agent through the bridge, no terminal (K3.15): verifying, sorting files, reading a record or a source.
     verify: DEVICE_AGENT_BRIDGE, 'verify-bulk': DEVICE_AGENT_BRIDGE, 'material-sort': DEVICE_AGENT_BRIDGE,
+    // spec 188: a person's frames on a photo through the gateway as the file's assignment; finding people and houses
+    // on photos is an agent through the bridge, as sorting the files.
+    'photo-regions': true, 'photo-regions-find': DEVICE_AGENT_BRIDGE, 'photo-regions-find-many': DEVICE_AGENT_BRIDGE,
     // Reading a document sends its pages with `PUT media` (X-Strom-Read), which the gateway refuses (403 `media.put`)
     // until it lets `device/media` through (spec 157 U4/U5): the computer's alone, the device says where it goes (K2.2).
     'read-document': false,
@@ -572,6 +579,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'verify') return 'verify';
     if (p === 'verify/bulk') return 'verify-bulk';
     if (p === 'material/sort' || p.startsWith('material/sort/')) return 'material-sort';
+    if (p === 'material/regions/find') return 'photo-regions-find';
     if (p === 'read' || p.startsWith('read/') || p === 'sources/read' || /^sources\/[^/]+\/read\//.test(p)) return 'read-document';
     if (p === 'sync') return 'send';
     if (p.startsWith('media/')) return 'media';
@@ -635,7 +643,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -4344,6 +4352,12 @@ export interface LiveStatus {
      */
     intake?: LiveIntakeSetting;
     /**
+     * `regions` (with `regions.auto` in `features`, spec 188 §9): whether the research proposes frames of people
+     * and houses when it sorts photos (tasks for the agent). Absent: not said (an archive, a research waiting for
+     * its agent, an older research) — then no switch is offered.
+     */
+    regions?: LiveRegionsSetting;
+    /**
      * `sort` (with `sort.confirm` in `features`, spec 102 U8): whether Sort with the agent asks for the cost each
      * time (`ask`) or not (`no`, set only by a person in the research's terminal). Absent: not said (an archive, a
      * research waiting for its agent, an older research) — then no switch is offered and the dialog asks.
@@ -4802,6 +4816,22 @@ export interface LiveIntakeSetting {
 
 /** `/status.intake` (or the `intake` of a `POST /intake` reply), checked: `auto` a boolean, else null (not said). */
 export function sanitizeIntakeSetting(value: unknown): LiveIntakeSetting | null {
+    const r = asRecord(value);
+    return r && typeof r.auto === 'boolean' ? { auto: r.auto } : null;
+}
+/**
+ * `/status.features` (spec 188 §9): the research proposes frames on photos when it sorts them if its setting says
+ * so — `/status.regions {auto}` and `POST /settings/regions {auto}` (off by default; a person's, never the agent's).
+ */
+export const REGIONS_AUTO_FEATURE = 'regions.auto';
+
+/** `/status.regions`: the research proposes frames when it sorts photos (`auto`). */
+export interface LiveRegionsSetting {
+    auto: boolean;
+}
+
+/** `/status.regions` (or the `regions` of a `POST /settings/regions` reply), checked: `auto` a boolean, else null (not said). */
+export function sanitizeRegionsSetting(value: unknown): LiveRegionsSetting | null {
     const r = asRecord(value);
     return r && typeof r.auto === 'boolean' ? { auto: r.auto } : null;
 }
@@ -7027,6 +7057,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes(CENSUS_FEATURE) ? { census: sanitizeCensus(r.census) } : {}),
         ...(features?.includes('house') ? { houses: sanitizeLiveHouses(r.houses) } : {}),
         ...(features?.includes(INTAKE_AUTO_FEATURE) && sanitizeIntakeSetting(r.intake) ? { intake: sanitizeIntakeSetting(r.intake)! } : {}),
+        ...(features?.includes(REGIONS_AUTO_FEATURE) && sanitizeRegionsSetting(r.regions) ? { regions: sanitizeRegionsSetting(r.regions)! } : {}),
         ...(features?.includes(SORT_CONFIRM_FEATURE) && sanitizeSortSetting(r.sort) ? { sort: sanitizeSortSetting(r.sort)! } : {}),
         ...(features?.includes(QUEUE_PAGE_FEATURE) && sanitizeQueueCounts(r.queueCounts) ? { queueCounts: sanitizeQueueCounts(r.queueCounts)! } : {}),
         ...(features?.includes('health') && parseHealthStatus(r.health) ? { health: parseHealthStatus(r.health)! } : {}),
