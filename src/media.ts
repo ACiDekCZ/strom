@@ -8,7 +8,8 @@
  * the data; DataManager wraps the writes as undo steps.
  */
 
-import { Attachment, MediaPlace, PartnershipId, PersonId, StromData } from './types.js';
+import { Attachment, MediaPlace, PartnershipId, PersonId, PhotoRegion, StromData } from './types.js';
+import { sanitizePhotoRegions } from './photo-regions.js';
 
 /** All records of the tree, also those taken out (`removed`), in their order. */
 export function allMedia(data: Pick<StromData, 'media'>): Attachment[] {
@@ -426,6 +427,10 @@ export function sanitizeMediaRecords(raw: unknown): Record<string, Attachment> |
         if (att.kind !== undefined && !KINDS.has(att.kind as string)) delete att.kind;
         for (const f of ['titleBy', 'dateBy', 'kindBy'] as const) if (att[f] !== undefined && !isBy(att[f])) delete att[f];
         if (att.addedAt !== undefined && typeof att.addedAt !== 'string') delete att.addedAt;
+        if (att.regions !== undefined) {
+            const regions = sanitizePhotoRegions(att.regions) as PhotoRegion[];
+            if (regions.length) att.regions = regions; else delete att.regions;
+        }
         if ('sourceId' in att) delete att.sourceId;
         if (att.removed !== undefined) {
             const r = att.removed as unknown as Record<string, unknown>;

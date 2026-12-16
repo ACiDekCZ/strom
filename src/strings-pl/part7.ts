@@ -301,6 +301,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         removeAttachment: (name: string) => `usunięcie załącznika osoby ${name}`,
         editAttachment: (name: string) => `edycja załącznika osoby ${name}`,
         mediaTitle: (name: string) => `tytuł pliku ${name}`,
+        regions: (name: string) => `ramki na zdjęciu ${name}`,
         mediaDetails: (name: string) => `dane pliku ${name}`,
         mediaDetailsN: (n: number) => `dane ${nPl(n, 'pliku', 'plików', 'plików')}`,
         /** Done in an attachment's opened row (spec 178 §13). */

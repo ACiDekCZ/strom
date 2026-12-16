@@ -10532,6 +10532,7 @@ const stringsEN = {
         removeAttachment: (name: string) => `removing attachment from ${name}`,
         editAttachment: (name: string) => `editing attachment of ${name}`,
         mediaTitle: (name: string) => `title of ${name}`,
+        regions: (name: string) => `frames on ${name}`,
         mediaDetails: (name: string) => `details of ${name}`,
         mediaDetailsN: (n: number) => `details of ${nEn(n, 'file', 'files')}`,
         /** Done in an attachment's opened row (spec 178 §13). */
@@ -26081,6 +26082,7 @@ const stringsCZ: StringsType = {
         removeAttachment: (name: string) => `odebrání přílohy u ${name}`,
         editAttachment: (name: string) => `úprava přílohy u ${name}`,
         mediaTitle: (name: string) => `titulek souboru ${name}`,
+        regions: (name: string) => `rámečky na fotce ${name}`,
         mediaDetails: (name: string) => `údaje souboru ${name}`,
         mediaDetailsN: (n: number) => `údaje ${nCs(n, 'souboru', 'souborů', 'souborů')}`,
         /** Done in an attachment's opened row (spec 178 §13). */
@@ -41329,6 +41331,7 @@ const stringsDE: StringsType = {
         removeAttachment: (name: string) => `Anhang von ${name} entfernen`,
         editAttachment: (name: string) => `Anhang von ${name} bearbeiten`,
         mediaTitle: (name: string) => `Titel von ${name}`,
+        regions: (name: string) => `Rahmen auf ${name}`,
         mediaDetails: (name: string) => `Angaben zu ${name}`,
         mediaDetailsN: (n: number) => `Angaben zu ${nDe(n, 'Datei', 'Dateien')}`,
         /** Done in an attachment's opened row (spec 178 §13). */

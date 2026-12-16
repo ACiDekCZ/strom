@@ -30,6 +30,7 @@ import {
     Attachment,
     MediaPlace,
     MediaBy,
+    PhotoRegion,
     MaterialKind,
     ParentChildRelType,
     
@@ -87,6 +88,7 @@ import { freeCopyName } from './tree-copy-name.js';
 import { createSnapshot, getSnapshotPayload, SnapshotReason, hasAutoSnapshotOnDay, type SnapshotMeta, type SnapshotOptions } from './snapshots.js';
 import { ValidationIssue, stripUnsafeMediaDataUrls, cleanPortraitSources, cleanHeldPortraitCrops, dropStrayPoolRefs, isSafePhotoDataUrl, translateValidationType } from './validation.js';
 import { isPortraitSourceShape } from './photo.js';
+import { sanitizePhotoRegions } from './photo-regions.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
 import { UndoManager, type UndoMark } from './undo.js';
@@ -5036,6 +5038,22 @@ class DataManagerClass {
             if (text && by === 'agent') att.titleBy = 'agent'; else delete att.titleBy;
             return true;
         });
+    }
+
+    /**
+     * The frames of people and houses on a file of the tree (spec 188 §0.3), the
+     * whole list at once, as one undo step: only valid frames are kept (each id
+     * once, inside the picture, no research ids), an empty list removes the key.
+     * Refused (false) when the tree is read-only or viewed, or a person of the
+     * file is locked (canEditMedia); false also when nothing changes.
+     */
+    setMediaRegions(attachmentId: string, regions: readonly PhotoRegion[]): boolean {
+        if (this.isReadOnly() || this.isBrowse() || !this.canEditMedia(attachmentId)) return false;
+        const clean = sanitizePhotoRegions(regions) as PhotoRegion[];
+        return this.runBatch(null, () => this.editMedia(attachmentId, strings.undo.regions, att => {
+            if (clean.length) att.regions = clean; else delete att.regions;
+            return true;
+        }));
     }
 
     /** A file's kind (undefined = none). */

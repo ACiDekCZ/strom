@@ -202,9 +202,10 @@ function personKinds(before: Person, after: Person, files: PersonFiles, detail: 
     if (differs(rest(before), rest(after))) kinds.add('other');
     // A fact confirmed, or a confirmation taken back, goes to the research (`_STROM_CONFIRMED`).
     if (confirmationsDiffer(before, after)) kinds.add('other');
-    // What else of a file (its note, a crop): not its title, kind, date or places, told above.
+    // What else of a file (its note, a crop): not its title, kind, date or places, told above, nor its frames
+    // (spec 188: never in the GEDCOM, so nothing to send).
     const plain = (a: Attachment): Record<string, unknown> => ({ ...a, dataUrl: undefined, title: undefined, kind: undefined, date: undefined,
-        titleBy: undefined, kindBy: undefined, dateBy: undefined, places: undefined });
+        titleBy: undefined, kindBy: undefined, dateBy: undefined, places: undefined, regions: undefined });
     if (differs(ownBefore.map(plain), ownAfter.map(plain))
         && !kinds.has('attachment') && !kinds.has('attachmentRemoved')) kinds.add('other');
     return kinds;
@@ -446,7 +447,8 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
     for (const attId of new Set([...Object.keys(bm), ...Object.keys(cm)])) {
         const x = bm[attId];
         const y = cm[attId];
-        if (x && y && !differs(x, y)) continue;
+        // A file's frames (spec 188) are never in the GEDCOM: no change of its source's.
+        if (x && y && !differs({ ...x, regions: undefined }, { ...y, regions: undefined })) continue;
         for (const att of [x, y]) {
             if (!att) continue;
             const people = mediaPersonIds(att);
