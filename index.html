@@ -40253,6 +40253,9 @@
         .mdlg--pick .mdlg-body { padding: 12px 16px 4px; gap: 10px; overflow: hidden; flex: 1 1 auto; }
         .mdlg-pick-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
         .mdlg-pick-pane[hidden] { display: none; }
+        .mdlg--pick .mdlg-body > *, .mdlg-pick-pane > :not(.mdlg-pick-list) { flex: none; }
+        .mdlg--pick .mdlg-body > .mdlg-pick-pane { flex: 1 1 auto; }
+        .mdlg--pick .mdlg-seg .sel-opt { height: 32px; font-size: 13.5px; }
         .mdlg-pick-list { display: flex; flex-direction: column; gap: 2px; max-height: 288px; min-height: 0; overflow: auto; }
         .mdlg-pick-sub { margin: 2px 0 0; }
         .mdlg-pick {

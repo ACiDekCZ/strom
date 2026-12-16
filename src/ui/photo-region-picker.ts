@@ -300,6 +300,7 @@ export const photoRegionPickerMethods = uiModule({
         let moveBox: HTMLElement | null = null;
         const askMove = (p: Person, had: PhotoRegion) => {
             pane.hidden = true;
+            seg.style.display = 'none';
             moveBox = h('div', 'mdlg-pick-move');
             const text = h('p', 'mdlg-text');
             const [pre, post] = R.hasFrame('\u0000').split('\u0000');
@@ -314,6 +315,7 @@ export const photoRegionPickerMethods = uiModule({
                 moveBox?.remove();
                 moveBox = null;
                 pane.hidden = false;
+                seg.style.display = '';
                 setViewerRegionHot(null, { pin: true });
                 input.focus();
             });
@@ -387,7 +389,11 @@ export const photoRegionPickerMethods = uiModule({
         vv?.addEventListener('resize', fit);
         vv?.addEventListener('scroll', fit);
 
+        // The bubble keeps inside the window as its list changes (a low window: a phone held sideways).
+        const ro = !phone && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place(dialog.box, anchor)) : null;
+
         const finish = () => {
+            ro?.disconnect();
             vv?.removeEventListener('resize', fit);
             vv?.removeEventListener('scroll', fit);
             if (moveBox) setViewerRegionHot(null, { pin: true });
@@ -398,6 +404,7 @@ export const photoRegionPickerMethods = uiModule({
 
         show(kind);
         if (!phone) place(dialog.box, anchor);
+        ro?.observe(dialog.box);
         fit();
         input.focus();
     },
@@ -417,7 +424,8 @@ function place(box: HTMLElement, anchor: DOMRect): void {
     let left: number;
     if (anchor.right + 12 + w <= right - 8) left = anchor.right + 12;
     else if (anchor.left - 12 - w >= 8) left = anchor.left - 12 - w;
-    else left = Math.max(8, Math.min(window.innerWidth - w - 8, anchor.left));
+    // No room beside it inside the stage (a phone held sideways): at the window's edge away from the frame.
+    else left = anchor.left + anchor.width / 2 < window.innerWidth / 2 ? Math.max(8, window.innerWidth - w - 8) : 8;
     const top = Math.max(8, Math.min(window.innerHeight - ht - 8, anchor.top));
     box.style.left = `${Math.round(left)}px`;
     box.style.top = `${Math.round(top)}px`;

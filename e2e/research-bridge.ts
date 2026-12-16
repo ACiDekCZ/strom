@@ -2256,7 +2256,11 @@ export interface FakeMaterialFile {
     /** The oldest other file with the same content (`material.sameAs`). */
     sameAs?: string;
     /** The houses it is material of (`material.houses`): their rows' key and record. */
-    houses?: { id?: string; key: string }[];    /** The tasks for the agent it is attached to (spec 173 U4, `task.instruction`). */
+    houses?: { id?: string; key: string }[];
+    /** Frames of people and houses on the picture (spec 188, `material.regions`) and their version (12 hex). */
+    regions?: Record<string, unknown>[];
+    regionsVersion?: string;
+    /** The tasks for the agent it is attached to (spec 173 U4, `task.instruction`). */
     tasks?: { id: string; state: string; undone?: boolean }[];
 }
 
@@ -2272,6 +2276,10 @@ export interface FakeMaterialBatch {
 /** The research's material, what it was asked and how it misbehaves. */
 export interface FakeMaterial {
     files: FakeMaterialFile[];
+    /** Every `POST /material/regions` body (spec 188, `material.regions`). */
+    regionWrites?: Record<string, unknown>[];
+    /** Before the next write of a picture's frames, the research's agent adds these frames to it (a 409 `material.regions-changed`). */
+    regionsChangeOnce?: { id: string; regions: Record<string, unknown>[] };
     batches: FakeMaterialBatch[];
     /** Names of the people it knows (REFN → name); assign accepts only these (and `knownPersons`). */
     people: Record<string, string>;
@@ -2404,6 +2412,17 @@ function commitWithParent(b: FakeBridge): { head: string; parent: string } {
     return { head: c.head, parent: c.parent ?? before };
 }
 
+/** A picture's frames set with their new version (12 hex of the content, as the research says it); none: neither. */
+function setRegions(f: FakeMaterialFile, regions: Record<string, unknown>[]): void {
+    if (!regions.length) {
+        delete f.regions;
+        delete f.regionsVersion;
+        return;
+    }
+    f.regions = regions;
+    f.regionsVersion = createHash('sha256').update(JSON.stringify(regions)).digest('hex').slice(0, 12);
+}
+
 export function fakeMaterial(init: Partial<FakeMaterial> = {}): FakeMaterial {
     return { files: [], batches: [], people: {}, asks: [], assigns: [], hides: [], thumbAsks: [], ...init };
 }
@@ -2508,7 +2527,7 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
     const m = b.material;
     const rest = url.pathname.replace(/^\/[^/]+/, '');
     const sortPath = /^\/material\/sort(?:\/([^/]+)(\/cancel|\/decided)?)?$/.exec(rest);
-    if (!m || (!sortPath && !/^\/material(\/assign|\/hide|\/edit|\/delete)?$/.test(rest))) return null;
+    if (!m || (!sortPath && !/^\/material(\/assign|\/hide|\/edit|\/delete|\/regions)?$/.test(rest))) return null;
     const features = b.features ?? [];
     const refusal = (status: number, code: string, params?: Record<string, unknown>) =>
         ({ status, body: { error: code, code, text: code, ...(params ? { params } : {}) } });
@@ -2685,6 +2704,46 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
     let body: Record<string, unknown>;
     try { body = JSON.parse(postData ?? ''); } catch { return refusal(400, 'material.body'); }
     if (!body || typeof body !== 'object') return refusal(400, 'material.body');
+    if (rest === '/material/regions') {
+        // A picture's whole list of frames (spec 188, the research's interface a): on the version read (`base`),
+        // a newly named person's frame assigns the picture to them (K1.3); deleting or renaming never unassigns.
+        if (!features.includes('material.regions')) return { status: 404, body: '' };
+        (m.regionWrites ??= []).push(body);
+        if ((m.busyTimes ?? 0) > 0) return busy();
+        if (m.readonly) return refusal(403, 'material.readonly');
+        const f = typeof body.id === 'string' ? m.files.find(x => x.id === body.id) : undefined;
+        if (!f) return refusal(404, 'material.file', { id: body.id });
+        if (!Array.isArray(body.regions) || typeof body.base !== 'string') return refusal(400, 'material.body');
+        if (m.regionsChangeOnce?.id === f.id) {
+            // The research's agent proposed frames meanwhile.
+            setRegions(f, [...(f.regions ?? []), ...m.regionsChangeOnce.regions]);
+            delete m.regionsChangeOnce;
+        }
+        if (body.base !== (f.regionsVersion ?? '')) {
+            return { status: 409, body: { error: 'changed', code: 'material.regions-changed', text: 'changed',
+                regions: f.regions ?? [], regionsVersion: f.regionsVersion ?? '' } };
+        }
+        const next = body.regions as Record<string, unknown>[];
+        for (const r of next) {
+            if (typeof r.personId === 'string' && !m.people[r.personId] && !(m.knownPersons ?? []).includes(r.personId)) {
+                return refusal(404, 'material.person', { id: r.personId });
+            }
+        }
+        if (JSON.stringify(next) === JSON.stringify(f.regions ?? [])) {
+            return { status: 200, body: { files: [shown(f)], changed: false, assigned: [], people: peopleOf([f], []), head: b.head } };
+        }
+        const had = new Map((f.regions ?? []).map(r => [r.id, r.personId]));
+        const assigned: string[] = [];
+        for (const r of next) {
+            const p = r.personId;
+            if (r.kind === 'person' && r.state === 'confirmed' && typeof p === 'string' && had.get(r.id) !== p && !f.persons.includes(p)) {
+                f.persons.push(p);
+                assigned.push(p);
+            }
+        }
+        setRegions(f, next);
+        return { status: 200, body: { files: [shown(f)], changed: true, assigned, people: peopleOf([f], []), ...commitWrite(b) } };
+    }
     if (rest === '/material/delete') {
         // Delete for good (spec 102 §9, the research's V3): a dry run lists what goes and signs that list; only that
         // confirmation deletes, and only while the list is still the same.
