@@ -18,7 +18,7 @@ import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { PhotoRegion } from '../types.js';
 import {
-    MaterialFile, MaterialItem, cachedMaterialList, fetchMaterial, findMaterialRegions, materialErrorText, materialFileItem, materialType,
+    MaterialError, MaterialFile, MaterialItem, cachedMaterialList, fetchMaterial, findMaterialRegions, materialErrorText, materialFileItem, materialType,
     matRegionsFind, mergeAssignIntoCache, saveMaterialList,
 } from '../materials.js';
 import { researchDeviceAllows } from '../research-link.js';
@@ -30,6 +30,21 @@ import { uiModule } from './module.js';
 
 /** Over this many proposals of people the panel says a large group may not be whole (§5). */
 export const BIG_GROUP_PROPOSALS = 30;
+
+/**
+ * Why the research refused a search, as a reason after findRefused's colon: the app's own sentence by the refusal's
+ * code (the research says it in English); the research's words only for a code the app does not know.
+ */
+export function regionsFindRefusalText(err: MaterialError, agent: boolean): string {
+    const why = strings.materials.regions.findWhy;
+    switch (err.kind) {
+        case 'agent': return why.agent;
+        case 'file': return why.file;
+        case 'type': return why.notImage;
+        case 'unknown': return err.said || materialErrorText(err, agent);
+        default: return materialErrorText(err, agent);
+    }
+}
 
 /** What this page knows of a photo's search besides the research's `regionsFind`. */
 export interface RegionsFindLocal {
@@ -198,7 +213,7 @@ export const photoRegionsFindMethods = uiModule({
         const res = await findMaterialRegions(mc.base, { ids: [id], replaceProposals: true });
         delete j.asking;
         if (!res.ok) {
-            j.refused = res.error.said || materialErrorText(res.error, mc.agent);
+            j.refused = regionsFindRefusalText(res.error, mc.agent);
             redrawViewerList();
             return;
         }

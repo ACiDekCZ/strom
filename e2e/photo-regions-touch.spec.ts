@@ -35,9 +35,9 @@ async function tree(page: Page): Promise<void> {
     }, 'Prouzal', 'b4');
 }
 
-/** A drawn 1200 × 800 photo with six heads in a row and their frames; `frames: false` none. */
-async function photo(page: Page, frames = true): Promise<string> {
-    return page.evaluate(({ heads, frames }) => {
+/** A drawn 1200 × 800 photo with six heads in a row and their frames; `frames: false` none; `unknown` one more frame of nobody. */
+async function photo(page: Page, frames = true, unknown = false): Promise<string> {
+    return page.evaluate(({ heads, frames, unknown }) => {
         const c = document.createElement('canvas');
         c.width = 1200; c.height = 800;
         const g = c.getContext('2d')!;
@@ -47,12 +47,12 @@ async function photo(page: Page, frames = true): Promise<string> {
         const dm = window.Strom.DataManager;
         const att = dm.addAttachment('b1' as never, { name: 'rodina-1931.jpg', mimeType: 'image/jpeg', dataUrl: c.toDataURL('image/jpeg', 0.8), sizeBytes: 60000 } as never)!;
         if (frames) {
-            dm.setMediaRegions(att.id, heads.map(([id, x], i) => ({
+            dm.setMediaRegions(att.id, [...heads.map(([id, x], i) => ({
                 id: `r${i}`, x: x - 0.035, y: 0.44, w: 0.07, h: 0.12, kind: 'person', part: 'head', personId: id, by: 'user', state: 'confirmed',
-            })) as never);
+            })), ...(unknown ? [{ id: 'ru', x: 0.86 - 0.035, y: 0.44, w: 0.07, h: 0.12, kind: 'person', part: 'head', by: 'user', state: 'confirmed' }] : [])] as never);
         }
         return att.id as string;
-    }, { heads: HEADS, frames });
+    }, { heads: HEADS, frames, unknown });
 }
 
 async function view(page: Page): Promise<void> {
@@ -95,7 +95,7 @@ test.describe('Frames on a touch screen, a phone upright', () => {
 
     test('a tap pins, the label opens the menu as a sheet; Names numbers, the full sheet the numbered legend', async ({ page }) => {
         await tree(page);
-        await photo(page);
+        await photo(page, true, true);
         await view(page);
         await menuByLabel(page);
         await expect(sheet(page)).toBeVisible();
@@ -115,9 +115,16 @@ test.describe('Frames on a touch screen, a phone upright', () => {
         await expect(legend.first().locator('.n')).toBeVisible();
         const nums = await legend.locator('.n').allInnerTexts();
         expect(nums.slice(0, 6)).toEqual(['1', '2', '3', '4', '5', '6']);
+        // The unknown person has its frame's number too, in place of the count.
+        const unk = block(page).locator('.mv-op-unk-one');
+        await expect(unk).toHaveCount(1);
+        await expect(unk.locator('.n')).toHaveText('7');
+        await expect(unk).toContainText('Unknown person');
+        await expect(block(page).locator('.mv-op-unk-sum')).toBeHidden();
+        const all = await block(page).locator('.mv-op-name .n').allInnerTexts();
         const labels = await layer(page).locator('.pr-label.is-num').allInnerTexts();
         expect(labels.length).toBeGreaterThan(0);
-        for (const l of labels) expect(nums).toContain(l.trim());
+        for (const l of labels) expect(all).toContain(l.trim());
     });
 
     test('a finger draws a frame in marking; the picker comes as a sheet across the width', async ({ page }) => {

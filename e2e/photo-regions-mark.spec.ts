@@ -216,6 +216,29 @@ test.describe('Marking frames, a phone', () => {
     });
 });
 
+test.describe('Marking frames, a phone held sideways', () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
+
+    test('the bar spans the stage beside the panel with its whole sentence, × hidden until Done', async ({ page }) => {
+        await tree(page, { lang: 'de' });
+        await photo(page, true);
+        await view(page);
+        await markAct(page).tap();
+        await expect(viewer(page)).toHaveClass(/is-marking/);
+        await expect(bar(page)).toContainText('mit dem Finger zeichnen');
+        await expect(page.locator('.image-viewer-tools')).toBeHidden();
+        const stage = (await page.locator('#image-viewer-stage').boundingBox())!;
+        const box = (await bar(page).boundingBox())!;
+        expect(box.x).toBeCloseTo(stage.x + 8, 0);
+        expect(box.x + box.width).toBeCloseTo(stage.x + stage.width - 8, 0);
+        const cut = await bar(page).locator('.iv-mark-text').evaluate(e => e.scrollWidth > e.clientWidth + 0.5);
+        expect(cut).toBe(false);
+        await bar(page).locator('button').tap();
+        await expect(viewer(page)).not.toHaveClass(/is-marking/);
+        await expect(page.locator('.image-viewer-close')).toBeVisible();
+    });
+});
+
 /** A research's file (the fake bridge): the action greyed while the research is off, and for an older research. */
 test.describe('Marking frames, a research file', () => {
     test.use({ viewport: DESKTOP });
@@ -302,6 +325,13 @@ test.describe('Marking frames, layout (de)', () => {
                     if (t.width && r.right > t.left && r.top < t.bottom && t.top < r.bottom) over.push('bar under the zoom bar');
                     const stage = document.getElementById('image-viewer-stage')!.getBoundingClientRect();
                     if (r.right > stage.right + 0.5) over.push('bar over the panel');
+                    // A phone (upright or sideways): the bar across the stage, its sentence whole, no zoom bar.
+                    if (window.innerWidth <= 640 || (window.innerWidth <= 1024 && window.innerHeight <= 500)) {
+                        const t = b.querySelector<HTMLElement>('.iv-mark-text')!;
+                        if (t.scrollWidth > t.clientWidth + 0.5) over.push('sentence cut');
+                        if (Math.abs(r.right - (stage.right - 8)) > 1) over.push('bar not across the stage');
+                        if (tools.offsetParent) over.push('zoom bar shown');
+                    }
                     return over;
                 });
                 expect(check).toEqual([]);

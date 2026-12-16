@@ -189,17 +189,23 @@ test.describe('Find people and houses (§5)', () => {
         await expect(findAct(page)).toContainText('Find again');
     });
 
-    test('found nothing; refused with the research\'s sentence and Try again; Find again keeps the confirmed frames', async ({ page }) => {
+    test('found nothing; refused with the app\'s sentence by the code (the research\'s only for a code unknown) and Try again; Find again keeps the confirmed frames', async ({ page }) => {
         const bridge = await research(page, { find: true, regions: [{ id: 'r1', x: 0.1, y: 0.1, w: 0.1, h: 0.15, kind: 'person', by: 'user', state: 'confirmed' }] });
         const m = bridge.material!;
-        m.regionsFindRefuse = { status: 403, code: 'task.agent', text: 'The research has no agent to find people.' };
+        // task.agent: the research's English sentence is not shown, the app says it by the code.
+        m.regionsFindRefuse = { status: 403, code: 'task.agent', text: 'no agent works in this research now: nobody would find them' };
         await findAct(page).click();
         const state = panel(page).locator('.mv-find');
         await expect(state).toHaveClass(/is-refused/);
-        await expect(state).toContainText('The research refused the search: The research has no agent to find people.');
+        await expect(state).toHaveText(/The research refused the search: no agent works in the research now\./);
+        await expect(state).not.toContainText('nobody would find them');
+        // A code the app does not know: the research's own words.
+        m.regionsFindRefuse = { status: 400, code: 'material.future', text: 'The research cannot do this yet.' };
+        await state.getByRole('button', { name: 'Try again' }).click();
+        await expect(state).toContainText('The research refused the search: The research cannot do this yet.');
         delete m.regionsFindRefuse;
         await state.getByRole('button', { name: 'Try again' }).click();
-        await expect.poll(() => m.regionsFinds?.length ?? 0).toBe(2);
+        await expect.poll(() => m.regionsFinds?.length ?? 0).toBe(3);
         await expect(state).toHaveClass(/is-queued/);
         m.files[0].regionsFind!.state = 'done';
         await pollNow(page);

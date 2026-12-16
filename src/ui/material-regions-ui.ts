@@ -349,7 +349,17 @@ export const materialRegionsMethods = uiModule({
             });
             if (unknown.length) {
                 if (houses.length) line.append(' · ');
-                line.appendChild(h('span', 'mv-op-unk', R.unknownN(unknown.length)));
+                line.appendChild(h('span', 'mv-op-unk mv-op-unk-sum', R.unknownN(unknown.length)));
+                // Numbered (1.4): each unknown person with the number of its frame, as the names and houses.
+                if (unknown.every(r => numbers.has(r.id))) {
+                    unknown.forEach((r, i) => {
+                        if (i) line.appendChild(h('span', 'mv-op-unk-sep', ' · '));
+                        const el = h('span', 'mv-op-name mv-op-off mv-op-unk-one');
+                        el.append(h('span', 'n', String(numbers.get(r.id))), R.unknownPerson);
+                        hover(el, r.id);
+                        line.appendChild(el);
+                    });
+                }
             }
             block.appendChild(line);
         }

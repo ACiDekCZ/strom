@@ -3999,6 +3999,8 @@ const stringsEN = {
             show: 'Show',
             findNone: 'The agent found no people or houses in the photo.',
             findRefused: (r: string) => `The research refused the search: ${r.replace(/[.!]+$/, '')}.`,
+            /** Why the research refused the search, by its code (the research says it in English): after findRefused's colon. */
+            findWhy: { agent: 'no agent works in the research now', file: 'the photo is no longer in the research', notImage: 'the file is not a picture' },
             findQueued: (n: number) => n > 0
                 ? `The search waits in the agent’s queue, ${nEn(n, 'task', 'tasks')} before it.`
                 : 'The search waits in the agent’s queue.',
@@ -19827,6 +19829,7 @@ const stringsCZ: StringsType = {
             show: 'Ukázat',
             findNone: 'Agent na fotce žádné osoby ani domy nenašel.',
             findRefused: (r: string) => `Výzkum hledání odmítl: ${r.replace(/[.!]+$/, '')}.`,
+            findWhy: { agent: 've výzkumu teď nepracuje žádný agent', file: 'fotka už ve výzkumu není', notImage: 'soubor není obrázek' },
             findQueued: (n: number) => n > 0
                 ? `Hledání čeká ve frontě agenta, před ním ${nCs(n, 'úkol', 'úkoly', 'úkolů')}.`
                 : 'Hledání čeká ve frontě agenta.',
@@ -35238,6 +35241,7 @@ const stringsDE: StringsType = {
             show: 'Zeigen',
             findNone: 'Der Agent hat auf dem Foto keine Personen und Häuser gefunden.',
             findRefused: (r: string) => `Die Forschung hat die Suche abgelehnt: ${r.replace(/[.!]+$/, '')}.`,
+            findWhy: { agent: 'in der Forschung arbeitet gerade kein Agent', file: 'das Foto ist nicht mehr in der Forschung', notImage: 'die Datei ist kein Bild' },
             findQueued: (n: number) => n > 0
                 ? `Die Suche wartet in der Warteschlange des Agenten, davor ${nDe(n, 'Aufgabe', 'Aufgaben')}.`
                 : 'Die Suche wartet in der Warteschlange des Agenten.',

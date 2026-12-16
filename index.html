@@ -39539,8 +39539,16 @@
             #attachment-overlay.is-marking .image-viewer-tools { display: none; }
             #attachment-overlay.is-marking .iv-mark { max-width: none; }
         }
+        /* A phone held sideways as upright (spec 188 §7): the bar across the stage (the panel stays at the right),
+           the zoom bar hidden, × back after Done. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            .iv-mark { top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; }
+            .iv-mark {
+                top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: calc(var(--iv-panel, 0px) + 8px);
+                max-width: none; justify-content: space-between;
+            }
+            .iv-mark .iv-mark-done { min-height: 36px; }
+            #attachment-overlay.is-marking .image-viewer-tools { display: none; }
+            #attachment-overlay.is-marking .iv-mark { max-width: none; }
         }
         /* Names widens the zoom bar: the position beside it gives way. */
         #attachment-overlay.is-list:has(#image-viewer-names:not([hidden])) .image-viewer-pos { max-width: calc(100% - var(--iv-panel) - 340px); }
@@ -39696,6 +39704,12 @@
         .mv-op-name .n { display: none; font: 600 11px var(--font-sans); color: var(--text-faint); margin-right: 3px; }
         .mv-onphoto.is-num .mv-op-name .n { display: inline; }
         .mv-op-unk { color: var(--text-faint); font-size: 13px; }
+        /* Numbered: each unknown person with its frame's number in place of the count. */
+        .mv-op-unk-one, .mv-op-unk-sep { display: none; }
+        .mv-op-unk-one { font-family: var(--font-sans); font-size: 13px; }
+        .mv-op-unk-sep { color: var(--text-faint); font-size: 13px; }
+        .mv-onphoto.is-num:has(.mv-op-unk-one) .mv-op-unk-sum { display: none; }
+        .mv-onphoto.is-num .mv-op-unk-one, .mv-onphoto.is-num .mv-op-unk-sep { display: inline; }
         .mv-op-more { font-size: 12.5px; padding: 0; }
         .mv-op-noframe { padding-top: 0; }
         .mv-op-noframe-names { font-family: var(--font-serif); font-size: 13.5px; color: var(--text-light); }

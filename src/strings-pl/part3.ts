@@ -915,6 +915,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             show: 'Pokaż',
             findNone: 'Agent nie znalazł na zdjęciu osób ani domów.',
             findRefused: (r: string) => `Badanie odrzuciło wyszukiwanie: ${r.replace(/[.!]+$/, '')}.`,
+            findWhy: { agent: 'w badaniu nie pracuje teraz żaden agent', file: 'zdjęcia nie ma już w badaniu', notImage: 'plik nie jest obrazem' },
             findQueued: (n: number) => n > 0
                 ? `Wyszukiwanie czeka w kolejce agenta, przed nim ${nPl(n, 'zadanie', 'zadania', 'zadań')}.`
                 : 'Wyszukiwanie czeka w kolejce agenta.',
