@@ -16,12 +16,12 @@ import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { TreeId, ResearchTranscripts, ResearchSendMode, StromData } from '../types.js';
 import {
-    researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE,
+    researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE, REGIONS_AUTO_FEATURE,
     confirmSwitchLocked, researchDeviceAllows, researchLinkMark, researchUrlMark,
     booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, BOOKS_FIX_FEATURE, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
     type LiveBooks, type LiveWholeArchive, type LiveHouses, researchDeviceState,
 } from '../research-link.js';
-import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm,
+import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm, postBridgeRegionsAuto,
     type BooksSettingBody, type ConfirmRaiseReason, postBridgeBooksWhole, postBridgeBooksFixPreview, postBridgeBooksFixApply, postBridgeBooksFixUndo,
     type WholeHave, type WholeWriteRefusal } from '../history-bridge.js';
 import { booksSettingHtml, booksMinTasksInput, type BooksSettingNote, type WholeArchiveRow, type WholeChoice, type WholeFixView } from './books-setting-view.js';
@@ -89,6 +89,12 @@ const houses: {
  * its way (`busy`, `sending`), the row gone after the research said the tree is an archive (`gone`).
  */
 const intake: { rid: string; note?: string; want?: boolean; busy?: boolean; sending?: boolean; gone?: boolean } = { rid: '' };
+
+/**
+ * "Propose frames of people and houses when processing photos" (spec 188 §9, `regions.auto`), in the same group as
+ * `intake` and with its parts; its value `/status.regions.auto`, written with `POST /settings/regions`.
+ */
+const regionsAuto: { rid: string; note?: string; want?: boolean; busy?: boolean; sending?: boolean; gone?: boolean } = { rid: '' };
 
 /**
  * "Sort with the agent without asking" (spec 102 U8), in the same group as `intake`: the same parts, the sentence
@@ -173,6 +179,7 @@ const AGENT_SELECT_IDS: Record<Exclude<AgentDefaultRow, 'scope'>, string> = {
     agent: 'research-agent-select', model: 'research-model-select', effort: 'research-effort-select',
 };
 const INTAKE_PEND = 'tree:intake';
+const REGIONS_PEND = 'tree:regionsauto';
 const SORT_CONFIRM_PEND = 'tree:sortconfirm';
 const RUN_CONFIRM_PEND = 'tree:runconfirm';
 /** How long the group stays highlighted when a link opens the dialog at it. */
@@ -595,6 +602,8 @@ export const researchTreeSettingsMethods = uiModule({
         this.renderResearchCensusRow();
         intake.rid = link.id;
         delete intake.note; delete intake.want; delete intake.busy; delete intake.sending; delete intake.gone;
+        regionsAuto.rid = link.id;
+        delete regionsAuto.note; delete regionsAuto.want; delete regionsAuto.busy; delete regionsAuto.sending; delete regionsAuto.gone;
         resetConfirmSwitch(sortConfirm, link.id);
         resetConfirmSwitch(runConfirm, link.id);
         this.renderResearchIntakeRow();
@@ -1345,14 +1354,18 @@ export const researchTreeSettingsMethods = uiModule({
         const runSaid = features.includes(RUN_CONFIRM_FEATURE) ? last?.work?.confirm : undefined;
         const showRun = runConfirm.rid === rid && !runConfirm.gone && features.includes(RUN_CONFIRM_FEATURE)
             && (!!runSaid || runConfirm.want !== undefined) && !agentless;
-        if (!showIntake && !showSort && !showRun) {
+        // Spec 188 §9: "Propose frames of people and houses when processing photos", under the intake's row.
+        const regionsSaid = last?.regions;
+        const showRegions = regionsAuto.rid === rid && !regionsAuto.gone && features.includes(REGIONS_AUTO_FEATURE)
+            && (!!regionsSaid || regionsAuto.want !== undefined) && !agentless;
+        if (!showIntake && !showSort && !showRun && !showRegions) {
             host.innerHTML = '';
             return;
         }
         const h = strings.history;
         const up = this.researchBridgeUp(rid);
         const device = inDeviceMode();
-        const focusId = ['research-intake-auto', 'research-sort-confirm', 'research-run-confirm'].find(id => document.activeElement?.id === id) ?? '';
+        const focusId = ['research-intake-auto', 'research-regions-auto', 'research-sort-confirm', 'research-run-confirm'].find(id => document.activeElement?.id === id) ?? '';
         let intakeHtml = '';
         if (showIntake) {
             if (intake.want !== undefined && said?.auto === intake.want) delete intake.want;
@@ -1369,6 +1382,22 @@ export const researchTreeSettingsMethods = uiModule({
                     </span>
                 </label>
                 ${note ? `<p class="research-stories-note research-intake-note" id="research-intake-note"><span>${esc(note)}</span></p>` : ''}`;
+        }
+        let regionsHtml = '';
+        if (showRegions) {
+            if (regionsAuto.want !== undefined && regionsSaid?.auto === regionsAuto.want) delete regionsAuto.want;
+            const on = regionsAuto.sending ?? regionsAuto.want ?? regionsSaid?.auto === true;
+            const note = !up ? '' : regionsAuto.note ?? '';
+            const pend = !!regionsAuto.busy;
+            regionsHtml = `
+                <label class="settings-checkbox research-intake-row research-regions-row"${pend ? pendAttrs(REGIONS_PEND).replace(' aria-disabled="true"', '') : ''}>
+                    <input type="checkbox" id="research-regions-auto"${on ? ' checked' : ''}${!up ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
+                    <span class="settings-text">
+                        <span class="settings-name">${esc(h.regionsAutoTitle)}</span>
+                        <span class="settings-desc">${esc(h.regionsAutoDesc)}</span>${pend ? pendStatusHtml(REGIONS_PEND) : ''}
+                    </span>
+                </label>
+                ${note ? `<p class="research-stories-note research-intake-note research-regions-note" id="research-regions-note"><span>${esc(note)}</span></p>` : ''}`;
         }
         // A "without asking" switch (sort, run): through the bridge, no terminal, so no mark (a refused switching on
         // gives the terminal's command as text); on a device switching on is not offered, switching off is.
@@ -1404,9 +1433,9 @@ export const researchTreeSettingsMethods = uiModule({
             id: 'research-run-confirm', rowClass: 'research-run-confirm-row', pendKey: RUN_CONFIRM_PEND,
             title: h.runConfirmTitle, desc: h.runConfirmDesc,
         }) : null;
-        host.innerHTML = `${showIntake || sort ? `
+        host.innerHTML = `${showIntake || showRegions || sort ? `
             <fieldset class="research-transcripts research-intake">
-                <legend>${esc(h.intakeSection)}</legend>${intakeHtml}${sort?.html ?? ''}
+                <legend>${esc(h.intakeSection)}</legend>${intakeHtml}${regionsHtml}${sort?.html ?? ''}
             </fieldset>` : ''}${run ? `
             <fieldset class="research-transcripts research-run-confirm">
                 <legend>${esc(h.runConfirmSection)}</legend>${run.html}
@@ -1426,6 +1455,11 @@ export const researchTreeSettingsMethods = uiModule({
         input?.addEventListener('change', () => {
             if (intake.busy) { this.renderResearchIntakeRow(); return; }
             void this.setResearchIntake(input.checked);
+        });
+        const regionsInput = host.querySelector<HTMLInputElement>('#research-regions-auto');
+        regionsInput?.addEventListener('change', () => {
+            if (regionsAuto.busy) { this.renderResearchIntakeRow(); return; }
+            void this.setResearchRegionsAuto(regionsInput.checked);
         });
         const sortInput = host.querySelector<HTMLInputElement>('#research-sort-confirm');
         sortInput?.addEventListener('change', () => {
@@ -1497,6 +1531,41 @@ export const researchTreeSettingsMethods = uiModule({
                 case 'locked': intake.note = W.locked; break;
                 case 'full': intake.note = r.reason || W.fileFull; break;
                 default: intake.note = r.reason || W.writeFailed;
+            }
+        }
+        this.renderResearchIntakeRow();
+    },
+
+    /**
+     * Spec 188 §9: `POST /settings/regions {"auto": …}` — the new state at once (dashed and locked while on its way),
+     * a refusal's sentence under the row with the switch back as the research keeps it; an archive (no agent) drops the row.
+     */
+    async setResearchRegionsAuto(auto: boolean): Promise<void> {
+        const rid = regionsAuto.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base || regionsAuto.busy) { this.renderResearchIntakeRow(); return; }
+        regionsAuto.busy = true;
+        regionsAuto.sending = auto;
+        delete regionsAuto.note;
+        startPend(REGIONS_PEND, { redraw: () => this.renderResearchIntakeRow() });
+        this.renderResearchIntakeRow();
+        const r = await postBridgeRegionsAuto(base, auto, ctx!.features);
+        if (regionsAuto.rid !== rid) { dropPend(REGIONS_PEND); return; }
+        await endPend(REGIONS_PEND);
+        delete regionsAuto.busy;
+        delete regionsAuto.sending;
+        if (r.ok) {
+            regionsAuto.want = r.regions?.auto ?? auto;
+        } else {
+            const W = strings.live.waitingWrite;
+            switch (r.code) {
+                case 'archive': regionsAuto.gone = true; break;
+                case 'busy': regionsAuto.note = strings.history.errBusy; break;
+                case 'held': regionsAuto.note = this.researchWriteHeldText(r.held!, false).toast; break;
+                case 'locked': regionsAuto.note = W.locked; break;
+                case 'full': regionsAuto.note = r.reason || W.fileFull; break;
+                default: regionsAuto.note = r.reason || W.writeFailed;
             }
         }
         this.renderResearchIntakeRow();

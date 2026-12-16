@@ -167,6 +167,12 @@ export interface FakeBridge {
      */
     intake?: FakeIntake;
     /**
+     * Frames proposed when processing photos (spec 188 §9, `regions.auto` in `features`): `/status.regions`
+     * (`regions`), every `POST /settings/regions` body (`posts`); a valid `{auto}` is written and said back,
+     * `replies` answer instead (a refusal).
+     */
+    regionsAuto?: FakeIntake & { regions?: unknown };
+    /**
      * Sorting with the agent without asking (spec 102 U8, `sort.confirm` in `features`): `/status.sort` (`sort`, sent
      * as it is; unset: not said), every `POST /settings/sort` body (`posts`). `{"confirm": "ask"}` is written;
      * `{"confirm": "no"}` while `ask` is refused 403 `sort.raise` with the terminal's command; the same value again
@@ -442,6 +448,11 @@ export function fakeRunConfirm(confirm: 'ask' | 'no'): FakeRunConfirm {
 /** A research whose Sort with the agent asks for the cost each time (`ask`, the default) or not (`no`). */
 export function fakeSortConfirm(confirm: 'ask' | 'no'): FakeSortConfirm {
     return { sort: { confirm }, posts: [], replies: [] };
+}
+
+/** A research that proposes frames on the photos its agent processes (`auto`) or not (off, the default). */
+export function fakeRegionsAuto(auto: boolean): FakeIntake & { regions?: unknown } {
+    return { regions: { auto }, posts: [], replies: [] };
 }
 
 /** A research that sorts closed batches by itself (`auto`) or not (off, the default). */
@@ -3496,6 +3507,21 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             b.intake.intake = { auto: r.auto };
             return json(200, { intake: b.intake.intake, ...(was === r.auto ? { head: b.head, parent: b.head } : commitWrite(b)) });
         }
+        // Frames proposed when processing photos (spec 188 §9): `{"auto": bool}` exactly.
+        if (b.regionsAuto && method === 'POST' && /\/settings\/regions$/.test(url.pathname) && b.features?.includes('regions.auto')) {
+            let body: unknown = null;
+            try { body = JSON.parse(route.request().postData() ?? ''); } catch { /* not JSON */ }
+            b.regionsAuto.posts.push(body);
+            const said = b.regionsAuto.replies.shift();
+            if (said) return json(said.status, said.body);
+            const r = body && typeof body === 'object' ? body as Record<string, unknown> : null;
+            if (!r || Object.keys(r).length !== 1 || typeof r.auto !== 'boolean') {
+                return json(400, { error: 'Not a body /settings/regions takes.', code: 'regions.body' });
+            }
+            const was = (b.regionsAuto.regions as { auto?: unknown } | undefined)?.auto;
+            b.regionsAuto.regions = { auto: r.auto };
+            return json(200, { regions: b.regionsAuto.regions, ...(was === r.auto ? { head: b.head, parent: b.head } : commitWrite(b)) });
+        }
         // Sorting with the agent without asking (spec 102 U8): only `ask` is written; `no` is the terminal's.
         if (b.sortConfirm && method === 'POST' && /\/settings\/sort$/.test(url.pathname) && b.features?.includes('sort.confirm')) {
             let body: unknown = null;
@@ -3590,6 +3616,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                 ...(b.hypotheses?.decide !== undefined ? { hypotheses: { decide: b.hypotheses.decide } } : {}),
                 ...(b.census ? { census: b.census.census } : {}),
                 ...(b.intake?.intake !== undefined ? { intake: b.intake.intake } : {}),
+                ...(b.regionsAuto?.regions !== undefined ? { regions: b.regionsAuto.regions } : {}),
                 ...(b.sortConfirm?.sort !== undefined ? { sort: b.sortConfirm.sort } : {}),
                 ...(b.runConfirm?.confirm !== undefined ? { work: { gate: null, minutes: 60, confirm: b.runConfirm.confirm } } : {}),
                 ...(b.live ? { live: { idleMinutes: b.live.idleMinutes, idleChoices: b.live.idleChoices ?? [0, 120] } } : {}),

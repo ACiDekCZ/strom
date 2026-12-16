@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { seedSetting } from './helpers.js';
 import {
-    fakeBridge, fakeMaterial, materialFile, MATERIAL_FEATURES, openResearch, poll, researchGed, BRIDGE, UUID, FakeBridge,
+    fakeBridge, fakeMaterial, fakeRegionsAuto, materialFile, MATERIAL_FEATURES, openResearch, poll, researchGed, BRIDGE, UUID, FakeBridge, FakeIntake,
 } from './research-bridge.js';
 
 /**
@@ -215,6 +215,94 @@ test.describe('Find people and houses (§5)', () => {
         await research(page, { find: false });
         await expect(panel(page).locator('[data-action="markRegions"]')).toBeVisible();
         await expect(findAct(page)).toHaveCount(0);
+    });
+});
+
+test.describe('Propose frames when processing photos (§9)', () => {
+    test.use({ viewport: DESKTOP });
+
+    async function settings(page: Page, opts: { feature: boolean; auto?: FakeIntake & { regions?: unknown }; lang?: string; theme?: 'dark' }): Promise<void> {
+        if (opts.lang) await seedSetting(page, 'language', opts.lang);
+        const accepts = { sync: { auto: 'off' }, sources: true, verified: true, media: { max: 500 * 1024 * 1024, region: true, tasks: 'open' } };
+        const features = [...MATERIAL_FEATURES, 'material.regions', 'material.regions.find', ...(opts.feature ? ['regions.auto'] : [])];
+        await fakeBridge(page, { accepts, features, material: fakeMaterial({ files: [materialFile(1, { kind: 'photo' })] }), ...(opts.auto ? { regionsAuto: opts.auto } : {}) });
+        await openResearch(page, { media: true });
+        if (opts.theme) await page.evaluate((t) => window.Strom.SettingsManager.setTheme(t), opts.theme);
+        await page.evaluate(({ uuid, base, accepts }) => {
+            localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
+        }, { uuid: UUID, base: BRIDGE, accepts });
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.showResearchTreeSettings(window.Strom.TreeManager.getActiveTreeId()!));
+        await expect(page.locator('#research-tree-settings-modal')).toBeVisible();
+    }
+    const row = (page: Page) => page.locator('#research-tree-settings-modal .research-regions-row');
+    const toggle = (page: Page) => page.locator('#research-regions-auto');
+    const note = (page: Page) => page.locator('#research-regions-note');
+
+    test('off by default; on and off through POST /settings/regions {auto}, following /status.regions; no mark', async ({ page }) => {
+        const auto = fakeRegionsAuto(false);
+        await settings(page, { feature: true, auto });
+        await expect(page.locator('#research-tree-settings-modal .research-intake legend')).toHaveText('Materials');
+        await expect(row(page).locator('.settings-name')).toHaveText('Propose frames of people and houses when processing photos');
+        await expect(toggle(page)).not.toBeChecked();
+        await expect(row(page).locator('.research-ai-badge, .research-open-mark, svg, button, a')).toHaveCount(0);
+        await row(page).click();
+        await expect.poll(() => auto.posts).toEqual([{ auto: true }]);
+        await expect(row(page).locator('[data-pend]')).toHaveCount(0);
+        await expect(toggle(page)).toBeChecked();
+        await poll(page);
+        await expect(toggle(page)).toBeChecked();
+        await row(page).click();
+        await expect.poll(() => auto.posts).toEqual([{ auto: true }, { auto: false }]);
+        await expect(toggle(page)).not.toBeChecked();
+    });
+
+    test('a refusal says why under the row and the switch goes back; a research without its agent takes the row away', async ({ page }) => {
+        const auto = fakeRegionsAuto(false);
+        auto.replies.push({ status: 503, body: { error: 'Busy.', code: 'research.busy' } });
+        auto.replies.push({ status: 403, body: { error: 'No agent.', code: 'task.agent' } });
+        await settings(page, { feature: true, auto });
+        await row(page).click();
+        await expect(note(page)).toHaveText('The research is busy. It will work again shortly.');
+        await expect(toggle(page)).not.toBeChecked();
+        await row(page).click();
+        await expect(row(page)).toHaveCount(0);
+        expect(auto.posts).toEqual([{ auto: true }, { auto: true }]);
+    });
+
+    test('no row from a research without regions.auto', async ({ page }) => {
+        await settings(page, { feature: false, auto: fakeRegionsAuto(false) });
+        await expect(row(page)).toHaveCount(0);
+    });
+
+    test('layout (de): the row whole at 1440, 1024 and 390, light and dark', async ({ browser }) => {
+        const dir = process.env.PR_SNAPS;
+        test.skip(!dir, 'PR_SNAPS not set');
+        for (const size of [{ w: 1440, h: 900 }, { w: 1024, h: 768 }, { w: 390, h: 844 }]) {
+            for (const theme of ['light', 'dark'] as const) {
+                const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
+                const page = await ctx.newPage();
+                const auto = fakeRegionsAuto(true);
+                auto.replies.push({ status: 503, body: { error: 'Busy.', code: 'research.busy' } });
+                await settings(page, { feature: true, auto, lang: 'de', theme: theme === 'dark' ? 'dark' : undefined });
+                await row(page).click();
+                await expect(note(page)).toBeVisible();
+                await row(page).scrollIntoViewIfNeeded();
+                mkdirSync(dir!, { recursive: true });
+                await page.screenshot({ path: join(dir!, `S4-de-${size.w}-${theme}-setting.png`) });
+                const over = await page.evaluate(() => {
+                    const out: string[] = [];
+                    for (const el of document.querySelectorAll<HTMLElement>('.research-regions-row, #research-regions-note')) {
+                        const r = el.getBoundingClientRect();
+                        if (r.left < -0.5 || r.right > window.innerWidth + 0.5) out.push(`past the edge: ${el.className}`);
+                        if (el.scrollWidth > el.clientWidth + 1) out.push(`overflows: ${el.className}`);
+                    }
+                    return out;
+                });
+                expect(over).toEqual([]);
+                await ctx.close();
+            }
+        }
     });
 });
 
