@@ -667,7 +667,7 @@ export const originalsMethods = uiModule({
                 <span class="settings-desc">${esc(q.summary(records.length, formatBytesShort(used)))}</span>
             </summary>
             <div class="media-queue-body">
-                ${notReady ? `<p class="media-queue-not-ready" role="status">${esc(q.notReady(notReady))}${notReadyAction ? ` <button type="button" class="link-button media-queue-not-ready-btn" data-action="${notReadyAction.action}">${esc(notReadyAction.label)}</button>` : ''}</p>` : ''}
+                ${notReady ? `<p class="media-queue-not-ready" role="status">${esc(q.notReady(notReady))}${notReadyAction ? ` <button type="button" class="link-button media-queue-not-ready-btn" data-action="${notReadyAction.action}">${this.researchSyncActionLabel(notReadyAction.action, notReadyAction.label)}</button>` : ''}</p>` : ''}
                 ${undo ? `<p class="media-queue-undo" role="status">${esc(q.discarded)} <button type="button" class="link-button media-queue-undo-btn">${esc(strings.undo.undo)}</button></p>` : ''}
                 <div class="media-queue-budget${pct >= 90 ? ' is-full' : ''}" role="img" aria-label="${esc(q.budget(formatBytesShort(used), formatBytesShort(budget)))}"><span style="width:${pct}%"></span></div>
                 <p class="media-queue-budget-text">${esc(q.budget(formatBytesShort(used), formatBytesShort(budget)))}</p>
