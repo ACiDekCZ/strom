@@ -1485,7 +1485,7 @@ test('1216: a send replaced by a newer one the slow status does not list yet is 
     await expect(page.locator('.toast', { hasText: 'was discarded' })).toHaveCount(0);
 });
 
-test('1216: a bridge whose status comes late from the start: "answering slowly", never "not running"; it answers, all as ever', async ({ page }) => {
+test('1216: a bridge whose status comes late from the start: "answering slowly", never "not running"; its list as a running one\'s; it answers, all as ever', async ({ page }) => {
     await page.clock.install();
     await openResearch(page, { auto: true });
     const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'write' }, sources: true, verified: true, media: null }, statusHang: true });
@@ -1493,18 +1493,46 @@ test('1216: a bridge whose status comes late from the start: "answering slowly",
     const asked = poll(page);
     await page.clock.fastForward(16_500);
     await asked;
-    await openResearchMenu(page);
-    await expect(block(page)).toContainText('The research is answering slowly');
-    await expect(block(page)).not.toContainText("isn't running");
-    await expect(block(page).locator('[data-action="startResearch"]')).toHaveCount(0);
-    await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+    /** The menu's rows (with "Other actions" open), as ids. */
+    const rows = async (): Promise<string[]> => {
+        await openResearchMenu(page, { expandMore: true });
+        return page.locator('[id^="research-item-"]:visible').evaluateAll(els => els.map(el => el.id));
+    };
+    const WIDTHS = [1440, 1024];
+    const slow: Record<number, string[]> = {};
+    for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await openResearchMenu(page);
+        await expect(block(page)).toContainText('The research is answering slowly');
+        await expect(block(page)).not.toContainText("isn't running");
+        await expect(block(page).locator('[data-action="startResearch"]')).toHaveCount(0);
+        // The bridge runs: its list never offers to start it (nothing known of it yet in this page).
+        const ids = await rows();
+        expect(ids, `${width}`).toContain('research-item-overview');
+        expect(ids, `${width}`).not.toContain('research-item-start');
+        await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+        // Its links known from before (as on any computer it ran on): the rows of a running bridge, Follow live and Open research.
+        await page.evaluate(() => localStorage.setItem('strom-research-links', JSON.stringify({ actions: ['send', 'open', 'live', 'app', 'setup'], at: new Date().toISOString() })));
+        slow[width] = await rows();
+        expect(slow[width], `${width}`).toEqual(expect.arrayContaining(['research-item-overview', 'research-item-live', 'research-item-open']));
+        expect(slow[width], `${width}`).not.toContain('research-item-start');
+        expect(slow[width], `${width}`).not.toContain('research-item-version');
+        await page.evaluate(() => { window.Strom.UI.closeActionsMenu(); localStorage.removeItem('strom-research-links'); });
+    }
     bridge.statusHang = false;
     // An ask still waiting from the slow time ends first (its own limit); then the bridge answers.
     await page.clock.fastForward(16_500);
     await poll(page);
-    await openResearchMenu(page);
-    await expect(block(page)).toHaveAttribute('data-state', 'inSync');
-    await expect(block(page)).not.toContainText('answering slowly');
+    for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await openResearchMenu(page);
+        await expect(block(page)).toHaveAttribute('data-state', 'inSync');
+        await expect(block(page)).not.toContainText('answering slowly');
+        // The same rows as while it answered slowly (Connect phone apart: offered until the research's status says it has none).
+        const notPhone = (ids: string[]) => ids.filter(id => id !== 'research-item-phone');
+        expect(notPhone(await rows()), `${width}`).toEqual(notPhone(slow[width]));
+        await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+    }
 });
 
 test.describe('the toolbar', () => {

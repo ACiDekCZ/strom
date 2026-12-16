@@ -398,6 +398,9 @@ export const researchActionsMethods = uiModule({
         const device = researchDevice();
         const capable = !!researchId && this.researchSyncCapable(researchId);
         const bridgeUp = capable && !!researchId && this.researchBridgeFresh(researchId);
+        // Answering slowly, or busy working its state out: the bridge runs, its list as a running one's —
+        // never "Start the research" nor a version to load through the terminal (1216).
+        const bridgeRuns = bridgeUp || (!!researchId && !!this.researchBridgeAnswer(researchId)?.busy);
         const ctx = this.researchSyncLink();
         // Changes go by themselves: no "Send changes" row (the block's "Send now" and its amber actions stand in).
         const autoSend = capable && this.researchAutoOn(ctx?.link);
@@ -483,7 +486,7 @@ export const researchActionsMethods = uiModule({
             // (the tree came from a research), with the way to install it while the
             // research is not known on this computer — never neither.
             const blockStarts = !!block?.actions.some(a => a.action === 'startResearch' || a.action === 'startAndSend');
-            const startHere = !bridgeUp && !blockStarts && !!this.researchStartUrl();
+            const startHere = !bridgeRuns && !blockStarts && !!this.researchStartUrl();
             const blockInstalls = !!block?.actions.some(a => a.action === 'installResearch');
             const install = !this.researchKnownHere() && (startHere || blockInstalls);
             const startRow: SubmenuItem[] = startHere
@@ -514,7 +517,7 @@ export const researchActionsMethods = uiModule({
             // Now and then: a version to load or an update of the research first.
             more = [...changesRow];
             // The bridge answering: the block above offers a newer version when there is one (never beside "in step").
-            if (this.researchLinkAvailable('app') && !bridgeUp && !blockLoads) more.push({ id: 'research-item-version', label: r.loadNewVersion, method: 'researchActionLoadVersion' });
+            if (this.researchLinkAvailable('app') && !bridgeRuns && !blockLoads) more.push({ id: 'research-item-version', label: r.loadNewVersion, method: 'researchActionLoadVersion' });
             const known = this.researchWaiting();
             // A newer research: "Update the research 1.7" with the mark, a dot on it and on "Other actions" (not on the button: it does not stand in the way).
             if (known?.update) {
