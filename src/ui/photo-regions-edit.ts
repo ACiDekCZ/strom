@@ -29,8 +29,10 @@ import { DataManager, MutationToast } from '../data.js';
 import { PersonId, PhotoRegion } from '../types.js';
 import { strings } from '../strings.js';
 import {
-    MaterialFile, MaterialItem, MaterialRegion, RegionsWriteAnswer, cachedMaterialList, materialType, mergeAssignIntoCache, saveMaterialRegions,
+    MaterialFile, MaterialItem, MaterialRegion, RegionsWriteAnswer, cachedMaterialList, materialErrorAction, materialFilesQueries, materialType,
+    mergeAssignIntoCache, saveMaterialRegions,
 } from '../materials.js';
+import { regionsWriteBegins, regionsWriteDone, regionsWriteFailed, resetRegionsPendingForTests } from './photo-regions-pending.js';
 import {
     REGION_MIN_SCREEN_PX, REGION_MIN_SIDE, REGIONS_MAX, RegionRefsBack, applyRegionEdit, clampRegion, newRegionId,
     regionAt, regionEditBetween, regionOrder, regionsToResearch,
@@ -39,7 +41,7 @@ import { researchPersonRef } from '../research-link.js';
 import { acceptedProposal, proposalMaybe } from '../photo-region-pick.js';
 import { RECT_HANDLES, moveRect, resizeRect } from './crop-editor.js';
 import { StagePoint, ViewerMarking, redrawViewerList, setViewerMarking, showViewerHint, viewerView } from './image-viewer.js';
-import { SMALL_FRAME_PX, ViewerRegions, setViewerRegions, setViewerRegionsMarking } from './photo-regions-layer.js';
+import { RegionLabelNote, SMALL_FRAME_PX, ViewerRegions, setViewerRegions, setViewerRegionsMarking } from './photo-regions-layer.js';
 import type { MaterialsContext } from './materials-ui.js';
 import type { RegionMenuRow } from './material-regions-ui.js';
 import { uiModule } from './module.js';
@@ -71,6 +73,8 @@ export interface MarkingHost {
     /** The frame shown hot changed (the panel marks its name). */
     hot(id: string | null): void;
     numbered?(on: boolean): void;
+    /** A frame label's quiet note (its write going on, or refused). */
+    note?(r: PhotoRegion): RegionLabelNote | null;
     /** Marking ended (Done, Esc; `byViewer`: the viewer closed or went on, it draws anew itself). */
     ended(byViewer: boolean): void;
 }
@@ -225,15 +229,21 @@ const CURSORS: Record<string, string> = {
 
 function show(m: Marking): void {
     setViewerRegionsMarking({ selected: m.selected, draft: m.draft });
-    setViewerRegions({
+    setViewerRegions(viewerRegionsOf(m));
+    bar(m);
+}
+
+/** Marking's frames as the viewer draws them. */
+function viewerRegionsOf(m: Marking): ViewerRegions {
+    return {
         regions: m.regions,
         name: (r) => m.host.name(r),
         onPick: () => { /* marking picks frames itself */ },
         hot: (id) => m.host.hot(id),
         editable: true,
         ...(m.host.numbered ? { numbered: (on: boolean) => m.host.numbered!(on) } : {}),
-    });
-    bar(m);
+        ...(m.host.note ? { note: (r: PhotoRegion) => m.host.note!(r) } : {}),
+    };
 }
 
 /** The bar: "Marking · Drag to draw a frame" (the selected frame's name), the keys, Done. */
@@ -346,16 +356,7 @@ export function refreshRegionMarking(): void {
 
 /** The frames marking shows as the viewer's (a redraw of the panel during marking keeps them). */
 export function regionMarkingViewerRegions(): ViewerRegions | null {
-    const m = mk;
-    if (!m) return null;
-    return {
-        regions: m.regions,
-        name: (r) => m.host.name(r),
-        onPick: () => { /* marking picks frames itself */ },
-        hot: (id) => m.host.hot(id),
-        editable: true,
-        ...(m.host.numbered ? { numbered: (on: boolean) => m.host.numbered!(on) } : {}),
-    };
+    return mk ? viewerRegionsOf(mk) : null;
 }
 
 // ==================== ACTIONS ====================
@@ -645,7 +646,8 @@ export const photoRegionsEditMethods = uiModule({
         const key = item.key;
         const fresh = (): MaterialItem => this.freshMaterialItem(item);
         const host: MarkingHost = {
-            stored: () => this.materialPhotoRegions(fresh(), this.materialsContext()),
+            stored: () => this.materialShownRegions(fresh(), this.materialsContext()),
+            note: (r) => this.materialRegionNote(fresh(), r, false),
             name: (r) => this.materialRegionName(fresh(), r),
             save: (before, after, what, r) => void this.writePhotoRegions(fresh(), before, after, { what, region: r }),
             drawn: (r, anchor) => this.regionMarkingPick(fresh(), r, anchor, true),
@@ -731,9 +733,19 @@ export const photoRegionsEditMethods = uiModule({
             ? r?.state === 'proposal' ? { text: R.droppedN(1) } : { text: R.deleted, ...(personName ? { note: R.deletedKept(personName) } : {}) } : undefined;
         if (item.file && ctx?.caps.regions) {
             const fileId = item.file.id;
+            // Who is in the frame: on it at once, "saving…" until the research has it (a refusal takes it back).
+            const shownAtOnce = opts.what === 'pick' && !opts.undo;
+            const token = shownAtOnce ? regionsWriteBegins(fileId, regionEditBetween(before, after)) : 0;
+            if (token) { refreshRegionMarking(); redrawViewerList(); }
+            const who = r ? this.materialRegionName(item, r).full : '';
             const run = async (): Promise<boolean> => {
                 const mc = this.materialsContext();
-                if (!mc?.base) { refreshRegionMarking(); return false; }
+                if (!mc?.base) {
+                    if (token) regionsWriteDone(fileId, token);
+                    refreshRegionMarking();
+                    redrawViewerList();
+                    return false;
+                }
                 const file: MaterialFile | undefined = cachedMaterialList(mc.treeId)?.files.find(f => f.id === fileId) ?? item.file ?? undefined;
                 const now = file ? this.materialPhotoRegions({ ...item, file }, mc) : [...before];
                 const edit = regionEditBetween(before, after);
@@ -745,16 +757,32 @@ export const photoRegionsEditMethods = uiModule({
                     ...(opts.originals ?? []).filter(o => !file?.regions?.some(x => x.id === o.id))];
                 const beforeM = regionsToResearch(now, back, was);
                 const afterM = regionsToResearch(target, back, was);
-                if (!beforeM || !afterM) { refreshRegionMarking(); return false; }
-                const head = await this.researchHeadBeforeWrite(mc.researchId);
-                const res = await saveMaterialRegions(mc.base, { id: fileId, base: file?.regionsVersion ?? '', before: beforeM, after: afterM });
-                if (!res.ok) {
+                if (!beforeM || !afterM) {
+                    if (token) regionsWriteDone(fileId, token);
                     refreshRegionMarking();
-                    this.materialErrorToast(mc, res.error, () => void this.writePhotoRegions(item, before, after, opts));
+                    redrawViewerList();
+                    return false;
+                }
+                const head = await this.researchHeadBeforeWrite(mc.researchId);
+                const query = file ? materialFilesQueries([file], 1)[0] : undefined;
+                const res = await saveMaterialRegions(mc.base, {
+                    id: fileId, base: file?.regionsVersion ?? '', before: beforeM, after: afterM, ...(query ? { query } : {}),
+                });
+                const again = () => void this.writePhotoRegions(item, before, after, opts);
+                if (!res.ok) {
+                    if (token) {
+                        // The frame back as it was, "Couldn't save · Try again" by it; the research's own way out
+                        // (Reload, a seal taken over elsewhere) still in a toast.
+                        regionsWriteFailed(fileId, token, { retry: again, who, ...(res.error.said ? { why: res.error.said } : {}) });
+                        if (materialErrorAction(res.error) === 'reload' || res.error.held) this.materialErrorToast(mc, res.error, again);
+                    } else this.materialErrorToast(mc, res.error, again);
+                    refreshRegionMarking();
+                    redrawViewerList();
                     return false;
                 }
                 this.researchTakeOwnWriteHead(mc.researchId, head, res.value.head, res.value.parent);
                 await mergeAssignIntoCache(mc.treeId, res.value.files, res.value.people);
+                if (token) regionsWriteDone(fileId, token);
                 refreshRegionMarking();
                 redrawViewerList();
                 opts.answer?.(res.value);
@@ -805,4 +833,5 @@ export function resetRegionMarkingForTests(): void {
     markingKey = null;
     writing.clear();
     acceptedMaybe.clear();
+    resetRegionsPendingForTests();
 }

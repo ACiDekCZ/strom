@@ -2291,6 +2291,8 @@ export interface FakeMaterial {
     files: FakeMaterialFile[];
     /** Every `POST /material/regions` body (spec 188, `material.regions`). */
     regionWrites?: Record<string, unknown>[];
+    /** A write of a picture's frames is done at once but answered this much later (a research held by its agent's lock). */
+    regionsReplyDelayMs?: number;
     /** Before the next write of a picture's frames, the research's agent adds these frames to it (a 409 `material.regions-changed`). */
     regionsChangeOnce?: { id: string; regions: Record<string, unknown>[] };
     /** The requests of "Find people and houses" (`POST /material/regions/find`), as sent. */
@@ -3258,6 +3260,12 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             await new Promise(resolve => setTimeout(resolve, b.material!.writeDelayMs));
         }
         const material = serveMaterial(b, method, url, route.request().postData());
+        if (material && b.material?.regionsReplyDelayMs && method === 'POST' && url.pathname.endsWith('/material/regions')) {
+            // Written already; the answer comes after the app may have given up on it (then it goes nowhere).
+            await new Promise(resolve => setTimeout(resolve, b.material!.regionsReplyDelayMs));
+            return route.fulfill({ status: material.status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(material.body) })
+                .catch(() => { /* the app gave up on it */ });
+        }
         if (material) {
             return material.body === ''
                 ? route.fulfill({ status: material.status, headers: cors, body: '' })

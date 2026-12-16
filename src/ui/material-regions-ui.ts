@@ -28,7 +28,8 @@ import { researchPersonRef } from '../research-link.js';
 import { confirmAllProposals, dropAllProposals, pickOnTreeFile, proposalCounts, proposalMaybe, regionWithWho } from '../photo-region-pick.js';
 import { BIG_GROUP_PROPOSALS } from './photo-regions-find-ui.js';
 import { closeImageViewer, redrawViewerList } from './image-viewer.js';
-import { ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumbered } from './photo-regions-layer.js';
+import { RegionLabelNote, ViewerRegions, setViewerRegionHot, viewerRegionHot, viewerRegionsNumbered } from './photo-regions-layer.js';
+import { regionWriteNote, regionsShown, regionsWriteFailures } from './photo-regions-pending.js';
 import { endRegionMarking, refreshRegionMarking, regionMarkingOn, regionMarkingViewerRegions, regionScreenRect } from './photo-regions-edit.js';
 import { viewerView } from './image-viewer.js';
 import type { MaterialsContext } from './materials-ui.js';
@@ -171,7 +172,7 @@ export const materialRegionsMethods = uiModule({
     materialViewerRegions(item: MaterialItem, ctx: MaterialsContext | null, opts: { highlight?: RegionHighlight } = {}): ViewerRegions | null {
         // Marking (§2): its frames, with the action in hand.
         if (this.regionMarkingFor(item)) return regionMarkingViewerRegions();
-        const regions = this.materialPhotoRegions(item, ctx);
+        const regions = this.materialShownRegions(item, ctx);
         if (!regions.length) return null;
         return {
             regions,
@@ -181,7 +182,25 @@ export const materialRegionsMethods = uiModule({
             editable: this.materialRegionsEditable(item, ctx),
             highlight: this.materialRegionHighlight(regions, opts.highlight),
             numbered: (on) => markNumbered(on),
+            note: (r) => this.materialRegionNote(item, r, true),
         };
+    },
+
+    /** The frames shown: the stored ones with who is in a frame of the research's photo still being written (photo-regions-pending.ts). */
+    materialShownRegions(item: MaterialItem, ctx: MaterialsContext | null): PhotoRegion[] {
+        const stored = this.materialPhotoRegions(item, ctx);
+        return item.file && ctx?.caps.regions ? regionsShown(item.file.id, stored) : stored;
+    },
+
+    /** A frame label's quiet note: "saving…", or "Not saved · Try again" (`clickable`: a click on the label tries again). */
+    materialRegionNote(item: MaterialItem, r: PhotoRegion, clickable: boolean): RegionLabelNote | null {
+        const note = item.file ? regionWriteNote(item.file.id, r.id) : null;
+        if (!note) return null;
+        const R = strings.materials.regions;
+        if (note.state === 'saving') return { text: R.saving };
+        return clickable
+            ? { text: `${R.saveFailed} · ${strings.materials.retry}`, failed: true, retry: note.retry }
+            : { text: R.saveFailed, failed: true };
     },
 
     /**
@@ -249,7 +268,8 @@ export const materialRegionsMethods = uiModule({
      * a phone's collapsed sheet only one line of given names.
      */
     materialOnPhotoBlock(item: MaterialItem, ctx: MaterialsContext | null, opts: MaterialOnPhotoOpts): HTMLElement | null {
-        if (!opts.regions.length) return null;
+        const failures = item.file && ctx?.caps.regions ? regionsWriteFailures(item.file.id) : [];
+        if (!opts.regions.length && !failures.length) return null;
         const R = strings.materials.regions;
         const m = strings.materials;
         const confirmed = regionOrder(opts.regions.filter(r => r.state === 'confirmed'));
@@ -311,6 +331,11 @@ export const materialRegionsMethods = uiModule({
             return el;
         };
 
+        // A name being written to the research: "saving…" quietly after it.
+        const saving = (r: PhotoRegion): HTMLElement | null => {
+            const note = this.materialRegionNote(item, r, false);
+            return note && !note.failed ? h('span', 'mv-op-saving', ` ${note.text}`) : null;
+        };
         if (people.length) {
             const list = h('p', 'mv-op-names');
             const collapse = people.length > COLLAPSE_OVER && !opts.expanded;
@@ -318,6 +343,8 @@ export const materialRegionsMethods = uiModule({
             shown.forEach((r, i) => {
                 if (i) list.append(', ');
                 list.appendChild(nameOf(r));
+                const note = saving(r);
+                if (note) list.appendChild(note);
             });
             if (collapse) {
                 const more = h('button', 'link-button mv-op-more', m.moreN(people.length - COLLAPSED_NAMES));
@@ -346,6 +373,8 @@ export const materialRegionsMethods = uiModule({
                 el.append(label.full);
                 hover(el, r.id);
                 line.appendChild(el);
+                const note = saving(r);
+                if (note) line.appendChild(note);
             });
             if (unknown.length) {
                 if (houses.length) line.append(' · ');
@@ -362,6 +391,20 @@ export const materialRegionsMethods = uiModule({
                 }
             }
             block.appendChild(line);
+        }
+
+        // A write the research refused: who it was, "Not saved · Try again" (the same write once more).
+        for (const f of failures) {
+            const p = h('p', 'mv-sentence mv-op-failed');
+            if (f.who) p.append(h('span', 'mv-op-failed-who', f.who), ' · ');
+            const what = h('span', 'mv-op-failed-what', `${R.saveFailed} · `);
+            if (f.why) p.title = f.why;
+            const again = h('button', 'link-button mv-op-retry', m.retry);
+            again.type = 'button';
+            again.addEventListener('click', () => f.retry());
+            what.appendChild(again);
+            p.appendChild(what);
+            block.appendChild(p);
         }
 
         // The file was replaced or turned (§12): the frames may not fit; Done clears it for all (one step).

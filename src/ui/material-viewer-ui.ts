@@ -780,7 +780,7 @@ export const materialViewerMethods = uiModule({
         const body = h('div', 'mv-body');
         // Who and what is in the photo (spec 188 §1.5), over its image only.
         const onPhoto = st.stageImage === item.key ? this.materialOnPhotoBlock(item, ctx, {
-            regions: this.materialPhotoRegions(item, ctx), expanded: !!st.regionsOpen, editable: this.materialRegionsEditable(item, ctx),
+            regions: this.materialShownRegions(item, ctx), expanded: !!st.regionsOpen, editable: this.materialRegionsEditable(item, ctx),
             expand: () => { st.regionsOpen = true; redrawViewerList(); },
         }) : null;
         if (onPhoto) body.appendChild(onPhoto);

@@ -330,6 +330,91 @@ test.describe('Who is in a frame, a research photo', () => {
         expect((retry.regions as unknown[]).length).toBe(3);
         await expect.poll(() => m.files[0].regions?.length ?? 0).toBe(3);
     });
+
+    /** A frame drawn (written at once as an unknown person) and its bubble open. */
+    async function drawn(page: Page, m: NonNullable<FakeBridge['material']>): Promise<void> {
+        await markAct(page).click();
+        await drag(page, await at(page, 0.2, 0.2), await at(page, 0.45, 0.6));
+        await expect.poll(() => m.regionWrites?.length ?? 0).toBe(1);
+        await expect.poll(() => m.files[0].regionsVersion ?? '').not.toBe('');
+        await expect(picker(page)).toBeVisible();
+    }
+    const label = (page: Page) => layer(page).locator('.pr-label');
+
+    test('who is in the frame is on it at once, "saving…" while the research writes; an answer later than the app waits is no error (1216)', async ({ page }) => {
+        const bridge = await research(page);
+        const m = bridge.material!;
+        // The app waits 1.5 s here (30 s in use); the research writes at once and answers after 4 s.
+        await page.evaluate(() => { (globalThis as { __STROM_MATERIAL_TIMEOUT_MS?: number }).__STROM_MATERIAL_TIMEOUT_MS = 1500; });
+        await drawn(page, m);
+        m.regionsReplyDelayMs = 4000;
+        const asksBefore = m.asks.length;
+        await picker(page).locator('.mdlg-attach-search').fill('Bohumila');
+        await pickRow(page, LONG).click();
+        // At once: the name on the frame, quietly "saving…" by it and in the panel.
+        await expect(label(page).filter({ hasText: 'Bohumila' })).toHaveClass(/is-saving/);
+        await expect(label(page).locator('.pr-note')).toHaveText('saving…');
+        await expect(panel(page).locator('.mv-op-saving')).toHaveText('saving…');
+        await expect(panel(page).locator('.mv-op-name', { hasText: LONG })).toBeVisible();
+        // No answer in time: the research's list says it is written — done, nothing sent twice, no error.
+        await expect(label(page).locator('.pr-note')).toHaveCount(0, { timeout: 10_000 });
+        await expect(label(page).filter({ hasText: 'Bohumila' })).toBeVisible();
+        await expect(panel(page).locator('.mv-op-name', { hasText: LONG })).toBeVisible();
+        await expect(panel(page).locator('.mv-op-saving, .mv-op-failed')).toHaveCount(0);
+        expect(m.asks.length).toBeGreaterThan(asksBefore);
+        expect(m.regionWrites).toHaveLength(2);
+        await expect(page.locator('.toast, .undo-toast-over-viewer').filter({ hasText: 'The change failed' })).toHaveCount(0);
+        expect(m.files[0].regions).toEqual([expect.objectContaining({ personId: 'P0004', state: 'confirmed' })]);
+    });
+
+    test('a write the research refuses takes the name back, "Not saved · Try again"; Try again writes it (1216)', async ({ page }) => {
+        const bridge = await research(page);
+        const m = bridge.material!;
+        await drawn(page, m);
+        m.readonly = true;
+        await picker(page).locator('.mdlg-attach-search').fill('Bohumila');
+        await pickRow(page, LONG).click();
+        await expect.poll(() => m.regionWrites?.length ?? 0).toBe(2);
+        // Refused: the frame is an unknown person again, the failure by it and in the panel with Try again.
+        const failed = label(page).filter({ has: page.locator('.pr-note.is-failed') });
+        await expect(failed).toHaveCount(1);
+        await expect(failed).not.toContainText('Bohumila');
+        await expect(failed.locator('.pr-note')).toHaveText('Not saved');
+        const line = panel(page).locator('.mv-op-failed');
+        await expect(line).toContainText(`${LONG} · Not saved · Try again`);
+        await expect(panel(page).locator('.mv-op-name', { hasText: LONG })).toHaveCount(0);
+        expect(m.files[0].regions).toEqual([expect.not.objectContaining({ personId: 'P0004' })]);
+        // Try again: the same write, now taken.
+        m.readonly = false;
+        await line.locator('.mv-op-retry').click();
+        await expect.poll(() => m.regionWrites?.length ?? 0).toBe(3);
+        await expect(panel(page).locator('.mv-op-failed')).toHaveCount(0);
+        await expect(panel(page).locator('.mv-op-name', { hasText: LONG })).toBeVisible();
+        await expect(label(page).locator('.pr-note')).toHaveCount(0);
+        expect(m.files[0].regions).toEqual([expect.objectContaining({ personId: 'P0004', state: 'confirmed' })]);
+    });
+
+    test('out of marking, a click on the refused frame\'s label tries again (1216)', async ({ page }) => {
+        const bridge = await research(page);
+        const m = bridge.material!;
+        await drawn(page, m);
+        m.readonly = true;
+        await picker(page).locator('.mdlg-attach-search').fill('Bohumila');
+        await pickRow(page, LONG).click();
+        await expect(panel(page).locator('.mv-op-failed')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(viewer(page)).not.toHaveClass(/is-marking/);
+        const note = label(page).locator('.pr-note.is-failed');
+        await expect(note).toHaveText('Not saved · Try again');
+        m.readonly = false;
+        // The labels take no pointer events (the viewer hit-tests them): a click where it is.
+        const box = (await note.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => m.regionWrites?.length ?? 0).toBe(3);
+        await expect(panel(page).locator('.mv-op-failed')).toHaveCount(0);
+        await expect(panel(page).locator('.mv-op-name', { hasText: LONG })).toBeVisible();
+    });
 });
 
 /** The layout check (role app): the bubble and the sheet overflow nothing; shots for the package. */

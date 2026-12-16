@@ -39498,6 +39498,11 @@
         .pr-label .pr-ic { display: inline-flex; flex: none; opacity: 0.9; }
         .pr-label .pr-q { font-family: var(--font-sans); font-weight: 600; }
         .pr-label .research-ai-badge { margin: 0; font-family: var(--font-sans); }
+        /* Who is in the frame, still being written to the research ("saving…", quiet) or refused ("Not saved · Try again",
+           the label tries again; point 8 of the check of spec 188). */
+        .pr-label .pr-note { font: 400 12px/18px var(--font-sans); color: rgba(255,255,255,0.68); }
+        .pr-label .pr-note.is-failed { color: #f2b8a8; }
+        .pr-label .pr-note.is-link { text-decoration: underline; text-underline-offset: 2px; }
         /* "Names" in the zoom bar (only with frames): on = the Line on the dark scene, as Portrait | Whole photo. */
         .image-viewer-names { font-size: 13px; font-weight: 600; padding: 0 12px; }
         .image-viewer-names[hidden] { display: none; }
@@ -39724,6 +39729,12 @@
         .mv-onphoto.is-num:has(.mv-op-unk-one) .mv-op-unk-sum { display: none; }
         .mv-onphoto.is-num .mv-op-unk-one, .mv-onphoto.is-num .mv-op-unk-sep { display: inline; }
         .mv-op-more { font-size: 12.5px; padding: 0; }
+        /* A name being written to the research, and a write refused (point 8 of the check of spec 188). */
+        .mv-op-saving { font: 400 12.5px var(--font-sans); color: var(--text-faint); white-space: nowrap; }
+        .mv-op-failed { padding-top: 0; overflow-wrap: anywhere; }
+        .mv-op-failed-who { font-family: var(--font-serif); font-size: 13.5px; color: var(--text); }
+        .mv-op-failed-what { white-space: nowrap; }
+        .mv-op-failed .link-button { font-size: 12.5px; padding: 0; }
         .mv-op-noframe { padding-top: 0; }
         .mv-op-noframe-names { font-family: var(--font-serif); font-size: 13.5px; color: var(--text-light); }
         .mv-op-line { display: none; }
@@ -39737,7 +39748,7 @@
         .mv-find { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); text-wrap: pretty; }
         .mv-find .link-button { font-size: 12.5px; padding: 0; }
         .mv-find .busy-spin { vertical-align: -2px; margin-right: 6px; }
-        @media (pointer: coarse) { .mv-op-more, .mv-op-mark, .mv-op-props .link-button, .mv-find .link-button { min-height: 44px; } }
+        @media (pointer: coarse) { .mv-op-more, .mv-op-mark, .mv-op-props .link-button, .mv-find .link-button, .mv-op-retry { min-height: 44px; } }
         .mv-fields { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px 8px; margin: 0; font-size: 13px; line-height: 1.4; }
         .mv-fields dt { color: var(--text-faint); }
         .mv-fields dd { margin: 0; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }

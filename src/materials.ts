@@ -17,7 +17,7 @@
 
 import { parseMaterialAgentTasks, type MaterialAgentTask } from './agent-task-bridge.js';
 import { Attachment, MaterialKind, Person, PhotoRegionBase, StromData } from './types.js';
-import { rebaseRegions, REGIONS_MAX, sanitizePhotoRegions } from './photo-regions.js';
+import { rebaseRegions, regionEditBetween, REGIONS_MAX, sanitizePhotoRegions } from './photo-regions.js';
 import { personMedia } from './media.js';
 import { cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, MATERIAL_LINKS_FEATURE, MEDIA_APP_FEATURE, researchDeviceAllows, REGIONS_AUTO_FEATURE } from './research-link.js';
 import { strings } from './strings.js';
@@ -1229,11 +1229,19 @@ export interface MaterialError {
     regions?: { regions: MaterialRegion[]; regionsVersion: string };
     /** The research's own sentence of a refusal (its language; never only its code), when it said one. */
     said?: string;
+    /** `down`: no answer in the time the app waits (the research may still do it); else the connection failed. */
+    timedOut?: true;
 }
 
 export type MaterialResult<T> = { ok: true; value: T } | { ok: false; error: MaterialError };
 
 export const MATERIAL_TIMEOUT_MS = 30_000;
+
+/** How long a request waits for the bridge (tests shorten it with `__STROM_MATERIAL_TIMEOUT_MS`). */
+function materialTimeoutMs(): number {
+    const t = (globalThis as { __STROM_MATERIAL_TIMEOUT_MS?: unknown }).__STROM_MATERIAL_TIMEOUT_MS;
+    return typeof t === 'number' && t > 0 ? t : MATERIAL_TIMEOUT_MS;
+}
 export const BUSY_RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
 /** The longest quiet wait for a busy research, whatever it asks for. */
 export const MAX_RETRY_WAIT_MS = 10_000;
@@ -1319,7 +1327,8 @@ export interface RawAnswer { status: number; body: unknown; retryAfter: string |
 async function request(url: string, init: RequestInit, opts: BridgeOptions, raw = false): Promise<RawAnswer | MaterialError> {
     const fetchImpl: FetchLike = opts.fetchImpl ?? ((u, i) => fetch(u, i));
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), opts.timeoutMs ?? MATERIAL_TIMEOUT_MS);
+    let late = false;
+    const timer = setTimeout(() => { late = true; timeout.abort(); }, opts.timeoutMs ?? materialTimeoutMs());
     const onAbort = () => timeout.abort();
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     try {
@@ -1330,7 +1339,8 @@ async function request(url: string, init: RequestInit, opts: BridgeOptions, raw 
         try { body = await res.json(); } catch { body = null; }
         return { status: res.status, body, retryAfter };
     } catch {
-        return { kind: opts.signal?.aborted ? 'aborted' : 'down', status: 0 };
+        if (opts.signal?.aborted) return { kind: 'aborted', status: 0 };
+        return { kind: 'down', status: 0, ...(late ? { timedOut: true as const } : {}) };
     } finally {
         clearTimeout(timer);
         opts.signal?.removeEventListener('abort', onAbort);
@@ -1600,18 +1610,139 @@ export async function writeMaterialRegions(base: string, req: RegionsWriteReques
     return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
 }
 
+/** The research's frames of a picture as asked after a write gave no answer: its list, no answer, or no such file. */
+export type RegionsNow = { regions: readonly MaterialRegion[]; regionsVersion: string } | 'unreachable' | 'gone';
+
+/** What a write of frames that gave no answer does next (regionsWriteStep). */
+export type RegionsWriteStep =
+    | { do: 'done' }
+    | { do: 'send'; regions: MaterialRegion[]; base: string }
+    | { do: 'wait' }
+    | { do: 'fail' };
+
+const SAME_PLACE = 0.001;
+
+/** Is the action (`before` → `after`) in the research's list: its frames there as it made them, the ones it took away gone. */
+export function regionsEditIn(before: readonly MaterialRegion[], after: readonly MaterialRegion[], now: readonly MaterialRegion[]): boolean {
+    const edit = regionEditBetween(before, after);
+    const byId = new Map(now.map(r => [r.id, r]));
+    const same = (a: MaterialRegion, b: MaterialRegion) => a.kind === b.kind && a.state === b.state
+        && (a.personId ?? '') === (b.personId ?? '') && (a.houseId ?? '') === (b.houseId ?? '')
+        && Math.abs(a.x - b.x) <= SAME_PLACE && Math.abs(a.y - b.y) <= SAME_PLACE
+        && Math.abs(a.w - b.w) <= SAME_PLACE && Math.abs(a.h - b.h) <= SAME_PLACE;
+    if (!edit.put.every(r => { const q = byId.get(r.id); return !!q && same(r, q); })) return false;
+    if (edit.remove.some(id => byId.has(id))) return false;
+    return !edit.clearStale || !now.some(r => r.stale);
+}
+
+/**
+ * A write of frames that gave no answer in time (or lost it), decided by the research's list asked after it:
+ * the action is there → done (as if the answer came); not there → sent once more, applied on the research's
+ * list and version (its `base` keeps a late first write from being written twice: 409, then nothing to change);
+ * not there after that too → failed. No answer to the asking: wait and ask again while `patient` (the first
+ * write took longer than the app waits), else failed. The file gone: failed.
+ */
+export function regionsWriteStep(o: {
+    before: readonly MaterialRegion[]; after: readonly MaterialRegion[]; now: RegionsNow; resent: boolean; patient: boolean;
+}): RegionsWriteStep {
+    if (o.now === 'gone') return { do: 'fail' };
+    if (o.now === 'unreachable') return o.patient ? { do: 'wait' } : { do: 'fail' };
+    if (regionsEditIn(o.before, o.after, o.now.regions)) return { do: 'done' };
+    if (o.resent) return { do: 'fail' };
+    return { do: 'send', regions: rebaseRegions(o.before, o.after, o.now.regions), base: o.now.regionsVersion };
+}
+
+/** Waits before asking the research again while it does not answer, and the longest wait in all (ms). */
+export const REGIONS_CHECK_DELAYS_MS = [5_000, 10_000, 20_000, 30_000] as const;
+export const REGIONS_CHECK_LIMIT_MS = 120_000;
+
+/** Is it worth asking the research whether a write went through: no answer (in time, or the connection broke). */
+const unsure = (err: MaterialError): boolean => err.kind === 'down';
+
 /**
  * One action on a picture's frames (`before` the list it was made on, `after` the list it made) written to the
  * research; when the research's list changed meanwhile (409 `material.regions-changed`), the same action
  * (rebaseRegions) is applied on the research's list and sent once more. A second change: the error.
+ * No answer (it took longer than the app waits, or the connection broke): the research's list of the
+ * picture (`GET /material`, `query` its batch or person) decides (regionsWriteStep) — written: the answer
+ * made of that list; never "failed" for a write the research made.
  */
 export async function saveMaterialRegions(
-    base: string, req: { id: string; base: string; before: readonly MaterialRegion[]; after: readonly MaterialRegion[] }, opts: BridgeOptions = {},
+    base: string,
+    req: { id: string; base: string; before: readonly MaterialRegion[]; after: readonly MaterialRegion[]; query?: MaterialQuery },
+    opts: BridgeOptions & { checkDelaysMs?: readonly number[]; checkLimitMs?: number } = {},
 ): Promise<MaterialResult<RegionsWriteAnswer>> {
-    const first = await writeMaterialRegions(base, { id: req.id, regions: [...req.after], base: req.base }, opts);
-    if (first.ok || first.error.kind !== 'changed' || !first.error.regions) return first;
-    const now = first.error.regions;
-    return writeMaterialRegions(base, { id: req.id, regions: rebaseRegions(req.before, req.after, now.regions), base: now.regionsVersion }, opts);
+    const send = (regions: MaterialRegion[], b: string) => writeMaterialRegions(base, { id: req.id, regions, base: b }, opts);
+    let res = await send([...req.after], req.base);
+    if (!res.ok && res.error.kind === 'changed' && res.error.regions) {
+        const now = res.error.regions;
+        res = await send(rebaseRegions(req.before, req.after, now.regions), now.regionsVersion);
+    }
+    if (res.ok || !unsure(res.error)) return res;
+    const firstError = res.error;
+    const delays = opts.checkDelaysMs ?? REGIONS_CHECK_DELAYS_MS;
+    const limit = firstError.timedOut ? opts.checkLimitMs ?? REGIONS_CHECK_LIMIT_MS : 0;
+    const sleep = opts.sleep ?? ((ms: number) => defaultSleep(ms, opts.signal));
+    let waited = 0;
+    let waits = 0;
+    let resent = false;
+    // The research's list told by a 409 to the write sent once more (then asked only for the file itself).
+    let told: RegionsNow | null = null;
+    for (;;) {
+        if (opts.signal?.aborted) return { ok: false, error: { kind: 'aborted', status: 0 } };
+        let got: { file: MaterialFile; people: Record<string, string> } | null = null;
+        let now: RegionsNow;
+        if (told) {
+            now = told;
+            told = null;
+        } else {
+            const asked = await regionsOfFile(base, req.id, req.query, opts);
+            if (asked === 'unreachable' || asked === 'gone') now = asked;
+            else {
+                got = asked;
+                now = { regions: asked.file.regions ?? [], regionsVersion: asked.file.regionsVersion ?? '' };
+            }
+        }
+        const step = regionsWriteStep({ before: req.before, after: req.after, now, resent, patient: waited < limit });
+        if (step.do === 'fail') return { ok: false, error: res.ok ? firstError : res.error };
+        if (step.do === 'done') {
+            if (!got) {
+                const asked = await regionsOfFile(base, req.id, req.query, opts);
+                if (asked !== 'unreachable' && asked !== 'gone') got = asked;
+            }
+            return { ok: true, value: { files: got ? [got.file] : [], changed: true, assigned: [], people: got?.people ?? {}, head: '', parent: '' } };
+        }
+        if (step.do === 'wait') {
+            const ms = delays[Math.min(waits, delays.length - 1)] ?? 5_000;
+            waits++;
+            waited += ms;
+            await sleep(ms);
+            continue;
+        }
+        resent = true;
+        res = await send(step.regions, step.base);
+        if (res.ok) return res;
+        // Changed meanwhile (a late first write, an agent's proposals): the research's list it told decides.
+        if (res.error.kind === 'changed' && res.error.regions) {
+            told = { regions: res.error.regions.regions, regionsVersion: res.error.regions.regionsVersion };
+            continue;
+        }
+        if (!unsure(res.error)) return res;
+    }
+}
+
+/** A picture's file as the research has it now (its batch's or person's list; the whole list when not there). */
+async function regionsOfFile(base: string, id: string, query: MaterialQuery | undefined, opts: BridgeOptions):
+    Promise<{ file: MaterialFile; people: Record<string, string> } | 'unreachable' | 'gone'> {
+    const asks: MaterialQuery[] = query && (query.batch !== undefined || query.person !== undefined) ? [query, {}] : [{}];
+    for (const q of asks) {
+        const list = await fetchMaterial(base, q, opts);
+        // No answer, or a research too busy to say: asked again later; a refusal of the asking: the file is not to be had.
+        if (!list.ok) return ['down', 'busy', 'aborted', 'held'].includes(list.error.kind) ? 'unreachable' : 'gone';
+        const file = list.value.files.find(f => f.id === id);
+        if (file) return { file, people: list.value.people };
+    }
+    return 'gone';
 }
 
 /** `POST /material/regions/find`: pictures for the agent to find people and houses on (1–100). */

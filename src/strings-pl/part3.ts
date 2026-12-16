@@ -883,6 +883,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             deleteFrame: 'Usuń ramkę',
             deleted: 'Ramka usunięta',
             deletedKept: (name: string) => `Zdjęcie zostaje przy osobie ${name}.`,
+            saving: 'zapisywanie…',
+            saveFailed: 'Nie zapisano',
             pickTitle: 'Kto jest w ramce?',
             suggested: 'Proponowane',
             housesOfTree: 'Domy drzewa',

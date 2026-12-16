@@ -42,6 +42,15 @@ export interface ViewerRegions {
     highlight?: string;
     /** The labels went to the numbers 1…N (true) or back (false): the panel numbers its names. */
     numbered?: (on: boolean) => void;
+    /** A quiet note after a frame's label: its write going on, or refused (`retry`: a click on the label tries again). */
+    note?: (r: PhotoRegion) => RegionLabelNote | null;
+}
+
+/** The note of a frame's label (point 8 of the check of spec 188). */
+export interface RegionLabelNote {
+    text: string;
+    failed?: boolean;
+    retry?: () => void;
 }
 
 const NAMES_KEY = 'strom.viewer.names';
@@ -304,6 +313,10 @@ function anchorOf(r: PhotoRegion, label: boolean): DOMRect {
 export function regionsTap(x: number, y: number, touch: boolean): (() => void) | null {
     if (!data) return null;
     const d = data;
+    // A refused frame's label: "Not saved · Try again" tries the same write again.
+    const onNote = labelAt(x, y);
+    const retry = onNote ? d.note?.(onNote)?.retry : undefined;
+    if (retry) return () => { if (data === d) retry(); };
     if (touch) {
         const onLabel = hot && pinned ? labelAt(x, y, hot) : null;
         if (onLabel) return () => { if (data === d) d.onPick(onLabel, anchorOf(onLabel, true)); };
@@ -351,7 +364,7 @@ function dotEl(r: PhotoRegion, left: number, top: number, w: number): HTMLElemen
     return d;
 }
 
-function labelEl(r: PhotoRegion, text: string, opts: { short: boolean; num?: number; serif: boolean; pinned: boolean }): HTMLElement {
+function labelEl(r: PhotoRegion, text: string, opts: { short: boolean; num?: number; serif: boolean; pinned: boolean; note?: RegionLabelNote | null }): HTMLElement {
     const l = document.createElement('span');
     const prop = r.state === 'proposal';
     const sans = !opts.serif && opts.num === undefined;
@@ -378,15 +391,22 @@ function labelEl(r: PhotoRegion, text: string, opts: { short: boolean; num?: num
     if (text === '?') words.className = 'pr-q';
     words.textContent = text;
     l.appendChild(words);
+    if (opts.note) {
+        const note = document.createElement('span');
+        note.className = `pr-note${opts.note.failed ? ' is-failed' : ''}${opts.note.retry ? ' is-link' : ''}`;
+        note.textContent = opts.note.text;
+        l.classList.add(opts.note.failed ? 'is-failed' : 'is-saving');
+        l.appendChild(note);
+    }
     return l;
 }
 
 /** A label's width in px (measured once per kind and text). */
-function measure(r: PhotoRegion, text: string, short: boolean, serif: boolean, el: HTMLElement): number {
-    const key = `${r.kind}|${r.state}|${serif}|${short}|${text}`;
+function measure(r: PhotoRegion, text: string, short: boolean, serif: boolean, el: HTMLElement, note?: RegionLabelNote | null): number {
+    const key = `${r.kind}|${r.state}|${serif}|${short}|${text}|${note ? note.text : ''}`;
     const known = widths.get(key);
     if (known !== undefined) return known;
-    const probe = labelEl(r, text, { short, serif, pinned: false });
+    const probe = labelEl(r, text, { short, serif, pinned: false, note });
     probe.style.visibility = 'hidden';
     el.appendChild(probe);
     const w = probe.offsetWidth || Math.ceil(text.length * 8 + 18);
@@ -420,8 +440,10 @@ function draw(): void {
     const all = names || !!marking;
     const sel = marking?.selected ?? null;
     // Frames: all with Names, else the hot one only; the selected one (marking) with its handles.
+    // A frame whose write goes on or was refused is shown with its label also without Names (it was just acted on).
+    const noted = (r: PhotoRegion) => !!d.note?.(r);
     for (const r of d.regions) {
-        if (!all && r.id !== hot) continue;
+        if (!all && r.id !== hot && !noted(r)) continue;
         const p = px(r);
         const f = frameEl(r, p.left, p.top, p.w, p.h, r.id === hot);
         if (r.id === sel) {
@@ -467,11 +489,11 @@ function draw(): void {
     };
     const measureText = (text: string, short: boolean): number => {
         const r = byText.get(text);
-        return r ? measure(r, text, short, serifOf.get(r.id) ?? false, el) : text.length * 8 + 18;
+        return r ? measure(r, text, short, serifOf.get(r.id) ?? false, el, d.note?.(r)) : text.length * 8 + 18;
     };
     const put = (r: PhotoRegion, x: number, y: number, text: string, short: boolean, num?: number) => {
         const isPinned = tapped && r.id === hot;
-        const l = labelEl(r, text, { short, num, serif: serifOf.get(r.id) ?? false, pinned: isPinned });
+        const l = labelEl(r, text, { short, num, serif: serifOf.get(r.id) ?? false, pinned: isPinned, note: num === undefined ? d.note?.(r) : null });
         l.style.left = `${x}px`;
         l.style.top = `${y}px`;
         el.appendChild(l);
@@ -487,11 +509,13 @@ function draw(): void {
         }
     }
     const hotRegion = hot ? d.regions.find(r => r.id === hot) : undefined;
-    if (hotRegion && !drawn.some(l => l.id === hotRegion.id)) {
+    const single = [...(hotRegion ? [hotRegion] : []), ...(all ? [] : d.regions.filter(r => r.id !== hot && noted(r)))];
+    for (const one of single) {
+        if (drawn.some(l => l.id === one.id)) continue;
         // A single label: placed as a confirmed one would be (a proposal without a name has "Person?").
-        const one = placeLabels({ regions: [{ ...hotRegion, state: 'confirmed' }], view, box, measure: measureText, name, avoid: barsOver() });
-        const p = one.labels[0];
-        if (p) put(hotRegion, p.x, p.y, p.text, p.short);
+        const placed = placeLabels({ regions: [{ ...one, state: 'confirmed' }], view, box, measure: measureText, name, avoid: barsOver() });
+        const p = placed.labels[0];
+        if (p) put(one, p.x, p.y, p.text, p.short);
     }
     setNumbered(all && level === 'num');
 }
