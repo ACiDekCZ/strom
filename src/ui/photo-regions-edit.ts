@@ -38,7 +38,7 @@ import {
 import { researchPersonRef } from '../research-link.js';
 import { RECT_HANDLES, moveRect, resizeRect } from './crop-editor.js';
 import { StagePoint, ViewerMarking, redrawViewerList, setViewerMarking, showViewerHint, viewerView } from './image-viewer.js';
-import { ViewerRegions, setViewerRegions, setViewerRegionsMarking } from './photo-regions-layer.js';
+import { SMALL_FRAME_PX, ViewerRegions, setViewerRegions, setViewerRegionsMarking } from './photo-regions-layer.js';
 import type { MaterialsContext } from './materials-ui.js';
 import type { RegionMenuRow } from './material-regions-ui.js';
 import { uiModule } from './module.js';
@@ -165,6 +165,9 @@ function handleAt(r: PhotoRegion, at: StagePoint, touch: boolean): string | null
     let best: string | null = null;
     let bestD = Infinity;
     for (const hd of RECT_HANDLES) {
+        // A small frame's middle handles are not shown (the layer's SMALL_FRAME_PX).
+        if ((hd === 'n' || hd === 's') && p.w < SMALL_FRAME_PX) continue;
+        if ((hd === 'e' || hd === 'w') && p.h < SMALL_FRAME_PX) continue;
         const hx = p.left + (hd.includes('w') ? 0 : hd.includes('e') ? p.w : p.w / 2);
         const hy = p.top + (hd.includes('n') ? 0 : hd.includes('s') ? p.h : p.h / 2);
         const d = Math.max(Math.abs(at.x - hx), Math.abs(at.y - hy));
@@ -451,7 +454,9 @@ function up(_e: PointerEvent, _at: StagePoint, cancel: boolean): void {
     if (d.kind === 'draw') {
         const draft = m.draft;
         m.draft = null;
-        if (!d.moved || !draft) {
+        // Smaller than REGION_MIN_SCREEN_PX on the screen: no frame, a click.
+        const small = !draft || pxOf(draft).w < REGION_MIN_SCREEN_PX || pxOf(draft).h < REGION_MIN_SCREEN_PX;
+        if (!d.moved || small) {
             // A click: on a frame selects it and offers its menu; on nothing drops the selection.
             const hit = d.hit ? m.regions.find(r => r.id === d.hit) : undefined;
             m.selected = hit?.id ?? null;
@@ -459,8 +464,7 @@ function up(_e: PointerEvent, _at: StagePoint, cancel: boolean): void {
             if (hit) m.host.menu(hit, anchorOf(hit));
             return;
         }
-        const p = pxOf(draft);
-        if (p.w < REGION_MIN_SCREEN_PX || p.h < REGION_MIN_SCREEN_PX || m.regions.length >= REGIONS_MAX) {
+        if (!draft || m.regions.length >= REGIONS_MAX) {
             show(m);
             return;
         }
@@ -502,9 +506,11 @@ function hover(at: StagePoint): void {
 
 /** A key's target is a control of its own (a button of the bar, the panel's links): only Esc is marking's there. */
 function ownControl(t: EventTarget | null): boolean {
-    if (!(t instanceof Element)) return false;
-    if (t.id === 'attachment-overlay') return false;
-    return !!t.closest('button, a, input, textarea, select, [role="menu"], .image-viewer-panel');
+    if (!(t instanceof Element) || t.id === 'attachment-overlay') return false;
+    // Outside the viewer (the toast's Undo just clicked): the keys are marking's.
+    let inViewer = false;
+    for (let n: Node | null = t; n; n = n.parentNode) if ((n as Element).id === 'attachment-overlay') { inViewer = true; break; }
+    return inViewer && !!t.closest('button, a, input, textarea, select, [role="menu"], .image-viewer-panel');
 }
 
 function key(e: KeyboardEvent): boolean {

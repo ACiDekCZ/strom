@@ -394,6 +394,9 @@ function setNumbered(on: boolean): void {
     data?.numbered?.(on);
 }
 
+/** A selected frame smaller than this (screen px) keeps only its corner handles (photo-regions-edit.ts hits the same). */
+export const SMALL_FRAME_PX = 56;
+
 function draw(): void {
     const el = layer();
     if (!el) return;
@@ -416,6 +419,8 @@ function draw(): void {
         const f = frameEl(r, p.left, p.top, p.w, p.h, r.id === hot);
         if (r.id === sel) {
             f.classList.add('is-sel');
+            if (p.w < SMALL_FRAME_PX) f.classList.add('is-small-w');
+            if (p.h < SMALL_FRAME_PX) f.classList.add('is-small-h');
             for (const hd of RECT_HANDLES) {
                 const handle = document.createElement('i');
                 handle.className = `pr-handle pr-h-${hd}`;

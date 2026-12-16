@@ -921,7 +921,19 @@ export const materialViewerMethods = uiModule({
         if (mark) {
             const older = 'older' in mark;
             const shown = st.stageImage === item.key;
-            action(m.regions.markAct, () => { if (shown) this.startRegionMarking(item); }, { id: 'markRegions', write: !older && mark.write });
+            const enabled = shown && !older && !(mark.write && !up);
+            action(m.regions.markAct, () => {
+                if (!enabled) return;
+                // A phone: the sheet goes down, the photo is what is marked.
+                if (st.expanded) {
+                    st.expanded = false;
+                    panel.classList.remove('is-expanded');
+                    const more = panel.querySelector<HTMLElement>('.mv-more');
+                    if (more) { more.textContent = m.allDetails; more.setAttribute('aria-expanded', 'false'); }
+                    relayoutViewer();
+                }
+                this.startRegionMarking(item);
+            }, { id: 'markRegions', write: !older && mark.write });
             if (older || !shown) actions.lastElementChild?.setAttribute('aria-disabled', 'true');
         }
         // Task for the agent… (spec 173 U4 §1): a research's file, behind its gate; greyed while the research is off.
