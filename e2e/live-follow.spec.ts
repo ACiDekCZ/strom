@@ -1911,7 +1911,8 @@ test.describe('follow the agent on the map (spec 043 §5, §6)', () => {
                 const r = b.getBoundingClientRect();
                 if (r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom) out.push(`under ${b.className}`);
                 const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-                if (!at || !b.contains(at)) out.push(`hidden ${b.className}`);
+                // A passing toast (the research opened) is no layout clash: it goes by itself.
+                if (!at || (!b.contains(at) && !at.closest('.toast'))) out.push(`hidden ${b.className}`);
             }
             const topleft = document.querySelector('#map-container .map-topleft')!.getBoundingClientRect();
             const zoom = document.querySelector('#map-container .map-controls')!.getBoundingClientRect();

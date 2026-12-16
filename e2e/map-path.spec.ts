@@ -626,12 +626,12 @@ test('a person row in the bubble of Migration over time unfolds the person page 
     await expect(bram).toHaveAttribute('aria-expanded', 'true');
     const acts = popup.locator('.map-popup-person-acts');
     await expect(acts).toHaveCount(1);
-    await expect(acts.getByRole('button')).toHaveText(['Person page ›']);
+    await expect(acts.getByRole('button')).toHaveText(['Person page ›', 'Show in tree ›']);
     await tamsin.click();
     await expect(bram).toHaveAttribute('aria-expanded', 'false');
     await expect(tamsin).toHaveAttribute('aria-expanded', 'true');
     await expect(acts).toHaveCount(1);
-    await expect(acts.getByRole('button')).toHaveText(['Person page ›', '◎ Path to this person']);
+    await expect(acts.getByRole('button')).toHaveText(['Person page ›', 'Show in tree ›', '◎ Path to this person']);
 
     // The path to her: the chip, the bubble closed, the bar at its end (1950).
     await acts.getByRole('button', { name: '◎ Path to this person' }).click();
@@ -648,7 +648,7 @@ test('a person row in the bubble of Migration over time unfolds the person page 
     await expect(ansel).toContainText('* 1860');
     await expect(ansel.locator('.map-popup-dot')).toHaveCount(1);
     await ansel.click();
-    await expect(popup.locator('.map-popup-person-acts').getByRole('button')).toHaveText(['Person page ›']);
+    await expect(popup.locator('.map-popup-person-acts').getByRole('button')).toHaveText(['Person page ›', 'Show in tree ›']);
     // The bubble stays left of the legend.
     const pb = (await popup.boundingBox())!;
     const lb = (await page.locator('.map-lines-legend').boundingBox())!;
@@ -661,7 +661,7 @@ test('a person row in the bubble of Migration over time unfolds the person page 
     const goal = popup.locator('.map-popup-person', { hasText: 'Tamsin Quillfen' });
     await expect(goal).toBeVisible();
     await goal.click();
-    await expect(popup.locator('.map-popup-person-acts').getByRole('button')).toHaveText(['Person page ›']);
+    await expect(popup.locator('.map-popup-person-acts').getByRole('button')).toHaveText(['Person page ›', 'Show in tree ›']);
 });
 
 test('the person page opens the ancestors\' path on the map and its toast brings the page back; the link is greyed out without an ancestor on the map and absent without ancestors', async ({ page }) => {
