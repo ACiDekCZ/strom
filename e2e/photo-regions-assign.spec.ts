@@ -87,15 +87,22 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
     await page.mouse.up();
 }
 
-/** A frame drawn with a finger (CDP touches). */
+/**
+ * A finger drawing on the stage: the pointer events of a touch (pointerType "touch"), dispatched in the page. A drag through
+ * the browser's own touch pipeline (CDP touch events, as in photo-regions-touch) makes Chromium on Linux CI drop the next
+ * tap on the sheet that the drawing opens, so the taps that follow here stay Playwright's real ones.
+ */
 async function fingerDraw(page: Page, a: { x: number; y: number }, b: { x: number; y: number }): Promise<void> {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y, id: 1 }] });
-    for (let i = 1; i <= 8; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8, id: 1 }] });
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await cdp.detach();
+    await page.evaluate(({ a, b }) => {
+        const target = document.elementFromPoint(a.x, a.y)!;
+        const send = (type: string, x: number, y: number, buttons: number) => target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true,
+            button: type === 'pointermove' ? -1 : 0, buttons, clientX: x, clientY: y,
+        }));
+        send('pointerdown', a.x, a.y, 1);
+        for (let i = 1; i <= 8; i++) send('pointermove', a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8, 1);
+        send('pointerup', b.x, b.y, 0);
+    }, { a, b });
 }
 
 test.describe('Who is in a frame, a tree photo', () => {
