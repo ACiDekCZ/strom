@@ -13,9 +13,9 @@
 import { DataManager } from '../data.js';
 import { Person, PersonId, PhotoRegion, PortraitCrop } from '../types.js';
 import { strings } from '../strings.js';
-import { MaterialItem, cachedMaterialList, materialType } from '../materials.js';
+import { MaterialItem, attachmentItem, cachedMaterialList, materialType } from '../materials.js';
 import {
-    RegionRefs, canPortraitFrom, materialRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
+    RegionRefs, canPortraitFrom, houseFrameOn, materialRegions, regionNumbers, regionOrder, regionPortraitCrop, sameRegionPortrait, shortName,
 } from '../photo-regions.js';
 import { regionPortraitStart } from '../portrait-candidates.js';
 
@@ -180,6 +180,49 @@ export const materialRegionsMethods = uiModule({
             highlight: this.materialRegionHighlight(regions, opts.highlight),
             numbered: (on) => markNumbered(on),
         };
+    },
+
+    /**
+     * The frames of a tree's photo opened from a person's page (spec 188 §8,
+     * the gallery's ⤢): the person's frame shown at once; to read only, its
+     * menu Go to the person (their page) / Open the house. null: no frames.
+     */
+    pagePhotoRegions(attachmentId: string, hl: RegionHighlight): ViewerRegions | null {
+        const att = DataManager.getMedia(attachmentId);
+        if (!att?.regions?.length) return null;
+        const item = attachmentItem(att, []);
+        const regions = this.materialPhotoRegions(item, null);
+        if (!regions.length) return null;
+        const R = strings.materials.regions;
+        return {
+            regions,
+            name: (r) => this.materialRegionName(item, r),
+            onPick: (r, anchor) => {
+                const rows: RegionMenuRow[] = [];
+                if (r.state === 'confirmed' && r.kind === 'person' && r.personId && DataManager.getPerson(r.personId)) {
+                    const id = r.personId;
+                    rows.push({ id: 'goPerson', label: R.goPerson, run: () => { closeImageViewer(); this.showPersonPage(id); } });
+                }
+                if (r.state === 'confirmed' && r.kind === 'house' && r.houseId) {
+                    const house = this.treeHouseOf(r.houseId);
+                    if (house) rows.push({ id: 'openHouse', label: R.openHouse, run: () => this.openRegionHouse(house.id) });
+                }
+                this.showRegionMenu(item, r, anchor, rows);
+            },
+            hot: () => { /* no panel */ },
+            editable: false,
+            highlight: this.materialRegionHighlight(regions, hl),
+        };
+    },
+
+    /** The frame a house's material is aimed at (§8): the research's file by its I… or SHA-256, its confirmed frame of the house. */
+    houseMaterialFrame(houseId: string, m: { id: string; sha?: string }): PhotoRegion | null {
+        const ctx = this.materialsContext();
+        if (!ctx?.caps.regions) return null;
+        const file = cachedMaterialList(ctx.treeId)?.files.find(f => f.id === m.id || (!!m.sha && f.sha === m.sha));
+        if (!file?.regions?.length) return null;
+        const item = { file } as MaterialItem;
+        return houseFrameOn(materialRegions(item, { research: true, refs: this.materialRegionRefs(item) }), houseId);
     },
 
     /** The people of the photo without a frame: its places (the tree's file) and the research's people of it. */
@@ -531,9 +574,9 @@ export const materialRegionsMethods = uiModule({
      * A frame's menu at `anchor` (its frame, or its pinned label on touch): a
      * small menu over the viewer; a bottom sheet on a phone (48 px rows).
      */
-    showRegionMenu(item: MaterialItem, r: PhotoRegion, anchor: DOMRect): void {
+    showRegionMenu(item: MaterialItem, r: PhotoRegion, anchor: DOMRect, only?: RegionMenuRow[]): void {
         this.closeRegionMenu();
-        const rows = this.regionMenuRows(item, r);
+        const rows = only ?? this.regionMenuRows(item, r);
         if (!rows.length) return;
         const title = this.materialRegionName(item, r).full;
         // Marking (§2.3): a head with the name and the frame's kind, the menu beside the frame (never over it).

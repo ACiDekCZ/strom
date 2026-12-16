@@ -148,6 +148,7 @@ describe('a photo among the house materials: its preview instead of ▣ (spec 14
         materialsContext: () => mc,
         houseMaterialThumbsOn: houseMaterialMethods.houseMaterialThumbsOn,
         houseMaterialThumbsWant: () => {},
+        houseMaterialFrame: () => null,
     } as never, { id: 'h1' } as never);
     const MC = { treeId: 't1', base: 'http://127.0.0.1:7777', caps: { thumb: true, bridgeUp: true } };
 

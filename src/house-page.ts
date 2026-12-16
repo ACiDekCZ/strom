@@ -96,6 +96,8 @@ export interface HousePageApp {
     portraitFind?: { state?: 'queued' | 'running'; actionsHtml?: string };
     /** A photo among House materials by its SHA-256: the app's blob URL of its small preview (128 px); null while it comes. */
     materialThumb?: (sha: string) => string | null;
+    /** A photo among House materials with the house's frame (spec 188 §8): the frame's centre "x% y%" its preview aims at; null: none. */
+    materialFocus?: (m: HouseMaterial) => string | null;
 }
 
 export interface HousePageOptions {
@@ -1287,11 +1289,13 @@ function materialHtml(c: Ctx, m: HouseMaterial): string {
         : m.kind === 'own-research' ? H.ownResearch : (m.title || m.file || H.matKind.file);
     // A witness's name stays in the app (the file never names who told it).
     const who = memory ? [H.familyMemory, c.app ? (m.witness ? H.witnessBy(m.witness) : H.witnessNone) : ''] : [];
-    const sub = [...who, dayText(m.at, c.lang)].filter(Boolean).join(' · ');
+    // A photo with the house's frame (spec 188 §8, the app): "house frame" in its line, the preview aimed at the frame.
+    const focus = image && c.app ? c.opts.app?.materialFocus?.(m) ?? null : null;
+    const sub = [...who, dayText(m.at, c.lang), focus ? getStringsForLang(c.lang).materials.regions.frameOfHouse : ''].filter(Boolean).join(' · ');
     const kind = memory ? H.matKind.text : image ? H.matKind.photo : H.matKind.file;
     // A photo's small preview in the app (from the bridge by its SHA-256); the file names it only.
     const thumb = image && m.sha && c.app ? c.opts.app?.materialThumb?.(m.sha) ?? null : null;
-    const img = thumb ? `<img class="hp-mat-img" src="${esc(thumb)}" alt="" loading="lazy">` : '';
+    const img = thumb ? `<img class="hp-mat-img" src="${esc(thumb)}" alt="" loading="lazy"${focus ? ` style="object-position:${esc(focus)}"` : ''}>` : '';
     return `<div class="hp-mat${img ? ' hp-mat--img' : ''}">${img}<span class="hp-mat-t">${esc(title)}${sub ? `<span class="hp-mat-s">${esc(sub)}</span>` : ''}</span>`
         + `<span class="hp-mat-k">${esc(kind)}</span></div>`;
 }

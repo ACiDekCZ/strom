@@ -16,6 +16,8 @@ import { houseChatLink, houseImportLink, researchLinkMark } from '../research-li
 import { announcedResearchScheme } from '../research-device.js';
 import { researchDeviceState } from '../research-link.js';
 import { materialThumbs } from '../material-thumbs.js';
+import { regionFocus } from '../photo-regions.js';
+import type { PhotoRegion } from '../types.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { showToast } from './toast.js';
 import { uiModule } from './module.js';
@@ -71,28 +73,34 @@ export function houseMaterialIsImage(m: HouseMaterial): boolean {
 export interface HouseMaterialThumb { url: string | null; wanted: boolean }
 
 /** One row of the house's materials: icon (a photo's preview) | title · date + its file or source | kind. */
-export function houseMaterialRowHtml(m: HouseMaterial, lang: Parameters<typeof formatPlaceDate>[1], thumb?: HouseMaterialThumb): string {
+export function houseMaterialRowHtml(m: HouseMaterial, lang: Parameters<typeof formatPlaceDate>[1], thumb?: HouseMaterialThumb,
+    frame?: Pick<PhotoRegion, 'x' | 'y' | 'w' | 'h'> | null): string {
     const s = strings.houses;
     const date = formatPlaceDate(m.at, lang);
     const memory = m.kind === 'memory';
     const image = houseMaterialIsImage(m);
     const title = memory ? (m.title ? `${s.memoryTitle}: ${m.title}` : s.memoryTitle)
         : m.kind === 'own-research' ? s.ownResearch : (m.title || m.file || s.matKind.file);
-    const sub = memory ? [s.familyMemory, m.witness ? s.witnessBy(m.witness) : s.witnessNone].join(' · ') : (m.file ?? '');
+    // A photo with the house's frame (spec 188 §8): "house frame" after its file, the preview aimed at the frame.
+    const sub = memory ? [s.familyMemory, m.witness ? s.witnessBy(m.witness) : s.witnessNone].join(' · ')
+        : [m.file ?? '', frame ? strings.materials.regions.frameOfHouse : ''].filter(Boolean).join(' · ');
+    const focus = frame ? regionFocus(frame) : undefined;
     const kind = memory ? s.matKind.text : image ? s.matKind.photo : s.matKind.file;
     const icon = memory ? '✎' : image ? '▣' : '▤';
     const sha = image && m.sha ? m.sha : null;
     const ic = sha && thumb?.url
-        ? `<span class="ic ic--img" aria-hidden="true">${houseMaterialImgHtml(thumb.url)}</span>`
+        ? `<span class="ic ic--img" aria-hidden="true">${houseMaterialImgHtml(thumb.url, focus)}</span>`
         : sha && thumb?.wanted
-            ? `<span class="ic" aria-hidden="true" data-sha="${esc(sha)}"${m.mime ? ` data-mime="${esc(m.mime)}"` : ''}${m.file ? ` data-name="${esc(m.file)}"` : ''}>${icon}</span>`
+            ? `<span class="ic" aria-hidden="true" data-sha="${esc(sha)}"${m.mime ? ` data-mime="${esc(m.mime)}"` : ''}${m.file ? ` data-name="${esc(m.file)}"` : ''}`
+                + `${focus ? ` data-focus="${esc(focus)}"` : ''}>${icon}</span>`
             : `<span class="ic" aria-hidden="true">${icon}</span>`;
     return `<div class="house-mat" data-material="${esc(m.id)}">${ic}`
         + `<span class="t">${esc([title, date].filter(Boolean).join(' · '))}${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span>`
         + `<span class="k">${esc(kind)}</span></div>`;
 }
 
-const houseMaterialImgHtml = (url: string): string => `<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`;
+const houseMaterialImgHtml = (url: string, focus?: string): string =>
+    `<img src="${esc(url)}" alt="" loading="lazy" decoding="async"${focus ? ` style="object-position:${esc(focus)}"` : ''}>`;
 
 /** The houses' results read for their detail (materials, sensitive events): by key, with the list's rev they were read for. */
 const detailRead = new Map<string, { rev: string; house: HouseResearch }>();
@@ -192,7 +200,7 @@ export const houseMaterialMethods = uiModule({
                 url => {
                     if (!url || !el.isConnected) return;
                     el.classList.add('ic--img');
-                    el.innerHTML = houseMaterialImgHtml(url);
+                    el.innerHTML = houseMaterialImgHtml(url, el.dataset.focus);
                 },
                 () => el.isConnected);
         });
@@ -209,7 +217,8 @@ export const houseMaterialMethods = uiModule({
         const thumbOf = (m: HouseMaterial): HouseMaterialThumb | undefined => thumbs && m.sha && houseMaterialIsImage(m)
             ? { url: queue.urlOf(m.sha, HOUSE_MAT_THUMB_PX), wanted: !queue.hasFailed(m.sha, HOUSE_MAT_THUMB_PX) } : undefined;
         const list = mats?.length ? `<h3 class="house-mats-h">${esc(s.materials)}</h3>`
-            + `<div class="house-mats">${mats.map(m => houseMaterialRowHtml(m, getCurrentLanguage(), thumbOf(m))).join('')}</div>` : '';
+            + `<div class="house-mats">${mats.map(m => houseMaterialRowHtml(m, getCurrentLanguage(), thumbOf(m),
+                houseMaterialIsImage(m) ? this.houseMaterialFrame(house.id, m) : null)).join('')}</div>` : '';
         // The previews still to come: asked of the queue once the detail is in the window (it is drawn as text).
         if (thumbs && list.includes('data-sha=')) queueMicrotask(() => this.houseMaterialThumbsWant());
         const attach = houseFeature(b.features, 'house.material')

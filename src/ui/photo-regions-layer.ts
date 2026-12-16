@@ -60,6 +60,8 @@ let hot: string | null = null;
 let pinned = false;
 /** Pinned by a tap (touch): its label is the way to its menu (underlined). */
 let tapped = false;
+/** Pinned as the page's highlight (§8): the first move of the mouse off it ends it. */
+let lit = false;
 let dotsTimer: ReturnType<typeof setTimeout> | null = null;
 let numbered = false;
 
@@ -136,13 +138,16 @@ export function setViewerRegions(next: ViewerRegions | null): void {
         hot = null;
         pinned = false;
         tapped = false;
+        lit = false;
         stopDots(true);
     } else if (!again) {
         hot = data.highlight && data.regions.some(r => r.id === data!.highlight) ? data.highlight : null;
         pinned = !!hot;
+        lit = !!hot;
     } else if (hot && !data.regions.some(r => r.id === hot)) {
         hot = null;
         pinned = false;
+        lit = false;
     }
     syncButton();
     draw();
@@ -201,6 +206,7 @@ export function regionsKey(e: KeyboardEvent): boolean {
 
 function setHot(id: string | null, pin: boolean, tap = false): void {
     const changed = id !== hot || tap !== tapped;
+    lit = false;
     hot = id;
     pinned = !!id && pin;
     tapped = !!id && tap;
@@ -246,8 +252,9 @@ export function regionsPointerMove(x: number, y: number): boolean {
     if (!data) return false;
     showDots();
     const r = viewerRegionAt(x, y);
-    if (r) setHot(r.id, false);
-    else if (!pinned) setHot(null, false);
+    // The page's highlight (§8) stays while the mouse is over its frame, and goes with the first move off it.
+    if (r) { if (!(lit && r.id === hot)) setHot(r.id, false); }
+    else if (!pinned || lit) setHot(null, false);
     return !!r;
 }
 
@@ -495,6 +502,7 @@ export function resetViewerRegionsForTests(): void {
     hot = null;
     pinned = false;
     tapped = false;
+    lit = false;
     numbered = false;
     marking = null;
     drawn = [];

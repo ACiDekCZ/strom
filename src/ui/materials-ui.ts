@@ -841,7 +841,11 @@ export const materialsMethods = uiModule({
         const index = all.findIndex(i => i.key === key);
         const person = DataManager.getPerson(this.currentId);
         const label = person ? strings.materials.ctxPerson(`${person.firstName} ${person.lastName}`.trim()) : '';
-        if (index >= 0) this.openMaterialItems(all, index, { where: 'section', label, personId: this.currentId });
+        if (index >= 0) {
+            this.openMaterialItems(all, index, {
+                where: 'section', label, personId: this.currentId, ...(this.currentId ? { regionHighlight: { personId: this.currentId } } : {}),
+            });
+        }
         else this.openMaterial(item);
     },
 

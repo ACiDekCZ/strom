@@ -636,6 +636,8 @@ export interface ViewerCredit {
 export interface ViewerExtras {
     labels?: ViewerWholeLabels;
     credit?: ViewerCredit | null;
+    /** The photo's frames (spec 188 §8: opened from a person's or a house's page, its frame shown at once). */
+    regions?: ViewerRegions | null;
 }
 
 /** The line of the picture's source (`.iv-credit` on the viewer's note); none hides it. */
@@ -712,7 +714,7 @@ function openOn(image: HTMLImageElement, ov: HTMLElement, value: string, src: st
     gesture = null;
     lastTap = null;
     cancelPendingTap();
-    setViewerRegions(null);
+    setViewerRegions(extras?.regions ?? null);
     const show = () => {
         measure();
         fit();

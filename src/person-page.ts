@@ -37,6 +37,7 @@ import { nameHtml, shownInitials, shownName, shownNameOrEmpty } from './person-n
 import { asciiSlug, safeFileName } from './filenames.js';
 import { isSafeExcerptDataUrl, safeHttpUrl, isOriginalOnlyAttachment } from './validation.js';
 import { dataUrlImageSize } from './photo.js';
+import { othersOnPhoto, personFrameOn, regionFocus } from './photo-regions.js';
 import { POOL_REF, imageAddrAttr, poolIdOf, poolKeyOf, poolKeyParts } from './image-ref.js';
 import { isPendingImageUrl } from './research-image-refs.js';
 import { imageMetaOf } from './image-meta.js';
@@ -3394,12 +3395,13 @@ function clipSources(c: Ctx): Set<string> {
 }
 
 /** An image: `<img>` in the window, in the file a span painted by the image's class. */
-function imgHtml(c: Ctx, src: string, alt: string, cls: string): string {
+function imgHtml(c: Ctx, src: string, alt: string, cls: string, focus?: string): string {
     const e = imgEntry(c, src);
     // A set's registry that carries no images of the kind: none (the file stays without them).
     if (!e && c.imgs && c.opts.images) return '';
-    if (!e) return `<img class="${cls}" ${imageAddrAttr(src)} alt="${esc(alt)}" loading="lazy">`;
-    return `<span class="pp-img ${cls} img-${e.n}"${alt ? ` role="img" aria-label="${esc(alt)}"` : ' aria-hidden="true"'}></span>`;
+    if (!e) return `<img class="${cls}" ${imageAddrAttr(src)} alt="${esc(alt)}" loading="lazy"${focus ? ` style="object-position:${focus}"` : ''}>`;
+    return `<span class="pp-img ${cls} img-${e.n}"${focus ? ` style="background-position:${focus}"` : ''}`
+        + `${alt ? ` role="img" aria-label="${esc(alt)}"` : ' aria-hidden="true"'}></span>`;
 }
 
 /** An image's state in the app's window while the tree's images come (null: none, a file, print). */
@@ -3452,6 +3454,10 @@ interface GalleryItem {
     year: number | null;
     /** A record or document at least twice as wide as high (round 4, K4-31): a tile over two columns. */
     wide: boolean;
+    /** The preview aimed at the person's frame (spec 188 §8): its centre, "x% y%". */
+    focus?: string;
+    /** The attachment the image is (the viewer shows its frames, the person's at once). */
+    attachmentId?: string;
 }
 
 /** Width : height from which a record or document is a wide tile (a register line). */
@@ -3570,11 +3576,20 @@ function attachmentImageItems(c: Ctx): GalleryItem[] {
         const year = m ? Number(m[1]) : null;
         const sourceId = mediaSourceId(a);
         const s = sourceId ? c.tree.sources?.[sourceId] : undefined;
-        const sub = [s ? peekTitle(s.title) : '', year !== null && !caption.includes(String(year)) ? String(year) : ''].filter(Boolean).join(', ');
+        // The person's confirmed frame on the photo (spec 188 §8): the preview aimed at it, the others counted.
+        const frame = personFrameOn(a.regions, c.person.id);
+        const others = frame ? othersOnPhoto(a.regions, c.person.id) : 0;
+        const sub = [
+            [s ? peekTitle(s.title) : '', year !== null && !caption.includes(String(year)) ? String(year) : ''].filter(Boolean).join(', '),
+            others ? c.S.materials.regions.othersOnPhoto(others) : '',
+        ].filter(Boolean).join(' · ');
         const kind: GalleryItem['kind'] = a.kind === 'photo' || a.kind === 'document' || a.kind === 'record' ? a.kind
             : sourceId || DOCUMENT_WORDS.test(`${a.name} ${a.note ?? ''}`) ? 'document' : 'photo';
         const size = waitSize(c, src) ?? imageSize(src);
-        out.push({ src, kind, caption, sub, year, wide: !!size && isWide(kind, size.w, size.h) });
+        out.push({
+            src, kind, caption, sub, year, wide: !!size && isWide(kind, size.w, size.h), attachmentId: a.id,
+            ...(frame ? { focus: regionFocus(frame) } : {}),
+        });
     }
     return out;
 }
@@ -3659,6 +3674,11 @@ function galleryCaption(it: GalleryItem, P: PP): string {
         + (it.sub ? `<span class="pp-gal-sub">${esc(it.sub)}</span>` : '');
 }
 
+/** A preview aimed at the person's frame (spec 188 §8): its `object-position`. */
+function focusStyle(it: GalleryItem): string {
+    return it.focus ? ` style="object-position:${it.focus}"` : '';
+}
+
 function galleryHtml(c: Ctx): string {
     const { P } = c;
     const items = c.gal;
@@ -3667,14 +3687,15 @@ function galleryHtml(c: Ctx): string {
     const thumb = (it: GalleryItem, i: number): string => {
         let pic: string;
         if (c.imgs) {
-            pic = `<a class="pp-gal-thumb" href="#obr-${i + 1}" aria-label="${esc(`${P.zoom}: ${it.caption}`)}">${imgHtml(c, it.src, it.caption, 'pp-gal-img')}</a>`;
+            pic = `<a class="pp-gal-thumb" href="#obr-${i + 1}" aria-label="${esc(`${P.zoom}: ${it.caption}`)}">${imgHtml(c, it.src, it.caption, 'pp-gal-img', it.focus)}</a>`;
         } else if (waitTileHtml(c, it.src, 'pp-gal-thumb', 'span')) {
             pic = waitTileHtml(c, it.src, 'pp-gal-thumb', 'span');
         } else if (c.app) {
-            pic = `<button type="button" class="pp-gal-thumb" data-pp-zoom aria-label="${esc(`${P.zoom}: ${it.caption}`)}">`
-                + `<img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${esc(it.caption)}" loading="lazy"></button>`;
+            const att = it.attachmentId ? ` data-pp-att="${esc(it.attachmentId)}"` : '';
+            pic = `<button type="button" class="pp-gal-thumb" data-pp-zoom${att} aria-label="${esc(`${P.zoom}: ${it.caption}`)}">`
+                + `<img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${esc(it.caption)}" loading="lazy"${focusStyle(it)}></button>`;
         } else {
-            pic = `<span class="pp-gal-thumb"><img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${esc(it.caption)}" loading="lazy"></span>`;
+            pic = `<span class="pp-gal-thumb"><img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${esc(it.caption)}" loading="lazy"${focusStyle(it)}></span>`;
         }
         return `<figure class="pp-gal-item pp-gal-item--${it.kind}${it.wide ? ' pp-gal-item--wide' : ''}">${pic}<figcaption>${galleryCaption(it, P)}</figcaption></figure>`;
     };

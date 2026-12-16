@@ -245,6 +245,40 @@ export function regionOrder<T extends Pick<PhotoRegion, 'x' | 'y' | 'w' | 'h' | 
     return [...rows(regions.filter(r => r.kind !== 'house')), ...rows(regions.filter(r => r.kind === 'house'))];
 }
 
+// ==================== PAGES (§8) ====================
+
+/** A person's confirmed frame on a photo (a head's first), or null. */
+export function personFrameOn<T extends Pick<PhotoRegion, 'kind' | 'state' | 'personId' | 'part'>>(regions: readonly T[] | undefined, personId: string): T | null {
+    const own = (regions ?? []).filter(r => r.kind === 'person' && r.state === 'confirmed' && r.personId === personId);
+    return own.find(r => r.part === 'head') ?? own[0] ?? null;
+}
+
+/** A house's confirmed frame on a photo, or null. */
+export function houseFrameOn<T extends Pick<PhotoRegion, 'kind' | 'state' | 'houseId'>>(regions: readonly T[] | undefined, houseId: string): T | null {
+    return (regions ?? []).find(r => r.kind === 'house' && r.state === 'confirmed' && r.houseId === houseId) ?? null;
+}
+
+/**
+ * How many others are confirmed in the photo besides the person (§8: "and 14
+ * others in the photo"): each other person once, each unknown person's frame;
+ * no proposals, no houses.
+ */
+export function othersOnPhoto(regions: readonly Pick<PhotoRegion, 'kind' | 'state' | 'personId'>[] | undefined, personId: string): number {
+    const people = new Set<string>();
+    let unknown = 0;
+    for (const r of regions ?? []) {
+        if (r.kind !== 'person' || r.state !== 'confirmed' || r.personId === personId) continue;
+        if (r.personId) people.add(r.personId); else unknown++;
+    }
+    return people.size + unknown;
+}
+
+/** A preview aimed at a frame (§8): its centre in percent, for `object-position` / `background-position`. */
+export function regionFocus(r: Pick<PhotoRegion, 'x' | 'y' | 'w' | 'h'>): string {
+    const pct = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 1000) / 10}%`;
+    return `${pct(r.x + r.w / 2)} ${pct(r.y + r.h / 2)}`;
+}
+
 /**
  * The frames after the file was turned clockwise by `quarterTurns` (§12): the
  * same parts of the picture, marked `stale` (they may not fit). No turn: as

@@ -1120,7 +1120,10 @@ export const personPageMethods = uiModule({
             // A portrait cut from a photo of the tree: Portrait | Whole photo (spec 107 §2).
             const person = zoom.classList.contains('pp-portrait') && state ? DataManager.getPerson(state.current.personId) : null;
             const whole = person?.photo && src === person.photo ? portraitWholePhoto(person) : null;
-            if (src) openImageViewer(src, () => zoom.focus({ preventScroll: true }), undefined, whole);
+            // A gallery's photo with frames (spec 188 §8): the person's frame shown at once.
+            const att = zoom.dataset.ppAtt;
+            const regions = att && state ? this.pagePhotoRegions(att, { personId: state.current.personId }) : null;
+            if (src) openImageViewer(src, () => zoom.focus({ preventScroll: true }), undefined, whole, regions ? { regions } : undefined);
             return;
         }
         const differs = target.closest<HTMLElement>('[data-pp-differs]');

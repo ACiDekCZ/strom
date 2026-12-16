@@ -1953,7 +1953,13 @@ export const materialsWindowMethods = uiModule({
         const who = w.filters.person;
         const personId = !who ? null : DataManager.getPerson(who as PersonId)?.id
             ?? DataManager.getAllPersons().find(p => researchPersonRef(p.refn) === who)?.id ?? null;
-        this.openMaterialItems(items, index, { where: 'window', label: personName ? strings.materials.ctxPerson(personName) : group ? this.mwGroupName(group) : '', personId });
+        // Filtered to a person or a house (from their page, spec 188 §8): its frame on the photo shown at once.
+        const house = w.filters.house && w.filters.house !== 'any' ? w.filters.house : null;
+        const regionHighlight = personId ? { personId } : house ? { houseId: house } : undefined;
+        this.openMaterialItems(items, index, {
+            where: 'window', label: personName ? strings.materials.ctxPerson(personName) : group ? this.mwGroupName(group) : '', personId,
+            ...(regionHighlight ? { regionHighlight } : {}),
+        });
     },
 
     mwRun(id: MaterialActionId, items: MaterialItem[], ctx: MaterialActionCtx): void {

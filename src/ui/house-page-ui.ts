@@ -29,6 +29,7 @@ import {
 import { housePortraitShown, pictureHost } from '../house-portrait-candidates.js';
 import { fetchThumb, fileUrl } from '../materials.js';
 import { openImageViewer } from './image-viewer.js';
+import { regionFocus } from '../photo-regions.js';
 import { isPoolRef } from '../image-ref.js';
 import { startImageHydrator } from '../image-src.js';
 import { HOUSE_PAGE_CSS } from '../house-page-css.js';
@@ -326,6 +327,7 @@ export const housePageMethods = uiModule({
                 ...(b ? { lookTake: this.houseLookTake(b.features, row, canEdit) } : {}),
                 ...(b ? { portraitFind: this.houseLookFind(b.features, row, canEdit) } : {}),
                 ...(b && !researchDeviceState() ? { materialThumb: (sha: string) => this.houseStoredPicture(b.base, sha, 128) } : {}),
+                materialFocus: (m) => { const f = this.houseMaterialFrame(house.id, m); return f ? regionFocus(f) : null; },
             },
             ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) } : {}),
         });

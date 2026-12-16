@@ -204,12 +204,26 @@ describe('a photo with frames', () => {
         expect(numbered).toHaveBeenLastCalledWith(false);
     });
 
-    it('opened from a person’s page: its frame shown at once and kept while the pointer is elsewhere', () => {
+    it('opened from a person’s page: its frame shown at once, kept while the mouse moves over it, gone with the first move off it (§8)', () => {
         setViewerRegions({ ...regions(), highlight: 'r1' });
         expect(viewerRegionHot()).toBe('r1');
-        regionsPointerMove(1150, 850);
+        expect(layer.querySelector('.pr-frame.is-hot')?.dataset.region).toBe('r1');
+        regionsPointerMove(170, 120);
         expect(viewerRegionHot()).toBe('r1');
+        regionsPointerMove(1150, 850);
+        expect(viewerRegionHot()).toBe(null);
+        // Another photo's highlight, the mouse straight onto another frame: that one hot instead.
+        setViewerRegions(null);
+        setViewerRegions({ ...regions(), highlight: 'r1' });
         regionsPointerMove(400, 250);
         expect(viewerRegionHot()).toBe('r2');
+        regionsPointerMove(1150, 850);
+        expect(viewerRegionHot()).toBe(null);
+    });
+
+    it('a page’s highlight goes with a tap elsewhere on a touch screen (§8)', () => {
+        setViewerRegions({ ...regions(), highlight: 'r1' });
+        expect(regionsTap(1150, 850, true)).toBe(null);
+        expect(viewerRegionHot()).toBe(null);
     });
 });
