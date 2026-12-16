@@ -105,7 +105,7 @@ function tree(i: number): StromData {
         version: STROM_DATA_VERSION,
         persons: {
             p0: { id: 'p0', firstName: `Zbyňka${i}`, lastName: 'Pertlová', gender: 'female', partnerships: [], parentIds: [], childIds: [], photo: PHOTOS[i] },
-            p1: { id: 'p1', firstName: `Radoslav${i}`, lastName: 'Kubišta', gender: 'male', partnerships: [], parentIds: [], childIds: [] },
+            p1: { id: 'p1', firstName: `Radoslav${i}`, lastName: 'Quellbirk', gender: 'male', partnerships: [], parentIds: [], childIds: [] },
         },
         partnerships: {},
     } as unknown as StromData;

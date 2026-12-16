@@ -18,7 +18,7 @@ const NAMES = ['Radoslav', 'Zbyňka', 'Vendelín'];
 /** Two more trees beside the open one, each with one person; the ids of all three (the open one first). */
 async function threeTrees(page: Page): Promise<string[]> {
     await openApp(page);
-    await createFirstPerson(page, NAMES[0], 'Kubišta');
+    await createFirstPerson(page, NAMES[0], 'Quellbirk');
     await waitForPersist(page, NAMES[0]);
     return page.evaluate(async (names) => {
         const TM = window.Strom.TreeManager;
@@ -212,7 +212,7 @@ test('switching OFF with the 2nd tree\'s read failing: unfinished; the next open
 
 test('the password fields are empty after Cancel, × and a switch; the fields stay recognisable to a password manager', async ({ page }) => {
     await openApp(page);
-    await createFirstPerson(page, NAMES[0], 'Kubišta');
+    await createFirstPerson(page, NAMES[0], 'Quellbirk');
     await waitForPersist(page, NAMES[0]);
     const settings = await openSettings(page);
     const setup = page.locator('#password-setup-modal');
