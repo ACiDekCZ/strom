@@ -17,11 +17,11 @@ import { researchRunsHealthAi } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
     AUDIT_MAX, FINDING_FILTERS, fetchHealthRun, fetchHealthRuns, filterFindings, findingsByType, healthRunScopeOf,
-    aiOrderPlacesSteps, newestAiRun, orderedSteps, decideAudit, healthRefusalText, postHealthRun, postHealthStop, researchDecidesAudit, runInProgress, saidText,
+    aiOrderPlacesSteps, newestAiRun, orderedSteps, decideAudit, healthRefusalText, askHealthRun, healthAskBusy, healthStartMark, postHealthStop, researchDecidesAudit, runInProgress, saidText,
     healthWaitMinutes, startedRunOf, type HealthRunScope,
     type AuditDo, type AuditType, type FindingFilter, type HealthFinding, type HealthRunInfo, type HealthStatus,
 } from '../research-health-ai.js';
-import { researchBridgeActionLabel } from './research-open-mark.js';
+import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
 import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
@@ -51,6 +51,11 @@ interface AiView {
     late: { since: number; types: string[] } | null;
     /** The research's sentence why it did not take the check (or did not stop it). */
     error: string | null;
+    /**
+     * The ask the research turned down as busy each time (503 research.busy, Milan 16. 12.): nothing set up,
+     * its sentence and Try again with the same checks (without the choice opened again).
+     */
+    busyAsk: { types: AuditType[]; changed: boolean; now: boolean } | null;
     /** The research's sentence why a decision did not reach it. */
     note: string | null;
     /** Findings whose decision is on its way. */
@@ -85,7 +90,7 @@ function leftText(min: number): string {
 function freshView(reportId: string, runId: string | null): AiView {
     return {
         reportId, runId, run: null, findings: [], filter: 'new', loading: false, loaded: false, unreachable: false,
-        asking: false, now: false, late: null, error: null, note: null, busy: new Set(), proof: new Set(), rev: null,
+        asking: false, now: false, late: null, error: null, busyAsk: null, note: null, busy: new Set(), proof: new Set(), rev: null,
     };
 }
 
@@ -159,6 +164,11 @@ export const treeHealthFindingsMethods = uiModule({
         if (v.asking) return `<div class="kst-run" data-run="asking">${barHtml(null)}<p class="kst-run-t">${esc(h.aiCreating)}</p></div>`;
         const err = v.error
             ? `<p class="kst-run-err" role="alert">${esc(v.error)}</p>` : '';
+        if (!v.run && v.busyAsk) {
+            // Busy with other work each time it was asked: nothing set up; Try again asks the same checks once more.
+            const again = !r.older && !r.readOnly && decideGate(r) !== 'device' ? this.healthAiBusyRetryHtml(v.busyAsk.now) : '';
+            return `<div class="kst-run" data-run="busy"><div class="kst-run-line"><p class="kst-run-t" role="alert">${esc(h.aiAskBusy)}</p>${again}</div></div>`;
+        }
         if (!v.run) {
             if (v.loading || !v.loaded) return `${err}<div class="kst-run" data-run="loading">${barHtml(null)}</div>`;
             if (v.unreachable) return `${err}${muted(h.fUnreachable)}`;
@@ -167,6 +177,14 @@ export const treeHealthFindingsMethods = uiModule({
             return `${err}<p class="tov-muted">${esc(h.aiNotRun)}${again}</p>`;
         }
         return `${err}${this.healthAiRunHtml(r, v.run)}${this.healthAiFindingsHtml(r, v)}`;
+    },
+
+    /** Try again after a busy research: the mark of the start it repeats (Now: the research's terminal). */
+    healthAiBusyRetryHtml(now: boolean): string {
+        const h = strings.health;
+        const m = healthStartMark(now ? 'now' : 'after');
+        const label = m.via === 'link' ? researchActionLabel(h.runRetry, m.mark) : researchBridgeActionLabel(h.runRetry, 'health-run');
+        return `<button type="button" class="stv-btn" data-kai="busy-retry">${label}</button>`;
     },
 
     /** The run's line (§3): queued, running with its share, done, stopped, not finished. */
@@ -371,7 +389,9 @@ export const treeHealthFindingsMethods = uiModule({
      * "Start check" with AI (§3): the research asked, the report keeps its run. `now` (spec 184 §9): then the
      * research's terminal takes its task up at once (`work?do=tasks&task=`). An answer that does not come in time
      * (the 8 s drobnost) is no refusal: the check of the scope made since the ask is looked for, "being set up"
-     * meanwhile; only a refusal of the research (4xx) takes the AI from the report.
+     * meanwhile; only a refusal of the research (4xx) takes the AI from the report. A research busy with other work
+     * (503 research.busy) set nothing up: asked again after its Retry-After up to three times, "being set up"
+     * meanwhile; still busy, it says so with Try again (Milan 16. 12.), never "did not answer in time".
      */
     async healthAiStart(r: HealthRun, types: readonly AuditType[], changed: boolean, now = false): Promise<void> {
         const h = strings.health;
@@ -390,9 +410,22 @@ export const treeHealthFindingsMethods = uiModule({
         v.now = now;
         v.late = null;
         v.error = null;
+        v.busyAsk = null;
         this.healthAiRedraw();
-        const a = await postHealthRun(live.base, types, scope, changed);
+        const a = await askHealthRun(live.base, types, scope, changed, () => ai === v);
         if (ai !== v) return;
+        if (healthAskBusy(a)) {
+            // Busy each time: nothing set up, the report keeps no AI until Try again sets it up.
+            v.asking = false;
+            v.now = false;
+            v.busyAsk = { types: [...types], changed, now };
+            v.runId = null;
+            v.run = null;
+            v.loaded = true;
+            this.healthAiSetReportRun(r, [], undefined);
+            this.healthAiRedraw();
+            return;
+        }
         const runningId = a.code === 'health.running' && typeof a.raw?.id === 'string' ? a.raw.id : null;
         let id = a.ok && a.body ? a.body.id : runningId;
         let task = a.ok && a.body ? a.body.task : undefined;
@@ -621,6 +654,9 @@ export const treeHealthFindingsMethods = uiModule({
                 break;
             case 'retry':
                 if (v.run) void this.healthAiStart(r, v.run.ai, !!v.run.changed);
+                break;
+            case 'busy-retry':
+                if (v.busyAsk) void this.healthAiStart(r, v.busyAsk.types, v.busyAsk.changed, v.busyAsk.now);
                 break;
             case 'check':
                 this.openTreeHealthDialog({ treeId: r.treeId, scope: r.report.scope, ...(r.opts.parentDialogId ? { parentDialogId: r.opts.parentDialogId } : {}) });

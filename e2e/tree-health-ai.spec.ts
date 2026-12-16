@@ -52,6 +52,8 @@ interface HealthBridge {
     delayMs?: number;
     /** `POST /health`'s `now` and `working` (`health.now`). */
     now?: { can: boolean; why?: string };
+    /** So many `POST /health` answer at once 503 research.busy (retry 1 s; 1216). */
+    busy?: number;
 }
 
 /** The research's `/health` and `/audit` (registered after followManaged, so they answer first). */
@@ -79,6 +81,10 @@ async function routeHealth(page: Page, b: ManagedBridge, h: HealthBridge): Promi
             return route.fulfill(json({ estimate: { total: { minutes: [12, 25], sessions: 1 }, byType: { G: { minutes: [3, 6] } }, people: 4, large: false }, head: 'h1' }));
         }
         h.posts.push({ path, body });
+        if (path === 'health' && h.busy) {
+            h.busy--;
+            return route.fulfill(json({ error: 'the research is busy — ask again in a moment', code: 'research.busy', retry: 1 }, 503));
+        }
         if (path === 'health') {
             const run = runInfo('C0003', 'queued', { at: '2026-11-28T10:42:00Z', ai: body.ai, task: 'T0400' });
             h.runs.unshift(run);
@@ -286,6 +292,42 @@ test.describe('tree check: AI checks', () => {
         await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible({ timeout: 8000 });
         await expect(findings(page).locator('.kst-run-err')).toHaveCount(0);
         expect(h.posts.map(p => p.path)).toEqual(['health']);
+        await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
+    });
+
+    test('a research busy with other work (503 research.busy): asked again after its retry, being set up meanwhile, never "did not answer in time" (1216)', async ({ page }) => {
+        const b = await followManaged(page, { features: AI_FEATURES, fastReconnect: true, health: { rev: 'r1' } });
+        const h: HealthBridge = { posts: [], runs: [], findings: {}, busy: 2 };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        await expect(findings(page).locator('.kst-run[data-run="asking"]')).toHaveText('AI check being set up…');
+        await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible({ timeout: 8000 });
+        await expect(findings(page).locator('.kst-run-err')).toHaveCount(0);
+        await expect(findings(page)).not.toContainText('did not answer in time');
+        expect(h.posts.map(p => p.path)).toEqual(['health', 'health', 'health']);
+        await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
+    });
+
+    test('busy each time: said with Try again, which asks the same checks without the choice (1216)', async ({ page }) => {
+        const b = await followManaged(page, { features: AI_FEATURES, fastReconnect: true, health: { rev: 'r1' } });
+        const h: HealthBridge = { posts: [], runs: [], findings: {}, busy: 4 };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-rec"]').click();
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        const line = findings(page).locator('.kst-run[data-run="busy"]');
+        await expect(line).toContainText('The research is busy with other work right now; the AI check was not set up.', { timeout: 8000 });
+        await expect(findings(page)).not.toContainText('did not answer in time');
+        expect(h.posts.map(p => p.path)).toEqual(['health', 'health', 'health', 'health']);
+        await expect(report(page).locator('.kst-sub')).not.toContainText('+ AI');
+        // Try again: the same checks asked once more, the choice not opened again.
+        await line.locator('[data-kai="busy-retry"]').click();
+        await expect(findings(page).locator('.kst-run[data-run="queued"]')).toBeVisible({ timeout: 8000 });
+        await expect(dlg(page)).toHaveCount(0);
+        expect(h.posts).toHaveLength(5);
+        expect(h.posts[4].body.ai).toEqual(h.posts[0].body.ai);
         await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
     });
 

@@ -270,6 +270,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         // Spec 184 §8, §9: zdanie wyboru, trwająca kontrola, kiedy się zacznie, jej stan po kliknięciu.
         aiCreating: 'Kontrola AI jest zakładana…',
         aiTimeout: 'Badanie nie odpowiedziało na czas. Jeśli założyło kontrolę AI, pojawi się tutaj.',
+        aiAskBusy: 'Badanie jest teraz zajęte inną pracą, kontrola AI nie została założona.',
         aiLast: (n: number) => `Jak ostatnio (${nPl(n, 'kontrola AI', 'kontrole AI', 'kontroli AI')})`,
         estBuiltinOnly: 'Tylko wbudowane kontrole: od razu i bezpłatnie. Raport się otworzy.',
         estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>

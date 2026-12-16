@@ -15604,6 +15604,7 @@ const stringsEN = {
         // Spec 184 §8, §9: the choice's sentence, a check already at work, when it starts, its state after the click.
         aiCreating: 'AI check being set up…',
         aiTimeout: 'The research did not answer in time. If it set up the AI check, it shows here.',
+        aiAskBusy: 'The research is busy with other work right now; the AI check was not set up.',
         aiLast: (n: number) => `As last time (${nEn(n, 'AI check', 'AI checks')})`,
         estBuiltinOnly: 'Built-in checks only: right away and free. The report opens.',
         estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>
@@ -31077,6 +31078,7 @@ const stringsCZ: StringsType = {
         // Spec 184 §8, §9: věta volby, běžící kontrola, kdy začne, stav po stisku.
         aiCreating: 'AI kontrola se zakládá…',
         aiTimeout: 'Výzkum neodpověděl včas. Jestli AI kontrolu založil, ukáže se tady.',
+        aiAskBusy: 'Výzkum je teď zaneprázdněný jinou prací, AI kontrola se nezaložila.',
         aiLast: (n: number) => `Jako minule (${nCs(n, 'AI kontrola', 'AI kontroly', 'AI kontrol')})`,
         estBuiltinOnly: 'Jen zabudované kontroly: hned a zdarma. Zpráva se otevře.',
         estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>
@@ -46429,6 +46431,7 @@ const stringsDE: StringsType = {
         // Spec 184 §8, §9: der Satz der Auswahl, eine laufende Prüfung, wann sie beginnt, ihr Zustand nach dem Klick.
         aiCreating: 'KI-Prüfung wird angelegt…',
         aiTimeout: 'Die Forschung hat nicht rechtzeitig geantwortet. Hat sie die KI-Prüfung angelegt, erscheint sie hier.',
+        aiAskBusy: 'Die Forschung ist gerade mit anderer Arbeit beschäftigt, die KI-Prüfung wurde nicht angelegt.',
         aiLast: (n: number) => `Wie beim letzten Mal (${nDe(n, 'KI-Prüfung', 'KI-Prüfungen')})`,
         estBuiltinOnly: 'Nur eingebaute Prüfungen: sofort und kostenlos. Der Bericht öffnet sich.',
         estWithAi: (scope: string, n: number, a: number | null, b: number | null) =>

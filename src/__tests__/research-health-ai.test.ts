@@ -5,7 +5,7 @@ import {
     lastDoneRun, newestAiRun, runInProgress, findingsByType, filterFindings, orderedSteps, researchDecidesAudit,
     postHealthRun, postHealthDry, postAuditDecide, postHealthStop, decideAudit, auditExpectRev, forgetAuditRevs,
     healthRefusalText, aiOrderPlacesSteps, activeRun, startedRunOf, healthWhenOffer, healthWhenDefault, healthStartMark, healthWaitMinutes,
-    HEALTH_WRITE_TIMEOUT_MS, type HealthRunInfo, type HealthFinding,
+    HEALTH_WRITE_TIMEOUT_MS, HEALTH_BUSY_RETRIES, askHealthRun, healthAskBusy, type HealthRunInfo, type HealthFinding,
 } from '../research-health-ai.js';
 import { strings, setLanguage } from '../strings.js';
 import { healthDay } from '../tree-health.js';
@@ -313,6 +313,66 @@ describe('the bridge calls', () => {
         expect(await postHealthStop('http://b/t', 'C0003')).toMatchObject({ ok: true, body: { state: 'stopped' } });
         vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
         expect(await postHealthStop('http://b/t', 'C0003')).toMatchObject({ ok: false, status: 0, body: null });
+    });
+});
+
+describe('POST /health turned down as busy (1216: not "did not answer in time")', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+    const replies = (...list: Reply[]) => {
+        const fetch = vi.fn(async (_url: string, _init?: RequestInit) => {
+            const r = list.shift() ?? { status: 500, body: {} };
+            return new Response(JSON.stringify(r.body), { status: r.status, headers: r.headers });
+        });
+        vi.stubGlobal('fetch', fetch);
+        return fetch;
+    };
+    const busy: Reply = { status: 503, body: { error: 'the research is busy — ask again in a moment', code: 'research.busy', retry: 5 }, headers: { 'Retry-After': '3' } };
+    const made: Reply = { status: 200, body: { id: 'C0003', task: 'T0400', estimate: { total: { minutes: [12, 25], sessions: 1 } } } };
+    const ask = (go?: () => boolean) => {
+        const waits: number[] = [];
+        const p = askHealthRun('http://b/t', ['G'], { kind: 'tree' }, false, go, async ms => { waits.push(ms); });
+        return { p, waits };
+    };
+
+    it('a busy answer keeps its Retry-After and reads as busy, a refusal or a late answer does not', async () => {
+        replies(busy);
+        const a = await postHealthRun('http://b/t', ['G'], { kind: 'tree' }, false);
+        expect(a).toMatchObject({ ok: false, status: 503, code: 'research.busy', retryAfter: 3 });
+        expect(healthAskBusy(a)).toBe(true);
+        expect(healthAskBusy({ ok: false, status: 503, body: null, raw: null })).toBe(true);
+        expect(healthAskBusy({ ok: false, status: 409, body: null, code: 'health.running', raw: null })).toBe(false);
+        expect(healthAskBusy({ ok: false, status: 0, body: null, raw: null, timedOut: true })).toBe(false);
+    });
+
+    it('asked again after the Retry-After while busy: set up on the third ask', async () => {
+        const f = replies(busy, busy, made);
+        const { p, waits } = ask();
+        expect(await p).toMatchObject({ ok: true, body: { id: 'C0003', task: 'T0400' } });
+        expect(f).toHaveBeenCalledTimes(3);
+        expect(waits).toEqual([3000, 3000]);
+    });
+
+    it('busy each time: three more asks, then the busy answer; 5 s when nothing says how long', async () => {
+        const bare: Reply = { status: 503, body: { code: 'research.busy' } };
+        const f = replies(bare, bare, bare, bare, made);
+        const { p, waits } = ask();
+        const a = await p;
+        expect(HEALTH_BUSY_RETRIES).toBe(3);
+        expect(f).toHaveBeenCalledTimes(1 + HEALTH_BUSY_RETRIES);
+        expect(waits).toEqual([5000, 5000, 5000]);
+        expect(healthAskBusy(a)).toBe(true);
+    });
+
+    it('a refusal is not asked again; the report closed meanwhile ends the asking', async () => {
+        let f = replies({ status: 409, body: { code: 'health.running', id: 'C0002' } }, made);
+        expect((await ask().p).code).toBe('health.running');
+        expect(f).toHaveBeenCalledTimes(1);
+        f = replies(busy, made);
+        let open = true;
+        const p = askHealthRun('http://b/t', ['G'], { kind: 'tree' }, false, () => open, async () => { open = false; });
+        expect(healthAskBusy(await p)).toBe(true);
+        expect(f).toHaveBeenCalledTimes(1);
     });
 });
 

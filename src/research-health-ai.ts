@@ -526,7 +526,7 @@ export interface HealthRunAsked {
 
 /** `POST /health {ai, scope, changed?}`: the check asked (a task first in the queue). 409 health.running: `raw.id` is the one at work. */
 export async function postHealthRun(base: string, ai: readonly AuditType[], scope: HealthRunScope, changed: boolean): Promise<BridgeAnswer<HealthRunAsked>> {
-    const { status, raw, timedOut } = await bridgeCall(`${base}/health`, post({ ai, scope, ...(changed ? { changed: true } : {}) }), HEALTH_WRITE_TIMEOUT_MS);
+    const { status, raw, retryAfter, timedOut } = await bridgeCall(`${base}/health`, post({ ai, scope, ...(changed ? { changed: true } : {}) }), HEALTH_WRITE_TIMEOUT_MS);
     return answer(status, raw, r => {
         if (!isHealthRunId(r.id)) return null;
         const now = parseHealthNow(r.now);
@@ -534,7 +534,40 @@ export async function postHealthRun(base: string, ai: readonly AuditType[], scop
             id: r.id, ...(typeof r.task === 'string' ? { task: r.task } : {}), estimate: parseHealthEstimate(r.estimate),
             ...(now ? { now } : {}), ...(isCount(r.working) ? { working: Math.floor(r.working) } : {}),
         };
-    }, undefined, timedOut);
+    }, retryAfter, timedOut);
+}
+
+/** How many times a `POST /health` the research turned down as busy is asked again (Milan 16. 12.). */
+export const HEALTH_BUSY_RETRIES = 3;
+
+/** The longest wait before a busy `POST /health` is asked again (seconds). */
+const HEALTH_BUSY_WAIT_MAX_S = 10;
+
+/**
+ * A research busy with other work (503 `research.busy`, or a bare 503): it turned the ask down at once and set
+ * nothing up, so it is neither an answer late nor a refusal of the check.
+ */
+export function healthAskBusy(a: BridgeAnswer<unknown>): boolean {
+    return a.code === 'research.busy' || (a.status === 503 && !a.code);
+}
+
+/**
+ * `POST /health`, asked again after the research's Retry-After (else 5 s; 1 to 10 s) while it answers busy, at
+ * most HEALTH_BUSY_RETRIES times; `go` false (the report closed meanwhile) ends the asking. The last answer:
+ * still busy when the research stayed busy.
+ */
+export async function askHealthRun(
+    base: string, ai: readonly AuditType[], scope: HealthRunScope, changed: boolean,
+    go: () => boolean = () => true,
+    wait: (ms: number) => Promise<void> = ms => new Promise(res => setTimeout(res, ms)),
+): Promise<BridgeAnswer<HealthRunAsked>> {
+    let a = await postHealthRun(base, ai, scope, changed);
+    for (let i = 0; i < HEALTH_BUSY_RETRIES && healthAskBusy(a) && go(); i++) {
+        await wait(Math.min(HEALTH_BUSY_WAIT_MAX_S, Math.max(1, a.retryAfter ?? 5)) * 1000);
+        if (!go()) break;
+        a = await postHealthRun(base, ai, scope, changed);
+    }
+    return a;
 }
 
 /** `POST /health {…, dry: true}`: what it would take, nothing written. */
