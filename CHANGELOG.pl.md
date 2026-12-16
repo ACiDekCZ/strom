@@ -23,7 +23,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 - Kontrola AI uruchomiona z wyboru *Kontroli drzewa* już nie przepada, gdy badanie przyśle wyniki wbudowanych kontroli późno. Kontrola AI, która nie mogła się uruchomić (badanie nie działa), jest podana w *Ustaleniach AI* ze *Sprawdź z AI…*, a raport bez kontroli AI to mówi.
 - Odnośnik raportu *Kontroli drzewa*, który prowadzi do osoby, zostawia w drzewie *← Powrót do kontroli drzewa*: otwiera ten sam raport w tym samym miejscu.
 - Z włączonymi *Domami rodu* na mapie można wyłączyć także ostatni rodzaj miejsc, a mapa pokaże same domy.
-- Kadr portretu, którego oryginalnego zdjęcia nie ma w drzewie, już nie przepada: wraca do badania bez zmian.
+- Kadr portretu, którego oryginalnego zdjęcia nie ma w drzewie, już nie przepada: wraca do badania bez zmian, także gdy drzewo jest po raz pierwszy otwierane z badania, zanim dotrą jego portrety.
 - Drobne poprawki: czeska odmiana w *Scalanie osób*, akcje wiersza w *Tabeli*, lista *Szukaj w drzewie…* nie skacze podczas pisania, źródła osoby i kontrola odczytu zaznaczają wybrany wiersz jak reszta aplikacji, dom o nieznanym wyglądzie pokazuje zdanie badania jako notatkę, a zdjęcie wśród materiałów domu w *Domach* pokazuje podgląd zamiast pustego kwadratu. Zmiana, której badanie samo nie zapisało, podaje powód według rodzaju: *usunięto tylko tutaj* przy usunięciu, *relacja dziecka tylko tutaj: badanie zachowało własną* przy relacji dziecka, *tylko odnotowano* przy reszcie. *Na mapie* przy miejscowości w *Domach* pokazuje jej domy także przy wolnym połączeniu z badaniem: mapa od razu otwiera się na miejscowości i obejmuje domy, gdy przychodzą ich położenia.
 
 ## 3.38.0

@@ -21,7 +21,7 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 - An AI check started in the *Tree check* choice is no longer lost when the research sends its built-in results late. An AI check that could not start (the research not running) is said in *AI findings* with *Check with AI…*, and a report without an AI check says so.
 - A link of a *Tree check* report that leads to a person leaves *← Back to Tree check* in the tree: it opens the same report at the same place.
 - With *Family houses* on, the map can switch off its last kind of places too and shows the houses alone.
-- A portrait's crop whose original picture is not in the tree is no longer dropped: it goes back to the research unchanged.
+- A portrait's crop whose original picture is not in the tree is no longer dropped: it goes back to the research unchanged, also when the tree is first opened from the research before its portraits have arrived.
 - Smaller fixes: the Czech wording of *Merge people*, the row actions in the *Table*, the list of *Search the tree…* no longer jumps while typing, the person's sources and a reading check mark the selected row like the rest of the app, a house whose look is not known shows the research's sentence as a note, and a photo among a house's materials in *Houses* shows its preview instead of an empty square. A change the research did not write by itself says why by its kind: *removed here only* for a removal, *child's relationship only here: the research keeps its own* for a child's relationship, *only noted* for anything else. *On the map* at a village in *Houses* shows its houses also when the connection to the research is slow: the map opens at the village at once and frames the houses as their locations come.
 
 ## 3.38.0
