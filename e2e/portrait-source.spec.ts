@@ -462,7 +462,7 @@ test.describe('Use as portrait… in the materials (desktop)', () => {
         await win.locator('.mw-canvas .mw-tile', { hasText: 'louka' }).click();
         await expect(panel.locator('.mv-title')).toHaveText(/louka/);
         await expect(panel.locator('.mv-portrait-tag')).toHaveCount(0);
-        await expect(panel.locator('.mv-act')).toHaveText(['Link to…', 'Create a source from this file…', 'Download', 'Use as portrait…', 'Remove from the tree…']);
+        await expect(panel.locator('.mv-act')).toHaveText(['Link to…', 'Create a source from this file…', 'Mark in the photo', 'Download', 'Use as portrait…', 'Remove from the tree…']);
         await panel.locator('.mv-act[data-action="useAsPortrait"]').click();
         await expect(page.locator('#attachment-overlay')).not.toHaveClass(/active/);
         await expect(editor(page)).toBeVisible();

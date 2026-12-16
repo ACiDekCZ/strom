@@ -261,7 +261,11 @@ test.describe('Materials viewer', () => {
     test('an older research (no assigning): the sentence, no writes', async ({ page }) => {
         await setup(page, { features: ['material.list', 'material.thumb'], files: [materialFile(1, { persons: ['P0003'] })] });
         await view(page, 'scan-1.jpg');
-        await expect(panel(page).locator('.mv-sentence.is-muted')).toHaveText('Assigning needs a newer research version.');
+        // Frames on a photo need a newer research too (spec 188 §12): greyed with its own sentence under the actions.
+        await expect(panel(page).locator('.mv-sentence.is-muted')).toHaveText([
+            'Assigning needs a newer research version.', 'A newer version of the research saves frames on its photos.',
+        ]);
+        await expect(act(page, 'markRegions')).toHaveAttribute('aria-disabled', 'true');
         await expect(act(page, 'attach')).toHaveCount(0);
         await expect(act(page, 'hide')).toHaveCount(0);
         await expect(chips(page).locator('.mv-chip-x')).toHaveCount(0);
