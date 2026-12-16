@@ -1039,14 +1039,20 @@ export function cleanHeldPortraitCrops(data: StromData): number {
     let dropped = 0;
     for (const person of Object.values(data.persons ?? {}) as Person[]) {
         if (!person || typeof person !== 'object' || person.photoCropHeld === undefined) continue;
-        const held = person.photoCropHeld as unknown;
-        const union = isHeldPortraitCropShape(held) && held.partnershipId ? data.partnerships?.[held.partnershipId] : undefined;
-        if (person.photo && !person.photoSource && isHeldPortraitCropShape(held)
-            && (!held.partnershipId || (!!union && (union.person1Id === person.id || union.person2Id === person.id)))) continue;
+        if (heldPortraitCropHolds(data, person)) continue;
         delete person.photoCropHeld;
         dropped++;
     }
     return dropped;
+}
+
+/** The person's held crop (photoCropHeld) holds in `data`, by the rules of cleanHeldPortraitCrops. */
+export function heldPortraitCropHolds(data: StromData, person: Person): boolean {
+    const held = person.photoCropHeld as unknown;
+    if (!person.photo || person.photoSource || !isHeldPortraitCropShape(held)) return false;
+    if (!held.partnershipId) return true;
+    const union = data.partnerships?.[held.partnershipId];
+    return !!union && (union.person1Id === person.id || union.person2Id === person.id);
 }
 
 /** The person's portrait source (photoSource) holds in `data`, by the rules of cleanPortraitSources. */

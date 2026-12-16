@@ -22,7 +22,7 @@
  * dependencies (tests, the app's wiring in ui/research-ui.ts).
  */
 
-import type { Attachment, MediaPlace, PartnershipId, PersonId, PortraitSource, SourceExcerpt, StromData } from './types.js';
+import type { Attachment, HeldPortraitCrop, MediaPlace, PartnershipId, PersonId, PortraitSource, SourceExcerpt, StromData } from './types.js';
 import { personSourceIds } from './model-values.js';
 import {
     IMAGE_ASK_BYTES, IMAGE_BATCH, ImageBatchFailed, arrivedImageUrl, fetchImageBatch, imageConcurrency, isPendingImageUrl, pendingImageOf, pendingImageUrl,
@@ -30,7 +30,7 @@ import {
 } from './research-image-refs.js';
 import { imageSizeFromDataUrl } from './excerpts.js';
 import { dataUrlByteSize } from './photo.js';
-import { portraitSourceHolds } from './validation.js';
+import { heldPortraitCropHolds, portraitSourceHolds } from './validation.js';
 import { isPoolRef } from './image-ref.js';
 
 export type { ImageFailReason } from './research-image-refs.js';
@@ -102,9 +102,17 @@ export interface PendingImage {
      * Where portraits were cut from that need this image (its file, the
      * couple's photo, the person's own portrait not there yet): kept aside,
      * as validation would drop them, and put back once all they need is
-     * here (spec 116).
+     * here (spec 116). `held`: a crop held without its original
+     * (Person.photoCropHeld, spec 168 U3) waits for the portrait itself.
      */
-    portraits?: { personId: PersonId; source: PortraitSource }[];
+    portraits?: AsidePortrait[];
+}
+
+/** A portrait's source (`source`) or held crop (`held`) waiting aside for an image. */
+export interface AsidePortrait {
+    personId: PersonId;
+    source?: PortraitSource;
+    held?: HeldPortraitCrop;
 }
 
 /** One image put into the data. */
@@ -260,22 +268,27 @@ export function takePendingImages(data: StromData, previous?: StromData | null, 
 /**
  * A portrait cut from an image still on its way (a file, a couple's photo)
  * or whose own image is not there yet: its source waits aside with each of
- * the images it needs (`out` gets fresh person records without it).
+ * the images it needs (`out` gets fresh person records without it). A crop
+ * held without its original (photoCropHeld) waits aside likewise for the
+ * portrait itself, as validation drops it beside no portrait (1215).
  */
 function portraitsAside(out: StromData, pending: PendingImage[], input: StromData): void {
     const byKey = new Map(pending.map(p => [p.key, p]));
     for (const [id, p] of Object.entries(out.persons ?? {})) {
         const src = p?.photoSource;
-        if (!src) continue;
+        const held = !src ? p?.photoCropHeld : undefined;
+        if (!src && !held) continue;
         const needs = [
             byKey.get(`person:${id}:photo`),
-            src.attachmentId ? byKey.get(`media:${src.attachmentId}`) : undefined,
-            src.partnershipId ? byKey.get(`union:${src.partnershipId}:photo`) : undefined,
+            src?.attachmentId ? byKey.get(`media:${src.attachmentId}`) : undefined,
+            src?.partnershipId ? byKey.get(`union:${src.partnershipId}:photo`) : undefined,
         ].filter((e): e is PendingImage => !!e && (e.key.startsWith('media:') || e.expect === undefined));
         if (!needs.length) continue;
-        for (const e of needs) (e.portraits ??= []).push({ personId: id as PersonId, source: src });
+        for (const e of needs) (e.portraits ??= []).push(src ? { personId: id as PersonId, source: src } : { personId: id as PersonId, held });
         if (out.persons === input.persons) out.persons = { ...input.persons };
-        const { photoSource: _aside, ...rest } = p;
+        const rest = { ...p };
+        if (src) delete rest.photoSource;
+        else delete rest.photoCropHeld;
         out.persons[id as PersonId] = rest;
     }
 }
@@ -423,11 +436,17 @@ export function applyImageFills(data: StromData, fills: readonly ImageFill[]): F
     // A portrait's source back once all it was cut from is here (none of the user's in its place).
     for (const { entry } of fills) {
         if (!entry.portraits || !written.includes(entry.key)) continue;
-        for (const { personId, source } of entry.portraits) {
+        for (const { personId, source, held } of entry.portraits) {
             const p = data.persons?.[personId];
             if (!p || p.photoSource || !realImage(p.photo)) continue;
-            p.photoSource = source;
-            if (!portraitSourceHolds(data, p)) delete p.photoSource;
+            if (source) {
+                p.photoSource = source;
+                if (!portraitSourceHolds(data, p)) delete p.photoSource;
+                else delete p.photoCropHeld;
+            } else if (held && !p.photoCropHeld) {
+                p.photoCropHeld = held;
+                if (!heldPortraitCropHolds(data, p)) delete p.photoCropHeld;
+            }
         }
     }
     return written;
@@ -450,7 +469,7 @@ export interface PendingImageNote {
     mediaAfter?: string[];
     /** A crop waiting aside, without its image (likewise). */
     excerpt?: { record: Omit<SourceExcerpt, 'dataUrl'>; after: string[] };
-    portraits?: { personId: PersonId; source: PortraitSource }[];
+    portraits?: AsidePortrait[];
 }
 
 export type PendingImageNotes = Record<FieldKey, PendingImageNote>;

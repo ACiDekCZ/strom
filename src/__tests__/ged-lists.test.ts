@@ -24,6 +24,9 @@ import { UndoManager } from '../undo.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftSettings } from '../gift-tree.js';
 import { buildGiftPackage } from '../gift-package.js';
 import { researchGedcom } from '../ui/research-ui.js';
+import { applyImageFills, noteOf, pendingFromNotes, takePendingImages } from '../image-loads.js';
+import { findImageRefs } from '../research-image-refs.js';
+import { createHash } from 'node:crypto';
 import { blobBytes, readZipEntries } from './helpers/zip-read.js';
 import type { Attachment, DeletedItemMark, Partnership, PartnershipId, Person, PersonId, PersonList, StromData, TableView, TreeId } from '../types.js';
 
@@ -447,6 +450,36 @@ describe('1215: a crop whose original the tree does not hold as a picture', () =
         const p = byName(read(ged));
         expect(p.Svatobor.photoSource?.attachmentId).toBeDefined();
         expect(p.Svatobor.photoCropHeld).toBeUndefined();
+    });
+
+    it('first load over the bridge with the portraits still on their way (stand-ins): the held crops wait aside, come back with the portraits and go to the send unchanged', () => {
+        const bytes = Buffer.from(FACE.slice(FACE.indexOf(',') + 1), 'base64');
+        const faceSha = createHash('sha256').update(bytes).digest('hex');
+        const ref = ['2 FILE strom-image:' + faceSha, '3 _MIME image/png', '3 _WIDTH 2', '3 _HEIGHT 2', `3 _BYTES ${bytes.length}`];
+        const slim = RESEARCH_GED.split('\n').flatMap(l => l === `2 FILE ${FACE}` ? ref : [l]).join('\n');
+        const refs = new Map(findImageRefs(slim).map(r => [r.sha, r]));
+        const parsed = convertToStrom(parseGedcom(slim), { images: new Map(), pendingImages: refs }).data;
+        expect(Object.values(parsed.persons).filter(p => p.photoCropHeld).length).toBe(3);
+        // A new tree: no older portrait to keep meanwhile, so each portrait waits.
+        const { data, pending } = takePendingImages(parsed, null, refs);
+        expect(pending.filter(e => e.key.startsWith('person:')).length).toBe(3);
+        const stored = migrateData(JSON.parse(JSON.stringify(data)));
+        const held = (d: StromData): number => Object.values(d.persons).filter(p => p.photoCropHeld).length;
+        expect(held(stored)).toBe(0);
+        // Noted for the next session too (the index), not only this one.
+        const notes = Object.fromEntries(pending.map(e => [e.key, noteOf(e, true)]));
+        const later = migrateData(JSON.parse(JSON.stringify(data)));
+        expect(applyImageFills(stored, pending.map(entry => ({ entry, url: FACE })))).toHaveLength(pending.length);
+        const again = pendingFromNotes(later, JSON.parse(JSON.stringify(notes)));
+        expect(applyImageFills(later, again.map(entry => ({ entry, url: FACE })))).toHaveLength(3);
+        for (const d of [stored, later]) {
+            expect(held(d)).toBe(3);
+            const loaded = migrateData(JSON.parse(JSON.stringify(d)));
+            expect(held(loaded)).toBe(3);
+            expect(cropLines(exportToGedcom(loaded, 'P', full).content)).toEqual(cropLines(RESEARCH_GED));
+            const sent = researchGedcom(loaded, 'P', { id: 'r-1215' }, 'line', false, false, undefined, researchMediaOut({ features: ['app.media', 'app.records'] }));
+            expect(cropLines(sent)).toEqual(cropLines(RESEARCH_GED));
+        }
     });
 
     it('a new portrait or a crop made here drops the held crop; a malformed one goes on load', () => {
