@@ -418,19 +418,22 @@ test('the legend lists the quarters with an unknown grandparent and the eighths,
     // Hovering a row highlights its line for a moment.
     const opacity = (cls: string) => page.locator(`path.map-path-line[data-cls="${cls}"]`).first().getAttribute('opacity').then(Number);
     const away = () => page.mouse.move(400, 400);
+    // The other lines at 0.35 (spec 145 T19 R7); the rows never fade.
     await rows.nth(1).hover();
-    await expect.poll(() => opacity('q0')).toBeLessThan(0.2);
-    await expect(rows.nth(0)).toHaveClass(/is-dim/);
+    await expect.poll(() => opacity('q0')).toBeLessThan(0.4);
+    await expect(rows.nth(1)).toHaveClass(/is-focus/);
+    await expect(rows.nth(0)).not.toHaveClass(/is-dim/);
+    await expect(rows.nth(0)).toHaveCSS('opacity', '1');
     await away();
     await expect.poll(() => opacity('q0')).toBeGreaterThan(0.5);
-    await expect(rows.nth(0)).not.toHaveClass(/is-dim/);
+    await expect(rows.nth(1)).not.toHaveClass(/is-focus/);
 
     // A press pins a line: the others fade, its row stays; a second press or Escape lets go.
     await rows.nth(0).click();
     await away();
     await expect(rows.nth(0)).toHaveAttribute('aria-pressed', 'true');
-    await expect(rows.nth(1)).toHaveClass(/is-dim/);
-    expect(await opacity('q1')).toBeLessThan(0.2);
+    await expect(rows.nth(1)).toHaveCSS('opacity', '1');
+    expect(await opacity('q1')).toBeLessThan(0.4);
     expect(await opacity('q0')).toBeGreaterThan(0.5);
     await rows.nth(0).click();
     await away();
@@ -514,9 +517,9 @@ test('"All" in the legend colours every line by its family line, lists the lines
     await rows.nth(1).click();
     await page.mouse.move(400, 400);
     await expect(rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
-    await expect(rows.nth(0)).toHaveClass(/is-dim/);
+    await expect(rows.nth(0)).not.toHaveClass(/is-dim/);
     const pinned = await opacities();
-    expect(pinned.some(([, o]) => o < 0.2)).toBe(true);
+    expect(pinned.some(([, o]) => o < 0.4)).toBe(true);
     expect(pinned.some(([s, o]) => s !== 'var(--text)' && o > 0.5)).toBe(true);
 
     // Remembered on this device: a new start keeps it; Quarters brings today's colours back.

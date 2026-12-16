@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
     LINE_TOKENS, LINE_CASING, lineTokenHex, lineColorVar, lineDash, lineCap, lineWidth, lineStyle, pathLineOpacity,
-    pathFades, pointFill, pointSize, sortLineClasses, lineSwatch, lineQuarterOf,
+    pathFades, pointFill, pointSize, sortLineClasses, lineSwatch, lineQuarterOf, LINE_FOCUS_DIM, CASING_EXTRA,
 } from '../map-line-colors.js';
 import { contrastRatio } from '../fan-colors.js';
 
@@ -84,10 +84,19 @@ describe('line patterns, widths and opacity', () => {
         expect(pathLineOpacity(200)).toBe(0.55);
     });
 
-    it('a highlighted line leaves the others at 0.15 and the trunk at 0.3', () => {
-        expect(lineStyle('q1', { age: 0, focus: 'q2' }).opacity).toBeCloseTo(0.15, 6);
-        expect(lineStyle('trunk', { age: 0, focus: 'q2' }).opacity).toBeCloseTo(0.3, 6);
+    it('a highlighted line leaves the others at 0.35 and the trunk at 0.5, the points at 0.5, the rows not dimmed (spec 145 T19 R7)', () => {
+        expect(LINE_FOCUS_DIM).toEqual({ line: 0.35, trunk: 0.5, point: 0.5, row: 1 });
+        expect(lineStyle('q1', { age: 0, focus: 'q2' }).opacity).toBeCloseTo(0.35, 6);
+        expect(lineStyle('trunk', { age: 0, focus: 'q2' }).opacity).toBeCloseTo(0.5, 6);
         expect(lineStyle('q2', { age: 0, focus: 'q2' }).opacity).toBe(1);
+    });
+
+    it('while a line is hidden the trunk is drawn thinner, 3 px (spec 145 T19 R8)', () => {
+        expect(lineStyle('trunk', { age: 40, fade: false, trunkThin: true })).toMatchObject({ width: 3, casingWidth: 3 + CASING_EXTRA });
+        expect(lineStyle('trunk', { age: 40, fade: false })).toMatchObject({ width: 4.5 });
+        // Other lines keep their width.
+        expect(lineStyle('q1', { age: 40, fade: false, trunkThin: true }).width).toBe(3);
+        expect(lineStyle('q1', { age: 5, trunkThin: true }).width).toBe(4);
     });
 });
 
@@ -115,7 +124,7 @@ describe('points and swatches', () => {
         expect(lineStyle('q2', { age: 40, fade: false }).opacity).toBe(1);
         expect(lineStyle('trunk', { age: 2, fade: false })).toMatchObject({ width: 4.5, opacity: 1 });
         // A highlighted line still dims the others.
-        expect(lineStyle('q1', { age: 0, focus: 'q2', fade: false }).opacity).toBeCloseTo(0.15, 6);
+        expect(lineStyle('q1', { age: 0, focus: 'q2', fade: false }).opacity).toBeCloseTo(0.35, 6);
         // The default fades as before (the map without a chosen person's end).
         expect(lineStyle('e1', { age: 5 })).toMatchObject({ width: 4, opacity: pathLineOpacity(5) });
     });

@@ -570,6 +570,14 @@ export class UIClass {
     mapLineFocus: number | null = null;
     /** The line a legend row highlights while the pointer is over it (wins over the pinned one). */
     mapLineHover: number | null = null;
+    /**
+     * The family lines hidden on the path (spec 145 T19 §6): a quarter `q0…q3`, an eighth `e0…e7`, a family
+     * line's RodId or `none` (without a line). Only for this path and this choice of colours: another person,
+     * Quarters · Eighths · All or no line colours show every line again. A new set on each change.
+     */
+    mapLineHidden: ReadonlySet<string> = new Set();
+    /** "Other · N lines" of the legend's All is unfolded into its lines (until the path changes). */
+    mapRodOtherOpen = false;
 
     // Surname-spellings dialog: what is picked, and what to return to.
     surnamePicks: string[] = [];

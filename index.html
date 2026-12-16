@@ -15513,7 +15513,6 @@
         }
         button.map-lines-row { cursor: pointer; }
         .map-lines-row.is-focus { background: var(--surface-2); }
-        .map-lines-row.is-dim { opacity: 0.45; }
         .map-lines-swatch { height: 5px; border-radius: 3px; box-sizing: border-box; }
         .map-lines-row[data-cls="q2"] .map-lines-swatch { height: 6px; }
         .map-lines-swatch.is-empty { height: 6px; border: 1.5px dashed var(--text-faint); background: transparent; }
@@ -15688,6 +15687,58 @@
         .map-lines-legend--sheet.map-lines-legend--land, .map-lines-und.is-sheet.is-land { max-height: 96%; }
         .map-lines-grip { flex: none; align-self: center; width: 40px; height: 4px; margin: 8px 0 0; border-radius: 2px; background: var(--border); }
         .map-lines-legend--sheet .map-lines-head, .map-lines-und.is-sheet .map-lines-und-head { padding-top: 6px; }
+
+        /* Spec 145 T19 §5–§7: the state of a pinned or hidden line under the head; a line's item = its box (shown or
+           hidden) · its row (a press pins it; Linka) · "Only this" (hover or focus; on a touch screen only in the state). */
+        .map-lines-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0 14px 4px;
+            font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
+        .map-lines-state b { color: var(--text); font-weight: 600; }
+        .map-lines-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; }
+        .map-lines-item.no-check { grid-template-columns: 28px minmax(0, 1fr); }
+        .map-lines-vis { display: flex; align-items: center; justify-content: center; width: 28px; height: 38px; padding: 0;
+            border: none; background: none; cursor: pointer; }
+        .map-lines-vis[aria-checked="true"] .map-lines-off-box, .map-lines-vis[aria-checked="mixed"] .map-lines-off-box {
+            border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+        .map-lines-item .map-lines-row { padding-left: 4px; }
+        .map-lines-item.is-sub .map-lines-row { padding-left: 16px; }
+        .map-lines-row.sel-opt[data-sel-form="row"] { border-bottom: 0; border-radius: 0; color: var(--text); }
+        .map-lines-caret { font-size: 10px; color: var(--text-faint); }
+        .map-lines-only { padding: 0 8px; border: none; background: none; color: var(--primary-dark); font: inherit; font-size: 12px;
+            font-weight: 600; white-space: nowrap; cursor: pointer; visibility: hidden; }
+        .map-lines-item:focus-within .map-lines-only, .map-lines-item:has(> .map-lines-row[aria-pressed="true"]) .map-lines-only { visibility: visible; }
+        @media (hover: hover) {
+            .map-lines-item:hover .map-lines-only { visibility: visible; }
+            .map-lines-item:hover .map-lines-row { background: var(--surface-2); }
+            .map-lines-only:hover { text-decoration: underline; }
+            .map-lines-chip-x:hover { background: var(--surface-2); }
+        }
+        @media (pointer: coarse) {
+            .map-lines-vis { width: 44px; height: 48px; }
+            .map-lines-item, .map-lines-item.no-check { grid-template-columns: 44px minmax(0, 1fr); }
+            .map-lines-only { display: none; }
+        }
+        .map-lines-item.is-hidden .map-lines-swatch { height: 6px; border: 1.5px dashed var(--text-faint); background: transparent !important; }
+        .map-lines-item.is-hidden .map-lines-name { color: var(--text-faint); font-weight: 500; }
+        .map-lines-item.is-hidden .map-lines-sub { color: var(--text-faint); }
+        /* Folded (a phone's chip too) with a pinned or hidden line: the chip and a second part with the state and ×. */
+        .map-lines-chipset { position: absolute; top: 60px; right: 12px; z-index: 4; display: inline-flex; align-items: stretch;
+            max-width: calc(100% - 16px); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+            box-shadow: var(--shadow-sm); }
+        .map-lines-chipset[hidden] { display: none; }
+        .map-lines-chipset .map-lines-chip { position: static; flex: none; max-width: none; border: 0; box-shadow: none; background: none; }
+        .map-lines-chip-state { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 0 4px 0 10px;
+            border: 0; border-left: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 13px; }
+        .map-lines-chip-state .map-lines-swatch { width: 18px; flex: none; }
+        .map-lines-chip-state-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+        .map-lines-chip-x { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; align-self: stretch;
+            padding: 0; border: none; border-radius: 0 var(--r-md) var(--r-md) 0; background: none; color: var(--text-light); font-size: 16px; cursor: pointer; }
+        .map-lines-chipset :focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+        .map-lines-chipset.is-phone { top: auto; right: auto; left: 8px; bottom: 74px; }
+        .map-lines-chipset.is-phone .map-lines-chip { flex: none; }
+        .map-lines-chipset.is-inline { position: static; flex: none; max-width: none; box-shadow: 0 4px 14px rgba(0,0,0,0.16); }
+        @media (pointer: coarse) { .map-lines-chip-x { width: 44px; } }
+        @media (max-width: 640px) { .map-lines-chipset:not(.is-phone) { display: none; } }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .map-lines-chipset:not(.is-phone) { display: none; } }
 
         .map-status {
             position: absolute;

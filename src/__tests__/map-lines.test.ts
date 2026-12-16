@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     buildPathModel, pathSegments, pathPoints, pathPlaySchedule, pathAddedIn, pathLastAdded,
-    lineClassOf, pointClassOf, PATH_PLAY_MS, PathModel, hasAncestorOnMap, pathUnlocatedPlaces,
+    lineClassOf, pointClassOf, PATH_PLAY_MS, PathModel, hasAncestorOnMap, pathUnlocatedPlaces, filterPathModel,
 } from '../map-lines.js';
 import { placeKey } from '../places.js';
 import { StromData, Person, PersonId, PlaceGeo, LifeEvent } from '../types.js';
@@ -312,6 +312,63 @@ describe('implex', () => {
         expect(pt.personIds).toEqual(['p']);
         expect(pt.ancestors).toHaveLength(2);
         expect(pathPoints(m, 2000, 'quarter').filter(p => p.key === 'misto p')).toHaveLength(1);
+    });
+});
+
+describe('hiding lines (spec 145 T19 §6, filterPathModel)', () => {
+    const m = buildPathModel(family(), id('t'));
+
+    it('keeps the trunk (parents, grandparents) and the kept lines; links only between kept ancestors', () => {
+        const f = filterPathModel(m, a => a.quarter === 3);
+        const kept = new Set(f.ancestors.map(a => a.personId));
+        // The trunk stays whole (generations 1 and 2), of the others only the mother's mother's line.
+        expect([...kept].sort()).toEqual(['f', 'ff', 'fm', 'm', 'mf', 'mm', 'mmf', 'mmm']);
+        expect(kept.has(id('fff'))).toBe(false);
+        expect(f.onMap.every(a => kept.has(a.personId))).toBe(true);
+        for (const l of f.links) {
+            expect(f.ancestors.some(a => a.rel === l.parentRel)).toBe(true);
+        }
+        expect(f.links.some(l => l.parentRel === 8 || l.parentRel === 9)).toBe(false);
+        expect(f.onMapCount).toBe(f.onMap.length);
+        expect(f.points.has('misto fff')).toBe(false);
+        expect(f.points.has('misto mmf')).toBe(true);
+        expect(f.points.has('misto t')).toBe(true);
+    });
+
+    it('the time bar’s bounds, the target and the missing stay as in the whole path', () => {
+        const f = filterPathModel(m, () => false);
+        expect(f.yearFrom).toBe(m.yearFrom);
+        expect(f.yearTo).toBe(m.yearTo);
+        expect(f.target).toBe(m.target);
+        expect(f.missing).toBe(m.missing);
+        // Only the trunk is left.
+        expect(f.ancestors.every(a => a.gen <= 2)).toBe(true);
+        expect(f.quarters.map(q => q?.count)).toEqual([1, 1, 1, 1]);
+    });
+
+    it('nothing dropped: the same model', () => {
+        expect(filterPathModel(m, () => true)).toBe(m);
+    });
+
+    it('implex only among the kept: a person kept on one path loses the other', () => {
+        const d = tree([
+            born('t', 'male', ['f', 'm'], 1958),
+            born('f', 'male', ['ff', 'fm'], 1925),
+            born('m', 'female', ['mf', 'mm'], 1930),
+            born('ff', 'male', [], 1890),
+            born('fm', 'female', ['p', 'pw'], 1895),
+            born('mf', 'male', ['p', 'pw'], 1898),
+            born('mm', 'female', [], 1900),
+            born('p', 'male', [], 1860),
+            born('pw', 'female', [], 1862),
+        ]);
+        const whole = buildPathModel(d, id('t'));
+        expect(whole.implex).toHaveLength(2);
+        const f = filterPathModel(whole, a => a.quarter === 1);
+        expect(f.implex).toEqual([]);
+        expect(rec(f, 'p').map(a => a.rel)).toEqual([10]);
+        expect(f.quarters[1]!.count).toBe(whole.quarters[1]!.count);
+        expect(f.quarters[2]!.count).toBeLessThan(whole.quarters[2]!.count);
     });
 });
 

@@ -40,6 +40,7 @@ test('Places · Houses: Houses draws the house as a pill, the house without a lo
     await expect(seg.getByRole('button', { name: 'Places' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.map-markers .map-path-house')).toHaveCount(0);
 
+    await expect(page.locator('.map-lines-legend button.map-lines-row').first().locator('.map-lines-sub')).not.toContainText('main house');
     const framed = await page.evaluate(() => [window.Strom.UI.mapCenter, window.Strom.UI.mapZoom]);
     await seg.getByRole('button', { name: 'Houses' }).click();
     await expect(seg.getByRole('button', { name: 'Houses' })).toHaveAttribute('aria-pressed', 'true');
@@ -62,6 +63,9 @@ test('Places · Houses: Houses draws the house as a pill, the house without a lo
     await expect(legend.locator('.map-lines-houses')).toHaveText(
         '3 ancestors in houses, 3 in the town only. The location is known for 1 of 2 houses.');
     await expect(legend.locator('.map-lines-key li')).toHaveText([/house with a location$/, /house without a location, town point$/, /town only$/]);
+    // A line's row names its main house, unbroken (spec 145 T19 §7); Places leaves it out.
+    const sub0 = legend.locator('button.map-lines-row').first().locator('.map-lines-sub');
+    await expect(sub0).toHaveText(/ · main house čp.\u00a016\u00a0Eta$/);
 
     // Remembered on this device.
     expect(await page.evaluate(() => localStorage.getItem('strom.map.pathUnit'))).toBe('houses');

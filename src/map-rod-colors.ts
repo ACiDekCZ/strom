@@ -140,12 +140,12 @@ export function mapRodCss(): string {
 /**
  * The style of one path line in the family lines' colours: the parent's
  * line's colour, solid (the trunk keeps its look). `focus`: the highlighted
- * line; a line of another one fades (the trunk less). `fade`: as lineStyle.
+ * line; a line of another one fades (the trunk less). `fade`, `trunkThin` (the trunk thinner while a line is hidden): as lineStyle.
  */
 export function mapRodLineStyle(
-    seg: { cls: LineClass; age: number; group?: string | null }, rods: MapRods, focus: RodId | null, fade = true,
+    seg: { cls: LineClass; age: number; group?: string | null }, rods: MapRods, focus: RodId | null, fade = true, trunkThin = false,
 ): LineStyle {
-    const st = lineStyle(seg.cls, { age: seg.age, fade });
+    const st = lineStyle(seg.cls, { age: seg.age, fade, trunkThin });
     const trunk = seg.cls === 'trunk';
     if (!trunk) {
         const id = (seg.group ?? null) as RodId | null;

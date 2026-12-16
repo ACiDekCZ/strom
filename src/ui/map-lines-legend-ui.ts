@@ -26,6 +26,9 @@ import { yearOf } from '../dates.js';
 import { branchClass, genOfRel, PATH_HOUSE_KEY, pathUnlocatedPlaces, pointClassOf, type BranchInfo, type LineClass, type LineMode, type PathModel } from '../map-lines.js';
 import { lineSwatch, lineColorVar, pointFill, sortLineClasses } from '../map-line-colors.js';
 import { MAP_ROD_ROWS, mapRodColorOf, mapRodOf, mapRodPointFill, mapRodVar, type MapRods } from '../map-rod-colors.js';
+import { houseLabel, type TreeHouse } from '../houses.js';
+import { rodHouses } from '../rods-overview.js';
+import { treeHousesNow } from './map-houses-ui.js';
 import { SettingsManager } from '../settings.js';
 import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import { uiModule } from './module.js';
@@ -71,10 +74,24 @@ function knownLines(model: PathModel, mode: LineMode): number[] {
     return list.flatMap((b, i) => (b ? [i] : []));
 }
 
+/** A line's box in the legend: shown (✓), hidden, or for a group some of it (mixed, –). `act` vis: one key. */
+function visBox(esc: (t: string) => string, hidden: ReadonlySet<string>, keys: string[], name: string, act = 'vis'): string {
+    const off = keys.filter(k => hidden.has(k)).length;
+    const checked = off === 0 ? 'true' : off === keys.length ? 'false' : 'mixed';
+    return `<button type="button" class="map-lines-vis" role="checkbox" aria-checked="${checked}" data-act="${act}"`
+        + `${act === 'vis' ? ` data-key="${esc(keys[0])}"` : ''} aria-label="${esc(strings.map.linesShowRod(name))}">`
+        + `<span class="map-lines-off-box" aria-hidden="true">${checked === 'true' ? '✓' : checked === 'mixed' ? '–' : ''}</span></button>`;
+}
+
+/** "Only this" of a row (on a touch screen only in the state line of a pinned line). */
+function onlyBtn(esc: (t: string) => string, key: string): string {
+    return `<button type="button" class="map-lines-only" data-act="only" data-key="${esc(key)}">${esc(strings.map.linesOnlyShort)}</button>`;
+}
+
 export const mapLinesLegendMethods = uiModule({
-    /** The legend has something to show: the path is on and an ancestor is on the map. */
+    /** The legend has something to show: the path is on and an ancestor is on the map (hidden lines count too). */
     mapLinesLegendShown(): boolean {
-        const model = this.mapPathModel();
+        const model = this.mapPathFullModel();
         return !!model && model.onMapCount > 0;
     },
 
@@ -83,22 +100,106 @@ export const mapLinesLegendMethods = uiModule({
         return this.mapLineHover ?? this.mapLineFocus;
     },
 
+    /** The key (mapLineHidden) of the legend's row `i` in the mode: `q2`, `e5`, or the family line's id. */
+    mapLineKeyAt(i: number): string | null {
+        const rods = this.mapPathRods();
+        if (rods) return rods.rows[i]?.id ?? null;
+        return `${this.mapLineMode === 'eighth' ? 'e' : 'q'}${i}`;
+    },
+
     /**
-     * The legend's content (head, rows, foot) for the panel on the right or a
-     * phone's sheet (`sheet`: the head's ▴ closes it with ×). Empty without
-     * the path.
+     * The keys of every line the legend can hide in the mode: the known
+     * quarters or eighths with an ancestor on the map, or every family line
+     * (and `none` for the ancestors without one).
+     */
+    mapLineKeys(): string[] {
+        const model = this.mapPathFullModel();
+        if (!model) return [];
+        const rods = this.mapPathRods();
+        if (rods) return [...rods.rows.map(r => r.id as string), ...(rods.noRod > 0 ? ['none'] : [])];
+        const eighth = this.mapLineMode === 'eighth';
+        return (eighth ? model.eighths : model.quarters).flatMap((b, i) => (b && b.count > 0 ? [`${eighth ? 'e' : 'q'}${i}`] : []));
+    },
+
+    /** The name of the legend's row `i` as a sentence says it ("Kvitelka", "3 · Kvitelka"); '' when none. */
+    mapLineNameAt(i: number): string {
+        const model = this.mapPathFullModel();
+        if (!model) return '';
+        const rods = this.mapPathRods();
+        if (rods) return rods.rows[i]?.label ?? '';
+        const mode = this.mapLineMode;
+        return branchName(mode, i, (mode === 'eighth' ? model.eighths : model.quarters)[i] ?? null);
+    },
+
+    /** The swatch of the legend's row `i` (the chip's state). */
+    mapLineSwatchAt(i: number): string {
+        const rods = this.mapPathRods();
+        if (rods) return mapRodVar(rods.rows[i]?.slot);
+        return lineSwatch(branchClass(this.mapLineMode, i), true);
+    },
+
+    /**
+     * By houses (spec 145 T19 §7): the main house of each line as its row says it ("čp. 16 Bělokamen", unbreakable):
+     * a quarter's or an eighth's the house with the most of its ancestors on the path, a family line's its main house
+     * (rodHouses). Empty by places.
+     */
+    mapLinesHouseTexts(model: PathModel): Map<string, string> {
+        const out = new Map<string, string>();
+        if (!model.houseTowns || this.mapPathUnit() !== 'houses') return out;
+        const say = (h: TreeHouse): string => `${houseLabel(h.text)} ${h.ref.town.replace(/\s+/gu, ' ')}`;
+        const rods = this.mapPathRods();
+        if (rods) {
+            const { houses } = treeHousesNow();
+            for (const r of rods.rows) {
+                const rod = rods.index.rods.get(r.id);
+                const main = rod ? rodHouses(DataManager.getData(), rod, houses).main[0] : undefined;
+                if (main) out.set(r.id, say(main.house));
+            }
+            return out;
+        }
+        const eighth = this.mapLineMode === 'eighth';
+        const byLine = new Map<string, Map<string, Set<PersonId>>>();
+        for (const a of model.onMap) {
+            const i = eighth ? a.eighth : a.quarter;
+            if (!a.houseId || i < 0) continue;
+            const key = `${eighth ? 'e' : 'q'}${i}`;
+            let houses = byLine.get(key);
+            if (!houses) byLine.set(key, houses = new Map());
+            let who = houses.get(a.houseId);
+            if (!who) houses.set(a.houseId, who = new Set());
+            who.add(a.personId);
+        }
+        for (const [key, houses] of byLine) {
+            let best: string | null = null, most = 0;
+            for (const [id, who] of houses) if (who.size > most) { best = id; most = who.size; }
+            const h = best ? this.mapTreeHouse(best) : null;
+            if (h) out.set(key, say(h));
+        }
+        return out;
+    },
+
+    /**
+     * The legend's content (head, the state of a pinned or hidden line, rows,
+     * foot) for the panel on the right or a phone's sheet (`sheet`: the
+     * head's ▴ closes it with ×). Empty without the path.
      */
     mapLinesLegendHtml(opts: { sheet?: boolean } = {}): string {
-        const model = this.mapPathModel();
+        const model = this.mapPathFullModel();
         if (!model || model.onMapCount === 0) return '';
         const m = strings.map;
         const esc = (t: string): string => this.escapeHtml(t);
         const mode = this.mapLineMode;
         const colors = this.mapLineColors;
         const rods = this.mapPathRods();
-        const hi = colors ? this.mapLineHighlight() : null;
+        const hover = colors ? this.mapLineHover : null;
+        const hidden = this.mapLineHidden;
         const knownE = model.eighths.filter(Boolean).length;
         const eighthsOff = knownE < 2;
+        const houseTexts = colors ? this.mapLinesHouseTexts(model) : new Map<string, string>();
+        const withHouse = (sub: string, key: string): string => {
+            const h = houseTexts.get(key);
+            return h ? `${sub} · ${m.linesHouseMain(h)}` : sub;
+        };
 
         const close = opts.sheet
             ? `<button type="button" class="map-lines-collapse" data-act="collapse" aria-label="${esc(strings.buttons.close)}" title="${esc(strings.buttons.close)}">×</button>`
@@ -116,34 +217,54 @@ export const mapLinesLegendMethods = uiModule({
                 ${close}
             </div>`;
 
-        // A row of a known line: its swatch (the line's pattern), surname and "relation · N ancestors".
+        // Under the head: a pinned line (§5), else the lines shown (§6); a pinned line wins (the chip then says what is hidden).
+        let state = '';
+        if (colors && this.mapLineFocus !== null) {
+            const name = this.mapLineNameAt(this.mapLineFocus);
+            const text = esc(m.linesPinned(name)).replace(esc(name), `<b>${esc(name)}</b>`);
+            state = `<p class="map-lines-state"><span>${text}</span>`
+                + `<button type="button" class="map-lines-link" data-act="only-pinned">${esc(m.linesOnly)}</button>`
+                + `<button type="button" class="map-lines-link" data-act="unpin">${esc(m.linesUnpin)} ×</button></p>`;
+        } else if (colors && hidden.size > 0) {
+            const keys = this.mapLineKeys();
+            const shown = keys.filter(k => !hidden.has(k)).length;
+            state = `<p class="map-lines-state"><span>${esc(m.linesShown(shown, keys.length))}</span>`
+                + `<button type="button" class="map-lines-link" data-act="all">${esc(m.linesAllRods)}</button></p>`;
+        }
+
+        const vis = (keys: string[], name: string): string => visBox(esc, hidden, keys, name);
+        const only = (key: string): string => onlyBtn(esc, key);
+        const textHtml = (name: string, sub: string): string =>
+            `<span class="map-lines-text"><span class="map-lines-name">${esc(name)}</span>${sub ? `<span class="map-lines-sub">${esc(sub)}</span>` : ''}</span>`;
+        // A row of a known line: its box, the row (its swatch, surname and "relation · N ancestors"; a press pins it), "Only this".
         const row = (i: number, cls: LineClass, name: string, sub: string, label: string, title = ''): string => {
-            const pinned = this.mapLineFocus === i;
-            const state = hi === null ? '' : hi === i ? ' is-focus' : ' is-dim';
-            return `<button type="button" class="map-lines-row${state}" data-line="${i}" data-cls="${cls}" aria-pressed="${pinned}" aria-label="${esc(label)}"${title ? ` title="${esc(title)}"` : ''}>`
-                + `<span class="map-lines-swatch" aria-hidden="true" style="background: ${lineSwatch(cls, true)};"></span>`
-                + `<span class="map-lines-text"><span class="map-lines-name">${esc(name)}</span><span class="map-lines-sub">${esc(sub)}</span></span></button>`;
+            const key = branchClass(mode, i);
+            const off = hidden.has(key);
+            return `<div class="map-lines-item${off ? ' is-hidden' : ''}">${vis([key], name)}`
+                + `<button type="button" class="map-lines-row sel-opt${hover === i ? ' is-focus' : ''}" data-sel-form="row" data-line="${i}" data-cls="${cls}"`
+                + ` aria-pressed="${this.mapLineFocus === i}" aria-label="${esc(label)}"${title ? ` title="${esc(title)}"` : ''}>`
+                + `<span class="map-lines-swatch" aria-hidden="true" style="background: ${lineSwatch(cls, true)};"></span>${textHtml(name, sub)}</button>`
+                + `${only(key)}</div>`;
         };
+        const plain = (inner: string): string => `<div class="map-lines-item no-check"><span></span>${inner}</div>`;
         const unknown = (name: string): string =>
-            `<div class="map-lines-row is-unknown${hi !== null ? ' is-dim' : ''}"><span class="map-lines-swatch is-empty" aria-hidden="true"></span>`
-            + `<span class="map-lines-text"><span class="map-lines-name">${esc(name)}</span></span></div>`;
+            plain(`<div class="map-lines-row is-unknown"><span class="map-lines-swatch is-empty" aria-hidden="true"></span>${textHtml(name, '')}</div>`);
         // A known line none of whose ancestors is on the timeline (no date or place): muted like an
-        // unknown line, nothing to highlight, "off the timeline" in place of "0 ancestors".
+        // unknown line, nothing to highlight or hide, "off the timeline" in place of "0 ancestors".
         const offTimeline = (i: number, cls: LineClass, name: string, sub: string, title = ''): string =>
-            `<div class="map-lines-row is-unknown is-off-timeline${hi !== null ? ' is-dim' : ''}" data-off-line="${i}" data-cls="${cls}"${title ? ` title="${esc(title)}"` : ''}>`
-            + `<span class="map-lines-swatch is-empty" aria-hidden="true"></span>`
-            + `<span class="map-lines-text"><span class="map-lines-name">${esc(name)}</span><span class="map-lines-sub">${esc(sub)}</span></span></div>`;
+            plain(`<div class="map-lines-row is-unknown is-off-timeline" data-off-line="${i}" data-cls="${cls}"${title ? ` title="${esc(title)}"` : ''}>`
+                + `<span class="map-lines-swatch is-empty" aria-hidden="true"></span>${textHtml(name, sub)}</div>`);
 
         let rows = '';
         if (colors) {
             const parts: string[] = [];
-            if (rods) parts.push(...this.mapRodRowsHtml(rods, hi));
+            if (rods) parts.push(...this.mapRodRowsHtml(rods, houseTexts));
             else if (mode === 'quarter') {
                 model.quarters.forEach((q, i) => {
                     const rel = quarterRel(i);
                     parts.push(!q ? unknown(m.linesUnknown(rel, i % 2 === 1))
                         : q.count === 0 ? offTimeline(i, branchClass('quarter', i), q.surname, `${rel} · ${m.linesOffTimeline}`)
-                        : row(i, branchClass('quarter', i), q.surname, m.linesRow(rel, q.count), `${q.surname} · ${m.linesRow(rel, q.count)}`));
+                        : row(i, branchClass('quarter', i), q.surname, withHouse(m.linesRow(rel, q.count), `q${i}`), `${q.surname} · ${m.linesRow(rel, q.count)}`));
                 });
             } else {
                 model.quarters.forEach((q, qi) => {
@@ -157,22 +278,25 @@ export const mapLinesLegendMethods = uiModule({
                         // "1 · Surname" over "6 ancestors"; the relation only in the title and the label.
                         parts.push(!b ? unknown(`${e + 1} · ${m.linesUnknown(relE, j === 1)}`)
                             : b.count === 0 ? offTimeline(e, branchClass('eighth', e), `${e + 1} · ${b.surname}`, m.linesOffTimeline, relE)
-                            : row(e, branchClass('eighth', e), `${e + 1} · ${b.surname}`, m.linesAncestors(b.count),
+                            : row(e, branchClass('eighth', e), `${e + 1} · ${b.surname}`, withHouse(m.linesAncestors(b.count), `e${e}`),
                                 `${e + 1} · ${b.surname} · ${m.linesRow(relE, b.count)}`, relE));
                     }
                 });
             }
-            parts.push(`<div class="map-lines-row is-trunk${hi !== null ? ' is-dim' : ''}"><span class="map-lines-swatch is-trunk" aria-hidden="true"></span>`
-                + `<span class="map-lines-text"><span class="map-lines-name">${esc(m.linesTrunk)}</span></span></div>`);
+            // The trunk always stays; while a line is hidden it is drawn thinner (R8).
+            parts.push(plain(`<div class="map-lines-row is-trunk"><span class="map-lines-swatch is-trunk" aria-hidden="true"></span>`
+                + `${textHtml(m.linesTrunk, hidden.size > 0 ? m.linesTrunkStays : '')}</div>`));
             rows = `<div class="map-lines-rows">${parts.join('')}</div>`;
         }
 
-        // The foot: implex, the cut, the ancestors off the timeline, no line colours.
+        // The foot (§7): the houses (by houses), implex, the cut, the ancestors off the timeline, the places without
+        // a location, no line colours.
         const foot: string[] = [];
-        const implex = colors && !rods ? this.mapLinesImplexText(model, mode) : '';
+        if (model.houseTowns) foot.push(this.mapPathHousesFootHtml(model));
+        // Implex only while both of its lines are shown.
+        const implex = colors && !rods ? this.mapLinesImplexText(this.mapPathModel() ?? model, mode) : '';
         if (implex) foot.push(`<p class="map-lines-implex">${esc(implex)}</p>`);
         foot.push(`<p class="map-lines-cut"${this.mapLinesCutKey() ? '' : ' hidden'}>${this.mapLinesCutHtml()}</p>`);
-        if (model.houseTowns) foot.push(this.mapPathHousesFootHtml(model));
         if (model.missing.length > 0) {
             foot.push(`<p class="map-lines-undated">${esc(m.pathUndated(model.missing.length))} `
                 + `<button type="button" class="map-lines-link" data-act="undated" aria-haspopup="dialog" aria-expanded="${undatedOpen}">${esc(m.pathUndatedList)}</button></p>`);
@@ -185,7 +309,7 @@ export const mapLinesLegendMethods = uiModule({
         }
         foot.push(`<button type="button" class="map-lines-off" data-act="colors" role="checkbox" aria-checked="${!colors}">`
             + `<span class="map-lines-off-box" aria-hidden="true">${colors ? '' : '✓'}</span>${esc(m.linesOff)}</button>`);
-        return head + rows + `<div class="map-lines-foot">${foot.join('')}</div>`;
+        return head + state + rows + `<div class="map-lines-foot">${foot.join('')}</div>`;
     },
 
     /**
@@ -279,27 +403,30 @@ export const mapLinesLegendMethods = uiModule({
         const phone = layout !== 'wide';
         if (lastLayout !== null && lastLayout !== layout) {
             // Another layout (a window resized, a phone turned): its own chip and panel.
-            container.querySelectorAll('.map-lines-legend, .map-lines-chip').forEach(el => el.remove());
+            container.querySelectorAll('.map-lines-legend, .map-lines-chipset, .map-lines-chip').forEach(el => el.remove());
             if (undatedOpen) this.closeMapLinesUndated(false);
             sheetOpen = false;
         }
         lastLayout = layout;
         let panel = container.querySelector<HTMLElement>('.map-lines-legend');
         let chip = container.querySelector<HTMLElement>('.map-lines-chip');
+        let chipset = container.querySelector<HTMLElement>('.map-lines-chipset');
         const shown = this.mapTimeOn && this.mapLinesLegendShown();
         if (!shown) {
             panel?.remove();
             chip?.remove();
+            chipset?.remove();
             sheetOpen = false;
             container.classList.remove('has-lines-legend');
             this.closeMapLinesUndated(false);
             return;
         }
-        const model = this.mapPathModel()!;
+        const model = this.mapPathFullModel()!;
         // Keep the focus on the same control across the rebuild.
         const active = document.activeElement as HTMLElement | null;
-        const was = active && (panel?.contains(active) || chip?.contains(active))
-            ? { act: active.dataset.act ?? '', line: active.dataset.line ?? '', mode: active.dataset.mode ?? '', chip: chip?.contains(active) ?? false }
+        const inChip = !!active && !!(chipset ?? chip)?.contains(active);
+        const was = active && (panel?.contains(active) || inChip)
+            ? { act: active.dataset.act ?? '', line: active.dataset.line ?? '', mode: active.dataset.mode ?? '', key: active.dataset.key ?? '', chip: inChip }
             : null;
 
         const wantChip = phone || this.mapLegendCollapsed;
@@ -317,10 +444,36 @@ export const mapLinesLegendMethods = uiModule({
             chip.classList.toggle('is-inline', layout === 'land');
             if (phone) chip.setAttribute('aria-haspopup', 'dialog');
             chip.setAttribute('aria-expanded', String(phone && sheetOpen));
+            // A pinned or a hidden line (spec 145 T19 §5–§6): the chip gets a part with the state and × beside it.
+            const state = this.mapLinesChipState();
+            if (state) {
+                if (!chipset) {
+                    chipset = document.createElement('div');
+                    chipset.className = 'map-lines-chipset';
+                    chipset.addEventListener('click', (e: Event) => {
+                        if (!(e.target as HTMLElement).closest('.map-lines-chip-x')) return;
+                        if (this.mapLineFocus !== null) this.toggleMapLineFocus(this.mapLineFocus);
+                        else this.showAllMapLines();
+                        document.querySelector<HTMLElement>('#map-container .map-lines-chip')?.focus();
+                    });
+                }
+                chipset.classList.toggle('is-phone', phone);
+                chipset.classList.toggle('is-inline', layout === 'land');
+                if (chip.parentElement !== chipset) chipset.prepend(chip);
+                chipset.querySelectorAll(':scope > :not(.map-lines-chip)').forEach(el => el.remove());
+                chip.insertAdjacentHTML('afterend', `<span class="map-lines-chip-state">`
+                    + (state.swatch ? `<span class="map-lines-swatch" aria-hidden="true" style="background: ${state.swatch};"></span>` : '')
+                    + `<span class="map-lines-chip-state-text" title="${this.escapeHtml(state.text)}">${this.escapeHtml(state.text)}</span></span>`
+                    + `<button type="button" class="map-lines-chip-x" data-act="chip-x" aria-label="${this.escapeHtml(state.x)}" title="${this.escapeHtml(state.x)}">×</button>`);
+            } else if (chipset) {
+                chipset.remove();
+                chipset = null;
+            }
+            const outer = chipset ?? chip;
             // Sideways: in the top row after the person's chip; elsewhere on the map itself.
             const pathChip = layout === 'land' ? container.querySelector<HTMLElement>('.map-topleft .map-path-row') : null;
-            if (pathChip) { if (pathChip.nextElementSibling !== chip) pathChip.after(chip); }
-            else if (chip.parentElement !== container) container.appendChild(chip);
+            if (pathChip) { if (pathChip.nextElementSibling !== outer) pathChip.after(outer); }
+            else if (outer.parentElement !== container) container.appendChild(outer);
             const known = knownLines(model, this.mapLineMode);
             const rods = this.mapPathRods();
             const bars = rods ? rods.rows.slice(0, 8).map(r => mapRodVar(r.slot))
@@ -331,9 +484,12 @@ export const mapLinesLegendMethods = uiModule({
                 + `<span class="map-lines-chip-text">${this.escapeHtml(strings.map.linesChip(rods ? rods.rows.length : known.length))}</span>`
                 + `<span class="map-lines-chip-caret" aria-hidden="true">${layout === 'phone' ? '▴' : '▾'}</span>`;
             chip.hidden = phone && sheetOpen;
+            if (chipset) chipset.hidden = chip.hidden;
         } else {
             chip?.remove();
             chip = null;
+            chipset?.remove();
+            chipset = null;
         }
         if (wantPanel) {
             if (!panel) {
@@ -361,11 +517,34 @@ export const mapLinesLegendMethods = uiModule({
 
         if (was) {
             // Folding moves the focus to the chip, unfolding to the fold button.
-            const sel = was.line ? `[data-line="${was.line}"]` : was.mode ? `[data-mode="${was.mode}"]` : was.act ? `[data-act="${was.act}"]` : '';
+            const sel = was.line ? `[data-line="${was.line}"]` : was.mode ? `[data-mode="${was.mode}"]`
+                : was.key ? `[data-act="${was.act}"][data-key="${CSS.escape(was.key)}"]` : was.act ? `[data-act="${was.act}"]` : '';
             const target = panel && !was.chip && sel ? panel.querySelector<HTMLElement>(sel) : null;
             if (chip && !chip.hidden && (was.chip || !panel)) chip.focus();
             else (target ?? panel?.querySelector<HTMLElement>('.map-lines-collapse'))?.focus();
         }
+    },
+
+    /**
+     * The folded legend's (or a phone's chip's) state part: a pinned line's
+     * name, else with lines hidden "only Kvitelka" or "2 of 13 shown"; `x`
+     * names what × does. Null when nothing is pinned or hidden.
+     */
+    mapLinesChipState(): { text: string; swatch: string; x: string } | null {
+        if (!this.mapLineColors) return null;
+        const m = strings.map;
+        if (this.mapLineFocus !== null) {
+            return { text: this.mapLineNameAt(this.mapLineFocus), swatch: this.mapLineSwatchAt(this.mapLineFocus), x: m.linesUnpin };
+        }
+        if (this.mapLineHidden.size === 0) return null;
+        const keys = this.mapLineKeys();
+        const shown = keys.filter(k => !this.mapLineHidden.has(k));
+        if (shown.length === 1 && shown[0] !== 'none') {
+            const rods = this.mapPathRods();
+            const i = rods ? rods.rows.findIndex(r => r.id === shown[0]) : Number(shown[0].slice(1));
+            return { text: m.linesChipOnly(this.mapLineNameAt(i)), swatch: this.mapLineSwatchAt(i), x: m.linesAllRods };
+        }
+        return { text: m.linesChipShown(shown.length, keys.length), swatch: '', x: m.linesAllRods };
     },
 
     /** A phone: the legend's sheet is open. */
@@ -387,7 +566,7 @@ export const mapLinesLegendMethods = uiModule({
             document.addEventListener('pointerdown', (e: PointerEvent) => {
                 if (!sheetOpen) return;
                 const t = e.target as Element | null;
-                if (t?.closest?.('.map-lines-legend, .map-lines-chip, .map-lines-und')) return;
+                if (t?.closest?.('.map-lines-legend, .map-lines-chipset, .map-lines-chip, .map-lines-und')) return;
                 this.closeMapLinesSheet(false);
             }, true);
         }
@@ -419,12 +598,14 @@ export const mapLinesLegendMethods = uiModule({
         if (!container) return;
         // A window resized across a breakpoint: the legend of the other layout.
         if (lastLayout !== null && legendLayout() !== lastLayout) { this.renderMapLinesLegend(); return; }
-        const el = container.querySelector<HTMLElement>('.map-lines-legend, .map-lines-chip');
+        // The chip with its state part moves as one (the chipset holds the chip).
+        const el = container.querySelector<HTMLElement>('.map-lines-legend, .map-lines-chipset, .map-lines-chip');
         if (!el) return;
         if (lastLayout !== 'wide') {
             container.style.removeProperty('--map-legend-room');
             // A phone: the chip stands 8 px above the time bar (sideways it rides in the top row).
-            const chip = container.querySelector<HTMLElement>('.map-lines-chip.is-phone:not(.is-inline)');
+            const chip = container.querySelector<HTMLElement>('.map-lines-chipset.is-phone:not(.is-inline)')
+                ?? container.querySelector<HTMLElement>('.map-lines-chip.is-phone:not(.is-inline)');
             if (chip) {
                 const box = container.getBoundingClientRect();
                 const bar = container.querySelector<HTMLElement>('#map-timebar');
@@ -479,6 +660,24 @@ export const mapLinesLegendMethods = uiModule({
                     return;
                 case 'colors': this.setMapLineColors(!this.mapLineColors); return;
                 case 'places': this.showPlacesManager(); return;
+                case 'vis': if (btn.dataset.key) this.toggleMapLinesHidden([btn.dataset.key]); return;
+                case 'vis-other': {
+                    const rods = this.mapPathRods();
+                    if (rods) this.toggleMapLinesHidden(rods.rows.slice(MAP_ROD_ROWS).map(r => r.id as string));
+                    return;
+                }
+                case 'other':
+                    this.mapRodOtherOpen = !this.mapRodOtherOpen;
+                    this.renderMapLinesLegend();
+                    return;
+                case 'only': if (btn.dataset.key) this.showOnlyMapLine(btn.dataset.key); return;
+                case 'only-pinned': {
+                    const key = this.mapLineFocus === null ? null : this.mapLineKeyAt(this.mapLineFocus);
+                    if (key) this.showOnlyMapLine(key);
+                    return;
+                }
+                case 'unpin': if (this.mapLineFocus !== null) this.toggleMapLineFocus(this.mapLineFocus); return;
+                case 'all': this.showAllMapLines(); return;
                 case 'undated':
                     // A phone: the list takes the legend's sheet's place.
                     if (lastLayout !== 'wide') { sheetOpen = false; this.renderMapLinesLegend(); this.openMapLinesUndated(); }
@@ -489,7 +688,9 @@ export const mapLinesLegendMethods = uiModule({
         // A pointer that can hover: a row highlights its line while it is over it.
         host.addEventListener('mouseover', (e: MouseEvent) => {
             if (!window.matchMedia('(hover: hover)').matches || !this.mapLineColors) return;
-            const row = (e.target as HTMLElement).closest('.map-lines-row[data-line]') as HTMLElement | null;
+            // Anywhere on a line's item (its box, its row, "Only this").
+            const t = e.target as HTMLElement;
+            const row = (t.closest('.map-lines-row[data-line]') ?? t.closest('.map-lines-item')?.querySelector('.map-lines-row[data-line]') ?? null) as HTMLElement | null;
             this.setMapLineHover(row ? Number(row.dataset.line) : null);
         });
         host.addEventListener('mouseleave', () => this.setMapLineHover(null));
@@ -504,25 +705,67 @@ export const mapLinesLegendMethods = uiModule({
         this.syncMapLinesRows();
     },
 
-    /** The rows say which line is highlighted and which is pinned (without rebuilding the legend). */
+    /** The rows say which line is hovered and which is pinned (without rebuilding the legend); the rows never fade (R7). */
     syncMapLinesRows(): void {
-        const hi = this.mapLineColors ? this.mapLineHighlight() : null;
+        const hover = this.mapLineColors ? this.mapLineHover : null;
         document.querySelectorAll<HTMLElement>('.map-lines-rows .map-lines-row').forEach(row => {
             const i = row.dataset.line === undefined ? null : Number(row.dataset.line);
-            row.classList.toggle('is-focus', hi !== null && i === hi);
-            row.classList.toggle('is-dim', hi !== null && i !== hi);
+            row.classList.toggle('is-focus', hover !== null && i === hover);
             if (i !== null) row.setAttribute('aria-pressed', String(this.mapLineFocus === i));
         });
     },
 
-    /** Pin a line (a second press on it lets go). */
+    /** Pin a line (a second press on it lets go); a hidden line pinned is shown again. */
     toggleMapLineFocus(index: number): void {
         this.mapLineFocus = this.mapLineFocus === index ? null : index;
+        this.mapLineHover = null;
+        const key = this.mapLineFocus === null ? null : this.mapLineKeyAt(this.mapLineFocus);
+        if (key && this.mapLineHidden.has(key)) {
+            const hidden = new Set(this.mapLineHidden);
+            hidden.delete(key);
+            this.mapLineHidden = hidden;
+        }
+        this.refreshMapPath();
+    },
+
+    /**
+     * A line's box (spec 145 T19 §6): hide its lines (a group: all of them,
+     * unless all are hidden already, then show them). The trunk stays; the
+     * map is not framed anew. A pinned line that goes hidden lets go.
+     */
+    toggleMapLinesHidden(keys: string[]): void {
+        if (keys.length === 0) return;
+        const hidden = new Set(this.mapLineHidden);
+        const show = keys.every(k => hidden.has(k));
+        for (const k of keys) {
+            if (show) hidden.delete(k); else hidden.add(k);
+        }
+        this.mapLineHidden = hidden;
+        const pinned = this.mapLineFocus === null ? null : this.mapLineKeyAt(this.mapLineFocus);
+        if (pinned && hidden.has(pinned)) this.mapLineFocus = null;
         this.mapLineHover = null;
         this.refreshMapPath();
     },
 
-    /** Quarters or eighths: the pinned line goes (its number means another line); every family line's colours go. */
+    /** "Only this line" (R8): every other line hidden, the pin let go, the map framed on what is left and the target. */
+    showOnlyMapLine(key: string): void {
+        this.mapLineHidden = new Set(this.mapLineKeys().filter(k => k !== key));
+        this.mapLineFocus = null;
+        this.mapLineHover = null;
+        this.refreshMapPath();
+        this.fitMapToPath();
+    },
+
+    /** "All lines" (and × of the chip): every line shown again, the map framed on the whole path. */
+    showAllMapLines(): void {
+        if (this.mapLineHidden.size === 0) return;
+        this.mapLineHidden = new Set();
+        this.mapLineHover = null;
+        this.refreshMapPath();
+        this.fitMapToPath();
+    },
+
+    /** Quarters or eighths: the pinned line goes (its number means another line), every line is shown; every family line's colours go. */
     setMapLineMode(mode: LineMode): void {
         const rods = SettingsManager.getMapLineRods();
         if (this.mapLineMode === mode && !rods) return;
@@ -530,6 +773,8 @@ export const mapLinesLegendMethods = uiModule({
         this.mapLineMode = mode;
         this.mapLineFocus = null;
         this.mapLineHover = null;
+        this.mapLineHidden = new Set();
+        this.mapRodOtherOpen = false;
         this.refreshMapPath();
     },
 
@@ -539,41 +784,60 @@ export const mapLinesLegendMethods = uiModule({
         SettingsManager.setMapLineRods(on);
         this.mapLineFocus = null;
         this.mapLineHover = null;
+        this.mapLineHidden = new Set();
+        this.mapRodOtherOpen = false;
         this.refreshMapPath();
     },
 
     /**
-     * The legend's rows of the family lines: the largest MAP_ROD_ROWS lines
-     * (a press highlights one), the rest under one "Other" row with their
-     * colours, then the ancestors without a line. `hi`: the highlighted row.
+     * The legend's rows of the family lines (All): the largest MAP_ROD_ROWS
+     * lines (each with its box, a press pins it, "Only this"), the rest under
+     * one "Other · N lines" row whose box hides or shows them all and whose
+     * press unfolds them into rows of their own, then the ancestors without a
+     * line. `houseTexts`: by houses, each line's main house.
      */
-    mapRodRowsHtml(rods: MapRods, hi: number | null): string[] {
+    mapRodRowsHtml(rods: MapRods, houseTexts: ReadonlyMap<string, string> = new Map()): string[] {
         const m = strings.map;
         const esc = (t: string): string => this.escapeHtml(t);
-        const dim = hi !== null ? ' is-dim' : '';
-        const parts = rods.rows.slice(0, MAP_ROD_ROWS).map((r, i) => {
-            const pinned = this.mapLineFocus === i;
-            const state = hi === null ? '' : hi === i ? ' is-focus' : ' is-dim';
+        const hidden = this.mapLineHidden;
+        const hover = this.mapLineHover;
+        const box = (keys: string[], name: string, act = 'vis'): string => visBox(esc, hidden, keys, name, act);
+        const only = (key: string): string => onlyBtn(esc, key);
+        const text = (name: string, sub: string, caret = ''): string =>
+            `<span class="map-lines-text"><span class="map-lines-name">${esc(name)}${caret}</span><span class="map-lines-sub">${esc(sub)}</span></span>`;
+        const line = (r: MapRods['rows'][number], i: number, extra = ''): string => {
             const sub = m.linesAncestors(r.count);
-            return `<button type="button" class="map-lines-row${state}" data-line="${i}" data-rod="${esc(r.id)}" aria-pressed="${pinned}" aria-label="${esc(`${r.label} · ${sub}`)}">`
+            const house = houseTexts.get(r.id);
+            const off = hidden.has(r.id);
+            return `<div class="map-lines-item${off ? ' is-hidden' : ''}${extra}">${box([r.id], r.label)}`
+                + `<button type="button" class="map-lines-row sel-opt${hover === i ? ' is-focus' : ''}" data-sel-form="row" data-line="${i}" data-rod="${esc(r.id)}"`
+                + ` aria-pressed="${this.mapLineFocus === i}" aria-label="${esc(`${r.label} · ${sub}`)}">`
                 + `<span class="map-lines-swatch" aria-hidden="true" style="background: ${mapRodVar(r.slot)};"></span>`
-                + `<span class="map-lines-text"><span class="map-lines-name">${esc(r.label)}</span><span class="map-lines-sub">${esc(sub)}</span></span></button>`;
-        });
+                + `${text(r.label, house ? `${sub} · ${m.linesHouseMain(house)}` : sub)}</button>${only(r.id)}</div>`;
+        };
+        const parts = rods.rows.slice(0, MAP_ROD_ROWS).map((r, i) => line(r, i));
         const rest = rods.rows.slice(MAP_ROD_ROWS);
         if (rest.length > 0) {
             const cols = rest.slice(0, 6).map(r => mapRodVar(r.slot));
             const pct = (i: number) => `${+(i / cols.length * 100).toFixed(3)}%`;
             const swatch = cols.length === 1 ? cols[0] : `linear-gradient(90deg, ${cols.map((c, i) => `${c} ${pct(i)} ${pct(i + 1)}`).join(', ')})`;
             const count = rest.reduce((n, r) => n + r.count, 0);
-            parts.push(`<div class="map-lines-row is-other${dim}" title="${esc(rest.map(r => r.label).join(', '))}">`
+            const keys = rest.map(r => r.id as string);
+            const open = this.mapRodOtherOpen;
+            const name = strings.fan.legendOther(rest.length);
+            const allOff = keys.every(k => hidden.has(k));
+            parts.push(`<div class="map-lines-item${allOff ? ' is-hidden' : ''}">${box(keys, name, 'vis-other')}`
+                + `<button type="button" class="map-lines-row sel-opt is-other" data-sel-form="row" data-act="other" aria-expanded="${open}"`
+                + ` title="${esc(rest.map(r => r.label).join(', '))}">`
                 + `<span class="map-lines-swatch" aria-hidden="true" style="background: ${swatch};"></span>`
-                + `<span class="map-lines-text"><span class="map-lines-name">${esc(strings.fan.legendOther(rest.length))}</span>`
-                + `<span class="map-lines-sub">${esc(m.linesAncestors(count))}</span></span></div>`);
+                + `${text(name, m.linesAncestors(count), ` <span class="map-lines-caret" aria-hidden="true">${open ? '▴' : '▾'}</span>`)}</button></div>`);
+            if (open) rest.forEach((r, j) => parts.push(line(r, MAP_ROD_ROWS + j, ' is-sub')));
         }
         if (rods.noRod > 0) {
-            parts.push(`<div class="map-lines-row is-norod${dim}"><span class="map-lines-swatch" aria-hidden="true" style="background: ${mapRodVar(null)};"></span>`
-                + `<span class="map-lines-text"><span class="map-lines-name">${esc(m.linesNoRod)}</span>`
-                + `<span class="map-lines-sub">${esc(m.linesAncestors(rods.noRod))}</span></span></div>`);
+            const off = hidden.has('none');
+            parts.push(`<div class="map-lines-item${off ? ' is-hidden' : ''}">${box(['none'], m.linesNoRod)}`
+                + `<div class="map-lines-row is-norod"><span class="map-lines-swatch" aria-hidden="true" style="background: ${mapRodVar(null)};"></span>`
+                + `${text(m.linesNoRod, m.linesAncestors(rods.noRod))}</div>${only('none')}</div>`);
         }
         return parts;
     },
@@ -583,6 +847,8 @@ export const mapLinesLegendMethods = uiModule({
         this.mapLineColors = on;
         this.mapLineFocus = null;
         this.mapLineHover = null;
+        this.mapLineHidden = new Set();
+        this.mapRodOtherOpen = false;
         this.refreshMapPath();
     },
 
@@ -592,7 +858,7 @@ export const mapLinesLegendMethods = uiModule({
         const hovered = this.mapLineHover !== null;
         this.mapLineHover = null;
         const active = document.activeElement as HTMLElement | null;
-        const inLegend = !!active?.closest('.map-lines-legend, .map-lines-chip');
+        const inLegend = !!active?.closest('.map-lines-legend, .map-lines-chipset, .map-lines-chip');
         this.renderMapLinesLegend();
         const container = document.getElementById('map-container');
         if (container && hovered) this.drawMapMarkers(container, this.mapPlaces());
@@ -616,7 +882,7 @@ export const mapLinesLegendMethods = uiModule({
      * "Locations of places are added in Places ›".
      */
     mapLinesUndatedHtml(opts: { sheet?: boolean } = {}): string {
-        const model = this.mapPathModel();
+        const model = this.mapPathFullModel();
         if (!model) return '';
         const m = strings.map;
         const esc = (t: string): string => this.escapeHtml(t);

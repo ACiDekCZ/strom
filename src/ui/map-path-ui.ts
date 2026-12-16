@@ -34,8 +34,8 @@ import { fitBounds, pointInViewport, project, unproject } from '../map.js';
 import { shownName } from '../person-name.js';
 import { PathPersonPicker } from '../person-picker.js';
 import {
-    buildPathModel, branchClass, hasAncestorOnMap, pathFoldHouses, pathHouseGenerations, pathLastAdded, pathPlaySchedule, pathPoints,
-    pathSegments, pointClassOf, PATH_HOUSE_KEY, type LineClass, type PathHouse, type PathLocate, type PathModel,
+    buildPathModel, branchClass, filterPathModel, hasAncestorOnMap, pathFoldHouses, pathHouseGenerations, pathLastAdded, pathPlaySchedule, pathPoints,
+    pathSegments, pointClassOf, PATH_HOUSE_KEY, type LineClass, type PathAncestor, type PathHouse, type PathLocate, type PathModel,
 } from '../map-lines.js';
 import { ancestorHouses, houseLabel, houseTitle, type AncestorHouse, type TreeHouse } from '../houses.js';
 import { HOUSE_TOWN_GAP_PX, mapHouseLocation } from '../map-houses.js';
@@ -88,6 +88,8 @@ let picker: { ui: PathPersonPicker; host: HTMLElement; anchor: MapPathAnchor } |
 let pickerOutsideBound = false;
 /** The family lines of a path model and their colours (the legend's "All"). */
 let rodsCache = new WeakMap<PathModel, MapRods>();
+/** The shown path without its hidden family lines, for the same whole model, hidden set and colours. */
+let filterCache: { model: PathModel; hidden: ReadonlySet<string>; mode: string; filtered: PathModel } | null = null;
 /** The page's variables of the family lines' colours, added once. */
 function ensureRodCss(): void {
     if (document.getElementById('map-rod-colors')) return;
@@ -258,11 +260,11 @@ export const mapPathMethods = uiModule({
      */
     setMapPathUnit(unit: MapPathUnit): void {
         if (unit === this.mapPathUnit()) return;
-        const before = this.mapPathModel();
+        const before = this.mapPathFullModel();
         const atEnd = !!before && before.yearTo !== null && this.mapTimeYear >= before.yearTo;
         SettingsManager.setMapPathUnit(unit);
         this.closeMapPopup();
-        const after = this.mapPathModel();
+        const after = this.mapPathFullModel();
         if (atEnd && after?.yearTo !== null && after?.yearTo !== undefined) this.mapTimeYear = after.yearTo;
         this.refreshMapPath();
     },
@@ -276,9 +278,32 @@ export const mapPathMethods = uiModule({
         return [...ids].map(id => byId.get(id)).filter((h): h is TreeHouse => !!h);
     },
 
-    /** The shown path's model, null without one. */
-    mapPathModel(): PathModel | null {
+    /** The shown path's whole model (every family line, also those hidden), null without one. */
+    mapPathFullModel(): PathModel | null {
         return this.mapPathOn() ? this.mapPathModelOf(this.mapPathTarget!, this.mapPathUnit()) : null;
+    },
+
+    /**
+     * The shown path as drawn, played and asked in a bubble: without the
+     * family lines the legend hides (spec 145 T19 §6, filterPathModel; the
+     * trunk stays). Null without the path.
+     */
+    mapPathModel(): PathModel | null {
+        const model = this.mapPathFullModel();
+        const hidden = this.mapLineHidden;
+        if (!model || hidden.size === 0 || !this.mapLineColors) return model;
+        const rods = this.mapPathRods();
+        const mode = rods ? 'rod' : this.mapLineMode;
+        if (filterCache?.model === model && filterCache.hidden === hidden && filterCache.mode === mode) return filterCache.filtered;
+        const filtered = filterPathModel(model, a => !hidden.has(this.mapLineKeyOf(a, rods)));
+        filterCache = { model, hidden, mode, filtered };
+        return filtered;
+    },
+
+    /** The legend's key of an ancestor's line (mapLineHidden): its family line (or `none`), else its quarter or eighth. */
+    mapLineKeyOf(a: Pick<PathAncestor, 'personId' | 'quarter' | 'eighth'>, rods: MapRods | null): string {
+        if (rods) return mapRodOf(rods, a.personId) ?? 'none';
+        return this.mapLineMode === 'eighth' ? `e${a.eighth}` : `q${a.quarter}`;
     },
 
     /**
@@ -318,10 +343,10 @@ export const mapPathMethods = uiModule({
 
     /**
      * The timebar's range: with the path yearFrom → yearTo (null without an
-     * ancestor on the map), else the dated places of the scope.
+     * ancestor on the map; hidden lines do not change it), else the dated places of the scope.
      */
     mapTimeBounds(): { min: number; max: number } | null {
-        const model = this.mapPathModel();
+        const model = this.mapPathFullModel();
         if (model) return model.yearFrom !== null && model.yearTo !== null ? { min: model.yearFrom, max: model.yearTo } : null;
         const h = this.mapTimeHarvest();
         return h.minYear !== null && h.maxYear !== null ? { min: h.minYear, max: h.maxYear } : null;
@@ -340,7 +365,7 @@ export const mapPathMethods = uiModule({
 
     /** The family lines of the shown path and their colours, null unless the path is coloured by them. */
     mapPathRods(): MapRods | null {
-        const model = this.mapPathModel();
+        const model = this.mapPathFullModel();
         if (!model || !this.mapRodsOn()) return null;
         let rods = rodsCache.get(model);
         if (!rods) {
@@ -507,6 +532,8 @@ export const mapPathMethods = uiModule({
         this.closeMapPopup();
         this.mapPathTarget = id;
         this.mapLineFocus = null;
+        this.mapLineHidden = new Set();
+        this.mapRodOtherOpen = false;
         this.mapTimeOn = true;
         const model = this.mapPathModelOf(id, this.mapPathUnit());
         const year = model.yearTo ?? model.target.year ?? model.yearFrom;
@@ -545,6 +572,8 @@ export const mapPathMethods = uiModule({
         this.closeMapPopup();
         this.mapPathTarget = null;
         this.mapLineFocus = null;
+        this.mapLineHidden = new Set();
+        this.mapRodOtherOpen = false;
         this.refreshMapPath();
         visibleMapPathEntry()?.focus();
     },
@@ -664,6 +693,8 @@ export const mapPathMethods = uiModule({
         const rods = this.mapPathRods();
         const focus = colors && !rods ? this.mapPathFocusClass() : null;
         const focusRod = rods ? this.mapPathFocusRod() : null;
+        // Some family line hidden: the trunk stays, thinner (R8).
+        const trunkThin = colors && this.mapLineHidden.size > 0;
         const esc = (t: string): string => this.escapeHtml(t);
         const { display } = this.mapPathLocate();
         // The window's selection highlighted (spec 098 §11d): lines and points of people outside it dimmed.
@@ -681,7 +712,7 @@ export const mapPathMethods = uiModule({
             const s = segs[i];
             const a = at(s.from), b = at(s.to);
             const bw = bow(a, b, bowSide(`${s.fromKey}->${s.toKey}`));
-            const st = rods ? mapRodLineStyle(s, rods, focusRod, fade) : lineStyle(s.cls, { age: s.age, colors, focus, fade });
+            const st = rods ? mapRodLineStyle(s, rods, focusRod, fade, trunkThin) : lineStyle(s.cls, { age: s.age, colors, focus, fade, trunkThin });
             const out = !!hl && !s.childIds.some(id => hl.has(id));
             const op = (st.opacity * (out ? MAP_DIM : 1)).toFixed(3);
             casing.push(`<path d="${bw.d}" fill="none" stroke="${st.casing}" stroke-width="${st.casingWidth}" stroke-linecap="round" opacity="${op}"/>`);
@@ -693,7 +724,7 @@ export const mapPathMethods = uiModule({
             }
         }
         const numbers = [...longest.entries()].sort((x, y) => x[0] - y[0]).map(([e, m]) => {
-            const op = focus && focus !== m.cls ? 0.2 : 1;
+            const op = focus && focus !== m.cls ? LINE_FOCUS_DIM.line : 1;
             return `<g class="map-path-eighth" data-eighth="${e + 1}" opacity="${op}">`
                 + `<circle cx="${m.mx.toFixed(1)}" cy="${m.my.toFixed(1)}" r="9" fill="var(--surface)" stroke="${lineColorVar(m.cls)}" stroke-width="2.5"/>`
                 + `<text x="${m.mx.toFixed(1)}" y="${(m.my + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">${e + 1}</text></g>`;
@@ -903,10 +934,11 @@ export const mapPathMethods = uiModule({
         if (!model) { hide(); return; }
         const esc = (t: string): string => this.escapeHtml(t);
         const year = this.mapTimeYear;
+        const full = this.mapPathFullModel() ?? model;
         // Stopped before the end: the way back to the whole path (R3).
         const toEnd = !this.mapTimePlaying && model.yearTo !== null && year < model.yearTo;
         const endBtn = toEnd ? ` <button type="button" class="map-time-caption-other" data-act="end">${esc(strings.map.timeToEnd)}</button>` : '';
-        if (model.onMapCount === 0) {
+        if (full.onMapCount === 0) {
             show(`<span class="map-time-caption-text is-strong">${esc(strings.map.pathNoAncestors)}</span>`
                 + ` <button type="button" class="map-time-caption-other">${esc(strings.map.pathOtherPerson)}</button>`, 'none', null);
             return;

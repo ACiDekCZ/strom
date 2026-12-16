@@ -413,19 +413,7 @@ export function buildPathModel(data: StromData, targetId: PersonId, opts: PathMo
     const quarters = [0, 1, 2, 3].map(q => branch(4 + q, a => a.quarter === q));
     const eighths = [0, 1, 2, 3, 4, 5, 6, 7].map(e => branch(8 + e, a => a.eighth === e));
 
-    const recordsOf = new Map<PersonId, PathAncestor[]>();
-    for (const a of ancestors) {
-        const list = recordsOf.get(a.personId);
-        if (list) list.push(a); else recordsOf.set(a.personId, [a]);
-    }
-    const implex: PathImplex[] = [...recordsOf.entries()]
-        .filter(([, list]) => list.length > 1)
-        .map(([personId, list]) => ({
-            personId,
-            rels: list.map(a => a.rel),
-            quarters: [...new Set(list.map(a => a.quarter).filter(q => q >= 0))].sort((a, b) => a - b),
-            eighths: [...new Set(list.map(a => a.eighth).filter(e => e >= 0))].sort((a, b) => a - b),
-        }));
+    const implex = implexOf(ancestors);
 
     return {
         targetId,
@@ -443,6 +431,72 @@ export function buildPathModel(data: StromData, targetId: PersonId, opts: PathMo
         yearFrom,
         yearTo,
         ...(opts.houseOf ? { houseTowns } : {}),
+    };
+}
+
+/** The persons with two or more records (implex) and the lines their records fall in. */
+function implexOf(ancestors: readonly PathAncestor[]): PathImplex[] {
+    const recordsOf = new Map<PersonId, PathAncestor[]>();
+    for (const a of ancestors) {
+        const list = recordsOf.get(a.personId);
+        if (list) list.push(a); else recordsOf.set(a.personId, [a]);
+    }
+    return [...recordsOf.entries()]
+        .filter(([, list]) => list.length > 1)
+        .map(([personId, list]) => ({
+            personId,
+            rels: list.map(a => a.rel),
+            quarters: [...new Set(list.map(a => a.quarter).filter(q => q >= 0))].sort((a, b) => a - b),
+            eighths: [...new Set(list.map(a => a.eighth).filter(e => e >= 0))].sort((a, b) => a - b),
+        }));
+}
+
+/**
+ * The path with only some family lines (spec 145 T19 §6): the trunk (parents
+ * and grandparents, gen ≤ 2) always stays, every other record only when
+ * `keep` says so. The records on the map, their count, the lines (both ends
+ * kept, or the child the target), the points, the lines' counts and first
+ * years and the implex are counted anew; an implex person's record in a
+ * hidden line goes, the one in a shown line stays. The range of the bar
+ * (yearFrom → yearTo), the target and the ancestors off the timeline stay
+ * as they are. The model itself is not changed; with nothing hidden it is
+ * returned as it is.
+ */
+export function filterPathModel(model: PathModel, keep: (a: PathAncestor) => boolean): PathModel {
+    const kept = (a: PathAncestor): boolean => a.gen <= 2 || keep(a);
+    const ancestors = model.ancestors.filter(kept);
+    if (ancestors.length === model.ancestors.length) return model;
+    const rels = new Set(ancestors.map(a => a.rel));
+    const onMap = model.onMap.filter(a => rels.has(a.rel));
+    const links = model.links.filter(l => rels.has(l.parentRel) && ((l.parentRel >> 1) === 1 || rels.has(l.parentRel >> 1)));
+    const points = new Map<string, PlaceGeo>();
+    const use = (key: string | undefined): void => {
+        const g = key ? model.points.get(key) : undefined;
+        if (key && g) points.set(key, g);
+    };
+    for (const a of onMap) use(a.pointKey);
+    use(model.target.pointKey);
+    const branch = (b: BranchInfo | null, inLine: (a: PathAncestor) => boolean): BranchInfo | null => {
+        if (!b) return null;
+        const members = onMap.filter(inLine);
+        const years = members.map(a => a.year!);
+        const { firstYear: _old, ...rest } = b;
+        return { ...rest, count: new Set(members.map(a => a.personId)).size, ...(years.length ? { firstYear: Math.min(...years) } : {}) };
+    };
+    const houseTowns = model.houseTowns
+        ? new Map([...model.houseTowns].filter(([key]) => points.has(key)))
+        : undefined;
+    return {
+        ...model,
+        ancestors,
+        onMap,
+        onMapCount: new Set(onMap.map(a => a.personId)).size,
+        quarters: model.quarters.map((b, q) => branch(b, a => a.quarter === q)),
+        eighths: model.eighths.map((b, e) => branch(b, a => a.eighth === e)),
+        implex: implexOf(ancestors),
+        links,
+        points,
+        ...(houseTowns ? { houseTowns } : {}),
     };
 }
 

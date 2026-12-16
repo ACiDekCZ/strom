@@ -60,8 +60,11 @@ export const LINE_CASING: Record<LineTheme, string> = {
     dark: 'rgba(22,20,16,.92)',
 };
 
-/** Stroke widths (px): an ordinary line, a fresh one (born in the last ten years), the trunk; the casing adds CASING_EXTRA. */
-export const LINE_WIDTH = { base: 3, fresh: 4, trunk: 4.5 } as const;
+/**
+ * Stroke widths (px): an ordinary line, a fresh one (born in the last ten years), the trunk, and the trunk while
+ * some family line is hidden (spec 145 T19 R8: it stays, thinner); the casing adds CASING_EXTRA.
+ */
+export const LINE_WIDTH = { base: 3, fresh: 4, trunk: 4.5, trunkThin: 3 } as const;
 export const CASING_EXTRA = 3;
 
 /** Dash patterns of the four quarters at width 3 (the eighths take their quarter's). */
@@ -102,9 +105,9 @@ export function lineCap(cls: LineClass, colors = true): 'round' | 'butt' {
     return q === 1 || q === 3 ? 'butt' : 'round';
 }
 
-/** The stroke width of a class: the trunk 4.5 always (also without colours), a fresh line 4, else 3. */
-export function lineWidth(cls: LineClass, fresh: boolean): number {
-    if (cls === 'trunk') return LINE_WIDTH.trunk;
+/** The stroke width of a class: the trunk 4.5 always (also without colours; 3 when `trunkThin`), a fresh line 4, else 3. */
+export function lineWidth(cls: LineClass, fresh: boolean, trunkThin = false): number {
+    if (cls === 'trunk') return trunkThin ? LINE_WIDTH.trunkThin : LINE_WIDTH.trunk;
     return fresh ? LINE_WIDTH.fresh : LINE_WIDTH.base;
 }
 
@@ -125,8 +128,11 @@ export function pathFades(playing: boolean, year: number, yearTo: number | null)
     return playing || (yearTo !== null && year < yearTo);
 }
 
-/** The factors of a highlighted (hovered or pinned) line: what is NOT in it fades. */
-export const LINE_FOCUS_DIM = { line: 0.15, trunk: 0.3, point: 0.25, row: 0.45 } as const;
+/**
+ * The factors of a highlighted (hovered or pinned) line: what is NOT in it fades, but stays readable
+ * (spec 145 T19 R7); the legend's rows do not fade at all.
+ */
+export const LINE_FOCUS_DIM = { line: 0.35, trunk: 0.5, point: 0.5, row: 1 } as const;
 
 /** Everything a path line needs in the SVG. */
 export interface LineStyle {
@@ -144,12 +150,13 @@ export interface LineStyle {
  * fresh = under ten years. `focus` = the highlighted class (hover or pinned
  * line); a line of another class fades (the trunk less). `fade` false (the
  * bar at its end, at rest; pathFades): full opacity and no fresh width.
+ * `trunkThin`: some family line is hidden, the trunk is drawn thinner (R8).
  */
-export function lineStyle(cls: LineClass, opts: { age: number; colors?: boolean; focus?: LineClass | null; fade?: boolean }): LineStyle {
+export function lineStyle(cls: LineClass, opts: { age: number; colors?: boolean; focus?: LineClass | null; fade?: boolean; trunkThin?: boolean }): LineStyle {
     const colors = opts.colors ?? true;
     const fade = opts.fade ?? true;
     const fresh = fade && opts.age >= 0 && opts.age < 10;
-    const width = lineWidth(cls, fresh);
+    const width = lineWidth(cls, fresh, opts.trunkThin);
     let opacity = fade ? pathLineOpacity(opts.age) : 1;
     if (opts.focus && opts.focus !== cls) opacity *= cls === 'trunk' ? LINE_FOCUS_DIM.trunk : LINE_FOCUS_DIM.line;
     return {
