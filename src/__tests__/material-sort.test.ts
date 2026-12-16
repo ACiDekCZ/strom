@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseSortJob, parseMaterialFile, startMaterialSort, decideMaterialSort, parseSortRun, fileWithoutPerson, type MaterialItem, type SortLink, type SortJob } from '../materials.js';
 import { sortRememberedFrom, type ResearchSortRemembered } from '../research-device.js';
-import { sortNeeds, sortNeedy, sortNext, sortLeftMap, sortCopyOf, sortIsText, SORT_MAX_BATCHES, sortStripState, sortProposalCounts, sortLeftIds, sortRows, sortRowProposes, sortWrite, sortChip, sortBackRow, parseSortRevert, sortUnrelatedHideable, sortRunBatches, sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortRunContinued, sortFinishedSorts, sortRunErrorCode, sortLeftDecided, type SortChip, type SortRow, type SortTreeIndex } from '../material-sort.js';
+import { sortNeeds, sortNeedy, sortNext, sortSettled, sortWanted, sortLeftMap, sortCopyOf, sortIsText, SORT_MAX_BATCHES, sortStripState, sortProposalCounts, sortLeftIds, sortRows, sortRowProposes, sortWrite, sortChip, sortBackRow, parseSortRevert, sortUnrelatedHideable, sortRunBatches, sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortRunContinued, sortFinishedSorts, sortRunErrorCode, sortLeftDecided, type SortChip, type SortRow, type SortTreeIndex } from '../material-sort.js';
 import type { PartnershipId } from '../types.js';
 import type { Attachment, PersonId } from '../types.js';
 
@@ -295,6 +295,60 @@ describe('what the next sorting sends and in which order (spec 102 §4, K1.13)',
     it('a batch takes only its own files', () => {
         const files = [f('I0001', 'a.jpg', { batch: 'b1' }), f('I0002', 'b.jpg', { batch: 'b2' }), f('I0003', 'c.jpg', { batch: 'b1' })];
         expect(ids(sortNext(files, { scope: 'batch', batchId: 'b1', left: none }).send)).toEqual(['I0001', 'I0003']);
+    });
+});
+
+describe('settled for sorting: a file of a house, a file marked Don\'t sort (1216)', () => {
+    const ids = (list: readonly MaterialItem[]) => list.map(i => i.file!.id);
+    const none = new Set<string>();
+    const file = (id: string, init: Partial<MaterialItem> = {}, houses?: unknown[]): MaterialItem => {
+        const x = item(id, init);
+        if (houses) x.file = { ...x.file!, houses } as MaterialItem['file'];
+        return x;
+    };
+    // A house's photo the research saved (from: research), a file of a house with a title, one marked, one plain.
+    const house = file('I0001', {}, [{ key: 'belokamen|16', id: 'A0001' }]);
+    const houseTitled = file('I0002', { titled: true, title: 'Number 16 in 1930' }, [{ key: 'belokamen|16' }]);
+    const marked = file('I0003', { noSort: true });
+    const plain = file('I0004');
+    const all = [house, houseTitled, marked, plain];
+
+    it('a file of a house or one marked is settled; a plain one is not', () => {
+        expect([house, houseTitled, marked, plain].map(sortSettled)).toEqual([true, true, true, false]);
+        expect(all.map(sortWanted)).toEqual([false, false, false, true]);
+        expect(sortSettled(file('I0005', {}, []))).toBe(false);
+    });
+
+    it('settled files are not unsorted: the strip, "Sort more" and the needs leave them out', () => {
+        expect(ids(sortNeedy(all))).toEqual(['I0004']);
+        expect(sortNeeds(all)).toEqual({ n: 4, t: 1, p: 1 });
+    });
+
+    it('the whole window and a batch: a house is not sent nor said; a marked file is said among what is not sent', () => {
+        const run = sortNext(all, { scope: 'all', left: none });
+        expect(ids(run.send)).toEqual(['I0004']);
+        expect(ids(run.skipped.noSort)).toEqual(['I0003']);
+        expect([...run.skipped.copies, ...run.skipped.left, ...run.skipped.text, ...run.skipped.sources]).toEqual([]);
+        // Marked and left by the agent before: said once, as marked.
+        const both = sortNext(all, { scope: 'all', left: new Set(['I0003']) });
+        expect(ids(both.skipped.noSort)).toEqual(['I0003']);
+        expect(both.skipped.left).toEqual([]);
+        // A batch: the same.
+        const inBatch = all.map(i => ({ ...i, batch: { id: 'b1', name: 'Attic' } }));
+        const batch = sortNext(inBatch, { scope: 'batch', batchId: 'b1', left: none });
+        expect(ids(batch.send)).toEqual(['I0004']);
+        expect(ids(batch.skipped.noSort)).toEqual(['I0003']);
+    });
+
+    it('a marked file with a title and a person is settled anyway: not said', () => {
+        const done = file('I0006', { noSort: true, titled: true, persons: ['P0001'] });
+        expect(sortNext([done, plain], { scope: 'all', left: none }).skipped.noSort).toEqual([]);
+    });
+
+    it('a selection sends what a person selected, a house and a marked file too (as the other exceptions)', () => {
+        const sel = sortNext(all, { scope: 'selection', left: none });
+        expect(ids(sel.send)).toEqual(['I0001', 'I0002', 'I0003', 'I0004']);
+        expect(sel.skipped.noSort).toEqual([]);
     });
 });
 

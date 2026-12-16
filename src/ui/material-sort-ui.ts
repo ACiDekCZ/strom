@@ -29,7 +29,7 @@ import { overviewItems, nameWithoutYears } from '../materials-overview.js';
 import { materialThumbs } from '../material-thumbs.js';
 import { setTileState, standInState } from './image-slot.js';
 import {
-    sortNeedy, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
+    sortNeedy, sortable, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
     sortNext, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
     sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortFinishedSorts, sortRunContinued, type SortRunView,
     sortJobWithout, sortRememberedWithout,
@@ -455,9 +455,37 @@ export const materialSortMethods = uiModule({
     /** The items the window shows (the research's list with the tree's files), by the research's I…. */
     materialSortItemMap(treeId: string): Map<string, MaterialItem> {
         const items = overviewItems(cachedMaterialList(treeId), treeRecords(true));
+        const noSort = researchAutoState(treeId).noSort ?? {};
         const out = new Map<string, MaterialItem>();
-        for (const i of items) if (i.file?.id && !out.has(i.file.id)) out.set(i.file.id, i);
+        for (const i of items) {
+            if (!i.file?.id || out.has(i.file.id)) continue;
+            if (noSort[i.file.id]) i.noSort = true;
+            out.set(i.file.id, i);
+        }
         return out;
+    },
+
+    /**
+     * Don't sort / Sort again (1216): the files are settled for sorting (not sent to the agent unless selected,
+     * not counted as unsorted), or no longer. Only this browser keeps it, with the tree's research state: it stays
+     * through a send and a load of the tree. The action stays in the app (no mark).
+     */
+    materialSetNoSort(items: readonly MaterialItem[], on: boolean): void {
+        const mc = this.materialsContext();
+        const files = items.filter(i => sortable(i));
+        if (!mc || !files.length) return;
+        const kept = { ...(researchAutoState(mc.treeId).noSort ?? {}) };
+        const at = new Date().toISOString();
+        for (const i of files) {
+            // The newest at the end (the oldest go first over the limit).
+            delete kept[i.file!.id];
+            if (on) kept[i.file!.id] = at;
+        }
+        patchResearchAutoState(mc.treeId, { noSort: Object.keys(kept).length ? kept : undefined });
+        for (const i of files) if (on) i.noSort = true; else delete i.noSort;
+        const s = strings.materials.agentSort;
+        this.showToast(on ? s.noSortDone(files.length) : s.sortAgainDone(files.length), TOAST_MS, { closable: true, kind: 'materials' });
+        this.refreshMaterialsWindow();
     },
 
     // ==================== THE DIALOG (13d) ====================
@@ -497,7 +525,9 @@ export const materialSortMethods = uiModule({
         const filesOf = (p: SortNext) => p.batches.flat();
         // The research cuts a run 50 to a batch, in the order sent.
         const batchesOf = (p: SortNext) => sortRunBatches(filesOf(p).map(i => i.file!.id)).length;
-        const candidates = (p: SortNext) => p.send.length + p.skipped.copies.length + p.skipped.text.length + p.skipped.sources.length + p.skipped.left.length;
+        // The scope's count: what is sent and what is not (marked Don't sort too, 1216).
+        const candidates = (p: SortNext) => p.send.length + p.skipped.copies.length + p.skipped.text.length + p.skipped.sources.length + p.skipped.left.length
+            + p.skipped.noSort.length;
         if (!filesOf(planOf(base, false)).length && !filesOf(planOf(base, true)).length) return;
         const scopes: SortScope[] = base === 'all' || base === 'rest' ? [base] : [base, 'all'];
         // Many batches: First 50 only, to try (§12).
@@ -578,13 +608,13 @@ export const materialSortMethods = uiModule({
         const drawLeft = (p: SortNext, text: number) => {
             left.replaceChildren();
             const k = p.skipped;
-            const total = k.copies.length + k.text.length + k.sources.length + k.left.length;
+            const total = k.copies.length + k.text.length + k.sources.length + k.left.length + k.noSort.length;
             left.hidden = !total && !text;
             if (total) {
                 const head = h('div', 'mdlg-left-head');
                 const sum = h('span', 'mdlg-left-sum');
                 sum.appendChild(h('b', '', open ? s.leftHead(total) : `${s.leftHead(total)}:`));
-                if (!open) sum.append(' ', s.leftShort(k.copies.length, k.text.length, k.sources.length, k.left.length));
+                if (!open) sum.append(' ', s.leftShort(k.copies.length, k.text.length, k.sources.length, k.left.length, k.noSort.length));
                 const toggle = h('button', 'link-button mdlg-left-toggle', open ? s.detailsHide : s.details);
                 toggle.type = 'button';
                 toggle.setAttribute('aria-expanded', String(open));
@@ -623,6 +653,8 @@ export const materialSortMethods = uiModule({
                     row(s.leftLeft(k.left.length), materialsWindowOpen()
                         ? link(s.showLeft, 'mdlg-left-show', () => { dialog.close(); this.mwShowLeft(); }) : undefined);
                 }
+                // Marked Don't sort (1216): this browser's own choice, back with Sort again.
+                if (k.noSort.length) { row(s.leftNoSort(k.noSort.length)); files(k.noSort); }
                 left.append(head, list);
             }
             if (text) {
@@ -650,7 +682,9 @@ export const materialSortMethods = uiModule({
             const nb = batchesOf(p);
             title.textContent = s.title(n);
             sub.textContent = scope === 'selection' ? s.what(n, null) : scope === 'rest' ? s.what(n, target.batch)
-                : scope === 'batch' ? s.what(candidates(off), target.batch) : s.stripWhole(candidates(planOf('all', false)));
+                // A file marked Don't sort is no file without title or person (1216): the subtitle leaves it out.
+                : scope === 'batch' ? s.what(candidates(off) - off.skipped.noSort.length, target.batch)
+                : s.stripWhole(candidates(planOf('all', false)) - planOf('all', false).skipped.noSort.length);
             strip.replaceChildren();
             for (const item of files.slice(0, PREVIEWS)) {
                 const tile = previewEl(mc, item, 'mdlg-sort-preview');

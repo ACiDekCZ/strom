@@ -23,7 +23,8 @@ import { TreeRenderer } from '../renderer.js';
 import { Person, PersonId } from '../types.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { researchLinkMark } from '../research-link.js';
-import { announcedResearchScheme } from '../research-device.js';
+import { announcedResearchScheme, researchAutoState } from '../research-device.js';
+import { sortWanted } from '../material-sort.js';
 import { deviceBlobUrl, openBridgeFile } from '../device/device-bridge.js';
 import { parseDeviceBridge } from '../research-link.js';
 import {
@@ -972,6 +973,19 @@ export const materialViewerMethods = uiModule({
             } else if (ctx?.caps.assign && !inTree && !DataManager.isReadOnly()) {
                 if (item.hidden) action(m.restore, () => this.materialAction('restore', [item], { where: 'viewer' }), { write: true, id: 'restore' });
                 else action(m.hide, () => this.materialAction('hide', [item], { where: 'viewer' }), { write: true, id: 'hide' });
+            }
+            // Don't sort / Sort again (1216): kept in this browser, no bridge (no mark); for a file a sorting takes, or one marked.
+            const sortGate = this.materialSortGate();
+            if (ctx && item.file && !item.hidden && (sortGate === 'on' || sortGate === 'offRun') && !DataManager.isReadOnly() && !DataManager.isBrowse()) {
+                const marked = !!researchAutoState(ctx.treeId).noSort?.[item.file.id];
+                if (marked || sortWanted(item)) {
+                    action(marked ? m.agentSort.sortAgain : m.agentSort.noSort, () => {
+                        this.materialSetNoSort([item], !marked);
+                        redrawViewerList();
+                        // The focus stays on the pair that took its place.
+                        document.querySelector<HTMLElement>(`#image-viewer-panel .mv-act[data-action="${marked ? 'noSort' : 'sortAgain'}"]`)?.focus();
+                    }, { id: marked ? 'sortAgain' : 'noSort' });
+                }
             }
             const link = ctx && sha && ctx.caps.openLinks !== false ? materialSystemLink(ctx.researchId, sha, announcedResearchScheme()) : null;
             // A read-only tree (spec 102 §12g): only Download.

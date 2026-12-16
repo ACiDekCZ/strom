@@ -575,6 +575,20 @@ export function sortLeftFrom(v: unknown): Record<string, ResearchSortLeft> {
     return out;
 }
 
+/**
+ * The files a person marked Don't sort (1216), as stored (I… → when, ISO); at most SORT_LEFT_MAX, the newest kept.
+ * Only this browser keeps them: they outlive a send and a load of the tree (they are not in its data).
+ */
+export function sortNoSortFrom(v: unknown): Record<string, string> {
+    const out: Record<string, string> = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    const rows = Object.entries(v as Record<string, unknown>)
+        .filter(([k, x]) => FILE_REF.test(k) && typeof x === 'string' && Number.isFinite(Date.parse(x)))
+        .slice(-SORT_LEFT_MAX);
+    for (const [k, x] of rows) out[k] = (x as string).slice(0, 40);
+    return out;
+}
+
 /** The accepted rows' reverts as stored (only of accepted rows; their shape is checked when used). */
 function sortReverts(v: unknown, decided: Record<string, 'accepted' | 'rejected'>): { reverts?: Record<string, unknown> } {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
@@ -597,6 +611,8 @@ export interface ResearchAutoState {
     sortClosed?: ResearchSortClosed;
     /** Files the agent left unassigned (spec 102 §4.4, a research without `material.left`): I… → when, why. */
     sortLeft?: Record<string, ResearchSortLeft>;
+    /** Files a person marked Don't sort (1216): I… → when. Settled: not sent to the agent unless selected. */
+    noSort?: Record<string, string>;
     /** The last send the research wrote, and the conflicts it left. */
     lastWritten?: { at: string; changes: number | null; conflicts: number; persons?: string[]; conflictIds?: string[]; intake?: string; fingerprint?: string };
     /** The research's mode the user last saw ("switched" is said once). */
@@ -1040,6 +1056,8 @@ export function researchAutoState(treeId: string): ResearchAutoState {
         if (closed) out.sortClosed = closed;
         const left = sortLeftFrom(p.sortLeft);
         if (Object.keys(left).length) out.sortLeft = left;
+        const noSort = sortNoSortFrom(p.noSort);
+        if (Object.keys(noSort).length) out.noSort = noSort;
         if (Array.isArray(p.removedAsk)) {
             const asks = p.removedAsk.slice(0, 20).map(removedAskFrom).filter((a): a is ResearchRemovedAsk => !!a);
             if (asks.length) out.removedAsk = asks;

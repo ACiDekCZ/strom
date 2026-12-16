@@ -278,6 +278,11 @@ export interface MaterialItem {
     agentLeft?: { why?: string; said?: string };
     /** A person decided its proposal and it still lacks a title or a person (spec 147 K1, K2; set by the Materials window): not sent again. */
     sortDecided?: 'accepted' | 'refused';
+    /**
+     * A person marked it Don't sort (1216; this browser's memory, ResearchAutoState.noSort; set by the Materials window
+     * and the sorting dialog): settled, not sent to the agent unless selected.
+     */
+    noSort?: true;
     /** It has the same content as an older file (its I…) and is not sent to the agent (spec 102 §4.2; set by the Materials window). */
     copyOf?: string;
     /** The sources whose file it is (`material.sourceOf`, spec 102 §7; set by the overview with the gate): it counts as assigned. */

@@ -58,7 +58,7 @@ import {
 } from './materials-ui.js';
 import { uiModule } from './module.js';
 import type { SortStripView } from './material-sort-ui.js';
-import { sortLacksPerson, sortLeftDecided, type SortStripState } from '../material-sort.js';
+import { sortLeftDecided, sortWanted, type SortStripState } from '../material-sort.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
@@ -71,10 +71,14 @@ import { materialScopeSource } from './search-scope-ui.js';
 
 const MODAL_ID = 'materials-modal';
 
-/** The files a closed proposal left in this browser's memory and why (spec 147 K6): a proposal closed tags them at once. */
+/**
+ * The files a closed proposal left in this browser's memory and why (spec 147 K6): a proposal closed tags them at once;
+ * with the files marked Don't sort (1216).
+ */
 function sortLeftKey(treeId: string): string {
-    const left = researchAutoState(treeId).sortLeft ?? {};
-    return Object.keys(left).sort().map(id => `${id}:${left[id]?.why ?? ''}`).join(',');
+    const auto = researchAutoState(treeId);
+    const left = auto.sortLeft ?? {};
+    return `${Object.keys(left).sort().map(id => `${id}:${left[id]?.why ?? ''}`).join(',')}|${Object.keys(auto.noSort ?? {}).sort().join(',')}`;
 }
 const VIEW_KEY = 'strom.materials.view';
 const THUMB_PX = 256;
@@ -132,6 +136,7 @@ function media(query: string): boolean {
 const FOCUS_PAIRS: Record<string, string> = {
     'clear-person': 'person', 'clear-house': 'house', 'clear-kind': 'kind', 'clear-batch': 'batch', 'clear-files': 'files',
     'thumbs-pause': 'thumbs-resume', 'thumbs-resume': 'thumbs-pause', 'sel-hide': 'sel-restore', 'sel-restore': 'sel-hide',
+    'sel-nosort': 'sel-sortagain', 'sel-sortagain': 'sel-nosort',
 };
 
 /** Redraw a container, keeping the focus on the control with the same `data-mw` (or its pair). */
@@ -393,7 +398,7 @@ export const materialsWindowMethods = uiModule({
             metrics: { view: 'grid', cols: 1, tileRow: 180, restoreExtra: 28, listRow: 48, group: 56, folder: 36, skeleton: 180, groupEnd: 12 },
             rendered: new Map(),
             names: new Map(),
-            summary: { files: 0, batches: 0, noPerson: 0, hidden: 0, noTitle: 0, noSource: 0, inTree: 0, onlyArchive: 0, left: 0 },
+            summary: { files: 0, batches: 0, noPerson: 0, hidden: 0, noTitle: 0, noSource: 0, inTree: 0, onlyArchive: 0, left: 0, noSort: 0 },
             io: null,
             ro: null,
             unsubThumbs: null,
@@ -701,6 +706,7 @@ export const materialsWindowMethods = uiModule({
         w.summary = overviewSummary(w.items, list, !!rec?.full);
         // "Not assigned by the agent" is offered only while there is such a file: its filter goes with the last one.
         if (!w.summary.left) w.filters.left = false;
+        if (!w.summary.noSort) w.filters.noSort = false;
         w.groups = overviewGroups({
             items: w.items, list, filters: w.filters, mode: w.group,
             batchLoaded: id => !!rec?.full || w.loadedBatches.has(id),
@@ -747,12 +753,16 @@ export const materialsWindowMethods = uiModule({
     mwSortMarks(): void {
         const w = win!;
         const marks = w.model === 'archive' && this.materialSortGate() ? this.materialSortMarks(w.items) : null;
+        // Marked Don't sort (1216): this browser's memory, with a research that sorts.
+        const noSort = marks ? researchAutoState(w.treeId).noSort ?? {} : {};
         for (const i of w.items) {
             delete i.agentLeft;
             delete i.sortDecided;
             delete i.copyOf;
-            // The file of a source is assigned (spec 102 §7): no "Not assigned by the agent", no copy tag.
-            if (!marks || !i.file || i.hidden || i.sourceOf?.length || (i.titled && !sortLacksPerson(i))) continue;
+            delete i.noSort;
+            if (i.file && !i.tree && noSort[i.file.id]) i.noSort = true;
+            // The file of a source is assigned (spec 102 §7): no "Not assigned by the agent", no copy tag; nor a settled one (1216).
+            if (!marks || !i.file || !sortWanted(i) || i.sourceOf?.length) continue;
             const left = marks.left.get(i.file.id);
             // A proposal a person accepted or rejected is no "Not assigned by the agent" (spec 147 K6).
             const decided = sortLeftDecided(left?.why);
@@ -882,8 +892,9 @@ export const materialsWindowMethods = uiModule({
                 ${toggle('notitle', m.filterCount(m.fNoTitle, s.noTitle), f.noTitle)}
                 ${toggle('nosource', m.filterCount(m.fNoSource, s.noSource), f.noSource)}
                 ${where}
-                ${s.left ? `<span class="mw-chips-sep" aria-hidden="true"></span>
-                ${toggle('left', m.filterCount(m.agentSort.fLeft, s.left), f.left)}` : ''}
+                ${s.left || s.noSort ? '<span class="mw-chips-sep" aria-hidden="true"></span>' : ''}
+                ${s.left ? toggle('left', m.filterCount(m.agentSort.fLeft, s.left), f.left) : ''}
+                ${s.noSort ? toggle('nosort', m.filterCount(m.agentSort.fNoSort, s.noSort), !!f.noSort) : ''}
             </div>`;
     },
 
@@ -1759,6 +1770,13 @@ export const materialsWindowMethods = uiModule({
             const why = sortGate === 'offRun' ? m.agentSort.offRun : !n ? m.nothingSelected : !files ? m.skippedTree(n)
                 : this.materialSortBusy() ? m.agentSort.runNote : null;
             out.push({ id: 'sel-sort', label: m.agentSort.sort, html: researchBridgeActionLabel(m.agentSort.sort, 'material-sort'), why });
+            // Don't sort / Sort again (1216): kept in this browser, no bridge needed (no mark); Sort again when all are marked.
+            if (!readOnly) {
+                const research = items.filter(i => !!i.file && !i.hidden);
+                const again = research.length > 0 && research.every(i => i.noSort);
+                out.push({ id: again ? 'sel-sortagain' : 'sel-nosort', label: again ? m.agentSort.sortAgain : m.agentSort.noSort,
+                    why: !n ? m.nothingSelected : !research.length ? m.skippedTree(n) : null });
+            }
         }
         // A task for the agent over the selected research files (spec 173 U4 §1): only with its gate; greyed while the research is off.
         const taskGate = this.agentTaskGate();
@@ -1838,6 +1856,10 @@ export const materialsWindowMethods = uiModule({
         switch (id) {
             case 'sel-review': this.mwReview(items); return;
             case 'sel-sort': this.openSortDialog({ items, batch: null, selection: true }); return;
+            case 'sel-nosort': case 'sel-sortagain':
+                this.materialSetNoSort(items.filter(i => !!i.file && !i.hidden), id === 'sel-nosort');
+                end();
+                return;
             case 'sel-task': this.openAgentTaskDialog({ ...agentTaskSplit(selection), from: 'materials' }); return;
             case 'sel-attach': this.mwRun('attach', items, { selection: true }); return;
             case 'sel-title': this.openBulkEditDialog('title', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
@@ -1869,7 +1891,7 @@ export const materialsWindowMethods = uiModule({
         if (!w || !items.length) return;
         const m = strings.materials;
         const f = w.filters;
-        const label = [f.noTitle ? m.fNoTitle : '', f.noSource ? m.fNoSource : '', f.noPerson ? m.noPerson : '', f.left ? m.agentSort.fLeft : ''].filter(Boolean).join(' · ');
+        const label = [f.noTitle ? m.fNoTitle : '', f.noSource ? m.fNoSource : '', f.noPerson ? m.noPerson : '', f.left ? m.agentSort.fLeft : '', f.noSort ? m.agentSort.fNoSort : ''].filter(Boolean).join(' · ');
         this.openMaterialViewer(items, 0, {
             where: 'review', label, noSource: f.noSource,
             done: () => { if (alive(w.gen)) { this.clearMaterialsSelection(); this.mwRebuild({ items: true }); } },
@@ -2028,7 +2050,7 @@ export const materialsWindowMethods = uiModule({
         }
         // Sort with the agent over the batch's files without a title or a person (spec 102 §1: the batch's strip went).
         const gate = this.materialSortGate();
-        if (!folder && (gate === 'on' || gate === 'offRun') && (group.pending || group.items.some(i => !!i.file && !i.hidden && (!i.titled || sortLacksPerson(i))))) {
+        if (!folder && (gate === 'on' || gate === 'offRun') && (group.pending || group.items.some(sortWanted))) {
             rows.push({ id: 'sort', label: m.agentSort.sort, divider: rows.length > 0 });
         }
         if (ctx.caps.openLinks !== false) rows.push({ id: 'research', label: strings.batch.openInResearch, divider: rows.length > 0 });
@@ -2461,6 +2483,7 @@ export const materialsWindowMethods = uiModule({
                 case 'notitle': w.filters.noTitle = !w.filters.noTitle; break;
                 case 'nosource': w.filters.noSource = !w.filters.noSource; break;
                 case 'left': w.filters.left = !w.filters.left; break;
+                case 'nosort': w.filters.noSort = !w.filters.noSort; break;
                 case 'where-tree': w.filters.where = w.filters.where === 'tree' ? null : 'tree'; break;
                 case 'where-archive': w.filters.where = w.filters.where === 'archive' ? null : 'archive'; break;
                 case 'hidden': w.filters.showHidden = !w.filters.showHidden; break;
@@ -2707,6 +2730,7 @@ export const materialsWindowMethods = uiModule({
             case 'notitle': f.noTitle = !f.noTitle; break;
             case 'nosource': f.noSource = !f.noSource; break;
             case 'left': f.left = !f.left; break;
+            case 'nosort': f.noSort = !f.noSort; break;
             case 'where-tree': f.where = f.where === 'tree' ? null : 'tree'; break;
             case 'where-archive': f.where = f.where === 'archive' ? null : 'archive'; break;
             case 'hidden': f.showHidden = !f.showHidden; break;
@@ -2831,7 +2855,7 @@ export const materialsWindowMethods = uiModule({
                 case 'sort': this.mwSortBy(act.dataset.col as ListColumn); return;
                 case 'sel-review': case 'sel-attach': case 'sel-title': case 'sel-kind': case 'sel-date':
                 case 'sel-assign': case 'sel-hide': case 'sel-restore': case 'sel-remove': case 'sel-remove-person': case 'sel-sort':
-                case 'sel-delete': case 'sel-task':
+                case 'sel-delete': case 'sel-task': case 'sel-nosort': case 'sel-sortagain':
                     if (disabled) return;
                     this.mwSelAction(act.dataset.mw);
                     return;

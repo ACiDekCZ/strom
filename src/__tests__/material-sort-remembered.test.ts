@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { sortRememberedFrom, sortClosedFrom, sortLeftFrom, researchAutoState, patchResearchAutoState } from '../research-device.js';
+import { sortRememberedFrom, sortClosedFrom, sortLeftFrom, sortNoSortFrom, researchAutoState, patchResearchAutoState } from '../research-device.js';
 
 const TREE = 'tree_1700000000000_qm7tv';
 
@@ -57,6 +57,13 @@ describe('the remembered sorting as stored', () => {
         expect(sortLeftFrom({ I0007: { at: '2026-11-19T10:30:00Z', why: 'nothing-said' }, I0008: { at: '2026-11-19T10:30:00Z', why: 'Not A Reason!' }, bad: { at: 'x' }, I0009: 'x' }))
             .toEqual({ I0007: { at: '2026-11-19T10:30:00Z', why: 'nothing-said' }, I0008: { at: '2026-11-19T10:30:00Z' } });
     });
+
+    it('the files marked Don\'t sort (1216): anything off is left out', () => {
+        expect(sortNoSortFrom({ I0007: '2026-12-16T18:00:00Z', bad: '2026-12-16T18:00:00Z', I0008: 'never', I0009: { at: 'x' } }))
+            .toEqual({ I0007: '2026-12-16T18:00:00Z' });
+        expect(sortNoSortFrom(['I0007'])).toEqual({});
+        expect(sortNoSortFrom(null)).toEqual({});
+    });
 });
 
 describe('the remembered sorting outlives a reload', () => {
@@ -85,5 +92,12 @@ describe('the remembered sorting outlives a reload', () => {
         expect(now.materialSort).toBeUndefined();
         expect(now.sortClosed).toEqual({ at: '2026-11-19T10:30:00Z', handled: 40, unassigned: 10, files: 50, batches: 1 });
         expect(now.sortLeft).toEqual({ I0007: { at: '2026-11-19T10:30:00Z', why: 'unrelated' } });
+    });
+
+    it('Don\'t sort outlives a reload and goes with Sort again of the last file (1216)', () => {
+        patchResearchAutoState(TREE, { noSort: { I0003: '2026-12-16T18:00:00Z', I0004: '2026-12-16T18:00:00Z' } });
+        expect(researchAutoState(TREE).noSort).toEqual({ I0003: '2026-12-16T18:00:00Z', I0004: '2026-12-16T18:00:00Z' });
+        patchResearchAutoState(TREE, { noSort: undefined });
+        expect(researchAutoState(TREE)).not.toHaveProperty('noSort');
     });
 });

@@ -22,10 +22,32 @@ export function sortLacksPerson(i: Pick<MaterialItem, 'persons' | 'viaBatch' | '
     return !i.persons.length && !i.viaBatch.length && !fileOnCouple(i.file);
 }
 
-/** What the files lack: a title of their own, a person (or a couple). */
+/**
+ * Settled for sorting (1216): a file of a house (the research keeps it at a house, e.g. a house's photo it saved)
+ * or one a person marked Don't sort. It is not sent to the agent (unless selected) and is not counted as unsorted;
+ * "Without a person" still shows a file of a house (a house is no person there).
+ */
+export function sortSettled(i: Pick<MaterialItem, 'file' | 'noSort'>): boolean {
+    return !!i.file?.houses?.length || !!i.noSort;
+}
+
+type SortWantedItem = Pick<MaterialItem, 'file' | 'tree' | 'hidden' | 'noSort' | 'titled' | 'persons' | 'viaBatch'>;
+
+/** Wanted by a sorting, a file marked Don't sort too (`noSortToo`: the dialog says those among what is not sent). */
+function wanted(i: SortWantedItem, noSortToo: boolean): boolean {
+    return sortable(i) && !i.hidden && !i.file?.houses?.length && (noSortToo || !i.noSort) && (!i.titled || sortLacksPerson(i));
+}
+
+/** A file of the research a sorting over the whole window (or a batch) wants: shown, not settled, without a title of its own or a person. */
+export function sortWanted(i: SortWantedItem): boolean {
+    return wanted(i, false);
+}
+
+/** What the files lack: a title of their own, a person (or a couple); settled files lack nothing (1216). */
 export function sortNeeds(items: readonly MaterialItem[]): { n: number; t: number; p: number } {
     let t = 0, p = 0;
     for (const i of items) {
+        if (sortSettled(i)) continue;
         if (!i.titled) t++;
         if (sortLacksPerson(i)) p++;
     }
@@ -37,9 +59,9 @@ export function sortable(i: Pick<MaterialItem, 'file' | 'tree'>): boolean {
     return !!i.file && !i.tree;
 }
 
-/** The files a sorting over the whole window takes: the research's files, not hidden, without a title of their own or a person. */
+/** The files a sorting over the whole window takes: the research's files, not hidden, not settled, without a title of their own or a person. */
 export function sortNeedy(items: readonly MaterialItem[]): MaterialItem[] {
-    return items.filter(i => sortable(i) && !i.hidden && (!i.titled || sortLacksPerson(i)));
+    return items.filter(sortWanted);
 }
 
 /** The most batches one action sends (1500 files, the research's `SORT_RUN_MOST_FILES`, spec 102 K1.12). */
@@ -137,8 +159,8 @@ export interface SortNext {
     batches: MaterialItem[][];
     /** Files of `send` beyond the last batch (the next action takes them). */
     over: number;
-    /** What is not sent, and why. */
-    skipped: { copies: MaterialItem[]; text: MaterialItem[]; sources: MaterialItem[]; left: MaterialItem[] };
+    /** What is not sent, and why (`noSort`: marked Don't sort, 1216). */
+    skipped: { copies: MaterialItem[]; text: MaterialItem[]; sources: MaterialItem[]; left: MaterialItem[]; noSort: MaterialItem[] };
 }
 
 /**
@@ -152,18 +174,21 @@ export interface SortNext {
  * selected (only in this order).
  */
 export function sortNext(items: readonly MaterialItem[], opts: SortNextOpts): SortNext {
-    const skipped: SortNext['skipped'] = { copies: [], text: [], sources: [], left: [] };
+    const skipped: SortNext['skipped'] = { copies: [], text: [], sources: [], left: [], noSort: [] };
     const left = opts.left;
     const isLeft = (id: string) => left instanceof Set || left instanceof Map ? left.has(id) : Object.prototype.hasOwnProperty.call(left, id);
     const selection = opts.scope === 'selection';
+    // Marked Don't sort (1216): said among what is not sent; a file of a house is settled and not even that.
     const pool = selection
         ? items.filter(i => sortable(i) && !i.hidden)
-        : sortNeedy(opts.scope === 'batch' ? items.filter(i => i.batch?.id === opts.batchId || i.file?.batch === opts.batchId) : items);
+        : (opts.scope === 'batch' ? items.filter(i => i.batch?.id === opts.batchId || i.file?.batch === opts.batchId) : items)
+            .filter(i => wanted(i, true));
     const take: { item: MaterialItem; group: number; i: number }[] = [];
     pool.forEach((item, i) => {
         const id = item.file!.id;
         const text = sortIsText(item);
         if (!selection) {
+            if (item.noSort) { skipped.noSort.push(item); return; }
             if (opts.sourceOf && item.file!.uses?.of?.length) { skipped.sources.push(item); return; }
             if (opts.copyOf?.has(id)) { skipped.copies.push(item); return; }
             if (isLeft(id)) { skipped.left.push(item); return; }

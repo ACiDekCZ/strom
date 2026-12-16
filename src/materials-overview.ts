@@ -48,6 +48,8 @@ export interface OverviewFilters {
     where: 'tree' | 'archive' | null;
     /** The files the agent left unassigned (spec 102 §4.4; not remembered). */
     left: boolean;
+    /** The files marked Don't sort (1216; not remembered). */
+    noSort?: boolean;
     showHidden: boolean;
     query: string;
     /** Only these files of the research (I…): a batch with nothing new opens on them (1128; not remembered). */
@@ -68,12 +70,12 @@ export function emptyFilters(): OverviewFilters {
 /** Filters that narrow the list ("Filters · N"; the search is not counted, showing hidden is). */
 export function activeFilterCount(f: OverviewFilters): number {
     return (f.person ? 1 : 0) + (f.house ? 1 : 0) + (f.kinds.length ? 1 : 0) + (f.batch ? 1 : 0) + (f.noPerson ? 1 : 0)
-        + (f.noTitle ? 1 : 0) + (f.noSource ? 1 : 0) + (f.where ? 1 : 0) + (f.left ? 1 : 0) + (f.showHidden ? 1 : 0) + (f.files?.length ? 1 : 0);
+        + (f.noTitle ? 1 : 0) + (f.noSource ? 1 : 0) + (f.where ? 1 : 0) + (f.left ? 1 : 0) + (f.noSort ? 1 : 0) + (f.showHidden ? 1 : 0) + (f.files?.length ? 1 : 0);
 }
 
 /** Something leaves items out (groups then say "k of n" and skip groups without a match). */
 export function narrowing(f: OverviewFilters): boolean {
-    return !!(f.person || f.house || f.kinds.length || f.batch || f.noPerson || f.noTitle || f.noSource || f.where || f.left || f.files?.length || f.query.trim());
+    return !!(f.person || f.house || f.kinds.length || f.batch || f.noPerson || f.noTitle || f.noSource || f.where || f.left || f.noSort || f.files?.length || f.query.trim());
 }
 
 /** The remembered filters (`strom.materials.view` `filters`; the search, the person and a house are not kept, "any house" is). */
@@ -262,6 +264,7 @@ export function passesFilters(item: MaterialItem, f: OverviewFilters, words: str
     if (f.noSource && (item.source || item.tree)) return false;
     if (f.where && (f.where === 'tree') !== itemInTree(item)) return false;
     if (f.left && !item.agentLeft) return false;
+    if (f.noSort && !item.noSort) return false;
     if (words.length) {
         const h = hay(item);
         if (!words.every(w => h.includes(w))) return false;
@@ -368,6 +371,8 @@ export interface OverviewSummary {
     onlyArchive: number;
     /** Files the agent left unassigned that still lack a title or a person (spec 102 §4.4). */
     left: number;
+    /** Files marked Don't sort (1216). */
+    noSort: number;
 }
 
 /**
@@ -377,7 +382,7 @@ export interface OverviewSummary {
  * known (the whole list not loaded yet), the batches' own counts stand in for theirs.
  */
 export function overviewSummary(items: readonly MaterialItem[], list: MaterialList | null, full: boolean): OverviewSummary {
-    let files = 0, noPerson = 0, hidden = 0, noTitle = 0, noSource = 0, inTree = 0, onlyArchive = 0, left = 0;
+    let files = 0, noPerson = 0, hidden = 0, noTitle = 0, noSource = 0, inTree = 0, onlyArchive = 0, left = 0, noSort = 0;
     const loadedPerBatch = new Map<string, number>();
     for (const item of items) {
         // Every count is over the files shown (the tree's own too: they are tiles, the filters reach them).
@@ -386,6 +391,7 @@ export function overviewSummary(items: readonly MaterialItem[], list: MaterialLi
             if (!item.source && !item.tree) noSource++;
             if (itemInTree(item)) inTree++; else onlyArchive++;
             if (item.agentLeft) left++;
+            if (item.noSort) noSort++;
         }
         if (item.hidden) { hidden++; continue; }
         files++;
@@ -395,7 +401,7 @@ export function overviewSummary(items: readonly MaterialItem[], list: MaterialLi
     if (!full && list) {
         for (const b of list.batches) files += Math.max(0, b.files - (loadedPerBatch.get(b.id) ?? 0));
     }
-    return { files, batches: list?.batches.length ?? 0, noPerson, hidden, noTitle, noSource, inTree, onlyArchive, left };
+    return { files, batches: list?.batches.length ?? 0, noPerson, hidden, noTitle, noSource, inTree, onlyArchive, left, noSort };
 }
 
 // ==================== GROUPS ====================

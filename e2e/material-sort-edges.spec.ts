@@ -173,3 +173,111 @@ test.describe('Sorting with the agent on a tablet (spec 102 §11)', () => {
         expect(fit.right).toBeLessThanOrEqual(1024);
     });
 });
+
+test.describe('Settled files: a file of a house, Don’t sort (1216)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    const tile = (page: Page, name: string) => win(page).locator('.mw-canvas .mw-tile', { hasText: name });
+    const chip = (page: Page) => win(page).locator('.mw-toggle[data-mw="nosort"]');
+    const act = (page: Page, id: string) => page.locator(`#image-viewer-panel .mv-act[data-action="${id}"]`);
+
+    test('a house’s photo the research saved is not unsorted: not in the strip, not in the dialog, not sent', async ({ page }) => {
+        const house = materialFile(200, { batch: BATCH.id, path: 'Ostrovid/Belokamen-16_letecky-snimek.jpg', name: 'Belokamen-16_letecky-snimek.jpg',
+            from: 'research', houses: [{ key: 'belokamen|16', id: 'A0001' }] });
+        const { material } = await setup(page, { features: [...SORT, 'material.houses'], files: [...photos(3), house] });
+        await openWindow(page);
+        await expect(tile(page, 'Belokamen-16')).toBeVisible();
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('3 files without title or person');
+        // Its detail offers no Don't sort (it is settled); a photo's does, without a mark (it stays in the app).
+        await tile(page, 'Belokamen-16').click();
+        await expect(page.locator('#attachment-overlay')).toHaveClass(/active/);
+        await expect(page.locator('#image-viewer-panel .mv-act').first()).toBeVisible();
+        await expect(act(page, 'noSort')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await strip(page).locator('[data-sort="sort"]').click();
+        const d = sortDialog(page);
+        await expect(d.locator('.mdlg-title')).toHaveText('Sort with the agent · 3 files');
+        await expect(d.locator('.mdlg-scope[data-scope="all"] .mdlg-scope-n')).toHaveText('3');
+        await expect(d.locator('.mdlg-left')).toBeHidden();
+        await d.locator('.mdlg-sort-go').click();
+        await expect.poll(() => material.sorts?.length).toBe(1);
+        expect(material.sorts![0].ids as string[]).not.toContain(house.id);
+        expect(material.sorts![0].ids as string[]).toHaveLength(3);
+    });
+
+    test('Don’t sort in the detail and for a selection: its chip, the dialog’s line, Sort again; it outlives a reload', async ({ page }) => {
+        const files = photos(5);
+        const name = (i: number) => files[i].name;
+        const { material } = await setup(page, { files });
+        await openWindow(page);
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('5 files without title or person');
+        await expect(chip(page)).toHaveCount(0);
+
+        // The detail: Don't sort, no AI badge nor terminal mark; Sort again takes its place (and the focus).
+        await tile(page, name(0)).click();
+        await expect(page.locator('#attachment-overlay')).toHaveClass(/active/);
+        const noSort = act(page, 'noSort');
+        await expect(noSort).toHaveText('Don’t sort');
+        await expect(noSort.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await noSort.click();
+        await expect(page.locator('.toast', { hasText: 'The file will not be sorted.' })).toBeVisible();
+        await expect(act(page, 'sortAgain')).toHaveText('Sort again');
+        await expect(act(page, 'sortAgain')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#attachment-overlay')).not.toHaveClass(/active/);
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('4 files without title or person');
+        await expect(chip(page)).toHaveText('Don’t sort · 1');
+
+        // A selection: two more, from the selection's ⋯.
+        await win(page).locator('[data-mw="select"]').click();
+        await tile(page, name(1)).click();
+        await tile(page, name(2)).click();
+        await win(page).locator('[data-mw="sel-more"]').click();
+        const row = page.locator('.mw-pop-selMenu [data-action="sel-nosort"]');
+        await expect(row).toHaveText('Don’t sort');
+        await expect(row.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
+        await row.click();
+        await expect(page.locator('.toast', { hasText: '2 files will not be sorted.' })).toBeVisible();
+        await expect(chip(page)).toHaveText('Don’t sort · 3');
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('2 files without title or person');
+        // The chip shows them.
+        await chip(page).click();
+        await expect(win(page).locator('.mw-canvas .mw-tile')).toHaveCount(3);
+        await chip(page).click();
+        await expect(win(page).locator('.mw-canvas .mw-tile')).toHaveCount(5);
+
+        // The dialog: among what is not sent, the line of its own; the rest as before.
+        await strip(page).locator('[data-sort="sort"]').click();
+        const d = sortDialog(page);
+        await expect(d.locator('.mdlg-title')).toHaveText('Sort with the agent · 2 files');
+        await expect(d.locator('.mdlg-sub')).toHaveText('2 files without title or person');
+        await expect(d.locator('.mdlg-scope[data-scope="all"] .mdlg-scope-n')).toHaveText('5');
+        await expect(d.locator('.mdlg-left-sum')).toHaveText('3 not sent: 3 don’t sort');
+        await d.locator('.mdlg-left-toggle').click();
+        await expect(d.locator('.mdlg-left-list')).toContainText('3 marked “Don’t sort”');
+        await page.keyboard.press('Escape');
+        await expect(d).toHaveCount(0);
+
+        // A reload: still marked (this browser keeps it with the tree's research state).
+        await page.reload();
+        await expect(page.locator('.person-card').first()).toBeVisible();
+        await poll(page);
+        await openWindow(page);
+        await expect(chip(page)).toHaveText('Don’t sort · 3');
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('2 files without title or person');
+
+        // Sort again for the three: the chip goes, all five are unsorted and sent.
+        await chip(page).click();
+        await win(page).locator('[data-mw="select"]').click();
+        for (const i of [0, 1, 2]) await tile(page, name(i)).click();
+        await win(page).locator('[data-mw="sel-more"]').click();
+        await page.locator('.mw-pop-selMenu [data-action="sel-sortagain"]').click();
+        await expect(page.locator('.toast', { hasText: '3 files will be sorted again.' })).toBeVisible();
+        await expect(chip(page)).toHaveCount(0);
+        await expect(strip(page).locator('.mw-sort-text')).toHaveText('5 files without title or person');
+        await strip(page).locator('[data-sort="sort"]').click();
+        await sortDialog(page).locator('.mdlg-sort-go').click();
+        await expect.poll(() => material.sorts?.length).toBe(1);
+        expect(material.sorts![0].ids as string[]).toHaveLength(5);
+    });
+});
