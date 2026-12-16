@@ -89,12 +89,6 @@ function inTextField(el: EventTarget | null): boolean {
 
 let viewer: ViewerState | null = null;
 
-/** The research's file (I…) the viewer shows now, or null (closed, another kind of item). */
-export function materialViewerShownFile(): string | null {
-    if (!viewer || !viewerListOpen()) return null;
-    return viewer.items[viewerListIndex()]?.file?.id ?? null;
-}
-
 /** The edit fields' selectors whose typed text a redraw keeps. */
 const DRAFT_FIELDS = ['.mat-edit-title', '.mat-edit-date', '.mat-edit-note'];
 
@@ -383,6 +377,12 @@ export const materialViewerMethods = uiModule({
         const at = viewerListIndex();
         if (delta > 0 && at >= st.items.length - 1) { closeImageViewer(); return; }
         goViewerList(delta);
+    },
+
+    /** The research's file (I…) the viewer shows now, or null (closed, another kind of item). */
+    materialViewerShownFile(): string | null {
+        if (!viewer || !viewerListOpen()) return null;
+        return viewer.items[viewerListIndex()]?.file?.id ?? null;
     },
 
     /** The remembered list changed: the shown item's details again (its image stays). */

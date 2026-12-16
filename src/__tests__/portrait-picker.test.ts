@@ -144,6 +144,8 @@ function makeUi(): Ui {
             return personMaterials({ refn: p.refn, attachments: DataManager.personMedia(id) }, ctx?.caps.list && ctx.env.onComputer ? LIST : null);
         },
         pendingPortraitFor: () => null,
+        // The photo's frames (spec 188 §6): none here, the crop starts as before.
+        materialPhotoRegions: () => [],
         materialWorkingCopy: vi.fn(),
         showAlert: vi.fn(),
         showToast: vi.fn(),

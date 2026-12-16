@@ -25,7 +25,6 @@ import { researchDeviceAllows } from '../research-link.js';
 import { proposalCounts } from '../photo-region-pick.js';
 import { busySpinHtml } from './busy.js';
 import { redrawViewerList } from './image-viewer.js';
-import { materialViewerShownFile } from './material-viewer-ui.js';
 import type { MaterialsContext } from './materials-ui.js';
 import { uiModule } from './module.js';
 
@@ -256,7 +255,7 @@ export const photoRegionsFindMethods = uiModule({
 
     /** A search done: over the photo its proposals show by themselves; elsewhere a toast with Show (opens the photo). */
     regionsFindDone(file: MaterialFile): void {
-        if (materialViewerShownFile() === file.id) return;
+        if (this.materialViewerShownFile() === file.id) return;
         const ctx = this.materialsContext();
         const list = ctx ? cachedMaterialList(ctx.treeId) : null;
         const item = materialFileItem(file, list ?? { batches: [] });
