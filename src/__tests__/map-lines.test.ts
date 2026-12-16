@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     buildPathModel, pathSegments, pathPoints, pathPlaySchedule, pathAddedIn, pathLastAdded,
-    lineClassOf, pointClassOf, PATH_PLAY_MS, PathModel,
+    lineClassOf, pointClassOf, PATH_PLAY_MS, PathModel, hasAncestorOnMap, pathUnlocatedPlaces,
 } from '../map-lines.js';
 import { placeKey } from '../places.js';
 import { StromData, Person, PersonId, PlaceGeo, LifeEvent } from '../types.js';
@@ -429,5 +429,43 @@ describe('playback schedule', () => {
         expect(pathLastAdded(m, 1927)!.year).toBe(1925);
         expect(pathLastAdded(m, 1859)).toBeNull();
         expect(pathLastAdded(m, 2020)!.items[0].isTarget).toBe(true);
+    });
+});
+
+describe('the path offered and the places without a location (spec 145 T19 §1, §8)', () => {
+    const locateOf = (data: StromData) => (key: string) => data.places?.[key] ? { key, geo: data.places[key] } : null;
+
+    it('a tree with somebody\'s parent dated on the map offers the path; without one it does not', () => {
+        const data = family();
+        expect(hasAncestorOnMap(data, locateOf(data))).toBe(true);
+        // Parents without a location: nothing to show.
+        const noGeo = tree([born('t', 'male', ['f'], 1958), born('f', 'male', [], 1925)], ['Misto f']);
+        expect(hasAncestorOnMap(noGeo, locateOf(noGeo))).toBe(false);
+        // A parent with a location but no year at all.
+        const noYear = tree([born('t', 'male', ['f'], 1958), born('f', 'male', [], null)]);
+        expect(hasAncestorOnMap(noYear, locateOf(noYear))).toBe(false);
+        // Places and years, but nobody has a parent.
+        const alone = tree([born('a', 'male', [], 1900), born('b', 'female', [], 1902)]);
+        expect(hasAncestorOnMap(alone, locateOf(alone))).toBe(false);
+        // A placeholder parent is nobody.
+        const ph = tree([born('t', 'male', ['p'], 1958), born('p', 'male', [], 1930, { isPlaceholder: true })]);
+        expect(hasAncestorOnMap(ph, locateOf(ph))).toBe(false);
+    });
+
+    it('counts the distinct places written for ancestors off the map for their place', () => {
+        const data = tree([
+            born('t', 'male', ['f', 'm'], 1958),
+            born('f', 'male', ['ff', 'fm'], 1925, { birthPlace: 'Hlohovec nad Ostrou' }),
+            born('m', 'female', [], 1930, { birthPlace: 'Hlohovec nad Ostrou' }),
+            born('ff', 'male', [], 1890, { birthPlace: 'Trnkov' }),
+            // No place written at all: not counted.
+            person('fm', 'female', [], { birthDate: '1895' }),
+        ], ['Hlohovec nad Ostrou', 'Trnkov']);
+        const model = buildPathModel(data, id('t'));
+        expect(model.missing.map(m => m.personId).sort()).toEqual(['f', 'ff', 'fm', 'm']);
+        expect(pathUnlocatedPlaces(data, model)).toBe(2);
+        // Without a date only (the place is on the map): not a place without a location.
+        const dateOnly = tree([born('t', 'male', ['f'], 1958), born('f', 'male', [], null)]);
+        expect(pathUnlocatedPlaces(dateOnly, buildPathModel(dateOnly, id('t')))).toBe(0);
     });
 });

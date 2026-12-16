@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
     LINE_TOKENS, LINE_CASING, lineTokenHex, lineColorVar, lineDash, lineCap, lineWidth, lineStyle, pathLineOpacity,
-    pointFill, pointSize, sortLineClasses, lineSwatch, lineQuarterOf,
+    pathFades, pointFill, pointSize, sortLineClasses, lineSwatch, lineQuarterOf,
 } from '../map-line-colors.js';
 import { contrastRatio } from '../fan-colors.js';
 
@@ -101,6 +101,23 @@ describe('points and swatches', () => {
         expect(pointSize(1, false)).toBe(13);
         expect(pointSize(2, false)).toBe(17);
         expect(pointSize(2, true)).toBe(18);
+    });
+
+    it('the path fades only while playing or before its end; at the end at rest full colours, no fresh width (spec 145 T19 R3)', () => {
+        expect(pathFades(false, 1958, 1958)).toBe(false);
+        expect(pathFades(false, 1960, 1958)).toBe(false);
+        expect(pathFades(true, 1958, 1958)).toBe(true);
+        expect(pathFades(false, 1920, 1958)).toBe(true);
+        expect(pathFades(true, 1920, 1958)).toBe(true);
+        expect(pathFades(false, 1920, null)).toBe(false);
+        // Not fading: opacity 1 and the base width, also for a line under ten years old.
+        expect(lineStyle('e1', { age: 5, fade: false })).toMatchObject({ width: 3, opacity: 1 });
+        expect(lineStyle('q2', { age: 40, fade: false }).opacity).toBe(1);
+        expect(lineStyle('trunk', { age: 2, fade: false })).toMatchObject({ width: 4.5, opacity: 1 });
+        // A highlighted line still dims the others.
+        expect(lineStyle('q1', { age: 0, focus: 'q2', fade: false }).opacity).toBeCloseTo(0.15, 6);
+        // The default fades as before (the map without a chosen person's end).
+        expect(lineStyle('e1', { age: 5 })).toMatchObject({ width: 4, opacity: pathLineOpacity(5) });
     });
 
     it('the legend swatch draws the line’s pattern', () => {

@@ -117,6 +117,14 @@ export function pathLineOpacity(age: number): number {
     return Math.max(0.55, 1 - (Math.max(0, age) / 60) * 0.45);
 }
 
+/**
+ * The path fades by age only while it plays or while the bar stands before
+ * its end (spec 145 T19 R3); at the end, at rest, it is drawn whole in full colours.
+ */
+export function pathFades(playing: boolean, year: number, yearTo: number | null): boolean {
+    return playing || (yearTo !== null && year < yearTo);
+}
+
 /** The factors of a highlighted (hovered or pinned) line: what is NOT in it fades. */
 export const LINE_FOCUS_DIM = { line: 0.15, trunk: 0.3, point: 0.25, row: 0.45 } as const;
 
@@ -134,13 +142,15 @@ export interface LineStyle {
 /**
  * The style of one path line. `age` = year shown − the child's birth year;
  * fresh = under ten years. `focus` = the highlighted class (hover or pinned
- * line); a line of another class fades (the trunk less).
+ * line); a line of another class fades (the trunk less). `fade` false (the
+ * bar at its end, at rest; pathFades): full opacity and no fresh width.
  */
-export function lineStyle(cls: LineClass, opts: { age: number; colors?: boolean; focus?: LineClass | null }): LineStyle {
+export function lineStyle(cls: LineClass, opts: { age: number; colors?: boolean; focus?: LineClass | null; fade?: boolean }): LineStyle {
     const colors = opts.colors ?? true;
-    const fresh = opts.age >= 0 && opts.age < 10;
+    const fade = opts.fade ?? true;
+    const fresh = fade && opts.age >= 0 && opts.age < 10;
     const width = lineWidth(cls, fresh);
-    let opacity = pathLineOpacity(opts.age);
+    let opacity = fade ? pathLineOpacity(opts.age) : 1;
     if (opts.focus && opts.focus !== cls) opacity *= cls === 'trunk' ? LINE_FOCUS_DIM.trunk : LINE_FOCUS_DIM.line;
     return {
         stroke: lineColorVar(cls, colors),

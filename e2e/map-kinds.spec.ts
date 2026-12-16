@@ -104,7 +104,7 @@ test.describe('kinds of places', () => {
         // The bubble names the filter.
         await page.locator('.map-marker[data-key="delta"]').click();
         await expect(page.locator('.map-popup-summary')).toHaveText('1 person · Deaths only');
-        await expect(page.locator('.map-popup-person')).toHaveText('†Orwin Halvek');
+        await expect(page.locator('.map-popup-person')).toHaveText('†Orwin Halvek* 1850');
 
         await page.reload();
         await expect(page.locator('html')).not.toHaveClass(/app-loading/);
@@ -127,19 +127,22 @@ test.describe('kinds of places', () => {
         });
         // All kinds: the family path Alpha → Zeta is drawn.
         await expect(page.locator('.map-lines line')).toHaveCount(1);
-        await expect(page.locator('#map-status')).not.toContainText('The family path');
+        const note = page.locator('#map-timebar .map-time-note');
+        await expect(note).toBeHidden();
 
         const chip = (name: string) => page.locator('.map-kinds .map-kind', { hasText: name });
         await chip('Births').click();
         await chip('Marriages').click();
         await expect.poll(() => markerKeys(page)).toEqual(['delta', 'epsilon']);
         await expect(page.locator('.map-lines line')).toHaveCount(0);
-        await expect(page.locator('#map-status')).toContainText('The family path shows only with Births.');
+        // Over time has no status bar: the time bar's note says it (spec 145 T19 §8).
+        await expect(page.locator('#map-status')).toBeHidden();
+        await expect(note).toContainText('The family path shows only with Births.');
 
         await chip('Births').click();
         await expect.poll(() => markerKeys(page)).toEqual(['alpha', 'delta', 'epsilon', 'zeta']);
         await expect(page.locator('.map-lines line')).toHaveCount(1);
-        await expect(page.locator('#map-status')).not.toContainText('The family path');
+        await expect(note).toBeHidden();
     });
 });
 
@@ -207,7 +210,7 @@ test.describe('kinds on a phone', () => {
         for (const p of await people.all()) await expect(p.locator('.map-popup-marks')).toHaveText('⚭');
     });
 
-    test('time mode without Births: the two-line status bar leaves the whole time bar visible', async ({ page }) => {
+    test('time mode without Births: the time bar\'s note says so and the whole time bar stays on the map', async ({ page }) => {
         await stubTiles(page);
         await openApp(page);
         await seedKindsTree(page);
@@ -217,17 +220,18 @@ test.describe('kinds on a phone', () => {
         await page.locator('.map-kinds-menu').getByRole('checkbox', { name: /Births/ }).tap();
         await page.keyboard.press('Escape');
         await expect(page.locator('.map-kinds-menu')).toBeHidden();
-        await expect(page.locator('#map-status')).toContainText('The family path shows only with Births.');
+        await expect(page.locator('#map-status')).toBeHidden();
+        const note = page.locator('#map-timebar .map-time-note');
+        await expect(note).toContainText('The family path shows only with Births.');
 
-        // The status bar grew by the family-path sentence; the time bar stands above it.
-        await expect.poll(async () => {
-            const bar = (await page.locator('.map-timebar').boundingBox())!;
-            const status = (await page.locator('#map-status').boundingBox())!;
-            return Math.round(status.y - (bar.y + bar.height));
-        }).toBeGreaterThanOrEqual(0);
+        // The note is the bar's first line; the play button and the bar stay inside the map.
+        const map = (await page.locator('#map-container').boundingBox())!;
+        const bar = (await page.locator('.map-timebar').boundingBox())!;
         const play = (await page.locator('.map-time-play').boundingBox())!;
-        const status = (await page.locator('#map-status').boundingBox())!;
-        expect(play.y + play.height).toBeLessThanOrEqual(status.y);
+        const nb = (await note.boundingBox())!;
+        expect(nb.y + nb.height).toBeLessThanOrEqual(play.y + 1);
+        expect(bar.y + bar.height).toBeLessThanOrEqual(map.y + map.height);
+        expect(nb.x).toBeGreaterThanOrEqual(bar.x);
     });
 });
 
@@ -303,9 +307,12 @@ test.describe('town points', () => {
         await expect(popup.locator('.map-popup-search')).toHaveCount(0);
         await expect(popup.locator('.map-popup-more')).toHaveCount(0);
 
-        // A tap on a person goes to them in the family view.
-        await popup.locator('.map-popup-person', { hasText: 'Vendel' }).click();
-        await expect(page.locator('#map-container')).toBeHidden();
+        // A tap on a person unfolds the person's actions (spec 145 T19 §1); the page opens over the map.
+        const vendel = popup.locator('.map-popup-person', { hasText: 'Vendel' });
+        await vendel.click();
+        await expect(vendel).toHaveAttribute('aria-expanded', 'true');
+        await popup.locator('.map-popup-person-acts').getByRole('button', { name: 'Person page ›' }).click();
+        await expect(page.locator('#person-page-modal')).toBeVisible();
     });
 
     test('a town point with one house has no "⌂" count; its bubble still lists the house', async ({ page }) => {

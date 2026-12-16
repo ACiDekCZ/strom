@@ -1,7 +1,7 @@
 /**
  * The ancestors' path to one person in Migration over time (spec 054 §1–§3):
- * choosing the person (the timebar's "Path to a person…", the chip that
- * replaces the scope), drawing the path in the colours of the grandparent
+ * choosing the person (the entry "Path to a person…" in the column of the
+ * map's controls, the chip that replaces the scope), drawing the path in the colours of the grandparent
  * (quarter) or great-grandparent (eighth) lines, the target and its states,
  * and the timebar's range yearFrom → yearTo with one framing of the path.
  *
@@ -34,10 +34,10 @@ import { fitBounds, pointInViewport, project, unproject } from '../map.js';
 import { shownName } from '../person-name.js';
 import { PathPersonPicker } from '../person-picker.js';
 import {
-    buildPathModel, branchClass, pathLastAdded, pathPlaySchedule, pathPoints, pathSegments, pointClassOf,
+    buildPathModel, branchClass, hasAncestorOnMap, pathLastAdded, pathPlaySchedule, pathPoints, pathSegments, pointClassOf,
     type LineClass, type PathLocate, type PathModel,
 } from '../map-lines.js';
-import { LINE_FOCUS_DIM, lineStyle, lineSwatch, pointFill, pointSize, lineColorVar } from '../map-line-colors.js';
+import { LINE_FOCUS_DIM, lineStyle, lineSwatch, pathFades, pointFill, pointSize, lineColorVar } from '../map-line-colors.js';
 import {
     mapRodColorOf, mapRodCss, mapRodLineStyle, mapRodOf, mapRodPointFill, mapRodPointHas, mapRodVar, mapRods, type MapRods,
 } from '../map-rod-colors.js';
@@ -49,14 +49,29 @@ import { declutterMapLabels, MAP_DIM, type MapScope } from './map-ui.js';
 /** The legend's width (drawn by the legend part): 300, from 1280 px 320 — the framing keeps clear of it. */
 export const LEGEND_WIDTH = { base: 300, wide: 320, wideFrom: 1280 } as const;
 
+/**
+ * What opens the choice of a person: the entry in the column of the map's
+ * controls (a phone: beside Kinds), the chip of the path, the caption's
+ * "Choose another person" above the time bar.
+ */
+export type MapPathAnchor = 'entry' | 'chip' | 'bar';
+
+/** The entry of the path shown now (the column's button, or a phone's beside Kinds), null when none shows. */
+function visibleMapPathEntry(): HTMLElement | null {
+    const all = document.querySelectorAll<HTMLElement>('#map-container .map-path-entry, #map-container .map-path-entry-btn');
+    return Array.from(all).find(el => !el.hidden && el.getClientRects().length > 0) ?? null;
+}
+
 /** Map point lookups of the whole tree (every kind), rebuilt when the tree or its places change. */
 let locateCache: { rev: number; data: object; places: object | undefined; locate: PathLocate; display: Map<string, string> } | null = null;
+/** Whether the tree has an ancestor on the map (the entry shows), for the same tree state as locateCache. */
+let availableCache: { locate: PathLocate; on: boolean } | null = null;
 /** Path models by person, for the same tree state as locateCache. */
 let modelCache = new Map<PersonId, PathModel>();
 /** The models within the selection's people (the map's scope Selection), for that set of people. */
 let selModelCache: { ids: ReadonlySet<PersonId>; models: Map<PersonId, PathModel> } | null = null;
 /** The open picker, its host and what opened it. */
-let picker: { ui: PathPersonPicker; host: HTMLElement; anchor: 'bar' | 'chip' } | null = null;
+let picker: { ui: PathPersonPicker; host: HTMLElement; anchor: MapPathAnchor } | null = null;
 let pickerOutsideBound = false;
 /** The family lines of a path model and their colours (the legend's "All"). */
 let rodsCache = new WeakMap<PathModel, MapRods>();
@@ -147,6 +162,13 @@ export const mapPathMethods = uiModule({
         return locateCache;
     },
 
+    /** The tree has somebody with an ancestor on the map: the path can be offered (cached for the tree's state). */
+    mapPathAvailable(): boolean {
+        const { locate } = this.mapPathLocate();
+        if (availableCache?.locate !== locate) availableCache = { locate, on: hasAncestorOnMap(DataManager.getData(), locate) };
+        return availableCache.on;
+    },
+
     /** The path model of a person (cached for the tree's state). */
     mapPathModelOf(id: PersonId): PathModel {
         const { locate } = this.mapPathLocate();
@@ -234,8 +256,8 @@ export const mapPathMethods = uiModule({
         return !!picker;
     },
 
-    /** Open the choice of a person: over the timebar's button or under the chip; a sheet on a phone or a touch screen. */
-    openMapPathPicker(anchor: 'bar' | 'chip'): void {
+    /** Open the choice of a person: under the entry or the chip, above the time bar; a sheet on a phone or a touch screen. */
+    openMapPathPicker(anchor: MapPathAnchor): void {
         const container = document.getElementById('map-container');
         if (!container) return;
         if (picker) {
@@ -281,13 +303,13 @@ export const mapPathMethods = uiModule({
             document.addEventListener('pointerdown', (e: PointerEvent) => {
                 if (!picker) return;
                 const t = e.target as Element | null;
-                if (t?.closest?.('.map-path-picker, .map-path-btn, .map-path-chip-open, .map-time-caption-other')) return;
+                if (t?.closest?.('.map-path-picker, .map-path-entry, .map-path-entry-btn, .map-path-chip-open, .map-time-caption-other')) return;
                 this.closeMapPathPicker(false);
             }, true);
         }
     },
 
-    /** The popover beside what opened it: above the timebar, or under the chip; within the map. */
+    /** The popover beside what opened it: under the entry (right edges together) or the chip, or above the time bar; within the map. */
     positionMapPathPicker(): void {
         const container = document.getElementById('map-container');
         if (!picker || !container) return;
@@ -306,12 +328,21 @@ export const mapPathMethods = uiModule({
             host.style.maxHeight = `${Math.max(160, Math.min(420, box.height - top - margin))}px`;
             return;
         }
+        if (picker.anchor === 'entry') {
+            const controls = container.querySelector('.map-controls') as HTMLElement | null;
+            const r = visibleMapPathEntry()?.getBoundingClientRect();
+            const cr = controls?.getBoundingClientRect();
+            const right = cr ? box.right - cr.right : margin;
+            const top = r ? r.bottom - box.top + 8 : margin;
+            host.style.right = `${Math.max(margin, Math.min(right, box.width - width - margin))}px`;
+            host.style.top = `${top}px`;
+            host.style.maxHeight = `${Math.max(160, Math.min(420, box.height - top - margin))}px`;
+            return;
+        }
         const bar = container.querySelector('#map-timebar') as HTMLElement | null;
-        const btn = container.querySelector('.map-path-btn') as HTMLElement | null;
         const barRect = bar?.getBoundingClientRect();
-        const btnRect = btn?.getBoundingClientRect();
         const bottom = barRect ? box.bottom - barRect.top + 8 : 80;
-        const right = btnRect ? box.right - btnRect.right : margin;
+        const right = barRect ? box.right - barRect.right : margin;
         host.style.right = `${Math.max(margin, Math.min(right, box.width - width - margin))}px`;
         host.style.bottom = `${bottom}px`;
         host.style.maxHeight = `${Math.max(160, Math.min(420, box.height - bottom - margin))}px`;
@@ -326,23 +357,26 @@ export const mapPathMethods = uiModule({
         host.remove();
         this.syncMapPathOpeners();
         if (refocus) {
-            const sel = anchor === 'chip' ? '.map-path-chip-open' : '.map-path-btn';
-            (document.querySelector(`#map-container ${sel}`) as HTMLElement | null)?.focus();
+            const el = anchor === 'entry' ? visibleMapPathEntry()
+                : document.querySelector<HTMLElement>(`#map-container ${anchor === 'chip' ? '.map-path-chip-open' : '.map-time-caption-other'}`);
+            el?.focus();
         }
     },
 
     /** The openers say whether the choice is open. */
     syncMapPathOpeners(): void {
         const open = picker?.anchor;
-        document.querySelector('#map-container .map-path-btn')?.setAttribute('aria-expanded', String(open === 'bar'));
+        document.querySelectorAll('#map-container .map-path-entry, #map-container .map-path-entry-btn').forEach(el => {
+            el.setAttribute('aria-expanded', String(open === 'entry'));
+            el.classList.toggle('is-open', open === 'entry');
+        });
         document.querySelector('#map-container .map-path-chip-open')?.setAttribute('aria-expanded', String(open === 'chip'));
-        document.querySelector('#map-container .map-path-btn')?.classList.toggle('is-open', open === 'bar');
     },
 
     /**
-     * Show the path to a person: the time mode on, the year at the earliest
-     * ancestor on the map, the map framed once around the path and the target.
-     * Null clears the path (clearMapPath).
+     * Show the path to a person: the time mode on, the bar at its end (the
+     * whole path in full colours, R3), the map framed once around the path
+     * and the target. Null clears the path (clearMapPath).
      */
     setMapPathTarget(id: PersonId | null): void {
         if (id === null) { this.clearMapPath(); return; }
@@ -355,8 +389,8 @@ export const mapPathMethods = uiModule({
         this.mapLineFocus = null;
         this.mapTimeOn = true;
         const model = this.mapPathModelOf(id);
-        if (model.yearFrom !== null) this.mapTimeYear = model.yearFrom;
-        else if (model.target.year !== undefined) this.mapTimeYear = model.target.year;
+        const year = model.yearTo ?? model.target.year ?? model.yearFrom;
+        if (year !== null && year !== undefined) this.mapTimeYear = year;
         this.refreshMapPath();
         this.fitMapToPath();
         (document.querySelector('#map-container .map-path-chip-open') as HTMLElement | null)?.focus();
@@ -392,7 +426,7 @@ export const mapPathMethods = uiModule({
         this.mapPathTarget = null;
         this.mapLineFocus = null;
         this.refreshMapPath();
-        (document.querySelector('#map-container .map-path-btn') as HTMLElement | null)?.focus();
+        visibleMapPathEntry()?.focus();
     },
 
     /** Redraw what the path changes: the top left, the timebar, the layer and the status bar. */
@@ -490,6 +524,8 @@ export const mapPathMethods = uiModule({
         const at = (geo: PlaceGeo) => pointInViewport(geo, center, zoom, width, height);
         const visible = (p: { x: number; y: number }, m = 0): boolean => p.x >= -m && p.y >= -m && p.x <= width + m && p.y <= height + m;
         const year = this.mapTimeYear;
+        // Full colours at the end at rest; the fade by age and the fresh lines only while playing or before the end (R3).
+        const fade = pathFades(this.mapTimePlaying, year, model.yearTo);
         const mode = this.mapLineMode;
         const colors = this.mapLineColors;
         const rods = this.mapPathRods();
@@ -512,7 +548,7 @@ export const mapPathMethods = uiModule({
             const s = segs[i];
             const a = at(s.from), b = at(s.to);
             const bw = bow(a, b, bowSide(`${s.fromKey}->${s.toKey}`));
-            const st = rods ? mapRodLineStyle(s, rods, focusRod) : lineStyle(s.cls, { age: s.age, colors, focus });
+            const st = rods ? mapRodLineStyle(s, rods, focusRod, fade) : lineStyle(s.cls, { age: s.age, colors, focus, fade });
             const out = !!hl && !s.childIds.some(id => hl.has(id));
             const op = (st.opacity * (out ? MAP_DIM : 1)).toFixed(3);
             casing.push(`<path d="${bw.d}" fill="none" stroke="${st.casing}" stroke-width="${st.casingWidth}" stroke-linecap="round" opacity="${op}"/>`);
@@ -540,12 +576,13 @@ export const mapPathMethods = uiModule({
             const xy = at(p.geo);
             if (!visible(xy, 200)) continue;
             const fill = rods ? mapRodPointFill(rods, p.ancestors) : pointFill(p.classes, colors);
-            const size = pointSize(!colors ? 1 : rods ? (fill.startsWith('conic') ? 2 : 1) : p.classes.length, p.fresh);
+            const fresh = fade && p.fresh;
+            const size = pointSize(!colors ? 1 : rods ? (fill.startsWith('conic') ? 2 : 1) : p.classes.length, fresh);
             const dim = focusRod ? (mapRodPointHas(rods!, p.ancestors, focusRod) ? 1 : LINE_FOCUS_DIM.point)
                 : focus && !p.classes.includes(focus) ? LINE_FOCUS_DIM.point : 1;
             const out = !!hl && !p.personIds.some(id => hl.has(id));
             const name = display.get(p.key) ?? '';
-            html.push(`<button type="button" class="map-marker map-path-point${p.fresh ? ' is-fresh' : ''}${out ? ' evidence-dim' : ''}" data-key="${esc(p.key)}" data-classes="${p.classes.join(' ')}"`
+            html.push(`<button type="button" class="map-marker map-path-point${fresh ? ' is-fresh' : ''}${out ? ' evidence-dim' : ''}" data-key="${esc(p.key)}" data-classes="${p.classes.join(' ')}"`
                 + ` aria-label="${esc(name)}" style="left:${Math.round(xy.x)}px; top:${Math.round(xy.y)}px;${dim < 1 ? ` opacity:${out ? +(dim * MAP_DIM).toFixed(3) : dim};` : ''}">`
                 + `<span class="map-marker-dot map-path-dot" style="width:${size}px; height:${size}px; background:${fill};"></span>`
                 + `<span class="map-marker-label">${esc(name)}</span></button>`);
@@ -595,9 +632,10 @@ export const mapPathMethods = uiModule({
             this.renderMapTimeCaption();
             this.drawMapMarkers(el, []);
             if (this.mapTimeYear >= schedule.to) {
-                // The end: the target stands reached; it is brought into view once if nobody moved the map.
+                // The end: the target stands reached; it is brought into view once if nobody moved the map,
+                // and the path is drawn again whole, in full colours (R3).
                 this.stopMapTimePlay();
-                this.panMapToPathEnd();
+                if (!this.panMapToPathEnd()) this.drawMapMarkers(el, []);
                 return;
             }
             this.mapTimeTimer = window.setTimeout(step, schedule.msOf(this.mapTimeYear));
@@ -608,15 +646,16 @@ export const mapPathMethods = uiModule({
     /**
      * The playback reached the target: the map does not move on its own,
      * except once when it still stands where the path was framed and the
-     * target is out of sight (above the bar, clear of the edges).
+     * target is out of sight (above the bar, clear of the edges). True when
+     * it moved the map (and drew it anew).
      */
-    panMapToPathEnd(): void {
+    panMapToPathEnd(): boolean {
         const container = document.getElementById('map-container');
         const model = this.mapPathModel();
-        if (!container || !model || !framed || framed.panned || !this.mapCenter || framed.target !== model.targetId) return;
-        if (this.mapCenter.lat !== framed.lat || this.mapCenter.lon !== framed.lon || this.mapZoom !== framed.zoom) return;
+        if (!container || !model || !framed || framed.panned || !this.mapCenter || framed.target !== model.targetId) return false;
+        if (this.mapCenter.lat !== framed.lat || this.mapCenter.lon !== framed.lon || this.mapZoom !== framed.zoom) return false;
         const geo = model.target.pointKey ? model.points.get(model.target.pointKey) : undefined;
-        if (!geo) return;
+        if (!geo) return false;
         const { width, height } = this.mapViewportSize(container);
         const at = pointInViewport(geo, this.mapCenter, this.mapZoom, width, height);
         const box = container.getBoundingClientRect();
@@ -624,7 +663,7 @@ export const mapPathMethods = uiModule({
         const barRect = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
         const floor = barRect && barRect.height > 0 ? Math.min(height, barRect.top - box.top) : height;
         const m = 24;
-        if (at.x >= m && at.x <= width - m && at.y >= m && at.y <= floor - m) return;
+        if (at.x >= m && at.x <= width - m && at.y >= m && at.y <= floor - m) return false;
         framed.panned = true;
         // The target in the middle of the room above the bar.
         const c = project(geo, this.mapZoom);
@@ -632,6 +671,7 @@ export const mapPathMethods = uiModule({
         this.closeMapPopup();
         this.drawMapTiles(container);
         this.drawMapMarkers(container, this.mapPlaces());
+        return true;
     },
 
     /**
@@ -675,6 +715,7 @@ export const mapPathMethods = uiModule({
      * target in bold at the end), read out as it changes (aria-live) and as
      * the slider's aria-valuetext. Its dead ends: no ancestor on the map
      * ("Choose another person"), or the target without a place at the end.
+     * Before the end at rest (moved by hand, paused) "To the end ›" (R3).
      * Without the path it stays hidden (the status bar keeps its sentence).
      */
     renderMapTimeCaption(): void {
@@ -698,6 +739,9 @@ export const mapPathMethods = uiModule({
         if (!model) { hide(); return; }
         const esc = (t: string): string => this.escapeHtml(t);
         const year = this.mapTimeYear;
+        // Stopped before the end: the way back to the whole path (R3).
+        const toEnd = !this.mapTimePlaying && model.yearTo !== null && year < model.yearTo;
+        const endBtn = toEnd ? ` <button type="button" class="map-time-caption-other" data-act="end">${esc(strings.map.timeToEnd)}</button>` : '';
         if (model.onMapCount === 0) {
             show(`<span class="map-time-caption-text is-strong">${esc(strings.map.pathNoAncestors)}</span>`
                 + ` <button type="button" class="map-time-caption-other">${esc(strings.map.pathOtherPerson)}</button>`, 'none', null);
@@ -710,7 +754,11 @@ export const mapPathMethods = uiModule({
         }
         const last = pathLastAdded(model, year);
         const item = last ? last.items.find(i => i.isTarget) ?? last.items[0] : undefined;
-        if (!last || !item) { hide(); return; }
+        if (!last || !item) {
+            if (toEnd) show(endBtn.trim(), 'end', null);
+            else hide();
+            return;
+        }
         const { display } = this.mapPathLocate();
         const person = DataManager.getPerson(item.personId);
         const name = item.isTarget ? this.mapPathName() : person ? shownName(person) : '';
@@ -723,8 +771,8 @@ export const mapPathMethods = uiModule({
             : rods ? mapRodColorOf(rods, item) : lineSwatch(pointClassOf(item, this.mapLineMode), this.mapLineColors);
         show(`<span class="map-time-added${item.isTarget ? ' is-target' : ''}">`
             + `<span class="map-time-added-swatch" aria-hidden="true" style="background: ${swatch};"></span>`
-            + `<span class="map-time-added-text" title="${esc(text)}">${esc(text)}</span></span>`,
-        `added:${this.mapLineMode}:${this.mapLineColors}:${rods ? 'rods' : ''}:${text}`,
+            + `<span class="map-time-added-text" title="${esc(text)}">${esc(text)}</span></span>${endBtn}`,
+        `added:${this.mapLineMode}:${this.mapLineColors}:${rods ? 'rods' : ''}:${toEnd ? 'end:' : ''}${text}`,
         last.year === year ? text : `${year} · ${text}`);
     },
 });

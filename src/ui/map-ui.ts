@@ -111,6 +111,8 @@ let kindTipTimer: number | null = null;
 let mapKeysBound = false;
 /** The document-wide space bar (play/pause on the map) is bound once. */
 let mapTimeKeysBound = false;
+/** What the time bar's note shows (renderMapTimeNote), by its element: a new canvas starts anew. */
+const timeNoteHtml = new WeakMap<HTMLElement, string>();
 
 /** The one-time offer of Migration over time was spent on this device (spec 054 §4). */
 const TIME_TIP_KEY = 'strom.map.timeTipSeen';
@@ -274,6 +276,8 @@ export const mapMethods = uiModule({
                             aria-label="${strings.map.fit}" title="${strings.map.fit}">⤢</button>
                     <button type="button" class="map-time-toggle sel-opt" onclick="window.Strom.UI.toggleMapTime()"
                             aria-pressed="false" aria-label="${strings.map.timeMode}" title="${strings.map.timeMode}"><span class="map-time-toggle-icon" aria-hidden="true">${iconSvg('timer')}</span><span class="map-time-toggle-text" aria-hidden="true">${strings.map.timeModeShort}</span></button>
+                    <button type="button" class="map-path-entry" aria-haspopup="dialog" aria-expanded="false" title="${strings.map.pathPickTitle}" hidden
+                            onclick="window.Strom.UI.openMapPathPicker('entry')"><span class="map-path-entry-mark" aria-hidden="true">◎</span><span class="map-path-entry-text">${strings.map.pathPick}</span></button>
                 </div>
                 <div class="map-topleft">
                     ${this.scopeSegHtml('map')}
@@ -284,8 +288,11 @@ export const mapMethods = uiModule({
                                 onclick="window.Strom.UI.clearMapPath()">×</button>
                     </div>
                     ${this.mapKindsHtml()}
+                    <button type="button" class="map-path-entry-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="${strings.map.pathPickTitle}" title="${strings.map.pathPickTitle}" hidden
+                            onclick="window.Strom.UI.openMapPathPicker('entry')"><span class="map-path-entry-mark" aria-hidden="true">◎</span><span class="map-path-entry-text">${strings.map.pathPickShort}</span></button>
                 </div>
                 <div class="map-timebar" id="map-timebar" hidden>
+                    <p class="map-time-note" aria-live="polite" hidden></p>
                     <button type="button" class="map-time-play" aria-label="${strings.map.timePlay}" title="${strings.map.timePlay}">${iconSvg('play')}</button>
                     <div class="map-time-track">
                         <div class="map-time-slider">
@@ -295,8 +302,6 @@ export const mapMethods = uiModule({
                         <div class="map-time-caption" aria-live="polite" hidden></div>
                     </div>
                     <span class="map-time-year">0</span>
-                    <button type="button" class="map-path-btn" aria-label="${strings.map.pathPick}" title="${strings.map.pathPick}" aria-haspopup="dialog" aria-expanded="false"
-                            onclick="window.Strom.UI.openMapPathPicker('bar')"><span class="map-path-btn-mark" aria-hidden="true">◎</span><span class="map-path-btn-text">${strings.map.pathPick}</span></button>
                 </div>
                 <div class="map-status" id="map-status"></div>
                 <a class="map-attribution" href="${TILE_ATTRIBUTION_URL}" target="_blank" rel="noopener noreferrer">${TILE_ATTRIBUTION}</a>`;
@@ -381,8 +386,10 @@ export const mapMethods = uiModule({
         text('.map-kinds-last', m.kindsLastOn);
         text('.map-kind-houses .map-kind-label, .map-kinds-houses .map-kinds-name', strings.houses.mapLayer);
         label('.map-time-range', m.timeYear, false);
-        label('.map-path-btn', m.pathPick);
-        text('.map-path-btn-text', m.pathPick);
+        container.querySelectorAll<HTMLElement>('.map-path-entry, .map-path-entry-btn').forEach(el => { el.title = m.pathPickTitle; });
+        label('.map-path-entry-btn', m.pathPickTitle);
+        text('.map-path-entry .map-path-entry-text', m.pathPick);
+        text('.map-path-entry-btn .map-path-entry-text', m.pathPickShort);
         this.updateMapTimePlayIcon();
         container.dataset.mapLang = getCurrentLanguage();
     },
@@ -720,9 +727,11 @@ export const mapMethods = uiModule({
         // A selection with nobody, or nobody placed (spec 098 §4): a quiet sentence in the map, no bar.
         const empty = this.mapGeocoding ? null : this.mapSelEmptyState(places.length);
         this.renderMapEmpty(empty);
-        if (empty) {
+        // Over time has no status bar (spec 145 T19 §8): what it must still say is a line in the time bar.
+        if (empty || this.mapTimeOn) {
             box.innerHTML = '';
             box.style.display = 'none';
+            this.renderMapTimeNote();
             return;
         }
 
@@ -865,6 +874,40 @@ export const mapMethods = uiModule({
             ${actions.map(button).join('')}${sub ? `<span class="map-status-sub">${this.escapeHtml(sub)}</span>` : ''}${offMark}${this.mapBarLegendHtml(places)}${lines}`;
         box.classList.toggle('is-after', bar.after);
         box.style.display = 'flex';
+    },
+
+    /**
+     * The time bar's first line (spec 145 T19 §8), in Over time only, the one
+     * thing that matters most: the lookup running (Cancel), the path's person
+     * outside the selection, the family path gone without Births (Turn on
+     * Births), places without a date off the timeline (Places ›). Hidden when
+     * none applies; a failed lookup waits for the status bar (Over time off).
+     */
+    renderMapTimeNote(): void {
+        const note = document.querySelector<HTMLElement>('#map-container .map-time-note');
+        if (!note) return;
+        const m = strings.map;
+        const esc = (t: string): string => this.escapeHtml(t);
+        const act = (name: string, text: string): string =>
+            ` <button type="button" class="map-time-caption-other" data-note="${name}">${esc(text)}</button>`;
+        let html = '';
+        if (this.mapTimeOn) {
+            const pathOn = this.mapPathOn();
+            if (this.mapGeocoding) {
+                const { done, total, place } = this.mapGeocoding;
+                html = esc([m.geocodingTitle, strings.busy.kOfN(done, total), place].filter(Boolean).join(' · ')) + act('cancel', strings.buttons.cancel);
+            } else if (this.mapPathOutside()) {
+                html = esc(m.pathOutside);
+            } else if (!pathOn && !this.mapKinds().has('birth')) {
+                html = esc(m.noFamilyPath) + act('births', m.timeBirthsOn);
+            } else if (!pathOn) {
+                const undated = this.mapTimeHarvest().undatedPlaceCount;
+                if (undated > 0) html = esc(m.timeUndated(undated)) + act('places', `${m.managePlaces} ›`);
+            }
+        }
+        // Rewritten only when it changes, so a screen reader hears it once.
+        if (timeNoteHtml.get(note) !== html) { note.innerHTML = html; timeNoteHtml.set(note, html); }
+        note.hidden = !html;
     },
 
     /**
@@ -1246,6 +1289,14 @@ export const mapMethods = uiModule({
         if (this.mapTimeOn) this.dismissMapTimeTip(false);
         const bar = document.getElementById('map-timebar');
         if (bar) bar.hidden = !this.mapTimeOn;
+        // Over time has no status bar: the time bar sits at the bottom (spec 145 T19 §8).
+        document.getElementById('map-container')?.classList.toggle('is-time', this.mapTimeOn);
+        // The path's entry (§1), also outside Over time: not while a path is chosen (its chip stands
+        // instead) nor in a tree with nobody's ancestor on the map.
+        const noEntry = this.mapPathOn() || this.mapPathOutside() || !hasData || !this.mapPathAvailable();
+        document.querySelectorAll<HTMLElement>('#map-container .map-path-entry, #map-container .map-path-entry-btn')
+            .forEach(el => { el.hidden = noEntry; });
+        this.renderMapTimeNote();
         this.renderMapPathChip();
         this.renderMapLinesLegend();
         if (!this.mapTimeOn || !hasData) return;
@@ -1269,8 +1320,6 @@ export const mapMethods = uiModule({
             play.disabled = !bounds;
             play.setAttribute('aria-disabled', String(!bounds));
         }
-        const pathBtn = document.querySelector('#map-container .map-path-btn') as HTMLElement | null;
-        if (pathBtn) pathBtn.hidden = pathOn;
         bar?.classList.toggle('has-path', pathOn);
         this.updateMapTimeLabel();
         this.updateMapTimePlayIcon();
@@ -1337,9 +1386,26 @@ export const mapMethods = uiModule({
             const mark = (e.target as HTMLElement).closest('.map-timebar-mark') as HTMLElement | null;
             if (mark?.dataset.year) this.setMapTimeYear(Number(mark.dataset.year));
         });
-        // The path's dead end: "Choose another person" opens the choice above the bar.
+        // The path's dead end: "Choose another person" opens the choice above the bar;
+        // "To the end ›" (stopped before the end) takes the bar to the end, the whole path (R3).
         container.querySelector('.map-time-caption')?.addEventListener('click', (e: Event) => {
-            if ((e.target as HTMLElement).closest('.map-time-caption-other')) this.openMapPathPicker('bar');
+            const other = (e.target as HTMLElement).closest<HTMLElement>('.map-time-caption-other');
+            if (!other) return;
+            if (other.dataset.act === 'end') {
+                const bounds = this.mapTimeBounds();
+                if (bounds) this.setMapTimeYear(bounds.max);
+                return;
+            }
+            this.openMapPathPicker('bar');
+        });
+        // The time bar's note (§8): its one action.
+        container.querySelector('.map-time-note')?.addEventListener('click', (e: Event) => {
+            const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-note]');
+            switch (btn?.dataset.note) {
+                case 'cancel': this.cancelGeocoding(); return;
+                case 'births': this.toggleMapKind('birth'); return;
+                case 'places': this.showPlacesManager(); return;
+            }
         });
         const play = container.querySelector('.map-time-play') as HTMLButtonElement | null;
         play?.addEventListener('click', () => this.toggleMapTimePlay());
@@ -1452,10 +1518,10 @@ export const mapMethods = uiModule({
             this.mapTimeYear = harvest.minYear;   // begin at the beginning of the story
         }
         this.setMapTimeOn(!this.mapTimeOn);
-        // Back on with a chosen person: its path from its beginning.
+        // Back on with a chosen person: its whole path, the bar at its end (spec 145 T19 R3).
         const bounds = this.mapTimeOn && this.mapPathOn() ? this.mapTimeBounds() : null;
         if (bounds) {
-            this.mapTimeYear = bounds.min;
+            this.mapTimeYear = bounds.max;
             this.refreshMapPath();
         }
     },
@@ -1519,6 +1585,8 @@ export const mapMethods = uiModule({
         }
         this.mapTimePlaying = false;
         this.updateMapTimePlayIcon();
+        // Stopped before the end, the caption offers "To the end ›" (R3).
+        this.renderMapTimeCaption();
     },
 
     /** Push the current year onto the slider and its label (playback tick). */
@@ -1905,7 +1973,7 @@ export const mapMethods = uiModule({
      * the selection's first, then "Outside the selection" and the others dimmed.
      */
     mapPopupPlacePeople(usage: PlaceUsage, hl: ReadonlySet<PersonId> | null): string {
-        const rows = this.mapTimeOn ? ' is-rows' : '';
+        const rows = this.mapPopupRows() ? ' is-rows' : '';
         const solo = [...soloPersons(usage)];
         const shares = usage.shares ?? [];
         if (!hl) return `<div class="map-popup-people${rows}">${this.mapPopupPeople(solo, Infinity, '')}${this.mapPopupShares(shares)}</div>`;
@@ -1919,6 +1987,16 @@ export const mapMethods = uiModule({
             ? `<div class="map-popup-outside-head">${this.escapeHtml(strings.map.popupOutsideHead)}</div>`
                 + `<div class="map-popup-people map-popup-people--outside is-dim${rows}">${this.mapPopupPeople(outSolo, Infinity, OUTSIDE)}${this.mapPopupShares(outShares)}</div>` : '';
         return top + rest;
+    },
+
+    /**
+     * A bubble's people are rows that unfold their actions ("Person page ›",
+     * "◎ Path to this person"), in Over time and outside it (spec 145 T19 §1);
+     * a satellite's map outside Over time keeps the buttons that pick a person
+     * (its choice shared with the other windows, spec 079 §2).
+     */
+    mapPopupRows(): boolean {
+        return this.mapTimeOn || getWindowRole() !== 'satellite';
     },
 
     /**
@@ -1936,11 +2014,12 @@ export const mapMethods = uiModule({
             .map(([id, kinds]) => ({ person: DataManager.getPerson(id), kinds }))
             .filter((e): e is { person: NonNullable<typeof e.person>; kinds: ReadonlySet<MapKind> } => !!e.person);
         const shown = townExpanded.has(group) ? people : people.slice(0, limit);
+        const rows = this.mapPopupRows();
         const html = shown.map(({ person, kinds }) => {
             const name = shownName(person);
             const marks = kindMarks(kinds, on);
-            // Migration over time: a row that unfolds its actions (Person page, Path to this person).
-            if (this.mapTimeOn) return this.mapPopupPathRow(person.id, name, this.mapPopupBirthYear(person.id), '', false, marks);
+            // A row that unfolds its actions (Person page, Path to this person; spec 145 T19 §1).
+            if (rows) return this.mapPopupPathRow(person.id, name, this.mapPopupBirthYear(person.id), '', false, marks, !!hl && !hl.has(person.id));
             const what = MAP_KINDS.filter(k => kinds.has(k) && on.has(k)).map(k => m.kinds[k]).join(', ');
             return `
                 <button type="button" class="map-popup-person${hl && !hl.has(person.id) ? ' is-dim' : ''}" data-person-id="${this.escapeHtml(person.id)}"

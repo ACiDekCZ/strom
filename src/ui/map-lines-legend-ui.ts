@@ -23,7 +23,7 @@ import { strings } from '../strings.js';
 import { PersonId } from '../types.js';
 import { shownName } from '../person-name.js';
 import { yearOf } from '../dates.js';
-import { branchClass, pointClassOf, type BranchInfo, type LineClass, type LineMode, type PathModel } from '../map-lines.js';
+import { branchClass, pathUnlocatedPlaces, pointClassOf, type BranchInfo, type LineClass, type LineMode, type PathModel } from '../map-lines.js';
 import { lineSwatch, lineColorVar, pointFill, sortLineClasses } from '../map-line-colors.js';
 import { MAP_ROD_ROWS, mapRodColorOf, mapRodOf, mapRodPointFill, mapRodVar, type MapRods } from '../map-rod-colors.js';
 import { SettingsManager } from '../settings.js';
@@ -175,6 +175,12 @@ export const mapLinesLegendMethods = uiModule({
         if (model.missing.length > 0) {
             foot.push(`<p class="map-lines-undated">${esc(m.pathUndated(model.missing.length))} `
                 + `<button type="button" class="map-lines-link" data-act="undated" aria-haspopup="dialog" aria-expanded="${undatedOpen}">${esc(m.pathUndatedList)}</button></p>`);
+        }
+        // The ancestors' places without a location (in Over time the status bar is gone, spec 145 T19 §8).
+        const noLocation = pathUnlocatedPlaces(DataManager.getData(), model);
+        if (noLocation > 0) {
+            foot.push(`<p class="map-lines-noloc">${esc(m.pathNoLocation(noLocation))} `
+                + `<button type="button" class="map-lines-link" data-act="places">${esc(m.managePlaces)} ›</button></p>`);
         }
         foot.push(`<button type="button" class="map-lines-off" data-act="colors" role="checkbox" aria-checked="${!colors}">`
             + `<span class="map-lines-off-box" aria-hidden="true">${colors ? '' : '✓'}</span>${esc(m.linesOff)}</button>`);
@@ -432,6 +438,7 @@ export const mapLinesLegendMethods = uiModule({
                     else this.setMapLegendCollapsed(false);
                     return;
                 case 'colors': this.setMapLineColors(!this.mapLineColors); return;
+                case 'places': this.showPlacesManager(); return;
                 case 'undated':
                     // A phone: the list takes the legend's sheet's place.
                     if (lastLayout !== 'wide') { sheetOpen = false; this.renderMapLinesLegend(); this.openMapLinesUndated(); }
@@ -759,12 +766,15 @@ export const mapLinesLegendMethods = uiModule({
         };
     },
 
-    /** A person row of the bubble in Migration over time: its dot, name and year; a press unfolds its actions. */
-    mapPopupPathRow(id: PersonId, name: string, year: number | undefined, dot: string, isTarget: boolean, marks = ''): string {
+    /**
+     * A person row of a bubble: its dot, name and year; a press unfolds its actions.
+     * `dim`: outside the window's selection highlighted (spec 098 §11d).
+     */
+    mapPopupPathRow(id: PersonId, name: string, year: number | undefined, dot: string, isTarget: boolean, marks = '', dim = false): string {
         const esc = (t: string): string => this.escapeHtml(t);
         const open = bubbleExpanded === id;
         return `<div class="map-popup-prow${open ? ' is-open' : ''}${isTarget ? ' is-target' : ''}">`
-            + `<button type="button" class="map-popup-person map-popup-person--row" data-person-id="${esc(id)}" aria-expanded="${open}">`
+            + `<button type="button" class="map-popup-person map-popup-person--row${dim ? ' is-dim' : ''}" data-person-id="${esc(id)}" aria-expanded="${open}">`
             + (dot ? `<span class="map-popup-dot" aria-hidden="true" style="background: ${dot};"></span>` : '')
             + (marks ? `<span class="map-popup-marks" aria-hidden="true">${marks}</span>` : '')
             + `<span class="map-popup-person-name">${esc(name)}</span>`

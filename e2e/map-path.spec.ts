@@ -1,34 +1,36 @@
 import { test, expect, Page } from '@playwright/test';
-import { stubTiles, seedPathTree, setYear, choosePerson } from './map-path-fixture.js';
+import { stubTiles, seedPathTree, setYear, choosePerson, pathEntry } from './map-path-fixture.js';
 
 /**
  * The ancestors' path to one person on the map (Migration over time with a
- * chosen person): the bar's "Path to a person…" button, the choice of the
+ * chosen person): the entry "Path to a person…" under Over time, the choice of the
  * person, the chip in the scope's place, the coloured lines, the target and
  * the bar's range. Tiles are stubbed and coordinates set directly on the tree,
  * so nothing reaches OpenStreetMap or a geocoder.
  */
 
-test('a person chosen from the bar draws the coloured path, the chip replaces the scope and the bar runs from the first ancestor to the target', async ({ page }) => {
+test('a person chosen from the entry draws the coloured path, the chip replaces the scope and the bar runs from the first ancestor to the target', async ({ page }) => {
     await stubTiles(page);
     await seedPathTree(page);
 
-    await expect(page.locator('.map-path-btn')).toBeVisible();
+    await expect(page.locator('.map-path-btn')).toHaveCount(0);
+    await expect(pathEntry(page)).toBeVisible();
     await expect(page.locator('.map-path-chip')).toBeHidden();
     await choosePerson(page, 'Quillfen', /Tamsin/);
 
-    // The chip with the person's name stands where the scope stood; the bar's button is gone.
+    // The chip with the person's name stands where the scope stood; the entry is gone.
     const chip = page.locator('.map-path-chip');
     await expect(chip).toBeVisible();
     await expect(chip.locator('.map-path-chip-name')).toHaveText(/Tamsin Quillfen/);
     await expect(page.locator('.map-scope')).toBeHidden();
-    await expect(page.locator('.map-path-btn')).toBeHidden();
+    await expect(page.locator('.map-path-entry')).toBeHidden();
 
-    // The bar spans the first ancestor's year to the target's and starts at its beginning.
+    // The bar spans the first ancestor's year to the target's and stands at its end (the whole path, R3).
     const range = page.locator('.map-time-range');
     await expect(range).toHaveAttribute('min', '1860');
     await expect(range).toHaveAttribute('max', '1950');
-    await expect(page.locator('.map-time-year')).toHaveText('1860');
+    await expect(page.locator('.map-time-year')).toHaveText('1950');
+    await setYear(page, 1860);
 
     // Before the end: the target is a faint dashed ring with its label.
     const target = page.locator('.map-path-target');
@@ -56,7 +58,7 @@ test('a person chosen from the bar draws the coloured path, the chip replaces th
     await chip.locator('.map-path-chip-clear').click();
     await expect(chip).toBeHidden();
     await expect(page.locator('.map-scope')).toBeVisible();
-    await expect(page.locator('.map-path-btn')).toBeVisible();
+    await expect(pathEntry(page)).toBeVisible();
     await expect(page.locator('path.map-path-line')).toHaveCount(0);
     await expect(page.locator('.map-path-target')).toHaveCount(0);
 });
@@ -65,7 +67,7 @@ test('the choice greys out a person without ancestors on the map and says how ma
     await stubTiles(page);
     await seedPathTree(page);
 
-    await page.locator('.map-path-btn').click();
+    await pathEntry(page).click();
     const picker = page.locator('.map-path-picker');
     await expect(picker).toBeVisible();
     await expect(picker.locator('.path-picker-input')).toBeFocused();
@@ -114,16 +116,21 @@ test('a target without a place ends the path at its parents and says so; a targe
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    test('the choice is a bottom sheet and the path button spans the bar', async ({ page }) => {
+    test('the choice is a bottom sheet and the entry "◎ Path" follows Kinds at the top', async ({ page }) => {
         await stubTiles(page);
         await seedPathTree(page);
 
-        const btn = page.locator('.map-path-btn');
+        const btn = page.locator('.map-path-entry-btn');
         await expect(btn).toBeVisible();
-        const bar = await page.locator('#map-timebar').boundingBox();
+        await expect(btn).toHaveText('◎Path');
+        await expect(page.locator('.map-controls .map-path-entry')).toBeHidden();
+        const kinds = await page.locator('.map-kinds-btn').boundingBox();
         const box = await btn.boundingBox();
         expect(box!.height).toBeGreaterThanOrEqual(44);
-        expect(box!.width).toBeGreaterThan(bar!.width * 0.8);
+        // After Kinds in the top corner's row (it wraps below when the scope and Kinds fill the width).
+        expect(box!.y).toBeGreaterThanOrEqual(kinds!.y - 1);
+        if (box!.y < kinds!.y + kinds!.height) expect(box!.x).toBeGreaterThan(kinds!.x);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 
         await btn.click();
         const picker = page.locator('.map-path-picker');
@@ -154,6 +161,7 @@ test('Play runs the path by its 24 s schedule, says what came onto the map, stop
     await stubTiles(page);
     await seedPathTree(page);
     await choosePerson(page, 'Quillfen', /Tamsin/);
+    await setYear(page, 1860);
     await pauseClock(page);
 
     const year = page.locator('.map-time-year');
@@ -352,7 +360,8 @@ test.describe('the bar on a phone held sideways', () => {
         const mids = boxes.map(b => b!.y + b!.height / 2);
         for (const m of mids) expect(Math.abs(m - mids[0])).toBeLessThanOrEqual(4);
         await expect(page.locator('.map-time-caption')).toBeHidden();
-        await expect(page.locator('.map-time-range')).toHaveAttribute('aria-valuetext', '1860 · Ansel Quillfen · Lambda');
+        // At the end of the path (spec 145 T19 §2): the target's year.
+        await expect(page.locator('.map-time-range')).toHaveAttribute('aria-valuetext', /^1950 · Tamsin Quillfen/);
         await expect(page.locator('.map-lines-legend')).toBeHidden();
     });
 });
@@ -621,11 +630,11 @@ test('a person row in the bubble of Migration over time unfolds the person page 
     await expect(acts).toHaveCount(1);
     await expect(acts.getByRole('button')).toHaveText(['Person page ›', '◎ Path to this person']);
 
-    // The path to her: the chip, the bubble closed, the bar from 1860.
+    // The path to her: the chip, the bubble closed, the bar at its end (1950).
     await acts.getByRole('button', { name: '◎ Path to this person' }).click();
     await expect(page.locator('.map-path-chip-name')).toHaveText(/Tamsin Quillfen/);
     await expect(popup).toBeHidden();
-    await expect(page.locator('.map-time-year')).toHaveText('1860');
+    await expect(page.locator('.map-time-year')).toHaveText('1950');
 
     // With the path: Lambda's bubble shows the line met there, Ansel with its dot and year; no path to him (none of his ancestors is on the map).
     await setYear(page, 1950);
@@ -676,7 +685,7 @@ test('the person page opens the ancestors\' path on the map and its toast brings
     await expect(w).toHaveCount(0);
     await expect(page.locator('body')).toHaveClass(/map-view/);
     await expect(page.locator('.map-path-chip-name')).toHaveText(/Tamsin Quillfen/);
-    await expect(page.locator('.map-time-year')).toHaveText('1860');
+    await expect(page.locator('.map-time-year')).toHaveText('1950');
     await expect(page.locator('.map-time-toggle')).toHaveAttribute('aria-pressed', 'true');
     const toast = page.locator('.toast[data-kind="map-path-back"]');
     await expect(toast).toContainText('Tamsin Quillfen');
@@ -737,7 +746,7 @@ test('a person with one or no place of their own and ancestors on the map has th
     await expect(page.locator('body')).toHaveClass(/map-view/);
     await expect(page.locator('.map-path-chip-name')).toHaveText(/Orrin Quillfen/);
     await expect(page.locator('.map-time-toggle')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.map-time-year')).toHaveText('1860');
+    await expect(page.locator('.map-time-year')).toHaveText('1920');
 
     // Bram has one place and no ancestors: no link.
     await page.evaluate(() => window.Strom.UI.setDisplayViewMode('tree'));
@@ -818,7 +827,8 @@ test('a change of the UI language while the map is open: its bar, kinds, time ba
     await expect(map.locator('.map-kinds-last')).toHaveText('Mindestens eine Art bleibt eingeschaltet.');
     await expect(map.locator('.map-time-range')).toHaveAttribute('aria-label', 'Jahr');
     await expect(map.locator('.map-time-play')).toHaveAttribute('aria-label', 'Abspielen');
-    await expect(map.locator('.map-path-btn-text')).toHaveText('Weg zu einer Person…');
+    await expect(map.locator('.map-path-entry .map-path-entry-text')).toHaveText('Weg zu einer Person…');
+    await expect(map.locator('.map-path-entry-btn .map-path-entry-text')).toHaveText('Weg');
     await expect(map.locator('.map-lines-legend')).toHaveAttribute('aria-label', 'Stammlinien');
     await expect(map.locator('.map-lines-title')).toHaveText('Stammlinien');
     // No English left in the map's own texts and labels (names and places aside)
@@ -836,5 +846,6 @@ test('a change of the UI language while the map is open: its bar, kinds, time ba
     // The controls still work: the scope's chip clears the path
     await map.locator('.map-path-chip-clear').click();
     await expect(map.locator('.map-path-chip')).toBeHidden();
-    await expect(map.locator('.map-path-btn')).toBeVisible();
+    await expect(map.locator('.map-path-entry')).toBeVisible();
+    await expect(map.locator('.map-path-entry')).toHaveAttribute('title', 'Weg zu einer Person');
 });

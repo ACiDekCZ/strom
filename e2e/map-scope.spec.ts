@@ -228,7 +228,7 @@ test.describe('the ancestors\' path with the scope Selection', () => {
         await expect(chip).toHaveClass(/is-outside/);
         await expect(chip).toContainText('· outside the selection');
         await expect(page.locator('path.map-path-line')).toHaveCount(0);
-        await expect(page.locator('#map-status')).toContainText('The path\'s person is outside the selection');
+        await expect(page.locator('#map-timebar .map-time-note')).toContainText('The path\'s person is outside the selection');
         // × clears the path as before.
         await chip.locator('.map-path-chip-clear').click();
         await expect(chip).toBeHidden();

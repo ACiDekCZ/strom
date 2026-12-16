@@ -380,12 +380,14 @@ test('a marker tells you who belongs to the place and takes you to them', async 
 
     await page.locator('.map-marker[data-key="greenwich"] .map-marker-dot').click();
     await expect(page.locator('.map-popup')).toBeVisible();
-    await page.locator('.map-popup-person', { hasText: 'Johan' }).click();
+    const johan = page.locator('.map-popup-person', { hasText: 'Johan' });
+    await johan.click();
 
-    // Clicking a person leaves the map and focuses them in the family view.
-    await expect(page.locator('#map-container')).toBeHidden();
-    await expect(card(page, 'Johan')).toBeVisible();
-    expect(await page.evaluate(() => window.Strom.TreeRenderer.getViewMode())).toBe('family');
+    // A person's row unfolds its actions (spec 145 T19 §1); the person page opens over the map.
+    await expect(johan).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('.map-popup-person-acts').getByRole('button', { name: 'Person page ›' }).click();
+    await expect(page.locator('#person-page-modal')).toBeVisible();
+    await expect(page.locator('#person-page-modal')).toContainText('Johan');
 });
 
 test('two places close together stay separately clickable', async ({ page }) => {

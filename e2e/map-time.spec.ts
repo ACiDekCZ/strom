@@ -81,10 +81,11 @@ test('the time toggle reveals the slider and starts at the earliest year; the la
 
     await setYear(page, 1900);
     // Alpha and Beta are dated and now in the past; Gamma has no date, so it is
-    // never on the timeline — and the status bar says so instead of hiding it.
+    // never on the timeline — and the time bar's note says so instead of hiding it (no status bar in Over time).
     await expect(page.locator('.map-marker')).toHaveCount(2);
     await expect(page.locator('.map-marker[data-key="gamma"]')).toHaveCount(0);
-    await expect(page.locator(".map-status-text").getByText(/without a date/i)).toBeVisible();
+    await expect(page.locator('#map-status')).toBeHidden();
+    await expect(page.locator('#map-timebar .map-time-note').getByText(/without a date/i)).toBeVisible();
 });
 
 test('a parent→child birthplace line appears once the child is born; turning the mode off brings the ordinary map back', async ({ page }) => {

@@ -97,6 +97,9 @@ describe('the family lines of a path', () => {
         expect(st.dash).toBeNull();
         const trunk = segs.find(s => s.cls === 'trunk')!;
         expect(mapRodLineStyle(trunk, rods, null).stroke).toBe('var(--text)');
+        // At the end at rest (spec 145 T19 R3): full opacity.
+        expect(mapRodLineStyle({ ...fffLine, age: 40 }, rods, null, false).opacity).toBe(1);
+        expect(mapRodLineStyle({ ...fffLine, age: 40 }, rods, null).opacity).toBeLessThan(1);
         const other = segs.find(s => s.cls !== 'trunk' && s.group !== fffLine.group)!;
         const focus = fffLine.group as NonNullable<typeof rods.rows[0]['id']>;
         expect(mapRodLineStyle(other, rods, focus).opacity).toBeLessThan(mapRodLineStyle(other, rods, null).opacity);

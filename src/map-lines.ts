@@ -200,6 +200,50 @@ function placeOf(person: Person, locate: PathLocate): { year?: number; placeKey?
     };
 }
 
+/**
+ * Whether the tree has a person with an ancestor on the map: somebody's
+ * parent with a year and a place with a location (as buildPathModel counts
+ * them). Without one the map does not offer the path at all (spec 145 T19 §1).
+ */
+export function hasAncestorOnMap(data: StromData, locate: PathLocate): boolean {
+    const parents = new Set<PersonId>();
+    for (const p of Object.values(data.persons)) {
+        if (p.isPlaceholder) continue;
+        for (const id of p.parentIds) parents.add(id);
+    }
+    for (const id of parents) {
+        const parent = data.persons[id];
+        if (!parent || parent.isPlaceholder) continue;
+        const at = placeOf(parent, locate);
+        if (at.year !== undefined && at.pointKey) return true;
+    }
+    return false;
+}
+
+/**
+ * The places of the path's ancestors that are written but have no location
+ * ("3 places of the ancestors without a location", the legend's foot): of
+ * each ancestor not on the map for its place, the first place written
+ * (birth → baptism → dated residence); distinct place keys.
+ */
+export function pathUnlocatedPlaces(data: StromData, model: Pick<PathModel, 'missing'>): number {
+    const keys = new Set<string>();
+    for (const m of model.missing) {
+        if (m.reason === 'date') continue;
+        const p = data.persons[m.personId];
+        if (!p) continue;
+        const raws = [
+            p.birthPlace,
+            ...(p.events ?? []).filter(e => e.type === 'baptism').map(e => e.place),
+            ...(p.events ?? []).filter(e => e.type === 'residence' && yearOf(e.date) !== null)
+                .sort((x, y) => yearOf(x.date)! - yearOf(y.date)!).map(e => e.place),
+        ];
+        const key = raws.map(r => (r?.trim() ? placeKey(r.trim()) : '')).find(k => !!k);
+        if (key) keys.add(key);
+    }
+    return keys.size;
+}
+
 /** The line's surname: the birth surname, the given name when none is written. */
 function branchSurname(p: Person): string {
     return p.lastName?.trim() || p.firstName?.trim() || '';

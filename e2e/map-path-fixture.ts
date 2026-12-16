@@ -81,8 +81,13 @@ export async function setYear(page: Page, year: number): Promise<void> {
     }, year);
 }
 
+/** The path's entry shown now: the column's "◎ Path to a person…", or a phone's "◎ Path" beside Kinds. */
+export function pathEntry(page: Page) {
+    return page.locator('.map-path-entry:visible, .map-path-entry-btn:visible');
+}
+
 export async function choosePerson(page: Page, query: string, name: RegExp): Promise<void> {
-    await page.locator('.map-path-btn').click();
+    await pathEntry(page).click();
     const picker = page.locator('.map-path-picker');
     await expect(picker).toBeVisible();
     await picker.locator('.path-picker-input').fill(query);
