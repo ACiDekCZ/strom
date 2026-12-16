@@ -152,7 +152,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
+    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
@@ -178,6 +178,10 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 145 T15 §5: a task for a person alone (a snapshot of a street panorama) – the research makes it waiting, no
     // agent and no terminal: no mark.
     'house-manual': 'none',
+    // spec 145 T18: a town's houses looked up on the map, their histories asked for (the Houses window's town ⋯) – the
+    // agent's tasks through the bridge, no terminal (the history of one house asked with the setting off goes through
+    // the terminal: `house` with `do=search`).
+    'house-locate': 'bridgeAgent', 'house-request-many': 'bridgeAgent',
     // spec 091 §2, Q2: the AI checks of the tree check, a task first in the queue (no terminal); stopping one and
     // the person's decision on a finding (accepted: a task in the queue, nothing done yet) carry nothing.
     'health-run': 'bridgeAgent', 'health-stop': 'none', 'audit-decide': 'none',
@@ -384,6 +388,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // spec 145 T15 (V4): a person's task of a panorama snapshot goes through the gateway (no agent); the setting of
     // private pictures is the computer's (a device reads it).
     'house-manual': DEVICE_HOUSES_FEATURE, 'settings-pictures': false,
+    // spec 145 T18: a town's houses looked up on the map, their histories asked for: through the gateway as a story.
+    'house-locate': DEVICE_HOUSES_FEATURE, 'house-request-many': DEVICE_HOUSES_FEATURE,
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
@@ -545,6 +551,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'houses/story') return 'house-story';
     if (p === 'houses/picture') return 'house-picture';
     if (p === 'houses/manual') return 'house-manual';
+    if (p === 'houses/locate') return 'house-locate';
     if (p === 'settings/pictures') return 'settings-pictures';
     if (p === 'books/aside') return 'book-aside';
     if (p === 'offline') return 'offline-tree';
@@ -628,7 +635,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -4559,7 +4566,11 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // spec 145 T15: looking up a house's portrait (`POST /houses/picture {find: true}`, one house or a town's), the kind
     // of a picture (`kind: map`, `private`), the research's setting of private pictures (`/status.houses.privatePictures`,
     // `POST /settings/pictures`), a person's task of a panorama snapshot (`POST /houses/manual`).
-    'house.findPicture', 'house.pictureKind', 'settings.privatePictures', 'house.manualTask'] as const;
+    'house.findPicture', 'house.pictureKind', 'settings.privatePictures', 'house.manualTask',
+    // spec 145 T18: a town's houses at once, each with a preview first (`preview: true`: houses, skipped, sessions,
+    // estimate): their location looked up (`POST /houses/locate`), their histories (`POST /houses/request {houses,
+    // top?}`), their stories (`POST /houses/story {houses}`).
+    'house.locate', 'house.requestMany', 'house.storyMany'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
@@ -4577,6 +4588,9 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
         case 'house.story': return researchDeviceAllows('house-story');
         case 'house.takePicture': case 'house.findPicture': return researchDeviceAllows('house-picture');
         case 'house.manualTask': return researchDeviceAllows('house-manual');
+        case 'house.locate': return researchDeviceAllows('house-locate');
+        case 'house.requestMany': return researchDeviceAllows('house-request-many');
+        case 'house.storyMany': return researchDeviceAllows('house-story');
         case 'settings.privatePictures': return researchDeviceAllows('settings-pictures');
         case 'house.auto': return researchDeviceAllows('houses-auto');
         case 'house.import': return researchDeviceLinkAllows('house', { houseDo: 'import' });

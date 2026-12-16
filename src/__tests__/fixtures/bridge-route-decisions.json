@@ -135,6 +135,7 @@
   {"method": "POST", "route": "houses/story", "body": {}, "device": "device"},
   {"method": "POST", "route": "houses/picture", "body": {}, "device": "device"},
   {"method": "POST", "route": "houses/manual", "body": {}, "device": "device"},
+  {"method": "POST", "route": "houses/locate", "body": {}, "device": "device"},
   {"method": "GET", "route": "diary", "device": "device"},
   {"method": "GET", "route": "diary/search", "device": "device"},
   {"method": "GET", "route": "people", "device": "device"},

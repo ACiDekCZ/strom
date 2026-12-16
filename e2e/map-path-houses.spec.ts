@@ -89,7 +89,7 @@ test('the house bubble: its name, generations, years and surname, each person\'s
     await expect(rows.nth(1).locator('.map-popup-person-sub')).toHaveText('father');
     // A row unfolds the person's page and the path to them.
     await rows.nth(1).click();
-    await expect(popup.locator('.map-popup-person-acts .map-popup-act')).toHaveText(['Person page ›', '◎ Path to this person']);
+    await expect(popup.locator('.map-popup-person-acts .map-popup-act')).toHaveText(['Person page ›', 'Show in tree ›', '◎ Path to this person']);
     await expect(popup.locator('.map-popup-hfoot .map-popup-house-page')).toHaveText('House page ›');
     await expect(popup.locator('.map-popup-hfoot .map-popup-town-houses')).toBeVisible();
 
@@ -100,7 +100,7 @@ test('the house bubble: its name, generations, years and surname, each person\'s
     await expect(maelis.locator('.map-popup-person-sub')).toHaveText('čp. 30 – house location unknown');
     await maelis.click();
     // Maelis has no ancestor on the map: no path to her.
-    await expect(popup.locator('.map-popup-person-acts .map-popup-act')).toHaveText(['Person page ›', 'House page ›']);
+    await expect(popup.locator('.map-popup-person-acts .map-popup-act')).toHaveText(['Person page ›', 'Show in tree ›', 'House page ›']);
     await page.evaluate(() => localStorage.removeItem('strom.map.pathUnit'));
 });
 

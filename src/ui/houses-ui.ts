@@ -24,7 +24,12 @@ import {
 } from '../houses-view.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
-import { confirmHouse, fetchHouse, houseFeature, houseLookLamp, housePicture, houseStatus, type HousePicture } from '../house-bridge.js';
+import {
+    confirmHouse, fetchHouse, houseFeature, houseLookLamp, houseManyFeature, housePicture, houseStatus, requestHousesMany,
+    type HouseManyKind, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
+} from '../house-bridge.js';
+import { runBusy } from './busy.js';
+import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { houseRequestCostText } from './house-request-ui.js';
 import { imgSrcAttr } from '../image-src.js';
@@ -62,6 +67,23 @@ export interface HouseResearchNumber extends ResearchHouseNumber {
 }
 
 /** A row of a house's ⋯ menu. */
+/** The town's houses at once in the order of its ⋯ (spec 145 T18). */
+export const HOUSE_MANY_ORDER: readonly HouseManyKind[] = ['locate', 'request', 'story'];
+
+/** Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge. */
+const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
+
+/** The houses left out, one line a reason with its count ("location known already: 3"), in the order first met. */
+export function houseManySkippedLines(skipped: readonly HouseTaskSkipped[]): string[] {
+    const M = strings.houses.many;
+    const counts = new Map<string, number>();
+    for (const k of skipped) {
+        const reason = M.reason(k.reasonCode);
+        counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+    return [...counts].map(([reason, n]) => M.reasonLine(reason, n));
+}
+
 export interface HouseMenuItem {
     key: string;
     label: string;
@@ -853,24 +875,87 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * A town's ⋯ (spec 145 T15), in a tree that can be changed with a research that can: "Look up portraits" of its
-     * houses without one (the agent's work through the bridge: the AI badge alone) and "Create manual tasks: panorama
-     * snapshots" (a person's, no mark).
+     * A town's ⋯ (spec 145 T15, T18), in a tree that can be changed with a research that can, each only with its
+     * feature: "Look up house locations", "Find the houses' history…", "Write stories about the houses" (the town's
+     * houses at once, a dialog from the research's preview first), "Look up portraits" of its houses without one (all
+     * the agent's work through the bridge: the AI badge alone) and "Create manual tasks: panorama snapshots" (a
+     * person's, no mark).
      */
     houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[]): HouseMenuItem[] {
         const b = this.houseResearchBridge();
         if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
         const find = houseFeature(b.features, 'house.findPicture');
         const manual = houseFeature(b.features, 'house.manualTask');
-        if (!find && !manual) return [];
+        const many = HOUSE_MANY_ORDER.filter(k => houseManyFeature(b.features, k));
+        if (!find && !manual && !many.length) return [];
+        const M = strings.houses.many;
+        // A town of the list has houses: no need to count them for the button.
+        const items: HouseMenuItem[] = many.map(kind => ({
+                key: `many-${kind}`, label: '', html: researchBridgeActionLabel(M[kind], HOUSE_MANY_MARK[kind]),
+                run: () => { void this.askTownHousesMany(townKey, kind, opener); },
+            }));
+        if (!find && !manual) return items;
         const houses = noPortrait ?? this.houseTownWithoutPortrait(townKey);
-        if (!houses.length) return [];
+        if (!houses.length) return items;
         const PT = strings.houses.portrait;
         const ids = houses.map(h => h.id);
         return [
+            ...items,
             ...(find ? [{ key: 'find', label: '', html: researchBridgeActionLabel(PT.findTown, 'house-picture'), run: () => { void this.askTownPortraitFind(townKey, opener); } }] : []),
             ...(manual ? [{ key: 'manual', label: PT.manualTown, run: () => { void this.askHouseManualTask(ids, opener); } }] : []),
         ];
+    },
+
+    /** Every house of a town (not only those the filter shows), as houseTownWithoutPortrait collects them. */
+    houseTownAll(townKey: string): TreeHouse[] {
+        return (state?.houses ?? collectHouses(DataManager.getData())).filter(h => h.townKey === townKey);
+    },
+
+    /**
+     * A town's houses at once (spec 145 T18): the research's preview first (`preview: true`, nothing written): how
+     * many houses get work, how many sessions, the time and, once measured, the price, the houses left out by their
+     * reason. Nothing to do: a sentence, not an error. On a yes the same body without the preview; the histories go on
+     * top of the queue when "On top of the queue" stays ticked.
+     */
+    async askTownHousesMany(townKey: string, kind: HouseManyKind, opener?: HTMLElement | null): Promise<void> {
+        const b = this.houseResearchBridge();
+        if (!b || !houseManyFeature(b.features, kind) || DataManager.housesReadOnly()) return;
+        const houses = this.houseTownAll(townKey);
+        const { refs } = this.houseTaskRefs(houses);
+        if (!refs.length) return;
+        const M = strings.houses.many;
+        const ask = (preview: boolean, top?: boolean): Promise<HouseManyResult | undefined> => {
+            const send = (): Promise<HouseManyResult> => requestHousesMany(b.base, kind, refs, b.features, { preview, ...(top !== undefined ? { top } : {}) });
+            return opener?.isConnected
+                ? runBusy(opener, send, { label: preview ? strings.busy.generic : strings.busy.sending, kind: 'write' })
+                : send();
+        };
+        const preview = await ask(true);
+        if (!preview) return;
+        if (!preview.ok) { this.houseTasksRefused(preview); return; }
+        const n = preview.houses.length + preview.alive.length;
+        const reasons = houseManySkippedLines(preview.skipped);
+        if (!n) {
+            this.showToast([M.none(kind), reasons.join(' · ')].filter(Boolean).join(' '), 6000);
+            return;
+        }
+        const e = preview.estimate;
+        const cost = M.cost(preview.tasks, houseWorkDuration(e.minutes), e.usd !== undefined ? houseUsd(e.usd) : null);
+        const message = [M.body(kind, n), preview.alive.length ? M.alive(preview.alive.length) : '', cost,
+            kind === 'request' ? '' : M.queueTop].filter(Boolean).join(' ');
+        const town = houses[0]!.ref.town;
+        const ok = await this.showConfirm(message, M.title(M[kind].replace(/…$/, ''), town), {
+            confirmLabel: M.go(kind),
+            ...(reasons.length ? { list: { lead: M.skippedLead, items: reasons } } : {}),
+            ...(kind === 'request' ? { checkbox: { label: M.top, hint: M.topHint, checked: true } } : {}),
+        });
+        if (!ok) { if (opener?.isConnected) opener.focus({ preventScroll: true }); return; }
+        const r = await ask(false, kind === 'request' ? this.confirmChecked : undefined);
+        if (!r) return;
+        if (!r.ok) { this.houseTasksRefused(r); return; }
+        const done = r.houses.length + r.alive.length;
+        this.showToast(done ? M.toast(kind, done) : M.none(kind), 5000);
+        void this.loadHouseStates();
     },
 
     openHouseTownMenu(btn: HTMLElement, townKey: string): void {

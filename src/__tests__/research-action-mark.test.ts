@@ -184,6 +184,15 @@ describe('the map of research actions to their marks', () => {
         const take = researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture');
         expect(take).toContain('research-ai-badge');
         expect(take).not.toContain('research-open-mark');
+        // A town's houses at once (spec 145 T18): their location, their histories, their stories – the agent's tasks
+        // through the bridge, the AI badge alone (one house's history with the setting off stays the terminal's).
+        for (const [label, action] of [[strings.houses.many.locate, 'house-locate'], [strings.houses.many.request, 'house-request-many'],
+            [strings.houses.many.story, 'house-story']] as const) {
+            expect(RESEARCH_BRIDGE_MARKS[action]).toBe('bridgeAgent');
+            const html = researchBridgeActionLabel(label, action);
+            expect(html).toContain('research-ai-badge');
+            expect(html).not.toContain('research-open-mark');
+        }
         // The tree check's AI part (spec 091 §3, §6): its run is the agent's through the bridge, the AI badge alone;
         // stopping it and deciding a finding are the research's code: nothing.
         expect(RESEARCH_BRIDGE_MARKS['health-run']).toBe('bridgeAgent');
@@ -248,8 +257,8 @@ describe('on a device of the home network (spec 094 §6)', () => {
         for (const a of ['open', 'chat', 'work', 'places', 'history', 'story', 'review', 'sessions', 'experiment', 'setup',
             'update', 'fixes', 'doctor', 'seal', 'archive', 'finish', 'task', 'new', 'research', 'sync-undo', 'verify',
             'verify-bulk', 'material-sort', 'run-limit', 'read-document', 'devices', 'research-tools', 'tree-settings',
-            'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story', 'house-picture',
-            'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
+            'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story', 'house-picture', 'house-locate',
+            'house-request-many', 'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
         // A decision only once the gateway announces it in status.device.actions.
         for (const a of ['conflict', 'hypothesis', 'hypotheses', 'sync-undo-this'] as const) expect(researchDeviceAllows(a)).toBe(false);
         expect(deviceAllows('conflict', ['conflict.decide'])).toBe(true);
@@ -308,6 +317,8 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(w('houses/material', '{"house":"h"}')).toBe('house-material');
         expect(w('houses/story', '{"house":"h"}')).toBe('house-story');
         expect(w('houses/picture', '{"house":"h"}')).toBe('house-picture');
+        expect(w('houses/locate', '{"houses":["h"],"preview":true}')).toBe('house-locate');
+        expect(w('houses/request', '{"houses":["h"],"top":true}')).toBe('house-request');
         // The rest the app converted to a general error before.
         expect(w('books/aside', '{"do":"take"}')).toBe('book-aside');
         expect(w('offline', '{}')).toBe('offline-tree');

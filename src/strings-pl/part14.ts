@@ -179,6 +179,44 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             go: 'Ustal historię',
             toastTop: (n: string) => `Dom ${n} jest na początku kolejki badania.`,
         },
+        many: {
+            locate: 'Wyszukaj położenie domów',
+            request: 'Ustal historię domów…',
+            story: 'Napisz opowieści o domach',
+            title: (what: string, town: string) => `${what} · ${town}`,
+            body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
+                ? `Położenie zostanie wyszukane dla ${nPl(n, 'domu', 'domów', 'domów')}, które go potrzebują.`
+                : kind === 'request' ? `Historia zostanie ustalona dla ${nPl(n, 'domu', 'domów', 'domów')}; sąsiednie domy jednej rodziny idą razem.`
+                    : `Opowieść zostanie napisana dla ${nPl(n, 'domu', 'domów', 'domów')} z gotową historią i bez opowieści.`,
+            alive: (n: number) => `${nPl(n, 'dom ma', 'domy mają', 'domów ma')} już zadanie w kolejce.`,
+            cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
+                ? `${nPl(tasks, 'nowa sesja', 'nowe sesje', 'nowych sesji')} badania, około ${dur}${usd ? ` (≈ ${usd} USD)` : ''}. Korzysta z subskrypcji AI agenta badania.`
+                : 'Żadnej nowej sesji badania.',
+            queueTop: 'Zadania trafią przez most na początek kolejki badania, bez okna terminala.',
+            top: 'Na początek kolejki',
+            topHint: 'W przeciwnym razie w zwykłej kolejności.',
+            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Wyszukaj' : kind === 'request' ? 'Ustal historię' : 'Napisz',
+            skippedLead: 'Pominięte:',
+            reason: (code: string) => ({
+                'house.located': 'położenie już znane',
+                'house.locate.nonew': 'wcześniej nie znaleziono, od tego czasu nic nowego',
+                'house.locate.history': 'historia domu czekająca w kolejce wyszuka też jego położenie',
+                'house.done': 'historia już gotowa (ponownie tylko pojedynczo)',
+                'house.story.early': 'historia jeszcze nie zbadana',
+                'house.story.has': 'opowieść już jest (nowa wersja pojedynczo)',
+                'house.story.none': 'brak zapisu o domu',
+                'house.unknown': 'nieznany badaniu',
+                'house.town': 'miejscowość, nie dom',
+            } as Record<string, string>)[code] ?? 'inny powód',
+            reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
+            none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Żaden dom miejscowości nie potrzebuje wyszukania położenia.'
+                : kind === 'request' ? 'Żaden dom miejscowości nie potrzebuje ustalenia historii.'
+                    : 'Żaden dom miejscowości nie jest gotowy na opowieść.',
+            toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
+                ? `Wyszukanie położenia w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`
+                : kind === 'request' ? `Historia domów w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`
+                    : `Opowieść w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`,
+        },
         familyHouses: {
             label: 'Domy rodu',
             link: (n: number) => `Domy rodu (${n})`,

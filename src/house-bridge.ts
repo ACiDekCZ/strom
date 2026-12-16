@@ -1487,6 +1487,132 @@ export async function requestHouseManual(base: string, houses: readonly string[]
         opts.done ? undefined : opts.points, features);
 }
 
+// ==================== A TOWN'S HOUSES AT ONCE (spec 145 T18) ====================
+
+/**
+ * What is asked for a town's houses at once (the Houses window's town ⋯): their location looked up
+ * (`POST /houses/locate`, `house.locate`), their histories (`POST /houses/request {houses, top?}`,
+ * `house.requestMany`), their stories (`POST /houses/story {houses}`, `house.storyMany`).
+ */
+export type HouseManyKind = 'locate' | 'request' | 'story';
+
+const HOUSE_MANY: Readonly<Record<HouseManyKind, { path: string; feature: HouseFeature }>> = {
+    locate: { path: '/houses/locate', feature: 'house.locate' },
+    request: { path: '/houses/request', feature: 'house.requestMany' },
+    story: { path: '/houses/story', feature: 'house.storyMany' },
+};
+
+/** Whether the research takes a town's houses at once for this (its feature, on a device what the gateway carries). */
+export function houseManyFeature(features: readonly string[] | null | undefined, kind: HouseManyKind): boolean {
+    return houseFeature(features, HOUSE_MANY[kind].feature);
+}
+
+/** The research's estimate of the new tasks: minutes, and the price only once it measured it. */
+export interface HouseManyEstimate {
+    minutes: number;
+    usd?: number;
+    measured: boolean;
+}
+
+/**
+ * A preview or a write for a town's houses: `houses` the houses that get work, `alive` those whose task lives
+ * already (moved on, `made: false`), `skipped` those that need nothing (by `reasonCode`, never an error), `tasks` the
+ * new sessions of the agent, `made` the tasks made now (a write), `estimate` for the new tasks.
+ */
+export type HouseManyResult =
+    | { ok: true; preview: boolean; houses: string[]; alive: string[]; skipped: HouseTaskSkipped[]; tasks: number; made: number;
+        estimate: HouseManyEstimate; head: string; parent: string }
+    | Extract<HouseWriteResult, { ok: false }>;
+
+const houseRefs = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : [])
+    .map(h => (typeof h === 'string' ? houseRef(h) : undefined)).filter((h): h is string => !!h);
+
+/**
+ * The reply to a town's houses at once: the preview's `{preview, houses, alive, skipped, tasks, estimate}`, or the
+ * write's `{locate | tasks, towns?, skipped, estimate}` (each task with its houses or its house and `made`).
+ */
+export function houseManyReply(kind: HouseManyKind, status: number, body: unknown,
+    features: readonly string[] | null | undefined): HouseManyResult {
+    const r = asRecord(body) ?? {};
+    if (status < 200 || status >= 300) {
+        const refused = houseWriteReply(status, body, features);
+        return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: '' } : refused;
+    }
+    const skipped = (Array.isArray(r.skipped) ? r.skipped.slice(0, MAX_ITEMS) : []).map(x => {
+        const k = asRecord(x);
+        const house = typeof k?.house === 'string' ? houseRef(k.house) : undefined;
+        const reasonCode = typeof k?.reasonCode === 'string' && /^[a-z0-9.-]{1,60}$/.test(k.reasonCode) ? k.reasonCode : '';
+        return house ? { house, reasonCode } : null;
+    }).filter((x): x is HouseTaskSkipped => !!x);
+    const e = asRecord(r.estimate);
+    const minutes = typeof e?.minutes === 'number' && Number.isFinite(e.minutes) && e.minutes >= 0 ? e.minutes : 0;
+    const measured = e?.measured === true;
+    const usd = measured && typeof e?.usd === 'number' && Number.isFinite(e.usd) && e.usd >= 0 ? e.usd : undefined;
+    const estimate: HouseManyEstimate = { minutes, measured, ...(usd !== undefined ? { usd } : {}) };
+    const head = isResearchHead(r.head) ?? '', parent = isResearchHead(r.parent) ?? '';
+    if (r.preview === true) {
+        const tasks = typeof r.tasks === 'number' && Number.isInteger(r.tasks) && r.tasks >= 0 ? r.tasks : 0;
+        return { ok: true, preview: true, houses: houseRefs(r.houses), alive: houseRefs(r.alive), skipped, tasks, made: 0, estimate, head, parent };
+    }
+    // A write: each task with the houses it took (`locate`, `tasks` of the history) or its house (`tasks` of the story).
+    const list = (kind === 'locate' ? r.locate : r.tasks);
+    const houses: string[] = [], alive: string[] = [];
+    let made = 0;
+    for (const x of Array.isArray(list) ? list.slice(0, MAX_ITEMS) : []) {
+        const t = asRecord(x);
+        if (!t || !idOf(t.task)) continue;
+        const of = Array.isArray(t.houses) ? houseRefs(t.houses) : houseRefs([t.house]);
+        if (t.made === true) { made++; houses.push(...of); } else alive.push(...of);
+    }
+    return { ok: true, preview: false, houses, alive, skipped, tasks: made, made, estimate, head, parent };
+}
+
+/** The most houses in one request for a town's houses at once (more: `400 house.many`): more go in parts. */
+export const HOUSE_MANY_MAX = 100;
+
+/**
+ * Ask for a town's houses at once (spec 145 T18): `preview` tells what would happen (nothing written), a write the
+ * same body without it; `top` (the histories only) puts their tasks on top of the queue. The houses go in parts of
+ * at most HOUSE_MANY_MAX, summed; the first refusal ends it (the parts before it stay made). Never throws.
+ */
+export async function requestHousesMany(base: string, kind: HouseManyKind, houses: readonly string[],
+    features: readonly string[] | null | undefined, opts: { preview?: boolean; top?: boolean } = {}): Promise<HouseManyResult> {
+    const invalid: HouseManyResult = { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    if (!houseManyFeature(features, kind)) return invalid;
+    const refs = [...new Set(houses.map(houseRef).filter((h): h is string => !!h))];
+    if (!refs.length) return invalid;
+    const all: Extract<HouseManyResult, { ok: true }> = {
+        ok: true, preview: !!opts.preview, houses: [], alive: [], skipped: [], tasks: 0, made: 0,
+        estimate: { minutes: 0, measured: true, usd: 0 }, head: '', parent: '',
+    };
+    for (let i = 0; i < refs.length; i += HOUSE_MANY_MAX) {
+        const body = {
+            houses: refs.slice(i, i + HOUSE_MANY_MAX),
+            ...(kind === 'request' && opts.top !== undefined ? { top: opts.top } : {}),
+            ...(opts.preview ? { preview: true } : {}),
+        };
+        const res = await request(`${base}${HOUSE_MANY[kind].path}`, {
+            method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
+        }, HOUSE_WRITE_TIMEOUT_MS);
+        const part: HouseManyResult = !res ? { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' }
+            : res.text === TIMED_OUT ? { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' }
+            : houseManyReply(kind, res.status, jsonOf(res.text), features);
+        if (!part.ok) return i > 0 && !opts.preview ? all : part;
+        all.houses.push(...part.houses);
+        all.alive.push(...part.alive);
+        all.skipped.push(...part.skipped);
+        all.tasks += part.tasks;
+        all.made += part.made;
+        all.estimate.minutes += part.estimate.minutes;
+        all.estimate.measured &&= part.estimate.measured;
+        all.estimate.usd = all.estimate.usd !== undefined && part.estimate.usd !== undefined ? all.estimate.usd + part.estimate.usd : undefined;
+        all.head = part.head || all.head;
+        if (!all.parent) all.parent = part.parent;
+    }
+    if (all.estimate.usd === undefined || !all.estimate.measured) delete all.estimate.usd;
+    return all;
+}
+
 export type PrivatePicturesWriteResult =
     | { ok: true; private: boolean; head: string; parent: string }
     | Extract<HouseWriteResult, { ok: false }>;

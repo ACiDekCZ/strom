@@ -128,12 +128,27 @@ test('a place\'s bubble outside Over time: a person\'s row unfolds "◎ Path to 
     await expect(tamsin).toContainText('* 1950');
     await tamsin.click();
     const acts = popup.locator('.map-popup-person-acts');
-    await expect(acts.getByRole('button')).toHaveText(['Person page ›', '◎ Path to this person']);
+    await expect(acts.getByRole('button')).toHaveText(['Person page ›', 'Show in tree ›', '◎ Path to this person']);
     await acts.getByRole('button', { name: '◎ Path to this person' }).click();
     await expect(page.locator('.map-path-chip-name')).toHaveText(/Tamsin Quillfen/);
     await expect(page.locator('.map-time-toggle')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.map-time-range')).toHaveValue('1950');
     await expect(page.locator('#map-status')).toBeHidden();
+});
+
+test('"Show in tree ›" of a person\'s row in a place\'s bubble goes to the person in the family view (spec 145 T19)', async ({ page }) => {
+    await stubTiles(page);
+    await seedPathTree(page, {}, { timeOn: false });
+    await page.evaluate(() => window.Strom.UI.showMapPlace('zeta'));
+    const popup = page.locator('.map-popup');
+    await popup.locator('.map-popup-person--row', { hasText: 'Tamsin Quillfen' }).click();
+    await popup.locator('.map-popup-person-acts').getByRole('button', { name: 'Show in tree ›' }).click();
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeRenderer.getViewMode())).toBe('family');
+    const focus = await page.evaluate(() => {
+        const id = window.Strom.TreeRenderer.getFocusPersonId?.();
+        return id ? window.Strom.DataManager.getPerson(id)?.firstName : null;
+    });
+    expect(focus).toBe('Tamsin');
 });
 
 test('a tree with no ancestor on the map has no entry', async ({ page }) => {

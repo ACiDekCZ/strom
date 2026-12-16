@@ -2183,6 +2183,8 @@ export const mapMethods = uiModule({
             if (pact?.dataset.personId) {
                 const id = pact.dataset.personId as PersonId;
                 if (pact.dataset.pact === 'path') this.setMapPathTarget(id);
+                // "Show in tree ›" (spec 145 T19): the family view on the person, as a name outside the rows.
+                else if (pact.dataset.pact === 'tree') this.focusFromMap(id);
                 else { this.closeMapPopup(); this.showPersonPage(id); }
                 return;
             }

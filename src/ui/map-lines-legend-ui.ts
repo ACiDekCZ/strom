@@ -1105,8 +1105,9 @@ export const mapLinesLegendMethods = uiModule({
     },
 
     /**
-     * "Person page ›", "House page ›" (a town's bubble by houses: the person's house) and "◎ Path to this person"
-     * (not for the person already chosen or one without an ancestor on the map).
+     * "Person page ›", "Show in tree ›" (the family view on the person, as a name outside the rows), "House page ›"
+     * (a town's bubble by houses: the person's house) and "◎ Path to this person" (not for the person already chosen
+     * or one without an ancestor on the map).
      */
     mapPopupPersonActs(id: PersonId, houseId?: string): string {
         const esc = (t: string): string => this.escapeHtml(t);
@@ -1114,6 +1115,7 @@ export const mapLinesLegendMethods = uiModule({
         const can = !chosen && this.mapPathCount(id) > 0;
         return `<div class="map-popup-person-acts">`
             + `<button type="button" class="map-popup-act" data-pact="page" data-person-id="${esc(id)}">${esc(strings.fan.personPage)} ›</button>`
+            + `<button type="button" class="map-popup-act" data-pact="tree" data-person-id="${esc(id)}">${esc(strings.map.popupShowInTree)}</button>`
             + (houseId ? `<button type="button" class="map-popup-act map-popup-house-page" data-house="${esc(houseId)}">${esc(strings.houses.page.open)}</button>` : '')
             + (can ? `<button type="button" class="map-popup-act" data-pact="path" data-person-id="${esc(id)}">◎ ${esc(strings.map.pathThisPerson)}</button>` : '')
             + `</div>`;

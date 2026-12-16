@@ -10,6 +10,7 @@ import {
     batchDoneHouse, clearHouseCaches, confirmHouse, fetchHouse, fetchHouses, houseCache, houseFeature, houseMaterialBody, houseStatus,
     houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
+    HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
 } from '../house-bridge.js';
 import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
 
@@ -593,5 +594,73 @@ describe('spec 145 T15: looking up a house\'s portrait, a person\'s panorama tas
         expect(await setPrivatePictures(BASE, false, FT)).toMatchObject({ ok: false, code: 'locked' });
         expect(await setPrivatePictures(BASE, true, ['house'])).toMatchObject({ ok: false, code: 'invalid' });
         expect(await setPrivatePictures(BASE, true, FT)).toMatchObject({ ok: false, code: 'network' });
+    });
+});
+
+describe('spec 145 T18: a town\'s houses at once (locate, histories, stories), each from a preview', () => {
+    const FT = ['house', 'house.locate', 'house.requestMany', 'house.storyMany'];
+    const HEAD_ = 'a'.repeat(40);
+    const body = (i = 0): Record<string, unknown> => JSON.parse(calls[i]!.init!.body as string);
+
+    it('each only with its feature', () => {
+        expect(houseManyFeature(FT, 'locate')).toBe(true);
+        expect(houseManyFeature(['house', 'house.request', 'house.story'], 'request')).toBe(false);
+        expect(houseManyFeature(['house', 'house.story'], 'story')).toBe(false);
+        expect(houseManyFeature(null, 'locate')).toBe(false);
+    });
+
+    it('the preview: {houses, preview: true} to /houses/locate; houses, alive, skipped, sessions and the estimate, the price only when measured', async () => {
+        replies.push({ status: 200, body: {
+            preview: true, houses: ['A0001', 'A0002'], alive: ['A0003'], tasks: 1,
+            skipped: [{ house: 'A0004', reasonCode: 'house.located' }, { house: 'A0005', reasonCode: 'house.locate.history' }, { house: 'bad!', reasonCode: 'x' }],
+            estimate: { minutes: 10, usd: 0.4, measured: false }, head: HEAD_, parent: HEAD_,
+        } });
+        const r = await requestHousesMany(BASE, 'locate', ['A0001', 'A0002', 'A0003', 'A0004', 'A0005', 'bad key!'], FT, { preview: true, top: true });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/locate`);
+        // `top` only for the histories (an unknown field is 400 house.body).
+        expect(body()).toEqual({ houses: ['A0001', 'A0002', 'A0003', 'A0004', 'A0005'], preview: true });
+        expect(r).toMatchObject({ ok: true, preview: true, houses: ['A0001', 'A0002'], alive: ['A0003'], tasks: 1, made: 0,
+            skipped: [{ house: 'A0004', reasonCode: 'house.located' }, { house: 'A0005', reasonCode: 'house.locate.history' }] });
+        expect(r.ok && r.estimate).toEqual({ minutes: 10, measured: false });
+        expect(await requestHousesMany(BASE, 'locate', ['A0001'], ['house'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(1);
+    });
+
+    it('the write of histories: {houses, top} without preview; the tasks made and those that lived counted by their houses', async () => {
+        replies.push({ status: 200, body: {
+            tasks: [{ task: 'T0010', houses: ['A0001', 'A0002'], made: true }, { task: 'T0011', houses: ['A0003'], made: false }],
+            towns: [{ task: 'T0009', town: 'L0001' }], skipped: [{ house: 'A0004', reasonCode: 'house.done' }],
+            estimate: { minutes: 50, usd: 1.5, measured: true }, head: HEAD_, parent: HEAD_,
+        } });
+        const r = await requestHousesMany(BASE, 'request', ['A0001', 'A0002', 'A0003', 'A0004'], FT, { top: false });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/request`);
+        expect(body()).toEqual({ houses: ['A0001', 'A0002', 'A0003', 'A0004'], top: false });
+        expect(r).toMatchObject({ ok: true, preview: false, houses: ['A0001', 'A0002'], alive: ['A0003'], made: 1,
+            estimate: { minutes: 50, usd: 1.5, measured: true } });
+    });
+
+    it('the stories\' write: each task with its house; an empty result is no error; refusals typed', async () => {
+        replies.push({ status: 200, body: { tasks: [{ house: 'A0001', task: 'T0020', made: true }], skipped: [], estimate: { minutes: 10, measured: false }, head: HEAD_, parent: HEAD_ } });
+        expect(await requestHousesMany(BASE, 'story', ['A0001'], FT)).toMatchObject({ ok: true, houses: ['A0001'], made: 1 });
+        expect(body()).toEqual({ houses: ['A0001'] });
+        expect(houseManyReply('story', 200, { tasks: [], skipped: [{ house: 'A0002', reasonCode: 'house.story.early' }], estimate: { minutes: 0, measured: true } }, FT))
+            .toMatchObject({ ok: true, houses: [], alive: [], made: 0, estimate: { minutes: 0, measured: true } });
+        // An older reply without an estimate: zero minutes, no price.
+        expect(houseManyReply('locate', 200, { locate: [] }, FT)).toMatchObject({ ok: true, estimate: { minutes: 0, measured: false } });
+        expect(houseManyReply('locate', 409, { error: 'house.archive', code: 'house.archive' }, FT)).toMatchObject({ ok: false, code: 'archive' });
+        expect(houseManyReply('locate', 503, { error: 'research.busy', code: 'research.busy' }, FT)).toMatchObject({ ok: false, code: 'busy' });
+        expect(houseManyReply('request', 400, { error: 'house.body', reasonCode: 'house.many' }, FT)).toMatchObject({ ok: false, code: 'invalid' });
+    });
+
+    it('more houses than one request takes go in parts of HOUSE_MANY_MAX, the previews summed (the price only when every part has it)', async () => {
+        const houses = Array.from({ length: HOUSE_MANY_MAX + 2 }, (_, i) => `belokamen|${i + 1}`);
+        replies.push({ status: 200, body: { preview: true, houses: ['belokamen|1'], alive: [], skipped: [], tasks: 1, estimate: { minutes: 30, usd: 1, measured: true } } });
+        replies.push({ status: 200, body: { preview: true, houses: ['belokamen|101'], alive: [], skipped: [], tasks: 1, estimate: { minutes: 30, measured: false } } });
+        const r = await requestHousesMany(BASE, 'request', houses, FT, { preview: true });
+        expect(calls).toHaveLength(2);
+        expect((body(0).houses as string[]).length).toBe(HOUSE_MANY_MAX);
+        expect((body(1).houses as string[]).length).toBe(2);
+        expect(r).toMatchObject({ ok: true, houses: ['belokamen|1', 'belokamen|101'], tasks: 2 });
+        expect(r.ok && r.estimate).toEqual({ minutes: 60, measured: false });
     });
 });

@@ -689,6 +689,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         pathClear: 'Usuń drogę',
         pathFromPage: 'Droga przodków na mapie',
         pathThisPerson: 'Droga do tej osoby',
+        popupShowInTree: 'Pokaż w drzewie ›',
         pathBackToPage: 'Wróć do strony osoby',
         pathGoal: (name: string) => `cel: ${name}`,
         pathGoalEnd: (name: string, year: number | undefined, kind: 'birth' | 'baptism' | 'residence') =>
