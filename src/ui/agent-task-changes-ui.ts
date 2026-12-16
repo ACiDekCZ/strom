@@ -24,6 +24,8 @@ import { clearQueueSearch } from './queue-search-ui.js';
 import { overviewMode } from './research-overview-ui.js';
 import { researchSession, type LiveSession } from './research-ui.js';
 import { showToast } from './toast.js';
+import { closeImageViewer } from './image-viewer.js';
+import { overviewInWindow } from '../windows/overview-window.js';
 import { uiModule } from './module.js';
 import { researchFactLabel, researchValueText } from './person-research-ui.js';
 
@@ -595,10 +597,16 @@ export const agentTaskChangesMethods = uiModule({
 
     /**
      * Spec 173 U4 §3: the task's row in the overview's Queue – every narrowing cleared (line, branch, kind, search),
-     * the Queue unfolded, the row in view, focused and lit for a while.
+     * the Queue unfolded, the row in view, focused and lit for a while. The overview in this window: a photo and the
+     * window of Materials give way first, else it opens under them and nothing seems to happen (1216; a photo's
+     * "In the queue ›" of its search). The overview in its own window comes to the front and leaves them as they are.
      */
     showQueueTask(id: string): void {
         flash = { id, until: Date.now() + ROW_FLASH_MS + ROW_WAIT_MS };
+        if (!overviewInWindow()) {
+            if (document.getElementById('attachment-overlay')?.classList.contains('active')) closeImageViewer();
+            if (document.getElementById('materials-modal')) this.closeMaterials();
+        }
         const s = researchSession();
         if (s) {
             setQueueBranchFilter(s, null);

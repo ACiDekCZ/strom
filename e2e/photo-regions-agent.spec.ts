@@ -147,6 +147,37 @@ test.describe('The agent\'s proposals (§4)', () => {
 test.describe('Find people and houses (§5)', () => {
     test.use({ viewport: DESKTOP });
 
+    test('"In the queue ›" of a waiting search: the photo and Materials give way, the overview\'s Queue shows the task lit and focused (1216)', async ({ page }) => {
+        const bridge = await research(page, { find: true });
+        const m = bridge.material!;
+        m.regionsFindAhead = 1;
+        await findAct(page).click();
+        await expect.poll(() => m.regionsFinds?.length ?? 0).toBe(1);
+        const task = m.files[0].regionsFind!.task;
+        // The research's queue holds the search beside a task before it.
+        bridge.statusExtra = { ...(bridge.statusExtra ?? {}), queue: [
+            { id: 'T0007', text: 'Read the parish register of Lhota', state: 'next', pos: 1 },
+            { id: task, text: 'Find people and houses in the photo', state: 'next', pos: 2 },
+        ] };
+        await pollNow(page);
+        const state = panel(page).locator('.mv-find');
+        await expect(state).toHaveClass(/is-queued/);
+        await state.getByRole('button', { name: /In the queue/ }).click();
+        const row = page.locator(`#research-overview li.live-queue-row[data-task="${task}"]`);
+        await expect(row).toBeVisible();
+        await expect(row).toBeInViewport();
+        await expect(row).toHaveClass(/research-queue__row--flash/);
+        // Nothing over it: the photo and the window of Materials are gone.
+        await expect(viewer(page)).not.toHaveClass(/active/);
+        await expect(page.locator('#materials-modal')).toHaveCount(0);
+        const top = await row.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !!hit && el.contains(hit);
+        });
+        expect(top).toBe(true);
+    });
+
     test('asked through the bridge; waiting → running → done read with the status poll; done while closed: a toast with Show', async ({ page }) => {
         const bridge = await research(page, { find: true });
         const m = bridge.material!;
