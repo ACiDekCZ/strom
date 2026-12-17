@@ -22,6 +22,8 @@ import type { PersonId, PersonList } from '../types.js';
 const id = (s: string) => s as PersonId;
 const GIVEN = '2026-12-17T14:00:00.000Z';
 const T0 = Date.parse(GIVEN);
+/** "Now" of the toasts' tests: a fixed clock, away from midnight UTC, a minute after the task was given. */
+const NOW = '2026-12-17T14:01:00.000Z';
 const TREE = 'tree-fill';
 
 const fill = (o: Partial<PendingListTask> = {}): PendingListTask => ({
@@ -98,19 +100,22 @@ describe('the toasts of an addition (listTasksArrived)', () => {
             setItem: (k: string, v: string) => { store.set(k, v); },
             removeItem: (k: string) => { store.delete(k); },
         };
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(Date.parse(NOW));
         current = list();
         caughtUp = true;
         vi.spyOn(DataManager, 'getCurrentTreeId').mockReturnValue(TREE as never);
         vi.spyOn(DataManager, 'getPersonList').mockImplementation(lid => (lid === current.id ? current : undefined));
     });
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
         delete (globalThis as { localStorage?: unknown }).localStorage;
     });
 
     it('Save and add: the brief saved and a person added here bring no toast while the task waits', () => {
-        rememberListTask(TREE, fill({ at: new Date().toISOString(), task: 'T0101' }));
-        current = list({ request: { text: 'Emigrants to America by ship', at: new Date().toISOString() } });
+        rememberListTask(TREE, fill({ at: NOW, task: 'T0101' }));
+        current = list({ request: { text: 'Emigrants to America by ship', at: NOW } });
         arrived();
         current = list({ personIds: [id('orm'), id('hand')] });
         arrived();
@@ -119,8 +124,8 @@ describe('the toasts of an addition (listTasksArrived)', () => {
     });
 
     it('the task ended: "the agent added n" from its proposals once, the entry forgotten', () => {
-        rememberListTask(TREE, fill({ at: new Date().toISOString(), task: 'T0102', state: 'done' }));
-        current = list({ personIds: [id('orm'), id('tav')], proposed: [{ person: id('tav'), at: new Date().toISOString(), task: 'T0102' }] });
+        rememberListTask(TREE, fill({ at: NOW, task: 'T0102', state: 'done' }));
+        current = list({ personIds: [id('orm'), id('tav')], proposed: [{ person: id('tav'), at: NOW, task: 'T0102' }] });
         arrived();
         arrived();
         expect(toasts).toEqual([strings.lists.agent.toastAdded('Emigrants', 1)]);
@@ -128,7 +133,7 @@ describe('the toasts of an addition (listTasksArrived)', () => {
     });
 
     it('the task ended without proposals: "found no more" only once the tree has the research\'s version', () => {
-        rememberListTask(TREE, fill({ at: new Date().toISOString(), task: 'T0103', state: 'done' }));
+        rememberListTask(TREE, fill({ at: NOW, task: 'T0103', state: 'done' }));
         caughtUp = false;
         arrived();
         expect(toasts).toEqual([]);

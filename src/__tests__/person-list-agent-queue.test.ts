@@ -8,6 +8,9 @@ import type { PersonId, PersonList, TreeId } from '../types.js';
 /** A list's task in the research's queue (spec 190 U4 §9): its words, "Open the list ›", a dropped task. Invented data. */
 
 const TREE = 'tree-q' as TreeId;
+/** A fixed clock, away from midnight UTC: the task was given a minute before. */
+const NOW = '2026-12-17T14:01:00.000Z';
+const GIVEN = '2026-12-17T14:00:00.000Z';
 
 const store = new Map<string, string>();
 const fakeStorage = {
@@ -18,7 +21,7 @@ const fakeStorage = {
 
 const pending = (o: Partial<PendingListTask> = {}): PendingListTask => ({
     list: 'pl-9', name: 'Vystěhovalci do Ameriky', request: 'Vystěhovalci do Ameriky podle pramenů.', task: 'T0007', state: 'queued',
-    at: new Date().toISOString(), ...o,
+    at: GIVEN, ...o,
 });
 
 const inTree = {
@@ -42,6 +45,8 @@ function ctx(o: { open?: boolean } = {}) {
 interface FakeButton { type: string; className: string; textContent: string; dataset: Record<string, string>; onclick: ((e: { stopPropagation(): void }) => void) | null }
 
 beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(NOW));
     store.clear();
     vi.stubGlobal('localStorage', fakeStorage);
     vi.spyOn(DataManager, 'getCurrentTreeId').mockReturnValue(TREE);
@@ -50,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });

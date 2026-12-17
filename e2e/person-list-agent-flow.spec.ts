@@ -17,6 +17,8 @@ const T1 = 'T0901';
 const T2 = 'T0902';
 const NEW1 = 'a1b2c3d4e5f6';
 const NEW2 = 'b2c3d4e5f6a7';
+/** The page's clock starts here (away from midnight UTC) and runs on: the dates of the brief and of the proposals are known. */
+const START = new Date('2026-12-17T14:00:00Z');
 
 const lists = (page: Page) => page.locator('#person-lists-modal');
 const form = (page: Page) => page.locator('#person-list-new');
@@ -94,6 +96,7 @@ test.describe('a list from the agent, given, confirmed, taken out and added to (
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('the removed person stays out after Add from the brief; the new proposal comes with the AI tag', async ({ page }) => {
+        await page.clock.install({ time: START });
         const bridge = await fakeBridge(page, { features: ['lists.agent'] });
         const tasks = await listTaskRoute(page, bridge);
         await openResearch(page);
@@ -115,7 +118,8 @@ test.describe('a list from the agent, given, confirmed, taken out and added to (
 
         // The agent worked: its task gone, the research's version has the list with two people proposed.
         tasks.done(T1);
-        const at = new Date(Date.now() + 1000).toISOString();
+        // A second after the task was given, on the page's clock.
+        const at = new Date(await page.evaluate(() => Date.now()) + 1000).toISOString();
         bridge.head = NEW1;
         bridge.treeGed = gedWithList(NEW1, {
             id: LIST, name: NAME, dynamic: false, sort: 'old', updated: at,

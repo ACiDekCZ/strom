@@ -10,6 +10,9 @@ import { test, expect, Page } from '@playwright/test';
 import { followManaged, openOverview, overview } from './live-directions-bridge';
 
 const FEATURES = ['directions.edit', 'queue.next', 'queue.state'];
+/** The page's clock starts here (away from midnight UTC) and runs on; the list was asked for a minute before. */
+const START = new Date('2026-12-17T14:01:00Z');
+const GIVEN = '2026-12-17T14:00:00.000Z';
 
 const BRIEF = 'Vystěhovalci z Vlčkovic do Ameriky po roce 1880, podle pasů a lodních seznamů, s rokem odjezdu a přístavem.';
 
@@ -25,12 +28,12 @@ const lists = (page: Page) => page.locator('#person-lists-modal');
 
 /** The list asked for and still on its way (as the dialog's send remembers it). */
 async function rememberWaitingList(page: Page): Promise<void> {
-    await page.evaluate((brief) => {
+    await page.evaluate(({ brief, at }) => {
         const id = window.Strom.DataManager.getCurrentTreeId();
         localStorage.setItem(`strom.listTasks.${id}`, JSON.stringify([
-            { list: 'pl-vlck', name: 'Vystěhovalci', request: brief, task: 'T0801', state: 'queued', at: new Date().toISOString() },
+            { list: 'pl-vlck', name: 'Vystěhovalci', request: brief, task: 'T0801', state: 'queued', at },
         ]));
-    }, BRIEF);
+    }, { brief: BRIEF, at: GIVEN });
 }
 
 const waiting = (page: Page) => page.evaluate(() => {
@@ -47,6 +50,7 @@ async function openQueue(page: Page): Promise<void> {
 
 test.describe('a list\'s task in the queue (spec 190 §9)', () => {
     test('says the list and its brief, "Open the list ›" opens its waiting row; other tasks keep their words', async ({ page }) => {
+        await page.clock.install({ time: START });
         await followManaged(page, { features: FEATURES, queue: QUEUE, size: { width: 1440, height: 900 } });
         await rememberWaitingList(page);
         await openQueue(page);
@@ -70,6 +74,7 @@ test.describe('a list\'s task in the queue (spec 190 §9)', () => {
     });
 
     test('dropped: the list will not be made, its waiting row goes; Undo brings both back', async ({ page }) => {
+        await page.clock.install({ time: START });
         const b = await followManaged(page, { features: FEATURES, queue: QUEUE, size: { width: 1440, height: 900 } });
         await rememberWaitingList(page);
         await openQueue(page);
