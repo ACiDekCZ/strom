@@ -42480,8 +42480,13 @@
             .modal .pa-ok { width: 40px; height: 40px; font-size: 16px; }
             .pa-rm-row { min-height: 44px; }
         }
-        /* Phone: the brief's hint and count wrap, the removed people's list as wide as the screen. */
+        /* Phone: the brief's hint and count wrap, the removed people's list as wide as the screen; Highlight in New list
+           in one column, its labels above the fields (as in the list's detail, .pl-narrow). */
         @media (max-width: 640px) {
+            .pln-modal .pa-ua .ua-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-left: 0; }
+            .pln-modal .pa-ua .ua-k { padding-top: 10px; }
+            .pln-modal .pa-ua .ua-v + .ua-k { padding-top: 12px; }
+            .modal.pln-modal .pa-ua button.ua-symbtn { min-width: 0; width: 100%; }
             .pa-ta-row { flex-wrap: wrap; gap: 4px 12px; }
             .pa-tpls { gap: 8px; }
             .pa-tpls > .pln-legend { flex: 1 0 100%; margin: 0; }
