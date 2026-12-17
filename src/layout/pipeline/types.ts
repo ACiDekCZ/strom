@@ -744,11 +744,30 @@ export interface PipelineInput {
      */
     personFilter?: ReadonlySet<PersonId>;
     /**
+     * With personFilter (spec 189 K1.13 §1.2): the paths that join the
+     * selection to the focus (src/selection-reach.ts). The whole view the
+     * filter applies to draws more: `expandChildrenOf` and `extraDepthFor`
+     * join the input's own (the same channel as the cards' tabs, so the
+     * persons on the paths stand in the order of a view that draws them),
+     * and `loose` (persons no path reaches) stand in the row whose persons
+     * were born nearest their year (no year: the focus's row), right of
+     * everyone, each laid out in a group of its own. Without personFilter
+     * it does nothing.
+     */
+    filterReach?: FilterReach;
+    /**
      * View mode (spec 153 §2, A2): no "?" card is drawn, a childless "?"
      * marriage and a "?" with data of its own left out too
      * (src/layout/pipeline/placeholders.ts).
      */
     browse?: boolean;
+}
+
+/** The paths of a selection laid out with "Hide others" (PipelineInput.filterReach). */
+export interface FilterReach {
+    expandChildrenOf: readonly PersonId[];
+    extraDepthFor: readonly PersonId[];
+    loose: readonly PersonId[];
 }
 
 // ==================== ANCESTOR CLUSTER ====================
@@ -826,6 +845,8 @@ export interface LayoutRequest {
     showPartnerUnions?: readonly PartnershipId[];
     /** See PipelineInput.personFilter. */
     personFilter?: ReadonlySet<PersonId>;
+    /** See PipelineInput.filterReach. */
+    filterReach?: FilterReach;
     /** See PipelineInput.browse. */
     browse?: boolean;
 }

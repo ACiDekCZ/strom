@@ -61,6 +61,7 @@ import { applyConstraints } from './6-constraints.js';
 import { routeEdges } from './7-route-edges.js';
 import { emitLayoutResult } from './8-emit-result.js';
 import { validateLayout } from './validation.js';
+import { yearOf } from '../../dates.js';
 import { computeDebugValidation } from './debug-validation.js';
 import { computeDebugGeometry } from './debug-geometry.js';
 import { foldPlaceholderFamilies, hidePlaceholders } from './placeholders.js';
@@ -589,8 +590,83 @@ function runWithPartnerOrder(input: PipelineInput, keep?: ReadonlySet<PersonId>)
 
 /** The input without its person filter (the whole view). */
 function withoutPersonFilter(input: PipelineInput): PipelineInput {
-    const { personFilter: _filter, ...rest } = input;
+    const { personFilter: _filter, filterReach: _reach, ...rest } = input;
     return rest;
+}
+
+/**
+ * The whole view the person filter applies to: the input without the
+ * filter, the paths of PipelineInput.filterReach shown in place with the
+ * input's own expansions (never twice).
+ */
+function filterBase(input: PipelineInput): PipelineInput {
+    const base = withoutPersonFilter(input);
+    const reach = input.filterReach;
+    if (!reach) return base;
+    const join = (own: readonly PersonId[] | undefined, more: readonly PersonId[]): PersonId[] | undefined => {
+        const all = [...own ?? []];
+        for (const id of more) if (!all.includes(id)) all.push(id);
+        return all.length > 0 ? all : undefined;
+    };
+    const expandChildrenOf = join(base.expandChildrenOf, reach.expandChildrenOf);
+    const extraDepthFor = join(base.extraDepthFor, reach.extraDepthFor);
+    return {
+        ...base,
+        ...(expandChildrenOf ? { expandChildrenOf } : {}),
+        ...(extraDepthFor ? { extraDepthFor } : {}),
+    };
+}
+
+/**
+ * The persons of PipelineInput.filterReach's `loose` the filter keeps and the
+ * whole view does not draw, each with a place in its order: the row whose
+ * kept persons have the median year of birth nearest the person's (no year,
+ * or no row with years: the focus's row), right of everyone (x +∞), so the
+ * loop of groups lays each out in a group of its own and mergeGroups puts it
+ * right of the focus's group.
+ */
+function looseOrder(input: PipelineInput, order: ReadonlyMap<PersonId, FilterOrder>, keep: ReadonlySet<PersonId>): Map<PersonId, FilterOrder> {
+    const out = new Map<PersonId, FilterOrder>();
+    const loose = input.filterReach?.loose ?? [];
+    const filter = input.personFilter;
+    if (loose.length === 0 || !filter) return out;
+    const data = input.data;
+    const yearOfBirth = (id: PersonId): number | null => {
+        const p = data.persons[id];
+        return p && !p.isPlaceholder ? yearOf(p.birthDate) : null;
+    };
+    // The kept persons' years by row, and each row's median
+    const years = new Map<number, number[]>();
+    for (const id of keep) {
+        const at = order.get(id), y = yearOfBirth(id);
+        if (!at || y === null) continue;
+        const list = years.get(at.gen);
+        if (list) list.push(y); else years.set(at.gen, [y]);
+    }
+    const medians: { gen: number; year: number }[] = [];
+    for (const [gen, list] of years) {
+        list.sort((a, b) => a - b);
+        const mid = list.length >> 1;
+        medians.push({ gen, year: list.length % 2 === 1 ? list[mid] : (list[mid - 1] + list[mid]) / 2 });
+    }
+    const focusGen = order.get(input.focusPersonId)?.gen ?? 0;
+    for (const id of loose) {
+        if (order.has(id) || !filter.has(id) || !data.persons[id] || data.persons[id].isPlaceholder) continue;
+        const y = yearOfBirth(id);
+        let gen = focusGen;
+        if (y !== null && medians.length > 0) {
+            // Nearest median; on a tie the row nearer the focus, then the upper one
+            let best = medians[0];
+            for (const m of medians) {
+                const d = Math.abs(m.year - y), bd = Math.abs(best.year - y);
+                if (d < bd || (d === bd && (Math.abs(m.gen - focusGen) < Math.abs(best.gen - focusGen)
+                    || (Math.abs(m.gen - focusGen) === Math.abs(best.gen - focusGen) && m.gen < best.gen)))) best = m;
+            }
+            gen = best.gen;
+        }
+        out.set(id, { gen, x: Infinity });
+    }
+    return out;
 }
 
 /**
@@ -622,11 +698,14 @@ function drawnOrder(input: PipelineInput): Map<PersonId, FilterOrder> {
  * reached yet, side by side in the rows of their generations.
  */
 function layoutWithPersonFilter(input: PipelineInput): LayoutResult {
-    const base = withoutPersonFilter(input);
+    const base = filterBase(input);
     const order = drawnOrder(base);
     if (order.size === 0) return emptyResult();
     const keep = keptPersons(order, input.personFilter!, input.focusPersonId);
-    if (keep.size === order.size) return runWithPartnerOrder(base);
+    // The persons no path reaches (filterReach.loose): a place of their own right of everyone
+    const loose = looseOrder(input, order, keep);
+    if (loose.size === 0 && keep.size === order.size) return runWithPartnerOrder(base);
+    for (const [id, at] of loose) { order.set(id, at); keep.add(id); }
     const main = runWithPartnerOrder(base, keep);
     const groups: FilterGroup[] = [{ result: main, rep: input.focusPersonId }];
     let rest = [...keep].filter(id => !main.positions.has(id));
@@ -782,9 +861,14 @@ function selectStage(input: PipelineInput, keep?: ReadonlySet<PersonId>): Select
 export function drawnPersonIds(input: PipelineInput): Set<PersonId> {
     // "Hide others": the whole view's persons of the filter, the focus always (every one of them is drawn)
     if (input.personFilter) {
-        const all = drawnPersonIds(withoutPersonFilter(input));
+        const all = drawnPersonIds(filterBase(input));
         const filter = input.personFilter;
-        return new Set([...all].filter(id => id === input.focusPersonId || filter.has(id)));
+        const out = new Set([...all].filter(id => id === input.focusPersonId || filter.has(id)));
+        // The persons no path reaches stand in groups of their own (layoutWithPersonFilter)
+        for (const id of input.filterReach?.loose ?? []) {
+            if (filter.has(id) && input.data.persons[id] && !input.data.persons[id].isPlaceholder) out.add(id);
+        }
+        return out;
     }
     const stage = selectStage(input);
     if (!stage) return new Set();
@@ -1179,6 +1263,7 @@ export function pipelineInputFromRequest(request: LayoutRequest): PipelineInput 
         showPartnersOf: request.showPartnersOf,
         showPartnerUnions: request.showPartnerUnions,
         ...(request.personFilter ? { personFilter: request.personFilter } : {}),
+        ...(request.personFilter && request.filterReach ? { filterReach: request.filterReach } : {}),
         ...(request.browse ? { browse: true } : {})
     };
 }
