@@ -188,6 +188,22 @@ describe('gift highlights (spec 189 U4)', () => {
         expect(bare).toBe('');
     });
 
+    it("the cover page writes a person's years as the gift's app does (1217)", () => {
+        const out = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR });
+        const html = (birthDate: string, deathDate?: string): string => {
+            const orv = { ...out.persons[pid('orv')], birthDate, ...(deathDate ? { deathDate } : { deathDate: undefined }) };
+            const data = { ...out, persons: { ...out.persons, [pid('orv')]: orv } };
+            const m = /ua-cover-pn">Orvald Brask<span class="ua-cover-py">([^<]*)</.exec(
+                recommendSectionHtml(data, { lang: 'en', files: [], parts: { app: true } as never }));
+            return m?.[1] ?? '';
+        };
+        // A birth range and a death before a year: not "1802–1804–<1850".
+        expect(html('1802..1804', '<1850')).toBe('* 1802–1804 † &lt;1850');
+        expect(html('1900', '1970')).toBe('1900 – 1970');
+        expect(html('~1900', '1970')).toBe('~1900 – 1970');
+        expect(html('1900')).toBe('* 1900');
+    });
+
     it('the memory of a gift keeps no choice of lists (D2)', () => {
         const store = new Map<string, string>();
         const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } };

@@ -25,6 +25,7 @@ import { FONT_STACKS, OUTPUT_MARKS_CSS, PERSON_PAGE_LIGHT_TOKENS } from './perso
 import { outputLegendHtml } from './ui/fact-status.js';
 import { PERSON_PAGE_VIZ_LIGHT_TOKENS } from './person-page-viz-css.js';
 import { alertSymbolHtml } from './person-list-alerts.js';
+import { cardYears } from './card-fields.js';
 
 /** The cover page's own rules (the design's `.gl-*`), on the family pages' tokens. */
 export const GIFT_COVER_CSS = `html, body { margin: 0; background: var(--surface); color: var(--text); }
@@ -443,8 +444,8 @@ export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 
         const notes = new Map((l.personNotes ?? []).map(n => [n.person, n.note]));
         const rows = people.slice(0, COVER_LIST_PEOPLE).map(id => {
             const p = data.persons[id];
-            const years = [shownYear(p.birthDate), shownYear(p.deathDate)];
-            const y = years[0] || years[1] ? `${years[0] ?? ''}–${years[1] ?? ''}` : '';
+            // The years as the gift's app shows them (Recommended, the tour): "* 1802–1804 † <1850".
+            const y = cardYears(p, false, 'signs');
             const page = info.alertPages?.get(id);
             const name = esc(shownName(p) || '?');
             const r = rel.get(id);
