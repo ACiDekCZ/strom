@@ -978,6 +978,11 @@ export const miscMethods = uiModule({
                     this.newPersonListEscape();
                     return;
                 }
+                // A list's brief for the agent (spec 190 §2): asks first about a brief written, nothing while it is being given.
+                if (this.topActiveOverlay()?.id === 'person-list-agent' && this.isListAgentDialogOpen()) {
+                    this.listAgentEscape();
+                    return;
+                }
                 // Add person (to a fixed list, over Lists of people).
                 if (this.topActiveOverlay()?.id === 'person-list-add') {
                     this.closeAddPersonsToList();

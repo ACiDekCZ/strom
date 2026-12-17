@@ -72,22 +72,34 @@ export function alertSectionHtml(list: PersonList, o: { ro: boolean; empty: bool
     const head = `<div class="pln-keep">${sw}<div class="pln-keep-text"><span class="pln-keep-t" id="ua-title">${esc(a.title)}</span>`
         + `<span class="pln-keep-s" id="ua-sum">${esc(on ? alertWhereText(on) : a.offHint)}</span></div></div>`;
     if (!on) return `<section class="ua-sec">${head}</section>`;
+    const grid = alertGridHtml(on, { noteDraft: o.noteDraft, symOpen: o.symOpen });
+    const tail = [listIsAuto(list) ? a.autoInfo : '', o.empty ? a.empty : ''].filter(Boolean).map(t => `<p class="ua-hint ua-tail">${esc(t)}</p>`).join('');
+    return `<section class="ua-sec">${head}${grid}${tail}</section>`;
+}
+
+/**
+ * The grid of a highlight that is on: the symbol (its menu button), the list's note with its count, where it shows
+ * and whether it is for recipients. The list's detail (above) and the dialog of a list from the agent (spec 190 §3,
+ * a draft highlight) draw it; `ids` prefixes the ids of its fields (default `ua`: `ua-note`, `ua-note-n`, …) so two
+ * grids on one page do not share them.
+ */
+export function alertGridHtml(on: PersonListAlert, o: { noteDraft: string | null; symOpen: boolean; ids?: string }): string {
+    const a = strings.lists.alert;
+    const id = o.ids ?? 'ua';
     const note = o.noteDraft ?? on.note ?? '';
     const n = graphemeCount(note);
     const symBtn = `<button type="button" class="ua-symbtn" data-act="ua-sym" data-key="ua-sym" aria-haspopup="menu" aria-expanded="${o.symOpen}" aria-label="${esc(`${a.symbol}: ${symbolLabel(on)}`)}">`
         + `${alertSymbolHtml(on.symbol)}<span class="ua-symbtn-t">${esc(symbolLabel(on))}</span><span class="pl-caret" aria-hidden="true">▾</span></button>`;
     const check = (act: string, key: string, checked: boolean, label: string, extra = ''): string =>
         `<label class="ua-check"><input type="checkbox" data-act="${act}" data-key="${key}"${extra}${checked ? ' checked' : ''}><span>${esc(label)}</span></label>`;
-    const grid = `<div class="ua-grid">`
+    return `<div class="ua-grid">`
         + `<div class="ua-k">${esc(a.symbol)}</div><div class="ua-v"><div class="ua-row">${symBtn}</div></div>`
-        + `<label class="ua-k" for="ua-note">${esc(a.note)}</label><div class="ua-v"><textarea class="ua-ta" id="ua-note" data-key="ua-note" rows="2" placeholder="${esc(a.notePh)}" aria-describedby="ua-note-n">${esc(note)}</textarea>${countHtml(n, ALERT_NOTE_MAX, 'ua-note-n')}</div>`
-        + `<div class="ua-k" id="ua-where-k">${esc(a.where)}</div><div class="ua-v" role="group" aria-labelledby="ua-where-k"><div class="ua-row">`
+        + `<label class="ua-k" for="${id}-note">${esc(a.note)}</label><div class="ua-v"><textarea class="ua-ta" id="${id}-note" data-key="ua-note" rows="2" placeholder="${esc(a.notePh)}" aria-describedby="${id}-note-n">${esc(note)}</textarea>${countHtml(n, ALERT_NOTE_MAX, `${id}-note-n`)}</div>`
+        + `<div class="ua-k" id="${id}-where-k">${esc(a.where)}</div><div class="ua-v" role="group" aria-labelledby="${id}-where-k"><div class="ua-row">`
         + check('ua-where', 'ua-where-card', on.where.card, a.card, ' data-where="card"') + check('ua-where', 'ua-where-table', on.where.table, a.table, ' data-where="table"')
         + `</div><span class="ua-hint">${esc(a.whereHint)}</span></div>`
-        + `<div class="ua-k" id="ua-gift-k">${esc(a.giftKey)}</div><div class="ua-v" role="group" aria-labelledby="ua-gift-k">${check('ua-gift', 'ua-gift', on.gift, a.gift)}<span class="ua-hint">${esc(a.giftHint)}</span></div>`
+        + `<div class="ua-k" id="${id}-gift-k">${esc(a.giftKey)}</div><div class="ua-v" role="group" aria-labelledby="${id}-gift-k">${check('ua-gift', 'ua-gift', on.gift, a.gift)}<span class="ua-hint">${esc(a.giftHint)}</span></div>`
         + `</div>`;
-    const tail = [listIsAuto(list) ? a.autoInfo : '', o.empty ? a.empty : ''].filter(Boolean).map(t => `<p class="ua-hint ua-tail">${esc(t)}</p>`).join('');
-    return `<section class="ua-sec">${head}${grid}${tail}</section>`;
 }
 
 /** The symbol menu (a .pl-menu by its button): the ready-made symbols, another emoji, a short text, none; or the field of one of them. */

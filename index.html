@@ -42431,6 +42431,66 @@
         .ua-gift-lname { min-width: 0; overflow-wrap: anywhere; }
         .gift-modal .gift-ua-none .link-button, .gift-modal .ua-sum-skip .link-button { padding: 0; margin: 0; font-size: inherit; }
         .ua-sum-skip { display: block; margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+        /* ===== Lists from the agent (spec 190 U4): the brief, the agent's rows, the removed people (the description, §8, comes later). Tokens only, corners only --r-*. ===== */
+        /* §4 a list on its way (the app remembers it, not the tree): no count, no ⋯; its state quietly with the spinner */
+        .pl-row.is-pending .pl-row-name { color: var(--text-light); font-weight: 500; }
+        .pl-row.is-pending .pl-row-meta { display: inline-flex; align-items: center; gap: 6px; }
+        .pa-pend-text { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-light); }
+        /* §5 the brief, in the place of a rule (.pl-rule): when given and the agent's last run, the links, what Add does */
+        .pa-req-meta { margin-top: 2px; font-size: 12.5px; color: var(--text-light); }
+        .pa-req-hint { margin-top: 3px; font-size: 12px; color: var(--text-faint); }
+        .pl-rule + .pl-rule.pa-req { margin-top: 10px; }
+        .pa-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-light); }
+        .modal .pl-rule-acts .pa-state + .pl-link { margin-left: 0; }
+        .pl-rule-acts .research-ai-badge { margin-left: 6px; text-decoration: none; display: inline-block; vertical-align: 1px; }
+        .pl-link .research-open-nowrap { white-space: nowrap; }
+        /* §6 a row the agent proposed: the AI tag after the name, ✓ Confirm always shown; the reason and source under the name */
+        .pl-person > .research-ai-badge { margin-left: -4px; }
+        .modal .pa-ok { flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-light); font-size: 13px; line-height: 1; cursor: pointer; }
+        .pa-src { display: block; margin-top: 1px; color: var(--text-light); }
+        .modal .pa-src .pl-link { margin-left: 0; font-size: 12.5px; }
+        .pl-people-head .pa-all { margin-left: 0; font-size: 12.5px; white-space: nowrap; }
+        @media (hover: hover) { .modal .pa-ok:hover { background: var(--hover-bg); color: var(--text); border-color: var(--text-light); } }
+        /* §7 the people taken out by hand: the link in the foot, its list (a .pl-menu) */
+        .pl-menu.pa-rm { width: 340px; max-width: calc(100vw - 24px); padding: 0 0 4px; box-sizing: border-box; }
+        .pa-rm-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--divider); }
+        .pa-rm-title { font-size: 13px; font-weight: 600; color: var(--text); }
+        .pa-rm-lead { margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--text-light); }
+        .pa-rm-row { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 12px; border-bottom: 1px solid var(--divider); }
+        .pa-rm-row:last-child { border-bottom: 0; }
+        .pa-rm-name { flex: 1 1 auto; min-width: 0; font-family: var(--font-serif); font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pa-rm-years { flex: none; font-size: 12px; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .modal .pa-rm-row .pl-link { flex: none; margin-left: 4px; font-size: 12.5px; }
+        /* §2 the brief in the New list dialog: the field, its examples, what the agent does, where the task goes */
+        .modal.pln-modal textarea.ua-ta.pa-ta { min-height: 112px; font-size: 14px; }
+        .pa-ta-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .pa-ta-row .ua-count { flex: none; }
+        .pa-tpls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .pa-tpls > .pln-legend { margin: 0 4px 0 0; }
+        .pln-opt-label .research-ai-badge { margin-left: 8px; vertical-align: 1px; }
+        .pln-total .pa-why { color: var(--text-light); }
+        .pln-err.pa-err-line { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+        .modal .pln-err .pl-link { margin-left: 0; font-size: 12.5px; }
+        @media (pointer: coarse) {
+            .modal .pa-ok { width: 40px; height: 40px; font-size: 16px; }
+            .pa-rm-row { min-height: 44px; }
+        }
+        /* Phone: the brief's hint and count wrap, the removed people's list as wide as the screen. */
+        @media (max-width: 640px) {
+            .pa-ta-row { flex-wrap: wrap; gap: 4px 12px; }
+            .pa-tpls { gap: 8px; }
+            .pa-tpls > .pln-legend { flex: 1 0 100%; margin: 0; }
+            .pl-menu.pa-rm { width: calc(100vw - 24px); }
+        }
+        /* Tablet: the dialog as on the desktop; the removed people's list a little narrower. */
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .pl-menu.pa-rm { width: 320px; }
+        }
+        /* A phone sideways: a lower brief field, so the footer stays in sight. */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal.pln-modal textarea.ua-ta.pa-ta { min-height: 72px; }
+            .pa-ta-row { flex-wrap: wrap; gap: 4px 12px; }
+        }
         /* The one selection indicator (src/ui/sel-css.ts, the same text; src/__tests__/sel-css-sync.test.ts). */
         /* sel:start */
 :root { --sel-line: var(--text); --sel-line-w: 2px; --sel-fill: #f0e9da; --sel-fg: var(--text); --sel-border: var(--text); --sel-r: 4px; --sel-mute: var(--line-color, #b8ae99); }

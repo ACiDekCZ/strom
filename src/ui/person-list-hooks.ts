@@ -15,7 +15,7 @@
  *                the Table in the list's scope, with the chip of people
  *                without a source when asked.
  *   listMenu     more rows of a list's ⋯, after Duplicate (§7 Freeze, §13
- *                Tick off done, §12 Export ›). Each returns its rows for the
+ *                Tick off done, §12 Export ›, spec 190 Give to the agent…). Each returns its rows for the
  *                list (none when they do not apply).
  */
 
@@ -78,7 +78,7 @@ export const personListHooks: PersonListHooks = {
         ui.closePersonLists();
         ui.showSelectionOnMap({ kind: 'list', listId });
     },
-    listMenu: [freezeAndChecklistRows, exportRows, giftRows],
+    listMenu: [freezeAndChecklistRows, exportRows, agentRows, giftRows],
 };
 
 /**
@@ -140,6 +140,11 @@ function exportRows(ui: UIClass, list: PersonList): ListMenuRow[] {
             { id: 'export-csv', label: t.export.csv, run: () => { ui.exportPersonListCsv(list.id); } },
         ],
     }];
+}
+
+/** "Give to the agent…" / "Edit the brief…" of a fixed list (spec 190 §1; src/ui/person-list-agent-ui.ts). */
+function agentRows(ui: UIClass, list: PersonList): ListMenuRow[] {
+    return ui.listAgentMenuRows(list);
 }
 
 /**

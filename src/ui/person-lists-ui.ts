@@ -36,6 +36,7 @@ import { uiModule } from './module.js';
 import { alertOn, alertSectionHtml, personNoteHtml, symbolMenuHtml, type SymbolMenuState } from './person-list-alert-detail.js';
 import { alertSymbolHtml, flagText, PRESET_EMOJI, presetName } from '../person-list-alerts.js';
 import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
+import { PENDING_PREFIX, pendingListDetailHtml, pendingRowHtml } from './person-list-agent-ui.js';
 import type { PersonListAlertPreset } from '../types.js';
 
 const OVERLAY_ID = 'person-lists-modal';
@@ -264,6 +265,11 @@ export const personListsMethods = uiModule({
         };
     },
 
+    /** The chosen row's id (a list's, or `pending:<id>` of a list the agent is making), or null. */
+    personListsSelId(): string | null {
+        return state?.selId ?? null;
+    },
+
     isPersonListsOpen(): boolean {
         return !!document.getElementById(OVERLAY_ID);
     },
@@ -352,14 +358,17 @@ export const personListsMethods = uiModule({
         const all = DataManager.getPersonLists();
         const shown = shownLists(st);
         const narrow = isNarrow();
+        // A list the agent is making (spec 190 §4): its row stays chosen while it waits.
+        const pend = this.pendingPersonLists();
+        const pendSel = this.pendingPersonListOf(st.selId);
         // The chosen list: kept while it exists; else the one in its place, else the first.
-        if (st.selId && !all.some(l => l.id === st.selId)) {
+        if (st.selId && !pendSel && !all.some(l => l.id === st.selId)) {
             st.selId = shown[0]?.id ?? null;
             st.renaming = false;
             if (narrow) st.view = 'list';
         }
         if (!st.selId && !narrow) st.selId = shown[0]?.id ?? null;
-        if (narrow && (!st.selId || all.length === 0)) st.view = 'list';
+        if (narrow && (!st.selId || (all.length === 0 && !pendSel))) st.view = 'list';
         const sel = st.selId ? all.find(l => l.id === st.selId) ?? null : null;
         if (st.menu?.kind === 'list' && !all.some(l => l.id === (st.menu as { listId: string }).listId)) st.menu = null;
         if (st.menu?.kind === 'person' && !(sel && !listIsAuto(sel) && sel.personIds?.includes(st.menu.pid))) st.menu = null;
@@ -369,9 +378,9 @@ export const personListsMethods = uiModule({
         const view = narrow ? st.view : 'both';
         modal.dataset.view = view;
         modal.classList.toggle('pl-narrow', narrow);
-        modal.innerHTML = this.personListsHeadHtml(sel, narrow, all.length)
-            + `<div class="pl-body">${all.length === 0 ? this.personListsNoneHtml()
-                : this.personListsSideHtml(shown, all.length, narrow) + `<div class="pl-detail${sel && alertOn(sel) ? ' has-ua' : ''}">${sel ? this.personListDetailHtml(sel, narrow) : ''}</div>`}</div>`
+        modal.innerHTML = this.personListsHeadHtml(sel, narrow, all.length + pend.length)
+            + `<div class="pl-body">${all.length === 0 && pend.length === 0 ? this.personListsNoneHtml()
+                : this.personListsSideHtml(shown, all.length + pend.length, narrow) + `<div class="pl-detail${sel && alertOn(sel) ? ' has-ua' : ''}${pendSel ? ' is-pending' : ''}">${sel ? this.personListDetailHtml(sel, narrow) : pendSel ? pendingListDetailHtml(pendSel) : ''}</div>`}</div>`
             + this.personListsMenuHtml();
 
         modal.querySelector<HTMLElement>('.pl-rows')?.scrollTo(0, listScroll);
@@ -401,10 +410,11 @@ export const personListsMethods = uiModule({
     personListsHeadHtml(sel: PersonList | null, narrow: boolean, count: number): string {
         const t = strings.lists;
         const ro = DataManager.listsReadOnly();
-        const detail = narrow && state!.view === 'detail' && !!sel;
+        const pendSel = this.pendingPersonListOf(state!.selId);
+        const detail = narrow && state!.view === 'detail' && (!!sel || !!pendSel);
         const back = detail
             ? `<button type="button" class="pl-back" data-act="back" data-key="back" aria-label="${esc(t.back)}" title="${esc(t.back)}"><span aria-hidden="true">‹</span></button>` : '';
-        const title = detail ? listDisplayName(sel!) : t.title;
+        const title = detail ? (sel ? listDisplayName(sel) : pendSel!.name) : t.title;
         const newBtn = !ro && !narrow && count > 0
             ? `<button type="button" class="primary pl-new" data-act="new" data-key="new">+ ${esc(t.new.button)}</button>` : '';
         const roBadge = ro ? `<span class="pl-ro">${esc(t.readOnly)}</span>` : '';
@@ -433,8 +443,13 @@ export const personListsMethods = uiModule({
             ? `<button type="button" class="primary pl-new" data-act="new" data-key="new">+ ${esc(t.new.button)}</button>` : '';
         const search = total >= SEARCH_FROM || st.search
             ? `<input type="search" class="pl-search" data-key="search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" value="${esc(st.search)}" autocomplete="off">` : '';
-        const focusable = shown.some(l => l.id === st.selId) ? st.selId : shown[0]?.id;
-        const rows = shown.map(l => {
+        // The lists the agent is making (spec 190 §4): by change on top, by name among the others.
+        const q = st.search.trim().toLocaleLowerCase();
+        const pend = this.pendingPersonLists().filter(p => !q || p.name.toLocaleLowerCase().includes(q));
+        const ids = [...shown.map(l => l.id), ...pend.map(p => PENDING_PREFIX + p.list)];
+        const focusable = ids.includes(st.selId ?? '') ? st.selId : (st.order === 'change' ? pend.map(p => PENDING_PREFIX + p.list)[0] : undefined) ?? shown[0]?.id ?? ids[0];
+        const pendRow = (p: (typeof pend)[number]): string => pendingRowHtml(p, { selected: !narrow && st.selId === PENDING_PREFIX + p.list, focusable: focusable === PENDING_PREFIX + p.list });
+        const listRows = shown.map(l => {
             const kind = listKind(l);
             const name = listDisplayName(l);
             const n = listPersonIds(index, l).length;
@@ -447,7 +462,18 @@ export const personListsMethods = uiModule({
                 + `<span class="pl-row-icon">${listKindIcon(kind, 16)}</span>`
                 + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(rowMeta(l))}</span></span>`
                 + `<span class="pl-row-count">${fmtNum(n)}</span>${dots}</div>`;
-        }).join('');
+        });
+        let rows: string;
+        if (st.order === 'change') rows = pend.map(pendRow).join('') + listRows.join('');
+        else {
+            const out = [...listRows];
+            // Each waiting list before the first list whose name comes after it.
+            for (const p of [...pend].sort((a, b) => b.name.localeCompare(a.name, getCurrentLanguage()))) {
+                const at = shown.findIndex(l => listDisplayName(l).localeCompare(p.name, getCurrentLanguage()) > 0);
+                out.splice(at < 0 ? out.length : at, 0, pendRow(p));
+            }
+            rows = out.join('');
+        }
         return `<div class="pl-side"><div class="pl-tools">${newBtn}<div class="sel-seg pl-order" role="group" aria-label="${esc(t.title)}">${seg}</div></div>${search}`
             + `<div class="pl-rows" role="listbox" aria-label="${esc(t.title)}">${rows}</div></div>`;
     },
@@ -1160,6 +1186,8 @@ export const personListsMethods = uiModule({
                 this.focusPersonLists(listId ? `.pl-row[data-list="${CSS.escape(listId)}"]` : null);
                 return;
             case 'new': personListHooks.newList(this); return;
+            // A list the agent is making: its task in the research's queue (spec 190 §4).
+            case 'pa-in-queue': if (el!.dataset.task) this.showQueueTask(el!.dataset.task); return;
             case 'order':
                 st.order = (el!.dataset.order as Order) ?? 'name';
                 this.renderPersonLists();
@@ -1379,15 +1407,19 @@ export const personListsMethods = uiModule({
             case 'Home': e.preventDefault(); go(0); return;
             case 'End': e.preventDefault(); go(rows.length - 1); return;
             case 'Enter':
-            case ' ':
+            case ' ': {
                 e.preventDefault();
-                if (!row.dataset.list) return;
-                if (isNarrow()) this.selectPersonList(row.dataset.list);
-                else if (e.key === 'Enter') this.startPersonListRename(row.dataset.list);
+                const id = row.dataset.list;
+                if (!id) return;
+                // A list the agent is still making (spec 190 §4): chosen on a phone, never renamed.
+                if (isNarrow()) this.selectPersonList(id);
+                else if (e.key === 'Enter' && !id.startsWith(PENDING_PREFIX)) this.startPersonListRename(id);
                 return;
+            }
             case 'Delete':
                 e.preventDefault();
-                if (row.dataset.list && !DataManager.listsReadOnly()) this.deletePersonListUi(row.dataset.list);
+                // A waiting list is not deleted here: its task is dropped in the research's queue (§9).
+                if (row.dataset.list && !row.dataset.list.startsWith(PENDING_PREFIX) && !DataManager.listsReadOnly()) this.deletePersonListUi(row.dataset.list);
                 return;
         }
     },

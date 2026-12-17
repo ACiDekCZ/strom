@@ -628,6 +628,8 @@ export const researchSyncMethods = uiModule({
         // A research just connected: pairing offered once when it answers (spec 174 U4 §7).
         onBridgeStatus((researchId, status) => this.researchHerePairOffer(researchId, status));
         void loadHerePairings();
+        // Lists asked of the agent (spec 190 U4 §4): their states from the queue, their arrival with the tree.
+        this.initListTasks();
         // The page was closed while something was written to the research: its result is not known (§2.7).
         const left = takeLeftPending();
         if (left) {

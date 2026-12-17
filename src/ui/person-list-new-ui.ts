@@ -60,6 +60,9 @@ import { cardYears } from '../card-fields.js';
 import { TreeRenderer } from '../renderer.js';
 import { openPersonPopover } from './person-popover.js';
 import { readRecent } from './tree-overview.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
+import { autoGrow } from './autogrow.js';
+import { newListAgentDefaultName } from './person-list-agent-ui.js';
 import { uiModule } from './module.js';
 
 const NEW_ID = 'person-list-new';
@@ -103,7 +106,7 @@ export interface NewPersonListOptions {
     onSaved?: (list: PersonList) => void;
 }
 
-type Opt = 'empty' | 'rods' | 'ancestors' | 'descendants' | 'line' | 'added' | 'custom';
+type Opt = 'empty' | 'rods' | 'ancestors' | 'descendants' | 'line' | 'added' | 'custom' | 'agent';
 
 /** The tiles a custom rule can go back to ("Custom rule ▾"). */
 const SIMPLE_OPTS: readonly Opt[] = ['empty', 'rods', 'ancestors', 'descendants', 'line', 'added'];
@@ -156,6 +159,11 @@ function esc(s: string): string {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** The AI badge of the tile "Brief for the agent" (said as ", AI" to a screen reader). */
+function agentBadge(): string {
+    return `<span class="research-open-sr">, AI</span><span class="research-ai-badge" title="${esc(strings.research.aiCostHint)}" aria-hidden="true">AI</span>`;
+}
+
 function rodChoices(): { big: Array<{ id: string; label: string; members: number }>; small: Array<{ id: string; label: string; members: number }> } {
     const index = DataManager.getLineageIndex();
     const lang = getCurrentLanguage();
@@ -201,6 +209,7 @@ function ruleOf(st: NewListState, opt: Opt): PersonListRule | null {
         }
         case 'added': return { kind: 'added', days: st.days };
         case 'custom': return st.rb ? customToRule(st.rb.root) : null;
+        case 'agent': return null;
     }
 }
 
@@ -255,6 +264,7 @@ function defaultName(st: NewListState): string {
             // One Family of a person: "Family – {person}" (by a circle "· circle 2", spec 164 §7); else the name is typed.
             return st.rb ? familyListName(st.rb.root) : '';
         }
+        case 'agent': return newListAgentDefaultName();
     }
 }
 
@@ -270,7 +280,7 @@ function familyListName(root: RuleGroup): string {
 /** Whether "Keep up to date" can be on (an automatic list needs a rule). */
 function canKeep(st: NewListState): boolean {
     if (st.mode === 'save') return (!!st.saveRule || !!st.saveCustom) && st.source !== 'search';
-    return st.opt !== 'empty';
+    return st.opt !== 'empty' && st.opt !== 'agent';
 }
 
 /** The builder's rule now (the custom option), or null. */
@@ -435,6 +445,7 @@ export const personListNewMethods = uiModule({
     closeNewPersonList(restoreFocus = true): void {
         closePicker?.();
         closePicker = null;
+        this.newListAgentReset();
         this.ruleBuilderDetach();
         const st = state;
         state = null;
@@ -449,6 +460,9 @@ export const personListNewMethods = uiModule({
     newPersonListEscape(): void {
         if (this.closeRuleMenu()) return;
         if (closePicker) { closePicker(); return; }
+        // A sheet over the dialog (a phone: the highlight's symbol) closes first and only itself.
+        if (this.bottomSheet) { this.hideBottomSheet(); return; }
+        if (state?.opt === 'agent' && this.newListAgentEscape(() => this.renderNewPersonList())) return;
         this.requestCloseNewPersonList();
     },
 
@@ -459,6 +473,13 @@ export const personListNewMethods = uiModule({
      */
     requestCloseNewPersonList(): void {
         const st = state;
+        // A brief for the agent (spec 190 §2): nothing closes while it is being given; a written one asks first.
+        const brief = st ? this.newListAgentCloseCheck() : null;
+        if (brief === 'busy') return;
+        if (st && brief === 'ask') {
+            void this.listAgentAskDiscard().then(ok => { if (ok && state === st) this.closeNewPersonList(); });
+            return;
+        }
         const root = st ? customRoot(st) : null;
         const edited = st?.rb && root ? editedConditions(st.rb.start, root) : 0;
         if (!st || edited <= 1) { this.closeNewPersonList(); return; }
@@ -504,24 +525,32 @@ export const personListNewMethods = uiModule({
         let body = '';
         if (st.mode !== 'edit') {
             body += `<div class="pln-field"><label class="pln-label" for="pln-name">${esc(t.new.name)}</label>`
-                + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}" aria-describedby="pln-name-err">`
+                + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}"${st.opt === 'agent' ? ` placeholder="${esc(t.agent.namePh)}"` : ''} aria-describedby="pln-name-err">`
                 + `<p class="pln-err" id="pln-name-err" hidden></p></div>`;
         }
         if (st.mode === 'save') body += this.newPersonListSaveHtml();
         else body += this.newPersonListOptionsHtml();
-        if (canKeep(st) || st.mode !== 'save') body += this.newPersonListKeepHtml();
+        // A list from the agent (spec 190 §2) has no "Keep up to date": the agent keeps a fixed list.
+        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent') body += this.newPersonListKeepHtml();
 
         const primary = st.mode === 'new' ? t.create : strings.buttons.save;
         const rule = st.opt === 'custom' && st.mode !== 'save';
+        const agent = st.opt === 'agent';
         modal.classList.toggle('pln-modal--rule', rule);
         // The custom rule's footer: the count (or why it cannot be saved yet) on the left (§6).
-        const total = rule ? `<div class="pln-total" data-count="custom" aria-live="polite"></div>${this.newPersonListFootExtraHtml()}` : '';
+        const total = rule ? `<div class="pln-total" data-count="custom" aria-live="polite"></div>${this.newPersonListFootExtraHtml()}`
+            : agent ? `<div class="pln-total" aria-live="polite"><span class="pa-why"></span></div>` : '';
+        // Only giving the task carries the AI badge (CLAUDE.md, marks of research actions).
+        const primaryHtml = agent ? researchBridgeActionLabel(t.agent.create, 'list-task') : esc(primary);
         modal.innerHTML = `<div class="modal-header pln-head"><h2 id="pln-title">${esc(title)}</h2>`
             + `<button type="button" class="close-btn" data-act="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`
             + `<div class="modal-content pln-body">${body}</div>`
             + `<div class="buttons pln-foot">${total}<button type="button" class="secondary" data-dismiss data-act="cancel">${esc(strings.buttons.cancel)}</button>`
-            + `<button type="button" class="primary" data-act="create" data-key="create">${esc(primary)}</button></div>`;
+            + `<button type="button" class="primary" data-act="create" data-key="create">${primaryHtml}</button></div>`;
         modal.querySelector<HTMLElement>('.pln-body')?.scrollTo(0, scroll);
+        const area = modal.querySelector<HTMLTextAreaElement>('#pa-req');
+        if (area) autoGrow(area);
+        if (agent) this.newListAgentPlaceMenu(modal);
         this.updateNewPersonListName();
         if (focusKey) modal.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
         if (rule) this.ruleBuilderFocus();
@@ -838,6 +867,7 @@ export const personListNewMethods = uiModule({
     newPersonListOptionsHtml(): string {
         const st = state!;
         if (st.opt === 'custom') return this.newPersonListRuleHtml();
+        if (st.opt === 'agent') return this.newPersonListAgentHtml();
         const t = strings.lists;
         const n = t.new;
         const opts: Array<[Opt, string, string]> = [];
@@ -847,17 +877,20 @@ export const personListNewMethods = uiModule({
         if (offeredResearchLines(st.lineId).length) opts.push(['line', n.line, '']);
         opts.push(['added', n.added, '']);
         opts.push(['custom', n.customRule, n.customRuleSub]);
+        // The last tile (spec 190 §1): a list from the agent, only where it can be given (greyed while the research is off).
+        const agentGate = st.mode === 'new' ? this.listAgentGate() : null;
+        if (agentGate) opts.push(['agent', t.agent.tile, agentGate === 'offRun' ? t.agent.offRun : t.agent.tileSub]);
         const tpl = st.mode === 'new' ? this.newPersonListTemplateHtml() : '';
         let html = `<div class="pln-tline"><div class="pln-legend" id="pln-based">${esc(n.basedOn)}</div>${tpl}</div>`
             + `<div class="pln-opts" role="radiogroup" aria-labelledby="pln-based">`;
         for (const [opt, label, sub] of opts) {
             const on = st.opt === opt;
-            const disabled = opt === 'rods' && !rods.big.length && !rods.small.length;
+            const disabled = (opt === 'rods' && !rods.big.length && !rods.small.length) || (opt === 'agent' && agentGate === 'offRun');
             const rule = ruleOf(st, opt);
             const count = opt === 'empty' ? (st.given ? t.persons(st.given.length) : '–') : opt !== 'custom' && rule ? t.persons(ruleCount(st, rule)) : '–';
             html += `<div class="pln-opt sel-opt${on ? ' is-on' : ''}" data-sel-form="tile" data-opt="${opt}"${disabled ? ' aria-disabled="true"' : ''}>`
                 + `<input type="radio" class="pln-radio" name="pln-rule" id="pln-o-${opt}" value="${opt}" data-key="opt-${opt}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}>`
-                + `<div class="pln-opt-mid"><label class="pln-opt-label" for="pln-o-${opt}">${esc(label)}</label>`
+                + `<div class="pln-opt-mid"><label class="pln-opt-label" for="pln-o-${opt}">${esc(label)}${opt === 'agent' ? agentBadge() : ''}</label>`
                 + (sub ? `<span class="pln-opt-sub">${esc(sub)}</span>` : '')
                 + (on ? this.newPersonListControlsHtml(opt, rods) : '')
                 + `</div><span class="pln-count" data-count="${opt}">${esc(count)}</span></div>`;
@@ -895,7 +928,8 @@ export const personListNewMethods = uiModule({
             }
             case 'line':
                 return `<div class="pln-ctls">${select('line', n.line, offeredResearchLines(st.lineId).map(l => option(l.id, `${l.id} ${l.name}`, l.id === st.lineId)).join(''))}</div>`;
-            case 'custom': return '';
+            case 'custom':
+            case 'agent': return '';
             case 'added': {
                 const periods = PERIODS.map(d => option(d, n.period(d), !st.customDays && st.days === d)).join('') + option('custom', n.custom, st.customDays);
                 const days = st.customDays
@@ -943,12 +977,29 @@ export const personListNewMethods = uiModule({
         const input = modal.querySelector<HTMLInputElement>('#pln-name');
         const err = modal.querySelector<HTMLElement>('#pln-name-err');
         const name = st.name.trim();
-        const taken = !!name && DataManager.isPersonListNameTaken(name, st.listId ?? undefined);
+        const agent = st.opt === 'agent' && st.mode === 'new';
+        // A list from the agent (spec 190 §4): also a name the research said it has, or one of a list still being made.
+        const taken = !!name && (DataManager.isPersonListNameTaken(name, st.listId ?? undefined) || (agent && this.newListAgentNameTaken(name)));
         if (input && err) {
             input.setAttribute('aria-invalid', String(taken));
             input.classList.toggle('is-taken', taken);
             err.hidden = !taken;
-            err.textContent = taken ? strings.lists.save.dup(DataManager.suggestPersonListName(name, st.listId ?? undefined)) : '';
+            err.textContent = !taken ? ''
+                : strings.lists.save.dup(agent ? this.newListAgentSuggest(name) : DataManager.suggestPersonListName(name, st.listId ?? undefined));
+        }
+        if (agent) {
+            // The task cannot be given without a brief, over 2 000 characters, with a taken name or the research off:
+            // the reason in the footer and the button's title; an empty name only greys it. Busy: the button is the busy state's.
+            const why = this.newListAgentWhy(taken);
+            const sending = this.newListAgentSending();
+            const create = modal.querySelector<HTMLButtonElement>('[data-act="create"]');
+            if (create && !sending) {
+                create.disabled = !name || !!why;
+                if (why) create.title = why; else create.removeAttribute('title');
+            }
+            const whyEl = modal.querySelector<HTMLElement>('.pa-why');
+            if (whyEl) whyEl.textContent = sending ? '' : why ?? '';
+            return;
         }
         // A custom rule: complete, or the reason it cannot be saved yet (in the footer and the button's title).
         const block = st.opt === 'custom' && st.mode !== 'save' ? (st.rb ? ruleBuilderBlock(st.rb) : strings.lists.rules.noConditions) : null;
@@ -982,6 +1033,8 @@ export const personListNewMethods = uiModule({
         const target = e.target as HTMLElement;
         const el = target.closest<HTMLElement>('[data-act]');
         const act = el?.dataset.act;
+        // The tile "Brief for the agent" (spec 190 §2): its examples, highlight and stop; the name follows the brief.
+        if (st.opt === 'agent' && this.newListAgentClick(act ?? '', el ?? target, () => this.newPersonListRuleChanged())) return;
         if (this.ruleBuilderClick(e)) return;
         if (act === 'cancel') { this.requestCloseNewPersonList(); return; }
         if (act === 'show-tree') { this.showNewPersonListInTree(); return; }
@@ -1010,6 +1063,7 @@ export const personListNewMethods = uiModule({
     onNewPersonListChange(e: Event): void {
         const st = state;
         if (!st) return;
+        if (st.opt === 'agent' && this.newListAgentChange(e.target as HTMLElement)) return;
         if (this.ruleBuilderChange(e)) return;
         const el = e.target as HTMLInputElement | HTMLSelectElement;
         if (el.classList.contains('pln-radio')) {
@@ -1045,6 +1099,16 @@ export const personListNewMethods = uiModule({
         const st = state;
         const el = e.target as HTMLInputElement;
         if (!st) return;
+        if (st.opt === 'agent' && this.newListAgentInput(el)) {
+            // The brief typed: the name follows it until typed over.
+            if (el.id === 'pa-req' && !st.nameTouched) {
+                st.name = defaultName(st);
+                const input = document.querySelector<HTMLInputElement>(`#${st.overlayId} #pln-name`);
+                if (input) input.value = st.name;
+            }
+            this.updateNewPersonListName();
+            return;
+        }
         if (this.ruleBuilderInput(e)) return;
         if (el.id === 'pln-name') {
             st.name = el.value;
@@ -1076,6 +1140,14 @@ export const personListNewMethods = uiModule({
         }
         if (this.ruleBuilderKey(e)) return;
         if (e.key !== 'Enter') return;
+        // Ctrl+Enter (⌘Enter) in the brief: Create list, as in a task for the agent.
+        if (el.id === 'pa-req') {
+            if (!e.ctrlKey && !e.metaKey) return;
+            e.preventDefault();
+            const create = document.querySelector<HTMLButtonElement>(`#${st.overlayId} [data-act="create"]`);
+            if (create && !create.disabled) this.saveNewPersonList();
+            return;
+        }
         if (el.id === 'pln-name' || el.classList.contains('pln-days')) {
             e.preventDefault();
             if (el.classList.contains('pln-days')) (el as HTMLInputElement).blur();
@@ -1164,6 +1236,7 @@ export const personListNewMethods = uiModule({
         const n = strings.lists.new;
         const label: Record<Opt, string> = {
             empty: n.empty, rods: n.rod, ancestors: n.anc, descendants: n.des, line: n.line, added: n.added, custom: n.customRule,
+            agent: strings.lists.agent.tile,
         };
         const rods = rodChoices();
         const rows: RuleMenuRow[] = [];
@@ -1173,9 +1246,12 @@ export const personListNewMethods = uiModule({
             const off = opt === 'rods' && !rods.big.length && !rods.small.length;
             rows.push({ id: opt, label: label[opt], checked: false, ...(off ? { disabled: true } : {}) });
         }
-        rows.push({ id: 'custom', label: n.customRule, checked: true, sep: true });
+        rows.push({ id: 'custom', label: n.customRule, checked: st.opt === 'custom', sep: true });
+        // A list from the agent (spec 190 §1): the last row, where it can be given (greyed while the research is off).
+        const agentGate = st.mode === 'new' ? this.listAgentGate() : null;
+        if (agentGate) rows.push({ id: 'agent', label: label.agent, checked: st.opt === 'agent', ...(agentGate === 'offRun' && st.opt !== 'agent' ? { disabled: true } : {}) });
         this.openRuleMenu(anchor, n.basedOn, rows, (id) => {
-            if (id !== 'custom') this.setNewPersonListOpt(id as Opt);
+            if (id !== st.opt) this.setNewPersonListOpt(id as Opt);
         });
     },
 
@@ -1249,6 +1325,18 @@ export const personListNewMethods = uiModule({
     saveNewPersonList(): void {
         const st = state;
         if (!st || DataManager.listsReadOnly()) return;
+        // A list from the agent (spec 190 §2, §4): the task goes to the research; the dialog closes with its answer.
+        if (st.opt === 'agent' && st.mode === 'new') {
+            const name = st.name.trim();
+            const taken = DataManager.isPersonListNameTaken(name) || this.newListAgentNameTaken(name);
+            if (!name || this.newListAgentWhy(taken)) return;
+            void this.sendNewListAgent(name, {
+                close: () => { if (state === st) this.closeNewPersonList(); },
+                render: () => { if (state === st) this.renderNewPersonList(); },
+                button: () => document.querySelector<HTMLElement>(`#${st.overlayId} [data-act="create"]`),
+            });
+            return;
+        }
         // A custom rule: one the tiles know is saved as `rule` (customToRule in currentRule), else as `custom` (D3).
         const root = st.mode !== 'save' ? customRoot(st) : null;
         if (root && (!st.rb || ruleBuilderBlock(st.rb) !== null)) return;
