@@ -147,7 +147,7 @@ export function matchContentPreset(opts: ContentOptions): ContentPreset | null {
 }
 
 /**
- * Deep copy with every free-text note removed: person notes, partnership notes,
+ * Deep copy with every free-text note removed: person notes, partnership notes, the lists' notes,
  * life-event notes, event-participant notes, the narratives (which are the
  * longest free text in the tree) and the open question about a person. Identity, structure and all other fields are
  * preserved. Does not mutate the input.
@@ -174,7 +174,32 @@ export function stripNotes(data: StromData): StromData {
             for (const part of ev.participants ?? []) delete part.note;
         }
     }
+    // The lists' notes (spec 189 U3): a highlight's note and the notes on the lists' people.
+    if (copy.personLists) {
+        copy.personLists = copy.personLists.map(list => {
+            if (!list.personNotes && list.alert?.note === undefined) return list;
+            const { personNotes: _gone, ...rest } = list;
+            if (!rest.alert) return rest;
+            const { note: _note, ...alert } = rest.alert;
+            return { ...rest, alert };
+        });
+    }
     return copy;
+}
+
+/**
+ * The notes of the lists of people on the people `gone` says (mutates `data`):
+ * a list's note on a person is free text about them, so it goes where their own
+ * notes go (spec 189 U3).
+ */
+export function dropListNotes(data: StromData, gone: (id: PersonId) => boolean): void {
+    if (!data.personLists?.length) return;
+    data.personLists = data.personLists.map(list => {
+        if (!list.personNotes?.some(n => gone(n.person))) return list;
+        const kept = list.personNotes.filter(n => !gone(n.person));
+        const { personNotes: _gone, ...rest } = list;
+        return kept.length ? { ...rest, personNotes: kept } : rest;
+    });
 }
 
 /**
@@ -1151,6 +1176,10 @@ export function applyLivingPrivacy(
         // The file's values of what was just hidden must not stay behind.
         forgetHiddenImports(person, true);
     }
+    // A list's note on a person goes as the person's own notes go (spec 189 U3): a protected living
+    // person's, one shown in full whose mask leaves out notes, a deceased one's when the deceased keep none.
+    dropListNotes(copy, id => obscured.has(id)
+        || (shown.has(id) ? maskOf(id)?.notes === false : !!dead && !dead.notes && !living.has(id)));
     // Attachments (scans, letters) of the living and of their couples are private documents — always dropped.
     // Those of the living shown in full go with their photos or their sources (each by their own mask;
     // a couple's go when either partner's would, which is the stricter mask).

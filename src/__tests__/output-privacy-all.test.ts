@@ -11,7 +11,8 @@
  * - named in a hypothesis and in a waiting task of the research about her father,
  * - named in a decided conflict of the sources about her father's birth: its question, the claims, the
  *   decision, why it was decided so and the device (spec 177),
- * - the person of a book "Family tree of".
+ * - the person of a book "Family tree of",
+ * - on a highlighting list of people with a note on her and the list's note naming her (spec 189 U3).
  * Her surname is her own (not the deceased's), so a surname found is hers.
  * Fixed clock.
  */
@@ -88,6 +89,11 @@ function tree(): StromData {
             u0: { id: 'u0', person1Id: 'd1', person2Id: 'd0', status: 'married', childIds: ['d2', 'l1'] },
             u1: { id: 'u1', person1Id: 'd2', person2Id: 'd4', status: 'married', startDate: '1975-06-11', childIds: ['d5'], participants: [linked('pa2', 'witness')] },
         },
+        personLists: [{
+            id: 'L1', name: 'Letters', dynamic: false, sort: 'manual', personIds: ['d1', 'l1'], updated: '2026-06-01T10:00:00Z',
+            alert: { on: true, symbol: null, note: `Ask ${GIVEN} ${SURNAME} about the letters`, where: { card: true, table: true }, gift: true },
+            personNotes: [{ person: 'l1', note: `${GIVEN} ${SURNAME} keeps them` }],
+        }],
     } as unknown as StromData;
 }
 
@@ -175,7 +181,7 @@ describe('every output names a protected living person as its mode does (spec 16
                     working: [{ person: 'P0003', task: `Letters from ${GIVEN} ${SURNAME} (P0004)`, who: 'agent' }],
                 });
                 setResearchOffer(researchOffer(model.ctx.research));
-                const columns = ['name', 'rWait', 'rAgent'].map(id => columnById('persons', id)).filter((c): c is ColumnDef => !!c);
+                const columns = ['name', 'rWait', 'rAgent', 'alert'].map(id => columnById('persons', id)).filter((c): c is ColumnDef => !!c);
                 const rows = Object.keys(data.persons).map(id => model.personRows.get(id as PersonId)!);
                 const input: TableCsvInput = { model, type: 'persons', rows, columns, pass: null };
                 expect(buildTableCsv(input).csv).toContain(GIVEN);
