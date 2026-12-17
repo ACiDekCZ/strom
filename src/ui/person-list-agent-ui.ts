@@ -1074,12 +1074,17 @@ export const personListAgentMethods = uiModule({
         btn.dataset.list = v.listId;
         btn.onclick = (e) => {
             e.stopPropagation();
-            if (DataManager.getPersonList(v.listId)) this.showPersonLists({ listId: v.listId });
-            else {
-                this.showPersonLists();
-                this.listAgentSelectPending(v.listId);
-            }
+            this.openQueueList(v.listId);
         };
         text.append(' ', btn);
+    },
+
+    /** Lists of people opened on a queued task's list, or on its waiting row while it has not come (§9). */
+    openQueueList(listId: string): void {
+        if (DataManager.getPersonList(listId)) this.showPersonLists({ listId });
+        else {
+            this.showPersonLists();
+            this.listAgentSelectPending(listId);
+        }
     },
 });

@@ -293,6 +293,9 @@ export const overviewWindowMethods = uiModule({
                 if (!this.treeHouseOf(a.args.houseId)) return false;
                 this.openHouse(a.args.houseId, undefined, a.args.section ? { section: a.args.section } : {});
                 return true;
+            case 'open-list':
+                this.openQueueList(a.args.listId);
+                return true;
             case 'tree-overview':
                 if (!treeId) return false;
                 void this.showTreeOverview(treeId, { section: 'quality', scroll: true });

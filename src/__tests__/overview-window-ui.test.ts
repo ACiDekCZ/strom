@@ -130,6 +130,12 @@ describe('the state sent to the overview window', () => {
         expect(ui.openHouse).toHaveBeenCalledTimes(1);
     });
 
+    it('190 §9: a list\'s task of the Queue opens Lists of people here, on the list or its waiting row', () => {
+        const ui = fakeUi({ openQueueList: vi.fn() });
+        expect(overviewWindowMethods.runOverviewWindowAction.call(ui as never, { action: 'open-list', args: { listId: 'pl-9' } })).toBe(true);
+        expect(ui.openQueueList).toHaveBeenCalledWith('pl-9');
+    });
+
     it('D: a tree without research says no verification, the light of its tree still goes along', () => {
         const ui = stateUi({
             activeResearchId: () => null,

@@ -276,6 +276,8 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         openHouse(id: string, _parent?: string, opts: { section?: string } = {}): void {
             run('open-house', { houseId: id, ...(opts.section === 'unknown' ? { section: 'unknown' as const } : {}) });
         },
+        // A list's task in the Queue (spec 190 §9): its list opened in the main window.
+        openQueueList(listId: string): void { run('open-list', { listId }); },
         /**
          * Stop written by the main window (its bridge): the button here says the work until its outcome (§11.2);
          * nothing heard of the main window for 10 s: "The main Strom window does not respond."

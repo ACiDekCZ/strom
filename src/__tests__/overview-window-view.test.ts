@@ -334,6 +334,15 @@ describe('the overview\'s controls ask the main window', () => {
         expect(readOverviewAction('open-house', { houseId: '' })).toBeNull();
     });
 
+    it('190 §9: a list\'s task in the Queue opens its list in the main window', () => {
+        const { o, sent, port } = overrides();
+        o.openQueueList('pl-9');
+        expect(sent).toEqual([{ action: 'open-list', args: { listId: 'pl-9' } }]);
+        expect(port.focusMain).toHaveBeenCalledTimes(1);
+        expect(readOverviewAction('open-list', { listId: 'pl-9' })).toEqual(sent[0]);
+        expect(readOverviewAction('open-list', { listId: '' })).toBeNull();
+    });
+
     it('Stop of a run (spec 126 U10 §4) asks the main window and says its answer; no answer is the main window\'s silence', async () => {
         const { o, sent, port } = overrides();
         port.ask.mockResolvedValueOnce({ ok: true });

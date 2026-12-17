@@ -6843,6 +6843,8 @@ export const researchUiMethods = uiModule({
         const widest = shownNext.reduce((m, q, i) => Math.max(m, placeAt(q, i)), 0);
         if (widest >= 10) ul.style.setProperty('--live-queue-num', `${String(widest).length}ch`);
         const houseTask = this.houseTaskViews();
+        // A list's task (spec 190 §9): the list's name and its brief in words, "Open the list ›" after the kind.
+        const listTask = this.queueListTaskViews();
         shownNext.forEach((q, i) => {
             const li = el('li', 'live-queue-row');
             li.dataset.task = q.id;
@@ -6853,13 +6855,15 @@ export const researchUiMethods = uiModule({
             if ((placeOf || list) && !renumbered) num.setAttribute('aria-label', L.branchQueuePos(place));
             li.appendChild(num);
             const house = houseTask(q);
-            const text = el('span', 'live-queue-text', house?.text ?? q.text);
+            const listView = house ? null : listTask(q);
+            const text = el('span', 'live-queue-text', house?.text ?? listView?.text ?? q.text);
             // The panel, two or more lines at work: the task's line first.
             const glyph = directions ? '' : lineGlyphFor(s, q.research);
             if (glyph) text.prepend(el('span', 'live-queue-dir', `${glyph} `));
             const kind = queueKindTag(q, tags, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
+            this.appendQueueListLink(text, listView);
             this.appendQueueHistBack(text, q);
             markQueueNextRow(li, text, q, s, tags);
             const dir = multi ? taskDirectionName(s, q.research) : '';
@@ -6901,10 +6905,12 @@ export const researchUiMethods = uiModule({
             li.dataset.task = q.id;
             if (search) li.tabIndex = -1;
             const house = houseTask(q);
-            const text = el('span', 'live-queue-text', `${r.parkedPrefix} ${house?.text ?? q.text}`);
+            const listView = house ? null : listTask(q);
+            const text = el('span', 'live-queue-text', `${r.parkedPrefix} ${house?.text ?? listView?.text ?? q.text}`);
             const kind = queueKindTag(q, tags, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
+            this.appendQueueListLink(text, listView);
             this.appendQueueHistBack(text, q);
             appendQueueNote(text, q, s);
             // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
@@ -7559,6 +7565,8 @@ export const researchUiMethods = uiModule({
         // Set-aside ones last (the research's order), without a place.
         const items = [...list.items.filter(q => q.state === 'next'), ...list.items.filter(q => q.state === 'parked')];
         const houseTask = this.houseTaskViews();
+        // A list's task (spec 190 §9): the list's name and its brief in words, "Open the list ›" after the kind.
+        const listTask = this.queueListTaskViews();
         const widest = items.reduce((m, q) => Math.max(m, q.pos ?? 0), 0);
         if (widest >= 10) ul.style.setProperty('--live-queue-num', `${String(widest).length}ch`);
         for (const q of items) {
@@ -7573,10 +7581,12 @@ export const researchUiMethods = uiModule({
             if (place !== undefined) num.setAttribute('aria-label', L.branchQueuePos(place));
             li.appendChild(num);
             const house = houseTask(q);
-            const text = el('span', 'live-queue-text', house?.text ?? q.text);
+            const listView = house ? null : listTask(q);
+            const text = el('span', 'live-queue-text', house?.text ?? listView?.text ?? q.text);
             const kind = queueKindTag(q, tags, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
+            this.appendQueueListLink(text, listView);
             this.appendQueueHistBack(text, q);
             if (!parked) markQueueNextRow(li, text, q, s, tags);
             const dir = multi ? taskDirectionName(s, q.research) : '';

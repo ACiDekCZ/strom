@@ -1351,16 +1351,19 @@ export const researchOffLineMethods = uiModule({
         // At once as the bridge said: dropped out of the lists, set aside among the parked, woken among the next.
         s.queue = r.state === 'dropped' || !r.task ? s.queue.filter(q => q.id !== task)
             : s.queue.map(q => (q.id === task ? r.task! : q));
+        // A waiting list's task dropped (spec 190 §9): the list will not come, its waiting row goes; Undo brings it back.
+        const listDropped = what === 'drop' ? this.listTaskDropped(task) : null;
         this.renderLivePanel();
         if (!opts.undo) {
             const back: TaskStateDo = what === 'wake' ? 'park' : 'wake';
-            this.showToast(strings.live.taskStateToast[what], 6000, {
+            this.showToast(listDropped ? strings.lists.agent.toastDropped(listDropped.name) : strings.live.taskStateToast[what], 6000, {
                 kind: 'direction',
                 action: {
                     label: strings.live.dirUndo, work: { label: strings.busy.reverting, sub: task },
                     run: () => undoInToast(async said => {
                         const ok = await this.changeTaskState(task, back, { undo: true });
                         if (!ok && taskProblems.get(task)) said(taskProblems.get(task)!);
+                        if (ok && listDropped) this.listTaskWoken(listDropped);
                         return ok;
                     }),
                 },
