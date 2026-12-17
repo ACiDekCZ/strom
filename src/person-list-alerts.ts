@@ -1,0 +1,194 @@
+/**
+ * The highlights of lists of people (spec 189 U3): which lists highlight a
+ * person where (a card in the tree, the Table; in browse mode only the lists
+ * for recipients), in what order, and the markup of their symbols, the
+ * card's mark and its bubble. Pure apart from the strings: the renderer, the
+ * Table and the panel place what this returns.
+ */
+
+import { strings, getCurrentLanguage } from './strings.js';
+import type { LineageIndex } from './lineage.js';
+import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol } from './types.js';
+import { listIsAuto, personListsOf } from './person-lists-data.js';
+import { listDisplayName, listPersonIds } from './person-lists.js';
+import { clipText } from './card-signal-marks.js';
+
+/** Where a highlight is read: in edit mode (the work lists too) or in browse mode (lists for recipients only), on a card or in the Table. */
+export interface AlertCtx {
+    mode: 'edit' | 'browse';
+    where: 'card' | 'table';
+}
+
+/** One list that highlights a person: the list, its name and symbol, its note and the person's note. */
+export interface AlertMark {
+    listId: string;
+    name: string;
+    symbol: PersonListAlertSymbol;
+    note?: string;
+    personNote?: string;
+    gift: boolean;
+    auto: boolean;
+}
+
+/** The ready-made symbols (spec 189 §2): an emoji each, kept with its presentation selector where it has a text form. */
+export const PRESET_EMOJI: Readonly<Record<PersonListAlertPreset, string>> = {
+    story: '\u2B50',
+    soldier: '\u{1F396}\uFE0F',
+    document: '\u{1F4DC}',
+    photo: '\u{1F4F7}',
+    house: '\u{1F3E0}',
+    verify: '\u2753',
+    memory: '\u{1F56F}\uFE0F',
+};
+
+/** A ready-made symbol's name ("Soldier"): the name a list takes from it (V5). */
+export function presetName(preset: PersonListAlertPreset): string {
+    return strings.lists.alert.presets[preset] ?? preset;
+}
+
+/** The short text of a flag emoji ("🇵🇱" → "PL"), or null. */
+export function flagText(emoji: string): string | null {
+    const letters = [...emoji].filter(c => { const cp = c.codePointAt(0) ?? 0; return cp >= 0x1F1E6 && cp <= 0x1F1FF; });
+    if (letters.length !== 2) return null;
+    return letters.map(c => String.fromCharCode((c.codePointAt(0) ?? 0) - 0x1F1E6 + 65)).join('');
+}
+
+/** The lists that highlight in this context, in order: for recipients first, then the others, by name (the app's language). */
+export function alertLists(lists: readonly PersonList[], ctx: AlertCtx): PersonList[] {
+    const lang = getCurrentLanguage();
+    return lists
+        .filter(l => l.alert?.on && (ctx.mode === 'browse' ? l.alert.gift : l.alert.where[ctx.where]))
+        .sort((a, b) => Number(!!b.alert?.gift) - Number(!!a.alert?.gift)
+            || listDisplayName(a).localeCompare(listDisplayName(b), lang)
+            || a.id.localeCompare(b.id));
+}
+
+type AlertMap = ReadonlyMap<PersonId, readonly AlertMark[]>;
+const caches = new WeakMap<LineageIndex, Map<string, AlertMap>>();
+
+/** What of the lists a highlight reads (a change of any of it draws the marks again). */
+function listsKey(lists: readonly PersonList[]): string {
+    return lists.map(l => `${l.id}\u0001${listDisplayName(l)}\u0001${l.updated}\u0001${JSON.stringify(l.alert)}\u0001${JSON.stringify(l.personNotes ?? null)}\u0001${(l.personIds ?? []).join(',')}`).join('\u0002');
+}
+
+/**
+ * Every highlighted person with the lists that highlight them in this
+ * context, in the lists' order (cached per tree index and lists).
+ */
+export function alertIndex(index: LineageIndex, ctx: AlertCtx): AlertMap {
+    const lists = alertLists(personListsOf(index.data), ctx);
+    if (lists.length === 0) return EMPTY;
+    let byKey = caches.get(index);
+    if (!byKey) { byKey = new Map(); caches.set(index, byKey); }
+    const key = `${ctx.mode}|${ctx.where}|${getCurrentLanguage()}|${listsKey(lists)}`;
+    const hit = byKey.get(key);
+    if (hit) return hit;
+    const out = new Map<PersonId, AlertMark[]>();
+    for (const list of lists) {
+        const auto = listIsAuto(list);
+        const notes = new Map((list.personNotes ?? []).map(n => [n.person, n.note]));
+        for (const pid of listPersonIds(index, list)) {
+            const mark: AlertMark = {
+                listId: list.id,
+                name: listDisplayName(list),
+                symbol: list.alert!.symbol,
+                gift: !!list.alert!.gift,
+                auto,
+            };
+            if (list.alert!.note) mark.note = list.alert!.note;
+            const pn = auto ? undefined : notes.get(pid);
+            if (pn) mark.personNote = pn;
+            const at = out.get(pid);
+            if (at) at.push(mark); else out.set(pid, [mark]);
+        }
+    }
+    // One cache per index is enough: an older key is the lists before a change.
+    if (byKey.size > 8) byKey.clear();
+    byKey.set(key, out);
+    return out;
+}
+const EMPTY: AlertMap = new Map();
+
+/** The people a list highlights, in the list's order. */
+export function alertListPeople(index: LineageIndex, list: PersonList): PersonId[] {
+    return listPersonIds(index, list);
+}
+
+/** Escaped for text and attribute values. */
+function esc(text: string): string {
+    return (text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** The app's general mark (no symbol): a bookmark, unlike the action badges' !, ≠, ? and ⇄. */
+export const ALERT_GENERIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3.5h10v17l-5-4-5 4z"/></svg>';
+
+/**
+ * A list's symbol (spec 189 §2): an emoji, a short text label, or the
+ * general mark. `size`: a class for the place (pill, row, head).
+ */
+export function alertSymbolHtml(symbol: PersonListAlertSymbol, size = ''): string {
+    const cls = size ? ` ${size}` : '';
+    if (!symbol) return `<span class="ua-sym is-generic${cls}" aria-hidden="true">${ALERT_GENERIC_SVG}</span>`;
+    if (symbol.t === 'text') return `<span class="ua-sym is-text${cls}" aria-hidden="true">${esc(symbol.v)}</span>`;
+    return `<span class="ua-sym is-emoji${cls}" aria-hidden="true">${esc(symbol.v)}</span>`;
+}
+
+/** The lists' names for a screen reader and a bubble ("Soldiers, To verify"). */
+export function alertNames(marks: readonly AlertMark[]): string {
+    return marks.map(m => m.name).join(', ');
+}
+
+/**
+ * The mark's bubble (spec 189 §7): a row per list (symbol, name, the list's
+ * note on one line, the person's note up to three lines), at most three
+ * lists and "and n more", then what a click does.
+ */
+export function alertTipHtml(id: string, marks: readonly AlertMark[], below = false): string {
+    const a = strings.lists.alert;
+    const shown = marks.slice(0, 3);
+    const rows = shown.map(m => '<span class="mt-row ua-tip-row">'
+        + alertSymbolHtml(m.symbol, 'mt-glyph')
+        + `<span class="mt-row-text"><span class="mt-row-head">${esc(m.name)}</span>`
+        + (m.note ? `<span class="mt-row-sub">${esc(clipText(m.note.replace(/\s+/g, ' '), 90))}</span>` : '')
+        + (m.personNote ? `<span class="ua-tip-pnote">${esc(m.personNote)}</span>` : '')
+        + '</span></span>').join('');
+    const more = marks.length > shown.length ? `<span class="badge-tooltip-body ua-tip-more">${esc(a.more(marks.length - shown.length))}</span>` : '';
+    return `<span class="badge-tooltip mark-tip mt-ua${below ? ' below' : ''}" id="mt-ua-${esc(id)}" role="tooltip">`
+        + `<span class="badge-tooltip-header">${esc(a.head)}</span>`
+        + rows + more
+        + `<span class="badge-tooltip-action">${esc(a.click)}</span>`
+        + '</span>';
+}
+
+/**
+ * The card's mark (spec 189 §6): at most two symbols (one on a narrow card)
+ * and "+k", with its bubble; and the dot standing for it zoomed far out.
+ */
+export function alertPillHtml(id: string, marks: readonly AlertMark[], narrow: boolean, below = false): string {
+    if (marks.length === 0) return '';
+    const max = narrow ? 1 : 2;
+    const syms = marks.slice(0, max).map(m => alertSymbolHtml(m.symbol)).join('');
+    const rest = marks.length - Math.min(max, marks.length);
+    const more = rest > 0 ? `<span class="ua-more">+${rest}</span>` : '';
+    return `<button type="button" class="ua-pill" data-mark="ua" data-person-id="${esc(id)}" aria-haspopup="dialog" aria-label="${esc(strings.lists.alert.aria(alertNames(marks)))}">`
+        + syms + more + alertTipHtml(id, marks, below) + '</button>';
+}
+
+/** The dot on the card's corner zoomed far out: the first list's symbol. */
+export function alertDotHtml(marks: readonly AlertMark[]): string {
+    if (marks.length === 0) return '';
+    return `<span class="ua-dot" aria-hidden="true">${alertSymbolHtml(marks[0].symbol)}</span>`;
+}
+
+/** The symbols after a name in the Table (at most two and "+k"), with the lists' names for a screen reader. */
+export function alertCellSymsHtml(id: string, marks: readonly AlertMark[]): string {
+    if (marks.length === 0) return '';
+    const syms = marks.slice(0, 2).map(m => alertSymbolHtml(m.symbol)).join('');
+    const more = marks.length > 2 ? `<span class="ua-more">+${marks.length - 2}</span>` : '';
+    return `<span class="ua-cellsyms" role="img" data-person-id="${esc(id)}" aria-label="${esc(strings.lists.alert.aria(alertNames(marks)))}">${syms}${more}</span>`;
+}
+
+/** The Table column's text: "{name}: {person note}; …" (CSV and the cell). */
+export function alertColumnText(marks: readonly AlertMark[]): string {
+    return marks.map(m => (m.personNote ? `${m.name}: ${m.personNote.replace(/\s+/g, ' ')}` : m.name)).join('; ');
+}

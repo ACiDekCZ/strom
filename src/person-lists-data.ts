@@ -8,10 +8,11 @@
  */
 
 import type {
-    CustomRule, PersonId, PersonList, PersonListOrigin, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
+    CustomRule, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
     RuleHasWhat, RuleNearEvent, RuleNode, RuleParamsMap, RulePeriod, RuleYears, StromData,
 } from './types.js';
 import { mergeListsIn, withFields } from './ged-lists.js';
+import { graphemes } from './text-clip.js';
 
 /** The id of the ready-made "Added in the last 30 days" (spec 084 §8, Q3). */
 export const ADDED30_ID = 'added30';
@@ -285,6 +286,113 @@ export function sanitizeListOrigin(raw: unknown): PersonListOrigin | null {
     return null;
 }
 
+// ---------------------------------------------------------------------------
+// The highlight of a list (spec 189)
+// ---------------------------------------------------------------------------
+
+/** The longest note of a list and of a person in it (spec 189 §3). */
+export const ALERT_NOTE_MAX = 500;
+export const ALERT_PERSON_NOTE_MAX = 300;
+
+export const ALERT_PRESETS: readonly PersonListAlertPreset[] = ['story', 'soldier', 'document', 'photo', 'house', 'verify', 'memory'];
+
+/** The text cut to `max` user-perceived characters (never inside an emoji or a letter with its marks). */
+export function clipGraphemes(text: string, max: number): string {
+    if (text.length <= max) return text;
+    const chars = graphemes(text);
+    return chars.length <= max ? text : chars.slice(0, max).join('');
+}
+
+/** How many user-perceived characters the text has. */
+export function graphemeCount(text: string): number {
+    return graphemes(text).length;
+}
+
+/** A regional indicator (the letters of a flag emoji). */
+export const FLAG_LETTER = /[\u{1F1E6}-\u{1F1FF}]/u;
+const SHORT_TEXT = /^[\p{L}\p{N}]{1,3}$/u;
+
+/**
+ * A stored or typed emoji as kept: one grapheme with no letter or digit in it
+ * and no flag, with U+FE0F after a lone symbol that has a text form; null when
+ * it is none.
+ */
+export function cleanEmoji(raw: string): string | null {
+    const v = raw.trim();
+    if (!v || v.length > 32 || graphemeCount(v) !== 1 || FLAG_LETTER.test(v) || /[\p{L}\p{N}]/u.test(v) && !/\p{Extended_Pictographic}/u.test(v)) return null;
+    if (!/\p{Extended_Pictographic}|\p{Emoji_Presentation}/u.test(v)) return null;
+    // A single pictograph without its presentation selector gets one (shown as emoji, not as a text glyph).
+    return [...v].length === 1 && !/\p{Emoji_Presentation}/u.test(v) ? v + '\uFE0F' : v;
+}
+
+/** A short text symbol as kept (1–3 letters or digits), else null. */
+export function cleanShortText(raw: string): string | null {
+    const v = raw.trim();
+    return SHORT_TEXT.test(v) ? v : null;
+}
+
+function sanitizeAlertSymbol(raw: unknown): PersonListAlertSymbol {
+    if (!isObject(raw) || typeof raw.v !== 'string') return null;
+    if (raw.t === 'emoji') { const v = cleanEmoji(raw.v); return v ? { t: 'emoji', v } : null; }
+    if (raw.t === 'text') { const v = cleanShortText(raw.v); return v ? { t: 'text', v } : null; }
+    return null;
+}
+
+/** A note as kept: line ends as \n, no blank ends, cut to `max`; undefined when empty. */
+export function cleanNote(raw: unknown, max: number): string | undefined {
+    if (typeof raw !== 'string') return undefined;
+    const v = clipGraphemes(raw.replace(/\r\n?/g, '\n').trim(), max).trim();
+    return v || undefined;
+}
+
+/** A stored highlight as the app can use it, or null. */
+export function sanitizePersonListAlert(raw: unknown): PersonListAlert | null {
+    if (!isObject(raw)) return null;
+    const where = isObject(raw.where) ? raw.where : {};
+    const alert: PersonListAlert = {
+        on: raw.on === true,
+        symbol: sanitizeAlertSymbol(raw.symbol),
+        where: { card: where.card !== false, table: where.table === true },
+        gift: raw.gift === true,
+    };
+    if (ALERT_PRESETS.includes(raw.preset as PersonListAlertPreset)) alert.preset = raw.preset as PersonListAlertPreset;
+    const note = cleanNote(raw.note, ALERT_NOTE_MAX);
+    if (note) alert.note = note;
+    return alert;
+}
+
+/** The notes of a fixed list's people: only its people, each once (the first wins), cut and without empty ones. */
+export function sanitizePersonNotes(raw: unknown, people: readonly string[]): PersonListNote[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const inList = new Set(people);
+    const seen = new Set<string>();
+    const out: PersonListNote[] = [];
+    for (const r of raw) {
+        if (!isObject(r) || typeof r.person !== 'string' || !inList.has(r.person) || seen.has(r.person)) continue;
+        const note = cleanNote(r.note, ALERT_PERSON_NOTE_MAX);
+        if (!note) continue;
+        seen.add(r.person);
+        out.push({ person: r.person as PersonId, note });
+    }
+    return out.length ? out : undefined;
+}
+
+/** A list with its people's notes right: none on an automatic list, only of its people (after a change of its people or kind). */
+export function withNotesFitted(list: PersonList): PersonList {
+    if (!list.personNotes) return list;
+    const notes = listIsAuto(list) ? undefined : sanitizePersonNotes(list.personNotes, list.personIds ?? []);
+    if (notes?.length === list.personNotes.length) return list;
+    const next = { ...list };
+    if (notes) next.personNotes = notes; else delete next.personNotes;
+    return next;
+}
+
+/** The fields of a list this app knows; any other one (a newer app's) is kept as it came (spec 189 D1). */
+const LIST_KEYS: ReadonlySet<string> = new Set([
+    'id', 'name', 'dynamic', 'rule', 'personIds', 'removed', 'sort', 'checklist', 'done', 'builtin', 'updated',
+    'custom', 'customUnknown', 'origin', 'alert', 'personNotes',
+]);
+
 /** One stored list as the app can use it, or null (an automatic list without a usable rule is no list). */
 export function sanitizePersonList(raw: unknown): PersonList | null {
     if (!isObject(raw)) return null;
@@ -324,6 +432,15 @@ export function sanitizePersonList(raw: unknown): PersonList | null {
     if (builtin) list.builtin = builtin;
     const origin = raw.origin === undefined ? null : sanitizeListOrigin(raw.origin);
     if (origin) list.origin = origin;
+    const alert = raw.alert === undefined ? null : sanitizePersonListAlert(raw.alert);
+    if (alert) list.alert = alert;
+    // A person's note belongs to a fixed list's person (spec 189 §3).
+    const notes = auto ? undefined : sanitizePersonNotes(raw.personNotes, list.personIds ?? []);
+    if (notes) list.personNotes = notes;
+    // A newer app's fields stay as they came and are written back (spec 189 D1): nothing it added is lost here.
+    for (const [k, v] of Object.entries(raw)) {
+        if (!LIST_KEYS.has(k) && v !== undefined && !k.startsWith('__')) (list as unknown as Record<string, unknown>)[k] = v;
+    }
     return list;
 }
 
@@ -427,7 +544,7 @@ export function onPersonDeleted(data: StromData, id: PersonId): number {
     if (!data.personLists?.length) return 0;
     data.personLists = data.personLists.map(l => {
         const inPeople = !!l.personIds?.includes(id);
-        const inOther = inPeople || !!l.removed?.includes(id) || !!l.done?.includes(id);
+        const inOther = inPeople || !!l.removed?.includes(id) || !!l.done?.includes(id) || !!l.personNotes?.some(n => n.person === id);
         if (!inOther) return l;
         if (inPeople) k++;
         const next: PersonList = { ...l };
@@ -436,9 +553,17 @@ export function onPersonDeleted(data: StromData, id: PersonId): number {
         if (removed) next.removed = removed; else delete next.removed;
         const done = without(l.done, id);
         if (done) next.done = done; else delete next.done;
+        // The person's note goes with the person (spec 189 §18).
+        const notes = l.personNotes?.filter(n => n.person !== id);
+        if (notes?.length) next.personNotes = notes; else delete next.personNotes;
         return next;
     });
     return k;
+}
+
+/** How many highlighting lists (switched on) have the person among their people (the delete toast, spec 189 §18). */
+export function alertListsWithPerson(data: Pick<StromData, 'personLists'>, id: PersonId): number {
+    return (data.personLists ?? []).filter(l => l.alert?.on && !!l.personIds?.includes(id) && !listIsAuto(l)).length;
 }
 
 /** A custom rule with the conditions naming `removeId` naming `keepId` (a merge), or null when none names it. */
@@ -468,6 +593,7 @@ export function onPersonsMerged(data: StromData, keepId: PersonId, removeId: Per
     data.personLists = data.personLists.map(l => {
         const customRoot = l.custom ? customWithPersonMerged(l.custom.root, removeId, keepId) : null;
         const touches = l.personIds?.includes(removeId) || l.removed?.includes(removeId) || l.done?.includes(removeId)
+            || l.personNotes?.some(n => n.person === removeId)
             || ((l.rule?.kind === 'ancestors' || l.rule?.kind === 'descendants') && l.rule.personId === removeId)
             || !!customRoot;
         if (!touches) return l;
@@ -498,6 +624,18 @@ export function onPersonsMerged(data: StromData, keepId: PersonId, removeId: Per
             next.rule = { ...l.rule, personId: keepId };
         }
         if (customRoot && l.custom) next.custom = { ...l.custom, root: customRoot };
+        if (l.personNotes) {
+            // The removed person's note passes to the kept one; both with one: joined by a line "—" (spec 189 §18).
+            const keep = l.personNotes.find(n => n.person === keepId);
+            const gone = l.personNotes.find(n => n.person === removeId);
+            const notes = l.personNotes.filter(n => n.person !== removeId && n.person !== keepId);
+            const note = keep && gone ? `${keep.note}\n—\n${gone.note}` : (keep ?? gone)?.note;
+            if (note) {
+                const at = l.personNotes.findIndex(n => n.person === keepId || n.person === removeId);
+                notes.splice(Math.min(at, notes.length), 0, { person: keepId, note });
+            }
+            if (notes.length) next.personNotes = notes; else delete next.personNotes;
+        }
         return next;
     });
 }
@@ -523,6 +661,9 @@ export function subsetForSubtree(lists: readonly PersonList[] | undefined, keep:
         const personIds = (l.personIds ?? []).filter(id => keep.has(id));
         if (!l.dynamic && !l.custom?.auto && !personIds.length) continue;
         if (personIds.length) next.personIds = personIds; else delete next.personIds;
+        // The notes of people left out do not go along (spec 189).
+        const notes = (l.personNotes ?? []).filter(n => keep.has(n.person));
+        if (notes.length) next.personNotes = notes; else delete next.personNotes;
         out.push(next);
     }
     return out.length ? out : undefined;

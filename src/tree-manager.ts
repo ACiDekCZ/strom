@@ -1796,8 +1796,8 @@ class TreeManagerClass {
      * record again, whatever its size, so an older app on this device reads
      * it. The data are those of the version before parts, and the record is
      * stamped so (an older app opens and edits it), also data of v30 that keep
-     * no kind of a form of the name and of v31 without a house's portrait
-     * (then as v30 or older); data using what a newer version brought
+     * no kind of a form of the name, of v31 without a house's portrait and of
+     * v32 without a list's highlight (then as v31 or older); data using what a newer version brought
      * keep their version (the older app opens the tree read-only instead of
      * dropping it on its next save). Its next save here
      * splits a big tree again, with its backup. A backup of the tree as
@@ -1820,6 +1820,9 @@ class TreeManagerClass {
         const kinds = Object.values(data.persons ?? {}).some(p => p?.nameFormKinds && Object.keys(p.nameFormKinds).length > 0);
         const portraits = Object.values(data.houses ?? {}).some(h => !!h && (h.portrait !== undefined || h.photo !== undefined
             || h.portraitSource !== undefined || h.portraitOff !== undefined));
+        // A list's highlight or its people's notes (v32, spec 189): an older app would drop them on a change of the list.
+        const highlights = (data.personLists ?? []).some(l => !!l && (l.alert !== undefined || l.personNotes !== undefined));
+        if (data.version === 32 && !highlights) data.version = 31;
         if (data.version === 31 && !portraits) data.version = 30;
         if (data.version === PARTS_DATA_VERSION || (data.version === 30 && !kinds)) data.version = PARTS_DATA_VERSION - 1;
         this.queueWrite(id, { data, base: this.researchBaseOf(id), single: true });

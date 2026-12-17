@@ -1857,6 +1857,41 @@ export interface PersonList {
     customUnknown?: Record<string, unknown>;
     /** Where the list came from (spec 136 K1.10); absent = made by hand. */
     origin?: PersonListOrigin;
+    /** The list's highlight (spec 189, data version 32): a mark and notes on its people's cards. */
+    alert?: PersonListAlert;
+    /**
+     * Notes on the list's people (spec 189 §3; a fixed list only): pairs, not
+     * an object keyed by id (the research turns ids into xrefs in values, never
+     * in keys). Each person once, at most 300 characters.
+     */
+    personNotes?: PersonListNote[];
+}
+
+/** A note on one person of a list (spec 189). */
+export interface PersonListNote { person: PersonId; note: string }
+
+/** The ready-made symbols of a highlight (spec 189 V5): the default name of the list comes from them. */
+export type PersonListAlertPreset = 'story' | 'soldier' | 'document' | 'photo' | 'house' | 'verify' | 'memory';
+
+/** A highlight's symbol: one emoji, a short text of 1–3 letters or digits, or none (the app's general mark). */
+export type PersonListAlertSymbol = { t: 'emoji'; v: string } | { t: 'text'; v: string } | null;
+
+/**
+ * The highlight of a list (spec 189): its people get a mark (and the notes)
+ * on their cards and in the Table. Absent = never switched on; switching off
+ * keeps everything and only sets `on` false.
+ */
+export interface PersonListAlert {
+    on: boolean;
+    symbol: PersonListAlertSymbol;
+    /** The ready-made symbol chosen (V5), so its name can still fill the list's name. */
+    preset?: PersonListAlertPreset;
+    /** The list's note: plain text with line breaks, at most 500 characters. */
+    note?: string;
+    /** Where it shows while working on the tree (edit mode). */
+    where: { card: boolean; table: boolean };
+    /** For recipients: preselected in a gift; browse mode shows only these. */
+    gift: boolean;
 }
 
 /**

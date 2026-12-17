@@ -39,6 +39,7 @@ import {
     HouseId,
     HouseUserData,
     PersonList,
+    PersonListAlert,
     PersonListRule,
     PersonListSort,
     PersonListOrigin,
@@ -107,7 +108,8 @@ import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
 import { sanitizeDeletedMarks, withDeletedMark } from './ged-lists.js';
 import {
-    earlierAddedAt, isListNameTaken, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt,
+    alertListsWithPerson, earlierAddedAt, isListNameTaken, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt, withNotesFitted,
+    ALERT_PERSON_NOTE_MAX, cleanNote, sanitizePersonListAlert,
     sanitizeCustomRule, sanitizeListOrigin, sanitizePersonListRule, sanitizePersonLists, sanitizePersonListsDropped, stampChangedAt,
     suggestListName,
 } from './person-lists-data.js';
@@ -2895,7 +2897,8 @@ class DataManagerClass {
         this.pendingListsOnly = true;
         const stored = this.data.personLists ?? [];
         const at = stored.findIndex(l => l.id === list.id);
-        const copy = structuredClone(list);
+        // A person's note belongs to a fixed list's person only (spec 189 §3): fitted after every change.
+        const copy = structuredClone(withNotesFitted(list));
         this.data.personLists = at >= 0 ? stored.map((l, i) => (i === at ? copy : l))
             : list.builtin ? [copy, ...stored] : [...stored, copy];
         this.commitMutation(description, silent, undefined, toast);
@@ -3175,6 +3178,80 @@ class DataManagerClass {
     /** A person of a checklist ticked off or back: one undo step, no toast (§13). */
     togglePersonListDone(id: string, personId: PersonId, done?: boolean): boolean {
         return !!this.changePersonList(id, (l, now) => withDoneToggled(l, personId, now, done));
+    }
+
+    // ==================== HIGHLIGHTS OF LISTS (spec 189) ====================
+
+    /**
+     * The highlight of a list changed (switched on or off, its symbol, note,
+     * where it shows, for recipients): one undo step with a toast. `name`
+     * renames the list too (a ready-made symbol fills an empty name, V5).
+     * A highlight never set starts from the defaults (on, card, no symbol).
+     */
+    setPersonListAlert(id: string, patch: Partial<PersonListAlert>, opts: { name?: string; toast?: string } = {}): boolean {
+        const name = opts.name?.trim();
+        if (name && this.isPersonListNameTaken(name, id)) return false;
+        return !!this.changePersonList(id, (l, now) => {
+            const base: PersonListAlert = l.alert ?? { on: true, symbol: null, where: { card: true, table: false }, gift: false };
+            const merged = sanitizePersonListAlert({ ...base, ...patch, where: { ...base.where, ...(patch.where ?? {}) } });
+            if (!merged) return l;
+            if (patch.preset === undefined && 'preset' in patch) delete merged.preset;
+            if (patch.note === undefined && 'note' in patch) delete merged.note;
+            const same = JSON.stringify(merged) === JSON.stringify(l.alert) && (!name || name === l.name);
+            if (same) return l;
+            const next: PersonList = { ...l, alert: merged, updated: now };
+            if (name) next.name = name;
+            return next;
+        }, { silent: false, toast: () => opts.toast ? { text: opts.toast } : undefined, audit: true });
+    }
+
+    /** A note on a person of a fixed list (empty: none); one undo step, no toast. */
+    setPersonListNote(id: string, personId: PersonId, note: string): boolean {
+        return !!this.changePersonList(id, (l, now) => {
+            if (listIsAuto(l) || !l.personIds?.includes(personId)) return l;
+            const clean = cleanNote(note, ALERT_PERSON_NOTE_MAX);
+            const had = l.personNotes?.find(n => n.person === personId)?.note;
+            if (had === clean) return l;
+            const rest = (l.personNotes ?? []).filter(n => n.person !== personId);
+            const at = (l.personNotes ?? []).findIndex(n => n.person === personId);
+            if (clean) rest.splice(at < 0 ? rest.length : at, 0, { person: personId, note: clean });
+            const next: PersonList = { ...l, updated: now };
+            if (rest.length) next.personNotes = rest; else delete next.personNotes;
+            return next;
+        });
+    }
+
+    /**
+     * "Highlight…" from a person's menu (spec 189 §5, V1): the person into a
+     * fixed highlighting list (`listId`), or into a new one (`create`: a fixed
+     * list with its highlight on), with the person's note. One undo step,
+     * the toast names the person and the list. The list's id, or null.
+     */
+    highlightPerson(personId: PersonId, target: { listId: string } | { create: { name: string; alert: PersonListAlert } }, note: string): string | null {
+        if (this.listsReadOnly()) return null;
+        const person = this.data.persons[personId];
+        if (!person || person.isPlaceholder) return null;
+        const now = new Date().toISOString();
+        let list: PersonList;
+        if ('listId' in target) {
+            const l = this.getPersonList(target.listId);
+            if (!l || listIsAuto(l)) return null;
+            list = { ...l, updated: now };
+            if (!l.personIds?.includes(personId)) list.personIds = [...(l.personIds ?? []), personId];
+        } else {
+            const name = this.suggestPersonListName(target.create.name.trim());
+            const alert = sanitizePersonListAlert(target.create.alert);
+            if (!name || !alert) return null;
+            list = { id: newPersonListId(personListsOf(this.data)), name, dynamic: false, sort: 'manual', personIds: [personId], alert: { ...alert, on: true }, updated: now };
+        }
+        const clean = cleanNote(note, ALERT_PERSON_NOTE_MAX);
+        const rest = (list.personNotes ?? []).filter(n => n.person !== personId);
+        if (clean) rest.push({ person: personId, note: clean });
+        if (rest.length) list.personNotes = rest; else delete list.personNotes;
+        const p = personToastName(this.data, personId);
+        const shown = listDisplayName(list);
+        this.storePersonList(list, strings.lists.undo.edit(shown), false, { text: strings.lists.alert.toast(p.name, shown) }, true);
+        return list.id;
     }
 
     // ==================== DATA QUALITY ====================
@@ -5473,9 +5550,10 @@ class DataManagerClass {
         // …and the own records of a part at another's event lose the link to it.
         tidyShares(this.data, shareIds);
         // …and it leaves the lists of people; the toast then says from how many (spec 084 §7).
+        const inAlerts = alertListsWithPerson(this.data, id);
         const inLists = onPersonDeleted(this.data, id);
         this.commitMutation(strings.undo.deletePerson(deletedName), false, undefined,
-            inLists > 0 ? { text: strings.lists.toast.personDeleted(deletedName, inLists) } : undefined);
+            inLists > 0 ? { text: strings.lists.toast.personDeleted(deletedName, inLists) + (inAlerts > 0 ? ` ${strings.lists.alert.deletedIn(inAlerts)}` : '') } : undefined);
         // Audit log
         AuditLogManager.log(this.currentTreeId, 'person.delete', strings.auditLog.deletedPerson(deletedName));
         // Invalidate cross-tree cache when person is deleted

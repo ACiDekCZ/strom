@@ -85,7 +85,7 @@ describe('sanitizeHouseUserData: the portrait\'s fields', () => {
     });
 
     it('a load keeps them (data version 31) and an older version reads the same', () => {
-        expect(STROM_DATA_VERSION).toBe(31);
+        expect(STROM_DATA_VERSION).toBeGreaterThanOrEqual(31);
         const loaded = migrateData(tree({ [KEY]: { portrait: JPEG, portraitSource: AUTO, junk: 1 }, [KEY2]: { portrait: 'data:image/gif;base64,R0lGOD' } }));
         expect(loaded.houses).toEqual({ [KEY]: { portrait: JPEG, portraitSource: AUTO } });
     });

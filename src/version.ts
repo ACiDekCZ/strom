@@ -246,8 +246,15 @@
  *   shown in the app and one's own outputs, sent out only as a link) and
  *   .view = 'map' (a view from the map, not a photo). The first beta of v31
  *   drops them on a re-save; no release of the app ever did.
+ * - v32: the highlight of a list of people (spec 189, PersonList.alert: on,
+ *   symbol, a note of the list, where it shows, for recipients) and the notes
+ *   on a fixed list's people (PersonList.personNotes, pairs of person and
+ *   note). Additive: a tree of v31 reads unchanged. From v32 a list keeps any
+ *   field it does not know (a newer app's) and writes it back; an older app
+ *   (3.37–3.39) drops the highlight on a change of the list (accepted, D1),
+ *   so the bump makes it warn first.
  */
-export const STROM_DATA_VERSION = 31;
+export const STROM_DATA_VERSION = 32;
 
 /**
  * Current app version, shown in the About dialog and stamped into exports.

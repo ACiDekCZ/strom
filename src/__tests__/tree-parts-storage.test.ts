@@ -80,7 +80,7 @@ import { listSnapshots, getSnapshotJson } from '../snapshots.js';
 import { collectPoolGarbageLocked, withPoolLock, POOL_UNUSED_GRACE_MS } from '../media-pool.js';
 import { contentFingerprint } from '../research-link.js';
 import { expandedData } from '../image-expand.js';
-import { StromData, TreeId, TreeMetadata } from '../types.js';
+import { PersonId, StromData, TreeId, TreeMetadata } from '../types.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { bigTree } from './helpers/big-tree.js';
 import { PARTS_DATA_VERSION } from '../tree-parts.js';
@@ -345,6 +345,19 @@ describe('back to one record', () => {
         expect(rec.version).toBe(31);
         expect(rec.houses?.['bělokamen|16']).toEqual({ name: 'U Fíšků', portraitOff: true });
         expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(31);
+    });
+
+    it('the way back keeps v32 when a list highlights its people: the older app opens it read-only instead of dropping the highlight (spec 189)', async () => {
+        limits(100, 60, 20);
+        const data = bigTree(150);
+        const pid = Object.keys(data.persons)[0] as PersonId;
+        data.personLists = [{ id: 'pl-a', name: 'Vojáci', dynamic: false, personIds: [pid], sort: 'manual', updated: '',
+            alert: { on: true, symbol: null, where: { card: true, table: false }, gift: false } }];
+        await save(data);
+        expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        const rec = st('trees').get('t1') as StromData;
+        expect(rec.version).toBe(32);
+        expect(rec.personLists?.[0].alert?.on).toBe(true);
     });
 
     it('without its backup the tree stays in parts, nothing written', async () => {
