@@ -159,7 +159,9 @@ export function saveGiftMemory(treeId: string | null | undefined, key: string, m
     if (!storage || !treeId || !key) return;
     try {
         const all = readAll(storage, treeId);
-        all[key] = memory;
+        // The lists with a highlight are chosen anew each time (spec 189 D2): never kept.
+        const { alertLists: _lists, ...settings } = memory.settings;
+        all[key] = { ...memory, settings };
         storage.setItem(giftMemoryKey(treeId), JSON.stringify(all));
     } catch { /* not kept */ }
 }

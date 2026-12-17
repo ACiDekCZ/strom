@@ -24,7 +24,7 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
-import type { EmbeddedReliability, HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
+import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
@@ -34,6 +34,7 @@ import {
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
+import { giftAlertRelations } from './gift-alerts.js';
 import { cutOutside, withoutReliability } from './privacy.js';
 import { FACT_MARK_KEYS, markShielded, reliabilityCounts, reliabilityOptionsOf, type MarkStep, type OutputMarkOptions } from './reliability.js';
 import { treeHasAnySource } from './evidence-level.js';
@@ -44,7 +45,7 @@ import { unicodeFileName } from './filenames.js';
 import { ZipBlobSink, ZipWriter, type ZipAdded } from './zip.js';
 import type { Spool } from './spool.js';
 import type { PersonPageContext } from './person-page.js';
-import { buildPageSet, type PageSetOptions } from './family-pages.js';
+import { buildPageSet, pageSetPath, type PageSetOptions } from './family-pages.js';
 import { buildPageSetFilesAsync, pageSetRenderedPages } from './family-pages-html.js';
 import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './book.js';
 import { bookHouseDefaults, defaultBookParts, type BookParts } from './book-options.js';
@@ -244,6 +245,10 @@ export interface GiftCoverInfo {
      * the cover page's "What the marks mean" explains them; none or empty: no such section.
      */
     marks?: MarkStep[];
+    /** The highlighted people's relation to the recipient (spec 189 V3): the section "Worth a look". */
+    alertRelations?: { person: PersonId; text: string }[];
+    /** The highlighted people's pages in the package (path from the folder): their names link there. */
+    alertPages?: ReadonlyMap<PersonId, string>;
 }
 
 /** The cover page ("Start here.html") from the very data every part got. */
@@ -268,7 +273,7 @@ export interface GiftFanOptions {
 /** What the making needs from the window (all optional where tests can do without). */
 export interface GiftPackageEnv {
     /** The app with these data embedded, as a Blob (AppExporter.buildFocusAppBlob); required for the app part. `cards` the detail its cards open with (K5.7). */
-    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability }) => Promise<Blob>;
+    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope }) => Promise<Blob>;
     /** An SVG (as a Blob, its images whole) drawn to a PNG (svgBlobToPngBlob); none or null: the fan only as SVG. */
     png?: (svg: Blob, widthPx: number, heightPx: number) => Promise<Blob | null>;
     /** The cover page; default: buildGiftCover. */
@@ -573,6 +578,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const protect = (cut: GiftSettings['cut']): StromData => giftProtectedData(input.data, cut, settings.privacy, {
             photos: settings.photos, currentYear: now.getFullYear(), lang, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
             ...(settings.privatePictures ? { privatePictures: true } : {}),
+            ...(settings.alertLists ? { alertLists: settings.alertLists } : {}),
         });
         const outside = giftIslandsIn(input.data, settings.cut);
         let withRefs = protect(settings.cut);
@@ -616,6 +622,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const history = env.history ?? undefined;
         const shielded = history ? giftProtectedLivingIds(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()) : null;
         const personHistory = (id: PersonId): PersonPageContext['history'] => (shielded?.has(id) ? undefined : history);
+        // The relation of each highlighted person to the recipient (spec 189 V3): the app's panel and tour, the cover page.
+        const relations = giftAlertRelations(appRefs, recipients, lang);
+        // The person pages of the highlighted people (the cover page links them when the package has the pages).
+        const alertPages = new Map<PersonId, string>();
         end();
 
         // 2. The app with the tree, opening on the recipient with the sender's message.
@@ -633,6 +643,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(spool ? { spool } : {}),
                 ...(signature ? { senderName: signature } : {}),
                 ...(message ? { senderMessage: message } : {}),
+                ...(relations.length ? { giftAlerts: { relations } } : {}),
             });
             await put(names.app, blob, 'app');
             blob = null;
@@ -691,6 +702,12 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 livingShown: giftLivingShown(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
+            for (const l of data.personLists ?? []) {
+                for (const id of l.personIds ?? []) {
+                    const slug = set.personSlug.get(id);
+                    if (slug) alertPages.set(id, `${names.pages}/${pageSetPath(set, slug)}`);
+                }
+            }
             const total = pageSetRenderedPages(set).length;
             tick(0, total);
             let since = 0;
@@ -813,6 +830,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             shortened: giftShortensLiving(input.data, settings.cut, settings.privacy, now.getFullYear()),
             ...(outside > 0 && (parts.app || parts.gedcom) ? { outsideTree: outside } : {}),
             ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
+            ...(relations.length ? { alertRelations: relations } : {}),
+            ...(alertPages.size ? { alertPages } : {}),
             // The key of the marks the package has (spec 167 §4): the app's file has them all, else the pages' and the book's.
             ...(reliability && (parts.app || parts.pages || parts.book)
                 ? { marks: giftPackageMarks(parts.app ? appRefs : data, parts.app ? giftMarkOptions(appRefs, researchTree, hidden) : marks!) }

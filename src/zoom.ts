@@ -1012,7 +1012,7 @@ class ZoomPanClass {
         this.animationFrame = requestAnimationFrame(step);
     }
 
-    centerOnPerson(personId: PersonId): void {
+    centerOnPerson(personId: PersonId, opts: { avoid?: Element | null } = {}): void {
         const container = document.getElementById('tree-container');
         const card = document.querySelector(`.person-card[data-id="${personId}"]`) as HTMLElement;
         if (!container || !card) return;
@@ -1035,8 +1035,18 @@ class ZoomPanClass {
         // Calculate translation to center the card
         // We want: cardCenter * scale + tx = containerCenter
         // So: tx = containerCenter - cardCenter * scale
-        this.tx = containerWidth / 2 - cardCenterX * this.scale;
-        this.ty = containerHeight / 2 - cardCenterY * this.scale;
+        // `avoid` (a panel over the tree): the middle of the part it leaves free,
+        // left of a panel on the right, above a card at the bottom.
+        let midX = containerWidth / 2;
+        let midY = containerHeight / 2;
+        const av = opts.avoid?.getBoundingClientRect();
+        if (av && av.width > 0 && av.height > 0) {
+            const cr = container.getBoundingClientRect();
+            if (av.left > cr.left + cr.width / 2) midX = Math.max(0, av.left - cr.left) / 2;
+            else if (av.top > cr.top + cr.height / 3) midY = Math.max(0, av.top - cr.top) / 2;
+        }
+        this.tx = midX - cardCenterX * this.scale;
+        this.ty = midY - cardCenterY * this.scale;
 
         this.apply();
         this.keepCardsClearOfPills(personId);

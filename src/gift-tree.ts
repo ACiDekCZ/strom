@@ -24,13 +24,14 @@ import {
 } from './lineage.js';
 import { extractSubtree } from './subtree.js';
 import {
-    applyHouseLocations, applyPrivatePictures, inferBirthUpperBounds, isLivingPerson,
+    applyHouseLocations, applyPrivatePictures, cutOutside, inferBirthUpperBounds, isLivingPerson,
     type DeceasedDetails, type LivingSensitive, type PrivacyMode,
 } from './privacy.js';
 import { stripMedia } from './attachments.js';
 import type { FanStyle } from './fan-colors.js';
 import { dropDanglingPortraitSources } from './photo.js';
 import { protectForOutput } from './output-privacy.js';
+import { applyGiftAlerts, defaultGiftAlertLists, hasAlertLists, planGiftAlerts, type GiftAlertPlan } from './gift-alerts.js';
 
 // ==================== Model ====================
 
@@ -194,6 +195,11 @@ export interface GiftSettings {
      * out all a mark is read from (applyReliability). Absent: on (the guide fills in Settings › Outputs).
      */
     reliability?: boolean;
+    /**
+     * The lists with a highlight the package carries (spec 189 §13): ids. Absent: the lists for recipients
+     * (D2: the guide starts from them each time, the memory never keeps the choice).
+     */
+    alertLists?: string[];
 }
 
 /** What the tree remembers for one person or couple (spec 093 §9). */
@@ -551,11 +557,14 @@ export function giftCutData(source: StromData | LineageIndex, cut: GiftCut): Str
  */
 export function giftProtectedData(
     source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy,
-    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean; privatePictures?: boolean; lang?: GiftLang },
+    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean; privatePictures?: boolean; lang?: GiftLang; alertLists?: readonly string[] },
 ): StromData {
     const sub = giftCutData(source, cut);
     const fullIds = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
     const year = opts.currentYear ?? new Date().getFullYear();
+    // The lists of people (spec 189 §13, §16): only the chosen lists with a highlight, fixed as they are now,
+    // without the protected living and without a note naming one of the whole tree.
+    applyGiftAlerts(sub, giftAlertPlansOf(source, sub, cut, privacy, year), opts.alertLists ?? defaultGiftAlertLists(dataOf(source)));
     // One protection for the outputs (spec 166 K1.5): the gift's row of OUTPUT_STEPS with its own choices — the
     // research's workshop gone, its texts naming the living no more than the file does (spec 163 K1.4: a hypothesis
     // joining one of them), in the package's language; nor the living of the tree outside the cut, unless the others
@@ -577,15 +586,41 @@ export function giftProtectedData(
 }
 
 /**
+ * The lists with a highlight of the whole tree as a gift of `cut` would carry them (spec 189 §13, §16): the
+ * people in the cut without the protected living, the notes without those naming a protected living person of
+ * the whole tree; `sub` the cut's tree when the caller has it.
+ */
+export function giftAlertPlans(
+    source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
+): GiftAlertPlan[] {
+    if (!hasAlertLists(dataOf(source))) return [];
+    return giftAlertPlansOf(source, giftCutData(source, cut), cut, privacy, currentYear);
+}
+
+function giftAlertPlansOf(source: StromData | LineageIndex, sub: StromData, cut: GiftCut, privacy: GiftPrivacy, year: number): GiftAlertPlan[] {
+    const whole = dataOf(source);
+    if (!hasAlertLists(whole)) return [];
+    const protectedIds = protectedLivingIn(sub, cut, privacy, year);
+    // The living of the tree outside the cut, as the output's protection knows them (unless the others are shown in full).
+    const outside = privacy.others !== 'full' ? cutOutside(whole, sub, year) : undefined;
+    return planGiftAlerts(source, sub, protectedIds, outside ? { outside } : {});
+}
+
+/**
  * The living people of the cut the package protects (shown by the others' mode, not in full): no history during
  * their life in its pages and book (spec 166 O3), as a person page under a protection gives them none.
  */
 export function giftProtectedLivingIds(
     source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
 ): Set<PersonId> {
+    if (privacy.others === 'full') return new Set<PersonId>();
+    return protectedLivingIn(giftCutData(source, cut), cut, privacy, currentYear);
+}
+
+/** giftProtectedLivingIds on the cut's own tree. */
+function protectedLivingIn(sub: StromData, cut: GiftCut, privacy: GiftPrivacy, currentYear: number): Set<PersonId> {
     const out = new Set<PersonId>();
     if (privacy.others === 'full') return out;
-    const sub = giftCutData(source, cut);
     const bounds = inferBirthUpperBounds(sub);
     const full = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
     for (const p of Object.values(sub.persons)) {

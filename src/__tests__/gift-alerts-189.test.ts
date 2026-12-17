@@ -1,0 +1,182 @@
+/**
+ * The gift's highlights (spec 189 U4, K1.5, K1.6): which lists with a
+ * highlight the package carries (by default the lists for recipients, D2),
+ * an automatic list carried as a fixed one, the protected living left out of
+ * the lists, a list's note and a person's note that name a protected living
+ * person (in the cut or outside it, by name or by number) left out, only the
+ * chosen lists in the package's data, the relation to the recipient, the
+ * cover page's section "Worth a look" and the memory that keeps no choice.
+ * An invented family.
+ */
+
+import { describe, it, expect } from 'vitest';
+import type { Gender, PartnershipId, Person, PersonId, PersonList, StromData } from '../types.js';
+import { defaultGiftPrivacy, giftAlertPlans, giftProtectedData, type GiftCut } from '../gift-tree.js';
+import { defaultGiftAlertLists, giftAlertRelations, giftAlertSummary } from '../gift-alerts.js';
+import { recommendSectionHtml } from '../gift-cover.js';
+import { saveGiftMemory } from '../gift-memory.js';
+
+const YEAR = 2026;
+const pid = (k: string) => `ga_${k}` as PersonId;
+
+function person(k: string, firstName: string, lastName: string, gender: Gender, extra: Partial<Person> = {}): Person {
+    return { id: pid(k), firstName, lastName, gender, isPlaceholder: false, partnerships: [], parentIds: [], childIds: [], ...extra } as Person;
+}
+
+const alert = (gift: boolean, note?: string): NonNullable<PersonList['alert']> => ({
+    on: true, symbol: { t: 'emoji', v: '⭐' }, ...(note ? { note } : {}), where: { card: true, table: true }, gift,
+});
+
+/**
+ * Grandfather Orvald (dead) and grandmother Mirela (dead); their son Tobin
+ * (dead) with Senna (dead); Tobin's children: the recipient Ilsa (living) and
+ * her brother Fenwick (living, not in her household: protected). Outside the
+ * cut a living stranger, Quillon Marrow (P0099), no kin of anybody.
+ */
+function tree(): StromData {
+    const list: Person[] = [
+        person('orv', 'Orvald', 'Brask', 'male', { birthDate: '1900', deathDate: '1970', partnerships: ['ga_u0' as PartnershipId], childIds: [pid('tob')] }),
+        person('mir', 'Mirela', 'Brask', 'female', { birthDate: '1905', deathDate: '1980', partnerships: ['ga_u0' as PartnershipId], childIds: [pid('tob')] }),
+        person('tob', 'Tobin', 'Brask', 'male', { birthDate: '1930', deathDate: '2000', parentIds: [pid('orv'), pid('mir')], partnerships: ['ga_u1' as PartnershipId], childIds: [pid('ils'), pid('fen')] }),
+        person('sen', 'Senna', 'Brask', 'female', { birthDate: '1935', deathDate: '2005', partnerships: ['ga_u1' as PartnershipId], childIds: [pid('ils'), pid('fen')] }),
+        person('ils', 'Ilsa', 'Brask', 'female', { birthDate: '1960', parentIds: [pid('tob'), pid('sen')] }),
+        person('fen', 'Fenwick', 'Brask', 'male', { birthDate: '1962', parentIds: [pid('tob'), pid('sen')], refn: 'P0012' }),
+        person('qui', 'Quillon', 'Marrow', 'male', { birthDate: '1958', refn: 'P0099' }),
+    ];
+    const persons = Object.fromEntries(list.map(p => [p.id, p]));
+    return {
+        persons,
+        partnerships: {
+            ga_u0: { id: 'ga_u0', person1Id: pid('orv'), person2Id: pid('mir'), status: 'married', childIds: [pid('tob')] },
+            ga_u1: { id: 'ga_u1', person1Id: pid('tob'), person2Id: pid('sen'), status: 'married', childIds: [pid('ils'), pid('fen')] },
+        },
+        personLists: [
+            {
+                id: 'farm', name: 'The farm', dynamic: false, sort: 'manual', updated: '2026-06-01T10:00:00Z',
+                personIds: [pid('orv'), pid('fen'), pid('tob')],
+                alert: alert(true, 'The barn they built together'),
+                personNotes: [
+                    { person: pid('orv'), note: 'Built the barn in 1931' },
+                    { person: pid('tob'), note: 'Ask Fenwick Brask about the tractor' },
+                    { person: pid('fen'), note: 'Has the deeds' },
+                ],
+            },
+            {
+                id: 'work', name: 'Open questions', dynamic: false, sort: 'manual', updated: '2026-06-01T10:00:00Z',
+                personIds: [pid('mir')],
+                alert: alert(false, 'Quillon Marrow may know more'),
+            },
+            {
+                id: 'number', name: 'Letters', dynamic: false, sort: 'manual', updated: '2026-06-01T10:00:00Z',
+                personIds: [pid('sen')],
+                alert: alert(false, 'From the box of P0012'),
+            },
+            {
+                id: 'anc', name: 'Ancestors', dynamic: true, rule: { kind: 'ancestors', personId: pid('ils') }, sort: 'gen', updated: '2026-06-01T10:00:00Z',
+                alert: alert(true),
+            },
+            {
+                id: 'quiet', name: 'Quiet', dynamic: false, sort: 'manual', updated: '2026-06-01T10:00:00Z', personIds: [pid('orv')],
+            },
+        ],
+    } as unknown as StromData;
+}
+
+const cut = (): GiftCut => ({ recipients: [pid('ils')], depth: 'all' as GiftCut['depth'], branches: {} });
+
+describe('gift highlights (spec 189 U4)', () => {
+    it('plans every list with a highlight, the lists for recipients first; the protected living left out', () => {
+        const plans = giftAlertPlans(tree(), cut(), defaultGiftPrivacy(), YEAR);
+        expect(plans.map(p => p.listId)).toEqual(['farm', 'anc', 'work', 'number']);
+        const farm = plans.find(p => p.listId === 'farm')!;
+        expect(farm.inCut).toBe(3);
+        expect(farm.people).toEqual([pid('orv'), pid('tob')]);
+        expect(farm.omitted).toBe(1);
+        // The note of Tobin names the protected brother: left out; Fenwick's own note goes with him.
+        expect(farm.personNotesHidden).toBe(1);
+        expect(farm.noteHidden).toBe(false);
+        expect(farm.list!.personNotes).toEqual([{ person: pid('orv'), note: 'Built the barn in 1931' }]);
+    });
+
+    it("hides a list's note naming a protected living person outside the cut or by number", () => {
+        const plans = giftAlertPlans(tree(), cut(), defaultGiftPrivacy(), YEAR);
+        const work = plans.find(p => p.listId === 'work')!;
+        expect(work.noteHidden).toBe(true);
+        expect(work.list!.alert!.note).toBeUndefined();
+        const number = plans.find(p => p.listId === 'number')!;
+        expect(number.noteHidden).toBe(true);
+    });
+
+    it('carries an automatic list as a fixed one of its people now', () => {
+        const anc = giftAlertPlans(tree(), cut(), defaultGiftPrivacy(), YEAR).find(p => p.listId === 'anc')!;
+        expect(anc.auto).toBe(true);
+        expect(new Set(anc.people)).toEqual(new Set([pid('ils'), pid('orv'), pid('mir'), pid('tob'), pid('sen')]));
+        expect(anc.list!.dynamic).toBe(false);
+        expect(anc.list!.rule).toBeUndefined();
+        expect(anc.list!.personIds).toEqual(anc.people);
+    });
+
+    it('by default the package carries the lists for recipients only (D2), the others only when chosen', () => {
+        expect(defaultGiftAlertLists(tree())).toEqual(['farm', 'anc']);
+        const out = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR });
+        expect((out.personLists ?? []).map(l => l.id).sort()).toEqual(['anc', 'farm']);
+        // The protected brother is in no list and no note names him.
+        const json = JSON.stringify(out.personLists);
+        expect(json).not.toContain(pid('fen'));
+        expect(json).not.toContain('Fenwick');
+        expect(json).not.toContain('Quillon');
+
+        const chosen = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR, alertLists: ['work'] });
+        expect((chosen.personLists ?? []).map(l => l.id)).toEqual(['work']);
+        expect(chosen.personLists![0].alert!.note).toBeUndefined();
+
+        const none = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR, alertLists: [] });
+        expect(none.personLists).toBeUndefined();
+    });
+
+    it("sums up what the package carries and what the protection left out (V6)", () => {
+        const plans = giftAlertPlans(tree(), cut(), defaultGiftPrivacy(), YEAR);
+        const sum = giftAlertSummary(plans, ['farm', 'work']);
+        expect(sum.lists.map(l => l.listId)).toEqual(['farm', 'work']);
+        expect(sum.people).toBe(3);
+        expect(sum.omitted).toEqual([{ listId: 'farm', name: 'The farm', count: 1 }]);
+        expect(sum.notesHidden.map(n => n.listId)).toEqual(['work']);
+        expect(sum.personNotesHidden).toBe(1);
+    });
+
+    it("works out the highlighted people's relation to the recipient (V3)", () => {
+        const out = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR });
+        const rel = new Map(giftAlertRelations(out, [pid('ils')], 'en').map(r => [r.person, r.text]));
+        expect(rel.get(pid('orv'))).toMatch(/grandfather/i);
+        expect(rel.get(pid('tob'))).toMatch(/father/i);
+        expect(rel.has(pid('ils'))).toBe(false);
+    });
+
+    it('the cover page shows the lists with their people, links and the way to the app (§15)', () => {
+        const out = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR });
+        const html = recommendSectionHtml(out, {
+            lang: 'en',
+            files: [{ part: 'app', path: 'Ilsa Brask - app.html', bytes: 1 }],
+            parts: { app: true, pages: true, book: false, fan: false, gedcom: false } as never,
+            alertRelations: [{ person: pid('orv'), text: 'grandfather of Ilsa' }],
+            alertPages: new Map([[pid('orv'), 'Pages/people/orvald-brask.html']]),
+        });
+        expect(html).toContain('class="gl-sec ua-cover"');
+        expect(html).toContain('The farm');
+        expect(html).toContain('The barn they built together');
+        expect(html).toContain('href="Pages/people/orvald-brask.html"');
+        expect(html).toContain('grandfather of Ilsa');
+        expect(html).toContain('Built the barn in 1931');
+        expect(html).toContain('href="Ilsa%20Brask%20-%20app.html"');
+        expect(html).not.toContain('Fenwick');
+        const bare = recommendSectionHtml({ ...out, personLists: [] }, { lang: 'en', files: [], parts: { app: true } as never });
+        expect(bare).toBe('');
+    });
+
+    it('the memory of a gift keeps no choice of lists (D2)', () => {
+        const store = new Map<string, string>();
+        const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } };
+        saveGiftMemory('t1', pid('ils'), { lastAt: '2026-12-01', cutSize: 4, settings: { alertLists: ['work'] } as never }, storage);
+        expect([...store.values()].join('')).not.toContain('alertLists');
+    });
+});

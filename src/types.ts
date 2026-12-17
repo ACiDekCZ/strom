@@ -2802,6 +2802,17 @@ export interface EmbeddedDataEnvelope {
      * (an older file, or the choice off, whose data carry no reliability): as the reader's Settings say.
      */
     reliability?: EmbeddedReliability;
+    /**
+     * A gift's highlights (spec 189 V3): each highlighted person's relation to the recipient, in the
+     * package's language, worked out when it was made; the panel and the tour of "Recommended" show it.
+     * Pairs, not a map. Absent: no relation shown (an own tree in view mode, D3).
+     */
+    giftAlerts?: GiftAlertsEnvelope;
+}
+
+/** The gift's highlights in the envelope (EmbeddedDataEnvelope.giftAlerts). */
+export interface GiftAlertsEnvelope {
+    relations: { person: PersonId; text: string }[];
 }
 
 /** The envelope's reliability (EmbeddedDataEnvelope.reliability). */

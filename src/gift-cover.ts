@@ -24,6 +24,7 @@ import { FAMILY_PAGES_CSS } from './family-pages-css.js';
 import { FONT_STACKS, OUTPUT_MARKS_CSS, PERSON_PAGE_LIGHT_TOKENS } from './person-page-css.js';
 import { outputLegendHtml } from './ui/fact-status.js';
 import { PERSON_PAGE_VIZ_LIGHT_TOKENS } from './person-page-viz-css.js';
+import { alertSymbolHtml } from './person-list-alerts.js';
 
 /** The cover page's own rules (the design's `.gl-*`), on the family pages' tokens. */
 export const GIFT_COVER_CSS = `html, body { margin: 0; background: var(--surface); color: var(--text); }
@@ -88,6 +89,23 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit
   .gl-twig { top: 0; right: 0; transform: scale(.5); transform-origin: 100% 0; }
   .gl-xmas .gl-head { min-height: 110px; }
 }
+/* "Worth a look" (spec 189 §15): the lists with a highlight the package carries. */
+.ua-sym { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; font-style: normal; font-variant-emoji: emoji; line-height: 1; }
+.ua-sym.is-text { font-variant-emoji: normal; height: 1.4em; padding: 0 .32em; border: 1px solid var(--text-light); border-radius: var(--r-tag, 4px); color: var(--text); font: 600 .74em/1 var(--font-sans); letter-spacing: .03em; }
+.ua-sym.is-generic { color: var(--accent-text, var(--text-light)); }
+.ua-sym.is-generic svg { width: .95em; height: .95em; fill: currentColor; }
+.ua-cover { margin: 0 0 34px; }
+.ua-cover-list { margin: 0 0 18px; }
+.ua-cover-lname { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.ua-cover-lname .ua-sym { font-size: 17px; }
+.ua-cover-lnote { margin: 0 0 8px; color: var(--text-light); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ua-cover-p { display: grid; grid-template-columns: minmax(0, 1fr); padding: 7px 0; border-top: 1px solid var(--divider); }
+.ua-cover-pn { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.ua-cover-pn a { color: inherit; }
+.ua-cover-py { font-weight: 400; color: var(--text-light); margin-left: 6px; font-size: 13px; }
+.ua-cover-pr { font-size: 13px; color: var(--text-light); }
+.ua-cover-pt { font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ua-cover-more { margin: 6px 0 0; font-size: 13px; color: var(--text-light); }
 @media print {
   @page { size: A4; margin: 15mm; }
   .gl-page { min-height: 0; overflow: visible; }
@@ -103,6 +121,7 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit
   .gl-twig { top: -8mm; right: -6mm; transform: scale(.6); transform-origin: 100% 0; }
   .gl-xmas .gl-head { min-height: 0; padding-right: 150px; }
   .gl-sec, .sp-toc-row, .gl-chart { break-inside: avoid; }
+  .ua-cover-p { break-inside: avoid; }
   .gl-file .sp-foot { margin-top: 28px; }
   .gl-file a { color: inherit; text-decoration: none; }
 }
@@ -404,6 +423,47 @@ function stemOf(path: string): string {
     return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/** People of a list on the cover page; the rest are in the app. */
+const COVER_LIST_PEOPLE = 5;
+
+/**
+ * The section "Worth a look" of the cover page (spec 189 §15): per list with
+ * a highlight the package carries its symbol and name, its note and its first
+ * people (name, years, relation to the recipient, the person's note), a name
+ * linking to the person's page when the package has the pages; then a link to
+ * the app. Empty without such a list.
+ */
+export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 'lang' | 'files' | 'parts' | 'alertRelations' | 'alertPages'>): string {
+    const lists = (data.personLists ?? []).filter(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id]));
+    if (lists.length === 0) return '';
+    const C = getStringsForLang(info.lang).giftTree.cover;
+    const rel = new Map((info.alertRelations ?? []).map(r => [r.person, r.text]));
+    const blocks = lists.map(l => {
+        const people = (l.personIds ?? []).filter(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
+        const notes = new Map((l.personNotes ?? []).map(n => [n.person, n.note]));
+        const rows = people.slice(0, COVER_LIST_PEOPLE).map(id => {
+            const p = data.persons[id];
+            const years = [shownYear(p.birthDate), shownYear(p.deathDate)];
+            const y = years[0] || years[1] ? `${years[0] ?? ''}–${years[1] ?? ''}` : '';
+            const page = info.alertPages?.get(id);
+            const name = esc(shownName(p) || '?');
+            const r = rel.get(id);
+            const n = notes.get(id);
+            return `<div class="ua-cover-p"><span class="ua-cover-pn">${page ? `<a href="${esc(hrefOf(page))}">${name}</a>` : name}`
+                + (y ? `<span class="ua-cover-py">${esc(y)}</span>` : '') + '</span>'
+                + (r ? `<span class="ua-cover-pr">${esc(r)}</span>` : '')
+                + (n ? `<span class="ua-cover-pt">${esc(n)}</span>` : '') + '</div>';
+        }).join('');
+        const more = people.length > COVER_LIST_PEOPLE && info.parts.app ? `<p class="ua-cover-more">${esc(C.recommendMore(people.length - COVER_LIST_PEOPLE))}</p>` : '';
+        return `<div class="ua-cover-list"><h3 class="gl-h3 ua-cover-lname">${alertSymbolHtml(l.alert!.symbol)}<span>${esc(l.name)}</span></h3>`
+            + (l.alert?.note ? `<p class="ua-cover-lnote">${esc(l.alert.note)}</p>` : '')
+            + rows + more + '</div>';
+    }).join('');
+    const app = info.parts.app ? info.files.find(f => f.part === 'app') : undefined;
+    const go = app ? `<a class="sp-card-go" href="${esc(hrefOf(app.path))}">${esc(C.recommendGo)}</a>` : '';
+    return `<section class="gl-sec ua-cover"><h2 class="sp-h2">${esc(C.recommendH)}</h2>${blocks}${go}</section>`;
+}
+
 /**
  * The cover page "Start here.html" (§6), from the data every part got (the
  * protected cut) and what the package knows about its files. No script, links
@@ -454,6 +514,8 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
             + `<p class="gl-sig">${signature ? `<b>${esc(signature)}</b>` : ''}${esc(dateLabel)}</p></section>`
         : '';
     const orn = xmas ? '<div class="gl-orn" aria-hidden="true"><i></i>✦<i></i></div>' : '';
+    // 4b. "Worth a look" (spec 189 §15): the lists with a highlight, before what the package holds.
+    const recommend = recommendSectionHtml(data, info);
 
     // 5. What the package holds: a card per part that is in it.
     const files = info.files.filter(f => info.parts[f.part]);
@@ -540,6 +602,6 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
         + `<title>${esc(info.folder || title)}</title><style>${css}</style></head>`
         + `<body><div class="gl-page${xmas ? ' gl-xmas' : ''}">`
         + (xmas ? TWIG_SVG : '')
-        + `<main class="gl-file">${header}${msg}${orn}${what}${marks}${numbers}${printed}${footer}</main>`
+        + `<main class="gl-file">${header}${msg}${orn}${recommend}${what}${marks}${numbers}${printed}${footer}</main>`
         + `</div></body></html>\n`;
 }

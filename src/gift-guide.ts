@@ -20,6 +20,7 @@ import type { FanShape } from './fan-chart.js';
 import { shownName } from './person-name.js';
 import { computeFamilyStats } from './stats.js';
 import { findRelationship } from './kinship.js';
+import { giftAlertRelations, type GiftAlertRelation } from './gift-alerts.js';
 import { yearOf } from './dates.js';
 import { marriagesLatestFirst } from './marriage-order.js';
 
@@ -371,6 +372,7 @@ export function giftCoverPreviewHtml(
     const year = o.now.getFullYear();
     const data = giftProtectedData(source, settings.cut, settings.privacy, {
         photos: settings.photos, currentYear: year, lang: settings.letter.lang, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+        ...(settings.alertLists ? { alertLists: settings.alertLists } : {}),
     });
     const lang = settings.letter.lang;
     const recipients = settings.cut.recipients.filter(id => !!data.persons[id]);
@@ -398,6 +400,11 @@ export function giftCoverPreviewHtml(
         lang, recipients, names: people.map(x => x.name), parts: { ...p }, files,
         letter: giftResolvedLetter(source, settings), treeName: o.treeName, persons, photos: settings.photos,
         folder: names.folder, now: o.now,
+        // "Worth a look" (spec 189 §15) with the relations the package works out (V3).
+        ...((): { alertRelations?: GiftAlertRelation[] } => {
+            const relations = giftAlertRelations(data, recipients, lang);
+            return relations.length ? { alertRelations: relations } : {};
+        })(),
         shortened: giftShortensLiving(source, settings.cut, settings.privacy, year),
     });
 }

@@ -1,0 +1,190 @@
+/**
+ * The highlights of lists of people in a gift (spec 189 U4, §13, §16): which
+ * lists with a highlight the package carries (by default those for
+ * recipients, D2: never remembered), each as a fixed list in the state it has
+ * when the package is made, without the protected living (no mark, no note,
+ * not among the recommended), a list's note or a person's note that names a
+ * protected living person (the whole tree's, by name or P-number) left out,
+ * and what all that left out for the guide's summary (V6). The relation of
+ * each highlighted person to the recipient (V3) for the app's panel and tour.
+ * Pure: the guide and the package call it.
+ */
+
+import type { LineageIndex } from './lineage.js';
+import { buildLineages } from './lineage.js';
+import type { PersonId, PersonList, PersonListAlertSymbol, StromData } from './types.js';
+import { listIsAuto } from './person-lists-data.js';
+import { listDisplayName, listPersonIds } from './person-lists.js';
+import { livingNames, type CutOutside } from './gift-research-trace.js';
+import { findRelationship } from './kinship.js';
+import { shownName } from './person-name.js';
+import { getStringsForLang, type Language } from './strings.js';
+
+/** One list with a highlight as the gift would carry it. */
+export interface GiftAlertPlan {
+    listId: string;
+    name: string;
+    symbol: PersonListAlertSymbol;
+    /** For recipients (preselected); otherwise a work list. */
+    gift: boolean;
+    /** An automatic list: saved as it is when the package is made. */
+    auto: boolean;
+    /** The list's people in the gift's cut. */
+    inCut: number;
+    /** Of them the ones it carries (the protected living left out). */
+    people: PersonId[];
+    /** The protected living left out. */
+    omitted: number;
+    /** The list's note names a protected living person: left out. */
+    noteHidden: boolean;
+    /** Notes on people left out because they name a protected living person. */
+    personNotesHidden: number;
+    /** The list as the gift carries it (null: nobody left). */
+    list: PersonList | null;
+}
+
+/** The lists for recipients with a highlight: a gift's default choice (D2). */
+export function defaultGiftAlertLists(data: Pick<StromData, 'personLists'>): string[] {
+    return (data.personLists ?? []).filter(l => l.alert?.on && l.alert.gift).map(l => l.id);
+}
+
+/** Whether the tree has a list with a highlight at all. */
+export function hasAlertLists(data: Pick<StromData, 'personLists'>): boolean {
+    return (data.personLists ?? []).some(l => l.alert?.on);
+}
+
+function indexOf(source: StromData | LineageIndex): LineageIndex {
+    return 'rodByPerson' in source ? source : buildLineages(source);
+}
+
+/**
+ * Every list of the whole tree with a highlight on, as the gift of the cut
+ * `sub` (the cut's own tree, giftCutData) would carry it: its people in the
+ * cut (an automatic list's worked out on the whole tree), without `protectedIds`,
+ * its notes without the ones naming a protected living person of the whole
+ * tree (`outside`: the living outside the cut, as the output's protection
+ * knows them). The lists in the tree's order; for recipients first.
+ */
+export function planGiftAlerts(
+    source: StromData | LineageIndex, sub: StromData, protectedIds: ReadonlySet<PersonId>,
+    opts: { outside?: CutOutside; omittedLabel?: string } = {},
+): GiftAlertPlan[] {
+    const whole = 'rodByPerson' in source ? source.data : source;
+    const lists = (whole.personLists ?? []).filter(l => l.alert?.on);
+    if (lists.length === 0) return [];
+    let index: LineageIndex | null = null;
+    // A text that names a protected living person: the scrubber of the output changes it.
+    let names: ((text: string) => string) | null = null;
+    const namesProtected = (text: string): boolean => {
+        if (!names) {
+            const persons = { ...sub.persons };
+            for (const id of protectedIds) delete persons[id];
+            names = livingNames({ ...sub, persons }, sub, opts.omittedLabel ?? '…', opts.outside);
+        }
+        return names(text) !== text;
+    };
+    const out: GiftAlertPlan[] = [];
+    for (const l of lists) {
+        const auto = listIsAuto(l);
+        const ids = listPersonIds(index ??= indexOf(source), l);
+        const inCut = ids.filter(id => !!sub.persons[id] && !sub.persons[id].isPlaceholder);
+        const people = inCut.filter(id => !protectedIds.has(id));
+        const alert = l.alert!;
+        const noteHidden = !!alert.note && namesProtected(alert.note);
+        let personNotesHidden = 0;
+        const keep = new Set(people);
+        const notes = auto ? [] : (l.personNotes ?? []).filter(n => keep.has(n.person)).filter(n => {
+            if (!namesProtected(n.note)) return true;
+            personNotesHidden++;
+            return false;
+        });
+        let list: PersonList | null = null;
+        if (people.length > 0) {
+            const next: PersonList = structuredClone(l);
+            // A fixed list in the state of now (an automatic one without its rule).
+            next.dynamic = false;
+            delete next.rule;
+            delete next.custom;
+            delete next.customUnknown;
+            delete next.removed;
+            delete next.done;
+            delete next.checklist;
+            delete next.origin;
+            next.personIds = people;
+            if (notes.length) next.personNotes = notes; else delete next.personNotes;
+            const { note: _note, ...rest } = alert;
+            next.alert = { ...rest, ...(alert.note && !noteHidden ? { note: alert.note } : {}), on: true, gift: true, where: { card: true, table: false } };
+            // The name it shows (an automatic list's may come from its rule).
+            next.name = listDisplayName(l) || l.name;
+            list = next;
+        }
+        out.push({
+            listId: l.id, name: listDisplayName(l) || l.name, symbol: alert.symbol, gift: !!alert.gift, auto,
+            inCut: inCut.length, people, omitted: inCut.length - people.length, noteHidden, personNotesHidden, list,
+        });
+    }
+    return out.sort((a, b) => Number(b.gift) - Number(a.gift));
+}
+
+/**
+ * The gift's own tree with only the chosen lists (`chosen`: ids), each as its
+ * plan says; every other list of people stays out of the package (spec 189
+ * §13). Mutates and returns `sub`.
+ */
+export function applyGiftAlerts(sub: StromData, plans: readonly GiftAlertPlan[], chosen: readonly string[]): StromData {
+    const pick = new Set(chosen);
+    const lists = plans.filter(p => pick.has(p.listId) && p.list).map(p => p.list!);
+    if (lists.length) sub.personLists = lists; else delete sub.personLists;
+    return sub;
+}
+
+/** What the gift leaves out of the chosen lists (the guide's summary, V6). */
+export interface GiftAlertSummary {
+    lists: { listId: string; name: string; people: number }[];
+    /** People in all the chosen lists (each once). */
+    people: number;
+    omitted: { listId: string; name: string; count: number }[];
+    notesHidden: { listId: string; name: string }[];
+    personNotesHidden: number;
+}
+
+export function giftAlertSummary(plans: readonly GiftAlertPlan[], chosen: readonly string[]): GiftAlertSummary {
+    const pick = new Set(chosen);
+    const on = plans.filter(p => pick.has(p.listId) && p.people.length > 0);
+    return {
+        lists: on.map(p => ({ listId: p.listId, name: p.name, people: p.people.length })),
+        people: new Set(on.flatMap(p => p.people)).size,
+        omitted: plans.filter(p => pick.has(p.listId) && p.omitted > 0).map(p => ({ listId: p.listId, name: p.name, count: p.omitted })),
+        notesHidden: on.filter(p => p.noteHidden).map(p => ({ listId: p.listId, name: p.name })),
+        personNotesHidden: on.reduce((n, p) => n + p.personNotesHidden, 0),
+    };
+}
+
+/** A highlighted person's relation to a recipient, in the package's language (V3). */
+export interface GiftAlertRelation { person: PersonId; text: string }
+
+/**
+ * The relation of every person of the gift's lists to the recipients (V3):
+ * the term to the first recipient that has one ("great-great-uncle"), with
+ * the recipient's name for a couple. None for a person without a relation or
+ * a recipient. From the package's data (the protected tree).
+ */
+export function giftAlertRelations(data: StromData, recipients: readonly PersonId[], lang: Language): GiftAlertRelation[] {
+    const people = new Set<PersonId>();
+    for (const l of data.personLists ?? []) if (l.alert?.on) for (const id of l.personIds ?? []) people.add(id);
+    const present = recipients.filter(r => !!data.persons[r]);
+    if (people.size === 0 || present.length === 0) return [];
+    const A = getStringsForLang(lang).giftTree.alert;
+    const out: GiftAlertRelation[] = [];
+    for (const id of people) {
+        if (!data.persons[id] || present.includes(id)) continue;
+        for (const r of present) {
+            const k = findRelationship(data, r, id);
+            const term = k?.term[lang as keyof typeof k.term];
+            if (!term) continue;
+            out.push({ person: id, text: present.length > 1 ? A.relation(term, shownName(data.persons[r]) || '?') : term });
+            break;
+        }
+    }
+    return out;
+}

@@ -49,8 +49,10 @@ import { bookItalicFontCss } from '../book-font.js';
 import { bookOptionsFromMemory, loadBookMemory, pagesChoicesFromMemory } from '../book-memory.js';
 import {
     GIFT_CARDS, GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftBranchCandidates, giftCutData, giftCutIds, giftDepthCounts, giftIslandFamilies,
-    giftIslandsIn, giftProtectedData, type GiftBranch, type GiftCards, type GiftIslandFamily, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
+    giftAlertPlans, giftIslandsIn, giftProtectedData, type GiftBranch, type GiftCards, type GiftIslandFamily, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
 } from '../gift-tree.js';
+import { giftAlertSummary, planGiftAlerts, type GiftAlertPlan } from '../gift-alerts.js';
+import { alertsKey, alertSymbolHtml } from '../person-list-alerts.js';
 import { ancestorGenerations, descentParentIds } from '../lineage.js';
 import { isViewLinksMaster, loadViewLinks } from '../view-links.js';
 import type { ShownJoin } from '../gift-research-trace.js';
@@ -137,6 +139,9 @@ interface GiftUi {
     /** The branches' relation words, for these recipients. */
     relKey: string;
     rel: Map<PersonId, { kin: string; path: string }>;
+    /** The lists with a highlight as the package would carry them (spec 189 §13), for this cut and protection. */
+    alertKey?: string;
+    alertPlans?: GiftAlertPlan[];
     /** The preview's window listeners (its menu). */
     dropPreview: (() => void) | null;
     /** The package being made, or the end of the last making (§8); null: the steps. */
@@ -759,6 +764,26 @@ function branchRelation(u: GiftUi, b: GiftBranch): { kin: string; path: string }
     const out = { kin: kin && kin !== path ? kin : '', path };
     u.rel.set(b.siblingId, out);
     return out;
+}
+
+/**
+ * The lists with a highlight as the package would carry them (spec 189 §13, §16), computed again when the cut,
+ * the protection or the lists change. A batch: every list over the whole tree (each row's cut differs).
+ */
+function alertPlansOf(u: GiftUi): GiftAlertPlan[] {
+    const s = batchCommon(u);
+    const key = `${u.batch ? 'batch' : JSON.stringify(s.cut)}|${JSON.stringify(s.privacy)}|${alertsKey(u.data)}`;
+    if (u.alertKey === key && u.alertPlans) return u.alertPlans;
+    u.alertKey = key;
+    u.alertPlans = u.batch ? planGiftAlerts(u.data, u.data, new Set()) : giftAlertPlans(u.data, s.cut, s.privacy);
+    return u.alertPlans;
+}
+
+/** The lists the package carries now: the choice made, else the lists for recipients (D2). */
+function alertChosen(u: GiftUi): string[] {
+    const s = batchCommon(u);
+    const plans = alertPlansOf(u).filter(p => p.inCut > 0);
+    return s.alertLists ? plans.filter(p => s.alertLists!.includes(p.listId)).map(p => p.listId) : plans.filter(p => p.gift).map(p => p.listId);
 }
 
 export const giftTreeMethods = uiModule({
@@ -1456,6 +1481,8 @@ export const giftTreeMethods = uiModule({
         list.appendChild(this.giftFanSub(est.shapes));
         part('gedcom', s.parts.gedcom);
         left.appendChild(list);
+        // The lists with a highlight (spec 189 §13): which of them go into the package.
+        this.giftAlertLists(left);
 
         // Photos: with them (how many, how much) or without.
         left.appendChild(el('h3', 'gift-h3 gift-photos-h', K.photosH));
@@ -1839,6 +1866,82 @@ export const giftTreeMethods = uiModule({
         }, 400) as unknown as number;
     },
 
+    /**
+     * Step 4's "Highlights" (spec 189 §13): a row per list with a highlight that has people in the cut, ticked
+     * when the package carries it (by default the lists for recipients), with what it gives; without such a
+     * list a sentence and the way to the lists.
+     */
+    giftAlertLists(box: HTMLElement): void {
+        const u = ui!;
+        const s = batchCommon(u);
+        const A = strings.giftTree.alert;
+        const plans = alertPlansOf(u).filter(p => p.inCut > 0);
+        box.appendChild(el('h3', 'gift-h3 gift-ua-h', A.head));
+        if (plans.length === 0) {
+            const note = el('p', 'gift-note gift-ua-none', `${A.none} `);
+            const go = button('link-button gift-ua-go', A.noneLink, () => this.showPersonLists());
+            go.dataset.gk = 'alert-lists';
+            note.appendChild(go);
+            box.appendChild(note);
+            return;
+        }
+        const chosen = new Set(alertChosen(u));
+        const rows = el('div', 'gift-pt gift-ua');
+        for (const p of plans) {
+            const on = chosen.has(p.listId);
+            const row = el('label', `gift-pt-r ua-gift-row${on ? '' : ' is-off'}`);
+            const input = el('input');
+            input.type = 'checkbox';
+            input.checked = on;
+            input.dataset.gk = `alert-${p.listId}`;
+            input.dataset.list = p.listId;
+            input.disabled = p.people.length === 0;
+            input.addEventListener('change', () => {
+                const next = new Set(alertChosen(u));
+                if (input.checked) next.add(p.listId); else next.delete(p.listId);
+                s.alertLists = plans.map(x => x.listId).filter(id => next.has(id));
+                this.giftRender();
+            });
+            const text = el('span', 'gift-pt-x');
+            const t = el('span', 'gift-pt-t ua-gift-name');
+            t.innerHTML = alertSymbolHtml(p.symbol);
+            t.appendChild(el('span', 'ua-gift-lname', p.name));
+            const sub = [p.gift ? A.kindGift : A.kindWork, A.count(p.people.length, p.inCut) + (p.omitted ? `, ${A.omitted(p.omitted)}` : '')];
+            if (p.auto) sub.push(A.autoSaved);
+            text.append(t, el('span', 'gift-pt-d', sub.join(' · ')));
+            row.append(input, text, el('span', 'gift-pt-s', A.people(p.people.length)));
+            rows.appendChild(row);
+        }
+        box.append(rows, el('p', 'gift-note', A.note));
+    },
+
+    /** Step 6's row "Highlights" (spec 189 §13) and what the protection left out of them (V6). */
+    giftAlertReview(dl: HTMLElement, row: (dt: string, dd: string, step: number | null) => void): void {
+        const u = ui!;
+        const A = strings.giftTree.alert;
+        const plans = alertPlansOf(u);
+        if (!plans.some(p => p.inCut > 0)) return;
+        const sum = giftAlertSummary(plans, alertChosen(u));
+        row(A.head, sum.lists.length ? A.review(sum.people, sum.lists.length, sum.lists.map(l => l.name).join(', ')) : A.reviewNone, 4);
+        const dd = dl.lastElementChild as HTMLElement | null;
+        if (!dd) return;
+        dd.classList.add('ua-sum-line');
+        const lines: string[] = [];
+        const omitted = sum.omitted.reduce((n, o) => n + o.count, 0);
+        if (omitted) lines.push(A.leftOut(omitted, sum.omitted.map(o => `${o.name} ${o.count}`).join(', ')));
+        for (const n of sum.notesHidden) lines.push(A.noteHidden(n.name));
+        if (sum.personNotesHidden) lines.push(A.personNotesHidden(sum.personNotesHidden));
+        if (!lines.length) return;
+        const skip = el('p', 'vw-quiet ua-sum-skip', `${lines.join(' ')} `);
+        const fixId = sum.notesHidden[0]?.listId ?? plans.find(p => p.personNotesHidden > 0 && alertChosen(u).includes(p.listId))?.listId;
+        if (fixId) {
+            const fix = button('link-button gift-ua-fix', A.fix, () => this.showPersonLists({ listId: fixId }));
+            fix.dataset.gk = 'alert-fix';
+            skip.appendChild(fix);
+        }
+        dd.appendChild(skip);
+    },
+
     /** "From the family tree, not the whole tree: 84 people, 7 generations, the oldest ancestor …". */
     giftNumbersLine(): string {
         const u = ui!;
@@ -1928,6 +2031,7 @@ export const giftTreeMethods = uiModule({
             // The parts with the app: it opens in View mode (spec 153 §7, K2.1).
             if (i === 2 && s.parts.app) dl.lastElementChild?.appendChild(el('p', 'vw-quiet vw-gift-app', R.appBrowse));
         });
+        this.giftAlertReview(dl, row);
         left.appendChild(dl);
 
         // The archive's name (the default from the recipients and the year).
