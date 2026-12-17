@@ -103,7 +103,7 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit
 .ua-cover-p { display: grid; grid-template-columns: minmax(0, 1fr); padding: 7px 0; border-top: 1px solid var(--divider); }
 .ua-cover-pn { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .ua-cover-pn a { color: inherit; }
-.ua-cover-py { font-weight: 400; color: var(--text-light); margin-left: 6px; font-size: 13px; }
+.ua-cover-py { font-weight: 400; color: var(--text-light); margin-left: 6px; font-size: 13px; display: inline-block; white-space: nowrap; }
 .ua-cover-pr { font-size: 13px; color: var(--text-light); }
 .ua-cover-pt { font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ua-cover-more { margin: 6px 0 0; font-size: 13px; color: var(--text-light); }
