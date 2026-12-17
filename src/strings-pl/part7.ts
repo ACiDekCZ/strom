@@ -168,6 +168,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         primaryName: (a: string, b: string) => `Używane nazwisko: ${a} → ${b}`,
         primaryBirth: 'rodowe',
         primaryMarried: 'po ślubie',
+        primaryBoth: 'oba',
         primaryNone: '–',
         deletedPerson: (name: string) => `Usunięto osobę: ${name}`,
         createdPartnership: (p1: string, p2: string, status: string) => `Utworzono związek: ${p1} & ${p2} (${status})`,

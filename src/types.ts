@@ -666,8 +666,12 @@ export interface Person {
      * as with no choice, but sent to the research). Missing = no choice: the
      * married surname shows when there is one. Only with a non-empty
      * marriedSurname — without it the field is dropped (load and save).
-     * GEDCOM: `2 _STROM_PRIMARY Y` under the chosen NAME. Settings →
-     * "Surname display" 'birth' overrides it (src/person-name.ts).
+     * 'both' (spec 192) = both as one official name, "Jana Nováková
+     * Dvořáková": the married surname, a space, the birth one, with no note,
+     * whatever Settings → "Surname display" says.
+     * GEDCOM: `2 _STROM_PRIMARY Y` under the chosen NAME, `BOTH` for 'both'
+     * (src/ged-exporter.ts). Settings → "Surname display" 'birth' overrides
+     * 'married' (src/person-name.ts).
      */
     primaryName?: PrimaryName;
     /**
@@ -2837,8 +2841,12 @@ export type ThemeMode = 'light' | 'dark' | 'system';
  * person without a married surname shows the birth surname in all three.
  */
 export type SurnameDisplay = 'birth' | 'both' | 'married';
-/** Which surname a person goes by (Person.primaryName): the birth one or the married one. */
-export type PrimaryName = 'birth' | 'married';
+/**
+ * Which surname a person goes by (Person.primaryName): the birth one, the
+ * married one, or both as one official name (spec 192: "Jana Nováková
+ * Dvořáková", the married surname first, then the birth one).
+ */
+export type PrimaryName = 'birth' | 'married' | 'both';
 
 export type LanguageSetting = 'en' | 'cs' | 'de' | 'pl' | 'system';
 

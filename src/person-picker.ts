@@ -11,7 +11,7 @@ import { detailMatch } from './search-filter.js';
 import { findHousesByQuery, houseOfDetailMatch, type SearchHouses } from './house-search.js';
 import { houseTitle, type TreeHouse } from './houses.js';
 import { displayYear, shownYear } from './dates.js';
-import { nameHtml, surnameDisplay, shownName, shownNameParts, shownSurnameIsBirth, titlesShown, birthNoteText } from './person-name.js';
+import { nameHtml, surnameDisplay, shownName, shownNameParts, shownSurnameIsBirth, showsBothSurnames, titlesShown, birthNoteText } from './person-name.js';
 import { surnameForms, withSurnameRules } from './surnames.js';
 import { PickerDistinguisher } from './picker-distinguish.js';
 import {
@@ -265,6 +265,8 @@ export function filterAndSort(query: string, persons: Person[], data: StromData 
 export function hiddenSurnameMatchHtml(person: Person, query: string, data: StromData | null, display = surnameDisplay()): string {
     const married = person.marriedSurname?.trim();
     if (!married || person.isPlaceholder) return '';
+    // Both surnames shown as one official name (spec 192): nothing is hidden.
+    if (showsBothSurnames(person)) return '';
     if (shownNameParts(person, '', titlesShown(), display).birthNote) return '';
     const words = normalizeText(query.trim()).split(' ').filter(Boolean);
     if (!words.length) return '';

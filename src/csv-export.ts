@@ -79,7 +79,8 @@ export function buildPersonsCsv(data: StromData, orderSource: StromData = data):
             p.firstName, p.lastName, p.marriedSurname ?? '',
             // Which surname the person goes by: only with a married surname.
             p.marriedSurname?.trim() && p.primaryName === 'birth' ? s.primaryBirth
-                : p.marriedSurname?.trim() && p.primaryName === 'married' ? s.primaryMarried : '',
+                : p.marriedSurname?.trim() && p.primaryName === 'married' ? s.primaryMarried
+                : p.marriedSurname?.trim() && p.primaryName === 'both' ? s.primaryBoth : '',
             strings.gender[p.gender] ?? strings.gender.unknown,
             p.birthDate ?? '', p.birthPlace ?? '', p.birthAddress ?? '',
             // What the register adds to the death: kept as written.

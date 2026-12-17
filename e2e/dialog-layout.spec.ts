@@ -370,8 +370,8 @@ test('segment switches in dialogs: square inner buttons, the outer corners follo
     expect(m).toEqual([
         // Male | Female | Unknown (U01)
         { buttons: [first, square, last], container: true, clips: true },
-        // Surname in use: Birth | Married (spec 024)
-        { buttons: [first, last], container: true, clips: true },
+        // Surname in use: Birth | Married | Both (spec 024, 192)
+        { buttons: [first, square, last], container: true, clips: true },
     ]);
 });
 

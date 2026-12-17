@@ -394,8 +394,8 @@ export function migrateData(data: unknown): StromData {
                 || person.marriedFirstName.trim() === (person.firstName ?? '').trim())) {
             delete person.marriedFirstName;
         }
-        // Which surname the person goes by: 'birth' or 'married', and only
-        // with a married surname (anything else means no choice).
+        // Which surname the person goes by: 'birth', 'married' or 'both'
+        // (spec 192), and only with a married surname (anything else means no choice).
         if (person && typeof person === 'object' && 'primaryName' in person
             && (!isPrimaryName(person.primaryName) || !person.marriedSurname)) {
             delete person.primaryName;
@@ -3755,7 +3755,7 @@ class DataManagerClass {
         const primaryAfter = marriedAfter ? primaryAsked : undefined;
         if (primaryAfter !== person.primaryName) {
             const h = strings.auditLog;
-            const word = (v: PrimaryName | undefined): string => v === 'birth' ? h.primaryBirth : v === 'married' ? h.primaryMarried : h.primaryNone;
+            const word = (v: PrimaryName | undefined): string => v === 'birth' ? h.primaryBirth : v === 'married' ? h.primaryMarried : v === 'both' ? h.primaryBoth : h.primaryNone;
             changedFields.push(h.primaryName(word(person.primaryName), word(primaryAfter)));
         }
         if (updates.gender !== undefined && updates.gender !== person.gender) diff(strings.labels.gender, strings.gender[person.gender], strings.gender[updates.gender]);

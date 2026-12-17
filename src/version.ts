@@ -253,6 +253,10 @@
  *   field it does not know (a newer app's) and writes it back; an older app
  *   (3.37–3.39) drops the highlight on a change of the list (accepted, D1),
  *   so the bump makes it warn first.
+ *   Within v32 (spec 192, same release 3.39.0, no bump): Person.primaryName
+ *   'both', both surnames as one official name. The betas of 3.39.0 up to
+ *   beta.14 drop the value on load (no choice: the married surname shows);
+ *   no release of the app ever did.
  */
 export const STROM_DATA_VERSION = 32;
 

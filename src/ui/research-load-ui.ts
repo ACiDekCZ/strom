@@ -85,7 +85,7 @@ function noteDiffHtml(row: ValueChange): string | null {
 function valueText(row: ValueChange, value: string): string {
     if (!value) return row.field === 'person' ? '' : '–';
     if (row.field === 'gender') return isGender(value) ? strings.gender[value] : value;
-    if (row.field === 'primaryName') return value === 'birth' ? strings.auditLog.primaryBirth : value === 'married' ? strings.auditLog.primaryMarried : value;
+    if (row.field === 'primaryName') return value === 'birth' ? strings.auditLog.primaryBirth : value === 'married' ? strings.auditLog.primaryMarried : value === 'both' ? strings.auditLog.primaryBoth : value;
     return row.date ? formatFlexDate(value) || value : value;
 }
 

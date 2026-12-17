@@ -8806,8 +8806,9 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        /* With the birth surname's note the name may wrap (the note as one piece). */
-        .pm-name:has(.pn-note) { white-space: normal; text-wrap: pretty; }
+        /* With the birth surname's note the name may wrap (the note as one piece);
+           so may a name of both surnames (spec 192), at its hyphens or spaces only. */
+        .pm-name:has(.pn-note), .pm-name.pm-name--both { white-space: normal; text-wrap: pretty; }
         .pm-context {
             font-size: 12px;
             color: var(--text-light);
@@ -9675,15 +9676,18 @@
         .married-surname-row { margin-bottom: 12px; }
         .married-surname-hint[hidden] { display: none !important; }
         .married-surname-hint { display: block; margin-top: 5px; font-size: 12px; line-height: 1.4; color: var(--text-faint); text-wrap: pretty; }
-        /* Which surname the person goes by (Person.primaryName, spec 024):
-           Birth | Married under the filled married surname, the width of the
-           column, two equal halves (src/ui/person-modal.ts). */
+        /* Which surname the person goes by (Person.primaryName, spec 024, 192):
+           Birth | Married | Both under the filled married surname, the width
+           of the column, three equal parts while each label fits; a longer
+           word (German "Geburtsname" in the narrow desktop column) widens its
+           part, labels of two words wrap (src/ui/person-modal.ts). */
         .primary-name[hidden] { display: none !important; }
         .primary-name { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
         .primary-name-label { font-size: 12.5px; font-weight: 500; color: var(--text-light); }
-        .segment.primary-name-segment { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-        .primary-name-segment .segment-btn { min-height: 36px; padding: 4px 10px; font-size: 13.5px; text-align: center; text-wrap: balance; }
+        .segment.primary-name-segment { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); width: 100%; }
+        .primary-name-segment .segment-btn { min-height: 36px; padding: 4px 8px; font-size: 13.5px; text-align: center; text-wrap: balance; }
         .primary-name-hint { font-size: 12px; line-height: 1.4; color: var(--text-faint); text-wrap: pretty; }
+        .primary-name-hint[hidden] { display: none !important; }
         @media (pointer: coarse) { .primary-name-segment .segment-btn { min-height: 44px; } }
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .primary-name-segment .segment-btn { min-height: 44px; font-size: 15px; }
@@ -43091,8 +43095,12 @@
                                 <div class="segment sel-seg primary-name-segment" role="radiogroup" aria-labelledby="primary-name-label">
                                     <button type="button" class="segment-btn sel-opt" data-sel-form="seg" role="radio" data-primary="birth" data-i18n="person.primaryBirth"></button>
                                     <button type="button" class="segment-btn sel-opt" data-sel-form="seg" role="radio" data-primary="married" data-i18n="person.primaryMarried"></button>
+                                    <button type="button" class="segment-btn sel-opt" data-sel-form="seg" role="radio" data-primary="both" data-i18n="person.primaryBoth"></button>
                                 </div>
-                                <span class="primary-name-hint" data-i18n="person.primaryHint"></span>
+                                <!-- The hint of the choice made: after a divorce (Birth, Married), or
+                                     what Both writes and where another second surname goes (spec 192 K1.9). -->
+                                <span class="primary-name-hint" id="primary-name-hint" data-i18n="person.primaryHint"></span>
+                                <span class="primary-name-hint" id="primary-name-both-hint" data-i18n="person.primaryBothHint" hidden></span>
                             </div>
                         </div>
                     </div>

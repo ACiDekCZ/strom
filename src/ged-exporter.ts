@@ -26,7 +26,7 @@ import { allMedia, mediaSourceIds, personMediaIndex, placeKey as mediaPlaceKey, 
 import { researchHeaderLines, ResearchHeaderInfo, TitlesInGedcom } from './research-link.js';
 import { isPurePlaceholder } from './single-parent.js';
 import { StromData, Person, Partnership, PortraitSource, CoupleEvent, EventParticipant, Source, PersonId, OriginalIds, PartnershipId, LifeEventType, LifeEvent, ParticipantRole, PlaceGeo, Story, ParentChildRelType, MediaOriginal, Attachment, MaterialKind, MediaPlace, AlsoChildOf, FactStatus, ResearchFactOrigin, ResearchFactWas } from './types.js';
-import { coupleSides } from './model-values.js';
+import { bothSurnames, coupleSides } from './model-values.js';
 import { APP_VERSION } from './version.js';
 import { normalizeSha256 } from './sha256.js';
 import { sourceReadState } from './source-confirm.js';
@@ -135,6 +135,18 @@ export interface GedcomExportOptions {
      *   them from the line into the name (B-1); they stay in the app.
      */
     titles?: TitlesInGedcom;
+    /**
+     * A person whose official name is both surnames (Person.primaryName
+     * 'both', spec 192 K1.7): true writes that name first, as every program
+     * takes the first NAME for the person's name ("Jana /Nováková
+     * Dvořáková/" with `2 _STROM_PRIMARY BOTH`), then the birth name with
+     * `2 TYPE birth` and the married one with `2 TYPE married`; false writes
+     * the names as for any married person (birth first, then married) with
+     * `2 _STROM_PRIMARY BOTH` under the married one. Default: true for a
+     * file, false with `research` — a research reads the first NAME as the
+     * birth name (one before 192 would take "Nováková Dvořáková" for it).
+     */
+    bothNamesFirst?: boolean;
     /**
      * A source written from a reading of the research ("Read a document")
      * carries its marks: `1 _STROM_READING D…` + `2 _STROM_ENTRY e…`, and
@@ -1954,6 +1966,13 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         const notedBirth = notedFact(noted.structures, 'BIRT');
         const notedDeath = notedFact(noted.structures, 'DEAT');
         const notedName = notedFact(noted.structures, 'NAME');
+        const married = person.marriedSurname?.trim();
+        // Both surnames as one official name (spec 192), written first for a
+        // file (GedcomExportOptions.bothNamesFirst): only when it differs
+        // from the birth name and the NAME is the app's own.
+        const both = !!married && person.primaryName === 'both' && !person.isPlaceholder;
+        const bothFirst = both && (options.bothNamesFirst ?? !options.research) && !notedName.length
+            && bothSurnames(person) !== (person.lastName ?? '').trim();
 
         // Name. Placeholders are exported with an empty name so they re-import
         // as placeholders (lossless), instead of being dropped.
@@ -1966,14 +1985,19 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             if (from && knownImports.has(from)) lines.push(`2 ${IMPORT_TAG} ${from}`);
         } else if (person.isPlaceholder && (person.firstName === '?' || !person.firstName) && !person.lastName) {
             lines.push('1 NAME //');
+        } else if (bothFirst) {
+            // The official name of two surnames first, for every program (spec 192 K1.7).
+            pushName(lines, { ...person, firstName: person.marriedFirstName?.trim() || person.firstName, lastName: bothSurnames(person) }, options.titles, nameParts);
         } else {
             pushName(lines, person, options.titles, nameParts);
         }
         // Which surname the person goes by (Person.primaryName), Strom's mark
         // under the chosen NAME: the birth name (the first one) or the married
-        // one; none without a choice or a married surname.
-        const married = person.marriedSurname?.trim();
+        // one; none without a choice or a married surname. Both surnames
+        // (spec 192): `BOTH` under the first NAME when it is the name of two,
+        // else under the married one.
         if (married && person.primaryName === 'birth') lines.push(`2 ${PRIMARY_NAME_TAG} Y`);
+        if (bothFirst) lines.push(`2 ${PRIMARY_NAME_TAG} BOTH`);
         // The research's status of the name, back as it came (066 K6.3).
         pushStatus(lines, person.nameStatus);
         pushFactImport(person, 'name');
@@ -1985,6 +2009,11 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         const forms = nameFormsOf(person);
         const nicks = forms.filter(f => f.kind === 'nickname').map(f => f.value);
         if (nicks.length > 0) pushWrapped(lines, 2, 'NICK', nicks.join(', '));
+        // The birth name after the name of two, said to be the birth one.
+        if (bothFirst) {
+            pushName(lines, person, options.titles, nameParts);
+            lines.push('2 TYPE birth');
+        }
         // The surname after marriage as the name she had after it, right
         // after the primary one (the birth name), as the research writes it;
         // with its own given names when they are not the person's.
@@ -1999,6 +2028,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
                 if (!married.includes(',')) pushWrapped(lines, 2, 'SURN', married);
             }
             if (person.primaryName === 'married') lines.push(`2 ${PRIMARY_NAME_TAG} Y`);
+            if (both && !bothFirst) lines.push(`2 ${PRIMARY_NAME_TAG} BOTH`);
             pushStatus(lines, person.marriedNameStatus);
         }
         // Other forms of the name as further NAME lines — the first one above

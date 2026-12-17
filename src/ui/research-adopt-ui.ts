@@ -747,7 +747,7 @@ export const researchAdoptMethods = uiModule({
         // (A tree the research has not had yet: its citations in the order of K1.1, never the list's own.)
         // The images read as the text is written (ged-export-images.ts): the tree is never expanded whole.
         // Never another research's numbers (a copy of a research tree): each goes as the file's own and gets this one's (K5.4).
-        const exported = await exportGedcomWithImages(withoutResearchNumbers(choice.images ? data : stripMedia(data)), tree.name, { titles, sourceFields, citationMain: citations.citationMain, ...media });
+        const exported = await exportGedcomWithImages(withoutResearchNumbers(choice.images ? data : stripMedia(data)), tree.name, { titles, sourceFields, citationMain: citations.citationMain, ...media, bothNamesFirst: false });
         state.content = gedcomText(exported);
         phase({ step: 'taking' });
         let reply: { tree: string; head: string | null; ids: AdoptIds | null } | null = null;

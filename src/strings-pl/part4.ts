@@ -14,7 +14,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         menuTitle: 'Eksport CSV',
         menuDesc: 'Tabela osób dla Excela / Arkuszy Google',
         firstName: 'Imię', lastName: 'Nazwisko', marriedSurname: 'Nazwisko po ślubie', gender: 'Płeć',
-        primaryName: 'Używane nazwisko', primaryBirth: 'rodowe', primaryMarried: 'po ślubie',
+        primaryName: 'Używane nazwisko', primaryBirth: 'rodowe', primaryMarried: 'po ślubie', primaryBoth: 'oba',
         birthDate: 'Urodzenie', birthPlace: 'Miejsce urodzenia',
         birthAddress: 'Dom urodzenia',
         deathDate: 'Zgon', deathPlace: 'Miejsce zgonu',

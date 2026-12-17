@@ -116,7 +116,7 @@ export const SETTINGS_KEY = 'strom-settings';
 
 /** Whether a value is a valid Person.primaryName. */
 export function isPrimaryName(v: unknown): v is PrimaryName {
-    return v === 'birth' || v === 'married';
+    return v === 'birth' || v === 'married' || v === 'both';
 }
 
 /**
@@ -140,6 +140,18 @@ export function mergedPrimaryName(
     const theirs = isPrimaryName(other.primaryName) && other.marriedSurname?.trim() === married ? other.primaryName : undefined;
     if (keptMarriedBefore?.trim() === married) return own ?? theirs;
     return theirs ?? own;
+}
+
+/**
+ * The official surname of two (Person.primaryName 'both'): the married one, a
+ * space, the birth one ("Nováková Dvořáková"); one of them when the other is
+ * empty or both are the same. Each as typed.
+ */
+export function bothSurnames(person: Pick<Person, 'lastName' | 'marriedSurname'>): string {
+    const married = person.marriedSurname?.trim() ?? '';
+    const birth = (person.lastName ?? '').trim();
+    if (!birth || birth === married) return married;
+    return married ? `${married} ${birth}` : birth;
 }
 
 export const SURNAME_DISPLAYS: readonly SurnameDisplay[] = ['birth', 'both', 'married'];

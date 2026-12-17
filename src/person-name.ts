@@ -16,6 +16,14 @@
  *   both     birth            birth     "(dříve married)"
  *   married  none / married   married   none
  *   married  birth            birth     "(dříve married)"
+ *   any      both             married birth   none
+ *
+ * 'both' (spec 192) is the person's official name of two surnames, "Jana
+ * Nováková Dvořáková" (CZ civil code § 660 c: the common surname, then the
+ * one she had before): the married surname, a space, the birth one, in that
+ * fixed order, each exactly as typed (nothing is made feminine, nothing cut).
+ * The setting never overrides it — it is the name, not a way of showing it.
+ * Initials and sorting by the surname then go by the first one (the married).
  *
  * A married name with given names of its own (Person.marriedFirstName,
  * "Jana Kateřina" beside the birth name's "Jana") shows them whenever it
@@ -39,6 +47,9 @@ import { Person, SurnameDisplay, TreeNameDisplay } from './types.js';
 import { SettingsManager } from './settings.js';
 import { strings } from './strings.js';
 import { personInitials } from './initials.js';
+import { bothSurnames } from './model-values.js';
+
+export { bothSurnames };
 
 type Named = Pick<Person, 'firstName' | 'lastName' | 'titleBefore' | 'titleAfter' | 'marriedSurname' | 'primaryName'>
     & Partial<Pick<Person, 'marriedFirstName'>> & { isPlaceholder?: boolean };
@@ -95,8 +106,19 @@ function titlesOf(person: Named, show: boolean): { before: string; after: string
  */
 export function shownSurnameIsBirth(person: Named, display = surnameDisplay()): boolean {
     const married = person.isPlaceholder ? '' : person.marriedSurname?.trim() ?? '';
-    return !!married && (display === 'birth' || person.primaryName === 'birth');
+    if (!married || person.primaryName === 'both') return false;
+    return display === 'birth' || person.primaryName === 'birth';
 }
+
+/**
+ * Whether the person's name shows both surnames as one official name
+ * (Person.primaryName 'both' with a married surname, spec 192): "Jana
+ * Nováková Dvořáková". False for a placeholder and without a married surname.
+ */
+export function showsBothSurnames(person: Named): boolean {
+    return !person.isPlaceholder && person.primaryName === 'both' && !!person.marriedSurname?.trim();
+}
+
 
 /**
  * The name's shown parts: the given name with the title before it ("Ing.
@@ -117,14 +139,16 @@ export function shownNameParts(person: Named, emptyGiven = '', show = titlesShow
     const given = person.firstName || emptyGiven;
     const birth = person.lastName ?? '';
     const married = person.isPlaceholder ? '' : person.marriedSurname?.trim() ?? '';
-    const useMarried = !!married && display !== 'birth' && person.primaryName !== 'birth';
-    const surname = useMarried ? married : birth;
+    // Both as one official name (spec 192): whatever the setting, no note.
+    const both = !!married && person.primaryName === 'both';
+    const useMarried = both || (!!married && display !== 'birth' && person.primaryName !== 'birth');
+    const surname = both ? bothSurnames(person) : useMarried ? married : birth;
     // The married name with given names of its own shows them with it.
     const marriedGiven = useMarried ? person.marriedFirstName?.trim() : '';
     return {
         given: [before, marriedGiven || given].filter(Boolean).join(' '),
         surname: [surname, after].filter(Boolean).join(' '),
-        birthNote: useMarried && display === 'both' && birth.trim() && birth.trim() !== married ? birth.trim() : '',
+        birthNote: !both && useMarried && display === 'both' && birth.trim() && birth.trim() !== married ? birth.trim() : '',
         formerNote: !!married && person.primaryName === 'birth' && display !== 'birth' && married !== birth.trim() ? married : '',
     };
 }

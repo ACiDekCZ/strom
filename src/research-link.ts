@@ -2471,18 +2471,28 @@ export function researchLosesOf(data: StromData | null | undefined, features: re
 export const PRIMARY_NAME_FEATURE = 'person.primary';
 
 /**
+ * The bridge feature of a research that keeps both surnames as one official
+ * name (Person.primaryName 'both', `2 _STROM_PRIMARY BOTH`, spec 192;
+ * docs/ZADANI_VYZKUM_dvojite-prijmeni.md §3).
+ */
+export const PRIMARY_BOTH_FEATURE = 'person.primary.both';
+
+/**
  * Which surname a person goes by (Person.primaryName) that a research version
  * lacks. A research without `person.primary` in its `features` (not known =
  * an older research) does not keep the mark the app sends and gives the names
  * back without it: each person keeps the previous state's choice, matched by
  * REFN (as keepMarriedSurname matches them), as long as it still has a
  * married surname (none without one); a choice the version has stays. With
- * the feature the research decides (a removed mark included) and `next`
- * comes back as it is. Returns a new object when any person changed; neither
- * input is changed.
+ * the feature the research decides (a removed mark included) — except both
+ * surnames (spec 192), which only a research with `person.primary.both`
+ * keeps: from one without it a person keeps 'both' while the version has no
+ * choice of its own. With both features `next` comes back as it is. Returns
+ * a new object when any person changed; neither input is changed.
  */
 export function keepPrimaryName(next: StromData, previous: StromData, features: readonly string[] | null | undefined): StromData {
-    if (features?.includes(PRIMARY_NAME_FEATURE)) return next;
+    const knowsMark = !!features?.includes(PRIMARY_NAME_FEATURE);
+    if (knowsMark && features?.includes(PRIMARY_BOTH_FEATURE)) return next;
     const prevByRefn = uniqueRefns(previous);
     if (prevByRefn.size === 0) return next;
     let persons: StromData['persons'] | null = null;
@@ -2490,6 +2500,7 @@ export function keepPrimaryName(next: StromData, previous: StromData, features: 
         const prevId = prevByRefn.get(refn);
         const was = prevId ? previous.persons[prevId] : undefined;
         if (!was || !isPrimaryName(was.primaryName)) continue;
+        if (knowsMark && was.primaryName !== 'both') continue;
         const p = next.persons[id];
         if (!p || !p.marriedSurname?.trim() || isPrimaryName(p.primaryName)) continue;
         persons ??= { ...next.persons };

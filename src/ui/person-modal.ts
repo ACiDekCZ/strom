@@ -40,7 +40,7 @@ import { dataUrlByteSize } from '../photo.js';
 import { openPortraitEditor, type PortraitOtherFrame } from './portrait-editor.js';
 import { PendingPortrait, PortraitFileLink, PortraitOrigin, portraitCropOf, portraitOriginOf, portraitOriginImage, canEditPortrait, linkPortraitFile, portraitLinkImage } from './portrait-actions-ui.js';
 import { personInitials } from '../initials.js';
-import { shownName, shownNameOrEmpty, nameHtml } from '../person-name.js';
+import { shownName, shownNameOrEmpty, nameHtml, showsBothSurnames } from '../person-name.js';
 import { parseGedcom, convertToStrom, GedcomConversionResult } from '../ged-parser.js';
 import {
     validateJsonImport,
@@ -57,6 +57,7 @@ import { SettingsManager } from '../settings.js';
 import { lifelineChips, setLifelineChip, newLifelineCard } from '../lifeline-view.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog, MediaOriginal } from '../types.js';
 import { personSourceIds, isPrimaryName } from '../model-values.js';
+import type { PrimaryName } from '../types.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData } from '../crypto.js';
 import { validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue } from '../validation.js';
 import * as CrossTree from '../cross-tree.js';
@@ -708,6 +709,8 @@ export const personModalMethods = uiModule({
         if (nameEl) {
             if (first || last) nameEl.innerHTML = nameHtml(named, { former: true });
             else nameEl.textContent = strings.personModal.newPersonName;
+            // Both surnames (spec 192) make a long name: it wraps as one with a note does.
+            nameEl.classList.toggle('pm-name--both', !!(first || last) && showsBothSurnames(named));
         }
         this.updateHeaderAvatar();
     },
@@ -2203,10 +2206,12 @@ export const personModalMethods = uiModule({
     },
 
     /**
-     * The choice of the surname in use (Person.primaryName, spec 024): Birth |
-     * Married under the filled married surname. Emptying the field drops the
-     * choice (typed again, it starts at Married, as the person shows then). A
-     * locked person sees it, disabled, without the hint.
+     * The choice of the surname in use (Person.primaryName, spec 024, 192):
+     * Birth | Married | Both under the filled married surname. Emptying the
+     * field drops the choice (typed again, it starts at Married, as the person
+     * shows then). The hint says what the choice made is for: after a divorce,
+     * or with Both, that both make one official name and where another second
+     * surname goes (K1.9). A locked person sees it, disabled, without a hint.
      */
     refreshPrimaryNameChoice(visible: boolean, readOnly: boolean): void {
         const box = document.getElementById('primary-name-choice');
@@ -2224,12 +2229,14 @@ export const personModalMethods = uiModule({
             btn.tabIndex = on ? 0 : -1;
             btn.disabled = readOnly;
         });
-        const hint = box.querySelector<HTMLElement>('.primary-name-hint');
-        if (hint) hint.hidden = readOnly;
+        const hint = document.getElementById('primary-name-hint');
+        if (hint) hint.hidden = readOnly || active === 'both';
+        const bothHint = document.getElementById('primary-name-both-hint');
+        if (bothHint) bothHint.hidden = readOnly || active !== 'both';
     },
 
     /** Choose the surname in use in the open form (said outright, Married too). */
-    choosePrimaryName(value: 'birth' | 'married', focus = false): void {
+    choosePrimaryName(value: PrimaryName, focus = false): void {
         const person = this.currentId ? DataManager.getPerson(this.currentId) : null;
         if (person && DataManager.isPersonLocked(person.id)) return;
         this.primaryNameDraft = value;
@@ -2238,7 +2245,7 @@ export const personModalMethods = uiModule({
         this.updatePersonModalName();
     },
 
-    /** Wire the Birth | Married radios once: click, ←/→ and Space (listeners survive reopening). */
+    /** Wire the Birth | Married | Both radios once: click, ←/→ and Space (listeners survive reopening). */
     setupPrimaryNameChoice(): void {
         const box = document.getElementById('primary-name-choice');
         if (!box || box.dataset.wired) return;
@@ -2250,8 +2257,10 @@ export const personModalMethods = uiModule({
             btn.addEventListener('keydown', (e: KeyboardEvent) => {
                 if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                     e.preventDefault();
-                    // Two options: an arrow either way moves to the other one.
-                    this.choosePrimaryName(value === 'birth' ? 'married' : 'birth', true);
+                    // The next option that way, round at the ends (as radios do).
+                    const order: PrimaryName[] = ['birth', 'married', 'both'];
+                    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+                    this.choosePrimaryName(order[(order.indexOf(value) + step + order.length) % order.length], true);
                 } else if (e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
                     this.choosePrimaryName(value);

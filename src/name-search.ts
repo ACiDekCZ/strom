@@ -10,6 +10,7 @@
 import { Person, StromData } from './types.js';
 import { surnameForms } from './surnames.js';
 import { normalizeName } from './merge/matching.js';
+import { bothSurnames } from './model-values.js';
 
 /**
  * Lowercase, strip diacritics and punctuation, collapse whitespace (the same
@@ -28,6 +29,8 @@ export function searchableSurnames(person: Person, data: StromData | null | unde
     const forms = [
         ...formsOf(person.lastName ?? ''),
         ...(person.marriedSurname ? formsOf(person.marriedSurname) : []),
+        // Both surnames as one official name (spec 192 K1.3): found under it whole too.
+        ...(person.marriedSurname?.trim() && person.primaryName === 'both' ? [bothSurnames(person)] : []),
     ];
     const out: string[] = [];
     for (const f of forms) {

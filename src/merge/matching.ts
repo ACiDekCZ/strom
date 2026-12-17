@@ -4,9 +4,9 @@
  */
 
 import { parseFlexDate, yearOf } from '../dates.js';
-import { PersonId, Person, Partnership, StromData } from '../types.js';
+import { PersonId, Person, Partnership, PrimaryName, StromData } from '../types.js';
 import { sameImageSync } from '../image-equal.js';
-import { gendersCompatible } from '../model-values.js';
+import { bothSurnames, gendersCompatible } from '../model-values.js';
 import { sameSurname, withSurnameRules } from '../surnames.js';
 import { detectPartnershipConflicts, AUTO_CONFIRM_SCORE, incomingAddedAsNew, existingTargetOf } from './executor.js';
 import { fileRecordKeys, idEvidence, sameFileRecord, strongIdIndex, StrongIdIndex } from './id-match.js';
@@ -319,15 +319,17 @@ function firstNamesMatchNow(name1: string, name2: string): FirstNamesResult {
 }
 
 /** The written-name fields matching reads. */
-type SurnameFields = { lastName: string; marriedSurname?: string; nameVariants?: string[] };
+type SurnameFields = { lastName: string; marriedSurname?: string; nameVariants?: string[]; primaryName?: PrimaryName };
 
 /**
  * What is actually written for this person: their surname, their surname
- * after marriage (another program may keep that one as THE surname) and
- * their own spellings.
+ * after marriage (another program may keep that one as THE surname), both as
+ * one official name (spec 192 K1.3: another program's file has "Nováková
+ * Dvořáková" as one surname) and their own spellings.
  */
 function writtenSurnames(person: SurnameFields): string[] {
-    return [person.lastName, person.marriedSurname ?? '', ...(person.nameVariants ?? [])].filter(Boolean);
+    const both = person.primaryName === 'both' && person.marriedSurname?.trim() ? bothSurnames(person) : '';
+    return [person.lastName, person.marriedSurname ?? '', both, ...(person.nameVariants ?? [])].filter(Boolean);
 }
 
 /** The surname fields bestLastNameMatch reads, as one key. */
@@ -335,7 +337,7 @@ function surnameSignature(person: SurnameFields): string {
     const cache = matchPass?.signatures;
     let key = cache?.get(person);
     if (key === undefined) {
-        key = JSON.stringify([person.lastName, person.marriedSurname ?? null, person.nameVariants ?? null]);
+        key = JSON.stringify([person.lastName, person.marriedSurname ?? null, person.nameVariants ?? null, person.primaryName === 'both' ? 'both' : null]);
         cache?.set(person, key);
     }
     return key;

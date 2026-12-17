@@ -1745,6 +1745,14 @@ interface GedcomIndividual {
      * variant k; follows the swap of a married name put first.
      */
     primaryMark?: number;
+    /**
+     * The first mark says both surnames (`2 _STROM_PRIMARY BOTH`, spec 192):
+     * Person.primaryName 'both' with a married surname, whichever NAME it
+     * is under. Under the first NAME beside a `TYPE birth` one, that first
+     * NAME is the official name of two, which the model makes up again
+     * (dropped, the birth name becomes the primary one).
+     */
+    primaryMarkBoth?: boolean;
     /** Which surname the person goes by (Person.primaryName), set with the married surname. */
     primaryName?: PrimaryName;
     /** A description the file wrote instead of the given name — goes to the note. */
@@ -2633,8 +2641,9 @@ function chooseLastMarriageName(data: StromData, person: Person, names: readonly
     if (back && !variants.some(v => key(v) === key(back))) variants.push(back);
     if (variants.length > 0) person.nameVariants = variants;
     else delete person.nameVariants;
-    if (now.marked) person.primaryName = 'married';
-    else if (person.primaryName === 'married') delete person.primaryName;
+    // Both surnames (spec 192) marked on a married name go with the mark as well.
+    if (now.marked) person.primaryName = person.primaryName === 'both' ? 'both' : 'married';
+    else if (person.primaryName === 'married' || (person.primaryName === 'both' && was.marked)) delete person.primaryName;
 }
 
 function readMarriedSurname(
@@ -2696,7 +2705,9 @@ function readMarriedSurname(
         // A mark there is on the married name too (it is that name).
         dropVariant(k);
     }
-    if (indi.primaryMark === -1) indi.primaryName = 'birth';
+    // Both surnames (spec 192): the mark under whichever NAME, with the married surname.
+    if (indi.primaryMarkBoth && (indi.primaryMark !== undefined || markedMarried)) indi.primaryName = 'both';
+    else if (indi.primaryMark === -1) indi.primaryName = 'birth';
     else if (markedMarried) indi.primaryName = 'married';
 }
 
@@ -5207,9 +5218,11 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         } else if (tag === PRIMARY_NAME_TAG) {
                             // 2 _STROM_PRIMARY Y: the name the person goes by
                             // (Person.primaryName, resolved with the married
-                            // surname). The first mark counts.
-                            if (currentNameSlot !== null && indi.primaryMark === undefined && /^(y|yes)$/i.test(value.trim())) {
+                            // surname); BOTH: both surnames (spec 192). The first mark counts.
+                            const both = /^both$/i.test(value.trim());
+                            if (currentNameSlot !== null && indi.primaryMark === undefined && (both || /^(y|yes)$/i.test(value.trim()))) {
                                 indi.primaryMark = currentNameSlot;
+                                if (both) indi.primaryMarkBoth = true;
                             }
                         } else if (NAME_PART_TAGS.has(tag) && currentNameSlot !== null && value.trim()) {
                             // 2 GIVN / SURN / SPFX / NPFX / NSFX: the name's own parts.
@@ -5525,6 +5538,29 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 fam.recordLines = structureAt(fam.recordLine).slice(1);
             }
         }
+    }
+
+    // The official name of two surnames a file put first (spec 192 K1.7:
+    // `2 _STROM_PRIMARY BOTH` under the first NAME, the birth one beside it
+    // with `TYPE birth`): the model keeps the two surnames, not the name made
+    // of them. The birth name becomes the primary one and the first NAME
+    // goes; the mark stays as both. Without a birth NAME beside it the first
+    // NAME stays as written (one surname of two words).
+    for (const indi of individuals.values()) {
+        if (!indi.primaryMarkBoth || indi.primaryMark !== -1) continue;
+        const k = indi.variantNameTypes.findIndex(t => t === 'birth' || t === 'maiden');
+        if (k < 0) continue;
+        indi.name = indi.nameVariants[k];
+        indi.primaryNameType = 'birth';
+        indi.primaryNameParts = indi.variantNameParts[k];
+        // Facts of the name (its status) stay the first NAME's: the file writes them there.
+        const birthStatus = indi.variantNameStatus?.[k];
+        if (!indi.nameStatus && birthStatus) indi.nameStatus = birthStatus;
+        indi.nameVariants.splice(k, 1);
+        indi.variantNameTypes.splice(k, 1);
+        indi.variantNameParts.splice(k, 1);
+        indi.variantNameStatus?.splice(k, 1);
+        indi.variantNameKinds?.splice(k, 1);
     }
 
     // A person's surname here is the birth one (a woman's maiden name). A file

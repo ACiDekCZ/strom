@@ -289,8 +289,8 @@ describe('the choice in the data', () => {
     };
 
     it('a load keeps birth / married with a married surname and drops anything else', () => {
-        expect(isPrimaryName('birth') && isPrimaryName('married')).toBe(true);
-        for (const bad of ['', 'Birth', 'both', 42, null, { x: 1 }]) {
+        expect(isPrimaryName('birth') && isPrimaryName('married') && isPrimaryName('both')).toBe(true);
+        for (const bad of ['', 'Birth', 'BOTH', 42, null, { x: 1 }]) {
             expect(isPrimaryName(bad)).toBe(false);
             const loaded = migrateData({ persons: { j: { ...jana(), primaryName: bad } }, partnerships: {} });
             expect('primaryName' in loaded.persons[toPersonId('j')]).toBe(false);

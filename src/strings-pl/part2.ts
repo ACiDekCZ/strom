@@ -236,7 +236,9 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         primaryName: 'Używane nazwisko',
         primaryBirth: 'Rodowe',
         primaryMarried: 'Po ślubie',
+        primaryBoth: 'Oba',
         primaryHint: 'Np. po rozwodzie z powrotem do nazwiska rodowego.',
+        primaryBothHint: 'Oba nazwiska jako jedno nazwisko urzędowe: po ślubie, potem rodowe. Inne drugie nazwisko niż rodowe (z wcześniejszego małżeństwa, w innej kolejności lub z łącznikiem) wpisuje się w całości jako nazwisko po ślubie, z wyborem Po ślubie.',
         marriedSurnameHint: 'Nazwisko rodowe powyżej to nazwisko z urodzenia; nazwisko przyjęte po ślubie wpisuje się tutaj.',
     },
 
