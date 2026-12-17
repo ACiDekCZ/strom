@@ -29,6 +29,9 @@ import type {
     CustomRule, Partnership, PartnershipId, Person, PersonId, PersonList, PersonListRule, RuleCond, RuleGroup, RuleNode, StromData, TreeId,
 } from '../types.js';
 import { STROM_DATA_VERSION } from '../version.js';
+// Static, not inside the tests: the first import of a UI module takes seconds under load (the test's 5 s).
+import { exportToGedcom } from '../ged-exporter.js';
+import { listOriginText } from '../ui/person-lists-ui.js';
 
 const id = (s: string) => s as PersonId;
 const uid = (s: string) => s as PartnershipId;
@@ -525,7 +528,6 @@ describe('K1.8 storage an older app reads', () => {
     });
 
     it('lists are not part of a GEDCOM export (nothing to lose there)', async () => {
-        const { exportToGedcom } = await import('../ged-exporter.js');
         const data = family();
         data.personLists = [stored()];
         const ged = exportToGedcom(data).content;
@@ -540,7 +542,6 @@ describe('Findings of the check of spec 136 (N3, N4)', () => {
     const newer = { v: 2, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'zodiac', p: { sign: 'leo' } }] }, by: { x: [1, 2] } };
 
     it('N3: a built-in template is named in the UI language, a template of the device or an unknown one by its stored name', async () => {
-        const { listOriginText } = await import('../ui/person-lists-ui.js');
         const near = stored({ origin: { by: 'template', template: 'nearPlace', name: 'From a place and surroundings', at: AT } });
         const own = stored({ origin: { by: 'template', template: 'own:t1', name: 'Mill villages', at: AT } });
         const unknown = stored({ origin: { by: 'template', template: 'zodiac', name: 'By the stars', at: AT } });
