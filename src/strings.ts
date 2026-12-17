@@ -29663,7 +29663,7 @@ const stringsCZ: StringsType = {
             placeFallback: '‹obec›',
             estimate: (a: number, b: number) => `Odhad: asi ${a}–${b} min`,
             create: 'Vytvořit seznam',
-            creating: 'Vytvářím seznam',
+            creating: 'Seznam se vytváří',
             whyEmpty: 'Chybí zadání',
             whyTaken: 'Seznam s tímto jménem už je',
             whyOver: 'Zadání je delší než 2 000 znaků',
