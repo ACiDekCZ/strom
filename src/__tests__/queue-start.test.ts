@@ -8,6 +8,8 @@ import {
     startQueueWork, queueStartOf, queueStarting, queueStartsOf, noteQueueStartStatus, retryQueueStart, resetQueueStarts, runStartProven,
     QUEUE_START_MS, type QueueStartLaunch,
 } from '../ui/queue-start.js';
+// Static on purpose: importing a UI module inside a test spent its 5 s timeout under load (B083).
+import { researchLiveMethods } from '../ui/research-live-ui.js';
 
 const RID = 'R-QUEUE';
 
@@ -146,7 +148,6 @@ describe('Try again of a run with its own agent, model and effort (spec 181 §3)
         // beginRunWork reads the page only for where Now is seen and a placeholder element of the launch.
         g.document = { getElementById: () => null, createElement: () => ({}), addEventListener: () => undefined, removeEventListener: () => undefined, querySelector: () => null, querySelectorAll: () => [] };
         try {
-            const { researchLiveMethods } = await import('../ui/research-live-ui.js');
             const url = 'strom-research://work?tree=R-QUEUE&do=tasks&task=T0412,T0413&agent=opencode&model=&effort=high';
             const launchResearchLink = vi.fn(() => new Promise(r => setTimeout(() => r('limit'), QUEUE_START_MS)));
             const ui = {

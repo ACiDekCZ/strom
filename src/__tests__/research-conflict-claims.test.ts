@@ -19,6 +19,9 @@ import { claimsCardView } from '../research-conflict-card.js';
 import { claimOwnHtml, decideReasonHtml } from '../ui/decide-reason.js';
 import { ResearchConflict } from '../types.js';
 import { waitingConflictFields } from '../research-link.js';
+// Static on purpose: importing a UI module inside a test spent its 5 s timeout under load (B083).
+import { claimsDecidedWhere } from '../ui/conflict-claims-ui.js';
+import { setLanguage } from '../strings.js';
 
 const HEAD_A = 'a'.repeat(40);
 const HEAD_B = 'b'.repeat(40);
@@ -269,9 +272,7 @@ describe('a conflict of the sources in Awaiting action (spec 177 V6)', () => {
 });
 
 describe('where a conflict of the sources was decided (1209)', () => {
-    it('on a paired device: its name (or "another device" without one); in the app otherwise', async () => {
-        const { claimsDecidedWhere } = await import('../ui/conflict-claims-ui.js');
-        const { setLanguage } = await import('../strings.js');
+    it('on a paired device: its name (or "another device" without one); in the app otherwise', () => {
         setLanguage('cs');
         expect(claimsDecidedWhere(true, 'Telefon Evy')).toBe('na zařízení Telefon Evy');
         expect(claimsDecidedWhere(true, ' ')).toBe('na jiném zařízení');

@@ -377,37 +377,39 @@ function checkCombination(days: DiaryDay[], f: DiaryFilters, changes: DiaryChang
     }
 }
 
+/**
+ * One test for each direction and kind, the person, place and search combinations inside: all 3 200 combinations of
+ * a day in one test spent its 5 s timeout under load (B083); the combinations and their checks stay the same.
+ */
+function eachLineAndKind(name: string, lines: string[], kinds: DiaryKind[][], run: (line: string, k: DiaryKind[]) => void): void {
+    for (const line of lines) {
+        for (const k of kinds) it(`${name}: ${line} × [${k.join(', ')}]`, () => run(line, k));
+    }
+}
+
 describe('diaryFoundOf: every combination counts what it draws (K5.7)', () => {
     const kinds: DiaryKind[][] = [[], ['persons'], ['sources'], ['stories'], ['vain'], ['waiting'], ['persons', 'vain'], ['waiting', 'stories']];
     const places: (DiaryPlace | undefined)[] = [
         undefined, { kind: 'book', name: 'Dolní Vranov 9' }, { kind: 'place', name: 'vranov' }, { kind: 'archive', name: 'Land archive' },
     ];
 
-    it('the sample day: direction × kind × person × archive or place × search', () => {
+    eachLineAndKind('the sample day: direction × kind × person × archive or place × search', ['all', 'G1', 'G2', 'none', 'G9'], kinds, (line, k) => {
         const days = [sampleDay()];
-        for (const line of ['all', 'G1', 'G2', 'none', 'G9']) {
-            for (const k of kinds) {
-                for (const person of [undefined, 'P0101', 'P0091', 'P0093']) {
-                    for (const place of places) {
-                        for (const q of ['', 'zbořil', 'dolni vranov 1838', 'census', 'xyzzy']) {
-                            checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, CHANGES, q);
-                        }
-                    }
+        for (const person of [undefined, 'P0101', 'P0091', 'P0093']) {
+            for (const place of places) {
+                for (const q of ['', 'zbořil', 'dolni vranov 1838', 'census', 'xyzzy']) {
+                    checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, CHANGES, q);
                 }
             }
         }
     });
 
-    it('the big day: direction × kind × person × archive or place × search', () => {
+    eachLineAndKind('the big day: direction × kind × person × archive or place × search', ['all', 'G1', 'none'], [[], ['persons'], ['vain'], ['waiting']], (line, k) => {
         const days = [bigDay()];
-        for (const line of ['all', 'G1', 'none']) {
-            for (const k of [[], ['persons'], ['vain'], ['waiting']] as DiaryKind[][]) {
-                for (const person of [undefined, 'P01000', 'P0101']) {
-                    for (const place of [undefined, { kind: 'book', name: 'Book' }, { kind: 'archive', name: 'Land archive' }, { kind: 'place', name: 'Dolní Vranov' }] as (DiaryPlace | undefined)[]) {
-                        for (const q of ['', 'person 1', 'question']) {
-                            checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, [], q);
-                        }
-                    }
+        for (const person of [undefined, 'P01000', 'P0101']) {
+            for (const place of [undefined, { kind: 'book', name: 'Book' }, { kind: 'archive', name: 'Land archive' }, { kind: 'place', name: 'Dolní Vranov' }] as (DiaryPlace | undefined)[]) {
+                for (const q of ['', 'person 1', 'question']) {
+                    checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, [], q);
                 }
             }
         }
@@ -785,24 +787,22 @@ describe('Strom Research 1.39 in the diary (Q1, Q2, Q4, D2)', () => {
         expect(one.waiting[0].awaits).toEqual({ kind: 'images', book: 'Matriky 1840–1870', bookId: 'B3', pages: '40–45' });
     });
 
-    it('every combination counts what it draws (K5.7), with the sources and stories of the sessions', () => {
-        const days = [newShapeDay()];
+    {
         const kinds: DiaryKind[][] = [[], ['persons'], ['sources'], ['stories'], ['vain'], ['waiting']];
         const places: (DiaryPlace | undefined)[] = [
             undefined, { kind: 'archive', name: 'Archiv Dolní Vranov', id: 'R2' }, { kind: 'book', name: 'Census 1890', id: 'B4' }, { kind: 'place', name: 'vranov' },
         ];
-        for (const line of ['all', 'G1', 'G2', 'none']) {
-            for (const k of kinds) {
-                for (const person of [undefined, 'P0001', 'P0002', 'P0003']) {
-                    for (const place of places) {
-                        for (const q of ['', 'wedding', 'census', 'xyzzy']) {
-                            checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, NEW_CHANGES, q);
-                        }
+        eachLineAndKind('every combination counts what it draws (K5.7), with the sources and stories of the sessions', ['all', 'G1', 'G2', 'none'], kinds, (line, k) => {
+            const days = [newShapeDay()];
+            for (const person of [undefined, 'P0001', 'P0002', 'P0003']) {
+                for (const place of places) {
+                    for (const q of ['', 'wedding', 'census', 'xyzzy']) {
+                        checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, NEW_CHANGES, q);
                     }
                 }
             }
-        }
-    });
+        });
+    }
 
     it('a period: a source added on two days is one', () => {
         const a = newShapeDay();

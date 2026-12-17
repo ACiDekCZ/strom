@@ -12,6 +12,10 @@ import { dismissalFor, sanitizeQualityDismissed, visibleValidation } from '../qu
 import { buildBuiltinReport, sanitizeHealthReports, type BuiltinFacts } from '../tree-health.js';
 import { setLanguage, strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
+// Static on purpose: importing a UI module inside a test spent its 5 s timeout under load (B083).
+import { healthErrorsMethods } from '../ui/tree-health-errors-ui.js';
+import { treeHealthMethods } from '../ui/tree-health-ui.js';
+import { consistencyFindingSubject } from '../ui/tree-overview.js';
 import type { HouseUserData, Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 
 function person(id: string, first: string, last: string, gender: Person['gender'], o: Partial<Person> = {}): Person {
@@ -195,7 +199,7 @@ describe('"Not an error" keys of house findings', () => {
         expect(en.some(k => k.includes('belokamen|16 · čp. 9 · čp. 16'))).toBe(true);
     });
 
-    it('a house\'s mark is kept without people (the house\'s id), other marks still need people; shown by the house', async () => {
+    it('a house\'s mark is kept without people (the house\'s id), other marks still need people; shown by the house', () => {
         const data = village({ houses: JOINED, late9: true });
         const overlap = ofType(houseIssues(data), 'houseNumbersOverlap')[0];
         const mark = dismissalFor(overlap, '2026-11-28T10:00:00Z');
@@ -203,7 +207,6 @@ describe('"Not an error" keys of house findings', () => {
         const kept = sanitizeQualityDismissed([mark, { kind: 'placeSpelling', persons: [], subject: 'Bělokamen' }, { kind: 'houseNoLocation', persons: [] }]);
         expect(kept).toEqual([mark]);
         expect(visibleValidation(validateTreeData(data, { houseResearch: null }), { qualityDismissed: kept }).issues.some(i => i.type === 'houseNumbersOverlap')).toBe(false);
-        const { healthErrorsMethods } = await import('../ui/tree-health-errors-ui.js');
         const what = (healthErrorsMethods as unknown as { qualityMarkWhat(m: object, d: StromData): string }).qualityMarkWhat;
         expect(what.call(healthErrorsMethods, mark, data).replace(/\u00a0/g, ' ')).toBe('Bělokamen čp. 16 · čp. 9 · čp. 16');
     });
@@ -236,8 +239,7 @@ describe('the report\'s row Houses', () => {
         expect(sanitizeHealthReports([r])?.[0]?.sources.find(s => s.id === 'houses')).toMatchObject({ count: 3, traces: 3 });
     });
 
-    it('renders its words and the link to Data issues', async () => {
-        const { treeHealthMethods } = await import('../ui/tree-health-ui.js');
+    it('renders its words and the link to Data issues', () => {
         const fake = { escapeHtml: (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') };
         const row = (src: object) => (treeHealthMethods as unknown as {
             healthSourceRow(r: unknown, s: object): { label: string; value: string; go: string };
@@ -256,8 +258,7 @@ describe('the report\'s row Houses', () => {
 
 describe('the actions of a house finding (Data issues)', () => {
     type Extra = { actionsHtml?: string } | null;
-    const extraOf = async (issue: ValidationIssue, readOnly = false): Promise<Extra> => {
-        const { healthErrorsMethods } = await import('../ui/tree-health-errors-ui.js');
+    const extraOf = (issue: ValidationIssue, readOnly = false): Extra => {
         const fake = { escapeHtml: (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), healthReadOnly: () => readOnly };
         return (healthErrorsMethods as unknown as { houseCheckRowExtra(i: ValidationIssue, t: string): Extra })
             .houseCheckRowExtra.call(fake, issue, 't1');
@@ -265,33 +266,32 @@ describe('the actions of a house finding (Data issues)', () => {
     const data = village({ houses: JOINED, late9: true, noTown: true });
     const issue = (type: string): ValidationIssue => ofType(houseIssues(data), type)[0];
 
-    it('an overlap: House › on its numbers and Split the house… in the open tree', async () => {
+    it('an overlap: House › on its numbers and Split the house… in the open tree', () => {
         vi.spyOn(TreeManager, 'getActiveTreeId').mockReturnValue('t1' as ReturnType<typeof TreeManager.getActiveTreeId>);
-        const html = (await extraOf(issue('houseNumbersOverlap')))!.actionsHtml!;
+        const html = (extraOf(issue('houseNumbersOverlap')))!.actionsHtml!;
         expect(html).toContain('data-vq="openHouse" data-house="belokamen|16" data-section="numbers"');
         expect(html).toContain('data-vq="splitHouse"');
         expect(html).toContain(strings.houses.integration.splitHouse);
     });
 
-    it('another tree than the open one, or read-only: no split', async () => {
+    it('another tree than the open one, or read-only: no split', () => {
         vi.spyOn(TreeManager, 'getActiveTreeId').mockReturnValue('t2' as ReturnType<typeof TreeManager.getActiveTreeId>);
-        expect((await extraOf(issue('houseNumbersOverlap')))!.actionsHtml).not.toContain('splitHouse');
+        expect((extraOf(issue('houseNumbersOverlap')))!.actionsHtml).not.toContain('splitHouse');
         vi.spyOn(TreeManager, 'getActiveTreeId').mockReturnValue('t1' as ReturnType<typeof TreeManager.getActiveTreeId>);
-        expect((await extraOf(issue('houseNumbersOverlap'), true))!.actionsHtml).not.toContain('splitHouse');
+        expect((extraOf(issue('houseNumbersOverlap'), true))!.actionsHtml).not.toContain('splitHouse');
     });
 
-    it('no location: House › on its map; a number without a town: Edit… the fact (not read-only)', async () => {
+    it('no location: House › on its map; a number without a town: Edit… the fact (not read-only)', () => {
         const noLoc = ofType(houseIssues(village()), 'houseNoLocation')[0];
-        expect((await extraOf(noLoc))!.actionsHtml).toContain('data-section="map"');
-        const edit = (await extraOf(issue('houseNumberNoTown')))!.actionsHtml!;
+        expect((extraOf(noLoc))!.actionsHtml).toContain('data-section="map"');
+        const edit = (extraOf(issue('houseNumberNoTown')))!.actionsHtml!;
         expect(edit).toContain('data-vq="editHouseFact" data-person-id="hostivit" data-fact="event:e-res"');
-        expect(await extraOf(issue('houseNumberNoTown'), true)).toBeNull();
+        expect(extraOf(issue('houseNumberNoTown'), true)).toBeNull();
     });
 });
 
 describe('Consistency in the overview', () => {
-    it('names the house, a number without a town by its fact', async () => {
-        const { consistencyFindingSubject } = await import('../ui/tree-overview.js');
+    it('names the house, a number without a town by its fact', () => {
         expect(consistencyFindingSubject({ type: 'houseNumbersOverlap', subject: 'Bělokamen čp. 16' })).toBe('House: Bělokamen čp. 16');
         expect(consistencyFindingSubject({ type: 'houseNumberNoTown', subject: 'Residence 1851: čp. 27' })).toBe('Residence 1851: čp. 27');
         setLanguage('cs');
