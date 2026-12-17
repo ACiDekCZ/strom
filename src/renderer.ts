@@ -40,6 +40,7 @@ import {
 import { checkRecordedAge, ageBirthDate } from './recorded-age.js';
 import { treeKnowsOrigin, CardStatusClass } from './reliability.js';
 import { cardActionMarksHtml, actionSignalText, clipText, markTipHtml } from './card-signal-marks.js';
+import { alertDotHtml, alertIndex, alertNames, alertPillHtml, alertSymbolHtml, noteAlertsDrawn, type AlertMark } from './person-list-alerts.js';
 import { AGENT_DONE_MS, AGENT_DONE_FADE_MS, AGENT_SPIN_MS, CardSignalContext, CardSignalInfo, cardSignalInfo, researchCardInfoNow, sharedPhaseDelay, storyFoldHtml, storySignalText, StoryMark } from './card-signals.js';
 import { EvidenceLevel, treeHasAnySource, unionsByPerson } from './evidence-level.js';
 import { personMediaCounts } from './media.js';
@@ -889,6 +890,8 @@ class TreeRendererClass {
         // Sequence token: a newer render started while this one awaited must
         // win, or both append their cards to the same canvas (duplicates).
         const seq = ++this.renderSeq;
+        // The highlights drawn now (spec 189): a change of the lists alone draws again (alertMarksChanged).
+        noteAlertsDrawn(DataManager.getData());
         const canvas = document.getElementById('tree-canvas');
         const svg = document.getElementById('tree-lines') as SVGSVGElement | null;
         const empty = document.getElementById('empty-state');
@@ -5532,6 +5535,8 @@ class TreeRendererClass {
         const photoShown = SettingsManager.getCardPhoto().show;
         // View mode (spec 153 §2): the cards keep their size (the classes as today), without their edit and research marks.
         const browse = DataManager.isBrowse();
+        // The lists that highlight people on the card (spec 189 §6): in view mode only those for recipients.
+        const alertMarks = alertIndex(DataManager.getLineageIndex(), { mode: browse ? 'browse' : 'edit', where: 'card' });
         for (const [id, pos] of this.positions) {
             const person = DataManager.getPerson(id);
             if (!person) continue;
@@ -5634,6 +5639,21 @@ class TreeRendererClass {
                 const kind = mark?.dataset.mark;
                 // The stack of badges (two or three signals): by mouse, finger or keyboard (a click
                 // without a pointer) the menu of what to open, or straight what the research knows.
+                // The highlight's mark (spec 189 §6): its panel, by mouse, finger or keyboard.
+                if (mark && kind === 'ua') {
+                    e.stopPropagation();
+                    getUI().openAlertPanel(id, null, mark, { focus: e.detail === 0 ? '[data-ua]' : undefined });
+                    return;
+                }
+                // The count of a collapsed part (§9): the part shown, then the panel at its first highlighted person.
+                if (mark && kind === 'ua-branch') {
+                    e.stopPropagation();
+                    const first = mark.dataset.personId as PersonId | undefined;
+                    const tab = mark.nextElementSibling as HTMLElement | null;
+                    if (tab?.classList.contains('branch-tab')) tab.click();
+                    if (first) setTimeout(() => getUI().openAlertPanel(first, null), 0);
+                    return;
+                }
                 if (mark && kind === 'badge-stack') {
                     e.stopPropagation();
                     getUI().openCardSignalsMenu(id, mark, e.detail === 0);
@@ -5661,10 +5681,12 @@ class TreeRendererClass {
             // plain text (never parsed as HTML).
             card.tabIndex = 0;
             card.setAttribute('role', 'button');
+            const personAlerts = person.isPlaceholder ? [] : alertMarks.get(id) ?? [];
             card.setAttribute('aria-label', this.cardAriaLabel(person, signals, {
                 years: cardFields ? '' : cardYears(person),
                 crossTrees: crossTreeGroups.length,
                 locked: DataManager.isPersonLocked(id),
+                alerts: personAlerts.length ? alertNames(personAlerts) : '',
             }));
             card.addEventListener('keydown', (e) => {
                 // ↓ on the stack of badges opens its menu, as Enter and Space do (their click).
@@ -5789,6 +5811,24 @@ class TreeRendererClass {
                         const nestedHtml = this.isNestedShown(id, shownHere, 'children') ? this.nestedFocusHtml(id) : '';
                         tabHtml.set(kind, `${button}</button><div class="badge-tooltip children-bubble" data-bubble="children"><div class="badge-tooltip-header">${header}</div>${childItems}${foldedHtml}${elsewhereHtml}${nestedHtml}<div class="badge-tooltip-action">${hint}</div></div>`);
                     }
+                }
+                // Highlighted people in the collapsed part (spec 189 §9): their count beside the tab, their names in its bubble.
+                if (alertMarks.size > 0) {
+                    const data = DataManager.getData();
+                    const addAlerts = (kind: BranchTab, seeds: PersonId[], up: boolean): void => {
+                        const tab = tabHtml.get(kind);
+                        const found = tab ? this.alertBranchHtml(seeds, up, alertMarks) : null;
+                        if (!tab || !found) return;
+                        const at = tab.indexOf('<div class="badge-tooltip-action">');
+                        tabHtml.set(kind, found.pill + (at < 0 ? tab : tab.slice(0, at) + found.line + tab.slice(at)));
+                    };
+                    if (hasHiddenChildren && !childrenShown) addAlerts('children', hiddenChildIds(data, id, this.tabInView), false);
+                    if (siblingsHere && !siblingsShown) {
+                        const sibs = new Set<PersonId>();
+                        for (const q of person.parentIds) for (const c of data.persons[q]?.childIds ?? []) if (c !== id && !this.positions.has(c)) sibs.add(c);
+                        addAlerts('siblingsHere', [...sibs], false);
+                    }
+                    if (parentsPlace === 'parentsHere') addAlerts('parentsHere', person.parentIds.filter(q => !this.positions.has(q)), true);
                 }
             }
 
@@ -5989,7 +6029,10 @@ class TreeRendererClass {
             // Assemble one flex container per card edge. Containers are
             // pointer-events:none (children re-enable auto) so the gaps between
             // pills never steal a click meant for the card.
-            if (leftOrderHtml || parentAddHtml) html += `<div class="card-edge edge-top-left">${leftOrderHtml}${parentAddHtml}</div>`;
+            // The highlight's mark first on the edge (spec 189 §6), its dot on the corner zoomed far out.
+            const alertHtml = personAlerts.length ? alertPillHtml(id, personAlerts, this.config.cardWidth < 160) : '';
+            if (alertHtml || leftOrderHtml || parentAddHtml) html += `<div class="card-edge edge-top-left">${alertHtml}${leftOrderHtml}${parentAddHtml}</div>`;
+            if (personAlerts.length) html += alertDotHtml(personAlerts);
             // Tabs too wide for the card (§3): the short forms, then the glyphs alone (the whole card at once)
             const formClass = tabsFormClass(tabsForm(tabKinds, this.tabRoom(id, card.classList.contains('has-signal'))));
             if (chainHtml || rightOrderHtml || branchTabsHtml) html += `<div class="card-edge edge-top-right${formClass ? ` ${formClass}` : ''}">${chainHtml}${rightOrderHtml}${branchTabsHtml}</div>`;
@@ -7377,13 +7420,15 @@ class TreeRendererClass {
      * other trees and the lock, each after a semicolon (the mark's facts
      * are a list of their own).
      */
-    private cardAriaLabel(person: Person, s: CardSignalInfo, extra: { years?: string; crossTrees?: number; locked?: boolean } = {}): string {
+    private cardAriaLabel(person: Person, s: CardSignalInfo, extra: { years?: string; crossTrees?: number; locked?: boolean; alerts?: string } = {}): string {
         const c = strings.card;
         // View mode (spec 153 §2): the marks it does not draw are not read either.
         const browse = DataManager.isBrowse();
         const head = [shownNameFull(person)];
         if (extra.years) head.push(extra.years);
         if (s.showStatus && s.status) head.push(cardStatusAria(s.status));
+        // ", highlights: Soldiers, To verify" (spec 189 §6)
+        if (extra.alerts) head[head.length - 1] += strings.lists.alert.cardAria(extra.alerts);
         const tail: string[] = [];
         if (s.showStory && s.story) tail.push(storySignalText(s.story, c.story));
         if (browse) {
@@ -7397,6 +7442,38 @@ class TreeRendererClass {
         if (extra.crossTrees) tail.push(c.ariaCross(extra.crossTrees));
         if (extra.locked) tail.push(strings.lock.lockedTooltip.toLocaleLowerCase());
         return [head.join(', '), ...tail].join('; ');
+    }
+
+    /**
+     * The highlighted people of a collapsed part (spec 189 §9): from the
+     * seeds down through their children (or up through their parents), the
+     * people not drawn; the count beside the branch tab (one list: its
+     * symbol, more: the general mark) and the line of names for its bubble.
+     */
+    private alertBranchHtml(seeds: PersonId[], up: boolean, marks: ReadonlyMap<PersonId, readonly AlertMark[]>): { pill: string; line: string } | null {
+        const data = DataManager.getData();
+        const seen = new Set<PersonId>();
+        const queue = [...seeds];
+        const hits: PersonId[] = [];
+        // A far collapsed part is walked only so far: the count is of what is near.
+        while (queue.length > 0 && seen.size < 4000) {
+            const q = queue.shift()!;
+            if (seen.has(q) || this.positions.has(q)) continue;
+            seen.add(q);
+            const p = data.persons[q];
+            if (!p) continue;
+            if (!p.isPlaceholder && marks.has(q)) hits.push(q);
+            for (const n of up ? p.parentIds : p.childIds) if (!seen.has(n)) queue.push(n);
+        }
+        if (hits.length === 0) return null;
+        const lists = new Set(hits.flatMap(h => (marks.get(h) ?? []).map(m => m.listId)));
+        const first = marks.get(hits[0])![0];
+        const a = strings.lists.alert;
+        const names = hits.slice(0, 3).map(h => shownNameFull(data.persons[h], '?')).join(', ')
+            + (hits.length > 3 ? ` ${a.more(hits.length - 3)}` : '');
+        const pill = `<button type="button" class="ua-branch" data-mark="ua-branch" data-person-id="${this.escapeHtml(hits[0])}" aria-label="${this.escapeHtml(a.branch(hits.length))}">`
+            + `${alertSymbolHtml(lists.size === 1 ? first.symbol : null)}<span>${hits.length}</span></button>`;
+        return { pill, line: `<div class="badge-tooltip-body ua-branch-line">${this.escapeHtml(a.branchLine(names))}</div>` };
     }
 
     /** True when the person is currently rendered on the canvas. */

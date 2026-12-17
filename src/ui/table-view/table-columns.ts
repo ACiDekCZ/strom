@@ -30,6 +30,7 @@ import {
     researchCell, sourceImageCell, sourceResearchIdCell, unionResearchCell, unionResearchIdCell, type ResearchColumnId, type UnionResearchColumnId,
 } from './table-research.js';
 import { addedTime } from '../../person-lists-data.js';
+import { alertColumnText, alertIndex, type AlertMark } from '../../person-list-alerts.js';
 import { houseCell, type TableHouse } from './table-houses.js';
 import type { FieldKey } from '../../image-loads.js';
 import { imgStateOf } from '../image-slot.js';
@@ -248,6 +249,22 @@ function compCell(fields: readonly CompField[], label: ColumnLabelKey, list: key
 function yesNo(v: boolean): CellValue {
     const s = strings.table;
     return { ...EMPTY, text: v ? s.yes : s.no, sortKey: v ? 1 : 0, empty: false, computed: true };
+}
+
+/**
+ * The lists that highlight a person in the Table (spec 189 §10); in view
+ * mode (body.browse-mode, spec 153) only the lists for recipients.
+ */
+function tableAlerts(ctx: TableContext, id: string): readonly AlertMark[] {
+    const browse = typeof document !== 'undefined' && !!document.body?.classList.contains('browse-mode');
+    return alertIndex(ctx.lineage().index, { mode: browse ? 'browse' : 'edit', where: 'table' }).get(id as PersonId) ?? [];
+}
+
+/** The Highlights column (§10): "{name}: {person note}; …" for the export, sorted by the count of lists, then the name. */
+function alertCell(ctx: TableContext, p: Person): CellValue {
+    const marks = tableAlerts(ctx, p.id);
+    if (marks.length === 0) return emptyCell();
+    return { ...EMPTY, text: alertColumnText(marks), sortKey: `${String(marks.length).padStart(3, '0')}\u0000${marks[0].name.toLocaleLowerCase()}`, empty: false, alerts: marks, alertCol: true };
 }
 
 function nameOf(p: Person | null | undefined): CellValue {
@@ -518,7 +535,15 @@ const inUnion = (fn: (ctx: TableContext, row: PersonRow, u: Partnership) => Cell
 
 export const PERSON_COLUMNS: readonly ColumnDef[] = cols('persons', [
     // Person
-    { id: 'name', group: 'person', label: 'name', width: 250, get: (_c, r) => nameOf(asPerson(r)) },
+    {
+        id: 'name', group: 'person', label: 'name', width: 250, get: (c, r) => {
+            const cell = nameOf(asPerson(r));
+            const alerts = cell.empty ? [] : tableAlerts(c, r.id);
+            return alerts.length ? { ...cell, alerts } : cell;
+        },
+    },
+    // The lists that highlight the person (spec 189 §10): offered, not shown by default.
+    { id: 'alert', group: 'person', label: 'alert', width: 340, get: (c, r) => alertCell(c, asPerson(r)) },
     // The given name alone (T54 G10): offered, not shown by default; edited in place as the dialog's field.
     { id: 'firstName', group: 'person', label: 'firstName', width: 150, get: (_c, r) => textCell(asPerson(r).firstName) },
     { id: 'surname', group: 'person', label: 'surname', width: 150, get: (_c, r) => shownSurnameCell(asPerson(r)) },

@@ -444,6 +444,10 @@ export const bottomSheetMethods = uiModule({
             }
         }
 
+        // ...then "Recommended to look at (7)": the lists for recipients (spec 189 §11).
+        const recRow = browse ? this.alertRecommendSheetRow() : null;
+        if (recRow) blocks.push({ divider: blocks.length > 0, rows: [recRow] });
+
         // 1) Undo / Redo tiles — the mobile home for these beyond the toast.
         if (!isView) {
             blocks.push({ rows: [], pair: [

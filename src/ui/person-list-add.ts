@@ -71,6 +71,13 @@ export function personListMenuRows(personId: PersonId): PersonMenuAction[] {
     return [{ action: 'add-to-list', label: c.toList, submenu: rows }];
 }
 
+/** The person menu's "Highlight…" (spec 189 §5, V1); none in a read-only tree or view mode. */
+export const LIST_ALERT_ACTION = 'list-alert';
+export function personListAlertRow(personId: PersonId): PersonMenuAction[] {
+    if (DataManager.listsReadOnly() || DataManager.isBrowse() || !DataManager.getData().persons[personId]) return [];
+    return [{ action: LIST_ALERT_ACTION, label: strings.lists.alert.menu }];
+}
+
 /**
  * The lists as entries of a Table / search menu. One person: ✓ where they
  * are (a click takes them out); more people: a click adds those not in yet.
@@ -144,6 +151,10 @@ export const personListAddMethods = uiModule({
             if (!list || listIsAuto(list)) return true;
             if (inList(list, personId)) DataManager.removePersonsFromList(list.id, [personId]);
             else DataManager.addPersonsToList(list.id, [personId]);
+            return true;
+        }
+        if (action === LIST_ALERT_ACTION) {
+            this.showHighlightPerson(personId);
             return true;
         }
         if (action === LIST_NEW_WITH_ACTION) {

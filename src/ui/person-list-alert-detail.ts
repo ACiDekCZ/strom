@@ -1,0 +1,152 @@
+/**
+ * The section Highlight of a list's detail (spec 189 §1–§4): the switch and
+ * what it shows where, the symbol (its menu: the ready-made symbols, another
+ * emoji, a short text, none), the list's note, where it shows and whether it
+ * is for recipients; a person's note under the name in a fixed list. Markup
+ * only: the dialog (./person-lists-ui.ts) keeps the state and runs the actions.
+ */
+
+import { strings } from '../strings.js';
+import type { PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol } from '../types.js';
+import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, ALERT_PRESETS, graphemeCount, listIsAuto } from '../person-lists-data.js';
+import { alertSymbolHtml, PRESET_EMOJI, presetName } from '../person-list-alerts.js';
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const plain = (s: string): string => s.replace(/…$/, '');
+
+/** The symbol menu's state: its first page, or a field for another emoji or a short text. */
+export interface SymbolMenuState {
+    mode: 'main' | 'emoji' | 'text';
+    draft: string;
+    err: string | null;
+    /** A flag typed as the emoji: the short text it offers instead ("PL"). */
+    flag: string | null;
+}
+
+/** A highlight that is on, else null. */
+export function alertOn(list: PersonList): PersonListAlert | null {
+    return list.alert?.on ? list.alert : null;
+}
+
+/** What the highlight shows where: "Card in the tree, Table · for recipients" (only the parts on). */
+export function alertWhereText(alert: PersonListAlert): string {
+    const a = strings.lists.alert;
+    const where = [alert.where.card ? a.card : '', alert.where.table ? a.table : ''].filter(Boolean).join(', ');
+    return [where, alert.gift ? a.forRecipients : ''].filter(Boolean).join(' · ') || '–';
+}
+
+/** The symbol button's words: the ready-made symbol's name, "Short text", "Other emoji" or "No symbol". */
+export function symbolLabel(alert: PersonListAlert | undefined): string {
+    const a = strings.lists.alert;
+    const s = alert?.symbol ?? null;
+    if (!s) return a.none;
+    if (s.t === 'text') return plain(a.shortText);
+    if (alert?.preset && PRESET_EMOJI[alert.preset] === s.v) return presetName(alert.preset);
+    return plain(a.otherEmoji);
+}
+
+/** The ready-made symbol a symbol is, if any. */
+export function presetOf(symbol: PersonListAlertSymbol): PersonListAlertPreset | undefined {
+    return symbol?.t === 'emoji' ? ALERT_PRESETS.find(p => PRESET_EMOJI[p] === symbol.v) : undefined;
+}
+
+function countHtml(n: number, max: number, id: string): string {
+    return `<span class="ua-count${n > max ? ' is-over' : ''}" id="${id}" aria-live="polite">${esc(strings.lists.alert.count(n, max))}</span>`;
+}
+
+/**
+ * The section after the tiles: the switch with its summary; on, the grid of
+ * the symbol, the list's note, where and for recipients. A read-only tree:
+ * the summary and the note as text (nothing when the list does not highlight).
+ */
+export function alertSectionHtml(list: PersonList, o: { ro: boolean; empty: boolean; noteDraft: string | null; symOpen: boolean }): string {
+    const a = strings.lists.alert;
+    const on = alertOn(list);
+    if (o.ro) {
+        if (!on) return '';
+        const note = on.note ? `<div class="ua-ro">${esc(on.note)}</div>` : '';
+        return `<section class="ua-sec" aria-label="${esc(a.title)}"><div class="pln-keep"><span class="ua-sym-lead">${alertSymbolHtml(on.symbol)}</span>`
+            + `<div class="pln-keep-text"><span class="pln-keep-t">${esc(a.ro)}</span><span class="pln-keep-s">${esc(alertWhereText(on))}</span>${note}</div></div></section>`;
+    }
+    const sw = `<button type="button" class="pln-switch" role="switch" aria-checked="${!!on}" data-act="ua-toggle" data-key="ua-toggle" aria-labelledby="ua-title" aria-describedby="ua-sum"><span class="pln-switch-track" aria-hidden="true"></span></button>`;
+    const head = `<div class="pln-keep">${sw}<div class="pln-keep-text"><span class="pln-keep-t" id="ua-title">${esc(a.title)}</span>`
+        + `<span class="pln-keep-s" id="ua-sum">${esc(on ? alertWhereText(on) : a.offHint)}</span></div></div>`;
+    if (!on) return `<section class="ua-sec">${head}</section>`;
+    const note = o.noteDraft ?? on.note ?? '';
+    const n = graphemeCount(note);
+    const symBtn = `<button type="button" class="ua-symbtn" data-act="ua-sym" data-key="ua-sym" aria-haspopup="menu" aria-expanded="${o.symOpen}" aria-label="${esc(`${a.symbol}: ${symbolLabel(on)}`)}">`
+        + `${alertSymbolHtml(on.symbol)}<span class="ua-symbtn-t">${esc(symbolLabel(on))}</span><span class="pl-caret" aria-hidden="true">▾</span></button>`;
+    const check = (act: string, key: string, checked: boolean, label: string, extra = ''): string =>
+        `<label class="ua-check"><input type="checkbox" data-act="${act}" data-key="${key}"${extra}${checked ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+    const grid = `<div class="ua-grid">`
+        + `<div class="ua-k">${esc(a.symbol)}</div><div class="ua-v"><div class="ua-row">${symBtn}</div></div>`
+        + `<label class="ua-k" for="ua-note">${esc(a.note)}</label><div class="ua-v"><textarea class="ua-ta" id="ua-note" data-key="ua-note" rows="2" placeholder="${esc(a.notePh)}" aria-describedby="ua-note-n">${esc(note)}</textarea>${countHtml(n, ALERT_NOTE_MAX, 'ua-note-n')}</div>`
+        + `<div class="ua-k" id="ua-where-k">${esc(a.where)}</div><div class="ua-v" role="group" aria-labelledby="ua-where-k"><div class="ua-row">`
+        + check('ua-where', 'ua-where-card', on.where.card, a.card, ' data-where="card"') + check('ua-where', 'ua-where-table', on.where.table, a.table, ' data-where="table"')
+        + `</div><span class="ua-hint">${esc(a.whereHint)}</span></div>`
+        + `<div class="ua-k" id="ua-gift-k">${esc(a.giftKey)}</div><div class="ua-v" role="group" aria-labelledby="ua-gift-k">${check('ua-gift', 'ua-gift', on.gift, a.gift)}<span class="ua-hint">${esc(a.giftHint)}</span></div>`
+        + `</div>`;
+    const tail = [listIsAuto(list) ? a.autoInfo : '', o.empty ? a.empty : ''].filter(Boolean).map(t => `<p class="ua-hint ua-tail">${esc(t)}</p>`).join('');
+    return `<section class="ua-sec">${head}${grid}${tail}</section>`;
+}
+
+/** The symbol menu (a .pl-menu by its button): the ready-made symbols, another emoji, a short text, none; or the field of one of them. */
+export function symbolMenuHtml(list: PersonList, m: SymbolMenuState): string {
+    const a = strings.lists.alert;
+    const alert = list.alert;
+    const cur = alert?.symbol ?? null;
+    if (m.mode !== 'main') {
+        const text = m.mode === 'text';
+        const label = text ? a.shortTextField : a.emojiField;
+        const err = m.err ? `<p class="ua-err" id="ua-own-err">${esc(m.err)}</p>` : '';
+        const flag = m.flag ? `<button type="button" class="pl-link" data-act="ua-sym-flag" data-key="ua-sym-flag">${esc(a.useText(m.flag))}</button>` : '';
+        return `<div class="pl-menu ua-symmenu" role="dialog" aria-label="${esc(label)}" data-anchor="ua-sym"><div class="ua-own">`
+            + `<label class="ua-k" for="ua-own-in">${esc(label)}</label><div class="ua-own-row">`
+            + `<input type="text" class="ua-input" id="ua-own-in" data-key="ua-own-in" value="${esc(m.draft)}" autocomplete="off" spellcheck="false"${text ? ' maxlength="3"' : ''}${m.err ? ' aria-invalid="true" aria-describedby="ua-own-err"' : ''}>`
+            + `<button type="button" class="secondary" data-act="ua-sym-use" data-key="ua-sym-use">${esc(a.use)}</button></div>${err}${flag}</div></div>`;
+    }
+    const preset = alert?.preset ?? presetOf(cur);
+    const prep = ALERT_PRESETS.map(p => {
+        const on = cur?.t === 'emoji' && cur.v === PRESET_EMOJI[p] && preset === p;
+        return `<button type="button" class="pl-menu-item" role="menuitemradio" aria-checked="${on}" data-act="ua-preset" data-preset="${p}" data-key="ua-p-${p}">`
+            + `${alertSymbolHtml({ t: 'emoji', v: PRESET_EMOJI[p] })}<span class="pl-menu-label">${esc(presetName(p))}</span></button>`;
+    }).join('');
+    const own = cur?.t === 'emoji' && !(preset && PRESET_EMOJI[preset] === cur.v);
+    const item = (act: string, key: string, sym: string, label: string, sub: string, checked?: boolean): string =>
+        `<button type="button" class="pl-menu-item" role="${checked === undefined ? 'menuitem' : 'menuitemradio'}"${checked === undefined ? '' : ` aria-checked="${checked}"`} data-act="${act}" data-key="${key}">`
+        + `${sym}<span class="pl-menu-label">${esc(label)}${sub ? `<span class="pl-menu-sub">${esc(sub)}</span>` : ''}</span><span class="pl-menu-check" aria-hidden="true">${checked ? '✓' : ''}</span></button>`;
+    return `<div class="pl-menu ua-symmenu" role="menu" aria-label="${esc(a.symbol)}" data-anchor="ua-sym">`
+        + `<div class="pl-menu-head" role="presentation">${esc(a.prepared)}</div><div class="ua-prep" role="group" aria-label="${esc(a.prepared)}">${prep}</div>`
+        + '<div class="pl-menu-sep" role="separator"></div>'
+        + item('ua-sym-emoji', 'ua-sym-emoji', own ? alertSymbolHtml(cur) : '<span class="ua-sym" aria-hidden="true"></span>', a.otherEmoji, '')
+        + item('ua-sym-text', 'ua-sym-text', cur?.t === 'text' ? alertSymbolHtml(cur) : '<span class="ua-sym" aria-hidden="true"></span>', a.shortText, a.shortTextSub)
+        + '<div class="pl-menu-sep" role="separator"></div>'
+        + item('ua-sym-none', 'ua-sym-none', alertSymbolHtml(null), a.none, a.noneSub, !cur)
+        + '</div>';
+}
+
+/**
+ * A person's note under the name (a fixed list that highlights): the text
+ * (a click or Enter edits it), "+ Add note" (shown on hover and focus; by
+ * touch always), or the field being edited. '' when the list has no notes.
+ */
+export function personNoteHtml(list: PersonList, pid: PersonId, o: { ro: boolean; edit: string | null }): { html: string; cls: string; describedBy?: string } {
+    if (!alertOn(list) || listIsAuto(list)) return { html: '', cls: '' };
+    const a = strings.lists.alert;
+    const note = list.personNotes?.find(n => n.person === pid)?.note;
+    const id = `ua-pn-${pid}`;
+    if (o.edit !== null && !o.ro) {
+        const n = graphemeCount(o.edit);
+        return {
+            cls: ' has-ua-note',
+            html: `<div class="ua-pnote-edit"><textarea class="ua-ta ua-pnote-ta" data-key="ua-pn-edit" rows="2" aria-label="${esc(a.personNote)}" aria-describedby="${id}-k">${esc(o.edit)}</textarea>`
+                + `<div class="ua-pnote-keys" id="${id}-k"><span>${esc(a.noteKeys)}</span>${countHtml(n, ALERT_PERSON_NOTE_MAX, `${id}-n`)}</div></div>`,
+        };
+    }
+    if (note) {
+        const attrs = o.ro ? '' : ` data-act="ua-pnote" data-key="ua-pn-${esc(pid)}" tabindex="0" role="button" aria-label="${esc(`${a.editNote}: ${note}`)}"`;
+        return { cls: ' has-ua-note', describedBy: id, html: `<div class="ua-pnote"><span class="ua-pnote-t" id="${esc(id)}"${attrs}>${esc(note)}</span></div>` };
+    }
+    if (o.ro) return { html: '', cls: '' };
+    return { cls: ' has-ua-add', html: `<div class="ua-pnote"><button type="button" class="pl-link" data-act="ua-pnote" data-key="ua-pn-add-${esc(pid)}">${esc(a.addNote)}</button></div>` };
+}

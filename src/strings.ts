@@ -14037,7 +14037,7 @@ const stringsEN = {
         col: {
             num: '#', done: 'Done', added: 'Added',
             name: 'Full name', firstName: 'First name', surname: 'Surname', birthSurname: 'Birth surname', marriedSurname: 'Married surname', aka: 'Other forms of the name', titles: 'Titles',
-            gender: 'Sex', living: 'Living', researchId: 'Research ID', refn: 'Ref. number', gen: 'Generation', kin: 'Relationship to home person', rod: 'Family line', lineage: 'Lineage',
+            gender: 'Sex', living: 'Living', researchId: 'Research ID', refn: 'Ref. number', alert: 'Highlights', gen: 'Generation', kin: 'Relationship to home person', rod: 'Family line', lineage: 'Lineage',
             bDate: 'Birth date', bPlace: 'Birthplace', bAddr: 'Birth address', house: 'House', bapDate: 'Baptism date', bapPlace: 'Baptism place',
             fAge: 'Father’s age at birth', mAge: 'Mother’s age at birth', bComp: 'Birth completeness',
             father: 'Father', mother: 'Mother', fRel: 'Relationship to father', mRel: 'Relationship to mother', sibs: 'Siblings', sibOrder: 'Birth order',
@@ -29691,7 +29691,7 @@ const stringsCZ: StringsType = {
         col: {
             num: '#', done: 'Hotovo', added: 'Přidáno',
             name: 'Celé jméno', firstName: 'Křestní jméno', surname: 'Příjmení', birthSurname: 'Rodné příjmení', marriedSurname: 'Příjmení po sňatku', aka: 'Jiné tvary jména', titles: 'Tituly',
-            gender: 'Pohlaví', living: 'Žijící', researchId: 'ID výzkumu', refn: 'Ref. číslo', gen: 'Generace', kin: 'Vztah k hlavní osobě', rod: 'Rod', lineage: 'Linie',
+            gender: 'Pohlaví', living: 'Žijící', researchId: 'ID výzkumu', refn: 'Ref. číslo', alert: 'Upozornění', gen: 'Generace', kin: 'Vztah k hlavní osobě', rod: 'Rod', lineage: 'Linie',
             bDate: 'Datum narození', bPlace: 'Místo narození', bAddr: 'Adresa narození', house: 'Dům', bapDate: 'Datum křtu', bapPlace: 'Místo křtu',
             fAge: 'Věk otce při narození', mAge: 'Věk matky při narození', bComp: 'Úplnost narození',
             father: 'Otec', mother: 'Matka', fRel: 'Vztah k otci', mRel: 'Vztah k matce', sibs: 'Počet sourozenců', sibOrder: 'Pořadí mezi sourozenci',
@@ -45132,7 +45132,7 @@ const stringsDE: StringsType = {
         col: {
             num: '#', done: 'Erledigt', added: 'Hinzugefügt',
             name: 'Vollständiger Name', firstName: 'Vorname', surname: 'Nachname', birthSurname: 'Geburtsname', marriedSurname: 'Ehename', aka: 'Andere Namensformen', titles: 'Titel',
-            gender: 'Geschlecht', living: 'Lebend', researchId: 'Forschungs-ID', refn: 'Ref.-Nummer', gen: 'Generation', kin: 'Beziehung zur Hauptperson', rod: 'Stamm', lineage: 'Linie',
+            gender: 'Geschlecht', living: 'Lebend', researchId: 'Forschungs-ID', refn: 'Ref.-Nummer', alert: 'Hinweise', gen: 'Generation', kin: 'Beziehung zur Hauptperson', rod: 'Stamm', lineage: 'Linie',
             bDate: 'Geburtsdatum', bPlace: 'Geburtsort', bAddr: 'Geburtsadresse', house: 'Haus', bapDate: 'Taufdatum', bapPlace: 'Taufort',
             fAge: 'Alter des Vaters bei der Geburt', mAge: 'Alter der Mutter bei der Geburt', bComp: 'Vollständigkeit Geburt',
             father: 'Vater', mother: 'Mutter', fRel: 'Beziehung zum Vater', mRel: 'Beziehung zur Mutter', sibs: 'Zahl der Geschwister', sibOrder: 'Geburtsrang',

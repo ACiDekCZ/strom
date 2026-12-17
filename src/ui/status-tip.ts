@@ -585,6 +585,28 @@ export function openMarkTip(trigger: HTMLElement, content: MarkTipContent): bool
     }, true);
 }
 
+/**
+ * Open a panel of its own in the pinned tip (the highlight's panel, spec 189
+ * §8): `cls` its class, `html` its content (escaped by the caller); the tip
+ * keeps its place by the trigger, Esc and a press elsewhere close it.
+ * Returns the content's box (null when the trigger is gone).
+ */
+export function openPanelTip(trigger: HTMLElement, cls: string, label: string, html: string): HTMLElement | null {
+    const ok = show(trigger, (el) => {
+        el.className = `status-tip ${cls}`;
+        el.dataset.kind = 'mark';
+        setTipContent(el, html);
+        lastCtx = null;
+        return label;
+    }, true);
+    return ok && tip ? tip.querySelector<HTMLElement>('.st-scroll') : null;
+}
+
+/** The trigger of the open tip (null: none open). */
+export function statusTipTrigger(): HTMLElement | null {
+    return tip && !tip.hidden ? current : null;
+}
+
 /** Close the open tip (`returnFocus`: back to its pill, after Esc). */
 export function closeStatusTip(returnFocus = false): void {
     clearTimers();

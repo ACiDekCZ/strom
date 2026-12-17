@@ -8,6 +8,7 @@
  * in node and measured with the perf budget.
  */
 
+import type { AlertMark } from '../../person-list-alerts.js';
 import type { CoupleEvent, EventParticipant, LifeEvent, ParticipantRole, Partnership, PartnershipId, Person, PersonId, Source, StromData } from '../../types.js';
 import { parseFlexDate } from '../../dates.js';
 import { marriagesInOrder } from '../../marriage-order.js';
@@ -53,6 +54,10 @@ export interface ScopeCells {
 export interface CellValue {
     /** The text shown (plain; the grid escapes it). */
     text: string;
+    /** The lists that highlight the row's person in the Table (spec 189 §10): symbols after the name. */
+    alerts?: readonly AlertMark[];
+    /** The Highlights column's cell (§10): the first list's symbol and name, the person's note, "+k". */
+    alertCol?: boolean;
     /** A box ticked off or not (spec 084 §13d: a work list's Done); undefined: no box. */
     check?: boolean;
     /** Sort key; null sorts last in both directions. */

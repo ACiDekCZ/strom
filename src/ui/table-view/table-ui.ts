@@ -1086,6 +1086,8 @@ export const tableMethods = uiModule({
                 onHistory: (d) => this.tableHistory(d, true),
                 onMoreCites: (_line, _col, ids, anchor) => this.showTableCites(ids, anchor),
                 onHouse: (id) => this.openHouse(id),
+                // The row chosen draws the grid again: the panel at the symbols drawn then (found by the person).
+                onAlert: (id) => requestAnimationFrame(() => this.openAlertPanel(id as PersonId, null, undefined, { where: 'table' })),
                 onSharedAges: (line, anchor) => { if (line.kind !== 'more' && line.row.kind === 'event') this.showTableSharedAges(line.row, anchor); },
                 onRowMenu: (line, anchor, cell) => this.showTableRowMenu(line, anchor, cell),
                 onIssue: (line, col, cell) => this.showTableFinding(line, col, cell),

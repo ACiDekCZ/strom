@@ -33,6 +33,10 @@ import { cardYears } from '../card-fields.js';
 import { listKindIcon, LIST_KIND_COLOR } from './list-kind-icon.js';
 import { personListHooks, type ListMenuRow } from './person-list-hooks.js';
 import { uiModule } from './module.js';
+import { alertOn, alertSectionHtml, personNoteHtml, symbolMenuHtml, type SymbolMenuState } from './person-list-alert-detail.js';
+import { alertSymbolHtml, flagText, PRESET_EMOJI, presetName } from '../person-list-alerts.js';
+import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
+import type { PersonListAlertPreset } from '../types.js';
 
 const OVERLAY_ID = 'person-lists-modal';
 /** People rows drawn in the detail at most (16b): the rest is in the Table. */
@@ -57,7 +61,12 @@ interface ListsState {
     renaming: boolean;
     draft: string;
     /** The open popup: a list's ⋯ (by its anchor), the sort choice or a person's ⋯. */
-    menu: { kind: 'list'; listId: string; from: 'row' | 'detail'; sub?: string } | { kind: 'sort' } | { kind: 'person'; pid: PersonId } | null;
+    menu: { kind: 'list'; listId: string; from: 'row' | 'detail'; sub?: string } | { kind: 'sort' } | { kind: 'person'; pid: PersonId }
+        | ({ kind: 'symbol'; listId: string } & SymbolMenuState) | null;
+    /** The list's note being typed (spec 189 §3): saved on leaving the field or Ctrl+Enter. */
+    noteDraft: { listId: string; text: string } | null;
+    /** A person's note being edited in place. */
+    pnote: { listId: string; pid: PersonId; text: string } | null;
     /** A checklist's view of its people (back to All when another list is chosen). */
     filter: DoneFilter;
     /** The person row that takes the keyboard in the manual order (one tab stop). */
@@ -151,14 +160,16 @@ function rowMeta(list: PersonList): string {
     const kind = listKind(list);
     const index = DataManager.getLineageIndex();
     const gone = listMissing(list);
-    if (gone) return `${kindWord(kind)} · ${strings.lists.rules.missingRef[gone.kind]}`;
-    if (kind === 'auto') return `${kindWord(kind)} · ${listRuleLabel(list, index)}`;
+    // A list that highlights says so after its kind (spec 189 §1).
+    const word = list.alert?.on ? `${kindWord(kind)} · ${strings.lists.alert.kindWord}` : kindWord(kind);
+    if (gone) return `${word} · ${strings.lists.rules.missingRef[gone.kind]}`;
+    if (kind === 'auto') return `${word} · ${listRuleLabel(list, index)}`;
     if (kind === 'work') {
         const s = listSummary(index, list);
-        return `${kindWord(kind)} · ${strings.lists.left(s.left ?? 0, s.persons)}`;
+        return `${word} · ${strings.lists.left(s.left ?? 0, s.persons)}`;
     }
     const d = shortDate(list.updated);
-    return d ? `${kindWord(kind)} · ${strings.lists.changed(d)}` : kindWord(kind);
+    return d ? `${word} · ${strings.lists.changed(d)}` : word;
 }
 
 const DOTS = '<span aria-hidden="true">⋯</span>';
@@ -199,7 +210,7 @@ export const personListsMethods = uiModule({
     showPersonLists(opts: { listId?: string; rename?: boolean } = {}): void {
         const reopen = !!state && !!document.getElementById(OVERLAY_ID);
         if (!reopen) {
-            state = { selId: null, order: 'name', search: '', view: 'list', renaming: false, draft: '', menu: null, filter: 'all', focusPid: null };
+            state = { selId: null, order: 'name', search: '', view: 'list', renaming: false, draft: '', menu: null, filter: 'all', focusPid: null, noteDraft: null, pnote: null };
         }
         const st = state!;
         if (opts.listId && DataManager.getPersonList(opts.listId)) {
@@ -275,6 +286,21 @@ export const personListsMethods = uiModule({
             this.endPersonListDrag(false);
             return;
         }
+        // A person's note being edited: put back as it was (spec 189 §3).
+        if (st.pnote) {
+            const pid = st.pnote.pid;
+            st.pnote = null;
+            this.renderPersonLists();
+            this.focusPersonNote(pid);
+            return;
+        }
+        // The field of another emoji or a short text: back to the symbols.
+        if (st.menu?.kind === 'symbol' && st.menu.mode !== 'main') {
+            st.menu = { ...st.menu, mode: 'main', draft: '', err: null, flag: null };
+            this.renderPersonLists();
+            this.focusPersonLists('.ua-symmenu .pl-menu-item');
+            return;
+        }
         if (st.menu?.kind === 'list' && st.menu.sub) {
             const back = st.menu.sub;
             st.menu = { ...st.menu, sub: undefined };
@@ -284,6 +310,7 @@ export const personListsMethods = uiModule({
         }
         if (st.menu) {
             const back = st.menu.kind === 'sort' ? '[data-act="sort"]'
+                : st.menu.kind === 'symbol' ? '[data-act="ua-sym"]'
                 : st.menu.kind === 'person' ? `[data-key="pdots-${CSS.escape(st.menu.pid)}"]`
                     : st.menu.from === 'detail' ? '[data-act="menu-detail"]' : null;
             st.menu = null;
@@ -317,7 +344,8 @@ export const personListsMethods = uiModule({
         if (!st || !modal) return;
         const active = document.activeElement as HTMLElement | null;
         const focusKey = active && modal.contains(active) ? active.dataset.key ?? null : null;
-        const caret = active instanceof HTMLInputElement ? active.selectionStart : null;
+        const caret = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active.selectionStart : null;
+        const detailScroll = modal.querySelector<HTMLElement>('.pl-detail')?.scrollTop ?? 0;
         const listScroll = modal.querySelector<HTMLElement>('.pl-rows')?.scrollTop ?? 0;
         const peopleScroll = modal.querySelector<HTMLElement>('.pl-people')?.scrollTop ?? 0;
 
@@ -343,17 +371,18 @@ export const personListsMethods = uiModule({
         modal.classList.toggle('pl-narrow', narrow);
         modal.innerHTML = this.personListsHeadHtml(sel, narrow, all.length)
             + `<div class="pl-body">${all.length === 0 ? this.personListsNoneHtml()
-                : this.personListsSideHtml(shown, all.length, narrow) + `<div class="pl-detail">${sel ? this.personListDetailHtml(sel, narrow) : ''}</div>`}</div>`
+                : this.personListsSideHtml(shown, all.length, narrow) + `<div class="pl-detail${sel && alertOn(sel) ? ' has-ua' : ''}">${sel ? this.personListDetailHtml(sel, narrow) : ''}</div>`}</div>`
             + this.personListsMenuHtml();
 
         modal.querySelector<HTMLElement>('.pl-rows')?.scrollTo(0, listScroll);
         modal.querySelector<HTMLElement>('.pl-people')?.scrollTo(0, peopleScroll);
+        modal.querySelector<HTMLElement>('.pl-detail')?.scrollTo(0, detailScroll);
         this.placePersonListsMenu();
         if (focusKey) {
             const el = modal.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`);
             if (el) {
                 el.focus({ preventScroll: true });
-                if (el instanceof HTMLInputElement && caret !== null) el.setSelectionRange(caret, caret);
+                if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && caret !== null) el.setSelectionRange(caret, caret);
             }
         }
     },
@@ -379,7 +408,8 @@ export const personListsMethods = uiModule({
         const newBtn = !ro && !narrow && count > 0
             ? `<button type="button" class="primary pl-new" data-act="new" data-key="new">+ ${esc(t.new.button)}</button>` : '';
         const roBadge = ro ? `<span class="pl-ro">${esc(t.readOnly)}</span>` : '';
-        return `<div class="pl-head">${back}<h2 class="pl-title${detail ? ' pl-title--list' : ''}" id="pl-title"${detail ? ` title="${esc(title)}"` : ''}>${esc(title)}</h2>${roBadge}<span class="pl-head-gap"></span>${newBtn}`
+        const sym = detail && sel && alertOn(sel) ? alertSymbolHtml(sel.alert!.symbol) : '';
+        return `<div class="pl-head">${back}<h2 class="pl-title${detail ? ' pl-title--list' : ''}" id="pl-title"${detail ? ` title="${esc(title)}"` : ''}>${sym}${esc(title)}</h2>${roBadge}<span class="pl-head-gap"></span>${newBtn}`
             + `<button type="button" class="pl-close" data-act="close" data-key="close" aria-label="${esc(strings.buttons.close)}" title="${esc(strings.buttons.close)}">&times;</button></div>`;
     },
 
@@ -410,11 +440,12 @@ export const personListsMethods = uiModule({
             const n = listPersonIds(index, l).length;
             const on = !narrow && l.id === st.selId;
             const hot = st.menu?.kind === 'list' && st.menu.listId === l.id && st.menu.from === 'row';
-            const aria = `${name}, ${kindWord(kind)}, ${t.persons(n)}`;
+            const aria = `${name}, ${kindWord(kind)}, ${t.persons(n)}${l.alert?.on ? `, ${t.alert.kindWord}` : ''}`;
+            const sym = l.alert?.on ? alertSymbolHtml(l.alert.symbol) : '';
             const dots = ro ? '' : `<button type="button" class="pl-dots${hot ? ' is-open' : ''}" data-act="menu-row" data-key="dots-${esc(l.id)}" tabindex="-1" aria-label="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${hot}">${DOTS}</button>`;
             return `<div class="sel-opt pl-row" data-sel-form="row" role="option" data-list="${esc(l.id)}" data-key="row-${esc(l.id)}" data-kind="${kind}" aria-selected="${on}" aria-label="${esc(aria)}" tabindex="${l.id === focusable ? 0 : -1}">`
                 + `<span class="pl-row-icon">${listKindIcon(kind, 16)}</span>`
-                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(rowMeta(l))}</span></span>`
+                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(rowMeta(l))}</span></span>`
                 + `<span class="pl-row-count">${fmtNum(n)}</span>${dots}</div>`;
         }).join('');
         return `<div class="pl-side"><div class="pl-tools">${newBtn}<div class="sel-seg pl-order" role="group" aria-label="${esc(t.title)}">${seg}</div></div>${search}`
@@ -443,7 +474,8 @@ export const personListsMethods = uiModule({
             nameRow = '';
         } else {
             const pencil = ro ? '' : `<button type="button" class="pl-pencil" data-act="rename" data-key="pencil" aria-label="${esc(t.menu.rename)}" title="${esc(t.menu.rename)}"><span aria-hidden="true">✎</span></button>`;
-            nameRow = `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${esc(name)}</h3>${pencil}`
+            const sym = alertOn(list) ? alertSymbolHtml(list.alert!.symbol) : '';
+            nameRow = `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${sym}${esc(name)}</h3>${pencil}`
                 + `<span class="pl-badge" style="color:${LIST_KIND_COLOR[kind]}">${listKindIcon(kind, 13)}<span>${esc(t.badge[kind])}</span></span></div>`;
         }
 
@@ -513,7 +545,15 @@ export const personListsMethods = uiModule({
             const opts: Array<[DoneFilter, string]> = [['all', t.filter.all], ['left', t.filter.left(ids.length - done.size)], ['done', t.filter.done(done.size)]];
             seg = `<div class="sel-seg pl-filter" role="group" aria-label="${esc(t.badge.work)}">${opts.map(([k, label]) => `<button type="button" class="sel-opt pl-filter-opt" data-sel-form="seg" data-act="filter" data-filter="${k}" data-key="filter-${k}" aria-pressed="${f === k}">${esc(label)}</button>`).join('')}</div>`;
         }
-        const peopleHead = `<div class="pl-people-head"><span class="pl-people-title">${esc(t.people(ids.length))}</span><span class="pl-head-gap"></span>${seg}${sortBtn}</div>`;
+        // For recipients: the order of the people is the gift's tour (spec 189 §3).
+        const orderHint = alertOn(list)?.gift ? `<span class="ua-order-hint">${esc(t.alert.orderHint)}</span>` : '';
+        const peopleHead = `<div class="pl-people-head"><span class="pl-people-title">${esc(t.people(ids.length))}</span><span class="pl-head-gap"></span>${seg}${orderHint}${sortBtn}</div>`;
+        // The section Highlight (spec 189 §1–§4) between the tiles and the people.
+        const uaSec = alertSectionHtml(list, {
+            ro, empty: ids.length === 0,
+            noteDraft: st.noteDraft?.listId === list.id ? st.noteDraft.text : null,
+            symOpen: st.menu?.kind === 'symbol',
+        });
         let people: string;
         if (ids.length > 0 && shownIds.length === 0) {
             people = `<div class="pl-people pl-people--empty"></div>`;
@@ -535,7 +575,7 @@ export const personListsMethods = uiModule({
         }
         const foot = footParts.length ? `<div class="pl-foot">${footParts.join('')}</div>` : '';
 
-        return `${nameRow}${ruleRow}${note}${acts}${tilesHtml}${peopleHead}${people}${foot}`;
+        return `${nameRow}${ruleRow}${note}${acts}${tilesHtml}${uaSec}${peopleHead}${people}${foot}`;
     },
 
     /**
@@ -587,9 +627,12 @@ export const personListsMethods = uiModule({
             const dots = removable && (narrow || manual)
                 ? `<button type="button" class="pl-dots pl-person-dots${narrow ? '' : ' pl-person-dots--quiet'}${open ? ' is-open' : ''}" data-act="person-menu" data-key="pdots-${esc(id)}" aria-label="${esc(`${t.actions}: ${name}`)}" aria-haspopup="menu" aria-expanded="${open}"${manual && !narrow ? ' tabindex="-1"' : ''}>${DOTS}</button>` : '';
             const focus = manual ? ` tabindex="${id === tabPid ? 0 : -1}" data-key="p-${esc(id)}"` : '';
-            return `<div class="pl-person${isDone ? ' is-done' : ''}" role="listitem" data-pid="${esc(id)}"${focus}>${handle}<span class="pl-num">${pos.get(id) ?? i + 1}</span>${box}`
+            // A person's note of a list that highlights (spec 189 §3), under the name.
+            const pn = personNoteHtml(list, id, { ro, edit: st.pnote?.listId === list.id && st.pnote.pid === id ? st.pnote.text : null });
+            const described = pn.describedBy ? ` aria-describedby="${esc(pn.describedBy)}"` : '';
+            return `<div class="pl-person${isDone ? ' is-done' : ''}${pn.cls}" role="listitem" data-pid="${esc(id)}"${focus}${described}>${handle}<span class="pl-num">${pos.get(id) ?? i + 1}</span>${box}`
                 + `<span class="pl-pname" title="${esc(name)}">${esc(name)}</span><span class="pl-years">${esc(cardYears(p, false, 'signs'))}</span>`
-                + `<span class="pl-meta${meta.quiet ? ' is-quiet' : ''}" title="${esc(meta.text)}">${esc(meta.text)}</span>${dots}${x}</div>`;
+                + `<span class="pl-meta${meta.quiet ? ' is-quiet' : ''}" title="${esc(meta.text)}">${esc(meta.text)}</span>${dots}${x}${pn.html}</div>`;
         }).join('');
     },
 
@@ -613,6 +656,10 @@ export const personListsMethods = uiModule({
         const menu = st.menu;
         if (!menu) return '';
         const t = strings.lists;
+        if (menu.kind === 'symbol') {
+            const list = DataManager.getPersonList(menu.listId);
+            return list ? symbolMenuHtml(list, menu) : '';
+        }
         if (menu.kind === 'sort') {
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
             if (!list) return '';
@@ -672,7 +719,8 @@ export const personListsMethods = uiModule({
         const menu = modal?.querySelector<HTMLElement>('.pl-menu:not(.pl-submenu)');
         if (!modal || !menu) return;
         const anchorKey = menu.dataset.anchor ?? '';
-        const anchor = anchorKey === 'sort' ? modal.querySelector<HTMLElement>('[data-act="sort"]')
+        const anchor = anchorKey === 'ua-sym' ? modal.querySelector<HTMLElement>('[data-act="ua-sym"]')
+            : anchorKey === 'sort' ? modal.querySelector<HTMLElement>('[data-act="sort"]')
             : anchorKey === 'menu-detail' ? modal.querySelector<HTMLElement>('[data-act="menu-detail"]')
                 : anchorKey.startsWith('person:') ? modal.querySelector<HTMLElement>(`.pl-person[data-pid="${CSS.escape(anchorKey.slice(7))}"] .pl-person-dots`)
                     : modal.querySelector<HTMLElement>(`.pl-row[data-list="${CSS.escape(anchorKey.slice(4))}"] .pl-dots`);
@@ -682,7 +730,7 @@ export const personListsMethods = uiModule({
         const w = menu.offsetWidth;
         const h = menu.offsetHeight;
         let left = Math.min(a.right - box.left - w, box.width - w - 8);
-        if (anchorKey.startsWith('row:')) left = Math.min(a.left - box.left, box.width - w - 8);
+        if (anchorKey.startsWith('row:') || anchorKey === 'ua-sym') left = Math.min(a.left - box.left, box.width - w - 8);
         left = Math.max(8, left);
         let top = a.bottom - box.top + 4;
         if (top + h > box.height - 8) top = Math.max(8, a.top - box.top - h - 4);
@@ -895,6 +943,193 @@ export const personListsMethods = uiModule({
         this.focusPersonLists('[data-act="sort"]');
     },
 
+    // ---- The highlight of the chosen list (spec 189 §1–§4) ----
+
+    /** Switch the highlight on or off (off keeps the symbol, notes and choices); one undo step with a toast. */
+    togglePersonListAlert(listId: string): void {
+        const list = DataManager.getPersonList(listId);
+        if (!list || DataManager.listsReadOnly()) return;
+        const a = strings.lists.alert;
+        const on = !!list.alert?.on;
+        DataManager.setPersonListAlert(listId, { on: !on }, { toast: on ? a.offToast : a.onToast(listDisplayName(list)) });
+        this.renderPersonLists();
+        this.focusPersonLists('[data-key="ua-toggle"]');
+    },
+
+    /** The symbol's menu by its button; on a phone a sheet from below. */
+    openAlertSymbolMenu(listId: string): void {
+        const st = state;
+        const list = DataManager.getPersonList(listId);
+        if (!st || !list?.alert || DataManager.listsReadOnly()) return;
+        if (st.menu?.kind === 'symbol') {
+            st.menu = null;
+            this.renderPersonLists();
+            this.focusPersonLists('[data-key="ua-sym"]');
+            return;
+        }
+        if (isNarrow()) {
+            st.menu = null;
+            const a = strings.lists.alert;
+            const cur = list.alert.symbol;
+            const presets = (Object.keys(PRESET_EMOJI) as PersonListAlertPreset[]).map(p => ({
+                id: `ua-sheet-${p}`, label: presetName(p), iconHtml: alertSymbolHtml({ t: 'emoji', v: PRESET_EMOJI[p] }),
+                value: cur?.t === 'emoji' && cur.v === PRESET_EMOJI[p] ? '✓' : undefined,
+                run: () => this.setAlertPreset(listId, p),
+            }));
+            const own = [
+                { id: 'ua-sheet-emoji', label: a.otherEmoji, run: () => this.openAlertSymbolField(listId, 'emoji') },
+                { id: 'ua-sheet-text', label: a.shortText, sub: a.shortTextSub, run: () => this.openAlertSymbolField(listId, 'text') },
+            ];
+            const none = [{ id: 'ua-sheet-none', label: a.none, sub: a.noneSub, iconHtml: alertSymbolHtml(null), value: cur ? undefined : '✓', run: () => this.setAlertSymbol(listId, null) }];
+            this.presentMenuSheet(a.symbol, [{ rows: presets }, { rows: own, divider: true }, { rows: none, divider: true }], { subtitle: a.prepared });
+            return;
+        }
+        st.menu = { kind: 'symbol', listId, mode: 'main', draft: '', err: null, flag: null };
+        this.renderPersonLists();
+        this.focusPersonLists('.ua-symmenu [aria-checked="true"]') ;
+        if (!document.activeElement?.closest('.ua-symmenu')) this.focusPersonLists('.ua-symmenu .pl-menu-item');
+    },
+
+    /** The field of another emoji or a short text (the symbol menu's second page). */
+    openAlertSymbolField(listId: string, mode: 'emoji' | 'text'): void {
+        const st = state;
+        const list = DataManager.getPersonList(listId);
+        if (!st || !list?.alert) return;
+        const cur = list.alert.symbol;
+        const draft = cur && (cur.t === 'text') === (mode === 'text') && !(mode === 'emoji' && list.alert.preset) ? cur.v : '';
+        st.menu = { kind: 'symbol', listId, mode, draft, err: null, flag: null };
+        this.renderPersonLists();
+        this.focusPersonLists('#ua-own-in');
+    },
+
+    /** A ready-made symbol; its name fills a list's empty name or the name the previous one filled (V5). */
+    setAlertPreset(listId: string, preset: PersonListAlertPreset): void {
+        const list = DataManager.getPersonList(listId);
+        if (!list || !PRESET_EMOJI[preset]) return;
+        const prev = list.alert?.preset ? presetName(list.alert.preset) : null;
+        let name: string | undefined;
+        if (!list.name.trim() || (prev !== null && list.name === prev)) {
+            name = presetName(preset);
+            if (DataManager.isPersonListNameTaken(name, listId)) name = DataManager.suggestPersonListName(name, listId);
+        }
+        this.applyAlertSymbol(listId, { symbol: { t: 'emoji', v: PRESET_EMOJI[preset] }, preset }, name);
+    },
+
+    /** Another emoji, a short text or none (no ready-made symbol then). */
+    setAlertSymbol(listId: string, symbol: { t: 'emoji' | 'text'; v: string } | null): void {
+        this.applyAlertSymbol(listId, { symbol, preset: undefined });
+    },
+
+    applyAlertSymbol(listId: string, patch: { symbol: { t: 'emoji' | 'text'; v: string } | null; preset: PersonListAlertPreset | undefined }, name?: string): void {
+        const st = state;
+        const list = DataManager.getPersonList(listId);
+        if (!list || DataManager.listsReadOnly()) return;
+        DataManager.setPersonListAlert(listId, patch, { name, toast: strings.lists.alert.savedToast(name ?? listDisplayName(list)) });
+        if (st) st.menu = null;
+        this.renderPersonLists();
+        this.focusPersonLists('[data-key="ua-sym"]');
+    },
+
+    /** Use what the symbol's field holds: one emoji (a flag offers its short text instead) or 1–3 letters or digits. */
+    useAlertSymbolDraft(): void {
+        const st = state;
+        const m = st?.menu;
+        if (!st || m?.kind !== 'symbol' || m.mode === 'main') return;
+        const a = strings.lists.alert;
+        const raw = m.draft.trim();
+        if (m.mode === 'emoji') {
+            if (FLAG_LETTER.test(raw)) {
+                st.menu = { ...m, err: a.flag, flag: flagText(raw) };
+            } else {
+                const v = cleanEmoji(raw);
+                if (v) { this.setAlertSymbol(m.listId, { t: 'emoji', v }); return; }
+                st.menu = { ...m, err: a.badEmoji, flag: null };
+            }
+        } else {
+            const v = cleanShortText(raw);
+            if (v) { this.setAlertSymbol(m.listId, { t: 'text', v }); return; }
+            st.menu = { ...m, err: a.badText, flag: null };
+        }
+        this.renderPersonLists();
+        this.focusPersonLists('#ua-own-in');
+    },
+
+    /** Typing in a note or the symbol's field: the draft and its count, without a redraw. */
+    onAlertFieldInput(el: HTMLTextAreaElement | HTMLInputElement): void {
+        const st = state;
+        if (!st) return;
+        if (el.id === 'ua-own-in') {
+            if (st.menu?.kind === 'symbol') st.menu = { ...st.menu, draft: el.value };
+            return;
+        }
+        let max = 0;
+        let counter: HTMLElement | null = null;
+        if (el.id === 'ua-note' && st.selId) {
+            st.noteDraft = { listId: st.selId, text: el.value };
+            max = ALERT_NOTE_MAX;
+            counter = document.getElementById('ua-note-n');
+        } else if (el.classList.contains('ua-pnote-ta') && st.pnote) {
+            st.pnote = { ...st.pnote, text: el.value };
+            max = ALERT_PERSON_NOTE_MAX;
+            counter = el.parentElement?.querySelector<HTMLElement>('.ua-count') ?? null;
+        }
+        if (!counter) return;
+        const n = graphemeCount(el.value);
+        counter.textContent = strings.lists.alert.count(n, max);
+        counter.classList.toggle('is-over', n > max);
+    },
+
+    /** Save the list's note (leaving the field, Ctrl+Enter); a longer one is kept at 500 characters with a toast. */
+    commitAlertNote(keepFocus: boolean): void {
+        const st = state;
+        const d = st?.noteDraft;
+        if (!st || !d) return;
+        st.noteDraft = null;
+        const list = DataManager.getPersonList(d.listId);
+        if (!list?.alert || DataManager.listsReadOnly()) return;
+        const a = strings.lists.alert;
+        const over = graphemeCount(d.text.trim()) > ALERT_NOTE_MAX;
+        DataManager.setPersonListAlert(d.listId, { note: d.text.trim() || undefined }, { toast: over ? a.noteClipped(ALERT_NOTE_MAX) : a.savedToast(listDisplayName(list)) });
+        this.renderPersonLists();
+        if (keepFocus) this.focusPersonLists('#ua-note');
+    },
+
+    /** Edit a person's note in place (a fixed list that highlights). */
+    startPersonNoteEdit(listId: string, pid: PersonId): void {
+        const st = state;
+        const list = DataManager.getPersonList(listId);
+        if (!st || !list || listIsAuto(list) || !list.alert?.on || DataManager.listsReadOnly()) return;
+        if (st.pnote && st.pnote.pid !== pid) this.commitPersonNote(false);
+        st.pnote = { listId, pid, text: list.personNotes?.find(n => n.person === pid)?.note ?? '' };
+        this.renderPersonLists();
+        const ta = document.querySelector<HTMLTextAreaElement>(`#${OVERLAY_ID} .ua-pnote-ta`);
+        if (ta) {
+            ta.focus({ preventScroll: false });
+            ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+    },
+
+    /** Save a person's note (Enter, leaving the field); a longer one is kept at 300 characters with a toast. */
+    commitPersonNote(keepFocus: boolean): void {
+        const st = state;
+        const d = st?.pnote;
+        if (!st || !d) return;
+        st.pnote = null;
+        const over = graphemeCount(d.text.trim()) > ALERT_PERSON_NOTE_MAX;
+        DataManager.setPersonListNote(d.listId, d.pid, d.text);
+        if (over) this.showToast(strings.lists.alert.noteClipped(ALERT_PERSON_NOTE_MAX));
+        this.renderPersonLists();
+        if (keepFocus) this.focusPersonNote(d.pid);
+    },
+
+    /** The keyboard back on a person's note (its text, else "+ Add note", else the row). */
+    focusPersonNote(pid: PersonId): void {
+        const modal = document.querySelector<HTMLElement>(`#${OVERLAY_ID} .pl-modal`);
+        const row = modal?.querySelector<HTMLElement>(`.pl-person[data-pid="${CSS.escape(pid)}"]`);
+        const el = row?.querySelector<HTMLElement>('.ua-pnote [data-act="ua-pnote"]') ?? row;
+        el?.focus({ preventScroll: true });
+    },
+
     onPersonListsClick(e: MouseEvent): void {
         const st = state;
         const target = e.target as HTMLElement;
@@ -902,7 +1137,7 @@ export const personListsMethods = uiModule({
         const el = target.closest<HTMLElement>('[data-act]');
         const act = el?.dataset.act;
         // A click beside an open popup closes it (and does nothing else).
-        if (st.menu && !target.closest('.pl-menu') && act !== 'menu-row' && act !== 'menu-detail' && act !== 'sort' && act !== 'person-menu') {
+        if (st.menu && !target.closest('.pl-menu') && act !== 'menu-row' && act !== 'menu-detail' && act !== 'sort' && act !== 'person-menu' && act !== 'ua-sym') {
             st.menu = null;
             this.renderPersonLists();
             return;
@@ -911,7 +1146,7 @@ export const personListsMethods = uiModule({
         if (!act) {
             if (row?.dataset.list) this.selectPersonList(row.dataset.list);
             const person = target.closest<HTMLElement>('.pl-person[tabindex]');
-            if (person?.dataset.pid) this.focusPersonListRow(person.dataset.pid as PersonId);
+            if (person?.dataset.pid && !target.closest('textarea, input')) this.focusPersonListRow(person.dataset.pid as PersonId);
             return;
         }
         const listId = st.selId;
@@ -1003,6 +1238,34 @@ export const personListsMethods = uiModule({
                 this.focusPersonListRow(menu.pid);
                 return;
             }
+            case 'ua-toggle': if (listId) this.togglePersonListAlert(listId); return;
+            case 'ua-sym': if (listId) this.openAlertSymbolMenu(listId); return;
+            case 'ua-preset': if (listId) this.setAlertPreset(listId, el!.dataset.preset as PersonListAlertPreset); return;
+            case 'ua-sym-emoji':
+            case 'ua-sym-text': if (listId) this.openAlertSymbolField(listId, act === 'ua-sym-text' ? 'text' : 'emoji'); return;
+            case 'ua-sym-none': if (listId) this.setAlertSymbol(listId, null); return;
+            case 'ua-sym-use': this.useAlertSymbolDraft(); return;
+            case 'ua-sym-flag': {
+                const m = st.menu;
+                if (listId && m?.kind === 'symbol' && m.flag) this.setAlertSymbol(listId, { t: 'text', v: m.flag });
+                return;
+            }
+            case 'ua-where':
+            case 'ua-gift': {
+                if (!listId || !(el instanceof HTMLInputElement)) return;
+                const list = DataManager.getPersonList(listId);
+                const a = strings.lists.alert;
+                const patch = act === 'ua-gift' ? { gift: el.checked } : { where: { [el.dataset.where === 'table' ? 'table' : 'card']: el.checked } as { card: boolean; table: boolean } };
+                if (list) DataManager.setPersonListAlert(listId, patch, { toast: a.savedToast(listDisplayName(list)) });
+                this.renderPersonLists();
+                this.focusPersonLists(`[data-key="${CSS.escape(el.dataset.key ?? '')}"]`);
+                return;
+            }
+            case 'ua-pnote': {
+                const pid = target.closest<HTMLElement>('.pl-person')?.dataset.pid as PersonId | undefined;
+                if (listId && pid) this.startPersonNoteEdit(listId, pid);
+                return;
+            }
             case 'filter':
                 st.filter = (el!.dataset.filter as DoneFilter) ?? 'all';
                 this.renderPersonLists();
@@ -1026,6 +1289,26 @@ export const personListsMethods = uiModule({
         const st = state;
         const target = e.target as HTMLElement;
         if (!st) return;
+        // The highlight's fields (spec 189 §2, §3): the symbol's own field, the list's note, a person's note.
+        if (target.id === 'ua-own-in') {
+            if (e.key === 'Enter') { e.preventDefault(); this.useAlertSymbolDraft(); }
+            return;
+        }
+        if (target.id === 'ua-note') {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.commitAlertNote(true); }
+            return;
+        }
+        if (target.classList.contains('ua-pnote-ta')) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.commitPersonNote(true); }
+            return;
+        }
+        if (target.classList.contains('ua-pnote-t') && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            const pid = target.closest<HTMLElement>('.pl-person')?.dataset.pid as PersonId | undefined;
+            if (st.selId && pid) this.startPersonNoteEdit(st.selId, pid);
+            return;
+        }
+        if (e.key === 'Tab' && target.closest('.ua-own')) return;
         // The name being edited: Enter saves, Escape (the global handler) returns.
         if (target.classList.contains('pl-name-input')) {
             if (e.key === 'Enter') {
@@ -1239,7 +1522,12 @@ export const personListsMethods = uiModule({
     onPersonListsInput(e: Event): void {
         const st = state;
         const el = e.target as HTMLElement;
-        if (!st || !(el instanceof HTMLInputElement)) return;
+        if (!st) return;
+        if (el instanceof HTMLTextAreaElement || el.id === 'ua-own-in') {
+            this.onAlertFieldInput(el as HTMLTextAreaElement | HTMLInputElement);
+            return;
+        }
+        if (!(el instanceof HTMLInputElement)) return;
         if (el.classList.contains('pl-search')) {
             st.search = el.value;
             this.renderPersonLists();
@@ -1271,6 +1559,17 @@ export const personListsMethods = uiModule({
     onPersonListsFocusOut(e: FocusEvent): void {
         const st = state;
         const el = e.target as HTMLElement;
+        // The notes are saved when the keyboard leaves them (a redraw that keeps the field does not count).
+        if (st && (el.id === 'ua-note' || el.classList.contains('ua-pnote-ta'))) {
+            const key = el.dataset.key;
+            setTimeout(() => {
+                const now = document.activeElement as HTMLElement | null;
+                if (!state || now?.dataset.key === key) return;
+                if (key === 'ua-note') this.commitAlertNote(false);
+                else this.commitPersonNote(false);
+            }, 0);
+            return;
+        }
         if (!st || !st.renaming || !el.classList.contains('pl-name-input')) return;
         // A redraw takes the field away too: only a real move of the focus elsewhere ends the editing.
         setTimeout(() => {

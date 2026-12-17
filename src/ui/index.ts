@@ -161,6 +161,7 @@ import { personListsMethods } from './person-lists-ui.js';
 import { personListNewMethods } from './person-list-new-ui.js';
 import { personListRuleMethods } from './person-list-rule-ui.js';
 import { personListAddMethods } from './person-list-add.js';
+import { personListAlertMethods } from './person-list-alert-ui.js';
 import { cardSignalsUiMethods } from './card-signals-ui.js';
 import { researchOverviewMethods } from './research-overview-ui.js';
 import { liveSectionEditMethods } from './live-section-edit-ui.js';
@@ -1208,6 +1209,9 @@ Object.assign(UIClass.prototype, personListRuleMethods);
 type PersonListAddMethods = typeof personListAddMethods;
 export interface UIClass extends PersonListAddMethods {}
 Object.assign(UIClass.prototype, personListAddMethods);
+type PersonListAlertMethods = typeof personListAlertMethods;
+export interface UIClass extends PersonListAlertMethods {}
+Object.assign(UIClass.prototype, personListAlertMethods);
 
 type CardSignalsUiMethods = typeof cardSignalsUiMethods;
 export interface UIClass extends CardSignalsUiMethods {}

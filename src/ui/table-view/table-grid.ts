@@ -36,6 +36,7 @@
  * passes the filter stays dimmed with a note (`stale`).
  */
 
+import { alertCellSymsHtml, alertSymbolHtml, type AlertMark } from '../../person-list-alerts.js';
 import { strings } from '../../strings.js';
 import { cellPlainText, checksOffered, columnLabel, groupLabel, type ColumnDef, type SortSpec } from './table-columns.js';
 import { rowKey, type CellName, type CellSeverity, type CellValue, type ResearchCellDetail, type ResearchSignal, type RowType, type TableModel, type TableRow } from './table-model.js';
@@ -257,6 +258,8 @@ export interface GridHandlers {
     onMoreCites?(line: GridLine, col: ColumnDef, ids: readonly string[], anchor: HTMLElement): void;
     /** A house of the tree in a cell (spec 030 §15): its page. */
     onHouse?(houseId: string): void;
+    /** The symbols of a highlight after a name (spec 189 §10): its panel. */
+    onAlert?(personId: string, anchor: HTMLElement): void;
     /** A shared event's ages (spec 085 §4, 4a): their bubble. */
     onSharedAges?(line: GridLine, anchor: HTMLElement): void;
     /** The row's menu (§10.1): a right click, Shift+F10, the menu key; the cell it is for (T54 F4). */
@@ -429,8 +432,19 @@ export function conflictMarkHtml(conflict: CellConflictMark): string {
 }
 
 function cellValueHtml(value: CellValue, col: ColumnDef, hit = '', links = false): string {
-    const html = cellValueCore(value, col, hit, links);
+    if (value.alertCol && value.alerts?.length && !value.na) return alertColHtml(value.alerts, hit);
+    let html = cellValueCore(value, col, hit, links);
+    // The symbols of the lists that highlight the person, after the name (spec 189 §10).
+    if (value.alerts?.length && value.personId && !value.na) html += alertCellSymsHtml(value.personId, value.alerts);
     return value.moreSources?.length && !value.na ? html + moreCitesHtml(value.moreSources.length) : html;
+}
+
+/** The Highlights column's cell (spec 189 §10): the first list's symbol, its name · the person's note, "+k". */
+function alertColHtml(marks: readonly AlertMark[], hit: string): string {
+    const m = marks[0];
+    const text = m.personNote ? `${m.name} · ${m.personNote.replace(/\s+/g, ' ')}` : m.name;
+    return `<span class="ua-col">${alertSymbolHtml(m.symbol)}<span class="ua-col-t">${hit ? highlightHtml(text, hit) : esc(text)}</span>`
+        + (marks.length > 1 ? `<span class="ua-col-n">+${marks.length - 1}</span>` : '') + '</span>';
 }
 
 /**
@@ -842,6 +856,13 @@ export class TableGrid {
                 }
                 const more = t.closest<HTMLElement>('.tv-cites-more');
                 if (more && cellEl && this.moreCitesAt(line, cellEl, more)) return;
+                // The symbols of a highlight (spec 189 §10): its panel.
+                const ua = t.closest<HTMLElement>('.ua-cellsyms[data-person-id]');
+                if (ua && line.kind === 'row' && this.handlers.onAlert) {
+                    this.select(line);
+                    this.handlers.onAlert(ua.dataset.personId!, ua);
+                    return;
+                }
                 // A house (spec 030 §15): a plain click (or Enter) opens its page; Shift / Ctrl / Cmd / Alt stay the cell's.
                 const house = t.closest<HTMLElement>('.tv-house[data-house]');
                 if (house && line.kind === 'row' && this.handlers.onHouse && e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2157,8 +2178,10 @@ export class TableGrid {
         // A row shown for now although the filter hides it (spec 103 2b): "outside the filter" after the name.
         // A pinned row the filter hides (spec 103 3d) says the same.
         // Outside the Table's list of people (spec 084 §9): "outside the list".
+        // The symbols of the lists that highlight the person, after the name (spec 189 §10).
+        const syms = value.alerts?.length && value.personId && !value.na ? alertCellSymsHtml(value.personId, value.alerts) : '';
         const outside = pinOutside || input.temp?.has(rowKey(line.row)) ? `<span class="tv-outside">${esc(offList ? t.outsideList : t.outsideFilter)}</span>` : '';
-        return `${start}${name.length > 24 ? ` title="${esc(name)}"` : ''}>${bar}${toggle}${pinMark}${conflict ? conflictMarkHtml(conflict) : ''}<span class="tv-cell-text">${nameHtml}</span>${outside}${done}${pill}`
+        return `${start}${name.length > 24 ? ` title="${esc(name)}"` : ''}>${bar}${toggle}${pinMark}${conflict ? conflictMarkHtml(conflict) : ''}<span class="tv-cell-text">${nameHtml}</span>${syms}${outside}${done}${pill}`
             + `${issue ? markHtml(issue.severity, issue.label) : ''}${tail}</div>`;
     }
 

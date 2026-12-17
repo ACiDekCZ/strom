@@ -8,7 +8,7 @@
 
 import { strings, getCurrentLanguage } from './strings.js';
 import type { LineageIndex } from './lineage.js';
-import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol } from './types.js';
+import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol, StromData } from './types.js';
 import { listIsAuto, personListsOf } from './person-lists-data.js';
 import { listDisplayName, listPersonIds } from './person-lists.js';
 import { clipText } from './card-signal-marks.js';
@@ -69,6 +69,24 @@ const caches = new WeakMap<LineageIndex, Map<string, AlertMap>>();
 /** What of the lists a highlight reads (a change of any of it draws the marks again). */
 function listsKey(lists: readonly PersonList[]): string {
     return lists.map(l => `${l.id}\u0001${listDisplayName(l)}\u0001${l.updated}\u0001${JSON.stringify(l.alert)}\u0001${JSON.stringify(l.personNotes ?? null)}\u0001${(l.personIds ?? []).join(',')}`).join('\u0002');
+}
+
+/** What the highlights of the open tree were last drawn with (the tree or the Table). */
+let drawnKey = '';
+
+/** What the highlights read of the lists that highlight at all: a change of it draws the tree or the Table again. */
+export function alertsKey(data: Pick<StromData, 'personLists' | 'personListsDropped'>): string {
+    return listsKey(personListsOf(data).filter(l => l.alert?.on));
+}
+
+/** A render draws the highlights as they are now. */
+export function noteAlertsDrawn(data: Pick<StromData, 'personLists' | 'personListsDropped'>): void {
+    drawnKey = alertsKey(data);
+}
+
+/** Whether a change of the lists alone (no render of its own) left the drawn highlights behind. */
+export function alertsStale(data: Pick<StromData, 'personLists' | 'personListsDropped'>): boolean {
+    return alertsKey(data) !== drawnKey;
 }
 
 /**

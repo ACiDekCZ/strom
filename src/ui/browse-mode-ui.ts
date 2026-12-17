@@ -153,6 +153,8 @@ export const browseModeMethods = uiModule({
         const divider = el('actions-browse-divider');
         if (divider) divider.hidden = !offered;
         this.syncBrowseSettingRow();
+        // "⭐ Recommended" for the lists for recipients (spec 189 §11).
+        this.syncAlertRecommend();
         if (on !== was) {
             // Whatever edit surface was open closes; the drawing goes without its edits and marks.
             this.hideContextMenu();

@@ -29,7 +29,7 @@ import { decodeSelectionRef, encodeSelectionRef, selectionPersonIds, type Select
 import { getWindowRole } from '../windows/window-role.js';
 import { satelliteResearchMenu, WIN_RESEARCH_PREFIX } from '../windows/window-research-menu.js';
 import { isBulkBubbleOpen, runBulkFamily } from './bulk-family-ui.js';
-import { personListMenuRows } from './person-list-add.js';
+import { personListAlertRow, personListMenuRows } from './person-list-add.js';
 import { canGiftTree, giftMenuMeta } from './gift-tree-ui.js';
 import type { FanMenuSpec } from './fan-view.js';
 
@@ -393,7 +393,7 @@ export const contextMenuMethods = uiModule({
                 ] : []),
                 ...readItems(false),
                 ...rodRows,
-                ...group([...giftRows, ...personListMenuRows(personId)]),
+                ...group([...giftRows, ...personListAlertRow(personId), ...personListMenuRows(personId)]),
                 ...group([
                     ...researchInGroup,
                     ...(isTreeLocked ? [] : [{ action: 'toggle-lock', label: strings.lock.unlockPerson }]),
@@ -422,6 +422,7 @@ export const contextMenuMethods = uiModule({
                 { action: 'relationship', label: c.relationship },
                 { action: 'archives', label: c.archives },
                 ...giftRows,
+                ...personListAlertRow(personId),
                 ...personListMenuRows(personId),
             ]),
             ...group([

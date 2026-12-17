@@ -55,8 +55,10 @@ test.describe('Add to list: a computer', () => {
         // In the group of Find relationship… and Search in archives…, after them and Give a family tree… (spec 093).
         const labels = await menu.locator('.context-menu-item').allInnerTexts();
         const at = labels.findIndex(l => l.startsWith('Add to list'));
-        expect(labels[at - 1]).toContain('Give a family tree…');
-        expect(labels[at - 2]).toContain('Search in archives');
+        // Highlight… (spec 189 §5) right before it.
+        expect(labels[at - 1]).toContain('Highlight…');
+        expect(labels[at - 2]).toContain('Give a family tree…');
+        expect(labels[at - 3]).toContain('Search in archives');
         await menu.locator('[data-menu="add-to-list"]').click();
         const sub = page.locator('.context-submenu');
         await expect(sub).toBeVisible();

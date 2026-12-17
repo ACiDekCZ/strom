@@ -878,6 +878,8 @@ export const miscMethods = uiModule({
             // ... and what shows the tree's attachments follows them (Materials window, section, viewer;
             // undo and redo call it themselves).
             this.materialsTreeChanged();
+            // ... and the highlights of the lists of people (spec 189): a list's change draws no tree of its own.
+            this.alertMarksChanged();
         };
 
         // Backdrop click: info, choice and picker dialogs close through their
@@ -979,6 +981,16 @@ export const miscMethods = uiModule({
                 // Add person (to a fixed list, over Lists of people).
                 if (this.topActiveOverlay()?.id === 'person-list-add') {
                     this.closeAddPersonsToList();
+                    return;
+                }
+                // The panel Recommended to look at (spec 189 §11).
+                if (this.isAlertRecommendOpen()) {
+                    this.closeAlertRecommend();
+                    return;
+                }
+                // Highlight… (spec 189 §5): a new highlight goes back to the lists, then the dialog.
+                if (this.topActiveOverlay()?.id === 'person-list-alert') {
+                    this.highlightPersonEscape();
                     return;
                 }
                 // Lists of people: an open menu, then the name being edited, then the dialog.
