@@ -465,7 +465,7 @@ export const personListAgentMethods = uiModule({
         const by = `<div class="pln-by"><span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
             + `<button type="button" class="pln-ctl pln-bybtn" data-act="by" data-key="by" aria-haspopup="menu" aria-expanded="false"${d.sending ? ' disabled' : ''}>`
             + `<span class="pln-ctl-t">${esc(a.tile)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`
-            + `<span class="research-ai-badge" title="${esc(strings.research.aiCostHint)}" aria-hidden="true">AI</span></div>`;
+            + `<span class="research-ai-badge" title="${esc(strings.research.aiCostHint)}" aria-hidden="true">${esc(strings.research.aiBadge)}</span></div>`;
         const mc = this.materialsContext();
         const where = gate === 'on' && mc ? `<p class="pln-sentence pa-where">${esc(agentTaskWhereText(this.researchStatusOf(mc.researchId)))}</p>` : '';
         const off = gate === 'offRun' && !d.err ? `<p class="pln-err pa-err-line">${esc(a.offRun)}</p>` : '';

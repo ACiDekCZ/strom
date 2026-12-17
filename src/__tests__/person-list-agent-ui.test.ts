@@ -211,3 +211,14 @@ describe('a list\'s task in the queue (§9)', () => {
         expect(listTaskOf('T0099', [inTree], [pending()])).toBeNull();
     });
 });
+
+describe('the AI badge in the lists\' dialogs speaks the language (KI in German)', () => {
+    it('no list UI file writes the badge or its screen-reader text as a fixed "AI"', async () => {
+        const { readFileSync } = await import('node:fs');
+        for (const f of ['person-list-agent-ui.ts', 'person-list-new-ui.ts', 'person-list-agent-detail.ts', 'person-lists-ui.ts']) {
+            const src = readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8');
+            expect(src, f).not.toMatch(/aria-hidden="true">AI<\/span>/);
+            expect(src, f).not.toMatch(/research-open-sr">, AI</);
+        }
+    });
+});

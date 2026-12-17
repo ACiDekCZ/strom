@@ -161,7 +161,8 @@ function esc(s: string): string {
 
 /** The AI badge of the tile "Brief for the agent" (said as ", AI" to a screen reader). */
 function agentBadge(): string {
-    return `<span class="research-open-sr">, AI</span><span class="research-ai-badge" title="${esc(strings.research.aiCostHint)}" aria-hidden="true">AI</span>`;
+    const r = strings.research;
+    return `<span class="research-open-sr">${esc(`, ${r.aiBadge}`)}</span><span class="research-ai-badge" title="${esc(r.aiCostHint)}" aria-hidden="true">${esc(r.aiBadge)}</span>`;
 }
 
 function rodChoices(): { big: Array<{ id: string; label: string; members: number }>; small: Array<{ id: string; label: string; members: number }> } {
