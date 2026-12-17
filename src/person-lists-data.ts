@@ -8,11 +8,11 @@
  */
 
 import type {
-    CustomRule, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
+    CustomRule, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListProposed, PersonListRequest, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
     RuleHasWhat, RuleNearEvent, RuleNode, RuleParamsMap, RulePeriod, RuleYears, StromData,
 } from './types.js';
 import { mergeListsIn, withFields } from './ged-lists.js';
-import { graphemes } from './text-clip.js';
+import { clipText, graphemes } from './text-clip.js';
 
 /** The id of the ready-made "Added in the last 30 days" (spec 084 §8, Q3). */
 export const ADDED30_ID = 'added30';
@@ -377,20 +377,93 @@ export function sanitizePersonNotes(raw: unknown, people: readonly string[]): Pe
     return out.length ? out : undefined;
 }
 
-/** A list with its people's notes right: none on an automatic list, only of its people (after a change of its people or kind). */
+// ---------------------------------------------------------------------------
+// A list from the agent (spec 190)
+// ---------------------------------------------------------------------------
+
+/** The longest brief of a list (the research's limit, as an instruction's: spec 190, 173 V1). */
+export const LIST_REQUEST_MAX = 2000;
+/** The most sources one proposed person names. */
+export const PROPOSED_SOURCES_MAX = 20;
+const TASK_REF = /^T\d{1,9}$/;
+const SOURCE_REF = /^S\d{1,9}$/;
+
+/** An ISO time as stored, else ''. */
+function isoOrEmpty(v: unknown): string {
+    return typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : '';
+}
+
+/** A brief's text as kept: NFC, line ends as \n, the ends trimmed, at most LIST_REQUEST_MAX characters; '' when none. */
+export function cleanListRequestText(raw: unknown): string {
+    if (typeof raw !== 'string') return '';
+    return clipText(raw.normalize('NFC').replace(/\r\n?/g, '\n').trim(), LIST_REQUEST_MAX).trim();
+}
+
+/** A stored brief as the app can use it (its text cut to 2 000 characters, `task` a T… only); undefined without a text. */
+export function sanitizePersonListRequest(raw: unknown): PersonListRequest | undefined {
+    if (!isObject(raw)) return undefined;
+    const text = cleanListRequestText(raw.text);
+    if (!text) return undefined;
+    const out: PersonListRequest = { text, at: isoOrEmpty(raw.at) };
+    if (typeof raw.task === 'string' && TASK_REF.test(raw.task)) out.task = raw.task;
+    return out;
+}
+
+/**
+ * The people the agent proposed (spec 190 §6): only a fixed list's people,
+ * each once (the first wins), sources only S… (each once, at most 20), the
+ * task a T… only; undefined when none is left.
+ */
+export function sanitizeProposed(raw: unknown, people: readonly string[]): PersonListProposed[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const inList = new Set(people);
+    const seen = new Set<string>();
+    const out: PersonListProposed[] = [];
+    for (const r of raw) {
+        if (!isObject(r) || typeof r.person !== 'string' || !inList.has(r.person) || seen.has(r.person)) continue;
+        seen.add(r.person);
+        const row: PersonListProposed = { person: r.person as PersonId, at: isoOrEmpty(r.at) };
+        const sources = Array.isArray(r.sources)
+            ? [...new Set(r.sources.filter((x): x is string => typeof x === 'string' && SOURCE_REF.test(x)))].slice(0, PROPOSED_SOURCES_MAX) : [];
+        if (sources.length) row.sources = sources;
+        if (typeof r.task === 'string' && TASK_REF.test(r.task)) row.task = r.task;
+        out.push(row);
+    }
+    return out.length ? out : undefined;
+}
+
+/**
+ * A list without what the agent's work keeps on it (spec 190 N2): no brief
+ * and no proposed people — the list as a finished fixed one, for a gift, a
+ * share and an output that protects the living (a backup keeps both).
+ */
+export function withoutAgentWork(list: PersonList): PersonList {
+    if (list.request === undefined && list.proposed === undefined) return list;
+    const { request: _request, proposed: _proposed, ...rest } = list;
+    return rest;
+}
+
+/**
+ * A list with its people's notes and proposed people right: none on an
+ * automatic list, only of its people (after a change of its people or kind).
+ * Its brief stays (an automatic list keeps it as text, spec 190 §11).
+ */
 export function withNotesFitted(list: PersonList): PersonList {
-    if (!list.personNotes) return list;
-    const notes = listIsAuto(list) ? undefined : sanitizePersonNotes(list.personNotes, list.personIds ?? []);
-    if (notes?.length === list.personNotes.length) return list;
+    if (!list.personNotes && !list.proposed) return list;
+    const auto = listIsAuto(list);
+    const notes = auto || !list.personNotes ? undefined : sanitizePersonNotes(list.personNotes, list.personIds ?? []);
+    const proposed = auto || !list.proposed ? undefined : sanitizeProposed(list.proposed, list.personIds ?? []);
+    if (notes?.length === list.personNotes?.length && proposed?.length === list.proposed?.length) return list;
     const next = { ...list };
     if (notes) next.personNotes = notes; else delete next.personNotes;
+    if (proposed) next.proposed = proposed; else delete next.proposed;
     return next;
 }
 
 /** The fields of a list this app knows; any other one (a newer app's) is kept as it came (spec 189 D1). */
 const LIST_KEYS: ReadonlySet<string> = new Set([
     'id', 'name', 'dynamic', 'rule', 'personIds', 'removed', 'sort', 'checklist', 'done', 'builtin', 'updated',
-    'custom', 'customUnknown', 'origin', 'alert', 'personNotes',
+    'custom', 'customUnknown', 'origin', 'alert', 'personNotes', 'request', 'proposed',
 ]);
 
 /** One stored list as the app can use it, or null (an automatic list without a usable rule is no list). */
@@ -437,6 +510,12 @@ export function sanitizePersonList(raw: unknown): PersonList | null {
     // A person's note belongs to a fixed list's person (spec 189 §3).
     const notes = auto ? undefined : sanitizePersonNotes(raw.personNotes, list.personIds ?? []);
     if (notes) list.personNotes = notes;
+    // A list from the agent (spec 190): its brief stays on any list (an automatic one keeps it as text, §11);
+    // the people it proposed belong to a fixed list's people only.
+    const request = raw.request === undefined ? undefined : sanitizePersonListRequest(raw.request);
+    if (request) list.request = request;
+    const proposed = auto ? undefined : sanitizeProposed(raw.proposed, list.personIds ?? []);
+    if (proposed) list.proposed = proposed;
     // A newer app's fields stay as they came and are written back (spec 189 D1): nothing it added is lost here.
     for (const [k, v] of Object.entries(raw)) {
         if (!LIST_KEYS.has(k) && v !== undefined && !k.startsWith('__')) (list as unknown as Record<string, unknown>)[k] = v;
@@ -544,7 +623,8 @@ export function onPersonDeleted(data: StromData, id: PersonId): number {
     if (!data.personLists?.length) return 0;
     data.personLists = data.personLists.map(l => {
         const inPeople = !!l.personIds?.includes(id);
-        const inOther = inPeople || !!l.removed?.includes(id) || !!l.done?.includes(id) || !!l.personNotes?.some(n => n.person === id);
+        const inOther = inPeople || !!l.removed?.includes(id) || !!l.done?.includes(id) || !!l.personNotes?.some(n => n.person === id)
+            || !!l.proposed?.some(p => p.person === id);
         if (!inOther) return l;
         if (inPeople) k++;
         const next: PersonList = { ...l };
@@ -556,6 +636,9 @@ export function onPersonDeleted(data: StromData, id: PersonId): number {
         // The person's note goes with the person (spec 189 §18).
         const notes = l.personNotes?.filter(n => n.person !== id);
         if (notes?.length) next.personNotes = notes; else delete next.personNotes;
+        // So does the agent's proposal of the person (spec 190).
+        const proposed = l.proposed?.filter(p => p.person !== id);
+        if (proposed?.length) next.proposed = proposed; else delete next.proposed;
         return next;
     });
     return k;
@@ -593,7 +676,7 @@ export function onPersonsMerged(data: StromData, keepId: PersonId, removeId: Per
     data.personLists = data.personLists.map(l => {
         const customRoot = l.custom ? customWithPersonMerged(l.custom.root, removeId, keepId) : null;
         const touches = l.personIds?.includes(removeId) || l.removed?.includes(removeId) || l.done?.includes(removeId)
-            || l.personNotes?.some(n => n.person === removeId)
+            || l.personNotes?.some(n => n.person === removeId) || l.proposed?.some(p => p.person === removeId)
             || ((l.rule?.kind === 'ancestors' || l.rule?.kind === 'descendants') && l.rule.personId === removeId)
             || !!customRoot;
         if (!touches) return l;
@@ -636,8 +719,36 @@ export function onPersonsMerged(data: StromData, keepId: PersonId, removeId: Per
             }
             if (notes.length) next.personNotes = notes; else delete next.personNotes;
         }
+        if (l.proposed) next.proposed = mergedProposed(l.proposed, keepId, removeId, l.personIds ?? []);
+        if (!next.proposed?.length) delete next.proposed;
         return next;
     });
+}
+
+/**
+ * The agent's proposals after a merge into `keepId` (spec 190): the removed
+ * person's passes to the kept one at the earlier place; both proposed: one
+ * row, their sources joined, the earlier time, the kept one's task (else the
+ * removed one's). One of the two confirmed in the list (in it, not proposed):
+ * the merged person is confirmed.
+ */
+function mergedProposed(rows: readonly PersonListProposed[], keepId: PersonId, removeId: PersonId, people: readonly PersonId[]): PersonListProposed[] {
+    const keep = rows.find(p => p.person === keepId);
+    const gone = rows.find(p => p.person === removeId);
+    const out = rows.filter(p => p.person !== keepId && p.person !== removeId);
+    const confirmed = (id: PersonId, row: PersonListProposed | undefined) => !row && people.includes(id);
+    if ((!keep && !gone) || confirmed(keepId, keep) || confirmed(removeId, gone)) return out;
+    const at = rows.findIndex(p => p.person === keepId || p.person === removeId);
+    const row: PersonListProposed = keep ? { ...keep } : { ...gone!, person: keepId };
+    if (keep && gone) {
+        const sources = [...new Set([...(keep.sources ?? []), ...(gone.sources ?? [])])].slice(0, PROPOSED_SOURCES_MAX);
+        if (sources.length) row.sources = sources;
+        const times = [keep.at, gone.at].filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b));
+        row.at = times[0] ?? '';
+        if (!row.task && gone.task) row.task = gone.task;
+    }
+    out.splice(Math.min(at, out.length), 0, row);
+    return out;
 }
 
 /**
@@ -664,6 +775,9 @@ export function subsetForSubtree(lists: readonly PersonList[] | undefined, keep:
         // The notes of people left out do not go along (spec 189).
         const notes = (l.personNotes ?? []).filter(n => keep.has(n.person));
         if (notes.length) next.personNotes = notes; else delete next.personNotes;
+        // Nor the agent's proposals of them (spec 190).
+        const proposed = (l.proposed ?? []).filter(p => keep.has(p.person));
+        if (proposed.length) next.proposed = proposed; else delete next.proposed;
         out.push(next);
     }
     return out.length ? out : undefined;

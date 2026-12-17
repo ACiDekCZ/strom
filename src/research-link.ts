@@ -155,7 +155,7 @@ export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm',
     'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim',
-    'photo-regions', 'photo-regions-find', 'photo-regions-find-many'] as const;
+    'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -208,6 +208,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 188: frames on a photo of the research written by a person (marked, named, confirmed, dropped, deleted) carry
     // nothing; "Find people and houses" on one photo (§5) or on many (§10) is the agent's work without a terminal.
     'photo-regions': 'none', 'photo-regions-find': 'bridgeAgent', 'photo-regions-find-many': 'bridgeAgent',
+    // spec 190: a list made or added to from a brief in words (`POST /lists/task`), and a list's description written
+    // by the agent (§8, later) — the agent's work through the bridge, no terminal: the AI badge alone.
+    'list-task': 'bridgeAgent', 'list-describe': 'bridgeAgent',
 };
 
 /**
@@ -399,6 +402,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
     // and …/undo are the computer's, 403 device.computer-only); what it changed is read on a device too.
     'agent-task': false, 'agent-task-undo': false, 'agent-task-changes': true,
+    // spec 190 §10: a list's task for the agent (and its description, §8) only on the computer with the research
+    // (POST /lists/task is the computer's, 403 lists.task).
+    'list-task': false, 'list-describe': false,
     // spec 174 U4: decided through the gateway's own paths when it says so; pairing here is the computer's alone.
     'conflict-decide': 'conflict.decide', 'hypothesis-decide': 'hypothesis.decide', 'decide-bulk': 'decide.bulk', 'here-pair': false,
     // spec 175 K1.1: a check of a site answered through the gateway when it says so (`device.actions`: waiting.check).
@@ -643,7 +649,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -5810,8 +5816,13 @@ export const QUEUE_OWN_NEXT_FEATURE = 'queue.ownNext';
  */
 export const TASK_INSTRUCTION_FEATURE = 'task.instruction';
 export const TASK_UNDO_FEATURE = 'task.undo';
+/**
+ * `/status.features` (spec 190): a list of people made or added to by the agent from a brief in words
+ * (`POST /lists/task`, the task kind `list`); only a research with an agent says it (an archive does not).
+ */
+export const LISTS_AGENT_FEATURE = 'lists.agent';
 /** The kinds of work a queued task is, in the order their chips stand (`queue.kind`). */
-export const QUEUE_TASK_KINDS = ['verify', 'instruction', 'records', 'census', 'material', 'places', 'enrich', 'request', 'story', 'history', 'house', 'other'] as const;
+export const QUEUE_TASK_KINDS = ['verify', 'instruction', 'records', 'census', 'material', 'places', 'enrich', 'request', 'story', 'history', 'house', 'list', 'other'] as const;
 export type QueueTaskKind = typeof QUEUE_TASK_KINDS[number];
 /** A task's kind as the research says it: one known here, any other word `other` (a newer research), else null. */
 export function queueTaskKindOf(v: unknown): QueueTaskKind | null {

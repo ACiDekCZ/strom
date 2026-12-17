@@ -117,6 +117,7 @@ import { customLabel, customPersonIds, customToRule, ruleIssues } from './person
 import {
     listDisplayName, listPersonIds, personToastName, rulePersonIds, ruleLabel, sortListIds, withChecklist, withDoneToggled,
     withCustomSnapshot, withFrozen, withKeptByRule, withManualOrder, withPersonMoved, withPersonsAdded, withPersonsRemoved, withRuleFilled, withSort,
+    copyAgentWork, withListRequest, withPersonRestored, withProposedConfirmed,
     type ListEnv,
 } from './person-lists.js';
 import {
@@ -3038,7 +3039,10 @@ class DataManagerClass {
         return !!this.changePersonList(id, (l, now) => (l.name === clean ? l : { ...l, name: clean, updated: now }), { audit: true });
     }
 
-    /** A copy under the next free name ("… (2)"), with its people and what is done; never a ready-made one. */
+    /**
+     * A copy under the next free name ("… (2)"), with its people and what is done; never a ready-made one.
+     * Of the agent's work (spec 190 §11) the brief without a task, given now; no proposals; the people taken out stay out.
+     */
     duplicatePersonList(id: string): PersonList | null {
         if (this.listsReadOnly()) return null;
         const list = this.getPersonList(id);
@@ -3048,6 +3052,7 @@ class DataManagerClass {
         copy.id = newPersonListId(personListsOf(this.data));
         copy.name = this.suggestPersonListName(listDisplayName(list));
         copy.updated = new Date().toISOString();
+        copyAgentWork(copy, copy.updated);
         this.storePersonList(copy, strings.lists.undo.create(copy.name), true, undefined, true);
         return copy;
     }
@@ -3094,16 +3099,52 @@ class DataManagerClass {
         });
     }
 
-    /** People taken out of a fixed list (Undo toast; one person: named). */
+    /**
+     * People taken out of a fixed list (Undo toast; one person: named). A list with a brief or the agent's
+     * proposals says the agent will not add the person again (spec 190 §7).
+     */
     removePersonsFromList(id: string, ids: PersonId[]): boolean {
+        const before = this.getPersonList(id);
+        const agent = !!before && (!!before.request || !!before.proposed?.length);
         return !!this.changePersonList(id, (l, now) => withPersonsRemoved(l, ids, now), {
             silent: false,
             toast: () => {
                 if (ids.length !== 1) return undefined;
                 const p = personToastName(this.data, ids[0]);
-                return { text: strings.lists.toast.removed(p.name, p.gender) };
+                const text = strings.lists.toast.removed(p.name, p.gender);
+                return { text: agent ? `${text} ${strings.lists.agent.toastRemovedAgent}` : text };
             },
         });
+    }
+
+    /**
+     * People the agent proposed, confirmed (spec 190 §6): one undo step; `toast` (Confirm all) says how many with
+     * Undo. False when none of them was proposed.
+     */
+    confirmProposedInList(id: string, ids: PersonId[], toast = false): boolean {
+        const before = this.getPersonList(id);
+        const n = before?.proposed?.filter(p => ids.includes(p.person)).length ?? 0;
+        if (!n) return false;
+        return !!this.changePersonList(id, (l, now) => withProposedConfirmed(l, ids, now), {
+            silent: !toast, toast: () => toast ? { text: strings.lists.agent.toastConfirmed(n) } : undefined,
+        });
+    }
+
+    /** "Put back in the list" (spec 190 §7): a person taken out by hand back at the end (toast with Undo). */
+    restorePersonToList(id: string, personId: PersonId): boolean {
+        const person = this.data.persons[personId];
+        if (!person || person.isPlaceholder) return false;
+        const before = this.getPersonList(id);
+        if (!before?.removed?.includes(personId)) return false;
+        return !!this.changePersonList(id, (l, now) => withPersonRestored(l, personId, now), {
+            silent: false,
+            toast: next => ({ text: strings.lists.agent.toastPutBack(personToastName(this.data, personId).name, listDisplayName(next)) }),
+        });
+    }
+
+    /** A list's brief written or changed without a task ("Save only", spec 190 §2): one undo step, no toast. */
+    setPersonListRequest(id: string, text: string): boolean {
+        return !!this.changePersonList(id, (l, now) => withListRequest(l, text, now));
     }
 
     /** A person moved in a fixed list's manual order (Alt+↑/↓, Move up / down). */
@@ -3219,7 +3260,8 @@ class DataManagerClass {
             if (clean) rest.splice(at < 0 ? rest.length : at, 0, { person: personId, note: clean });
             const next: PersonList = { ...l, updated: now };
             if (rest.length) next.personNotes = rest; else delete next.personNotes;
-            return next;
+            // A note of a person the agent proposed, edited: the person is confirmed (spec 190 §6, App povinně 1).
+            return withProposedConfirmed(next, [personId], now);
         });
     }
 

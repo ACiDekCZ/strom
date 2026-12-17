@@ -25,7 +25,7 @@ import { getCurrentLanguage, strings, type Language } from './strings.js';
 import { inLine, researchLinesOf } from './ui/table-view/table-research.js';
 import { buildTableModel, rowsOf, type TableModel } from './ui/table-view/table-model.js';
 import { filterRows, sortRows, type FilterItem, type TableFilter } from './ui/table-view/table-filter.js';
-import { ADDED30_DAYS, addedTime, listIsAuto, personListsOf } from './person-lists-data.js';
+import { ADDED30_DAYS, addedTime, cleanListRequestText, listIsAuto, personListsOf } from './person-lists-data.js';
 import { customLabel, customPersonIds, customToRule, type FilterWords } from './person-list-rules.js';
 
 export * from './person-lists-data.js';
@@ -460,18 +460,27 @@ export function withPersonsAdded(list: PersonList, ids: readonly PersonId[], now
     return next;
 }
 
-/** People taken out of a fixed list: "Add from the rule" does not bring them back; they are no longer done. */
+/**
+ * People taken out of a fixed list: "Add from the rule" and "Add from the
+ * brief" do not bring them back (`removed` on a list with a rule, a brief or
+ * the agent's proposals, spec 190 §7); they are no longer done, proposed nor
+ * noted.
+ */
 export function withPersonsRemoved(list: PersonList, ids: readonly PersonId[], now: string): PersonList {
     if (listIsAuto(list)) return list;
     const drop = new Set<string>(ids);
     const next = touched({ ...list, personIds: (list.personIds ?? []).filter(id => !drop.has(id)) }, now);
-    if (list.rule || list.custom) {
+    if (list.rule || list.custom || list.request || list.proposed?.length) {
         const removed = [...(list.removed ?? [])];
         for (const id of ids) if (!removed.includes(id) && list.personIds?.includes(id)) removed.push(id);
         if (removed.length) next.removed = removed;
     }
     const done = (list.done ?? []).filter(id => !drop.has(id));
     if (done.length) next.done = done; else delete next.done;
+    const proposed = (list.proposed ?? []).filter(p => !drop.has(p.person));
+    if (proposed.length) next.proposed = proposed; else delete next.proposed;
+    const notes = (list.personNotes ?? []).filter(n => !drop.has(n.person));
+    if (notes.length) next.personNotes = notes; else delete next.personNotes;
     return next;
 }
 
@@ -591,4 +600,106 @@ export function withDoneToggled(list: PersonList, id: PersonId, now: string, don
 export function personToastName(data: StromData, id: PersonId): { name: string; gender: Gender | undefined } {
     const p = data.persons[id];
     return { name: p ? shownName(p) : '?', gender: p?.gender };
+}
+
+// ---------------------------------------------------------------------------
+// A list from the agent (spec 190)
+// ---------------------------------------------------------------------------
+
+/** The most words of a name taken from a brief (§2). */
+export const DERIVED_NAME_WORDS = 6;
+
+/**
+ * A list's name taken from its brief (§2): the first sentence (up to a
+ * line break, ".", "!", "?" ending a sentence, ";", a dash or "("), at
+ * most six words, without the punctuation at its end; '' for an empty
+ * brief. A full stop after a digit ("1. světové války") or before a
+ * lower-case word ends no sentence.
+ */
+export function deriveListName(request: string): string {
+    const text = request.normalize('NFC').trim();
+    let end = text.length;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (c === '\n' || c === '\r' || c === ';' || c === '(' || c === '\u2013' || c === '\u2014') { end = i; break; }
+        // A hyphen standing alone between words is a dash too ("Soldiers - with a source").
+        if (c === '-' && /\s/.test(text[i - 1] ?? '') && /\s/.test(text[i + 1] ?? '')) { end = i; break; }
+        if (c === '.' || c === '!' || c === '?') {
+            const next = text.slice(i + 1);
+            if (c === '.' && /\d/.test(text[i - 1] ?? '')) continue;
+            if (!next || /^\s+(?!\p{Ll})/u.test(next)) { end = i; break; }
+        }
+    }
+    const words = text.slice(0, end).split(/\s+/).filter(Boolean).slice(0, DERIVED_NAME_WORDS);
+    return words.join(' ').replace(/[\s.,;:!?\u2013\u2014-]+$/u, '');
+}
+
+/**
+ * The birthplace most people of the tree have (§2, the place of an example
+ * brief); ties: the one first in alphabetical order. Null when nobody has one.
+ */
+export function topBirthPlace(data: Pick<StromData, 'persons'>): string | null {
+    const counts = new Map<string, number>();
+    for (const p of Object.values(data.persons)) {
+        const place = p.isPlaceholder ? '' : p.birthPlace?.trim();
+        if (place) counts.set(place, (counts.get(place) ?? 0) + 1);
+    }
+    let best: string | null = null;
+    let most = 0;
+    for (const [place, n] of counts) {
+        if (n > most || (n === most && best !== null && place.localeCompare(best) < 0)) { best = place; most = n; }
+    }
+    return best;
+}
+
+/** The people of a list the agent proposed and the person has not confirmed yet (§6). */
+export function proposedSet(list: PersonList): Set<PersonId> {
+    return new Set((list.proposed ?? []).map(p => p.person));
+}
+
+/** People the agent proposed, confirmed (§6): out of `proposed`, still in the list; none of them proposed = the list itself. */
+export function withProposedConfirmed(list: PersonList, ids: readonly PersonId[], now: string): PersonList {
+    if (!list.proposed?.length) return list;
+    const drop = new Set<string>(ids);
+    const proposed = list.proposed.filter(p => !drop.has(p.person));
+    if (proposed.length === list.proposed.length) return list;
+    const next = touched({ ...list }, now);
+    if (proposed.length) next.proposed = proposed; else delete next.proposed;
+    return next;
+}
+
+/**
+ * "Put back in the list" (§7): a person taken out by hand back at the end of
+ * the list, no longer taken out (confirmed: never proposed again). Not taken
+ * out (or an automatic list) = the list itself.
+ */
+export function withPersonRestored(list: PersonList, id: PersonId, now: string): PersonList {
+    if (listIsAuto(list) || !list.removed?.includes(id)) return list;
+    const next = touched({ ...list }, now);
+    const removed = list.removed.filter(x => x !== id);
+    if (removed.length) next.removed = removed; else delete next.removed;
+    if (!list.personIds?.includes(id)) next.personIds = [...(list.personIds ?? []), id];
+    return next;
+}
+
+/**
+ * A list's brief written or changed (§2 "Save only"; the text as kept by
+ * cleanListRequestText): `at` now, the open task kept. An empty text or the
+ * same text = the list itself.
+ */
+export function withListRequest(list: PersonList, text: string, now: string): PersonList {
+    const clean = cleanListRequestText(text);
+    if (!clean || clean === list.request?.text) return list;
+    return touched({ ...list, request: { text: clean, at: now, ...(list.request?.task ? { task: list.request.task } : {}) } }, now);
+}
+
+/**
+ * What a copy of a list keeps of the agent's work (§11): the brief without a
+ * task, given now; no proposals (the copy's people are confirmed); the people
+ * taken out by hand stay taken out. Mutates and returns `copy`.
+ */
+export function copyAgentWork(copy: PersonList, now: string): PersonList {
+    if (copy.request) copy.request = { text: copy.request.text, at: now };
+    delete copy.proposed;
+    return copy;
 }

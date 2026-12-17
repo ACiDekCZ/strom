@@ -1869,6 +1869,37 @@ export interface PersonList {
      * in keys). Each person once, at most 300 characters.
      */
     personNotes?: PersonListNote[];
+    /**
+     * The brief of a list from the agent (spec 190): the person's words, kept
+     * with the list (an automatic list keeps it as text only).
+     */
+    request?: PersonListRequest;
+    /**
+     * People the agent added and the person has not confirmed yet (spec 190
+     * §6; a fixed list only, each one of its people, once).
+     */
+    proposed?: PersonListProposed[];
+}
+
+/** The brief of a list from the agent (spec 190): the person's words. */
+export interface PersonListRequest {
+    /** The brief as written, at most 2 000 characters (line breaks as \n). */
+    text: string;
+    /** ISO time it was given (or last changed); '' when the stored one was not a time. */
+    at: string;
+    /** The open task of the research that works on it (T…); absent when none is open. */
+    task?: string;
+}
+
+/** A person the agent added to a list, not confirmed yet (spec 190 §6). */
+export interface PersonListProposed {
+    person: PersonId;
+    /** ISO time the agent added the person; '' when the stored one was not a time. */
+    at: string;
+    /** The tree's sources the reason rests on ("S0012"), at most 20. */
+    sources?: string[];
+    /** The research's task that added the person (T…). */
+    task?: string;
 }
 
 /** A note on one person of a list (spec 189). */

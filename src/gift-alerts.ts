@@ -112,6 +112,9 @@ export function planGiftAlerts(
             delete next.done;
             delete next.checklist;
             delete next.origin;
+            // No brief and no proposed people: the gift's list is a finished one (spec 190 N2).
+            delete next.request;
+            delete next.proposed;
             next.personIds = people;
             if (notes.length) next.personNotes = notes; else delete next.personNotes;
             const { note: _note, ...rest } = alert;
