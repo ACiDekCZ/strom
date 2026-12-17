@@ -3182,7 +3182,7 @@ export const tableMethods = uiModule({
         } else {
             const id = change.personId;
             watching = { tree: treeKey(), name: personNameOf(id), keys: watchEdit(data, familyKeys(data, id)) };
-            DataManager.runBatch(t2.editPerson(auditPersonName(DataManager.getPerson(id))), () => this.tableApplyPersonChange(change));
+            DataManager.runBatch(() => t2.editPerson(auditPersonName(DataManager.getPerson(id))), () => this.tableApplyPersonChange(change));
         }
         TreeRenderer.render();
         this.refreshSearch();

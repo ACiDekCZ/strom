@@ -2439,7 +2439,7 @@ export const personModalMethods = uiModule({
             const draft: PersonDraft | null = DataManager.isWindowCopy() && modalEl
                 ? { kind: 'person', tree: DataManager.getCurrentTreeId() ?? '', personId: id, fields: readFormFields(modalEl) }
                 : null;
-            DataManager.runWithEditContext(draft, () => DataManager.runBatch(strings.undo.editPerson(auditPersonName(DataManager.getPerson(id))), () => {
+            DataManager.runWithEditContext(draft, () => DataManager.runBatch(() => strings.undo.editPerson(auditPersonName(DataManager.getPerson(id))), () => {
                 DataManager.updatePerson(id, {
                     firstName,
                     lastName,

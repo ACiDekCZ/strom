@@ -9,7 +9,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DataManager, migrateData } from '../data.js';
+import { DataManager, migrateData, auditPersonName } from '../data.js';
+import { strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import { AuditLogManager } from '../audit-log.js';
 import { UndoManager } from '../undo.js';
@@ -164,6 +165,17 @@ describe('V12: runBatch = one undo step, one toast', () => {
         expect(toasts).toHaveLength(1);
         DataManager.undo();
         expect(Object.keys(DataManager.getData().persons)).toHaveLength(0);
+    });
+
+    it('a step named by a function takes the name the step left (the Undo toast after "both", spec 192)', () => {
+        const p = DataManager.createPerson({ firstName: 'Jana', lastName: 'Lhotová', gender: 'female', marriedSurname: 'Zástěrová' });
+        const toasts: string[] = [];
+        DataManager.onMutationCommitted = (d) => toasts.push(d);
+        DataManager.runBatch(() => strings.undo.editPerson(auditPersonName(DataManager.getPerson(p.id))), () => {
+            DataManager.updatePerson(p.id, { primaryName: 'both' });
+        });
+        expect(toasts).toEqual([strings.undo.editPerson('Jana Zástěrová Lhotová')]);
+        expect(DataManager.lastUndoDescription()).toBe(strings.undo.editPerson('Jana Zástěrová Lhotová'));
     });
 
     it('closes the batch on a throw and records nothing for a no-op batch', () => {

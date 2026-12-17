@@ -312,6 +312,8 @@ test('Both (spec 192): the card, menu and editor show both surnames under every 
     await modal.getByRole('button', { name: 'Save' }).click();
     await expect(modal).toBeHidden();
     expect(await marieData(page)).toEqual({ marriedSurname: 'Nováková', primaryName: 'both', has: true });
+    // The Undo toast names the person as saved, not as before (1217).
+    await expect(page.locator('.undo-toast')).toContainText('Marie Nováková Dvořáková');
 
     const marie = card(page, 'Marie');
     for (const display of ['both', 'birth', 'married'] as const) {

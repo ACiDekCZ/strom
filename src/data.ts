@@ -2193,14 +2193,15 @@ class DataManagerClass {
      * outermost commit of nested batches records the step; a batch in which
      * nothing was committed records no step at all. `silent` (the default,
      * for flows with their own result UI such as the family wizard) skips the
-     * Undo toast. `description === null` uses the first inner mutation's.
+     * Undo toast. `description === null` uses the first inner mutation's;
+     * a function is asked at the commit (a name as the step left it).
      */
-    commitBatch(description: string | null, silent = true, toast?: MutationToast): void {
+    commitBatch(description: string | null | (() => string), silent = true, toast?: MutationToast): void {
         if (!this.batchActive) return;
         if (--this.batchDepth > 0) return;
         this.batchActive = false;
         const dirty = this.batchDirty;
-        const desc = description ?? this.batchFirstDescription ?? '';
+        const desc = (typeof description === 'function' ? description() : description) ?? this.batchFirstDescription ?? '';
         this.batchDirty = false;
         this.batchFirstDescription = null;
         if (!dirty) {
@@ -2216,9 +2217,10 @@ class DataManagerClass {
      * throw. `description === null` names the step after the first inner
      * mutation (e.g. "adding Jan Novák" for a create-then-edit save).
      * `toast`: the Undo toast's own sentence when it says more than the
-     * history's entry ("Portrait updated.").
+     * history's entry ("Portrait updated."). A function `description` names
+     * the step after it ran ("editing Jana Zástěrová Lhotová" for the name saved).
      */
-    runBatch<T>(description: string | null, fn: () => T, toast?: MutationToast): T {
+    runBatch<T>(description: string | null | (() => string), fn: () => T, toast?: MutationToast): T {
         this.beginBatch();
         try {
             return fn();
