@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { selectionReach, sameReach } from '../selection-reach.js';
+import { NO_REACH, selectionReach, sameReach } from '../selection-reach.js';
 import { drawnPersonIds } from '../layout/pipeline/index.js';
 import { DEFAULT_LAYOUT_CONFIG } from '../layout-config.js';
 import type { PersonId, StromData } from '../types.js';
@@ -80,8 +80,9 @@ describe('selectionReach', () => {
         expect(r.expandChildrenOf).toEqual([]);
         expect(r.extraDepthFor).toEqual([]);
         expect(r.loose).toEqual([]);
-        // The people between them and the focus are still named (the layout of "Hide others" keeps them)
-        expect(sorted(r.connectors)).toEqual(sorted(['bohumil', 'marie', 'rozalie', 'terezie']));
+        // Nor the people between them and the focus: "Hide others" lays the selection out as it always did (K = 0, §1.5)
+        expect(r.connectors).toEqual([]);
+        expect(r).toEqual(NO_REACH);
     });
 
     it('ancestors above the depth: their line goes up from the edge, no connecting people', () => {
@@ -118,11 +119,13 @@ describe('selectionReach', () => {
         union('u1', 'adam', 'dana', ['eda']);
         union('u2', 'adam', 'bara', ['filip']);
         const data = { persons, partnerships } as unknown as StromData;
-        const drawn = new Set(Object.keys(persons) as PersonId[]);
+        // Bára and Gustav beyond the depth (a member drawn needs no path, §1.5): up from Dana at the edge, or to Adam's partner
+        const drawn = new Set(['eda', 'adam', 'dana', 'filip'] as PersonId[]);
         const r = selectionReach(data, ['bara' as PersonId], 'eda' as PersonId, drawn);
         // Through Dana (blood), though Adam comes first in Eda's parents
         expect(r.connectors).toEqual(['dana']);
-        expect(r.added).toEqual([]);
+        expect(r.extraDepthFor).toEqual(['dana']);
+        expect(r.added).toEqual(['bara']);
     });
 
     it('nobody in focus: every member not drawn is loose', () => {

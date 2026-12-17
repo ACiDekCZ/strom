@@ -9,6 +9,8 @@
  * - Arnošt Mlynařík (no line to anyone) stands in a group of his own right of
  *   everyone, in the row whose people were born nearest his year.
  * - Without filterReach the filtered layout is what it was.
+ * - A list the view draws whole (K = 0, §1.5): Hide others lays it out as
+ *   before K1.13, no connecting people, the same places.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -19,7 +21,7 @@ import { auditGeometry } from './helpers/geometryAudit.js';
 import type { LayoutResult, PipelineInput } from '../pipeline/types.js';
 import type { PersonId, StromData } from '../../types.js';
 import { selectionReach } from '../../selection-reach.js';
-import { SOLDIERS, SOLDIERS_CONNECTORS, selectionReachTree } from '../../__tests__/helpers/selection-reach-tree.js';
+import { SOLDIERS, SOLDIERS_CONNECTORS, SOLDIERS_DRAWN, selectionReachTree } from '../../__tests__/helpers/selection-reach-tree.js';
 
 const config = DEFAULT_LAYOUT_CONFIG;
 
@@ -99,5 +101,16 @@ describe('personFilter with filterReach', () => {
         const whole = runLayoutPipeline(base);
         const reachOnly = runLayoutPipeline({ ...base, filterReach: reach });
         expect([...reachOnly.positions.entries()]).toEqual([...whole.positions.entries()]);
+    });
+
+    it('a list the view draws whole (K = 0) is laid out as before: no connecting people, the same places', () => {
+        const zero = selectionReach(data, SOLDIERS_DRAWN as PersonId[], 'tobias' as PersonId, drawn);
+        expect(zero.connectors).toEqual([]);
+        // What the app passes for K = 0 (evidence-ui syncPersonFilter: the members and the connectors, the reach)
+        const r = runLayoutPipeline({ ...base, personFilter: new Set<PersonId>([...SOLDIERS_DRAWN, ...zero.connectors] as PersonId[]), filterReach: zero });
+        const today = runLayoutPipeline({ ...base, personFilter: new Set<PersonId>(SOLDIERS_DRAWN as PersonId[]) });
+        expect([...r.positions.keys()].sort()).toEqual([...SOLDIERS_DRAWN, 'tobias'].sort());
+        expect([...r.positions.entries()]).toEqual([...today.positions.entries()]);
+        strict(r);
     });
 });

@@ -6,13 +6,15 @@
  * step of the history ("↩ Back" brings the pill back), the Descendants switch
  * to the Family view first; a phone shows the short "+8 ›". "Next person ›"
  * on a person not drawn shows the path to them in place (§1.4); a layout
- * adding more than 150 cards asks first with the bubble (§1.6).
+ * adding more than 150 cards asks first with the bubble (§1.6). A selection
+ * the view draws whole (K = 0, §1.5): "Hide others" and "Next person ›" keep
+ * the layout as it was, no connecting people.
  * Invented names only (src/__tests__/helpers/selection-reach-tree.ts).
  */
 
 import { test, expect, Page, Locator } from '@playwright/test';
 import { openApp } from './helpers.js';
-import { SOLDIERS, SOLDIERS_CONNECTORS, selectionReachTree } from '../src/__tests__/helpers/selection-reach-tree';
+import { SOLDIERS, SOLDIERS_CONNECTORS, SOLDIERS_DRAWN, selectionReachTree } from '../src/__tests__/helpers/selection-reach-tree';
 
 const LIST = 'Soldiers of the First World War';
 
@@ -97,6 +99,67 @@ test.describe('a selection partly out of view on a computer', () => {
         await page.locator('#focus-back-btn').click();
         await expect.poll(() => page.evaluate(() => window.Strom.TreeRenderer.getViewMode())).toBe('descendants');
         await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
+    });
+});
+
+/** Where the drawn cards stand, against the focus's card (layout units). */
+async function placesFromFocus(page: Page): Promise<Record<string, [number, number]>> {
+    return page.evaluate(() => {
+        const pos = window.Strom.TreeRenderer.getPositions();
+        const f = pos.get('tobias' as never)!;
+        const out: Record<string, [number, number]> = {};
+        for (const [id, p] of pos) out[id] = [Math.round(p.x - f.x), Math.round(p.y - f.y)];
+        return out;
+    });
+}
+
+test.describe('a selection the view draws whole (K = 0)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('Hide others and Next person › keep the layout as it was: no connecting people, the same places', async ({ page }) => {
+        const three = 'Three soldiers drawn';
+        await setup(page);
+        // The layout "Hide others" made before K1.13: the filter alone, no paths (no selection, so nothing adds them)
+        await page.evaluate(async (ids) => {
+            const R = window.Strom.TreeRenderer;
+            R.setPersonFilter(new Set(ids as never[]));
+            await R.renderAsync();
+        }, SOLDIERS_DRAWN);
+        await expect.poll(async () => Object.keys(await placesFromFocus(page)).sort()).toEqual([...SOLDIERS_DRAWN, 'tobias'].sort());
+        const before = await placesFromFocus(page);
+        await page.evaluate(async () => {
+            const R = window.Strom.TreeRenderer;
+            R.setPersonFilter(null);
+            await R.renderAsync();
+        });
+        await expect(cards(page, '')).not.toHaveCount(4);
+
+        await page.evaluate(([n, p]) => {
+            window.Strom.DataManager.createPersonList({ name: n, dynamic: false, personIds: p as never[], sort: 'manual' });
+        }, [three, SOLDIERS_DRAWN] as const);
+        await page.locator('#view-rod-picker .sp-rodpick-btn').click();
+        const pop = page.locator('#view-rod-picker .sp-rodpick-pop');
+        await expect(pop).toBeVisible();
+        await pop.locator('li.sp-selpick-row[data-sec="lists"]', { hasText: three }).locator('button').click();
+        await expect(pill(page).locator('.evidence-pill-label--pick')).toContainText(three);
+        await expect(count(page)).toHaveText('\u00a0· 3 people');
+        await expect(out(page)).toHaveCount(0);
+
+        await hide(page).click();
+        await expect(hide(page)).toHaveAttribute('aria-pressed', 'true');
+        await expect(cards(page, '')).toHaveCount(4);
+        await expect(cards(page, '.evidence-faint')).toHaveCount(0);
+        await expect(cards(page, '.evidence-hit')).toHaveCount(3);
+        expect(await placesFromFocus(page)).toEqual(before);
+
+        // Next person › only centres the three, the layout stays
+        const next = pill(page).locator('.evidence-pill-next');
+        for (let i = 1; i <= 3; i++) {
+            await next.click();
+            await expect(count(page)).toHaveText(`\u00a0· ${i} / 3`);
+        }
+        await expect(cards(page, '.evidence-faint')).toHaveCount(0);
+        expect(await placesFromFocus(page)).toEqual(before);
     });
 });
 

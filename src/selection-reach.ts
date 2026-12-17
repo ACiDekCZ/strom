@@ -26,6 +26,8 @@
  *   the people the paths leave the view from, in the order reached.
  *   `loose`: members no such path reaches; the layout puts them in groups of
  *   their own (src/layout/pipeline/person-filter.ts).
+ * - A selection the view draws whole (K = 0, §1.5) needs no path: the empty
+ *   reach, so "Hide others" lays it out as it always did.
  */
 
 import type { PersonId, StromData } from './types.js';
@@ -96,6 +98,8 @@ export function selectionReach(
     const memberSet = new Set<PersonId>();
     for (const id of members) if (real(data, id)) memberSet.add(id);
     if (memberSet.size === 0) return NO_REACH;
+    // Everyone drawn (K = 0, K1.13 §1.5): nothing to lay out, "Hide others" keeps the layout it had (no connecting people)
+    if ([...memberSet].every(id => drawn.has(id))) return NO_REACH;
     if (!focusId || !data.persons[focusId]) {
         const loose = [...memberSet].filter(id => !drawn.has(id));
         return { ...NO_REACH, loose, added: loose };

@@ -35,7 +35,7 @@ import { assignGenerations } from '../generations.js';
 import { birthResearchStatus } from '../tree-overview.js';
 import { uiModule } from './module.js';
 import { clearSelection, getSelection, selectionDataChanged, selectionTextParts, selectionUncovered, setHideOthers } from './view-selection-ui.js';
-import { selectionReach, type SelectionReach } from '../selection-reach.js';
+import { reachAddsAnyone, selectionReach, type SelectionReach } from '../selection-reach.js';
 import { overviewChanged } from '../windows/overview-window.js';
 
 /** A highlighted group of people: what it is, who, and where Next › stands. */
@@ -253,7 +253,9 @@ export const evidenceUiMethods = uiModule({
         for (const id of faint) ids.add(id);
         // K1.13 §1.2: in the Family view the tree is laid out from everyone of the selection with the people who
         // connect them to the focus (faint, CH2); the Descendants and the Fan keep the selection alone.
-        const reach = TreeRenderer.getViewMode() === 'family' ? familyReach(selection.ids) : null;
+        // Everyone of the selection drawn (K = 0, §1.5): no paths, the layout of "Hide others" stays as it was.
+        const found = TreeRenderer.getViewMode() === 'family' ? familyReach(selection.ids) : null;
+        const reach = found && reachAddsAnyone(found) ? found : null;
         const connecting = new Set<PersonId>();
         for (const id of reach?.connectors ?? []) {
             if (ids.has(id)) continue;
