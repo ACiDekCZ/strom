@@ -10,6 +10,9 @@
 #   scripts/e2e.sh --quick [specs]     before a beta push: typecheck, vitest, build, the @smoke
 #                                      set and the specs touched since github/beta (plus [specs]),
 #                                      without their @smoke tests already run
+#   scripts/e2e.sh --rest <specs>      the specs without their @smoke tests, for a run whose
+#                                      @smoke set ran just before (same build and config);
+#                                      nothing left is skipped, a wrong spec fails (scripts/e2e-rest.mjs)
 #   scripts/e2e.sh --run <command...>  any command under the lock, in the caller's folder
 #                                      (e.g. Strom Research's suite)
 #
@@ -118,6 +121,20 @@ touched_specs() {
     done | sort -u
 }
 
+# The touched specs without their @smoke tests, which ran in the @smoke set
+# just before. Only @smoke tests in them (e2e/smoke.spec.ts alone): nothing to
+# run, where a bare --grep-invert would end in "No tests found". A missing
+# spec, one that does not load or collects no test fails (scripts/e2e-rest.mjs).
+rest() {
+    rc=0
+    node scripts/e2e-rest.mjs "$@" || rc=$?
+    case "$rc" in
+        0) run npx playwright test --grep-invert @smoke "$@" ;;
+        3) ;;
+        *) exit "$rc" ;;
+    esac
+}
+
 STAMP=$(mktemp "${TMPDIR:-/tmp}/strom-e2e-stamp.XXXXXX")
 trap cleanup EXIT
 
@@ -142,9 +159,15 @@ case "${1:-}" in
             echo "e2e.sh: touched specs:" $specs
             # Their @smoke tests just ran in the set above (same build, same config): not twice.
             # shellcheck disable=SC2086
-            run npx playwright test --grep-invert @smoke $specs
+            rest $specs
         fi
         echo "e2e.sh: quick suite passed in $(( $(date +%s) - start )) s"
+        ;;
+    --rest)
+        shift
+        [ $# -gt 0 ] || { echo "e2e.sh: --rest needs specs" >&2; exit 2; }
+        acquire "e2e --rest $*"
+        rest "$@"
         ;;
     *)
         acquire "e2e $*"
