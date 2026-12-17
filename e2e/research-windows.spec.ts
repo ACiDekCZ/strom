@@ -55,12 +55,17 @@ async function loadWritten(page: Page): Promise<void> {
     await acceptLoad(page);
 }
 
-/** A second window of the app in the same browser, on the same tree and bridge. */
-async function secondWindow(first: Page): Promise<{ page: Page; bridge: FakeBridge }> {
+/**
+ * A second window of the app in the same browser, on the same tree and bridge. One research is behind both
+ * windows: its bridge lists the same sends to each, so a window that reloads finds there the send the other
+ * window made (a send the research does not list goes once more, 1216).
+ */
+async function secondWindow(first: Page, research: FakeBridge): Promise<{ page: Page; bridge: FakeBridge }> {
     const page = await first.context().newPage();
     await asWindowlessTab(page);
     await page.setViewportSize(DESKTOP);
     const bridge = await fakeBridge(page, { accepts });
+    bridge.sends = research.sends;
     await openApp(page);
     await expect(card(page, 'Jan')).toBeVisible();
     return { page, bridge };
@@ -91,7 +96,7 @@ test.describe('more than one window on one research', () => {
 
     test('a window whose copy another window overwrote sends nothing, until it reloads', async ({ page }) => {
         const bridge = await autoTree(page);
-        const second = await secondWindow(page);
+        const second = await secondWindow(page, bridge);
         // The other window saves the tree: this window's copy is stale.
         await editJan(second.page, 'Kolín');
         await expect(page.locator('#other-tab-notice')).toBeVisible();
@@ -115,8 +120,8 @@ test.describe('more than one window on one research', () => {
     });
 
     test('a window left behind by another window\'s write sends nothing, also when the research has the newer version', async ({ page }) => {
-        await autoTree(page);
-        const second = await secondWindow(page);
+        const bridge = await autoTree(page);
+        const second = await secondWindow(page, bridge);
         // The first window writes, and loads the research's new version (asked).
         await editJan(page);
         await page.clock.fastForward(QUIET + 1000);
@@ -149,8 +154,8 @@ test.describe('more than one window on one research', () => {
     });
 
     test('a window with an older copy does not save over the newer data; a third window opens them with their head', async ({ page }) => {
-        await autoTree(page);
-        const second = await secondWindow(page);
+        const bridge = await autoTree(page);
+        const second = await secondWindow(page, bridge);
         // The first window writes, and loads the research's new version (asked; head ab10…).
         await editJan(page);
         await page.clock.fastForward(QUIET + 1000);
