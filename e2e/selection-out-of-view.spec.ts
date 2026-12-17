@@ -158,19 +158,19 @@ function bigCousinsTree(): { data: Record<string, unknown>; members: string[] } 
             }
         }
     };
-    add('gg', 'Svatopluk', 'Kvíčala', 'male', '1870');
-    add('ggw', 'Bohdana', 'Kvíčalová', 'female', '1872');
-    add('g', 'Radoslav', 'Kvíčala', 'male', '1900');
-    add('gw', 'Hedvika', 'Kvíčalová', 'female', '1902');
-    add('u', 'Ctibor', 'Kvíčala', 'male', '1898');
-    add('uw', 'Ludmila', 'Kvíčalová', 'female', '1900');
-    add('p', 'Vendelín', 'Kvíčala', 'male', '1930');
-    add('m', 'Zdislava', 'Kvíčalová', 'female', '1932');
-    add('f', 'Bořivoj', 'Kvíčala', 'male', '1960');
+    add('gg', 'Svatopluk', 'Pštroskula', 'male', '1870');
+    add('ggw', 'Bohdana', 'Pštroskulová', 'female', '1872');
+    add('g', 'Radoslav', 'Pštroskula', 'male', '1900');
+    add('gw', 'Hedvika', 'Pštroskulová', 'female', '1902');
+    add('u', 'Ctibor', 'Pštroskula', 'male', '1898');
+    add('uw', 'Ludmila', 'Pštroskulová', 'female', '1900');
+    add('p', 'Vendelín', 'Pštroskula', 'male', '1930');
+    add('m', 'Zdislava', 'Pštroskulová', 'female', '1932');
+    add('f', 'Bořivoj', 'Pštroskula', 'male', '1960');
     const members: string[] = [];
     for (let i = 0; i < 155; i++) {
         const id = `c${i}`;
-        add(id, `Dítě${i}`, 'Kvíčala', i % 2 ? 'female' : 'male', String(1920 + (i % 20)));
+        add(id, `Dítě${i}`, 'Pštroskula', i % 2 ? 'female' : 'male', String(1920 + (i % 20)));
         members.push(id);
     }
     union('u-gg', 'gg', 'ggw', ['u', 'g']);
@@ -190,7 +190,7 @@ test.describe('a big selection out of view', () => {
         await openApp(page);
         await page.evaluate(async (data) => {
             const S = window.Strom;
-            await S.DataManager.importAsNewTree(data, 'Kvíčala');
+            await S.DataManager.importAsNewTree(data, 'Pštroskula');
             S.UI.updateTreeSwitcher?.();
             S.TreeRenderer.setFocus('f' as never);
             S.TreeRenderer.setFocusDepth(1, 1);
@@ -250,7 +250,7 @@ test.describe('a big selection out of view on a phone', () => {
         await openApp(page);
         await page.evaluate(async (data) => {
             const S = window.Strom;
-            await S.DataManager.importAsNewTree(data, 'Kvíčala');
+            await S.DataManager.importAsNewTree(data, 'Pštroskula');
             S.UI.updateTreeSwitcher?.();
             S.TreeRenderer.setFocus('f' as never);
             S.TreeRenderer.setFocusDepth(1, 1);
