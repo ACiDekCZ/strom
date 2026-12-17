@@ -140,8 +140,23 @@ describe('gift highlights (spec 189 U4)', () => {
         expect(sum.lists.map(l => l.listId)).toEqual(['farm', 'work']);
         expect(sum.people).toBe(3);
         expect(sum.omitted).toEqual([{ listId: 'farm', name: 'The farm', count: 1 }]);
+        expect(sum.omittedPeople).toBe(1);
         expect(sum.notesHidden.map(n => n.listId)).toEqual(['work']);
         expect(sum.personNotesHidden).toBe(1);
+    });
+
+    it('counts a protected living person left out of two chosen lists once (N1)', () => {
+        const data = tree();
+        data.personLists!.push({
+            id: 'deeds', name: 'Deeds', dynamic: false, sort: 'manual', updated: '2026-06-01T10:00:00Z',
+            personIds: [pid('fen'), pid('orv')], alert: alert(true),
+        } as PersonList);
+        const plans = giftAlertPlans(data, cut(), defaultGiftPrivacy(), YEAR);
+        const sum = giftAlertSummary(plans, ['farm', 'deeds']);
+        expect(sum.omittedPeople).toBe(1);
+        // The breakdown by list stays.
+        expect(sum.omitted.map(o => [o.listId, o.count])).toEqual([['farm', 1], ['deeds', 1]]);
+        expect(sum.people).toBe(2);
     });
 
     it("works out the highlighted people's relation to the recipient (V3)", () => {

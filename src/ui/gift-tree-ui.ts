@@ -1927,8 +1927,7 @@ export const giftTreeMethods = uiModule({
         if (!dd) return;
         dd.classList.add('ua-sum-line');
         const lines: string[] = [];
-        const omitted = sum.omitted.reduce((n, o) => n + o.count, 0);
-        if (omitted) lines.push(A.leftOut(omitted, sum.omitted.map(o => `${o.name} ${o.count}`).join(', ')));
+        if (sum.omittedPeople) lines.push(A.leftOut(sum.omittedPeople, sum.omitted.map(o => `${o.name} ${o.count}`).join(', ')));
         for (const n of sum.notesHidden) lines.push(A.noteHidden(n.name));
         if (sum.personNotesHidden) lines.push(A.personNotesHidden(sum.personNotesHidden));
         if (!lines.length) return;

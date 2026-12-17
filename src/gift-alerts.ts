@@ -35,6 +35,8 @@ export interface GiftAlertPlan {
     people: PersonId[];
     /** The protected living left out. */
     omitted: number;
+    /** Who they are (to count a person in two lists once). */
+    omittedIds: PersonId[];
     /** The list's note names a protected living person: left out. */
     noteHidden: boolean;
     /** Notes on people left out because they name a protected living person. */
@@ -120,7 +122,8 @@ export function planGiftAlerts(
         }
         out.push({
             listId: l.id, name: listDisplayName(l) || l.name, symbol: alert.symbol, gift: !!alert.gift, auto,
-            inCut: inCut.length, people, omitted: inCut.length - people.length, noteHidden, personNotesHidden, list,
+            inCut: inCut.length, people, omitted: inCut.length - people.length,
+            omittedIds: inCut.filter(id => protectedIds.has(id)), noteHidden, personNotesHidden, list,
         });
     }
     return out.sort((a, b) => Number(b.gift) - Number(a.gift));
@@ -144,6 +147,8 @@ export interface GiftAlertSummary {
     /** People in all the chosen lists (each once). */
     people: number;
     omitted: { listId: string; name: string; count: number }[];
+    /** The protected living left out of all the chosen lists (each once). */
+    omittedPeople: number;
     notesHidden: { listId: string; name: string }[];
     personNotesHidden: number;
 }
@@ -155,6 +160,7 @@ export function giftAlertSummary(plans: readonly GiftAlertPlan[], chosen: readon
         lists: on.map(p => ({ listId: p.listId, name: p.name, people: p.people.length })),
         people: new Set(on.flatMap(p => p.people)).size,
         omitted: plans.filter(p => pick.has(p.listId) && p.omitted > 0).map(p => ({ listId: p.listId, name: p.name, count: p.omitted })),
+        omittedPeople: new Set(plans.filter(p => pick.has(p.listId)).flatMap(p => p.omittedIds)).size,
         notesHidden: on.filter(p => p.noteHidden).map(p => ({ listId: p.listId, name: p.name })),
         personNotesHidden: on.reduce((n, p) => n + p.personNotesHidden, 0),
     };
