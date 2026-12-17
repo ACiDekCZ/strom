@@ -189,6 +189,23 @@ describe('a row\'s tag says the word of its chip', () => {
             // Without its kind of work as before; Now and the diary keep "Instruction".
             expect(rui.queueKindTag({ kind: 'story' })!.textContent).toBe('příběh');
             expect(rui.instructionTag().textContent).toBe(strings.agentTask.kind);
+            // 1217: the task of the AI tree check (level enrich, origin health:C…) says "Tree check", a plain tag;
+            // another enrich task keeps "Beyond the registers" and its filter.
+            const check = { id: 'T0042', taskKind: 'enrich' as const };
+            const other = { id: 'T0043', taskKind: 'enrich' as const };
+            const s = { health: { rev: '1', last: { task: 'T0042' } } } as unknown as Parameters<typeof rui.healthCheckTask>[0];
+            expect(rui.healthCheckTask(s)).toBe('T0042');
+            expect(rui.healthCheckTask({})).toBeUndefined();
+            const words = { en: 'Tree check', cs: 'Kontrola stromu', de: 'Stammbaum-Prüfung', pl: 'Kontrola drzewa' } as const;
+            for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+                setLanguage(lang);
+                const tag = rui.queueKindTag(check, { kind: () => {}, next: () => {}, line: () => {} }, rui.healthCheckTask(s))!;
+                expect(tag.textContent).toBe(words[lang]);
+                expect(tag.tagName.toLowerCase()).toBe('span');
+                expect(tag.dataset.kind).toBe('check');
+                expect(rui.queueKindTag(other, null, rui.healthCheckTask(s))!.textContent).toBe(strings.live.taskKinds.enrich);
+                expect(rui.queueKindTag(check)!.textContent).toBe(strings.live.taskKinds.enrich);
+            }
         } finally {
             dom.uninstall();
         }

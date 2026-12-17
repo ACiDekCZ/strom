@@ -845,11 +845,19 @@ export function instructionTag(): HTMLElement {
  * The small tag of a queued task's kind after its text (null: no kind said): a task with its kind of work
  * (`taskKind`) says the word of its chip in the Queue's filter ("Registers", "Instructions", spec 180 K2.1), a
  * button adding it to the filter where the Queue is filtered (`pick`); without it as before ("story", "history",
- * "Instruction", "Houses").
+ * "Instruction", "Houses"); the task of the AI tree check (`checkTask`, `healthCheckTask`) says "Tree check".
  */
-export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQueueItem['taskKind']; instruction?: LiveQueueItem['instruction'] },
-    pick?: QueueTagPick | null): HTMLElement | null {
+export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { id?: string; taskKind?: LiveQueueItem['taskKind']; instruction?: LiveQueueItem['instruction'] },
+    pick?: QueueTagPick | null, checkTask?: string): HTMLElement | null {
     const taskKind = q.taskKind;
+    // The task of the AI tree check (origin `health:C…`, its level enrich): "Tree check", not "Beyond the registers"
+    // (1217); a plain tag, its kind's filter would name another word.
+    if (checkTask && q.id === checkTask) {
+        const tag = el('span', 'live-queue-kind', strings.health.title);
+        tag.dataset.kind = 'check';
+        if (taskKind) tag.dataset.taskKind = taskKind;
+        return tag;
+    }
     if (taskKind) {
         const word = queueKindName(taskKind);
         const tag = el(pick ? 'button' : 'span', 'live-queue-kind', word);
@@ -868,6 +876,14 @@ export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQ
     const tag = el('span', 'live-queue-kind', text);
     tag.dataset.kind = q.kind!;
     return tag;
+}
+
+/**
+ * The task of the AI tree check now in the queue (`/status.health.last.task`, spec 184): one check at a time, so the
+ * last report's task is the only one of the check that can wait or run (1217).
+ */
+export function healthCheckTask(s: Pick<LiveSession, 'health'>): string | undefined {
+    return s.health?.last?.task;
 }
 
 /** A task set to come next with `queue.next` (its "next" tag). */
@@ -6841,7 +6857,7 @@ export const researchUiMethods = uiModule({
             // The panel, two or more lines at work: the task's line first.
             const glyph = directions ? '' : lineGlyphFor(s, q.research);
             if (glyph) text.prepend(el('span', 'live-queue-dir', `${glyph} `));
-            const kind = queueKindTag(q, tags);
+            const kind = queueKindTag(q, tags, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
@@ -6886,7 +6902,7 @@ export const researchUiMethods = uiModule({
             if (search) li.tabIndex = -1;
             const house = houseTask(q);
             const text = el('span', 'live-queue-text', `${r.parkedPrefix} ${house?.text ?? q.text}`);
-            const kind = queueKindTag(q, tags);
+            const kind = queueKindTag(q, tags, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
@@ -7558,7 +7574,7 @@ export const researchUiMethods = uiModule({
             li.appendChild(num);
             const house = houseTask(q);
             const text = el('span', 'live-queue-text', house?.text ?? q.text);
-            const kind = queueKindTag(q, tags);
+            const kind = queueKindTag(q, tags, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);

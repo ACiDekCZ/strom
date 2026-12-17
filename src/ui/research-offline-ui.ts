@@ -23,7 +23,7 @@ import {
 } from '../research-link.js';
 import { uiModule } from './module.js';
 import { forgetQueueBulkUndo } from './queue-pick-ui.js';
-import { LiveSession, el, taskCodeEl, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, queuePaged, queueNoteText, researchSession } from './research-ui.js';
+import { LiveSession, el, taskCodeEl, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, healthCheckTask, queuePaged, queueNoteText, researchSession } from './research-ui.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { bookYears } from '../book-blocks.js';
 import { withBusyRetry } from '../research-directions.js';
@@ -880,7 +880,7 @@ export const researchOffLineMethods = uiModule({
                 li.appendChild(num);
             }
             const text = el('span', 'research-offline__task-text', q.text);
-            const kind = queueKindTag(q);
+            const kind = queueKindTag(q, null, healthCheckTask(s));
             if (kind) text.append(' ', kind);
             // Only a hand-set place: the rest of the reason repeats the branch's row.
             if (q.own) text.appendChild(el('span', 'research-offline__task-why', q.own === 'next' ? L.qWhyManualNext : L.qWhyManualLast));
