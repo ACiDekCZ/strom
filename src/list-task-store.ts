@@ -8,6 +8,9 @@
 
 import { queueTaskKindOf } from './research-link.js';
 
+/** A task given here is trusted as waiting for this long before the research's status lists it (ms). */
+export const LIST_TASK_GRACE_MS = 60_000;
+
 /** The most lists remembered per tree, and how long one is (days). */
 export const LIST_TASKS_MAX = 50;
 export const LIST_TASKS_DAYS = 30;

@@ -130,13 +130,14 @@ describe('a waiting list\'s task dropped from the queue (§9)', () => {
         expect(pendingListTasks(TREE)).toEqual([{ ...pending(), at: dropped!.at, state: 'queued' }]);
     });
 
-    it('leaves alone a task it does not know and an addition to a list already in the tree', () => {
+    it('leaves alone a task it does not know; an addition to a list already in the tree goes quietly', () => {
         rememberListTask(TREE, pending({ list: 'pl-1', name: 'Vojáci', task: 'T0004', fill: true }));
         const c = ctx();
         expect(personListAgentMethods.listTaskDropped.call(c as never, 'T0099')).toBeNull();
-        expect(personListAgentMethods.listTaskDropped.call(c as never, 'T0004')).toBeNull();
         expect(pendingListTasks(TREE)).toHaveLength(1);
-        expect(c.queuePersonListsRender).not.toHaveBeenCalled();
+        // Nothing to say of the list (it stays as it is, no waiting row): only its entry goes.
+        expect(personListAgentMethods.listTaskDropped.call(c as never, 'T0004')).toBeNull();
+        expect(pendingListTasks(TREE)).toEqual([]);
     });
 
     it('does not bring back a list that has come with the tree meanwhile', () => {

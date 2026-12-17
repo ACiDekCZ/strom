@@ -29,7 +29,7 @@ import {
 } from '../research-link.js';
 import { createListTask, type ListTaskError, type ListTaskGiven, type ListTaskRequest } from '../list-task-bridge.js';
 import {
-    forgetListTask, pendingListTasks, rememberListTask, updateListTaskStates, type ListTaskState, type PendingListTask,
+    forgetListTask, LIST_TASK_GRACE_MS, pendingListTasks, rememberListTask, updateListTaskStates, type ListTaskState, type PendingListTask,
 } from '../list-task-store.js';
 import { getWindowRole } from '../windows/window-role.js';
 import { agentTaskWhereText, type AgentTaskGate } from './agent-task-ui.js';
@@ -260,6 +260,38 @@ export function listTaskRowsOf(status: Pick<LiveStatus, 'queue' | 'working'> | n
     return rows;
 }
 
+/**
+ * The "Add from the brief" tasks that ended (§5): the research's queue (`rows`) no longer lists them, and either it
+ * listed them before (`seen`) or they were given more than a grace period ago (a quick task the status never showed).
+ */
+export function endedFillTasks(
+    pending: readonly PendingListTask[], rows: readonly { id: string }[], seen: ReadonlySet<string>, now: number = Date.now(),
+): PendingListTask[] {
+    const live = new Set(rows.map(r => r.id));
+    return pending.filter(p => p.fill && (p.state === 'queued' || p.state === 'running') && !live.has(p.task)
+        && (seen.has(p.task) || now - Date.parse(p.at) > LIST_TASK_GRACE_MS));
+}
+
+/**
+ * The people the agent added to a list by one task (§5): its proposals with that task, or (a research that does not
+ * name the task) given since the task. A person added here by hand is never a proposal, so this is the research's work.
+ */
+export function agentAddedBy(list: PersonList, p: Pick<PendingListTask, 'task' | 'at'>): number {
+    const since = Date.parse(p.at);
+    return (list.proposed ?? []).filter(x => x.task ? x.task === p.task : Date.parse(x.at) >= since).length;
+}
+
+/**
+ * What an ended "Add from the brief" says (§5): "the agent added n" once its proposals are in the tree; "found no
+ * more" only when the tree has the research's latest version (`caughtUp`) and none came; else null (wait for the sync).
+ * A task not ended yet says nothing, whatever changed in the list meanwhile.
+ */
+export function fillTaskOutcome(list: PersonList, p: PendingListTask, caughtUp: boolean): { added: number } | null {
+    if (p.state !== 'done') return null;
+    const added = agentAddedBy(list, p);
+    return added > 0 || caughtUp ? { added } : null;
+}
+
 /** What a list's task in the queue is about: the list (in the tree, or still waiting) and its brief; null: none known. */
 export function listTaskOf(taskId: string, lists: readonly PersonList[], pending: readonly PendingListTask[]): { listId: string; name: string; request: string } | null {
     const list = lists.find(l => l.request?.task === taskId);
@@ -303,6 +335,8 @@ let ex: { listId: string; mode: ListAgentMode; draft: BriefDraft; opener: HTMLEl
 let started = false;
 /** The pending entries seen in the tree last time (no toast twice). */
 const arrived = new Set<string>();
+/** The "Add from the brief" tasks the research's queue has listed in this page (one that goes from it has ended). */
+const fillSeen = new Set<string>();
 
 function stopRetry(d: BriefDraft): void {
     if (d.retry) clearInterval(d.retry.timer);
@@ -722,7 +756,8 @@ export const personListAgentMethods = uiModule({
                 }
                 this.closeListAgentDialog();
                 const a = strings.lists.agent;
-                showToast(given.again ? a.toastAgain : a.toastSent(listDisplayName(list)), TOAST_MS, {
+                // An existing list: the task given (its people come to this list), not "the list appears…" of a new one.
+                showToast(given.again ? a.toastAgain : strings.agentTask.toastIdle, TOAST_MS, {
                     action: { label: strings.agentTask.inQueue, run: () => this.showQueueTask(given.task) },
                 });
             },
@@ -980,7 +1015,18 @@ export const personListAgentMethods = uiModule({
         onBridgeStatus((researchId, status) => {
             const ctx = this.researchSyncLink();
             if (!ctx || ctx.link.id !== researchId) return;
-            if (updateListTaskStates(ctx.treeId, listTaskRowsOf(status)) && this.isPersonListsOpen()) this.queuePersonListsRender();
+            const rows = listTaskRowsOf(status);
+            let changed = updateListTaskStates(ctx.treeId, rows);
+            // An addition ends when the queue no longer lists its task (§5): marked done, its toast once the tree has it.
+            for (const r of rows) fillSeen.add(r.id);
+            for (const p of endedFillTasks(pendingListTasks(ctx.treeId), rows, fillSeen)) {
+                rememberListTask(ctx.treeId, { ...p, state: 'done' });
+                changed = true;
+            }
+            if (changed) {
+                this.listTasksArrived();
+                if (this.isPersonListsOpen()) this.queuePersonListsRender();
+            }
             // The research stopped or came back: the open brief's primary follows (greyed with "not running", or free).
             if (nl && this.isNewPersonListOpen()) this.updateNewPersonListName();
             if (ex) this.updateListAgentFoot();
@@ -995,6 +1041,14 @@ export const personListAgentMethods = uiModule({
         DataManager.onTreeSaved(check);
     },
 
+    /** The open tree has the research's latest version (its head as the research's status says it). */
+    listTasksCaughtUp(): boolean {
+        const ctx = this.researchSyncLink();
+        if (!ctx) return false;
+        const head = this.researchStatusOf(ctx.link.id)?.head;
+        return !!head && head === ctx.link.head;
+    },
+
     /** The tree changed: a waiting list that came, an addition whose task ended (§4). */
     listTasksArrived(): void {
         const treeId = DataManager.getCurrentTreeId();
@@ -1005,14 +1059,16 @@ export const personListAgentMethods = uiModule({
             if (!list) continue;
             const key = `${treeId}/${p.list}/${p.task}`;
             if (p.fill) {
-                // An addition ends when the list's open task is no longer this one.
-                if (list.request?.task === p.task) continue;
+                // An addition says what it brought only once the queue says its task ended and the research's work is
+                // in the tree (never on an edit made here meanwhile, nor on the brief saved with it).
+                if (p.state === 'dropped') { forgetListTask(treeId, p.list); continue; }
+                const out = fillTaskOutcome(list, p, this.listTasksCaughtUp());
+                if (!out) continue;
                 forgetListTask(treeId, p.list);
                 if (arrived.has(key)) continue;
                 arrived.add(key);
-                const n = (list.proposed ?? []).filter(x => x.task === p.task).length;
                 const open = { label: a.open, run: () => this.showPersonLists({ listId: list.id }) };
-                showToast(n ? a.toastAdded(listDisplayName(list), n) : a.toastNone(listDisplayName(list)), TOAST_MS, { action: open });
+                showToast(out.added ? a.toastAdded(listDisplayName(list), out.added) : a.toastNone(listDisplayName(list)), TOAST_MS, { action: open });
                 continue;
             }
             forgetListTask(treeId, p.list);
@@ -1035,8 +1091,15 @@ export const personListAgentMethods = uiModule({
     listTaskDropped(taskId: string): PendingListTask | null {
         const treeId = DataManager.getCurrentTreeId();
         if (!treeId) return null;
-        const p = pendingListTasks(treeId).find(e => e.task === taskId && !e.fill) ?? null;
-        if (!p) return null;
+        const all = pendingListTasks(treeId);
+        // An addition's task dropped: nothing to say of the list (it stays as it is), the entry goes quietly.
+        const fill = all.find(e => e.task === taskId && e.fill);
+        if (fill) forgetListTask(treeId, fill.list);
+        const p = all.find(e => e.task === taskId && !e.fill) ?? null;
+        if (!p) {
+            if (fill && this.isPersonListsOpen()) this.queuePersonListsRender();
+            return null;
+        }
         forgetListTask(treeId, p.list);
         if (this.isPersonListsOpen()) this.queuePersonListsRender();
         return p;
