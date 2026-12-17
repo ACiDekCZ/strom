@@ -495,6 +495,38 @@ test.describe('Lists of people: a phone', () => {
         const seg = (await d.locator('.pl-filter').boundingBox())!;
         expect(seg.x + seg.width).toBeLessThanOrEqual(390);
     });
+
+    // Regression: Escape over a sheet from below closed Lists of people under it and left the sheet open.
+    test('Escape over a ⋯ sheet closes only the sheet; the dialog and its list stay', async ({ page }) => {
+        await family(page);
+        await page.evaluate(() => {
+            const l = window.Strom.DataManager.getPersonLists().find(x => x.name === 'Letters to write')!;
+            window.Strom.UI.showPersonLists({ listId: l.id });
+        });
+        const d = dialog(page);
+        const sheet = page.locator('.bottom-sheet-menu');
+        await expect(d.locator('.pl-title')).toHaveText('Letters to write');
+
+        // The list's ⋯.
+        await d.locator('.pl-more').tap();
+        await expect(sheet).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(d).toBeVisible();
+        await expect(d.locator('.pl-title')).toHaveText('Letters to write');
+
+        // A person's ⋯.
+        await d.locator('.pl-person', { hasText: 'Tamsel' }).locator('.pl-person-dots').tap();
+        await expect(sheet).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(d).toBeVisible();
+        await expect(people(page)).toHaveText(['Corvin Varnholm', 'Yselda Fennick', 'Tamsel Varnholm']);
+
+        // Without a sheet, Escape closes the dialog itself.
+        await page.keyboard.press('Escape');
+        await expect(d).toHaveCount(0);
+    });
 });
 
 

@@ -979,7 +979,8 @@ export const miscMethods = uiModule({
                     return;
                 }
                 // A list's brief for the agent (spec 190 §2): asks first about a brief written, nothing while it is being given.
-                if (this.topActiveOverlay()?.id === 'person-list-agent' && this.isListAgentDialogOpen()) {
+                // Its symbol's sheet from below on a phone closes first and only itself (below).
+                if (this.topActiveOverlay()?.id === 'person-list-agent' && this.isListAgentDialogOpen() && !this.bottomSheet) {
                     this.listAgentEscape();
                     return;
                 }
@@ -998,8 +999,9 @@ export const miscMethods = uiModule({
                     this.highlightPersonEscape();
                     return;
                 }
-                // Lists of people: an open menu, then the name being edited, then the dialog.
-                if (this.topActiveOverlay()?.id === 'person-lists-modal') {
+                // Lists of people: an open menu, then the name being edited, then the dialog. A sheet from below over it
+                // on a phone (a list's or a person's ⋯) closes first and only itself (below), the dialog stays.
+                if (this.topActiveOverlay()?.id === 'person-lists-modal' && !this.bottomSheet) {
                     this.personListsEscape();
                     return;
                 }
