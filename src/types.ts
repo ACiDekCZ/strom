@@ -111,6 +111,14 @@ export interface AlsoChildOf {
     partnershipId: PartnershipId;
     /** FAMC > PEDI as the file gave it (lower case), when it gave one. */
     pedi?: string;
+    /**
+     * CHIL > _FREL / _MREL of that family as the file gave them: the child's
+     * tie to its HUSB and to its WIFE (a stepchild of the one, the other's
+     * own; 1217). Written back on the family's CHIL as a child's ties to a
+     * couple are; missing: the file said nothing (biological, as everywhere).
+     */
+    frel?: ParentChildRelType;
+    mrel?: ParentChildRelType;
     /** The line of the person's note the import wrote for it. */
     note: string;
 }

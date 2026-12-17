@@ -195,6 +195,51 @@ describe('GEDCOM from a research tool', () => {
         expect(byName(again, 'Petr').parentRelTypes).toEqual({ [byName(again, 'Josef').id]: 'step' });
     });
 
+    it('a child of the mother alone and also of her and a stepfather: the stepfather\'s Step goes back on that family, nothing changed sent (1217)', () => {
+        // The research's shape: Radomil born to Dobromila (a family of her alone), also in her family with
+        // Bořivoj — his stepson, his tie to her there unknown. The app hangs him from the one family and keeps
+        // the other as a link; the link lost the ties, the family went back with a plain CHIL — the research read
+        // Bořivoj's step as birth, said as a change at a send after "Fix all" though nobody touched it.
+        const RESEARCH = [
+            '0 HEAD', '1 SOUR STROM', '1 GEDC', '2 VERS 5.5.1', '1 CHAR UTF-8',
+            '0 @I1@ INDI', '1 NAME Dobromila /Lhotská/', '1 SEX F', '1 FAMS @F1@', '1 FAMS @F2@',
+            '0 @I2@ INDI', '1 NAME Bořivoj /Kmínek/', '1 SEX M', '1 FAMS @F2@',
+            '0 @I3@ INDI', '1 NAME Radomil /Lhotský/', '1 SEX M', '1 FAMC @F1@', '1 FAMC @F2@',
+            '0 @I4@ INDI', '1 NAME Jarmila /Lhotská/', '1 SEX F', '1 FAMC @F1@',
+            '0 @I5@ INDI', '1 NAME Vítězslav /Kmínek/', '1 SEX M', '1 FAMC @F2@',
+            '0 @F1@ FAM', '1 WIFE @I1@', '1 CHIL @I3@', '1 CHIL @I4@',
+            '0 @F2@ FAM', '1 HUSB @I2@', '1 WIFE @I1@', '1 CHIL @I3@', '2 _FREL Step', '2 _MREL Unknown', '1 CHIL @I5@',
+            '0 TRLR',
+        ].join('\n');
+        const read = importGed(RESEARCH);
+        const radomil = byName(read, 'Radomil');
+        // He hangs from his mother's own family; the couple's family is the link, with his ties to it.
+        expect(radomil.alsoChildOf).toHaveLength(1);
+        expect(radomil.alsoChildOf![0]).toMatchObject({ frel: 'step' });
+        expect(radomil.alsoChildOf![0].mrel).toBeUndefined();
+        const chilOf = (text: string, husb: string) => {
+            // The family of Bořivoj (HUSB) and the child's CHIL with what follows it.
+            const fams = text.split(/\r?\n(?=0 )/).filter(r => / FAM$/m.test(r.split(/\r?\n/)[0]));
+            const fam = fams.find(r => r.includes(`1 HUSB ${husb}`))!;
+            const lines = fam.split(/\r?\n/);
+            const at = lines.findIndex(l => l === `1 CHIL ${xrefOf(text, 'Radomil')}`);
+            const out = [lines[at]];
+            for (let i = at + 1; i < lines.length && lines[i].startsWith('2 '); i++) out.push(lines[i]);
+            return out.slice(1);
+        };
+        const xrefOf = (text: string, first: string) => text.match(new RegExp(`0 (@[^@]+@) INDI(?:\\r?\\n[1-9][^\\r\\n]*)*?\\r?\\n1 NAME ${first} `))![1];
+        const sent = exportToGedcom(read).content;
+        // Step to the stepfather, his mother's tie said beside it (the app has no word for unknown: Natural,
+        // which the research reads as its unknown given back, K1215) — nothing new for the research.
+        expect(chilOf(sent, xrefOf(sent, 'Bořivoj'))).toEqual(['2 _FREL Step', '2 _MREL Natural']);
+        // Read again and sent again: the same lines (a load of the research's version, a send after it).
+        const again = exportToGedcom(importGed(sent)).content;
+        expect(chilOf(again, xrefOf(again, 'Bořivoj'))).toEqual(['2 _FREL Step', '2 _MREL Natural']);
+        // The child's own family (his mother alone) says nothing more than before.
+        const mother = sent.split(/\r?\n(?=0 )/).find(r => / FAM$/m.test(r.split(/\r?\n/)[0]) && !/1 HUSB /.test(r) && r.includes(`1 CHIL ${xrefOf(sent, 'Radomil')}`))!;
+        expect(mother).not.toMatch(/_FREL|_MREL/);
+    });
+
     it('keeps the REFN together with its TYPE', () => {
         expect(josef.refn).toBe('P0001');
         expect(josef.refnType).toBe('strom-research:3f2c');

@@ -500,6 +500,22 @@ const GEDCOM_CHILD_REL: Record<ParentChildRelType, string> = {
     foster: 'Foster',
 };
 
+/**
+ * CHIL > _FREL / _MREL for a child's ties to the husband and the wife of a
+ * family (undefined: no such parent written): both when they differ, and also
+ * when both are 'step' (PEDI has no such value, so this is the only place a
+ * stepchild of both can be said); a parent alone only when 'step'.
+ */
+function childRelLines(toHusb: ParentChildRelType | undefined, toWife: ParentChildRelType | undefined): string[] {
+    if (toHusb && toWife) {
+        return toHusb !== toWife || toHusb === 'step'
+            ? [`2 _FREL ${GEDCOM_CHILD_REL[toHusb]}`, `2 _MREL ${GEDCOM_CHILD_REL[toWife]}`] : [];
+    }
+    if (toHusb === 'step') return [`2 _FREL ${GEDCOM_CHILD_REL[toHusb]}`];
+    if (toWife === 'step') return [`2 _MREL ${GEDCOM_CHILD_REL[toWife]}`];
+    return [];
+}
+
 export interface GedcomExportResult {
     content: string;
     stats: {
@@ -2336,15 +2352,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
                 // A "?" stand-in left out has no tie to say (as a parent alone, see looseFamilies).
                 const toHusb = personIdMap.has(husbId) ? rels[husbId] ?? 'biological' : undefined;
                 const toWife = personIdMap.has(wifeId) ? rels[wifeId] ?? 'biological' : undefined;
-                // Also when both ties are 'step': PEDI has no such value, so
-                // this is the only place a stepchild of both can be said.
-                if (toHusb && toWife) {
-                    if (toHusb !== toWife || toHusb === 'step') {
-                        lines.push(`2 _FREL ${GEDCOM_CHILD_REL[toHusb]}`);
-                        lines.push(`2 _MREL ${GEDCOM_CHILD_REL[toWife]}`);
-                    }
-                } else if (toHusb === 'step') lines.push(`2 _FREL ${GEDCOM_CHILD_REL[toHusb]}`);
-                else if (toWife === 'step') lines.push(`2 _MREL ${GEDCOM_CHILD_REL[toWife]}`);
+                lines.push(...childRelLines(toHusb, toWife));
                 const linkImport = childLinkImport(childId, [husbId, wifeId].filter(pid => personIdMap.has(pid)));
                 if (linkImport) lines.push(`2 ${IMPORT_TAG} ${linkImport}`);
             }
@@ -2353,7 +2361,14 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             if (!childElsewhere.has(`${partnershipId}\n${childId}`)) pushChild(childId);
         }
         // Children that hang from another family but were also recorded in this one (alsoChildLinks).
-        for (const childId of alsoChildren.get(partnershipId) ?? []) lines.push(`1 CHIL ${personIdMap.get(childId)}`);
+        // Its ties to the couple as the file gave them (AlsoChildOf.frel/mrel): a stepfather stays one (1217).
+        for (const childId of alsoChildren.get(partnershipId) ?? []) {
+            lines.push(`1 CHIL ${personIdMap.get(childId)}`);
+            const link = alsoChildOf.get(childId)?.find(l => l.partnershipId === partnershipId);
+            lines.push(...childRelLines(
+                personIdMap.has(husbId) ? link?.frel ?? 'biological' : undefined,
+                personIdMap.has(wifeId) ? link?.mrel ?? 'biological' : undefined));
+        }
 
         // Marriage event (for married or divorced status) — not the bare status of a family whose other
         // parent is only a "?" stand-in (it would read as a wedding to someone unknown).

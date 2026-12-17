@@ -7198,7 +7198,15 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             // The family itself, when it is one here: an export writes the
             // link back (FAMC / CHIL) instead of this line (spec 066 K3.1).
             const other = famPartnership.get(gedFamId);
-            if (other) (child.alsoChildOf ??= []).push({ partnershipId: other.id, ...(pedi ? { pedi } : {}), note: line });
+            // The child's tie to each parent of that family goes with the link: a
+            // stepfather's _FREL Step was lost, and the family went back as the
+            // child's own to both (1217: the research's step said as changed).
+            const rels = fam.childRels.get(childGedId);
+            const frel = childRelType(rels?.frel);
+            const mrel = childRelType(rels?.mrel);
+            if (other) (child.alsoChildOf ??= []).push({
+                partnershipId: other.id, ...(pedi ? { pedi } : {}), ...(frel ? { frel } : {}), ...(mrel ? { mrel } : {}), note: line,
+            });
         }
     }
 
