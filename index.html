@@ -36391,6 +36391,8 @@
         /* A phone held sideways: the bubble at the bottom right, clear of the tree's middle. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .bulk-bubble[data-placement="bottom"] { left: auto; right: calc(16px + env(safe-area-inset-right, 0px)); transform: none; bottom: 12px; }
+            /* Under the selection's pill (K1.13 §1.6) the low screen leaves little room: a tighter bubble keeps it off the pill. */
+            .bulk-bubble[data-placement="below"] { padding: 10px 14px; gap: 4px; }
         }
 
         /* The kind column of the person menu and sheet (§2, PersonMenuAction.kind):

@@ -242,6 +242,42 @@ test.describe('a big selection out of view', () => {
     });
 });
 
+test.describe('a big selection out of view on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('the bubble stands above the pill at the bottom, the link in sight', async ({ page }) => {
+        const big = bigCousinsTree();
+        await openApp(page);
+        await page.evaluate(async (data) => {
+            const S = window.Strom;
+            await S.DataManager.importAsNewTree(data, 'Kvíčala');
+            S.UI.updateTreeSwitcher?.();
+            S.TreeRenderer.setFocus('f' as never);
+            S.TreeRenderer.setFocusDepth(1, 1);
+            await S.TreeRenderer.renderAsync();
+        }, big.data);
+        const name = 'Cousins of the uncle';
+        await page.evaluate(([n, ids]) => {
+            window.Strom.DataManager.createPersonList({ name: n as string, dynamic: false, personIds: ids as never[], sort: 'manual' });
+        }, [name, big.members] as const);
+        await page.locator('#bb-view-more').click();
+        await page.locator('#sheet-rod').click();
+        await page.locator('.rod-pick-sheet li.sp-selpick-row[data-sec="lists"]', { hasText: name }).locator('button').click();
+        await expect(out(page).locator('.evidence-pill-out-s')).toHaveText('+155 ›');
+        await page.evaluate(() => document.querySelectorAll('.undo-toast').forEach(t => t.remove()));
+        await out(page).tap();
+        const bubble = page.locator('.bulk-bubble');
+        await expect(bubble).toBeVisible();
+        const b = (await bubble.boundingBox())!;
+        const p = (await pill(page).boundingBox())!;
+        expect(b.y + b.height).toBeLessThanOrEqual(p.y + 0.5);
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        await bubble.locator('[data-pick="cancel"]').tap();
+        await expect(bubble).toHaveCount(0);
+        await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
+    });
+});
+
 test.describe('a selection partly out of view on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

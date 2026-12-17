@@ -103,7 +103,7 @@ export function confirmBulkFamily(opts: {
     });
 }
 
-/** Put the bubble beside the anchor's menu, under the anchor, or at the window's bottom, inside the window. */
+/** Put the bubble beside the anchor's menu, under the anchor (above it without room under it), or at the window's bottom, inside the window. */
 function place(el: HTMLElement, anchor: HTMLElement | null, placement: BulkBubblePlacement): void {
     if (placement === 'bottom' || !anchor) return;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -118,6 +118,8 @@ function place(el: HTMLElement, anchor: HTMLElement | null, placement: BulkBubbl
     } else {
         left = row.left;
         top = row.bottom + 6;
+        // No room under the anchor (the selection's pill at a phone's bottom): above it
+        if (top + h > vh - MARGIN && row.top - 6 - h >= MARGIN) top = row.top - 6 - h;
     }
     left = Math.max(MARGIN, Math.min(left, vw - w - MARGIN));
     top = Math.max(MARGIN, Math.min(top, vh - h - MARGIN));
