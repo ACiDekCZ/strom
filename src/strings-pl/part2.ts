@@ -211,6 +211,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         menuAria: (n: number) => `Rozwiń dzieci i rodzeństwo, dojdzie ${nPl(n, 'osoba', 'osoby', 'osób')}`,
         bigTitle: (n: number) => `${plPl(n, 'Dojdzie', 'Dojdą', 'Dojdzie')} ${nPl(n, 'osoba', 'osoby', 'osób')}`,
         bigBody: (k: number) => `Drzewo poszerzy się do ok. ${nPl(k, 'szerokości', 'szerokości', 'szerokości')} ekranu. Powiększenie się nie zmienia.`,
+        bigTitleConn: (n: number, k: number) => `${plPl(n, 'Dojdzie', 'Dojdą', 'Dojdzie')} ${nPl(n, 'osoba', 'osoby', 'osób')} (w tym ${k} ${plPl(k, 'łącząca', 'łączące', 'łączących')})`,
+        show: (n: number) => `Pokaż +${n}`,
         go: (n: number) => `Rozwiń +${n}`,
         two: (m: number) => `Tylko 2 pokolenia przodków +${m}`,
     },

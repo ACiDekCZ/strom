@@ -63,6 +63,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
         deleteUsedBy: (names: string, more: number) => `Używana przez: ${names}${more ? ` i ${more} innych` : ''}. Warunek „Inna lista” pokaże się tam jako „brak”.`,
         deleteUsedNote: 'Usunięcie można cofnąć – lista i odwołania do niej wrócą.',
         wholeRule: 'Cała reguła ›',
+        fold: 'Zwiń',
         origin: { template: (n: string, d: string) => `Z szablonu „${n}” · ${d}`, agent: (d: string) => `Utworzone przez agenta · ${d}` },
         back: 'Wróć do list',
         ruleSelf: 'osoba reguły',
@@ -85,6 +86,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
         alert: {
             title: 'Wyróżniaj',
             offHint: 'Osoby z listy dostaną znacznik i notatkę na karcie w drzewie i w Tabeli.',
+            edit: 'Edytuj ›',
             kindWord: 'wyróżnia',
             ro: 'Wyróżnia',
             forRecipients: 'dla obdarowanych',
