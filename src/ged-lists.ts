@@ -592,6 +592,16 @@ export function mergeViewsIn(next: StromData, previous: StromData): Pick<StromDa
     };
 }
 
+/**
+ * The research's version, its lists and saved views merged in already (carryOverMedia → keepPersonListData,
+ * §7.2), changes them here: a version alike in all else (an agent's list or its proposals, spec 190 §4) is
+ * still one to load, never only its head taken.
+ */
+export function appItemsChanged(merged: StromData, previous: StromData): boolean {
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+    return !same(merged.personLists, previous.personLists) || !same(merged.tableViews, previous.tableViews);
+}
+
 /** An object with the given fields set, those undefined taken out. */
 export function withFields<T extends object>(base: T, fields: Partial<T>): T {
     const out = { ...base };

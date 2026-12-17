@@ -11,7 +11,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import { exportToGedcom, pushRawValue } from '../ged-exporter.js';
 import {
-    decodeRefs, encodeRefs, mergeAppItems, mergeListsIn, mergeViewsIn, MISSING_PERSON_ID, rawLineValue, readAppItemLine, openAppItem,
+    appItemsChanged, decodeRefs, encodeRefs, mergeAppItems, mergeListsIn, mergeViewsIn, MISSING_PERSON_ID, rawLineValue, readAppItemLine, openAppItem,
     withDeletedMark, sanitizeDeletedMarks,
 } from '../ged-lists.js';
 import { keepPersonListData } from '../person-lists-data.js';
@@ -336,6 +336,31 @@ describe('merging a research version item by item', () => {
         const out = carryOverMedia({ ...next, appRecordsIn: { crops: true } }, previous).data;
         expect(out.persons[SVATOBOR].photoSource).toBeUndefined();
         expect(out.persons[DOBROMILA].photoSource).toBeUndefined();
+    });
+});
+
+describe('a research version alike but for its lists (spec 190 §4: the agent\'s list comes with it)', () => {
+    const at = (h: number): string => `2026-12-0${h}T10:00:00.000Z`;
+    const base = (o: Partial<StromData> = {}): StromData => ({ ...family(), personLists: [list('a', 'A', at(2))], tableViews: [view('v', 'V', at(2))], ...o });
+    /** The version as a load takes it: its saved views (keepTreeOwn) and lists (carryOverMedia) merged into the tree's. */
+    const merged = (next: StromData, previous: StromData): StromData => carryOverMedia(keepTableViews(next, previous), previous).data;
+
+    it('a new list, a newer one or its deletion is a version to load, not only its head', () => {
+        const previous = base();
+        const agent = list('pl-agent', 'Soldiers', at(3), { request: { text: 'Soldiers of the war', at: at(3) } });
+        const changed = (o: Partial<StromData>) => appItemsChanged(merged(base(o), previous), previous);
+        expect(changed({ personLists: [list('a', 'A', at(2)), agent], appRecordsIn: { lists: true } })).toBe(true);
+        expect(changed({ personLists: [list('a', 'A', at(3), { proposed: [{ person: SVATOBOR, at: at(3) }] })], appRecordsIn: { lists: true } })).toBe(true);
+        expect(changed({ personLists: [], personListsDeleted: [{ id: 'a', at: at(4) }], appRecordsIn: { lists: true } })).toBe(true);
+        expect(changed({ tableViews: [view('v', 'V there', at(3))], appRecordsIn: { views: true } })).toBe(true);
+    });
+
+    it('the same items, older ones or a version without the mark: nothing of its own (the head alone is taken)', () => {
+        const previous = base();
+        const changed = (o: Partial<StromData>) => appItemsChanged(merged(base(o), previous), previous);
+        expect(changed({ appRecordsIn: { lists: true, views: true } })).toBe(false);
+        expect(changed({ personLists: [list('a', 'A there', at(1))], appRecordsIn: { lists: true } })).toBe(false);
+        expect(changed({ personLists: undefined, tableViews: undefined })).toBe(false);
     });
 });
 

@@ -78,6 +78,7 @@ import { returnFocusAfterViewer } from './sources.js';
 import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
 import { showcaseQueueActions } from './sample-why.js';
 import { TASK_INSTRUCTION_FEATURE } from '../research-link.js';
+import { appItemsChanged } from '../ged-lists.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
@@ -3311,6 +3312,8 @@ export const researchUiMethods = uiModule({
         const kept = carry.data;
         const stable = this.researchKeepsLoneFamilies(source.treeId) ? kept : carryOverUnknownPartners(kept, previous);
         if (contentFingerprint(stable) !== contentFingerprint(previous)) return false;
+        // Lists or saved views of its own (an agent's list, spec 190 §4): a version to load.
+        if (appItemsChanged(stable, previous)) return false;
         const { base, titlesIn } = researchTitlesBase(stable, research, knowsTitles, link.titlesIn);
         if (fingerprintLike(base, link.fingerprint) !== link.fingerprint) return false;
         TreeManager.patchResearchLink(treeId, {
