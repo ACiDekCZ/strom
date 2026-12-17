@@ -137,13 +137,21 @@ export function symbolMenuHtml(list: PersonList, m: SymbolMenuState): string {
         + '</div>';
 }
 
+/** A fixed list keeps notes of its people: it highlights (spec 189 §3), or it has a brief or the agent's proposals (spec 190 §6). */
+export function listHasPersonNotes(list: PersonList): boolean {
+    return (!!alertOn(list) || !!list.request || !!list.proposed?.length) && !listIsAuto(list);
+}
+
 /**
- * A person's note under the name (a fixed list that highlights): the text
- * (a click or Enter edits it), "+ Add note" (shown on hover and focus; by
- * touch always), or the field being edited. '' when the list has no notes.
+ * A person's note under the name (a fixed list that highlights, or one
+ * from the agent): the text (a click or Enter edits it), "+ Add note"
+ * (shown on hover and focus; by touch always), or the field being edited;
+ * `src` (the sources of a proposal, spec 190 §6) after the text. '' when
+ * the list has no notes.
  */
-export function personNoteHtml(list: PersonList, pid: PersonId, o: { ro: boolean; edit: string | null }): { html: string; cls: string; describedBy?: string } {
-    if (!alertOn(list) || listIsAuto(list)) return { html: '', cls: '' };
+export function personNoteHtml(list: PersonList, pid: PersonId, o: { ro: boolean; edit: string | null; src?: string }): { html: string; cls: string; describedBy?: string } {
+    if (!listHasPersonNotes(list)) return { html: '', cls: '' };
+    const src = o.src ?? '';
     const a = strings.lists.alert;
     const note = list.personNotes?.find(n => n.person === pid)?.note;
     const id = `ua-pn-${pid}`;
@@ -157,8 +165,8 @@ export function personNoteHtml(list: PersonList, pid: PersonId, o: { ro: boolean
     }
     if (note) {
         const attrs = o.ro ? '' : ` data-act="ua-pnote" data-key="ua-pn-${esc(pid)}" tabindex="0" role="button" aria-label="${esc(`${a.editNote}: ${note}`)}"`;
-        return { cls: ' has-ua-note', describedBy: id, html: `<div class="ua-pnote"><span class="ua-pnote-t" id="${esc(id)}"${attrs}>${esc(note)}</span></div>` };
+        return { cls: ' has-ua-note', describedBy: id, html: `<div class="ua-pnote"><span class="ua-pnote-t" id="${esc(id)}"${attrs}>${esc(note)}</span>${src}</div>` };
     }
-    if (o.ro) return { html: '', cls: '' };
-    return { cls: ' has-ua-add', html: `<div class="ua-pnote"><button type="button" class="pl-link" data-act="ua-pnote" data-key="ua-pn-add-${esc(pid)}">${esc(a.addNote)}</button></div>` };
+    if (o.ro) return src ? { cls: ' has-ua-note', html: `<div class="ua-pnote">${src}</div>` } : { html: '', cls: '' };
+    return { cls: src ? ' has-ua-note' : ' has-ua-add', html: `<div class="ua-pnote">${src}<button type="button" class="pl-link" data-act="ua-pnote" data-key="ua-pn-add-${esc(pid)}">${esc(a.addNote)}</button></div>` };
 }

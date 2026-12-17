@@ -22,7 +22,7 @@ import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { PersonId, PersonList, PersonListSort } from '../types.js';
 import {
-    foldListName, listDisplayName, listGenerations, listIsAuto, listKind, listPersonIds, listRuleLabel, listSummary, ruleBroken,
+    foldListName, listDisplayName, listGenerations, listIsAuto, listKind, listPersonIds, listRuleLabel, listSummary, proposedSet, ruleBroken,
     PERSON_LIST_SORTS, type ListKind,
 } from '../person-lists.js';
 import { addedTime } from '../person-lists-data.js';
@@ -37,6 +37,10 @@ import { alertOn, alertSectionHtml, personNoteHtml, symbolMenuHtml, type SymbolM
 import { alertSymbolHtml, flagText, PRESET_EMOJI, presetName } from '../person-list-alerts.js';
 import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
 import { PENDING_PREFIX, pendingListDetailHtml, pendingRowHtml } from './person-list-agent-ui.js';
+import {
+    confirmAllHtml, confirmButtonHtml, peopleFilterHtml, peopleFilterOpts, proposedSourcesHtml, proposedSrHtml, proposedTagHtml,
+    requestRowHtml, reviewIds, shownPeopleFilter, sourcesByRef, type PeopleFilter,
+} from './person-list-agent-detail.js';
 import type { PersonListAlertPreset } from '../types.js';
 
 const OVERLAY_ID = 'person-lists-modal';
@@ -50,8 +54,8 @@ const ADDED_SINCE = '3.30';
 const NARROW_QUERY = '(max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape)';
 
 type Order = 'name' | 'change';
-/** What a checklist shows (§13): everyone, those left, those done. */
-type DoneFilter = 'all' | 'left' | 'done';
+/** What a checklist shows (§13): everyone, those left, those done; any list with the agent's proposals: those to check (spec 190 §6). */
+type DoneFilter = PeopleFilter;
 
 interface ListsState {
     selId: string | null;
@@ -156,8 +160,14 @@ function listMissing(list: PersonList): MissingRef | null {
     return list.custom && listIsAuto(list) ? customMissing(DataManager.getLineageIndex(), list.custom)[0] ?? null : null;
 }
 
-/** The line under a list's name in the overview: its kind and what tells it apart. */
-function rowMeta(list: PersonList): string {
+/** The line under a list's name in the overview: its kind and what tells it apart; the agent's proposals to check at the end (spec 190 §6). */
+function rowMeta(list: PersonList, review = false): string {
+    const base = rowMetaBase(list);
+    const n = review && !listIsAuto(list) ? list.proposed?.length ?? 0 : 0;
+    return n ? `${base} · ${strings.lists.agent.metaReview(n)}` : base;
+}
+
+function rowMetaBase(list: PersonList): string {
     const kind = listKind(list);
     const index = DataManager.getLineageIndex();
     const gone = listMissing(list);
@@ -182,8 +192,9 @@ function doneSet(list: PersonList, ids: readonly PersonId[]): Set<PersonId> {
     return new Set(list.done.filter(id => inList.has(id)));
 }
 
-/** The people a checklist shows under All / Left / Done (any other list: all). */
-function filteredIds(list: PersonList, ids: PersonId[], filter: DoneFilter): PersonId[] {
+/** The people a checklist shows under All / Left / Done, any list under To check (else all). */
+function filteredIds(list: PersonList, ids: PersonId[], filter: DoneFilter, proposed: ReadonlySet<PersonId>): PersonId[] {
+    if (filter === 'review') return reviewIds(ids, proposed);
     if (!list.checklist || listIsAuto(list) || filter === 'all') return ids;
     const done = doneSet(list, ids);
     return ids.filter(id => done.has(id) === (filter === 'done'));
@@ -372,8 +383,9 @@ export const personListsMethods = uiModule({
         const sel = st.selId ? all.find(l => l.id === st.selId) ?? null : null;
         if (st.menu?.kind === 'list' && !all.some(l => l.id === (st.menu as { listId: string }).listId)) st.menu = null;
         if (st.menu?.kind === 'person' && !(sel && !listIsAuto(sel) && sel.personIds?.includes(st.menu.pid))) st.menu = null;
-        // A list that is not a checklist (any more) shows everyone; switched on again it starts at All.
-        if (!sel?.checklist || listIsAuto(sel)) st.filter = 'all';
+        // A list that is not a checklist (any more) shows everyone; switched on again it starts at All. To check (spec 190 §6)
+        // stays: the detail sends it back to All when nobody is left to check.
+        if ((!sel?.checklist || listIsAuto(sel)) && st.filter !== 'review') st.filter = 'all';
 
         const view = narrow ? st.view : 'both';
         modal.dataset.view = view;
@@ -448,6 +460,8 @@ export const personListsMethods = uiModule({
         const pend = this.pendingPersonLists().filter(p => !q || p.name.toLocaleLowerCase().includes(q));
         const ids = [...shown.map(l => l.id), ...pend.map(p => PENDING_PREFIX + p.list)];
         const focusable = ids.includes(st.selId ?? '') ? st.selId : (st.order === 'change' ? pend.map(p => PENDING_PREFIX + p.list)[0] : undefined) ?? shown[0]?.id ?? ids[0];
+        // The agent's proposals to check, said after the kind (spec 190 §6; not beside the archive).
+        const review = this.listProposedShown();
         const pendRow = (p: (typeof pend)[number]): string => pendingRowHtml(p, { selected: !narrow && st.selId === PENDING_PREFIX + p.list, focusable: focusable === PENDING_PREFIX + p.list });
         const listRows = shown.map(l => {
             const kind = listKind(l);
@@ -460,7 +474,7 @@ export const personListsMethods = uiModule({
             const dots = ro ? '' : `<button type="button" class="pl-dots${hot ? ' is-open' : ''}" data-act="menu-row" data-key="dots-${esc(l.id)}" tabindex="-1" aria-label="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${hot}">${DOTS}</button>`;
             return `<div class="sel-opt pl-row" data-sel-form="row" role="option" data-list="${esc(l.id)}" data-key="row-${esc(l.id)}" data-kind="${kind}" aria-selected="${on}" aria-label="${esc(aria)}" tabindex="${l.id === focusable ? 0 : -1}">`
                 + `<span class="pl-row-icon">${listKindIcon(kind, 16)}</span>`
-                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(rowMeta(l))}</span></span>`
+                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(rowMeta(l, review))}</span></span>`
                 + `<span class="pl-row-count">${fmtNum(n)}</span>${dots}</div>`;
         });
         let rows: string;
@@ -525,6 +539,11 @@ export const personListsMethods = uiModule({
         // Where the list came from: a template or the agent, with the day (spec 136 §8); none for a list made by hand.
         const origin = listOriginText(list);
         if (origin) ruleRow += `<div class="pl-origin">${esc(origin)}</div>`;
+        // The brief of a list from the agent (spec 190 §5): under the rule (and the origin) when the list has both.
+        if (list.request?.text && !DataManager.isViewMode() && !DataManager.isBrowse()) {
+            const gate = this.listAgentDetailGate();
+            ruleRow += requestRowHtml(list, { gate, narrow, ro, open: gate === 'on' || gate === 'offRun' ? this.listOpenTaskOf(list) : null });
+        }
         const gone = broken ? null : listMissing(list);
         let note = '';
         if (gone) {
@@ -562,18 +581,22 @@ export const personListsMethods = uiModule({
         const ids = listPersonIds(index, list);
         const sortOpen = st.menu?.kind === 'sort';
         const sortBtn = `<button type="button" class="pl-sort" data-act="sort" data-key="sort" aria-haspopup="menu" aria-expanded="${sortOpen}">${esc(t.sortBy(t.sort[list.sort]))}<span class="pl-caret" aria-hidden="true">▾</span></button>`;
-        // A checklist: All / Left n / Done n between the title and the sort (§13).
-        const shownIds = filteredIds(list, ids, st.filter);
-        let seg = '';
-        if (list.checklist && !auto) {
-            const done = doneSet(list, ids);
-            const f = st.filter;
-            const opts: Array<[DoneFilter, string]> = [['all', t.filter.all], ['left', t.filter.left(ids.length - done.size)], ['done', t.filter.done(done.size)]];
-            seg = `<div class="sel-seg pl-filter" role="group" aria-label="${esc(t.badge.work)}">${opts.map(([k, label]) => `<button type="button" class="sel-opt pl-filter-opt" data-sel-form="seg" data-act="filter" data-filter="${k}" data-key="filter-${k}" aria-pressed="${f === k}">${esc(label)}</button>`).join('')}</div>`;
-        }
+        // The agent's proposals (spec 190 §6): counted once for the drawing; none beside the archive.
+        const proposed = !auto && this.listProposedShown() ? proposedSet(list) : new Set<PersonId>();
+        const review = reviewIds(ids, proposed);
+        // To check with none left (all confirmed, or the proposals not shown here): back to All.
+        st.filter = shownPeopleFilter(st.filter, review.length);
+        // A checklist: All / Left n / Done n between the title and the sort (§13); To check n after them when the
+        // agent proposed people (one segment), a fixed list: All · To check n.
+        const shownIds = filteredIds(list, ids, st.filter, proposed);
+        const checklist = !!list.checklist && !auto;
+        const opts = peopleFilterOpts({ checklist, total: ids.length, done: checklist ? doneSet(list, ids).size : 0, review: review.length });
+        const seg = peopleFilterHtml(opts, st.filter, checklist ? t.badge.work : t.agent.proposedTitle);
+        // Confirm all (n) under To check: every person to check, the rows not drawn too (spec 190 §11).
+        const confirmAll = confirmAllHtml(st.filter, review.length, ro);
         // For recipients: the order of the people is the gift's tour (spec 189 §3).
         const orderHint = alertOn(list)?.gift ? `<span class="ua-order-hint">${esc(t.alert.orderHint)}</span>` : '';
-        const peopleHead = `<div class="pl-people-head"><span class="pl-people-title">${esc(t.people(ids.length))}</span><span class="pl-head-gap"></span>${seg}${orderHint}${sortBtn}</div>`;
+        const peopleHead = `<div class="pl-people-head"><span class="pl-people-title">${esc(t.people(ids.length))}</span><span class="pl-head-gap"></span>${seg}${confirmAll}${orderHint}${sortBtn}</div>`;
         // The section Highlight (spec 189 §1–§4) between the tiles and the people.
         const uaSec = alertSectionHtml(list, {
             ro, empty: ids.length === 0,
@@ -589,7 +612,7 @@ export const personListsMethods = uiModule({
                 ? `<button type="button" class="secondary" data-act="add-person" data-key="add-person-empty">${esc(t.addPerson)}</button>` : '';
             people = `<div class="pl-people pl-people--empty"><p class="pl-empty-text">${esc(empty)}</p>${add}</div>`;
         } else {
-            people = `<div class="pl-people" role="list" aria-label="${esc(t.people(ids.length))}">${this.personListRowsHtml(list, shownIds.slice(0, LIST_DETAIL_ROWS), narrow, ids)}</div>`;
+            people = `<div class="pl-people" role="list" aria-label="${esc(t.people(ids.length))}">${this.personListRowsHtml(list, shownIds.slice(0, LIST_DETAIL_ROWS), narrow, ids, proposed)}</div>`;
         }
         const footParts: string[] = [];
         if (!ro && !auto && ids.length > 0 && personListHooks.addPerson) {
@@ -609,7 +632,7 @@ export const personListsMethods = uiModule({
      * whole list, the checklist's box, name, years, what the order goes by,
      * ⋯ and × (a fixed list). `all` is the whole list in its order.
      */
-    personListRowsHtml(list: PersonList, ids: PersonId[], narrow: boolean, all: PersonId[] = ids): string {
+    personListRowsHtml(list: PersonList, ids: PersonId[], narrow: boolean, all: PersonId[] = ids, proposed: ReadonlySet<PersonId> = new Set()): string {
         const t = strings.lists;
         const st = state!;
         const data = DataManager.getData();
@@ -636,10 +659,13 @@ export const personListsMethods = uiModule({
             }
             return { text: p?.birthPlace ?? '' };
         };
+        // The sources of the agent's proposals by their research id (spec 190 §6), read once when any names one.
+        const byRef = proposed.size && list.proposed?.some(x => x.sources?.length) ? sourcesByRef(data.sources) : null;
         return ids.map((id, i) => {
             const p = data.persons[id];
             if (!p) return '';
             const name = shownName(p);
+            const isProposed = proposed.has(id);
             const meta = metaOf(id);
             const isDone = !!done?.has(id);
             // A phone draws no handle: Move up / down are in the person's ⋯ (15g).
@@ -654,11 +680,14 @@ export const personListsMethods = uiModule({
                 ? `<button type="button" class="pl-dots pl-person-dots${narrow ? '' : ' pl-person-dots--quiet'}${open ? ' is-open' : ''}" data-act="person-menu" data-key="pdots-${esc(id)}" aria-label="${esc(`${t.actions}: ${name}`)}" aria-haspopup="menu" aria-expanded="${open}"${manual && !narrow ? ' tabindex="-1"' : ''}>${DOTS}</button>` : '';
             const focus = manual ? ` tabindex="${id === tabPid ? 0 : -1}" data-key="p-${esc(id)}"` : '';
             // A person's note of a list that highlights (spec 189 §3), under the name.
-            const pn = personNoteHtml(list, id, { ro, edit: st.pnote?.listId === list.id && st.pnote.pid === id ? st.pnote.text : null });
+            // A person the agent proposed (spec 190 §6): the AI tag after the name, ✓ Confirm, the reason's sources.
+            const src = isProposed && byRef ? proposedSourcesHtml(list, id, byRef) : '';
+            const pn = personNoteHtml(list, id, { ro, edit: st.pnote?.listId === list.id && st.pnote.pid === id ? st.pnote.text : null, src });
             const described = pn.describedBy ? ` aria-describedby="${esc(pn.describedBy)}"` : '';
-            return `<div class="pl-person${isDone ? ' is-done' : ''}${pn.cls}" role="listitem" data-pid="${esc(id)}"${focus}${described}>${handle}<span class="pl-num">${pos.get(id) ?? i + 1}</span>${box}`
-                + `<span class="pl-pname" title="${esc(name)}">${esc(name)}</span><span class="pl-years">${esc(cardYears(p, false, 'signs'))}</span>`
-                + `<span class="pl-meta${meta.quiet ? ' is-quiet' : ''}" title="${esc(meta.text)}">${esc(meta.text)}</span>${dots}${x}${pn.html}</div>`;
+            const ok = isProposed && !ro ? confirmButtonHtml(id, name) : '';
+            return `<div class="pl-person${isDone ? ' is-done' : ''}${pn.cls}${isProposed ? ' is-proposed' : ''}" role="listitem" data-pid="${esc(id)}"${focus}${described}>${handle}<span class="pl-num">${pos.get(id) ?? i + 1}</span>${box}`
+                + `<span class="pl-pname" title="${esc(name)}">${esc(name)}${isProposed ? proposedSrHtml() : ''}</span>${isProposed ? proposedTagHtml() : ''}<span class="pl-years">${esc(cardYears(p, false, 'signs'))}</span>`
+                + `<span class="pl-meta${meta.quiet ? ' is-quiet' : ''}" title="${esc(meta.text)}">${esc(meta.text)}</span>${ok}${dots}${x}${pn.html}</div>`;
         }).join('');
     },
 
@@ -703,7 +732,7 @@ export const personListsMethods = uiModule({
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
             const p = DataManager.getData().persons[menu.pid];
             if (!list || !p) return '';
-            const order = filteredIds(list, listPersonIds(DataManager.getLineageIndex(), list), st.filter);
+            const order = filteredIds(list, listPersonIds(DataManager.getLineageIndex(), list), st.filter, proposedSet(list));
             const at = order.indexOf(menu.pid);
             const item = (run: string, label: string, icon: string, key: string, off: boolean): string =>
                 `<button type="button" class="pl-menu-item" role="menuitem" data-act="person-run" data-run="${run}" data-key="pmenu-${run}"${off ? ' aria-disabled="true"' : ''}>`
@@ -791,7 +820,7 @@ export const personListsMethods = uiModule({
                 { rows: rows.filter(r => r.id !== 'open' && r.id !== 'map' && r.id !== 'delete'), divider: true },
                 { rows: rows.filter(r => r.id === 'delete'), divider: true },
             ].map(b => ({ ...b, rows: b.rows.map(r => sheetRow(r)) }));
-            this.presentMenuSheet(listDisplayName(list), blocks, { subtitle: rowMeta(list) });
+            this.presentMenuSheet(listDisplayName(list), blocks, { subtitle: rowMeta(list, this.listProposedShown()) });
             return;
         }
         st.menu = st.menu?.kind === 'list' && st.menu.listId === listId && st.menu.from === from ? null : { kind: 'list', listId, from };
@@ -826,7 +855,7 @@ export const personListsMethods = uiModule({
         }
         st.menu = null;
         const t = strings.lists;
-        const order = filteredIds(list, listPersonIds(DataManager.getLineageIndex(), list), st.filter);
+        const order = filteredIds(list, listPersonIds(DataManager.getLineageIndex(), list), st.filter, proposedSet(list));
         const at = order.indexOf(personId);
         const moves: Array<{ label: string; id: string; icon: string; run: () => void }> = [];
         if (list.sort === 'manual') {
@@ -850,7 +879,7 @@ export const personListsMethods = uiModule({
         const list = DataManager.getPersonList(listId);
         if (!st || !list || listIsAuto(list) || list.sort !== 'manual' || DataManager.listsReadOnly()) return false;
         const order = list.personIds ?? [];
-        const shown = filteredIds(list, listPersonIds(DataManager.getLineageIndex(), list), st.filter);
+        const shown = filteredIds(list, listPersonIds(DataManager.getLineageIndex(), list), st.filter, proposedSet(list));
         const at = shown.indexOf(personId);
         const other = shown[at + dir];
         if (at < 0 || !other) return false;
@@ -1298,6 +1327,37 @@ export const personListsMethods = uiModule({
                 st.filter = (el!.dataset.filter as DoneFilter) ?? 'all';
                 this.renderPersonLists();
                 return;
+            // A list from the agent (spec 190 §5, §6).
+            case 'pa-fill':
+                if (listId && el!.getAttribute('aria-disabled') !== 'true') void this.fillPersonListFromBrief(listId, el!);
+                return;
+            case 'pa-edit': if (listId) this.openListAgentDialog(listId, 'edit'); return;
+            case 'pa-ok': {
+                const rowEl = target.closest<HTMLElement>('.pl-person');
+                const pid = rowEl?.dataset.pid as PersonId | undefined;
+                if (!listId || !pid) return;
+                // The keyboard to the next ✓ (the row stays under All and loses its ✓; under To check it goes).
+                const nextOk = (rowEl?.nextElementSibling ?? null)?.querySelector<HTMLElement>('.pa-ok')?.dataset.key
+                    ?? (st.filter === 'review' ? rowEl?.previousElementSibling?.querySelector<HTMLElement>('.pa-ok')?.dataset.key : undefined);
+                DataManager.confirmProposedInList(listId, [pid]);
+                this.renderPersonLists();
+                this.focusPersonLists(nextOk ? `[data-key="${CSS.escape(nextOk)}"]` : '[data-act="sort"]');
+                return;
+            }
+            case 'pa-all': {
+                const list = listId ? DataManager.getPersonList(listId) : undefined;
+                if (!list) return;
+                const all = reviewIds(listPersonIds(DataManager.getLineageIndex(), list), proposedSet(list));
+                DataManager.confirmProposedInList(list.id, all, true);
+                this.renderPersonLists();
+                this.focusPersonLists('[data-key="filter-all"]');
+                return;
+            }
+            case 'pa-src': {
+                const pid = target.closest<HTMLElement>('.pl-person')?.dataset.pid as PersonId | undefined;
+                if (el!.dataset.source) this.showSourceViewer(el!.dataset.source, pid ? { personId: pid } : null);
+                return;
+            }
             case 'done': {
                 const pid = target.closest<HTMLElement>('.pl-person')?.dataset.pid as PersonId | undefined;
                 if (!listId || !pid) return;

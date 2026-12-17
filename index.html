@@ -42181,6 +42181,8 @@
         .pl-title .ua-sym { font-size: 16px; }
         /* a person of a fixed list with a note */
         .pl-person.has-ua-note, .pl-person.has-ua-add { flex-wrap: wrap; row-gap: 0; padding-top: 6px; padding-bottom: 7px; }
+        /* a long name shortens on the row's first line instead of pushing the years, the AI tag or ✓ onto a line of their own */
+        .pl-person.has-ua-note > .pl-pname, .pl-person.has-ua-add > .pl-pname { flex-basis: 0; }
         .ua-pnote { flex: 1 0 100%; box-sizing: border-box; padding: 1px 0 0 calc(20px + 2.6em + 16px); font-size: 12.5px; line-height: 1.45; color: var(--text-light); white-space: pre-line; overflow-wrap: anywhere; }
         .ua-pnote-t { cursor: text; }
         .modal .ua-pnote .pl-link { margin-left: 0; font-size: 12.5px; }
@@ -42448,7 +42450,7 @@
         .pl-person > .research-ai-badge { margin-left: -4px; }
         .modal .pa-ok { flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-light); font-size: 13px; line-height: 1; cursor: pointer; }
         .pa-src { display: block; margin-top: 1px; color: var(--text-light); }
-        .modal .pa-src .pl-link { margin-left: 0; font-size: 12.5px; }
+        .modal .pa-src .pl-link { margin-left: 0; font-size: 12.5px; text-align: start; }
         .pl-people-head .pa-all { margin-left: 0; font-size: 12.5px; white-space: nowrap; }
         @media (hover: hover) { .modal .pa-ok:hover { background: var(--hover-bg); color: var(--text); border-color: var(--text-light); } }
         /* §7 the people taken out by hand: the link in the foot, its list (a .pl-menu) */
