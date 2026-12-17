@@ -38,8 +38,9 @@ import { alertSymbolHtml, flagText, PRESET_EMOJI, presetName } from '../person-l
 import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
 import { PENDING_PREFIX, pendingListDetailHtml, pendingRowHtml } from './person-list-agent-ui.js';
 import {
-    confirmAllHtml, confirmButtonHtml, peopleFilterHtml, peopleFilterOpts, proposedSourcesHtml, proposedSrHtml, proposedTagHtml,
-    requestRowHtml, reviewIds, shownPeopleFilter, sourcesByRef, type PeopleFilter,
+    confirmAllHtml, confirmButtonHtml, noneFoundHtml, peopleFilterHtml, peopleFilterOpts, proposedSourcesHtml, proposedSrHtml, proposedTagHtml,
+    removedLinkHtml, removedMenuHtml, removedPeopleOf, requestRowHtml, reviewIds, shownPeopleFilter, sourcesByRef, type PeopleFilter,
+    type RemovedPerson, type RequestRowOpts,
 } from './person-list-agent-detail.js';
 import type { PersonListAlertPreset } from '../types.js';
 
@@ -67,7 +68,7 @@ interface ListsState {
     draft: string;
     /** The open popup: a list's ⋯ (by its anchor), the sort choice or a person's ⋯. */
     menu: { kind: 'list'; listId: string; from: 'row' | 'detail'; sub?: string } | { kind: 'sort' } | { kind: 'person'; pid: PersonId }
-        | ({ kind: 'symbol'; listId: string } & SymbolMenuState) | null;
+        | ({ kind: 'symbol'; listId: string } & SymbolMenuState) | { kind: 'removed' } | null;
     /** The list's note being typed (spec 189 §3): saved on leaving the field or Ctrl+Enter. */
     noteDraft: { listId: string; text: string } | null;
     /** A person's note being edited in place. */
@@ -329,6 +330,7 @@ export const personListsMethods = uiModule({
             const back = st.menu.kind === 'sort' ? '[data-act="sort"]'
                 : st.menu.kind === 'symbol' ? '[data-act="ua-sym"]'
                 : st.menu.kind === 'person' ? `[data-key="pdots-${CSS.escape(st.menu.pid)}"]`
+                : st.menu.kind === 'removed' ? '[data-act="pa-removed"]'
                     : st.menu.from === 'detail' ? '[data-act="menu-detail"]' : null;
             st.menu = null;
             this.renderPersonLists();
@@ -372,6 +374,10 @@ export const personListsMethods = uiModule({
         // A list the agent is making (spec 190 §4): its row stays chosen while it waits.
         const pend = this.pendingPersonLists();
         const pendSel = this.pendingPersonListOf(st.selId);
+        // A waiting list that came with the tree (§4): its row's choice moves to it, also when this render comes first.
+        if (st.selId?.startsWith(PENDING_PREFIX) && !pendSel && all.some(l => l.id === st.selId!.slice(PENDING_PREFIX.length))) {
+            st.selId = st.selId.slice(PENDING_PREFIX.length);
+        }
         // The chosen list: kept while it exists; else the one in its place, else the first.
         if (st.selId && !pendSel && !all.some(l => l.id === st.selId)) {
             st.selId = shown[0]?.id ?? null;
@@ -383,6 +389,7 @@ export const personListsMethods = uiModule({
         const sel = st.selId ? all.find(l => l.id === st.selId) ?? null : null;
         if (st.menu?.kind === 'list' && !all.some(l => l.id === (st.menu as { listId: string }).listId)) st.menu = null;
         if (st.menu?.kind === 'person' && !(sel && !listIsAuto(sel) && sel.personIds?.includes(st.menu.pid))) st.menu = null;
+        if (st.menu?.kind === 'removed' && !(sel && this.personListRemovedPeople(sel).length)) st.menu = null;
         // A list that is not a checklist (any more) shows everyone; switched on again it starts at All. To check (spec 190 §6)
         // stays: the detail sends it back to All when nobody is left to check.
         if ((!sel?.checklist || listIsAuto(sel)) && st.filter !== 'review') st.filter = 'all';
@@ -540,9 +547,11 @@ export const personListsMethods = uiModule({
         const origin = listOriginText(list);
         if (origin) ruleRow += `<div class="pl-origin">${esc(origin)}</div>`;
         // The brief of a list from the agent (spec 190 §5): under the rule (and the origin) when the list has both.
+        let reqOpts: RequestRowOpts | null = null;
         if (list.request?.text && !DataManager.isViewMode() && !DataManager.isBrowse()) {
             const gate = this.listAgentDetailGate();
-            ruleRow += requestRowHtml(list, { gate, narrow, ro, open: gate === 'on' || gate === 'offRun' ? this.listOpenTaskOf(list) : null });
+            reqOpts = { gate, narrow, ro, open: gate === 'on' || gate === 'offRun' ? this.listOpenTaskOf(list) : null };
+            ruleRow += requestRowHtml(list, reqOpts);
         }
         const gone = broken ? null : listMissing(list);
         let note = '';
@@ -606,6 +615,9 @@ export const personListsMethods = uiModule({
         let people: string;
         if (ids.length > 0 && shownIds.length === 0) {
             people = `<div class="pl-people pl-people--empty"></div>`;
+        } else if (ids.length === 0 && reqOpts && noneFoundHtml(list, reqOpts)) {
+            // A list from the agent that came empty (spec 190 §11): Add from the brief (AI) and Edit the brief….
+            people = noneFoundHtml(list, reqOpts);
         } else if (ids.length === 0) {
             const empty = list.rule?.kind === 'added' ? t.addedNone(ADDED_SINCE) : t.emptyList;
             const add = !ro && !auto && personListHooks.addPerson
@@ -618,6 +630,9 @@ export const personListsMethods = uiModule({
         if (!ro && !auto && ids.length > 0 && personListHooks.addPerson) {
             footParts.push(`<button type="button" class="pl-link" data-act="add-person" data-key="add-person">+ ${esc(t.addPerson)}</button>`);
         }
+        // The people taken out by hand (spec 190 §7): "Removed by hand: n ›", their list over the foot.
+        const removedLink = removedLinkHtml(this.personListRemovedPeople(list).length, st.menu?.kind === 'removed');
+        if (removedLink) footParts.push(removedLink);
         if (shownIds.length > LIST_DETAIL_ROWS) {
             footParts.push(`<span class="pl-foot-note">${esc(t.large(LIST_DETAIL_ROWS, shownIds.length))}</span>`);
             footParts.push(`<button type="button" class="pl-link" data-act="open-table" data-key="open-table-foot">${esc(t.openTable)}</button>`);
@@ -715,6 +730,10 @@ export const personListsMethods = uiModule({
             const list = DataManager.getPersonList(menu.listId);
             return list ? symbolMenuHtml(list, menu) : '';
         }
+        if (menu.kind === 'removed') {
+            const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
+            return list ? removedMenuHtml(this.personListRemovedPeople(list)) : '';
+        }
         if (menu.kind === 'sort') {
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
             if (!list) return '';
@@ -777,6 +796,7 @@ export const personListsMethods = uiModule({
         const anchor = anchorKey === 'ua-sym' ? modal.querySelector<HTMLElement>('[data-act="ua-sym"]')
             : anchorKey === 'sort' ? modal.querySelector<HTMLElement>('[data-act="sort"]')
             : anchorKey === 'menu-detail' ? modal.querySelector<HTMLElement>('[data-act="menu-detail"]')
+            : anchorKey === 'pa-removed' ? modal.querySelector<HTMLElement>('[data-act="pa-removed"]')
                 : anchorKey.startsWith('person:') ? modal.querySelector<HTMLElement>(`.pl-person[data-pid="${CSS.escape(anchorKey.slice(7))}"] .pl-person-dots`)
                     : modal.querySelector<HTMLElement>(`.pl-row[data-list="${CSS.escape(anchorKey.slice(4))}"] .pl-dots`);
         if (!anchor) return;
@@ -785,7 +805,7 @@ export const personListsMethods = uiModule({
         const w = menu.offsetWidth;
         const h = menu.offsetHeight;
         let left = Math.min(a.right - box.left - w, box.width - w - 8);
-        if (anchorKey.startsWith('row:') || anchorKey === 'ua-sym') left = Math.min(a.left - box.left, box.width - w - 8);
+        if (anchorKey.startsWith('row:') || anchorKey === 'ua-sym' || anchorKey === 'pa-removed') left = Math.min(a.left - box.left, box.width - w - 8);
         left = Math.max(8, left);
         let top = a.bottom - box.top + 4;
         if (top + h > box.height - 8) top = Math.max(8, a.top - box.top - h - 4);
@@ -826,6 +846,38 @@ export const personListsMethods = uiModule({
         st.menu = st.menu?.kind === 'list' && st.menu.listId === listId && st.menu.from === from ? null : { kind: 'list', listId, from };
         this.renderPersonLists();
         if (st.menu) this.focusPersonLists('.pl-menu .pl-menu-item');
+    },
+
+    /** The people taken out of a list by hand that the tree still has (spec 190 §7); none where the lists cannot change. */
+    personListRemovedPeople(list: PersonList): RemovedPerson[] {
+        if (!list.removed?.length) return [];
+        const persons = DataManager.getData().persons;
+        return removedPeopleOf(list, pid => {
+            const p = persons[pid];
+            return p && !p.isPlaceholder ? { name: shownName(p), years: cardYears(p, false, 'signs') } : null;
+        }, DataManager.listsReadOnly());
+    },
+
+    /** "Removed by hand: n ›": their list over the foot; on a phone a sheet whose rows put a person back. */
+    openPersonListRemoved(listId: string): void {
+        const st = state;
+        const list = DataManager.getPersonList(listId);
+        if (!st || !list) return;
+        const people = this.personListRemovedPeople(list);
+        if (!people.length) return;
+        if (isNarrow()) {
+            st.menu = null;
+            const a = strings.lists.agent;
+            const rows = people.map(p => ({
+                label: p.name, ...(p.years ? { sub: p.years } : {}), value: a.putBack, ariaLabel: `${a.putBack}: ${p.name}`,
+                run: () => { DataManager.restorePersonToList(listId, p.id); },
+            }));
+            this.presentMenuSheet(a.removedTitle(people.length), [{ rows }], { subtitle: a.removedLead });
+            return;
+        }
+        st.menu = st.menu?.kind === 'removed' ? null : { kind: 'removed' };
+        this.renderPersonLists();
+        if (st.menu) this.focusPersonLists('.pa-rm [data-act="pa-putback"]');
     },
 
     /** Open or close a second level of a list's ⋯ ("Export ›"), its first row focused when it opens. */
@@ -1192,7 +1244,7 @@ export const personListsMethods = uiModule({
         const el = target.closest<HTMLElement>('[data-act]');
         const act = el?.dataset.act;
         // A click beside an open popup closes it (and does nothing else).
-        if (st.menu && !target.closest('.pl-menu') && act !== 'menu-row' && act !== 'menu-detail' && act !== 'sort' && act !== 'person-menu' && act !== 'ua-sym') {
+        if (st.menu && !target.closest('.pl-menu') && act !== 'menu-row' && act !== 'menu-detail' && act !== 'sort' && act !== 'person-menu' && act !== 'ua-sym' && act !== 'pa-removed') {
             st.menu = null;
             this.renderPersonLists();
             return;
@@ -1332,6 +1384,18 @@ export const personListsMethods = uiModule({
                 if (listId && el!.getAttribute('aria-disabled') !== 'true') void this.fillPersonListFromBrief(listId, el!);
                 return;
             case 'pa-edit': if (listId) this.openListAgentDialog(listId, 'edit'); return;
+            // The people taken out by hand (spec 190 §7): their list; one put back at the end of the list.
+            case 'pa-removed': if (listId) this.openPersonListRemoved(listId); return;
+            case 'pa-putback': {
+                const pid = el!.dataset.pid as PersonId | undefined;
+                if (!listId || !pid) return;
+                const rowEl = el!.closest('.pa-rm-row');
+                const nextPid = ((rowEl?.nextElementSibling ?? rowEl?.previousElementSibling) as HTMLElement | null)?.dataset.pid;
+                DataManager.restorePersonToList(listId, pid);
+                this.renderPersonLists();
+                this.focusPersonLists(st.menu?.kind === 'removed' && nextPid ? `[data-key="pa-putback-${CSS.escape(nextPid)}"]` : '[data-act="sort"]');
+                return;
+            }
             case 'pa-ok': {
                 const rowEl = target.closest<HTMLElement>('.pl-person');
                 const pid = rowEl?.dataset.pid as PersonId | undefined;
@@ -1424,11 +1488,17 @@ export const personListsMethods = uiModule({
         const menu = target.closest<HTMLElement>('.pl-menu');
         if (menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End')) {
             e.preventDefault();
-            const items = [...menu.querySelectorAll<HTMLElement>('.pl-menu-item')];
-            const i = items.indexOf(target.closest('.pl-menu-item') as HTMLElement);
+            const items = [...menu.querySelectorAll<HTMLElement>('.pl-menu-item, [data-act="pa-putback"]')];
+            const i = items.indexOf(target.closest<HTMLElement>('.pl-menu-item, [data-act="pa-putback"]') as HTMLElement);
             const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
             items[n]?.focus();
             return;
+        }
+        // The removed people's list: Tab goes from one "Put back" to the next; past its first or last it closes.
+        if (e.key === 'Tab' && st.menu?.kind === 'removed' && menu) {
+            const backs = [...menu.querySelectorAll<HTMLElement>('[data-act="pa-putback"]')];
+            const i = backs.indexOf(target);
+            if (i >= 0 && backs[i + (e.shiftKey ? -1 : 1)]) return;
         }
         if (e.key === 'Tab' && st.menu) {
             st.menu = null;

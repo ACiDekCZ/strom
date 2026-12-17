@@ -21,7 +21,7 @@ import type { PersonId, PersonList, Source, TreeId } from '../types.js';
 import { listIsAuto } from '../person-lists-data.js';
 import { LISTS_AGENT_FEATURE, researchDeviceAllows, researchSourceRef, DEVICE_COMPUTER_ONLY_EVENT } from '../research-link.js';
 import { createListTask } from '../list-task-bridge.js';
-import { pendingListTasks, rememberListTask, type ListTaskState, type PendingListTask } from '../list-task-store.js';
+import { LIST_TASK_GRACE_MS, pendingListTasks, rememberListTask, type ListTaskState, type PendingListTask } from '../list-task-store.js';
 import { getWindowRole } from '../windows/window-role.js';
 import type { AgentTaskGate } from './agent-task-ui.js';
 import { listAgentErrorView, listTaskRowsOf, pendingStateText } from './person-list-agent-ui.js';
@@ -52,7 +52,7 @@ export interface OpenListTask {
 }
 
 /** A task given here is trusted as waiting for this long, before the research's status lists it. */
-export const OPEN_TASK_GRACE_MS = 60_000;
+export const OPEN_TASK_GRACE_MS = LIST_TASK_GRACE_MS;
 
 /**
  * A list's open task (§5): by the list's own task or its "Add" remembered here. The research's live queue decides
@@ -254,6 +254,73 @@ export function proposedSourcesHtml(list: PersonList, pid: PersonId, byRef: Read
         return src ? `<button type="button" class="pl-link" data-act="pa-src" data-source="${esc(src.id)}" data-key="src-${esc(pid)}-${esc(ref)}">${esc(`${src.title} (${ref})`)}</button>` : '';
     }).filter(Boolean);
     return btns.length ? `<span class="pa-src">${esc(strings.lists.agent.source)}: ${btns.join(', ')}</span>` : '';
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// §7 The people taken out by hand, §11 the agent found nobody
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A person taken out by hand, as "Removed by hand" lists them. */
+export interface RemovedPerson {
+    id: PersonId;
+    name: string;
+    years: string;
+}
+
+/**
+ * The people taken out of a list by hand that the tree still has (§7), in the order they were taken out; none for
+ * an automatic list (nothing to put back) or one that cannot change here.
+ */
+export function removedPeopleOf(
+    list: PersonList, person: (id: PersonId) => { name: string; years: string } | null, ro: boolean,
+): RemovedPerson[] {
+    if (ro || listIsAuto(list)) return [];
+    const out: RemovedPerson[] = [];
+    for (const pid of new Set(list.removed ?? [])) {
+        if (list.personIds?.includes(pid)) continue;
+        const p = person(pid);
+        if (p) out.push({ id: pid, ...p });
+    }
+    return out;
+}
+
+/** "Removed by hand: n ›" in the detail's foot (§7), '' without anyone. */
+export function removedLinkHtml(n: number, open: boolean): string {
+    return n > 0
+        ? `<button type="button" class="pl-link pa-rm-link" data-act="pa-removed" data-key="pa-removed" aria-haspopup="dialog" aria-expanded="${open}">${esc(strings.lists.agent.removedLink(n))}</button>`
+        : '';
+}
+
+/** The popup of the people taken out by hand (§7): its head, then name, years and "Put back in the list" per person. */
+export function removedMenuHtml(people: readonly RemovedPerson[]): string {
+    if (!people.length) return '';
+    const a = strings.lists.agent;
+    const title = a.removedTitle(people.length);
+    const rows = people.map(p => `<div class="pa-rm-row" data-pid="${esc(p.id)}"><span class="pa-rm-name" title="${esc(p.name)}">${esc(p.name)}</span>`
+        + (p.years ? `<span class="pa-rm-years">${esc(p.years)}</span>` : '')
+        + `<button type="button" class="pl-link" data-act="pa-putback" data-pid="${esc(p.id)}" data-key="pa-putback-${esc(p.id)}" aria-label="${esc(`${a.putBack}: ${p.name}`)}">${esc(a.putBack)}</button></div>`).join('');
+    return `<div class="pl-menu pa-rm" role="dialog" aria-label="${esc(title)}" data-anchor="pa-removed">`
+        + `<div class="pa-rm-head"><div class="pa-rm-title">${esc(title)}</div><div class="pa-rm-lead">${esc(a.removedLead)}</div></div>${rows}</div>`;
+}
+
+/**
+ * An empty list with a brief (§11, the agent found nobody): its words and, with the gate, "Add from the brief" (AI)
+ * and "Edit the brief…" as buttons (an open task: only Edit; a device: Edit and why Add is not here). '' when it
+ * is not such a list (an automatic one, no brief, no gate): today's empty list then.
+ */
+export function noneFoundHtml(list: PersonList, o: RequestRowOpts): string {
+    if (!list.request?.text || listIsAuto(list) || list.builtin || o.gate === null || (list.personIds?.length ?? 0) > 0) return '';
+    const a = strings.lists.agent;
+    let acts = '';
+    let hint = '';
+    if (!o.ro) {
+        const edit = `<button type="button" class="secondary" data-act="pa-edit" data-key="pa-edit-empty">${esc(a.menuEdit)}</button>`;
+        if (o.gate === 'device') { acts = edit; hint = a.computerOnly; } else if (o.open) acts = edit;
+        else acts = fillLinkHtml(o.gate, 'secondary', 'pa-fill-empty') + edit;
+    }
+    return `<div class="pl-people pl-people--empty pa-none"><p class="pl-empty-text">${esc(a.noneFound)}</p>`
+        + (acts ? `<div class="pa-empty-acts">${acts}</div>` : '')
+        + (hint ? `<p class="pa-req-hint">${esc(hint)}</p>` : '') + '</div>';
 }
 
 // ---------------------------------------------------------------------------------------------------------------

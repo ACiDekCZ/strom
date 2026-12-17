@@ -7,9 +7,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    confirmAllHtml, confirmButtonHtml, givenDate, lastAgentRun, lastRunDate, listOpenTask, OPEN_TASK_GRACE_MS, peopleFilterHtml, peopleFilterOpts,
-    proposedShownOf, proposedSourcesHtml, proposedTagHtml, reqMetaText, requestRowHtml, reviewIds, shownPeopleFilter, sourcesByRef,
-    type RequestRowOpts,
+    confirmAllHtml, confirmButtonHtml, givenDate, lastAgentRun, lastRunDate, listOpenTask, noneFoundHtml, OPEN_TASK_GRACE_MS, peopleFilterHtml,
+    peopleFilterOpts, proposedShownOf, proposedSourcesHtml, proposedTagHtml, removedLinkHtml, removedMenuHtml, removedPeopleOf, reqMetaText,
+    requestRowHtml, reviewIds, shownPeopleFilter, sourcesByRef, type RequestRowOpts,
 } from '../ui/person-list-agent-detail.js';
 import { listHasPersonNotes, personNoteHtml } from '../ui/person-list-alert-detail.js';
 import { DataManager, migrateData } from '../data.js';
@@ -269,5 +269,133 @@ describe('Confirm all over 400 people, 120 to check (DataManager)', () => {
         expect(toasts[toasts.length - 1]?.text).toBe(a().toastConfirmed(120));
         DataManager.undo();
         expect(DataManager.getPersonList('big')!.proposed?.length).toBe(120);
+    });
+});
+
+describe('the people taken out by hand (§7)', () => {
+    const people: Record<string, { name: string; years: string }> = {
+        jar: { name: 'Jarvo Talvanen', years: '1891–1962' }, jos: { name: 'Josef Quellmar', years: '' },
+    };
+    const of = (pid: PersonId) => people[pid] ?? null;
+
+    it('lists those the tree still has, once each, not those back in the list; none for an automatic or read-only list', () => {
+        const l = agentList({ removed: [id('jar'), id('gone'), id('jos'), id('jar'), id('orm')] });
+        expect(removedPeopleOf(l, of, false).map(p => p.id)).toEqual(['jar', 'jos']);
+        expect(removedPeopleOf(l, of, true)).toEqual([]);
+        expect(removedPeopleOf(agentList({ removed: [id('jar')], dynamic: true, rule: { kind: 'added', days: 30 } }), of, false)).toEqual([]);
+        expect(removedPeopleOf(agentList({ removed: undefined }), of, false)).toEqual([]);
+    });
+
+    it('"Removed by hand: n ›" only with someone; its list: title, lead, name, years and Put back per person (no symbol)', () => {
+        expect(removedLinkHtml(0, false)).toBe('');
+        expect(removedLinkHtml(3, true)).toContain(`aria-expanded="true">${a().removedLink(3)}</button>`);
+        const html = removedMenuHtml(removedPeopleOf(agentList({ removed: [id('jar'), id('jos')] }), of, false));
+        expect(html).toContain(`class="pl-menu pa-rm" role="dialog" aria-label="${a().removedTitle(2)}" data-anchor="pa-removed"`);
+        expect(html).toContain(`<div class="pa-rm-lead">${a().removedLead}</div>`);
+        expect(html).toContain('<span class="pa-rm-name" title="Jarvo Talvanen">Jarvo Talvanen</span><span class="pa-rm-years">1891–1962</span>');
+        expect(html).toContain(`data-act="pa-putback" data-pid="jos" data-key="pa-putback-jos" aria-label="${a().putBack}: Josef Quellmar">${a().putBack}</button>`);
+        expect(html).not.toContain('research-ai-badge');
+        expect(removedMenuHtml([])).toBe('');
+    });
+});
+
+describe('the agent found nobody (§11)', () => {
+    const empty = (o: Partial<PersonList> = {}) => agentList({ personIds: [], proposed: undefined, personNotes: undefined, ...o });
+
+    it('an empty list with a brief: the words, Add from the brief (AI) and Edit the brief… as buttons', () => {
+        const html = noneFoundHtml(empty(), opts());
+        expect(html).toContain(`<p class="pl-empty-text">${a().noneFound}</p>`);
+        expect(html).toMatch(/class="secondary" data-act="pa-fill" data-key="pa-fill-empty">.*research-ai-badge/);
+        expect(html).toContain(`class="secondary" data-act="pa-edit" data-key="pa-edit-empty">${a().menuEdit}</button>`);
+    });
+
+    it('the research off greys Add; an open task or a device leave Edit only; read-only the words only', () => {
+        expect(noneFoundHtml(empty(), opts({ gate: 'offRun' }))).toContain(`data-key="pa-fill-empty" aria-disabled="true" title="${a().offRun}"`);
+        const open = noneFoundHtml(empty(), opts({ open: { task: 'T0042', state: 'queued' } }));
+        expect(open).not.toContain('pa-fill');
+        expect(open).toContain('data-act="pa-edit"');
+        const device = noneFoundHtml(empty(), opts({ gate: 'device' }));
+        expect(device).not.toContain('pa-fill');
+        expect(device).toContain(a().computerOnly);
+        const ro = noneFoundHtml(empty(), opts({ ro: true }));
+        expect(ro).toContain(a().noneFound);
+        expect(ro).not.toContain('data-act=');
+    });
+
+    it('not for a list with people, without a brief, without the gate or an automatic one (today\'s empty list then)', () => {
+        expect(noneFoundHtml(agentList(), opts())).toBe('');
+        expect(noneFoundHtml(empty({ request: undefined }), opts())).toBe('');
+        expect(noneFoundHtml(empty(), opts({ gate: null }))).toBe('');
+        expect(noneFoundHtml(empty({ dynamic: true, rule: { kind: 'added', days: 30 } }), opts())).toBe('');
+    });
+});
+
+describe('taken out by hand and put back (§7, DataManager)', () => {
+    const TREE = 'lists-agent-removed' as TreeId;
+    const dm = DataManager as unknown as { data: StromData; currentTreeId: TreeId | null; viewMode: boolean; pendingBefore: StromData | null };
+    let toasts: string[];
+
+    function load(list: PersonList): void {
+        const persons: Record<string, Person> = {};
+        for (const [pid, first] of [['orm', 'Ormand'], ['tav', 'Tavin'], ['ysa', 'Ysara'], ['jar', 'Jarvo']] as const) {
+            persons[pid] = { id: pid, firstName: first, lastName: 'Velnholm', gender: pid === 'ysa' ? 'female' : 'male', partnerships: [], parentIds: [], childIds: [] } as unknown as Person;
+        }
+        dm.data = migrateData({ version: STROM_DATA_VERSION, persons, partnerships: {}, personLists: [list] } as unknown as StromData);
+        dm.currentTreeId = TREE;
+        dm.viewMode = false;
+        dm.pendingBefore = null;
+        UndoManager.setActiveTree(null);
+        UndoManager.setActiveTree(TREE);
+    }
+
+    beforeEach(() => {
+        vi.spyOn(TreeManager, 'saveTreeData').mockImplementation(() => {});
+        vi.spyOn(TreeManager, 'getActiveTreeMetadata').mockReturnValue(null);
+        vi.spyOn(AuditLogManager, 'log').mockImplementation(() => {});
+        toasts = [];
+        DataManager.onMutationCommitted = (_d, toast) => { if (toast) toasts.push(toast.text); };
+    });
+    afterEach(() => {
+        DataManager.onMutationCommitted = null;
+        vi.restoreAllMocks();
+    });
+
+    it('a proposed person taken out: kept out (removed), not proposed, its reason gone; the toast says the agent will not add it again', () => {
+        load(agentList());
+        expect(DataManager.removePersonsFromList('pl1', [id('tav')])).toBe(true);
+        const l = DataManager.getPersonList('pl1')!;
+        expect(l.personIds).toEqual(['orm', 'ysa']);
+        expect(l.removed).toEqual(['tav']);
+        expect(l.proposed?.map(p => p.person)).toEqual(['ysa']);
+        expect(l.personNotes).toBeUndefined();
+        expect(toasts[toasts.length - 1]).toMatch(new RegExp(`${a().toastRemovedAgent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+        DataManager.undo();
+        expect(DataManager.getPersonList('pl1')!.proposed?.length).toBe(2);
+        expect(DataManager.getPersonList('pl1')!.removed).toBeUndefined();
+    });
+
+    it('a list without a brief or proposals: today\'s toast alone', () => {
+        load(agentList({ request: undefined, proposed: undefined }));
+        DataManager.removePersonsFromList('pl1', [id('orm')]);
+        expect(toasts[toasts.length - 1]).not.toContain(a().toastRemovedAgent);
+    });
+
+    it('Put back in the list: at the end, no longer removed, the toast names the person and the list; Undo in one step', () => {
+        load(agentList({ removed: [id('jar')] }));
+        expect(DataManager.restorePersonToList('pl1', id('jar'))).toBe(true);
+        const l = DataManager.getPersonList('pl1')!;
+        expect(l.personIds?.[l.personIds.length - 1]).toBe('jar');
+        expect(l.removed).toBeUndefined();
+        expect(toasts[toasts.length - 1]).toBe(a().toastPutBack('Jarvo Velnholm', 'Soldiers of the war'));
+        DataManager.undo();
+        expect(DataManager.getPersonList('pl1')!.removed).toEqual(['jar']);
+        expect(DataManager.getPersonList('pl1')!.personIds).not.toContain('jar');
+    });
+});
+
+describe('a copy of a list with a brief (§11)', () => {
+    it('the copy\'s meta: only "Given {day}" (the source list\'s name is not kept: reqMetaCopy unused, D3)', () => {
+        const copy = agentList({ request: { text: 'Soldiers', at: AT }, proposed: undefined });
+        expect(reqMetaText(copy, true)).toBe(a().reqMeta(givenDate(AT)));
     });
 });
