@@ -61,8 +61,10 @@ import {
     DebugOptions,
     DebugSnapshot,
     LayoutDebugContext,
-    GenerationBand as LayoutBand
+    GenerationBand as LayoutBand,
+    drawnPersonIds
 } from './layout/index.js';
+import { sameReach, type SelectionReach } from './selection-reach.js';
 import { renderDebugOverlay, clearDebugOverlay } from './debug-overlay.js';
 import { debugPanel } from './debug-panel.js';
 import { yearOf, displayYear, formatFlexDate, shortYearRanges } from './dates.js';
@@ -633,6 +635,8 @@ class TreeRendererClass {
     private personFilter: ReadonlySet<PersonId> | null = null;
     /** The filter applies to the Fan too (a selection of ancestors, spec 098 §11b): the others' sectors empty outlines. */
     private personFilterFan = false;
+    /** The paths that join the filter's selection to the focus (K1.13 §1.2, PipelineInput.filterReach); null: none. */
+    private personFilterReach: SelectionReach | null = null;
     /** A satellite window's one view (setWindowView), else null. */
     private windowView: ViewMode | null = null;
 
@@ -1031,6 +1035,8 @@ class TreeRendererClass {
         // The button of a family outside the tree gets its room under the family's top couple.
         const islandRoom = this.viewLinkIslandRoom(viewLinks);
         if (islandRoom) this.config = { ...this.config, roomBelow: islandRoom };
+        // "Hide others": the paths of the selection for this focus and view (the Family view, K1.13 §1.2; none elsewhere)
+        if (this.personFilterOn()) getUI().syncSelectionReach?.();
         let result = this.computeTreeLayout(descendantsOnly, viewLinks);
         // The photo on the card (spec 096): a medium or large avatar (a photo
         // or the initials, spec 103 K2.1) only in a view where someone drawn
@@ -1151,6 +1157,8 @@ class TreeRendererClass {
                 getUI().updateMinimap?.();  // hidden outside the tree canvas
                 getUI().updateGenLabels?.();  // clears labels for standalone views
                 getUI().updateViewLinksIndicator?.();  // none outside the Family and Descendants views
+                // The selection's pill counts who is drawn now (K1.13 §1.1)
+                getUI().selectionDrawnChanged?.();
                 return;
             }
         }
@@ -1189,6 +1197,8 @@ class TreeRendererClass {
         getUI().updateGenLabels?.();
         // "Linked in the view only · n" over the view, the open list in step.
         getUI().updateViewLinksIndicator?.();
+        // The selection's pill: "N of M in the tree" counts the cards drawn now (K1.13 §1.1)
+        getUI().selectionDrawnChanged?.();
         // Pills on a bottom edge came out otherwise than measured: once more at their size
         // (after a live load's scene, quietly: the same data, the cards kept).
         const again = this.edgeRoomRerenderSeq === seq && seq === this.renderSeq;
@@ -1399,7 +1409,41 @@ class TreeRendererClass {
      */
     private computeTreeLayout(descendantsOnly: boolean, viewLinks: readonly ViewLink[] = [], debug = true,
         config: LayoutConfig = this.config): ReturnType<typeof computeLayout> {
-        const request: LayoutRequest = {
+        const request = this.treeLayoutRequest(descendantsOnly, viewLinks, debug, config);
+
+        // The screen's own layout: a step of children and siblings at once counts with it
+        if (debug) this.screenLayoutRequest = request;
+        return this.layoutFor(request, debug);
+    }
+
+    /**
+     * The people the Family view draws now without "Hide others" (steps 1 to
+     * 5, no layout): where the paths of the window's selection start from
+     * (spec 189 K1.13 §1.2, selectionReach). Worked out again only when the
+     * data or what the view shows change.
+     */
+    drawnWithoutPersonFilter(): ReadonlySet<PersonId> {
+        const focus = this.focusPersonId;
+        if (!focus || !DataManager.getPerson(focus)) return new Set();
+        const viewLinks = this.currentViewLinks();
+        const key = JSON.stringify([
+            DataManager.getCurrentTreeId(), DataManager.getRevision(), focus, this.focusDepthUp, this.focusDepthDown,
+            this.showAllPartnerships, this.childrenShownIds, this.parentsShownIds, this.partnersShownIds, [...this.partnersShownUnions],
+            DataManager.isBrowse(), viewLinks,
+        ]);
+        if (this.unfilteredDrawn?.key === key) return this.unfilteredDrawn.ids;
+        const { personFilter: _filter, filterReach: _reach, ...request } = this.treeLayoutRequest(false, viewLinks, true, this.config);
+        const ids = drawnPersonIds(pipelineInputFromRequest(request));
+        this.unfilteredDrawn = { key, ids };
+        return ids;
+    }
+
+    /** drawnWithoutPersonFilter's last answer and what it was worked out for. */
+    private unfilteredDrawn: { key: string; ids: ReadonlySet<PersonId> } | null = null;
+
+    /** The layout request of the view (computeTreeLayout; `debug`: the screen's own). */
+    private treeLayoutRequest(descendantsOnly: boolean, viewLinks: readonly ViewLink[], debug: boolean, config: LayoutConfig): LayoutRequest {
+        return {
             data: DataManager.getData(),
             focusPersonId: this.focusPersonId!,
             policy: {
@@ -1423,13 +1467,15 @@ class TreeRendererClass {
                 ? { showPartnerUnions: this.partnersShownIds.flatMap(id => this.partnersShownUnions.get(id) ?? []) } : {}),
             // "Hide others" (spec 098 §8): the screen's own layout only (the outputs draw the whole view)
             ...(debug && this.personFilterOn() ? { personFilter: this.personFilter! } : {}),
+            // The paths that join the selection to the focus (K1.13 §1.2): the Family view only
+            ...(debug && this.personFilterOn() && !descendantsOnly && this.personFilterReach ? { filterReach: this.personFilterReach } : {}),
             // View mode (spec 153 §2, A2): the screen draws no "?" card (the outputs stay as they are)
             ...(debug && DataManager.isBrowse() ? { browse: true } : {}),
         };
+    }
 
-        // The screen's own layout: a step of children and siblings at once counts with it
-        if (debug) this.screenLayoutRequest = request;
-
+    /** The layout of a request (computeTreeLayout): the debug pipeline, the folding planner of children shown in place, or the engine. */
+    private layoutFor(request: LayoutRequest, debug: boolean): ReturnType<typeof computeLayout> {
         // Use debug pipeline if debug mode is enabled
         if (debug && this.debugOptions?.enabled) {
             const debugResult = runLayoutPipelineWithDebug(
@@ -2285,22 +2331,35 @@ class TreeRendererClass {
      * The tabs of hidden relatives and children and siblings at once count
      * only these people (tabInView). `fan`: in the Fan too, the sectors of
      * the others left as empty outlines in their places (a selection of
-     * ancestors, §11b).
+     * ancestors, §11b). `reach`: the paths that join the selection to the
+     * focus (spec 189 K1.13 §1.2): the Family view shows them in place for
+     * the layout alone (PipelineInput.filterReach; nothing is kept in the
+     * children or parents shown, so switching the filter off brings back the
+     * view as it was). `quiet`: kept for the layout about to run, nothing
+     * drawn for it.
      */
-    setPersonFilter(ids: ReadonlySet<PersonId> | null, opts: { fan?: boolean } = {}): void {
+    setPersonFilter(ids: ReadonlySet<PersonId> | null, opts: { fan?: boolean; reach?: SelectionReach | null; quiet?: boolean } = {}): void {
         const before = this.personFilter;
         const fan = !!ids && !!opts.fan;
         const fanBefore = this.personFilterFan;
         this.personFilterFan = fan;
+        const reach = ids && opts.reach ? opts.reach : null;
+        const reachBefore = this.personFilterReach;
+        this.personFilterReach = reach;
         const same = before === ids || (!!before && !!ids && before.size === ids.size && [...ids].every(id => before.has(id)));
-        if (same) {
+        if (same && sameReach(reach, reachBefore)) {
             if (fan !== fanBefore && this.viewMode === 'fan') this.fanView?.redraw();
             return;
         }
         this.personFilter = ids ? new Set(ids) : null;
-        if (this.viewMode === 'family' || this.viewMode === 'descendants') void this.renderForFilter();
+        // Quiet: the layout about to run takes it (renderInternal's syncSelectionReach)
+        if (opts.quiet) return;
+        if (this.viewMode === 'family' || this.viewMode === 'descendants') this.filterRendering = this.renderForFilter();
         else if (this.viewMode === 'fan' && (fan || fanBefore)) this.fanView?.redraw();
     }
+
+    /** The drawing of the last change of the filter (restoreHideOthers waits for it). */
+    private filterRendering: Promise<void> | null = null;
 
     /** The people whose sectors the Fan keeps under "Hide others" (§11b); null: all. */
     private fanKeepOnly(): ReadonlySet<PersonId> | null {
@@ -4607,18 +4666,23 @@ class TreeRendererClass {
      */
     private async navigateHistory(dir: 'back' | 'forward'): Promise<void> {
         viewStep();
-        const current = this.currentHistoryEntry();
-        if (!current) {
+        const entry = this.currentHistoryEntry();
+        if (!entry) {
             this.updateNavButtons();
             return;
         }
+        // How "Hide others" and the view stand now: a step of the selection laid out whole retraces them (K1.13 §1.2)
+        const current: ViewHistoryEntry = {
+            ...entry, hideOthers: getUI().selectionHideOthers?.() ?? false,
+            ...(this.viewMode === 'family' || this.viewMode === 'descendants' ? { viewMode: this.viewMode } : {}),
+        };
         this.finishChildrenTransition();
         const family = this.viewMode === 'family';
         const currentView = this.historyTransform();
         const target = stepViewHistory(this.history, dir, current, currentView,
             id => !!DataManager.getPerson(id),
             // outside the family view a step of the children alone is skipped; so is a view that is the current one
-            e => e.focus !== current.focus || (family && (!sameShown(e.shown, current.shown) || !!e.view)),
+            e => e.focus !== current.focus || e.hideOthers !== undefined || (family && (!sameShown(e.shown, current.shown) || !!e.view)),
             id => this.cardScreenCenter(id));
         if (!target) {
             this.updateNavButtons();
@@ -4626,6 +4690,11 @@ class TreeRendererClass {
         }
         this.historySeq++;
         this.viewStandIn = null;
+        if (target.hideOthers !== undefined && target.focus === current.focus && sameShown(target.shown, current.shown)) {
+            await this.restoreHideOthers(target);
+            this.updateNavButtons();
+            return;
+        }
         if (target.focus !== current.focus) {
             this.pendingShown = target.shown;
             this.suppressHistoryPush = true;
@@ -4711,6 +4780,37 @@ class TreeRendererClass {
                 : siblingsStep.length > 0 ? () => this.glowShown(siblingsStep, anchorId)
                     : opening.some(s => s.id === anchorId) ? () => this.glowShown([anchorId], null) : undefined;
         this.playChildrenTransition(scene, dir, anchorId, shift, involved, zoomTo, glow, pivot);
+    }
+
+    /**
+     * A step of the window's selection laid out whole (spec 189 K1.13 §1.2),
+     * back or forward: the view it left (the Descendants, CH1) and "Hide
+     * others" as they were, in one drawing, then the pan and zoom.
+     */
+    private async restoreHideOthers(target: ViewHistoryEntry): Promise<void> {
+        const view = target.viewMode && target.viewMode !== this.viewMode ? target.viewMode : null;
+        if (view) {
+            this.presetViewMode(view);
+            getUI().updateViewModeUI?.();
+        }
+        this.filterRendering = null;
+        getUI().setSelectionHideOthers?.(target.hideOthers ?? false);
+        // The filter changed: its drawing runs (renderForFilter); else the view drawn anew
+        if (this.filterRendering) await this.filterRendering;
+        else if (view) await this.renderInternal();
+        if (target.view) this.restoreTransform(target.view);
+    }
+
+    /**
+     * Before the window's selection is laid out whole ("K not shown ›", spec
+     * 189 K1.13 §1.2): the view as it stands, with "Hide others" as it is and
+     * the view it leaves (`viewMode`, the Descendants), as one step of the
+     * history (↩ puts them back).
+     */
+    pushHideOthersStep(hideOthers: boolean, viewMode?: 'family' | 'descendants'): void {
+        const before = this.currentHistoryEntry();
+        if (!before) return;
+        this.pushHistoryStep({ ...before, hideOthers, ...(viewMode ? { viewMode } : {}), view: this.historyTransform() });
     }
 
     /** Put the pan and zoom back as a history entry has them (at once). */
@@ -4991,12 +5091,16 @@ class TreeRendererClass {
      * Class toggling only; re-applied on every render. `faint`: people shown
      * beside them with a lighter frame instead of dimmed. `selection`: the
      * window's selection (spec 098 §9): the focus is never dimmed, outside it
-     * the card carries the tag "outside the selection".
+     * the card carries the tag "outside the selection". `connecting`: of the
+     * faint, the people who join the selection to the focus (their cards'
+     * accessible name says so, spec 189 K1.13 §1.2).
      */
-    setEvidenceHighlight(ids: Set<PersonId> | null, faint: Set<PersonId> | null = null, selection = false): void {
+    setEvidenceHighlight(ids: Set<PersonId> | null, faint: Set<PersonId> | null = null, selection = false,
+        connecting: ReadonlySet<PersonId> | null = null): void {
         this.evidenceIds = ids;
         this.evidenceFaintIds = ids ? faint : null;
         this.evidenceIsSelection = !!ids && selection;
+        this.evidenceConnectingIds = ids && selection ? connecting : null;
         this.applyEvidenceHighlight();
         // The fan's legend chip names a highlighted family line (spec 114 §6).
         this.fanView?.refreshLegend();
@@ -5026,6 +5130,8 @@ class TreeRendererClass {
     private fanRodPreview: { hit: ReadonlySet<PersonId>; faint: ReadonlySet<PersonId> } | null = null;
     /** The highlight is the window's selection's (setEvidenceHighlight). */
     private evidenceIsSelection = false;
+    /** Of the selection's faint people, those who join it to the focus (K1.13 §1.2): their cards say so. */
+    private evidenceConnectingIds: ReadonlySet<PersonId> | null = null;
 
     /** A card's class while a group is highlighted: in it, shown faintly beside it, or dimmed (the selection's focus never). */
     private evidenceClass(id: PersonId): string {
@@ -5046,7 +5152,9 @@ class TreeRendererClass {
         const had = !!card.querySelector(':scope > .card-tag--outside');
         card.classList.toggle('sel-outside', outside);
         this.markSelectionCenter(card, outside);
-        if (!outside && !had) delete card.dataset.ariaBase;
+        // A person who joins the selection to the focus (spec 189 K1.13 §1.2): said in the accessible name
+        const connecting = !!id && !outside && this.evidenceIsSelection && !!this.evidenceConnectingIds?.has(id);
+        this.markSelectionAria(card, outside ? 'outside' : connecting ? 'connecting' : null);
         if (outside === had) return;
         if (outside) {
             const tag = document.createElement('span');
@@ -5054,18 +5162,32 @@ class TreeRendererClass {
             tag.setAttribute('aria-hidden', 'true');
             tag.textContent = strings.selection.outside;
             card.append(tag);
-            const name = card.getAttribute('aria-label');
-            if (name !== null) {
-                card.dataset.ariaBase = name;
-                card.setAttribute('aria-label', strings.selection.outsideAria(name));
-            }
         } else {
             card.querySelectorAll(':scope > .card-tag--outside').forEach(t => t.remove());
-            if (card.dataset.ariaBase !== undefined) {
-                card.setAttribute('aria-label', card.dataset.ariaBase);
-                delete card.dataset.ariaBase;
-            }
         }
+    }
+
+    /**
+     * The card's accessible name with what it is to the window's selection:
+     * "– outside the selection" (the focus outside it), "– connecting person"
+     * (K1.13 §1.2), or its own name. The own name is kept beside the one set,
+     * so a name the card got anew since is taken as its own.
+     */
+    private markSelectionAria(card: HTMLElement, what: 'outside' | 'connecting' | null): void {
+        const now = card.getAttribute('aria-label');
+        if (now === null) return;
+        const ours = card.dataset.ariaSet !== undefined && now === card.dataset.ariaSet;
+        const base = ours ? card.dataset.ariaBase ?? now : now;
+        const want = what === 'outside' ? strings.selection.outsideAria(base) : what === 'connecting' ? strings.selection.connecting(base) : base;
+        if (want === base) {
+            if (ours) card.setAttribute('aria-label', base);
+            delete card.dataset.ariaBase;
+            delete card.dataset.ariaSet;
+            return;
+        }
+        card.dataset.ariaBase = base;
+        card.dataset.ariaSet = want;
+        card.setAttribute('aria-label', want);
     }
 
     /**
@@ -8131,6 +8253,8 @@ class TreeRendererClass {
                 afterDraw: () => {
                     if (this.evidenceIds || this.evidenceLevelMap || this.fanRodPreview) this.applyEvidenceHighlight();
                     getUI().applyFanFollowMarks?.();
+                    // The selection's pill counts the sectors drawn (K1.13 §1.1)
+                    getUI().selectionDrawnChanged?.();
                 },
                 pinnedCenter: () => getUI().liveFollowPinned?.() ?? null,
                 menuExtra: (id, isCentre) => getUI().fanFollowMenuItems?.(id, isCentre) ?? [],

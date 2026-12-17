@@ -32,7 +32,8 @@ import { EvidenceLevel, evidenceLevels } from '../evidence-level.js';
 import { assignGenerations } from '../generations.js';
 import { birthResearchStatus } from '../tree-overview.js';
 import { uiModule } from './module.js';
-import { clearSelection, getSelection, selectionDataChanged, selectionUncovered, setHideOthers } from './view-selection-ui.js';
+import { clearSelection, getSelection, selectionDataChanged, selectionTextParts, selectionUncovered, setHideOthers } from './view-selection-ui.js';
+import { selectionReach, type SelectionReach } from '../selection-reach.js';
 import { overviewChanged } from '../windows/overview-window.js';
 
 /** A highlighted group of people: what it is, who, and where Next › stands. */
@@ -76,6 +77,8 @@ export interface HighlightGroup {
 
 /** The highlight being shown (null: none). */
 let evidence: Highlight | null = null;
+/** The selection's highlight with its connecting people faint (syncPersonFilter, CH2): the set drawn and who (null: none). */
+let connectingHighlight: { ids: ReadonlySet<PersonId>; key: string } | null = null;
 /** The Evidence mode: every card framed by its level. */
 let levelsMode = false;
 let listening = false;
@@ -107,6 +110,37 @@ function levelIds(data: StromData, level: EvidenceLevel): PersonId[] {
 /** The people of `kind` in `data`, in the order Next walks them: generation, then name. */
 export function evidenceIds(data: StromData, kind: EvidenceKind, focus: PersonId | null): PersonId[] {
     return walkOrder(data, computeEvidenceGaps(data, focus)[kind]);
+}
+
+/** What the selection's pill counted when it was drawn last ("n/m/view"): selectionDrawnChanged draws it again only on a change. */
+let pillCounted = '';
+
+/**
+ * The window's selection against the view (spec 189 K1.13 §1.1): `m` its
+ * people, `n` those the view draws (cards, also off the screen; the Fan's
+ * sectors), `k` the others. The Timeline, the Map and the Table show
+ * everyone (k 0).
+ */
+function selectionCounts(ids: readonly PersonId[]): { n: number; m: number; k: number } {
+    const m = ids.length;
+    const view = TreeRenderer.getViewMode();
+    let drawn: ReadonlySet<PersonId> | null = null;
+    if (view === 'family' || view === 'descendants') drawn = TreeRenderer.getVisiblePersonIds({ includeView: true });
+    else if (view === 'fan') {
+        drawn = new Set([...document.querySelectorAll<HTMLElement>('#fan-chart [data-fan-person]')].map(el => (el.dataset.fanPerson ?? '') as PersonId));
+    }
+    if (!drawn) return { n: m, m, k: 0 };
+    let n = 0;
+    for (const id of ids) if (drawn.has(id)) n++;
+    return { n, m, k: m - n };
+}
+
+/**
+ * The paths that join the selection's people to the focus in the Family
+ * view (spec 189 K1.13 §1.2), from the people it draws without "Hide others".
+ */
+function familyReach(ids: readonly PersonId[]): SelectionReach {
+    return selectionReach(DataManager.getData(), ids, TreeRenderer.getFocusPersonId(), TreeRenderer.drawnWithoutPersonFilter());
 }
 
 /** The pill just came up: the tree pans so that it covers no card (the focus kept in the view). */
@@ -200,16 +234,100 @@ export const evidenceUiMethods = uiModule({
      * (a family line's spouses who married in with them) while its highlight
      * holds the pill and "Hide others" is on; otherwise everyone.
      */
-    syncPersonFilter(): void {
+    syncPersonFilter(opts: { quiet?: boolean } = {}): void {
         const sel = getSelection();
-        if (!sel.ref || !sel.hideOthers || evidence?.kind !== 'selection') {
+        const selection = evidence?.kind === 'selection' ? evidence : null;
+        if (!sel.ref || !sel.hideOthers || !selection) {
+            // The connecting people are faint only while the selection is laid out alone (CH2)
+            if (selection && connectingHighlight) {
+                connectingHighlight = null;
+                TreeRenderer.setEvidenceHighlight(new Set(selection.ids), selection.faint ? new Set(selection.faint()) : null, true);
+            }
             TreeRenderer.setPersonFilter(null);
             return;
         }
-        const ids = new Set(evidence.ids);
-        if (evidence.faint) for (const id of evidence.faint()) ids.add(id);
+        const ids = new Set(selection.ids);
+        const faint = new Set(selection.faint ? selection.faint() : []);
+        for (const id of faint) ids.add(id);
+        // K1.13 §1.2: in the Family view the tree is laid out from everyone of the selection with the people who
+        // connect them to the focus (faint, CH2); the Descendants and the Fan keep the selection alone.
+        const reach = TreeRenderer.getViewMode() === 'family' ? familyReach(selection.ids) : null;
+        const connecting = new Set<PersonId>();
+        for (const id of reach?.connectors ?? []) {
+            if (ids.has(id)) continue;
+            connecting.add(id);
+            ids.add(id);
+        }
+        // (Drawn again only when they changed or another call drew the highlight meanwhile.)
+        const key = [...connecting].join('\n');
+        const drawn = connectingHighlight && connectingHighlight.ids === TreeRenderer.getEvidenceHighlight() && connectingHighlight.key === key;
+        if ((connecting.size > 0 || connectingHighlight) && !drawn) {
+            const hit = new Set(selection.ids);
+            TreeRenderer.setEvidenceHighlight(hit, new Set([...faint, ...connecting]), true, connecting);
+            connectingHighlight = connecting.size > 0 ? { ids: hit, key } : null;
+        }
         // The Fan leaves the others' sectors empty only for a selection of ancestors (§11b).
-        TreeRenderer.setPersonFilter(ids, { fan: sel.ref.kind === 'ancestors' });
+        TreeRenderer.setPersonFilter(ids, { fan: sel.ref.kind === 'ancestors', reach, quiet: opts.quiet });
+    },
+
+    /**
+     * Before the tree is laid out (the renderer, in the Family view with
+     * "Hide others"): the paths of the selection for the focus and the view
+     * as they are now, without a drawing of their own (K1.13 §1.2).
+     */
+    syncSelectionReach(): void {
+        if (evidence?.kind === 'selection' && getSelection().hideOthers) this.syncPersonFilter({ quiet: true });
+    },
+
+    /** "Hide others" of the window's selection (the history's step back over "K not shown ›"). */
+    selectionHideOthers(): boolean {
+        return getSelection().hideOthers;
+    },
+
+    setSelectionHideOthers(on: boolean): void {
+        setHideOthers(on);
+    },
+
+    /**
+     * The view was drawn (the renderer, the Fan): the selection's pill
+     * counts again who of it is drawn ("N of M in the tree", K1.13 §1.1),
+     * drawn anew only when that changed.
+     */
+    selectionDrawnChanged(): void {
+        if (evidence?.kind !== 'selection') return;
+        const { n, m } = selectionCounts(evidence.ids);
+        if (`${n}/${m}/${TreeRenderer.getViewMode()}` !== pillCounted) this.renderEvidencePill();
+    },
+
+    /**
+     * "K not shown ›" (spec 189 K1.13 §1.2, §1.3): the tree laid out from
+     * everyone of the selection with the people who connect them ("Hide
+     * others" on), as one step of the history. The Descendants switch to the
+     * Family view first (CH1); the Fan has no link.
+     */
+    selectionShowAll(): void {
+        if (evidence?.kind !== 'selection' || !getSelection().ref) return;
+        const view = TreeRenderer.getViewMode();
+        if (view !== 'family' && view !== 'descendants') return;
+        // §1.6 (CH3): a layout that adds more than BULK_CONFIRM_ABOVE cards (familyReach(evidence.ids).added, counted
+        // in the Family view) asks first with the bubble under the link (confirmBulkFamily), and goes on with
+        // selectionShowAllNow when confirmed.
+        this.selectionShowAllNow();
+    },
+
+    /** "K not shown ›" confirmed (selectionShowAll): one step of the history, the Family view, "Hide others" on. */
+    selectionShowAllNow(): void {
+        const view = TreeRenderer.getViewMode();
+        if (evidence?.kind !== 'selection' || (view !== 'family' && view !== 'descendants')) return;
+        const hideBefore = getSelection().hideOthers;
+        TreeRenderer.pushHideOthersStep(hideBefore, view === 'descendants' ? 'descendants' : undefined);
+        if (view === 'descendants') {
+            TreeRenderer.presetViewMode('family');
+            this.updateViewModeUI();
+        }
+        // On: the layout follows the change (onSelectionChange → syncPersonFilter → renderForFilter)
+        if (!hideBefore) setHideOthers(true);
+        else this.syncPersonFilter();
     },
 
     /**
@@ -324,9 +442,10 @@ export const evidenceUiMethods = uiModule({
             // Before the live-follow pill: the stylesheet stacks that one after this one (`~`).
             document.body.insertBefore(pill, document.getElementById('live-follow-pill'));
         }
-        pill.setAttribute('aria-label', levelsMode ? s.evidenceMode : s.evidenceTitle);
+        // The window's selection names its own region (K1.13 §1.1)
+        pill.setAttribute('aria-label', levelsMode ? s.evidenceMode : evidence?.kind === 'selection' ? strings.selection.current : s.evidenceTitle);
         pill.replaceChildren();
-        pill.classList.remove('evidence-pill--sel');
+        pill.classList.remove('evidence-pill--sel', 'evidence-pill--out');
         const label = document.createElement('span');
         label.className = 'evidence-pill-label';
         const what = document.createElement('strong');
@@ -362,33 +481,66 @@ export const evidenceUiMethods = uiModule({
             // While going through them: where you are ("3 / 16").
             const n = evidence.ids.length;
             const stepping = evidence.index >= 0 && evidence.index < n;
-            if (evidence.title) {
-                what.textContent = evidence.title(n);
-                label.append(what);
-                if (stepping) label.append(document.createTextNode(` · ${evidence.index + 1} / ${n}`));
-            } else {
-                what.textContent = evidence.label;
-                label.append(what, document.createTextNode(stepping ? ` · ${evidence.index + 1} / ${n}` : ` · ${n}`));
-            }
             if (evidence.kind === 'selection') {
-                // The window's selection (spec 039 §3.1, 098 §8): the label opens the choice.
+                // The window's selection (spec 039 §3.1, 098 §8): the label opens the choice. Its name shortens
+                // with "…", its count never (K1.13 §1.1): "List: Soldiers · 3 of 11 in the tree".
+                const { n: drawnN, m, k } = selectionCounts(evidence.ids);
+                const view = TreeRenderer.getViewMode();
+                pillCounted = `${drawnN}/${m}/${view}`;
+                const ref = getSelection().ref;
+                const parts = ref ? selectionTextParts(ref) : { kind: '', name: evidence.label, text: evidence.label };
+                const people = strings.selection.pill(parts.text, m);
+                const count = stepping ? ` · ${evidence.index + 1} / ${m}`
+                    : k > 0 ? ` · ${strings.selection.pillOf(drawnN, m)}`
+                        : people.startsWith(parts.text) ? people.slice(parts.text.length) : ` · ${people}`;
                 const pick = document.createElement('button');
                 pick.type = 'button';
                 pick.className = 'evidence-pill-label evidence-pill-label--pick';
                 pick.setAttribute('aria-haspopup', 'listbox');
                 pick.setAttribute('aria-label', strings.selection.change);
-                pick.title = label.textContent ?? '';
+                pick.title = `${parts.text}${count}`;
                 const chev = document.createElement('span');
                 chev.className = 'evidence-pill-pick-chev';
                 chev.setAttribute('aria-hidden', 'true');
                 chev.textContent = '▾';
-                // The text cut with an ellipsis, the chevron always shown.
                 const text = document.createElement('span');
                 text.className = 'evidence-pill-pick-text';
-                text.append(...label.childNodes);
+                const name = document.createElement('strong');
+                name.className = 'evidence-pill-pick-name';
+                if (parts.kind) {
+                    const kind = document.createElement('span');
+                    kind.className = 'evidence-pill-pick-kind';
+                    kind.textContent = `${parts.kind} `;
+                    name.append(kind);
+                }
+                name.append(document.createTextNode(parts.name));
+                const num = document.createElement('strong');
+                num.className = 'evidence-pill-pick-n';
+                num.textContent = count.replace(/^ /, '\u00a0');
+                text.append(name, num);
                 pick.append(text, chev);
                 pick.onclick = () => this.openSelectionPicker();
                 pill.append(pick);
+                // "K not shown ›" (§1.1, §1.2): the tree laid out from everyone of the selection; Family and
+                // Descendants only (the Descendants switch to the Family view, CH1).
+                if (k > 0 && (view === 'family' || view === 'descendants')) {
+                    const out = document.createElement('button');
+                    out.type = 'button';
+                    out.className = 'evidence-pill-out';
+                    out.title = strings.selection.outTitle;
+                    out.setAttribute('aria-label', strings.selection.outAria(k));
+                    const words = document.createElement('span');
+                    words.className = 'evidence-pill-out-t';
+                    words.textContent = strings.selection.out(k);
+                    const short = document.createElement('span');
+                    short.className = 'evidence-pill-out-s';
+                    short.setAttribute('aria-hidden', 'true');
+                    short.textContent = strings.selection.outShort(k);
+                    out.append(words, short);
+                    out.onclick = () => this.selectionShowAll();
+                    pill.append(out);
+                    pill.classList.add('evidence-pill--out');
+                }
                 // "Hide others" (§8): the tree laid out from the selection alone (in the Fan only for ancestors, §11b)
                 const sep = document.createElement('span');
                 sep.className = 'evidence-pill-sep';
@@ -411,6 +563,14 @@ export const evidenceUiMethods = uiModule({
                 pill.append(sep, hide);
                 pill.classList.add('evidence-pill--sel');
             } else {
+                if (evidence.title) {
+                    what.textContent = evidence.title(n);
+                    label.append(what);
+                    if (stepping) label.append(document.createTextNode(` · ${evidence.index + 1} / ${n}`));
+                } else {
+                    what.textContent = evidence.label;
+                    label.append(what, document.createTextNode(stepping ? ` · ${evidence.index + 1} / ${n}` : ` · ${n}`));
+                }
                 pill.append(label);
             }
         }

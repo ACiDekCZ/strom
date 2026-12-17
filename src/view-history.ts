@@ -112,6 +112,13 @@ export interface ViewHistoryEntry {
     readonly anchorAt?: { readonly x: number; readonly y: number };
     readonly view?: ViewTransform;
     readonly leftView?: ViewTransform;
+    /**
+     * A step of the window's selection laid out whole ("K not shown ›", spec
+     * 189 K1.13 §1.2): "Hide others" as the view had it (back puts it so).
+     */
+    readonly hideOthers?: boolean;
+    /** With `hideOthers`: the view the step left for the Family view (the Descendants, CH1). */
+    readonly viewMode?: 'family' | 'descendants';
 }
 
 /**
@@ -205,6 +212,9 @@ export function stepViewHistory(
             ...(anchorAt ? { anchorAt } : {}),
             ...(target.view ? { view: currentView } : {}),
             ...(target.focus !== current.focus ? { leftView: currentView } : {}),
+            // A step of "Hide others": the way back retraces it (the caller's current entry says how it stands)
+            ...(target.hideOthers !== undefined ? { hideOthers: current.hideOthers ?? false } : {}),
+            ...(target.viewMode && current.viewMode ? { viewMode: current.viewMode } : {}),
         });
         if (to.length > VIEW_HISTORY_LIMIT) to.splice(0, to.length - VIEW_HISTORY_LIMIT);
         return target;

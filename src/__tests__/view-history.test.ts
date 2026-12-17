@@ -28,6 +28,21 @@ describe('view history', () => {
         expect(h.forward).toEqual([]);
     });
 
+    it('a step of Hide others (spec 189 K1.13 §1.3): back restores it and the view mode, forward retraces both', () => {
+        const h = emptyViewHistory();
+        // "8 not shown ›" from the Descendants: off and Descendants before, on and Family after
+        pushViewStep(h, { ...entry('f'), hideOthers: false, viewMode: 'descendants', view: T0 });
+        const now = { ...entry('f'), hideOthers: true, viewMode: 'family' as const };
+        const back = stepViewHistory(h, 'back', now, { scale: 1, tx: 5, ty: 0 }, all)!;
+        expect(back.hideOthers).toBe(false);
+        expect(back.viewMode).toBe('descendants');
+        expect(last(h.forward)).toMatchObject({ hideOthers: true, viewMode: 'family', view: { scale: 1, tx: 5, ty: 0 } });
+        const fwd = stepViewHistory(h, 'forward', { ...entry('f'), hideOthers: false, viewMode: 'descendants' }, T0, all)!;
+        expect(fwd.hideOthers).toBe(true);
+        expect(fwd.viewMode).toBe('family');
+        expect(last(h.back)).toMatchObject({ hideOthers: false, viewMode: 'descendants' });
+    });
+
     it('keeps at most the limit of steps (the oldest drop out)', () => {
         const h = emptyViewHistory();
         for (let i = 0; i < VIEW_HISTORY_LIMIT + 5; i++) pushViewStep(h, entry(`p${i}`));

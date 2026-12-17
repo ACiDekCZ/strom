@@ -128,9 +128,10 @@ test.describe('the selection remembered for the tree', () => {
         await chooseList(page, 'Letters', ['b14', 'b15']);
         await hide(page).click();
         await page.evaluate(() => window.Strom.UI.setMapScope('sel'));
-        // Far from the list's people (none drawn).
+        // Far from the list's people: Hide others lays them out with the people who connect them (spec 189 K1.13 §1.2).
         await page.evaluate(async () => { window.Strom.TreeRenderer.setFocus('h4' as never); await window.Strom.TreeRenderer.renderAsync(); });
-        await expect(page.locator('#tree-canvas .person-card[data-id="b14"]')).toHaveCount(0);
+        await expect.poll(() => focusId(page)).toBe('h4');
+        await expect(page.locator('#tree-canvas .person-card[data-id="b14"]')).toHaveCount(1);
 
         await reloadApp(page);
         await expect(pillName(page)).toContainText('Letters');

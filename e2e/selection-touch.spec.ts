@@ -90,7 +90,7 @@ function phone(name: string, device: (typeof devices)[string]): void {
             // The name cut with an ellipsis inside the label, the whole in its title.
             const label = pill(page).locator('.evidence-pill-label--pick');
             await expect(label).toHaveAttribute('title', new RegExp(LONG));
-            expect(await label.locator('.evidence-pill-pick-text').evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
+            expect(await label.locator('.evidence-pill-pick-name').evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
             // Above the bottom bar, clear of it.
             const [pb, bar] = await page.evaluate(() => [
                 document.getElementById('evidence-pill')!.getBoundingClientRect().bottom,

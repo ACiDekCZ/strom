@@ -122,6 +122,19 @@ export function selectionText(ref: SelectionRef, opts: { ring?: boolean; short?:
     return opts.short ? selectionLabelShort(label) : selectionLabelText(label, opts.ring === false ? { ring: false } : {});
 }
 
+/**
+ * The selection's name as the pill shows it (spec 189 K1.13 §1.1): `text`
+ * whole (selectionText), `kind` its prefix ("List:") and `name` the rest
+ * (a family's circle with it); `kind` empty when the text has no prefix.
+ */
+export function selectionTextParts(ref: SelectionRef): { kind: string; name: string; text: string } {
+    const { index, labels } = selectionIndex();
+    const label = selectionLabel(ref, index.data, labels);
+    const text = selectionLabelText(label);
+    const kind = label.prefix && text.startsWith(label.prefix) ? label.prefix : '';
+    return { kind, name: kind ? text.slice(kind.length).trimStart() : text, text };
+}
+
 /** The name alone ("Brandvold", "Anna Nováková", the list's name): what the toast of a gone selection names. */
 function selectionName(ref: SelectionRef): string {
     const { index, labels } = selectionIndex();

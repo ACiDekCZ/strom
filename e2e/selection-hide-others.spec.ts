@@ -52,7 +52,7 @@ test.describe('Hide others on a computer', () => {
         await chooseList(page, 'Letters', ['b14', 'b15']);
         await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
         await expect(hide(page)).toHaveText('✓Hide others');
-        await expect(hide(page)).toHaveAttribute('title', 'The tree is laid out from the selection only');
+        await expect(hide(page)).toHaveAttribute('title', 'The tree is laid out from the selection and the people who connect it only');
         expect((await hide(page).boundingBox())!.height).toBeCloseTo(28, 0);
         await expect(cardOf(page, 'b14w')).toHaveClass(/evidence-dim/);
         const before = await drawn(page);
