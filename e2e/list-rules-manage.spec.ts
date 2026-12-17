@@ -218,7 +218,12 @@ test.describe('Custom rules in the lists: a phone', () => {
         await openList(page, 'l-mill');
         const d = lists(page);
         const t = d.locator('.pl-rule-t');
-        const lines = () => t.evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+        // The detail may draw again right after opening (the rule's count comes in): measure the element that stays.
+        const lines = async () => {
+            let n = NaN;
+            await expect.poll(async () => (n = await t.evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))))).not.toBeNaN();
+            return n;
+        };
         const folded = await lines();
         expect(folded).toBeLessThanOrEqual(4);
         await expect(d.locator('.pl-origin')).toBeVisible();
@@ -234,7 +239,10 @@ test.describe('Custom rules in the lists: a phone', () => {
         await d.locator('.pl-rule-whole').tap();
         await expect(d.locator('.pl-rule')).toHaveClass(/is-whole/);
         expect(await lines()).toBeGreaterThanOrEqual(folded);
-        await expect(d.locator('.pl-rule-whole')).toHaveCount(0);
+        await expect(d.locator('.pl-rule-whole')).toHaveText('Collapse');
+        await d.locator('.pl-rule-whole').tap();
+        await expect(d.locator('.pl-rule')).toHaveClass(/is-line/);
+        await expect(d.locator('.pl-rule-whole')).toHaveText('Whole rule ›');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 });

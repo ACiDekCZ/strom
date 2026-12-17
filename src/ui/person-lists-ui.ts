@@ -1376,12 +1376,13 @@ export const personListsMethods = uiModule({
                 this.renderPersonLists();
                 this.focusPersonLists('[data-key="ua-edit"]');
                 return;
-            case 'whole-rule': {
-                // A read-only tree: the rule's words unfolded in place.
-                el?.closest('.pl-rule')?.classList.add('is-whole');
-                el?.remove();
+            case 'whole-rule':
+                // A read-only tree on a phone: the rule's words unfolded in place, kept in the state so that the
+                // next drawing (a count coming in) keeps them unfolded; "Collapse" folds them back.
+                st.ruleWhole = 'rule';
+                this.renderPersonLists();
+                this.focusPersonLists('[data-key="fold-rule"]');
                 return;
-            }
             case 'add-condition': if (listId) this.showNewPersonList({ listId, startWith: 'addCondition' }); return;
             case 'add-person': if (listId) personListHooks.addPerson?.(this, listId); return;
             case 'fill': {
