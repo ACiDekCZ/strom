@@ -1,0 +1,11 @@
+2026-12-17T00:09:09.0721619Z Missing system dependencies (9):
+2026-12-17T00:09:20.5985928Z Running kernel seems to be up-to-date.
+2026-12-17T00:09:49.6404801Z Running 857 tests using 3 workers, shard 3 of 8
+2026-12-17T00:09:53.1016911Z   ✓    3 [chromium] › e2e/house-town-portrait-fit.spec.ts:240:9 › the portrait's zoom: the source with its link always in sight › at 390 (2.6s)
+2026-12-17T00:09:53.2056936Z   ✓    1 [chromium] › e2e/house-town-portrait-fit.spec.ts:240:9 › the portrait's zoom: the source with its link always in sight › at 1440 (2.7s)
+2026-12-17T00:09:53.8337330Z   ✓    2 [chromium] › e2e/houses-auto.spec.ts:71:5 › House history: Research for this tree › off: the estimate; on after the question, dashed while on its way; then the tasks and Houses ›; no mark @smoke (3.3s)
+2026-12-17T00:15:01.2377484Z   ✓  403 [chromium] › e2e/live-follow.spec.ts:1719:5 › follow the agent on the map (spec 043 §5, §6) › Look up in the research: a read of the research's places answered before the step does not offer it again (spec 058) (4.0s)
+2026-12-17T00:21:29.1830654Z   1 skipped
+2026-12-17T00:21:29.1830969Z   856 passed (12.1m)
+2026-12-17T00:21:29.2808409Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:21:29.3207696Z Shard 3/8: 856 passed, 0 flaky, 0 failed, 727 s

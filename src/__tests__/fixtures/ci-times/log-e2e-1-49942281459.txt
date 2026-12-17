@@ -1,0 +1,16 @@
+2026-12-17T00:33:09.5096369Z Missing system dependencies (9):
+2026-12-17T00:33:30.5828169Z Running kernel seems to be up-to-date.
+2026-12-17T00:34:00.3040590Z Running 858 tests using 3 workers, shard 1 of 8
+2026-12-17T00:34:03.1332688Z   ✓    2 [chromium] › e2e/a11y-closed-popups.spec.ts:107:5 › phone › the More sheet: one menu while open, none after closing (1.9s)
+2026-12-17T00:34:03.4123785Z   ✓    3 [chromium] › e2e/a11y-closed-popups.spec.ts:89:5 › computer › the settings dialog: hidden while closed, shown while open, hidden again (2.2s)
+2026-12-17T00:34:04.0745388Z   ✓    1 [chromium] › e2e/a11y-closed-popups.spec.ts:39:5 › computer › a dialog, a nested dialog, the person menu and the Actions menu: one while open, none after closing (2.9s)
+2026-12-17T00:39:48.6873978Z   ✓  403 [chromium] › e2e/card-waiting-answer.spec.ts:281:5 › the card's ! answers (1109) › following a research with places (1209): more items narrowed, their places unfolded and lit (1.8s)
+2026-12-17T00:41:48.0838480Z   ✓  564 [chromium] › e2e/custom-card-width.spec.ts:403:5 › the custom card width › phone 360: the same width rule, no page scroll (1.8s)
+2026-12-17T00:45:23.0220437Z   ✓  794 [chromium] › e2e/device-phone-conflict.spec.ts:349:5 › a person's conflict on a phone of the home network › a 403 device.computer-only takes the choices away (3.1s)
+2026-12-17T00:45:43.9479374Z   ✓  814 [chromium] › e2e/device-phone-lines.spec.ts:317:5 › a line's actions on a phone of the home network › a 403 device.computer-only takes the ⋯ away with one quiet sentence (3.6s)
+2026-12-17T00:45:54.7464122Z   ✓  825 [chromium] › e2e/device-phone-lines.spec.ts:505:5 › Progress on a phone of the home network › a 403 device.computer-only takes Undo this send away; without sync.undo it is not offered (3.0s)
+2026-12-17T00:46:04.0553959Z   ✓  834 [chromium] › e2e/device-phone-research.spec.ts:270:5 › the research on a phone of the home network › 403 device.computer-only: Stop run goes, one quiet sentence says why (3.5s)
+2026-12-17T00:46:29.5784036Z   1 skipped
+2026-12-17T00:46:29.5784337Z   857 passed (13.0m)
+2026-12-17T00:46:29.6854786Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:46:29.7265085Z Shard 1/8: 857 passed, 0 flaky, 0 failed, 777 s

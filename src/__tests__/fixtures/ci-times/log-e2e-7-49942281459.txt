@@ -1,0 +1,14 @@
+2026-12-17T00:33:24.2763988Z Missing system dependencies (9):
+2026-12-17T00:33:48.0310866Z Running kernel seems to be up-to-date.
+2026-12-17T00:34:15.5744342Z Running 857 tests using 3 workers, shard 7 of 8
+2026-12-17T00:34:20.3478869Z   ✓    3 [chromium] › e2e/research-storage-pill.spec.ts:141:9 › the storage pill on a research tree › a research tree not open whose pictures an older index does not know: judged by what it has (none) (1.8s)
+2026-12-17T00:34:20.6493516Z   ✓    2 [chromium] › e2e/research-storage-pill.spec.ts:122:5 › the storage pill on a research tree › photos only in browser turns into only in browser when the edit stays unsent (2.1s)
+2026-12-17T00:34:20.8247080Z   ✓    1 [chromium] › e2e/research-storage-pill.spec.ts:86:5 › the storage pill on a research tree › a research with media.app: the pictures count only until a write hands them over; a new one waits like any edit (2.3s)
+2026-12-17T00:37:19.0524007Z   ✓  212 [chromium] › e2e/share-reply-protected.spec.ts:403:1 › 179: a reply's fixes of people already in the tree are merged under scope s) (5.8s)
+2026-12-17T00:38:19.0975335Z   ✓  301 [chromium] › e2e/showcase-research.spec.ts:114:5 › the showcase with research › no write leaves the page; a write to the snapshot is refused (403) (3.0s)
+2026-12-17T00:39:30.6922809Z   ✓  403 [chromium] › e2e/source-excerpts.spec.ts:391:5 › the source picker › "Manage sources" opens the catalog and comes back to the picker (1.7s)
+2026-12-17T00:39:31.2764389Z   ✓  404 [chromium] › e2e/source-excerpts.spec.ts:403:5 › crop editor keyboard › arrows move, Alt+arrows resize, Enter applies; focus returns (1.8s)
+2026-12-17T00:40:00.3332806Z   ✓  451 [chromium] › e2e/source-retract.spec.ts:253:5 › deleting a source of a followed tree (spec 117 §1–§3) › refusals: 404 source.unknown and 403 source.readonly take the danger button away (1.9s)
+2026-12-17T00:44:43.8248764Z   857 passed (10.9m)
+2026-12-17T00:44:43.8872839Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:44:43.9439322Z Shard 7/8: 857 passed, 0 flaky, 0 failed, 654 s

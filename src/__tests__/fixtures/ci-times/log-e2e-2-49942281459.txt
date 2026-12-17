@@ -1,0 +1,12 @@
+2026-12-17T00:33:36.4865161Z Missing system dependencies (9):
+2026-12-17T00:34:01.1136555Z Running kernel seems to be up-to-date.
+2026-12-17T00:34:26.2975604Z Running 858 tests using 3 workers, shard 2 of 8
+2026-12-17T00:34:31.7804455Z   ✓    3 [chromium] › e2e/device-phone-screen.spec.ts:200:5 › en › a phone held sideways: two columns, each scrolled on its own (2.1s)
+2026-12-17T00:34:32.3645106Z   ✓    1 [chromium] › e2e/device-phone-screen.spec.ts:140:5 › en › Family: the download with its progress over the dock, then the tree; Back returns to the screen, Family again at once (2.7s)
+2026-12-17T00:34:32.9773826Z   ✓    2 [chromium] › e2e/device-phone-screen.spec.ts:182:5 › en › Cancel of the download: the Research screen stays as it was, no tree (3.3s)
+2026-12-17T00:39:10.5304251Z   ✓  403 [chromium] › e2e/fan-look-output.spec.ts:126:1 › the poster's own look: antique for the output only, the screen and the device unchanged, "As on screen" (spec 118 §10) (2.5s)
+2026-12-17T00:39:46.1186986Z   ✓  447 [chromium] › e2e/fan.spec.ts:403:1 › fan view: printing shows the whole fan without the toolbar, then the zoom comes back (§9.4, 1031) (2.6s)
+2026-12-17T00:41:30.4320930Z   ✓  573 [chromium] › e2e/history-align.spec.ts:222:5 › Kinds of history: aligning › a 403 of the research turns Align into the terminal (1.5s)
+2026-12-17T00:44:34.8830360Z   858 passed (10.5m)
+2026-12-17T00:44:34.9336619Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:44:34.9646232Z Shard 2/8: 858 passed, 0 flaky, 0 failed, 633 s

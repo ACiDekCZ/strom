@@ -1,0 +1,14 @@
+2026-12-17T00:33:09.5316095Z [command]/usr/bin/tar -xf /home/runner/work/_temp/1d84391c-5403-4a28-820c-215bae628fa4/cache.tzst -P -C /home/runner/work/strom/strom --use-compress-program unzstd
+2026-12-17T00:33:11.9583942Z Missing system dependencies (9):
+2026-12-17T00:33:23.6541341Z Running kernel seems to be up-to-date.
+2026-12-17T00:33:48.0800184Z Running 857 tests using 3 workers, shard 3 of 8
+2026-12-17T00:33:51.0478076Z   ✓    2 [chromium] › e2e/house-town-portrait-fit.spec.ts:240:9 › the portrait's zoom: the source with its link always in sight › at 1440 (2.2s)
+2026-12-17T00:33:51.1264063Z   ✓    1 [chromium] › e2e/house-town-portrait-fit.spec.ts:240:9 › the portrait's zoom: the source with its link always in sight › at 390 (2.3s)
+2026-12-17T00:33:51.9845098Z   ✓    3 [chromium] › e2e/houses-auto.spec.ts:71:5 › House history: Research for this tree › off: the estimate; on after the question, dashed while on its way; then the tasks and Houses ›; no mark @smoke (3.2s)
+2026-12-17T00:38:29.7588236Z   ✓  403 [chromium] › e2e/live-follow.spec.ts:1693:5 › follow the agent on the map (spec 043 §5, §6) › Look up in the research on a notice works from the click until the bridge answers (B169) (3.6s)
+2026-12-17T00:44:30.4206744Z   1 flaky
+2026-12-17T00:44:30.4207590Z     [chromium] › e2e/houses-integration.spec.ts:487:5 › Houses: the Table, the lists, the Statistics and the search (§15) › the toolbar's search: the group Houses under the people, House › on a person found by the number, arrows and Enter 
+2026-12-17T00:44:30.4208094Z   1 skipped
+2026-12-17T00:44:30.4208230Z   855 passed (11.1m)
+2026-12-17T00:44:30.5319620Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:44:30.5685596Z Shard 3/8: 855 passed, 1 flaky, 0 failed, 666 s

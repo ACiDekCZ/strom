@@ -1,0 +1,17 @@
+2026-12-17T00:09:09.2520054Z Missing system dependencies (9):
+2026-12-17T00:09:22.6758678Z Running kernel seems to be up-to-date.
+2026-12-17T00:09:51.0286668Z Running 857 tests using 3 workers, shard 7 of 8
+2026-12-17T00:09:54.0851113Z   ✓    2 [chromium] › e2e/research-storage-pill.spec.ts:122:5 › the storage pill on a research tree › photos only in browser turns into only in browser when the edit stays unsent (2.1s)
+2026-12-17T00:09:54.3038696Z   ✓    3 [chromium] › e2e/research-storage-pill.spec.ts:141:9 › the storage pill on a research tree › a research tree not open whose pictures an older index does not know: judged by what it has (none) (2.3s)
+2026-12-17T00:09:54.4543236Z   ✓    1 [chromium] › e2e/research-storage-pill.spec.ts:86:5 › the storage pill on a research tree › a research with media.app: the pictures count only until a write hands them over; a new one waits like any edit (2.5s)
+2026-12-17T00:13:16.7943964Z   ✓  213 [chromium] › e2e/share-reply-protected.spec.ts:403:1 › 179: a reply's fixes of people already in the tree are merged under scope s) (6.4s)
+2026-12-17T00:14:23.4090894Z   ✓  302 [chromium] › e2e/showcase-research.spec.ts:114:5 › the showcase with research › no write leaves the page; a write to the snapshot is refused (403) (3.3s)
+2026-12-17T00:15:42.2465179Z   ✓  403 [chromium] › e2e/source-excerpts.spec.ts:368:5 › the source picker › recently used on top of a big catalog; search reads transcripts (2.0s)
+2026-12-17T00:15:43.0872807Z   ✓  405 [chromium] › e2e/source-excerpts.spec.ts:403:5 › crop editor keyboard › arrows move, Alt+arrows resize, Enter applies; focus returns (1.9s)
+2026-12-17T00:16:15.4681847Z   ✓  452 [chromium] › e2e/source-retract.spec.ts:253:5 › deleting a source of a followed tree (spec 117 §1–§3) › refusals: 404 source.unknown and 403 source.readonly take the danger button away (2.1s)
+2026-12-17T00:21:27.3470346Z   1 failed
+2026-12-17T00:21:27.3471021Z     [chromium] › e2e/research-windows.spec.ts:92:5 › more than one window on one research › a window whose copy another window overwrote sends nothing, until it reloads 
+2026-12-17T00:21:27.3471571Z   856 passed (12.1m)
+2026-12-17T00:21:27.4332700Z ##[error]Process completed with exit code 1.
+2026-12-17T00:21:27.4388957Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:21:27.4741296Z Shard 7/8: 856 passed, 0 flaky, 1 failed, 723 s

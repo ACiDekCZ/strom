@@ -1,0 +1,17 @@
+2026-12-17T00:33:12.4458793Z Missing system dependencies (9):
+2026-12-17T00:33:23.7596458Z Running kernel seems to be up-to-date.
+2026-12-17T00:33:58.3687335Z Running 857 tests using 3 workers, shard 4 of 8
+2026-12-17T00:34:03.1038512Z   ✓    3 [chromium] › e2e/married-surname-editor.spec.ts:120:1 › the suggestion Novák → Nováková: "Use" fills the field, ⌘/Ctrl+Z takes it back, Save puts it on the card (3.6s)
+2026-12-17T00:34:03.4281465Z   ✓    1 [chromium] › e2e/married-surname-editor.spec.ts:81:1 › which surname goes where: the maiden name field says "surname at birth", the empty married surname of a woman says the rest (3.9s)
+2026-12-17T00:34:03.7270416Z   ✓    2 [chromium] › e2e/married-surname-editor.spec.ts:27:1 › the field: always there for a woman with a union, behind the link for a man and a woman without one (4.2s)
+2026-12-17T00:37:24.6206453Z   ✓  184 [chromium] › e2e/materials-actions.spec.ts:403:5 › Removing a person › a direct person: × removes them from the file; Undo puts them back (3.1s)
+2026-12-17T00:41:50.2837906Z   ✓  403 [chromium] › e2e/merge-wizard-step1.spec.ts:326:1 › a file with nobody in it: the step says so and offers only Close (1.8s)
+2026-12-17T00:44:47.3058616Z   ✓  575 [chromium] › e2e/origin-revert.spec.ts:110:5 › Originally from the family tree and Revert › 403: another computer writes — the sentence under the row, Revert stays (2.2s)
+2026-12-17T00:45:23.1579536Z   ✓  613 [chromium] › e2e/overview-waiting-books.spec.ts:403:135 › Awaiting action by book › spec 105 U4 at 390 in German: a book's whole title wrapped up to 4 lines, "more" only when cut and never folding; the archive, facts and actions in its band; its items on its line (3.3s)
+2026-12-17T00:45:23.8280711Z   ✓  614 [chromium] › e2e/overview-waiting-books.spec.ts:403:135 › Awaiting action by book › spec 105 U4 at 1440 in German: a book's whole title wrapped up to 3 lines, "more" only when cut and never folding; the archive, facts and actions in its band; its items on its line (3.4s)
+2026-12-17T00:49:17.0904617Z   1 flaky
+2026-12-17T00:49:17.0905565Z     [chromium] › e2e/materials.spec.ts:507:5 › Materials follow the tree's attachments › a large photo of the tree: its row shows its small copy, not the whole photo (1216) 
+2026-12-17T00:49:17.0906437Z   1 skipped
+2026-12-17T00:49:17.0906673Z   855 passed (15.9m)
+2026-12-17T00:49:17.2007741Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:49:17.2469024Z Shard 4/8: 855 passed, 1 flaky, 0 failed, 951 s

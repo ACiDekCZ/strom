@@ -1,0 +1,7 @@
+2026-12-17T00:08:47.4492701Z  [32m✓[39m src/__tests__/research-link.test.ts [2m([22m[2m140 tests[22m[2m)[22m[33m 1258[2mms[22m[39m
+2026-12-17T00:08:48.2375188Z  [32m✓[39m src/__tests__/person-page.test.ts [2m([22m[2m129 tests[22m[2m)[22m[33m 1530[2mms[22m[39m
+2026-12-17T00:08:48.4942208Z  [32m✓[39m src/__tests__/fan-chart.test.ts [2m([22m[2m75 tests[22m[2m)[22m[33m 2310[2mms[22m[39m
+2026-12-17T00:15:28.6210366Z [2m Test Files [22m [1m[32m1029 passed[39m[22m[90m (1029)[39m
+2026-12-17T00:15:28.6281929Z [2m      Tests [22m [1m[32m25657 passed[39m[22m[2m | [22m[33m5 skipped[39m[90m (25662)[39m
+2026-12-17T00:15:28.6282546Z [2m   Start at [22m 00:08:43
+2026-12-17T00:15:28.6292383Z [2m   Duration [22m 404.84s[2m (transform 10.41s, setup 0ms, import 667.68s, tests 412.11s, environment 120ms)[22m

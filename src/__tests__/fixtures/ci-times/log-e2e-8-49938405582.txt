@@ -1,0 +1,12 @@
+2026-12-17T00:09:11.2766762Z Missing system dependencies (9):
+2026-12-17T00:09:24.5444385Z Running kernel seems to be up-to-date.
+2026-12-17T00:09:59.1657908Z Running 857 tests using 3 workers, shard 8 of 8
+2026-12-17T00:10:02.2019402Z   ✓    3 [chromium] › e2e/mobile-android.spec.ts:35:1 › a research tree on a phone: Ancestor research says the research is on a computer, not how to install it (2.0s)
+2026-12-17T00:10:02.7713133Z   ✓    1 [chromium] › e2e/mobile-android.spec.ts:16:5 › Android phone held sideways › the empty state scrolls beside the side bar and under the header: Try the small sample can be reached and tapped (2.6s)
+2026-12-17T00:10:03.3484473Z   ✓    2 [chromium] › e2e/mobile-android.spec.ts:9:1 › Android phone: the main screens fit; a card opens its sheet; no minimap; the new-version prompt fits (3.2s)
+2026-12-17T00:10:57.6293910Z   ✓   73 [chromium] › e2e/toolbar-responsive.spec.ts:403:5 › the tree switcher's name in a tight toolbar (de-DE) › 1440 px: the name whole, after a rename too; 1024 and 390 px: nothing runs over (2.0s)
+2026-12-17T00:15:26.5172010Z   ✓  403 [chromium] › e2e/view-links-interact.spec.ts:280:5 › linked in the view only: the named stub and its bubble › "Show as linked" at B: five ghosts, the hollow line and its label, the stub gone, a notice, both in view — and no change of the tree (2.8s)
+2026-12-17T00:23:23.1914871Z   13 skipped
+2026-12-17T00:23:23.1915210Z   844 passed (13.9m)
+2026-12-17T00:23:23.2929771Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:23:23.3307205Z Shard 8/8: 844 passed, 0 flaky, 0 failed, 836 s

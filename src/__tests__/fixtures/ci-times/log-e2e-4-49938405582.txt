@@ -1,0 +1,8 @@
+2026-12-17T00:09:14.7980259Z [command]/usr/bin/tar -xf /home/runner/work/_temp/7431403c-ede4-4166-8b12-930c19e7c97d/cache.tzst -P -C /home/runner/work/strom/strom --use-compress-program unzstd
+2026-12-17T00:09:25.4396283Z Missing system dependencies (9):
+2026-12-17T00:09:26.0836314Z Err:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease
+2026-12-17T00:09:26.0836709Z   403  Forbidden [IP: 13.107.213.70 443]
+2026-12-17T00:09:29.7096635Z E: Failed to fetch https://packages.microsoft.com/ubuntu/26.04/prod/dists/resolute/InRelease  403  Forbidden [IP: 13.107.213.70 443]
+2026-12-17T00:09:29.7097618Z E: The repository 'https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease' is no longer signed.
+2026-12-17T00:09:29.7274533Z ##[error]Process completed with exit code 1.
+2026-12-17T00:09:29.7327188Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m

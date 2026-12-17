@@ -1,0 +1,1576 @@
+{
+ "run": {
+  "id": 49942281459,
+  "run_attempt": 1,
+  "status": "completed",
+  "conclusion": "success",
+  "event": "push",
+  "head_branch": "beta",
+  "head_sha": "268abee63064a658ee2c6eee0f3af6e46ce6856f",
+  "created_at": "2026-12-17T00:32:33Z",
+  "run_started_at": "2026-12-17T00:32:33Z",
+  "updated_at": "2026-12-17T00:50:08Z"
+ },
+ "jobs": {
+  "total_count": 16,
+  "jobs": [
+   {
+    "id": 153933106754,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "help-topics-main",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:34Z",
+    "started_at": "2026-12-17T00:32:36Z",
+    "completed_at": "2026-12-17T00:32:53Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:36Z",
+      "completed_at": "2026-12-17T00:32:38Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:38Z",
+      "completed_at": "2026-12-17T00:32:42Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:32:42Z",
+      "completed_at": "2026-12-17T00:32:45Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:32:45Z",
+      "completed_at": "2026-12-17T00:32:47Z"
+     },
+     {
+      "name": "Clone strom-doc main",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:32:47Z",
+      "completed_at": "2026-12-17T00:32:48Z"
+     },
+     {
+      "name": "Help topics against strom-doc main",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:32:48Z",
+      "completed_at": "2026-12-17T00:32:50Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:32:50Z",
+      "completed_at": "2026-12-17T00:32:51Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-17T00:32:51Z",
+      "completed_at": "2026-12-17T00:32:51Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13,
+      "started_at": "2026-12-17T00:32:51Z",
+      "completed_at": "2026-12-17T00:32:51Z"
+     }
+    ]
+   },
+   {
+    "id": 153933107093,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "build",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:34Z",
+    "started_at": "2026-12-17T00:32:36Z",
+    "completed_at": "2026-12-17T00:32:51Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:36Z",
+      "completed_at": "2026-12-17T00:32:37Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:37Z",
+      "completed_at": "2026-12-17T00:32:42Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:32:42Z",
+      "completed_at": "2026-12-17T00:32:43Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:32:43Z",
+      "completed_at": "2026-12-17T00:32:44Z"
+     },
+     {
+      "name": "Build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:32:44Z",
+      "completed_at": "2026-12-17T00:32:47Z"
+     },
+     {
+      "name": "Get version info",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:32:47Z",
+      "completed_at": "2026-12-17T00:32:47Z"
+     },
+     {
+      "name": "Upload artifact",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:32:47Z",
+      "completed_at": "2026-12-17T00:32:49Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13,
+      "started_at": "2026-12-17T00:32:49Z",
+      "completed_at": "2026-12-17T00:32:49Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14,
+      "started_at": "2026-12-17T00:32:49Z",
+      "completed_at": "2026-12-17T00:32:49Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15,
+      "started_at": "2026-12-17T00:32:49Z",
+      "completed_at": "2026-12-17T00:32:49Z"
+     }
+    ]
+   },
+   {
+    "id": 153933107108,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:34Z",
+    "started_at": "2026-12-17T00:32:56Z",
+    "completed_at": "2026-12-17T00:33:46Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:56Z",
+      "completed_at": "2026-12-17T00:32:58Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:58Z",
+      "completed_at": "2026-12-17T00:33:00Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:00Z",
+      "completed_at": "2026-12-17T00:33:06Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:06Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Typecheck",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:44Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:44Z",
+      "completed_at": "2026-12-17T00:33:44Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:44Z",
+      "completed_at": "2026-12-17T00:33:45Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:33:45Z",
+      "completed_at": "2026-12-17T00:33:45Z"
+     }
+    ]
+   },
+   {
+    "id": 153933107202,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "unit",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:34Z",
+    "started_at": "2026-12-17T00:32:36Z",
+    "completed_at": "2026-12-17T00:39:06Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:37Z",
+      "completed_at": "2026-12-17T00:32:40Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:40Z",
+      "completed_at": "2026-12-17T00:32:46Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:32:46Z",
+      "completed_at": "2026-12-17T00:32:51Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:32:51Z",
+      "completed_at": "2026-12-17T00:32:53Z"
+     },
+     {
+      "name": "Cache transformed modules",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:32:53Z",
+      "completed_at": "2026-12-17T00:32:57Z"
+     },
+     {
+      "name": "Unit tests",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:32:57Z",
+      "completed_at": "2026-12-17T00:39:01Z"
+     },
+     {
+      "name": "Post Cache transformed modules",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:39:01Z",
+      "completed_at": "2026-12-17T00:39:02Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:39:02Z",
+      "completed_at": "2026-12-17T00:39:02Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-17T00:39:02Z",
+      "completed_at": "2026-12-17T00:39:02Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13,
+      "started_at": "2026-12-17T00:39:02Z",
+      "completed_at": "2026-12-17T00:39:02Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264430,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:53Z",
+    "completed_at": "2026-12-17T00:46:32Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:54Z",
+      "completed_at": "2026-12-17T00:32:55Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:55Z",
+      "completed_at": "2026-12-17T00:32:57Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:32:57Z",
+      "completed_at": "2026-12-17T00:32:59Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:32:59Z",
+      "completed_at": "2026-12-17T00:33:02Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:02Z",
+      "completed_at": "2026-12-17T00:33:03Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:03Z",
+      "completed_at": "2026-12-17T00:33:03Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:03Z",
+      "completed_at": "2026-12-17T00:33:05Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:05Z",
+      "completed_at": "2026-12-17T00:33:05Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:05Z",
+      "completed_at": "2026-12-17T00:33:31Z"
+     },
+     {
+      "name": "E2E tests (shard 1/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:31Z",
+      "completed_at": "2026-12-17T00:46:29Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:46:29Z",
+      "completed_at": "2026-12-17T00:46:29Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:46:29Z",
+      "completed_at": "2026-12-17T00:46:29Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:46:29Z",
+      "completed_at": "2026-12-17T00:46:29Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:46:29Z",
+      "completed_at": "2026-12-17T00:46:29Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:46:29Z",
+      "completed_at": "2026-12-17T00:46:30Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:46:30Z",
+      "completed_at": "2026-12-17T00:46:30Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264464,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:54Z",
+    "completed_at": "2026-12-17T00:44:39Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:55Z",
+      "completed_at": "2026-12-17T00:32:58Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:58Z",
+      "completed_at": "2026-12-17T00:33:04Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:04Z",
+      "completed_at": "2026-12-17T00:33:12Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:12Z",
+      "completed_at": "2026-12-17T00:33:14Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:14Z",
+      "completed_at": "2026-12-17T00:33:17Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:17Z",
+      "completed_at": "2026-12-17T00:33:17Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:17Z",
+      "completed_at": "2026-12-17T00:33:22Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:22Z",
+      "completed_at": "2026-12-17T00:33:22Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:22Z",
+      "completed_at": "2026-12-17T00:34:01Z"
+     },
+     {
+      "name": "E2E tests (shard 2/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:34:01Z",
+      "completed_at": "2026-12-17T00:44:34Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:44:34Z",
+      "completed_at": "2026-12-17T00:44:34Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:44:34Z",
+      "completed_at": "2026-12-17T00:44:34Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:44:34Z",
+      "completed_at": "2026-12-17T00:44:35Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:44:35Z",
+      "completed_at": "2026-12-17T00:44:35Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:44:35Z",
+      "completed_at": "2026-12-17T00:44:35Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:44:35Z",
+      "completed_at": "2026-12-17T00:44:35Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264466,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:53Z",
+    "completed_at": "2026-12-17T00:44:33Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:54Z",
+      "completed_at": "2026-12-17T00:32:55Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:55Z",
+      "completed_at": "2026-12-17T00:33:00Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:00Z",
+      "completed_at": "2026-12-17T00:33:04Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:04Z",
+      "completed_at": "2026-12-17T00:33:06Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:06Z",
+      "completed_at": "2026-12-17T00:33:07Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:07Z",
+      "completed_at": "2026-12-17T00:33:07Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:07Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:24Z"
+     },
+     {
+      "name": "E2E tests (shard 3/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:24Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:44:30Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:44:30Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:44:30Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:44:30Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:44:30Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:44:30Z",
+      "completed_at": "2026-12-17T00:44:30Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264498,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (8)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:53Z",
+    "completed_at": "2026-12-17T00:46:52Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:54Z",
+      "completed_at": "2026-12-17T00:32:55Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:55Z",
+      "completed_at": "2026-12-17T00:33:00Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:00Z",
+      "completed_at": "2026-12-17T00:33:02Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:02Z",
+      "completed_at": "2026-12-17T00:33:04Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:04Z",
+      "completed_at": "2026-12-17T00:33:06Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:06Z",
+      "completed_at": "2026-12-17T00:33:06Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:06Z",
+      "completed_at": "2026-12-17T00:33:11Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:11Z",
+      "completed_at": "2026-12-17T00:33:11Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:11Z",
+      "completed_at": "2026-12-17T00:33:26Z"
+     },
+     {
+      "name": "E2E tests (shard 8/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:26Z",
+      "completed_at": "2026-12-17T00:46:47Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:46:47Z",
+      "completed_at": "2026-12-17T00:46:47Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:46:47Z",
+      "completed_at": "2026-12-17T00:46:47Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:46:47Z",
+      "completed_at": "2026-12-17T00:46:47Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:46:47Z",
+      "completed_at": "2026-12-17T00:46:48Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:46:48Z",
+      "completed_at": "2026-12-17T00:46:48Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:46:48Z",
+      "completed_at": "2026-12-17T00:46:48Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264512,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (6)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:53Z",
+    "completed_at": "2026-12-17T00:45:08Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:54Z",
+      "completed_at": "2026-12-17T00:32:56Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:56Z",
+      "completed_at": "2026-12-17T00:33:00Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:00Z",
+      "completed_at": "2026-12-17T00:33:04Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:04Z",
+      "completed_at": "2026-12-17T00:33:08Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:08Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:15Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:15Z",
+      "completed_at": "2026-12-17T00:33:15Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:15Z",
+      "completed_at": "2026-12-17T00:33:51Z"
+     },
+     {
+      "name": "E2E tests (shard 6/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:51Z",
+      "completed_at": "2026-12-17T00:45:03Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:45:03Z",
+      "completed_at": "2026-12-17T00:45:03Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:45:03Z",
+      "completed_at": "2026-12-17T00:45:03Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:45:03Z",
+      "completed_at": "2026-12-17T00:45:03Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:45:03Z",
+      "completed_at": "2026-12-17T00:45:03Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:45:03Z",
+      "completed_at": "2026-12-17T00:45:04Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:45:04Z",
+      "completed_at": "2026-12-17T00:45:04Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264530,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (5)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:58Z",
+    "completed_at": "2026-12-17T00:46:28Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:58Z",
+      "completed_at": "2026-12-17T00:32:59Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:59Z",
+      "completed_at": "2026-12-17T00:33:01Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:01Z",
+      "completed_at": "2026-12-17T00:33:02Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:02Z",
+      "completed_at": "2026-12-17T00:33:04Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:04Z",
+      "completed_at": "2026-12-17T00:33:05Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:05Z",
+      "completed_at": "2026-12-17T00:33:05Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:05Z",
+      "completed_at": "2026-12-17T00:33:08Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:08Z",
+      "completed_at": "2026-12-17T00:33:08Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:08Z",
+      "completed_at": "2026-12-17T00:33:20Z"
+     },
+     {
+      "name": "E2E tests (shard 5/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:20Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:46:26Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:46:26Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:46:26Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:46:26Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:46:26Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:46:26Z",
+      "completed_at": "2026-12-17T00:46:26Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264544,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (4)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:53Z",
+    "completed_at": "2026-12-17T00:49:20Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:54Z",
+      "completed_at": "2026-12-17T00:32:56Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:56Z",
+      "completed_at": "2026-12-17T00:33:00Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:00Z",
+      "completed_at": "2026-12-17T00:33:02Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:02Z",
+      "completed_at": "2026-12-17T00:33:04Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:04Z",
+      "completed_at": "2026-12-17T00:33:05Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:05Z",
+      "completed_at": "2026-12-17T00:33:06Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:06Z",
+      "completed_at": "2026-12-17T00:33:09Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:09Z",
+      "completed_at": "2026-12-17T00:33:09Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:09Z",
+      "completed_at": "2026-12-17T00:33:24Z"
+     },
+     {
+      "name": "E2E tests (shard 4/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:24Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:49:17Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:49:17Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:49:17Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:49:17Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:49:17Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:49:17Z",
+      "completed_at": "2026-12-17T00:49:17Z"
+     }
+    ]
+   },
+   {
+    "id": 153933264646,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "e2e (7)",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:32:51Z",
+    "started_at": "2026-12-17T00:32:53Z",
+    "completed_at": "2026-12-17T00:44:45Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:32:54Z",
+      "completed_at": "2026-12-17T00:32:57Z"
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:32:57Z",
+      "completed_at": "2026-12-17T00:33:01Z"
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:33:01Z",
+      "completed_at": "2026-12-17T00:33:05Z"
+     },
+     {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:33:05Z",
+      "completed_at": "2026-12-17T00:33:07Z"
+     },
+     {
+      "name": "Download build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-17T00:33:07Z",
+      "completed_at": "2026-12-17T00:33:08Z"
+     },
+     {
+      "name": "Playwright version",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-17T00:33:08Z",
+      "completed_at": "2026-12-17T00:33:08Z"
+     },
+     {
+      "name": "Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-17T00:33:08Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Install Playwright",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:10Z"
+     },
+     {
+      "name": "Install Playwright system libraries",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-17T00:33:10Z",
+      "completed_at": "2026-12-17T00:33:48Z"
+     },
+     {
+      "name": "E2E tests (shard 7/8)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-17T00:33:48Z",
+      "completed_at": "2026-12-17T00:44:43Z"
+     },
+     {
+      "name": "Flaky tests in the summary",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-17T00:44:43Z",
+      "completed_at": "2026-12-17T00:44:43Z"
+     },
+     {
+      "name": "Upload failure traces",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 12,
+      "started_at": "2026-12-17T00:44:43Z",
+      "completed_at": "2026-12-17T00:44:43Z"
+     },
+     {
+      "name": "Post Cache Playwright browsers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-17T00:44:43Z",
+      "completed_at": "2026-12-17T00:44:44Z"
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-17T00:44:44Z",
+      "completed_at": "2026-12-17T00:44:44Z"
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 24,
+      "started_at": "2026-12-17T00:44:44Z",
+      "completed_at": "2026-12-17T00:44:44Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 25,
+      "started_at": "2026-12-17T00:44:44Z",
+      "completed_at": "2026-12-17T00:44:44Z"
+     }
+    ]
+   },
+   {
+    "id": 153936601133,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "release-tagged",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created_at": "2026-12-17T00:39:06Z",
+    "started_at": "2026-12-17T00:39:06Z",
+    "completed_at": "2026-12-17T00:39:06Z",
+    "steps": []
+   },
+   {
+    "id": 153942160750,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "deploy-beta",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:49:20Z",
+    "started_at": "2026-12-17T00:49:22Z",
+    "completed_at": "2026-12-17T00:50:07Z",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-17T00:49:22Z",
+      "completed_at": "2026-12-17T00:49:23Z"
+     },
+     {
+      "name": "Download artifact",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-17T00:49:23Z",
+      "completed_at": "2026-12-17T00:49:24Z"
+     },
+     {
+      "name": "Push to GitLab (beta)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-17T00:49:24Z",
+      "completed_at": "2026-12-17T00:50:06Z"
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-17T00:50:06Z",
+      "completed_at": "2026-12-17T00:50:06Z"
+     }
+    ]
+   },
+   {
+    "id": 153942163225,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "release-latest",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created_at": "2026-12-17T00:49:20Z",
+    "started_at": "2026-12-17T00:49:20Z",
+    "completed_at": "2026-12-17T00:49:20Z",
+    "steps": []
+   },
+   {
+    "id": 153942164218,
+    "run_id": 49942281459,
+    "run_attempt": 1,
+    "name": "deploy-pwa",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created_at": "2026-12-17T00:49:20Z",
+    "started_at": "2026-12-17T00:49:20Z",
+    "completed_at": "2026-12-17T00:49:20Z",
+    "steps": []
+   }
+  ]
+ }
+}

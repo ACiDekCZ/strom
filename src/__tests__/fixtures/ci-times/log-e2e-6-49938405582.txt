@@ -1,0 +1,11 @@
+2026-12-17T00:09:08.1649597Z Missing system dependencies (9):
+2026-12-17T00:09:17.0622346Z Running kernel seems to be up-to-date.
+2026-12-17T00:09:43.4956820Z Running 857 tests using 3 workers, shard 6 of 8
+2026-12-17T00:09:46.5703035Z   ✓    1 [chromium] › e2e/research-conflict-empty.spec.ts:114:9 › a value deleted on one side: both themes › light theme: "(empty)" readable in the card and the panel (2.3s)
+2026-12-17T00:09:47.0234657Z   ✓    3 [chromium] › e2e/research-conflict-entries.spec.ts:94:5 › the panel by the edit form's field › keep from the panel: deciding, then the panel and the tag gone, the keyboard on the field, nothing of the form changed (2.7s)
+2026-12-17T00:09:47.2113314Z   ✓    2 [chromium] › e2e/research-conflict-entries.spec.ts:36:5 › the panel by the edit form's field › "conflict ›" opens the panel by the field: the sides, short choices, the keyboard on Keep; Esc and × give it back to the tag (2.9s)
+2026-12-17T00:14:14.6799521Z   ✓  403 [chromium] › e2e/research-media-restore.spec.ts:209:5 › the tree's own files restored from a research that keeps them (media.app) › the images cannot be had: the tree without them, said once with why and Try again, which brings them and lifts the guard (2.0s)
+2026-12-17T00:19:19.9506679Z   1 skipped
+2026-12-17T00:19:19.9506938Z   856 passed (10.0m)
+2026-12-17T00:19:20.0461056Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:19:20.0808088Z Shard 6/8: 856 passed, 0 flaky, 0 failed, 601 s

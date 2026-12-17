@@ -1,0 +1,13 @@
+2026-12-17T00:33:11.3852042Z Missing system dependencies (12):
+2026-12-17T00:33:19.1850125Z Running kernel seems to be up-to-date.
+2026-12-17T00:33:52.2548740Z Running 857 tests using 3 workers, shard 5 of 8
+2026-12-17T00:33:55.5874982Z   ✓    1 [chromium] › e2e/person-sources-texts.spec.ts:26:1 › the person's own sources: other than those of single facts; empty, it says where those are (2.3s)
+2026-12-17T00:33:55.7295521Z   ✓    3 [chromium] › e2e/person-sources-texts.spec.ts:45:1 › the summary of photo and notes counts the portrait the dialog holds (2.5s)
+2026-12-17T00:33:56.1885651Z   ✓    2 [chromium] › e2e/phone-labels-wrap.spec.ts:71:9 › a phone (390): long labels wrap, never cut in a word › de: the person sheet's tiles show their labels whole ("Fokussieren") (2.9s)
+2026-12-17T00:39:40.5345804Z   ✓  403 [chromium] › e2e/relations-extra.spec.ts:136:1 › a partnership date typed in cs keeps the locale form after the panel refreshes and saves as ISO (2.7s)
+2026-12-17T00:44:14.2979167Z   ✓  699 [chromium] › e2e/research-batch.spec.ts:346:9 › Add materials › the research started again with a new token in the middle of a batch (403): paused, after the new connection Continue finishes it, no files chosen again, nothing refused (N20, N37) (2.6s)
+2026-12-17T00:45:41.1497166Z   ✓  802 [chromium] › e2e/research-confirm-switches.spec.ts:155:5 › Without asking, switched on from the app › Start the agent without confirming: 403 run.raise from a device keeps it off with its sentence; from elsewhere the command (2.5s)
+2026-12-17T00:46:26.2373385Z   39 skipped
+2026-12-17T00:46:26.2373882Z   818 passed (13.1m)
+2026-12-17T00:46:26.3469120Z [36;1m  const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;[0m
+2026-12-17T00:46:26.3935525Z Shard 5/8: 818 passed, 0 flaky, 0 failed, 785 s

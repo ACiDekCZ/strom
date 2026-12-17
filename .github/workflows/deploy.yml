@@ -160,16 +160,33 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
-      - name: Install Playwright
+      # Browsers and system libraries in steps of their own, so that the
+      # step times (scripts/ci-times.mjs) show which one a shard waited for.
+      - name: Install Playwright browsers
         if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       # apt runs only when a library is missing from the runner image
       # (--dry-run simulates the install and fails then): its `apt-get update`
       # took anywhere from 15 s to over 5 min, the slowest shard's whole wait.
+      # A failed apt (e.g. a 403 from one of the image's package sources) is
+      # tried again twice; each failure is a warning in the run, and after the
+      # third the step fails with an error that says so.
       - name: Install Playwright system libraries
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps --dry-run chromium || npx playwright install-deps chromium
+        run: |
+          if npx playwright install-deps --dry-run chromium; then exit 0; fi
+          for attempt in 1 2 3; do
+            if npx playwright install-deps chromium; then
+              if [ "$attempt" -gt 1 ]; then echo "::notice title=Playwright system libraries::installed on attempt $attempt of 3"; fi
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning title=Playwright system libraries::apt failed on attempt $attempt of 3; next attempt in $((attempt * 20)) s"
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error title=Playwright system libraries::apt failed 3 times; this shard's tests did not run"
+          exit 1
 
       - name: E2E tests (shard ${{ matrix.shard }}/8)
         run: npx playwright test --shard=${{ matrix.shard }}/8
@@ -190,7 +207,7 @@ jobs:
               }
             };
             for (const s of r.suites || []) walk(s, [s.title]);
-            const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${Math.round((st.duration ?? 0) / 1000)} s`;
+            const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${st.skipped ?? 0} skipped, ${Math.round((st.duration ?? 0) / 1000)} s`;
             let md = `### ${line}\n`;
             for (const f of flaky) { md += `- flaky: ${f}\n`; console.log(`::warning title=Flaky e2e test::${f}`); }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
@@ -198,6 +215,18 @@ jobs:
           '
         env:
           SHARD: ${{ matrix.shard }}
+
+      # The JSON report (every test's attempts and durations) for the time
+      # per spec file: scripts/ci-times.mjs --specs. A shard whose tests did
+      # not run has none; the script reports that shard as missing.
+      - name: Upload e2e report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: e2e-results.json
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Upload failure traces
         if: failure()
