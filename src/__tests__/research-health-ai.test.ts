@@ -5,7 +5,8 @@ import {
     lastDoneRun, newestAiRun, runInProgress, findingsByType, filterFindings, orderedSteps, researchDecidesAudit,
     postHealthRun, postHealthDry, postAuditDecide, postHealthStop, decideAudit, auditExpectRev, forgetAuditRevs,
     healthRefusalText, aiOrderPlacesSteps, activeRun, startedRunOf, healthWhenOffer, healthWhenDefault, healthStartMark, healthWaitMinutes,
-    HEALTH_WRITE_TIMEOUT_MS, HEALTH_BUSY_RETRIES, askHealthRun, healthAskBusy, type HealthRunInfo, type HealthFinding,
+    HEALTH_WRITE_TIMEOUT_MS, HEALTH_BUSY_RETRIES, askHealthRun, healthAskBusy, researchAcceptsNext, readAcceptQueue, writeAcceptQueue,
+    type HealthRunInfo, type HealthFinding,
 } from '../research-health-ai.js';
 import { strings, setLanguage } from '../strings.js';
 import { healthDay } from '../tree-health.js';
@@ -306,6 +307,41 @@ describe('the bridge calls', () => {
         expect(many.body?.findings).toHaveLength(2);
         reply(409, { code: 'health.rev', rev: 'r9' });
         expect(await postAuditDecide('http://b/t', ['A-000000a1'], 'undo', 'r3')).toMatchObject({ ok: false, code: 'health.rev', raw: { rev: 'r9' } });
+    });
+
+    // 1217: `queue: "next"` (feature audit.acceptNext) only with an accept, only when asked; without it as before.
+    it('an accept asked next carries queue "next"; dismiss, undo and a plain accept never do', async () => {
+        let f = reply(200, { finding: finding('A-000000a1', { state: 'accepted', task: 'T0501' }), rev: 'r4' });
+        await postAuditDecide('http://b/t', ['A-000000a1'], 'accept', 'r3', true);
+        expect(sent(f).body).toEqual({ do: 'accept', expect: 'r3', queue: 'next' });
+        f = reply(200, { findings: [], rev: 'r5' });
+        await decideAudit('http://b/next', ['A-000000a1', 'A-000000a2'], 'accept', undefined, undefined, true);
+        expect(sent(f).body).toEqual({ ids: ['A-000000a1', 'A-000000a2'], do: 'accept', queue: 'next' });
+        for (const what of ['dismiss', 'undo'] as const) {
+            f = reply(200, { finding: finding('A-000000a1'), rev: 'r6' });
+            await postAuditDecide('http://b/t', ['A-000000a1'], what, undefined, true);
+            expect(sent(f).body).toEqual({ do: what });
+        }
+        f = reply(200, { finding: finding('A-000000a1'), rev: 'r7' });
+        await postAuditDecide('http://b/t', ['A-000000a1'], 'accept');
+        expect(sent(f).body).toEqual({ do: 'accept' });
+    });
+
+    it('the research offers next only with audit.acceptNext; the choice is "next" until another is kept', () => {
+        expect(researchAcceptsNext(['health', 'health.ai', 'audit.decide'])).toBe(false);
+        expect(researchAcceptsNext(['health', 'health.ai', 'audit.decide', 'audit.acceptNext'])).toBe(true);
+        expect(researchAcceptsNext(['audit.acceptNext'])).toBe(false);
+        const kept = new Map<string, string>();
+        vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+        expect(readAcceptQueue()).toBe('next');
+        writeAcceptQueue('queue');
+        expect(readAcceptQueue()).toBe('queue');
+        writeAcceptQueue('next');
+        expect(readAcceptQueue()).toBe('next');
+        // No storage (a private window that refuses it): the default, nothing thrown.
+        vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } });
+        expect(() => writeAcceptQueue('queue')).not.toThrow();
+        expect(readAcceptQueue()).toBe('next');
     });
 
     it('stop; a bridge out of reach is status 0, nothing thrown', async () => {

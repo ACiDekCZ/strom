@@ -375,6 +375,8 @@ test.describe('tree check: AI checks', () => {
 
         // What Accept makes elsewhere (spec 184 §7), said under the decisions.
         await expect(a1.locator('.kst-fd-acts .kst-effect')).toHaveText('Adds a task to the research queue.');
+        // A research without `audit.acceptNext` (1217): no choice of where the task goes, nothing more sent.
+        await expect(sec.locator('.kst-ai-queue')).toHaveCount(0);
         await a1.locator('[data-do="accept"]').click();
         await expect.poll(() => h.posts.at(-1)?.path).toBe('audit/A-000000a1');
         expect(h.posts.at(-1)!.body).toEqual({ do: 'accept', expect: 'r2' });
@@ -408,6 +410,59 @@ test.describe('tree check: AI checks', () => {
         await sec.locator('[data-kai="filter"][data-filter="dismissed"]').click();
         await expect(sec.locator('[data-finding="H-000000b1"] .kst-fd-state')).toContainText('It will not be reported again.');
         expect(await look(sec.locator('[data-finding="H-000000b1"] .kst-fd-state .tov-chip'))).toBe(acceptedLook);
+    });
+
+    // 1217: Accept (one or a group) asks the tasks next in the research's queue (`queue: "next"`, feature
+    // `audit.acceptNext`); "In the queue" sends nothing more (as before); the last choice is kept in this browser.
+    test('accepted findings: next in the queue by default, the choice kept, an undo without it', async ({ page }) => {
+        const done = runInfo('C0002', 'done', { findings: 3, counts: { new: 3, accepted: 0, dismissed: 0 } });
+        const b = await followManaged(page, { features: [...AI_FEATURES, 'audit.acceptNext'], health: { rev: 'r1', last: done } });
+        const h: HealthBridge = {
+            posts: [], runs: [done],
+            findings: { C0002: [finding('A-000000a1'), finding('A-000000a2'), finding('A-000000a3')] },
+        };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        const sec = findings(page);
+        await expect(sec.locator('.kst-fd')).toHaveCount(3);
+        const choice = sec.locator('.kst-ai-queue');
+        await expect(choice).toContainText('Task of an accepted finding:');
+        await expect(choice.locator('[data-queue="next"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(choice.locator('[data-queue="queue"]')).toHaveAttribute('aria-pressed', 'false');
+        const a1 = sec.locator('[data-finding="A-000000a1"]');
+        await expect(a1.locator('.kst-effect')).toHaveText('Adds a task to the research queue as the next one.');
+        await a1.locator('[data-do="accept"]').click();
+        await expect.poll(() => h.posts.at(-1)?.path).toBe('audit/A-000000a1');
+        expect(h.posts.at(-1)!.body).toEqual({ do: 'accept', expect: expect.any(String), queue: 'next' });
+        // Undo is never sent with it.
+        await sec.locator('[data-kai="filter"][data-filter="all"]').click();
+        await sec.locator('[data-finding="A-000000a1"] [data-do="undo"]').click();
+        await expect.poll(() => h.posts.at(-1)?.body).toMatchObject({ do: 'undo' });
+        expect(h.posts.at(-1)!.body).not.toHaveProperty('queue');
+
+        // In the queue: Accept all sends no queue, the confirmation says plainly where the tasks go.
+        await sec.locator('[data-kai="filter"][data-filter="new"]').click();
+        await sec.locator('.kst-ai-queue [data-queue="queue"]').click();
+        await expect(sec.locator('.kst-ai-queue [data-queue="queue"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(sec.locator('[data-finding="A-000000a2"] .kst-effect')).toHaveText('Adds a task to the research queue.');
+        expect(await page.evaluate(() => localStorage.getItem('strom.health.acceptQueue'))).toBe('queue');
+        await sec.locator('.kst-grp[data-type="A"] [data-kai="bulk"][data-do="accept"]').click();
+        await expect(page.locator('#confirm-message')).toContainText('Each accepted finding adds a task to the research queue. Nothing');
+        await page.locator('#confirm-buttons button', { hasText: 'Accept all (3)' }).click();
+        await expect.poll(() => h.posts.at(-1)?.path).toBe('audit');
+        expect(h.posts.at(-1)!.body).toEqual({ ids: ['A-000000a1', 'A-000000a2', 'A-000000a3'], do: 'accept', expect: expect.any(String) });
+        await page.locator('.toast', { hasText: '3 findings accepted' }).getByRole('button', { name: 'Undo' }).click();
+        await expect.poll(() => h.posts.at(-1)?.body).toMatchObject({ do: 'undo' });
+
+        // Next again: Accept all in the order of the findings, all asked next.
+        await sec.locator('.kst-ai-queue [data-queue="next"]').click();
+        await sec.locator('.kst-grp[data-type="A"] [data-kai="bulk"][data-do="accept"]').click();
+        await expect(page.locator('#confirm-message')).toContainText('as the next one');
+        await page.locator('#confirm-buttons button', { hasText: 'Accept all (3)' }).click();
+        await expect.poll(() => h.posts.at(-1)?.body).toMatchObject({ do: 'accept', queue: 'next' });
+        expect(h.posts.at(-1)!.body).toMatchObject({ ids: ['A-000000a1', 'A-000000a2', 'A-000000a3'] });
+        expect(await page.evaluate(() => localStorage.getItem('strom.health.acceptQueue'))).toBe('next');
     });
 
     // ZADANI_DEV 091 D3 (1129-app-drobnosti-pred-prod): the accepted chip's task opened the Queue with the caret in

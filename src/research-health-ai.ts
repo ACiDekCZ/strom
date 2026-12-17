@@ -21,6 +21,29 @@ export function researchDecidesAudit(features: readonly string[] | null | undefi
     return researchRunsHealthAi(features) && !!features?.includes(AUDIT_DECIDE_FEATURE);
 }
 
+/** `/status.features`: an accept may ask its tasks next in the queue (`queue: "next"`); an older research refuses the key. */
+export const AUDIT_ACCEPT_NEXT_FEATURE = 'audit.acceptNext';
+
+export function researchAcceptsNext(features: readonly string[] | null | undefined): boolean {
+    return researchDecidesAudit(features) && !!features?.includes(AUDIT_ACCEPT_NEXT_FEATURE);
+}
+
+/** Where an accepted finding's task goes: next in the research's queue, or in the queue as any other task. */
+export type AuditAcceptQueue = 'next' | 'queue';
+
+const ACCEPT_QUEUE_KEY = 'strom.health.acceptQueue';
+
+/** The last choice (this browser, not the tree's data); "next" when none was made. */
+export function readAcceptQueue(): AuditAcceptQueue {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(ACCEPT_QUEUE_KEY); } catch { raw = null; }
+    return raw === 'queue' ? 'queue' : 'next';
+}
+
+export function writeAcceptQueue(q: AuditAcceptQueue): void {
+    try { localStorage.setItem(ACCEPT_QUEUE_KEY, q); } catch { /* not kept */ }
+}
+
 /** The AI checks in the order of the choice (§2): the recommended ones first, the heavy ones last. */
 export const AUDIT_TYPES = ['G', 'A', 'B', 'C', 'D', 'H', 'I', 'L', 'E', 'F', 'J', 'K'] as const;
 export type AuditType = typeof AUDIT_TYPES[number];
@@ -586,10 +609,14 @@ export async function postHealthStop(base: string, id: string): Promise<BridgeAn
 export type AuditDo = 'accept' | 'dismiss' | 'undo';
 
 /** `POST /audit/<id>` (one) or `POST /audit {ids}` (many): the findings as they are now and the new `health.rev`. */
-export async function postAuditDecide(base: string, ids: readonly string[], what: AuditDo, expect?: string): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
+export async function postAuditDecide(
+    base: string, ids: readonly string[], what: AuditDo, expect?: string, next = false,
+): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
     const one = ids.length === 1;
     const url = one ? `${base}/audit/${encodeURIComponent(ids[0])}` : `${base}/audit`;
-    const { status, raw, retryAfter, timedOut } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}) }), HEALTH_WRITE_TIMEOUT_MS);
+    // `queue: "next"` only with an accept (the research refuses it with dismiss or undo), only when asked.
+    const queue = next && what === 'accept' ? { queue: 'next' } : {};
+    const { status, raw, retryAfter, timedOut } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}), ...queue }), HEALTH_WRITE_TIMEOUT_MS);
     return answer(status, raw, r => {
         const list = one ? [r.finding] : Array.isArray(r.findings) ? r.findings as unknown[] : [];
         const findings = list.map(parseHealthFinding).filter((f): f is HealthFinding => !!f);
@@ -639,10 +666,10 @@ const decideQueue = new Map<string, Promise<unknown>>();
  */
 export function decideAudit(
     base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined | (() => string | undefined),
-    wait: (ms: number) => Promise<void> = ms => new Promise(res => setTimeout(res, ms)),
+    wait: (ms: number) => Promise<void> = ms => new Promise(res => setTimeout(res, ms)), next = false,
 ): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
     const before = decideQueue.get(base) ?? Promise.resolve();
-    const turn = before.then(() => decideNow(base, ids, what, typeof statusRev === 'function' ? statusRev() : statusRev, wait));
+    const turn = before.then(() => decideNow(base, ids, what, typeof statusRev === 'function' ? statusRev() : statusRev, wait, next));
     const tail = turn.catch(() => undefined);
     decideQueue.set(base, tail);
     void tail.then(() => { if (decideQueue.get(base) === tail) decideQueue.delete(base); });
@@ -650,11 +677,11 @@ export function decideAudit(
 }
 
 async function decideNow(
-    base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined, wait: (ms: number) => Promise<void>,
+    base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined, wait: (ms: number) => Promise<void>, next: boolean,
 ): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
     let expect = auditExpectRev(base, statusRev);
     const asked = [expect];
-    let a = await postAuditDecide(base, ids, what, expect);
+    let a = await postAuditDecide(base, ids, what, expect, next);
     let revAgain = false;
     let busyAgain = false;
     while (!a.ok) {
@@ -666,7 +693,7 @@ async function decideNow(
             busyAgain = true;
             await wait(Math.min(DECIDE_RETRY_MAX_S, Math.max(1, a.retryAfter ?? 5)) * 1000);
         } else break;
-        a = await postAuditDecide(base, ids, what, expect);
+        a = await postAuditDecide(base, ids, what, expect, next);
     }
     if (a.ok && a.body?.rev) rememberRevs(base, statusRev, asked, a.body.rev);
     return a;

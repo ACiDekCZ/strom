@@ -17,7 +17,7 @@ import { researchRunsHealthAi } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
     AUDIT_MAX, FINDING_FILTERS, fetchHealthRun, fetchHealthRuns, filterFindings, findingsByType, healthRunScopeOf,
-    aiOrderPlacesSteps, newestAiRun, orderedSteps, decideAudit, healthRefusalText, askHealthRun, healthAskBusy, healthStartMark, postHealthStop, researchDecidesAudit, runInProgress, saidText,
+    aiOrderPlacesSteps, newestAiRun, orderedSteps, decideAudit, healthRefusalText, askHealthRun, healthAskBusy, healthStartMark, postHealthStop, readAcceptQueue, researchAcceptsNext, researchDecidesAudit, writeAcceptQueue, runInProgress, saidText,
     healthWaitMinutes, startedRunOf, type HealthRunScope,
     type AuditDo, type AuditType, type FindingFilter, type HealthFinding, type HealthRunInfo, type HealthStatus,
 } from '../research-health-ai.js';
@@ -113,6 +113,11 @@ function personOfRecord(r: HealthRun, rec: string): Person | null {
  * Whether the findings of this report can be decided here (§8, §9). An older report's findings too (spec 184
  * D5): they belong to its AI run, not to the report.
  */
+/** An accept here asks its tasks next in the research's queue: the research knows how and that was the last choice. */
+function acceptsNext(r: HealthRun): boolean {
+    return researchAcceptsNext(liveOf(r.treeId)?.features) && readAcceptQueue() === 'next';
+}
+
 function decideGate(r: HealthRun): 'ok' | 'device' | 'readOnly' | 'off' {
     const live = liveOf(r.treeId);
     if (!live || r.researchPart !== 'ok' || !researchDecidesAudit(live.features)) return 'off';
@@ -244,6 +249,9 @@ export const treeHealthFindingsMethods = uiModule({
         const chips = FINDING_FILTERS.map(f => `<button type="button" class="sel-opt" data-sel-form="chip" data-kai="filter" data-filter="${f}"
             aria-pressed="${v.filter === f}">${esc(h.fFilter[f])} <span class="kst-cnt">${count(f)}</span></button>`).join('');
         const filter = `<div class="kst-filter kst-ai-filter" role="group" aria-label="${esc(h.fFilterLabel)}">${chips}</div>`;
+        // Where an accepted finding's task goes (1217): next or in the queue, one choice for Accept and Accept all.
+        const queue = canDecide && researchAcceptsNext(liveOf(r.treeId)?.features) && v.findings.some(f => f.state === 'new')
+            ? this.healthAiQueueChoiceHtml() : '';
         const shown = filterFindings(v.findings, v.filter);
         // A device through the gateway (spec 184 §11): one sentence in place of the findings' actions.
         const gateNote = gate === 'device' ? h.deviceDecide : gate === 'readOnly' ? h.readOnly : '';
@@ -262,7 +270,17 @@ export const treeHealthFindingsMethods = uiModule({
         const list = groups || `<p class="tov-muted">${esc(h.fNoneInFilter)}</p>`;
         const note = v.note ? `<p class="kst-run-err" role="alert">${esc(v.note)}</p>` : '';
         const limit = v.findings.length >= AUDIT_MAX ? `<p class="kst-muted kst-ai-limit">${esc(h.fLimit)}</p>` : '';
-        return `${filter}${gateNote ? `<p class="${gate === 'device' ? 'kst-faint' : 'kst-muted'} kst-ai-gate">${esc(gateNote)}</p>` : ''}${note}<div class="kst-afs">${list}</div>${limit}`;
+        return `${filter}${queue}${gateNote ? `<p class="${gate === 'device' ? 'kst-faint' : 'kst-muted'} kst-ai-gate">${esc(gateNote)}</p>` : ''}${note}<div class="kst-afs">${list}</div>${limit}`;
+    },
+
+    /** The choice of where an accepted finding's task goes (1217): Next (the default) or In the queue. */
+    healthAiQueueChoiceHtml(): string {
+        const h = strings.health;
+        const now = readAcceptQueue();
+        const opt = (q: 'next' | 'queue'): string => `<button type="button" class="sel-opt" data-sel-form="chip" data-kai="queue" data-queue="${q}"
+            aria-pressed="${now === q}">${esc(q === 'next' ? h.fQueueNext : h.fQueueEnd)}</button>`;
+        return `<div class="kst-ai-queue"><span class="kst-faint" id="kst-ai-queue-l">${esc(h.fQueueLabel)}</span>
+            <div class="kst-filter" role="group" aria-labelledby="kst-ai-queue-l">${opt('next')}${opt('queue')}</div></div>`;
     },
 
     /** One finding: severity, whom and what, the suggestion, its evidence, its decision. */
@@ -293,7 +311,7 @@ export const treeHealthFindingsMethods = uiModule({
                 <button type="button" class="tov-btn" data-kai="decide" data-do="accept" data-id="${f.id}"${busy ? ' disabled aria-busy="true"' : ''}>${esc(h.fAccept)}</button>
                 <button type="button" class="stv-btn" data-kai="decide" data-do="dismiss" data-id="${f.id}"${busy ? ' disabled' : ''}>${esc(h.fDismiss)}</button>
                 <button type="button" class="kst-more-btn" data-kai="more" data-id="${f.id}" aria-label="${esc(h.fMore)}" aria-haspopup="menu">…</button></div>
-                <span class="kst-faint kst-effect">${esc(h.effectTask)}</span></div>` : '';
+                <span class="kst-faint kst-effect">${esc(acceptsNext(r) ? h.effectTaskNext : h.effectTask)}</span></div>` : '';
         } else {
             const undo = canDecide && !(f.state === 'accepted' && f.taskStarted)
                 ? `<button type="button" class="tov-link" data-kai="decide" data-do="undo" data-id="${f.id}"${busy ? ' disabled' : ''}>${esc(h.fUndo)}</button>` : '';
@@ -549,7 +567,9 @@ export const treeHealthFindingsMethods = uiModule({
         this.healthAiRedraw();
         // Queued behind the earlier decisions (shown busy meanwhile): asked after the previous answer, over its rev
         // (the poll of /status comes later; /status read at its turn); a moved rev or a busy research once more.
-        const a = await decideAudit(live.base, ids, what, () => (liveOf(r.treeId) ?? live).health?.rev);
+        // An accept asks its tasks next only of a research that knows how (an older one: in the queue, as before).
+        const next = what === 'accept' && acceptsNext(r);
+        const a = await decideAudit(live.base, ids, what, () => (liveOf(r.treeId) ?? live).health?.rev, undefined, next);
         ids.forEach(id => v.busy.delete(id));
         if (ai !== v) return false;
         if (a.ok && a.body) {
@@ -571,7 +591,7 @@ export const treeHealthFindingsMethods = uiModule({
         if (!ids.length) return;
         const group = `${type} ${h.aiTypes[type]?.[0] ?? ''}`.trim();
         const ok = await this.showConfirm(
-            what === 'accept' ? h.fBulkNote : h.fBulkDismissNote,
+            what === 'accept' ? (acceptsNext(r) ? h.fBulkNoteNext : h.fBulkNote) : h.fBulkDismissNote,
             what === 'accept' ? h.fBulkAsk(ids.length, group) : h.fBulkDismissAsk(ids.length, group),
             { confirmLabel: what === 'accept' ? h.fAcceptAll(ids.length) : h.fDismissAll },
         );
@@ -625,6 +645,10 @@ export const treeHealthFindingsMethods = uiModule({
         switch (what) {
             case 'filter':
                 v.filter = (FINDING_FILTERS as readonly string[]).includes(el.dataset.filter ?? '') ? el.dataset.filter as FindingFilter : 'new';
+                this.healthAiRedraw();
+                break;
+            case 'queue':
+                writeAcceptQueue(el.dataset.queue === 'queue' ? 'queue' : 'next');
                 this.healthAiRedraw();
                 break;
             case 'proof':

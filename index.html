@@ -33238,6 +33238,10 @@
         .kst-ai-filter { margin-top: 4px; }
         .kst-ai-filter .sel-opt { display: inline-flex; align-items: center; gap: 6px; }
         .kst-ai-gate, .kst-ai-limit, .kst-ai-order { margin: 0; }
+        /* Where an accepted finding's task goes (1217): a label and two chips, one line where it fits. */
+        .kst-ai-queue { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; }
+        .kst-ai-queue > .kst-faint { min-width: 0; overflow-wrap: anywhere; }
+        .kst-ai-queue .sel-opt { max-width: 100%; }
         .kst-afs { display: flex; flex-direction: column; gap: 8px; }
         .kst-grp-h .kst-cnt { margin-right: auto; }
         .kst-grp-h .kst-grp-acts { margin-left: 0; }
@@ -33260,7 +33264,7 @@
         @media (pointer: coarse) {
             .kst-more-btn { width: 44px; height: 44px; }
             .kst-fd-acts .tov-btn, .kst-fd-acts .stv-btn { height: 44px; }
-            .kst-ai-filter .sel-opt { height: 44px; }
+            .kst-ai-filter .sel-opt, .kst-ai-queue .sel-opt { height: 44px; }
         }
         @media (max-width: 640px) {
             .kst-fd { grid-template-columns: 10px minmax(0, 1fr); row-gap: 10px; }
