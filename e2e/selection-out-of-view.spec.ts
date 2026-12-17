@@ -4,7 +4,9 @@
  * and offers the others ("8 not shown ›"); the link lays the tree out from
  * everyone of it with the people who connect them (faint, named so) as one
  * step of the history ("↩ Back" brings the pill back), the Descendants switch
- * to the Family view first; a phone shows the short "+8 ›".
+ * to the Family view first; a phone shows the short "+8 ›". "Next person ›"
+ * on a person not drawn shows the path to them in place (§1.4); a layout
+ * adding more than 150 cards asks first with the bubble (§1.6).
  * Invented names only (src/__tests__/helpers/selection-reach-tree.ts).
  */
 
@@ -95,6 +97,148 @@ test.describe('a selection partly out of view on a computer', () => {
         await page.locator('#focus-back-btn').click();
         await expect.poll(() => page.evaluate(() => window.Strom.TreeRenderer.getViewMode())).toBe('descendants');
         await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
+    });
+});
+
+test.describe('"Next person ›" on a person out of view', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('Kryštof: the path shown in place, the focus kept, one step of the history', async ({ page }) => {
+        await setup(page);
+        await chooseList(page);
+        const next = pill(page).locator('.evidence-pill-next');
+        const krystof = page.locator('#tree-canvas .person-card[data-id="krystof"]');
+        // The three drawn first: only centred
+        for (let i = 1; i <= 3; i++) {
+            await next.click();
+            await expect(count(page)).toHaveText(`\u00a0· ${i} / 11`);
+        }
+        await expect(krystof).toHaveCount(0);
+        const couldGoBack = await page.evaluate(() => window.Strom.TreeRenderer.canGoBack());
+        await next.click();
+        await expect(krystof).toHaveCount(1);
+        await expect(count(page)).toHaveText('\u00a0· 4 / 11');
+        // The link stays while some are not shown
+        await expect(out(page)).toBeVisible();
+        await expect(out(page).locator('.evidence-pill-out-t')).toHaveText(/^\d+ not shown ›$/);
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe('tobias');
+        await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
+        // Kryštof's card stands in the view
+        const box = (await krystof.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(1440);
+        // One step: ↩ Back takes the path away, the focus stays
+        await page.locator('#focus-back-btn').click();
+        await expect(krystof).toHaveCount(0);
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe('tobias');
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.canGoBack())).toBe(couldGoBack);
+    });
+});
+
+/**
+ * A list of the focus's father and the 155 invented children of the
+ * grandfather's brother, none of whom the view draws: laying it out adds
+ * over 150 cards (the great-grandfather and the great-uncle, with the
+ * grandfather at one ancestor generation, connect them).
+ */
+function bigCousinsTree(): { data: Record<string, unknown>; members: string[] } {
+    const persons: Record<string, Record<string, unknown>> = {};
+    const partnerships: Record<string, Record<string, unknown>> = {};
+    const add = (id: string, firstName: string, lastName: string, gender: 'male' | 'female', birth: string): void => {
+        persons[id] = { id, firstName, lastName, gender, isPlaceholder: false, birthDate: birth, partnerships: [], parentIds: [], childIds: [] };
+    };
+    const union = (uid: string, a: string, b: string, children: string[]): void => {
+        partnerships[uid] = { id: uid, person1Id: a, person2Id: b, childIds: children, status: 'married' };
+        (persons[a].partnerships as string[]).push(uid);
+        (persons[b].partnerships as string[]).push(uid);
+        for (const c of children) {
+            for (const q of [a, b]) {
+                (persons[c].parentIds as string[]).push(q);
+                (persons[q].childIds as string[]).push(c);
+            }
+        }
+    };
+    add('gg', 'Svatopluk', 'Kvíčala', 'male', '1870');
+    add('ggw', 'Bohdana', 'Kvíčalová', 'female', '1872');
+    add('g', 'Radoslav', 'Kvíčala', 'male', '1900');
+    add('gw', 'Hedvika', 'Kvíčalová', 'female', '1902');
+    add('u', 'Ctibor', 'Kvíčala', 'male', '1898');
+    add('uw', 'Ludmila', 'Kvíčalová', 'female', '1900');
+    add('p', 'Vendelín', 'Kvíčala', 'male', '1930');
+    add('m', 'Zdislava', 'Kvíčalová', 'female', '1932');
+    add('f', 'Bořivoj', 'Kvíčala', 'male', '1960');
+    const members: string[] = [];
+    for (let i = 0; i < 155; i++) {
+        const id = `c${i}`;
+        add(id, `Dítě${i}`, 'Kvíčala', i % 2 ? 'female' : 'male', String(1920 + (i % 20)));
+        members.push(id);
+    }
+    union('u-gg', 'gg', 'ggw', ['u', 'g']);
+    union('u-g', 'g', 'gw', ['p']);
+    union('u-p', 'p', 'm', ['f']);
+    union('u-u', 'u', 'uw', members);
+    // The father drawn too: a selection with nobody drawn would move the focus to it
+    members.unshift('p');
+    return { data: { persons, partnerships, defaultPersonId: 'f' }, members };
+}
+
+test.describe('a big selection out of view', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('over 150 cards the bubble asks: Cancel changes nothing, Show +n lays everyone out', async ({ page }) => {
+        const big = bigCousinsTree();
+        await openApp(page);
+        await page.evaluate(async (data) => {
+            const S = window.Strom;
+            await S.DataManager.importAsNewTree(data, 'Kvíčala');
+            S.UI.updateTreeSwitcher?.();
+            S.TreeRenderer.setFocus('f' as never);
+            S.TreeRenderer.setFocusDepth(1, 1);
+            await S.TreeRenderer.renderAsync();
+        }, big.data);
+        const name = 'Cousins of the uncle';
+        await page.evaluate(([n, ids]) => {
+            window.Strom.DataManager.createPersonList({ name: n as string, dynamic: false, personIds: ids as never[], sort: 'manual' });
+        }, [name, big.members] as const);
+        await page.locator('#view-rod-picker .sp-rodpick-btn').click();
+        const pop = page.locator('#view-rod-picker .sp-rodpick-pop');
+        await pop.locator('li.sp-selpick-row[data-sec="lists"]', { hasText: name }).locator('button').click();
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe('f');
+        await expect(count(page)).toHaveText('\u00a0· 1 of 156 in the tree');
+        const couldGoBack = await page.evaluate(() => window.Strom.TreeRenderer.canGoBack());
+
+        const bubble = page.locator('.bulk-bubble');
+        await out(page).click();
+        await expect(bubble).toBeVisible();
+        await expect(bubble).toHaveAttribute('data-placement', 'below');
+        const title = (await bubble.locator('.bulk-bubble-title').textContent()) ?? '';
+        const m = /^(\d+) people will be added \(([23]) of them connecting\)$/.exec(title);
+        expect(m, title).not.toBeNull();
+        const n = Number(m![1]);
+        expect(n).toBeGreaterThan(150);
+        // The 155 cousins and the connecting people not drawn
+        expect(n).toBe(155 + Number(m![2]));
+        await expect(bubble.locator('.bulk-bubble-body')).toContainText('screen width');
+        await expect(bubble.locator('[data-pick="all"]')).toHaveText(`Show +${n}`);
+        await expect(bubble.locator('[data-pick="two"]')).toHaveCount(0);
+        expect(await bubble.locator('.bulk-bubble-btn').first().evaluate(el => getComputedStyle(el).borderRadius)).toBe('8px');
+        // Under the link
+        const o = (await out(page).boundingBox())!;
+        const b = (await bubble.boundingBox())!;
+        expect(b.y).toBeGreaterThanOrEqual(o.y + o.height);
+
+        await bubble.locator('[data-pick="cancel"]').click();
+        await expect(bubble).toHaveCount(0);
+        await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
+        await expect(count(page)).toHaveText('\u00a0· 1 of 156 in the tree');
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.canGoBack())).toBe(couldGoBack);
+
+        await out(page).click();
+        await bubble.locator('[data-pick="all"]').click();
+        await expect(bubble).toHaveCount(0);
+        await expect(hide(page)).toHaveAttribute('aria-pressed', 'true');
+        await expect(cards(page, '.evidence-hit')).toHaveCount(156);
+        await expect(count(page)).toHaveText('\u00a0· 156 people');
     });
 });
 

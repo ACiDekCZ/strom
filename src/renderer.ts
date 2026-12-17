@@ -244,7 +244,7 @@ const VIEW_LINK_ISLAND_ROOM = 88;
 const CHILD_ADD_TAB = 22;
 const CHILD_ADD_GAP = 4;
 /** How long the cards of children just shown (or one glided to) glow (ms). */
-const CHILDREN_GLOW_MS = 1600;
+export const CHILDREN_GLOW_MS = 1600;
 /** The "▾ children" bubble stays this long after the pointer left it (ms), so the pointer can reach its rows. */
 const CHILDREN_BUBBLE_CLOSE_MS = 150;
 /** §5: the margin the new children keep from the tree's edges and from the controls over it. */
@@ -2965,6 +2965,88 @@ class TreeRendererClass {
         }
         const width = right > left ? (right - left) * ZoomPan.getScale() : 0;
         return Math.max(1, Math.ceil(width / canvas));
+    }
+
+    /**
+     * How wide the Family view grows when the window's selection is laid out
+     * whole (spec 189 K1.13 §1.6, the bubble over 150 cards): the layout of
+     * the people `ids` with the paths of `reach` worked out (no drawing), its
+     * width in screen widths at today's zoom, rounded up (as bulkFamilyScreens).
+     */
+    selectionLayoutScreens(ids: ReadonlySet<PersonId>, reach: SelectionReach): number {
+        const canvas = document.getElementById('tree-container')?.clientWidth || window.innerWidth || 1;
+        if (!this.focusPersonId || !DataManager.getPerson(this.focusPersonId)) return 1;
+        const request: LayoutRequest = {
+            ...this.treeLayoutRequest(false, this.currentViewLinks(), false, this.config),
+            personFilter: ids,
+            filterReach: reach,
+        };
+        const { positions } = this.layoutFor(request, false);
+        let left = Infinity, right = -Infinity;
+        for (const pos of positions.values()) {
+            left = Math.min(left, pos.x);
+            right = Math.max(right, pos.x + this.config.cardWidth);
+        }
+        const width = right > left ? (right - left) * ZoomPan.getScale() : 0;
+        return Math.max(1, Math.ceil(width / canvas));
+    }
+
+    /**
+     * "Next person ›" of the window's selection on a person the Family view
+     * does not draw (spec 189 K1.13 §1.4): the path to them shown in place
+     * in one render and one step of the history, the children of
+     * `expandChildrenOf` and the parents of `extraDepthFor` (as their tabs
+     * would show them, so the tabs and "Hide shown" close them). The nearest
+     * drawn person on the path keeps their card where it stood. False, and
+     * the view as it was, when the render does not draw `targetId` (another
+     * view, nothing to show, the safety net of the layout).
+     */
+    async showPathInPlace(expandChildrenOf: readonly PersonId[], extraDepthFor: readonly PersonId[], targetId: PersonId): Promise<boolean> {
+        if (this.viewMode !== 'family' || this.personFilterOn()) return false;
+        if (this.positions.has(targetId)) return true;
+        this.finishChildrenTransition();
+        const parents = [...new Set(expandChildrenOf)].filter(q => !this.childrenShownIds.includes(q));
+        const ups = [...new Set(extraDepthFor)].filter(q => !this.parentsShownIds.includes(q));
+        if (parents.length === 0 && ups.length === 0) return false;
+        const historyBefore = this.currentHistoryEntry();
+        const data = DataManager.getData();
+        const beforeAll = new Map(this.positions);
+        const anchorId = [...expandChildrenOf, ...extraDepthFor].find(q => beforeAll.has(q)) ?? this.focusPersonId;
+        if (!anchorId) return false;
+        const inView = this.tabInView;
+        const screenBefore = new Map([...parents, ...ups].map(q => [q, this.cardScreenCenter(q)] as const));
+        const visible = new Map(parents.map(q => [q, new Set((data.persons[q]?.childIds ?? []).filter(inView))] as const));
+        const shownBefore = { children: this.childrenShownIds, parents: this.parentsShownIds };
+        this.childrenShownIds = [...this.childrenShownIds, ...parents];
+        for (const q of parents) this.childrenVisibleBefore.set(q, visible.get(q)!);
+        this.parentsShownIds = [...this.parentsShownIds, ...ups];
+        this.shownStepBefore = beforeAll;
+        await this.renderInternal();
+        if (!this.positions.has(targetId)) {
+            // Nothing of the path came out: the view as it was, no step
+            this.childrenShownIds = shownBefore.children;
+            this.parentsShownIds = shownBefore.parents;
+            for (const q of parents) this.childrenVisibleBefore.delete(q);
+            this.shownStepBefore = null;
+            await this.renderInternal();
+            this.keepCardInPlace(anchorId, beforeAll, false);
+            return false;
+        }
+        if (historyBefore) this.pushHistoryStep({ ...historyBefore, anchorId });
+        const broughtIn = new Set([...this.positions.keys()].filter(id => !beforeAll.has(id)));
+        this.shownStepBefore = null;
+        for (const q of parents) {
+            this.childrenBroughtIn.set(q, broughtIn);
+            const at = screenBefore.get(q);
+            if (at) this.childrenAnchorScreen.set(q, at);
+        }
+        for (const q of ups) {
+            this.parentsBroughtIn.set(q, broughtIn);
+            const at = screenBefore.get(q);
+            if (at) this.parentsAnchorScreen.set(q, at);
+        }
+        this.keepCardInPlace(anchorId, beforeAll, false);
+        return true;
     }
 
     /**

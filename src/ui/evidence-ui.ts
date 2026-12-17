@@ -22,8 +22,10 @@
  */
 
 import { canvasBusy } from './canvas-busy.js';
+import { confirmBulkFamily } from './bulk-family-ui.js';
+import { BULK_CONFIRM_ABOVE } from '../bulk-family.js';
 import { DataManager } from '../data.js';
-import { TreeRenderer } from '../renderer.js';
+import { CHILDREN_GLOW_MS, TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { strings } from '../strings.js';
 import { PersonId, StromData } from '../types.js';
@@ -309,10 +311,21 @@ export const evidenceUiMethods = uiModule({
         if (evidence?.kind !== 'selection' || !getSelection().ref) return;
         const view = TreeRenderer.getViewMode();
         if (view !== 'family' && view !== 'descendants') return;
-        // §1.6 (CH3): a layout that adds more than BULK_CONFIRM_ABOVE cards (familyReach(evidence.ids).added, counted
-        // in the Family view) asks first with the bubble under the link (confirmBulkFamily), and goes on with
-        // selectionShowAllNow when confirmed.
-        this.selectionShowAllNow();
+        // §1.6 (CH3): a layout that adds more than BULK_CONFIRM_ABOVE cards (counted in the Family view) asks
+        // first with the bubble under the link, and goes on when confirmed.
+        const reach = familyReach(evidence.ids);
+        const n = reach.added.length;
+        if (n <= BULK_CONFIRM_ABOVE) {
+            this.selectionShowAllNow();
+            return;
+        }
+        const ids = new Set<PersonId>([...evidence.ids, ...(evidence.faint ? evidence.faint() : []), ...reach.connectors]);
+        const k = TreeRenderer.selectionLayoutScreens(ids, reach);
+        const link = document.querySelector<HTMLElement>('#evidence-pill .evidence-pill-out');
+        const texts = { title: strings.bulk.bigTitleConn(n, reach.addedConnectors.length), go: strings.bulk.show(n) };
+        void confirmBulkFamily({ n, m: 0, k, anchor: link, placement: 'below', texts }).then(pick => {
+            if (pick === 'all') this.selectionShowAllNow();
+        });
     },
 
     /** "K not shown ›" confirmed (selectionShowAll): one step of the history, the Family view, "Hide others" on. */
@@ -391,6 +404,20 @@ export const evidenceUiMethods = uiModule({
         this.renderEvidencePill();
         if (document.querySelector(`.person-card[data-id="${CSS.escape(id)}"]`)) {
             ZoomPan.centerOnPerson(id);
+        } else if (evidence.kind === 'selection' && TreeRenderer.getViewMode() === 'family' && !getSelection().hideOthers) {
+            // K1.13 §1.4: the path from the nearest drawn person shown in place (one step, the focus stays);
+            // a person with no such path is laid out anew round them, as before.
+            const reach = selectionReach(DataManager.getData(), [id], TreeRenderer.getFocusPersonId(), TreeRenderer.drawnWithoutPersonFilter());
+            void (async () => {
+                const shown = reach.loose.length === 0
+                    && await TreeRenderer.showPathInPlace(reach.expandChildrenOf, reach.extraDepthFor, id);
+                if (!shown) {
+                    await canvasBusy(() => TreeRenderer.setFocus(id));
+                    return;
+                }
+                ZoomPan.centerOnPerson(id);
+                TreeRenderer.highlightCards([id], CHILDREN_GLOW_MS);
+            })();
         } else {
             // B139, 8a: the tree laid out anew round the next person under the canvas overlay (painted first).
             void canvasBusy(() => TreeRenderer.setFocus(id));

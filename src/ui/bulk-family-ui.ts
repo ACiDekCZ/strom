@@ -38,10 +38,14 @@ function esc(t: string): string {
 /**
  * Ask before a big step: resolves with 'all' (Expand +n), 'two' (only the
  * siblings up to 2 ancestor generations, +m) or null (Cancel, Esc, a click
- * beside it). `m` equal to `n` or 0: no second button.
+ * beside it). `m` equal to `n` or 0: no second button. `texts`: a title and
+ * a first button of the caller's own (the selection laid out whole, spec 189
+ * K1.13 §1.6: "214 people will be added (38 of them connecting)", "Show +214").
  */
-export function confirmBulkFamily(opts: { n: number; m: number; k: number; anchor: HTMLElement | null; placement: BulkBubblePlacement }):
-    Promise<'all' | 'two' | null> {
+export function confirmBulkFamily(opts: {
+    n: number; m: number; k: number; anchor: HTMLElement | null; placement: BulkBubblePlacement;
+    texts?: { title: string; go: string };
+}): Promise<'all' | 'two' | null> {
     closeBulkBubble();
     const { n, m, k, anchor } = opts;
     const placement: BulkBubblePlacement = anchor && anchor.isConnected ? opts.placement : 'bottom';
@@ -52,10 +56,10 @@ export function confirmBulkFamily(opts: { n: number; m: number; k: number; ancho
     el.setAttribute('aria-labelledby', 'bulk-bubble-title');
     el.setAttribute('aria-describedby', 'bulk-bubble-body');
     const two = m > 0 && m !== n;
-    el.innerHTML = `<p class="bulk-bubble-title" id="bulk-bubble-title">${esc(strings.bulk.bigTitle(n))}</p>`
+    el.innerHTML = `<p class="bulk-bubble-title" id="bulk-bubble-title">${esc(opts.texts?.title ?? strings.bulk.bigTitle(n))}</p>`
         + `<p class="bulk-bubble-body" id="bulk-bubble-body">${esc(strings.bulk.bigBody(k))}</p>`
         + '<div class="bulk-bubble-actions">'
-        + `<button type="button" class="bulk-bubble-btn primary" data-pick="all">${esc(strings.bulk.go(n))}</button>`
+        + `<button type="button" class="bulk-bubble-btn primary" data-pick="all">${esc(opts.texts?.go ?? strings.bulk.go(n))}</button>`
         + (two ? `<button type="button" class="bulk-bubble-btn secondary" data-pick="two">${esc(strings.bulk.two(m))}</button>` : '')
         + `<button type="button" class="bulk-bubble-btn quiet" data-pick="cancel">${esc(strings.buttons.cancel)}</button>`
         + '</div>';

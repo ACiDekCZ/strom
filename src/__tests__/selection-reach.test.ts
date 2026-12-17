@@ -49,6 +49,29 @@ describe('selectionReach', () => {
         expect(r.addedConnectors).toContain('ludmila');
     });
 
+    it('"Next person ›" on a person not drawn: the path from the nearest drawn person, shown in place by the layout', () => {
+        const data = tree();
+        const drawn = drawnOf(data, 'tobias');
+        // Kryštof: Jan's children (the great-grandfather's siblings), Jan drawn
+        const one = selectionReach(data, ids(['krystof']), 'tobias' as PersonId, drawn);
+        expect(one.expandChildrenOf).toEqual(['jan']);
+        expect(one.extraDepthFor).toEqual([]);
+        expect(one.loose).toEqual([]);
+        const shown = drawnPersonIds({
+            data, focusPersonId: 'tobias' as PersonId, config: DEFAULT_LAYOUT_CONFIG, ancestorDepth: 4, descendantDepth: 2,
+            includeSpouseAncestors: false, includeParentSiblings: true, includeParentSiblingDescendants: true,
+            displayPolicy: { mode: 'standard', autoExpand: false }, expandChildrenOf: ids(one.expandChildrenOf),
+        });
+        expect(shown.has('krystof' as PersonId)).toBe(true);
+        for (const id of drawn) expect(shown.has(id)).toBe(true);
+        // Vojtěch: two steps down, from Jan and then from Kryštof
+        expect(selectionReach(data, ids(['vojtech']), 'tobias' as PersonId, drawn).expandChildrenOf).toEqual(['jan', 'krystof']);
+        // Arnošt has no line: nothing to show in place (the view is laid out anew round him)
+        const none = selectionReach(data, ids(['arnost']), 'tobias' as PersonId, drawn);
+        expect(none.loose).toEqual(['arnost']);
+        expect(none.expandChildrenOf).toEqual([]);
+    });
+
     it('a selection all drawn needs nobody', () => {
         const data = tree();
         const drawn = drawnOf(data, 'tobias');
