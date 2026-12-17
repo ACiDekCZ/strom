@@ -148,6 +148,20 @@ test.describe('a list from the agent, given, confirmed, taken out and added to (
         expect(mine?.proposed).toEqual([]);
         expect(mine?.removed).toEqual(['Josef']);
 
+        // The brief on one line; Whole brief › shows its date and the hint under it, Collapse folds it back
+        // (spec 189 K1.13 §2.3).
+        const req = lists(page).locator('.pl-rule.pa-req');
+        await expect(req).toHaveClass(/is-line/);
+        await expect(req.locator('.pa-req-meta, .pa-req-hint')).toHaveCount(0);
+        await req.locator('[data-key="whole-req"]').click();
+        await expect(req).toHaveClass(/is-whole/);
+        await expect(req.locator('.pa-req-meta')).toContainText('Given ');
+        await expect(req.locator('.pa-req-hint')).toBeVisible();
+        await expect(req.locator('[data-key="fold-req"]')).toBeFocused();
+        await req.locator('[data-key="fold-req"]').click();
+        await expect(req).toHaveClass(/is-line/);
+        await expect(req.locator('[data-key="whole-req"]')).toBeFocused();
+
         // Add from the brief: `{list}` alone, the task in the queue.
         await lists(page).locator('[data-act="pa-fill"]').first().click();
         await expect.poll(() => tasks.posts.length).toBe(2);

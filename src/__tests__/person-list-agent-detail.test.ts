@@ -11,7 +11,7 @@ import {
     peopleFilterOpts, proposedShownOf, proposedSourcesHtml, proposedTagHtml, removedLinkHtml, removedMenuHtml, removedPeopleOf, reqMetaText,
     requestRowHtml, reviewIds, shownPeopleFilter, sourcesByRef, type RequestRowOpts,
 } from '../ui/person-list-agent-detail.js';
-import { listHasPersonNotes, personNoteHtml } from '../ui/person-list-alert-detail.js';
+import { alertSectionHtml, listHasPersonNotes, personNoteHtml } from '../ui/person-list-alert-detail.js';
 import { DataManager, migrateData } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { AuditLogManager } from '../audit-log.js';
@@ -122,6 +122,80 @@ describe('the brief\'s block (§5)', () => {
         expect(reqMetaText(agentList({ proposed: undefined }), true)).toBe('Given Dec 15, 2026');
         expect(reqMetaText(agentList(), false)).toBe('Given Dec 15, 2026');
         expect(reqMetaText(agentList(), true)).toContain(' · agent last ');
+    });
+});
+
+describe('the brief on one line (spec 189 K1.13 §2.3)', () => {
+    it('one line: the words with the meta and the hint in the tooltip, Whole brief › after them, Add (AI, no terminal) and Edit at the end', () => {
+        const html = requestRowHtml(agentList(), opts({ line: true }));
+        expect(html).toContain('class="pl-rule pa-req is-line"');
+        const meta = a().reqMeta(givenDate(AT), lastRunDate('2026-12-16T13:05:00.000Z'));
+        expect(html).toContain(`title="Soldiers of the First World War with a documented source\n${meta}\n${a().fillHint}"`);
+        expect(html).not.toContain('pa-req-meta');
+        expect(html).not.toContain('pa-req-hint');
+        expect(html).toContain(`data-act="rule-whole" data-key="whole-req">${a().wholeReq}</button>`);
+        expect(html).toMatch(new RegExp(`data-act="pa-fill" data-key="pa-fill" title="${a().fillHint}">.*research-ai-badge`));
+        expect(html).not.toContain('research-open-mark');
+        expect(html).toContain('data-act="pa-edit"');
+        // The words, then Whole brief ›, then the links.
+        expect(html.indexOf('whole-req')).toBeLessThan(html.indexOf('pl-rule-acts'));
+    });
+
+    it('the research off keeps Add greyed with its reason; an open task its state in the place of Add', () => {
+        expect(requestRowHtml(agentList(), opts({ line: true, gate: 'offRun' }))).toContain(`aria-disabled="true" title="${a().offRun}"`);
+        const waiting = requestRowHtml(agentList(), opts({ line: true, open: { task: 'T0050', state: 'queued' } }));
+        expect(waiting).toContain(`<span class="pa-state">${a().stQueued}</span>`);
+        expect(waiting).not.toContain('data-act="pa-fill"');
+    });
+
+    it('a phone on one line: Whole brief › too (it unfolds the brief, the meta with it)', () => {
+        expect(requestRowHtml(agentList(), opts({ line: true, narrow: true }))).toContain('data-act="rule-whole" data-key="whole-req"');
+    });
+
+    it('unfolded: today\'s whole block with the meta and the hint, Collapse in the place of Whole brief ›', () => {
+        const html = requestRowHtml(agentList(), opts({ line: true, whole: true }));
+        expect(html).toContain('class="pl-rule pa-req is-whole"');
+        expect(html).toContain('title="Soldiers of the First World War with a documented source"');
+        expect(html).toContain('<div class="pa-req-meta">');
+        expect(html).toContain(`<div class="pa-req-hint">${a().fillHint}</div>`);
+        expect(html).toContain(`data-act="rule-fold" data-key="fold-req">${strings.lists.fold}</button>`);
+        expect(html).not.toContain('whole-req');
+        expect(html).toMatch(/data-act="pa-fill" data-key="pa-fill">.*research-ai-badge/);
+    });
+});
+
+describe('Highlight folded to its row (spec 189 K1.13 §2.5)', () => {
+    const on = (over: Partial<PersonList> = {}): PersonList => agentList({
+        alert: { on: true, symbol: { t: 'emoji', v: '🎖️' }, preset: 'soldier', where: { card: true, table: true }, gift: true }, ...over,
+    });
+    const base = { ro: false, empty: false, noteDraft: null, symOpen: false, line: true };
+
+    it('on and folded: the switch, its title, the symbol with what it shows where, Edit › (collapsed); no grid', () => {
+        const html = alertSectionHtml(on(), { ...base, open: false });
+        const al = strings.lists.alert;
+        expect(html).toContain('class="ua-sec is-line"');
+        expect(html).toContain('role="switch" aria-checked="true"');
+        expect(html).toMatch(/<span class="pln-keep-s" id="ua-sum" title="[^"]+ · Card in the tree, Table · for recipients"><span[^>]*ua-sym/);
+        expect(html).toContain(`data-act="ua-edit" data-key="ua-edit" aria-expanded="false" aria-controls="ua-grid">${al.edit}</button>`);
+        expect(html).not.toContain('class="ua-grid"');
+    });
+
+    it('open: the grid under the row (id ua-grid), Collapse', () => {
+        const html = alertSectionHtml(on(), { ...base, open: true });
+        expect(html).toContain('<div class="ua-grid" id="ua-grid">');
+        expect(html).toContain(`aria-expanded="true" aria-controls="ua-grid">${strings.lists.fold}</button>`);
+        expect(html.indexOf('ua-edit')).toBeLessThan(html.indexOf('class="ua-grid"'));
+    });
+
+    it('off: the switch, its title and what it would do, no link; read-only as before', () => {
+        const off = alertSectionHtml(agentList(), { ...base, open: true });
+        expect(off).toContain('class="pln-keep is-off-line"');
+        expect(off).toContain(strings.lists.alert.offHint);
+        expect(off).not.toContain('ua-edit');
+        expect(off).not.toContain('ua-grid');
+        const ro = alertSectionHtml(on(), { ...base, ro: true, open: true });
+        expect(ro).toBe(alertSectionHtml(on(), { ro: true, empty: false, noteDraft: null, symOpen: false }));
+        expect(ro).not.toContain('is-line');
     });
 });
 

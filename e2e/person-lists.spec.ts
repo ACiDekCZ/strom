@@ -60,11 +60,15 @@ test.describe('Lists of people: a computer', () => {
         await expect(d.locator('.pl-row').first()).toHaveAttribute('aria-selected', 'true');
         await expect(d.locator('.pl-empty-text')).toHaveText('Nothing yet – the date added is recorded from version 3.30.');
 
-        // An automatic list: the rule, the note, generations as the people's meta, no ×.
+        // An automatic list: the rule on one line, the note in the quiet line under the name (no grey box), generations as
+        // the people's meta, no × (spec 189 K1.13 §2.2, §2.3).
         await d.locator('.pl-row', { hasText: 'Ancestors – Quillon' }).click();
-        await expect(d.locator('.pl-badge')).toHaveText('Automatic list');
-        await expect(d.locator('.pl-rule')).toContainText('Based on Ancestors: Quillon Varnholm, all generations');
-        await expect(d.locator('.pl-note')).toHaveText('The rule decides the content – nothing is added or removed by hand.');
+        await expect(d.locator('.pl-sub .pl-badge')).toHaveText('Automatic list');
+        await expect(d.locator('.pl-rule.is-line')).toContainText('Based on Ancestors: Quillon Varnholm, all generations');
+        await expect(d.locator('.pl-sub .pl-sub-note')).toHaveText('The rule decides the content – nothing is added or removed by hand.');
+        await expect(d.locator('.pl-note')).toHaveCount(0);
+        // The words fit: no "Whole rule ›".
+        await expect(d.locator('.pl-rule-whole')).toBeHidden();
         await expect(d.locator('.pl-person .pl-meta')).toHaveText(['person of the rule', 'parents', 'parents', 'grandparents', 'grandparents']);
         await expect(d.locator('.pl-x')).toHaveCount(0);
         await d.locator('.pl-sort').click();
@@ -73,12 +77,14 @@ test.describe('Lists of people: a computer', () => {
         await expect(d.locator('.pl-menu')).toHaveCount(0);
         await expect(d).toBeVisible();
 
-        // A fixed list: tiles, people oldest first, the sort choice.
+        // A fixed list: the numbers in one line, people oldest first, the sort choice; the actions on the name's row (§2.1, §2.4).
         await d.locator('.pl-row', { hasText: 'Letters to write' }).click();
         await expect(d.locator('.pl-name')).toHaveText('Letters to write');
-        await expect(d.locator('.pl-tile').first().locator('.pl-tile-v')).toHaveText('3');
-        await expect(d.locator('.pl-tile').nth(1).locator('.pl-tile-v')).toHaveText('1890–1921');
-        await expect(d.locator('.pl-tile-link')).toHaveText('3 without citation ›');
+        await expect(d.locator('.pl-name-row .pl-acts [data-key="open-table"]')).toBeVisible();
+        await expect(d.locator('.pl-tiles, .pl-tile')).toHaveCount(0);
+        await expect(d.locator('.pl-sum .pl-sum-i')).toHaveText(['3 people', 'born 1890–1921', 'with photo 0', 'with citation 03 without citation ›', 'with story 0']);
+        await expect(d.locator('.pl-sum .pl-sum-v').first()).toHaveText('3');
+        await expect(d.locator('.pl-sum .pl-tile-link')).toHaveText('3 without citation ›');
         await expect(people(page)).toHaveText(['Corvin Varnholm', 'Yselda Fennick', 'Tamsel Varnholm']);
         await expect(d.locator('.pl-person').nth(2).locator('.pl-meta')).toHaveText('Hollowmere');
         await d.locator('.pl-sort').click();
@@ -256,13 +262,13 @@ test.describe('Lists of people: a computer', () => {
         // Add condition… (spec 136 §9) before Freeze.
         await expect(d.locator('.pl-menu .pl-menu-item')).toHaveText(['Open in Table', 'On the map', 'Rename', 'Duplicate', 'Add condition…', 'FreezeBecomes fixed with the people it has now', 'Export›', 'Give a family tree to each person…', 'Delete']);
         await expect(d.locator('.pl-rule .pl-rule-k')).toHaveText('Based on');
-        await expect(d.locator('.pl-rule .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
+        await expect(d.locator('.pl-rule .pl-rule-acts .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
         await d.locator('.pl-menu [data-run="freeze"]').click();
         await expect(d.locator('.pl-badge')).toHaveText('Fixed list');
         // The rule stays as what the list was made from: its words, Add from the rule and Add condition….
         await expect(d.locator('.pl-rule .pl-rule-k')).toHaveText('Created from');
         await expect(d.locator('.pl-rule .pl-rule-v')).toHaveText('Ancestors: Quillon Varnholm, all generations');
-        await expect(d.locator('.pl-rule .pl-link')).toHaveText(['Add from the rule', 'Add condition…']);
+        await expect(d.locator('.pl-rule .pl-rule-acts .pl-link')).toHaveText(['Add from the rule', 'Add condition…']);
         await expect(d.locator('.pl-note')).toHaveCount(0);
         await expect(people(page)).toHaveCount(5);
         await expect(d.locator('.pl-x')).toHaveCount(5);
@@ -299,7 +305,7 @@ test.describe('Lists of people: a computer', () => {
         await expect(row.locator('.pl-row-meta')).toHaveText('checklist · 3 of 3 left');
         await expect(d.locator('.pl-filter-opt')).toHaveText(['All', 'Left 3', 'Done 0']);
         await expect(d.locator('.pl-check')).toHaveCount(3);
-        await expect(d.locator('.pl-tile').first()).toContainText('3 / 3');
+        await expect(d.locator('.pl-sum-i').first()).toHaveText('left 3 / 3');
 
         // Tick Corvin off with a click, Yselda with the space bar.
         await d.locator('.pl-person', { hasText: 'Corvin' }).locator('.pl-check').click();
@@ -310,7 +316,7 @@ test.describe('Lists of people: a computer', () => {
         await expect(d.locator('.pl-person', { hasText: 'Yselda' }).locator('.pl-check')).toHaveAttribute('aria-checked', 'true');
         await expect(d.locator('.pl-filter-opt')).toHaveText(['All', 'Left 1', 'Done 2']);
         await expect(row.locator('.pl-row-meta')).toHaveText('checklist · 1 of 3 left');
-        await expect(d.locator('.pl-tile').first()).toContainText('1 / 3');
+        await expect(d.locator('.pl-sum-i').first()).toHaveText('left 1 / 3');
 
         // Left and Done show their people; the position stays the one in the whole list.
         await d.locator('.pl-filter-opt[data-filter="left"]').click();
@@ -423,9 +429,9 @@ test.describe('Lists of people: a phone', () => {
             const b = (await el.boundingBox())!;
             expect(b.height).toBeGreaterThanOrEqual(40);
         }
-        // The tiles wrap three to a row.
-        const tiles = await d.locator('.pl-tile').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
-        expect(new Set(tiles).size).toBe(2);
+        // The numbers wrap in their line, nothing cut (spec 189 K1.13 §2.4).
+        await expect(d.locator('.pl-sum .pl-sum-i')).toHaveCount(5);
+        expect(await d.locator('.pl-sum').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
         // A person's ⋯: Remove from the list.
         await d.locator('.pl-person', { hasText: 'Tamsel' }).locator('.pl-person-dots').tap();
@@ -530,10 +536,10 @@ test.describe('Lists of people: a phone', () => {
 });
 
 
-test.describe('Lists of people: the tiles of a checklist', () => {
+test.describe('Lists of people: the numbers of a checklist', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('six tiles side by side cut no label ("s vyprávěním" whole, on a second line if need be)', async ({ page }) => {
+    test('the numbers in one line cut no label ("s vyprávěním" whole; spec 189 K1.13 §2.4)', async ({ page }) => {
         await family(page);
         await page.evaluate(() => {
             window.Strom.DataManager.createPersonList({ name: 'Letters to send', dynamic: false, personIds: ['t', 'c', 'y'] as never[], checklist: true });
@@ -542,10 +548,98 @@ test.describe('Lists of people: the tiles of a checklist', () => {
         await openFromMenu(page);
         const d = dialog(page);
         await d.locator('.pl-row', { hasText: 'Letters to send' }).click();
-        await expect(d.locator('.pl-tiles--6 .pl-tile')).toHaveCount(6);
-        await expect(d.locator('.pl-tile-k').last()).toHaveText('s vyprávěním');
-        const cut = await d.locator('.pl-tile-k, .pl-tile-v').evaluateAll(els => els
+        await expect(d.locator('.pl-sum .pl-sum-i')).toHaveCount(6);
+        await expect(d.locator('.pl-sum .pl-sum-i').last()).toContainText('s vyprávěním');
+        const cut = await d.locator('.pl-sum, .pl-sum-i').evaluateAll(els => els
             .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
         expect(cut).toEqual([]);
+    });
+});
+
+/** Fourteen invented men and a list the agent made of them, twelve still to check, that highlights them. */
+async function agentList(page: Page): Promise<void> {
+    await page.clock.setFixedTime(NOW);
+    await openApp(page);
+    const men = ['Arvel', 'Brannoc', 'Cedrin', 'Dorwen', 'Elmric', 'Faldo', 'Garrick', 'Halwen', 'Ivor', 'Jestin', 'Kelmar', 'Lorcan', 'Merrow', 'Nevin'];
+    await page.evaluate(async (men) => {
+        const persons: Record<string, unknown> = {};
+        men.forEach((first, i) => {
+            persons[`m${i}`] = { id: `m${i}`, firstName: first, lastName: 'Quillmore', gender: 'male', isPlaceholder: false, birthDate: String(1860 + i * 3), partnerships: [], parentIds: [], childIds: [] };
+        });
+        const ids = men.map((_, i) => `m${i}`);
+        const at = '2026-11-10T09:00:00.000Z';
+        const list = {
+            id: 'l-soldiers', name: 'Soldiers 1914–1918', dynamic: false, sort: 'manual', updated: at, personIds: ids,
+            request: { text: 'All men who served in the Great War, distant relatives too, from muster rolls and army registers', at },
+            origin: { by: 'agent', at },
+            proposed: ids.slice(0, 12).map(person => ({ person, at, task: 'T0042' })),
+            alert: { on: true, symbol: { t: 'emoji', v: '🎖️' }, preset: 'soldier', where: { card: true, table: true }, gift: true },
+        };
+        await window.Strom.DataManager.importAsNewTree({ persons, partnerships: {}, personLists: [list] } as never, 'Quillmore');
+    }, men);
+}
+
+const peopleHead = (page: Page) => dialog(page).locator('.pl-people-head');
+
+/** The element's box lies inside the visible part of the list's detail. */
+async function inSight(page: Page, selector: string): Promise<boolean> {
+    return page.evaluate((sel) => {
+        const det = document.querySelector('#person-lists-modal .pl-detail')!.getBoundingClientRect();
+        const r = document.querySelector(`#person-lists-modal ${sel}`)?.getBoundingClientRect();
+        return !!r && r.height > 0 && r.top >= det.top - 1 && r.bottom <= det.bottom + 1;
+    }, selector);
+}
+
+test.describe('Lists of people: room for the people (spec 189 K1.13 §2)', () => {
+    test.describe('a computer', () => {
+        test.use({ viewport: { width: 1440, height: 900 } });
+
+        test('a list from the agent that highlights: the people take most of the detail; To check and Confirm all stay in sight', async ({ page }) => {
+            await agentList(page);
+            await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: 'l-soldiers' } as never));
+            const d = dialog(page);
+            await expect(d.locator('.pl-name')).toContainText('Soldiers 1914–1918');
+            await expect(d.locator('[data-key="ua-toggle"]')).toHaveAttribute('aria-checked', 'true');
+            await expect(d.locator('#ua-grid')).toHaveCount(0);
+            const ratio = await page.evaluate(() => {
+                const det = document.querySelector('#person-lists-modal .pl-detail')!.getBoundingClientRect();
+                const pp = document.querySelector('#person-lists-modal .pl-people')!.getBoundingClientRect();
+                return pp.height / det.height;
+            });
+            console.log(`K1.13 .pl-people / .pl-detail at 1440×900: ${ratio.toFixed(2)}`);
+            expect(ratio).toBeGreaterThanOrEqual(0.6);
+
+            await d.locator('.pl-filter-opt[data-filter="review"]').click();
+            await expect(d.locator('[data-key="pa-all"]')).toHaveText('Confirm all (12)');
+            // Only the people scroll: their head stays where it was.
+            const before = (await peopleHead(page).boundingBox())!.y;
+            await d.locator('.pl-people').evaluate(el => { el.scrollTop = el.scrollHeight; });
+            await expect.poll(() => d.locator('.pl-people').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+            expect((await peopleHead(page).boundingBox())!.y).toBe(before);
+            expect(await inSight(page, '.pl-filter-opt[data-filter="review"]')).toBe(true);
+            expect(await inSight(page, '[data-key="pa-all"]')).toBe(true);
+        });
+    });
+
+    test.describe('a phone', () => {
+        test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+        test('the people\'s head sticks to the top: To check and Confirm all stay in sight after scrolling', async ({ page }) => {
+            await agentList(page);
+            await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: 'l-soldiers' } as never));
+            const d = dialog(page);
+            await expect(d.locator('.pl-title')).toContainText('Soldiers 1914–1918');
+            await d.locator('.pl-filter-opt[data-filter="review"]').tap();
+            await expect(d.locator('[data-key="pa-all"]')).toHaveText('Confirm all (12)');
+            await d.locator('.pl-detail').evaluate(el => { el.scrollTop = el.scrollHeight; });
+            await expect.poll(() => d.locator('.pl-detail').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+            expect(await inSight(page, '.pl-filter-opt[data-filter="review"]')).toBe(true);
+            expect(await inSight(page, '[data-key="pa-all"]')).toBe(true);
+            // The head sits at the top of the detail (inside its padding), nothing scrolls sideways.
+            const det = (await d.locator('.pl-detail').boundingBox())!;
+            const pad = await d.locator('.pl-detail').evaluate(el => parseFloat(getComputedStyle(el).paddingTop));
+            expect(Math.abs((await peopleHead(page).boundingBox())!.y - det.y)).toBeLessThanOrEqual(pad + 1);
+            expect(await d.locator('.pl-detail').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        });
     });
 });

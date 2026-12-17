@@ -55,11 +55,15 @@ function countHtml(n: number, max: number, id: string): string {
 }
 
 /**
- * The section after the tiles: the switch with its summary; on, the grid of
+ * The section after the numbers: the switch with its summary; on, the grid of
  * the symbol, the list's note, where and for recipients. A read-only tree:
  * the summary and the note as text (nothing when the list does not highlight).
+ *
+ * `line` (the list's detail, spec 189 K1.13 §2.5) folds it to one row: on, the switch, its title, the symbol with
+ * what it shows where (shortened) and "Edit ›", which unfolds the grid under the row (`open`, then "Collapse"); off,
+ * the switch, its title and what it would do. The read-only branch stays as it is.
  */
-export function alertSectionHtml(list: PersonList, o: { ro: boolean; empty: boolean; noteDraft: string | null; symOpen: boolean }): string {
+export function alertSectionHtml(list: PersonList, o: { ro: boolean; empty: boolean; noteDraft: string | null; symOpen: boolean; line?: boolean; open?: boolean }): string {
     const a = strings.lists.alert;
     const on = alertOn(list);
     if (o.ro) {
@@ -69,12 +73,25 @@ export function alertSectionHtml(list: PersonList, o: { ro: boolean; empty: bool
             + `<div class="pln-keep-text"><span class="pln-keep-t">${esc(a.ro)}</span><span class="pln-keep-s">${esc(alertWhereText(on))}</span>${note}</div></div></section>`;
     }
     const sw = `<button type="button" class="pln-switch" role="switch" aria-checked="${!!on}" data-act="ua-toggle" data-key="ua-toggle" aria-labelledby="ua-title" aria-describedby="ua-sum"><span class="pln-switch-track" aria-hidden="true"></span></button>`;
+    const tail = (): string => on ? [listIsAuto(list) ? a.autoInfo : '', o.empty ? a.empty : ''].filter(Boolean).map(t => `<p class="ua-hint ua-tail">${esc(t)}</p>`).join('') : '';
+    if (o.line) {
+        if (!on) {
+            return `<section class="ua-sec is-line"><div class="pln-keep is-off-line">${sw}<div class="pln-keep-text"><span class="pln-keep-t" id="ua-title">${esc(a.title)}</span>`
+                + `<span class="pln-keep-s" id="ua-sum">${esc(a.offHint)}</span></div></div></section>`;
+        }
+        const open = !!o.open;
+        const sum = `${symbolLabel(on)} · ${alertWhereText(on)}`;
+        const edit = `<button type="button" class="pl-link ua-edit" data-act="ua-edit" data-key="ua-edit" aria-expanded="${open}" aria-controls="ua-grid">${esc(open ? strings.lists.fold : a.edit)}</button>`;
+        const head = `<div class="pln-keep">${sw}<div class="pln-keep-text"><span class="pln-keep-t" id="ua-title">${esc(a.title)}</span>`
+            + `<span class="pln-keep-s" id="ua-sum" title="${esc(sum)}">${alertSymbolHtml(on.symbol)}${esc(sum)}</span></div>${edit}</div>`;
+        const grid = open ? alertGridHtml(on, { noteDraft: o.noteDraft, symOpen: o.symOpen }) + tail() : '';
+        return `<section class="ua-sec is-line">${head}${grid}</section>`;
+    }
     const head = `<div class="pln-keep">${sw}<div class="pln-keep-text"><span class="pln-keep-t" id="ua-title">${esc(a.title)}</span>`
         + `<span class="pln-keep-s" id="ua-sum">${esc(on ? alertWhereText(on) : a.offHint)}</span></div></div>`;
     if (!on) return `<section class="ua-sec">${head}</section>`;
     const grid = alertGridHtml(on, { noteDraft: o.noteDraft, symOpen: o.symOpen });
-    const tail = [listIsAuto(list) ? a.autoInfo : '', o.empty ? a.empty : ''].filter(Boolean).map(t => `<p class="ua-hint ua-tail">${esc(t)}</p>`).join('');
-    return `<section class="ua-sec">${head}${grid}${tail}</section>`;
+    return `<section class="ua-sec">${head}${grid}${tail()}</section>`;
 }
 
 /**
@@ -92,7 +109,7 @@ export function alertGridHtml(on: PersonListAlert, o: { noteDraft: string | null
         + `${alertSymbolHtml(on.symbol)}<span class="ua-symbtn-t">${esc(symbolLabel(on))}</span><span class="pl-caret" aria-hidden="true">▾</span></button>`;
     const check = (act: string, key: string, checked: boolean, label: string, extra = ''): string =>
         `<label class="ua-check"><input type="checkbox" data-act="${act}" data-key="${key}"${extra}${checked ? ' checked' : ''}><span>${esc(label)}</span></label>`;
-    return `<div class="ua-grid">`
+    return `<div class="ua-grid" id="${id}-grid">`
         + `<div class="ua-k">${esc(a.symbol)}</div><div class="ua-v"><div class="ua-row">${symBtn}</div></div>`
         + `<label class="ua-k" for="${id}-note">${esc(a.note)}</label><div class="ua-v"><textarea class="ua-ta" id="${id}-note" data-key="ua-note" rows="2" placeholder="${esc(a.notePh)}" aria-describedby="${id}-note-n">${esc(note)}</textarea>${countHtml(n, ALERT_NOTE_MAX, `${id}-note-n`)}</div>`
         + `<div class="ua-k" id="${id}-where-k">${esc(a.where)}</div><div class="ua-v" role="group" aria-labelledby="${id}-where-k"><div class="ua-row">`

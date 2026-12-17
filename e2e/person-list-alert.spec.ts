@@ -59,9 +59,17 @@ test.describe('Highlight: a computer', () => {
         await d.locator('.pl-row', { hasText: 'Soldiers 1914–1918' }).click();
         const sw = d.locator('[data-key="ua-toggle"]');
         await expect(sw).toHaveAttribute('aria-checked', 'false');
+        // Off: the switch, its title and what it would do, no Edit › (spec 189 K1.13 §2.5).
+        await expect(d.locator('[data-key="ua-edit"]')).toHaveCount(0);
+        await expect(d.locator('.pl-detail')).not.toHaveClass(/has-ua/);
         await sw.click();
         await expect(sw).toHaveAttribute('aria-checked', 'true');
-        await expect(d.locator('#ua-sum')).toHaveText('Card in the tree');
+        await expect(d.locator('#ua-sum')).toContainText('Card in the tree');
+        // Switched on, the grid is in sight at once; the whole detail scrolls while it is open.
+        await expect(d.locator('#ua-grid')).toBeVisible();
+        await expect(d.locator('[data-key="ua-edit"]')).toHaveText('Collapse');
+        await expect(d.locator('[data-key="ua-edit"]')).toHaveAttribute('aria-expanded', 'true');
+        await expect(d.locator('.pl-detail')).toHaveClass(/has-ua/);
         // The symbol menu: a ready-made symbol.
         await d.locator('[data-key="ua-sym"]').click();
         await d.locator('.ua-symmenu [data-preset="soldier"]').click();
@@ -71,12 +79,49 @@ test.describe('Highlight: a computer', () => {
         await expect.poll(async () => (await listByName(page, 'Soldiers 1914–1918'))?.alert).toMatchObject({
             on: true, preset: 'soldier', note: 'Served in the war', where: { card: true, table: true }, gift: false,
         });
+        // Collapse folds the grid to its row: the symbol with what it shows where; Edit › opens it again.
+        await d.locator('[data-key="ua-edit"]').click();
+        await expect(d.locator('#ua-grid')).toHaveCount(0);
+        await expect(d.locator('.pl-detail')).not.toHaveClass(/has-ua/);
+        await expect(d.locator('#ua-sum')).toContainText('Soldier · Card in the tree, Table');
+        await expect(d.locator('[data-key="ua-edit"]')).toHaveText('Edit ›');
+        await expect(d.locator('[data-key="ua-edit"]')).toHaveAttribute('aria-expanded', 'false');
+        await expect(d.locator('[data-key="ua-edit"]')).toBeFocused();
+        await d.locator('[data-key="ua-edit"]').click();
+        await expect(d.locator('#ua-note')).toHaveValue('Served in the war');
+        await expect(d.locator('.pl-detail')).toHaveClass(/has-ua/);
         await page.keyboard.press('Escape');
         await page.keyboard.press('Escape');
         await expect(d).toBeHidden();
         for (const n of ['Tamsel', 'Corvin', 'Yselda']) await expect(card(page, n).locator('.ua-pill')).toHaveCount(1);
         await expect(card(page, 'Quillon').locator('.ua-pill')).toHaveCount(0);
         await expect(card(page, 'Tamsel')).toHaveAttribute('aria-label', /highlights: Soldiers 1914–1918/);
+    });
+
+    test('a list that highlights opens folded to its row; Edit › unfolds the grid until another list is chosen (spec 189 K1.13 §2.5)', async ({ page }) => {
+        await family(page);
+        await page.evaluate(() => window.Strom.DataManager.createPersonList({ name: 'Letters to write', dynamic: false, personIds: ['q'] as never[] }));
+        await page.evaluate(() => window.Strom.UI.showPersonLists());
+        const d = page.locator('#person-lists-modal');
+        const soldiers = d.locator('.pl-row', { hasText: 'Soldiers 1914–1918' });
+        await soldiers.click();
+        const edit = d.locator('[data-key="ua-edit"]');
+        await expect(d.locator('[data-key="ua-toggle"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(d.locator('#ua-sum')).toContainText('Card in the tree, Table · for recipients');
+        await expect(d.locator('#ua-grid')).toHaveCount(0);
+        await expect(d.locator('.pl-detail')).not.toHaveClass(/has-ua/);
+        await expect(edit).toHaveAttribute('aria-controls', 'ua-grid');
+        // Only the people scroll: the head of the people stays where it is.
+        expect(await d.locator('.pl-detail').evaluate(el => getComputedStyle(el).overflowY)).toBe('hidden');
+        await edit.click();
+        await expect(d.locator('#ua-grid')).toBeVisible();
+        await expect(d.locator('.pl-detail')).toHaveClass(/has-ua/);
+        await expect(d.locator('.pl-people-head')).toHaveCSS('position', 'sticky');
+        // Another list and back: folded again.
+        await d.locator('.pl-row', { hasText: 'Letters to write' }).click();
+        await soldiers.click();
+        await expect(d.locator('#ua-grid')).toHaveCount(0);
+        await expect(edit).toHaveText('Edit ›');
     });
 
     test('Highlight… in the person menu: a new list with the person and the note; again, the note saved', async ({ page }) => {

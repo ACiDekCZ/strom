@@ -77,6 +77,12 @@ interface ListsState {
     filter: DoneFilter;
     /** The person row that takes the keyboard in the manual order (one tab stop). */
     focusPid: PersonId | null;
+    /** The grid of Highlight unfolded by "Edit ›" (spec 189 K1.13 §2.5); kept until another list is chosen. */
+    uaOpen: boolean;
+    /** The rule or the brief unfolded by "Whole rule ›" / "Whole brief ›" (§2.3); kept until another list is chosen. */
+    ruleWhole: 'rule' | 'req' | null;
+    /** The list the two above belong to. */
+    foldOf: string | null;
 }
 
 /** A row being dragged by its handle (§5): where it started and where it would land. */
@@ -223,7 +229,10 @@ export const personListsMethods = uiModule({
     showPersonLists(opts: { listId?: string; rename?: boolean } = {}): void {
         const reopen = !!state && !!document.getElementById(OVERLAY_ID);
         if (!reopen) {
-            state = { selId: null, order: 'name', search: '', view: 'list', renaming: false, draft: '', menu: null, filter: 'all', focusPid: null, noteDraft: null, pnote: null };
+            state = {
+                selId: null, order: 'name', search: '', view: 'list', renaming: false, draft: '', menu: null, filter: 'all', focusPid: null, noteDraft: null, pnote: null,
+                uaOpen: false, ruleWhole: null, foldOf: null,
+            };
         }
         const st = state!;
         if (opts.listId && DataManager.getPersonList(opts.listId)) {
@@ -268,13 +277,29 @@ export const personListsMethods = uiModule({
         window.addEventListener('strom:tree-switched', refresh);
         narrowMql = window.matchMedia ? window.matchMedia(NARROW_QUERY) : null;
         narrowMql?.addEventListener?.('change', refresh);
+        // "Whole rule ›" follows whether the rule's words fit (§2.3) as the window changes.
+        const measure = (): void => this.measurePersonListRule();
+        window.addEventListener('resize', measure);
         unsubscribe = () => {
             offSaved();
+            window.removeEventListener('resize', measure);
             window.removeEventListener('strom:data-changed', refresh);
             window.removeEventListener('strom:tree-switched', refresh);
             narrowMql?.removeEventListener?.('change', refresh);
             narrowMql = null;
         };
+    },
+
+    /**
+     * A rule on one line shows "Whole rule ›" only when its words do not fit (spec 189 K1.13 §2.3): `.has-more` on
+     * the rule, measured after drawing.
+     */
+    measurePersonListRule(): void {
+        const rules = document.querySelectorAll<HTMLElement>(`#${OVERLAY_ID} .pl-rule.is-line:not(.pa-req)`);
+        for (const rule of rules) {
+            const words = rule.querySelector<HTMLElement>('.pl-rule-t');
+            rule.classList.toggle('has-more', !!words && words.scrollWidth > words.clientWidth + 1);
+        }
     },
 
     /** The chosen row's id (a list's, or `pending:<id>` of a list the agent is making), or null. */
@@ -393,18 +418,23 @@ export const personListsMethods = uiModule({
         // A list that is not a checklist (any more) shows everyone; switched on again it starts at All. To check (spec 190 §6)
         // stays: the detail sends it back to All when nobody is left to check.
         if ((!sel?.checklist || listIsAuto(sel)) && st.filter !== 'review') st.filter = 'all';
+        // Highlight's grid and the whole rule or brief stay unfolded only for the list they were unfolded in.
+        if (st.foldOf !== st.selId) { st.uaOpen = false; st.ruleWhole = null; st.foldOf = st.selId; }
+        // The whole detail scrolls (the people's head sticking) only while Highlight's grid is open (§2.6).
+        const hasUa = !!sel && !!alertOn(sel) && st.uaOpen && !DataManager.listsReadOnly();
 
         const view = narrow ? st.view : 'both';
         modal.dataset.view = view;
         modal.classList.toggle('pl-narrow', narrow);
         modal.innerHTML = this.personListsHeadHtml(sel, narrow, all.length + pend.length)
             + `<div class="pl-body">${all.length === 0 && pend.length === 0 ? this.personListsNoneHtml()
-                : this.personListsSideHtml(shown, all.length + pend.length, narrow) + `<div class="pl-detail${sel && alertOn(sel) ? ' has-ua' : ''}${pendSel ? ' is-pending' : ''}">${sel ? this.personListDetailHtml(sel, narrow) : pendSel ? pendingListDetailHtml(pendSel) : ''}</div>`}</div>`
+                : this.personListsSideHtml(shown, all.length + pend.length, narrow) + `<div class="pl-detail${hasUa ? ' has-ua' : ''}${pendSel ? ' is-pending' : ''}">${sel ? this.personListDetailHtml(sel, narrow) : pendSel ? pendingListDetailHtml(pendSel) : ''}</div>`}</div>`
             + this.personListsMenuHtml();
 
         modal.querySelector<HTMLElement>('.pl-rows')?.scrollTo(0, listScroll);
         modal.querySelector<HTMLElement>('.pl-people')?.scrollTo(0, peopleScroll);
         modal.querySelector<HTMLElement>('.pl-detail')?.scrollTo(0, detailScroll);
+        this.measurePersonListRule();
         this.placePersonListsMenu();
         if (focusKey) {
             const el = modal.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`);
@@ -499,7 +529,11 @@ export const personListsMethods = uiModule({
             + `<div class="pl-rows" role="listbox" aria-label="${esc(t.title)}">${rows}</div></div>`;
     },
 
-    /** The chosen list: name, kind, rule, actions, tiles, people. */
+    /**
+     * The chosen list (spec 189 K1.13 §2): the name with the actions on its row (a phone: the actions on their own
+     * row), a quiet line (kind, origin, an automatic list's note), the rule and the brief on one line each, the
+     * numbers in one line, Highlight folded to its row, then the people take the rest.
+     */
     personListDetailHtml(list: PersonList, narrow: boolean): string {
         const st = state!;
         const t = strings.lists;
@@ -509,21 +543,27 @@ export const personListsMethods = uiModule({
         const name = listDisplayName(list);
         const auto = listIsAuto(list);
 
+        // The actions: on the name's row (a computer, a tablet), on their own row on a phone (§2.1).
+        const menuOpen = st.menu?.kind === 'list' && st.menu.from === 'detail';
+        const more = ro ? '' : `<button type="button" class="secondary pl-more${menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${menuOpen}">${DOTS}</button>`;
+        const onMap = this.showOnMapState();
+        const mapBtn = `<button type="button" class="secondary pl-onmap" data-act="on-map" data-key="on-map" title="${esc(onMap.why ?? t.onMapTitle)}"${onMap.disabled ? ' aria-disabled="true"' : ''}>${esc(t.onMap)}</button>`;
+        const acts = `<div class="pl-acts"><button type="button" class="primary" data-act="open-table" data-key="open-table">${esc(t.openTable)}</button>${mapBtn}${more}</div>`;
+
         // Name: edited in place (click, ✎, F2); Enter saves, Escape returns.
         let nameRow: string;
         if (st.renaming && !ro) {
             const draft = st.draft.trim();
             const taken = !!draft && DataManager.isPersonListNameTaken(draft, list.id);
             const err = taken ? `<p class="pl-name-err" id="pl-name-err">${esc(t.save.dup(DataManager.suggestPersonListName(draft, list.id)))}</p>` : '';
-            nameRow = `<div class="pl-name-row is-renaming"><input type="text" class="pl-name-input" data-key="name-input" value="${esc(st.draft)}" aria-label="${esc(t.menu.rename)}"${taken || !draft ? ' aria-invalid="true"' : ''}${taken ? ' aria-describedby="pl-name-err"' : ''} maxlength="200"></div>${err}`;
+            nameRow = `<div class="pl-name-row is-renaming"><input type="text" class="pl-name-input" data-key="name-input" value="${esc(st.draft)}" aria-label="${esc(t.menu.rename)}"${taken || !draft ? ' aria-invalid="true"' : ''}${taken ? ' aria-describedby="pl-name-err"' : ''} maxlength="200">${narrow ? '' : acts}</div>${err}`;
         } else if (narrow) {
             // A phone: the name stands in the head (‹ back · name), Rename is in ⋯.
             nameRow = '';
         } else {
             const pencil = ro ? '' : `<button type="button" class="pl-pencil" data-act="rename" data-key="pencil" aria-label="${esc(t.menu.rename)}" title="${esc(t.menu.rename)}"><span aria-hidden="true">✎</span></button>`;
             const sym = alertOn(list) ? alertSymbolHtml(list.alert!.symbol) : '';
-            nameRow = `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${sym}${esc(name)}</h3>${pencil}`
-                + `<span class="pl-badge" style="color:${LIST_KIND_COLOR[kind]}">${listKindIcon(kind, 13)}<span>${esc(t.badge[kind])}</span></span></div>`;
+            nameRow = `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${sym}${esc(name)}</h3>${pencil}${acts}</div>`;
         }
 
         // The rule: what an automatic list is worked out from, what a fixed one was made from.
@@ -536,22 +576,24 @@ export const personListsMethods = uiModule({
                     : `<button type="button" class="pl-link" data-act="fill" data-key="fill">${esc(t.fill)}</button>`)
                 + `<button type="button" class="pl-link" data-act="add-condition" data-key="add-condition">${esc(t.addCondition)}</button>`;
             const words = listRuleLabel(list, index);
-            // The words at most 2 lines (4 on a phone), whole in the tooltip (spec 136 §8); a phone has "Whole rule ›":
-            // the rule's dialog, or the words unfolded in a read-only tree (the dialog does not open there).
-            const whole = narrow && (ro || personListHooks.editRule)
-                ? `<button type="button" class="pl-link pl-rule-whole" data-act="${ro ? 'whole-rule' : 'edit-rule'}" data-key="whole-rule">${esc(t.wholeRule)}</button>` : '';
-            ruleRow = `<div class="pl-rule"><div class="pl-rule-t" title="${esc(words)}"><span class="pl-rule-k">${esc(auto ? t.rule.key : t.rule.origin)}</span> <span class="pl-rule-v">${esc(words)}</span></div>`
+            // On one line, whole in the tooltip (§2.3). A computer: "Whole rule ›" only when the words do not fit
+            // (measured after drawing), it unfolds them in place with "Collapse"; a phone: "Whole rule ›" always, the
+            // rule's dialog, or the words unfolded in a read-only tree (the dialog does not open there).
+            const unfolded = st.ruleWhole === 'rule';
+            const whole = unfolded
+                ? `<button type="button" class="pl-link pl-rule-whole" data-act="rule-fold" data-key="fold-rule">${esc(t.fold)}</button>`
+                : narrow
+                    ? (ro || personListHooks.editRule ? `<button type="button" class="pl-link pl-rule-whole" data-act="${ro ? 'whole-rule' : 'edit-rule'}" data-key="whole-rule">${esc(t.wholeRule)}</button>` : '')
+                    : `<button type="button" class="pl-link pl-rule-whole" data-act="rule-whole" data-key="whole-rule">${esc(t.wholeRule)}</button>`;
+            ruleRow = `<div class="pl-rule${unfolded ? ' is-whole' : ' is-line'}"><div class="pl-rule-t" title="${esc(words)}"><span class="pl-rule-k">${esc(auto ? t.rule.key : t.rule.origin)}</span> <span class="pl-rule-v">${esc(words)}</span></div>`
                 + `${whole}${link ? `<div class="pl-rule-acts">${link}</div>` : ''}</div>`;
         }
-        // Where the list came from: a template or the agent, with the day (spec 136 §8); none for a list made by hand.
-        const origin = listOriginText(list);
-        if (origin) ruleRow += `<div class="pl-origin">${esc(origin)}</div>`;
-        // The brief of a list from the agent (spec 190 §5): under the rule (and the origin) when the list has both.
+        // The brief of a list from the agent (spec 190 §5): under the rule when the list has both.
         let reqOpts: RequestRowOpts | null = null;
         if (list.request?.text && !DataManager.isViewMode() && !DataManager.isBrowse()) {
             const gate = this.listAgentDetailGate();
             reqOpts = { gate, narrow, ro, open: gate === 'on' || gate === 'offRun' ? this.listOpenTaskOf(list) : null };
-            ruleRow += requestRowHtml(list, reqOpts);
+            ruleRow += requestRowHtml(list, { ...reqOpts, line: true, whole: st.ruleWhole === 'req' });
         }
         const gone = broken ? null : listMissing(list);
         let note = '';
@@ -564,27 +606,37 @@ export const personListsMethods = uiModule({
             const acts = ro ? '' : (personListHooks.editRule ? `<button type="button" class="secondary" data-act="edit-rule" data-key="note-edit-rule">${esc(t.editRule)}</button>` : '')
                 + `<button type="button" class="secondary" data-act="delete" data-key="note-delete">${esc(t.deleteList)}</button>`;
             note = `<div class="pl-note pl-note--warn" role="note"><span class="pl-note-dot" aria-hidden="true"></span><span class="pl-note-text">${esc(text)}</span>${acts}</div>`;
-        } else if (auto) {
-            note = `<div class="pl-note" role="note"><span class="pl-note-dot" aria-hidden="true"></span><span class="pl-note-text">${esc(t.autoInfo)}</span></div>`;
         }
 
-        const menuOpen = st.menu?.kind === 'list' && st.menu.from === 'detail';
-        const more = ro ? '' : `<button type="button" class="secondary pl-more${menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${menuOpen}">${DOTS}</button>`;
-        const onMap = this.showOnMapState();
-        const mapBtn = `<button type="button" class="secondary pl-onmap" data-act="on-map" data-key="on-map" title="${esc(onMap.why ?? t.onMapTitle)}"${onMap.disabled ? ' aria-disabled="true"' : ''}>${esc(t.onMap)}</button>`;
-        const acts = `<div class="pl-acts"><button type="button" class="primary" data-act="open-table" data-key="open-table">${esc(t.openTable)}</button>${mapBtn}${more}</div>`;
+        // The quiet line under the name (§2.2): the kind (a computer; a phone has none), where the list came from (a
+        // template or the agent, with the day; spec 136 §8), an automatic list's note (no warning in force).
+        const origin = listOriginText(list);
+        const subParts = [
+            narrow ? '' : `<span class="pl-badge" style="color:${LIST_KIND_COLOR[kind]}">${listKindIcon(kind, 13)}<span>${esc(t.badge[kind])}</span></span>`,
+            origin ? `<div class="pl-origin">${esc(origin)}</div>` : '',
+            auto && !gone && !broken ? `<span class="pl-sub-note">${esc(t.autoInfo)}</span>` : '',
+        ].join('');
+        const sub = subParts ? `<div class="pl-sub">${subParts}</div>` : '';
 
-        // The tiles (K8.2): only "without citation" leads on (the Table's chip).
+        // The numbers in one line (§2.4; K8.2): only "without citation" leads on (the Table's chip).
         const s = listSummary(index, list);
-        const tiles: Array<{ v: string; k: string; link?: string }> = [];
-        if (s.left !== undefined) tiles.push({ v: `${fmtNum(s.left)} / ${fmtNum(s.persons)}`, k: t.sum.left });
-        tiles.push({ v: fmtNum(s.persons), k: t.sum.persons });
-        tiles.push({ v: s.birthMin === null ? '–' : s.birthMin === s.birthMax ? String(s.birthMin) : `${s.birthMin}–${s.birthMax}`, k: t.sum.birth });
-        tiles.push({ v: fmtNum(s.withPhoto), k: t.sum.photo });
-        tiles.push({ v: fmtNum(s.withCitation), k: t.sum.cite, link: s.noCite > 0 && s.persons > 0 ? t.sum.noCite(s.noCite) : undefined });
-        tiles.push({ v: fmtNum(s.withStory), k: t.sum.story });
-        const tilesHtml = `<div class="pl-tiles${tiles.length > 5 ? ' pl-tiles--6' : ''}">${tiles.map(x => `<div class="pl-tile${x.k === t.sum.birth ? ' pl-tile--wide' : ''}"><span class="pl-tile-v">${esc(x.v)}</span><span class="pl-tile-k">${esc(x.k)}</span>`
-            + (x.link ? `<button type="button" class="pl-tile-link" data-act="no-cite" data-key="no-cite">${esc(x.link)}</button>` : '') + '</div>').join('')}</div>`;
+        const item = (html: string): string => `<span class="pl-sum-i">${html}</span>`;
+        const val = (v: string): string => `<span class="pl-sum-v">${esc(v)}</span>`;
+        // "11 people": the number bold, the word as the plural gives it.
+        const persons = t.persons(s.persons);
+        const lead = String(s.persons);
+        const personsHtml = persons.startsWith(lead) ? val(fmtNum(s.persons)) + esc(persons.slice(lead.length)) : esc(persons);
+        const sumItems: string[] = [];
+        if (s.left !== undefined && s.persons > 0) sumItems.push(item(`${esc(t.sum.left)} ${val(`${fmtNum(s.left)} / ${fmtNum(s.persons)}`)}`));
+        sumItems.push(item(personsHtml));
+        if (s.persons > 0) {
+            sumItems.push(item(`${esc(t.sum.birth)} ${val(s.birthMin === null ? '–' : s.birthMin === s.birthMax ? String(s.birthMin) : `${s.birthMin}–${s.birthMax}`)}`));
+            sumItems.push(item(`${esc(t.sum.photo)} ${val(fmtNum(s.withPhoto))}`));
+            const noCite = s.noCite > 0 ? `<button type="button" class="pl-tile-link" data-act="no-cite" data-key="no-cite">${esc(t.sum.noCite(s.noCite))}</button>` : '';
+            sumItems.push(item(`${esc(t.sum.cite)} ${val(fmtNum(s.withCitation))}${noCite}`));
+            sumItems.push(item(`${esc(t.sum.story)} ${val(fmtNum(s.withStory))}`));
+        }
+        const sumHtml = `<div class="pl-sum">${sumItems.join('')}</div>`;
 
         // The people.
         const ids = listPersonIds(index, list);
@@ -604,13 +656,17 @@ export const personListsMethods = uiModule({
         // Confirm all (n) under To check: every person to check, the rows not drawn too (spec 190 §11).
         const confirmAll = confirmAllHtml(st.filter, review.length, ro);
         // For recipients: the order of the people is the gift's tour (spec 189 §3).
-        const orderHint = alertOn(list)?.gift ? `<span class="ua-order-hint">${esc(t.alert.orderHint)}</span>` : '';
-        const peopleHead = `<div class="pl-people-head"><span class="pl-people-title">${esc(t.people(ids.length))}</span><span class="pl-head-gap"></span>${seg}${confirmAll}${orderHint}${sortBtn}</div>`;
-        // The section Highlight (spec 189 §1–§4) between the tiles and the people.
+        // A phone: under the head (it scrolls away); a computer: in the head, shortened, whole in its tooltip (§2.6).
+        const gift = !!alertOn(list)?.gift;
+        const orderHint = gift && !narrow ? `<span class="ua-order-hint" title="${esc(t.alert.orderHint)}">${esc(t.alert.orderHint)}</span>` : '';
+        const peopleHint = gift && narrow ? `<p class="ua-order-hint pl-people-hint">${esc(t.alert.orderHint)}</p>` : '';
+        const peopleHead = `<div class="pl-people-head"><span class="pl-people-title">${esc(t.people(ids.length))}</span><span class="pl-head-gap"></span>${seg}${confirmAll}${orderHint}${sortBtn}</div>${peopleHint}`;
+        // The section Highlight (spec 189 §1–§4) between the numbers and the people, folded to its row (K1.13 §2.5).
         const uaSec = alertSectionHtml(list, {
             ro, empty: ids.length === 0,
             noteDraft: st.noteDraft?.listId === list.id ? st.noteDraft.text : null,
             symOpen: st.menu?.kind === 'symbol',
+            line: true, open: st.uaOpen,
         });
         let people: string;
         if (ids.length > 0 && shownIds.length === 0) {
@@ -639,7 +695,9 @@ export const personListsMethods = uiModule({
         }
         const foot = footParts.length ? `<div class="pl-foot">${footParts.join('')}</div>` : '';
 
-        return `${nameRow}${ruleRow}${note}${acts}${tilesHtml}${uaSec}${peopleHead}${people}${foot}`;
+        return narrow
+            ? `${nameRow}${sub}${ruleRow}${note}${acts}${sumHtml}${uaSec}${peopleHead}${people}${foot}`
+            : `${nameRow}${sub}${ruleRow}${note}${sumHtml}${uaSec}${peopleHead}${people}${foot}`;
     },
 
     /**
@@ -1058,6 +1116,8 @@ export const personListsMethods = uiModule({
         if (!list || DataManager.listsReadOnly()) return;
         const a = strings.lists.alert;
         const on = !!list.alert?.on;
+        // Switched on, its grid is in sight at once (§2.5).
+        if (state) state.uaOpen = !on;
         DataManager.setPersonListAlert(listId, { on: !on }, { toast: on ? a.offToast : a.onToast(listDisplayName(list)) });
         this.renderPersonLists();
         this.focusPersonLists('[data-key="ua-toggle"]');
@@ -1301,6 +1361,21 @@ export const personListsMethods = uiModule({
             case 'on-map': if (listId) personListHooks.showOnMap(this, listId); return;
             case 'no-cite': if (listId) personListHooks.openInTable(this, listId, { noSource: true }); return;
             case 'edit-rule': if (listId) personListHooks.editRule?.(this, listId); return;
+            case 'rule-whole':
+            case 'rule-fold': {
+                // The rule or the brief unfolded in place (its whole words, a brief's meta and hint) and folded back (§2.3).
+                const req = el?.dataset.key?.endsWith('-req');
+                st.ruleWhole = act === 'rule-whole' ? (req ? 'req' : 'rule') : null;
+                this.renderPersonLists();
+                this.focusPersonLists(`[data-key="${act === 'rule-whole' ? (req ? 'fold-req' : 'fold-rule') : (req ? 'whole-req' : 'whole-rule')}"]`);
+                return;
+            }
+            case 'ua-edit':
+                // Highlight's grid unfolded under its row and folded back (§2.5).
+                st.uaOpen = !st.uaOpen;
+                this.renderPersonLists();
+                this.focusPersonLists('[data-key="ua-edit"]');
+                return;
             case 'whole-rule': {
                 // A read-only tree: the rule's words unfolded in place.
                 el?.closest('.pl-rule')?.classList.add('is-whole');

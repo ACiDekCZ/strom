@@ -27,7 +27,7 @@ const MILL_WORDS = 'Descendants: Arvid Quellmoser, up to 4 generations · and (b
 test.describe('Custom rules in the lists: a computer', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('the rule in words, two lines with the whole in the tooltip, and where the list came from', async ({ page }) => {
+    test('the rule in words, one line with the whole in the tooltip and Whole rule ›, and where the list came from', async ({ page }) => {
         await seedFamily(page);
         await openList(page, 'l-mill');
         const d = lists(page);
@@ -40,11 +40,19 @@ test.describe('Custom rules in the lists: a computer', () => {
         await expect(rule.locator('.pl-rule-k')).toHaveText('Based on');
         await expect(rule.locator('.pl-rule-v')).toHaveText(MILL_WORDS);
         await expect(rule.locator('.pl-rule-t')).toHaveAttribute('title', MILL_WORDS);
-        // At most two lines.
-        const lines = await rule.locator('.pl-rule-t').evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
-        expect(lines).toBeLessThanOrEqual(2);
+        // One line (spec 189 K1.13 §2.3); the words do not fit, so Whole rule › unfolds them in place and Collapse folds them.
+        const lines = () => rule.locator('.pl-rule-t').evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+        expect(await lines()).toBe(1);
         await expect(rule.locator('.pl-rule-acts .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
-        await expect(rule.locator('.pl-rule-whole')).toHaveCount(0);
+        await expect(rule).toHaveClass(/has-more/);
+        await expect(rule.locator('.pl-rule-whole')).toHaveText('Whole rule ›');
+        await rule.locator('.pl-rule-whole').click();
+        await expect(rule).toHaveClass(/is-whole/);
+        expect(await lines()).toBeGreaterThan(1);
+        await expect(rule.locator('[data-key="fold-rule"]')).toBeFocused();
+        await rule.locator('[data-key="fold-rule"]').click();
+        await expect(rule).toHaveClass(/is-line/);
+        await expect(rule.locator('[data-key="whole-rule"]')).toBeFocused();
         await expect(d.locator('.pl-origin')).toHaveText('From template “From a place and surroundings” · Nov 12, 2026');
 
         await listRow(page, 'l-agent').click();

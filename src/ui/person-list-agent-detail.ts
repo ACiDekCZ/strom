@@ -114,10 +114,10 @@ export function reqMetaText(list: PersonList, withLast: boolean): string {
     return strings.lists.agent.reqMeta(given, lastText || undefined);
 }
 
-/** "Add from the brief" with the AI badge (§5); `offRun` greyed with its reason. */
-export function fillLinkHtml(gate: ListAgentDetailGate, cls = 'pl-link', key = 'pa-fill'): string {
+/** "Add from the brief" with the AI badge (§5); `offRun` greyed with its reason; `title` says what Add does (the brief on one line). */
+export function fillLinkHtml(gate: ListAgentDetailGate, cls = 'pl-link', key = 'pa-fill', title = ''): string {
     const a = strings.lists.agent;
-    const off = gate === 'offRun' ? ` aria-disabled="true" title="${esc(a.offRun)}"` : '';
+    const off = gate === 'offRun' ? ` aria-disabled="true" title="${esc(a.offRun)}"` : title ? ` title="${esc(title)}"` : '';
     return `<button type="button" class="${cls}" data-act="pa-fill" data-key="${key}"${off}>${researchBridgeActionLabel(a.fill, 'list-task')}</button>`;
 }
 
@@ -128,6 +128,13 @@ export interface RequestRowOpts {
     /** The lists cannot be changed here. */
     ro: boolean;
     open: OpenListTask | null;
+    /**
+     * The brief on one line (spec 189 K1.13 §2.3): its words shortened, "Whole brief ›" after them, the links at the
+     * end; the meta and the hint go into the words' tooltip (the hint into Add's too).
+     */
+    line?: boolean;
+    /** The brief unfolded by "Whole brief ›" (§2.3): today's whole block, words not clamped, "Collapse" after them. */
+    whole?: boolean;
 }
 
 /**
@@ -140,7 +147,7 @@ export function requestRowHtml(list: PersonList, o: RequestRowOpts): string {
     const a = strings.lists.agent;
     const links = !o.ro && !listIsAuto(list) && !list.builtin && o.gate !== null;
     const meta = reqMetaText(list, o.gate !== null);
-    const whole = o.narrow ? `<button type="button" class="pl-link pl-rule-whole" data-act="whole-rule" data-key="whole-req">${esc(a.wholeReq)}</button>` : '';
+    const line = !!o.line && !o.whole;
     let acts = '';
     let hint = '';
     if (links) {
@@ -153,15 +160,21 @@ export function requestRowHtml(list: PersonList, o: RequestRowOpts): string {
             acts = `<span class="pa-state">${spin}${esc(pendingStateText(o.open.state))}</span>`
                 + `<button type="button" class="pl-link" data-act="pa-in-queue" data-key="pa-req-queue" data-task="${esc(o.open.task)}">${esc(strings.agentTask.inQueue)}</button>${edit}`;
         } else {
-            acts = fillLinkHtml(o.gate) + edit;
             hint = a.fillHint;
+            acts = fillLinkHtml(o.gate, 'pl-link', 'pa-fill', line ? hint : '') + edit;
         }
     }
-    return `<div class="pl-rule pa-req"><div class="pl-rule-t" title="${esc(req.text)}"><span class="pl-rule-k">${esc(a.reqKey)}</span> <span class="pl-rule-v">${esc(req.text)}</span></div>`
+    // "Whole brief ›" on one line (a computer too) and on a phone; "Collapse" once unfolded by it.
+    const whole = o.whole
+        ? `<button type="button" class="pl-link pl-rule-whole" data-act="rule-fold" data-key="fold-req">${esc(strings.lists.fold)}</button>`
+        : line ? `<button type="button" class="pl-link pl-rule-whole" data-act="rule-whole" data-key="whole-req">${esc(a.wholeReq)}</button>`
+            : o.narrow ? `<button type="button" class="pl-link pl-rule-whole" data-act="whole-rule" data-key="whole-req">${esc(a.wholeReq)}</button>` : '';
+    const title = line ? [req.text, meta, hint].filter(Boolean).join('\n') : req.text;
+    return `<div class="pl-rule pa-req${line ? ' is-line' : ''}${o.whole ? ' is-whole' : ''}"><div class="pl-rule-t" title="${esc(title)}"><span class="pl-rule-k">${esc(a.reqKey)}</span> <span class="pl-rule-v">${esc(req.text)}</span></div>`
         + whole
-        + (meta ? `<div class="pa-req-meta">${esc(meta)}</div>` : '')
+        + (meta && !line ? `<div class="pa-req-meta">${esc(meta)}</div>` : '')
         + (acts ? `<div class="pl-rule-acts">${acts}</div>` : '')
-        + (hint ? `<div class="pa-req-hint">${esc(hint)}</div>` : '')
+        + (hint && !line ? `<div class="pa-req-hint">${esc(hint)}</div>` : '')
         + '</div>';
 }
 

@@ -277,7 +277,7 @@ test.describe('Templates: a computer', () => {
         });
         const d = lists(page);
         await d.locator('.pl-row', { hasText: 'Ancestors – Gustav' }).click();
-        await expect(d.locator('.pl-rule .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
+        await expect(d.locator('.pl-rule .pl-rule-acts .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
 
         // From the detail: the builder with the rule's one condition, a row "and choose a condition…", the catalog open.
         await d.locator('.pl-rule [data-act="add-condition"]').click();
@@ -326,7 +326,7 @@ test.describe('Templates: a computer', () => {
 
         // The detail says the custom rule in words; Edit rule… opens it with both conditions.
         await expect(d.locator('.pl-rule .pl-rule-v')).toContainText('women');
-        await expect(d.locator('.pl-rule .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
+        await expect(d.locator('.pl-rule .pl-rule-acts .pl-link')).toHaveText(['Edit rule…', 'Add condition…']);
         await d.locator('.pl-rule [data-act="edit-rule"]').click();
         await expect(f).toBeVisible();
         await expect(f.locator('.plr-row')).toHaveCount(2);
@@ -357,7 +357,7 @@ test.describe('Templates: a computer', () => {
         await d.locator('.pl-menu [data-run="freeze"]').click();
         await expect(d.locator('.pl-badge')).toHaveText('Fixed list');
         await expect(d.locator('.pl-rule .pl-rule-k')).toHaveText('Created from');
-        await expect(d.locator('.pl-rule .pl-link')).toHaveText(['Add from the rule', 'Add condition…']);
+        await expect(d.locator('.pl-rule .pl-rule-acts .pl-link')).toHaveText(['Add from the rule', 'Add condition…']);
         await d.locator('.pl-more').click();
         await expect(d.locator('.pl-menu [data-act="menu-run"]').filter({ hasText: /Add condition|Tick off done|Keep by the rule/ }))
             .toHaveText(['Add condition…', 'Tick off done', 'Keep by the ruleWorked out again from the rule']);
