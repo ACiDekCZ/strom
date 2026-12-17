@@ -256,6 +256,8 @@ function yesNo(v: boolean): CellValue {
  * mode (body.browse-mode, spec 153) only the lists for recipients.
  */
 function tableAlerts(ctx: TableContext, id: string): readonly AlertMark[] {
+    // No list highlights: the lineage index is not built for it (most trees).
+    if (!ctx.data?.personLists?.some(l => l.alert?.on)) return [];
     const browse = typeof document !== 'undefined' && !!document.body?.classList.contains('browse-mode');
     return alertIndex(ctx.lineage().index, { mode: browse ? 'browse' : 'edit', where: 'table' }).get(id as PersonId) ?? [];
 }
