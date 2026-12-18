@@ -28,7 +28,9 @@ import { decideReasonHtml } from './decide-reason.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { researchLinkMark } from '../research-link.js';
 import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
-import { researchDateLabel } from './research-ui.js';
+import { researchDateLabel, researchSession } from './research-ui.js';
+import { reviewItemsOf, reviewMarkedBy } from './review-waiting-ui.js';
+import { inDeviceMode } from './device-mode-ui.js';
 import { researchSendMode } from './research-sync-ui.js';
 import { conflictShield, decidedByWords } from './conflict-decide-ui.js';
 import { uiModule } from './module.js';
@@ -335,6 +337,19 @@ export const hypothesisDecideMethods = uiModule({
                 <div class="prc-foot prh-foot">${big}${stays}${reason}${codeStep ? code + line : line}${button || cancel || toTerminal || cancelChange ? `
                     <div class="prc-send-row">${cancelChange}${cancel}${toTerminal}${button}</div>` : ''}
                 </div>`;
+    },
+
+    /**
+     * "The decision marked n tasks to reconsider ›" (spec 194 U4 §4): the research's tasks to reconsider whose
+     * change is this hypothesis, whoever decided it (here, in the terminal); a click opens the overview's group
+     * searched for the hypothesis. None marked, a device (no overview) or a hypothesis without its H…: nothing.
+     */
+    researchHypothesisReviewHtml(h: ResearchHypothesis): string {
+        if (!h.id || inDeviceMode()) return '';
+        const n = reviewMarkedBy(reviewItemsOf(researchSession()), 'hypothesis', h.id).length;
+        if (n === 0) return '';
+        return `
+                    <p class="mvc-review"><button type="button" class="link-button" data-review-hypo="${esc(h.id)}">${esc(strings.research.reconsider.cardLine(n))}</button></p>`;
     },
 
     /**

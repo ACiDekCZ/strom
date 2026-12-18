@@ -678,7 +678,7 @@ export const personResearchMethods = uiModule({
                     <summary class="person-research-hypo-head">
                         <span class="person-research-hypo-title">${esc(h.title)}</span>
                         ${metaHtml ? `<span class="person-research-hypo-meta">${metaHtml}</span>` : ''}
-                    </summary>${reasonHtml}
+                    </summary>${reasonHtml}${open ? '' : this.researchHypothesisReviewHtml(h)}
                     ${rows ? `<div class="person-research-variants" role="list" aria-label="${esc(h.title)}">${rows}</div>` : ''}
                     ${!rows && h.note ? `<p class="person-research-hypo-note">${esc(h.note)}</p>` : ''}${mergeHtml}
                     <div class="person-research-hypo-actions">${linkHtml}</div>
@@ -798,6 +798,10 @@ export const personResearchMethods = uiModule({
         const buttons: string[] = [];
         // Decided here: the reason and Send, or what the research wrote (above Change and Reopen).
         if (plan.direct) underHtml += this.researchHypothesisDirectFootHtml(h, plan);
+        // Tasks the decision marked to reconsider (spec 194 U4 §4): under the result shown here, else under the reason.
+        const reviewLine = this.researchHypothesisReviewHtml(h);
+        const resultShown = !!plan.direct?.result && !!h.id && this.researchHypothesisCardState(h.id)?.kind === 'done';
+        if (resultShown) underHtml += reviewLine;
         if (plan.foot && !plan.direct) {
             if (plan.foot.none) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="abandon"${act(r.hypoNone, plan.foot.none)}>${researchActionLabel(r.hypoNone, terminal)}</button>`);
             if (plan.foot.leave) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="keep-open"${act(r.hypoLeave, plan.foot.leave)}>${researchActionLabel(r.hypoLeave, terminal)}</button>`);
@@ -828,7 +832,7 @@ export const personResearchMethods = uiModule({
                     <summary class="person-research-hypo-head">
                         <span class="person-research-hypo-title">${esc(h.title)}</span>
                         ${metaHtml ? `<span class="person-research-hypo-meta">${metaHtml}</span>` : ''}
-                    </summary>${headHtml}
+                    </summary>${headHtml}${resultShown ? '' : reviewLine}
                     ${rows ? `<div class="person-research-variants" role="list" aria-label="${esc(h.title)}">${choiceRows.before}${rows}${choiceRows.after}</div>` : ''}
                     ${!rows && h.note ? `<p class="person-research-hypo-note">${esc(h.note)}</p>` : ''}${proposalNoneHtml}${underHtml}
                 </details>`;
@@ -1056,6 +1060,14 @@ export const personResearchMethods = uiModule({
             const source = target.closest<HTMLButtonElement>('.prv-source');
             if (source) {
                 this.showSourceViewer(source.dataset.source ?? '', { personId });
+                return;
+            }
+            // "The decision marked n tasks to reconsider ›" (spec 194 U4 §4): the card closes, the overview's group opens searched.
+            const reviewBtn = target.closest<HTMLElement>('[data-review-hypo]');
+            if (reviewBtn) {
+                const search = reviewBtn.dataset.reviewHypo ?? '';
+                this.closePersonResearchDialog();
+                this.showOverviewReview({ search });
                 return;
             }
             if (!hypo) return;

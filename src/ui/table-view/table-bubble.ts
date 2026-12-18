@@ -52,6 +52,7 @@ function esc(text: string): string {
 
 /** An item's tag after its title: "Decided", "to review" (a conflict marked for review, spec 117 §8). */
 function tagHtml(tag: NonNullable<ResearchBubbleItem['tags']>[number]): string {
+    if (tag === 'reconsider') return ` <span class="rvw-qtag">${esc(strings.research.reconsider.tag)}</span>`;
     return tag === 'review'
         ? ` <span class="prc-review-tag">${esc(strings.research.review.reviewTag)}</span>`
         : ` <span class="person-research-open-tag prc-tag--done">${esc(strings.conflict.decidedTag)}</span>`;

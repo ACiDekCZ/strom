@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewDiffHtml, reviewGroupOf, reviewRowsShown,
-    reviewRunWindowState, reviewSearch, reviewTodoCount,
+    reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue,
 } from '../ui/review-waiting-ui.js';
 import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, syncReview, type ReviewHolder } from '../research-review-write.js';
 import { reviewGroupIndex } from '../research-waiting.js';
@@ -161,5 +161,31 @@ describe('the run of the agent (spec 194 U4 §1)', () => {
         applyReviewRunWindowState({ own: [], stopping: [], agentless: [] });
         expect(reviewRunWindowState().stopping).toEqual([]);
         resetReviewRows();
+    });
+});
+
+describe('the tasks to reconsider elsewhere (spec 194 U4 §4)', () => {
+    const live = (o: Partial<LiveReview> = {}): LiveReview => ({ rev: 'a1', count: 5, human: 2, proposed: 1, ...o });
+
+    it('out of the queue: the research\'s count, else those no person\'s; none without task.review', () => {
+        const on = ['task.review'];
+        expect(reviewOutOfQueue(session({ features: on, review: live(), queueCounts: { review: 4 } as LiveSession['queueCounts'] }))).toBe(4);
+        expect(reviewOutOfQueue(session({ features: on, review: live() }))).toBe(3);
+        expect(reviewOutOfQueue(session({ features: on, review: live({ count: 2, human: 2 }) }))).toBe(0);
+        expect(reviewOutOfQueue(session({ features: [], review: live() }))).toBe(0);
+        expect(reviewOutOfQueue(session({ features: on }))).toBe(0);
+    });
+
+    it('the tasks a hypothesis marked, from the list read with task.review', () => {
+        const items = [
+            item('T0412', 'a'), item('T0451', 'b', { review: { at: 'x', changes: [{ kind: 'conflict', ref: 'X0003', at: 'x' }] } }),
+            item('T0460', 'c', { review: { at: 'x', changes: [{ kind: 'conflict', ref: 'X0003', at: 'x' }, { kind: 'hypothesis', ref: 'H0012', at: 'x', outcome: 'B' }] } }),
+        ];
+        expect(reviewMarkedBy(items, 'hypothesis', 'H0012').map(x => x.task)).toEqual(['T0412', 'T0460']);
+        expect(reviewMarkedBy(items, 'hypothesis', 'H0099')).toEqual([]);
+        expect(reviewMarkedBy(null, 'hypothesis', 'H0012')).toEqual([]);
+        expect(reviewItemsOf(session({ features: ['task.review'], reviewItems: items }))).toBe(items);
+        expect(reviewItemsOf(session({ features: [], reviewItems: items }))).toEqual([]);
+        expect(reviewItemsOf(null)).toEqual([]);
     });
 });

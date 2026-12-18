@@ -22,7 +22,8 @@ import { isOpenHypothesis } from '../../view-links.js';
 import { personStoryState } from '../../card-signals.js';
 import { revertAvailability, wasRowModel } from '../../origin-was.js';
 import { shownName } from '../../person-name.js';
-import { strings } from '../../strings.js';
+import { getCurrentLanguage, strings } from '../../strings.js';
+import { phoneReviewChangeText } from '../phone-review.js';
 import { answeredWhereWhen } from '../waiting-answer-form.js';
 import type { ResearchSignal } from './table-model.js';
 import {
@@ -33,7 +34,7 @@ import {
 // ==================== TYPES ====================
 
 /** The sections of §16.4 (`info`: a research column without its own section, its cell in words). */
-export type ResearchBubbleSectionId = 'wait' | 'answered' | 'conf' | 'hyp' | 'agent' | 'tasks' | 'mat' | 'line' | 'orig' | 'avail' | 'info';
+export type ResearchBubbleSectionId = 'wait' | 'answered' | 'conf' | 'hyp' | 'agent' | 'tasks' | 'review' | 'mat' | 'line' | 'orig' | 'avail' | 'info';
 
 /**
  * What an action does (the table's UI runs it):
@@ -45,6 +46,7 @@ export type ResearchBubbleSectionId = 'wait' | 'answered' | 'conf' | 'hyp' | 'ag
  * - `reviewHypothesis`: the research's link `hypothesis` (`hypothesisId`; `link`);
  * - `follow`: follow the research live (`link` live);
  * - `openTask`: the research's link `task` of a queued task (`taskId`; `link`);
+ * - `reconsider`: the Research overview at the tasks to reconsider, searched for the first one (`taskId`);
  * - `materials`: the person's materials (`personId`);
  * - `showLine`: the Family view with the line or side branch highlighted (`lineId` / `branchId`);
  * - `changeInResearch`: the research's overview on the line (`lineId`);
@@ -54,7 +56,7 @@ export type ResearchBubbleSectionId = 'wait' | 'answered' | 'conf' | 'hyp' | 'ag
  */
 export type ResearchBubbleActionId =
     | 'waitAnswer' | 'storyCompare' | 'waitingPanel' | 'decide' | 'knows' | 'reviewHypothesis' | 'follow' | 'openTask'
-    | 'materials' | 'showLine' | 'changeInResearch' | 'revert' | 'source' | 'archive' | 'answerEdit' | 'answerUndo';
+    | 'materials' | 'showLine' | 'changeInResearch' | 'revert' | 'source' | 'archive' | 'answerEdit' | 'answerUndo' | 'reconsider';
 
 /**
  * How an action runs: `app` stays in the app, `link` launches a research link (`link`), `bridge` asks the
@@ -94,8 +96,8 @@ export interface ResearchBubbleItem {
     actions: ResearchBubbleAction[];
     /** A sent item waiting for a reply from outside (§16.10 item 5): information only. */
     fromOutside?: boolean;
-    /** Tags after the title: "Decided", "to review" (a conflict marked for review, spec 117 §8). */
-    tags?: ('decided' | 'review')[];
+    /** Tags after the title: "Decided", "to review" (a conflict marked for review, spec 117 §8); "to reconsider" (a task marked, spec 194 U4 §4). */
+    tags?: ('decided' | 'review' | 'reconsider')[];
 }
 
 export interface ResearchBubbleSection {
@@ -129,7 +131,7 @@ export interface ResearchBubbleCaps {
 }
 
 /** The order of the summary bubble (§16.4): the most urgent first, materials last. */
-export const RESEARCH_BUBBLE_ORDER: readonly ResearchBubbleSectionId[] = ['wait', 'answered', 'conf', 'hyp', 'agent', 'tasks', 'line', 'orig', 'avail', 'mat'];
+export const RESEARCH_BUBBLE_ORDER: readonly ResearchBubbleSectionId[] = ['wait', 'answered', 'conf', 'hyp', 'review', 'agent', 'tasks', 'line', 'orig', 'avail', 'mat'];
 
 /** The section of each research column with its own one; any other column shows its cell in words (`info`). */
 const COLUMN_SECTION: Partial<Record<ResearchColumnId, ResearchBubbleSectionId>> = {
@@ -277,6 +279,36 @@ function hypSection(env: ResearchTableEnv, p: Person): ResearchBubbleSection | n
     }
     const title = open.length > 0 || byAgent.length > 0 ? R.hypTitle(open.length) : R.questionTitle;
     return { id: 'hyp', title, signal: open.length > 0 || question ? 'q' : undefined, items, actions: [appAction('knows', R.knows, p.id)] };
+}
+
+/**
+ * Tasks to reconsider about the person (spec 194 U4 §4, N12): each task's wording, its T…, "to reconsider" and
+ * what changed since; "Reconsider ›" opens the overview's group searched for the first one (in the app).
+ */
+function reviewSection(env: ResearchTableEnv, p: Person): ResearchBubbleSection | null {
+    if (dataOnly(env) || !env.input.live || !p.refn) return null;
+    const list = env.reviewed.get(p.refn) ?? [];
+    if (list.length === 0) return null;
+    const k = strings.research.reconsider;
+    const lower = getCurrentLanguage() !== 'de';
+    const items: ResearchBubbleItem[] = list.map(item => {
+        const first = item.review.changes[0];
+        let line = '';
+        if (first) {
+            const people: Record<string, { name: string }> = {};
+            for (const ref of [first.ref, first.outcome]) {
+                const q = ref ? env.byRefn.get(ref) : undefined;
+                if (ref && q) people[ref] = { name: shownName(q) };
+            }
+            const text = phoneReviewChangeText(first, people);
+            line = `${item.state === 'dropped' ? k.sinceDrop : k.since} ${lower && text ? text[0].toLocaleLowerCase() + text.slice(1) : text}`;
+        }
+        return { title: item.text, ref: item.task, tags: ['reconsider'], lines: line ? [line] : [], actions: [] };
+    });
+    return {
+        id: 'review', title: k.bubbleTitle(list.length), items,
+        actions: [appAction('reconsider', k.bubbleAct, p.id, { taskId: list[0].task })],
+    };
 }
 
 /** The line a person stands in, in words ("G0001 Ancestors of …"), for the agent's section. */
@@ -441,6 +473,7 @@ function section(env: ResearchTableEnv, p: Person, id: ResearchBubbleSectionId, 
         case 'hyp': return hypSection(env, p);
         case 'agent': return agentSection(env, p);
         case 'tasks': return tasksSection(env, p);
+        case 'review': return reviewSection(env, p);
         case 'mat': return matSection(env, p);
         case 'line': return lineSection(env, p);
         case 'orig': return origSection(env, p, caps);

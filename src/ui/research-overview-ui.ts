@@ -114,7 +114,7 @@ import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
-import { REVIEW_OPEN_KEY, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
+import { REVIEW_OPEN_KEY, askReviewDropOf, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
 /**
@@ -836,6 +836,56 @@ export const researchOverviewMethods = uiModule({
         li.scrollIntoView({ block: 'nearest' });
         li.querySelector<HTMLElement>('.research-overview__waiting-row')?.focus({ preventScroll: true });
         return true;
+    },
+
+    /**
+     * The tasks to reconsider shown (spec 194 U4 §4: "Show ›" over the Queue, a person's task's "Give up…", the
+     * Table's "Reconsider ›", a hypothesis' card): the overview at Awaiting action, the group under Decide unfolded
+     * (a filter, place, phase or scope that hides it goes), `search` typed into the section's search ("H0012",
+     * "T0412"), the group's band focused; `ask`: that person's task searched and its row asking before it is given
+     * up. The overview in its own window, or Awaiting action in its section's window: that window comes forward.
+     */
+    showOverviewReview(opts: { search?: string; ask?: string } = {}): void {
+        if (!guardEdit('research')) return;
+        if (overviewInWindow()) {
+            focusOverviewWindow();
+            return;
+        }
+        if (sectionWindowsOpen().has('waiting')) {
+            focusSectionWindow('waiting');
+            return;
+        }
+        if (!this.isResearchOverviewOpen()) this.openResearchOverview();
+        const s = drawnSession();
+        if (!s) return;
+        s.waitingScope = null;
+        const sections = storedWaitingSections();
+        if (sections.length > 0 && !sections.includes('decide')) storeWaitingSections([]);
+        const pp = waitingPlacePhaseOf(s);
+        if (pp.places.length > 0 || (pp.phases.length > 0 && !pp.phases.includes('todo'))) clearWaitingPlacePhase(s);
+        const text = opts.ask ?? opts.search ?? '';
+        if (text) {
+            const L = strings.live;
+            const search = overviewSearches.ensure({
+                section: 'waiting', mode: 'local',
+                placeholder: L.waitingSearchPlaceholder, ariaLabel: L.waitingSearchAria(strings.research.waiting),
+                onInput: () => this.renderResearchOverview(),
+                onArrowDown: () => false,
+            });
+            search.input.value = text;
+            search.searchOpen.delete('phase:todo');
+            search.searchOpen.delete(REVIEW_OPEN_KEY);
+        } else if (overviewSearches.text('waiting').trim()) overviewSearches.drop('waiting');
+        s.waitingView.open.set('phase:todo', true);
+        s.waitingView.open.set(REVIEW_OPEN_KEY, true);
+        if (opts.ask) askReviewDropOf(opts.ask);
+        this.showOverviewWaiting();
+        // The row asking focuses its Give up itself; else the group's band.
+        if (opts.ask && document.querySelector(`#research-overview .rvw-item[data-id="${CSS.escape(opts.ask)}"]`)) return;
+        const band = document.querySelector<HTMLElement>('#research-overview .rvw-head button[data-group="review"]');
+        if (!band) return;
+        band.scrollIntoView({ block: 'nearest' });
+        band.focus({ preventScroll: true });
     },
 
     /** "Awaiting action" in the open overview, shown until it closes (the choice stays), in view and focused. */

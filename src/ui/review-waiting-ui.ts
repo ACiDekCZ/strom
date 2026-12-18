@@ -52,6 +52,7 @@ import { directionRefusedText } from './research-directions-ui.js';
 import { personByRefn } from './research-offline-ui.js';
 import { el, overviewViewing, researchDateLabel, researchSession, type LiveSession } from './research-ui.js';
 import { RowBusy } from './row-busy.js';
+import { phoneReviewChangeText } from './phone-review.js';
 import { busyStatusEl } from './busy.js';
 import {
     clearDecideBatchRun, clearDecideSelection, decideBatchSummary, decideSelection, pruneDecideSelection, reviewPartsText,
@@ -114,6 +115,44 @@ export function resetReviewRows(): void {
     runAsking = false;
     reviewSkipped.clear();
     reviewConfirm = null;
+}
+
+/**
+ * A person's task to ask in its row before it is given up (spec 194 U4 §4: "Give up…" of its ⋯ in the Queue): the
+ * row asks as its own Give up asks; another row asking stops asking.
+ */
+export function askReviewDropOf(task: string): void {
+    reviewAsking = { task, what: 'drop' };
+}
+
+/** The tasks to reconsider a change marked (a hypothesis decided: `hypothesis`, its H…). */
+export function reviewMarkedBy(items: readonly ReviewItem[] | null | undefined, kind: ReviewChange['kind'], ref: string): ReviewItem[] {
+    return (items ?? []).filter(x => x.review.changes.some(c => c.kind === kind && c.ref === ref));
+}
+
+/** The research's tasks to reconsider read now (none without `task.review`). */
+export function reviewItemsOf(s: LiveSession | null | undefined): readonly ReviewItem[] {
+    return s?.features?.includes(TASK_REVIEW_FEATURE) ? s.reviewItems ?? [] : [];
+}
+
+/**
+ * "Out of the queue to reconsider: n" over the Queue (§4): the tasks marked that stand outside it — the research's
+ * `queueCounts.review`, else the marked ones that are no person's (those stay queued). 0: nothing said.
+ */
+export function reviewOutOfQueue(s: LiveSession | null | undefined): number {
+    if (!s?.features?.includes(TASK_REVIEW_FEATURE) || !s.review) return 0;
+    return Math.max(0, s.queueCounts?.review ?? s.review.count - s.review.human);
+}
+
+/** A change's sentence in plain words, by the tree's names (the queue's note, the Table's bubble). */
+export function reviewChangePlain(c: ReviewChange): string {
+    const refs = [c.ref, c.outcome].filter((x): x is string => !!x);
+    const people: Record<string, { name: string }> = {};
+    for (const ref of refs) {
+        const p = personByRefn(ref);
+        if (p) people[ref] = { name: shownName(p) };
+    }
+    return phoneReviewChangeText(c, people);
 }
 
 /** What the main window knows of the runs (asked there, stopping, refused for want of an agent): the overview's window draws it. */
@@ -1188,6 +1227,72 @@ export const reviewWaitingMethods = uiModule({
         this.reviewReadAgain(now, r.rev);
         this.researchStatusAfterWrite(now);
         return true;
+    },
+
+    /**
+     * The followed research's list of tasks to reconsider read anew (§4): the panel and the overview, an open
+     * hypothesis' card (its "marked n tasks" line) and the Table's bubbles and Research column follow it.
+     */
+    reviewListChanged(): void {
+        this.renderLivePanel();
+        this.refreshResearchHypothesisCards();
+        this.tableResearchAgentChanged();
+    },
+
+    /**
+     * Over the Queue (§4): "Out of the queue to reconsider: n · Show ›" — Show opens What waits with the group
+     * unfolded and its band focused. Null: none outside the queue.
+     */
+    reviewQueueOutEl(s: LiveSession): HTMLElement | null {
+        const n = reviewOutOfQueue(s);
+        if (n <= 0) return null;
+        const k = strings.research.reconsider;
+        const p = el('p', 'rvw-qout');
+        p.appendChild(el('span', undefined, k.queueOut(n)));
+        const show = p.appendChild(el('button', 'link-button rvw-qout-show', k.show));
+        show.type = 'button';
+        show.onclick = () => this.showOverviewReview();
+        return p;
+    },
+
+    /**
+     * A queued task marked to reconsider (a person's task, §4): "to reconsider" after its text and, under it, the
+     * first change in one quiet sentence (when the list is read).
+     */
+    appendReviewQueueMark(text: HTMLElement, s: LiveSession, q: { id: string; review?: { count: number } }): void {
+        if (!q.review || !s.features?.includes(TASK_REVIEW_FEATURE)) return;
+        const k = strings.research.reconsider;
+        text.appendChild(el('span', 'rvw-qtag', k.tag));
+        const first = s.reviewItems?.find(x => x.task === q.id)?.review.changes[0];
+        if (first) text.appendChild(el('span', 'rvw-qwhy', reviewChangePlain(first)));
+    },
+
+    /**
+     * "Keep" of a marked task's ⋯ in the Queue (§4): the same write as its row's Keep (`POST review keep`), the
+     * mark leaves the queue's row at once; a refusal is said in a toast.
+     */
+    async reviewQueueKeep(task: string): Promise<void> {
+        const s = researchSession();
+        if (!s) return;
+        const q = s.queue.find(x => x.id === task);
+        const item: ReviewItem = s.reviewItems?.find(x => x.task === task) ?? {
+            task, text: q?.text ?? task, state: 'open', human: true, created: '', review: { at: '', changes: [] },
+        };
+        if (!this.reviewDecideOn(s)) return;
+        const ok = await this.reviewDecide(item, 'keep');
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId) return;
+        if (ok) {
+            now.queue = now.queue.map(x => {
+                if (x.id !== task || !x.review) return x;
+                const { review: _gone, ...rest } = x;
+                return rest;
+            });
+            this.renderLivePanel();
+            return;
+        }
+        const problem = reviewProblems.get(task);
+        if (problem) this.showToast(problem, TOAST_MS, { kind: 'review' });
     },
 });
 

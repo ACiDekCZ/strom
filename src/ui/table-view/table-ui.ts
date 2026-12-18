@@ -779,12 +779,13 @@ export const tableMethods = uiModule({
         const done = [...now.done].filter(([, t]) => at - t < AGENT_DONE_MS);
         this.tableAgentDoneLater(done.length ? Math.min(...done.map(([, t]) => t)) + AGENT_DONE_MS - at : null);
         const key = [
-            data, rev, m, kind, readOnly, now.live, now.followed, now.waiting, now.working, now.queue, done.join(';'), places,
+            data, rev, m, kind, readOnly, now.live, now.followed, now.waiting, now.working, now.queue, now.review, done.join(';'), places,
             b && b !== 'same' ? b.base : b, b && b !== 'same' ? b.key : '',
         ];
         if (researchMemo && sameKey(researchMemo.key, key)) return researchMemo.env;
         const input: ResearchTableInput = {
             kind, readOnly, live: now.live, followed: now.followed, waiting: now.waiting, working: now.working, queue: now.queue, done: new Map(done),
+            ...(now.review ? { review: now.review } : {}),
             livePlaces: places, unsent: new LazyUnsent(() => this.researchChangesNow()),
             conflictsOf: researchConflictsNow, materialsOf: materialsCountNow,
             generationOf: id => m.ctx.generations().get(id), now: at,
@@ -819,7 +820,7 @@ export const tableMethods = uiModule({
         if (TreeRenderer.getViewMode() !== 'table' || !researchMemo) return;
         const now = researchTableLive();
         const drawn = researchMemo.env.input;
-        if (drawn.live === now.live && drawn.working === now.working && drawn.queue === now.queue) return;
+        if (drawn.live === now.live && drawn.working === now.working && drawn.queue === now.queue && drawn.review === now.review) return;
         redrawTable(el => this.renderTableView(el));
     },
 

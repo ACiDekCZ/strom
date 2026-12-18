@@ -241,7 +241,7 @@ describe('the summary bubble (rSum)', () => {
         const order = ids(b).map(id => RESEARCH_BUBBLE_ORDER.indexOf(id));
         expect(order).toEqual([...order].sort((a, c) => a - c));
         expect(RESEARCH_BUBBLE_ORDER[RESEARCH_BUBBLE_ORDER.length - 1]).toBe('mat');
-        expect(RESEARCH_BUBBLE_ORDER.slice(0, 6)).toEqual(['wait', 'answered', 'conf', 'hyp', 'agent', 'tasks']);
+        expect(RESEARCH_BUBBLE_ORDER.slice(0, 7)).toEqual(['wait', 'answered', 'conf', 'hyp', 'review', 'agent', 'tasks']);
     });
 
     it('a person with an agent, tasks and a line', () => {
@@ -406,5 +406,39 @@ describe('conflicts marked for review (spec 117 §8)', () => {
     it('a decided one without the mark stays out, as before', () => {
         const { env, P } = setup({ conflictsOf: () => [{ ...marked('decided'), review: undefined }] });
         expect(ids(researchBubble(env, P('P0006'), 'rConf'))).not.toContain('conf');
+    });
+});
+
+describe('tasks to reconsider (spec 194 U4 §4)', () => {
+    const change = { kind: 'hypothesis' as const, ref: 'H0012', at: '2026-11-10T09:00:00Z', outcome: 'C' };
+    const review = [
+        { task: 'T0412', text: 'Najít křest v matrice', state: 'open' as const, persons: ['P0013', 'P0005'], review: { at: change.at, changes: [change] } },
+        { task: 'T0451', text: 'Dohledat úmrtí', state: 'dropped' as const, persons: ['P0013'], review: { at: change.at, changes: [change] } },
+        { task: 'T0460', text: 'Bez osoby', state: 'open' as const, review: { at: change.at, changes: [] } },
+    ];
+
+    it('the person\'s bubble: each task with its number, the tag and what changed; Reconsider › in the app for the first', () => {
+        const { env, P } = setup({ review });
+        const b = researchBubble(env, P('P0013'), 'rSum')!;
+        const s = b.sections.find(x => x.id === 'review')!;
+        expect(s.title).toBe(strings.research.reconsider.bubbleTitle(2));
+        expect(s.items.map(i => [i.title, i.ref, i.tags])).toEqual([
+            ['Najít křest v matrice', 'T0412', ['reconsider']], ['Dohledat úmrtí', 'T0451', ['reconsider']],
+        ]);
+        expect(s.items[0].lines).toEqual([`${strings.research.reconsider.since} hypotéza H0012 rozhodnuta: C`]);
+        expect(s.items[1].lines[0]).toMatch(new RegExp(`^${strings.research.reconsider.sinceDrop}`));
+        expect(s.actions).toEqual([expect.objectContaining({ id: 'reconsider', via: 'app', mark: null, taskId: 'T0412' })]);
+        // After the hypotheses, before the agent and the queue.
+        expect(ids(b).indexOf('review')).toBeGreaterThan(ids(b).indexOf('hyp'));
+    });
+
+    it('the Research column counts them as tasks; none without the live research, in an archive or a read-only copy', () => {
+        const { env, P } = setup({ review, queue: [] });
+        expect(researchCell(env, P('P0005'), 'rSum').research).toMatchObject({ signal: 'wait' });
+        expect(researchCell(env, P('P0005'), 'rSum').research?.export).toContain(strings.table.res.sum.queued);
+        expect(ids(researchBubble(setup({ review, live: false }).env, P('P0013'), 'rSum'))).not.toContain('review');
+        expect(ids(researchBubble(setup({ review, kind: 'archive' }).env, P('P0013'), 'rSum'))).not.toContain('review');
+        expect(ids(researchBubble(setup({ review, readOnly: true }).env, P('P0013'), 'rSum'))).not.toContain('review');
+        expect(ids(researchBubble(setup().env, P('P0013'), 'rSum'))).not.toContain('review');
     });
 });

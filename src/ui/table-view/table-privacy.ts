@@ -94,6 +94,7 @@ export function protectedResearchEnv(env: ResearchTableEnv, data: StromData): Re
         ...(input.waiting ? { waiting: scrubItem(input.waiting, scrub) } : {}),
         ...(input.working ? { working: scrubItem(input.working, scrub) } : {}),
         ...(input.queue ? { queue: scrubItem(input.queue, scrub) } : {}),
+        ...(input.review ? { review: scrubItem(input.review, scrub) } : {}),
         ...(conflictsOf ? { conflictsOf: id => { const list = conflictsOf(id); return list ? scrubItem(list, scrub) : list; } } : {}),
     };
     return researchTableEnv(data, safe);

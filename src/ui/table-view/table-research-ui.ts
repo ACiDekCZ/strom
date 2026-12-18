@@ -153,6 +153,10 @@ export const tableResearchMethods = uiModule({
                 if (s && q?.answered && queueAnswerEditable(s)) this.openQueueAnswerDialog(s, q, a.id === 'answerEdit' ? 'edit' : 'undo');
                 return;
             }
+            case 'reconsider':
+                // The tasks to reconsider (spec 194 U4 §4): the overview's group, searched for the first one.
+                this.showOverviewReview(a.taskId ? { search: a.taskId } : {});
+                return;
             case 'reviewHypothesis':
             case 'openTask':
                 this.launchTableResearchLink(a);

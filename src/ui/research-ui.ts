@@ -1419,6 +1419,8 @@ export interface ResearchTableLive {
     followed: boolean;
     /** The followed research's lines' places, as read (null: none). */
     places: DirectionPlaces | null;
+    /** The tasks to reconsider of the followed research (`task.review`, spec 194 U4 §4); absent: none read. */
+    review?: readonly ReviewItem[];
 }
 
 const NO_DONE: ReadonlyMap<string, number> = new Map();
@@ -1459,7 +1461,8 @@ export function researchTableLive(): ResearchTableLive {
     const s = followedHere();
     if (s) {
         const base = s.bridge.base || null;
-        return { live: true, waiting: s.waiting, working: s.working, queue: s.queue, done: agentDone, base, followed: true, places: base ? directionPlacesKept(base) : null };
+        return { live: true, waiting: s.waiting, working: s.working, queue: s.queue, done: agentDone, base, followed: true, places: base ? directionPlacesKept(base) : null,
+            ...(s.features?.includes(TASK_REVIEW_FEATURE) && s.reviewItems?.length ? { review: s.reviewItems } : {}) };
     }
     const treeId = DataManager.getCurrentTreeId();
     const researchId = treeId && !DataManager.isViewMode() ? TreeManager.getTreeMetadata(treeId)?.research?.id : undefined;
@@ -5151,7 +5154,7 @@ export const researchUiMethods = uiModule({
         // Tasks to look at again changed (spec 194 U4, `task.review`): the list read by its new print.
         es.addEventListener('review', (e) => {
             this.liveBridgeBack(s);
-            if (s.features?.includes(TASK_REVIEW_FEATURE)) noteReviewEvent(s, s.bridge.base, payload(e), () => this.renderLivePanel());
+            if (s.features?.includes(TASK_REVIEW_FEATURE)) noteReviewEvent(s, s.bridge.base, payload(e), () => this.reviewListChanged());
         });
         // A device of the home network paired, connected, gone… (spec 094 P3, device.events).
         es.addEventListener('device', (e) => {
@@ -5458,7 +5461,7 @@ export const researchUiMethods = uiModule({
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
         // Tasks to look at again (spec 194 U4): the list read again when its print changes.
-        syncReview(s, s.bridge.base, status.review, () => this.renderLivePanel());
+        syncReview(s, s.bridge.base, status.review, () => this.reviewListChanged());
         // A task for the agent seen in the queue and gone from it: done, its toast once (spec 173 U4 §3 N3).
         this.noteAgentTasksQueue(s);
         const healthBefore = s.health;
@@ -6829,6 +6832,9 @@ export const researchUiMethods = uiModule({
         }
         // "Select all the filter shows" above the list ("Select all N" added once the pages' count is known).
         const pickHead = picking ? this.queuePickHead(s, [...shownNext, ...shownParked], tagged || !!branch || dirFilter !== 'all', null) : null;
+        // The marked tasks outside the queue (spec 194 U4 §4), the overview only: "Out of the queue to reconsider: n · Show ›".
+        const reviewOut = directions ? this.reviewQueueOutEl(s) : null;
+        if (reviewOut) host.appendChild(reviewOut);
         if (pickHead) host.appendChild(pickHead);
         const ul = el('ul', 'live-panel-list live-queue');
         if (picking) ul.classList.add('is-picking');
@@ -6894,6 +6900,7 @@ export const researchUiMethods = uiModule({
             // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
             this.appendQueueAnswered(text, q, s, directions);
             this.appendQueueInstruction(text, q);
+            this.appendReviewQueueMark(text, s, q);
             const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
@@ -6938,6 +6945,7 @@ export const researchUiMethods = uiModule({
             // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
             this.appendQueueAnswered(text, q, s, directions);
             this.appendQueueInstruction(text, q);
+            this.appendReviewQueueMark(text, s, q);
             const problem = this.taskOrderProblem(q.id) || queuePickProblem(s, q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
@@ -7615,6 +7623,7 @@ export const researchUiMethods = uiModule({
             if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
             appendQueueNote(text, q, s);
             if (!parked) this.appendQueueAnswered(text, q, s, true);
+            this.appendReviewQueueMark(text, s, q);
             // The task's number (lit when it matched), the person who matched, "deferred".
             const how = list.match?.[q.id];
             const meta = el('span', 'live-queue-meta');
@@ -7815,7 +7824,30 @@ export const researchUiMethods = uiModule({
             }
         }
         const viaBridge = taskStateOffered(s);
-        for (const [what, label] of (viaBridge || this.researchLinkAvailable('task') ? [['park', r.park], ['drop', r.drop]] as const : [])) {
+        // A person's task marked to reconsider (spec 194 U4 §4, N7): Keep and "Give up…" (its row in What waits
+        // asks) in place of Give up, then Set aside. Through the bridge, no mark.
+        const reviewTask = !!s && !!q?.review && !!s.features?.includes(TASK_REVIEW_FEATURE);
+        if (reviewTask && s) {
+            const k = r.reconsider;
+            const keepOn = this.reviewDecideOn(s);
+            const rows: [string, string, () => void][] = [
+                ...(keepOn ? [['review-keep', k.keep, () => void this.reviewQueueKeep(task)] as [string, string, () => void]] : []),
+                ['review-drop', k.menuDrop, () => this.showOverviewReview({ ask: task })],
+            ];
+            for (const [what, label, run] of rows) {
+                const item = setResearchActionLabel(el('div', 'context-menu-item'), label, 'none');
+                item.setAttribute('role', 'menuitem');
+                item.tabIndex = -1;
+                item.dataset.action = what;
+                const go = (): void => { this.closeLiveTaskMenu(); run(); };
+                item.onclick = go;
+                item.onkeydown = (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+                };
+                menu.appendChild(item);
+            }
+        }
+        for (const [what, label] of (viaBridge || this.researchLinkAvailable('task') ? reviewTask ? [['park', r.park]] as const : [['park', r.park], ['drop', r.drop]] as const : [])) {
             const item = setResearchActionLabel(el('div', 'context-menu-item'), label, viaBridge ? 'none' : researchLinkMark('task', { taskDo: what }));
             item.setAttribute('role', 'menuitem');
             item.tabIndex = -1;
