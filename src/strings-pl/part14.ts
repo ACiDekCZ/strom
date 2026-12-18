@@ -198,6 +198,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             queuedLook: 'w kolejce: wygląd domu',
             story: 'Opowieść', storyDraft: 'Opowieść – wersja robocza', storyQueued: 'Opowieść w kolejce', storyRunning: 'Opowieść w trakcie pisania',
             look: 'Wygląd', lookUnknown: 'Wygląd – nieznany', lookQueued: 'Wygląd w kolejce', lookRunning: 'Wygląd w trakcie wyszukiwania',
+            location: 'Położenie',
         },
         takeoverNote: 'agent przejmie ją w następnej sesji',
         req: {

@@ -359,6 +359,32 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await expect(menuItems(page).first()).toHaveText('House page');
     });
 
+    test('"Location" among the row\'s tags: a point of the tree on a house not researched, the research\'s point; none without a point (drobnosti 18. 12.)', async ({ page }) => {
+        await setup(page, { rows: [row(), row({ id: 'A0002', key: 'belokamen|4', house: '4',
+            summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0, located: true } })] });
+        const setPoint = (on: boolean) => page.evaluate(({ k, on }) => {
+            window.Strom.DataManager.setHousesUserData({ [k]: on ? { location: { lat: 49.6118, lng: 15.2251, how: 'manual' } } : undefined } as never, 'test');
+        }, { k: KEY, on });
+        const tagOf = (key: string) => page.locator(`#houses-modal .house-row[data-house="${key}"] .house-side .hs-more [data-location="known"]`);
+        // Anna died at čp. 4 too: a house over the threshold, a row with the research's tags (not under "More houses").
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            const anna = (Object.values(dm.getData().persons) as { id: string; firstName: string }[]).find(p => p.firstName === 'Anna')!;
+            dm.updatePerson(anna.id as never, { deathPlace: 'Bělokamen', deathAddress: 'čp. 4', deathDate: '1895' } as never);
+        });
+        await setPoint(true);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await expect(houseRow(page).locator('.hs[data-state="none"]')).toHaveText('not researched');
+        await expect(tagOf(KEY)).toHaveText('Location');
+        await expect(tagOf(KEY)).toHaveClass('hs is-muted');
+        await expect(tagOf('belokamen|4')).toHaveText('Location');
+        await page.evaluate(() => window.Strom.UI.closeHousesWindow());
+        await setPoint(false);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await expect(houseRow(page).locator('.hs[data-state="none"]')).toBeVisible();
+        await expect(tagOf(KEY)).toHaveCount(0);
+    });
+
     test('an older research without house.request: no action anywhere, the house page still there', async ({ page }) => {
         await setup(page, { features: ['house', 'house.material'] });
         await openHouseDetail(page);

@@ -92,6 +92,20 @@ describe('houseStoryLookHtml (T12)', () => {
         expect(text(houseStoryLookHtml({ ...withLook, lookState: { status: null, task: 'running' } }, FEATURES))).toBe('Podoba se hledá');
     });
 
+    it('"Location" for a house with a point: after the story and the look, also with no research row or an older research; none without a point (drobnosti 18. 12.)', () => {
+        setLanguage('cs');
+        expect(text(houseStoryLookHtml(row({ story: { status: 'draft' }, look: { status: 'known' } }), FEATURES, true))).toBe('Vyprávění – návrh Podoba Poloha');
+        expect(text(houseStoryLookHtml(row({}), FEATURES, true))).toBe('Poloha');
+        expect(text(houseStoryLookHtml(row({ story: { status: 'final' } }), ['house'], true))).toBe('Poloha');
+        expect(houseStoryLookHtml(null, null, true)).toBe('<span class="hs-more"><span class="hs is-muted" data-location="known">Poloha</span></span>');
+        expect(houseStoryLookHtml(row({}), FEATURES, false)).toBe('');
+        const words: [Parameters<typeof setLanguage>[0], string][] = [['en', 'Location'], ['de', 'Lage'], ['pl', 'Położenie']];
+        for (const [lang, want] of words) {
+            setLanguage(lang);
+            expect(text(houseStoryLookHtml(null, null, true))).toBe(want);
+        }
+    });
+
     it('en, de, pl', () => {
         const r = row({ story: { status: 'draft' }, look: { status: null, task: { state: 'running' } } });
         setLanguage('en');

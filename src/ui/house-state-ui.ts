@@ -25,6 +25,7 @@ import { uiModule } from './module.js';
 import { overviewChanged } from '../windows/overview-window.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { houseShownPoint } from '../house-page.js';
 
 // Spec 172 §2: switched on from a mark, the list as read (same rev) is drawn again with the research's states.
 onResearchCameUp(function () {
@@ -127,16 +128,26 @@ function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Lan
  * The tags of a house's story and look in the Houses window's row (spec 145 T12, `house.storyState`): one quiet tag
  * each, a live task before what is written ("Story being written" over "Story – draft"); waiting or postponed tasks
  * read as queued. '' without the feature (an older research: not known) or with nothing to say. A look task the
- * row's own state already names ("queued: the look of the house") gives no second tag.
+ * row's own state already names ("queued: the look of the house") gives no second tag. `located`: the house has a
+ * point on the map (the tree's or the research's), a "Location" tag after them, a house not researched or without a
+ * research too (drobnosti 18. 12.).
  */
 export function houseStoryLookHtml(
     row: Pick<HouseListRow, 'state' | 'look' | 'storyState' | 'lookState'> | null | undefined,
     features: readonly string[] | null | undefined,
+    located = false,
 ): string {
-    if (!row || !houseFeature(features, 'house.storyState')) return '';
     const st = strings.houses.st;
-    const tag = (kind: 'story' | 'look', value: string, text: string): string =>
+    const tag = (kind: 'story' | 'look' | 'location', value: string, text: string): string =>
         `<span class="hs is-muted" data-${kind}="${value}">${value === 'running' ? '<span class="hs-pulse" aria-hidden="true"></span>' : ''}${esc(text)}</span>`;
+    const parts = row && houseFeature(features, 'house.storyState') ? storyLookTags(row, tag) : [];
+    if (located) parts.push(tag('location', 'known', st.location));
+    return parts.length ? `<span class="hs-more">${parts.join('')}</span>` : '';
+}
+
+function storyLookTags(row: Pick<HouseListRow, 'state' | 'look' | 'storyState' | 'lookState'>,
+    tag: (kind: 'story' | 'look', value: string, text: string) => string): string[] {
+    const st = strings.houses.st;
     const parts: string[] = [];
     const story = row.storyState;
     if (story?.task) parts.push(tag('story', story.task === 'running' ? 'running' : 'queued', story.task === 'running' ? st.storyRunning : st.storyQueued));
@@ -145,7 +156,7 @@ export function houseStoryLookHtml(
     const lookTask = look?.task && !(row.look && row.state === 'queued' && look.task !== 'running') ? look.task : undefined;
     if (lookTask) parts.push(tag('look', lookTask === 'running' ? 'running' : 'queued', lookTask === 'running' ? st.lookRunning : st.lookQueued));
     else if (look?.status) parts.push(tag('look', look.status, look.status === 'known' ? st.look : st.lookUnknown));
-    return parts.length ? `<span class="hs-more">${parts.join('')}</span>` : '';
+    return parts;
 }
 
 /** How many of a town's research houses are in each state ("1 done, 1 being researched"); none: ''. */
@@ -347,8 +358,10 @@ export const houseStateMethods = uiModule({
         this.houseStatesSync();
         const row = this.houseResearchRow(house);
         const html = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true });
-        // The story's and the look's tags (spec 145 T12) under the state.
-        return html + houseStoryLookHtml(row, this.houseResearchBridge()?.features);
+        // The story's and the look's tags (spec 145 T12) under the state, then "Location" of a house with a point.
+        const located = row?.summary.located === true
+            || !!houseShownPoint(DataManager.getData(), house, this.houseWalkResearchOf()(house));
+        return html + houseStoryLookHtml(row, this.houseResearchBridge()?.features, located);
     },
 
     houseStateSlotClick(target: HTMLElement, _house: TreeHouse): boolean {

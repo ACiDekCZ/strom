@@ -16234,6 +16234,8 @@ const stringsEN = {
             // spec 145 T12: the house's story and look in the row (`house.storyState`).
             story: 'Story', storyDraft: 'Story – draft', storyQueued: 'Story queued', storyRunning: 'Story being written',
             look: 'Look', lookUnknown: 'Look – not known', lookQueued: 'Look queued', lookRunning: 'Look being researched',
+            // The house has a point on the map (drobnosti 18. 12.).
+            location: 'Location',
         },
         takeoverNote: 'the agent takes it over in its next session',
         // Asking the research for a house's history (spec 030 §2) and the family houses of a town (§5).
@@ -32058,6 +32060,7 @@ const stringsCZ: StringsType = {
             queuedLook: 've frontě: podoba domu',
             story: 'Vyprávění', storyDraft: 'Vyprávění – návrh', storyQueued: 'Vyprávění ve frontě', storyRunning: 'Vyprávění se píše',
             look: 'Podoba', lookUnknown: 'Podoba – neví se', lookQueued: 'Podoba ve frontě', lookRunning: 'Podoba se hledá',
+            location: 'Poloha',
         },
         takeoverNote: 'převezme agent v příštím sezení',
         req: {
@@ -47769,6 +47772,7 @@ const stringsDE: StringsType = {
             queuedLook: 'in der Warteschlange: Aussehen des Hauses',
             story: 'Erzählung', storyDraft: 'Erzählung – Entwurf', storyQueued: 'Erzählung in der Warteschlange', storyRunning: 'Erzählung wird geschrieben',
             look: 'Aussehen', lookUnknown: 'Aussehen – unbekannt', lookQueued: 'Aussehen in der Warteschlange', lookRunning: 'Aussehen wird gesucht',
+            location: 'Lage',
         },
         takeoverNote: 'der Agent übernimmt sie in der nächsten Sitzung',
         req: {
