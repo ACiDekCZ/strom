@@ -1753,7 +1753,8 @@ export const researchOverviewMethods = uiModule({
             // A hypothesis (spec 074 §9): its choices in the row, not behind a detail.
             for (const w of items) {
                 const hit = searching ? res.hits.get(w) : undefined;
-                list.appendChild(w.kind === 'hypothesis' ? this.hypothesisWaitingRow(w, mode, null, hit) : this.overviewWaitingRow(s, w, mode, hit));
+                list.appendChild(w.kind === 'hypothesis' ? this.hypothesisWaitingRow(w, mode, null, hit)
+                    : w.kind === 'move' || w.kind === 'moved' ? this.moveWaitingRow(w, mode, hit) : this.overviewWaitingRow(s, w, mode, hit));
             }
             // Its proposals accepted at once (§10), where the research takes that (an older research: by its link).
             let out: HTMLElement = list;

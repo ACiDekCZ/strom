@@ -869,18 +869,22 @@ export async function postDecideBulk(target: DecideTarget | null | undefined, it
 
 // ==================== A CHILD MOVED AFTER A HYPOTHESIS (spec 194 U4 V6) ====================
 
-/** What a move asks: the person, the family they are a child of now and the one the version says; move or keep. */
+/**
+ * What a move asks: the person, the family they are a child of now and the one the version says; move or keep.
+ * A child an agent's decision moved itself (spec 194 K5.1, `W-MV-…`): `from`/`to` as its item says them, `undo`
+ * (back to `from`) or `keep` (the item only hidden).
+ */
 export interface HypothesisMoveBody {
     person: string;
     from: string;
     to: string;
-    do: 'move' | 'keep';
+    do: 'move' | 'keep' | 'undo';
 }
 
-/** The research moved the child (`moved`, with its commit) or kept them where they are (`kept`). */
+/** The research moved the child (`moved`, with its commit), moved them back (`undone`) or kept them where they are (`kept`). */
 export interface HypothesisMoveDone {
     ok: true;
-    done: 'moved' | 'kept';
+    done: 'moved' | 'kept' | 'undone';
     head: string;
     parent: string;
     /** moved: what was written (a child of its new family), as the research says it. */
@@ -899,7 +903,7 @@ export function hypothesisMoveReply(id: string, how: HypothesisMoveBody['do'], s
         if (!asRecord(body) || r.ok !== true) return refused('unknown');
         const written = Array.isArray(r.written) ? linkItems(r.written) : [];
         return {
-            ok: true, done: how === 'keep' ? 'kept' : 'moved',
+            ok: true, done: how === 'keep' ? 'kept' : how === 'undo' ? 'undone' : 'moved',
             head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '',
             ...(written.length ? { written } : {}),
         };
@@ -934,7 +938,7 @@ export function postHypothesisMove(target: DecideTarget | null | undefined, id: 
     const fam = (v: unknown): string | null => typeof v === 'string' && /^F\d{1,9}$/.test(v) ? v : null;
     const from = fam(body?.from);
     const to = fam(body?.to);
-    const how = body?.do === 'move' || body?.do === 'keep' ? body.do : null;
+    const how = body?.do === 'move' || body?.do === 'keep' || body?.do === 'undo' ? body.do : null;
     if (!targetOk(target) || !ref || ref !== id || !person || !from || !to || from === to || !how) {
         return Promise.resolve({ ok: false, code: 'invalid', status: 0, reason: '' });
     }

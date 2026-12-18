@@ -76,7 +76,7 @@ import {
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
 import { setResearchConflictsProvider } from '../card-signals.js';
-import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, canDecideClaimsInApp, DECIDE_CLAIMS_FEATURE, DECIDE_HERE_FEATURE, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo } from '../research-decide.js';
+import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, canDecideClaimsInApp, DECIDE_CLAIMS_FEATURE, DECIDE_HERE_FEATURE, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo, postHypothesisMove, type HypothesisMoveBody, type HypothesisMoveResult } from '../research-decide.js';
 import { researchDeviceState } from '../research-link.js';
 import { finishHerePairing, herePairingFor, loadHerePairings, onHerePairingChange, startHerePairing, type HerePaired, type HerePairRefused, type HereStart } from '../research-here.js';
 import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } from '../research-revert.js';
@@ -942,6 +942,34 @@ export const researchSyncMethods = uiModule({
             noteResearchBridgeStatus(ctx.link.id, null, answer.head);
         }
         // Its "Awaiting action" as the research has it now in the overview viewed without following.
+        if (answer.ok) this.researchViewedStatusAfterWrite(ctx.link.id);
+        return answer;
+    },
+
+    /**
+     * A child's move after a hypothesis decided (spec 194 U4 V6, K5.1): moved, kept where it is, or an agent's move
+     * undone — through the bridge as a decision of the hypothesis (sealed as the app paired here, or a device's
+     * gateway; any other mode sends nothing). A move written: the research's new head only noted (its version brings
+     * the child's family: loaded after, then researchDecideLoadEnd). Never throws.
+     */
+    async postChildMove(id: string, body: HypothesisMoveBody): Promise<HypothesisMoveResult> {
+        const ctx = this.researchSyncLink();
+        const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
+        let result: HypothesisMoveResult = { ok: false, code: 'network', status: 0, reason: '' };
+        if (!ctx || !bridge) return result;
+        const mode = this.researchDecideMode('hypothesis');
+        const target = decideTarget(mode, bridge.base, ctx.link.id);
+        if (!target) return { ok: false, code: mode === 'pair' ? 'unpaired' : 'invalid', status: 0, reason: '' };
+        await this.researchWindowLock(ctx.treeId, false, async () => {
+            result = await postHypothesisMove(target, id, body);
+        });
+        const answer = result as HypothesisMoveResult;
+        if (answer.ok && answer.head) {
+            decideLoading.add(`${ctx.link.id}|${answer.head}`);
+            const rt = runtime.get(ctx.link.id);
+            if (rt?.status) runtime.set(ctx.link.id, { ...rt, status: { ...rt.status, head: answer.head } });
+            noteResearchBridgeStatus(ctx.link.id, null, answer.head);
+        }
         if (answer.ok) this.researchViewedStatusAfterWrite(ctx.link.id);
         return answer;
     },

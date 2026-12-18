@@ -268,9 +268,11 @@ export const hypothesisDecideMethods = uiModule({
         const id = h.id ?? '';
         const state = this.researchHypothesisCardState(id);
         if (d.result && state?.kind === 'done') {
-            const lines = hypothesisResultLines(state.reply, h, DataManager.getData(), conflictShield());
+            const lines = hypothesisResultLines(this.childMoveReply(state.reply), h, DataManager.getData(), conflictShield());
+            // A child the version puts under other parents (spec 194 U4 §5): the offer to move it, under its line.
             return `
-                    <div class="prh-result" role="status">${lines.map(l => `
+                    <div class="prh-result" role="status">${lines.map(l => l.kind === 'move' ? `
+                        ${this.childMoveCardHtml(l, id, state.reply.variant ?? '')}` : `
                         <p class="prh-result-line${l.tone === 'warn' ? ' prh-result-line--warn' : ''}">${esc(l.text)}</p>`).join('')}
                     </div>`;
         }
@@ -341,6 +343,14 @@ export const hypothesisDecideMethods = uiModule({
      * typed; Cancel ends the pairing; "Copy the reason" copies the reason a decision made elsewhere left unsent.
      */
     researchHypothesisDirectClick(personId: PersonId, id: string, target: HTMLElement): boolean {
+        // A child's move offered by the result (spec 194 U4 §5).
+        if (target.closest('[data-move-act]')) {
+            const state = this.researchHypothesisCardState(id);
+            if (state?.kind !== 'done') return true;
+            const h = (DataManager.getPerson(personId)?.research?.hypotheses ?? []).find(x => x.id === id);
+            const lines = hypothesisResultLines(this.childMoveReply(state.reply), h, DataManager.getData(), conflictShield());
+            return this.childMoveCardClick(target, id, state.reply.variant ?? '', lines);
+        }
         const copy = target.closest<HTMLElement>('[data-copy-reason]');
         if (copy) {
             const state = this.researchHypothesisCardState(id);

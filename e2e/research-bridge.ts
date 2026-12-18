@@ -714,6 +714,18 @@ export function waitingMoveOf(o: MoveOffer = MOVE_OFFER, extra: Record<string, u
 }
 
 /**
+ * A child an agent's decision moved itself (spec 194 K5.1, `waiting[]` kind `moved`, `W-MV-<H>-<P>`): `from` the family
+ * it was taken from, `to` the one it was put in; answered by `do: 'undo' | 'keep'`.
+ */
+export function waitingMovedOf(o: MoveOffer = MOVE_OFFER, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        id: `W-MV-${o.hypothesis}-${o.person}`, what: `Dítě přesunuto do rodiny ${o.to} (${o.hypothesis}, ${o.variant})`, on: '',
+        at: '2026-12-17T14:05:00Z', kind: 'moved', section: 'decide', group: { key: 'hypotheses', name: 'Hypotézy', kind: 'other' },
+        phase: 'todo', actions: [], ...o, ...extra,
+    };
+}
+
+/**
  * A hypothesis decided whose child the research did not write for its parents and offers to move (a `decideRoute`
  * reply body, `hypothesis.wrote` with `hypothesis.move`): `notWritten[]` code `parents` with its `move`.
  */
@@ -747,7 +759,10 @@ export function answerMove(m: FakeMoves | undefined, features: readonly string[]
         const ids = [`W-M-${p[1]}-${b.person}`, `W-MV-${p[1]}-${b.person}`];
         waiting.waiting = waiting.waiting.filter(w => !ids.includes(String((w as { id?: unknown }).id)));
     }
-    return { status: 200, body: { ok: true, ...commit(), ...(b.do === 'move' && m.written ? { written: m.written } : {}) } };
+    // keep: nothing written; undo: the child back in `from` (as the research says it, K5.1).
+    if (b.do === 'keep') return { status: 200, body: { ok: true } };
+    const written = b.do === 'undo' ? [{ kind: 'child', person: b.person, family: b.from, from: b.to }] : m.written;
+    return { status: 200, body: { ok: true, ...commit(), ...(written ? { written } : {}) } };
 }
 
 /** The glance's tasks to look at again (a phone, `fakeGlance(tree, glanceReview(review))`): the counts and at most 20 items. */

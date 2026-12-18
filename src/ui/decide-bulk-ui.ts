@@ -377,12 +377,16 @@ export const decideBulkMethods = uiModule({
         // A conflict of the sources among them (spec 177 §8): decided one by one — no box, the same room kept, "one by one".
         if (list.classList.contains('has-pick')) {
             const one = new Set(items.filter(w => w.kind === 'conflict' && w.claims).map(w => w.id));
+            // A child's move (spec 194 U4 §5, N10): decided one by one too — no box, the same room kept.
+            const moves = new Set(items.filter(w => w.kind === 'move' || w.kind === 'moved').map(w => w.id));
             for (const li of [...list.querySelectorAll<HTMLElement>(':scope > li.research-overview__waiting-item')]) {
-                if (!one.has(li.dataset.id ?? '') || li.classList.contains('dbk-item')) continue;
+                const id = li.dataset.id ?? '';
+                if ((!one.has(id) && !moves.has(id)) || li.classList.contains('dbk-item')) continue;
                 li.classList.add('dbk-item');
                 const nobox = el('span', 'prs-nobox');
                 nobox.setAttribute('aria-hidden', 'true');
                 li.prepend(nobox);
+                if (moves.has(id)) continue;
                 // Before the time, as the design has it (person · claims · "one by one" · time).
                 const meta = li.querySelector<HTMLElement>('.research-overview__waiting-meta');
                 if (meta) meta.insertBefore(el('span', 'prs-one', strings.conflict.claimsOneByOne), meta.querySelector(':scope > .live-time, :scope > .research-overview__waiting-sent'));

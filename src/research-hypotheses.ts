@@ -307,6 +307,21 @@ function resultNames(data: Pick<StromData, 'persons' | 'partnerships'>, shield?:
 }
 
 /**
+ * A child's move said by names (spec 194 U4 V6, K5.1): the child, the family it is in (`from`) and the one the version
+ * says (`to`), each "father + mother" by the parents the research names, else by the family as the tree has it; ''
+ * for one not in the tree.
+ */
+export function childMoveNames(person: string, move: DecideLinkMove, data: Pick<StromData, 'persons' | 'partnerships'>,
+    shield?: ConflictShield | null): { child: string; from: string; to: string } {
+    const names = resultNames(data, shield);
+    return {
+        child: names.person(person),
+        from: names.pair(move.fromParents) || names.family(move.from),
+        to: names.pair(move.toParents) || names.family(move.to),
+    };
+}
+
+/**
  * What a card decided here says after the research's answer (spec 174 U4 §5): "Decided: B – {title}." (no
  * version holds; left open), then for each link written "In the tree now: {child} as a child of the family
  * {A + B}." / "{A + B} as spouses.", and for each one not written "Not written to the tree: … ({why by its

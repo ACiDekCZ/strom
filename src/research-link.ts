@@ -3771,11 +3771,13 @@ export interface LiveWaiting {
      * person; it asks whether they came from a family tree (import, merge). Its id `W-S-I…`, its send in `importAsk`.
      * The rest only from a research with `waiting.groups` in its features (see below).
      */
-    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'conflict' | 'move' | WaitingTaskKind;
+    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'conflict' | 'move' | 'moved' | WaitingTaskKind;
     /**
      * 'move' (spec 194 U4 V6, a research with `hypothesis.move`): a hypothesis decided for a version that puts a
      * person (`person`) under other parents than the tree has; the research asks whether to move them. Its id
      * "W-M-<H>-<P>", a decision (section 'decide').
+     * 'moved' (spec 194 K5.1, the same feature): an agent's decision of a hypothesis moved the child itself (`move.from`:
+     * the family it was taken from, `move.to`: the one it was put in); said with Undo and Leave. Its id "W-MV-<H>-<P>".
      */
     move?: WaitingMove;
     /**
@@ -4206,6 +4208,11 @@ export function isWaitingMoveId(v: unknown): v is string {
     return typeof v === 'string' && /^W-M-H\d{1,9}-P\d{1,9}$/.test(v);
 }
 
+/** The id of a child an agent's decision moved itself ("W-MV-H0007-P0012", spec 194 K5.1). */
+export function isWaitingMovedId(v: unknown): v is string {
+    return typeof v === 'string' && /^W-MV-H\d{1,9}-P\d{1,9}$/.test(v);
+}
+
 /** Parents of a family (P…, at most two, each once); null: not a list. */
 function moveParents(v: unknown): string[] | null {
     if (!Array.isArray(v)) return null;
@@ -4237,7 +4244,7 @@ export function sanitizeWaitingMove(value: unknown, needHypothesis = true): Wait
 
 /** Each kind's chip. */
 const KIND_SECTION: Record<string, WaitingSection> = {
-    story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', conflict: 'decide', move: 'decide', takeover: 'decide', check: 'decide',
+    story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', conflict: 'decide', move: 'decide', moved: 'decide', takeover: 'decide', check: 'decide',
     import: 'decide', images: 'images', letter: 'letter', family: 'family', web: 'web', other: 'other',
 };
 
@@ -6721,9 +6728,11 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         const conflict = groups && !story && !host && r.kind === 'conflict' ? researchConflictRef(r.id) : null;
         // A child's move after a hypothesis (spec 194 U4 V6, `hypothesis.move`): its id, the person and the families;
         // without the feature, or one of them not valid, it stays what an older app made of it ("other").
-        const move = groups && moves && r.kind === 'move' && isWaitingMoveId(r.id) && person ? sanitizeWaitingMove(asRecord(r.move) ?? r) : null;
+        // A child an agent's decision moved itself (spec 194 K5.1): the same fields, said with Undo.
+        const moved = groups && moves && r.kind === 'moved' && isWaitingMovedId(r.id) && person ? sanitizeWaitingMove(asRecord(r.move) ?? r) : null;
+        const move = moved ?? (groups && moves && r.kind === 'move' && isWaitingMoveId(r.id) && person ? sanitizeWaitingMove(asRecord(r.move) ?? r) : null);
         const kind: LiveWaiting['kind'] = story ? 'story' : houseStory ? 'houseStory' : host ? 'permission' : placeQ ? 'place' : branch ? 'branch' : hypo ? 'hypothesis'
-            : conflict ? 'conflict' : move ? 'move' : task ?? undefined;
+            : conflict ? 'conflict' : moved ? 'moved' : move ? 'move' : task ?? undefined;
         const personIds = !story && !houseStory && !host && !placeQ && !branch && !hypo && !conflict && !move ? waitingPersonIds(Array.isArray(r.persons) ? r.persons : r.personIds) : null;
         out.push({
             id: host ? `permission:${host}` : cleanText(r.id, 40), what, on: cleanText(r.on, MAX_WAITING_ON), at: cleanText(r.at ?? r.since, 40),
@@ -6732,7 +6741,7 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
             ...(houseStory ? { kind: 'houseStory' as const, house: houseStory } : {}),
             ...(host ? { kind: 'permission' as const, host } : {}),
             ...(task && !placeQ && !branch && !hypo && !conflict && !move ? { kind: task } : {}),
-            ...(move ? { kind: 'move' as const, move } : {}),
+            ...(move ? { kind: moved ? 'moved' as const : 'move' as const, move } : {}),
             ...(hypo ? { kind: 'hypothesis' as const, ...waitingHypothesisFields(r) } : {}),
             ...(conflict ? { kind: 'conflict' as const, ...waitingConflictFields(r) } : {}),
             ...(placeQ ?? {}),
