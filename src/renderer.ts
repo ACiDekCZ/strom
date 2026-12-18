@@ -5614,6 +5614,11 @@ class TreeRendererClass {
         return extractSubtree(DataManager.getData(), this.getVisiblePersonIds());
     }
 
+    /** Every partnership shown inline (the expanded display), as the layout's DisplayPolicy.autoExpand. */
+    showsAllPartnerships(): boolean {
+        return this.showAllPartnerships;
+    }
+
     /**
      * Toggle showing all partnerships inline.
      */

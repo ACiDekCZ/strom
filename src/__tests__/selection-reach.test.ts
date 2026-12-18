@@ -9,7 +9,7 @@ import { NO_REACH, selectionReach, sameReach } from '../selection-reach.js';
 import { drawnPersonIds } from '../layout/pipeline/index.js';
 import { DEFAULT_LAYOUT_CONFIG } from '../layout-config.js';
 import type { PersonId, StromData } from '../types.js';
-import { SOLDIERS, SOLDIERS_CONNECTORS, SOLDIERS_DRAWN, selectionReachTree } from './helpers/selection-reach-tree.js';
+import { CHILDLESS_HUSBANDS, SOLDIERS, SOLDIERS_CONNECTORS, SOLDIERS_DRAWN, childlessMarriagesTree, selectionReachTree } from './helpers/selection-reach-tree.js';
 
 const ids = (xs: readonly string[]): PersonId[] => xs as PersonId[];
 const sorted = (xs: readonly string[]): string[] => [...xs].sort();
@@ -126,6 +126,28 @@ describe('selectionReach', () => {
         expect(r.connectors).toEqual(['dana']);
         expect(r.extraDepthFor).toEqual(['dana']);
         expect(r.added).toEqual(['bara']);
+    });
+
+    it('the partners of a child a step down brings come with it, also of a marriage without children', () => {
+        const data = childlessMarriagesTree() as unknown as StromData;
+        const drawn = drawnOf(data, 'tobias');
+        expect(drawn.has('veronika' as PersonId)).toBe(false);
+        // The expanded display (every partner of a shown child comes): through Veronika, Jan's children shown
+        const r = selectionReach(data, ids(CHILDLESS_HUSBANDS), 'tobias' as PersonId, drawn);
+        expect(r.loose).toEqual([]);
+        expect(r.connectors).toContain('veronika');
+        expect(r.expandChildrenOf).toEqual(['jan']);
+        expect(r.extraDepthFor).toEqual([]);
+        expect(sorted(r.added)).toEqual(sorted(['veronika', ...CHILDLESS_HUSBANDS]));
+        // The standard display brings one partner of a child married twice: no path to either husband, as before
+        const std = selectionReach(data, ids(CHILDLESS_HUSBANDS), 'tobias' as PersonId, drawn, { allPartners: false });
+        expect(sorted(std.loose)).toEqual(sorted(CHILDLESS_HUSBANDS));
+        // A child married once brings that partner in the standard display too
+        const once = childlessMarriagesTree() as unknown as StromData;
+        once.persons['veronika' as PersonId].partnerships = once.persons['veronika' as PersonId].partnerships.slice(0, 1);
+        const one = selectionReach(once, ids(['dominik']), 'tobias' as PersonId, drawn, { allPartners: false });
+        expect(one.loose).toEqual([]);
+        expect(one.connectors).toContain('veronika');
     });
 
     it('nobody in focus: every member not drawn is loose', () => {

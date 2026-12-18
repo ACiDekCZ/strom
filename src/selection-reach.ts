@@ -21,6 +21,11 @@
  *   to the parents of an ancestor of the focus at the edge of the depth, and
  *   on up from those (PipelineInput.extraDepthFor). Nothing goes up from a
  *   person brought in by a step down.
+ * - A child brought in by a step down comes with its partners, also those of
+ *   a marriage without children (the layout brings them with the shown
+ *   child: every partner in the expanded display, `allPartners`; in the
+ *   standard one only a child's single marriage is sure to come): a step to
+ *   such a partner needs nothing more shown.
  * - `connectors`: the people on the paths who are not members themselves
  *   (drawn or not; never the focus). `expandChildrenOf` and `extraDepthFor`:
  *   the people the paths leave the view from, in the order reached.
@@ -47,8 +52,12 @@ export interface SelectionReach {
     addedConnectors: PersonId[];
 }
 
-/** How a person was reached: inside the drawn view, by a step down (or to a partner) out of it, or by a step up. */
-type Mode = 'drawn' | 'down' | 'up';
+/**
+ * How a person was reached: inside the drawn view, by a step down (or to a
+ * partner) out of it, by a step up, or as the partner of a child a step down
+ * brought (it comes with the child, nothing more shown).
+ */
+type Mode = 'drawn' | 'down' | 'up' | 'with';
 
 interface Visit {
     steps: number;
@@ -94,7 +103,9 @@ export function selectionReach(
     members: Iterable<PersonId>,
     focusId: PersonId | null,
     drawn: ReadonlySet<PersonId>,
+    opts: { allPartners?: boolean } = {},
 ): SelectionReach {
+    const allPartners = opts.allPartners ?? true;
     const memberSet = new Set<PersonId>();
     for (const id of members) if (real(data, id)) memberSet.add(id);
     if (memberSet.size === 0) return NO_REACH;
@@ -141,6 +152,8 @@ export function selectionReach(
                 }
             };
             const inView = from.mode === 'drawn';
+            // A child a step down brought (not a partner it brought): its partners come with it
+            const broughtChild = from.mode === 'down' && !!from.prev && person.parentIds.includes(from.prev);
             // Up: inside the view, or to the parents of an ancestor at the edge (and on up from those)
             for (const p of person.parentIds) {
                 if (drawn.has(p) && inView) offer(p, false, 'drawn');
@@ -153,7 +166,7 @@ export function selectionReach(
                     else if (!drawn.has(c)) offer(c, false, 'down');
                 }
             }
-            // Partners: in the view, or of a partnership with children (it comes with them)
+            // Partners: in the view, of a partnership with children (it comes with them), or of a child brought (with it)
             for (const uid of person.partnerships) {
                 const u = data.partnerships[uid];
                 if (!u) continue;
@@ -161,6 +174,7 @@ export function selectionReach(
                 if (other === id) continue;
                 if (drawn.has(other) && inView) offer(other, true, 'drawn');
                 else if (!drawn.has(other) && u.childIds.length > 0) offer(other, true, 'down');
+                else if (!drawn.has(other) && broughtChild && (allPartners || person.partnerships.length === 1)) offer(other, true, 'with');
             }
         }
         level = [...next];
@@ -187,7 +201,7 @@ export function selectionReach(
             const v = visits.get(id)!;
             if (id !== focusId && !memberSet.has(id)) connectors.add(id);
             if (!drawn.has(id)) added.add(id);
-            if (v.prev === null || v.mode === 'drawn') continue;
+            if (v.prev === null || v.mode === 'drawn' || v.mode === 'with') continue;
             if (v.mode === 'up') extra.add(v.prev);
             else expand.add(v.prev);
         }

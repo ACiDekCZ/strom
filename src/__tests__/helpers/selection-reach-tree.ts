@@ -98,3 +98,30 @@ export function selectionReachTree(): ReachTree {
 
     return { persons, partnerships, defaultPersonId: 'tobias' };
 }
+
+/**
+ * The same tree with Veronika, a daughter of Jan Tylšar the view does not
+ * draw, married twice without children: Dominik Řehoř (1914) and Hubert
+ * Sláma (1925). A list of the two husbands reaches them only through her,
+ * a step down from Jan and on to a partner of a marriage without children.
+ */
+export const CHILDLESS_HUSBANDS = ['dominik', 'hubert'];
+
+export function childlessMarriagesTree(): ReachTree {
+    const t = selectionReachTree();
+    const person = (id: string, firstName: string, lastName: string, gender: 'male' | 'female', birth: string): void => {
+        t.persons[id] = { id, firstName, lastName, gender, isPlaceholder: false, birthDate: birth, partnerships: [], parentIds: [], childIds: [] };
+    };
+    person('veronika', 'Veronika', 'Slámová', 'female', '1896');
+    t.persons['veronika'].parentIds = ['jan', 'katerina'];
+    for (const p of ['jan', 'katerina']) (t.persons[p].childIds as string[]).push('veronika');
+    (t.partnerships['u-jan'].childIds as string[]).push('veronika');
+    person('dominik', 'Dominik', 'Řehoř', 'male', '1890');
+    person('hubert', 'Hubert', 'Sláma', 'male', '1892');
+    for (const [uid, husband, year] of [['u-veronika-1', 'dominik', '1914'], ['u-veronika-2', 'hubert', '1925']] as const) {
+        t.partnerships[uid] = { id: uid, person1Id: husband, person2Id: 'veronika', childIds: [], status: 'married', startDate: year };
+        (t.persons[husband].partnerships as string[]).push(uid);
+        (t.persons['veronika'].partnerships as string[]).push(uid);
+    }
+    return t;
+}

@@ -142,7 +142,8 @@ function selectionCounts(ids: readonly PersonId[]): { n: number; m: number; k: n
  * view (spec 189 K1.13 §1.2), from the people it draws without "Hide others".
  */
 function familyReach(ids: readonly PersonId[]): SelectionReach {
-    return selectionReach(DataManager.getData(), ids, TreeRenderer.getFocusPersonId(), TreeRenderer.drawnWithoutPersonFilter());
+    return selectionReach(DataManager.getData(), ids, TreeRenderer.getFocusPersonId(), TreeRenderer.drawnWithoutPersonFilter(),
+        { allPartners: TreeRenderer.showsAllPartnerships() });
 }
 
 /** The pill just came up: the tree pans so that it covers no card (the focus kept in the view). */
@@ -409,7 +410,7 @@ export const evidenceUiMethods = uiModule({
         } else if (evidence.kind === 'selection' && TreeRenderer.getViewMode() === 'family' && !getSelection().hideOthers) {
             // K1.13 §1.4: the path from the nearest drawn person shown in place (one step, the focus stays);
             // a person with no such path is laid out anew round them, as before.
-            const reach = selectionReach(DataManager.getData(), [id], TreeRenderer.getFocusPersonId(), TreeRenderer.drawnWithoutPersonFilter());
+            const reach = familyReach([id]);
             void (async () => {
                 const shown = reach.loose.length === 0
                     && await TreeRenderer.showPathInPlace(reach.expandChildrenOf, reach.extraDepthFor, id);

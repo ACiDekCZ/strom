@@ -21,7 +21,7 @@ import { auditGeometry } from './helpers/geometryAudit.js';
 import type { LayoutResult, PipelineInput } from '../pipeline/types.js';
 import type { PersonId, StromData } from '../../types.js';
 import { selectionReach } from '../../selection-reach.js';
-import { SOLDIERS, SOLDIERS_CONNECTORS, SOLDIERS_DRAWN, selectionReachTree } from '../../__tests__/helpers/selection-reach-tree.js';
+import { CHILDLESS_HUSBANDS, SOLDIERS, SOLDIERS_CONNECTORS, SOLDIERS_DRAWN, childlessMarriagesTree, selectionReachTree } from '../../__tests__/helpers/selection-reach-tree.js';
 
 const config = DEFAULT_LAYOUT_CONFIG;
 
@@ -111,6 +111,22 @@ describe('personFilter with filterReach', () => {
         const today = runLayoutPipeline({ ...base, personFilter: new Set<PersonId>(SOLDIERS_DRAWN as PersonId[]) });
         expect([...r.positions.keys()].sort()).toEqual([...SOLDIERS_DRAWN, 'tobias'].sort());
         expect([...r.positions.entries()]).toEqual([...today.positions.entries()]);
+        strict(r);
+    });
+
+    it('the husbands of a great-aunt married twice without children: in her chain, with her line to Jan (expanded display)', () => {
+        const d = childlessMarriagesTree() as unknown as StromData;
+        const b: PipelineInput = { ...input(d), displayPolicy: { mode: 'expanded', autoExpand: true } };
+        const rch = selectionReach(d, CHILDLESS_HUSBANDS as PersonId[], 'tobias' as PersonId, drawnPersonIds(b));
+        expect(rch.loose).toEqual([]);
+        const r = runLayoutPipeline({ ...b, personFilter: new Set<PersonId>([...CHILDLESS_HUSBANDS, ...rch.connectors] as PersonId[]), filterReach: rch });
+        for (const id of ['veronika', ...CHILDLESS_HUSBANDS]) expect(r.positions.has(id as PersonId)).toBe(true);
+        // Each husband on a spouse line with Veronika, Veronika on a line from her parents' union
+        for (const h of CHILDLESS_HUSBANDS) {
+            expect(r.spouseLines.some(l => [l.person1Id, l.person2Id].includes(h as PersonId) && [l.person1Id, l.person2Id].includes('veronika' as PersonId))).toBe(true);
+        }
+        expect(r.connections.some(c => c.drops.some(x => x.personId === 'veronika'))).toBe(true);
+        expect(genOf(r, 'veronika')).toBe(genOf(r, 'kaspar'));
         strict(r);
     });
 });
