@@ -343,6 +343,8 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         outTitle: 'Ułożyć drzewo ze wszystkich osób wyboru wraz z osobami łączącymi',
         outAria: (k: number) => `${numPl(k)} poza widokiem – Ułożyć drzewo ze wszystkich osób wyboru wraz z osobami łączącymi`,
         connecting: (name: string) => `${name} – osoba łącząca`,
+        /** The tag on a connecting person's card (K1.13 §1.2, CH2). */
+        connectingTag: 'osoba łącząca',
         focusCenter: (n: string) => `Ustaw fokus na ${n}`,
         focusCenterAria: (n: string, label: string) => `Ustaw fokus na ${n} – środek wyboru ${label}`,
         goneList: (n: string) => `Wybór wyczyszczony: lista „${n}” została usunięta.`,

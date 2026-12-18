@@ -5174,8 +5174,9 @@ class TreeRendererClass {
      * beside them with a lighter frame instead of dimmed. `selection`: the
      * window's selection (spec 098 §9): the focus is never dimmed, outside it
      * the card carries the tag "outside the selection". `connecting`: of the
-     * faint, the people who join the selection to the focus (their cards'
-     * accessible name says so, spec 189 K1.13 §1.2).
+     * faint, the people who join the selection to the focus (fainter, with
+     * the tag "connecting person", also in the accessible name; spec 189
+     * K1.13 §1.2).
      */
     setEvidenceHighlight(ids: Set<PersonId> | null, faint: Set<PersonId> | null = null, selection = false,
         connecting: ReadonlySet<PersonId> | null = null): void {
@@ -5234,9 +5235,11 @@ class TreeRendererClass {
         const had = !!card.querySelector(':scope > .card-tag--outside');
         card.classList.toggle('sel-outside', outside);
         this.markSelectionCenter(card, outside);
-        // A person who joins the selection to the focus (spec 189 K1.13 §1.2): said in the accessible name
+        // A person who joins the selection to the focus (spec 189 K1.13 §1.2): fainter than the selection's
+        // spouses, the tag "connecting person" on the card's top edge and in the accessible name (CH2)
         const connecting = !!id && !outside && this.evidenceIsSelection && !!this.evidenceConnectingIds?.has(id);
         this.markSelectionAria(card, outside ? 'outside' : connecting ? 'connecting' : null);
+        this.markConnecting(card, connecting);
         if (outside === had) return;
         if (outside) {
             const tag = document.createElement('span');
@@ -5247,6 +5250,22 @@ class TreeRendererClass {
         } else {
             card.querySelectorAll(':scope > .card-tag--outside').forEach(t => t.remove());
         }
+    }
+
+    /** The connecting person's look (markOutsideSelection): class and tag, only the card's appearance (no layout). */
+    private markConnecting(card: HTMLElement, connecting: boolean): void {
+        card.classList.toggle('sel-connecting', connecting);
+        const tag = card.querySelector(':scope > .card-tag--connecting');
+        if (connecting === !!tag) return;
+        if (!connecting) {
+            tag?.remove();
+            return;
+        }
+        const t = document.createElement('span');
+        t.className = 'card-tag card-tag--connecting';
+        t.setAttribute('aria-hidden', 'true');
+        t.textContent = strings.selection.connectingTag;
+        card.append(t);
     }
 
     /**

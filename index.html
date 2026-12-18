@@ -31888,6 +31888,16 @@
             font-family: var(--font-sans); font-size: 10.5px; font-weight: 600; line-height: 1; white-space: nowrap;
             color: var(--text); background: var(--surface); border: 1px solid var(--text-faint); border-radius: var(--r-tag);
         }
+        /* A person who connects the selection to the focus (spec 189 K1.13 §1.2, CH2): fainter than a family line's
+           spouses (.evidence-faint), "connecting person" on the card's top edge where the focus has "outside the
+           selection"; only the look, the card keeps its place. */
+        .person-card.evidence-faint.sel-connecting { opacity: 0.5; }
+        .person-card > .card-tag--connecting {
+            position: absolute; top: -11px; left: 10px; z-index: 3; height: 17px; box-sizing: border-box;
+            display: inline-flex; align-items: center; padding: 0 6px; pointer-events: none;
+            font-family: var(--font-sans); font-size: 10.5px; font-weight: 600; line-height: 1; white-space: nowrap;
+            color: var(--text-light); background: var(--surface); border: 1px dashed var(--text-faint); border-radius: var(--r-tag);
+        }
         /* "◎ Focus on {name}" (§13) on the bottom edge of that card: clear of a partner's card beside it and of the
            top tabs (◎ family, ▸ siblings); a bottom tab (hidden children) keeps its place, the button ends before it
            (renderer fitCenterButton). The same place at every width. */

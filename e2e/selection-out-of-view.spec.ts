@@ -59,6 +59,19 @@ async function expectAllLaidOut(page: Page): Promise<void> {
     await expect(cards(page, '.shown-here')).toHaveCount(0);
     // A connecting person says so
     await expect(page.locator('#tree-canvas .person-card[data-id="ludmila"]')).toHaveAttribute('aria-label', /connecting person/);
+    // …and looks so (CH2): fainter than a family line's spouses, "connecting person" on the card's top edge; the soldiers not
+    await expect(cards(page, '.sel-connecting')).toHaveCount(SOLDIERS_CONNECTORS.length);
+    await expect(cards(page, '.sel-connecting > .card-tag--connecting')).toHaveCount(SOLDIERS_CONNECTORS.length);
+    await expect(cards(page, '.evidence-hit > .card-tag--connecting')).toHaveCount(0);
+    await expect(page.locator('#tree-canvas .person-card[data-id="ludmila"] > .card-tag--connecting')).toHaveText('connecting person');
+    expect(await page.locator('#tree-canvas .person-card[data-id="ludmila"]').evaluate(el => getComputedStyle(el).opacity)).toBe('0.5');
+    expect(await page.locator('#tree-canvas .person-card[data-id="kaspar"]').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+}
+
+/** Where every card stands on the canvas (its box in layout units). */
+async function cardBoxes(page: Page): Promise<Record<string, number[]>> {
+    return page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('#tree-canvas > .person-card')]
+        .map(c => [c.dataset.id ?? '', [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight]])));
 }
 
 test.describe('a selection partly out of view on a computer', () => {
@@ -78,12 +91,24 @@ test.describe('a selection partly out of view on a computer', () => {
 
         await out(page).click();
         await expectAllLaidOut(page);
+        // The look of the connecting people is only a look: without it every card stands where it stood
+        const boxes = await cardBoxes(page);
+        await page.evaluate(() => {
+            const R = window.Strom.TreeRenderer;
+            R.setEvidenceHighlight(new Set(R.getEvidenceHighlight()!), null, true);
+        });
+        await expect(cards(page, '.sel-connecting')).toHaveCount(0);
+        expect(await cardBoxes(page)).toEqual(boxes);
+        await page.evaluate(() => window.Strom.UI.syncPersonFilter());
+        await expect(cards(page, '.sel-connecting')).toHaveCount(SOLDIERS_CONNECTORS.length);
 
         await page.locator('#focus-back-btn').click();
         await expect(hide(page)).toHaveAttribute('aria-pressed', 'false');
         await expect(count(page)).toHaveText('\u00a0· 3 of 11 in the tree');
         await expect(out(page).locator('.evidence-pill-out-t')).toHaveText('8 not shown ›');
         await expect(cards(page, '.evidence-faint')).toHaveCount(0);
+        await expect(cards(page, '.sel-connecting')).toHaveCount(0);
+        await expect(page.locator('#tree-canvas .card-tag--connecting')).toHaveCount(0);
     });
 
     test('in Descendants the link switches to the Family view; ↩ Back returns to Descendants', async ({ page }) => {
@@ -149,6 +174,7 @@ test.describe('a selection the view draws whole (K = 0)', () => {
         await expect(hide(page)).toHaveAttribute('aria-pressed', 'true');
         await expect(cards(page, '')).toHaveCount(4);
         await expect(cards(page, '.evidence-faint')).toHaveCount(0);
+        await expect(cards(page, '.sel-connecting')).toHaveCount(0);
         await expect(cards(page, '.evidence-hit')).toHaveCount(3);
         expect(await placesFromFocus(page)).toEqual(before);
 

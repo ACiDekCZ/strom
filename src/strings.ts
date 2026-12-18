@@ -6567,6 +6567,8 @@ const stringsEN = {
         outTitle: 'Lay out the tree from everyone in the selection, with the people who connect them',
         outAria: (k: number) => `${numEn(k)} not shown – Lay out the tree from everyone in the selection, with the people who connect them`,
         connecting: (name: string) => `${name} – connecting person`,
+        /** The tag on a connecting person's card (K1.13 §1.2, CH2). */
+        connectingTag: 'connecting person',
         focusCenter: (n: string) => `Focus on ${n}`,
         focusCenterAria: (n: string, label: string) => `Focus on ${n} – the centre of the selection ${label}`,
         goneList: (n: string) => `Selection cleared: the list “${n}” was deleted.`,
@@ -22563,6 +22565,8 @@ const stringsCZ: StringsType = {
         outTitle: 'Rozložit strom ze všech osob výběru i se spojovacími osobami',
         outAria: (k: number) => `${numCs(k)} mimo zobrazení – Rozložit strom ze všech osob výběru i se spojovacími osobami`,
         connecting: (name: string) => `${name} – spojovací osoba`,
+        /** The tag on a connecting person's card (K1.13 §1.2, CH2). */
+        connectingTag: 'spojovací osoba',
         focusCenter: (n: string) => `Zaměřit na ${n}`,
         focusCenterAria: (n: string, label: string) => `Zaměřit na ${n} – střed výběru ${label}`,
         goneList: (n: string) => `Výběr zrušen: seznam „${n}“ byl smazán.`,
@@ -38206,6 +38210,8 @@ const stringsDE: StringsType = {
         outTitle: 'Stammbaum aus allen Personen der Auswahl mit den verbindenden Personen aufbauen',
         outAria: (k: number) => `${numDe(k)} nicht angezeigt – Stammbaum aus allen Personen der Auswahl mit den verbindenden Personen aufbauen`,
         connecting: (name: string) => `${name} – verbindende Person`,
+        /** The tag on a connecting person's card (K1.13 §1.2, CH2). */
+        connectingTag: 'verbindende Person',
         focusCenter: (n: string) => `Fokus auf ${n}`,
         focusCenterAria: (n: string, label: string) => `Fokus auf ${n} – Mitte der Auswahl ${label}`,
         goneList: (n: string) => `Auswahl aufgehoben: Die Liste „${n}“ wurde gelöscht.`,
