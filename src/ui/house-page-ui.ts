@@ -53,6 +53,7 @@ import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-
 import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-switch.js';
 import { houseOutputFilter, houseOutputPeople, housePrivacyContext } from '../house-privacy.js';
 import type { PrivacyMode } from '../privacy.js';
+import { PASTE_FIELDS, pastedImage } from './portrait-editor.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
 /** The small dialog of Save HTML (spec 151 §7). */
@@ -81,6 +82,8 @@ interface PageState {
     section?: HousePageSectionKey;
     /** The street snapshot's folded steps ("How it works") opened by the person (spec 145 T28 §6): kept over a redraw. */
     streetHowOpen?: boolean;
+    /** ⌘V / Ctrl+V of a picture on the page (spec 145 T28 §3). */
+    onPaste: (e: ClipboardEvent) => void;
 }
 
 let page: PageState | null = null;
@@ -100,8 +103,8 @@ function overlayEl(): HTMLElement | null {
     return document.getElementById(HOUSE_PAGE_ID);
 }
 
-/** The page's content CSS (the person page's and the house's), once into the app document. */
-function ensureCss(): void {
+/** The page's content CSS (the person page's and the house's), once into the app document (also the town walk's street row). */
+export function ensureHousePageCss(): void {
     if (!document.getElementById(CSS_ID)) {
         const style = document.createElement('style');
         style.id = CSS_ID;
@@ -123,7 +126,7 @@ export const housePageMethods = uiModule({
         if (!house) return false;
         const keepParent = page?.parent ?? null;
         this.closeHousePage({ restore: false });
-        ensureCss();
+        ensureHousePageCss();
         const P = strings.houses.page;
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active modal-overlay--page';
@@ -162,8 +165,10 @@ export const housePageMethods = uiModule({
                 if (overlayEl()) this.renderHousePage();
             });
         };
-        page = { id: house.id, parent: parentId, userChange, editingName: false, ...(opts.section ? { section: opts.section } : {}) };
+        const onPaste = (e: ClipboardEvent): void => this.onHousePagePaste(e);
+        page = { id: house.id, parent: parentId, userChange, onPaste, editingName: false, ...(opts.section ? { section: opts.section } : {}) };
         window.addEventListener('strom:user-change', userChange);
+        document.addEventListener('paste', onPaste);
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) { this.closeHousePage(); return; }
             this.onHousePageClick(e);
@@ -186,7 +191,10 @@ export const housePageMethods = uiModule({
     closeHousePage(opts: { restore?: boolean } = {}): void {
         const overlay = overlayEl();
         const was = page;
-        if (was) window.removeEventListener('strom:user-change', was.userChange);
+        if (was) {
+            window.removeEventListener('strom:user-change', was.userChange);
+            document.removeEventListener('paste', was.onPaste);
+        }
         page = null;
         resetHouseMapState();
         this.dialogStack = this.dialogStack.filter(d => d !== HOUSE_PAGE_ID);
@@ -195,6 +203,25 @@ export const housePageMethods = uiModule({
         if (opts.restore === false) return;
         this.openDialogById(was.parent);
         if (was.parent === 'houses-modal') this.refreshHousesWindow();
+    },
+
+    /**
+     * ⌘V / Ctrl+V of a picture on the house's page (spec 145 T28 §3): "Use as portrait?" with it. Only with the page on
+     * top (no editor, no ⋯ menu), not in a field (a name, a note keep their text), only where the portrait can change;
+     * a paste without a picture does nothing (no toast).
+     */
+    onHousePagePaste(e: ClipboardEvent): void {
+        const house = page && this.treeHouseOf(page.id);
+        if (!house || this.dialogStack[this.dialogStack.length - 1] !== HOUSE_PAGE_ID) return;
+        if (document.querySelector('.crop-overlay')) return;
+        const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
+        if (menu && !menu.hidden) return;
+        if (e.target instanceof Element && e.target.closest(PASTE_FIELDS)) return;
+        if (!this.housePortraitCanEdit(house.id)) return;
+        const picture = pastedImage(e);
+        if (!picture) return;
+        e.preventDefault();
+        void this.pasteHouseStreet(house.id, picture);
     },
 
     /** Escape: the ⋯ menu first, the name being written next, then the window. False: not the page's. */

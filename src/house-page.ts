@@ -36,6 +36,7 @@ import { storyProseHtml } from './story-text.js';
 import type { LiveHouseLayer } from './research-link.js';
 import { generationsOf, houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
 import { houseKey } from './places.js';
+import { sortHouses, type HouseDoneOf, type HousesSort } from './houses-view.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext } from './house-privacy.js';
 import { type PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
@@ -615,6 +616,22 @@ export function formatTaken(taken: string): string {
 }
 
 /**
+ * The date a street snapshot shows as written (spec 145 T28 §3): "2023", "6/2023", "06/2023" or "2023-06" stored as
+ * "2023" / "2023-06"; '' nothing written; null another form (the editor shows the error and saves nothing).
+ */
+export function parseSnapshotDate(text: string): string | null {
+    const t = text.trim();
+    if (!t) return '';
+    if (/^\d{4}$/.test(t)) return t;
+    const m = /^(\d{1,2})\s*[/.]\s*(\d{4})$/.exec(t);
+    const iso = m ? null : /^(\d{4})-(\d{1,2})$/.exec(t);
+    const year = m?.[2] ?? iso?.[1];
+    const month = Number(m?.[1] ?? iso?.[2]);
+    if (!year || !(month >= 1 && month <= 12)) return null;
+    return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+/**
  * The line under the portrait (§6): "author · licence" and "Source: host ↗" (a new window, no referrer) of a
  * picture from the research or the web; a photo of one's own none; without author and licence the link alone.
  */
@@ -1186,6 +1203,23 @@ export function housePersonPoint(data: StromData, house: TreeHouse): HouseMapPoi
 export function houseShownPoint(data: StromData, house: TreeHouse, research: HouseResearch | null): HouseMapPoint | null {
     return housePersonPoint(data, house)
         ?? (research?.location ? { lat: research.location.lat, lng: research.location.lon } : null);
+}
+
+/**
+ * The houses "Go through the town's houses" visits (spec 145 T28 §4): every house given (all of a town, not only those
+ * the filter shows) with a point and without a portrait, or with the view from above alone; in the Houses list's
+ * order (`sort`), the houses below the threshold ("More houses") after, by number.
+ */
+export function houseWalkHouses(houses: readonly TreeHouse[], data: StromData,
+    researchOf: (house: TreeHouse) => HouseResearch | null | undefined, sort: HousesSort = 'number', doneOf?: HouseDoneOf): TreeHouse[] {
+    const need = houses.filter(h => {
+        const user = data.houses?.[h.id];
+        return (!user?.portrait || user.portraitSource?.view === 'map') && !!houseShownPoint(data, h, researchOf(h) ?? null);
+    });
+    return [
+        ...sortHouses(need.filter(h => h.overThreshold), sort, doneOf),
+        ...sortHouses(need.filter(h => !h.overThreshold), sort === 'researched' ? sort : 'number', doneOf),
+    ];
 }
 
 /**

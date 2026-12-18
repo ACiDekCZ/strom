@@ -25,8 +25,8 @@ import {
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
 import {
-    confirmHouse, fetchHouse, houseFeature, houseLookLamp, houseManyFeature, housePicture, houseStatus, requestHousesMany,
-    type HouseManyKind, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
+    confirmHouse, fetchHouse, houseCache, houseFeature, houseLookLamp, houseManyFeature, housePicture, houseStatus, requestHousesMany,
+    type HouseManyKind, type HouseResearch, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
 } from '../house-bridge.js';
 import { runBusy } from './busy.js';
 import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
@@ -38,7 +38,7 @@ import { createAutoPortraitQueue } from '../house-portrait-queue.js';
 import { fetchThumb } from '../materials.js';
 import { compressPhoto, defaultPortraitCrop } from '../photo.js';
 import { researchDeviceState } from '../research-link.js';
-import type { HousePageSectionKey } from '../house-page.js';
+import { houseWalkHouses, type HousePageSectionKey } from '../house-page.js';
 import { districtText } from '../places-dialog.js';
 import { shownName } from '../person-name.js';
 import { coupleEventLabel } from '../events.js';
@@ -100,6 +100,8 @@ export interface HouseMenuItem {
     label: string;
     /** The label as markup (a research action with its mark), in place of `label`. */
     html?: string;
+    /** The tooltip. */
+    title?: string;
     run: () => void;
 }
 
@@ -468,8 +470,15 @@ export const housesMethods = uiModule({
             const town = noPortrait.get(h.townKey);
             if (town) town.push(h); else noPortrait.set(h.townKey, [h]);
         }
+        // "Go through the town's houses (N)" (spec 145 T28 §4): counted in the same one pass, the research read only
+        // from what is already here (no reading for a drawing of the list).
+        const walkCount = new Map<string, number>();
+        if (!DataManager.housesReadOnly() && !DataManager.isBrowse()) {
+            const researchOf = this.houseWalkResearchOf();
+            for (const h of houseWalkHouses(state.houses, data, researchOf)) walkCount.set(h.townKey, (walkCount.get(h.townKey) ?? 0) + 1);
+        }
         list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '', onMap.has(g.townKey),
-            noPortrait.get(g.townKey) ?? [])).join('');
+            noPortrait.get(g.townKey) ?? [], walkCount.get(g.townKey) ?? 0)).join('');
         this.watchHousesLoadMore(list);
     },
 
@@ -512,7 +521,7 @@ export const housesMethods = uiModule({
      * A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13); `noPortrait`:
      * its houses without a portrait (every one, not only those the filter shows), for its ⋯ (spec 145 T15).
      */
-    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, noPortrait?: readonly TreeHouse[]): string {
+    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, noPortrait?: readonly TreeHouse[], walkN?: number): string {
         if (!state) return '';
         const s = strings.houses;
         const closed = state.closedTowns.has(g.townKey);
@@ -547,7 +556,7 @@ export const housesMethods = uiModule({
                         <span class="tw" aria-hidden="true">${closed ? '▸' : '▾'}</span>
                     </button>
                     ${onMap ? `<button type="button" class="house-town-map" aria-label="${this.escapeHtml(s.townOnMapAria(g.town))}" title="${this.escapeHtml(s.townOnMapAria(g.town))}">${this.escapeHtml(s.page.onMap)}</button>` : ''}
-                    ${this.houseTownMenuItems(g.townKey, null, noPortrait).length ? `<button type="button" class="house-more-btn house-town-more" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : ''}
+                    ${this.houseTownMenuItems(g.townKey, null, noPortrait, walkN).length ? `<button type="button" class="house-more-btn house-town-more" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : ''}
                 </div>
                 ${closed ? '' : `<div class="house-town-list">${rows}${rest > 0 ? this.loadMoreHtml(g.townKey, rest) : ''}</div>${more}`}
             </section>`;
@@ -886,28 +895,60 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * A town's ⋯ (spec 145 T15, T18), in a tree that can be changed with a research that can, each only with its
+     * The research of a house as far as it is here (the list's cache, a house read before): nothing is asked for, so a
+     * drawing of the list and the walk's count read no house (spec 145 T28 §4).
+     */
+    houseWalkResearchOf(): (house: TreeHouse) => HouseResearch | null {
+        const b = this.houseResearchBridge();
+        const cache = b ? houseCache(b.base) : null;
+        return (h) => {
+            if (!b) return null;
+            const row = this.houseResearchRow(h);
+            return (row && cache?.get(row.key)) || this.houseResearchRead(h);
+        };
+    },
+
+    /**
+     * The houses "Go through the town's houses" visits (spec 145 T28 §4): every house of the town with a point and
+     * without a portrait or with the view from above alone, in the list's order (the window's sort), the houses below
+     * the threshold after.
+     */
+    houseWalkHouses(townKey: string): TreeHouse[] {
+        const doneOf = this.houseDoneOf() ?? undefined;
+        const sort = state ? (doneOf || state.sort !== 'researched' ? state.sort : 'number') : 'number';
+        return houseWalkHouses(this.houseTownAll(townKey), DataManager.getData(), this.houseWalkResearchOf(), sort, doneOf);
+    },
+
+    /**
+     * A town's ⋯ (spec 145 T15, T18, T28 §4), in a tree that can be changed: first "Go through the town's houses (N)"
+     * (with or without a research, no mark: it stays in the app); with a research that can, each only with its
      * feature: "Look up house locations", "Find the houses' history…", "Write stories about the houses" (the town's
      * houses at once, a dialog from the research's preview first) and "Look up portraits" of its houses without one
      * (all the agent's work through the bridge: the AI badge alone). The person's manual tasks of panorama snapshots
-     * are gone (spec 145 T28 §5): saving a portrait closes an open one.
+     * are gone (spec 145 T28 §5): saving a portrait closes an open one. `walkN`: the walk's count when known.
      */
-    houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[]): HouseMenuItem[] {
+    houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
+        if (DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
+        const n = walkN ?? this.houseWalkHouses(townKey).length;
+        const PT = strings.houses.portrait;
+        const walk: HouseMenuItem[] = n ? [{
+            key: 'walk', label: PT.walkMenu(n), title: PT.walkTip(this.houseTownName(townKey), n),
+            run: () => this.openHouseWalk(townKey, opener),
+        }] : [];
         const b = this.houseResearchBridge();
-        if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
+        if (!b) return walk;
         const find = houseFeature(b.features, 'house.findPicture');
         const many = HOUSE_MANY_ORDER.filter(k => houseManyFeature(b.features, k));
-        if (!find && !many.length) return [];
+        if (!find && !many.length) return walk;
         const M = strings.houses.many;
         // A town of the list has houses: no need to count them for the button.
-        const items: HouseMenuItem[] = many.map(kind => ({
+        const items: HouseMenuItem[] = [...walk, ...many.map(kind => ({
                 key: `many-${kind}`, label: '', html: researchBridgeActionLabel(M[kind], HOUSE_MANY_MARK[kind]),
                 run: () => { void this.askTownHousesMany(townKey, kind, opener); },
-            }));
+            }))];
         if (!find) return items;
         const houses = noPortrait ?? this.houseTownWithoutPortrait(townKey);
         if (!houses.length) return items;
-        const PT = strings.houses.portrait;
         return [
             ...items,
             { key: 'find', label: '', html: researchBridgeActionLabel(PT.findTown, 'house-picture'), run: () => { void this.askTownPortraitFind(townKey, opener); } },
@@ -967,8 +1008,12 @@ export const housesMethods = uiModule({
     },
 
     openHouseTownMenu(btn: HTMLElement, townKey: string): void {
-        const town = (state?.houses ?? collectHouses(DataManager.getData())).find(h => h.townKey === townKey)?.ref.town ?? townKey;
-        this.openHousesMenu(btn, strings.houses.rowMenu(town), [this.houseTownMenuItems(townKey, btn)]);
+        this.openHousesMenu(btn, strings.houses.rowMenu(this.houseTownName(townKey)), [this.houseTownMenuItems(townKey, btn)]);
+    },
+
+    /** A town's name as the list writes it (its houses' most common), the key without houses. */
+    houseTownName(townKey: string): string {
+        return (state?.houses ?? collectHouses(DataManager.getData())).find(h => h.townKey === townKey)?.ref.town ?? townKey;
     },
 
     /**
@@ -1012,6 +1057,7 @@ export const housesMethods = uiModule({
             row.tabIndex = -1;
             row.dataset.action = it.key;
             if (it.html) row.innerHTML = it.html; else row.textContent = it.label;
+            if (it.title) row.title = it.title;
             menu.appendChild(row);
             rows.push(row);
         };

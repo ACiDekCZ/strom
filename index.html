@@ -38342,6 +38342,58 @@
         .pe-keys { flex: 1; min-width: 0; font-size: 12px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .pe-buttons { display: flex; gap: 8px; margin-left: auto; }
         .pe-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        /* "Use as portrait?": the snapshot's source and date; "Go through the town's houses" (spec 145 T28 §3, §4). */
+        .pe-src-seg { display: flex; }
+        .pe-src-seg > .sel-opt { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0 6px; font: inherit; font-size: 13px; cursor: pointer; }
+        .pe-input { box-sizing: border-box; width: 100%; min-height: 34px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+        .pe-src .pe-input { margin-top: 8px; }
+        .pe-input[hidden] { display: none; }
+        .pe-input--short { width: 140px; }
+        .pe-input:focus { outline: none; border-color: var(--primary); box-shadow: var(--shadow-focus); }
+        .pe-srcdate { display: contents; }
+        .pe-date .pe-hint { margin-top: -2px; }
+        .pe-hint.is-err { color: var(--error-text); }
+        .pe-count { flex: none; font-size: 13px; color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .pe-walk-house { gap: 2px; }
+        .pe-walk-n { font-family: var(--font-serif); font-size: 17px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+        .pe-walk-name { font-family: var(--font-serif); font-size: 14.5px; color: var(--text-light); overflow-wrap: anywhere; }
+        .pe-walk-state { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; color: var(--text-light); }
+        .pe-walk-state .pe-thumb { width: 28px; height: 28px; }
+        .pe-walk-street .hps { margin-top: 0; }
+        .pe-walk-street .hps-steps { padding-left: 18px; }
+        .pe-empty { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; color: #fff; cursor: default; }
+        .pe-empty[hidden] { display: none; }
+        .pe-empty p { margin: 0; font-size: 15px; color: rgba(255,255,255,.85); }
+        .pe-empty .kbd { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+        .pe-empty .pe-icon { min-height: 40px; padding: 0 16px; background: transparent; color: #fff; border-color: rgba(255,255,255,.35); font-size: 14px; }
+        .pe-dialog.is-empty :is(.pe-canvas, .pe-frame, .pe-bar, .pe-other, .pe-keep-label, .pe-rot-row) { display: none; }
+        .pe-dialog.is-empty .pe-panel > :is(.pe-preview, .pe-choice, .pe-notes, .pe-srcdate, .pe-seg, .pe-slot, .pe-rotate, .pe-straight, .pe-osw) { display: none; }
+        .pe-overlay .pe-dialog.is-done { width: min(560px, 94vw); height: auto; grid-template-rows: 52px auto auto 60px; grid-template-areas: "head head" "steps steps" "done done" "foot foot"; }
+        .pe-dialog.is-done :is(.pe-stage, .pe-panel) { display: none; }
+        .pe-done { grid-area: done; display: flex; flex-direction: column; gap: 8px; padding: 32px 40px; background: var(--surface); font-size: 15px; }
+        .pe-done p { margin: 0; }
+        .pe-done-h { margin: 0 0 4px; font-family: var(--font-serif); font-size: 18px; font-weight: 600; }
+        .pe-done .pe-done-m { font-size: 13.5px; color: var(--text-light); }
+        @media (pointer: coarse) { .pe-src-seg > .sel-opt, .pe-input { min-height: 44px; } .pe-empty .pe-icon { min-height: 44px; } }
+        @media (max-width: 640px) { .pe-done { padding: 24px 20px; } }
+        .pe-full .pe-sec-title { color: rgba(255,255,255,.75); }
+        .pe-full .pe-hint { color: rgba(255,255,255,.7); }
+        .pe-full .pe-count { color: rgba(255,255,255,.75); }
+        .pe-full .pe-src-seg { border-color: rgba(255,255,255,.35); }
+        .pe-full .pe-src-seg > .sel-opt { background: transparent; color: rgba(255,255,255,.8); }
+        .pe-full .pe-src-seg > .sel-opt + .sel-opt { border-left-color: rgba(255,255,255,.35); }
+        .pe-full .pe-src-seg > .sel-opt[aria-pressed="true"] { color: #fff; box-shadow: inset 0 0 0 2px #fff; font-weight: 600; }
+        .pe-full .pe-input { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+        .pe-full .pe-srcdate { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 12px; align-items: start; }
+        .pe-full .pe-input--short { width: 100%; }
+        .pe-full .pe-date .pe-hint { display: none; }
+        .pe-full .pe-date .pe-hint.is-err { display: block; color: #fff; }
+        .pe-full .pe-walk-n { color: #fff; }
+        .pe-full .pe-walk-name, .pe-full .pe-walk-state { color: rgba(255,255,255,.75); }
+        .pe-full .hp .hps-l, .pe-full .hp .hps-sep, .pe-full .hp .hps-steps { color: rgba(255,255,255,.75); }
+        .pe-full .hp .hps-links a, .pe-full .hp .hps-how > summary { color: #fff; }
+        .pe-full .hp .hps-steps .kbd { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+        .pe-full .hp .hp-mini { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
         @media (max-width: 1024px) {
             .pe-overlay .pe-dialog { grid-template-columns: minmax(0, 1fr) 264px; }
             /* The narrower panel keeps Keep / Replace on two lines in German (10f). */

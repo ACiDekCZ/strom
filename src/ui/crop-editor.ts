@@ -180,7 +180,7 @@ export function bindEditorKeys(overlay: HTMLElement, onCancel: () => void, onKey
             return;
         }
         if (e.key === 'Tab') {
-            const focusables = [...overlay.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')]
+            const focusables = [...overlay.querySelectorAll<HTMLElement>('button, input, a[href], summary, [tabindex="0"]')]
                 .filter(el => el.offsetParent !== null && !(el as HTMLButtonElement).disabled);
             if (focusables.length === 0) return;
             const i = focusables.indexOf(document.activeElement as HTMLElement);

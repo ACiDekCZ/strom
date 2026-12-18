@@ -34,6 +34,7 @@ import { SettingsManager } from '../settings.js';
 import { shownName } from '../person-name.js';
 import { cardYears } from '../card-fields.js';
 import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
+import { formatTaken, parseSnapshotDate, type ScreenshotOs } from '../house-page.js';
 import {
     PortraitStepState, PortraitLayout, initialPortraitSteps, portraitFooter, portraitStepCrop, finishPortraitStep,
     skipPortraitStep, portraitStepShownSkipped, isIdentityPortrait, isSmallPortrait, portraitFrameGeometry,
@@ -76,9 +77,71 @@ function subjectName(subject: PortraitEditorSubject): string {
     return subject.name ? `${title} ${strings.materials.quoted(subject.name)}` : title;
 }
 
+/** The source of a street snapshot (spec 145 T28 §3): Google Street View, Mapy.com or another named by hand. */
+export type SnapshotPick = 'google' | 'mapy' | 'other';
+
+/** "Use as portrait?" (spec 145 T28 §3): the snapshot's source and date in the panel. */
+export interface PortraitSnapshotInput {
+    pick: SnapshotPick;
+    other?: string;
+    /** As stored ("2023", "2023-06"). */
+    taken?: string;
+    /** Mapy.com offered (a point in Czechia or Slovakia, O1). */
+    mapy: boolean;
+    /** Today's portrait is the view from above: it stays as the second picture (a plain line, no Current → New). */
+    keepTop?: boolean;
+}
+
+/** The snapshot's source and date as chosen: `taken` as stored ("2023", "2023-06"), '' none. */
+export interface PortraitSnapshotResult { pick: SnapshotPick; other: string; taken: string }
+
+/**
+ * "Go through the town's houses" (spec 145 T28 §4): one house of the town in the editor, the stage empty until a
+ * snapshot is pasted; Skip, Save and next, Close.
+ */
+export interface PortraitWalkInput {
+    town: string;
+    /** 1-based. */
+    index: number;
+    count: number;
+    house: { title: string; name?: string; state: 'top' | 'none'; top?: string };
+    /** The row of the street view's links with the steps (`hps`), open before a paste, folded after it. */
+    streetHtml: (how: 'open' | 'closed') => string;
+    os: ScreenshotOs;
+    /** "Paste snapshot…" on the empty stage (a click): the clipboard, else the file picker; `load` takes the picture. */
+    pickSnapshot: (load: (picture: Blob) => void) => void;
+    /** A street view link opened (its id, address and label): the source of the snapshot pasted afterwards. */
+    onPano?: (id: string, url: string, label: string) => void;
+}
+
+/** The fields where a paste stays text (a name, a search, a note, a chat): never taken for a snapshot. */
+export const PASTE_FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+/** The picture of a paste event (its files first, then its file items), null without one. */
+export function pastedImage(e: ClipboardEvent): File | null {
+    const data = e.clipboardData;
+    if (!data) return null;
+    for (const f of Array.from(data.files ?? [])) if (f.type.startsWith('image/')) return f;
+    for (const item of Array.from(data.items ?? [])) {
+        if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+        const f = item.getAsFile();
+        if (f) return f;
+    }
+    return null;
+}
+
+/** The paste key shown for a system: ⌘V on a Mac, else Ctrl+V (Strg+V in German). */
+export function pasteKeyText(os: ScreenshotOs): string {
+    if (os === 'mac') return '⌘V';
+    return getCurrentLanguage() === 'de' ? 'Strg+V' : 'Ctrl+V';
+}
+
 export interface PortraitEditorInput {
-    /** A new file, the data URL of an attachment or a couple's photo, or the portrait itself (squareOnly). */
-    source: Blob | string;
+    /**
+     * A new file, the data URL of an attachment or a couple's photo, or the portrait itself (squareOnly); null: an
+     * empty stage until a snapshot is pasted (only with `walk`).
+     */
+    source: Blob | string | null;
     /** One step = one portrait; two = the partners of a couple. */
     steps: PortraitEditorStep[];
     /** No original (§2): only within the finished square. */
@@ -102,6 +165,14 @@ export interface PortraitEditorInput {
      * off at first; its state comes back in the result. Only where the research takes house material.
      */
     alsoResearch?: boolean;
+    /** The primary button's label (default Done, a couple's Next ›). */
+    primaryLabel?: string;
+    /** The footer's line of keys (default strings.portrait.keys). */
+    keysText?: string;
+    /** A street snapshot (spec 145 T28 §3): its source and date in the panel; a paste in the open window replaces it. */
+    snapshot?: PortraitSnapshotInput;
+    /** Go through the town's houses (spec 145 T28 §4); comes with `snapshot`. */
+    walk?: PortraitWalkInput;
 }
 
 export interface PortraitEditorResult {
@@ -111,6 +182,10 @@ export interface PortraitEditorResult {
     original?: string;
     /** The switch "Also to the research as house material" was on (only with `alsoResearch` offered). */
     alsoResearch?: boolean;
+    /** The snapshot's source and date (with `snapshot`). */
+    snapshot?: PortraitSnapshotResult;
+    /** `walk`: Save and next ('save') or Skip ('skip', no steps); Close resolves null. */
+    action?: 'save' | 'skip';
 }
 
 /** Zoom buttons and keys: 10 % a step; the wheel 15 % (as the crop editor). */
@@ -137,14 +212,22 @@ function currentLayout(): PortraitLayout {
  * cannot be decoded — the editor is then not shown.
  */
 export async function openPortraitEditor(input: PortraitEditorInput): Promise<PortraitEditorResult | null> {
-    const bitmap = await decodeImage(input.source);
-    const W = bitmap.width, H = bitmap.height;
+    const walk = input.walk ?? null;
+    // The picture (a walk's stage stays empty until a paste; a paste in the open window replaces it, spec 145 T28 §3, §4).
+    let source: Blob | string | null = input.source ?? null;
+    if (source === null && !walk) throw new Error('No picture');
+    let bitmap: ImageBitmap | null = source === null ? null : await decodeImage(source);
+    let W = bitmap?.width ?? 1, H = bitmap?.height ?? 1;
     // What the stage and the preview draw (the original up to WORK_MAX_SIDE); Done draws the original itself.
-    const work: CanvasImageSource & { width: number; height: number } =
-        Math.max(W, H) > WORK_MAX_SIDE ? renderRotated(bitmap, 0, WORK_MAX_SIDE) : bitmap;
+    const workOf = (b: ImageBitmap): CanvasImageSource & { width: number; height: number } =>
+        Math.max(b.width, b.height) > WORK_MAX_SIDE ? renderRotated(b, 0, WORK_MAX_SIDE) : b;
+    let work: CanvasImageSource & { width: number; height: number } = bitmap ? workOf(bitmap) : document.createElement('canvas');
+    let empty = bitmap === null;
+    let settled = false;
     const couple = input.couple ?? input.steps.length > 1;
     const squareOnly = input.squareOnly === true;
-    const fromFile = typeof input.source !== 'string';
+    let fromFile = source !== null && typeof source !== 'string';
+    const snapshot = input.snapshot ?? (walk ? { pick: 'google' as const, mapy: false } : null);
     const P = strings.portrait;
     const lang = getCurrentLanguage();
     const cardPhoto = SettingsManager.getCardPhoto();
@@ -157,7 +240,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
 
     let states: PortraitStepState[] = initialPortraitSteps({ steps: input.steps, couple }, W, H);
     // "Default" (the button, 0, a double click) goes back to the step's opening crop: a couple's partner keeps their half.
-    const openingViews = states.map(s => s.view);
+    let openingViews = states.map(s => s.view);
     let index = 0;
     let layout: PortraitLayout = currentLayout();
     let phoneSlider: 'zoom' | 'straighten' = 'zoom';
@@ -216,7 +299,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
                 <h2 id="pe-title">${esc(title)}</h2>
                 ${couple ? '<span class="pe-sep" aria-hidden="true"></span>' : '<span class="pe-who"></span>'}
                 ${couple ? `<div class="pe-steps" role="tablist">${stepsHtml}</div>` : ''}
-                <span class="pe-fill"></span>
+                <span class="pe-fill"></span>${walk ? `<span class="pe-count">${esc(HP.walkCount(walk.index, walk.count))}</span>` : ''}
                 <button type="button" class="pe-close close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
             </div>
             <div class="pe-steps-bar"></div>
@@ -248,7 +331,7 @@ ${previewHtml}
                 <div class="pe-actions"></div>
             </div>
             <div class="crop-footer pe-foot">
-                <span class="pe-keys">${esc(P.keys)}</span>
+                <span class="pe-keys">${esc(input.keysText ?? P.keys)}</span>
                 <div class="pe-buttons"></div>
             </div>
         </div>
@@ -335,12 +418,103 @@ ${previewHtml}
     mirrorBtn.innerHTML = `<span aria-hidden="true">⇋</span> <span class="pe-mirror-label">${esc(P.mirror)}</span>`;
     rotRow.append(rotL, rotR, mirrorBtn);
 
-    const cancelBtn = make('button', 'pe-cancel', esc(strings.buttons.cancel));
+    const cancelBtn = make('button', 'pe-cancel', esc(walk ? strings.buttons.close : strings.buttons.cancel));
     cancelBtn.type = 'button';
-    const skipBtn = make('button', 'secondary pe-skip', esc(P.skip));
+    const skipBtn = make('button', 'secondary pe-skip', esc(walk ? HP.walkSkip : P.skip));
     skipBtn.type = 'button';
     const primaryBtn = make('button', 'primary pe-primary');
     primaryBtn.type = 'button';
+
+    // ---------- a street snapshot's source and date, a walk's house and its street view (spec 145 T28 §3, §4) ----------
+    const keysEl = q<HTMLSpanElement>('.pe-keys');
+    const countEl = overlay.querySelector<HTMLSpanElement>('.pe-count');
+    const snap: PortraitSnapshotResult = {
+        pick: snapshot?.pick === 'mapy' && !snapshot.mapy ? 'google' : snapshot?.pick ?? 'google',
+        other: snapshot?.other ?? '', taken: snapshot?.taken ?? '',
+    };
+    let otherInput: HTMLInputElement | null = null;
+    let dateInput: HTMLInputElement | null = null;
+    let dateHint: HTMLParagraphElement | null = null;
+    let srcdate: HTMLDivElement | null = null;
+    const setPick = (pick: SnapshotPick): void => {
+        snap.pick = pick;
+        srcdate?.querySelectorAll<HTMLButtonElement>('[data-src]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.src === pick)));
+        if (otherInput) otherInput.hidden = pick !== 'other';
+    };
+    /** The date as written, checked: stored as "2023" / "2023-06"; another form shows the error under the field. */
+    const dateOk = (): boolean => {
+        if (!dateInput || !dateHint) return true;
+        const parsed = parseSnapshotDate(dateInput.value);
+        const bad = parsed === null;
+        dateHint.textContent = bad ? HP.dateErr : HP.dateHint;
+        dateHint.classList.toggle('is-err', bad);
+        if (bad) dateInput.setAttribute('aria-invalid', 'true'); else dateInput.removeAttribute('aria-invalid');
+        if (parsed !== null) snap.taken = parsed;
+        return !bad;
+    };
+    if (snapshot) {
+        const opt = (id: SnapshotPick, label: string): string =>
+            `<button type="button" class="sel-opt" data-sel-form="seg" data-src="${id}" aria-pressed="${snap.pick === id}">${esc(label)}</button>`;
+        srcdate = make('div', 'pe-srcdate', `
+            <section class="pe-sec pe-src"><h3 class="pe-sec-title" id="pe-src-t">${esc(HP.srcTitle)}</h3>
+                <div class="sel-seg pe-src-seg" role="group" aria-labelledby="pe-src-t">${opt('google', HP.streetGoogle)}${snapshot.mapy ? opt('mapy', HP.streetMapy) : ''}${opt('other', HP.srcOther)}</div>
+                <input type="text" class="pe-input pe-src-other" autocomplete="off" aria-label="${esc(HP.srcOtherPh)}" placeholder="${esc(HP.srcOtherPh)}"></section>
+            <section class="pe-sec pe-date"><label class="pe-sec-title" for="pe-date-in">${esc(HP.dateTitle)}</label>
+                <input type="text" id="pe-date-in" class="pe-input pe-input--short" inputmode="numeric" autocomplete="off" placeholder="${esc(HP.datePh)}" aria-describedby="pe-date-hint">
+                <p class="pe-hint" id="pe-date-hint">${esc(HP.dateHint)}</p></section>`);
+        otherInput = srcdate.querySelector<HTMLInputElement>('.pe-src-other');
+        dateInput = srcdate.querySelector<HTMLInputElement>('#pe-date-in');
+        dateHint = srcdate.querySelector<HTMLParagraphElement>('#pe-date-hint');
+        if (otherInput) otherInput.value = snap.other;
+        if (dateInput) dateInput.value = snap.taken ? formatTaken(snap.taken) : '';
+        // The error goes once the date reads right again.
+        dateInput?.addEventListener('input', () => { if (dateHint?.classList.contains('is-err')) dateOk(); });
+        srcdate.querySelectorAll<HTMLButtonElement>('[data-src]').forEach(b => b.addEventListener('click', () => {
+            setPick((b.dataset.src as SnapshotPick) ?? 'google');
+            if (snap.pick === 'other') otherInput?.focus();
+        }));
+        setPick(snap.pick);
+    }
+    let walkStreet: HTMLElement | null = null;
+    let emptyEl: HTMLDivElement | null = null;
+    let emptyPaste: HTMLButtonElement | null = null;
+    // Set once the promise exists: a picture pasted or picked loads into the open editor.
+    let load: (picture: Blob) => void = () => {};
+    if (walk) {
+        const h = walk.house;
+        const houseSec = make('section', 'pe-sec pe-walk-house', `<div class="pe-walk-n">${esc(h.title)}</div>`
+            + (h.name ? `<div class="pe-walk-name">${esc(strings.materials.quoted(h.name))}</div>` : '')
+            + `<div class="pe-walk-state">${h.top ? `<img class="pe-thumb" ${imgSrcAttr(h.top)} alt="">` : ''}`
+            + `<span>${esc(h.state === 'top' ? HP.walkStateTop : HP.walkStateNone)}</span></div>`);
+        walkStreet = make('section', 'pe-sec pe-walk-street hp');
+        panel.prepend(houseSec, walkStreet);
+        // A link opened: the snapshot pasted afterwards comes from there.
+        walkStreet.addEventListener('click', (e) => {
+            const a = (e.target as Element).closest<HTMLAnchorElement>('a[data-pano]');
+            if (!a) return;
+            const id = a.dataset.pano ?? '';
+            setPick(id === 'mapy' && snapshot?.mapy ? 'mapy' : 'google');
+            walk.onPano?.(id, a.href, a.textContent?.replace(/\s*\u2197$/, '') ?? '');
+        });
+        const k = pasteKeyText(walk.os);
+        emptyEl = make('div', 'pe-empty', `<p>${walk.os === 'touch' ? esc(HP.walkEmptyTouch)
+            : `${esc(HP.walkEmpty)} <span class="kbd">${esc(k)}</span>`}</p>`);
+        emptyPaste = make('button', 'pe-icon pe-empty-paste', esc(HP.streetPaste));
+        emptyPaste.type = 'button';
+        emptyEl.append(emptyPaste);
+        stage.append(emptyEl);
+        emptyPaste.addEventListener('click', () => walk.pickSnapshot(picture => load(picture)));
+    }
+    if (srcdate) (walkStreet ?? notes).after(srcdate);
+    /** A walk's stage without a picture yet: the empty place, the steps open, Save and next off. */
+    const setEmpty = (on: boolean): void => {
+        empty = on;
+        dialog.classList.toggle('is-empty', on);
+        if (emptyEl) emptyEl.hidden = !on;
+        if (walk && walkStreet) walkStreet.innerHTML = walk.streetHtml(on ? 'open' : 'closed');
+        if (walk) keysEl.textContent = on ? HP.walkKeys(pasteKeyText(walk.os)) : (input.keysText ?? P.keys);
+        primaryBtn.disabled = on;
+    };
 
     // ---------- geometry ----------
     const coarse = (): boolean => window.matchMedia('(pointer: coarse)').matches;
@@ -524,6 +698,7 @@ ${previewHtml}
         if (frameReq) return;
         frameReq = requestAnimationFrame(() => {
             frameReq = 0;
+            if (empty) return;
             drawStage();
             drawOther();
             drawFrames();
@@ -563,7 +738,7 @@ ${previewHtml}
         const st = states[index];
         const subject = portraitStepSubject(step);
         const who = overlay.querySelector<HTMLSpanElement>('.pe-who');
-        if (who) who.textContent = `· ${subjectName(subject)}`;
+        if (who) who.textContent = `· ${walk ? walk.town : subjectName(subject)}`;
         if (subject.kind === 'person' && cardEl) {
             const person = subject.person;
             cardEl.classList.remove('male', 'female', 'unknown');
@@ -623,7 +798,10 @@ ${previewHtml}
 
         // The notes (§2, §4, §7, §10).
         const parts: string[] = [];
-        if (!couple && step.current) {
+        if (!couple && step.current && snapshot?.keepTop) {
+            // A street snapshot over the view from above (spec 145 T28 §3): the view from above stays, a plain line.
+            parts.push(`<p class="pe-hint pe-keep-top">${esc(HP.keepTop)}</p>`);
+        } else if (!couple && step.current) {
             parts.push(`<div class="pe-note pe-note-replace"><span>${esc(house ? HP.replaceNote : P.replaceNote)}</span>
                 <div class="pe-pair">
                     <figure><img class="pe-thumb44" ${imgSrcAttr(step.current)} alt=""><figcaption>${esc(P.current)}</figcaption></figure>
@@ -646,9 +824,10 @@ ${previewHtml}
 
         // The footer (§7): Skip, Next › / Done.
         const f = portraitFooter(states, index, couple);
-        skipBtn.hidden = !f.skip;
-        primaryBtn.textContent = f.primary === 'next' ? `${P.next} ›` : P.done;
+        skipBtn.hidden = !walk && !f.skip;
+        primaryBtn.textContent = f.primary === 'next' ? `${P.next} ›` : input.primaryLabel ?? P.done;
         primaryBtn.dataset.action = f.primary;
+        primaryBtn.disabled = empty;
         draw();
     };
 
@@ -677,7 +856,7 @@ ${previewHtml}
             if (layout === 'phone') {
                 actions.replaceChildren(rotRow, make('span', 'pe-fill'), skipBtn, primaryBtn);
             } else {
-                fill.after(skipBtn, primaryBtn);
+                (countEl ?? fill).after(skipBtn, primaryBtn);
                 actions.replaceChildren(rotRow);
             }
         }
@@ -702,7 +881,7 @@ ${previewHtml}
     const onBar = (e: Event): boolean => !!(e.target as HTMLElement).closest('.pe-bar');
 
     stage.addEventListener('pointerdown', (e) => {
-        if (onBar(e) || e.button > 0) return;
+        if (empty || onBar(e) || e.button > 0) return;
         e.preventDefault();
         frame.focus({ preventScroll: true });
         if (keepOn()) return;
@@ -757,10 +936,10 @@ ${previewHtml}
     stage.addEventListener('pointercancel', endPointer);
     stage.addEventListener('wheel', (e) => {
         e.preventDefault();
-        if (keepOn() || onBar(e)) return;
+        if (empty || keepOn() || onBar(e)) return;
         zoomTo(view().zoom * (e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP), fromCentre(e.clientX, e.clientY));
     }, { passive: false });
-    stage.addEventListener('dblclick', (e) => { if (!onBar(e) && !keepOn()) reset(); });
+    stage.addEventListener('dblclick', (e) => { if (!empty && !onBar(e) && !keepOn()) reset(); });
 
     // ---------- the controls ----------
     zoomOut.addEventListener('click', () => zoomTo(view().zoom / ZOOM_STEP));
@@ -794,7 +973,6 @@ ${previewHtml}
 
     // ---------- the result ----------
     return new Promise<PortraitEditorResult | null>((resolve) => {
-        let settled = false;
         let busy = false;
         const onResize = (): void => arrange();
         // The panel's content changes the stage's size (a phone: Keep / Replace, notes): the frame follows.
@@ -812,21 +990,25 @@ ${previewHtml}
             if (settled) return;
             settled = true;
             unbindKeys();
+            document.removeEventListener('paste', onPaste, true);
             window.removeEventListener('resize', onResize);
             stageObserver?.disconnect();
             queries.forEach(m => m.removeEventListener('change', onResize));
             window.clearTimeout(liveTimer);
             if (frameReq) cancelAnimationFrame(frameReq);
             overlay.remove();
-            if (work !== bitmap) { (work as HTMLCanvasElement).width = 0; }
-            bitmap.close();
+            if (work !== bitmap && work instanceof HTMLCanvasElement) work.width = 0;
+            bitmap?.close();
             opener?.focus?.();
             resolve(result);
         };
         finish = finishImpl;
 
         const done = async (): Promise<void> => {
-            if (busy) return;
+            const bmp = bitmap;
+            if (busy || empty || !bmp) return;
+            // A date in another form: the error under the field, nothing saved (spec 145 T28 §3).
+            if (snapshot && !dateOk()) { dateInput?.focus(); return; }
             busy = true;
             primaryBtn.disabled = true;
             if (states[index].status !== 'skipped') states = finishPortraitStep(states, index);
@@ -838,7 +1020,7 @@ ${previewHtml}
                     let photo: string;
                     if (isIdentityPortrait({ fromFile, squareOnly, stepCount: states.length }, crop, W, H)) {
                         // K1.5: nothing moved — today's bytes.
-                        const src = input.source as Blob;
+                        const src = source as Blob;
                         photo = await compressPhoto(src instanceof File ? src : new File([src], 'photo', { type: src.type }));
                     } else {
                         const c = document.createElement('canvas');
@@ -854,12 +1036,14 @@ ${previewHtml}
                         ctx.setTransform(...portraitOutputMatrix(crop, W, H, PHOTO_SIZE));
                         ctx.fillStyle = '#fff';
                         ctx.fillRect(0, 0, W, H);
-                        ctx.drawImage(bitmap, 0, 0);
+                        ctx.drawImage(bmp, 0, 0);
                         photo = c.toDataURL('image/jpeg', PHOTO_QUALITY);
                     }
                     steps.push({ photo, crop });
                 }
                 const result: PortraitEditorResult = { steps };
+                if (snapshot) result.snapshot = { pick: snap.pick, other: otherInput?.value.trim() ?? '', taken: snap.taken };
+                if (walk) result.action = 'save';
                 const also = osw ? outputSwitchOn(osw, 'house-material') : null;
                 if (also !== null) result.alsoResearch = also;
                 if (fromFile && steps.some(Boolean)) {
@@ -877,7 +1061,10 @@ ${previewHtml}
             goTo(index + 1);
             frame.focus({ preventScroll: true });
         };
-        const primary = (): void => { if (primaryBtn.dataset.action === 'next') next(); else void done(); };
+        const primary = (): void => {
+            if (empty) return;
+            if (primaryBtn.dataset.action === 'next') next(); else void done();
+        };
         const skip = (): void => {
             states = skipPortraitStep(states, index);
             if (index >= states.length - 1) void done();
@@ -888,6 +1075,20 @@ ${previewHtml}
         const onKey = (e: KeyboardEvent): void => {
             const active = document.activeElement as HTMLElement | null;
             const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : 0;
+            // A field of the panel (the source's name, the date): its own keys; Enter saves (spec 145 T28 §3).
+            if (active?.classList.contains('pe-input')) {
+                if (e.key === 'Enter') { e.preventDefault(); primary(); }
+                return;
+            }
+            // The snapshot's source: the arrows move between the options (a "Line" choice, spec 046).
+            if (srcdate && active?.closest('.pe-src-seg') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                e.preventDefault();
+                const opts = [...srcdate.querySelectorAll<HTMLButtonElement>('[data-src]')];
+                const i = Math.max(0, Math.min(opts.length - 1, opts.indexOf(active as HTMLButtonElement) + arrow));
+                setPick((opts[i]?.dataset.src as SnapshotPick) ?? snap.pick);
+                opts[i]?.focus();
+                return;
+            }
             if (active === angleRange) {
                 // Shift: ±5°; the arrows alone ±0.5° and Home / End ±45° are the slider's own.
                 if (arrow && e.shiftKey && !keepOn()) { e.preventDefault(); straighten(view().angle + arrow * 5); }
@@ -904,12 +1105,12 @@ ${previewHtml}
             }
             if (e.key === 'Enter') {
                 // A focused button does its own thing; anywhere else Enter is Next / Done.
-                if (active && (active.tagName === 'BUTTON' || active.getAttribute('role') === 'tab')) return;
+                if (active && (['BUTTON', 'A', 'SUMMARY'].includes(active.tagName) || active.getAttribute('role') === 'tab')) return;
                 e.preventDefault();
                 primary();
                 return;
             }
-            if (e.altKey || e.ctrlKey || e.metaKey || keepOn()) return;
+            if (empty || e.altKey || e.ctrlKey || e.metaKey || keepOn()) return;
             const k = e.key;
             if (k === '+' || k === '=') { e.preventDefault(); zoomTo(view().zoom * ZOOM_STEP); return; }
             if (k === '-' || k === '−' || k === '_') { e.preventDefault(); zoomTo(view().zoom / ZOOM_STEP); return; }
@@ -929,19 +1130,58 @@ ${previewHtml}
         };
         const unbindKeys = bindEditorKeys(overlay, () => finishImpl(null), onKey);
 
+        // A picture pasted into the open window (spec 145 T28 §3, §4): it replaces the snapshot; a field keeps its text.
+        const loadSource = async (picture: Blob): Promise<void> => {
+            let nextBitmap: ImageBitmap;
+            try {
+                nextBitmap = await decodeImage(picture);
+            } catch (e) {
+                console.error('Snapshot failed:', e);
+                return;
+            }
+            if (settled) { nextBitmap.close(); return; }
+            const oldBitmap = bitmap, oldWork = work;
+            bitmap = nextBitmap;
+            W = nextBitmap.width;
+            H = nextBitmap.height;
+            work = workOf(nextBitmap);
+            source = picture;
+            fromFile = true;
+            states = initialPortraitSteps({ steps: input.steps, couple }, W, H);
+            openingViews = states.map(s => s.view);
+            if (oldWork !== oldBitmap && oldWork instanceof HTMLCanvasElement) oldWork.width = 0;
+            oldBitmap?.close();
+            setEmpty(false);
+            renderStep();
+            arrange();
+            frame.focus({ preventScroll: true });
+        };
+        load = (picture) => { void loadSource(picture); };
+        function onPaste(e: ClipboardEvent): void {
+            if (!snapshot) return;
+            if (e.target instanceof Element && e.target.closest(PASTE_FIELDS)) return;
+            const picture = pastedImage(e);
+            if (!picture) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            load(picture);
+        }
+        if (snapshot) document.addEventListener('paste', onPaste, true);
+
         cancelBtn.addEventListener('click', () => finishImpl(null));
         closeBtn.addEventListener('click', () => finishImpl(null));
         primaryBtn.addEventListener('click', primary);
-        skipBtn.addEventListener('click', skip);
+        skipBtn.addEventListener('click', walk ? () => finishImpl({ steps: [], action: 'skip' }) : skip);
         window.addEventListener('resize', onResize);
         queries.forEach(m => m.addEventListener('change', onResize));
 
+        setEmpty(empty);
         renderStep();
         arrange();
         requestAnimationFrame(() => {
             if (settled) return;
             arrange();
-            frame.focus({ preventScroll: true });
+            (empty && emptyPaste ? emptyPaste : frame).focus({ preventScroll: true });
         });
     });
 

@@ -49,6 +49,7 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         houseResearchRow: () => null,
         housePageResearch: () => null,
         houseResearchRead: () => null,
+        houseDoneOf: () => null,
         houseRequestKey: (h: { id: string }) => h.id,
         showToast(text: string) { own.toasts.push(text); },
         async showConfirm(...a: unknown[]) { own.confirms.push(a); own.confirmChecked = (a[2] as { checkbox?: { checked: boolean } })?.checkbox?.checked ?? false; return confirm; },
@@ -99,6 +100,20 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         for (const i of all.slice(0, 3)) expect(i.html).toContain('research-ai-badge');
         expect(items(fakeUi(['house', 'house.storyMany'])).map(i => i.key)).toEqual(['many-story']);
         expect(items(fakeUi(['house', 'house.request', 'house.story']))).toEqual([]);
+    });
+
+    it('"Go through the town\'s houses (N)" first, also without a research, only for houses with a point (spec 145 T28 §4)', () => {
+        const located = collectHouses(data).slice(0, 2);
+        data.houses = Object.fromEntries(located.map(h => [h.id, { location: { lat: 49.5, lng: 15.2, how: 'manual' } }])) as StromData['houses'];
+        const all = items(fakeUi(ALL));
+        expect(all.map(i => i.key)).toEqual(['walk', 'many-locate', 'many-request', 'many-story', 'find']);
+        expect((all[0] as { label?: string }).label).toBe(strings.houses.portrait.walkMenu(2));
+        expect(all[0]!.html).toBeUndefined();
+        const without = fakeUi(ALL);
+        without.houseResearchBridge = () => null;
+        expect(items(without).map(i => i.key)).toEqual(['walk']);
+        vi.spyOn(DataManager, 'housesReadOnly').mockReturnValue(true);
+        expect(items(fakeUi(ALL))).toEqual([]);
     });
 
     it('the dialog from the preview: count with the houses in the queue, sessions, time, no price unmeasured, the left out by reason; a yes sends without preview', async () => {

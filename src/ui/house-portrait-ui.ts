@@ -34,7 +34,7 @@ import type { TreeHouse } from '../houses.js';
 import { researchDeviceState } from '../research-link.js';
 import { WEB_PICTURE_TIMEOUT_MS } from '../web-pictures.js';
 import { houseAlsoResearchOffered } from '../portrait-editor-model.js';
-import { openPortraitEditor } from './portrait-editor.js';
+import { openPortraitEditor, type PortraitSnapshotInput, type PortraitSnapshotResult, type SnapshotPick } from './portrait-editor.js';
 import { pickImageFile } from './portrait-actions-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
 import { runBusy } from './busy.js';
@@ -62,6 +62,20 @@ export function housePortraitCrop(src: PortraitCrop): PortraitCrop {
     if (src.angle) crop.angle = src.angle;
     if (src.mirror) crop.mirror = true;
     return crop;
+}
+
+/**
+ * A street snapshot as "Use as portrait?" saves it (spec 145 T28 §3): the tree's own picture for private use, its
+ * credit by the source chosen ("Google Street View", "Mapy.com" or the name written for another), the address of
+ * that link at the house (none for another) and the date it shows.
+ */
+export function houseStreetPick(s: PortraitSnapshotResult, links: readonly { id: string; url: string }[]): HousePortraitPick {
+    const link = s.pick === 'other' ? undefined : links.find(l => l.id === (s.pick === 'mapy' ? 'mapy' : 'streetview'));
+    const credit = s.pick === 'google' ? 'Google Street View' : s.pick === 'mapy' ? 'Mapy.com' : s.other.trim();
+    return {
+        from: { kind: 'own' }, private: true, view: 'street',
+        ...(credit ? { credit } : {}), ...(link ? { source: link.url } : {}), ...(s.taken ? { taken: s.taken } : {}),
+    };
 }
 
 /** A source chosen by a person: the crop, the picture and its author, licence and page. */
@@ -268,6 +282,11 @@ export const housePortraitMethods = uiModule({
         treeOnly?: boolean;
         /** The saved toast's text (with its Undo), else "House portrait saved.". */
         savedText?: string;
+        /**
+         * "Use as portrait?" (spec 145 T28 §3): the editor's title, Save and its keys, the snapshot's source and date;
+         * the portrait's source then comes from them (`links`: the street view's links at the house).
+         */
+        street?: { snapshot: PortraitSnapshotInput; links: readonly { id: string; url: string }[] };
     }): Promise<boolean> {
         const house = this.treeHouseOf(houseId);
         if (!house || !this.housePortraitCanEdit(houseId)) return false;
@@ -281,9 +300,11 @@ export const housePortraitMethods = uiModule({
         });
         let result: Awaited<ReturnType<typeof openPortraitEditor>>;
         try {
+            const PT = strings.houses.portrait;
             result = await openPortraitEditor({
                 source: input.source,
                 alsoResearch,
+                ...(input.street ? { title: PT.useTitle, primaryLabel: PT.useSave, keysText: PT.useKeys, snapshot: input.street.snapshot } : {}),
                 steps: [{
                     subject: { kind: 'house', house, ...(house.name ? { name: house.name } : {}) },
                     ...(input.initial ? { initial: input.initial } : {}),
@@ -297,26 +318,42 @@ export const housePortraitMethods = uiModule({
         }
         const step = result?.steps[0];
         if (!result || !step) return false;
-        // The tree may have changed while the editor was open (another window, a sync, read-only).
-        const now = this.treeHouseOf(houseId);
-        if (!now || !this.housePortraitCanEdit(houseId)) return false;
-        const label = houseTitle(now);
-        const next = housePortraitAfterPick(houseUser(houseId), {
-            portrait: step.photo, crop: step.crop, pick: input.pick, ...(own && result.original ? { photo: result.original } : {}),
+        const pick = input.street && result.snapshot ? houseStreetPick(result.snapshot, input.street.links) : input.pick;
+        const now = this.houseSavePortrait(houseId, {
+            photo: step.photo, crop: step.crop, pick, ...(own && result.original ? { original: result.original } : {}),
+            savedText: input.savedText ?? strings.houses.portrait.saved,
         });
-        DataManager.runBatch(strings.undo.houseChange(label), () => DataManager.setHouseUserData(houseId, next, label),
-            { text: input.savedText ?? strings.houses.portrait.saved });
-        this.housePortraitChanged(houseId);
-        // A portrait saved by a person, whichever way, closes the house's open manual task (spec 145 T28 §5).
-        this.closeHouseManualTask(now);
+        if (!now) return false;
         if (alsoResearch && result.alsoResearch && input.source instanceof Blob) {
             const name = input.fileName || (input.source instanceof File ? input.source.name : '') || 'photo.jpg';
             const file = input.source instanceof File ? input.source : new File([input.source], name, { type: input.source.type || 'image/jpeg' });
             const key = this.houseResearchRow(now)?.key ?? now.id;
             // The whole photo the usual way: a batch of the house (spec 030 §7), as "Attach material to the house".
-            this.showBatchDialog({ files: [{ file, path: name }], house: key, houseTitle: label });
+            this.showBatchDialog({ files: [{ file, path: name }], house: key, houseTitle: houseTitle(now) });
         }
         return true;
+    },
+
+    /**
+     * A portrait a person chose and cut, written as one undo step (the toast `savedText` with Undo, else the step's
+     * own "changing the house: …"); the house's open manual task closed (spec 145 T28 §5). The house when written
+     * (the tree may have changed while the editor was open: another window, a sync, read-only), else null.
+     */
+    houseSavePortrait(houseId: HouseId, p: {
+        photo: string; crop: PortraitCrop; pick: HousePortraitPick; original?: string; savedText?: string;
+    }): TreeHouse | null {
+        const now = this.treeHouseOf(houseId);
+        if (!now || !this.housePortraitCanEdit(houseId)) return null;
+        const label = houseTitle(now);
+        const next = housePortraitAfterPick(houseUser(houseId), {
+            portrait: p.photo, crop: p.crop, pick: p.pick, ...(p.original ? { photo: p.original } : {}),
+        });
+        DataManager.runBatch(strings.undo.houseChange(label), () => DataManager.setHouseUserData(houseId, next, label),
+            p.savedText ? { text: p.savedText } : undefined);
+        this.housePortraitChanged(houseId);
+        // A portrait saved by a person, whichever way, closes the house's open manual task (spec 145 T28 §5).
+        this.closeHouseManualTask(now);
+        return now;
     },
 
     /**
@@ -476,34 +513,48 @@ export const housePortraitMethods = uiModule({
         }, (e: unknown) => console.warn('The house\'s manual task could not be closed:', e));
     },
 
+    /** The street view's link opened last at a house (`panoramaOpened`) as the snapshot's source: Mapy.com or Google. */
+    houseSnapshotSource(houseId: HouseId, links: readonly { id: string }[]): SnapshotPick {
+        return panoramaOpened.get(houseId)?.id === 'mapy' && links.some(l => l.id === 'mapy') ? 'mapy' : 'google';
+    },
+
+    /** "Paste snapshot…" (a click): the picture on the clipboard, else the toast and the file picker. */
+    pickHouseSnapshot(load: (picture: Blob) => void): void {
+        void clipboardImage().then(picture => {
+            if (picture) { load(picture); return; }
+            this.showToast(strings.houses.portrait.pasteNone, 5000);
+            pickImageFile(file => load(file));
+        });
+    },
+
     /**
      * "Paste snapshot…" and ⌘V / Ctrl+V on the house's page (spec 145 T28 §3): a person's snapshot of the street view
-     * at the house, cut in the editor and saved into the tree only as the portrait, a picture for private use whose
-     * source is the street view opened last at the house (Google Street View by default). `blob`: the picture of a
-     * paste event; without it the clipboard is read (a click), and with no picture there (or no access) the toast and
-     * the file picker. Saving closes the house's manual task (closeHouseManualTask, in editHousePortraitNow).
+     * at the house in "Use as portrait?" (the crop editor with the snapshot's source and date), saved into the tree
+     * only as the portrait, a picture for private use. Its source is preselected by the street view opened last at the
+     * house (Google by default). `blob`: the picture of a paste event; without it the clipboard is read (a click), and
+     * with no picture there (or no access) the toast and the file picker. Saving closes the house's manual task.
      */
     async pasteHouseStreet(houseId: HouseId, blob?: Blob): Promise<void> {
         const house = this.treeHouseOf(houseId);
         if (!house || !this.housePortraitCanEdit(houseId)) return;
-        const research = this.housePageResearch(house) ?? null;
+        const research = this.housePageResearch(house) ?? this.houseResearchRead(house) ?? null;
         const links = housePanoramaLinks(DataManager.getData(), house, research, getCurrentLanguage());
-        const opened = panoramaOpened.get(houseId) ?? links.find(l => l.id === 'streetview') ?? links[0] ?? null;
-        const credit = opened ? (opened.id === 'streetview' ? 'Google Street View' : opened.id === 'mapy' ? 'Mapy.com' : opened.label) : '';
         const edit = async (picture: Blob, fileName: string): Promise<void> => {
+            const user = houseUser(houseId);
             await this.editHousePortraitNow(houseId, {
                 source: picture, fileName, treeOnly: true, savedText: strings.houses.portrait.streetSaved,
-                pick: {
-                    from: { kind: 'own' }, private: true, view: 'street',
-                    ...(opened ? { source: opened.url } : {}), ...(credit ? { credit } : {}),
+                pick: { from: { kind: 'own' }, private: true, view: 'street' },
+                street: {
+                    links,
+                    snapshot: {
+                        pick: this.houseSnapshotSource(houseId, links), mapy: links.some(l => l.id === 'mapy'),
+                        ...(user?.portrait && user.portraitSource?.view === 'map' ? { keepTop: true } : {}),
+                    },
                 },
             });
         };
         if (blob) { await edit(blob, 'street.png'); return; }
-        const fromClipboard = await clipboardImage();
-        if (fromClipboard) { await edit(fromClipboard, 'street.png'); return; }
-        this.showToast(strings.houses.portrait.pasteNone, 5000);
-        pickImageFile(file => { void edit(file, file.name); });
+        this.pickHouseSnapshot(picture => { void edit(picture, picture instanceof File ? picture.name : 'street.png'); });
     },
 
     /** The house's portrait changed: its page and its row in the Houses list drawn again. */

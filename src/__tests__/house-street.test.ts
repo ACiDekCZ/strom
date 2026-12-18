@@ -13,14 +13,17 @@ import { setLanguage } from '../strings.js';
 import { collectHouses, sanitizeHousePortraitSource, sanitizeHouseUserData, type TreeHouse } from '../houses.js';
 import {
     buildHousePage, buildHousePageDocument, formatTaken, housePanoramaLinks, housePortraitCredit, houseStreetLinksHtml, houseStreetStepsHtml,
+    houseWalkHouses, parseSnapshotDate,
 } from '../house-page.js';
 import { houseInCzSk } from '../house-map.js';
-import { housePortraitAfterPick, housePortraitAfterRemove } from '../ui/house-portrait-ui.js';
+import { housePortraitAfterPick, housePortraitAfterRemove, houseStreetPick } from '../ui/house-portrait-ui.js';
+import { pastedImage, pasteKeyText } from '../ui/portrait-editor.js';
 import { screenshotOs } from '../ui/misc.js';
 import { autoPortraitNeed } from '../house-portrait-auto.js';
 import { applyPrivatePictures } from '../privacy.js';
-import { HOUSE_ID, HOUSE_NOW, houseTree } from './helpers/house-book-fixture.js';
+import { HOUSE_ID, HOUSE_NOW, OLD_HOUSE_ID, houseTree } from './helpers/house-book-fixture.js';
 import type { HousePortraitSource, HouseUserData, StromData, TreeId } from '../types.js';
+import type { HouseResearch } from '../house-bridge.js';
 
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -266,5 +269,80 @@ describe('the view from above beside a street snapshot and outputs for others (�
         expect(alone).not.toHaveProperty('portrait');
         expect(alone).not.toHaveProperty('privateLeft');
         expect(applyPrivatePictures(two(), true).houses![HOUSE_ID]!.topView).toBe(JPEG);
+    });
+});
+
+describe('"Use as portrait?" (§3)', () => {
+    it('parseSnapshotDate: "2023", "6/2023", "06/2023", "2023-06" stored as "2023" / "2023-06"; empty none; another form null', () => {
+        expect(parseSnapshotDate('2023')).toBe('2023');
+        expect(parseSnapshotDate(' 6/2023 ')).toBe('2023-06');
+        expect(parseSnapshotDate('06/2023')).toBe('2023-06');
+        expect(parseSnapshotDate('2023-06')).toBe('2023-06');
+        expect(parseSnapshotDate('2023-6')).toBe('2023-06');
+        expect(parseSnapshotDate('')).toBe('');
+        expect(parseSnapshotDate('   ')).toBe('');
+        for (const bad of ['13/2023', '0/2023', '23', 'June 2023', '2023-13', '1. 6. 2023', '20234']) expect(parseSnapshotDate(bad)).toBeNull();
+        // Back as the field shows it again.
+        expect(formatTaken(parseSnapshotDate('06/2023')!)).toBe('6/2023');
+    });
+
+    it('houseStreetPick: the own private street snapshot, its credit and link by the source chosen, the date', () => {
+        const data = houseTree();
+        const links = housePanoramaLinks(data, houseOf(data, HOUSE_ID), null, 'en');
+        expect(houseStreetPick({ pick: 'google', other: '', taken: '2023-06' }, links)).toEqual({
+            from: { kind: 'own' }, private: true, view: 'street', credit: 'Google Street View', source: PANO, taken: '2023-06',
+        });
+        const mapy = houseStreetPick({ pick: 'mapy', other: 'ignored', taken: '' }, links);
+        expect(mapy.credit).toBe('Mapy.com');
+        expect(mapy.source).toBe(links.find(l => l.id === 'mapy')!.url);
+        expect(mapy).not.toHaveProperty('taken');
+        expect(houseStreetPick({ pick: 'other', other: '  Seznam Panorama 2009 ', taken: '2009' }, links)).toEqual({
+            from: { kind: 'own' }, private: true, view: 'street', credit: 'Seznam Panorama 2009', taken: '2009',
+        });
+        expect(houseStreetPick({ pick: 'other', other: '', taken: '' }, links)).toEqual({ from: { kind: 'own' }, private: true, view: 'street' });
+    });
+
+    it('pastedImage: the first picture of the files, else of the file items; none without a picture', () => {
+        const png = { type: 'image/png', name: 'a.png' } as unknown as File;
+        const ev = (files: unknown[], items: unknown[]): ClipboardEvent => ({ clipboardData: { files, items } }) as unknown as ClipboardEvent;
+        expect(pastedImage(ev([{ type: 'text/plain' }, png], []))).toBe(png);
+        expect(pastedImage(ev([], [{ kind: 'string', type: 'text/plain' }, { kind: 'file', type: 'image/png', getAsFile: () => png }]))).toBe(png);
+        expect(pastedImage(ev([], [{ kind: 'string', type: 'text/plain', getAsFile: () => null }]))).toBeNull();
+        expect(pastedImage({ clipboardData: null } as unknown as ClipboardEvent)).toBeNull();
+        expect(pasteKeyText('mac')).toBe('⌘V');
+        expect(pasteKeyText('win')).toBe('Ctrl+V');
+    });
+});
+
+describe('"Go through the town\'s houses" (§4)', () => {
+    const atVienna = { location: { lat: 48.2082, lng: 16.3738, how: 'manual' as const } };
+
+    it('a house with a point, without a portrait or with the view from above alone; never one with a street snapshot or a photo', () => {
+        const data = houseTree();
+        const ids = (d: StromData): string[] => houseWalkHouses(collectHouses(d), d, () => null).map(h => h.id);
+        expect(ids(data)).toEqual(expect.arrayContaining([HOUSE_ID, OLD_HOUSE_ID]));
+        // A house without a point: not in the walk.
+        const noPoint = houseTree();
+        if (noPoint.houses?.[OLD_HOUSE_ID]) delete noPoint.houses[OLD_HOUSE_ID].location;
+        expect(ids(noPoint)).not.toContain(OLD_HOUSE_ID);
+        expect(ids(withUser({ portrait: JPEG, portraitSource: MAP }))).toContain(HOUSE_ID);
+        expect(ids(withUser({ portrait: JPEG, portraitSource: STREET }))).not.toContain(HOUSE_ID);
+        expect(ids(withUser({ portrait: JPEG, portraitSource: RESEARCH }))).not.toContain(HOUSE_ID);
+        expect(ids(withUser({ portrait: JPEG }))).not.toContain(HOUSE_ID);
+    });
+
+    it('the research\'s point counts as the page shows it; the list\'s order, the houses below the threshold after', () => {
+        const data = houseTree();
+        const research = { location: { lat: 49.4, lon: 15.1 } } as unknown as HouseResearch;
+        const houses = collectHouses(data);
+        if (data.houses?.[OLD_HOUSE_ID]) delete data.houses[OLD_HOUSE_ID].location;
+        const walk = houseWalkHouses(houses, data, h => (h.id === OLD_HOUSE_ID ? research : null));
+        expect(houseWalkHouses(houses, data, () => null).map(h => h.id)).not.toContain(OLD_HOUSE_ID);
+        expect(walk.map(h => h.id)).toEqual(expect.arrayContaining([HOUSE_ID, OLD_HOUSE_ID]));
+        const firstBelow = walk.findIndex(h => !h.overThreshold);
+        if (firstBelow >= 0) expect(walk.slice(firstBelow).every(h => !h.overThreshold)).toBe(true);
+        // A house's own point stays first (the research's elsewhere changes nothing).
+        const vienna = withUser(atVienna);
+        expect(houseWalkHouses(collectHouses(vienna), vienna, () => research).map(h => h.id)).toContain(HOUSE_ID);
     });
 });
