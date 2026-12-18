@@ -297,7 +297,13 @@ stojí v záznamu; sjednocují se jen data.
   „[syn]“). Závorky mezi slovy jsou součást jména: „(Jan) Josef (Karel) Horák“ zůstane, jak je zapsané, při převzetí
   rodokmenu, `strom person add`, `strom name add` i synchronizaci z aplikace; stejně jako v aplikaci
   ([A2.3](A2-loading-a-family-tree.md#A2.3)).
+- **Od výzkumu 1.44.0:** `strom name primary P… "Marie /Vlková/" --both` ukazuje osobu pod oběma příjmeními jako
+  jedním jménem, nejdřív po sňatku, pak rodné ([A4.6.3](A4-surnames-and-families.md#A4.6.3)); jen u jména po
+  sňatku. Obě jména zůstávají zvlášť. `strom person show` ukáže v hlavičce „Marie Vlková Horáková“ a u jména
+  „hlavní: obě příjmení“; `strom export gedcom --for standard` dá jako první jméno obě příjmení, rodné a po sňatku
+  vedle něj.
 
+<!-- zdroj 1.44.0: research:fbd59980 src/commands/people.ts name primary --both (jen kind married), person show, src/gedcom/export.ts (standard: NAME s oběma, TYPE birth/married) · `strom help name primary` · research CHANGELOG.cs.md 1.44.0 · dirigent:spec/192 K1.8 -->
 <!-- zdroj: research:src/core/model.ts NAME_KINDS · research:src/commands/people.ts name add (description), name primary (od v1.27.0), TITLE_OPTIONS (od v1.13.0) · research:assets/method/recording.md "The names a record gives", "A child the record does not name" (od v1.27.0), "People named wrongly by the weaker record" · research:assets/method/intake.md krok 4 · aktuální jméno po sňatku: research:5476514e src/core/married.ts marriedInOrder, src/gedcom/export.ts, src/core/sync.ts name.now (spec 010 K4.1, K4.2) · 1.38.0: research:fb240b4d src/core/people.ts notAName (jedna skupina v závorce; K055) -->
 
 <a id="R10.5.1"></a>
