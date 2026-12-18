@@ -316,6 +316,30 @@ export function nwReason(item: NotWrittenItem, removedHere = false): string {
 }
 
 /**
+ * What a not-written change is about by its kind (spec 195 §3), for the
+ * research's `gone` and `pick`: a story (`story.changed`, `story.gone`), a
+ * source's author or archive, an attachment's details (`media.edit`: those
+ * of title, kind, date, note it named in `params.fields`, else none named).
+ * '' for any other kind or code: the row as before.
+ */
+export function nwWhatText(item: NotWrittenItem): string {
+    const code = item.code ?? '';
+    if (code !== 'gone' && code !== 'pick') return '';
+    const w = strings.sync.nwWhat;
+    switch (item.kind) {
+        case 'story.changed': case 'story.gone': return w.story;
+        case 'source.author': return w.sourceAuthor;
+        case 'source.archive': return w.sourceArchive;
+        case 'media.edit': {
+            const named = (item.params?.fields ?? '').split(',').map(f => f.trim())
+                .filter((f, i, all) => Object.prototype.hasOwnProperty.call(w.field, f) && all.indexOf(f) === i);
+            return w.media(named.map(f => w.field[f]));
+        }
+        default: return '';
+    }
+}
+
+/**
  * A fact as a not-written row names it: its label, with the year where the
  * tree has the fact ("Birth 1851"; a person's event when the person has one
  * of that kind, the couple's marriage and divorce).
@@ -345,7 +369,8 @@ export function nwFactText(fact: string, data: StromData, personId: PersonId | n
 
 /**
  * The parts of a not-written row with a code: the person (or the couple
- * "{man} and {woman}"), the fact, the source — each when known, the missing
+ * "{man} and {woman}"), the fact (or what it is about by its kind: a story, a
+ * source's author …, `nwWhatText`), the source — each when known, the missing
  * ones left out; with neither a person nor a source "Change" leads.
  * `person`/`source`: what the name opens here (a person removed here: none).
  */
@@ -372,7 +397,8 @@ export function nwRowParts(row: Extract<PairedNotWritten, { type: 'coded' }>, da
             who = { name: names.length === 2 ? strings.changes.coupleName(names[0], names[1]) : names[0], personId: focus ? focus.id : null };
         }
     }
-    const fact = n.fact ? nwFactText(n.fact, data, p ? row.personId : null, p ? null : row.couple) : '';
+    // What it is about by its kind (a story, a source's author …), else its fact.
+    const fact = nwWhatText(n) || (n.fact ? nwFactText(n.fact, data, p ? row.personId : null, p ? null : row.couple) : '');
     const source = row.sourceId ? { id: row.sourceId, title: row.title } : null;
     return { who, fact, source, ...(row.alsoCited?.length ? { more: row.alsoCited.map(c => ({ ...c })) } : {}) };
 }

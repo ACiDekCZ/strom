@@ -555,6 +555,13 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         nothingTakenToast: 'Badanie nie przejęło z tej wysyłki niczego nowego.',
         notTakenToast: (n: number) => `Badanie nie przyjęło ${nPl(n, 'zmiany', 'zmian', 'zmian')}. ${n === 1 ? 'Zostaje' : 'Zostają'} tu w aplikacji.`,
         notTakenTitle: (n: number) => `Badanie nie przyjęło ${nPl(n, 'zmiany', 'zmian', 'zmian')}`,
+        nwWhat: {
+            story: 'Opowieść',
+            sourceAuthor: 'Autor źródła',
+            sourceArchive: 'Archiwum źródła',
+            media: (fields: string[]) => fields.length ? `Dane załącznika (${fields.join(', ')})` : 'Dane załącznika',
+            field: { title: 'tytuł', kind: 'rodzaj', date: 'data', note: 'notatka' } as Record<string, string>,
+        },
         nw: {
             'cite.olderApp': 'cytat zostaje w badaniu: ta wersja aplikacji nie wysyła jeszcze usunięć',
             'note.shorter': 'krótsze bliższe określenie chrzestnego lub świadka nieprzyjęte: badanie pyta w „Czeka na załatwienie”, czy je przyjąć',
