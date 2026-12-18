@@ -324,8 +324,9 @@ describe('the size line (spec 179 §4)', () => {
         expect(done.photos).toBe(32);
     });
 
-    it('over 20 MB the warning; sizes with a no-break space; the sentence of the whole tree and of a cut', () => {
-        expect(SHARE_SIZE_WARN_BYTES).toBe(20 * 1024 * 1024);
+    it('over 25 MB the warning; sizes with a no-break space; the sentence of the whole tree and of a cut', () => {
+        expect(SHARE_SIZE_WARN_BYTES).toBe(25 * 1024 * 1024);
+        expect(shareSizeWarns(20 * 1024 * 1024)).toBe(false);
         expect(shareSizeWarns(SHARE_SIZE_WARN_BYTES)).toBe(false);
         expect(shareSizeWarns(SHARE_SIZE_WARN_BYTES + 1)).toBe(true);
         expect(shareSizeText(19.8 * 1024 * 1024, 'cs')).toBe('19,8 MB');

@@ -329,8 +329,12 @@ export function countImageFiles(data: Pick<StromData, 'media' | 'persons'>, phot
     return allMedia(data).filter(a => isImageFile(a) && !out.has(a.id)).length;
 }
 
-/** Over this a share's file gets a warning line (spec 179 §4): e-mail may not carry it. The Create button stays. */
-export const SHARE_SIZE_WARN_BYTES = 20 * 1024 * 1024;
+/**
+ * Over this a share's file gets a warning line (spec 179 §4): e-mail may not carry it. The Create button stays.
+ * 25 MB as the dialog counts its MB (shareSizeText: 1024 × 1024): the app with its help alone is close to 20 MB,
+ * so a lower mark warned about almost every file.
+ */
+export const SHARE_SIZE_WARN_BYTES = 25 * 1024 * 1024;
 
 /** The file is over the warning size (a test may lower it: `globalThis.__STROM_SHARE_WARN_BYTES`). */
 export function shareSizeWarns(total: number): boolean {

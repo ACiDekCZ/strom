@@ -5,7 +5,7 @@ import { openApp, createFirstPerson, waitForPersist, choosePrivacyIn } from './h
 /**
  * Spec 179 K4.1, a smaller file to send: the share dialog's row "Photos"
  * (Smaller · Full size · No photos, remembered), the size line under it
- * (no photos: smaller), the warning over 20 MB with its ways out, and the
+ * (no photos: smaller), the warning over 25 MB with its ways out, and the
  * file itself: smaller photos make a smaller file. Dialog at 390.
  */
 
@@ -64,7 +64,7 @@ async function download(page: Page, share: ReturnType<Page['locator']>, testInfo
     return statSync(path).size;
 }
 
-test('179 K4.1: photos smaller by default, the size line and the 20 MB warning, the smaller file (390)', async ({ page }, testInfo) => {
+test('179 K4.1: photos smaller by default, the size line and the 25 MB warning, the smaller file (390)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openApp(page);
     await createFirstPerson(page, 'Arnošt', 'Mlynář');
@@ -88,8 +88,8 @@ test('179 K4.1: photos smaller by default, the size line and the 20 MB warning, 
     expect(Math.max(...cells) - Math.min(...cells)).toBeLessThan(2);
     expect(await share.locator('.modal').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
-    // Smaller: its size and count. The app itself is close to the real 20 MB
-    // limit and grows with every release (its help above all), so the warning
+    // Smaller: its size and count. The app itself is close to 20 MB, not far
+    // under the real 25 MB mark, and grows with every release (its help above all), so the warning
     // size is put 1 MB over the smaller file here: Smaller stays under it,
     // Full size goes over it.
     const small = await totalMb(share);
