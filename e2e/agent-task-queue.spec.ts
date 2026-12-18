@@ -154,8 +154,8 @@ test.describe('A task for the agent in the queue (spec 173 U4 §1, §4)', () => 
         await expect(toggle).toHaveText('Whole instruction');
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(r.locator('.live-queue-instr')).toHaveCount(0);
-        // The overview is drawn again a moment after a poll (the sync state's refresh, the research's marks); "Less"
-        // has no focus key, so a drawing right after the click took its focus on a loaded runner (CI of 3.37.1).
+        // The overview is drawn again a moment after a poll (the sync state's refresh, the research's marks): "Less"
+        // keeps the focus by its focus key (it had none, and a drawing right after the click took it on a loaded runner).
         await overviewStill(page);
         await toggle.click();
         await expect(row(page, 'T0901').locator('.live-queue-instr-text')).toHaveText(/^Also their spouses/);
@@ -164,6 +164,9 @@ test.describe('A task for the agent in the queue (spec 173 U4 §1, §4)', () => 
         await expect(less).toHaveText('Less');
         await expect(less).toHaveAttribute('aria-expanded', 'true');
         await expect(less).toBeFocused();
+        // A redraw of the research followed live keeps the focus on "Less" (its focus key).
+        await page.evaluate(() => window.Strom.UI.renderResearchOverview());
+        await expect(row(page, 'T0901').locator('.live-queue-instr-toggle')).toBeFocused();
         await less.click();
         await expect(row(page, 'T0901').locator('.live-queue-instr')).toHaveCount(0);
     });

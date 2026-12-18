@@ -7248,6 +7248,8 @@ export const researchUiMethods = uiModule({
         const toggle = el('button', 'link-button live-queue-instr-toggle', open ? s.less : s.whole);
         toggle.type = 'button';
         toggle.setAttribute('aria-expanded', String(open));
+        // A redraw of the research followed live (a poll, the sync state's refresh) keeps the focus on it (keepKeyFocus).
+        toggle.dataset.focusKey = `queue-instr:${q.id}`;
         toggle.onclick = (e) => {
             e.stopPropagation();
             toggleQueueInstruction(q.id);
