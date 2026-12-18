@@ -27,7 +27,7 @@ import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-co
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
-    type LiveAnswered, type WaitingTakeBack,
+    sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
 } from '../research-link.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
 
@@ -200,7 +200,14 @@ export interface DeviceGlance {
     waiting: { n: number; items: DeviceGlanceWaiting[] };
     /** Each person named by ID above: the name and the years of the life. */
     people: Record<string, { name: string; span?: string }>;
+    /** Tasks to look at again (`task.review`, spec 194 U4): as `/status.review`; absent: none marked, or an older research. */
+    review?: LiveReview;
+    /** The marked tasks themselves (at most 20, as `GET /review` items); absent: none. */
+    reviewItems?: ReviewItem[];
 }
+
+/** Most marked tasks a glance carries (the research's limit). */
+export const GLANCE_REVIEW_ITEMS_MAX = 20;
 
 export type DeviceFindKind = 'person' | 'name' | 'family' | 'child' | 'fact' | 'fixed' | 'cited' | 'source' | 'conflict' | 'hypothesis';
 export type DeviceFindGroupKind = 'person' | 'family' | 'sources' | 'resolved';
@@ -518,6 +525,8 @@ export function sanitizeGlance(value: unknown): DeviceGlance | null {
             people[pid] = { name: text(p.name, MAX_NAME) || pid, ...(span ? { span } : {}) };
         }
     }
+    const review = sanitizeLiveReview(r.review);
+    const reviewItems = sanitizeReviewItems(r.reviewItems, GLANCE_REVIEW_ITEMS_MAX);
     return {
         head: text(r.head, 80),
         ...(headAt ? { headAt } : {}),
@@ -530,6 +539,8 @@ export function sanitizeGlance(value: unknown): DeviceGlance | null {
         lines: list(r.lines, MAX_LINES).map(cleanLine).filter((x): x is DeviceGlanceLine => !!x),
         waiting: { n: Math.max(count(w?.n), items.length), items },
         people,
+        ...(review ? { review } : {}),
+        ...(reviewItems.length ? { reviewItems } : {}),
     };
 }
 

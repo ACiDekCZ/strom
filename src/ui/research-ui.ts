@@ -77,7 +77,8 @@ import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.j
 import { returnFocusAfterViewer } from './sources.js';
 import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
 import { showcaseQueueActions } from './sample-why.js';
-import { TASK_INSTRUCTION_FEATURE } from '../research-link.js';
+import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, type LiveReview, type ReviewItem } from '../research-link.js';
+import { noteReviewEvent, syncReview } from '../research-review-write.js';
 import { appItemsChanged } from '../ged-lists.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
@@ -365,6 +366,14 @@ export interface LiveSession {
     queueMore: number;
     /** The queue's counts for the filters (its last status's `queueCounts`, `queue.page`; absent: not said). */
     queueCounts?: LiveQueueCounts;
+    /**
+     * Tasks to look at again (spec 194 U4, `task.review`): `/status.review`, the marked tasks read by its print
+     * (`GET /review`; null: not read yet), the print read and whether there are more (research-review-write).
+     */
+    review?: LiveReview;
+    reviewItems?: ReviewItem[] | null;
+    reviewRev?: string;
+    reviewMore?: boolean;
     /** The tree check's print and last report (its last status's `health`, spec 091; absent: not said). */
     health?: HealthStatus;
     update: { version: string } | null;
@@ -4339,6 +4348,8 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        // Tasks to look at again (spec 194 U4): the list read again when its print changes.
+        syncReview(s, s.bridge.base, status.review, () => this.renderResearchOverview());
         // A task for the agent seen in the queue and gone from it (spec 173 U4 §3 N3), the overview without following too.
         this.noteAgentTasksQueue(s);
         if (status.queueCounts) noteQueueRev(s.bridge.base, status.queueCounts.rev, status.features);
@@ -5136,6 +5147,11 @@ export const researchUiMethods = uiModule({
             this.liveBridgeBack(s);
             this.noteQualityEvent(s.researchId, payload(e));
         });
+        // Tasks to look at again changed (spec 194 U4, `task.review`): the list read by its new print.
+        es.addEventListener('review', (e) => {
+            this.liveBridgeBack(s);
+            if (s.features?.includes(TASK_REVIEW_FEATURE)) noteReviewEvent(s, s.bridge.base, payload(e), () => this.renderLivePanel());
+        });
         // A device of the home network paired, connected, gone… (spec 094 P3, device.events).
         es.addEventListener('device', (e) => {
             this.liveBridgeBack(s);
@@ -5440,6 +5456,8 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        // Tasks to look at again (spec 194 U4): the list read again when its print changes.
+        syncReview(s, s.bridge.base, status.review, () => this.renderLivePanel());
         // A task for the agent seen in the queue and gone from it: done, its toast once (spec 173 U4 §3 N3).
         this.noteAgentTasksQueue(s);
         const healthBefore = s.health;

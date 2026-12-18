@@ -155,7 +155,8 @@ export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm',
     'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim',
-    'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe'] as const;
+    'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe',
+    'review-decide', 'review-run', 'hypothesis-move'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -211,6 +212,10 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 190: a list made or added to from a brief in words (`POST /lists/task`), and a list's description written
     // by the agent (§8, later) — the agent's work through the bridge, no terminal: the AI badge alone.
     'list-task': 'bridgeAgent', 'list-describe': 'bridgeAgent',
+    // spec 194 U4: tasks to look at again kept, dropped or taken as proposed (and undone) carry nothing; the agent's
+    // run over them is the agent's work through the bridge (a task first in the queue, as the tree check's AI);
+    // a child moved after a hypothesis decided goes sealed as the decision itself.
+    'review-decide': 'none', 'review-run': 'bridgeAgent', 'hypothesis-move': 'none',
 };
 
 /**
@@ -441,6 +446,10 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'history-plan': false, 'history-mode': false, 'history-places-self': false,
     // The AI checks of the tree check and the decisions on their findings (spec 091 Q9): only on the computer.
     'health-run': false, 'health-stop': false, 'audit-decide': false,
+    // spec 194 U4 (V8, Q5): tasks to look at again kept, dropped, taken as proposed and undone through the gateway, as
+    // the queue's states; the agent's run over them only on the computer (403 review.run, review.stop); a child moved
+    // after a hypothesis decided through the gateway's own path, as the decision.
+    'review-decide': true, 'review-run': false, 'hypothesis-move': 'hypothesis.decide',
     devices: false, 'research-tools': false, 'tree-settings': false, 'load-version': false, 'direction-new': false,
 };
 
@@ -539,7 +548,13 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'runs/stop') return writeBodyField(body, 'finish') === true ? 'run-finish' : 'run-stop';
     // The gateway's own decisions (spec 094 §2.7).
     if (p.startsWith('device/conflict/')) return 'conflict';
+    // A child moved after a hypothesis decided (spec 194 U4 V6): the gateway's own path, as the decision.
+    if (/^device\/hypothesis\/[^/]+\/move$/.test(p)) return 'hypothesis';
     if (p.startsWith('device/hypothesis/')) return 'hypothesis';
+    // Tasks to look at again (spec 194 U4): a decision and its undoing carried as the queue's states; the agent's run
+    // over them and stopping it are the computer's (the page draws them only there: no action of their own here).
+    if (p === 'review' || p === 'review/undo') return 'review-decide';
+    if (p === 'review/run' || p === 'review/stop') return null;
     if (p.startsWith('device/sync/')) return 'sync-undo-this';
     if (p.startsWith('waiting/')) {
         const what = writeBodyField(body, 'do');
@@ -650,6 +665,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
     'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -3580,6 +3596,8 @@ export interface HoldsSaid {
     archive: boolean;
     /** The person's answer a task holds until the agent takes it up (`waiting.answer.edit`, spec 185; absent: not read). */
     answered?: boolean;
+    /** A task marked to look at again after a change of the tree (`task.review`, spec 194 U4; absent: not read). */
+    review?: boolean;
 }
 const NO_HOLDS: HoldsSaid = { task: false, archive: false };
 /** The holds a research's features let through (and its tasks' answers, spec 185). */
@@ -3587,6 +3605,7 @@ export function holdsSaid(features: readonly string[] | null | undefined): Holds
     return {
         task: !!features?.includes(TASK_HOLDS_FEATURE), archive: !!features?.includes(ARCHIVE_HOLDS_FEATURE),
         ...(features?.includes(WAITING_ANSWER_EDIT_FEATURE) ? { answered: true } : {}),
+        ...(features?.includes(TASK_REVIEW_FEATURE) ? { review: true } : {}),
     };
 }
 
@@ -3752,7 +3771,13 @@ export interface LiveWaiting {
      * person; it asks whether they came from a family tree (import, merge). Its id `W-S-I…`, its send in `importAsk`.
      * The rest only from a research with `waiting.groups` in its features (see below).
      */
-    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'conflict' | WaitingTaskKind;
+    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'conflict' | 'move' | WaitingTaskKind;
+    /**
+     * 'move' (spec 194 U4 V6, a research with `hypothesis.move`): a hypothesis decided for a version that puts a
+     * person (`person`) under other parents than the tree has; the research asks whether to move them. Its id
+     * "W-M-<H>-<P>", a decision (section 'decide').
+     */
+    move?: WaitingMove;
     /**
      * 'conflict' (spec 174 U4, a research with `waiting.groups`): an open conflict the person decides, its id the
      * conflict's ("X0007"), `person` the one it is about (a child's parents: the child; a couple's fact: its first
@@ -4159,9 +4184,60 @@ export interface WaitingInbox {
      */
     next?: number;
 }
+/**
+ * A child's move after a hypothesis decided (spec 194 U4 V6, `waiting[].kind: 'move'`, `notWritten[].move`): the
+ * hypothesis and its version, the family the person is a child of now (`from`) and the one the version says (`to`),
+ * with the parents of each (P…, father first as the research gives them).
+ */
+export interface WaitingMove {
+    hypothesis: string;
+    variant: string;
+    from: string;
+    to: string;
+    fromParents: string[];
+    toParents: string[];
+}
+
+/** The bridge says a child's move after a hypothesis decided (`waiting[]` kind `move`, `POST device/hypothesis/<H>/move`). */
+export const HYPOTHESIS_MOVE_FEATURE = 'hypothesis.move';
+
+/** The id of a move's waiting item ("W-M-H0007-P0012"). */
+export function isWaitingMoveId(v: unknown): v is string {
+    return typeof v === 'string' && /^W-M-H\d{1,9}-P\d{1,9}$/.test(v);
+}
+
+/** Parents of a family (P…, at most two, each once); null: not a list. */
+function moveParents(v: unknown): string[] | null {
+    if (!Array.isArray(v)) return null;
+    const out: string[] = [];
+    for (const x of v.slice(0, 4)) {
+        const p = researchPersonRef(x);
+        if (p && !out.includes(p)) out.push(p);
+    }
+    return out.slice(0, 2);
+}
+
+/**
+ * A move's fields as the research says them (on the waiting item itself, or in a `move` object as the app keeps
+ * it); null when one is not valid. `hypothesis` and `variant` may be absent (`notWritten[].move` names neither).
+ */
+export function sanitizeWaitingMove(value: unknown, needHypothesis = true): WaitingMove | null {
+    const r = asRecord(value);
+    if (!r) return null;
+    const hypothesis = researchHypothesisRef(r.hypothesis);
+    const variant = typeof r.variant === 'string' && /^[A-Z]{1,3}$/.test(r.variant) ? r.variant : null;
+    const from = researchFamilyRef(r.from);
+    const to = researchFamilyRef(r.to);
+    const fromParents = moveParents(r.fromParents);
+    const toParents = moveParents(r.toParents);
+    if (!from || !to || from === to || !fromParents || !toParents) return null;
+    if (needHypothesis && (!hypothesis || !variant)) return null;
+    return { hypothesis: hypothesis ?? '', variant: variant ?? '', from, to, fromParents, toParents };
+}
+
 /** Each kind's chip. */
 const KIND_SECTION: Record<string, WaitingSection> = {
-    story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', conflict: 'decide', takeover: 'decide', check: 'decide',
+    story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', conflict: 'decide', move: 'decide', takeover: 'decide', check: 'decide',
     import: 'decide', images: 'images', letter: 'letter', family: 'family', web: 'web', other: 'other',
 };
 
@@ -4418,6 +4494,8 @@ export interface LiveStatus {
     books?: LiveBooks;
     /** `queueCounts` (with `queue.page` in `features`): the queue's counts for the filters; absent: not said. */
     queueCounts?: LiveQueueCounts;
+    /** `review` (with `task.review` in `features`, spec 194 U4): tasks to look at again after a change of the tree; absent: not said. */
+    review?: LiveReview;
     /** `health` (with `health` in `features`, spec 091): the tree check's print and its last report; absent: not said. */
     health?: HealthStatus;
     /** `runs` (with `run.lines` in `features`, spec 126 U10): the runs working now, at most 20; absent: not said. */
@@ -5335,6 +5413,8 @@ export interface LiveQueueItem {
     instruction?: QueueInstruction;
     /** The person's answer it holds until the agent takes it up (spec 185, `waiting.answer.edit`): first in the queue for it. */
     answered?: LiveAnswered;
+    /** Marked to look at again after a change of the tree (`task.review`, spec 194 U4): how many changes touch it. */
+    review?: { count: number };
 }
 
 /** The instruction of a task given in the person's own words (spec 173, `/status.queue[].instruction`). */
@@ -5870,13 +5950,15 @@ export interface LiveQueueCounts {
     rev: string;
     /** Tasks up next the general run takes (without those of directions with their own run; spec 126 U10); absent: not said. */
     general?: number;
+    /** Tasks marked to look at again outside the queue (`task.review`, spec 194 U4); absent: not said. */
+    review?: number;
 }
 
 /** Most directions and branches read from `queueCounts`. */
 const MAX_COUNTED = 2000;
 
 /** `/status.queueCounts`, checked; null when its `rev` or counts are not valid. */
-export function sanitizeQueueCounts(value: unknown): LiveQueueCounts | null {
+export function sanitizeQueueCounts(value: unknown, review = false): LiveQueueCounts | null {
     const r = asRecord(value);
     if (!r || typeof r.rev !== 'string' || !/^[0-9a-f]{8,64}$/.test(r.rev)) return null;
     const next = asCount(r.next);
@@ -5902,11 +5984,238 @@ export function sanitizeQueueCounts(value: unknown): LiveQueueCounts | null {
         if (key && n !== null && n > 0) kind[key] = Math.min(10_000_000, (kind[key] ?? 0) + n);
     }
     const general = asCount(r.general);
+    const marked = review ? asCount(r.review) : null;
     return {
         research: map(r.research, researchDirectionRef), branch: map(r.branch, researchBranchRef),
         ...(Object.keys(kind).length > 0 ? { kind } : {}), next, parked, rev: r.rev,
         ...(general !== null ? { general: Math.min(general, next) } : {}),
+        ...(marked !== null ? { review: Math.min(marked, 10_000_000) } : {}),
     };
+}
+
+// ==================== TASKS TO LOOK AT AGAIN (spec 194 U4) ====================
+
+/** The bridge says tasks to look at again after a change of the tree (`/status.review`, `GET /review`, `POST review`). */
+export const TASK_REVIEW_FEATURE = 'task.review';
+/** The bridge runs the agent over the marked tasks (`POST review/run`, `review/stop`; only on the computer). */
+export const TASK_REVIEW_RUN_FEATURE = 'task.review.run';
+
+/** What changed in the tree so a task is worth a second look. */
+export const REVIEW_CHANGE_KINDS = ['hypothesis', 'conflict', 'merge', 'detach', 'duplicate', 'proven', 'searched', 'line'] as const;
+export type ReviewChangeKind = typeof REVIEW_CHANGE_KINDS[number];
+/** What the agent proposes for a marked task (`restore`: the research's own, a dropped task whose reason changed). */
+export const REVIEW_PROPOSAL_DOS = ['keep', 'reword', 'drop', 'merge', 'restore'] as const;
+export type ReviewProposalDo = typeof REVIEW_PROPOSAL_DOS[number];
+/** The states of a marked task (`dropped` only with a proposal to restore it). */
+export const REVIEW_TASK_STATES = ['open', 'parked', 'waiting', 'dropped'] as const;
+export type ReviewTaskState = typeof REVIEW_TASK_STATES[number];
+/** The states of the agent's run over the marked tasks. */
+export const REVIEW_RUN_STATES = ['queued', 'running', 'done', 'stopped', 'failed'] as const;
+export type ReviewRunState = typeof REVIEW_RUN_STATES[number];
+
+/** One change that made a task worth a second look. */
+export interface ReviewChange {
+    kind: ReviewChangeKind;
+    /** The record changed: H… | X… | P… | T… | E… | Q… | G…. */
+    ref: string;
+    at: string;
+    /** hypothesis: the version chosen, `abandoned`, `reopened`; merge: the P… it went into. */
+    outcome?: string;
+    /** The record's title as the research has it (≤ 200). */
+    title?: string;
+}
+
+/** The agent's proposal for a marked task: read by the person, never done by itself. */
+export interface ReviewProposal {
+    do: ReviewProposalDo;
+    /** One sentence of the agent's (≤ 300). */
+    why: string;
+    /** reword: the task's new wording (≤ 2000). */
+    text?: string;
+    /** merge: the open task (T…) it is the same work as. */
+    into?: string;
+    at: string;
+    /** The run that proposed it. */
+    run?: string;
+}
+
+/** A marked task (`GET /review` items, `glance.reviewItems`). */
+export interface ReviewItem {
+    task: string;
+    text: string;
+    state: ReviewTaskState;
+    /** Its kind of work (as the queue's `taskKind`); absent: not said. */
+    taskKind?: QueueTaskKind;
+    /** A task for a person (a letter, a visit): the agent does not judge it. */
+    human?: true;
+    /** The people it is about (P…, ≤ 10). */
+    persons?: string[];
+    book?: string;
+    research?: string;
+    created: string;
+    review: { at: string; changes: ReviewChange[]; proposal?: ReviewProposal };
+}
+
+/** The agent's run over the marked tasks and how far it is. */
+export interface ReviewRunInfo {
+    id: string;
+    state: ReviewRunState;
+    done: number;
+    total: number;
+    at: string;
+    reason?: string;
+    /** The marked task the agent is at now (running only). */
+    current?: string;
+    /** The run's own task (T…). */
+    task: string;
+}
+
+/** `/status.review`: how many tasks are marked, how many for a person, how many with a proposal; the last run. */
+export interface LiveReview {
+    /** A print of the marked tasks (16 hex): `GET /review` is read again when it changes. */
+    rev: string;
+    count: number;
+    human: number;
+    proposed: number;
+    run?: ReviewRunInfo;
+}
+
+/** `GET /review`: the marked tasks (at most 500); `truncated`: more than that. */
+export interface ReviewList {
+    rev: string;
+    items: ReviewItem[];
+    truncated?: true;
+}
+
+/** Most marked tasks read from one answer (the research's limit). */
+export const REVIEW_ITEMS_MAX = 500;
+const REVIEW_REV = /^[0-9a-f]{16}$/;
+const REVIEW_REF = /^(?:[A-Z]\d{1,9}|B-P\d{1,9})$/;
+const REVIEW_RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
+
+/** A print of the marked tasks (16 hex), or null. */
+export function reviewRev(v: unknown): string | null {
+    return typeof v === 'string' && REVIEW_REV.test(v) ? v : null;
+}
+
+function reviewTime(v: unknown): string | null {
+    const t = cleanText(v, 40);
+    return t && Number.isFinite(Date.parse(t)) ? t : null;
+}
+
+/** A longer text of the agent's (a task's new wording): lines kept, control characters out, cut at `max`. */
+function reviewLongText(v: unknown, max: number): string {
+    if (typeof v !== 'string') return '';
+    const t = v.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+    return t ? clipText(t, max) : '';
+}
+
+function sanitizeReviewChange(v: unknown): ReviewChange | null {
+    const r = asRecord(v);
+    const kind = typeof r?.kind === 'string' && (REVIEW_CHANGE_KINDS as readonly string[]).includes(r.kind) ? r.kind as ReviewChangeKind : null;
+    const ref = typeof r?.ref === 'string' && REVIEW_REF.test(r.ref) ? r.ref : null;
+    const at = reviewTime(r?.at);
+    if (!r || !kind || !ref || !at) return null;
+    const outcome = cleanText(r.outcome, 40);
+    const title = cleanText(r.title, 200);
+    return { kind, ref, at, ...(outcome ? { outcome } : {}), ...(title ? { title } : {}) };
+}
+
+/** The agent's proposal, checked; null when it is not one. */
+export function sanitizeReviewProposal(v: unknown): ReviewProposal | null {
+    const r = asRecord(v);
+    const what = typeof r?.do === 'string' && (REVIEW_PROPOSAL_DOS as readonly string[]).includes(r.do) ? r.do as ReviewProposalDo : null;
+    const at = reviewTime(r?.at);
+    if (!r || !what || !at) return null;
+    const why = cleanText(r.why, 300);
+    const text = what === 'reword' ? reviewLongText(r.text, 2000) : '';
+    const into = what === 'merge' ? researchTaskRef(r.into) : null;
+    // A new wording without its words, a merge without the task it goes into: not one the person can take.
+    if ((what === 'reword' && !text) || (what === 'merge' && !into)) return null;
+    const run = typeof r.run === 'string' && REVIEW_RUN_ID.test(r.run) ? r.run : null;
+    return { do: what, why, ...(text ? { text } : {}), ...(into ? { into } : {}), at, ...(run ? { run } : {}) };
+}
+
+/** A marked task, checked; null when it is not one (no task, no change). */
+export function sanitizeReviewItem(v: unknown): ReviewItem | null {
+    const r = asRecord(v);
+    const task = researchTaskRef(r?.task);
+    const state = typeof r?.state === 'string' && (REVIEW_TASK_STATES as readonly string[]).includes(r.state) ? r.state as ReviewTaskState : null;
+    const rv = asRecord(r?.review);
+    if (!r || !task || !state || !rv) return null;
+    const changes = (Array.isArray(rv.changes) ? rv.changes.slice(0, 10) : []).map(sanitizeReviewChange).filter((c): c is ReviewChange => !!c);
+    if (!changes.length) return null;
+    const proposal = sanitizeReviewProposal(rv.proposal);
+    // A dropped task is marked only with the research's proposal to restore it.
+    if (state === 'dropped' && proposal?.do !== 'restore') return null;
+    const taskKind = r.taskKind === undefined ? null : queueTaskKindOf(r.taskKind);
+    const persons = Array.isArray(r.persons)
+        ? [...new Set(r.persons.map(researchPersonRef).filter((p): p is string => !!p))].slice(0, 10) : [];
+    const book = researchBookRef(r.book);
+    const research = researchDirectionRef(r.research);
+    return {
+        task, text: cleanText(r.text) || task, state,
+        ...(taskKind ? { taskKind } : {}), ...(r.human === true ? { human: true as const } : {}),
+        ...(persons.length ? { persons } : {}), ...(book ? { book } : {}), ...(research ? { research } : {}),
+        created: reviewTime(r.created) ?? '',
+        review: { at: reviewTime(rv.at) ?? changes[changes.length - 1]!.at, changes, ...(proposal ? { proposal } : {}) },
+    };
+}
+
+/** Marked tasks, checked: each task once, at most `max`. */
+export function sanitizeReviewItems(v: unknown, max = REVIEW_ITEMS_MAX): ReviewItem[] {
+    const out: ReviewItem[] = [];
+    for (const x of Array.isArray(v) ? v.slice(0, max * 2) : []) {
+        const item = sanitizeReviewItem(x);
+        if (item && !out.some(o => o.task === item.task)) out.push(item);
+        if (out.length >= max) break;
+    }
+    return out;
+}
+
+/** The agent's run over the marked tasks, checked; null when it is not one. */
+export function sanitizeReviewRun(v: unknown): ReviewRunInfo | null {
+    const r = asRecord(v);
+    const id = typeof r?.id === 'string' && REVIEW_RUN_ID.test(r.id) ? r.id : null;
+    const state = typeof r?.state === 'string' && (REVIEW_RUN_STATES as readonly string[]).includes(r.state) ? r.state as ReviewRunState : null;
+    const task = researchTaskRef(r?.task);
+    if (!r || !id || !state || !task) return null;
+    const total = asCount(r.total) ?? 0;
+    const done = Math.min(asCount(r.done) ?? 0, total);
+    const reason = cleanText(r.reason, 300);
+    const current = state === 'running' ? researchTaskRef(r.current) : null;
+    return { id, state, done, total, at: reviewTime(r.at) ?? '', ...(reason ? { reason } : {}), ...(current ? { current } : {}), task };
+}
+
+/** `/status.review` (and a stream event's, and a glance's), checked; null when its print or counts are not valid. */
+export function sanitizeLiveReview(v: unknown): LiveReview | null {
+    const r = asRecord(v);
+    const rev = reviewRev(r?.rev);
+    const count = asCount(r?.count);
+    if (!r || !rev || count === null) return null;
+    const run = sanitizeReviewRun(r.run);
+    return {
+        rev, count, human: Math.min(asCount(r.human) ?? 0, count), proposed: Math.min(asCount(r.proposed) ?? 0, count),
+        ...(run ? { run } : {}),
+    };
+}
+
+/** The stream event `review` (`{rev, count, run?}`), checked; null when it is not one. */
+export function sanitizeReviewEvent(v: unknown): Pick<LiveReview, 'rev' | 'count' | 'run'> | null {
+    const r = asRecord(v);
+    const rev = reviewRev(r?.rev);
+    const count = asCount(r?.count);
+    if (!r || !rev || count === null) return null;
+    const run = sanitizeReviewRun(r.run);
+    return { rev, count, ...(run ? { run } : {}) };
+}
+
+/** `GET /review`, checked; null when it is no answer of it. */
+export function sanitizeReviewList(v: unknown): ReviewList | null {
+    const r = asRecord(v);
+    const rev = reviewRev(r?.rev);
+    if (!r || !rev || !Array.isArray(r.items)) return null;
+    return { rev, items: sanitizeReviewItems(r.items), ...(r.truncated === true || r.items.length > REVIEW_ITEMS_MAX ? { truncated: true as const } : {}) };
 }
 
 /** What works in the research now (`/status.busy`). */
@@ -6375,7 +6684,7 @@ function waitingPersonIds(value: unknown): string[] | null {
 }
 
 export function sanitizeWaiting(value: unknown, groups = false, branches = false, audit = false, gain = false, retry = false,
-    imports = false, takeBack = false): LiveWaiting[] {
+    imports = false, takeBack = false, moves = false): LiveWaiting[] {
     if (!Array.isArray(value)) return [];
     const out: LiveWaiting[] = [];
     for (const item of value.slice(0, MAX_WAITING)) {
@@ -6410,16 +6719,20 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         const hypo = groups && !story && !host && r.kind === 'hypothesis' ? researchHypothesisRef(r.id) : null;
         // A conflict to decide (spec 174 U4): it names the conflict by its id; without a valid one it is "other".
         const conflict = groups && !story && !host && r.kind === 'conflict' ? researchConflictRef(r.id) : null;
+        // A child's move after a hypothesis (spec 194 U4 V6, `hypothesis.move`): its id, the person and the families;
+        // without the feature, or one of them not valid, it stays what an older app made of it ("other").
+        const move = groups && moves && r.kind === 'move' && isWaitingMoveId(r.id) && person ? sanitizeWaitingMove(asRecord(r.move) ?? r) : null;
         const kind: LiveWaiting['kind'] = story ? 'story' : houseStory ? 'houseStory' : host ? 'permission' : placeQ ? 'place' : branch ? 'branch' : hypo ? 'hypothesis'
-            : conflict ? 'conflict' : task ?? undefined;
-        const personIds = !story && !houseStory && !host && !placeQ && !branch && !hypo && !conflict ? waitingPersonIds(Array.isArray(r.persons) ? r.persons : r.personIds) : null;
+            : conflict ? 'conflict' : move ? 'move' : task ?? undefined;
+        const personIds = !story && !houseStory && !host && !placeQ && !branch && !hypo && !conflict && !move ? waitingPersonIds(Array.isArray(r.persons) ? r.persons : r.personIds) : null;
         out.push({
             id: host ? `permission:${host}` : cleanText(r.id, 40), what, on: cleanText(r.on, MAX_WAITING_ON), at: cleanText(r.at ?? r.since, 40),
             ...(person ? { person } : {}), ...(research ? { research } : {}), ...(personIds ? { personIds } : {}),
             ...(story ? { kind: 'story' as const } : {}), ...(partner && partner !== person ? { partner } : {}),
             ...(houseStory ? { kind: 'houseStory' as const, house: houseStory } : {}),
             ...(host ? { kind: 'permission' as const, host } : {}),
-            ...(task && !placeQ && !branch && !hypo && !conflict ? { kind: task } : {}),
+            ...(task && !placeQ && !branch && !hypo && !conflict && !move ? { kind: task } : {}),
+            ...(move ? { kind: 'move' as const, move } : {}),
             ...(hypo ? { kind: 'hypothesis' as const, ...waitingHypothesisFields(r) } : {}),
             ...(conflict ? { kind: 'conflict' as const, ...waitingConflictFields(r) } : {}),
             ...(placeQ ?? {}),
@@ -6606,6 +6919,8 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
         const instruction = sanitizeQueueInstruction(r.instruction);
         // The person's answer waiting for the agent (spec 185): only from a research that says it (`waiting.answer.edit`).
         const answered = holds.answered ? liveAnswered(r.answered) : null;
+        // Marked to look at again (spec 194 U4): only from a research that says it (`task.review`), at least one change.
+        const reviewCount = holds.review ? asCount(asRecord(r.review)?.count) : null;
         if (state) out.push({
             id, text, state, ...(person ? { person } : {}), ...(research ? { research } : {}),
             ...(off ? { offLine: off } : {}), ...(helps ? { helps } : {}),
@@ -6614,6 +6929,7 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
             ...(run ? { run } : {}),
             ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}), ...(history ? { history } : {}),
             ...(instruction ? { instruction } : {}), ...(answered ? { answered } : {}),
+            ...(reviewCount ? { review: { count: Math.min(reviewCount, 10_000) } } : {}),
         });
     }
     return out;
@@ -7038,7 +7354,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         waiting: [
             ...sanitizeWaiting(r.waiting, !!features?.includes(WAITING_GROUPS_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE),
                 !!features?.includes(TASKS_AUDIT_FEATURE), !!features?.includes(WAITING_GAIN_FEATURE), !!features?.includes(WAITING_RETRY_FEATURE),
-                !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE)),
+                !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE), !!features?.includes(HYPOTHESIS_MOVE_FEATURE)),
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],
@@ -7087,7 +7403,8 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes(INTAKE_AUTO_FEATURE) && sanitizeIntakeSetting(r.intake) ? { intake: sanitizeIntakeSetting(r.intake)! } : {}),
         ...(features?.includes(REGIONS_AUTO_FEATURE) && sanitizeRegionsSetting(r.regions) ? { regions: sanitizeRegionsSetting(r.regions)! } : {}),
         ...(features?.includes(SORT_CONFIRM_FEATURE) && sanitizeSortSetting(r.sort) ? { sort: sanitizeSortSetting(r.sort)! } : {}),
-        ...(features?.includes(QUEUE_PAGE_FEATURE) && sanitizeQueueCounts(r.queueCounts) ? { queueCounts: sanitizeQueueCounts(r.queueCounts)! } : {}),
+        ...(features?.includes(QUEUE_PAGE_FEATURE) && sanitizeQueueCounts(r.queueCounts) ? { queueCounts: sanitizeQueueCounts(r.queueCounts, !!features?.includes(TASK_REVIEW_FEATURE))! } : {}),
+        ...(features?.includes(TASK_REVIEW_FEATURE) && sanitizeLiveReview(r.review) ? { review: sanitizeLiveReview(r.review)! } : {}),
         ...(features?.includes('health') && parseHealthStatus(r.health) ? { health: parseHealthStatus(r.health)! } : {}),
         ...runsSaid(r, features),
         ...agentSaid(r.agent),

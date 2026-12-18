@@ -6,7 +6,7 @@
 import { strings } from './strings.js';
 import { formatFlexDate } from './dates.js';
 import type { Person, ResearchHypothesis, ResearchHypothesisVariant, StromData } from './types.js';
-import type { DecideDone, DecideLinkItem } from './research-decide.js';
+import type { DecideDone, DecideLinkItem, DecideLinkMove } from './research-decide.js';
 import type { ConflictShield } from './research-conflict-parents.js';
 import { shownName } from './person-name.js';
 import type { ResearchHypothesisDo } from './research-link.js';
@@ -269,6 +269,12 @@ export function researchHypothesisLogLine(line: string): { id: string; text: str
 export interface HypothesisResultLine {
     text: string;
     tone: 'plain' | 'warn';
+    /**
+     * 'move' (spec 194 U4 V6): the person is a child of another family in the tree and the research offers to move
+     * them (`postHypothesisMove`): the person and the families with their parents. Absent: a plain line.
+     */
+    kind?: 'move';
+    move?: DecideLinkMove & { person: string };
 }
 
 /** The research's answer of a hypothesis decided here, as the result lines read it. */
@@ -341,6 +347,16 @@ export function hypothesisResultLines(reply: HypothesisResultReply, h: ResearchH
         } else if (item.kind === 'partners') {
             const pair = couple(item);
             if (pair) what = r.hypoNotWrittenPartners(pair);
+        }
+        // A child the research offers to move (spec 194 U4 V6): the offer in place of the warning.
+        if (item.code === 'parents' && item.move) {
+            const child = names.person(item.person);
+            const from = names.pair(item.move.fromParents) || names.family(item.move.from);
+            const to = names.pair(item.move.toParents) || names.family(item.move.to);
+            if (child && from && to && reply.variant) {
+                lines.push({ tone: 'plain', kind: 'move', text: r.childMove.line(child, from, reply.variant, to), move: { person: item.person, ...item.move } });
+                continue;
+            }
         }
         const why = item.code === 'merge' || item.code === 'siblings' || item.code === 'ancestor' ? r.hypoNotWrittenWhy[item.code]
             : item.code === 'parents' ? r.hypoNotWrittenWhy.parents(names.family(item.family))

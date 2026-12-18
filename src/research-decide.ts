@@ -18,7 +18,7 @@ import { graphemes } from './text-clip.js';
 import { Person, ResearchConflict } from './types.js';
 import {
     ResearchConflictTake, researchConflictRef, researchHypothesisRef, researchPersonRef, isResearchHead, cleanText,
-    withAppVersion,
+    withAppVersion, sanitizeWaitingMove, type WaitingMove,
 } from './research-link.js';
 import { hereTunnel } from './research-here.js';
 
@@ -406,7 +406,16 @@ export interface DecideLinkItem {
     parents?: string[];
     /** notWritten: why (merge | siblings | parents | ancestor | other). */
     code?: string;
+    /**
+     * notWritten 'parents' (spec 194 U4 V6, `hypothesis.move`): the person is a child of another family in the tree;
+     * the research offers to move them (`postHypothesisMove`). The family now and the one the version says, with
+     * the parents of each.
+     */
+    move?: DecideLinkMove;
 }
+
+/** A child's move a decided hypothesis offers (`notWritten[].move`). */
+export type DecideLinkMove = Pick<WaitingMove, 'from' | 'to' | 'fromParents' | 'toParents'>;
 
 /** The research wrote the decision (200). */
 export interface DecideDone {
@@ -465,6 +474,8 @@ export type DecideErrorCode =
     | 'conflict.changed' | 'conflict.needs-reasoning'
     | 'hypothesis.none' | 'hypothesis.decided' | 'hypothesis.stays' | 'hypothesis.no-proposal' | 'hypothesis.no-variant'
     | 'device.computer-only' | 'device.body' | 'decide.too-many' | 'decide.link'
+    // A child's move after a hypothesis decided (spec 194 U4 V6): the offer gone or changed, refused, a wrong body.
+    | 'move.none' | 'move.changed' | 'move.refused' | 'move.body' | 'record.none'
     | 'unpaired' | 'replay' | 'busy' | 'locked' | 'network' | 'invalid' | 'unknown';
 
 export interface DecideRefused {
@@ -515,9 +526,12 @@ function linkItems(v: unknown): DecideLinkItem[] {
         const parents = ids(r.parents);
         const family = typeof r.family === 'string' && /^F\d{1,9}$/.test(r.family) ? r.family : '';
         const code = typeof r.code === 'string' && /^[a-z-]{1,20}$/.test(r.code) ? r.code : '';
+        // A move offered (spec 194 U4 V6): only for a child not written for its parents.
+        const m = code === 'parents' ? sanitizeWaitingMove(r.move, false) : null;
+        const move: DecideLinkMove | null = m ? { from: m.from, to: m.to, fromParents: m.fromParents, toParents: m.toParents } : null;
         return [{
             kind, person, ...(persons.length ? { persons } : {}), ...(family ? { family } : {}),
-            ...(parents.length ? { parents } : {}), ...(code ? { code } : {}),
+            ...(parents.length ? { parents } : {}), ...(code ? { code } : {}), ...(move ? { move } : {}),
         }];
     });
 }
@@ -851,4 +865,88 @@ export async function postDecideBulk(target: DecideTarget | null | undefined, it
     const sent = await send(target, 'device/decide', payload, opts.timeoutMs ?? DECIDE_BULK_TIMEOUT_MS);
     if (!sent.ok) return sent;
     return decideBulkReply(items, sent.status, sent.json);
+}
+
+// ==================== A CHILD MOVED AFTER A HYPOTHESIS (spec 194 U4 V6) ====================
+
+/** What a move asks: the person, the family they are a child of now and the one the version says; move or keep. */
+export interface HypothesisMoveBody {
+    person: string;
+    from: string;
+    to: string;
+    do: 'move' | 'keep';
+}
+
+/** The research moved the child (`moved`, with its commit) or kept them where they are (`kept`). */
+export interface HypothesisMoveDone {
+    ok: true;
+    done: 'moved' | 'kept';
+    head: string;
+    parent: string;
+    /** moved: what was written (a child of its new family), as the research says it. */
+    written?: DecideLinkItem[];
+}
+
+export type HypothesisMoveResult = HypothesisMoveDone | DecideRefused;
+
+/** The research's answer to a move, typed (`status` inside the sealed answer, `body` its JSON). */
+export function hypothesisMoveReply(id: string, how: HypothesisMoveBody['do'], status: number, body: unknown, retryAfter?: number): HypothesisMoveResult {
+    const r = asRecord(body) ?? {};
+    const code = typeof r.code === 'string' && /^[a-z0-9.-]{1,40}$/.test(r.code) ? r.code : '';
+    const reason = cleanText(typeof r.text === 'string' && r.text ? r.text : r.error, 400);
+    const refused = (c: DecideErrorCode, extra: Partial<DecideRefused> = {}): DecideRefused => ({ ok: false, code: c, status, reason, ...extra });
+    if (status >= 200 && status < 300) {
+        if (!asRecord(body) || r.ok !== true) return refused('unknown');
+        const written = Array.isArray(r.written) ? linkItems(r.written) : [];
+        return {
+            ok: true, done: how === 'keep' ? 'kept' : 'moved',
+            head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '',
+            ...(written.length ? { written } : {}),
+        };
+    }
+    if (status === 400 && code === 'move.body') return refused('move.body');
+    if (status === 404 && code === 'move.none') return refused('move.none');
+    if (status === 404 && (code === 'record.none' || code === 'hypothesis.none')) return refused('record.none');
+    if (status === 409 && code === 'move.changed') return refused('move.changed');
+    if (status === 422 && code === 'move.refused') {
+        const params = asRecord(r.params);
+        const said = typeof r.reasonCode === 'string' ? r.reasonCode : typeof params?.reasonCode === 'string' ? params.reasonCode : '';
+        return refused('move.refused', REASON_CODES.includes(said) ? { reasonCode: said } : {});
+    }
+    // Decided otherwise or opened again meanwhile: as a decision's (how it was decided, its version).
+    if (status === 409 && (code === 'hypothesis.decided' || code === 'hypothesis.gone')) return decideReply('hypothesis', id, status, body, retryAfter) as DecideRefused;
+    const other = decideReply('hypothesis', id, status, body, retryAfter);
+    return other.ok ? refused('unknown') : other;
+}
+
+/** Moves on their way, one per target, hypothesis and person: a second ask while it runs gets the same answer. */
+const movesInFlight = new Map<string, Promise<HypothesisMoveResult>>();
+
+/**
+ * Move a child after a hypothesis decided, or keep them where they are (`device/hypothesis/<H>/move`, sealed as the
+ * app paired here, or through a device's gateway: the same path as the decision). Never throws: no answer is
+ * `network`; no target, a wrong id or body: `invalid`, nothing sent.
+ */
+export function postHypothesisMove(target: DecideTarget | null | undefined, id: string, body: HypothesisMoveBody,
+    opts: { timeoutMs?: number } = {}): Promise<HypothesisMoveResult> {
+    const ref = researchHypothesisRef(id);
+    const person = researchPersonRef(body?.person);
+    const fam = (v: unknown): string | null => typeof v === 'string' && /^F\d{1,9}$/.test(v) ? v : null;
+    const from = fam(body?.from);
+    const to = fam(body?.to);
+    const how = body?.do === 'move' || body?.do === 'keep' ? body.do : null;
+    if (!targetOk(target) || !ref || ref !== id || !person || !from || !to || from === to || !how) {
+        return Promise.resolve({ ok: false, code: 'invalid', status: 0, reason: '' });
+    }
+    const key = `${targetKey(target)}|move|${ref}|${person}`;
+    const running = movesInFlight.get(key);
+    if (running) return running;
+    const job = (async (): Promise<HypothesisMoveResult> => {
+        const sent = await send(target, `device/hypothesis/${encodeURIComponent(ref)}/move`, { person, from, to, do: how }, opts.timeoutMs ?? DECIDE_TIMEOUT_MS);
+        if (!sent.ok) return sent;
+        return hypothesisMoveReply(ref, how, sent.status, sent.json, sent.retryAfter);
+    })();
+    movesInFlight.set(key, job);
+    void job.finally(() => movesInFlight.delete(key));
+    return job;
 }
