@@ -997,6 +997,8 @@ export const housePageMethods = uiModule({
                 this.housePageTakeOffered(house) ? item('take-picture', researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture'), false, true) : '',
                 // spec 145 T15: the agent looks up a portrait of a house without one (the AI badge alone).
                 this.housePageFindOffered(house) ? item('find-portrait', researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'), false, true) : '',
+                // One house's location (drobnosti 18. 12.): a house without a point.
+                this.houseLocateOffered(house) ? item('locate', this.houseLocateMenuLabel(), false, true) : '',
                 houseFeature(b.features, 'house.material') ? item('attach', H.attach) : '',
                 houseFeature(b.features, 'house.import')
                     ? item('import', researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' })), false, true) : '',
@@ -1077,6 +1079,7 @@ export const housePageMethods = uiModule({
         const more = overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null;
         if (key === 'take-picture') { void this.askHousePicture(house.id, more); return; }
         if (key === 'find-portrait') { void this.askHousePortraitFind([house.id], more); return; }
+        if (key === 'locate') { void this.askHouseLocate(house, more); return; }
         if (key === 'portrait-add' || key === 'portrait-change') { this.pickHousePortrait(house.id, { change: key === 'portrait-change', anchor: more }); return; }
         if (key === 'portrait-crop') { void this.editHousePortraitCrop(house.id); return; }
         if (key === 'portrait-remove') { this.removeHousePortrait(house.id); return; }

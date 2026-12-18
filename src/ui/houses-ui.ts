@@ -73,6 +73,15 @@ export const HOUSE_MANY_ORDER: readonly HouseManyKind[] = ['locate', 'request', 
 /** Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge. */
 const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
 
+/** A town's houses at once or one house (spec 145 T18): the research asked, the opener busy meanwhile. */
+function houseManyAsk(b: { base: string; features: readonly string[] }, kind: HouseManyKind, refs: readonly string[],
+    opener: HTMLElement | null | undefined, preview: boolean, top?: boolean): Promise<HouseManyResult | undefined> {
+    const send = (): Promise<HouseManyResult> => requestHousesMany(b.base, kind, refs, b.features, { preview, ...(top !== undefined ? { top } : {}) });
+    return opener?.isConnected
+        ? runBusy(opener, send, { label: preview ? strings.busy.generic : strings.busy.sending, kind: 'write' })
+        : send();
+}
+
 /** The houses left out counted by their reason's text, in the order first met. */
 function houseManySkippedCounts(skipped: readonly HouseTaskSkipped[]): [string, number][] {
     const M = strings.houses.many;
@@ -973,12 +982,7 @@ export const housesMethods = uiModule({
         const { refs } = this.houseTaskRefs(houses);
         if (!refs.length) return;
         const M = strings.houses.many;
-        const ask = (preview: boolean, top?: boolean): Promise<HouseManyResult | undefined> => {
-            const send = (): Promise<HouseManyResult> => requestHousesMany(b.base, kind, refs, b.features, { preview, ...(top !== undefined ? { top } : {}) });
-            return opener?.isConnected
-                ? runBusy(opener, send, { label: preview ? strings.busy.generic : strings.busy.sending, kind: 'write' })
-                : send();
-        };
+        const ask = (preview: boolean, top?: boolean): Promise<HouseManyResult | undefined> => houseManyAsk(b, kind, refs, opener, preview, top);
         const preview = await ask(true);
         if (!preview) return;
         if (!preview.ok) { this.houseTasksRefused(preview); return; }
@@ -1004,6 +1008,51 @@ export const housesMethods = uiModule({
         if (!r.ok) { this.houseTasksRefused(r); return; }
         const done = r.houses.length + r.alive.length;
         this.showToast(done ? M.toast(kind, done) : M.none(kind), 5000);
+        void this.loadHouseStates();
+    },
+
+    /**
+     * "Look up house location" of one house (a house's ⋯ and its page's ⋯; drobnosti 18. 12.): the research looks up
+     * where houses stand (`house.locate`, on a device as its gateway allows) and the house has no point yet, neither
+     * the tree's nor the research's. Never where the tree cannot change, as the town's "Look up house locations".
+     */
+    houseLocateOffered(house: TreeHouse): boolean {
+        const b = this.houseResearchBridge();
+        if (!b || !houseManyFeature(b.features, 'locate') || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
+        return !this.houseLocated(house);
+    },
+
+    /** The house's ⋯ item of "Look up house location" (the agent's work through the bridge: the AI badge alone). */
+    houseLocateMenuLabel(): string {
+        return researchBridgeActionLabel(strings.houses.many.locateOne, HOUSE_MANY_MARK.locate);
+    },
+
+    /**
+     * One house's location looked up (drobnosti 18. 12.), the town's flow with one house (`POST /houses/locate
+     * {houses: [A…]}`): the research's preview first (nothing written) with its cost, a yes, then the task on top of
+     * the queue. A house that needs nothing: the research's reason in a sentence (location known already, not found
+     * before and nothing new since, its history's task looks it up too), not an error.
+     */
+    async askHouseLocate(house: TreeHouse, opener?: HTMLElement | null): Promise<void> {
+        const b = this.houseResearchBridge();
+        if (!b || !houseManyFeature(b.features, 'locate') || DataManager.housesReadOnly()) return;
+        const { refs } = this.houseTaskRefs([house]);
+        if (!refs.length) return;
+        const M = strings.houses.many;
+        const none = (skipped: readonly HouseTaskSkipped[]): string => M.locateOneNone(skipped[0] ? M.reason(skipped[0].reasonCode) : '');
+        const preview = await houseManyAsk(b, 'locate', refs, opener, true);
+        if (!preview) return;
+        if (!preview.ok) { this.houseTasksRefused(preview); return; }
+        if (!preview.houses.length && !preview.alive.length) { this.showToast(none(preview.skipped), 6000); return; }
+        const e = preview.estimate;
+        const message = [preview.alive.length ? M.locateOneAlive : M.locateOneBody,
+            M.cost(preview.tasks, houseWorkDuration(e.minutes), e.usd !== undefined ? houseUsd(e.usd) : null), M.queueTop].join(' ');
+        const ok = await this.showConfirm(message, M.title(M.locateOne, houseTitle(house)), { confirmLabel: M.go('locate') });
+        if (!ok) { if (opener?.isConnected) opener.focus({ preventScroll: true }); return; }
+        const r = await houseManyAsk(b, 'locate', refs, opener, false);
+        if (!r) return;
+        if (!r.ok) { this.houseTasksRefused(r); return; }
+        this.showToast(r.houses.length + r.alive.length ? M.locateOneToast : none(r.skipped), 5000);
         void this.loadHouseStates();
     },
 

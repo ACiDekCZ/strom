@@ -161,4 +161,71 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         await expect(page.locator('#confirm-title')).toBeHidden();
         expect(asked).toHaveLength(1);
     });
+
+    test('one house: its page\'s ⋯ › Look up house location (the AI badge alone), the dialog from the preview, a yes with the one house (drobnosti 18. 12.)', async ({ page }) => {
+        const asked = await setup(page, [...BASE_FEATURES, ...MANY], {
+            locate: {
+                preview: { preview: true, houses: ['A0001'], alive: [], skipped: [], tasks: 1, estimate: { minutes: 5, usd: 0.2, measured: true } },
+                write: { locate: [{ house: 'A0001', task: 'T0042', made: true }], skipped: [], estimate: { minutes: 5, usd: 0.2, measured: true } },
+            },
+        });
+        await page.evaluate(() => window.Strom.UI.openHousePage('belokamen|16'));
+        const win = page.locator('#house-page-modal');
+        await expect(win.locator('#hp-title')).toHaveText('Bělokamen čp. 16');
+        await win.locator('.pp-more').click();
+        const item = win.locator('.pp-menu [data-hp-menu="locate"]');
+        await expect(item).toHaveText(/Look up house location/);
+        await expect(item.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(item.locator('.research-open-mark')).toHaveCount(0);
+        await item.click();
+        await expect(page.locator('#confirm-title')).toHaveText('Look up house location · Bělokamen čp. 16');
+        const msg = page.locator('#confirm-message');
+        await expect(msg).toContainText('The location of the house is looked up.');
+        await expect(msg).toContainText('1 new research session, about');
+        await expect(msg).toContainText('USD');
+        await expect(page.locator('#confirm-ok-btn')).toHaveText('Look up');
+        expect(asked).toEqual([{ path: 'locate', body: { houses: ['A0001'], preview: true } }]);
+        await page.locator('#confirm-ok-btn').click();
+        await expect.poll(() => asked.length).toBe(2);
+        expect(asked[1]!.body).toEqual({ houses: ['A0001'] });
+        await expect(toast(page, 'House location lookup in the queue.')).toBeVisible();
+    });
+
+    test('one house in the Houses list: offered without a point, not with one nor without house.locate; nothing to do says the research\'s reason (drobnosti 18. 12.)', async ({ page }) => {
+        const asked = await setup(page, [...BASE_FEATURES, ...MANY], {
+            locate: { preview: { preview: true, houses: [], alive: [], tasks: 0, estimate: { minutes: 0, measured: true },
+                skipped: [{ house: 'A0001', reasonCode: 'house.locate.nonew' }] } },
+        });
+        await page.evaluate(() => window.Strom.DataManager.setHousesUserData({ 'belokamen|4': { location: { lat: 49.6118, lng: 15.2251, how: 'manual' } } } as never, 'test'));
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        // One person each: both houses under the town's "More houses", their ⋯ the same.
+        await page.locator('#houses-modal .house-more-h').click();
+        const rowMenu = async (key: string) => {
+            await page.locator(`#houses-modal .house-row[data-house="${key}"] .house-more-btn`).click();
+            const menu = page.locator('.houses-menu');
+            await expect(menu).toBeVisible();
+            return menu;
+        };
+        let menu = await rowMenu('belokamen|4');
+        await expect(menu.getByText('Look up house location')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        menu = await rowMenu('belokamen|16');
+        const item = menu.locator('[role="menuitem"]').filter({ hasText: 'Look up house location' });
+        await expect(item.locator('.research-ai-badge')).toHaveCount(1);
+        await item.click();
+        await expect(toast(page, 'The house location is not looked up: not found before, nothing new since.')).toBeVisible();
+        await expect(page.locator('#confirm-title')).toBeHidden();
+        expect(asked).toEqual([{ path: 'locate', body: { houses: ['A0001'], preview: true } }]);
+    });
+
+    test('one house without house.locate: no Look up house location on its page (drobnosti 18. 12.)', async ({ page }) => {
+        await setup(page, [...BASE_FEATURES, 'house.storyMany'], {});
+        await page.evaluate(() => window.Strom.UI.openHousePage('belokamen|16'));
+        const win = page.locator('#house-page-modal');
+        await expect(win.locator('#hp-title')).toHaveText('Bělokamen čp. 16');
+        await win.locator('.pp-more').click();
+        await expect(win.locator('.pp-menu [data-hp-menu="find-portrait"]')).toBeVisible();
+        await expect(win.locator('.pp-menu [data-hp-menu="locate"]')).toHaveCount(0);
+    });
 });

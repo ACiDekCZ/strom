@@ -133,6 +133,8 @@ export const houseMaterialMethods = uiModule({
             items.push({ key: 'find-portrait', label: '', html: researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'),
                 run: () => { void this.askHousePortraitFind([house.id], opener); } });
         }
+        // One house's location (drobnosti 18. 12.): a house without a point, as the town's "Look up house locations".
+        if (this.houseLocateOffered(house)) items.push({ key: 'locate', label: '', html: this.houseLocateMenuLabel(), run: () => { void this.askHouseLocate(house, opener); } });
         if (houseFeature(b.features, 'house.material')) items.push({ key: 'attach', label: strings.houses.attach, run: () => this.showHouseMaterialDialog(house) });
         return items;
     },

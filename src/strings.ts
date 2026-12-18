@@ -16260,6 +16260,12 @@ const stringsEN = {
             request: 'Find the houses’ history…',
             story: 'Write stories about the houses',
             title: (what: string, town: string) => `${what} · ${town}`,
+            // One house's location (a house's ⋯ and its page's ⋯; drobnosti 18. 12.).
+            locateOne: 'Look up house location',
+            locateOneBody: 'The location of the house is looked up.',
+            locateOneAlive: 'The house has a task in the queue already.',
+            locateOneToast: 'House location lookup in the queue.',
+            locateOneNone: (reason: string) => reason ? `The house location is not looked up: ${reason}.` : 'The house location needs no lookup.',
             body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `The location is looked up for ${nEn(n, 'house', 'houses')} that need it.`
                 : kind === 'request' ? `The history is researched for ${nEn(n, 'house', 'houses')}; neighbouring houses of one family go together.`
@@ -32083,6 +32089,11 @@ const stringsCZ: StringsType = {
             request: 'Zjistit historii domů…',
             story: 'Napsat vyprávění o domech',
             title: (what: string, town: string) => `${what} · ${town}`,
+            locateOne: 'Dohledat polohu domu',
+            locateOneBody: 'Poloha domu se dohledá.',
+            locateOneAlive: 'Dům už má úkol ve frontě.',
+            locateOneToast: 'Dohledání polohy domu je ve frontě.',
+            locateOneNone: (reason: string) => reason ? `Poloha domu se nedohledává: ${reason}.` : 'Poloha domu dohledání nepotřebuje.',
             body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Poloha se dohledá u ${nCs(n, 'domu', 'domů', 'domů')}, které ji potřebují.`
                 : kind === 'request' ? `Historie se zjistí u ${nCs(n, 'domu', 'domů', 'domů')}; sousední domy jedné rodiny se zpracují spolu.`
@@ -47796,6 +47807,11 @@ const stringsDE: StringsType = {
             request: 'Geschichte der Häuser ermitteln…',
             story: 'Erzählungen über die Häuser schreiben',
             title: (what: string, town: string) => `${what} · ${town}`,
+            locateOne: 'Lage des Hauses suchen',
+            locateOneBody: 'Die Lage des Hauses wird gesucht.',
+            locateOneAlive: 'Das Haus hat schon eine Aufgabe in der Warteschlange.',
+            locateOneToast: 'Lagesuche des Hauses in der Warteschlange.',
+            locateOneNone: (reason: string) => reason ? `Die Lage des Hauses wird nicht gesucht: ${reason}.` : 'Die Lage des Hauses braucht keine Suche.',
             body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Die Lage wird für ${nDe(n, 'Haus', 'Häuser')} gesucht, die sie brauchen.`
                 : kind === 'request' ? `Die Geschichte wird für ${nDe(n, 'Haus', 'Häuser')} ermittelt; benachbarte Häuser einer Familie gehen zusammen.`

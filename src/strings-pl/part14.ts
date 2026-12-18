@@ -221,6 +221,11 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             request: 'Ustal historię domów…',
             story: 'Napisz opowieści o domach',
             title: (what: string, town: string) => `${what} · ${town}`,
+            locateOne: 'Wyszukaj położenie domu',
+            locateOneBody: 'Położenie domu zostanie wyszukane.',
+            locateOneAlive: 'Dom ma już zadanie w kolejce.',
+            locateOneToast: 'Wyszukanie położenia domu w kolejce.',
+            locateOneNone: (reason: string) => reason ? `Położenie domu nie jest wyszukiwane: ${reason}.` : 'Położenie domu nie wymaga wyszukania.',
             body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Położenie zostanie wyszukane dla ${nPl(n, 'domu', 'domów', 'domów')}, które go potrzebują.`
                 : kind === 'request' ? `Historia zostanie ustalona dla ${nPl(n, 'domu', 'domów', 'domów')}; sąsiednie domy jednej rodziny idą razem.`

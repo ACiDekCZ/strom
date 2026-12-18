@@ -359,9 +359,13 @@ export const houseStateMethods = uiModule({
         const row = this.houseResearchRow(house);
         const html = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true });
         // The story's and the look's tags (spec 145 T12) under the state, then "Location" of a house with a point.
-        const located = row?.summary.located === true
+        return html + houseStoryLookHtml(row, this.houseResearchBridge()?.features, this.houseLocated(house));
+    },
+
+    /** The house has a point on the map: the tree's, the research's read so far, or the research placed it (`located`). */
+    houseLocated(house: TreeHouse): boolean {
+        return this.houseResearchRow(house)?.summary.located === true
             || !!houseShownPoint(DataManager.getData(), house, this.houseWalkResearchOf()(house));
-        return html + houseStoryLookHtml(row, this.houseResearchBridge()?.features, located);
     },
 
     houseStateSlotClick(target: HTMLElement, _house: TreeHouse): boolean {
