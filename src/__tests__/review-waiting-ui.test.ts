@@ -3,7 +3,7 @@ import {
     REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewDiffHtml, reviewGroupOf, reviewRowsShown,
     reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue,
 } from '../ui/review-waiting-ui.js';
-import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, syncReview, type ReviewHolder } from '../research-review-write.js';
+import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, reviewRunStartsInTerminal, syncReview, type ReviewHolder } from '../research-review-write.js';
 import { reviewGroupIndex } from '../research-waiting.js';
 import { waitingChips, effectiveWaitingSections, type WaitingGroupRows } from '../research-waiting.js';
 import { tokenize } from '../section-search-match.js';
@@ -187,5 +187,19 @@ describe('the tasks to reconsider elsewhere (spec 194 U4 §4)', () => {
         expect(reviewItemsOf(session({ features: ['task.review'], reviewItems: items }))).toBe(items);
         expect(reviewItemsOf(session({ features: [], reviewItems: items }))).toEqual([]);
         expect(reviewItemsOf(null)).toEqual([]);
+    });
+});
+
+describe('reviewRunStartsInTerminal (spec 194 D1)', () => {
+    it('at once in the terminal only when drawn so, no run works and one may take it now', () => {
+        expect(reviewRunStartsInTerminal(true, { working: 0, now: { can: true } })).toBe(true);
+        // Drawn through the bridge (an agent at work when it was drawn): never the terminal, whatever the answer.
+        expect(reviewRunStartsInTerminal(false, { working: 0, now: { can: true } })).toBe(false);
+        // A run at work takes it up, or the research says it waits (the most runs at once): the waiting line's Start now.
+        expect(reviewRunStartsInTerminal(true, { working: 1, now: { can: true } })).toBe(false);
+        expect(reviewRunStartsInTerminal(true, { working: 0, now: { can: false, why: 'limit' } })).toBe(false);
+        // Not said (an older answer): not in the terminal.
+        expect(reviewRunStartsInTerminal(true, {})).toBe(false);
+        expect(reviewRunStartsInTerminal(true, { working: 0 })).toBe(false);
     });
 });

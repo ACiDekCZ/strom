@@ -1,6 +1,6 @@
 import { test, expect, Locator, Page } from '@playwright/test';
 import {
-    fakeBridge, fakeReview, openResearch, poll, researchGed, REVIEW_FEATURES, reviewItemOf, reviewProposalOf, reviewRefusal, setReviewRun,
+    fakeBridge, fakeReview, links, openResearch, poll, researchGed, REVIEW_FEATURES, reviewItemOf, reviewProposalOf, reviewRefusal, setReviewRun,
     type FakeBridge, type FakeReview,
 } from './research-bridge.js';
 
@@ -9,7 +9,9 @@ import {
  * (`POST review/run {dry}`), the run asked through the bridge (no terminal), its state under the band (waiting,
  * n of N, the research's own run, stopping, not finished), Stop, the row the agent is on, one toast when the
  * proposals are ready; no agent (F0, also after the 403); busy said with Try again; nothing without
- * `task.review.run`; in the overview's own window the run is asked by the main window. Invented data (T04xx).
+ * `task.review.run`; in the overview's own window the run is asked by the main window. D1 (Milan 18. 12.): no run
+ * at work and the research taking `work?do=tasks&task=`: the button carries AI + the terminal and the run starts at
+ * once in the research's terminal; a waiting run offers "Start now" (AI + the terminal). Invented data (T04xx).
  */
 
 const ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true, media: null };
@@ -29,11 +31,18 @@ const runLine = (page: Page) => band(page).locator('.rvw-runline');
 const row = (page: Page, task: string) => ov(page).locator(`li.rvw-item[data-id="${task}"]`);
 const toasts = (page: Page, text: string) => page.locator('.toast.show', { hasText: text });
 
-async function setup(page: Page, opts: { features?: string[]; review?: FakeReview; accepts?: Record<string, unknown> } = {}): Promise<{ bridge: FakeBridge; review: FakeReview }> {
+/** A research whose `work` link takes exactly these tasks (D1: a run may start at once in its terminal). */
+const NOW_FEATURES = [...REVIEW_FEATURES, 'waiting.groups', 'work.link', 'work.tasks'];
+const NOW_LINKS = ['send', 'open', 'live', 'app', 'setup', 'work'];
+
+async function setup(page: Page, opts: {
+    features?: string[]; review?: FakeReview; accepts?: Record<string, unknown>; links?: string[]; statusExtra?: Record<string, unknown>;
+} = {}): Promise<{ bridge: FakeBridge; review: FakeReview }> {
     const review = opts.review ?? fakeReview(items());
     await openResearch(page);
     const bridge = await fakeBridge(page, {
         features: opts.features ?? [...REVIEW_FEATURES, 'waiting.groups'], review, treeGed: researchGed(), accepts: opts.accepts ?? ACCEPTS,
+        ...(opts.links ? { links: opts.links } : {}), ...(opts.statusExtra ? { statusExtra: opts.statusExtra } : {}),
     });
     await poll(page);
     await page.evaluate(() => window.Strom.UI.openResearchOverview());
@@ -140,6 +149,71 @@ test.describe('reconsider with the agent', () => {
         await expect(runBtn(page)).toHaveCount(0);
         await expect(runLine(page)).toHaveCount(0);
         expect(review.runs).toEqual([]);
+    });
+
+    test('D1: no run at work: AI + the terminal, the run starts at once in the research terminal on its task', async ({ page }) => {
+        const { review } = await setup(page, { features: NOW_FEATURES, links: NOW_LINKS });
+        await expect(runBtn(page)).toBeEnabled();
+        await expect(runBtn(page).locator('.research-ai-badge')).toHaveCount(1);
+        await expect(runBtn(page).locator('.research-open-mark')).toHaveCount(1);
+        await runBtn(page).click();
+        await expect.poll(() => review.runs.filter(r => !('dry' in r)).length).toBe(1);
+        const task = String(review.run?.task);
+        await expect.poll(() => links(page)).toContainEqual(
+            expect.stringMatching(new RegExp(`^strom-research://work\\?tree=[0-9a-f-]+&do=tasks&task=${task}$`)));
+        await expect(runLine(page)).toHaveText('The review is starting in the research terminal…');
+        await expect(runLine(page).locator('button.rvw-now')).toHaveCount(0);
+    });
+
+    test('D1: the research says a run cannot take it now: no terminal, the waiting line offers Start now', async ({ page }) => {
+        const review = fakeReview(items());
+        review.now = { can: false, why: 'limit' };
+        await setup(page, { features: NOW_FEATURES, links: NOW_LINKS, review });
+        await expect(runBtn(page).locator('.research-open-mark')).toHaveCount(1);
+        await runBtn(page).click();
+        await expect(runLine(page)).toContainText('The review waits to start…');
+        expect((await links(page)).filter(l => l.startsWith('strom-research://work'))).toEqual([]);
+        const now = runLine(page).locator('button.rvw-now');
+        await expect(now).toContainText('Start now');
+        await expect(now.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(now.locator('.research-open-mark')).toHaveCount(1);
+        await now.click();
+        const task = String(review.run?.task);
+        await expect.poll(() => links(page)).toContainEqual(expect.stringMatching(new RegExp(`&do=tasks&task=${task}$`)));
+        await expect(runLine(page)).toHaveText('The review is starting in the research terminal…');
+    });
+
+    test('D1: an agent at work: through the bridge with the AI badge alone; a waiting run of the research offers Start now', async ({ page }) => {
+        const working = [{ who: 'agent-matriky', since: new Date().toISOString(), task: 'T0101 Matriky', person: 'P0001' }];
+        const review = fakeReview(items());
+        review.working = 1;
+        const { review: r } = await setup(page, { features: NOW_FEATURES, links: NOW_LINKS, review, statusExtra: { working } });
+        await expect(runBtn(page).locator('.research-ai-badge')).toHaveCount(1);
+        await expect(runBtn(page).locator('.research-open-mark')).toHaveCount(0);
+        await runBtn(page).click();
+        await expect.poll(() => r.runs.filter(x => !('dry' in x)).length).toBe(1);
+        await expect(runLine(page)).toContainText('The review waits to start…');
+        expect((await links(page)).filter(l => l.startsWith('strom-research://work'))).toEqual([]);
+        await expect(runLine(page).locator('button.rvw-now')).toContainText('Start now');
+    });
+
+    test('D1: without work.tasks: the waiting line has no Start now', async ({ page }) => {
+        const review = fakeReview(items());
+        setReviewRun(review, 'queued', { total: 2 });
+        await setup(page, { features: [...REVIEW_FEATURES, 'waiting.groups', 'work.link'], links: NOW_LINKS, review });
+        await expect(runLine(page)).toHaveText('The review waits to start…');
+        await expect(runLine(page).locator('button.rvw-now')).toHaveCount(0);
+    });
+
+    test('D1: the phone-wide sheet (390): no terminal, the button through the bridge as before, no Start now', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const { review } = await setup(page, { features: NOW_FEATURES, links: NOW_LINKS });
+        await expect(runBtn(page).locator('.research-ai-badge')).toHaveCount(1);
+        await expect(runBtn(page).locator('.research-open-mark')).toHaveCount(0);
+        await runBtn(page).click();
+        await expect.poll(() => review.runs.filter(r => !('dry' in r)).length).toBe(1);
+        await expect(runLine(page)).toHaveText('The review waits to start…');
+        expect((await links(page)).filter(l => l.startsWith('strom-research://work'))).toEqual([]);
     });
 
     test("the overview's own window: the estimate and the run asked by the main window", async ({ page }) => {

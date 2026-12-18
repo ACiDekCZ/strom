@@ -66,6 +66,16 @@ export interface ReviewRunAsked {
     working?: number;
 }
 
+/**
+ * Spec 194 D1 (Milan 18. 12.): the run asked starts at once in the research's terminal (`work?do=tasks&task=`, as a
+ * tree check's Now, spec 184 §9) — only when its button said so (`drawnNow`: AI + the terminal) and the research says
+ * no run works (`working: 0`) and one may take it up now (`now.can`); else it waits for the next run (through the
+ * bridge) and its waiting line offers "Start now".
+ */
+export function reviewRunStartsInTerminal(drawnNow: boolean, r: Pick<ReviewRunAsked, 'now' | 'working'>): boolean {
+    return drawnNow && r.working === 0 && r.now?.can === true;
+}
+
 /** A refusal of a review write: the queue's and the directions' (`code`, `errorCode`) and what the research said with it. */
 export type ReviewWriteRefused = DirectionWriteRefused & {
     /** 409 review.changed: the print of the list now. */

@@ -16,7 +16,9 @@
  * Reconsider with the agent (§1, a computer with the research's agent): its
  * estimate (`POST review/run {dry}`, by the list's print), the run asked as a
  * tree check's is (`POST review/run`: a task first in the queue, through the
- * bridge, the AI badge alone), its state under the band (waiting, n of N, the
+ * bridge, the AI badge alone; D1: with no run at work, at once in the research's
+ * terminal, AI + the terminal, and a waiting run's "Start now" the same), its
+ * state under the band (waiting, n of N, the
  * research's own run, stopping, not finished), Stop, the row the agent is on,
  * one toast when its proposals are ready. In the overview's own window the
  * writes are the main window's (`review` action), the rest is drawn there.
@@ -34,15 +36,15 @@ import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { Person, PersonId } from '../types.js';
 import {
-    TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, researchDeviceAllows, type LiveReview, type ReviewChange, type ReviewItem, type ReviewRunInfo,
+    TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, WORK_TASKS_FEATURE, researchDeviceAllows, researchLinkMark, type LiveReview, type ReviewChange, type ReviewItem, type ReviewRunInfo,
 } from '../research-link.js';
 import {
-    onReviewRunDone, postReview, runReview, stopReview, syncReview, undoReview,
+    onReviewRunDone, postReview, reviewRunStartsInTerminal, runReview, stopReview, syncReview, undoReview,
     type ReviewDecideBody, type ReviewDecided, type ReviewWindowWrite, type ReviewDo, type ReviewRunAsked, type ReviewUndone, type ReviewWriteRefused, type ReviewWriteResult,
 } from '../research-review-write.js';
 import { researchAgentless } from '../research-others.js';
 import { getUI } from '../ui-ref.js';
-import { researchBridgeActionLabel } from './research-open-mark.js';
+import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { withBusyRetry } from '../research-directions.js';
 import { directionRetryHelps } from '../research-directions-write.js';
 import { shownName } from '../person-name.js';
@@ -60,6 +62,8 @@ import {
 } from '../research-decide-bulk.js';
 import { undoInToast } from './toast.js';
 import { uiModule } from './module.js';
+import { inDeviceMode } from './device-mode-ui.js';
+import { researchWorking } from './queue-work-dialog.js';
 
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
 
@@ -96,6 +100,10 @@ const runEstimates = new Map<string, [number, number] | null>();
 const agentlessSaid = new Set<string>();
 /** A run asked and not answered yet (its button off). */
 let runAsking = false;
+/** Runs started here in the research's terminal (D1; id → when): "starting in the terminal" while the research says them waiting. */
+const terminalRuns = new Map<string, number>();
+/** How long a run started in the terminal is said so while it still waits; then "Start now" is offered again. */
+const TERMINAL_START_MS = 120_000;
 /** Rows skipped by the last "All as proposed" or the bar (task → the research's code): said at the row. */
 const reviewSkipped = new Map<string, string>();
 /** "All as proposed" asking in the band (its research), and whether its write is on its way. */
@@ -113,6 +121,7 @@ export function resetReviewRows(): void {
     runEstimates.clear();
     agentlessSaid.clear();
     runAsking = false;
+    terminalRuns.clear();
     reviewSkipped.clear();
     reviewConfirm = null;
 }
@@ -393,10 +402,15 @@ export const reviewWaitingMethods = uiModule({
             const active = activeRun(g.review);
             const btn = box.appendChild(el('button', 'live-waiting-answer research-overview__waiting-groupwrite rvw-run'));
             btn.type = 'button';
-            btn.innerHTML = researchBridgeActionLabel(strings.research.reconsider.run, 'review-run');
+            // D1: no run works and one may start here: at once in the research's terminal (AI + the terminal), else
+            // the next run takes it (through the bridge, the AI badge alone).
+            const now = !active && this.reviewRunNowOffered(s, true);
+            btn.innerHTML = now ? researchActionLabel(strings.research.reconsider.run, researchLinkMark('work'))
+                : researchBridgeActionLabel(strings.research.reconsider.run, 'review-run');
             btn.dataset.focusKey = 'rvw:run';
+            if (now) btn.dataset.now = '1';
             btn.disabled = !!active || runAsking || this.reviewOffText(s) !== null;
-            btn.onclick = () => void this.reviewRunStart(s);
+            btn.onclick = () => void this.reviewRunStart(s, now);
             if (!active) {
                 const est = this.reviewRunEstimate(s, g);
                 if (est) box.appendChild(el('span', 'research-overview__muted rvw-est', strings.research.reconsider.est(est[0], est[1])));
@@ -596,7 +610,23 @@ export const reviewWaitingMethods = uiModule({
         };
         if (active) {
             if (stoppingRuns.has(active.id)) status(k.stopping);
-            else if (active.state === 'queued') status(k.queued);
+            else if (active.state === 'queued') {
+                const started = terminalRuns.get(active.id);
+                if (started !== undefined && Date.now() - started < TERMINAL_START_MS) status(k.queuedTerminal);
+                else {
+                    status(k.queued);
+                    // D1: "Start now" (AI + the terminal) where a run may start here now.
+                    if (active.task && this.reviewOffText(s) === null && this.reviewRunNowOffered(s, false)) {
+                        const go = line.appendChild(el('span')).appendChild(el('button', 'link-button rvw-now'));
+                        go.type = 'button';
+                        go.innerHTML = researchActionLabel(k.runNow, researchLinkMark('work'));
+                        go.dataset.focusKey = 'rvw:now';
+                        go.onclick = () => {
+                            if (this.reviewRunInTerminal(active.id, active.task)) this.renderResearchOverview();
+                        };
+                    }
+                }
+            }
             else {
                 status(ownRuns.has(active.id) ? k.running(active.done, active.total) : k.auto(active.done, active.total), true);
                 if (researchDeviceAllows('review-run') && this.reviewOffText(s) === null) {
@@ -639,27 +669,51 @@ export const reviewWaitingMethods = uiModule({
     },
 
     /**
-     * Reconsider with the agent (§1): `POST review/run` as a tree check's run is asked (a task first in the queue,
-     * through the bridge, no terminal). Its state waits at once; a run at work already or nothing to reconsider:
-     * the status says it; no agent: F0; busy or silent: a toast with Try again.
+     * Whether a run of the review may start here in the research's terminal (spec 194 D1, as a tree check's Now):
+     * a computer (not a device, not the phone's sheet) whose research takes `work?do=tasks&task=` and can start a
+     * run now (`queueWorkOfferFor`: not at the most runs at once). `idle`: also no agent works now (the button's
+     * own condition; while one works, it takes the run up through the bridge).
      */
-    async reviewRunStart(s: LiveSession): Promise<boolean> {
+    reviewRunNowOffered(s: LiveSession, idle: boolean): boolean {
+        if (inDeviceMode() || !s.features?.includes(WORK_TASKS_FEATURE) || !this.researchLinkAvailable('work')) return false;
+        if (idle && (researchWorking(s) || s.working.length > 0)) return false;
+        return this.queueWorkOfferFor(s) === 'offer';
+    },
+
+    /** D1: the run's task taken up at once in the research's terminal (`work?do=tasks&task=`); false: the link does not open here. */
+    reviewRunInTerminal(run: string, task: string): boolean {
+        const url = this.activeResearchLink('work', { workDo: 'tasks', workTasks: [task] });
+        if (!url) return false;
+        terminalRuns.set(run, Date.now());
+        this.beginRunWork(url);
+        return true;
+    },
+
+    /**
+     * Reconsider with the agent (§1): `POST review/run` as a tree check's run is asked (a task first in the queue,
+     * through the bridge). `now` (D1, the button drawn with AI + the terminal): the research saying no run works and
+     * one may take it up now, its task opens at once in the research's terminal; else it waits for the next run.
+     * Its state waits at once; a run at work already or nothing to reconsider: the status says it; no agent: F0;
+     * busy or silent: a toast with Try again.
+     */
+    async reviewRunStart(s: LiveSession, now = false): Promise<boolean> {
         if (runAsking || activeRun(s.review)) return false;
         const k = strings.research.reconsider;
         runAsking = true;
         this.renderResearchOverview();
         const r = await this.reviewRunPost(s);
         runAsking = false;
-        const now = researchSession();
-        if (!now || now.researchId !== s.researchId || now.ended) return false;
+        const at = researchSession();
+        if (!at || at.researchId !== s.researchId || at.ended) return false;
         if (r.ok) {
             ownRuns.add(r.run);
-            this.reviewNoteRun(now, r.run, r.task);
+            this.reviewNoteRun(at, r.run, r.task);
+            if (reviewRunStartsInTerminal(now, r)) this.reviewRunInTerminal(r.run, r.task);
             this.renderResearchOverview();
             return true;
         }
         if (r.errorCode === 'review.agentless') agentlessSaid.add(s.researchId);
-        else if (r.errorCode === 'review.running' && r.run) this.reviewNoteRun(now, r.run, r.task ?? '');
+        else if (r.errorCode === 'review.running' && r.run) this.reviewNoteRun(at, r.run, r.task ?? '');
         else if (r.errorCode !== 'review.empty') {
             const retry = directionRetryHelps(r);
             this.showToast(`${k.run}: ${directionRefusedText(r)}`, TOAST_MS, {

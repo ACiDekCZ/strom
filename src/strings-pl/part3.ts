@@ -1517,6 +1517,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             run: 'Oceń ponownie z agentem',
             est: (a: number, b: number) => `ok. ${a}–${b} min`,
             queued: 'Ocena czeka na start…',
+            runNow: 'Uruchom teraz',
+            queuedTerminal: 'Ocena uruchamia się w terminalu badania…',
             running: (d: number, n: number) => `Ocenianie: ${d} z ${n}`,
             auto: (d: number, n: number) => `Badanie ocenia samo przed dalszą pracą: ${d} z ${n}`,
             stop: 'Zatrzymaj',
