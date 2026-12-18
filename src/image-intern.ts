@@ -41,6 +41,7 @@ export function forEachImagePlace(data: StromData, fn: (holder: Holder, key: str
     for (const h of Object.values(data.houses ?? {})) {
         visit(h, 'portrait');
         visit(h, 'photo');
+        visit(h, 'topView');
     }
 }
 
@@ -118,7 +119,7 @@ export function withImagesReplaced(data: StromData, map: ReadonlyMap<string, str
     copy.persons = records(data.persons, 'photo') ?? data.persons;
     copy.partnerships = records(data.partnerships, 'photo') ?? data.partnerships;
     if (data.media) copy.media = records(data.media, 'dataUrl');
-    if (data.houses) copy.houses = records(records(data.houses, 'portrait'), 'photo');
+    if (data.houses) copy.houses = records(records(records(data.houses, 'portrait'), 'photo'), 'topView');
     if (data.sources) {
         let sources: typeof data.sources | undefined;
         for (const [id, src] of Object.entries(data.sources)) {

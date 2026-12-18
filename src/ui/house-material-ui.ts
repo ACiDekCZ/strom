@@ -128,13 +128,10 @@ export const houseMaterialMethods = uiModule({
         if (this.houseStoryPossible()) {
             items.push({ key: 'story', label: '', html: this.houseStoryLabel(this.housePageResearch(house)), run: () => { void this.askHouseStory(house, opener); } });
         }
-        // spec 145 T15: looking up the portrait of a house without one (the AI badge alone), a person's panorama task.
+        // spec 145 T15: looking up the portrait of a house without one (the AI badge alone).
         if (this.housePageFindOffered(house)) {
             items.push({ key: 'find-portrait', label: '', html: researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'),
                 run: () => { void this.askHousePortraitFind([house.id], opener); } });
-        }
-        if (this.housePageManualOffered(house)) {
-            items.push({ key: 'manual-task', label: strings.houses.portrait.manual, run: () => { void this.askHouseManualTask([house.id], opener); } });
         }
         if (houseFeature(b.features, 'house.material')) items.push({ key: 'attach', label: strings.houses.attach, run: () => this.showHouseMaterialDialog(house) });
         return items;

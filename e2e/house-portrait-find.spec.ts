@@ -6,9 +6,9 @@ import {
 
 /**
  * Looking up a house's portrait (spec 145 T15): ⋯ of a house without a portrait › "Look up house portrait" (the AI
- * badge alone: the agent through the bridge), its task queued on the page; "Portrait not found" with the panorama at
- * the house (Street View, Mapy.com) and "Paste snapshot from clipboard" (the tree's data only, private use, the
- * panorama's link as its source) and "Create manual task: panorama snapshot" (no mark); Houses › a town's ⋯ ›
+ * badge alone: the agent through the bridge), its task queued on the page; "Portrait not found" in The building, the
+ * street view under the header's facts (Mapy.com, Google) and "Paste snapshot…" (the tree's data only, private use,
+ * the opened link as its source; spec 145 T28 §2), which closes the house's manual task (§5); Houses › a town's ⋯ ›
  * "Look up portraits" asks first, then one request for the town's houses without one; the research's setting
  * "For private use: also pictures without a free licence" in Research for this tree. A fake bridge with invented
  * data: the Fíšek family of Bělokamen čp. 16 and čp. 4.
@@ -109,9 +109,8 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(item).toContainText('Look up house portrait');
         await expect(item.locator('.research-ai-badge')).toHaveCount(1);
         await expect(item.locator('.research-open-mark')).toHaveCount(0);
-        // A person's task: no mark at all.
-        const manual = win(page).locator('.pp-menu [data-hp-menu="manual-task"]');
-        await expect(manual).toHaveText('Create manual task: panorama snapshot');
+        // Manual tasks are gone (spec 145 T28 §5).
+        await expect(win(page).locator('.pp-menu [data-hp-menu="manual-task"]')).toHaveCount(0);
         await item.click();
         await expect.poll(() => houses.asks).toEqual([{ house: 'A0001', find: true, points: { A0001: { lat: 49.6118, lon: 15.2251 } } }]);
         await expect(toast(page, 'Looking up the house portrait is in the queue.')).toBeVisible();
@@ -120,21 +119,25 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(win(page).locator('.pp-menu [data-hp-menu="find-portrait"]')).toHaveCount(0);
     });
 
-    test('Portrait not found: the panorama at the house, Create manual task, Paste snapshot from clipboard as a private picture with its link', async ({ page }) => {
+    test('Portrait not found; the street view under the header, Paste snapshot… as a private street picture with its link (spec 145 T28)', async ({ page }) => {
         const { houses } = await setup(page, { notFound: true });
         await openPage(page);
         const nf = win(page).locator('.hp-look-nf');
         await expect(nf.locator('.hp-note')).toHaveText('Portrait not found: no picture with a free licence.');
-        const sv = nf.locator('a[data-pano="streetview"]');
-        await expect(sv).toHaveText('Street View ↗');
+        await expect(nf.locator('a[data-pano], button')).toHaveCount(0);
+        const street = win(page).locator('.hp-hero .hps');
+        await expect(street.locator('.hps-l')).toHaveText('Street view:');
+        const sv = street.locator('a[data-pano="streetview"]');
+        await expect(sv).toHaveText('Google ↗');
         await expect(sv).toHaveAttribute('href', 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=49.61180,15.22510');
         await expect(sv).toHaveAttribute('target', '_blank');
-        await expect(nf.locator('a[data-pano="mapy"]')).toHaveText('Mapy.com ↗');
+        // A point in Czechia: Mapy.com first.
+        await expect(street.locator('a[data-pano]').first()).toHaveText('Mapy.com ↗');
+        // No portrait yet: the steps open, no "How it works".
+        await expect(street.locator('.hps-steps li')).toHaveCount(4);
+        await expect(street.locator('details.hps-how')).toHaveCount(0);
         // No mark on the actions (a person's work, the tree's data).
-        await expect(nf.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
-        await nf.getByRole('button', { name: 'Create manual task: panorama snapshot' }).click();
-        await expect.poll(() => houses.manual).toEqual([{ houses: ['A0001'], what: 'panorama', points: { A0001: { lat: 49.6118, lon: 15.2251 } } }]);
-        await expect(toast(page, 'Manual task created.')).toBeVisible();
+        await expect(street.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
 
         // Opening the panorama remembers it as the snapshot's source (the new window itself is not followed).
         await page.context().route('https://www.google.com/**', r => r.fulfill({ status: 200, body: 'ok' }));
@@ -153,22 +156,28 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
                 read: async () => [{ types: ['image/png'], getType: async () => blob }],
             } });
         });
-        await nf.getByRole('button', { name: 'Paste snapshot from clipboard' }).click();
+        await street.getByRole('button', { name: 'Paste snapshot…' }).click();
         const editor = page.locator('.pe-overlay');
         await expect(editor).toBeVisible();
         // The tree's data only: no "Also to the research".
         await expect(editor.getByText('Also to the research')).toHaveCount(0);
         await editor.getByRole('button', { name: 'Done' }).click();
-        await expect(toast(page, 'Panorama snapshot saved as the house portrait.')).toBeVisible();
+        await expect(toast(page, 'Street snapshot saved as the house portrait.')).toBeVisible();
         await expect.poll(async () => (await portraitOf(page)).source).toMatchObject({
-            by: 'user', from: { kind: 'own' }, private: true, credit: 'Google Street View',
+            by: 'user', from: { kind: 'own' }, private: true, view: 'street', credit: 'Google Street View',
             source: 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=49.61180,15.22510',
         });
-        await expect(win(page).locator('.hp-portrait-by')).toContainText('Google Street View · licence unknown · private use');
+        await expect(win(page).locator('.hp-portrait-by')).toContainText('Street view · Google Street View · licence unknown · private use');
         await expect(win(page).locator('.hp-look-nf')).toHaveCount(0);
+        // A street snapshot now: the steps folded under "How it works", kept open over a redraw.
+        const how = win(page).locator('.hp-hero .hps details.hps-how');
+        await expect(how).not.toHaveAttribute('open');
+        await how.locator('summary').click();
+        await expect(how).toHaveAttribute('open', '');
+        await page.evaluate(() => window.Strom.UI.refreshHousePage());
+        await expect(win(page).locator('.hp-hero .hps details.hps-how')).toHaveAttribute('open', '');
         // The house's open manual task closed quietly.
-        await expect.poll(() => (houses.manual ?? []).length).toBe(2);
-        expect((houses.manual ?? [])[1]).toEqual({ houses: ['A0001'], what: 'panorama', done: true });
+        await expect.poll(() => houses.manual ?? []).toEqual([{ houses: ['A0001'], what: 'panorama', done: true }]);
     });
 
     test('Houses › a town\'s ⋯ › Look up portraits: asks with the houses and the cost, then one request for them', async ({ page }) => {
@@ -232,7 +241,7 @@ test.describe('Looking up a house portrait on a phone (spec 145 T15)', () => {
         await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
         await win(page).locator('.pp-more').click();
         const items = win(page).locator('.pp-menu .pp-menu-item:visible');
-        await expect(win(page).locator('.pp-menu [data-hp-menu="manual-task"]')).toBeVisible();
+        await expect(win(page).locator('.pp-menu [data-hp-menu="find-portrait"]')).toBeVisible();
         const covered = await items.evaluateAll(els => els.flatMap(el => {
             const r = el.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

@@ -94,7 +94,8 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
     it('the ⋯ in the order locate, history, story, then the portraits; each only with its feature, with the AI badge', () => {
         expect(HOUSE_MANY_ORDER).toEqual(['locate', 'request', 'story']);
         const all = items(fakeUi(ALL));
-        expect(all.map(i => i.key)).toEqual(['many-locate', 'many-request', 'many-story', 'find', 'manual']);
+        // Manual tasks are gone (spec 145 T28 §5): the street view and its snapshot are on the house's page.
+        expect(all.map(i => i.key)).toEqual(['many-locate', 'many-request', 'many-story', 'find']);
         for (const i of all.slice(0, 3)) expect(i.html).toContain('research-ai-badge');
         expect(items(fakeUi(['house', 'house.storyMany'])).map(i => i.key)).toEqual(['many-story']);
         expect(items(fakeUi(['house', 'house.request', 'house.story']))).toEqual([]);

@@ -126,7 +126,8 @@ describe('the places of an image', () => {
         const data = tree({ [KEY]: { portrait: JPEG, photo: PNG, name: 'U Fíšků' } });
         const seen: string[] = [];
         forEachImagePlace(data, (holder, key) => { if (holder === data.houses![KEY]) seen.push(key); });
-        expect(seen).toEqual(['portrait', 'photo']);
+        // The view from above kept beside a street snapshot is one too (spec 145 T28 §1), visited even when empty.
+        expect(seen).toEqual(['portrait', 'photo', 'topView']);
         const ref = `${POOL_REF}p:${'1'.repeat(40)}`;
         const ref2 = `${POOL_REF}p:${'2'.repeat(40)}`;
         const swapped = withImagesReplaced(data, new Map([[JPEG, ref], [PNG, ref2]]));

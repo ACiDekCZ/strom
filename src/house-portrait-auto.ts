@@ -21,7 +21,7 @@ export interface HousePortraitSummary {
 /**
  * Whether the house's portrait is made (or made again) from the research's stored picture: a picture is stored, the
  * portrait was not removed by hand, and the house has no portrait yet or an automatic one cut from another picture.
- * A portrait a person chose (`by: 'user'`) never. `canWrite` false (the tree read-only, locked or followed live):
+ * A portrait a person chose (`by: 'user'`) or a street snapshot never. `canWrite` false (the tree read-only, locked or followed live):
  * never (D2).
  */
 export function autoPortraitNeed(houseUser: HouseUserData | null | undefined, summary: HousePortraitSummary | null | undefined,
@@ -30,6 +30,8 @@ export function autoPortraitNeed(houseUser: HouseUserData | null | undefined, su
     if (!canWrite || !picture || houseUser?.portraitOff) return false;
     if (!houseUser?.portrait) return true;
     const src = houseUser.portraitSource;
+    // A street snapshot is always a person's; said outright so the research's picture never replaces it (spec 145 T28 §1).
+    if (src?.view === 'street') return false;
     if (src?.by !== 'auto') return false;
     return !(src.from.kind === 'research' && src.from.sha === picture.sha);
 }

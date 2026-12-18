@@ -11,6 +11,7 @@
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
 import { StromData, Person, PersonId, Partnership, SourceExcerpt, type EventParticipant } from './types.js';
 import { strings } from './strings.js';
+import { safeHttpUrl } from './validation.js';
 import { latestYearOf, yearOf } from './dates.js';
 import { collectHouses } from './houses.js';
 import { houseKey } from './places.js';
@@ -577,14 +578,26 @@ export function applyHouseLocations(data: StromData, show: boolean): StromData {
 /**
  * The houses' portraits for private use (spec 145 T15, `portraitSource.private`: a picture without a free licence the
  * research took over for the tree's own use) in an output for others: `keep` keeps them; false leaves out the picture
- * and the photo it was cut from, its source (the link and the mark) stays, so the page says where it is. Mutates `data`.
+ * and the photo it was cut from, its source (the link and the mark) stays, so the page says where it is. A street
+ * snapshot over a view from above (spec 145 T28 §7): the view from above takes the portrait's place and the source of
+ * the snapshot left out stays in `privateLeft` for its link. Mutates `data`.
  */
 export function applyPrivatePictures(data: StromData, keep: boolean): StromData {
     if (keep || !data.houses) return data;
     for (const entry of Object.values(data.houses)) {
         if (!entry.portraitSource?.private) continue;
-        delete entry.portrait;
         delete entry.photo;
+        if (entry.topView && entry.topViewSource) {
+            const src = entry.portraitSource;
+            const url = safeHttpUrl(src.source ?? (src.from.kind === 'web' ? src.from.url : '')) ?? null;
+            entry.portrait = entry.topView;
+            entry.portraitSource = entry.topViewSource;
+            entry.privateLeft = url ? { source: url } : {};
+        } else {
+            delete entry.portrait;
+        }
+        delete entry.topView;
+        delete entry.topViewSource;
     }
     return data;
 }

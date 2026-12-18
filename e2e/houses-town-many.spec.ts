@@ -100,7 +100,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         const menu = await townMenu(page);
         const items = menu.locator('[role="menuitem"]');
         await expect(items).toHaveText(['Look up house locations', 'Find the houses’ history…', 'Write stories about the houses',
-            'Look up portraits', 'Create manual tasks: panorama snapshots'].map(t => new RegExp(t.replace(/[…?]/g, '.'))));
+            'Look up portraits'].map(t => new RegExp(t.replace(/[…?]/g, '.'))));
         await expect(menu.locator('.research-ai-badge')).toHaveCount(4);
         await expect(menu.locator('.research-open-mark')).toHaveCount(0);
         await menu.getByText('Look up house locations').click();

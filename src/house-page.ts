@@ -48,11 +48,14 @@ import { safeHttpUrl } from './validation.js';
 import { asciiSlug } from './filenames.js';
 import { createdWithStromHtml, personPageDocumentShell } from './person-page.js';
 import { HOUSE_PAGE_CSS, HOUSE_PAGE_FILE_TOKENS } from './house-page-css.js';
-import { houseElsewhereLinks, houseMapHtml, type HouseMapInput, type HouseMapPoint } from './house-map.js';
+import { houseElsewhereLinks, houseInCzSk, houseMapHtml, type HouseMapInput, type HouseMapPoint } from './house-map.js';
 import { imageAddrAttr } from './image-ref.js';
 import type { HouseMapShots } from './house-map-shot.js';
 
 export type HousePageMode = 'app' | 'file';
+
+/** The system whose steps of a street snapshot are shown (spec 145 T28 §6; `screenshotOs` in ui/misc.ts). */
+export type ScreenshotOs = 'mac' | 'win' | 'other' | 'touch';
 
 /** What the window adds to the page in the app (none in the file). */
 export interface HousePageApp {
@@ -90,10 +93,16 @@ export interface HousePageApp {
     lookTake?: { state?: 'queued' | 'running'; button?: string };
     /**
      * Looking up the house's portrait (spec 145 T15), only with `house.findPicture`: the live task of the search
-     * (`state`); the window's markup of "Paste snapshot from clipboard" and "Create manual task" under "Portrait not
-     * found" (none in a tree that cannot be changed).
+     * (`state`); none: "Portrait not found" after a search that found nothing.
      */
-    portraitFind?: { state?: 'queued' | 'running'; actionsHtml?: string };
+    portraitFind?: { state?: 'queued' | 'running' };
+    /**
+     * The street view at the house (spec 145 T28 §2, §6): a tree that can be changed and a house with a point. `how`:
+     * the steps open (no portrait, or only the view from above) or folded under "How it works"; `os` the system whose
+     * steps are shown; `howOpen` the folded steps opened by a person (kept over a redraw). Absent: no row (a house
+     * without a point gets the sentence pointing to the Map section where the tree can be changed).
+     */
+    street?: { how: 'open' | 'closed'; os: ScreenshotOs; howOpen?: boolean };
     /** A photo among House materials by its SHA-256: the app's blob URL of its small preview (128 px); null while it comes. */
     materialThumb?: (sha: string) => string | null;
     /** A photo among House materials with the house's frame (spec 188 §8): the frame's centre "x% y%" its preview aims at; null: none. */
@@ -221,6 +230,8 @@ interface Ctx {
     /** The file: the first year of the last ~100 years (the tree's years from it stay out); null in the app. */
     recentFrom: number | null;
     privacy: HousePrivacyContext;
+    /** The page has the Map section (the sentence of a house without a point links to it, spec 145 T28 N5). */
+    hasMap?: boolean;
 }
 
 const cap = (s: string, lang: Language): string => (s ? s.charAt(0).toLocaleUpperCase(lang) + s.slice(1) : s);
@@ -533,7 +544,8 @@ function heroHtml(c: Ctx): string {
         ? `<p class="hp-out">${esc(c.H.hiddenSummary(hidden.events, byHand))}</p>` : '';
     const main = `<p class="pp-kicker">${esc(P.kicker)}</p>`
         + `<h1 class="pp-name">${esc(houseTitle(house))}</h1>${nameLine}`
-        + `<dl class="pp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${outLine}${privatePortraitLinkHtml(c)}`;
+        + `<dl class="pp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${outLine}${privatePortraitLinkHtml(c)}`
+        + houseStreetHtml(c);
     const portrait = housePortraitHtml(c);
     if (!portrait) return `<header class="pp-sec hp-hero" id="hp-sec-facts">${main}</header>`;
     return `<header class="pp-sec hp-hero pp-hero pp-hero--photo" id="hp-sec-facts">${portrait}<div class="pp-hero-main">${main}</div></header>`
@@ -543,11 +555,15 @@ function heroHtml(c: Ctx): string {
 // ==================== THE HOUSE'S PORTRAIT (spec 145 T14 §1, §6) ====================
 
 /** The house's portrait as the page shows it: the tree's (a file only as a data URL put in by the save); null none. */
-function shownPortrait(c: Ctx): { src: string; source?: HousePortraitSource } | null {
+function shownPortrait(c: Ctx): { src: string; source?: HousePortraitSource; top?: true } | null {
     const user = c.data.houses?.[c.house.id];
     const src = user?.portrait;
     if (!src || (!c.app && (!src.startsWith('data:') || c.opts.portrait === false))) return null;
-    if (!c.app && user.portraitSource?.private && c.opts.privatePictures === false) return null;
+    if (!c.app && user.portraitSource?.private && c.opts.privatePictures === false) {
+        // A street snapshot left out (spec 145 T28 §7, N9): the view from above takes its place.
+        const top = user.topView;
+        return top?.startsWith('data:') && user.topViewSource ? { src: top, source: user.topViewSource, top: true } : null;
+    }
     return { src, ...(user.portraitSource ? { source: user.portraitSource } : {}) };
 }
 
@@ -558,10 +574,13 @@ function shownPortrait(c: Ctx): { src: string; source?: HousePortraitSource } | 
  */
 function privatePortraitLinkHtml(c: Ctx): string {
     const user = c.data.houses?.[c.house.id];
-    if (!user?.portraitSource?.private || c.opts.portrait === false) return '';
-    const left = !user.portrait || (!c.app && c.opts.privatePictures === false);
+    if (!user || c.opts.portrait === false) return '';
+    // An output's copy whose street snapshot gave way to the view from above (spec 145 T28 §7): its source kept apart.
+    const leftOut = user.privateLeft;
+    if (!leftOut && !user.portraitSource?.private) return '';
+    const left = !!leftOut || !user.portrait || (!c.app && c.opts.privatePictures === false);
     if (!left) return '';
-    const url = housePortraitSourceUrl(user.portraitSource);
+    const url = leftOut ? safeHttpUrl(leftOut.source ?? '') : housePortraitSourceUrl(user.portraitSource);
     const link = url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.H.portrait.source(hostOf(url)))}</a>` : '';
     return `<p class="hp-portrait-by hp-portrait-private">${esc(c.H.portrait.privateOnlyLink)}${link}</p>`;
 }
@@ -574,16 +593,25 @@ export function housePortraitSourceUrl(src: HousePortraitSource | undefined): st
 }
 
 /**
- * "author · licence" of a portrait's picture ('' a photo of one's own, or neither known); a view from the map says so
- * first ("View from the map · ČÚZK – on-line · CC BY 4.0"), a picture for private use says its licence is not known
- * (spec 145 T15). A snapshot of a panorama is the person's own picture with its source.
+ * "author · licence" of a portrait's picture ('' a photo of one's own, or neither known); a view from above says so
+ * first ("View from above · ČÚZK – on-line · CC BY 4.0"), a picture for private use says its licence is not known
+ * (spec 145 T15). A street snapshot is the person's own picture with its source and the date it shows (T28 §1):
+ * "Street view · Google Street View · 2023 · licence unknown · private use".
  */
 export function housePortraitCredit(src: HousePortraitSource | undefined, lang?: Language): string {
     if (!src) return '';
     const PT = getStringsForLang(lang ?? 'en').houses.portrait;
-    const view = src.view === 'map' ? PT.mapView : '';
-    if (src.from.kind === 'own' && !src.private) return view;
-    return [view, src.credit?.trim(), src.private ? PT.privateUse : src.license?.trim()].filter(Boolean).join(' · ');
+    const view = src.view === 'map' ? PT.mapView : src.view === 'street' ? PT.streetView : '';
+    const taken = src.taken ? formatTaken(src.taken) : '';
+    if (src.from.kind === 'own' && !src.private) return [view, taken].filter(Boolean).join(' · ');
+    return [view, src.credit?.trim(), taken, src.private ? PT.privateUse : src.license?.trim()].filter(Boolean).join(' · ');
+}
+
+/** The date a street snapshot shows as the caption says it (spec 145 T28 §1): "2023", "6/2023" (in every language). */
+export function formatTaken(taken: string): string {
+    const m = /^(\d{4})(?:-(\d{2}))?$/.exec(taken);
+    if (!m) return '';
+    return m[2] ? `${Number(m[2])}/${m[1]}` : m[1];
 }
 
 /**
@@ -613,13 +641,14 @@ function housePortraitHtml(c: Ctx): string {
     const PT = c.H.portrait;
     if (shown) {
         const by = portraitByHtml(c, shown.source);
+        const top = shown.top ? '' : topViewHtml(c);
         if (!c.app) {
             return `<div class="pp-portrait-col"><a class="pp-portrait" href="#obr-hp" aria-label="${esc(PT.zoom)}">`
-                + `<img class="pp-photo" src="${esc(shown.src)}" alt=""></a>${by}</div>`;
+                + `<img class="pp-photo" src="${esc(shown.src)}" alt=""></a>${by}${top}</div>`;
         }
         const title = shown.source?.by === 'auto' ? ` title="${esc(PT.auto)}"` : '';
         return `<div class="pp-portrait-col"><button type="button" class="pp-portrait" data-pp-zoom aria-label="${esc(PT.zoom)}"${title}>`
-            + `<img class="pp-photo" ${imageAddrAttr(shown.src)} alt=""><span class="pp-portrait-zoom" aria-hidden="true">⤢</span></button>${by}</div>`;
+            + `<img class="pp-photo" ${imageAddrAttr(shown.src)} alt=""><span class="pp-portrait-zoom" aria-hidden="true">⤢</span></button>${by}${top}</div>`;
     }
     if (!c.app || !c.opts.app?.portraitPick || !c.opts.app.canEdit) return '';
     const label = esc(PT.add);
@@ -627,6 +656,25 @@ function housePortraitHtml(c: Ctx): string {
         + `<button type="button" class="pp-portrait hp-portrait-add" data-hp-act="portrait-pick" aria-haspopup="dialog" aria-label="${label}" title="${label}">`
         + `<span class="hp-portrait-sym">${HOUSE_SYMBOL}</span></button>`
         + `<button type="button" class="link-button pp-portrait-link" data-hp-act="portrait-pick" aria-haspopup="dialog">${label}</button></div>`;
+}
+
+/**
+ * The view from above kept beside a street snapshot (spec 145 T28 §1, N2): a small picture under the portrait's line,
+ * "View from above" and its source; in the app a button that opens it large (`top-zoom`), in the file a figure
+ * (N9). '' none (also in a file without the portrait, or with the picture not put in).
+ */
+function topViewHtml(c: Ctx): string {
+    const user = c.data.houses?.[c.house.id];
+    const top = user?.topView;
+    if (!top || !user.topViewSource) return '';
+    if (!c.app && (!top.startsWith('data:') || c.opts.portrait === false)) return '';
+    const PT = c.H.portrait;
+    const by = housePortraitCredit({ ...user.topViewSource, view: undefined }, c.lang);
+    const text = `<span class="hps-top-t"><span class="hps-top-h">${esc(PT.mapView)}</span>`
+        + (by ? `<span class="hps-top-by">${esc(by)}</span>` : '') + '</span>';
+    if (!c.app) return `<figure class="hps-top"><img class="hps-top-img" src="${esc(top)}" alt="">${text}</figure>`;
+    return `<button type="button" class="hps-top" data-hp-act="top-zoom" aria-label="${esc(PT.topZoom)}">`
+        + `<img class="hps-top-img" ${imageAddrAttr(top)} alt="">${text}</button>`;
 }
 
 /** The file's light box of the portrait (state 5, `#obr-hp` as the person's `#obr-p`): the portrait and its source. */
@@ -1031,7 +1079,7 @@ function storedPictureFig(c: Ctx, im: HouseLookImage): string {
 }
 
 /**
- * A picture's caption before its link (spec 145 T15): "View from the map" for a cut of the map, the author, the
+ * A picture's caption before its link (spec 145 T15): "View from above" for a cut of the map (T28 N3), the author, the
  * licence — for a picture for private use "licence unknown · private use", in an output for others "Picture for
  * private use only" (its link alone).
  */
@@ -1141,31 +1189,75 @@ export function houseShownPoint(data: StromData, house: TreeHouse, research: Hou
 }
 
 /**
- * The panorama at the house (spec 145 T15 §5): Street View and Mapy.com at the house's point (Mapy.com opens its map
- * there, its panorama is switched on by hand: no documented address opens it); a house without a point: the town's
- * map on Mapy.com; neither: none. Links only, nothing is fetched.
+ * The street view at the house (spec 145 T28 §2): Mapy.com (only at a point in Czechia or Slovakia, O1; it opens its
+ * map there, its panorama is switched on by hand: no documented address opens it) and Google Street View at the
+ * house's point; a house without a point: none. Links only, nothing is fetched.
  */
 export function housePanoramaLinks(data: StromData, house: TreeHouse, research: HouseResearch | null, lang: Language): { id: string; label: string; url: string }[] {
     const point = houseShownPoint(data, house, research);
-    if (point) {
-        const links = houseElsewhereLinks(point, lang);
-        return ['streetview', 'mapy'].map(id => links.find(l => l.id === id)!).filter(Boolean);
-    }
-    const town = data.places?.[house.townKey];
-    if (!town) return [];
+    if (!point) return [];
     const PT = getStringsForLang(lang).houses.portrait;
-    return houseElsewhereLinks({ lat: town.lat, lng: town.lon }, lang).filter(l => l.id === 'mapy').map(l => ({ ...l, label: PT.panoramaTown }));
+    const links = houseElsewhereLinks(point, lang);
+    const ids = houseInCzSk(point) ? ['mapy', 'streetview'] : ['streetview'];
+    return ids.map(id => links.find(l => l.id === id)).filter((l): l is NonNullable<typeof l> => !!l)
+        .map(l => ({ ...l, label: l.id === 'mapy' ? PT.streetMapy : PT.streetGoogle }));
 }
 
 /**
- * Looking up the house's portrait in The building (spec 145 T15, the app): its live task; after a search that found
- * nothing (`pictureSearch.found: false`) and while the house has no portrait, "Portrait not found" with the panorama
- * at the house (Street View, Mapy.com at the point; no point: the town's map) and the window's actions (Paste snapshot
- * from clipboard, Create manual task). Neither Google nor Mapy.com is fetched: links for a person only.
+ * The row of the street view's links (spec 145 T28 §2): "Street view: Mapy.com ↗ · Google ↗", each in a new window
+ * without the referrer; `data-pano` says which one was opened (the snapshot's source). '' without links. The house's
+ * page and the walk through a town's houses (§4) alike.
  */
+export function houseStreetLinksHtml(links: readonly { id: string; label: string; url: string }[], lang: Language): string {
+    if (!links.length) return '';
+    const PT = getStringsForLang(lang).houses.portrait;
+    return `<p class="hps-links"><span class="hps-l">${esc(PT.streetLabel)}</span>`
+        + links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-pano="${esc(l.id)}"`
+            + `${l.id === 'mapy' ? ` title="${esc(PT.mapyNote)}"` : ''}>${esc(l.label)} ↗</a>`)
+            .join('<span class="hps-sep" aria-hidden="true">·</span>')
+        + '</p>';
+}
+
+/**
+ * The steps of a street snapshot for one system (spec 145 T28 §6): `{k:…}` a key, drawn as `<span class="kbd">`
+ * (the text escaped first). `how` 'open' the list itself, 'closed' folded under "How it works" (`open`: unfolded by
+ * a person, kept over a redraw). The house's page and the walk through a town's houses (§4) alike.
+ */
+export function houseStreetStepsHtml(os: ScreenshotOs, how: 'open' | 'closed', lang: Language, open = false): string {
+    const PT = getStringsForLang(lang).houses.portrait;
+    const steps = PT.streetSteps[os] ?? PT.streetSteps.other;
+    const list = '<ol class="hps-steps">'
+        + steps.map(t => `<li>${esc(t).replace(/\{k:([^}]+)\}/g, '<span class="kbd">$1</span>')}</li>`).join('')
+        + '</ol>';
+    if (how === 'open') return list;
+    return `<details class="hps-how"${open ? ' open' : ''}><summary>${esc(PT.streetHow)}</summary>${list}</details>`;
+}
+
+/**
+ * The street view under the header's facts (spec 145 T28 §2, N1): the row of links, the steps and "Paste
+ * snapshot…" in the app with `opts.app.street` (a tree that can be changed, a house with a point); a house without a
+ * point there the muted sentence pointing to the Map section (N5, only when the page has it). Neither in a tree that
+ * cannot be changed (N4) nor in the file.
+ */
+function houseStreetHtml(c: Ctx): string {
+    const app = c.app ? c.opts.app : undefined;
+    if (!app?.canEdit) return '';
+    const PT = c.H.portrait;
+    const links = app.street ? housePanoramaLinks(c.data, c.house, c.research, c.lang) : [];
+    if (app.street && links.length) {
+        const { how, os, howOpen } = app.street;
+        return `<div class="hps" data-hps="${how}">${houseStreetLinksHtml(links, c.lang)}`
+            + houseStreetStepsHtml(os, how, c.lang, !!howOpen)
+            + `<div class="hps-acts"><button type="button" class="hp-mini" data-hp-act="street-paste">${esc(PT.streetPaste)}</button></div></div>`;
+    }
+    if (!c.hasMap || houseShownPoint(c.data, c.house, c.research)) return '';
+    const N = PT.streetNoPoint;
+    return `<p class="hps-none">${esc(N.before)}<a href="#${housePageSectionId('map')}" class="hps-none-a">${esc(N.link)}</a>${esc(N.after)}</p>`;
+}
+
 /**
  * The look-up of the portrait alone in The building, for a house the research has no other result of yet (spec 145
- * T15): its live search, or "Portrait not found" with the panorama and its actions. The app only.
+ * T15): its live search, or "Portrait not found" (the street view is under the header's facts, T28 §2). The app only.
  */
 function portraitFindSection(c: Ctx): string {
     const html = portraitFindHtml(c);
@@ -1180,15 +1272,8 @@ function portraitFindHtml(c: Ctx): string {
     const search = c.research?.pictureSearch;
     if (!search || search.found !== false || c.data.houses?.[c.house.id]?.portrait) return '';
     const why = search.text?.trim().replace(/[.\s]+$/, '');
-    const links = housePanoramaLinks(c.data, c.house, c.research, c.lang);
-    const point = links.some(l => l.id === 'streetview');
-    const pano = links.length
-        ? `<p class="hp-look-pano"><span class="hp-ql-s">${esc(PT.panorama)}</span> `
-            + links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-pano="${l.id}"`
-                + `${l.id === 'mapy' && point ? ` title="${esc(PT.mapyNote)}"` : ''}>${esc(l.label)} ↗</a>`).join(' · ') + '</p>'
-        : '';
-    const acts = find.actionsHtml ? `<div class="hp-acts">${find.actionsHtml}</div>` : '';
-    return `<div class="hp-look-nf"><p class="hp-note">${esc(why ? PT.notFoundWhy(why) : PT.notFound)}</p>${pano}${acts}</div>`;
+    // The street view is offered once, under the header's facts (spec 145 T28 §2), not here too.
+    return `<div class="hp-look-nf"><p class="hp-note">${esc(why ? PT.notFoundWhy(why) : PT.notFound)}</p></div>`;
 }
 
 // ==================== THE STORY (spec 145 T4) ====================
@@ -1354,6 +1439,7 @@ export function buildHousePage(data: StromData, house: TreeHouse, research: Hous
         ...(c.out ? { shots: opts.mapShots ?? null, sure: c.out.locationSure } : {}),
         ...(c.app && location ? { outputs: { hidden: forOutputs === 'manual', canEdit: !!opts.app?.canEdit } } : {}),
     });
+    c.hasMap = !!map;
     const parts = result
         ? [heroHtml(c), summaryHtml(c), story, numbersHtml(c), timelineHtml(c), peopleHtml(c), lookHtml(c),
             map ? section('map', c.P.sec.map, map) : '', unknownHtml(c), passedHtml(c), sourcesHtml(c)]

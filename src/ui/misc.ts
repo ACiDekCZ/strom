@@ -33,6 +33,7 @@ import {
     LastFocusedMarker
 } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
+import type { ScreenshotOs } from '../house-page.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { CARD_STATUS_CLASSES } from '../reliability.js';
 import { cardStatusLegendLabel, statusMarkHtml } from './fact-status.js';
@@ -90,6 +91,21 @@ let pendingUndoAction: { label: string; run: () => void } | null = null;
 let pendingUndoLead: { label: string; run: () => void } | null = null;
 /** The latest undo pill's buttons that ride along (its lender's parts). */
 let undoToastParts: HTMLElement[] | null = null;
+
+/**
+ * The system whose steps of a street snapshot are shown (spec 145 T28 §6), only one: a touch screen ('touch': a
+ * screenshot, then Paste snapshot…), else by the platform as isMacPlatform reads it ('mac', 'win', 'other').
+ * `env` for tests (default: this browser).
+ */
+export function screenshotOs(env?: { coarse: boolean; platform: string }): ScreenshotOs {
+    const nav = typeof navigator === 'undefined' ? null : navigator as Navigator & { userAgentData?: { platform?: string } };
+    const coarse = env ? env.coarse : typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (coarse) return 'touch';
+    const plat = env ? env.platform : nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || '';
+    if (/mac/i.test(plat)) return 'mac';
+    if (/win/i.test(plat)) return 'win';
+    return 'other';
+}
 
 export const miscMethods = uiModule({
     // ---- ABOUT DIALOG ----

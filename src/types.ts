@@ -2340,6 +2340,18 @@ export interface HouseUserData {
     photo?: string;
     /** The portrait removed by a person: the research's picture never makes it again on its own (spec 145 T14 D4). */
     portraitOff?: true;
+    /**
+     * The view from above while the portrait is a street snapshot (spec 145 T28 §1): a square JPEG of 256 px (a data
+     * URL, pooled like `portrait`) and its source (`view: 'map'`). Removing the portrait brings it back as the portrait.
+     */
+    topView?: string;
+    topViewSource?: HousePortraitSource;
+    /**
+     * An output for others only (spec 145 T28 §7): the street snapshot for private use was left out and the view
+     * from above took its place as the portrait; the page still links the snapshot's source ("Picture for private
+     * use only · Source: host ↗"). Never in the tree's own data.
+     */
+    privateLeft?: { source?: string };
 }
 
 /**
@@ -2349,7 +2361,7 @@ export interface HouseUserData {
  * crop; the picture's author, licence and its original page (`source`, the "Source" link) when known.
  * `private`: the picture's licence is not known, kept for private use only (spec 145 T15: a snapshot of a street
  * panorama, a picture the research took in for private use) – it goes out of the app only as a link to its source,
- * unless the person lets private pictures go too. `view: 'map'`: a view from the map (an orthophoto cut), not a photo.
+ * unless the person lets private pictures go too. `view`: a view from above or a street snapshot, not a photo.
  */
 export interface HousePortraitSource extends PortraitCrop {
     by: 'auto' | 'user';
@@ -2358,7 +2370,10 @@ export interface HousePortraitSource extends PortraitCrop {
     license?: string;
     source?: string;
     private?: true;
-    view?: 'map';
+    /** 'map' a cut of the orthophoto (the view from above), 'street' a snapshot of the street view (spec 145 T28). Absent: a photo. */
+    view?: 'map' | 'street';
+    /** The date the street snapshot shows, as a person gave it: "2023" or "2023-06" (spec 145 T28 §3). */
+    taken?: string;
 }
 
 /**

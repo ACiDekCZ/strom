@@ -132,6 +132,7 @@ export function totalPhotoBytes(data: StromData): number {
     for (const house of Object.values(data.houses ?? {})) {
         if (house.portrait) total += size(house.portrait);
         if (house.photo) total += size(house.photo);
+        if (house.topView) total += size(house.topView);
     }
     return total;
 }
@@ -166,6 +167,8 @@ export function stripPhotos(data: StromData): StromData {
         for (const [id, house] of Object.entries(copy.houses)) {
             delete house.portrait;
             delete house.photo;
+            delete house.topView;
+            delete house.topViewSource;
             if (!Object.keys(house).length) delete copy.houses[id];
         }
         if (!Object.keys(copy.houses).length) delete copy.houses;

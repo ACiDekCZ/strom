@@ -685,6 +685,18 @@ export function sanitizeHouseUserData(id: HouseId, value: unknown): HouseUserDat
     if (source) out.portraitSource = source;
     if (isHouseImage(v.photo)) out.photo = v.photo;
     if (v.portraitOff === true) out.portraitOff = true;
+    // The view from above kept beside a street snapshot (spec 145 T28 §1): both or neither, the source a map view.
+    const topSource = sanitizeHousePortraitSource(v.topViewSource);
+    if (isHouseImage(v.topView) && topSource?.view === 'map') {
+        out.topView = v.topView;
+        out.topViewSource = topSource;
+    }
+    // A private street snapshot left out of an output for others (T28 §7): its link stays in the recipient's app.
+    const left = v.privateLeft;
+    if (left && typeof left === 'object' && !Array.isArray(left)) {
+        const url = houseHttpUrl((left as Record<string, unknown>).source);
+        out.privateLeft = url ? { source: url } : {};
+    }
     return Object.keys(out).length ? out : null;
 }
 
@@ -765,12 +777,16 @@ export function sanitizeHousePortraitSource(value: unknown): HousePortraitSource
     if (license) out.license = license;
     if (source) out.source = source;
     if (s.private === true) out.private = true;
-    if (s.view === 'map') out.view = 'map';
+    if (s.view === 'map' || s.view === 'street') out.view = s.view;
+    if (typeof s.taken === 'string' && HOUSE_TAKEN_RE.test(s.taken)) out.taken = s.taken;
     return out;
 }
 
-/** The fields of a house's portrait, moved and kept together (spec 145 T14 §5). */
-export const HOUSE_PORTRAIT_FIELDS = ['portrait', 'portraitSource', 'photo'] as const;
+/** The date a street snapshot shows (spec 145 T28 §3): a year, or a year and a month ("2023", "2023-06"). */
+const HOUSE_TAKEN_RE = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
+
+/** The fields of a house's portrait, moved and kept together (spec 145 T14 §5; the view from above, T28 §1). */
+export const HOUSE_PORTRAIT_FIELDS = ['portrait', 'portraitSource', 'photo', 'topView', 'topViewSource'] as const;
 
 /** Whether a house's entry has a portrait (its picture, not only its source or the word it was removed). */
 export function hasHousePortrait(entry: Pick<HouseUserData, 'portrait'> | null | undefined): boolean {
@@ -879,6 +895,10 @@ export function mergeIncomingHouses(ours: Readonly<Record<HouseId, HouseUserData
             mine.portrait = theirs.portrait;
             if (theirs.portraitSource) mine.portraitSource = structuredClone(theirs.portraitSource);
             if (theirs.photo) mine.photo = theirs.photo;
+            if (theirs.topView && theirs.topViewSource) {
+                mine.topView = theirs.topView;
+                mine.topViewSource = structuredClone(theirs.topViewSource);
+            }
         }
     }
     return Object.keys(out).length ? out : undefined;

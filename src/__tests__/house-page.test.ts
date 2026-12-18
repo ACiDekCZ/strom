@@ -650,9 +650,9 @@ describe('house page — looking up the portrait, private pictures, views from t
         expect(hero(buildHousePage(sent, houseOf(sent, HOUSE_ID), null, 'app', { ...opts, app: app() }))).toContain('hp-portrait-private');
     });
 
-    it('a view from the map says so first; a snapshot of a panorama keeps its source link', () => {
+    it('a view from above says so first; a snapshot of a panorama keeps its source link', () => {
         const map = withPortrait({ ...privateSource, private: undefined, view: 'map', credit: 'ČÚZK', license: 'CC BY 4.0' } as never);
-        expect(hero(buildHousePage(map, houseOf(map, HOUSE_ID), null, 'app', { ...opts, app: app() }))).toContain('View from the map · ČÚZK · CC BY 4.0');
+        expect(hero(buildHousePage(map, houseOf(map, HOUSE_ID), null, 'app', { ...opts, app: app() }))).toContain('View from above · ČÚZK · CC BY 4.0');
         const snap = withPortrait({ by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 }, private: true, source: 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=50,14', credit: 'Google Street View' });
         const h = hero(buildHousePage(snap, houseOf(snap, HOUSE_ID), null, 'app', { ...opts, app: app() }));
         expect(h).toContain('Google Street View · licence unknown · private use');
@@ -673,27 +673,25 @@ describe('house page — looking up the portrait, private pictures, views from t
         expect(out).toContain('href="https://example.org/dum.jpg"');
     });
 
-    it('"Portrait not found": the reason, the panorama links at the house, the actions; the search queued or running instead', () => {
+    it('"Portrait not found": the reason alone (the street view is under the header, T28 §2); the search queued or running instead', () => {
         const data = houseTree();
         data.houses = { ...(data.houses ?? {}), [HOUSE_ID]: { ...(data.houses?.[HOUSE_ID] ?? {}), location: { lat: 50.1, lng: 14.2, how: 'manual' } } };
         const r = houseResearch();
         r.pictureSearch = { at: '2026-12-14', found: false, text: 'no free picture' };
-        const acts = '<button type="button" class="hp-mini" data-hp-act="paste-panorama">Paste</button>';
         const html = (find: unknown, res = r) => hero(buildHousePage(data, houseOf(data, HOUSE_ID), res, 'app', { ...opts, app: app({ portraitFind: find }) }))
             + look(buildHousePage(data, houseOf(data, HOUSE_ID), res, 'app', { ...opts, look: true, app: app({ portraitFind: find }) }));
-        const nf = html({ actionsHtml: acts });
+        const nf = html({});
         expect(nf).toContain('hp-look-nf');
         expect(nf).toContain('no free picture');
         expect(nf).toContain('Portrait not found: no free picture.');
-        expect(nf).toContain('<a href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=50.10000,14.20000" target="_blank" rel="noopener noreferrer" data-pano="streetview">');
-        expect(nf).toMatch(/<a href="https:\/\/mapy\.com\/[^"]+center=14\.20000,50\.10000[^"]*"[^>]+data-pano="mapy" title="[^"]+">Mapy\.com ↗<\/a>/);
-        expect(nf).toContain(acts);
+        expect(nf).not.toContain('data-pano');
+        expect(nf).not.toContain('paste-panorama');
         expect(html({ state: 'queued' })).toContain('hp-look-find');
         expect(html({ state: 'queued' })).not.toContain('hp-look-nf');
         // Found, or a portrait already in the tree: nothing of it.
         const found = houseResearch();
         found.pictureSearch = { at: '2026-12-14', found: true };
-        expect(html({ actionsHtml: acts }, found)).not.toContain('hp-look-nf');
+        expect(html({}, found)).not.toContain('hp-look-nf');
         // Never in a file.
         expect(buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, look: true })).not.toContain('class="hp-look-nf"');
     });
@@ -707,7 +705,7 @@ describe('house page — looking up the portrait, private pictures, views from t
         delete bare.location;
         bare.pictureSearch = { at: '2026-12-14', found: false };
         const page = (find: unknown) => buildHousePage(data, houseOf(data, HOUSE_ID), bare, 'app', { ...opts, look: true, app: app({ portraitFind: find }) });
-        expect(look(page({ actionsHtml: '<button data-hp-act="paste-panorama">P</button>' }))).toContain('Portrait not found');
+        expect(look(page({}))).toContain('Portrait not found');
         expect(look(page({ state: 'running' }))).toContain('hp-look-find');
         expect(page({})).toContain('hp-look-nf');
         // No look-up said: no section of the building.

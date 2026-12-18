@@ -49,8 +49,10 @@ export interface HousePortraitPick {
     source?: string;
     /** A picture for private use (spec 145 T15): no known licence, outputs for others carry its link alone. */
     private?: true;
-    /** A cut of the map, not a photo (spec 145 T15: "View from the map"). */
-    view?: 'map';
+    /** A cut of the map (spec 145 T15: "View from above") or a snapshot of the street view (T28), not a photo. */
+    view?: 'map' | 'street';
+    /** The date a street snapshot shows: "2023" or "2023-06" (spec 145 T28 §3). */
+    taken?: string;
 }
 
 /** The crop alone (of a stored source: without its author and picture). */
@@ -70,19 +72,30 @@ function userSource(pick: HousePortraitPick, crop: PortraitCrop): HousePortraitS
         ...(pick.license ? { license: pick.license } : {}),
         ...(pick.source ? { source: pick.source } : {}),
         ...(pick.private ? { private: true as const } : {}),
-        ...(pick.view === 'map' ? { view: 'map' as const } : {}),
+        ...(pick.view ? { view: pick.view } : {}),
+        ...(pick.taken ? { taken: pick.taken } : {}),
     };
 }
 
 /**
  * The house's entry after a portrait chosen and cut (§5): the portrait, its source by the person, the own photo
  * (made smaller) only for a photo of one's own; "removed" forgotten. Everything else of the house stays.
+ * A street snapshot over a view from above keeps the view from above as the second picture (spec 145 T28 §1); the
+ * view from above chosen as the portrait forgets it; another photo leaves it as it is.
  */
 export function housePortraitAfterPick(user: HouseUserData | undefined, p: {
     portrait: string; crop: PortraitCrop; pick: HousePortraitPick; photo?: string;
 }): HouseUserData {
     const next: HouseUserData = { ...(user ?? {}) };
     delete next.portraitOff;
+    delete next.privateLeft;
+    if (p.pick.view === 'street' && user?.portrait && user.portraitSource?.view === 'map') {
+        next.topView = user.portrait;
+        next.topViewSource = user.portraitSource;
+    } else if (p.pick.view === 'map') {
+        delete next.topView;
+        delete next.topViewSource;
+    }
     next.portrait = p.portrait;
     next.portraitSource = userSource(p.pick, p.crop);
     if (p.pick.from.kind === 'own' && p.photo) next.photo = p.photo;
@@ -102,6 +115,7 @@ export function housePortraitAfterRecrop(user: HouseUserData, portrait: string, 
         const { by: _by, from, credit, license, source } = src;
         next.portraitSource = userSource({
             from, credit, license, source, ...(src.private ? { private: true as const } : {}), ...(src.view ? { view: src.view } : {}),
+            ...(src.taken ? { taken: src.taken } : {}),
         }, crop ?? housePortraitCrop(src));
     }
     return next;
@@ -109,11 +123,18 @@ export function housePortraitAfterRecrop(user: HouseUserData, portrait: string, 
 
 /**
  * The house's entry after Remove portrait (§5): the portrait, its source and the own photo gone; "removed" kept
- * only when the research keeps a picture of the house (D4: the automatic portrait does not come back).
+ * only when the research keeps a picture of the house (D4: the automatic portrait does not come back). A house that
+ * keeps a view from above beside its street snapshot gets the view from above back as its portrait (spec 145 T28 O3).
  */
 export function housePortraitAfterRemove(user: HouseUserData | undefined, hasResearchPicture: boolean): HouseUserData | undefined {
     if (!user) return hasResearchPicture ? { portraitOff: true } : undefined;
+    if (user.topView && user.topViewSource) {
+        const back: HouseUserData = { ...user, portrait: user.topView, portraitSource: user.topViewSource };
+        for (const k of ['topView', 'topViewSource', 'photo', 'portraitOff', 'privateLeft'] as const) delete back[k];
+        return back;
+    }
     const next: HouseUserData = { ...user };
+    delete next.privateLeft;
     delete next.portrait;
     delete next.portraitSource;
     delete next.photo;
@@ -286,6 +307,8 @@ export const housePortraitMethods = uiModule({
         DataManager.runBatch(strings.undo.houseChange(label), () => DataManager.setHouseUserData(houseId, next, label),
             { text: input.savedText ?? strings.houses.portrait.saved });
         this.housePortraitChanged(houseId);
+        // A portrait saved by a person, whichever way, closes the house's open manual task (spec 145 T28 §5).
+        this.closeHouseManualTask(now);
         if (alsoResearch && result.alsoResearch && input.source instanceof Blob) {
             const name = input.fileName || (input.source instanceof File ? input.source.name : '') || 'photo.jpg';
             const file = input.source instanceof File ? input.source : new File([input.source], name, { type: input.source.type || 'image/jpeg' });
@@ -432,59 +455,53 @@ export const housePortraitMethods = uiModule({
         return true;
     },
 
-    /**
-     * "Create manual task: panorama snapshot" (spec 145 T15): a waiting task a house for a person alone (no agent, no
-     * terminal: no mark); the research says how many it made.
-     */
-    async askHouseManualTask(houseIds: readonly HouseId[], el?: HTMLElement | null): Promise<boolean> {
-        const b = this.houseResearchBridge();
-        if (!b || !houseFeature(b.features, 'house.manualTask') || DataManager.housesReadOnly()) return false;
-        const houses = houseIds.map(id => this.treeHouseOf(id)).filter((h): h is TreeHouse => !!h);
-        const { refs, points } = this.houseTaskRefs(houses);
-        if (!refs.length) return false;
-        const send = (): Promise<HouseTasksWriteResult> => requestHouseManual(b.base, refs, b.features, { points });
-        const r = el ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write' }) : await send();
-        if (!r) return false;
-        if (!r.ok) { this.houseTasksRefused(r); return false; }
-        const PT = strings.houses.portrait;
-        this.showToast(r.tasks.length ? PT.manualToast(r.tasks.length) : PT.manualNone, 5000);
-        void this.loadHouseStates();
-        return true;
-    },
-
     /** A panorama link opened at a house (its page): the source of a snapshot pasted afterwards. */
     housePanoramaOpened(houseId: HouseId, id: string, url: string, label: string): void {
         panoramaOpened.set(houseId, { id, url, label });
     },
 
     /**
-     * "Paste snapshot from clipboard" (spec 145 T15 §5): a person's snapshot of the panorama at the house, cut in the
-     * editor and saved into the tree only, as a picture for private use whose source is the panorama opened (Street
-     * View by default). No picture on the clipboard (or no access to it): the file picker. A research with
-     * `house.manualTask` then closes the house's person's task (`done`), quietly.
+     * The house's open manual task of a panorama snapshot closed in the research (spec 145 T28 §5): after every
+     * portrait a person saved (Add / Change portrait…, Paste snapshot…, ⌘V / Ctrl+V, Go through the town's houses),
+     * never after Edit crop, Remove or an automatic portrait. Only with `house.manualTask`, quietly: no toast, a
+     * failure only to the console.
      */
-    async pasteHousePanorama(houseId: HouseId): Promise<void> {
+    closeHouseManualTask(house: TreeHouse): void {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.manualTask') || DataManager.housesReadOnly()) return;
+        const { refs } = this.houseTaskRefs([house]);
+        if (!refs.length) return;
+        void requestHouseManual(b.base, refs, b.features, { done: true }).then(r => {
+            if (r && !r.ok) console.warn('The house\'s manual task could not be closed:', r);
+        }, (e: unknown) => console.warn('The house\'s manual task could not be closed:', e));
+    },
+
+    /**
+     * "Paste snapshot…" and ⌘V / Ctrl+V on the house's page (spec 145 T28 §3): a person's snapshot of the street view
+     * at the house, cut in the editor and saved into the tree only as the portrait, a picture for private use whose
+     * source is the street view opened last at the house (Google Street View by default). `blob`: the picture of a
+     * paste event; without it the clipboard is read (a click), and with no picture there (or no access) the toast and
+     * the file picker. Saving closes the house's manual task (closeHouseManualTask, in editHousePortraitNow).
+     */
+    async pasteHouseStreet(houseId: HouseId, blob?: Blob): Promise<void> {
         const house = this.treeHouseOf(houseId);
         if (!house || !this.housePortraitCanEdit(houseId)) return;
         const research = this.housePageResearch(house) ?? null;
-        const opened = panoramaOpened.get(houseId)
-            ?? housePanoramaLinks(DataManager.getData(), house, research, getCurrentLanguage())[0] ?? null;
-        const edit = async (blob: Blob, fileName: string): Promise<void> => {
-            const done = await this.editHousePortraitNow(houseId, {
-                source: blob, fileName, treeOnly: true, savedText: strings.houses.portrait.pasteSaved,
+        const links = housePanoramaLinks(DataManager.getData(), house, research, getCurrentLanguage());
+        const opened = panoramaOpened.get(houseId) ?? links.find(l => l.id === 'streetview') ?? links[0] ?? null;
+        const credit = opened ? (opened.id === 'streetview' ? 'Google Street View' : opened.id === 'mapy' ? 'Mapy.com' : opened.label) : '';
+        const edit = async (picture: Blob, fileName: string): Promise<void> => {
+            await this.editHousePortraitNow(houseId, {
+                source: picture, fileName, treeOnly: true, savedText: strings.houses.portrait.streetSaved,
                 pick: {
-                    from: { kind: 'own' }, private: true,
-                    ...(opened ? { source: opened.url, credit: opened.id === 'streetview' ? 'Google Street View' : opened.id === 'mapy' ? 'Mapy.com' : opened.label } : {}),
+                    from: { kind: 'own' }, private: true, view: 'street',
+                    ...(opened ? { source: opened.url } : {}), ...(credit ? { credit } : {}),
                 },
             });
-            if (!done) return;
-            const b = this.houseResearchBridge();
-            if (!b || !houseFeature(b.features, 'house.manualTask') || DataManager.housesReadOnly()) return;
-            const { refs } = this.houseTaskRefs([house]);
-            if (refs.length) void requestHouseManual(b.base, refs, b.features, { done: true });
         };
-        const blob = await clipboardImage();
-        if (blob) { await edit(blob, 'panorama.png'); return; }
+        if (blob) { await edit(blob, 'street.png'); return; }
+        const fromClipboard = await clipboardImage();
+        if (fromClipboard) { await edit(fromClipboard, 'street.png'); return; }
         this.showToast(strings.houses.portrait.pasteNone, 5000);
         pickImageFile(file => { void edit(file, file.name); });
     },

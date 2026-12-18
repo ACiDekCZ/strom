@@ -257,6 +257,10 @@
  *   'both', both surnames as one official name. The betas of 3.39.0 up to
  *   beta.14 drop the value on load (no choice: the married surname shows);
  *   no release of the app ever did.
+ *   Within v32 (spec 145 T28, same release 3.39.0, no bump):
+ *   HouseUserData.topView / topViewSource, portraitSource.view 'street' and
+ *   .taken. The betas of 3.39.0 up to beta.16 drop them on a re-save; no
+ *   release of the app ever did.
  */
 export const STROM_DATA_VERSION = 32;
 

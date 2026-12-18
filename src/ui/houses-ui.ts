@@ -888,32 +888,29 @@ export const housesMethods = uiModule({
     /**
      * A town's ⋯ (spec 145 T15, T18), in a tree that can be changed with a research that can, each only with its
      * feature: "Look up house locations", "Find the houses' history…", "Write stories about the houses" (the town's
-     * houses at once, a dialog from the research's preview first), "Look up portraits" of its houses without one (all
-     * the agent's work through the bridge: the AI badge alone) and "Create manual tasks: panorama snapshots" (a
-     * person's, no mark).
+     * houses at once, a dialog from the research's preview first) and "Look up portraits" of its houses without one
+     * (all the agent's work through the bridge: the AI badge alone). The person's manual tasks of panorama snapshots
+     * are gone (spec 145 T28 §5): saving a portrait closes an open one.
      */
     houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[]): HouseMenuItem[] {
         const b = this.houseResearchBridge();
         if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
         const find = houseFeature(b.features, 'house.findPicture');
-        const manual = houseFeature(b.features, 'house.manualTask');
         const many = HOUSE_MANY_ORDER.filter(k => houseManyFeature(b.features, k));
-        if (!find && !manual && !many.length) return [];
+        if (!find && !many.length) return [];
         const M = strings.houses.many;
         // A town of the list has houses: no need to count them for the button.
         const items: HouseMenuItem[] = many.map(kind => ({
                 key: `many-${kind}`, label: '', html: researchBridgeActionLabel(M[kind], HOUSE_MANY_MARK[kind]),
                 run: () => { void this.askTownHousesMany(townKey, kind, opener); },
             }));
-        if (!find && !manual) return items;
+        if (!find) return items;
         const houses = noPortrait ?? this.houseTownWithoutPortrait(townKey);
         if (!houses.length) return items;
         const PT = strings.houses.portrait;
-        const ids = houses.map(h => h.id);
         return [
             ...items,
-            ...(find ? [{ key: 'find', label: '', html: researchBridgeActionLabel(PT.findTown, 'house-picture'), run: () => { void this.askTownPortraitFind(townKey, opener); } }] : []),
-            ...(manual ? [{ key: 'manual', label: PT.manualTown, run: () => { void this.askHouseManualTask(ids, opener); } }] : []),
+            { key: 'find', label: '', html: researchBridgeActionLabel(PT.findTown, 'house-picture'), run: () => { void this.askTownPortraitFind(townKey, opener); } },
         ];
     },
 

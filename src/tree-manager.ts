@@ -1819,7 +1819,7 @@ class TreeManagerClass {
         const data = read.data;
         const kinds = Object.values(data.persons ?? {}).some(p => p?.nameFormKinds && Object.keys(p.nameFormKinds).length > 0);
         const portraits = Object.values(data.houses ?? {}).some(h => !!h && (h.portrait !== undefined || h.photo !== undefined
-            || h.portraitSource !== undefined || h.portraitOff !== undefined));
+            || h.portraitSource !== undefined || h.portraitOff !== undefined || h.topView !== undefined));
         // A list's highlight or its people's notes (v32, spec 189): an older app would drop them on a change of the list.
         const highlights = (data.personLists ?? []).some(l => !!l && (l.alert !== undefined || l.personNotes !== undefined));
         if (data.version === 32 && !highlights) data.version = 31;

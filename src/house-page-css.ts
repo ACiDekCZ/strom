@@ -48,12 +48,41 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-lb .pp-lb-cap a { display: inline; min-height: 0; padding: 0; color: inherit; text-decoration: underline; }
 /* The research's stored picture of the house in The building (§6). */
 .hp .hp-look-take { margin-top: 10px; }
-/* Looking up the portrait (spec 145 T15): its task, "Portrait not found" with the panorama at the house and its actions. */
+/* Looking up the portrait (spec 145 T15): its task and "Portrait not found". */
 .hp .hp-look-find { margin-top: 10px; }
 .hp .hp-look-nf { margin: 10px 0 12px; }
 .hp .hp-look-nf > .hp-note { margin: 0 0 4px; }
-.hp .hp-look-pano { margin: 0; overflow-wrap: anywhere; }
-.hp .hp-look-pano .hp-ql-s { margin-right: 6px; }
+/* Street view (spec 145 T28 §2, §3, §6): the row of links, the steps and Paste snapshot… under the header's
+   facts; the second picture "View from above" under the portrait (§1). Tokens and radii of the app only. */
+.hp .hps { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 13.5px; }
+.hp .hps-links { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; overflow-wrap: anywhere; }
+.hp .hps-l { color: var(--text-light); margin-right: 2px; }
+.hp .hps-links a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.hp .hps-sep { color: var(--text-light); }
+.hp .hps-steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--text-light); max-width: 52ch; }
+.hp .hps-steps .kbd { color: var(--text); font-size: 11.5px; white-space: nowrap; }
+.hp .hps-how > summary { display: inline; cursor: pointer; list-style: none; color: var(--primary); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.hp .hps-how > summary::-webkit-details-marker { display: none; }
+.hp .hps-how[open] > summary { display: inline-block; margin-bottom: 4px; }
+.hp .hps-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.hp .hps-none { margin: 10px 0 0; font-size: 13px; color: var(--text-light); }
+.hp .hps-none a { color: var(--primary); text-underline-offset: 2px; }
+.hp .hps-top { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: zoom-in; }
+.hp figure.hps-top { margin: 10px 0 0; cursor: default; }
+.hp .hps-top-img { flex: none; width: 48px; height: 48px; object-fit: cover; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.hp .hps-top-t { display: flex; flex-direction: column; min-width: 0; }
+.hp .hps-top-h { font-size: 12.5px; font-weight: 600; color: var(--text-light); }
+.hp .hps-top-by { font-size: 12px; line-height: 1.35; color: var(--text-faint); }
+.hp .hps-top:focus-visible, .hp .hps-how > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+@media (hover: hover) {
+    .hp .hps-links a:hover, .hp .hps-how > summary:hover, .hp .hps-none a:hover { color: var(--text); }
+}
+@media (pointer: coarse) {
+    .hp .hps-links a { padding-block: 10px; margin-block: -10px; }
+    .hp .hps-how > summary { padding-block: 8px; }
+    .hp .hps-top { min-height: 44px; }
+}
+@media print { .hp .hps, .hp .hps-none { display: none !important; } }
 
 /* origin tags: research, own research, conjecture, married in */
 .hp .hp-otag { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-tag, 3px); font-size: 11px; line-height: 17px; white-space: nowrap; color: var(--text-light); }

@@ -216,7 +216,7 @@ function entry(base: HouseUserData | undefined, patch: Partial<HouseUserData>): 
  * "Merge with another house…": the house `other` (with whatever was joined
  * into it) becomes a former number of `into`. A word that told the two apart
  * goes (on both sides). The portrait stays with `into`; one only `other` has
- * moves over with its source and photo (spec 145 T14 §5). Returns the changed
+ * moves over with its source, photo and view from above (spec 145 T14 §5, T28). Returns the changed
  * entries only.
  */
 export function mergeHouseChanges(user: Readonly<Record<HouseId, HouseUserData>> | undefined, into: HouseId, other: HouseId): HouseChanges {
@@ -227,10 +227,12 @@ export function mergeHouseChanges(user: Readonly<Record<HouseId, HouseUserData>>
     const merged = [...new Set([...(here?.merged ?? []), other])];
     const movePortrait = !here?.portrait && !!there?.portrait;
     const portrait: Partial<HouseUserData> = movePortrait
-        ? { portrait: there!.portrait, portraitSource: there!.portraitSource, photo: there!.photo, portraitOff: undefined } : {};
+        ? { portrait: there!.portrait, portraitSource: there!.portraitSource, photo: there!.photo,
+            topView: there!.topView, topViewSource: there!.topViewSource, portraitOff: undefined } : {};
     out[into] = entry(here, { merged, split: without(here?.split, new Set([other])), ...portrait });
     const thereSplit = there?.split?.includes(into) ? { split: without(there.split, new Set([into])) } : {};
-    const thereGone: Partial<HouseUserData> = movePortrait ? { portrait: undefined, portraitSource: undefined, photo: undefined } : {};
+    const thereGone: Partial<HouseUserData> = movePortrait
+        ? { portrait: undefined, portraitSource: undefined, photo: undefined, topView: undefined, topViewSource: undefined } : {};
     if (Object.keys(thereSplit).length || movePortrait) out[other] = entry(there, { ...thereSplit, ...thereGone });
     return out;
 }

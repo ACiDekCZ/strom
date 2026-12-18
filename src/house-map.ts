@@ -236,6 +236,46 @@ export function houseElsewhereLinks(p: HouseMapPoint, lang?: Language): HouseEls
     ];
 }
 
+/** Czechia's outline, rough (lon, lat; about 10 km): enough to tell Dresden or Vienna from a Czech town. */
+const CZ_OUTLINE: readonly (readonly [number, number])[] = [
+    [12.09, 50.32], [12.5, 50.4], [12.95, 50.42], [13.3, 50.58], [13.55, 50.71], [13.9, 50.79], [14.3, 50.88],
+    [14.3, 51.06], [14.55, 51.0], [14.62, 50.93], [14.82, 50.87], [15.0, 51.03], [15.3, 50.95], [15.4, 50.8], [15.8, 50.75],
+    [16.2, 50.67], [16.45, 50.66], [16.35, 50.38], [16.55, 50.15], [16.85, 50.2], [17.0, 50.43], [17.4, 50.27],
+    [17.72, 50.33], [17.75, 50.1], [18.05, 50.05], [18.4, 49.95], [18.86, 49.52], [18.55, 49.42], [18.1, 49.08],
+    [17.65, 48.85], [17.2, 48.85], [16.95, 48.6], [16.55, 48.78], [16.1, 48.75], [15.0, 49.0], [14.95, 48.75],
+    [14.7, 48.55], [14.05, 48.6], [13.8, 48.77], [13.4, 48.97], [12.95, 49.35], [12.55, 49.65], [12.4, 49.8],
+    [12.45, 49.98], [12.09, 50.2],
+];
+
+/** Slovakia's outline, rough (lon, lat; about 10 km). */
+const SK_OUTLINE: readonly (readonly [number, number])[] = [
+    [16.84, 48.38], [16.95, 48.62], [17.2, 48.87], [17.65, 48.85], [18.1, 49.08], [18.55, 49.42], [18.86, 49.52],
+    [19.2, 49.42], [19.47, 49.61], [19.8, 49.2], [20.3, 49.4], [20.9, 49.35], [21.4, 49.43], [22.0, 49.2],
+    [22.57, 49.08], [22.15, 48.4], [21.7, 48.38], [21.0, 48.52], [20.5, 48.53], [19.9, 48.15], [19.5, 48.1],
+    [18.85, 47.82], [18.2, 47.74], [17.7, 47.74], [17.15, 48.0], [17.05, 48.1], [16.95, 48.2],
+];
+
+function inOutline(lng: number, lat: number, outline: readonly (readonly [number, number])[]): boolean {
+    let inside = false;
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+        const [xi, yi] = outline[i], [xj, yj] = outline[j];
+        if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+}
+
+/**
+ * Whether a point lies in Czechia or Slovakia (spec 145 T28 §2, O1): within the countries' boxes (Czechia lat
+ * 48.55–51.06, lon 12.09–18.86; Slovakia lat 47.73–49.61, lon 16.83–22.57) and their rough outlines, enough to
+ * tell whether Mapy.com's street view is worth offering (the boxes alone take in Dresden).
+ */
+export function houseInCzSk(p: HouseMapPoint): boolean {
+    const { lat, lng } = p;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    const cz = lat >= 48.55 && lat <= 51.06 && lng >= 12.09 && lng <= 18.86 && inOutline(lng, lat, CZ_OUTLINE);
+    return cz || (lat >= 47.73 && lat <= 49.61 && lng >= 16.83 && lng <= 22.57 && inOutline(lng, lat, SK_OUTLINE));
+}
+
 /** "Open elsewhere: OpenStreetMap ↗ · Mapy.com ↗ · Google Maps ↗ · Street View ↗ · today's view" ('' without a point). */
 export function houseElsewhereHtml(p: HouseMapPoint | null | undefined, lang?: Language): string {
     if (!p) return '';
