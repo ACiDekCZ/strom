@@ -38368,7 +38368,17 @@
         .pe-empty .pe-icon { min-height: 40px; padding: 0 16px; background: transparent; color: #fff; border-color: rgba(255,255,255,.35); font-size: 14px; }
         .pe-dialog.is-empty :is(.pe-canvas, .pe-frame, .pe-bar, .pe-other, .pe-keep-label, .pe-rot-row) { display: none; }
         .pe-dialog.is-empty .pe-panel > :is(.pe-preview, .pe-choice, .pe-notes, .pe-srcdate, .pe-seg, .pe-slot, .pe-rotate, .pe-straight, .pe-osw) { display: none; }
-        .pe-overlay .pe-dialog.is-done { width: min(560px, 94vw); height: auto; grid-template-rows: 52px auto auto 60px; grid-template-areas: "head head" "steps steps" "done done" "foot foot"; }
+        /* The walk's summary is a plain dialog in the theme's colours at every width: the phone's dark stage
+           (`.crop-dialog` up to 640 px) belongs to the editor, and its light text would vanish on the summary. */
+        .pe-overlay .pe-dialog.is-done {
+            width: min(560px, 94vw); height: auto; border-radius: var(--r-lg); background: var(--surface); color: var(--text);
+            grid-template-rows: minmax(52px, auto) auto auto 60px; grid-template-areas: "head head" "steps steps" "done done" "foot foot";
+        }
+        .pe-dialog.is-done :is(.pe-head, .pe-foot) { border-color: var(--border); }
+        /* A long title or town wraps instead of being cut on a phone. */
+        .pe-dialog.is-done .pe-head { padding-block: 4px; }
+        .pe-dialog.is-done .pe-head h2 { white-space: normal; overflow-wrap: break-word; text-align: start; }
+        .pe-dialog.is-done .pe-who { flex-shrink: 0; max-width: 50%; white-space: normal; overflow-wrap: break-word; }
         .pe-dialog.is-done :is(.pe-stage, .pe-panel) { display: none; }
         .pe-done { grid-area: done; display: flex; flex-direction: column; gap: 8px; padding: 32px 40px; background: var(--surface); font-size: 15px; }
         .pe-done p { margin: 0; }

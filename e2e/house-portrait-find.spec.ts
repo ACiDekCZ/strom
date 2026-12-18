@@ -181,6 +181,48 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(win(page).locator('.hp-hero .hps details.hps-how')).toHaveAttribute('open', '');
         // The house's open manual task closed quietly.
         await expect.poll(() => houses.manual ?? []).toEqual([{ houses: ['A0001'], what: 'panorama', done: true }]);
+        // Edit crop and Remove are no new portrait: no further task is closed (§5).
+        await win(page).locator('.pp-more').click();
+        await win(page).locator('.pp-menu [data-hp-menu="portrait-crop"]').click();
+        await expect(editor).toBeVisible();
+        await editor.locator('.pe-primary').click();
+        await expect(editor).toHaveCount(0);
+        await win(page).locator('.pp-more').click();
+        await win(page).locator('.pp-menu [data-hp-menu="portrait-remove"]').click();
+        await expect(toast(page, 'House portrait removed.')).toBeVisible();
+        await poll(page);
+        expect(houses.manual).toEqual([{ houses: ['A0001'], what: 'panorama', done: true }]);
+    });
+
+    test('Go through the town\'s houses with a research: Save and next closes the house\'s manual task, the summary says so (spec 145 T28 §4, §5)', async ({ page }) => {
+        const { houses } = await setup(page);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await page.locator('.house-town').filter({ hasText: 'Bělokamen' }).first().locator('.house-town-more').click();
+        const item = page.locator('.houses-menu .context-menu-item').filter({ hasText: 'Go through the town’s houses' });
+        await expect(item).toHaveText('Go through the town’s houses (1)');
+        await item.click();
+        const ed = page.locator('.pe-overlay');
+        await expect(ed.locator('.pe-count')).toHaveText('1 of 1');
+        // Opening the walk closes nothing yet.
+        expect(houses.manual ?? []).toEqual([]);
+        await page.evaluate(async () => {
+            const c = document.createElement('canvas');
+            c.width = 640; c.height = 400;
+            const g = c.getContext('2d')!;
+            g.fillStyle = '#6b8f71'; g.fillRect(0, 0, 640, 400);
+            const blob = await new Promise<Blob>(r => c.toBlob(b => r(b!), 'image/png'));
+            const dt = new DataTransfer();
+            dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+            document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        });
+        await expect(ed.locator('.pe-primary')).toBeEnabled();
+        await ed.locator('.pe-primary').click();
+        const done = page.locator('.pe-dialog.is-done');
+        await expect(done.locator('.pe-done p').first()).toHaveText('Saved 1, skipped 0.');
+        await expect(done.locator('.pe-done-m')).toHaveText('The research’s manual tasks of the saved houses were closed.');
+        await expect.poll(() => houses.manual ?? []).toEqual([{ houses: ['A0001'], what: 'panorama', done: true }]);
+        await done.locator('.pe-done-close').click();
+        await expect(page.locator('.pe-overlay')).toHaveCount(0);
     });
 
     test('Houses › a town\'s ⋯ › Look up portraits: asks with the houses and the cost, then one request for them', async ({ page }) => {

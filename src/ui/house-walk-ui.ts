@@ -33,7 +33,7 @@ function showWalkSummary(town: string, saved: number, skipped: readonly string[]
             <div class="crop-dialog pe-dialog is-done">
                 <div class="crop-toolbar pe-head">
                     <h2 id="pe-title">${esc(PT.walk)}</h2>
-                    <span class="pe-who">· ${esc(town)}</span>
+                    <span class="pe-who">·&nbsp;${esc(town)}</span>
                     <span class="pe-fill"></span>
                     <button type="button" class="pe-close close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
@@ -46,7 +46,7 @@ function showWalkSummary(town: string, saved: number, skipped: readonly string[]
                 </div>
                 <div class="crop-footer pe-foot">
                     <span class="pe-fill"></span>
-                    <div class="pe-buttons"><button type="button" class="primary pe-done-close">${esc(strings.buttons.close)}</button></div>
+                    <div class="pe-buttons"><button type="button" class="primary pe-primary pe-done-close">${esc(strings.buttons.close)}</button></div>
                 </div>
             </div>`, 'pe-overlay pe-house');
         let unbind = (): void => {};

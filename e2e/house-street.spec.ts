@@ -234,6 +234,34 @@ for (const size of [DESKTOP, PHONE]) {
             await expect(done.locator('.pe-done-h')).toHaveText('All houses gone through');
             await expect(done.locator('.pe-done p').first()).toHaveText('Saved 1, skipped 1.');
             await expect(done.locator('.pe-done-m')).toHaveCount(1);
+            // The summary reads in the theme's colours (on a phone too, not the dark stage's light text on the
+            // light summary), and Close is the editor's primary button, not the browser's own.
+            const look = await done.evaluate((d) => {
+                const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+                const lum = (c: string): number => {
+                    const [r, g, b] = rgb(c).map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+                    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+                };
+                const contrast = (a: string, b: string): number => {
+                    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+                    return (hi! + 0.05) / (lo! + 0.05);
+                };
+                const area = d.querySelector('.pe-done')!;
+                const bg = getComputedStyle(area).backgroundColor;
+                const probe = document.createElement('span');
+                probe.style.background = 'var(--primary)';
+                d.append(probe);
+                const primary = getComputedStyle(probe).backgroundColor;
+                probe.remove();
+                return {
+                    title: contrast(getComputedStyle(d.querySelector('.pe-done-h')!).color, bg),
+                    text: contrast(getComputedStyle(d.querySelector('.pe-done p')!).color, bg),
+                    close: getComputedStyle(d.querySelector('.pe-done-close')!).backgroundColor === primary,
+                };
+            });
+            expect(look.title).toBeGreaterThan(4.5);
+            expect(look.text).toBeGreaterThan(4.5);
+            expect(look.close).toBe(true);
             if (phone) await noSideScroll(page);
             await done.locator('.pe-done-close').click();
             await expect(page.locator('.pe-overlay')).toHaveCount(0);
