@@ -283,6 +283,13 @@ export interface FakeBridge {
      * the sealed `POST /device/x`, `GET`/`DELETE /device/here…` — made by fakeBridge when `decide.here` is said.
      */
     here?: FakeHere;
+    /**
+     * Tasks to look at again after a change of the tree (spec 194 U4, `task.review` / `task.review.run` in `features`):
+     * `/status.review`, `GET`/`POST /review`, `review/undo`, `review/run`, `review/stop` (see "TASKS TO LOOK AT AGAIN").
+     */
+    review?: FakeReview;
+    /** A child's move after a hypothesis (spec 194 U4, `hypothesis.move`): `device/hypothesis/<H>/move` sealed through `decide.here`. */
+    moves?: FakeMoves;
 }
 
 /** The fake's tasks for the agent (spec 173 U4), what it was asked and how it answers. */
@@ -408,6 +415,345 @@ function serveAgentTasks(b: FakeBridge, method: string, url: URL, postData: stri
     return { status: 200, body: { undone: counts, backup: { head: HEAD, at }, ...heads() } };
 }
 
+
+// ==================== TASKS TO LOOK AT AGAIN, A CHILD'S MOVE (spec 194 U4) ====================
+//
+// How a spec turns them on and fills them (invented data: the Pálenští, T04xx, H0012):
+//
+//   const review = fakeReview([
+//       reviewItemOf('T0412', 'Dohledat křest Václava Pálenského', { persons: ['P0003'], proposal: reviewProposalOf('keep', 'Křest stále chybí.') }),
+//       reviewItemOf('T0413', 'Napsat faře v Lomnici', { human: true, taskKind: 'letter' }),
+//   ]);
+//   const bridge = await fakeBridge(page, { features: [...REVIEW_FEATURES], review });
+//
+// - `task.review` in `features`: `/status.review` (always, `count: 0` too; not in an archive, `treeState: 'archive'`),
+//   `GET /review`, `POST /review`, `POST /review/undo`, `queue[].review` (a task of `agentTasks` that is marked) and
+//   `queueCounts.review` (with `queue.page`: the marked tasks outside the queue). Without it: 404, nothing said.
+// - `task.review.run` beside it: `POST /review/run` (`{dry: true}`: `review.estimate`; `{}`: the run's task first in
+//   the queue, `{run, task, head, parent, now, working}` as `POST /health {ai}`), `POST /review/stop`.
+//   The run's state from the test: `setReviewRun(review, 'running', { done: 1, current: 'T0412' })`, then `poll(page)`
+//   (or `review.events` for a followed research's stream, below).
+// - `review.replies` answer the next writes instead, first first (e.g. `reviewRefusal(409, 'queue.doing')`);
+//   `review.undoLate`: the next undo is 409 `review.undo-late`; `review.agentless`: a run is 403 `review.agentless`;
+//   `review.listBusy`: `GET /review` 503 `research.busy`; `review.doing`: tasks at work (skipped `queue.doing`).
+// - The stream event `review {rev, count, run?}`: `reviewEvent(review)` (its data), `reviewSse(review)` (its text for a
+//   spec's own `/events`); with `review.stream` the fake answers `GET /events` itself (hello with the status, then
+//   the events queued in `review.events`, each once; the browser asks again after a few seconds).
+// - A child's move (`hypothesis.move` in `features`, with `waiting.groups` for the item): `waitingMoveOf(…)` in
+//   `bridge.waiting`; `bridge.moves = fakeMoves()` answers `device/hypothesis/<H>/move` sealed through `decide.here`
+//   (before setupConflict's decideRoute), `moves.replies` its refusals (`moveRefusal('move.changed')`,
+//   `moveRefusal('move.refused', 'family.own-ancestor')`); a decision's answer with the move offered:
+//   `hypothesisDecidedWithMove(…)` (a `decideRoute` reply body).
+// - A phone through `e2e/device-gateway.ts`: `gw.review` / `gw.moves` answer the same routes in the tunnel,
+//   `fakeGlance(tree, glanceReview(review))` the glance's `review` and `reviewItems`.
+
+/** The features of a research that marks tasks to look at again and runs its agent over them. */
+export const REVIEW_FEATURES = ['task.review', 'task.review.run'] as const;
+/** The features of a research that offers a child's move after a hypothesis (the waiting item needs `waiting.groups`). */
+export const MOVE_FEATURES = ['hypothesis.move', 'waiting.groups'] as const;
+
+/** The fake's tasks to look at again (spec 194 U4), what it was asked and how it answers. */
+export interface FakeReview {
+    /** The marked tasks as `GET /review` says them (reviewItemOf), newest change first. */
+    items: Record<string, unknown>[];
+    /** The list's print (16 hex): changes with every write (bumpReview). */
+    rev: string;
+    /** The last run of the agent over them (`/status.review.run`; setReviewRun). */
+    run?: Record<string, unknown>;
+    /** Every `POST /review` body. */
+    posts: Record<string, unknown>[];
+    /** Every `POST /review/undo` body. */
+    undos: Record<string, unknown>[];
+    /** Every `POST /review/run` body (`{dry: true}` or `{}`). */
+    runs: Record<string, unknown>[];
+    /** How many `POST /review/stop`. */
+    stops: number;
+    /** How many `GET /review`. */
+    reads: number;
+    /** The next writes (`review`, `review/undo`, `review/run`, `review/stop`) answered so instead, first first. */
+    replies: { status: number; body: unknown }[];
+    /** Tasks at work now: a decision skips them (`queue.doing`). */
+    doing?: string[];
+    /** The next undo is too late (409 `review.undo-late`), once. */
+    undoLate?: boolean;
+    /** No agent (an archive): a run is 403 `review.agentless`. */
+    agentless?: boolean;
+    /** `GET /review` answers 503 `research.busy` while set. */
+    listBusy?: boolean;
+    /** `POST /review/run {dry: true}`: its estimate (default 3–6 minutes, the tasks without a proposal). */
+    estimate?: { minutes: [number, number]; tasks: number };
+    /** `now` of a run asked (default `{can: true}`; `{can: false, why: 'limit'}`: it waits for its turn). */
+    now?: { can: boolean; why?: string };
+    /** `working` of a run asked (default 0). */
+    working?: number;
+    /** Answers to a decision taken back, by undo id: the list as it was before it. */
+    undoable: Map<string, Record<string, unknown>[]>;
+    /** `GET /events` answered by the fake (hello, then `events`); unset: as before (no stream). */
+    stream?: boolean;
+    /** Stream events `review` still to send (each once): their data (reviewEvent). */
+    events?: Record<string, unknown>[];
+}
+
+/** Tasks to look at again of the fake: none yet, or these (the print `00000000000000a1`). */
+export function fakeReview(items: Record<string, unknown>[] = [], init: Partial<FakeReview> = {}): FakeReview {
+    return { items, rev: '00000000000000a1', posts: [], undos: [], runs: [], stops: 0, reads: 0, replies: [], undoable: new Map(), ...init };
+}
+
+/** The agent's proposal for a marked task (`do`: keep | reword | drop | merge | restore; `text` for reword, `into` for merge). */
+export function reviewProposalOf(what: 'keep' | 'reword' | 'drop' | 'merge' | 'restore', why: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { do: what, why, at: '2026-12-17T15:20:00Z', run: 'rr-mq3k2a-7f1c', ...extra };
+}
+
+/**
+ * A marked task as `GET /review` says it: open, one change (hypothesis H0012 decided for B) unless `changes` says
+ * others; `proposal` the agent's (reviewProposalOf); any other field over it (`human`, `taskKind`, `persons`, `state`).
+ */
+export function reviewItemOf(task: string, text: string, extra: Record<string, unknown> & { proposal?: Record<string, unknown>; changes?: Record<string, unknown>[] } = {}): Record<string, unknown> {
+    const { proposal, changes, ...rest } = extra;
+    const ch = changes ?? [{ kind: 'hypothesis', ref: 'H0012', at: '2026-12-17T14:05:00Z', outcome: 'B', title: 'Otec Václava: Josef, nebo Jan Pálenský?' }];
+    return {
+        task, text, state: 'open', taskKind: 'archive', created: '2026-11-30T09:00:00Z', ...rest,
+        review: { at: String(ch[0]?.at ?? '2026-12-17T14:05:00Z'), changes: ch, ...(proposal ? { proposal } : {}) },
+    };
+}
+
+/** The list's print moved on (any change of the marked tasks or the run). */
+export function bumpReview(r: FakeReview): string {
+    r.rev = ((parseInt(r.rev, 16) || 0) + 1).toString(16).padStart(16, '0');
+    return r.rev;
+}
+
+/** `/status.review` (and a glance's) of the fake: the counts made from its items, the last run. */
+export function reviewStatusOf(r: FakeReview): Record<string, unknown> {
+    const proposed = r.items.filter(x => !!(x.review as { proposal?: unknown } | undefined)?.proposal).length;
+    return { rev: r.rev, count: r.items.length, human: r.items.filter(x => x.human === true).length, proposed, ...(r.run ? { run: r.run } : {}) };
+}
+
+/** The stream event `review` of the fake now (`{rev, count, run?}`). */
+export function reviewEvent(r: FakeReview): Record<string, unknown> {
+    return { rev: r.rev, count: r.items.length, ...(r.run ? { run: r.run } : {}) };
+}
+
+/** The stream event `review` as a stream's text (a spec's own `/events`). */
+export function reviewSse(r: FakeReview, data: Record<string, unknown> = reviewEvent(r)): string {
+    return `event: review\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+/**
+ * The run's state set by the test (queued → running → done | stopped | failed): `done`/`total` how far, `current` the
+ * task it is at (running only), `reason` why it failed; the print moves on. A run asked first (`POST review/run`) keeps
+ * its id and task; none asked: `rr-mq3k2a-7f1c` with task T0499.
+ */
+export function setReviewRun(r: FakeReview, state: 'queued' | 'running' | 'done' | 'stopped' | 'failed',
+    o: { done?: number; total?: number; current?: string; reason?: string; at?: string } = {}): Record<string, unknown> {
+    const before = r.run ?? {};
+    const total = o.total ?? (before.total as number | undefined) ?? r.items.length;
+    r.run = {
+        id: before.id ?? 'rr-mq3k2a-7f1c', task: before.task ?? 'T0499', state,
+        done: o.done ?? (state === 'done' ? total : (before.done as number | undefined) ?? 0), total,
+        at: o.at ?? new Date().toISOString(),
+        ...(state === 'running' && o.current ? { current: o.current } : {}),
+        ...(o.reason ? { reason: o.reason } : {}),
+    };
+    bumpReview(r);
+    return r.run;
+}
+
+/** A refusal as the research words it (`{error, text, code, …more}`). */
+export function reviewRefusal(status: number, code: string, more: Record<string, unknown> = {}): { status: number; body: unknown } {
+    return { status, body: { error: code, text: code, code, ...more } };
+}
+
+/** What makes a write's version: the new head and the one before. */
+type Commit = () => { head: string; parent: string };
+
+/**
+ * The routes of the tasks to look at again (`review`, `review/undo`, `review/run`, `review/stop`; `path` after the
+ * token): null when not one of them. Without `task.review` (or `task.review.run` for run / stop): 404 route.unknown,
+ * as a research without them. Shared by fakeBridge and the device gateway's tunnel (e2e/device-gateway.ts).
+ */
+export function answerReview(r: FakeReview | undefined, features: readonly string[], method: string, path: string, body: unknown,
+    commit: Commit): { status: number; body: unknown } | null {
+    const m = /^review(?:\/(undo|run|stop))?$/.exec(path);
+    if (!m) return null;
+    const sub = m[1] ?? '';
+    const unknown = { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    if (!r || !features.includes('task.review')) return unknown;
+    if ((sub === 'run' || sub === 'stop') && !features.includes('task.review.run')) return unknown;
+    if (!sub && method === 'GET') {
+        r.reads++;
+        if (r.listBusy) return { status: 503, body: { ...reviewRefusal(503, 'research.busy').body as object, retry: 5 } };
+        return { status: 200, body: { rev: r.rev, items: r.items.slice(0, 500), ...(r.items.length > 500 ? { truncated: true } : {}) } };
+    }
+    if (method !== 'POST') return { status: 405, body: { error: 'method', code: 'method' } };
+    const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
+    const at = new Date().toISOString();
+    if (!sub) {
+        r.posts.push(b);
+        const once = r.replies.shift();
+        if (once) return once;
+        const what = b.do;
+        const tasks = b.tasks;
+        if (Object.keys(b).some(k => !['do', 'tasks', 'expect'].includes(k)) || (what !== 'keep' && what !== 'drop' && what !== 'proposal')
+            || (tasks !== undefined && (!Array.isArray(tasks) || !tasks.length || tasks.some(x => typeof x !== 'string' || !/^T\d{1,9}$/.test(x))))
+            || (b.expect !== undefined && (typeof b.expect !== 'string' || !/^[0-9a-f]{16}$/.test(b.expect)))) return reviewRefusal(400, 'review.body');
+        if (tasks === undefined && what !== 'proposal') return reviewRefusal(400, 'review.tasks');
+        if (b.expect !== undefined && b.expect !== r.rev) return reviewRefusal(409, 'review.changed', { rev: r.rev });
+        const ids = tasks ? [...new Set(tasks as string[])] : r.items.map(x => String(x.task));
+        const alone = ids.length === 1 && !!tasks;
+        const before = r.items.map(x => structuredClone(x));
+        const done: Record<string, unknown>[] = [];
+        const skipped: Record<string, unknown>[] = [];
+        for (const id of ids) {
+            const item = r.items.find(x => x.task === id);
+            if (!item) { skipped.push({ task: id, code: 'review.none' }); continue; }
+            if (r.doing?.includes(id)) { skipped.push({ task: id, code: 'queue.doing' }); continue; }
+            const p = (item.review as { proposal?: { do: string; into?: string } }).proposal;
+            const act = what === 'proposal' ? p?.do : what;
+            if (!act) { skipped.push({ task: id, code: 'review.no-proposal' }); continue; }
+            if (what === 'proposal' && (act === 'drop' || act === 'merge') && item.human === true && !alone) { skipped.push({ task: id, code: 'review.human' }); continue; }
+            const did = ({ keep: 'kept', drop: 'dropped', reword: 'reworded', merge: 'merged', restore: 'restored' } as Record<string, string>)[act] ?? 'kept';
+            done.push({ task: id, did, ...(act === 'merge' && p?.into ? { into: p.into } : {}) });
+            r.items = r.items.filter(x => x !== item);
+        }
+        if (!done.length) return { status: 200, body: { rev: r.rev, done, skipped, ...commit() } };
+        const undo = `rv-${Date.now().toString(36)}-${r.posts.length.toString(16).padStart(4, '0')}`;
+        r.undoable.set(undo, before);
+        bumpReview(r);
+        return { status: 200, body: { rev: r.rev, done, skipped, undo, ...commit() } };
+    }
+    if (sub === 'undo') {
+        r.undos.push(b);
+        const once = r.replies.shift();
+        if (once) return once;
+        if (Object.keys(b).some(k => k !== 'undo') || typeof b.undo !== 'string' || !/^rv-[0-9a-z-]{4,40}$/.test(b.undo)) return reviewRefusal(400, 'review.body');
+        const was = r.undoable.get(b.undo);
+        if (!was) return reviewRefusal(404, 'review.undo-none');
+        if (r.undoLate) {
+            r.undoLate = false;
+            return reviewRefusal(409, 'review.undo-late', { params: { tasks: was.map(x => x.task).join(', ') } });
+        }
+        r.undoable.delete(b.undo);
+        r.items = was;
+        bumpReview(r);
+        return { status: 200, body: { rev: r.rev, ...commit() } };
+    }
+    if (sub === 'run') {
+        r.runs.push(b);
+        const once = r.replies.shift();
+        if (once) return once;
+        if (Object.keys(b).some(k => k !== 'dry') || (b.dry !== undefined && typeof b.dry !== 'boolean')) return reviewRefusal(400, 'review.body');
+        if (r.agentless) return reviewRefusal(403, 'review.agentless');
+        const live = r.run && (r.run.state === 'queued' || r.run.state === 'running') ? r.run : null;
+        if (live) return reviewRefusal(409, 'review.running', { task: live.task, run: live.id });
+        const todo = r.items.filter(x => !(x.review as { proposal?: unknown }).proposal && x.state !== 'dropped');
+        if (!todo.length) return reviewRefusal(409, 'review.empty');
+        if (b.dry === true) return { status: 200, body: { estimate: r.estimate ?? { minutes: [3, 6], tasks: todo.length } } };
+        const n = r.runs.length;
+        const run = `rr-${Date.now().toString(36)}-${n.toString(16).padStart(4, '0')}`;
+        const task = `T${String(498 + n).padStart(4, '0')}`;
+        r.run = { id: run, task, state: 'queued', done: 0, total: todo.length, at };
+        bumpReview(r);
+        return { status: 200, body: { run, task, ...commit(), now: r.now ?? { can: true }, working: r.working ?? 0 } };
+    }
+    r.stops++;
+    const once = r.replies.shift();
+    if (once) return once;
+    if (Object.keys(b).length) return reviewRefusal(400, 'review.body');
+    if (!r.run || (r.run.state !== 'queued' && r.run.state !== 'running')) return reviewRefusal(404, 'review.none');
+    // Queued: put aside at once; at work: its session finishes (the test sets `stopped` when it has).
+    if (r.run.state === 'queued') setReviewRun(r, 'stopped');
+    return { status: 200, body: { ok: true } };
+}
+
+/** The fake's moves of children after a hypothesis (spec 194 K5.1), what it was asked and how it answers. */
+export interface FakeMoves {
+    /** Every `device/hypothesis/<H>/move` asked: the hypothesis and the body. */
+    asks: { hypothesis: string; body: Record<string, unknown> }[];
+    /** The next answers instead, first first (moveRefusal); none: written (200), its waiting item gone. */
+    replies: { status: number; body: unknown }[];
+    /** `written` of a move done (what the research wrote, as a hypothesis' `wrote`). */
+    written?: Record<string, unknown>[];
+}
+
+export function fakeMoves(init: Partial<FakeMoves> = {}): FakeMoves {
+    return { asks: [], replies: [], ...init };
+}
+
+/**
+ * A move refused as the research words it: `move.body` 400, `move.none` / `record.none` 404, `move.changed` /
+ * `hypothesis.decided` 409, `move.refused` 422 with its `reasonCode` (`family.own-ancestor` | `parents.person-gone`).
+ */
+export function moveRefusal(code: 'move.body' | 'move.none' | 'record.none' | 'move.changed' | 'hypothesis.decided' | 'move.refused',
+    reasonCode?: 'family.own-ancestor' | 'parents.person-gone'): { status: number; body: unknown } {
+    const status = code === 'move.body' ? 400 : code === 'move.none' || code === 'record.none' ? 404 : code === 'move.refused' ? 422 : 409;
+    return reviewRefusal(status, code, reasonCode ? { reasonCode, params: { reasonCode } } : {});
+}
+
+/** A child's move as the research offers it (`waiting[]` kind `move`, `notWritten[].move`). */
+export interface MoveOffer {
+    hypothesis: string;
+    variant: string;
+    person: string;
+    from: string;
+    to: string;
+    fromParents: string[];
+    toParents: string[];
+}
+
+/** A move of the Pálenští (persons of the spec's own tree): H0012 decided for B, Václav (P0003) is moved from F0001 (Josef and Anna) to F0002 (Jan and Marie). */
+export const MOVE_OFFER: MoveOffer = { hypothesis: 'H0012', variant: 'B', person: 'P0003', from: 'F0001', to: 'F0002', fromParents: ['P0001', 'P0002'], toParents: ['P0004', 'P0005'] };
+
+/** The waiting item of a move (`W-M-<H>-<P>`, kind `move`, in Decide) as the research says it. */
+export function waitingMoveOf(o: MoveOffer = MOVE_OFFER, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        id: `W-M-${o.hypothesis}-${o.person}`, what: `Přesunout dítě do rodiny ${o.to} (${o.hypothesis}, ${o.variant})`, on: '',
+        at: '2026-12-17T14:05:00Z', kind: 'move', section: 'decide', group: { key: 'hypotheses', name: 'Hypotézy', kind: 'other' },
+        phase: 'todo', actions: [], ...o, ...extra,
+    };
+}
+
+/**
+ * A hypothesis decided whose child the research did not write for its parents and offers to move (a `decideRoute`
+ * reply body, `hypothesis.wrote` with `hypothesis.move`): `notWritten[]` code `parents` with its `move`.
+ */
+export function hypothesisDecidedWithMove(o: MoveOffer = MOVE_OFFER, head = NEW_HEAD, parent = HEAD): Record<string, unknown> {
+    return {
+        decided: o.hypothesis, variant: o.variant, state: 'proven', head, parent, written: `${o.hypothesis} rozhodnuta pro ${o.variant}`,
+        wrote: [],
+        notWritten: [{ kind: 'child', person: o.person, family: o.from, code: 'parents',
+            move: { from: o.from, to: o.to, fromParents: o.fromParents, toParents: o.toParents } }],
+    };
+}
+
+/**
+ * `device/hypothesis/<H>/move` (the path of a sealed request; null: not one): without `hypothesis.move` 404
+ * route.unknown; a reply queued first; a body not `{person, from, to, do: move|keep|undo}` 400 move.body; else written
+ * (`{ok, head, parent, written?}`) and the move's waiting items (`W-M-…`, `W-MV-…`) of that child gone from `waiting`.
+ */
+export function answerMove(m: FakeMoves | undefined, features: readonly string[], method: string, path: string, body: unknown,
+    commit: Commit, waiting?: { waiting?: unknown[] }): { status: number; body: unknown } | null {
+    const p = /^device\/hypothesis\/(H\d{1,9})\/move$/.exec(path);
+    if (!p || !m || method !== 'POST') return null;
+    if (!features.includes('hypothesis.move')) return { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
+    m.asks.push({ hypothesis: p[1], body: b });
+    const once = m.replies.shift();
+    if (once) return once;
+    const fam = (v: unknown) => typeof v === 'string' && /^F\d{1,9}$/.test(v);
+    if (typeof b.person !== 'string' || !/^P\d{1,9}$/.test(b.person) || !fam(b.from) || !fam(b.to) || b.from === b.to
+        || (b.do !== 'move' && b.do !== 'keep' && b.do !== 'undo')) return moveRefusal('move.body');
+    if (waiting?.waiting) {
+        const ids = [`W-M-${p[1]}-${b.person}`, `W-MV-${p[1]}-${b.person}`];
+        waiting.waiting = waiting.waiting.filter(w => !ids.includes(String((w as { id?: unknown }).id)));
+    }
+    return { status: 200, body: { ok: true, ...commit(), ...(b.do === 'move' && m.written ? { written: m.written } : {}) } };
+}
+
+/** The glance's tasks to look at again (a phone, `fakeGlance(tree, glanceReview(review))`): the counts and at most 20 items. */
+export function glanceReview(r: FakeReview): Record<string, unknown> {
+    return { review: reviewStatusOf(r), ...(r.items.length ? { reviewItems: r.items.slice(0, 20) } : {}) };
+}
 /** Census records of the fake bridge (spec 106 §2.1–2.2). */
 export interface FakeCensus {
     census: unknown;
@@ -3127,7 +3473,9 @@ async function serveHere(b: FakeBridge, method: string, url: URL, postData: stri
     h.nonces.add(env.n);
     const ask: HereAsk = { m: r.m, p: r.p, tree: r.tree, ...(r.b !== undefined ? { b: r.b } : {}) };
     h.tunnelled.push(ask);
-    const inner = (await h.onTunnel?.(ask)) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    // A child's move (spec 194 U4): answered by the fake's moves when it has them, before the test's handler.
+    const move = answerMove(b.moves, b.features ?? [], ask.m, ask.p, ask.b ?? null, () => commitWithParent(b), b);
+    const inner: HereInnerReply = move ?? (await h.onTunnel?.(ask)) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
     if (inner.abort) return { abort: true };
     const bytes = new TextEncoder().encode(JSON.stringify(inner.body ?? {}));
     return { status: 200, body: sealResponse(h.key, h.deviceId, env.n, { s: inner.status, h: { 'Content-Type': 'application/json; charset=utf-8' }, b: b64url(bytes) }) };
@@ -3147,6 +3495,73 @@ export async function pairHere(page: Page, code: string = HERE_CODE): Promise<vo
         return f.ok ? 'ok' : f.code;
     }, code);
     expect(r).toBe('ok');
+}
+
+/** `/status` of the fake (`light`: its heavy parts left out, their revs said instead). */
+function statusBody(b: FakeBridge, light: boolean): Record<string, unknown> {
+    return {
+        tree: { id: UUID, name: 'Fíškovi', ...(b.treeState ? { state: b.treeState } : {}) }, head: b.head, links: b.links,
+        accepts: b.accepts, inbox: { trees: b.inbox, material: 0 }, lastIntake: b.lastIntake,
+        ...(b.batches ? { batches: b.batches } : {}),
+        ...(b.strom ? { strom: b.strom } : {}),
+        ...(b.waiting && !light ? { waiting: b.waiting } : {}),
+        ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}) } } : {}),
+        ...(b.books && !light && b.features?.includes('books') ? { books: b.books.books } : {}),
+        ...(b.features ? { features: b.features } : {}),
+        ...(b.accepts ? { sends: b.sends } : {}),
+        ...(b.read ? { reads: b.read.reads } : {}),
+        ...(b.phone ? { phone: { state: b.phone.state === 'on' || b.phone.state === 'error' ? b.phone.state : 'off', phones: b.phone.phones.length } } : {}),
+        ...(b.history ? {
+            history: { rev: b.history.rev, ...(b.history.placeEstimate ? { placeEstimate: b.history.placeEstimate } : {}) },
+            experiments: {
+                history: b.history.searching, ...(b.history.split ? { ...b.history.split } : {}),
+                ...(b.history.pace ? { historyPace: b.history.pace } : {}),
+                ...(b.history.kinds ? { kinds: b.history.kinds.kinds, kindsOwn: b.history.kinds.own, kindsDefault: b.history.kinds.def } : {}),
+                // spec 171 §5: said by a research that announces them (always then).
+                ...(b.features?.includes('experiments.historyMode') ? { historyMode: b.history.mode ?? 'auto' } : {}),
+                ...(b.features?.includes('experiments.historyPlaces.on') ? { historyPlaces: b.history.placesSelf ?? false } : {}),
+            },
+            // spec 171 (`history.tasks`): the tasks of history in the queue, each with its `history`.
+            ...(b.features?.includes('history.tasks') ? { queue: historyQueue(b.history) } : {}),
+            ...(b.history.stories !== undefined ? { stories: { history: b.history.searching && b.history.stories } } : {}),
+        } : {}),
+        ...(b.quality ? { quality: { rev: b.quality.rev } } : {}),
+        ...(b.hypotheses?.decide !== undefined ? { hypotheses: { decide: b.hypotheses.decide } } : {}),
+        ...(b.census ? { census: b.census.census } : {}),
+        ...(b.intake?.intake !== undefined ? { intake: b.intake.intake } : {}),
+        ...(b.regionsAuto?.regions !== undefined ? { regions: b.regionsAuto.regions } : {}),
+        ...(b.sortConfirm?.sort !== undefined ? { sort: b.sortConfirm.sort } : {}),
+        ...(b.runConfirm?.confirm !== undefined ? { work: { gate: null, minutes: 60, confirm: b.runConfirm.confirm } } : {}),
+        ...(b.live ? { live: { idleMinutes: b.live.idleMinutes, idleChoices: b.live.idleChoices ?? [0, 120] } } : {}),
+        ...(b.handoffs ? { handoffs: b.handoffs } : {}),
+        // spec 173 U4: the open tasks for the agent in the queue (after the tasks of history, when there are both).
+        ...(b.agentTasks ? { queue: reviewMarked(b, [...(b.history && b.features?.includes('history.tasks') ? historyQueue(b.history) : []), ...agentTaskQueue(b.agentTasks)]) } : {}),
+        // spec 194 U4: the tasks to look at again (not in an archive), and those outside the queue in its counts.
+        ...(b.review && b.features?.includes('task.review') && b.treeState !== 'archive' ? { review: reviewStatusOf(b.review) } : {}),
+        ...(b.review && b.features?.includes('task.review') && b.features.includes('queue.page') ? { queueCounts: reviewQueueCounts(b) } : {}),
+        ...(b.statusExtra ?? {}),
+    };
+}
+
+/** The queue's items with the mark of those to look at again (`review: {count}`, spec 194 U4, `task.review`). */
+function reviewMarked(b: FakeBridge, queue: Record<string, unknown>[]): Record<string, unknown>[] {
+    if (!b.review || !b.features?.includes('task.review')) return queue;
+    return queue.map(q => {
+        const marked = b.review!.items.find(x => x.task === q.id);
+        const count = ((marked?.review as { changes?: unknown[] } | undefined)?.changes ?? []).length;
+        return marked && count ? { ...q, review: { count } } : q;
+    });
+}
+
+/** `/status.queueCounts` of the fake (`queue.page`): the queue's tasks up next and set aside, and the marked ones outside it. */
+function reviewQueueCounts(b: FakeBridge): Record<string, unknown> {
+    const queue = agentTaskQueue(b.agentTasks);
+    const ids = new Set(queue.map(q => q.id));
+    return {
+        rev: (b.review?.rev ?? '0').padStart(16, '0'), research: {}, branch: {},
+        next: queue.filter(q => q.state !== 'parked').length, parked: queue.filter(q => q.state === 'parked').length,
+        review: (b.review?.items ?? []).filter(x => !ids.has(x.task as string)).length,
+    };
 }
 
 export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Promise<FakeBridge> {
@@ -3284,6 +3699,24 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
         if (agentTasks) {
             if (method === 'POST' && b.agentTasks?.writeDelayMs) await new Promise(resolve => setTimeout(resolve, b.agentTasks!.writeDelayMs));
             return json(agentTasks.status, agentTasks.body);
+        }
+        // spec 194 U4: the tasks to look at again; their stream event with `review.stream`.
+        const reviewPath = url.pathname.split('/').slice(2).join('/');
+        if (b.review) {
+            let posted: unknown = null;
+            try { posted = JSON.parse(route.request().postData() ?? 'null'); } catch { posted = 'not json'; }
+            const rv = answerReview(b.review, b.features ?? [], method, reviewPath, posted, () => commitWithParent(b));
+            if (rv) {
+                if (rv.status === 503) {
+                    return route.fulfill({ status: 503, headers: { ...cors, 'content-type': 'application/json', 'retry-after': '5' }, body: JSON.stringify(rv.body) });
+                }
+                return json(rv.status, rv.body);
+            }
+            if (b.review.stream && reviewPath === 'events' && method === 'GET') {
+                const events = (b.review.events ?? []).splice(0).map(e => reviewSse(b.review!, e)).join('');
+                return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' },
+                    body: `event: hello\ndata: ${JSON.stringify(statusBody(b, false))}\n\n${events}` });
+            }
         }
         const hist = serveHistory(b, method, url, route.request().postData()) ?? serveHistoryQueue(b, method, url, route.request().postData());
         if (hist) return json(hist.status, hist.body);
@@ -3603,45 +4036,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             // The light status: its heavy parts left out, their revs said instead.
             const light = b.features?.includes('status.parts') && url.searchParams.get('parts') === '1';
             (b.statusAsks ??= []).push(url.searchParams.get('parts') === '1' ? 'parts' : 'full');
-            return json(200, {
-                tree: { id: UUID, name: 'Fíškovi', ...(b.treeState ? { state: b.treeState } : {}) }, head: b.head, links: b.links,
-                accepts: b.accepts, inbox: { trees: b.inbox, material: 0 }, lastIntake: b.lastIntake,
-                ...(b.batches ? { batches: b.batches } : {}),
-                ...(b.strom ? { strom: b.strom } : {}),
-                ...(b.waiting && !light ? { waiting: b.waiting } : {}),
-                ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}) } } : {}),
-                ...(b.books && !light && b.features?.includes('books') ? { books: b.books.books } : {}),
-                ...(b.features ? { features: b.features } : {}),
-                ...(b.accepts ? { sends: b.sends } : {}),
-                ...(b.read ? { reads: b.read.reads } : {}),
-                ...(b.phone ? { phone: { state: b.phone.state === 'on' || b.phone.state === 'error' ? b.phone.state : 'off', phones: b.phone.phones.length } } : {}),
-                ...(b.history ? {
-                    history: { rev: b.history.rev, ...(b.history.placeEstimate ? { placeEstimate: b.history.placeEstimate } : {}) },
-                    experiments: {
-                        history: b.history.searching, ...(b.history.split ? { ...b.history.split } : {}),
-                        ...(b.history.pace ? { historyPace: b.history.pace } : {}),
-                        ...(b.history.kinds ? { kinds: b.history.kinds.kinds, kindsOwn: b.history.kinds.own, kindsDefault: b.history.kinds.def } : {}),
-                        // spec 171 §5: said by a research that announces them (always then).
-                        ...(b.features?.includes('experiments.historyMode') ? { historyMode: b.history.mode ?? 'auto' } : {}),
-                        ...(b.features?.includes('experiments.historyPlaces.on') ? { historyPlaces: b.history.placesSelf ?? false } : {}),
-                    },
-                    // spec 171 (`history.tasks`): the tasks of history in the queue, each with its `history`.
-                    ...(b.features?.includes('history.tasks') ? { queue: historyQueue(b.history) } : {}),
-                    ...(b.history.stories !== undefined ? { stories: { history: b.history.searching && b.history.stories } } : {}),
-                } : {}),
-                ...(b.quality ? { quality: { rev: b.quality.rev } } : {}),
-                ...(b.hypotheses?.decide !== undefined ? { hypotheses: { decide: b.hypotheses.decide } } : {}),
-                ...(b.census ? { census: b.census.census } : {}),
-                ...(b.intake?.intake !== undefined ? { intake: b.intake.intake } : {}),
-                ...(b.regionsAuto?.regions !== undefined ? { regions: b.regionsAuto.regions } : {}),
-                ...(b.sortConfirm?.sort !== undefined ? { sort: b.sortConfirm.sort } : {}),
-                ...(b.runConfirm?.confirm !== undefined ? { work: { gate: null, minutes: 60, confirm: b.runConfirm.confirm } } : {}),
-                ...(b.live ? { live: { idleMinutes: b.live.idleMinutes, idleChoices: b.live.idleChoices ?? [0, 120] } } : {}),
-                ...(b.handoffs ? { handoffs: b.handoffs } : {}),
-                // spec 173 U4: the open tasks for the agent in the queue (after the tasks of history, when there are both).
-                ...(b.agentTasks ? { queue: [...(b.history && b.features?.includes('history.tasks') ? historyQueue(b.history) : []), ...agentTaskQueue(b.agentTasks)] } : {}),
-                ...(b.statusExtra ?? {}),
-            });
+            return json(200, statusBody(b, !!light));
         }
         // A send taken back, written again from what the research kept (1.12): like a write at once.
         const againPath = /\/sync\/([^/]+)\/again$/.exec(url.pathname);

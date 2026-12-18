@@ -9,6 +9,8 @@ import {
 } from '../src/device/device-crypto';
 import { openMediaBody, mediaBlockCount } from '../src/device/media-blocks';
 import { MEDIA_BLOCK } from '../src/device/device-crypto';
+import { answerMove, answerReview, type FakeMoves, type FakeReview } from './research-bridge';
+export { glanceReview } from './research-bridge';
 
 /**
  * A fake gateway of the research's devices (spec 094 P3) for the browser
@@ -190,6 +192,16 @@ export interface FakeGateway {
     /** How many event streams are open. */
     streams(): number;
     close(): Promise<void>;
+    /**
+     * Tasks to look at again (spec 194 U4, `task.review` in `features`): `GET review`, `POST review`, `review/undo`
+     * through the tunnel as the research's bridge answers them (e2e/research-bridge.ts answerReview); `review/run` and
+     * `review/stop` are the computer's only (403 device.action). The glance's part: `fakeGlance(tree, glanceReview(r))`.
+     */
+    review?: FakeReview;
+    /** A child's move (`hypothesis.move` in `features`): `device/hypothesis/<H>/move` answered by them (answerMove). */
+    moves?: FakeMoves;
+    /** The research's version the review and move writes make (moves on with each). */
+    head?: string;
 }
 
 const STATUS = {
@@ -416,6 +428,13 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         json(res, 200, sealPair(key, pairId, answer));
     };
 
+    /** A review or move write of the research: its version moves on (12 hex), the one before said. */
+    let writes = 0;
+    const commitHere = (): { head: string; parent: string } => {
+        const parent = gw.head ?? '3c7a9e1f05b2';
+        gw.head = `d1c0de${(++writes).toString(16).padStart(6, '0')}`;
+        return { head: gw.head, parent };
+    };
     const tunnel = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
         const raw = await readBody(req);
         const refusal = refusals.shift();
@@ -474,6 +493,16 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 gw.devices = gw.devices.filter(d => d.id !== device.id);
                 reply = { s: 200, body: { unpaired: true } };
             }
+            else if (gw.review && (r.p === 'review/run' || r.p === 'review/stop')) reply = { s: 403, body: { code: 'device.action', action: 'link.review' } };
+            else if (gw.review && /^review(\/undo)?$/.test(r.p)) {
+                const a = answerReview(gw.review, gw.features, r.m, r.p, r.b ?? null, commitHere);
+                if (a) reply = { s: a.status, body: a.body };
+            }
+            else if (gw.moves && /^device\/hypothesis\/H\d+\/move$/.test(r.p)) {
+                const a = answerMove(gw.moves, gw.features, r.m, r.p, r.b ?? null, commitHere);
+                if (a) reply = { s: a.status, body: a.body };
+            }
+            if (reply) { /* answered above */ }
             else if (r.p === 'device' || r.p.startsWith('device/')) reply = { s: 404, body: { code: 'device.unknown-action' } };
             else reply = { s: 404, body: { code: 'not-found' } };
         }
