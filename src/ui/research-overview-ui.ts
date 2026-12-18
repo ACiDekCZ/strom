@@ -40,7 +40,7 @@ import {
 } from '../research-waiting-write.js';
 import {
     FLAT_GROUP, PLACES_GROUP, WaitingFilter, WaitingGroupOpts, WaitingGroupRows, WaitingOrder, WaitingPhase, isSortedOrder, isTimeOrder, listedBook, sortWaiting, waitingOrdersFor, effectiveWaitingSections, filterWaiting, narrowWaiting, waitingPlaceTags, waitingPhaseTags, OTHER_GROUP, waitingActionDo, waitingChatLeads, waitingChips, waitingDaysAgo, waitingGroupChatTask,
-    waitingGroupOpenByDefault, waitingPhase, waitingPhases, waitingSection, waitingTaskActions, waitingTodoCount,
+    waitingGroupOpenByDefault, reviewGroupIndex, waitingPhase, waitingPhases, waitingSection, waitingTaskActions, waitingTodoCount,
     WaitActionView, imagesState, splitWaitingActions, waitingActions, waitingAllImagesOffered, waitingForImages, waitingGroupBandLines, waitingGroupMissing, waitingPhaseLines, textWithLinks,
     waitingRetryCount, waitingRetryLimitText, waitingRetryMain, waitingRetryReason,
     WaitingGroupRetry, groupRetryAria, groupRetryConfirmText, groupRetryCountText, groupRetryLaterText, waitingGroupRetry, waitingGroupRetryReason,
@@ -114,6 +114,7 @@ import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
+import { REVIEW_OPEN_KEY, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
 /**
@@ -1233,7 +1234,8 @@ export const researchOverviewMethods = uiModule({
             waiting: () => {
                 // Nothing waits: no section, unless the research offers books to download (spec 105 §3, 5i), or says
                 // what became of the last ones decided at once here (spec 174 U4 §6; until the overview closes).
-                if ((s.waiting.length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0)
+                // The tasks to reconsider (spec 194 U4 §1) are something to do too.
+                if ((s.waiting.length === 0 && !reviewGroupOf(s) && !(booksOn(s) && urgentBooks(s.books).length > 0)
                     && (fromTree || (this.decideGoneIds(s.waiting, s.researchId).length === 0 && waitingDoneGone(s.researchId, new Set()).length === 0)))
                     || !shown('waiting')) return;
                 if (fromTree) {
@@ -1665,9 +1667,12 @@ export const researchOverviewMethods = uiModule({
         const waiting = scopedWaiting(s.waiting, scope);
         const todo = waitingTodoCount(s.waiting);
         const replies = s.waiting.length - todo;
+        // The tasks to reconsider (spec 194 U4 §1): a group of their own under Decide, counted as tasks; not narrowed to a scope.
+        const reviewG = scope ? null : reviewGroupOf(s);
+        const reviewN = reviewG?.review.count ?? 0;
         // The section's search (spec 083 §1): its field from ten items, or while a text is typed; folded,
         // the heading says the text in place of its summary.
-        const total = waiting.length;
+        const total = waiting.length + reviewN;
         const typed = overviewSearches.text('waiting');
         const showField = !fold.collapsed && fieldVisible(total, typed);
         const search: SectionSearch | null = showField ? overviewSearches.ensure({
@@ -1678,7 +1683,7 @@ export const researchOverviewMethods = uiModule({
         }) : overviewSearches.get('waiting');
         const toks = tokenize(search?.text ?? '');
         const host = liveSection(body, {
-            ...fold, title: `${r.waiting} · ${todo}`, summary: replies > 0 ? L.waitingReplyCount(replies) : undefined, headCls: 'live-panel-heading-waiting',
+            ...fold, title: `${r.waiting} · ${todo + reviewTodoCount(s)}`, summary: replies > 0 ? L.waitingReplyCount(replies) : undefined, headCls: 'live-panel-heading-waiting',
             help: 'waiting',
             ...(fold.collapsed && typed.trim() ? { summaryEl: searchSummaryEl(typed) } : {}),
         });
@@ -1686,7 +1691,7 @@ export const researchOverviewMethods = uiModule({
         if (view.detail && !s.waiting.some(w => w.id === view.detail)) view.detail = null;
         noteImagesArrived(s);
         if (showField) mountSectionSearch(host, search, total);
-        const grouped = s.waiting.some(w => w.section);
+        const grouped = s.waiting.some(w => w.section) || reviewG !== null;
         // The research's books (spec 105): the groups by book and "Most tasks" only with its part books (else as before).
         const books = grouped && booksOn(s);
         // The order chosen (spec 083 K5.1, K5.2): kept on this device; the Groups switch only in a time order.
@@ -1700,12 +1705,12 @@ export const researchOverviewMethods = uiModule({
         const groupOpts: WaitingGroupOpts = books ? { ...(groupsShown === 'book' ? { by: 'book' as const } : {}), books: s.books } : {};
         setWaitingDrawn(order, flat);
         const orderRow = total >= 2 ? this.overviewWaitingOrderEl(order, grouped, mode, books, { gain }) : null;
-        const chips = grouped ? waitingChips(waiting) : [];
+        const chips = grouped ? waitingChips(waiting, reviewN) : [];
         // A row's kind adds its section to the filter where the section has its chip.
         waitingTagSections = new Set(chips.map(c => c.section));
         // The sections picked (several at once, spec 180 K2.1; none: All), kept on this device.
         const chosen = storedWaitingSections();
-        const filter: WaitingSection[] = grouped ? effectiveWaitingSections(waiting, chosen) : [];
+        const filter: WaitingSection[] = grouped ? effectiveWaitingSections(waiting, chosen, reviewN) : [];
         // A section whose last item went drops out (and stays out).
         if (grouped && filter.join() !== chosen.join()) storeWaitingSections(filter);
         // The place and the phase picked under "Filter ▾" (spec 180 K2.1), only with the research's groups.
@@ -1716,6 +1721,11 @@ export const researchOverviewMethods = uiModule({
         waitingIndex = searchIndex(waitingIndex, waiting, [DataManager.getData().persons, getCurrentLanguage(), books ? s.books : null], w => this.waitingSearchDoc(s, w));
         const res = searchSection(waitingIndex, toks, waitingSection, chips.length > 0 ? filter : 'all');
         const searching = res.searching;
+        // The tasks to reconsider under Decide in To do: not under a place, another section or Sent; searched by their words.
+        const reviewRes = reviewG && (filter.length === 0 || filter.includes('decide')) && pp.places.length === 0
+            && (pp.phases.length === 0 || pp.phases.includes('todo')) ? reviewSearch(reviewG.items, toks) : null;
+        const reviewDrawn = reviewRes && (!searching || reviewRes.shown.length > 0) ? reviewRes : null;
+        const reviewLines = reviewDrawn ? 3 + Math.min(reviewDrawn.shown.length, reviewRowsShown(view.open)) * 3 : 0;
         // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped),
         // and what a run decided at once that left it (its summary and rows).
         const goneIds = this.decideGoneIds(s.waiting, s.researchId).length;
@@ -1726,7 +1736,7 @@ export const researchOverviewMethods = uiModule({
             // a place's actions and what it misses; spec 105 U4 §1, §2), "No book" and the parts of "Most tasks" (U4 §4).
             const lines = (p: WaitingPhase): number => waitingPhaseLines(all[p], g => this.waitingGroupBandRows(g, s, p, mode));
             noteOverviewSectionRows('waiting', (['todo', 'sent'] as WaitingPhase[]).reduce((n, p) => n + (all[p].length > 0 ? 1 + lines(p) : 0), 0)
-                + (orderRow && order === 'most' ? 1 : 0) + (placePhase ? 0 : this.overviewBooksOfferRows(s, filter)) + this.waitingRetryOpenRows(s, mode) + goneRows);
+                + reviewLines + (orderRow && order === 'most' ? 1 : 0) + (placePhase ? 0 : this.overviewBooksOfferRows(s, filter)) + this.waitingRetryOpenRows(s, mode) + goneRows);
         } else noteOverviewSectionRows('waiting', waiting.length + this.overviewBooksOfferRows(s, 'all') + this.waitingRetryOpenRows(s, mode) + goneRows);
         // The hypotheses the search shows (the picked ones outside it stay picked) and what matched each by its number.
         const hypoSearch: HypothesisListSearch | null = searching ? {
@@ -1839,8 +1849,9 @@ export const researchOverviewMethods = uiModule({
         browserNotedInHead.clear();
         for (const phase of ['todo', 'sent'] as WaitingPhase[]) {
             const groups = phases[phase];
-            if (groups.length === 0) continue;
-            const count = groups.reduce((n, g) => n + g.items.length, 0);
+            const rv = phase === 'todo' && reviewG ? reviewDrawn : null;
+            if (groups.length === 0 && !rv) continue;
+            const count = groups.reduce((n, g) => n + g.items.length, 0) + (rv ? (searching ? rv.shown.length : reviewN) : 0);
             const phaseKey = `phase:${phase}`;
             // Narrowed to one person: what awaits a reply too (all of theirs was asked for; 1209).
             const open = sectionPartOpen(phaseKey, phase === 'todo' || scope?.kind === 'person' || pp.phases.includes(phase), searching, view.open, searchOpen);
@@ -1859,7 +1870,19 @@ export const researchOverviewMethods = uiModule({
             if (!open) continue;
             const wrap = el('div', 'research-overview__phase');
             wrap.dataset.phase = phase;
-            for (const g of groups) {
+            // The tasks to reconsider after Hypotheses and Conflicts (spec 194 U4 N1), folded as any group.
+            const reviewAt = rv ? reviewGroupIndex(groups) : -1;
+            const appendReview = (): void => {
+                if (!rv || !reviewG) return;
+                const gOpen = sectionPartOpen(REVIEW_OPEN_KEY, narrowed || reviewN === 1, searching, view.open, searchOpen);
+                wrap.appendChild(this.overviewReviewGroupHead(s, reviewG, gOpen, () => {
+                    toggleSectionPart(REVIEW_OPEN_KEY, gOpen, searching, view.open, searchOpen);
+                    this.renderResearchOverview();
+                }, mode));
+                if (gOpen) wrap.appendChild(this.overviewReviewRows(s, reviewG, rv.shown, mode, searching ? rv.hits : null));
+            };
+            for (const [gi, g] of groups.entries()) {
+                if (gi === reviewAt) appendReview();
                 // Without groups (a time order): one list, its hypotheses' head over its first row (decision H4 a).
                 if (g.key === FLAT_GROUP) {
                     wrap.appendChild(rows(g.items));
@@ -1881,6 +1904,7 @@ export const researchOverviewMethods = uiModule({
                 }, mode));
                 if (gOpen) wrap.appendChild(rows(g.items, true));
             }
+            if (reviewAt >= groups.length) appendReview();
             host.appendChild(wrap);
         }
         // A place or a phase that leaves nothing (spec 180 §8): said in a plain row with Clear filter (a search says its own).

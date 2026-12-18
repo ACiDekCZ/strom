@@ -48,6 +48,19 @@ export function waitingTodoCount(items: readonly LiveWaiting[]): number {
     return todoWaiting(items).length;
 }
 
+/** The virtual group of the tasks to reconsider (spec 194 U4 §1): under Decide, after Hypotheses and Conflicts. */
+export const REVIEW_GROUP = 'review';
+
+/**
+ * Where the tasks to reconsider stand among a phase's groups (spec 194 U4 N1): after the last group with a decision
+ * (Hypotheses, Conflicts), else first (Decide is the first section).
+ */
+export function reviewGroupIndex(groups: readonly WaitingGroupRows[]): number {
+    let at = 0;
+    groups.forEach((g, i) => { if (g.items.some(w => waitingSection(w) === 'decide')) at = i + 1; });
+    return at;
+}
+
 /** The item's chip: as the research says, else by its kind (a story or an archive's question is a decision). */
 export function waitingSection(w: LiveWaiting): WaitingSection {
     if (w.section) return w.section;
@@ -62,10 +75,14 @@ export function orderWaiting<T extends LiveWaiting>(items: readonly T[]): T[] {
         .map(x => x.w);
 }
 
-/** The chips with their counts, in their fixed order: only sections present; none unless two or more. */
-export function waitingChips(items: readonly LiveWaiting[]): { section: WaitingSection; count: number }[] {
+/**
+ * The chips with their counts, in their fixed order: only sections present; none unless two or more. `review`: the
+ * tasks to reconsider (spec 194 U4 §1), counted under Decide as tasks (not as one item).
+ */
+export function waitingChips(items: readonly LiveWaiting[], review = 0): { section: WaitingSection; count: number }[] {
     const counts = new Map<WaitingSection, number>();
     for (const w of items) counts.set(waitingSection(w), (counts.get(waitingSection(w)) ?? 0) + 1);
+    if (review > 0) counts.set('decide', (counts.get('decide') ?? 0) + review);
     const chips = WAITING_SECTIONS.filter(s => counts.has(s)).map(section => ({ section, count: counts.get(section)! }));
     return chips.length >= 2 ? chips : [];
 }
@@ -77,8 +94,8 @@ export function effectiveWaitingFilter(items: readonly LiveWaiting[], filter: Wa
 }
 
 /** The sections picked still in force: those no item (or no chip) has any more drop out (none left: all). */
-export function effectiveWaitingSections(items: readonly LiveWaiting[], sections: readonly WaitingSection[]): WaitingSection[] {
-    const chips = waitingChips(items);
+export function effectiveWaitingSections(items: readonly LiveWaiting[], sections: readonly WaitingSection[], review = 0): WaitingSection[] {
+    const chips = waitingChips(items, review);
     return waitingSectionsOf(sections).filter(s => chips.some(c => c.section === s));
 }
 

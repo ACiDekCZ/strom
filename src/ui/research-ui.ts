@@ -593,7 +593,8 @@ export function waitingHeadInfo(s: LiveSession): { todo: number; fresh: number; 
         seen = new Set(todo.map(w => w.id));
     }
     const fresh = newWaiting(todo, seen);
-    return { todo: todo.length, fresh: fresh.length, important: todo.some(isImportantWaiting), freshImportant: fresh.some(isImportantWaiting) };
+    // The tasks to reconsider (spec 194 U4 §1) count as tasks to do, each of them.
+    return { todo: todo.length + (s.review?.count ?? 0), fresh: fresh.length, important: todo.some(isImportantWaiting), freshImportant: fresh.some(isImportantWaiting) };
 }
 
 /** "Awaiting action" is expanded and in view: what is to do now is seen. */
