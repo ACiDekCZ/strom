@@ -46,6 +46,7 @@ import { shownName } from '../person-name.js';
 import { WorkPlace, resolveWorkPlace, samePlace, workPlaceId } from '../live-follow-map.js';
 import { WORKING_PLACE_FEATURE } from '../research-link.js';
 import { windowAgentFollow } from '../windows/agent-follow-state.js';
+import { clearSelection, getSelection } from './view-selection-ui.js';
 
 const FOLLOW_KEY = 'strom-live-follow';
 /** The far-out zoom where cards lose their text, and the zoom a jump then takes. */
@@ -556,6 +557,10 @@ export const liveFollowMethods = uiModule({
     },
 
     setLiveFollow(on: boolean): void {
+        // Following switched on in the main window leaves the window's selection (spec 189 K1.13): its highlight,
+        // the faint and dimmed cards and the layout of "Hide others" end with it, as on the selection's ×. A
+        // selection chosen while following stays (spec 098 §7); a window of its own keeps its selection (spec 097).
+        if (on && !scope && !followOn && getSelection().ref) clearSelection();
         // Another window: its own state (attach / detach), nothing stored on the device.
         if (scope) scope.setOn(on);
         else {
