@@ -161,7 +161,10 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(editor).toBeVisible();
         // The tree's data only: no "Also to the research".
         await expect(editor.getByText('Also to the research')).toHaveCount(0);
-        await editor.getByRole('button', { name: 'Done' }).click();
+        // "Use as portrait?" with the Google source already chosen (the panorama opened above), no date (§3).
+        await expect(editor.locator('#pe-title')).toHaveText('Use as portrait?');
+        await expect(editor.locator('.pe-src-seg [data-src="google"]')).toHaveAttribute('aria-pressed', 'true');
+        await editor.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(toast(page, 'Street snapshot saved as the house portrait.')).toBeVisible();
         await expect.poll(async () => (await portraitOf(page)).source).toMatchObject({
             by: 'user', from: { kind: 'own' }, private: true, view: 'street', credit: 'Google Street View',

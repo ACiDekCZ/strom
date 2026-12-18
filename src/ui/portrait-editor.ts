@@ -424,6 +424,9 @@ ${previewHtml}
     skipBtn.type = 'button';
     const primaryBtn = make('button', 'primary pe-primary');
     primaryBtn.type = 'button';
+    // On the phone Skip and the primary button stay together: a row too narrow for them beside the turn buttons
+    // takes them to a line of their own (German "Speichern und weiter" at 390 px).
+    const goRow = make('div', 'pe-go');
 
     // ---------- a street snapshot's source and date, a walk's house and its street view (spec 145 T28 §3, §4) ----------
     const keysEl = q<HTMLSpanElement>('.pe-keys');
@@ -854,7 +857,8 @@ ${previewHtml}
             slot.replaceChildren(zoomRow, angleRow);
             footButtons.replaceChildren();
             if (layout === 'phone') {
-                actions.replaceChildren(rotRow, make('span', 'pe-fill'), skipBtn, primaryBtn);
+                goRow.replaceChildren(skipBtn, primaryBtn);
+                actions.replaceChildren(rotRow, goRow);
             } else {
                 (countEl ?? fill).after(skipBtn, primaryBtn);
                 actions.replaceChildren(rotRow);
@@ -1181,6 +1185,9 @@ ${previewHtml}
         requestAnimationFrame(() => {
             if (settled) return;
             arrange();
+            // The opening focus, a frame late: a field or button focused meanwhile (a quick Save with a wrong date
+            // focuses the date) keeps it.
+            if (overlay.contains(document.activeElement)) return;
             (empty && emptyPaste ? emptyPaste : frame).focus({ preventScroll: true });
         });
     });

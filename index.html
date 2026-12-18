@@ -38419,7 +38419,7 @@
         .pe-full .pe-steps-bar .pe-steps { height: 44px; padding: 0 8px; overflow-x: auto; }
         .pe-full .pe-steps .pe-step.sel-tab { color: rgba(255,255,255,.75); background: transparent; }
         .pe-full .pe-steps .pe-step.sel-tab[aria-selected="true"] { color: #fff; box-shadow: inset 0 -2px 0 #fff; }
-        .pe-full .pe-skip { color: #fff; border-color: rgba(255,255,255,.35); }
+        .pe-full .pe-dialog .pe-skip { color: #fff; border-color: rgba(255,255,255,.35); }
         .pe-overlay [data-layout="phone"] .pe-head .pe-fill { display: none; }
         .pe-full .pe-step-skipped { color: rgba(255,255,255,.7); }
         .pe-full .pe-panel { background: #24221d; border: 0; color: #fff; padding: 14px 16px; gap: 12px; }
@@ -38435,8 +38435,10 @@
         .pe-full .pe-icon { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); min-width: 44px; height: 44px; }
         .pe-full .pe-mirror[aria-pressed="true"] { border: 2px solid #fff; background: rgba(255,255,255,.12); }
         .pe-full .pe-mirror-label { display: none; }
-        .pe-full .pe-actions { display: flex; align-items: center; gap: 8px; }
+        .pe-full .pe-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
         .pe-full .pe-actions .pe-rot-row { flex-wrap: nowrap; }
+        /* Skip and the primary button stay together; too narrow beside the turn buttons, they take a line of their own. */
+        .pe-full .pe-go { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; }
         .pe-full .pe-tile-title { color: var(--text); }
         .pe-overlay [data-layout="phone"] {
             display: grid; grid-template-columns: 100%;
@@ -38456,6 +38458,8 @@
         .pe-overlay [data-layout="land"] .pe-panel { flex-flow: row wrap; align-content: flex-start; gap: 8px 12px; padding: 8px 16px; }
         .pe-overlay [data-layout="land"] .pe-panel > * { flex: 1 1 100%; }
         .pe-overlay [data-layout="land"] .pe-panel > :is(.pe-preview, .pe-seg) { flex: 0 0 auto; align-self: center; }
+        /* A house's long name wraps inside the column instead of widening it. */
+        .pe-overlay [data-layout="land"] .pe-panel > .pe-preview { flex-shrink: 1; min-width: 0; }
         .pe-overlay [data-layout="land"] .pe-card-box { padding: 6px; }
         .pe-overlay [data-layout="land"] :is(.pe-tile-sub, .pe-choice-title) { display: none; }
         .pe-overlay [data-layout="land"] .pe-preview { order: -2; }
@@ -38474,7 +38478,7 @@
             .pe-close:hover { color: var(--text); }
             .pe-dialog .pe-primary:not(:disabled):hover { background: var(--primary-dark); }
             .pe-dialog :is(.pe-cancel.secondary, .pe-skip):hover { background: var(--hover-bg); }
-            .pe-full .pe-skip:hover { background: rgba(255,255,255,.12); }
+            .pe-full .pe-dialog .pe-skip:hover { background: rgba(255,255,255,.12); }
         }
 
         /* Source viewer / editor on small screens */
