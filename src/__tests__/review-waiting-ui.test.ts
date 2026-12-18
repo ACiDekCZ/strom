@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { REVIEW_ROWS_STEP, reviewDiffHtml, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from '../ui/review-waiting-ui.js';
+import {
+    REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewDiffHtml, reviewGroupOf, reviewRowsShown,
+    reviewRunWindowState, reviewSearch, reviewTodoCount,
+} from '../ui/review-waiting-ui.js';
+import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, syncReview, type ReviewHolder } from '../research-review-write.js';
 import { reviewGroupIndex } from '../research-waiting.js';
 import { waitingChips, effectiveWaitingSections, type WaitingGroupRows } from '../research-waiting.js';
 import { tokenize } from '../section-search-match.js';
-import type { LiveWaiting, ReviewItem } from '../research-link.js';
+import type { LiveReview, LiveWaiting, ReviewItem } from '../research-link.js';
 import type { LiveSession } from '../ui/research-ui.js';
 
 /** Tasks to reconsider in What waits (spec 194 U4 §1, §2, §7): the diff of a new wording, the group's counts and place. Invented data. */
@@ -94,5 +98,68 @@ describe('the group of tasks to reconsider', () => {
         expect(byNo.shown.map(i => i.task)).toEqual(['T0413']);
         expect(byNo.hits.get('T0413')?.t).toBe(1);
         expect(reviewSearch(items, tokenize('H0012')).shown).toHaveLength(1);
+    });
+});
+
+describe('the run of the agent (spec 194 U4 §1)', () => {
+    const review = (run?: Record<string, unknown>, rev = 'r1') => ({ rev, count: 0, human: 0, proposed: 0, ...(run ? { run } : {}) }) as LiveReview;
+    const run = (id: string, state: string) => ({ id, state, done: 2, total: 2, at: '2026-12-18T10:00:00Z', task: 'T0499' });
+
+    it('says a run done once, only after it was seen waiting or at work', () => {
+        const said: string[] = [];
+        onReviewRunDone((_h, r) => said.push(r.id));
+        try {
+            const h: ReviewHolder = {};
+            syncReview(h, '', review(run('rr-a', 'done')), () => {});
+            expect(said).toEqual([]);
+            syncReview(h, '', review(run('rr-b', 'queued')), () => {});
+            syncReview(h, '', review(run('rr-b', 'running')), () => {});
+            syncReview(h, '', review(run('rr-b', 'done')), () => {});
+            syncReview(h, '', review(run('rr-b', 'done'), 'r2'), () => {});
+            expect(said).toEqual(['rr-b']);
+            // Stopped is no end with proposals; another run's done is not this one's.
+            syncReview(h, '', review(run('rr-c', 'running')), () => {});
+            syncReview(h, '', review(run('rr-c', 'stopped')), () => {});
+            syncReview(h, '', review(run('rr-d', 'done')), () => {});
+            expect(said).toEqual(['rr-b']);
+            // The stream's event says it as the status does (once for both).
+            const h2: ReviewHolder = {};
+            syncReview(h2, '', review(run('rr-e', 'running')), () => {});
+            noteReviewEvent(h2, '', { rev: 'r3', count: 0, run: run('rr-e', 'done') }, () => {});
+            syncReview(h2, '', review(run('rr-e', 'done'), 'r4'), () => {});
+            expect(said).toEqual(['rr-b', 'rr-e']);
+        } finally {
+            onReviewRunDone(null);
+        }
+    });
+
+    it("reads a review write asked by the overview's window", () => {
+        expect(readReviewWindowWrite({ do: 'run' })).toEqual({ do: 'run' });
+        expect(readReviewWindowWrite({ do: 'dry' })).toEqual({ do: 'dry' });
+        expect(readReviewWindowWrite({ do: 'stop', x: 1 })).toEqual({ do: 'stop' });
+        expect(readReviewWindowWrite({ do: 'undo', undo: 'rv-12ab' })).toEqual({ do: 'undo', undo: 'rv-12ab' });
+        expect(readReviewWindowWrite({ do: 'keep', tasks: ['T0412'], expect: 'r1' })).toEqual({ do: 'keep', tasks: ['T0412'], expect: 'r1' });
+        expect(readReviewWindowWrite({ do: 'proposal' })).toEqual({ do: 'proposal' });
+        expect(readReviewWindowWrite({ do: 'keep' })).toBeNull();
+        expect(readReviewWindowWrite({ do: 'drop', tasks: [1] })).toBeNull();
+        expect(readReviewWindowWrite({ do: 'undo' })).toBeNull();
+        expect(readReviewWindowWrite({ do: 'apply' })).toBeNull();
+        expect(readReviewWindowWrite(null)).toBeNull();
+    });
+
+    it("reads the main window's answer: anything not one is no answer", () => {
+        expect(readReviewWindowAnswer({ ok: true, run: 'rr-a', task: 'T0499' })).toEqual({ ok: true, run: 'rr-a', task: 'T0499' });
+        expect(readReviewWindowAnswer({ ok: true, done: 'x', skipped: [] })).toMatchObject({ ok: false, code: 'network' });
+        expect(readReviewWindowAnswer({ ok: false, code: 'invalid', errorCode: 'review.agentless', status: 403 })).toMatchObject({ errorCode: 'review.agentless' });
+        expect(readReviewWindowAnswer(null)).toMatchObject({ ok: false, code: 'network' });
+    });
+
+    it("takes the main window's state of the runs in the overview's window", () => {
+        resetReviewRows();
+        applyReviewRunWindowState({ own: ['rr-a', 3], stopping: ['rr-a'], agentless: ['R1'] });
+        expect(reviewRunWindowState()).toEqual({ own: ['rr-a'], stopping: ['rr-a'], agentless: ['R1'] });
+        applyReviewRunWindowState({ own: [], stopping: [], agentless: [] });
+        expect(reviewRunWindowState().stopping).toEqual([]);
+        resetReviewRows();
     });
 });

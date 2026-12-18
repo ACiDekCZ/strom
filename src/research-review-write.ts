@@ -11,7 +11,7 @@
 
 import {
     cleanText, isResearchHead, researchTaskRef, reviewRev, sanitizeLiveReview, sanitizeReviewEvent, sanitizeReviewList,
-    withAppVersion, type LiveReview, type ReviewItem, type ReviewList,
+    withAppVersion, type LiveReview, type ReviewItem, type ReviewList, type ReviewRunInfo,
 } from './research-link.js';
 import {
     directionRefusal, researchBridgeWrite, type BridgeWriteDone, type DirectionWriteRefused,
@@ -244,6 +244,44 @@ export interface ReviewHolder {
     reviewMore?: boolean;
 }
 
+/** A write of the review as it crosses windows (the main window's answer): anything else is no answer. */
+export type ReviewWindowWrite =
+    | { do: 'keep' | 'drop' | 'proposal'; tasks?: string[]; expect?: string }
+    | { do: 'undo'; undo: string }
+    | { do: 'run' | 'dry' | 'stop' };
+
+/** A review write asked by the overview's window, read (null: not one). */
+export function readReviewWindowWrite(raw: unknown): ReviewWindowWrite | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const a = raw as Record<string, unknown>;
+    if (a.do === 'run' || a.do === 'dry' || a.do === 'stop') return { do: a.do };
+    if (a.do === 'undo') return typeof a.undo === 'string' && a.undo.length <= 60 ? { do: 'undo', undo: a.undo } : null;
+    if (a.do !== 'keep' && a.do !== 'drop' && a.do !== 'proposal') return null;
+    // Keep and drop name their tasks; the proposals without tasks are all of them ("All as proposed").
+    const tasks = a.tasks === undefined ? [] : a.tasks;
+    if (!Array.isArray(tasks) || tasks.length > REVIEW_DECIDE_MAX || !tasks.every(t => typeof t === 'string' && t.length > 0 && t.length <= 40)) return null;
+    if (tasks.length === 0 && a.do !== 'proposal') return null;
+    if (a.expect !== undefined && (typeof a.expect !== 'string' || a.expect.length > 200)) return null;
+    return { do: a.do, ...(tasks.length ? { tasks: [...tasks as string[]] } : {}), ...(typeof a.expect === 'string' ? { expect: a.expect } : {}) };
+}
+
+/** Runs whose end was said (their id): one toast for each, whichever of the status and the stream says it first. */
+const runsSaidDone = new Set<string>();
+let runDoneListener: ((holder: ReviewHolder, run: ReviewRunInfo) => void) | null = null;
+
+/** Who says a run of the agent ended (§1: one toast "Proposals for N tasks are ready."); null: nobody. */
+export function onReviewRunDone(fn: ((holder: ReviewHolder, run: ReviewRunInfo) => void) | null): void {
+    runDoneListener = fn;
+}
+
+/** A run seen waiting or at work and now done (the same id): said once. A run first seen done is not said. */
+function noteReviewRunDone(holder: ReviewHolder, before: ReviewRunInfo | undefined, after: ReviewRunInfo | undefined): void {
+    if (!after || after.state !== 'done' || runsSaidDone.has(after.id)) return;
+    if (!before || before.id !== after.id || (before.state !== 'queued' && before.state !== 'running')) return;
+    runsSaidDone.add(after.id);
+    runDoneListener?.(holder, after);
+}
+
 /** The read running for a holder: its number (a newer read makes an older answer stale) and the print it was asked for. */
 const reading = new WeakMap<object, { seq: number; rev: string }>();
 let readSeq = 0;
@@ -266,7 +304,9 @@ export function syncReview(holder: ReviewHolder, base: string, review: LiveRevie
         if (had) changed();
         return;
     }
+    const before = holder.review?.run;
     holder.review = review;
+    noteReviewRunDone(holder, before, review.run);
     if (review.count === 0) {
         const had = (holder.reviewItems?.length ?? 0) > 0;
         holder.reviewItems = [];

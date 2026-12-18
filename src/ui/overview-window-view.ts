@@ -43,6 +43,8 @@ import { setMirroredResearchStatus } from './research-sync-ui.js';
 import type { ResearchLinkKind } from './research-ui.js';
 import { auditRefusalOf, auditResearchUnavailable, setWaitingAuditState } from './waiting-task-ui.js';
 import { asAuditPreview } from '../research-audit.js';
+import type { ReviewDecideBody, ReviewDecided, ReviewRunAsked, ReviewUndone, ReviewWriteResult } from '../research-review-write.js';
+import { applyReviewRunWindowState, readReviewWindowAnswer } from './review-waiting-ui.js';
 import { readAsideOutcome, type AsideDo, type AsideOutcome } from '../research-aside.js';
 import {
     readImportAskOutcome, readImportAskWritten, sanitizeImportAskPreview,
@@ -435,6 +437,26 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             }
             return out;
         },
+        // Tasks to reconsider (spec 194 U4 §1, §2): each write by the main window through its bridge (`review`), its
+        // outcome said here (the row, the toast with Undo, the run's state); the list comes again with its next state.
+        async reviewPost(_s: LiveSession, body: ReviewDecideBody): Promise<ReviewWriteResult<ReviewDecided>> {
+            return readReviewWindowAnswer<ReviewDecided>(await port.ask('review', { do: body.do, ...(body.tasks?.length ? { tasks: [...body.tasks] } : {}), ...(body.expect ? { expect: body.expect } : {}) }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        async reviewUndoPost(_s: LiveSession, undo: string): Promise<ReviewWriteResult<ReviewUndone>> {
+            return readReviewWindowAnswer<ReviewUndone>(await port.ask('review', { do: 'undo', undo }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        async reviewRunPost(_s: LiveSession): Promise<ReviewWriteResult<ReviewRunAsked>> {
+            return readReviewWindowAnswer<ReviewRunAsked>(await port.ask('review', { do: 'run' }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        async reviewStopPost(_s: LiveSession): Promise<ReviewWriteResult<{ stopped: true }>> {
+            return readReviewWindowAnswer<{ stopped: true }>(await port.ask('review', { do: 'stop' }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        async reviewEstimateAsk(_s: LiveSession): Promise<[number, number] | null> {
+            const r = await port.ask('review', { do: 'dry' }, OVERVIEW_ANSWER_WAIT_MS);
+            return Array.isArray(r) && r.length === 2 && r.every(n => typeof n === 'number' && Number.isFinite(n)) ? [r[0] as number, r[1] as number] : null;
+        },
+        // The list read again by the main window (its write's answer); here it comes with the next state.
+        reviewReadAgain(): void { /* the main window's */ },
         // A write of the Queue's selection (or its Undo): by the main window, its outcome checked here; this window's pages meanwhile.
         async queueBulkWrite(this: UIClass, req: QueueBulkRequest): Promise<QueueBulkWritten> {
             const r = queueBulkWrittenOf(await port.ask('queue-bulk', req, OVERVIEW_ANSWER_WAIT_MS));
@@ -816,6 +838,8 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             applyDirectionsWindowState(next.extras.lines, s, (id) => port.send('line-retry', { directionId: id }));
             // The person's items the main window's ! lit (1209 N1): lit here too.
             setWindowWaitingFocus(readWaitingFocus(next.extras.waitingFocus));
+            // The runs of the agent asked, stopping or refused in the main window (spec 194 U4 §1).
+            applyReviewRunWindowState(next.extras.review);
             if (next.researchId) {
                 replacePendingHypotheses(next.researchId, next.extras.hypotheses.pending as Record<string, PendingHypothesis>);
                 setAcceptBatch(next.researchId, next.extras.hypotheses.batch as AcceptBatch | null);

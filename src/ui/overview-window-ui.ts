@@ -25,6 +25,7 @@ import { uiModule } from './module.js';
 import { scopedWaiting } from '../research-waiting.js';
 import { followStartOf, liveSession, overviewViewing, overviewViewingForWindows, queuePaged, researchSession, setOverviewViewingForWindows, waitingFocusForWindows, type LiveSession } from './research-ui.js';
 import { closedSuggestionRead, directionsWindowState, retryDirectionProblem } from './research-directions-ui.js';
+import { reviewRunWindowState } from './review-waiting-ui.js';
 import { queueNextOffered, taskOrderWindowState } from './research-offline-ui.js';
 import { hoverCard } from './research-overview-ui.js';
 import { noteSectionMoved } from './live-section-edit-ui.js';
@@ -218,6 +219,7 @@ export const overviewWindowMethods = uiModule({
         const away = [...sectionWindowsOpen()];
         if (away.length) extras.sectionWindows = away;
         extras.taskOrder = taskOrderWindowState();
+        extras.review = reviewRunWindowState();
         extras.waitingWrite = this.waitingRowsWindowState(w?.s ?? null);
         extras.waitingFocus = waitingFocusForWindows();
         const meta = treeId ? TreeManager.getTreeMetadata(treeId as TreeId) : null;
@@ -573,6 +575,10 @@ export const overviewWindowMethods = uiModule({
                 // Today's own place of a task: the bridge's write, the toast with Undo and a refusal at the task are this window's.
                 return this.changeTaskOrder(args.task, args.do);
             }
+            case 'review':
+                // Tasks to reconsider (spec 194 U4): a decision, its Undo, the agent's run, its estimate or Stop through
+                // this window's bridge; the outcome to the window, which says it (its toasts, its rows).
+                return this.reviewWindowWrite(s, a.args);
             case 'queue-bulk': {
                 // A write of the Queue's selection (or its Undo) through this window's bridge; its outcome to the window.
                 return this.queueBulkWrite(a.args);

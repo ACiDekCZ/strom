@@ -12,13 +12,29 @@
  * it with Undo (`POST review/undo`). A refusal is said at the row; a list
  * changed meanwhile is read again. The research not answering: the group as
  * last said, as of when, its buttons off.
+ *
+ * Reconsider with the agent (§1, a computer with the research's agent): its
+ * estimate (`POST review/run {dry}`, by the list's print), the run asked as a
+ * tree check's is (`POST review/run`: a task first in the queue, through the
+ * bridge, the AI badge alone), its state under the band (waiting, n of N, the
+ * research's own run, stopping, not finished), Stop, the row the agent is on,
+ * one toast when its proposals are ready. In the overview's own window the
+ * writes are the main window's (`review` action), the rest is drawn there.
  */
 
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { Person, PersonId } from '../types.js';
-import { TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, researchDeviceAllows, type LiveReview, type ReviewChange, type ReviewItem } from '../research-link.js';
-import { postReview, syncReview, undoReview, type ReviewDecided, type ReviewDo, type ReviewWriteRefused } from '../research-review-write.js';
+import {
+    TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, researchDeviceAllows, type LiveReview, type ReviewChange, type ReviewItem, type ReviewRunInfo,
+} from '../research-link.js';
+import {
+    onReviewRunDone, postReview, runReview, stopReview, syncReview, undoReview,
+    type ReviewDecideBody, type ReviewDecided, type ReviewWindowWrite, type ReviewDo, type ReviewRunAsked, type ReviewUndone, type ReviewWriteRefused, type ReviewWriteResult,
+} from '../research-review-write.js';
+import { researchAgentless } from '../research-others.js';
+import { getUI } from '../ui-ref.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
 import { withBusyRetry } from '../research-directions.js';
 import { directionRetryHelps } from '../research-directions-write.js';
 import { shownName } from '../person-name.js';
@@ -41,6 +57,8 @@ const BAND_CHANGES = 3;
 const ROW_PEOPLE = 3;
 /** How long the toast of a decision stays (with Undo). */
 const TOAST_MS = 8000;
+/** An estimate not said is asked again at a redraw after this long. */
+const ESTIMATE_AGAIN_MS = 3000;
 /** The key of the group's fold in `waitingView.open`, and of the rows shown (`group:review:40`). */
 export const REVIEW_OPEN_KEY = 'group:review';
 
@@ -54,6 +72,16 @@ const reviewRetries = new Map<string, () => void>();
 const reviewFull = new Set<string>();
 /** The row whose person's task asks before it is given up (null: none). */
 let reviewAsking: { task: string; what: ReviewDo } | null = null;
+/** Runs of the agent asked here (their id): "Reconsidering n of N"; another one is the research's own (Q3). */
+const ownRuns = new Set<string>();
+/** Runs asked to stop here (their id): "Stopping…" while the research says them waiting or at work. */
+const stoppingRuns = new Set<string>();
+/** A run's estimate by the research and the list's print (`R…:rev`; null: asked, or none said). */
+const runEstimates = new Map<string, [number, number] | null>();
+/** Researches that refused a run for want of an agent (403 `review.agentless`): F0 said in its place. */
+const agentlessSaid = new Set<string>();
+/** A run asked and not answered yet (its button off). */
+let runAsking = false;
 
 /** Test hook: every row at rest, nothing said, nothing asked. */
 export function resetReviewRows(): void {
@@ -62,7 +90,54 @@ export function resetReviewRows(): void {
     reviewRetries.clear();
     reviewFull.clear();
     reviewAsking = null;
+    ownRuns.clear();
+    stoppingRuns.clear();
+    runEstimates.clear();
+    agentlessSaid.clear();
+    runAsking = false;
 }
+
+/** What the main window knows of the runs (asked there, stopping, refused for want of an agent): the overview's window draws it. */
+export function reviewRunWindowState(): { own: string[]; stopping: string[]; agentless: string[] } {
+    return { own: [...ownRuns], stopping: [...stoppingRuns], agentless: [...agentlessSaid] };
+}
+
+/** The main window's state of the runs taken in the overview's window (ids as strings only). */
+export function applyReviewRunWindowState(raw: unknown): void {
+    if (!raw || typeof raw !== 'object') return;
+    const r = raw as Record<string, unknown>;
+    const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 200).slice(0, 50) : [];
+    for (const id of ids(r.own)) ownRuns.add(id);
+    stoppingRuns.clear();
+    for (const id of ids(r.stopping)) stoppingRuns.add(id);
+    for (const id of ids(r.agentless)) agentlessSaid.add(id);
+}
+
+/** The main window's answer to a review write, as the window reads it (none, or not one: no answer). */
+export function readReviewWindowAnswer<T>(raw: unknown): ReviewWriteResult<T> {
+    const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null;
+    if (r?.ok === true) {
+        if ('done' in r && (!Array.isArray(r.done) || !Array.isArray(r.skipped))) return windowSilent();
+        return r as unknown as ReviewWriteResult<T>;
+    }
+    if (r?.ok === false && typeof r.code === 'string' && typeof r.errorCode === 'string') return r as unknown as ReviewWriteRefused;
+    return windowSilent();
+}
+
+function windowSilent(): ReviewWriteRefused {
+    return { ok: false, code: 'network', status: 0, errorCode: '', retryAfter: null, reason: '' } as ReviewWriteRefused;
+}
+
+/** The run waiting or at work (null: none). */
+function activeRun(review: LiveReview | undefined): ReviewRunInfo | null {
+    const run = review?.run;
+    return run && (run.state === 'queued' || run.state === 'running') ? run : null;
+}
+
+// The end of a run said once, in the window whose research it is (the main window: the overview's window takes no status).
+onReviewRunDone((holder, run) => {
+    try { getUI().reviewRunDone(holder as LiveSession, run); } catch { /* no UI (tests of the data) */ }
+});
 
 /** The rows with a decision on their way (the overview's own window draws them as the main window has them). */
 export function reviewRowsWindowState(): { busy: string[]; problems: Record<string, string> } {
@@ -243,15 +318,261 @@ export const reviewWaitingMethods = uiModule({
         if (off) head.appendChild(el('p', 'rvw-line rvw-asof')).appendChild(el('span', undefined, off));
         const actions = this.reviewGroupActionsEl(s, g, mode);
         if (actions) head.appendChild(actions);
+        const state = this.reviewRunLineEl(s, g);
+        if (state) head.appendChild(state);
         return head;
     },
 
     /**
-     * The band's actions (§1, §3): "All as proposed" and "Reconsider with the agent" with its estimate and its
-     * run's state; null where none is offered. (Drawn by the parts that offer them.)
+     * The band's actions (§1, §3): "All as proposed" (§3) and "Reconsider with the agent" with its estimate (off,
+     * without the estimate, while a run waits or works); null where none is offered.
      */
-    reviewGroupActionsEl(_s: LiveSession, _g: ReviewGroup, _mode: Mode): HTMLElement | null {
+    reviewGroupActionsEl(s: LiveSession, g: ReviewGroup, mode: Mode): HTMLElement | null {
+        const box = el('div', 'research-overview__waiting-groupactions');
+        const all = this.reviewAllEl(s, g, mode);
+        if (all) box.appendChild(all);
+        if (this.reviewRunOffered(s, g) === 'run') {
+            const active = activeRun(g.review);
+            const btn = box.appendChild(el('button', 'live-waiting-answer research-overview__waiting-groupwrite rvw-run'));
+            btn.type = 'button';
+            btn.innerHTML = researchBridgeActionLabel(strings.research.reconsider.run, 'review-run');
+            btn.dataset.focusKey = 'rvw:run';
+            btn.disabled = !!active || runAsking || this.reviewOffText(s) !== null;
+            btn.onclick = () => void this.reviewRunStart(s);
+            if (!active) {
+                const est = this.reviewRunEstimate(s, g);
+                if (est) box.appendChild(el('span', 'research-overview__muted rvw-est', strings.research.reconsider.est(est[0], est[1])));
+            }
+        }
+        return box.childElementCount > 0 ? box : null;
+    },
+
+    /** "All as proposed" of the band (§3, with the selection); null: not offered. */
+    reviewAllEl(_s: LiveSession, _g: ReviewGroup, _mode: Mode): HTMLElement | null {
         return null;
+    },
+
+    /**
+     * Whether the band offers "Reconsider with the agent" (§1, §6): `task.review.run`, a computer, a task without
+     * the agent's proposal (or a run waiting or at work); `agentless` where the research has no agent now (F0, also
+     * after its 403); null: nothing said.
+     */
+    reviewRunOffered(s: LiveSession, g: ReviewGroup): 'run' | 'agentless' | null {
+        if (!s.features?.includes(TASK_REVIEW_RUN_FEATURE) || !researchDeviceAllows('review-run')) return null;
+        if (g.review.count - g.review.proposed <= 0 && !activeRun(g.review)) return null;
+        return researchAgentless(s.accepts) || agentlessSaid.has(s.researchId) ? 'agentless' : 'run';
+    },
+
+    /**
+     * The run's line under the band (§1, A3a–A3e): waiting to start; "Reconsidering 2 of 5" in bold with Stop (the
+     * research's own run says so); stopping; not finished with the research's reason; F0 without an agent.
+     */
+    reviewRunLineEl(s: LiveSession, g: ReviewGroup): HTMLElement | null {
+        const k = strings.research.reconsider;
+        const offered = this.reviewRunOffered(s, g);
+        const run = g.review.run;
+        const active = activeRun(g.review);
+        for (const id of [...stoppingRuns]) if (id !== active?.id) stoppingRuns.delete(id);
+        const line = el('p', 'rvw-line rvw-runline');
+        const status = (text: string, bold = false): HTMLElement => {
+            const span = line.appendChild(el('span'));
+            span.setAttribute('role', 'status');
+            if (bold) span.appendChild(el('b', undefined, text));
+            else span.textContent = text;
+            return span;
+        };
+        if (active) {
+            if (stoppingRuns.has(active.id)) status(k.stopping);
+            else if (active.state === 'queued') status(k.queued);
+            else {
+                status(ownRuns.has(active.id) ? k.running(active.done, active.total) : k.auto(active.done, active.total), true);
+                if (researchDeviceAllows('review-run') && this.reviewOffText(s) === null) {
+                    const stop = line.appendChild(el('span')).appendChild(el('button', 'link-button rvw-stop', k.stop));
+                    stop.type = 'button';
+                    stop.dataset.focusKey = 'rvw:stop';
+                    stop.onclick = () => void this.reviewRunStop(s, active.id);
+                }
+            }
+            return line;
+        }
+        if (run && (run.state === 'failed' || run.state === 'stopped') && run.reason) {
+            line.classList.add('rvw-line--warn');
+            line.appendChild(el('span', undefined, k.failed(strings.materials.quoted(run.reason))));
+            return line;
+        }
+        if (offered === 'agentless') {
+            line.appendChild(el('span', undefined, k.agentless));
+            return line;
+        }
+        return null;
+    },
+
+    /** The run's estimate for the list's print (asked once per print; null while asked or none said). */
+    reviewRunEstimate(s: LiveSession, g: ReviewGroup): [number, number] | null {
+        const key = `${s.researchId}:${g.review.rev}`;
+        if (runEstimates.has(key)) return runEstimates.get(key) ?? null;
+        if (this.reviewOffText(s) !== null) return null;
+        runEstimates.set(key, null);
+        void this.reviewEstimateAsk(s).then(est => {
+            // None said (no answer yet, the overview's window before the main window answers): asked again later.
+            if (!est) {
+                setTimeout(() => { if (runEstimates.get(key) === null) runEstimates.delete(key); }, ESTIMATE_AGAIN_MS);
+                return;
+            }
+            runEstimates.set(key, est);
+            this.renderResearchOverview();
+        });
+        return null;
+    },
+
+    /**
+     * Reconsider with the agent (§1): `POST review/run` as a tree check's run is asked (a task first in the queue,
+     * through the bridge, no terminal). Its state waits at once; a run at work already or nothing to reconsider:
+     * the status says it; no agent: F0; busy or silent: a toast with Try again.
+     */
+    async reviewRunStart(s: LiveSession): Promise<boolean> {
+        if (runAsking || activeRun(s.review)) return false;
+        const k = strings.research.reconsider;
+        runAsking = true;
+        this.renderResearchOverview();
+        const r = await this.reviewRunPost(s);
+        runAsking = false;
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId || now.ended) return false;
+        if (r.ok) {
+            ownRuns.add(r.run);
+            this.reviewNoteRun(now, r.run, r.task);
+            this.renderResearchOverview();
+            return true;
+        }
+        if (r.errorCode === 'review.agentless') agentlessSaid.add(s.researchId);
+        else if (r.errorCode === 'review.running' && r.run) this.reviewNoteRun(now, r.run, r.task ?? '');
+        else if (r.errorCode !== 'review.empty') {
+            const retry = directionRetryHelps(r);
+            this.showToast(`${k.run}: ${directionRefusedText(r)}`, TOAST_MS, {
+                kind: 'review-run',
+                ...(retry ? { action: { label: strings.busy.retry, run: () => { const t = researchSession(); if (t) void this.reviewRunStart(t); } } } : {}),
+            });
+        }
+        this.renderResearchOverview();
+        return false;
+    },
+
+    /** A run asked here or found at work: waiting in the band at once (the status brings its state). */
+    reviewNoteRun(s: LiveSession, id: string, task: string): void {
+        if (!s.review || s.review.run?.id === id) return;
+        s.review = {
+            ...s.review,
+            run: { id, state: 'queued', done: 0, total: Math.max(0, s.review.count - s.review.proposed), at: new Date().toISOString(), task },
+        };
+    },
+
+    /** Stop (§1): `POST review/stop`; the task in progress is finished ("Stopping…" until the research says the run's end). */
+    async reviewRunStop(s: LiveSession, run: string): Promise<boolean> {
+        if (stoppingRuns.has(run)) return false;
+        stoppingRuns.add(run);
+        this.renderResearchOverview();
+        const r = await this.reviewStopPost(s);
+        if (r.ok) return true;
+        stoppingRuns.delete(run);
+        this.showToast(`${strings.research.reconsider.stop}: ${directionRefusedText(r)}`, TOAST_MS, { kind: 'review-run' });
+        this.renderResearchOverview();
+        return false;
+    },
+
+    /** A run's end said by the status or the stream (once): its toast, for the research the overview acts on. */
+    reviewRunDone(s: LiveSession, run: ReviewRunInfo): void {
+        ownRuns.delete(run.id);
+        stoppingRuns.delete(run.id);
+        if (researchSession() !== s) return;
+        const n = run.done > 0 ? run.done : run.total;
+        this.showToast(strings.research.reconsider.doneToast(n), TOAST_MS, { kind: 'review-run' });
+        this.renderResearchOverview();
+    },
+
+    // ---- the bridge's writes (the overview's own window asks the main window for each: `review`) ----
+
+    /** `POST review` with the research's commit taken as the tree's own. */
+    async reviewPost(s: LiveSession, body: ReviewDecideBody): Promise<ReviewWriteResult<ReviewDecided>> {
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => postReview(s.bridge.base, body));
+        if (r.ok && r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        return r;
+    },
+
+    /** `POST review/undo` with the research's commit taken as the tree's own. */
+    async reviewUndoPost(s: LiveSession, undo: string): Promise<ReviewWriteResult<ReviewUndone>> {
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => undoReview(s.bridge.base, undo));
+        if (r.ok && r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        return r;
+    },
+
+    /** `POST review/run {}` (one ask: busy is said with Try again), the run's task taken as the tree's own commit. */
+    async reviewRunPost(s: LiveSession): Promise<ReviewWriteResult<ReviewRunAsked>> {
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await runReview(s.bridge.base);
+        if (r.ok && r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        this.researchStatusAfterWrite(s);
+        return r;
+    },
+
+    /** `POST review/stop`. */
+    async reviewStopPost(s: LiveSession): Promise<ReviewWriteResult<{ stopped: true }>> {
+        const r = await stopReview(s.bridge.base);
+        this.researchStatusAfterWrite(s);
+        return r;
+    },
+
+    /** `POST review/run {dry: true}`: the minutes from–to (null: none said). */
+    async reviewEstimateAsk(s: LiveSession): Promise<[number, number] | null> {
+        const r = await runReview(s.bridge.base, { dry: true });
+        return r.ok ? r.estimate.minutes : null;
+    },
+
+    /**
+     * A review write the overview's window asked for (`review`): written here, the main window's list and run
+     * kept as the window's will be, the outcome answered.
+     */
+    async reviewWindowWrite(s: LiveSession | null, w: ReviewWindowWrite): Promise<unknown> {
+        if (!s || s.ended || !s.bridge?.base) return windowSilent();
+        switch (w.do) {
+            case 'dry':
+                return this.reviewEstimateAsk(s);
+            case 'stop': {
+                const run = activeRun(s.review);
+                if (run) stoppingRuns.add(run.id);
+                const r = await this.reviewStopPost(s);
+                if (!r.ok && run) stoppingRuns.delete(run.id);
+                return r;
+            }
+            case 'run': {
+                const r = await this.reviewRunPost(s);
+                if (r.ok) {
+                    ownRuns.add(r.run);
+                    this.reviewNoteRun(s, r.run, r.task);
+                } else if (r.errorCode === 'review.agentless') agentlessSaid.add(s.researchId);
+                this.renderResearchOverview();
+                return r;
+            }
+            case 'undo': {
+                const r = await this.reviewUndoPost(s, w.undo);
+                if (r.ok) {
+                    this.reviewReadAgain(s, r.rev);
+                    this.researchStatusAfterWrite(s);
+                }
+                return r;
+            }
+            default: {
+                const r = await this.reviewPost(s, w);
+                if (r.ok) {
+                    this.reviewTakeGone(s, r);
+                    this.researchStatusAfterWrite(s);
+                } else if (r.errorCode === 'review.changed' || r.errorCode === 'review.none') this.reviewReadAgain(s, r.rev);
+                this.renderResearchOverview();
+                return r;
+            }
+        }
     },
 
     /**
@@ -487,8 +808,12 @@ export const reviewWaitingMethods = uiModule({
         }
         const busy = reviewRows.view(task);
         const problem = reviewProblems.get(task);
+        const run = s.review?.run;
         if (busy?.shown) actions.appendChild(el('p', 'dbk-line', busy.label));
-        else if (problem) {
+        else if (!problem && run?.state === 'running' && run.current === task) {
+            // N13: the agent on this task now; its buttons stay.
+            actions.appendChild(el('p', 'dbk-line rvw-agentrow', strings.research.reconsider.agentRow)).setAttribute('role', 'status');
+        } else if (problem) {
             const line = actions.appendChild(el('p', 'dbk-line dbk-line--refused', problem));
             line.setAttribute('role', 'status');
             const retry = reviewRetries.get(task);
@@ -575,23 +900,23 @@ export const reviewWaitingMethods = uiModule({
         reviewProblems.delete(task);
         reviewRetries.delete(task);
         redraw();
-        const head = await this.waitingHeadBeforeWrite(s);
-        const r = await withBusyRetry(() => postReview(s.bridge.base, { do: what, tasks: [task], ...(s.reviewRev ? { expect: s.reviewRev } : {}) }));
+        const r = await this.reviewPost(s, { do: what, tasks: [task], ...(s.reviewRev ? { expect: s.reviewRev } : {}) });
         await reviewRows.end(task);
-        if (researchSession() !== s || s.ended) return false;
+        // The overview's window takes a new copy of the session with each state of the main window: the same research.
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId || now.ended) return false;
         if (!r.ok) {
-            this.reviewRefused(s, task, r, () => void this.reviewDecide(item, what));
+            this.reviewRefused(now, task, r, () => void this.reviewDecide(item, what));
             return false;
         }
         const done = r.done.find(d => d.task === task) ?? r.done[0];
         const skipped = r.skipped.find(x => x.task === task);
         if (!done && skipped) {
             // Skipped by the research (the agent at work on it, not marked any more): said at the row.
-            this.reviewRefused(s, task, { ok: false, code: 'invalid', errorCode: skipped.code } as ReviewWriteRefused, () => void this.reviewDecide(item, what));
+            this.reviewRefused(now, task, { ok: false, code: 'invalid', errorCode: skipped.code } as ReviewWriteRefused, () => void this.reviewDecide(item, what));
             return false;
         }
-        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
-        this.reviewTakeGone(s, r);
+        this.reviewTakeGone(now, r);
         redraw();
         if (done) {
             const t = k.toast;
@@ -609,7 +934,7 @@ export const reviewWaitingMethods = uiModule({
                 } : {}),
             });
         }
-        this.researchStatusAfterWrite(s);
+        this.researchStatusAfterWrite(now);
         return true;
     },
 
@@ -659,17 +984,16 @@ export const reviewWaitingMethods = uiModule({
     async reviewUndo(undo: string, said: (text: string, final?: boolean) => void): Promise<boolean> {
         const s = researchSession();
         if (!s) return false;
-        const head = await this.waitingHeadBeforeWrite(s);
-        const r = await withBusyRetry(() => undoReview(s.bridge.base, undo));
-        if (researchSession() !== s || s.ended) return false;
+        const r = await this.reviewUndoPost(s, undo);
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId || now.ended) return false;
         if (!r.ok) {
             said(r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none' ? strings.research.reconsider.undoLate : directionRefusedText(r),
                 r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none');
             return false;
         }
-        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
-        this.reviewReadAgain(s, r.rev);
-        this.researchStatusAfterWrite(s);
+        this.reviewReadAgain(now, r.rev);
+        this.researchStatusAfterWrite(now);
         return true;
     },
 });

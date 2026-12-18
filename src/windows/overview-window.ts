@@ -32,6 +32,7 @@ import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-
 import { queueQuery, type QueueFilter } from '../research-queue-pages.js';
 import { sanitizeQueueBulkRequest, type QueueBulkRequest } from '../research-queue-bulk.js';
 import { readDiaryQuery, type DiaryQuery } from '../research-diary.js';
+import { readReviewWindowWrite, type ReviewWindowWrite } from '../research-review-write.js';
 import { calendarDay } from '../research-waiting-write.js';
 import type { KnowsHouseRow } from '../knows-houses.js';
 
@@ -163,6 +164,11 @@ export interface OverviewExtras {
      * `why`: none of them can be answered here. Absent or null: none lit.
      */
     waitingFocus?: { ids: string[]; why: boolean } | null;
+    /**
+     * Runs of the agent reconsidering tasks (spec 194 U4 §1) as the main window knows them: asked there, asked to
+     * stop, refused for want of an agent (by research). Absent: none.
+     */
+    review?: { own: string[]; stopping: string[]; agentless: string[] } | null;
 }
 
 /** The tree's verification as the overview's "Verifying" block draws it. */
@@ -549,7 +555,12 @@ export type OverviewAction =
     /** "Task for the agent…" in the queue's heading (spec 173 U4 §9): the dialog opened in the main window. */
     | { action: 'agent-task'; args: Record<string, never> }
     /** "Show changes" of a task for the agent (spec 173 U4 §6): its overview opened in the main window. */
-    | { action: 'agent-task-changes'; args: { task: string } };
+    | { action: 'agent-task-changes'; args: { task: string } }
+    /**
+     * Tasks to reconsider (spec 194 U4 §1, §2): a decision, its Undo, the agent's run, its estimate or its Stop,
+     * written by the main window through its bridge and answered with the bridge's outcome.
+     */
+    | { action: 'review'; args: ReviewWindowWrite };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -563,6 +574,7 @@ export const OVERVIEW_ACTION_IDS = [
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
+    'review',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -651,6 +663,10 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         }
         case 'agent-task':
             return { action, args: {} };
+        case 'review': {
+            const w = readReviewWindowWrite(args);
+            return w ? { action, args: w } : null;
+        }
         case 'agent-task-changes':
             return str(a.task) && a.task.length <= 200 ? { action, args: { task: a.task } } : null;
         case 'show-person':
