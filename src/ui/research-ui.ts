@@ -67,7 +67,7 @@ import {
     ResearchLinkAction, ResearchLinkParams, LiveBridgeUrls, LiveStatus, LiveChange, LiveWorker, LiveWaiting,
     LiveQueueItem, LiveSpend, LiveIntake, LiveDirection, LiveBusy, LiveRunWire, LiveRunEnded, LiveRunLimits, LiveAgent, LiveWork, ResearchCaps, BrowserInfo, LiveOffLine, LiveBooks, ResearchHeaderInfo, ExportXrefs, ResearchAccepts, statusAgentless,
     LiveQueueCounts, QUEUE_PAGE_FEATURE, QUEUE_SEARCH_FEATURE, type QueueTaskKind,
-    researchLinkMark, researchUrlMark, researchMediaKeys, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
+    researchLinkMark, researchMarkNone, researchUrlMark, researchMediaKeys, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
 import { keepTreeOwn } from '../research-keep.js';
@@ -7837,7 +7837,7 @@ export const researchUiMethods = uiModule({
                 ['review-drop', k.menuDrop, () => this.showOverviewReview({ ask: task })],
             ];
             for (const [what, label, run] of rows) {
-                const item = setResearchActionLabel(el('div', 'context-menu-item'), label, 'none');
+                const item = setResearchActionLabel(el('div', 'context-menu-item'), label, researchMarkNone());
                 item.setAttribute('role', 'menuitem');
                 item.tabIndex = -1;
                 item.dataset.action = what;

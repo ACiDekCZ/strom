@@ -81,6 +81,7 @@ function fakeUi() {
         researchLinkAvailable: () => true,
         viewLinkOffersFor: () => [],
         researchVariantSourcesHtml: () => null,
+        researchHypothesisReviewHtml: () => '',
     };
 }
 
