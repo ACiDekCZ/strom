@@ -29715,7 +29715,9 @@
         button.primary.dbk-run[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
         button.primary.dbk-run:focus-visible, .link-button.dbk-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         @container (min-width: 520px) {
+            /* Sized by their labels: from a zero basis the longest label wrapped in a row with room to spare. */
             .dbk-seg.sel-seg { width: auto; align-self: flex-start; }
+            .dbk-seg > .dbk-choice { flex: 1 1 auto; }
         }
         @media (hover: hover) {
             .dbk-seg > .dbk-choice:not(:disabled):not([aria-checked="true"]):hover { background: var(--hover-bg); }

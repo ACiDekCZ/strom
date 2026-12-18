@@ -140,6 +140,21 @@ test.describe('tasks to reconsider, several at once', () => {
         await expect(bar(page)).toHaveClass(/dbk-bar--sheet/);
         await expect(bar(page).locator('button.dbk-run')).toBeVisible();
     });
+
+    test('a phone held sideways: the bar\'s choices each on one line (sized by their labels)', async ({ page }) => {
+        await page.setViewportSize({ width: 844, height: 390 });
+        await setup(page);
+        await box(page, 'T0412').check();
+        const choices = bar(page).locator('.dbk-choice');
+        await expect(choices).toHaveText(['As proposed', 'Keep', 'Drop']);
+        // A label of two lines (from a zero flex basis in a bar with room to spare) has two line tops.
+        const lines = await choices.evaluateAll(els => els.map(e => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size;
+        }));
+        expect(lines).toEqual([1, 1, 1]);
+    });
 });
 
 test.describe('tasks to reconsider and the other groups', () => {
