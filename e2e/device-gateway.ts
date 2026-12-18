@@ -10,7 +10,8 @@ import {
 import { openMediaBody, mediaBlockCount } from '../src/device/media-blocks';
 import { MEDIA_BLOCK } from '../src/device/device-crypto';
 import { answerMove, answerReview, type FakeMoves, type FakeReview } from './research-bridge';
-export { glanceReview } from './research-bridge';
+import { glanceReview } from './research-bridge';
+export { glanceReview };
 
 /**
  * A fake gateway of the research's devices (spec 094 P3) for the browser
@@ -198,8 +199,17 @@ export interface FakeGateway {
      * `review/stop` are the computer's only (403 device.action). The glance's part: `fakeGlance(tree, glanceReview(r))`.
      */
     review?: FakeReview;
-    /** A child's move (`hypothesis.move` in `features`): `device/hypothesis/<H>/move` answered by them (answerMove). */
+    /**
+     * A child's move (`hypothesis.move` in `features`): `device/hypothesis/<H>/move` answered by them (answerMove);
+     * GET status's device actions then name `hypothesis.decide` (the gateway's decision of a hypothesis).
+     */
     moves?: FakeMoves;
+    /**
+     * The research's waiting items as `/status` says them (e.g. `waitingMoveOf(…)`): `GET status/waiting` answers them
+     * (`{part, rev, head, waiting}`), the glance's `waiting` is made of them (glanceWaitingOf), a move answered takes its
+     * items out. Unset: neither (the glance's own `waiting`).
+     */
+    waiting?: Record<string, unknown>[];
     /** The research's version the review and move writes make (moves on with each). */
     head?: string;
 }
@@ -278,6 +288,19 @@ export function fakeWaiting(at: (min: number) => string): { n: number; items: Re
             { id: 'T0013', kind: 'web', section: 'web', phase: 'todo', what: 'Census 1921, Mlýnky 14', at: at(400), group: { key: 'web', name: 'Web', kind: 'web' }, do: ['answer'] },
         ],
     };
+}
+
+/** A waiting item of `/status` as the glance says it (its `actions` as `do`; a move's fields stay in the status's part). */
+export function glanceWaitingOf(w: Record<string, unknown>): Record<string, unknown> {
+    const { actions, hypothesis, variant, from, to, fromParents, toParents, ...rest } = w;
+    const move = w.kind === 'move' || w.kind === 'moved';
+    return { ...rest, ...(move ? {} : { hypothesis, variant, from, to, fromParents, toParents }), do: Array.isArray(actions) ? actions : [] };
+}
+
+/** A tunnelled request's body as JSON (the app sends it as its text); none or not JSON: null. */
+function jsonOf(b: unknown): unknown {
+    if (typeof b !== 'string') return b ?? null;
+    try { return JSON.parse(b); } catch { return null; }
 }
 
 function readBody(req: IncomingMessage): Promise<Buffer> {
@@ -468,12 +491,21 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 const tree = gw.trees.find(x => x.id === r.tree);
                 const features = [...STATUS.features, ...(gw.glance ? ['glance'] : []), ...(gw.finds ? ['finds', 'finds.person'] : []),
                     ...(gw.agent ? ['device.agent'] : []), ...gw.features];
-                const actions = ['device.rename', 'device.unpair', ...(gw.agent?.start ? ['agent.start'] : []), ...(gw.agent?.bridge ? ['agent.bridge'] : [])];
+                const actions = ['device.rename', 'device.unpair', ...(gw.agent?.start ? ['agent.start'] : []), ...(gw.agent?.bridge ? ['agent.bridge'] : []),
+                    ...(gw.moves ? ['hypothesis.decide'] : [])];
                 reply = { s: 200, body: { ...STATUS, features, tree: { id: r.tree, name: tree?.name ?? 'Pýchavkovi z Mlýnků' },
                     device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others } } };
             }
             else if (r.p === 'glance' && r.m === 'GET' && gw.glance) {
-                reply = { s: 200, body: typeof gw.glance === 'function' ? (gw.glance as (tree: string) => unknown)(r.tree) : gw.glance };
+                const body = typeof gw.glance === 'function' ? (gw.glance as (tree: string) => unknown)(r.tree) : gw.glance;
+                // The tasks to look at again and what waits, as the research's state is now (spec 194 U4 §6).
+                const more = body && typeof body === 'object' && !Array.isArray(body) ? {
+                    ...(gw.review && !('review' in body) ? glanceReview(gw.review) : {}),
+                    ...(gw.waiting ? { waiting: { n: gw.waiting.length, items: gw.waiting.map(glanceWaitingOf) } } : {}),
+                } : {};
+                reply = { s: 200, body: Object.keys(more).length ? { ...(body as Record<string, unknown>), ...more } : body };
+            } else if (r.p === 'status/waiting' && r.m === 'GET' && gw.waiting) {
+                reply = { s: 200, body: { part: 'waiting', rev: `w${gw.waiting.length}-${gw.head ?? '3c7a9e1f05b2'}`, head: gw.head ?? '3c7a9e1f05b2', waiting: gw.waiting } };
             } else if (r.p === 'finds' && r.m === 'GET' && gw.finds) {
                 const q = r.q ?? {};
                 reply = { s: 200, body: typeof gw.finds === 'function' ? (gw.finds as (tree: string, q: Record<string, string>) => unknown)(r.tree, q) : gw.finds };
@@ -493,13 +525,13 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 gw.devices = gw.devices.filter(d => d.id !== device.id);
                 reply = { s: 200, body: { unpaired: true } };
             }
-            else if (gw.review && (r.p === 'review/run' || r.p === 'review/stop')) reply = { s: 403, body: { code: 'device.action', action: 'link.review' } };
+            else if (gw.review && (r.p === 'review/run' || r.p === 'review/stop')) reply = { s: 403, body: { code: 'device.computer-only', action: r.p === 'review/stop' ? 'review.stop' : 'review.run' } };
             else if (gw.review && /^review(\/undo)?$/.test(r.p)) {
-                const a = answerReview(gw.review, gw.features, r.m, r.p, r.b ?? null, commitHere);
+                const a = answerReview(gw.review, gw.features, r.m, r.p, jsonOf(r.b), commitHere);
                 if (a) reply = { s: a.status, body: a.body };
             }
             else if (gw.moves && /^device\/hypothesis\/H\d+\/move$/.test(r.p)) {
-                const a = answerMove(gw.moves, gw.features, r.m, r.p, r.b ?? null, commitHere);
+                const a = answerMove(gw.moves, gw.features, r.m, r.p, jsonOf(r.b), commitHere, gw);
                 if (a) reply = { s: a.status, body: a.body };
             }
             if (reply) { /* answered above */ }

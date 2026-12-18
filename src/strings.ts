@@ -4608,6 +4608,8 @@ const stringsEN = {
             group: 'Tasks to reconsider',
             sum: (n: number, p: number) => `${nEn(n, 'task', 'tasks')} · ${p} with the agent's proposal`,
             sumNone: (n: number) => `${nEn(n, 'task', 'tasks')} · no proposals`,
+            proposed: (p: number) => `${p} with the agent's proposal`,
+            proposedNone: 'no proposals',
             change: {
                 hypothesis: (h: string, v: string) => `Hypothesis ${h} decided: ${v}`,
                 hypothesisOpen: (h: string) => `Hypothesis ${h} reopened`,
@@ -20833,6 +20835,8 @@ const stringsCZ: StringsType = {
             group: 'Úkoly k přehodnocení',
             sum: (n: number, p: number) => `${nCs(n, 'úkol', 'úkoly', 'úkolů')} · ${p} s návrhem agenta`,
             sumNone: (n: number) => `${nCs(n, 'úkol', 'úkoly', 'úkolů')} · bez návrhů`,
+            proposed: (p: number) => `${p} s návrhem agenta`,
+            proposedNone: 'bez návrhů',
             change: {
                 hypothesis: (h: string, v: string) => `Hypotéza ${h} rozhodnuta: ${v}`,
                 hypothesisOpen: (h: string) => `Hypotéza ${h} znovu otevřena`,
@@ -36642,6 +36646,8 @@ const stringsDE: StringsType = {
             group: 'Aufgaben zur Überprüfung',
             sum: (n: number, p: number) => `${nDe(n, 'Aufgabe', 'Aufgaben')} · ${p} mit Vorschlag des Agenten`,
             sumNone: (n: number) => `${nDe(n, 'Aufgabe', 'Aufgaben')} · ohne Vorschläge`,
+            proposed: (p: number) => `${p} mit Vorschlag des Agenten`,
+            proposedNone: 'ohne Vorschläge',
             change: {
                 hypothesis: (h: string, v: string) => `Hypothese ${h} entschieden: ${v}`,
                 hypothesisOpen: (h: string) => `Hypothese ${h} wieder geöffnet`,

@@ -28,7 +28,9 @@ import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResea
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
+    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting,
 } from '../research-link.js';
+import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
 
 // ——— features ———
@@ -54,6 +56,12 @@ export interface DeviceResearchFeatures {
     takeBack?: boolean;
     /** The answer goes first in the queue and a file before its text says so (`waiting.answer.edit`, spec 185). */
     answerEdit?: boolean;
+    /** A child's move after a hypothesis decided waits among the hypotheses (`hypothesis.move` with `waiting.groups`, spec 194 U4 §5). */
+    move?: boolean;
+    /** Tasks to look at again (`task.review`, spec 194 U4 §6). */
+    review?: boolean;
+    /** The research has no agent now (its `accepts`: an archive, or waiting for an agent to be chosen). */
+    agentless?: boolean;
 }
 
 /** The features of a `/status` (its `features`, or the list itself); anything else: none. */
@@ -61,6 +69,8 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
     const list = Array.isArray(statusOrFeatures) ? statusOrFeatures : asRecord(statusOrFeatures)?.features;
     const has = new Set(Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string') : []);
     const finds = has.has(FINDS_FEATURE);
+    const accepts = Array.isArray(statusOrFeatures) ? null : sanitizeAccepts(asRecord(statusOrFeatures)?.accepts);
+    const agentless = accepts?.mode === 'archive' || accepts?.agentHere === false;
     return {
         glance: has.has(GLANCE_FEATURE),
         peopleSearch: has.has(PEOPLE_SEARCH_FEATURE),
@@ -70,6 +80,9 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has('run.finish') ? { runFinish: true } : {}),
         ...(has.has(TASK_TAKE_BACK_FEATURE) ? { takeBack: true } : {}),
         ...(has.has(WAITING_ANSWER_EDIT_FEATURE) ? { answerEdit: true } : {}),
+        ...(has.has(HYPOTHESIS_MOVE_FEATURE) && has.has(WAITING_GROUPS_FEATURE) ? { move: true } : {}),
+        ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
+        ...(agentless ? { agentless: true } : {}),
     };
 }
 
@@ -702,6 +715,22 @@ export function sanitizeAnsweredQueue(value: unknown): DeviceAnsweredTask[] {
 export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | null): Promise<DeviceAnsweredTask[] | null> {
     const part = await readJson('status/queue', treeId, signal);
     return asRecord(part) && Array.isArray(asRecord(part)!.queue) ? sanitizeAnsweredQueue(part) : null;
+}
+
+/**
+ * The moves of a child waiting (feature `hypothesis.move`, spec 194 U4 §5): the status's waiting part (`GET
+ * status/waiting`), its `move` / `moved` items with their families by ID (the glance says the item, not the
+ * families). Null: not answered (what is shown stays).
+ */
+export async function readWaitingMoves(treeId: string, signal?: AbortSignal | null): Promise<Map<string, ChildMove> | null> {
+    const part = asRecord(await readJson('status/waiting', treeId, signal));
+    if (!part || !Array.isArray(part.waiting)) return null;
+    const out = new Map<string, ChildMove>();
+    for (const w of sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true)) {
+        const m = childMoveOfWaiting(w);
+        if (m) out.set(w.id, m);
+    }
+    return out;
 }
 
 // ——— the last state kept (§8, D6) ———

@@ -108,6 +108,7 @@
   {"method": "POST", "route": "device/hypothesis/<hypothesis>", "body": {"proposed": true}, "device": "gateway"},
   {"method": "POST", "route": "device/hypothesis/<hypothesis>/move", "body": {"do": "move"}, "device": "gateway"},
   {"method": "POST", "route": "device/hypothesis/<hypothesis>/move", "body": {"do": "keep"}, "device": "gateway"},
+  {"method": "POST", "route": "device/hypothesis/<hypothesis>/move", "body": {"do": "undo"}, "device": "gateway"},
   {"method": "POST", "route": "device/sync/<input>/undo", "body": {"dry": true}, "device": "gateway"},
   {"method": "POST", "route": "device/sync/<input>/undo", "body": {}, "device": "gateway"},
   {"method": "GET", "route": "device", "device": "gateway"},

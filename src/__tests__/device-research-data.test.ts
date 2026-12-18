@@ -26,7 +26,7 @@ vi.mock('../device/device-connection', () => ({
 import {
     sanitizeGlance, sanitizeFinds, sanitizePeopleHits, sanitizeResearchState, deviceResearchFeatures, findsPath, peopleQueryOk,
     searchPeople, readGlance, readFinds, readDeviceResearch, heldResearchState, keepResearchState, watchDeviceResearch,
-    readAnsweredQueue, sanitizeAnsweredQueue,
+    readAnsweredQueue, sanitizeAnsweredQueue, readWaitingMoves,
     PEOPLE_SEARCH_MAX, type DeviceResearchState,
 } from '../device/device-research-data';
 import {
@@ -121,6 +121,18 @@ describe('device research data: features', () => {
         expect(deviceResearchFeatures(['finds.person'])).toEqual({ glance: false, peopleSearch: false, finds: false, findsPerson: false });
         expect(deviceResearchFeatures(null)).toEqual({ glance: false, peopleSearch: false, finds: false, findsPerson: false });
         expect(deviceResearchFeatures({ features: 'glance' }).glance).toBe(false);
+    });
+
+    it('a child\'s move with hypothesis.move and waiting.groups, tasks to reconsider with task.review; no agent now by accepts (spec 194 U4)', () => {
+        const base = { glance: true, peopleSearch: false, finds: false, findsPerson: false };
+        expect(deviceResearchFeatures({ features: ['glance', 'hypothesis.move', 'waiting.groups', 'task.review'] })).toEqual({ ...base, move: true, review: true });
+        // The move's item is a group's: without waiting.groups, no move.
+        expect(deviceResearchFeatures({ features: ['glance', 'hypothesis.move'] })).toEqual(base);
+        expect(deviceResearchFeatures({ features: ['glance'], accepts: { mode: 'research', agentHere: false } }).agentless).toBe(true);
+        expect(deviceResearchFeatures({ features: ['glance'], accepts: { mode: 'archive' } }).agentless).toBe(true);
+        expect(deviceResearchFeatures({ features: ['glance'], accepts: { mode: 'research' } }).agentless).toBeUndefined();
+        // A list alone says no accepts.
+        expect(deviceResearchFeatures(['glance', 'task.review'])).toEqual({ ...base, review: true });
     });
 });
 
@@ -289,6 +301,35 @@ describe('device research data: the answered tasks of the queue (spec 185 §7)',
         expect(await readAnsweredQueue(TREE)).toBeNull();
         answers = { 'status/queue': { status: 503, body: { code: 'research.busy' } } };
         expect(await readAnsweredQueue(TREE)).toBeNull();
+    });
+});
+
+describe('device research data: the moves of a child waiting (spec 194 U4 §5)', () => {
+    const group = { key: 'hypotheses', name: 'Hypotézy', kind: 'other' };
+    const MOVE = { hypothesis: 'H0012', variant: 'B', person: 'P0003', from: 'F0001', to: 'F0002', fromParents: ['P0001', 'P0002'], toParents: ['P0004', 'P0005'] };
+    const PART = { part: 'waiting', rev: 'w1', head: '4d8b0f2a16c3', waiting: [
+        { id: 'W-M-H0012-P0003', what: 'Přesunout dítě', at: '2026-12-17T14:05:00Z', kind: 'move', section: 'decide', group, phase: 'todo', actions: [], ...MOVE },
+        { id: 'W-MV-H0013-P0007', what: 'Dítě přesunuto', at: '2026-12-17T14:06:00Z', kind: 'moved', section: 'decide', group, phase: 'todo', actions: [],
+            ...MOVE, hypothesis: 'H0013', person: 'P0007' },
+        { id: 'T0012', what: 'Letter to the parish of Mlýnky', at: '2026-12-17T10:00:00Z', kind: 'letter', section: 'letter', group, phase: 'todo', actions: ['answer'] },
+    ] };
+
+    it('reads the status\'s waiting part: its move and moved items by ID with their families; nothing else', async () => {
+        answers = { 'status/waiting': { status: 200, body: PART } };
+        const moves = await readWaitingMoves(TREE);
+        expect(fetchCalls).toEqual([{ path: 'status/waiting', tree: TREE }]);
+        expect([...moves!.keys()]).toEqual(['W-M-H0012-P0003', 'W-MV-H0013-P0007']);
+        expect(moves!.get('W-M-H0012-P0003')).toEqual({ kind: 'move', ...MOVE });
+        expect(moves!.get('W-MV-H0013-P0007')).toMatchObject({ kind: 'moved', hypothesis: 'H0013', person: 'P0007', from: 'F0001', to: 'F0002' });
+    });
+
+    it('none waiting: empty; an older research or a refusal: null (what is shown stays)', async () => {
+        answers = { 'status/waiting': { status: 200, body: { part: 'waiting', rev: 'w0', head: 'x', waiting: [] } } };
+        expect((await readWaitingMoves(TREE))?.size).toBe(0);
+        answers = {};
+        expect(await readWaitingMoves(TREE)).toBeNull();
+        answers = { 'status/waiting': { status: 503, body: { code: 'research.busy' } } };
+        expect(await readWaitingMoves(TREE)).toBeNull();
     });
 });
 

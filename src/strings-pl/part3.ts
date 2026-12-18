@@ -1499,6 +1499,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             group: 'Zadania do ponownej oceny',
             sum: (n: number, p: number) => `${nPl(n, 'zadanie', 'zadania', 'zadań')} · ${p} z propozycją agenta`,
             sumNone: (n: number) => `${nPl(n, 'zadanie', 'zadania', 'zadań')} · bez propozycji`,
+            proposed: (p: number) => `${p} z propozycją agenta`,
+            proposedNone: 'bez propozycji',
             change: {
                 hypothesis: (h: string, v: string) => `Hipoteza ${h} rozstrzygnięta: ${v}`,
                 hypothesisOpen: (h: string) => `Hipoteza ${h} ponownie otwarta`,

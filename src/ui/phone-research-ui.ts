@@ -23,7 +23,7 @@ import { MQ_PHONE_BAR } from '../breakpoints.js';
 import { chosenTreeId, chooseTree, computerLabelOf, findsSeenAt, markFindsSeen, pairingNow } from '../device/device-store.js';
 import { retryDeviceConnection } from '../device/device-connection.js';
 import {
-    heldResearchState, readAnsweredQueue, readDeviceResearch, readDeviceResearchFeatures, readFinds, watchDeviceResearch,
+    heldResearchState, readAnsweredQueue, readDeviceResearch, readDeviceResearchFeatures, readFinds, readWaitingMoves, watchDeviceResearch,
     type DeviceAnsweredTask,
     type DeviceFindGroup, type DeviceFindLine, type DeviceFinds,
     type DeviceGlance, type DeviceGlanceLine, type DeviceGlanceNow, type DeviceGlanceWaiting, type DeviceResearchFeatures, type DeviceResearchState,
@@ -54,6 +54,11 @@ import {
     queueAnswerOutcome, rememberOwnAnswer, type QueueAnswerOutcome,
 } from './queue-answered-core.js';
 import { waitingAsk } from '../research-waiting.js';
+import { postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
+import { postReview, type ReviewDecided, type ReviewDo, type ReviewWriteResult } from '../research-review-write.js';
+import { childMoveRefusedText, type ChildMove } from '../child-move.js';
+import type { ReviewItem } from '../research-link.js';
+import { phoneMoveNames, phoneReviewActs, phoneReviewAll, phoneReviewChangeNote, phoneReviewLeadMeta } from './phone-review.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { formatLiveClock, formatWaitingSince } from '../live-time.js';
@@ -115,6 +120,16 @@ let shownState: DeviceResearchState | null = null;
  * data (the status's queue part), never kept on the device; null: not read (or not offered).
  */
 let answeredQueue: { tree: string; tasks: DeviceAnsweredTask[] } | null = null;
+/** The moves of a child waiting, with their families (spec 194 U4 §5: the status's waiting part, by item ID). */
+let waitingMoves: { tree: string; moves: Map<string, ChildMove> } | null = null;
+/** A move asked under its row (its item's ID): the sentence of what changes, Move and Cancel. */
+let moveAsking: string | null = null;
+/** Tasks to look at again decided here (`tree|T…`): their rows go before the research says it. */
+const reviewGone = new Set<string>();
+/** "All as proposed" asked under the leading item (its tree): the sentence, Do and Cancel. */
+let reviewAllAsking: string | null = null;
+/** What the gateway refused on this device as the computer's only (a move, a task's decision): their buttons go. */
+const phoneComputerOnly = new Set<'move' | 'review'>();
 /** "Take back" asked under an answered task's row (its ID): its confirmation, busy, what failed. */
 const answeredUndo = new Map<string, { busy: boolean; error: string }>();
 /** Without the computer (§8 point 1): the last state shown, its actions grey; the dock goes on. */
@@ -647,11 +662,13 @@ export const PHONE_WAITING_MAX = 5;
 const WAITING_ANSWERED_KEEP_MS = 10 * 60_000;
 
 /** What an item of Waiting is (its tag and its actions). */
-export type PhoneWaitingKind = 'task' | 'branch' | 'hypothesis' | 'conflict';
+export type PhoneWaitingKind = 'task' | 'branch' | 'hypothesis' | 'conflict' | 'move';
 
 /** An item's kind by what the research says of it (its kind or section, else its ID: T…, W-B-…, H…). */
 export function phoneWaitingKind(w: Pick<DeviceGlanceWaiting, 'id' | 'kind' | 'section' | 'hypothesis'>): PhoneWaitingKind {
     const k = `${w.kind}|${w.section}`;
+    // A child's move after a hypothesis decided, offered or done by an agent (spec 194 U4 §5).
+    if (w.kind === 'move' || w.kind === 'moved' || /^W-MV?-H\d/.test(w.id)) return 'move';
     if (w.hypothesis || /(^|\|)hypothesis(\||$)/.test(k) || /^H\d/.test(w.id)) return 'hypothesis';
     if (/(^|\|)branch(\||$)/.test(k) || w.id.startsWith('W-B-')) return 'branch';
     if (/(^|\|)conflict(\||$)/.test(k)) return 'conflict';
@@ -670,6 +687,7 @@ const WAITING_ACTION_ORDER: Record<PhoneWaitingKind, readonly DeviceWaitingDo[]>
     branch: ['line', 'keep', 'never'],
     hypothesis: ['decide'],
     conflict: ['keep'],
+    move: [],
 };
 
 /**
@@ -967,7 +985,7 @@ function phoneWaitingFind(id: string): { item: DeviceGlanceWaiting; here?: Waiti
 /** What a row of Waiting shows. */
 /** A button of an item: an action through the bridge (`waiting-do`), or the agent started on the computer (`waiting-agent`). */
 interface WaitingAct {
-    do: DeviceWaitingDo | PhoneWaitingAgent | PhoneWaitingDay;
+    do: DeviceWaitingDo | PhoneWaitingAgent | PhoneWaitingDay | PhoneWaitingMove;
     label: string;
     cls: string;
     /** The label with its mark (trusted markup), for the agent's buttons. */
@@ -977,6 +995,9 @@ interface WaitingAct {
 
 /** A sent request's day changed here (spec 149 K2.1; only with `waiting.sentDay`): the app's own action, not the research's `do`. */
 export type PhoneWaitingDay = 'sent-day';
+
+/** A child's move (spec 194 U4 §5): Move asked, done or cancelled, Leave; an agent's move undone or kept. */
+export type PhoneWaitingMove = 'move-ask' | 'move-go' | 'move-cancel' | 'move-keep' | 'move-undo' | 'move-stay';
 
 /** The agent's work on an item (§5, §10): a task talked over, a conflict left to the agent. */
 export type PhoneWaitingAgent = 'discuss' | 'leave';
@@ -1014,6 +1035,8 @@ interface WaitingRowData {
     /** Without the computer: its actions grey (§8 point 1). */
     locked?: boolean;
     problem?: string;
+    /** A child's move (its buttons' words are long: they wrap). */
+    move?: true;
 }
 
 const WAITING_TAGS: Record<PhoneWaitingKind, () => string> = {
@@ -1021,6 +1044,7 @@ const WAITING_TAGS: Record<PhoneWaitingKind, () => string> = {
     branch: () => strings.deviceResearch.kindBranch,
     hypothesis: () => strings.deviceResearch.kindHypothesis,
     conflict: () => strings.deviceResearch.kindConflict,
+    move: () => strings.deviceResearch.kindHypothesis,
 };
 
 /** A button's words and look by the action. */
@@ -1039,6 +1063,56 @@ function waitingActLabel(d: DeviceWaitingDo): { label: string; cls: string } {
     }
 }
 
+/** What a move's row needs besides its item: its families (null: not read), Move asked, whether this device may move. */
+export interface PhoneMoveRow { m: ChildMove | null; asking: boolean; allowed: boolean }
+
+/**
+ * A move's row (spec 194 U4 §5, K5.1): what is offered ("Move … as hypothesis H – B says") or what an agent's
+ * decision did, the family now and the other; "Move to the family …" (asked under the row first) and Leave, or
+ * Undo and Keep. Through the gateway as the hypothesis' decision: no mark. Its families not read: the research's
+ * sentence alone, no buttons.
+ */
+function phoneMoveRowData(item: DeviceGlanceWaiting, here: WaitingHere | undefined, o: {
+    g: DeviceGlance; lang: string; now: number; seen: string | null; locked?: boolean; move?: PhoneMoveRow;
+}): WaitingRowData {
+    const c = strings.research.childMove;
+    const since = formatWaitingSince(Date.parse(item.at), o.now, o.lang, { justNow: strings.research.justNow, yesterday: strings.live.waitingSinceYesterday });
+    const m = o.move?.m ?? null;
+    let text = item.what;
+    let meta = since;
+    let note: string | undefined;
+    const acts: WaitingAct[] = [];
+    if (m) {
+        const n = phoneMoveNames(m, o.g.people);
+        text = m.kind === 'moved' ? c.movedWhat(n.child, m.hypothesis, m.variant) : c.what(n.child, m.hypothesis, m.variant);
+        meta = [m.kind === 'moved' ? c.was(n.from) : c.now(n.from), since].filter(Boolean).join(' · ');
+        note = m.kind === 'moved' ? c.now(n.to) : c.by(m.variant, n.to);
+        if (o.move?.allowed && !here?.gone) {
+            if (m.kind === 'moved') {
+                acts.push({ do: 'move-undo', label: c.undo, cls: 'is-outline' }, { do: 'move-stay', label: c.stay, cls: 'is-link' });
+            } else if (o.move.asking) {
+                note = c.ask(n.child, n.from, n.to, m.hypothesis);
+                acts.push({ do: 'move-go', label: c.go, cls: 'is-outline' }, { do: 'move-cancel', label: strings.research.reconsider.cancel, cls: 'is-link' });
+            } else {
+                acts.push({ do: 'move-ask', label: c.move(n.to), cls: 'is-outline' }, { do: 'move-keep', label: c.leave, cls: 'is-link' });
+            }
+        }
+    }
+    return {
+        id: item.id,
+        tag: WAITING_TAGS.move(),
+        isNew: !here && waitingIsNew(item.at, o.seen, o.now),
+        text,
+        meta,
+        ...(note ? { note } : {}),
+        acts,
+        busy: waitingWriting.has(item.id),
+        locked: !!o.locked,
+        ...(waitingProblems.has(item.id) ? { problem: waitingProblems.get(item.id) } : {}),
+        move: true,
+    };
+}
+
 /** A row's data from the item and what was done here. */
 export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere | undefined, o: {
     g: DeviceGlance; lang: string; now: number; seen: string | null; pc: string; allows: (d: DeviceWaitingDo) => boolean; locked?: boolean;
@@ -1046,9 +1120,12 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
     sentDay?: boolean;
     /** The agent's link of the item (absent: none here, e.g. an archive). */
     agent?: (what: PhoneWaitingAgent) => string | null;
+    /** A child's move: its families and what may be done here (spec 194 U4 §5). */
+    move?: PhoneMoveRow;
 }): WaitingRowData {
     const r = strings.deviceResearch;
     const kind = phoneWaitingKind(item);
+    if (kind === 'move') return phoneMoveRowData(item, here, o);
     const clock = (iso: string): string => formatLiveClock(Date.parse(iso), o.now, o.lang);
     const since = formatWaitingSince(Date.parse(item.at), o.now, o.lang, { justNow: strings.research.justNow, yesterday: strings.live.waitingSinceYesterday });
     const phase = here?.phase ?? item.phase;
@@ -1161,9 +1238,156 @@ function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
     acts.hidden = !d.acts.length;
     for (const b of Array.from(acts.children) as HTMLButtonElement[]) b.disabled = d.busy || !!d.locked;
     row.classList.toggle('is-busy', d.busy);
+    row.classList.toggle('mvc-pitem', !!d.move);
     const problem = row.querySelector<HTMLElement>('.phone-wait__problem')!;
     setText(problem, d.problem ?? '');
     problem.hidden = !d.problem;
+}
+
+// ——— Tasks to reconsider (spec 194 U4 §6) ———
+
+/** The tasks to look at again on the screen: the research's (`task.review`), those decided here left out; none in an archive. */
+function phoneReviewShown(g: DeviceGlance | null | undefined, treeId: string): { count: number; items: ReviewItem[] } | null {
+    if (!g?.review || !features?.review || g.tree.state === 'archive' || g.review.count <= 0) return null;
+    const all = g.reviewItems ?? [];
+    const ids = new Set(all.map(i => `${treeId}|${i.task}`));
+    for (const key of [...reviewGone]) if (key.startsWith(`${treeId}|`) && !ids.has(key)) reviewGone.delete(key);
+    const items = all.filter(i => !reviewGone.has(`${treeId}|${i.task}`));
+    const count = Math.max(0, g.review.count - (all.length - items.length));
+    return count > 0 ? { count, items } : null;
+}
+
+/** Tasks to look at again may be decided here: the gateway lets this device and has not refused it. */
+function phoneReviewAllowed(): boolean {
+    return researchDeviceAllows('review-decide') && !phoneComputerOnly.has('review');
+}
+
+/** The leading item (§6): "Tasks to reconsider · n", the proposals and the changes, the agent's run (the computer's), All as proposed. */
+function makeReviewLead(): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'phone-wait rvw-plead';
+    row.dataset.id = 'review';
+    row.innerHTML = '<div class="phone-wait__tags"><span class="phone-wait__tag"></span></div><p class="phone-wait__text"></p>'
+        + '<div class="phone-wait__meta"><span class="phone-wait__meta-text"></span></div>'
+        + '<p class="phone-wait__note rvw-prun"></p><p class="rvw-line rvw-agentless"></p><p class="phone-wait__note rvw-pask"></p>'
+        + '<div class="phone-wait__acts"></div><p class="phone-wait__problem" role="status"></p>';
+    return row;
+}
+
+function fillReviewLead(row: HTMLElement, g: DeviceGlance, shown: { count: number; items: ReviewItem[] }, treeId: string): void {
+    const k = strings.research.reconsider;
+    setText(row.querySelector('.phone-wait__tag'), k.phoneTag);
+    setText(row.querySelector('.phone-wait__text'), k.bubbleTitle(shown.count));
+    setText(row.querySelector('.phone-wait__meta-text'), phoneReviewLeadMeta(g.review!, shown.items, g.people));
+    // The agent's run is the computer's; a research without an agent now says that instead (F0).
+    const agentless = !!features?.agentless;
+    const run = row.querySelector<HTMLElement>('.rvw-prun')!;
+    setText(run, k.phoneRun);
+    run.hidden = agentless;
+    const none = row.querySelector<HTMLElement>('.rvw-agentless')!;
+    setText(none, k.agentless);
+    none.hidden = !agentless;
+    const all = phoneReviewAll(shown.items);
+    const allowed = phoneReviewAllowed() && !away && all.tasks.length > 0;
+    const asking = allowed && reviewAllAsking === treeId;
+    const ask = row.querySelector<HTMLElement>('.rvw-pask')!;
+    setText(ask, asking ? k.confirmAll(all.tasks.length, all.parts, all.skip) : '');
+    ask.hidden = !asking;
+    const acts: { act: string; label: string; cls: string }[] = !allowed ? []
+        : asking ? [{ act: 'review-all-go', label: k.go, cls: 'is-outline' }, { act: 'review-all-cancel', label: k.cancel, cls: 'is-link' }]
+            : [{ act: 'review-all', label: k.all, cls: 'is-outline' }];
+    fillPhoneActs(row, acts, waitingWriting.has('rv:all'));
+    const problem = row.querySelector<HTMLElement>('.phone-wait__problem')!;
+    setText(problem, waitingProblems.get('rv:all') ?? '');
+    problem.hidden = !waitingProblems.has('rv:all');
+}
+
+/** A row's buttons (`data-act`, `data-task`), drawn again only when they change. */
+function fillPhoneActs(row: HTMLElement, list: readonly { act: string; label: string; cls: string; task?: string; what?: string }[], busy: boolean): void {
+    const acts = row.querySelector<HTMLElement>('.phone-wait__acts')!;
+    const sig = list.map(a => `${a.act}:${a.what ?? ''}:${a.label}`).join('|');
+    if (acts.dataset.sig !== sig) {
+        acts.dataset.sig = sig;
+        acts.replaceChildren(...list.map((a) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `phone-wait__btn ${a.cls}`;
+            b.dataset.act = a.act;
+            if (a.task) b.dataset.task = a.task;
+            if (a.what) b.dataset.do = a.what;
+            b.textContent = a.label;
+            return b;
+        }));
+    }
+    acts.hidden = !list.length;
+    for (const b of Array.from(acts.children) as HTMLButtonElement[]) b.disabled = busy || away;
+    row.classList.toggle('is-busy', busy);
+}
+
+/** A task to look at again (§6): its tags, its wording (three lines), whom, when made, its number, what changed, the proposal, its buttons. */
+function makeReviewRow(): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'phone-wait rvw-prow';
+    row.innerHTML = '<div class="phone-wait__tags"><span class="phone-wait__tag"></span><span class="phone-wait__tag rvw-htag"></span></div>'
+        + '<p class="phone-wait__text rvw-ptext"></p>'
+        + '<div class="phone-wait__meta"><button type="button" class="phone-wait__person" data-act="waiting-person"></button><span class="phone-wait__meta-text"></span>'
+        + '<span class="phone-wait__code task-code"></span></div>'
+        + '<p class="phone-wait__note rvw-pchange"></p><p class="phone-wait__note rvw-pprop"></p><p class="phone-wait__note rvw-new"></p>'
+        + '<div class="phone-wait__acts"></div><p class="phone-wait__problem" role="status"></p>';
+    return row;
+}
+
+function fillReviewRow(row: HTMLElement, item: ReviewItem, g: DeviceGlance, lang: string, now: number): void {
+    const k = strings.research.reconsider;
+    row.dataset.id = item.task;
+    const [tag, human] = Array.from(row.querySelectorAll<HTMLElement>('.phone-wait__tag'));
+    setText(tag, k.phoneTag);
+    setText(human, k.humanTag);
+    human.hidden = !item.human;
+    setText(row.querySelector('.phone-wait__text'), item.text);
+    const ref = item.persons?.find(p => g.people[p]);
+    const person = row.querySelector<HTMLElement>('.phone-wait__person')!;
+    setText(person, ref ? g.people[ref].name : '');
+    person.hidden = !ref;
+    if (ref) person.dataset.person = ref;
+    else delete person.dataset.person;
+    const t = Date.parse(item.state === 'dropped' ? item.review.at : item.created);
+    const day = Number.isFinite(t) ? waitingDayShown(localDayOf(t), now, lang) : '';
+    const first = item.review.changes[0];
+    const when = !day ? '' : item.state === 'dropped' ? k.dropped(day, first ? [first.ref, first.outcome].filter(Boolean).join(' – ') : '') : k.created(day);
+    setText(row.querySelector('.phone-wait__meta-text'), ref && when ? `· ${when}` : when);
+    fillTaskCode(row, item.task);
+    const change = row.querySelector<HTMLElement>('.rvw-pchange')!;
+    setText(change, phoneReviewChangeNote(item, g.people, lang));
+    change.hidden = !change.textContent;
+    // The agent's proposal and why (two lines); none: decided straight here (the agent's run is the computer's).
+    const p = item.review.proposal;
+    const prop = row.querySelector<HTMLElement>('.rvw-pprop')!;
+    const running = g.review?.run?.state === 'queued' || g.review?.run?.state === 'running';
+    if (p) {
+        const tagEl = document.createElement('span');
+        tagEl.className = 'rok-tag';
+        tagEl.textContent = strings.research.hypoProposal(p.do === 'merge' ? k.kinds.merge(p.into ?? '') : k.kinds[p.do]);
+        prop.replaceChildren(tagEl, ...(p.why ? [` ${strings.materials.quoted(p.why)}`] : []));
+    } else {
+        prop.replaceChildren(running ? k.pending : k.noneDevice);
+    }
+    const neu = row.querySelector<HTMLElement>('.rvw-new')!;
+    const label = p?.do === 'reword' && p.text ? k.newText : p?.do === 'merge' && p.into ? k.into(p.into) : '';
+    if (label) {
+        const l = document.createElement('span');
+        l.className = 'rvw-label';
+        l.textContent = `${label} `;
+        const target = p!.do === 'reword' ? p!.text ?? '' : g.reviewItems?.find(x => x.task === p!.into)?.text ?? '';
+        neu.replaceChildren(l, target);
+    } else neu.replaceChildren();
+    neu.hidden = !label;
+    const key = `rv:${item.task}`;
+    const acts = phoneReviewAllowed() ? phoneReviewActs(item).map(a => ({ act: 'review-do', task: item.task, what: a.what, label: a.label, cls: a.cls })) : [];
+    fillPhoneActs(row, acts, waitingWriting.has(key));
+    const problem = row.querySelector<HTMLElement>('.phone-wait__problem')!;
+    setText(problem, waitingProblems.get(key) ?? '');
+    problem.hidden = !waitingProblems.has(key);
 }
 
 // ——— Answered (spec 185 §7) ———
@@ -1552,7 +1776,9 @@ export const phoneResearchMethods = uiModule({
             else if (act === 'find-group' && at?.dataset.group) this.openPhoneFindGroup(at.dataset.group, at.dataset.older === '1');
             else if (act === 'finds-older') void this.phoneFindsOlder();
             else if (act === 'finds-new') this.phoneScrollToFinds();
-            else if (act === 'waiting-do' && at?.dataset.id && at.dataset.do) this.phoneWaitingDo(at.dataset.id, at.dataset.do as DeviceWaitingDo | PhoneWaitingDay, at);
+            else if (act === 'waiting-do' && at?.dataset.id && at.dataset.do) this.phoneWaitingDo(at.dataset.id, at.dataset.do as DeviceWaitingDo | PhoneWaitingDay | PhoneWaitingMove, at);
+            else if (act === 'review-do' && at?.dataset.task && at.dataset.do) this.phoneReviewDo(at.dataset.task, at.dataset.do as ReviewDo);
+            else if (act === 'review-all' || act === 'review-all-go' || act === 'review-all-cancel') this.phoneReviewAllDo(act);
             else if (act === 'waiting-agent' && at?.dataset.id && at.dataset.do) this.phoneWaitingAgent(at.dataset.id, at.dataset.do as PhoneWaitingAgent, at);
             else if ((act === 'answered-edit' || act === 'answered-undo') && at?.dataset.id) this.phoneAnsweredDo(at.dataset.id, act === 'answered-edit' ? 'edit' : 'undo');
             else if (act === 'queue-work') this.phoneStartQueueWork(at ?? null);
@@ -1746,7 +1972,9 @@ export const phoneResearchMethods = uiModule({
         const g = state.glance;
         const treeId = phoneResearchTreeId() ?? '';
         const list = g ? phoneWaitingList(g, treeId) : [];
-        const n = Math.max(0, (g?.waiting.n ?? 0) - (g ? phoneWaitingHidden(g, treeId) : 0));
+        // Tasks to look at again (spec 194 U4 §6): counted with the rest, after what waits, under their leading item.
+        const review = phoneReviewShown(g, treeId);
+        const n = Math.max(0, (g?.waiting.n ?? 0) - (g ? phoneWaitingHidden(g, treeId) : 0)) + (review?.count ?? 0);
         setText(el.head, r.waitingTitle(n));
         el.sec.dataset.count = String(n);
         const none = !n && !list.length;
@@ -1755,7 +1983,9 @@ export const phoneResearchMethods = uiModule({
             syncRows(el.body, [quietRow('none', r.waitingNone)]);
             return;
         }
-        const shown = phoneWaitingShown(list, n);
+        type Entry = { item: DeviceGlanceWaiting; here?: WaitingHere; task?: undefined } | { task: ReviewItem; item?: undefined };
+        const entries: Entry[] = [...list, ...(review?.items ?? []).map(task => ({ task }))];
+        const shown = phoneWaitingShown(entries, n);
         const lang = getCurrentLanguage();
         const now = Date.now();
         const seen = treeId ? findsWindow.get(treeId) ?? null : null;
@@ -1763,14 +1993,29 @@ export const phoneResearchMethods = uiModule({
         // An archive is read only (3.6): what waits is shown without its actions.
         const archive = g?.tree.state === 'archive';
         const allows = (d: DeviceWaitingDo): boolean => !archive && researchDeviceAllows(d === 'decide' ? 'hypothesis' : 'waiting-answer');
-        const rows: KeyedRow[] = shown.items.map(({ item, here }) => ({
-            key: `w:${item.id}`,
-            make: makeWaitingRow,
-            fill: (row: HTMLElement) => fillWaitingRow(row, phoneWaitingRowData(item, here, {
-                g: g!, lang, now, seen, pc, allows, locked: away, sentDay: !!features?.sentDay,
-                ...(archive ? {} : { agent: (what: PhoneWaitingAgent) => phoneWaitingAgentLink(treeId, item, what) }),
-            })),
-        }));
+        const moves = waitingMoves?.tree === treeId ? waitingMoves.moves : null;
+        const moveAllowed = !archive && !!features?.move && researchDeviceAllows('hypothesis-move') && !phoneComputerOnly.has('move');
+        const rows: KeyedRow[] = [];
+        for (const e of shown.items) {
+            if (e.task) {
+                const task = e.task;
+                if (review && !rows.some(x => x.key === 'review')) rows.push({ key: 'review', make: makeReviewLead, fill: (row: HTMLElement) => fillReviewLead(row, g!, review, treeId) });
+                rows.push({ key: `rv:${task.task}`, make: makeReviewRow, fill: (row: HTMLElement) => fillReviewRow(row, task, g!, lang, now) });
+                continue;
+            }
+            const { item, here } = e;
+            rows.push({
+                key: `w:${item.id}`,
+                make: makeWaitingRow,
+                fill: (row: HTMLElement) => fillWaitingRow(row, phoneWaitingRowData(item, here, {
+                    g: g!, lang, now, seen, pc, allows, locked: away, sentDay: !!features?.sentDay,
+                    ...(archive ? {} : { agent: (what: PhoneWaitingAgent) => phoneWaitingAgentLink(treeId, item, what) }),
+                    move: { m: moves?.get(item.id) ?? null, asking: moveAsking === item.id, allowed: moveAllowed },
+                })),
+            });
+        }
+        // The leading item stays when none of its tasks fits on the screen ("n more" leads to them).
+        if (review && !rows.some(x => x.key === 'review')) rows.push({ key: 'review', make: makeReviewLead, fill: (row: HTMLElement) => fillReviewLead(row, g!, review, treeId) });
         if (shown.more) {
             rows.push({
                 key: 'more',
@@ -1986,7 +2231,11 @@ export const phoneResearchMethods = uiModule({
     },
 
     /** An action of an item of Waiting (its `do`). */
-    phoneWaitingDo(id: string, d: DeviceWaitingDo | PhoneWaitingDay, anchor?: HTMLElement): void {
+    phoneWaitingDo(id: string, d: DeviceWaitingDo | PhoneWaitingDay | PhoneWaitingMove, anchor?: HTMLElement): void {
+        if (d.startsWith('move-')) {
+            this.phoneMoveDo(id, d as PhoneWaitingMove);
+            return;
+        }
         const found = phoneWaitingFind(id);
         if (!found || away || shownState?.glance?.tree.state === 'archive') return;
         const { item } = found;
@@ -2078,6 +2327,115 @@ export const phoneResearchMethods = uiModule({
                 this.showToast(change ? W.sentDayChangedToast(shown) : W.sentToast(shown), 4000);
             }
         });
+    },
+
+    /**
+     * A child's move from its row (spec 194 U4 §5, K5.1): Move asked under the row (Move focused), then through the
+     * gateway as the hypothesis' decision; Leave, Undo and Keep at once. Written: the row goes, the toast says what
+     * the tree has now; refused: why at the row (the gateway's "only on the computer": its buttons go).
+     */
+    phoneMoveDo(id: string, d: PhoneWaitingMove): void {
+        const found = phoneWaitingFind(id);
+        const treeId = phoneResearchTreeId();
+        const m = treeId && waitingMoves?.tree === treeId ? waitingMoves.moves.get(id) : undefined;
+        if (!found || !m || away || shownState?.glance?.tree.state === 'archive') return;
+        if (d === 'move-ask' || d === 'move-cancel') {
+            moveAsking = d === 'move-ask' ? id : null;
+            this.renderPhoneResearch();
+            const focus = d === 'move-ask' ? 'move-go' : 'move-ask';
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(`.phone-wait[data-id="${CSS.escape(id)}"] [data-do="${focus}"]`)?.focus({ preventScroll: true }));
+            return;
+        }
+        moveAsking = null;
+        const how: HypothesisMoveBody['do'] = d === 'move-go' ? 'move' : d === 'move-undo' ? 'undo' : 'keep';
+        const c = strings.research.childMove;
+        const names = phoneMoveNames(m, shownState?.glance?.people ?? {});
+        let toast = '';
+        void this.phoneWaitingWrite(found.item, async (base) => {
+            const res = await postHypothesisMove({ mode: 'device', base }, m.hypothesis, { person: m.person, from: m.from, to: m.to, do: how });
+            if (res.ok) {
+                toast = res.done === 'undone' ? c.undone(names.child, names.from) : res.done === 'moved' ? strings.research.hypoResultChild(names.child, names.to) : '';
+                return { ok: true };
+            }
+            if (res.code === 'device.computer-only') {
+                phoneComputerOnly.add('move');
+                return { ok: false, text: strings.research.reconsider.deviceRefused };
+            }
+            const said = childMoveRefusedText(m, res);
+            return said ? { ok: false, text: said.text } : { ok: false, none: true };
+        }, () => {
+            setWaitingHere(found.item, { gone: true });
+            if (toast) this.showToast(toast, 6000);
+        });
+    },
+
+    /** A task to look at again decided from its row (§6): Keep, Drop or the proposal, as the computer's row. */
+    phoneReviewDo(task: string, what: ReviewDo): void {
+        const g = shownState?.glance;
+        const item = g?.reviewItems?.find(i => i.task === task);
+        if (!g?.review || !item || away || !phoneReviewAllowed()) return;
+        const k = strings.research.reconsider;
+        void this.phoneReviewWrite(`rv:${task}`, base => postReview(base, { do: what, tasks: [task], expect: g.review!.rev }), (r) => {
+            const did = r.done.find(x => x.task === task);
+            if (!did) return;
+            const t = k.toast;
+            this.showToast(did.did === 'dropped' ? t.dropped(task) : did.did === 'reworded' ? t.reworded(task) : did.did === 'merged' ? t.merged(task, did.into ?? '')
+                : did.did === 'restored' ? t.restored(task) : t.kept(task), 6000);
+        });
+    },
+
+    /** "All as proposed" of the leading item (§6): asked under it first (what it does, what it skips), then one decision. */
+    phoneReviewAllDo(act: 'review-all' | 'review-all-go' | 'review-all-cancel'): void {
+        const treeId = phoneResearchTreeId();
+        const g = shownState?.glance;
+        const shown = treeId ? phoneReviewShown(g, treeId) : null;
+        if (!treeId || !g?.review || !shown || away || !phoneReviewAllowed()) return;
+        if (act !== 'review-all-go') {
+            reviewAllAsking = act === 'review-all' ? treeId : null;
+            this.renderPhoneResearch();
+            const focus = act === 'review-all' ? 'review-all-go' : 'review-all';
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(`.rvw-plead [data-act="${focus}"]`)?.focus({ preventScroll: true }));
+            return;
+        }
+        reviewAllAsking = null;
+        const { tasks } = phoneReviewAll(shown.items);
+        if (!tasks.length) return;
+        void this.phoneReviewWrite('rv:all', base => postReview(base, { do: 'proposal', tasks, expect: g.review!.rev }),
+            r => this.showToast(strings.research.reconsider.toast.all(r.done.length), 6000));
+    },
+
+    /**
+     * One decision of tasks to look at again through the gateway: their buttons wait; taken, the tasks decided leave
+     * the screen and the research is read again; refused, why at the row (the list changed: read again; the gateway's
+     * "only on the computer": the buttons go; no agent now: F0).
+     */
+    async phoneReviewWrite(key: string, write: (base: string) => Promise<ReviewWriteResult<ReviewDecided>>, done: (r: ReviewDecided) => void): Promise<void> {
+        const treeId = phoneResearchTreeId();
+        if (!treeId || waitingWriting.has(key)) return;
+        const k = strings.research.reconsider;
+        waitingWriting.add(key);
+        waitingProblems.delete(key);
+        this.renderPhoneResearch();
+        let res: ReviewWriteResult<ReviewDecided>;
+        try {
+            res = await write(deviceBridgeBase(treeId));
+        } finally {
+            waitingWriting.delete(key);
+        }
+        if (res.ok) {
+            for (const d of res.done) reviewGone.add(`${treeId}|${d.task}`);
+            done(res);
+        } else if (res.errorCode === 'device.computer-only' || (res.status === 403 && res.errorCode !== 'review.agentless')) {
+            phoneComputerOnly.add('review');
+            waitingProblems.set(key, k.deviceRefused);
+        } else if (res.errorCode === 'review.none') {
+            if (key !== 'rv:all') reviewGone.add(`${treeId}|${key.slice(3)}`);
+        } else {
+            waitingProblems.set(key, res.errorCode === 'review.agentless' ? k.agentless : res.errorCode === 'review.changed' ? k.errChanged
+                : res.errorCode === 'queue.doing' ? k.errDoing : res.reason || strings.live.waitingWrite.failed);
+        }
+        this.renderPhoneResearch();
+        if (res.ok || res.errorCode === 'review.none' || res.errorCode === 'review.changed') void this.refreshPhoneResearch();
     },
 
     async phoneWaitingWrite(item: DeviceGlanceWaiting, write: (base: string) => Promise<{ ok: boolean; none?: boolean; text?: string }>,
@@ -2856,14 +3214,18 @@ export const phoneResearchMethods = uiModule({
         reading = ctl;
         try {
             if (!features) features = await readDeviceResearchFeatures(treeId, ctl?.signal ?? null);
-            const [state, answered] = await Promise.all([
+            const [state, answered, moves] = await Promise.all([
                 readDeviceResearch(treeId, {
                     features, lang: getCurrentLanguage(), findsSince: findsWindowSince(findsWindow.get(treeId) ?? null), signal: ctl?.signal ?? null,
                 }),
                 // The tasks holding an answer (spec 185 §7): only from a research that says them; a failed read keeps them.
                 features.answerEdit ? readAnsweredQueue(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
+                // A child's move waiting (spec 194 U4 §5): its families from the status's waiting part; a failed read keeps them.
+                features.move ? readWaitingMoves(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
             ]);
             if (reading !== ctl || phoneResearchTreeId() !== treeId) return;
+            if (moves) waitingMoves = { tree: treeId, moves };
+            else if (!features.move) waitingMoves = null;
             if (answered) answeredQueue = { tree: treeId, tasks: answered };
             else if (!features.answerEdit) answeredQueue = null;
             // Finds newer than all shown, read while the screen ran with Finds out of view: "n new ↓" (§4 point 4).
@@ -3026,6 +3388,11 @@ export function resetPhoneResearchForTests(): void {
     waitingHere.clear();
     answeredQueue = null;
     answeredUndo.clear();
+    waitingMoves = null;
+    moveAsking = null;
+    reviewGone.clear();
+    reviewAllAsking = null;
+    phoneComputerOnly.clear();
     waitingWriting.clear();
     waitingProblems.clear();
     findsWindow.clear();

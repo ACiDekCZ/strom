@@ -25,16 +25,11 @@ import { waitingDrawn, waitingGroupTagEl, waitingSideEl } from './waiting-order-
 import { isTimeOrder } from '../research-waiting.js';
 import type { SearchHit } from '../section-search-match.js';
 import { uiModule } from './module.js';
+import { childMoveOfWaiting, childMoveRefusedText, type ChildMove } from '../child-move.js';
+
+export { childMoveOfWaiting, childMoveRefusedText, type ChildMove };
 
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
-
-/** A child's move: offered after a decision (`move`), or done by an agent's decision (`moved`). */
-export interface ChildMove extends DecideLinkMove {
-    kind: 'move' | 'moved';
-    hypothesis: string;
-    variant: string;
-    person: string;
-}
 
 /** Where a move is in this page: asked, on its way, written, kept, refused (`again`: offered again), gone. */
 export type ChildMoveState =
@@ -56,31 +51,6 @@ function esc(text: string): string {
     return text
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-/** A waiting item's move (`move` or `moved` with its fields), or null. */
-export function childMoveOfWaiting(w: LiveWaiting): ChildMove | null {
-    if ((w.kind !== 'move' && w.kind !== 'moved') || !w.move || !w.person) return null;
-    return { kind: w.kind, person: w.person, ...w.move };
-}
-
-/** What a refused move says (by its code); `again`: the offer stays (the research's state re-read for it). */
-export function childMoveRefusedText(m: Pick<ChildMove, 'kind' | 'hypothesis'>, r: Exclude<HypothesisMoveResult, { ok: true }>): { text: string; again: boolean } | null {
-    const c = strings.research.childMove;
-    const k = strings.conflict;
-    const undo = m.kind === 'moved';
-    const said = (why: string): string => undo ? c.notUndone(why) : c.refused(why);
-    switch (r.code) {
-        case 'move.none': return null;
-        case 'move.changed': return undo ? { text: said(c.elsewhere), again: false } : { text: `${said(k.refused['parents.moved'])} ${c.changed}`, again: true };
-        case 'move.refused': {
-            const why = r.reasonCode ? k.refused[r.reasonCode as keyof typeof k.refused] : undefined;
-            return { text: said(why ?? (r.reason || k.refusedPlain)), again: false };
-        }
-        case 'hypothesis.decided': return { text: undo ? c.reopenedUndo(m.hypothesis) : c.reopened(m.hypothesis), again: false };
-        case 'busy': case 'locked': return { text: k.decideBusy, again: true };
-        default: return { text: r.reason && r.code !== 'network' && r.code !== 'unknown' ? said(r.reason) : k.errNet, again: true };
-    }
 }
 
 /** The person whose card carries a hypothesis (the dialog of the move's result opens there), else the child. */
