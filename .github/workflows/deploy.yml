@@ -172,9 +172,16 @@ jobs:
       # A failed apt (e.g. a 403 from one of the image's package sources) is
       # tried again twice; each failure is a warning in the run, and after the
       # third the step fails with an error that says so.
+      # The image's packages.microsoft.com sources (dotnet, azure-cli,
+      # powershell) are dropped before apt: Playwright needs none of them, and
+      # one answered 403 and failed the update (run 49938405582).
       - name: Install Playwright system libraries
         run: |
           if npx playwright install-deps --dry-run chromium; then exit 0; fi
+          for f in $(grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true); do
+            echo "Dropping the apt source $f (packages.microsoft.com)"
+            sudo rm -f "$f"
+          done
           for attempt in 1 2 3; do
             if npx playwright install-deps chromium; then
               if [ "$attempt" -gt 1 ]; then echo "::notice title=Playwright system libraries::installed on attempt $attempt of 3"; fi
