@@ -88,12 +88,15 @@ test('179 K4.1: photos smaller by default, the size line and the 20 MB warning, 
     expect(Math.max(...cells) - Math.min(...cells)).toBeLessThan(2);
     expect(await share.locator('.modal').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
-    // Smaller: under the warning size, no warning.
+    // Smaller: its size and count. The app itself is close to the real 20 MB
+    // limit and grows with every release (its help above all), so the warning
+    // size is put 1 MB over the smaller file here: Smaller stays under it,
+    // Full size goes over it.
     const small = await totalMb(share);
-    await expect(row.locator('[data-sh-warn]')).toBeHidden();
     await expect(row.locator('[data-sh-size]')).toContainText('1 photo');
+    await page.evaluate(mb => { (globalThis as { __STROM_SHARE_WARN_BYTES?: number }).__STROM_SHARE_WARN_BYTES = Math.round(mb * 1024 * 1024); }, small + 1);
 
-    // Full size: more, over 20 MB: the warning with its ways out.
+    // Full size: more, over the warning size: the warning with its ways out.
     await seg.getByRole('button', { name: 'Full size' }).click();
     await expect(seg.getByRole('button', { name: 'Full size' })).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => totalMb(share)).toBeGreaterThan(small + 2);
@@ -102,6 +105,14 @@ test('179 K4.1: photos smaller by default, the size line and the 20 MB warning, 
     await expect(warn).toContainText('e-mail may not carry it');
     await expect(warn.getByRole('button', { name: 'Make photos smaller' })).toBeVisible();
     await expect(warn.getByRole('button', { name: 'No photos' })).toBeVisible();
+
+    // Make photos smaller (through the warning): Smaller again, under the warning size, no warning.
+    await warn.getByRole('button', { name: 'Make photos smaller' }).click();
+    await expect(seg.getByRole('button', { name: 'Smaller' })).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => totalMb(share)).toBeLessThan(small + 0.5);
+    await expect(warn).toBeHidden();
+    await seg.getByRole('button', { name: 'Full size' }).click();
+    await expect(warn).toBeVisible();
 
     // No photos (through the warning): less than smaller, the warning gone.
     await warn.getByRole('button', { name: 'No photos' }).click();

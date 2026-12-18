@@ -117,7 +117,7 @@ test.describe('tree overview: family lines', () => {
         await sec.locator('.tov-rod.is-open').getByRole('button', { name: 'Show in tree' }).click();
         await expect(page.locator('#tree-overview-modal')).toHaveCount(0);
         const pill = page.locator('#evidence-pill');
-        await expect(pill).toContainText('Line Brandvold · 16 people');
+        await expect(pill).toContainText('Line Brandvold · 10 of 16 in the tree');
         // Mikael's tree: his parents and grandparents are members, his mother married in.
         await expect(page.locator('.person-card.evidence-hit').first()).toBeVisible();
         await expect(page.locator('.person-card.evidence-faint').first()).toBeVisible();
