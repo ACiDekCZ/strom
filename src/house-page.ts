@@ -1206,16 +1206,23 @@ export function houseShownPoint(data: StromData, house: TreeHouse, research: Hou
 }
 
 /**
+ * The house still wants a portrait (spec 145 T28 §4, drobnosti 18. 12.): none in the tree, or the view from above
+ * alone (a map picture, not the house from the street or the research's picture). "Go through the town's houses"
+ * and "Look up house portrait" go by it.
+ */
+export function houseWantsPortrait(data: StromData, house: TreeHouse): boolean {
+    const user = data.houses?.[house.id];
+    return !user?.portrait || user.portraitSource?.view === 'map';
+}
+
+/**
  * The houses "Go through the town's houses" visits (spec 145 T28 §4): every house given (all of a town, not only those
  * the filter shows) with a point and without a portrait, or with the view from above alone; in the Houses list's
  * order (`sort`), the houses below the threshold ("More houses") after, by number.
  */
 export function houseWalkHouses(houses: readonly TreeHouse[], data: StromData,
     researchOf: (house: TreeHouse) => HouseResearch | null | undefined, sort: HousesSort = 'number', doneOf?: HouseDoneOf): TreeHouse[] {
-    const need = houses.filter(h => {
-        const user = data.houses?.[h.id];
-        return (!user?.portrait || user.portraitSource?.view === 'map') && !!houseShownPoint(data, h, researchOf(h) ?? null);
-    });
+    const need = houses.filter(h => houseWantsPortrait(data, h) && !!houseShownPoint(data, h, researchOf(h) ?? null));
     return [
         ...sortHouses(need.filter(h => h.overThreshold), sort, doneOf),
         ...sortHouses(need.filter(h => !h.overThreshold), sort === 'researched' ? sort : 'number', doneOf),
@@ -1304,7 +1311,7 @@ function portraitFindHtml(c: Ctx): string {
     const PT = c.H.portrait;
     if (find.state) return `<p class="hp-note hp-look-find">${esc(find.state === 'running' ? PT.findRunning : PT.findQueued)}</p>`;
     const search = c.research?.pictureSearch;
-    if (!search || search.found !== false || c.data.houses?.[c.house.id]?.portrait) return '';
+    if (!search || search.found !== false || !houseWantsPortrait(c.data, c.house)) return '';
     const why = search.text?.trim().replace(/[.\s]+$/, '');
     // The street view is offered once, under the header's facts (spec 145 T28 §2), not here too.
     return `<div class="hp-look-nf"><p class="hp-note">${esc(why ? PT.notFoundWhy(why) : PT.notFound)}</p></div>`;

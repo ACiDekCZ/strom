@@ -17,6 +17,8 @@ import {
 const DESKTOP = { width: 1440, height: 900 };
 const KEY = 'belokamen|16';
 const KEY4 = 'belokamen|4';
+/** A one-pixel picture: the house's portrait (the view from above or a street snapshot). */
+const TOP = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const LINKS = ['send', 'open', 'live', 'app', 'setup'];
 const MEDIA_ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true,
     media: { max: 500 * 1024 * 1024, region: true, tasks: 'open', batch: { files: 5000, bytes: 20 * 1024 * 1024 * 1024, zip: true } } };
@@ -116,6 +118,39 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(toast(page, 'Looking up the house portrait is in the queue.')).toBeVisible();
         await expect(win(page).locator('.hp-look-find')).toHaveText('Portrait search queued.');
         await win(page).locator('.pp-more').click();
+        await expect(win(page).locator('.pp-menu [data-hp-menu="find-portrait"]')).toHaveCount(0);
+    });
+
+    test('a house with the view from above alone is offered Look up house portrait on its page and in the list; a street snapshot is not (drobnosti 18. 12.)', async ({ page }) => {
+        await setup(page);
+        const setPortrait = (view: 'map' | 'street') => page.evaluate(({ k, view, img }) => {
+            window.Strom.DataManager.setHousesUserData({ [k]: {
+                location: { lat: 49.6118, lng: 15.2251, how: 'manual' },
+                portrait: img, portraitSource: { by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 }, view },
+            } } as never, 'test');
+        }, { k: KEY, view, img: TOP });
+        const listItem = async () => {
+            await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+            await page.locator(`#houses-modal .house-row[data-house="${KEY}"] .house-more-btn`).click();
+            await expect(page.locator('.houses-menu')).toBeVisible();
+            const n = await page.locator('.houses-menu [role="menuitem"][data-action="find-portrait"]').count();
+            await page.keyboard.press('Escape');
+            await page.evaluate(() => window.Strom.UI.closeHousesWindow());
+            return n;
+        };
+        await setPortrait('map');
+        await openPage(page);
+        await win(page).locator('.pp-more').click();
+        await expect(win(page).locator('.pp-menu [data-hp-menu="find-portrait"]')).toContainText('Look up house portrait');
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(win(page)).toBeHidden();
+        expect(await listItem()).toBe(1);
+        await setPortrait('street');
+        expect(await listItem()).toBe(0);
+        await openPage(page);
+        await win(page).locator('.pp-more').click();
+        await expect(win(page).locator('.pp-menu [data-hp-menu="portrait-change"]')).toBeVisible();
         await expect(win(page).locator('.pp-menu [data-hp-menu="find-portrait"]')).toHaveCount(0);
     });
 

@@ -24,7 +24,7 @@ import { houseStoryTarget } from './story-compare-ui.js';
 import { announcedResearchScheme } from '../research-device.js';
 import {
     buildHousePage, buildHousePageDocument, housePageFileName, housePageSectionId, housePageSections, housePortraitCredit, housePortraitSourceUrl,
-    houseShownPoint, type HousePageApp, type HousePageSectionKey,
+    houseShownPoint, houseWantsPortrait, type HousePageApp, type HousePageSectionKey,
 } from '../house-page.js';
 import { screenshotOs } from './misc.js';
 import { housePortraitShown, pictureHost } from '../house-portrait-candidates.js';
@@ -1030,11 +1030,14 @@ export const housePageMethods = uiModule({
         return images.some(im => im.house !== false && !im.file && !!im.url) && !images.some(im => im.file && im.sha && im.house === true);
     },
 
-    /** "Look up house portrait" is offered (spec 145 T15): the research can, the tree can change, no portrait, no search yet. */
+    /**
+     * "Look up house portrait" is offered (spec 145 T15): the research can, the tree can change, no search yet, and no
+     * portrait or the view from above alone (`houseWantsPortrait`, as "Go through the town's houses").
+     */
     housePageFindOffered(house: TreeHouse): boolean {
         const b = this.houseResearchBridge();
         if (!b || !houseFeature(b.features, 'house.findPicture') || DataManager.housesReadOnly()) return false;
-        if (DataManager.getData().houses?.[house.id]?.portrait) return false;
+        if (!houseWantsPortrait(DataManager.getData(), house)) return false;
         return !this.houseLookFind(b.features, this.houseResearchRow(house))?.state;
     },
 
