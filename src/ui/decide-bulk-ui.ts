@@ -83,6 +83,8 @@ export const decideBulkMethods = uiModule({
     decideBulkAvailable(group: DecideGroup): 'run' | 'pair' | null {
         const rid = this.activeResearchId();
         if (!rid || DataManager.isReadOnly()) return null;
+        // Tasks to reconsider (spec 194 U4 §3): `task.review`, through the bridge (no mark) on a computer or a device.
+        if (group === 'review') return this.reviewBulkOn() ? 'run' : null;
         const mode = this.researchDecideMode(group === 'conflicts' ? 'conflict' : 'hypothesis');
         if (mode === 'device') return 'run';
         const features = (this.researchStatusOf(rid) ?? lastBridgeStatus(rid))?.features ?? [];
@@ -112,12 +114,12 @@ export const decideBulkMethods = uiModule({
     },
 
     /** A box before a row of a group: switched off while a run writes, while another group has picked ones, or at 50. */
-    decideBoxEl(rid: string, group: DecideGroup, id: string, where: string): HTMLInputElement {
+    decideBoxEl(rid: string, group: DecideGroup, id: string, where: string, label?: string): HTMLInputElement {
         const box = el('input', 'hp2-box dbk-box');
         box.type = 'checkbox';
         box.dataset.decide = id;
         box.dataset.focusKey = `dbk:${where}:${id}`;
-        box.setAttribute('aria-label', strings.research.hypoAcceptPick(id));
+        box.setAttribute('aria-label', label ?? strings.research.hypoAcceptPick(id));
         const sel = decideSelection(rid);
         const picked = sel.group === group && sel.ids.has(id);
         box.checked = picked;
@@ -164,7 +166,7 @@ export const decideBulkMethods = uiModule({
             this.renderResearchOverview();
             refocus(box.dataset.focusKey);
         };
-        all.append(box, el('span', 'hp2-all-text', k.decideSelectAll(group)));
+        all.append(box, el('span', 'hp2-all-text', group === 'review' ? strings.research.reconsider.selectAll : k.decideSelectAll(group)));
         head.appendChild(all);
         return head;
     },
@@ -227,9 +229,12 @@ export const decideBulkMethods = uiModule({
         // One choice for all of them (a segment).
         const seg = host.appendChild(el('div', 'sel-seg dbk-seg'));
         seg.setAttribute('role', 'radiogroup');
-        seg.setAttribute('aria-label', k.decideChoiceLabel);
+        const rk = strings.research.reconsider;
+        const review = group === 'review';
+        seg.setAttribute('aria-label', review ? rk.choiceLabel : k.decideChoiceLabel);
         for (const c of decideChoices(group)) {
-            const opt = el('button', 'sel-opt dbk-choice', c === 'keep' ? k.decideKeep : c === 'take' ? k.decideTake : c === 'accept' ? k.decideAcceptAll : k.decideLeaveAll);
+            const opt = el('button', 'sel-opt dbk-choice', review ? (c === 'proposal' ? rk.byProposal : c === 'keep' ? rk.keep : strings.research.drop)
+                : c === 'keep' ? k.decideKeep : c === 'take' ? k.decideTake : c === 'accept' ? k.decideAcceptAll : k.decideLeaveAll);
             opt.type = 'button';
             opt.dataset.selForm = 'seg';
             opt.dataset.choice = c;
@@ -247,24 +252,27 @@ export const decideBulkMethods = uiModule({
         const picked = ids.map(id => entries.get(id)).filter((e): e is DecideEntry => !!e);
         const sum = decideBatchSummaryText(decideBatchSummary(picked, bar.choice));
         if (sum) host.appendChild(el('p', 'dbk-sum', sum));
-        const reason = host.appendChild(el('div', 'dbk-reason'));
-        reason.innerHTML = decideReasonHtml(`bulk-${group}`, bar.note, { disabled: running });
-        const field = reason.querySelector<HTMLTextAreaElement>('textarea');
-        if (field) {
-            field.dataset.focusKey = `dbk:reason:${group}`;
-            field.addEventListener('input', () => {
-                bar.note = field.value;
-                updateDecideReasonCount(field);
-            });
+        // A task to reconsider is decided without a reason (the change that marked it is the reason).
+        if (!review) {
+            const reason = host.appendChild(el('div', 'dbk-reason'));
+            reason.innerHTML = decideReasonHtml(`bulk-${group}`, bar.note, { disabled: running });
+            const field = reason.querySelector<HTMLTextAreaElement>('textarea');
+            if (field) {
+                field.dataset.focusKey = `dbk:reason:${group}`;
+                field.addEventListener('input', () => {
+                    bar.note = field.value;
+                    updateDecideReasonCount(field);
+                });
+            }
+            growDecideReasons(reason);
         }
-        growDecideReasons(reason);
         const foot = host.appendChild(el('div', 'dbk-foot'));
         if (running) {
             const busy = foot.appendChild(el('p', 'dbk-busy', k.decideWriting(ids.length)));
             busy.setAttribute('role', 'status');
         }
         const pair = this.decideBulkAvailable(group) === 'pair';
-        const go = el('button', 'primary dbk-run', pair ? k.pairSend : k.decideRun);
+        const go = el('button', 'primary dbk-run', pair ? k.pairSend : review ? rk.go : k.decideRun);
         go.type = 'button';
         go.dataset.focusKey = `dbk:run:${group}`;
         // Busy: still focusable, so the keyboard stays on the bar.
@@ -328,6 +336,7 @@ export const decideBulkMethods = uiModule({
 
     /** The items of a group "What waits" holds now, as the bar needs them (empty: not known). */
     decideWaitingEntries(group: DecideGroup): Map<string, DecideEntry> {
+        if (group === 'review') return this.reviewBulkEntries();
         const rid = this.activeResearchId();
         const s = rid ? this.researchStatusOf(rid) ?? lastBridgeStatus(rid) : null;
         const out = new Map<string, DecideEntry>();
@@ -420,6 +429,12 @@ export const decideBulkMethods = uiModule({
         if (!available) return;
         const k = strings.conflict;
         const bar = barOf(rid, group);
+        // Tasks to reconsider: one `POST review` with the picked ones (spec 194 U4 §3).
+        if (group === 'review') {
+            await this.reviewBatch(rid, bar.choice);
+            refocus(`dbk:run:${group}`);
+            return;
+        }
         const status = this.researchStatusOf(rid) ?? lastBridgeStatus(rid);
         const byId = new Map((status?.waiting ?? []).map(w => [w.id, w]));
         const sel = decideSelection(rid);
@@ -479,7 +494,7 @@ export const decideBulkMethods = uiModule({
         if (result.ok && result.decided > 0) bar.note = '';
         this.renderResearchOverview();
         refocus(`dbk:run:${group}`);
-        if (counts && result.ok) this.showToast(k.decideBatchToast(group, counts.done, counts.of), TOAST_MS, { kind: group === 'conflicts' ? 'conflict-decided' : 'hypothesis-decided' });
+        if (counts && result.ok) this.showToast(k.decideBatchToast(group === 'conflicts' ? 'conflicts' : 'hypotheses', counts.done, counts.of), TOAST_MS, { kind: group === 'conflicts' ? 'conflict-decided' : 'hypothesis-decided' });
         if (!result.ok || result.decided === 0) return;
         if (ownHead) await this.researchConflictKeptLoad(result.head, true);
         else await this.decideBulkLoad(group, entries, bar.choice);

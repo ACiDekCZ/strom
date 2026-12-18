@@ -20,6 +20,14 @@
  * research's own run, stopping, not finished), Stop, the row the agent is on,
  * one toast when its proposals are ready. In the overview's own window the
  * writes are the main window's (`review` action), the rest is drawn there.
+ *
+ * All as proposed and the selection (§3): the band asks in place with what the
+ * proposals do counted ("Keep 1 · Reword 1 · … · Skipped: 1"), Apply sends one
+ * `POST review {do: proposal}`; one toast with Undo takes the whole write back.
+ * A box before each row, "Select all tasks to reconsider" and the bar (As
+ * proposed / Keep / Give up, Apply) as Hypotheses and Conflicts have them
+ * (`decide-bulk-ui.ts`, one group at a time). A person's task is given up or
+ * merged only in its row: skipped, its row says so.
  */
 
 import { DataManager } from '../data.js';
@@ -44,6 +52,11 @@ import { directionRefusedText } from './research-directions-ui.js';
 import { personByRefn } from './research-offline-ui.js';
 import { el, overviewViewing, researchDateLabel, researchSession, type LiveSession } from './research-ui.js';
 import { RowBusy } from './row-busy.js';
+import { busyStatusEl } from './busy.js';
+import {
+    clearDecideBatchRun, clearDecideSelection, decideBatchSummary, decideSelection, pruneDecideSelection, reviewPartsText,
+    startDecideBatchRun, type DecideChoice, type DecideEntry, type DecideReviewEntry,
+} from '../research-decide-bulk.js';
 import { undoInToast } from './toast.js';
 import { uiModule } from './module.js';
 
@@ -82,6 +95,10 @@ const runEstimates = new Map<string, [number, number] | null>();
 const agentlessSaid = new Set<string>();
 /** A run asked and not answered yet (its button off). */
 let runAsking = false;
+/** Rows skipped by the last "All as proposed" or the bar (task → the research's code): said at the row. */
+const reviewSkipped = new Map<string, string>();
+/** "All as proposed" asking in the band (its research), and whether its write is on its way. */
+let reviewConfirm: { rid: string; saving: boolean } | null = null;
 
 /** Test hook: every row at rest, nothing said, nothing asked. */
 export function resetReviewRows(): void {
@@ -95,6 +112,8 @@ export function resetReviewRows(): void {
     runEstimates.clear();
     agentlessSaid.clear();
     runAsking = false;
+    reviewSkipped.clear();
+    reviewConfirm = null;
 }
 
 /** What the main window knows of the runs (asked there, stopping, refused for want of an agent): the overview's window draws it. */
@@ -347,9 +366,164 @@ export const reviewWaitingMethods = uiModule({
         return box.childElementCount > 0 ? box : null;
     },
 
-    /** "All as proposed" of the band (§3, with the selection); null: not offered. */
-    reviewAllEl(_s: LiveSession, _g: ReviewGroup, _mode: Mode): HTMLElement | null {
-        return null;
+    /**
+     * "All as proposed" of the band (§3, N6): a task with the agent's proposal and decisions here (also while the
+     * research does not answer: off). Pressed, the band asks in place — what the proposals do, counted, and how many
+     * are skipped; Apply (focused), Cancel, Escape cancels; "Saving…" while it goes. Null: not offered.
+     */
+    reviewAllEl(s: LiveSession, g: ReviewGroup, _mode: Mode): HTMLElement | null {
+        const k = strings.research.reconsider;
+        if (g.review.proposed <= 0 || (this.reviewOffText(s) === null && !researchDeviceAllows('review-decide'))) return null;
+        const off = !this.reviewDecideOn(s);
+        if (reviewConfirm && (reviewConfirm.rid !== s.researchId || off)) reviewConfirm = null;
+        if (!reviewConfirm) {
+            const btn = el('button', 'live-waiting-answer research-overview__waiting-groupwrite rvw-all', k.all);
+            btn.type = 'button';
+            btn.dataset.focusKey = 'rvw:all';
+            btn.dataset.write = 'bridge';
+            btn.disabled = off || this.decideBulkRunning(s.researchId);
+            btn.onclick = () => {
+                reviewConfirm = { rid: s.researchId, saving: false };
+                this.renderResearchOverview();
+                this.reviewRefocus('rvw:all-yes');
+            };
+            return btn;
+        }
+        const saving = reviewConfirm.saving;
+        const entries = g.items.map(reviewEntryOf);
+        const sum = decideBatchSummary(entries, 'proposal').review ?? { by: {}, tasks: [], human: [], none: [] };
+        const ask = el('div', 'research-overview__retry-confirm rvw-confirm');
+        ask.setAttribute('role', 'group');
+        ask.setAttribute('aria-label', k.all);
+        ask.appendChild(el('span', 'research-overview__retry-question', k.confirmAll(sum.tasks.length, reviewPartsText(sum.by), sum.human.length + sum.none.length)));
+        const cancel = (): void => {
+            if (!reviewConfirm || reviewConfirm.saving) return;
+            reviewConfirm = null;
+            this.renderResearchOverview();
+            this.reviewRefocus('rvw:all');
+        };
+        const yes = el('button', 'waiting-action waiting-action--primary research-overview__retry-yes rvw-all-yes', k.go);
+        yes.type = 'button';
+        yes.dataset.write = 'bridge';
+        yes.dataset.focusKey = 'rvw:all-yes';
+        yes.disabled = saving || sum.tasks.length === 0;
+        yes.onclick = (e) => {
+            e.stopPropagation();
+            void this.reviewAllRun(s);
+        };
+        const no = el('button', 'waiting-action waiting-action--link research-overview__retry-no rvw-all-no', k.cancel);
+        no.type = 'button';
+        no.disabled = saving;
+        no.onclick = (e) => {
+            e.stopPropagation();
+            cancel();
+        };
+        ask.append(yes, no);
+        if (saving) ask.appendChild(busyStatusEl(strings.busy.savingRow));
+        ask.onclick = (e) => e.stopPropagation();
+        ask.onkeydown = (e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            cancel();
+        };
+        return ask;
+    },
+
+    /**
+     * "Apply" of All as proposed: one `POST review {do: proposal}` with the list's print (no tasks: every one with a
+     * proposal); the tasks done leave, the skipped ones stay with their reason, one toast with Undo of the whole.
+     */
+    async reviewAllRun(s: LiveSession): Promise<void> {
+        if (!reviewConfirm || reviewConfirm.saving || !this.reviewDecideOn(s)) return;
+        reviewConfirm = { rid: s.researchId, saving: true };
+        reviewSkipped.clear();
+        this.renderResearchOverview();
+        const r = await this.reviewPost(s, { do: 'proposal', ...(s.reviewRev ? { expect: s.reviewRev } : {}) });
+        reviewConfirm = null;
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId || now.ended) return;
+        this.reviewBatchAnswered(now, 'proposal', r, []);
+        this.reviewRefocus('rvw:all');
+    },
+
+    /**
+     * The bar's Apply (§3): the picked tasks to reconsider in one `POST review` — as proposed, kept or given up (a
+     * person's task given up or merged is skipped: only one by one, in its row). The boxes and the bar are off
+     * meanwhile ("Writing to the research…"); then as All as proposed: the done ones leave, one toast with Undo.
+     */
+    async reviewBatch(rid: string, choice: DecideChoice): Promise<void> {
+        const s = researchSession();
+        if (!s || s.researchId.toLowerCase() !== rid.toLowerCase() || !this.reviewDecideOn(s)) return;
+        if (choice !== 'proposal' && choice !== 'keep' && choice !== 'drop') return;
+        const all = this.reviewBulkEntries();
+        const picked = [...decideSelection(rid).ids].map(id => all.get(id)).filter((e): e is DecideEntry => !!e);
+        const sum = decideBatchSummary(picked, choice).review;
+        if (!sum) return;
+        reviewSkipped.clear();
+        const local = [...sum.human.map(task => ({ task, code: 'review.human' })), ...sum.none.map(task => ({ task, code: 'review.no-proposal' }))];
+        if (sum.tasks.length === 0) {
+            for (const x of local) reviewSkipped.set(x.task, x.code);
+            clearDecideSelection(rid, 'review');
+            this.renderResearchOverview();
+            return;
+        }
+        startDecideBatchRun(rid, 'review', choice, sum.tasks);
+        this.renderResearchOverview();
+        const r = await this.reviewPost(s, { do: choice, tasks: sum.tasks, ...(s.reviewRev ? { expect: s.reviewRev } : {}) });
+        clearDecideBatchRun(rid);
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId || now.ended) return;
+        if (r.ok) clearDecideSelection(rid, 'review');
+        this.reviewBatchAnswered(now, choice, r, local);
+    },
+
+    /** A write of several answered: the done ones leave, the skipped ones say why at their row, one toast with Undo; a refusal in a toast. */
+    reviewBatchAnswered(s: LiveSession, choice: 'proposal' | 'keep' | 'drop', r: ReviewWriteResult<ReviewDecided>, local: readonly { task: string; code: string }[]): void {
+        const k = strings.research.reconsider;
+        if (!r.ok) {
+            const text = r.errorCode === 'review.changed' || r.errorCode === 'review.none' ? k.errChanged
+                : r.errorCode === 'queue.doing' ? k.errDoing : directionRefusedText(r);
+            if (r.errorCode === 'review.changed' || r.errorCode === 'review.none') this.reviewReadAgain(s, r.rev);
+            this.renderResearchOverview();
+            this.showToast(text, TOAST_MS, { kind: 'review' });
+            return;
+        }
+        for (const x of [...local, ...r.skipped]) {
+            if (x.code === 'queue.doing') reviewProblems.set(x.task, k.errDoing);
+            else if (x.code === 'review.human' || x.code === 'review.no-proposal') reviewSkipped.set(x.task, x.code);
+        }
+        this.reviewTakeGone(s, r);
+        // A task no longer marked (decided elsewhere meanwhile): the list read again.
+        if (r.skipped.some(x => x.code === 'review.none')) this.reviewReadAgain(s, r.rev);
+        this.renderResearchOverview();
+        const n = r.done.length;
+        if (n > 0) {
+            const undo = r.undo;
+            this.showToast(choice === 'proposal' ? k.toast.all(n) : choice === 'keep' ? k.toast.keptAll(n) : k.toast.droppedAll(n), TOAST_MS, {
+                kind: 'review',
+                ...(undo ? {
+                    action: {
+                        label: strings.live.dirUndo, work: { label: strings.busy.reverting, sub: String(n) },
+                        run: () => undoInToast(said => this.reviewUndo(undo, said)),
+                    },
+                } : {}),
+            });
+        }
+        this.researchStatusAfterWrite(s);
+    },
+
+    /** Several tasks to reconsider are decided at once here (§3): the open tree's research, its tasks, decisions here. */
+    reviewBulkOn(): boolean {
+        const s = researchSession();
+        const rid = this.activeResearchId();
+        return !!s && !!rid && s.researchId.toLowerCase() === rid.toLowerCase() && !!reviewGroupOf(s) && this.reviewDecideOn(s);
+    },
+
+    /** The tasks to reconsider as read, as the bar needs them. */
+    reviewBulkEntries(): Map<string, DecideEntry> {
+        const s = researchSession();
+        return new Map((s?.reviewItems ?? []).map(item => [item.task, reviewEntryOf(item)]));
     },
 
     /**
@@ -651,6 +825,20 @@ export const reviewWaitingMethods = uiModule({
         const view = s.waitingView;
         const shown = reviewRowsShown(view.open);
         for (const item of items.slice(0, shown)) list.appendChild(this.reviewWaitingRow(s, g, item, mode, hits?.get(item.task)));
+        // Several decided at once (§3): a box before each row, "Select all tasks to reconsider" over them.
+        const rid = this.activeResearchId();
+        if (rid && !off && this.decideBulkAvailable('review')) {
+            pruneDecideSelection(rid, 'review', new Set(g.items.map(x => x.task)));
+            list.classList.add('has-pick');
+            for (const li of [...list.querySelectorAll<HTMLElement>(':scope > li.rvw-item')]) {
+                const task = li.dataset.id ?? '';
+                const item = items.find(x => x.task === task);
+                li.classList.add('dbk-item');
+                li.prepend(this.decideBoxEl(rid, 'review', task, 'waiting', item ? `${task} · ${item.text}` : task));
+            }
+            const head = this.decideHeadEl(rid, 'review', items.map(x => x.task), 'waiting');
+            if (head) wrap.insertBefore(head, list);
+        }
         const left = items.length - shown;
         if (left > 0 || g.beyond > 0) {
             const more = wrap.appendChild(el('p', 'rvw-moreline'));
@@ -809,8 +997,11 @@ export const reviewWaitingMethods = uiModule({
         const busy = reviewRows.view(task);
         const problem = reviewProblems.get(task);
         const run = s.review?.run;
+        const skipped = reviewSkipped.get(task);
         if (busy?.shown) actions.appendChild(el('p', 'dbk-line', busy.label));
-        else if (!problem && run?.state === 'running' && run.current === task) {
+        else if (skipped && !problem) {
+            actions.appendChild(el('p', 'dbk-line dbk-line--skipped rvw-skipped', skipped === 'review.human' ? k.skipHuman : k.skipNone)).setAttribute('role', 'status');
+        } else if (!problem && run?.state === 'running' && run.current === task) {
             // N13: the agent on this task now; its buttons stay.
             actions.appendChild(el('p', 'dbk-line rvw-agentrow', strings.research.reconsider.agentRow)).setAttribute('role', 'status');
         } else if (problem) {
@@ -898,6 +1089,7 @@ export const reviewWaitingMethods = uiModule({
         const redraw = (): void => this.renderResearchOverview();
         reviewRows.start(task, strings.busy.saving, redraw);
         reviewProblems.delete(task);
+        reviewSkipped.delete(task);
         reviewRetries.delete(task);
         redraw();
         const r = await this.reviewPost(s, { do: what, tasks: [task], ...(s.reviewRev ? { expect: s.reviewRev } : {}) });
@@ -992,8 +1184,14 @@ export const reviewWaitingMethods = uiModule({
                 r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none');
             return false;
         }
+        reviewSkipped.clear();
         this.reviewReadAgain(now, r.rev);
         this.researchStatusAfterWrite(now);
         return true;
     },
 });
+
+/** A task to reconsider as the selection's summary needs it. */
+function reviewEntryOf(item: ReviewItem): DecideReviewEntry {
+    return { kind: 'review', id: item.task, proposal: item.review.proposal?.do ?? null, human: item.human === true };
+}

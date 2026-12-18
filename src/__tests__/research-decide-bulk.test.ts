@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
     clearDecideBatchRun, clearDecideSelection, closeDecideBatchRuns, decideBatchCounts, decideBatchGone, decideBatchSummary, decideBatchSummaryText, decideBulkItems,
-    decideGroupOf, decideItemOutcome, decideOtherGroup, decideSelection, decideSelectionFull, finishDecideBatchRun,
+    decideChoices, decideGroupOf, decideItemOutcome, reviewEntryAct, reviewPartsText, decideOtherGroup, decideSelection, decideSelectionFull, finishDecideBatchRun,
     pruneDecideSelection, selectAllDecide, startDecideBatchRun, toggleDecideSelection, type DecideEntry,
 } from '../research-decide-bulk.js';
 import { DECIDE_BULK_MAX, type DecideResult } from '../research-decide.js';
@@ -18,6 +18,8 @@ const R = 'research-a';
 const conflict = (id: string, fact: string, extra: Partial<Extract<DecideEntry, { kind: 'conflict' }>> = {}): DecideEntry =>
     ({ kind: 'conflict', id, fact, name: `Name ${id}`, ...extra });
 const hypo = (id: string, proposal: boolean): DecideEntry => ({ kind: 'hypothesis', id, proposal });
+const task = (id: string, proposal: Extract<DecideEntry, { kind: 'review' }>['proposal'], human = false): DecideEntry =>
+    ({ kind: 'review', id, proposal, human });
 const done = (id: string): DecideResult => ({ ok: true, decided: id, head: 'h2', parent: 'h1', written: '' });
 const refused = (code: string, extra: Record<string, unknown> = {}): DecideResult =>
     ({ ok: false, code, status: 409, reason: '', ...extra } as DecideResult);
@@ -187,5 +189,54 @@ describe('what became of each', () => {
         startDecideBatchRun(R, 'hypotheses', 'accept', ['H0001', 'H0002']);
         const run = finishDecideBatchRun(R, null, refused('locked', { status: 423 }))!;
         expect(decideBatchCounts(run)).toEqual({ done: 0, already: 0, refused: 0, failed: 2, of: 2 });
+    });
+});
+
+// spec 194 U4 §3: the tasks to reconsider as a group of the selection, "All as proposed" and the bar.
+describe('tasks to reconsider', () => {
+    it('their choices: as proposed first, keep, give up', () => {
+        expect(decideChoices('review')).toEqual(['proposal', 'keep', 'drop']);
+    });
+
+    it('one group at a time with the hypotheses and conflicts', () => {
+        toggleDecideSelection(R, 'review', 'T0412', true);
+        expect(decideOtherGroup(R, 'hypotheses')).toBe(true);
+        expect(toggleDecideSelection(R, 'hypotheses', 'H0001', true)).toBe(false);
+        expect(decideSelection(R).group).toBe('review');
+    });
+
+    it('a person\'s task is given up or merged only one by one; as proposed skips one without a proposal', () => {
+        expect(reviewEntryAct(task('T1', 'drop', true) as never, 'proposal')).toEqual({ skip: 'review.human' });
+        expect(reviewEntryAct(task('T1', 'merge', true) as never, 'proposal')).toEqual({ skip: 'review.human' });
+        expect(reviewEntryAct(task('T1', 'reword', true) as never, 'proposal')).toEqual({ act: 'reword' });
+        expect(reviewEntryAct(task('T1', null) as never, 'proposal')).toEqual({ skip: 'review.no-proposal' });
+        expect(reviewEntryAct(task('T1', null, true) as never, 'drop')).toEqual({ skip: 'review.human' });
+        expect(reviewEntryAct(task('T1', null, true) as never, 'keep')).toEqual({ act: 'keep' });
+    });
+
+    it('as proposed: counted by what each becomes, the skipped ones apart', () => {
+        const entries = [task('T0401', 'keep'), task('T0402', 'reword'), task('T0403', 'drop'), task('T0404', 'merge'), task('T0470', null, true)];
+        const sum = decideBatchSummary(entries, 'proposal');
+        expect(sum.review).toEqual({ by: { keep: 1, reword: 1, drop: 1, merge: 1 }, tasks: ['T0401', 'T0402', 'T0403', 'T0404'], human: [], none: ['T0470'] });
+        expect(reviewPartsText(sum.review!.by)).toBe('Keep 1 · Reword 1 · Drop 1 · Merge 1');
+        expect(decideBatchSummaryText(sum)).toBe('Keep 1 · Reword 1 · Drop 1 · Merge 1. 1 of 5 has no proposal and is skipped.');
+    });
+
+    it('give up the selected: a person\'s task skipped and named', () => {
+        const sum = decideBatchSummary([task('T0401', 'keep'), task('T0470', 'drop', true)], 'drop');
+        expect(sum.review).toMatchObject({ by: { drop: 1 }, tasks: ['T0401'], human: ['T0470'] });
+        const text = decideBatchSummaryText(sum);
+        expect(text.startsWith('Drop 1. ')).toBe(true);
+        expect(text).toContain('T0470');
+    });
+
+    it('keep the selected: every one kept, none skipped', () => {
+        const sum = decideBatchSummary([task('T0401', 'drop'), task('T0470', 'drop', true)], 'keep');
+        expect(sum.review).toMatchObject({ by: { keep: 2 }, tasks: ['T0401', 'T0470'], human: [], none: [] });
+        expect(decideBatchSummaryText(sum)).toBe('Keep 2');
+    });
+
+    it('no items go to the conflicts\' and hypotheses\' write', () => {
+        expect(decideBulkItems([task('T0401', 'keep')], 'proposal')).toEqual([]);
     });
 });

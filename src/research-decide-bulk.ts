@@ -1,27 +1,31 @@
 /**
  * Deciding several at once in "What waits" (spec 174 U4 §6): the picked ones
- * of a research — only of one group at a time (conflicts or hypotheses), at
+ * of a research — only of one group at a time (conflicts, hypotheses or the
+ * tasks to reconsider, spec 194 U4 §3), at
  * most DECIDE_BULK_MAX —, what the choice does to the tree said beforehand,
  * the items as they go to the research (postDecideBulk), and what became of
  * each (decided, already decided, not possible, failed). Pure: the waiting
  * items, the names and the answers come in from the UI.
  */
 
-import type { LiveWaiting } from './research-link.js';
+import type { LiveWaiting, ReviewProposal } from './research-link.js';
 import {
     DECIDE_BULK_MAX, DecideBulkEntry, DecideBulkItem, DecidedHow, DecideResult,
 } from './research-decide.js';
 import { strings } from './strings.js';
 
-/** The groups a selection is made in: the conflicts decided by a side, or the hypotheses. */
-export type DecideGroup = 'conflicts' | 'hypotheses';
+/** The groups a selection is made in: the conflicts decided by a side, the hypotheses, or the tasks to reconsider. */
+export type DecideGroup = 'conflicts' | 'hypotheses' | 'review';
 
-/** One choice for all picked: the app's side / the research's side; the agent's proposals / leave open. */
-export type DecideChoice = 'keep' | 'take' | 'accept' | 'leave';
+/**
+ * One choice for all picked: the app's side / the research's side; the agent's proposals / leave open; a task to
+ * reconsider as proposed / kept / given up (`keep` is the app's side of a conflict, or a task kept).
+ */
+export type DecideChoice = 'keep' | 'take' | 'accept' | 'leave' | 'proposal' | 'drop';
 
 /** The choices of a group, the first one chosen by default. */
 export function decideChoices(group: DecideGroup): readonly DecideChoice[] {
-    return group === 'conflicts' ? ['keep', 'take'] : ['accept', 'leave'];
+    return group === 'conflicts' ? ['keep', 'take'] : group === 'review' ? ['proposal', 'keep', 'drop'] : ['accept', 'leave'];
 }
 
 /** The group a waiting item is picked in (null: not decided at once). */
@@ -127,7 +131,33 @@ export interface DecideHypothesisEntry {
     proposal: boolean;
 }
 
-export type DecideEntry = DecideConflictEntry | DecideHypothesisEntry;
+/** A picked task to reconsider: the agent's proposal (null: none), a person's task. */
+export interface DecideReviewEntry {
+    kind: 'review';
+    id: string;
+    proposal: ReviewProposal['do'] | null;
+    human: boolean;
+}
+
+export type DecideEntry = DecideConflictEntry | DecideHypothesisEntry | DecideReviewEntry;
+
+/** What a task to reconsider becomes. */
+export type ReviewAct = ReviewProposal['do'];
+
+/** The order the acts are counted in (the confirmation, the bar). */
+export const REVIEW_ACTS: readonly ReviewAct[] = ['keep', 'reword', 'drop', 'merge', 'restore'];
+
+/**
+ * What a choice does to a task to reconsider (spec 194 U4 §3): its act, or why it is skipped — a person's task is
+ * given up (or merged) only one by one, in its row (N7, the research's V4); "As proposed" skips one without a proposal.
+ */
+export function reviewEntryAct(e: DecideReviewEntry, choice: DecideChoice): { act: ReviewAct } | { skip: 'review.human' | 'review.no-proposal' } {
+    if (choice === 'keep') return { act: 'keep' };
+    if (choice === 'drop') return e.human ? { skip: 'review.human' } : { act: 'drop' };
+    if (!e.proposal) return { skip: 'review.no-proposal' };
+    if (e.human && (e.proposal === 'drop' || e.proposal === 'merge')) return { skip: 'review.human' };
+    return { act: e.proposal };
+}
 
 /** The side a conflict choice takes. */
 export function choiceTake(choice: DecideChoice): 'user' | 'research' {
@@ -155,6 +185,11 @@ export interface DecideBatchSummary {
     /** Hypotheses: how many have no proposal (skipped with "Accept the agent's proposals"), of how many. */
     skipped: number;
     of: number;
+    /**
+     * Tasks to reconsider: how many become what, the ones that go (in their order), the ones skipped as a person's
+     * task, the ones skipped without a proposal.
+     */
+    review?: { by: Partial<Record<ReviewAct, number>>; tasks: string[]; human: string[]; none: string[] };
 }
 
 export function decideBatchSummary(entries: readonly DecideEntry[], choice: DecideChoice): DecideBatchSummary {
@@ -162,6 +197,15 @@ export function decideBatchSummary(entries: readonly DecideEntry[], choice: Deci
     for (const e of entries) {
         if (e.kind === 'hypothesis') {
             if (choice === 'accept' && !e.proposal) sum.skipped++;
+            continue;
+        }
+        if (e.kind === 'review') {
+            const r = sum.review ??= { by: {}, tasks: [], human: [], none: [] };
+            const what = reviewEntryAct(e, choice);
+            if ('act' in what) {
+                r.by[what.act] = (r.by[what.act] ?? 0) + 1;
+                r.tasks.push(e.id);
+            } else (what.skip === 'review.human' ? r.human : r.none).push(e.id);
             continue;
         }
         const fact = e.fact.trim().toUpperCase();
@@ -173,9 +217,26 @@ export function decideBatchSummary(entries: readonly DecideEntry[], choice: Deci
     return sum;
 }
 
+/** What tasks to reconsider become, counted ("Keep 1 · Reword 1 · Drop 1 · Merge 1"; '' when none). */
+export function reviewPartsText(by: Partial<Record<ReviewAct, number>>): string {
+    const k = strings.research.reconsider;
+    const word = (a: ReviewAct): string => a === 'keep' ? k.keep : a === 'reword' ? k.reword : a === 'drop' ? strings.research.drop
+        : a === 'merge' ? k.mergeWord : k.restore;
+    return REVIEW_ACTS.filter(a => (by[a] ?? 0) > 0).map(a => `${word(a)} ${by[a]}`).join(' · ');
+}
+
 /** The summary in words ('' when it says nothing). */
 export function decideBatchSummaryText(sum: DecideBatchSummary): string {
     const k = strings.conflict;
+    if (sum.review) {
+        const r = sum.review;
+        const said = [
+            r.none.length ? k.decideSkip(r.none.length, sum.of) : '',
+            r.human.length ? strings.research.reconsider.skipHumanPick(r.human) : '',
+        ].filter(Boolean).join(' ');
+        const parts = reviewPartsText(r.by);
+        return parts && said ? `${parts}. ${said}` : parts || said;
+    }
     if (sum.choice === 'accept') return sum.skipped > 0 ? k.decideSkip(sum.skipped, sum.of) : '';
     if (sum.choice === 'leave') return '';
     const take = sum.choice === 'take';
@@ -195,6 +256,7 @@ export function decideBatchSummaryText(sum: DecideBatchSummary): string {
 export function decideBulkItems(entries: readonly DecideEntry[], choice: DecideChoice): DecideBulkItem[] {
     const out: DecideBulkItem[] = [];
     for (const e of entries) {
+        if (e.kind === 'review') continue;
         if (e.kind === 'conflict') {
             if (choice !== 'keep' && choice !== 'take') continue;
             out.push({ kind: 'conflict', id: e.id, body: { take: choiceTake(choice), ...(entryRemoves(e, choice) ? { confirm: 'remove' as const } : {}) } });
