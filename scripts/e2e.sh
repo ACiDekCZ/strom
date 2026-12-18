@@ -24,22 +24,69 @@
 # The lock is a directory (mkdir is atomic): $STROM_TEST_LOCK, default
 # /tmp/strom-heavy-tests.lock, holding who has it. A lock whose process is
 # gone is taken over. Nested calls (STROM_TEST_LOCK_HELD=1) do not wait.
+# As in the dirigent's testy.sh: the lock is taken under the short shared
+# allocation lock $STROM_TEST_LOCK.prideleni, then the light runs already
+# going ($STROM_TEST_SLOTS_DIR, but not this run's own slot STROM_TEST_SLOT_HELD)
+# finish first. Waiting has a ceiling (STROM_TEST_CEKANI_MAX 7200 s for the
+# lock, STROM_TEST_VYPRAZDNENI_MAX 1800 s for the light runs); past it the run
+# does not start and exits 5.
 set -eu
 
 LOCK="${STROM_TEST_LOCK:-/tmp/strom-heavy-tests.lock}"
+SLOTS_DIR="${STROM_TEST_SLOTS_DIR:-/tmp/strom-test-slots}"
+ALLOC="$LOCK.prideleni"
+in_alloc=""
 # The app's own runs work in this checkout; --run stays where it was called.
 [ "${1:-}" = --run ] || cd "$(dirname "$0")/.."
 
+owner() { sed -n 's/^pid=//p' "$1/owner" 2>/dev/null || true; }
+dead() { p=$(owner "$1"); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
+# A dead owner's lock is renamed (atomic: one process wins) and dropped only
+# when it still is that dead owner's; one a live run took meanwhile goes back.
+take_over() {
+    p=$(owner "$1"); t="$1.dead.$$"
+    mv "$1" "$t" 2>/dev/null || return 0
+    if [ "$(owner "$t")" = "$p" ] && ! kill -0 "$p" 2>/dev/null; then rm -rf "$t"
+    elif [ ! -e "$1" ]; then mv "$t" "$1"
+    else rm -rf "$t"; fi
+}
+# The short allocation lock shared with testy.sh (held for milliseconds).
+alloc() {
+    i=0
+    until mkdir "$ALLOC" 2>/dev/null; do
+        if dead "$ALLOC"; then take_over "$ALLOC"; continue; fi
+        i=$((i + 1)); [ "$i" -gt 200 ] && return 1
+        sleep 0.1
+    done
+    in_alloc=1; echo "pid=$$" > "$ALLOC/owner"
+}
+alloc_done() { rm -rf "$ALLOC"; in_alloc=""; }
+
+# $1 since when, $2 ceiling (s), $3 what for: past the ceiling exit 5.
+waited() {
+    if [ $(( $(date +%s) - $1 )) -ge "$2" ]; then
+        echo "e2e.sh: waited $2 s ($3); the run does not start (exit 5)" >&2
+        exit 5
+    fi
+}
+
 acquire() {
     [ "${STROM_TEST_LOCK_HELD:-}" = 1 ] && return 0
-    said=""
-    while ! mkdir "$LOCK" 2>/dev/null; do
-        pid=$(sed -n 's/^pid=//p' "$LOCK/owner" 2>/dev/null || true)
-        if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-            echo "e2e.sh: the lock of a finished run ($pid) is taken over"
-            rm -rf "$LOCK"
-            continue
+    said=""; got=""; since=$(date +%s)
+    while :; do
+        if alloc; then
+            if dead "$LOCK"; then
+                echo "e2e.sh: the lock of a finished run ($(owner "$LOCK")) is taken over"
+                take_over "$LOCK"
+            fi
+            if mkdir "$LOCK" 2>/dev/null; then
+                printf 'pid=%s\nwhere=%s\nwhat=%s\nsince=%s\n' "$$" "$(pwd)" "$*" "$(date '+%Y-%m-%d %H:%M:%S')" > "$LOCK/owner"
+                got=1
+            fi
+            alloc_done
         fi
+        [ -n "$got" ] && break
+        waited "$since" "${STROM_TEST_CEKANI_MAX:-7200}" "another heavy test run"
         if [ -z "$said" ]; then
             echo "e2e.sh: waiting for another heavy test run:"
             sed 's/^/    /' "$LOCK/owner" 2>/dev/null || true
@@ -47,11 +94,30 @@ acquire() {
         fi
         sleep 5
     done
-    printf 'pid=%s\nwhere=%s\nwhat=%s\nsince=%s\n' "$$" "$(pwd)" "$*" "$(date '+%Y-%m-%d %H:%M:%S')" > "$LOCK/owner"
     trap cleanup EXIT
-    trap 'exit 130' INT TERM
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     STROM_TEST_LOCK_HELD=1
     export STROM_TEST_LOCK_HELD
+    # The light runs of testy.sh already going finish first (new ones wait for
+    # the lock); this run's own slot (e2e.sh inside a light testy.sh run) not.
+    said=""; since=$(date +%s)
+    while :; do
+        busy=""
+        if alloc; then
+            for d in "$SLOTS_DIR"/s*; do
+                [ -d "$d" ] && [ "$d" != "${STROM_TEST_SLOT_HELD:-}" ] || continue
+                if dead "$d"; then take_over "$d"; else busy=$d; fi
+            done
+            alloc_done
+        else
+            busy=$ALLOC
+        fi
+        [ -z "$busy" ] && break
+        waited "$since" "${STROM_TEST_VYPRAZDNENI_MAX:-1800}" "light test runs still going"
+        [ -z "$said" ] && { echo "e2e.sh: waiting for the light test runs already going"; said=1; }
+        sleep 5
+    done
 }
 
 release() {
@@ -60,6 +126,7 @@ release() {
 
 cleanup() {
     rm -f "$STAMP"
+    [ -z "$in_alloc" ] || rm -rf "$ALLOC"
     release
 }
 
