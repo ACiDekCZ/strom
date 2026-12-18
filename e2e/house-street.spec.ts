@@ -226,6 +226,8 @@ for (const size of [DESKTOP, PHONE]) {
             await expect(ed.locator('.pe-primary')).toBeEnabled();
             await expect(ed.locator('.pe-walk-street .hps-how')).toHaveCount(1);
             await expect(ed.locator('.pe-src-seg [data-src]')).toHaveText(['Google', 'Mapy.com', 'Other']);
+            // After the paste the keys say Enter saves, not the editor's "Enter Done".
+            if (!phone) await expect(ed.locator('.pe-keys')).toHaveText(/Enter Save$/);
             if (phone) await noSideScroll(page);
             await ed.locator('.pe-primary').click();
             const done = page.locator('.pe-dialog.is-done');

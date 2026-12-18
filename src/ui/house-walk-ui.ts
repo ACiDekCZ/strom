@@ -98,6 +98,8 @@ export const houseWalkMethods = uiModule({
                     source: null,
                     title: PT.walk,
                     primaryLabel: PT.walkNext,
+                    // After a paste the keys as in "Use as portrait?" (Enter saves), not the editor's "Enter Done".
+                    keysText: PT.useKeys,
                     snapshot: { pick: this.houseSnapshotSource(house.id, links), mapy: links.some(l => l.id === 'mapy') },
                     walk: {
                         town, index: i + 1, count: houses.length, os,

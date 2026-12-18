@@ -127,7 +127,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             walkDone: 'Wszystkie domy przejrzane',
             walkSummary: (s: number, k: number) => `Zapisano ${s}, pominięto ${k}.`,
             walkSkipped: (list: string) => `Pominięte: ${list}.`,
-            walkTasks: 'Zadania ręczne badań przy zapisanych domach zostały zamknięte.',
+            walkTasks: 'Zadania ręczne badania przy zapisanych domach zostały zamknięte.',
             privateUse: 'licencja nieznana · użytek prywatny',
             privateOnlyLink: 'Obraz tylko do użytku prywatnego',
             privateSetting: 'Do użytku prywatnego: także obrazy bez wolnej licencji',
