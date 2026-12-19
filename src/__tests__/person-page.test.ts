@@ -1181,6 +1181,38 @@ describe('links per mode', () => {
     });
 });
 
+describe('a decided conflict whose decision differs from the person\'s fact (spec 196 K1.2 §6)', () => {
+    const withDecided = () => {
+        const d = horakTree();
+        d.persons['jan' as PersonId].research = { conflicts: [
+            { id: 'X0007', fact: 'BIRT', status: 'decided', values: [{ value: '12 MAR 1812' }, { value: '1813' }], decided: { value: '1813' } },
+        ] } as never;
+        return d;
+    };
+    const fixOffer = (id: string) => id === 'X0007' ? { to: '1813', now: '12. 3. 1812' } : null;
+    it('the window: decided, the fact now and "Correct the fact" (no mark); not a "differs" mark of the facts', () => {
+        const html = body(withDecided(), { fixOffer });
+        expect(html).toContain('rozhodnuto 1813, údaj osoby 12. 3. 1812');
+        expect(html).toContain('<button type="button" class="pp-act" data-pp-action="research:fix" data-pp-arg="X0007">Opravit údaj</button>');
+        expect(html).not.toContain('pp-open-mark');
+        expect(html).not.toContain('data-pp-differs');
+    });
+    it('nothing offered, a saved page, read-only: no row, or no action', () => {
+        expect(body(withDecided())).not.toContain('rozhodnuto 1813');
+        expect(body(withDecided(), { fixOffer: () => null })).not.toContain('rozhodnuto 1813');
+        expect(doc(withDecided(), { fixOffer })).not.toContain('rozhodnuto 1813');
+        const op = opts({ fixOffer });
+        const ro = buildPersonPageBody(preparePersonPageData(withDecided(), op, { readOnly: true }), op);
+        expect(ro).toContain('rozhodnuto 1813, údaj osoby 12. 3. 1812');
+        expect(ro).not.toContain('research:fix');
+    });
+    it('the fact missing: said so; English', () => {
+        const html = body(withDecided(), { lang: 'en', fixOffer: () => ({ to: '1813', now: '' }) });
+        expect(html).toContain('decided 1813, the person&#39;s fact missing');
+        expect(html).toContain('>Correct the fact</button>');
+    });
+});
+
 describe('the file holds only the page', () => {
     const html = doc(horakTree());
     it('no other people, sources or notes of the tree', () => {

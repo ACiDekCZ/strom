@@ -683,7 +683,8 @@ export const conflictDecideMethods = uiModule({
      * "Correct the fact to …"; without an offer today's sentence unless `plain` is false), in a decided row (`row`:
      * "The person's fact differs" with the link) or in a card to review (`review`: the sentence; its link among the
      * card's actions, researchConflictFixActionHtml). The confirmation, the progress and the answer take its place.
-     * This part draws the offer through the bridge; the other ways (§5) say today's sentence.
+     * The other ways (§5): the research's terminal (a link with the terminal's mark), elsewhere than the computer with
+     * the research (a sentence), view mode (the values only), the showcase (the offer greyed).
      */
     researchConflictFixHtml(personId: PersonId, c: ResearchConflict, where: 'card' | 'row' | 'review', plain = true): string {
         const id = researchConflictRef(c.id);
@@ -692,9 +693,10 @@ export const conflictDecideMethods = uiModule({
         const state = id ? fixStates.get(key) : undefined;
         const found = this.researchConflictFixOffer(personId, c);
         const offer = found?.how === 'bridge' ? found : null;
-        if (!id || (!offer && !state)) return where === 'card' && plain ? this.researchConflictFactLineHtml(personId, c) : '';
+        if (!id || (!found && !state)) return where === 'card' && plain ? this.researchConflictFactLineHtml(personId, c) : '';
         const off = this.researchConflictFixLocked(id) ? ' disabled' : '';
         const label = (o: FixOffer): string => researchBridgeActionLabel(k.fixOffer(o.to), 'conflict-apply');
+        if (found && found.how !== 'bridge' && !state) return this.researchConflictFixOtherHtml(id, found, where, off);
         const valuesHtml = (o: FixOffer): string => `
                     <p class="prc-fix-values"><span>${esc(k.fixNow)}: <b>${esc(o.now || k.fixMissing)}</b></span><span class="prc-fix-sep" aria-hidden="true">·</span><span>${esc(k.fixTo)}: <b>${esc(o.to)}</b></span></p>`;
         const button = (o: FixOffer): string => `
@@ -751,6 +753,55 @@ export const conflictDecideMethods = uiModule({
         return above + block;
     },
 
+    /**
+     * The offer made otherwise than through the bridge (DEV §5): `terminal` — the values, "The research is not
+     * running" and the link into its terminal (`do=apply`, the terminal's mark); `away` — the values and that it is
+     * corrected on the computer with the research; `read` — the values without an action; `showcase` — the offer
+     * greyed like the research's other actions. A row says the person's fact differs (with the link or the sentence),
+     * a card to review the same without its link (that one is the card's last action).
+     */
+    researchConflictFixOtherHtml(id: string, o: FixOffer, where: 'card' | 'row' | 'review', off: string): string {
+        const k = strings.conflict;
+        const values = `
+                    <p class="prc-fix-values"><span>${esc(k.fixNow)}: <b>${esc(o.now || k.fixMissing)}</b></span><span class="prc-fix-sep" aria-hidden="true">·</span><span>${esc(k.fixTo)}: <b>${esc(o.to)}</b></span></p>`;
+        const info = (text: string): string => `
+                    <div class="prc-fix-state">
+                        <p class="prc-line prc-line--info" role="status">${esc(text)}</p>
+                    </div>`;
+        const differs = esc(k.fixDiffers(o.now || k.fixMissing));
+        if (o.how === 'terminal') {
+            const link = this.researchConflictFixTerminalHtml(id, off);
+            if (where === 'card') return `${values}${info(k.fixDown)}
+                    <div class="person-research-conflict-actions">${link}
+                    </div>`;
+            return `
+                    <p class="prs-fix"><span>${differs}</span>${where === 'row' ? link : ''}</p>`;
+        }
+        if (o.how === 'away') {
+            if (where === 'card') return values + info(k.fixAway);
+            return `
+                    <p class="prs-fix"><span>${differs} · ${esc(k.fixAway)}</span></p>`;
+        }
+        if (o.how === 'showcase') {
+            const shown = researchBridgeActionLabel(k.fixOffer(o.to), 'conflict-apply');
+            const sc = showcaseOffAttrs('conflict-apply', k.fixOffer(o.to));
+            if (where === 'card') return `${values}
+                    <div class="person-research-conflict-actions">
+                        <button type="button" class="secondary prc-fix-offer" data-fix="${esc(id)}" data-focus="fix"${sc}>${shown}</button>
+                    </div>`;
+            return `
+                    <p class="prs-fix"><span>${differs}</span>${where === 'row' ? ` <button type="button" class="link-button prs-fix-link" data-fix="${esc(id)}" data-focus="fix"${sc}>${shown}</button>` : ''}</p>`;
+        }
+        // View mode: what differs, no action.
+        return where === 'card' ? values : `
+                    <p class="prs-fix"><span>${differs}</span></p>`;
+    },
+
+    /** The link into the research's terminal that corrects the fact there (DEV §5, `do=apply`, the terminal's mark). */
+    researchConflictFixTerminalHtml(id: string, off: string): string {
+        return ` <button type="button" class="link-button prs-fix-link" data-conflict="${esc(id)}" data-do="apply" data-focus="fix"${off}>${researchActionLabel(strings.conflict.fixInResearch, researchLinkMark('conflict', { conflictDo: 'apply' }))}</button>`;
+    },
+
     /** "Correct the fact to …" among the actions of a card to review (DEV §2, last): only while nothing goes on. */
     researchConflictFixActionHtml(personId: PersonId, c: ResearchConflict): string {
         const id = researchConflictRef(c.id);
@@ -758,6 +809,12 @@ export const conflictDecideMethods = uiModule({
         const state = fixStates.get(stateKey(id));
         if (state && state.kind !== 'changed') return '';
         const offer = this.researchConflictFixOffer(personId, c);
+        const off = this.researchConflictFixLocked(id) ? ' disabled' : '';
+        // The research not running here: its terminal's link (DEV §5); the showcase: greyed; elsewhere none.
+        if (offer?.how === 'terminal') return `
+                        ${this.researchConflictFixTerminalHtml(id, off).trim()}`;
+        if (offer?.how === 'showcase') return `
+                        <button type="button" class="link-button prs-fix-link" data-fix="${esc(id)}" data-focus="fix"${showcaseOffAttrs('conflict-apply', strings.conflict.fixOffer(offer.to))}>${researchBridgeActionLabel(strings.conflict.fixOffer(offer.to), 'conflict-apply')}</button>`;
         if (offer?.how !== 'bridge') return '';
         return `
                         <button type="button" class="link-button prs-fix-link" data-fix="${esc(id)}" data-focus="fix"${this.researchConflictFixLocked(id) ? ' disabled' : ''}>${researchBridgeActionLabel(strings.conflict.fixOffer(offer.to), 'conflict-apply')}</button>`;
@@ -780,9 +837,17 @@ export const conflictDecideMethods = uiModule({
      */
     researchConflictFixClick(personId: PersonId, conflictId: string, target: HTMLElement): boolean {
         const key = stateKey(conflictId);
+        // The research not running here: its terminal corrects the fact (DEV §5, `do=apply`).
+        const inTerminal = target.closest<HTMLButtonElement>('[data-conflict][data-do="apply"]');
+        if (inTerminal) {
+            if (inTerminal.disabled || inTerminal.getAttribute('aria-disabled') === 'true' || this.researchConflictFixLocked(conflictId)) return true;
+            const url = this.activeResearchLink('conflict', { conflict: inTerminal.dataset.conflict, conflictDo: 'apply' });
+            if (url) this.launchResearchLink(url, 'terminal');
+            return true;
+        }
         const offerBtn = target.closest<HTMLButtonElement>('[data-fix]');
         if (offerBtn) {
-            if (offerBtn.disabled || this.researchConflictFixLocked(conflictId)) return true;
+            if (offerBtn.disabled || offerBtn.getAttribute('aria-disabled') === 'true' || this.researchConflictFixLocked(conflictId)) return true;
             const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === conflictId);
             const offer = c ? this.researchConflictFixOffer(personId, c) : null;
             if (!offer || offer.how !== 'bridge') return true;
@@ -1137,6 +1202,14 @@ export const conflictDecideMethods = uiModule({
         // A decided conflict marked for review is a card of its own (person-research-ui.ts), drawn again here too.
         // A conflict of the sources (spec 177): its card or its folded table, both by data-claims-card.
         // A decided row too: its offer to correct the person's fact (spec 196 K1.2).
+        // A decided row whose conflict is open again (a correction answered "open again", its version taken) cannot
+        // become the open conflict's card in place: the dialog is drawn again, at it (spec 196 K1.2 §4 f).
+        const reopened = [...dialog.querySelectorAll<HTMLElement>('[data-decided]')].find(row => (!conflictId || row.dataset.decided === conflictId)
+            && this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === row.dataset.decided)?.status === 'open');
+        if (reopened) {
+            this.showPersonResearchDialog(personId, { conflict: reopened.dataset.decided });
+            return;
+        }
         const sel = conflictId
             ? `[data-conflict-card="${CSS.escape(conflictId)}"], [data-review-card="${CSS.escape(conflictId)}"], [data-claims-card="${CSS.escape(conflictId)}"], [data-decided="${CSS.escape(conflictId)}"]`
             : '[data-conflict-card], [data-review-card], [data-claims-card], [data-decided]';

@@ -115,7 +115,7 @@ export function conflictGed(v: Version = {}): string {
  * through `POST /device/x` as the app paired here; `POST /conflict/keep` of a decision that stands, spec 117, straight):
  * queued per test (none queued: a 500); `then` makes the research's new version as it answers; `abort`: no answer;
  * `hold` keeps the next answer until released. `asks`: each decision's id (`keep` for /conflict/keep) and body as the
- * research got it; `unsealed`: any other request straight to the bridge's `/conflict/…`, `/hypothesis/…` or `…/decide`
+ * research got it (`apply` for /conflict/apply); `unsealed`: any other request straight to the bridge's `/conflict/…`, `/hypothesis/…` or `…/decide`
  * (the research has no such route: 404) — a decision that left the page unsealed.
  */
 export interface Reply { status: number; body?: unknown; then?: Version; abort?: boolean }
@@ -158,13 +158,14 @@ export async function decideRoute(page: Page, bridge: FakeBridge | null): Promis
         const req = route.request();
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': '*' } });
         const path = new URL(req.url()).pathname.split('/').slice(2).join('/');
-        if (path !== 'conflict/keep' || req.method() !== 'POST') {
+        // `conflict/keep` (spec 117) and `conflict/apply` (spec 196 K1.2, the person's fact corrected) go straight.
+        if ((path !== 'conflict/keep' && path !== 'conflict/apply') || req.method() !== 'POST') {
             // A bridge's own route (the hypotheses' `/hypotheses`) still goes to the fake bridge; any other is no route.
             if (path === 'hypotheses') return route.fallback();
             d.unsealed.push(`${req.method()} ${path}`);
             return route.fulfill({ status: 404, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ error: 'Not found.', code: 'route.unknown' }) });
         }
-        const reply = await answer('keep', JSON.parse(req.postData() ?? 'null'));
+        const reply = await answer(path === 'conflict/apply' ? 'apply' : 'keep', JSON.parse(req.postData() ?? 'null'));
         if (reply.abort) return route.abort('connectionrefused');
         return route.fulfill({ status: reply.status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(reply.body ?? {}) });
     });

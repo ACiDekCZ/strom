@@ -202,6 +202,44 @@ describe('researchConflictFixOffer: what the offer says', () => {
     });
 });
 
+describe('the offer made otherwise than through the bridge (DEV §5)', () => {
+    afterEach(() => setLanguage('en'));
+    const o = (how: string) => ({ now: 'Lomnava', to: 'Velké Smrkovišťany u Lomnavy', what: 'Birth place', who: 'Josef Smrkovec', source: '', how, value: 'x', expect: 'Lomnava' }) as never;
+    const other = (how: string, where: 'card' | 'row' | 'review', off = '') =>
+        conflictDecideMethods.researchConflictFixOtherHtml.call(conflictDecideMethods as never, 'X0004', o(how), where, off);
+    it('the research not running here: the values, the sentence and the terminal\'s link (do=apply, its mark)', () => {
+        setLanguage('cs');
+        const card = other('terminal', 'card');
+        expect(card).toContain('<b>Lomnava</b>');
+        expect(card).toContain(`<p class="prc-line prc-line--info" role="status">${strings.conflict.fixDown}</p>`);
+        expect(card).toMatch(/<button type="button" class="link-button prs-fix-link" data-conflict="X0004" data-do="apply" data-focus="fix">/);
+        expect(card).toContain('research-open-mark');
+        expect(card).not.toContain('data-fix=');
+        const row = other('terminal', 'row');
+        expect(row).toContain('Údaj osoby je jiný: Lomnava</span> <button');
+        expect(row).toContain('data-do="apply"');
+        // A card to review: the sentence; the link is its last action (researchConflictFixActionHtml).
+        expect(other('terminal', 'review')).not.toContain('<button');
+        // One correction at a time: off while another is confirmed.
+        expect(other('terminal', 'row', ' disabled')).toContain('data-focus="fix" disabled>');
+    });
+    it('a device whose gateway does not correct: the values and where it is corrected, no action', () => {
+        setLanguage('cs');
+        expect(other('away', 'card')).toContain(`<p class="prc-line prc-line--info" role="status">${strings.conflict.fixAway}</p>`);
+        expect(other('away', 'card')).not.toContain('<button');
+        expect(other('away', 'row')).toContain(`Údaj osoby je jiný: Lomnava · ${strings.conflict.fixAway}`);
+        expect(other('away', 'row')).not.toContain('<button');
+    });
+    it('view mode: the values only', () => {
+        const card = other('read', 'card');
+        expect(card).toContain('prc-fix-values');
+        expect(card).not.toContain('<button');
+        expect(card).not.toContain('prc-line');
+        expect(other('read', 'row')).toBe(`
+                    <p class="prs-fix"><span>${strings.conflict.fixDiffers('Lomnava').replace("'", '&#39;')}</span></p>`);
+    });
+});
+
 describe('the gate: conflict.apply', () => {
     afterEach(() => { vi.restoreAllMocks(); setSourceRetractLookup(() => null); });
     const bridge = (over: Partial<{ features: string[] | null; bridgeUp: boolean; readOnly: boolean }> = {}) =>

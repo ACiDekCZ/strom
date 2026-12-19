@@ -746,9 +746,19 @@ export const personPageMethods = uiModule({
                 const mode = this.researchClaimsDecideMode();
                 return !!c && c.status === 'open' && (mode === 'here' || mode === 'pair' || mode === 'device') && this.researchClaimsDecidable(c, person);
             },
+            // A decided conflict whose decision differs from the person's fact (spec 196 K1.2 §6): "Correct the fact".
+            fixOffer: (conflictId: string) => {
+                const c = DataManager.getPerson(personId)?.research?.conflicts?.find(k => k.id === conflictId);
+                const offer = c ? this.researchConflictFixOffer(personId, c) : null;
+                // The dialog says how it is corrected (the bridge, the terminal, elsewhere, greyed in the showcase).
+                return offer ? { to: offer.to, now: offer.now } : null;
+            },
             ...over,
         };
-        if (opts.mode !== 'app') delete opts.claimsDecidable;
+        if (opts.mode !== 'app') {
+            delete opts.claimsDecidable;
+            delete opts.fixOffer;
+        }
         // The window's link to the ancestors' path on the map (a saved page has none).
         if (opts.mode === 'app' && opts.mapPath === undefined) {
             const path = this.personPageMapPath(personId);
@@ -1312,6 +1322,15 @@ export const personPageMethods = uiModule({
         }
         if (action === 'research:claims') {
             // A conflict of the sources decided in the app (spec 177 §1): the dialog at its card, open and lit up.
+            const id = researchConflictRef(el.dataset.ppArg);
+            if (!id) return;
+            this.closePersonPage({ focus: false });
+            this.showPersonResearchDialog(personId, { conflict: id });
+            return;
+        }
+        if (action === 'research:fix') {
+            // A decided conflict whose decision differs from the person's fact (spec 196 K1.2 §6): the dialog at its
+            // offer, lit up; nothing is corrected or confirmed on the page.
             const id = researchConflictRef(el.dataset.ppArg);
             if (!id) return;
             this.closePersonPage({ focus: false });

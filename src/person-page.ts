@@ -198,6 +198,12 @@ export interface PersonPageOptions {
      */
     claimsDecidable?: (conflictId: string) => boolean;
     /**
+     * A decided conflict whose decision differs from the person's fact and the app offers to correct it (spec 196
+     * K1.2 §6, the window only): the decision's value and the fact now ('' missing), as people read them; null none.
+     * Its row "Correct the fact" opens the dialog What the research knows at the offer. A saved page has none.
+     */
+    fixOffer?: (conflictId: string) => { to: string; now: string } | null;
+    /**
      * Initial state of the switches (the page's default: all on): the timeline's
      * History / Children's events (they apply to the life chart too) and the
      * places map's Children's places (missing = on).
@@ -1464,7 +1470,7 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
     if (!person) return out;
     // A link into the research: the mark of the link it launches (RESEARCH_LINK_MARKS) at the end
     // (12 px, its meaning on the title and the spoken name). A conflict is decided there, anything else reviewed.
-    const act = (kind: 'research:open' | 'research:find' | 'research:claims', arg: string | undefined, label: string, mark: ResearchActionMark) =>
+    const act = (kind: 'research:open' | 'research:find' | 'research:claims' | 'research:fix', arg: string | undefined, label: string, mark: ResearchActionMark) =>
         c && c.app && !page.readOnly
             ? ` <button type="button" class="pp-act" data-pp-action="${kind}"${arg ? ` data-pp-arg="${esc(arg)}"` : ''}`
                 + (mark === 'none' ? `>${esc(label)}`
@@ -1486,6 +1492,16 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
         out.conflicts.push(`<strong>${esc(title)}:</strong> ${values.join(', ')}${here
             ? act('research:claims', k.id, P.decideClaims, 'none')
             : act('research:open', k.id, P.openResearch, researchLinkMark('conflict', { conflictDo: 'decide' }))}`);
+    }
+    // A decided conflict whose decision differs from the person's fact (spec 196 K1.2 §6): the window offers to
+    // correct it in the dialog (no mark, it stays in the app). Not a "differs" mark of the facts (open ones only).
+    for (const k of person.research?.conflicts ?? []) {
+        if (k.status !== 'decided' || !k.id) continue;
+        // A working offer, not a fact of the person: the app's window only (a saved page never).
+        const fix = c?.app ? c.opts.fixOffer?.(k.id) : null;
+        if (!fix) continue;
+        const title = stripResearchIds(k.title || factLabel(S, k.fact)).text;
+        out.conflicts.push(`<strong>${esc(title)}:</strong> ${esc(P.decidedDiffers(fix.to, fix.now || S.conflict.fixMissing))}${act('research:fix', k.id, P.fixFact, 'none')}`);
     }
     for (const item of page.history) {
         if (!item.tip) continue;

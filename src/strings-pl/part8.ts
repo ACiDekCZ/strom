@@ -921,6 +921,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         },
         openResearch: 'Otwórz w badaniu',
         decideClaims: 'Rozstrzygnij',
+        decidedDiffers: (d: string, n: string) => `rozstrzygnięto ${d}, dane osoby ${n}`,
+        fixFact: 'Popraw dane',
         findSource: 'Znajdź źródło',
         materials: { open: 'Otwórz Materiały', pdfApp: 'otwiera się w Materiałach', pdfFile: 'w pliku tylko nazwa' },
         changed: (d: string) => `Ostatnia zmiana ${d}`,
