@@ -4,7 +4,9 @@
  */
 
 import type { HouseId, HousePortraitSource, HouseUserData, StromData } from './types.js';
-import { houseLabel, houseTitle, type TreeHouse } from './houses.js';
+import { collectHouses, houseLabel, houseTitle, type TreeHouse } from './houses.js';
+import { outputHouses } from './house-events.js';
+import { protectedHouseIds } from './privacy.js';
 import { houseTownGroups, type HouseDoneOf, type HousesSort } from './houses-view.js';
 import { houseFilePortrait, houseWalkHouses } from './house-page.js';
 import type { HouseResearch } from './house-bridge.js';
@@ -150,6 +152,40 @@ export function galleryOutputModel(set: GalleryOutputInput): GalleryModel {
         if (!items.length) continue;
         count += items.length;
         towns.push({ townKey: g.townKey, town: g.town, all: items.length, items, missing: 0, walkN: 0 });
+    }
+    return { towns, restTowns: 0, count };
+}
+
+/**
+ * The gallery the Houses window saves (§5): of the app's `model` only the houses the outputs show (outputHouses: a
+ * house of only the living or of people of the last ~100 years is not in it, its address and picture are about
+ * them; N1 of the 1219 check), a protected house without its name after the farm (protectedHouseIds), each with
+ * the picture a saved file shows (houseFilePortrait: one for private use only with `privatePictures`, else its view
+ * from above, else the house is left out). `data`: the tree with its images whole.
+ */
+export function galleryFileModel(data: StromData, model: GalleryModel, opts: { privatePictures: boolean; now: Date }): GalleryModel {
+    const shown = new Set<string>(outputHouses(data, collectHouses(data), opts.now).map(h => h.house.id));
+    const nameless = protectedHouseIds(data, opts.now.getFullYear());
+    const towns: GalleryTown[] = [];
+    let count = 0;
+    for (const t of model.towns) {
+        const items: GalleryItem[] = [];
+        for (const it of t.items) {
+            if (!shown.has(it.id)) continue;
+            const pic = houseFilePortrait(data.houses?.[it.id], opts.privatePictures ? {} : { privatePictures: false });
+            if (!pic) continue;
+            const { view: _v, privateUse: _p, source: _s, name, ...rest } = it;
+            items.push({
+                ...rest, src: pic.src,
+                ...(name && !nameless.has(it.id) ? { name } : {}),
+                ...(pic.source?.view ? { view: pic.source.view } : {}),
+                ...(pic.source?.private ? { privateUse: true as const } : {}),
+                ...(pic.source ? { source: pic.source } : {}),
+            });
+        }
+        if (!items.length) continue;
+        count += items.length;
+        towns.push({ ...t, all: items.length, items, missing: 0, walkN: 0 });
     }
     return { towns, restTowns: 0, count };
 }

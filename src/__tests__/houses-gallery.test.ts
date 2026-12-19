@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
 import type { HouseId, HousePortraitSource, PersonId, StromData } from '../types.js';
 import type { TreeHouse } from '../houses.js';
 import { collectHouses } from '../houses.js';
-import { galleryModel, galleryOutputModel, galleryZoomSource } from '../houses-gallery.js';
+import { galleryFileModel, galleryModel, galleryOutputModel, galleryZoomSource } from '../houses-gallery.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
+import { galleryArticleHtml } from '../houses-gallery-html.js';
 import { buildLineages, rods } from '../lineage.js';
 import { HOUSE_ID, HOUSE_NOW, OLD_HOUSE_ID, houseTree } from './helpers/house-book-fixture.js';
 
@@ -87,6 +88,21 @@ describe('the app\'s gallery (§1, §4)', () => {
         expect(none.count).toBe(0);
     });
 
+    it('an empty gallery of the whole tree: its text and button only, no "other towns" line (§9, N2 of the 1219 check)', () => {
+        const { houses, data } = windowTree();
+        for (const h of Object.values(data.houses!)) delete h.portrait;
+        const m = galleryModel(data, houses, { lang: 'de' });
+        expect(m.count).toBe(0);
+        expect(m.restTowns).toBe(3);
+        const html = galleryArticleHtml(m, { lang: 'de', mode: 'app', name: 'Strom', missing: { walk: true }, emptyHtml: '<div class="hg-empty">x</div>' });
+        expect(html).toContain('hg-empty');
+        expect(html).not.toContain('hg-rest');
+        // With a town shown the line stays.
+        const full = windowTree();
+        const shown = galleryArticleHtml(galleryModel(full.data, full.houses, { lang: 'de' }), { lang: 'de', mode: 'app', name: 'Strom', missing: { walk: true } });
+        expect(shown).toContain('hg-rest');
+    });
+
     it('the walk: houses with a point without a portrait or with the view from above alone (O1)', () => {
         const { houses, data } = windowTree();
         const m = galleryModel(data, houses, { researchOf: () => null });
@@ -159,6 +175,28 @@ describe('an output\'s gallery = its house pages (§7)', () => {
             expect(model.towns.every(t => t.all === t.items.length && t.missing === 0)).toBe(true);
         });
     }
+
+    it('the Houses window\'s Save HTML (§5): the houses and names the outputs show, never a house of only the living (N1)', () => {
+        const data = tree();
+        const app = galleryModel(data, collectHouses(data), { lang: 'en' });
+        // The window's gallery shows the living person's house (the app is for the tree's keeper)…
+        expect(app.towns.flatMap(t => t.items).some(i => i.id === LIVING_HOUSE)).toBe(true);
+        for (const privatePictures of [true, false]) {
+            const saved = galleryFileModel(data, app, { privatePictures, now: HOUSE_NOW });
+            const items = saved.towns.flatMap(t => t.items);
+            // …the saved file does not: the same houses, pictures and names as the family pages' gallery.
+            expect(items.some(i => i.id === LIVING_HOUSE)).toBe(false);
+            const s = set(data, privatePictures ? {} : { privatePictures: false });
+            const out = galleryOutputModel(s).towns.flatMap(t => t.items);
+            expect(items.map(i => [i.id, i.src, i.name ?? ''])).toEqual(out.map(i => [i.id, i.src, i.name ?? '']));
+            expect(saved.count).toBe(items.length);
+            expect(saved.restTowns).toBe(0);
+        }
+        // A house of people of the last ~100 years keeps its name after the farm to itself; an old one keeps it.
+        const items = galleryFileModel(data, app, { privatePictures: true, now: HOUSE_NOW }).towns.flatMap(t => t.items);
+        expect(items.find(i => i.id === HOUSE_ID)?.name).toBeUndefined();
+        expect(items.find(i => i.id === OLD_HOUSE_ID)?.name).toBe('Na Mlýnku');
+    });
 
     it('without pictures for private use the view from above takes the snapshot\'s place; without one the house is not in it', () => {
         const s = set(tree(), { privatePictures: false });

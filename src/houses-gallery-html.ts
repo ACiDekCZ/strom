@@ -98,7 +98,8 @@ export function galleryArticleHtml(model: GalleryModel, o: GalleryHtmlOptions): 
             + `<div class="pp-sec-head"><h2>${esc(t.town)} <span class="hg-town-n">· ${esc(G.townCount(t.all))}</span></h2></div>`
             + `<div class="pp-gal pp-gal--houses pp-wide">${tiles}</div>${missing}</section>`;
     }).join('');
-    const rest = o.missing && model.restTowns > 0 ? `<p class="hg-missing hg-rest">${esc(G.restTowns(model.restTowns))}</p>` : '';
+    // "Other towns" only under towns shown: an empty gallery says only that no house has a picture (§9, N2 of the 1219 check).
+    const rest = o.missing && model.count > 0 && model.restTowns > 0 ? `<p class="hg-missing hg-rest">${esc(G.restTowns(model.restTowns))}</p>` : '';
     const empty = !model.count ? o.emptyHtml ?? '' : '';
     return `<article class="pp hg" lang="${esc(o.lang)}">${hero}${empty}${towns}${rest}</article>`;
 }

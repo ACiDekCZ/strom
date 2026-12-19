@@ -35,7 +35,12 @@ const gallery = (page: Page): Locator => page.locator('#houses-gallery-modal');
 const tiles = (page: Page): Locator => gallery(page).locator('.pp-gal-item');
 const viewer = (page: Page): Locator => page.locator('#attachment-overlay');
 
-async function seedVillage(page: Page, opts: { portraits?: boolean; lang?: string } = {}): Promise<void> {
+async function seedVillage(page: Page, opts: { portraits?: boolean; lang?: string; farmHistory?: boolean } = {}): Promise<void> {
+    // `farmHistory`: a son born at the farm 35 years after his mother, so the farm has a history an output shows.
+    const son = opts.farmHistory ? {
+        matej: { firstName: 'Matěj', lastName: 'Kozlotínský', birthDate: '1890', birthPlace: SMRK_NAME, birthAddress: 'čp. 214',
+            deathDate: '1915', deathPlace: 'Lomnava', parents: ['bohumil', 'ludmila'] },
+    } : {};
     await seedTree(page, {
         bohumil: { firstName: 'Bohumil', lastName: 'Kozlotínský', birthDate: '1850', birthPlace: 'Lomnava', birthAddress: 'čp. 3',
             deathDate: '1910', deathPlace: 'Lomnava', deathAddress: 'čp. 12', partners: ['ludmila'] },
@@ -43,6 +48,7 @@ async function seedVillage(page: Page, opts: { portraits?: boolean; lang?: strin
             birthAddress: 'čp. 214', deathDate: '1920', deathPlace: 'Lomnava', deathAddress: 'čp. 47', partners: ['bohumil'] },
         vojtech: { firstName: 'Vojtěch', lastName: 'Kozlotínský', birthDate: '1880', birthPlace: 'Lomnava', birthAddress: 'čp. 12',
             deathDate: '1950', deathPlace: 'Kozlotín', deathAddress: 'čp. 5', parents: ['bohumil', 'ludmila'] },
+        ...son,
     }, 'Kozlotínský', 'vojtech');
     await page.evaluate(async ({ portraits, lomnava, smrk, farm, credit, source }) => {
         const S = window.Strom;
@@ -191,8 +197,8 @@ test('an empty gallery says so and offers the Houses list; a locked tree offers 
     await expect(gallery(page).locator('.hg-walk')).toHaveCount(0);
 });
 
-test('Save HTML: one file with the tiles and their enlargements; a picture for private use only left out by default', async ({ page }) => {
-    await seedVillage(page, { lang: 'en' });
+test('Save HTML: one file with the tiles and their enlargements, only the houses the outputs show; a picture for private use only left out by default', async ({ page }) => {
+    await seedVillage(page, { lang: 'en', farmHistory: true });
     await page.evaluate(() => window.Strom.UI.openHousesGallery());
     await gallery(page).locator('.pp-save').click();
     const dialog = page.locator('#houses-gallery-save-modal');
@@ -206,7 +212,9 @@ test('Save HTML: one file with the tiles and their enlargements; a picture for p
     expect(html).not.toContain(FARM);
     expect(html).not.toContain('data-hp-act');
     expect(html).not.toContain('pp-lb-page');
-    expect((html.match(/class="pp-lb hg-lb"/g) ?? []).length).toBe(2);
+    // čp. 3 has one record only (below the threshold): the outputs show no page of it, nor does the file (N1 of the 1219 check).
+    expect(html).not.toContain('Lomnava čp.\u00a03');
+    expect((html.match(/class="pp-lb hg-lb"/g) ?? []).length).toBe(1);
     await expect(dialog).toHaveCount(0);
 
     // With "Also private pictures" the farm comes in.

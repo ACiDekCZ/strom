@@ -13,7 +13,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import type { HouseId } from '../types.js';
 import { collectHouses, houseTitle, treeHasPrivatePictures } from '../houses.js';
-import { galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel, type GalleryTown } from '../houses-gallery.js';
+import { galleryFileModel, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
 import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
 import { pictureHost } from '../house-portrait-candidates.js';
@@ -609,41 +609,24 @@ export const housesGalleryMethods = uiModule({
             const model = this.housesGalleryModel(false);
             const users = model.towns.flatMap(t => t.items.map(i => tree.houses?.[i.id]));
             const data = await withImagesWhole(tree, poolRefIds(users));
-            const towns: GalleryTown[] = [];
-            let count = 0;
-            for (const t of model.towns) {
-                const items: GalleryItem[] = [];
-                for (const it of t.items) {
-                    const shown = houseFilePortrait(data.houses?.[it.id], choice.privatePictures ? {} : { privatePictures: false });
-                    if (!shown) continue;
-                    const { view: _v, privateUse: _p, source: _s, ...rest } = it;
-                    items.push({
-                        ...rest, src: shown.src,
-                        ...(shown.source?.view ? { view: shown.source.view } : {}),
-                        ...(shown.source?.private ? { privateUse: true as const } : {}),
-                        ...(shown.source ? { source: shown.source } : {}),
-                    });
-                }
-                if (!items.length) continue;
-                count += items.length;
-                towns.push({ ...t, all: items.length, items, missing: 0, walkN: 0 });
-            }
+            // The houses and names the outputs show (N1 of the 1219 check), each with the picture a file shows.
+            const file = galleryFileModel(data, model, { privatePictures: choice.privatePictures, now: new Date() });
             const name = gal.town ? this.houseTownName(gal.town) : treeName();
-            const html = buildHousesGalleryDocument({ towns, restTowns: 0, count }, {
+            const html = buildHousesGalleryDocument(file, {
                 lang, name, now: new Date(), fontCss: appFontFaceCss([...POSTER_SERIF_FACES]),
             });
-            const file = housesGalleryFileName(lang, name);
+            const fileName = housesGalleryFileName(lang, name);
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = file;
+            a.download = fileName;
             a.rel = 'noopener';
             document.body.appendChild(a);
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            this.showToast(P.saved(file), 4000, { kind: 'person-page' });
+            this.showToast(P.saved(fileName), 4000, { kind: 'person-page' });
             return true;
         } catch {
             this.showToast(P.saveError, 8000, { kind: 'person-page' });
