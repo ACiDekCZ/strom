@@ -3816,10 +3816,13 @@ export interface LiveWaiting {
     /**
      * 'branch' (`offLine.branches`): a branch outside the directions grew; the research asks once what to do with it.
      * The branch, its tasks and people (the line it is near is `research`).
+     * A place question (1219): how many people its facts are of (the one of them in `person`).
      */
     branch?: string;
     tasks?: number;
     persons?: number;
+    /** A place question (1219): the years of its facts, first and last (the same when one). */
+    years?: [number, number];
     /**
      * 'place' (spec 034 §9, `places.answer`): the research asks where a place
      * is. Its record id (the item's id is the same "L…"), the texts of the
@@ -3910,15 +3913,15 @@ export const WAITING_RETRY_FEATURE = 'waiting.retry';
  */
 export const WAITING_ANSWER_EDIT_FEATURE = 'waiting.answer.edit';
 
-/** Longest answer text kept from the research: its excerpt (200 characters as a person sees them; a cut one says `cut`). */
-export const ANSWERED_TEXT_MAX = 200;
-
 /**
  * `/status.features`: the whole text of the person's answer a task holds is read on request (`GET tasks/<T…>/answer`
  * → `{whole, at}`), where the queue and the status give only its excerpt. Without it an answer cut there is not
  * changed here (a change would cut it short).
  */
 export const WAITING_ANSWER_WHOLE_FEATURE = 'waiting.answer.whole';
+
+/** Longest answer text kept from the research: its excerpt (200 characters as a person sees them; a cut one says `cut`). */
+export const ANSWERED_TEXT_MAX = 200;
 
 /**
  * The person's answer a task holds until the agent takes it up (spec 185, `answered` of a queue's task, of a write's
@@ -6622,6 +6625,21 @@ function placeForm(value: unknown): WaitingPlaceForm | null {
 }
 
 /**
+ * Whom and when a place question is about (1219): `persons` (a count, or the REFNs), `years` (one year, or the
+ * first and last). Untrusted: anything wrong is left out (an older research sends neither).
+ */
+function placeAbout(r: Record<string, unknown>): Partial<LiveWaiting> {
+    const out: Partial<LiveWaiting> = {};
+    const n = Array.isArray(r.persons) ? waitingPersonIds(r.persons)?.length ?? null : asCount(r.persons);
+    if (n !== null && n > 0 && n <= 1_000_000) out.persons = n;
+    const year = (v: unknown): number | null => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 2200 ? v : null;
+    const ys = Array.isArray(r.years) ? r.years.slice(0, 3).map(year) : [year(r.years)];
+    const a = ys[0] ?? null, b = ys.length > 1 ? ys[1] ?? null : a;
+    if (a !== null && b !== null && (ys.length <= 2) && a <= b) out.years = [a, b];
+    return out;
+}
+
+/**
  * The fields of a place question (kind 'place'), or null when it is not a
  * valid one (no record id, an unknown question, nothing to answer with):
  * the item is then read as any other.
@@ -6631,7 +6649,7 @@ export function waitingPlaceFields(r: Record<string, unknown>): Partial<LiveWait
     const question = typeof r.question === 'string' && PLACE_QUESTIONS.includes(r.question) ? r.question as WaitingPlaceQuestion : null;
     if (!place || !question) return null;
     const forms = (Array.isArray(r.forms) ? r.forms : []).slice(0, 50).map(f => cleanText(f, 200)).filter(Boolean);
-    const out: Partial<LiveWaiting> = { kind: 'place', place, question, forms: [...new Set(forms)] };
+    const out: Partial<LiveWaiting> = { kind: 'place', place, question, forms: [...new Set(forms)], ...placeAbout(r) };
     if (question === 'form') {
         const c = asRecord(r.change);
         const from = c ? placeForm(c.from) : null;

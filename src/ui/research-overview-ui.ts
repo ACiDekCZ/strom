@@ -3160,7 +3160,9 @@ export const researchOverviewMethods = uiModule({
         // An item the agent can take again (spec 089) keeps its "Retry with the agent" first, as the main action.
         const letter = !!views && !deliver && waitingLetterKind(w) && views.some(v => v.key === 'answer' && v.via === 'bridge')
             && !views.some(v => v.key === 'retry');
-        const onBox = letter ? null : this.overviewWaitingOnBox(s, w);
+        // A decision (1219): what it waits on as one muted line under the heading, no "Waiting on" box; a place question
+        // says whom and when its facts are of.
+        const onBox = letter ? null : w.section === 'decide' ? this.overviewDecideLine(s, w, mode) : this.overviewWaitingOnBox(s, w);
         if (onBox) detail.appendChild(onBox);
         // The addresses of its text: links here (the row is a button and holds none).
         const links = textWithLinks(w.what).filter(p => p.url);
@@ -3187,13 +3189,10 @@ export const researchOverviewMethods = uiModule({
         // A question of a house (spec 030 §14): "House čp. 16 ›" to its page (the tree's house only).
         const houseRow = this.houseOfWaiting(w.id);
         const house = houseRow ? this.treeHouseOf(houseRow.key) : null;
-        if (person) {
-            const link = el('button', 'live-person-link');
-            link.innerHTML = fitNameHtml(person, fullName(person));
-            link.type = 'button';
-            link.onclick = () => this.overviewShowPerson(person.id, mode);
-            meta.appendChild(link);
-        } else if (!house) {
+        // A decision says "whole research" only in its row (1219); a place question's one person is in its line above.
+        if (person && !(w.kind === 'place' && w.section === 'decide' && w.persons === 1)) {
+            meta.appendChild(this.overviewPersonLink(person, mode));
+        } else if (!house && !person && w.section !== 'decide') {
             meta.appendChild(el('span', 'research-overview__muted', L.wholeResearch));
         }
         if (house) {
@@ -3322,6 +3321,43 @@ export const researchOverviewMethods = uiModule({
      * to as its second line. None when it waits on the user alone ("user"
      * only repeats the heading); then whom it goes to stands on its own.
      */
+    /** A person's name as the link to the person (the item's own person). */
+    overviewPersonLink(person: Person, mode: Mode): HTMLElement {
+        const link = el('button', 'live-person-link');
+        link.innerHTML = fitNameHtml(person, fullName(person));
+        link.type = 'button';
+        link.onclick = () => this.overviewShowPerson(person.id, mode);
+        return link;
+    },
+
+    /**
+     * A decision's line under its heading (1219): what it waits on, muted (none when empty or only the person),
+     * and whom it goes to. A place question: "About 4 people · 1890–1935" (one person: the name as a link) from the
+     * research's `persons` and `years`; an older research's `on` there ("people: 1, 1935") is not shown.
+     */
+    overviewDecideLine(s: LiveSession, w: LiveWaiting, mode: Mode): HTMLElement | null {
+        const L = strings.live;
+        const line = el('p', 'research-overview__waiting-on research-overview__waiting-on-line');
+        if (w.kind === 'place') {
+            const n = w.persons ?? 0;
+            if (n < 1) return null;
+            const person = n === 1 ? personByRefn(w.person) : undefined;
+            if (person) line.append(L.placeAboutOne, ' ', this.overviewPersonLink(person, mode));
+            else line.append(L.placeAboutMany(n));
+            const y = w.years;
+            if (y) line.append(` · ${y[0] === y[1] ? y[0] : `${y[0]}–${y[1]}`}`);
+            return line;
+        }
+        if (w.on && !waitsOnUser(w.on)) appendLinkedText(line, w.on);
+        if (w.to) {
+            const to = el('span', 'research-overview__waiting-to');
+            to.append(el('span', 'research-overview__waiting-to-label', L.waitingToLabel), ' ', w.to);
+            if (line.childNodes.length) line.append(' · ');
+            line.appendChild(to);
+        }
+        return line.childNodes.length ? line : null;
+    },
+
     overviewWaitingOnBox(s: LiveSession, w: LiveWaiting): HTMLElement | null {
         const L = strings.live;
         const to = (): HTMLElement => {

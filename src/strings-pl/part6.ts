@@ -1546,6 +1546,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         titleMore: 'więcej',
         titleLess: 'mniej',
         waitingOnLabel: 'Czeka na',
+        placeAboutOne: 'Dotyczy osoby',
+        placeAboutMany: (n: number) => n === 1 ? 'Dotyczy 1 osoby' : `Dotyczy ${n} osób`,
         waitingToLabel: 'Adresat',
         waitingInbox: (have: number, want: number) => `zapisano ${have}/${want}`,
         waitingMore: (n: number) => `Kolejne ${n} w przeglądzie ⤢`,
