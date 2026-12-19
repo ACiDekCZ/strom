@@ -1134,6 +1134,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         tocIdx: 'Indeksy',
         mapNote: 'Kontury są częścią pliku, mapa działa bez internetu.',
         lbHint: 'Zamyka się przyciskiem ×, klawiszem Esc, stuknięciem poza obrazem lub przyciskiem Wstecz.',
+        galleryTitle: 'Galeria domów',
         output: 'Księga do druku · Połączone strony',
         tooBig: (mb: string) => `Plik będzie duży (${mb}).`,
         printFoot: (file: string) => `${file} · wydrukowano tylko tę stronę`,

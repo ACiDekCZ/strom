@@ -338,6 +338,25 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie nie jest pokazywane', 'wydarzenia nie są pokazywane', 'wydarzeń nie jest pokazywanych')}; położenie domu jest ukryte ręcznie.`
             : e ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie nie jest pokazywane', 'wydarzenia nie są pokazywane', 'wydarzeń nie jest pokazywanych')}.`
                 : loc === 'manual' ? 'W wynikach (HTML, książka) położenie domu jest ukryte ręcznie.' : '',
+        // Galeria domów (spec 145 T29).
+        gallery: {
+            action: 'Galeria',
+            title: 'Galeria domów',
+            townAria: (t: string) => `Galeria domów: ${t}`,
+            lede: (n: number, t: number) => `${nPl(n, 'dom', 'domy', 'domów')} ze zdjęciem w ${t} ${plPl(t, 'miejscowości', 'miejscowościach', 'miejscowościach')}`,
+            ledeTown: (n: number, all: number) => `${n} z ${all} ${plPl(all, 'domu', 'domów', 'domów')} ze zdjęciem`,
+            townCount: (n: number) => nPl(n, 'dom', 'domy', 'domów'),
+            missing: (n: number) => `${nPl(n, 'dom', 'domy', 'domów')} bez zdjęcia`,
+            restTowns: (n: number) => `Pozostałe miejscowości bez zdjęć domów: ${n}`,
+            zoom: (h: string) => `Powiększ: ${h}`,
+            empty: 'Żaden dom nie ma jeszcze zdjęcia.',
+            openList: 'Otwórz listę Domy',
+            houseLink: 'Galeria domów ›',
+            saveTitle: 'Zapisz galerię domów',
+            saveFile: 'Jeden plik: galeria i powiększenia. Stron domów w nim nie ma.',
+            indexLine: (n: number) => `${nPl(n, 'dom', 'domy', 'domów')} ze zdjęciem`,
+            fileName: 'galeria-domow',
+        },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             /** Spec 172: what the mark "Research off" says the page misses. */

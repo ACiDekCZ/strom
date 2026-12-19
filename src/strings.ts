@@ -13309,6 +13309,7 @@ const stringsEN = {
         tocIdx: 'Indexes',
         mapNote: 'Outlines are part of the file; the map works offline.',
         lbHint: 'Closes with ×, Esc, a tap outside the image or Back.',
+        galleryTitle: 'House gallery',
         output: 'Printed book · Linked pages',
         tooBig: (mb: string) => `The file will be large (${mb}).`,
         printFoot: (file: string) => `${file} · this page only`,
@@ -16475,6 +16476,25 @@ const stringsEN = {
             ? `In outputs (HTML, book) ${nEn(e, 'event is', 'events are')} not shown; the house location is hidden by hand.`
             : e ? `In outputs (HTML, book) ${nEn(e, 'event is', 'events are')} not shown.`
                 : loc === 'manual' ? 'In outputs (HTML, book) the house location is hidden by hand.' : '',
+        // House gallery (spec 145 T29): the houses' portraits by town, enlarged with paging.
+        gallery: {
+            action: 'Gallery',
+            title: 'House gallery',
+            townAria: (t: string) => `House gallery of ${t}`,
+            lede: (n: number, t: number) => `${nEn(n, 'house', 'houses')} with a picture in ${nEn(t, 'town', 'towns')}`,
+            ledeTown: (n: number, all: number) => `${n} of ${nEn(all, 'house', 'houses')} with a picture`,
+            townCount: (n: number) => nEn(n, 'house', 'houses'),
+            missing: (n: number) => `${nEn(n, 'house', 'houses')} without a picture`,
+            restTowns: (n: number) => `Other towns without house pictures: ${n}`,
+            zoom: (h: string) => `Enlarge: ${h}`,
+            empty: 'No house has a picture yet.',
+            openList: 'Open the Houses list',
+            houseLink: 'House gallery ›',
+            saveTitle: 'Save house gallery',
+            saveFile: 'One file: the gallery and its enlargements. The house pages are not in it.',
+            indexLine: (n: number) => `${nEn(n, 'house', 'houses')} with a picture`,
+            fileName: 'house-gallery',
+        },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             /** Spec 172: what the mark "Research off" says the page misses. */
@@ -29349,6 +29369,7 @@ const stringsCZ: StringsType = {
         tocIdx: 'Rejstříky',
         mapNote: 'Obrysy jsou součástí souboru, mapa funguje bez internetu.',
         lbHint: 'Zavře se ×, klávesou Esc, klepnutím mimo obrázek nebo tlačítkem Zpět.',
+        galleryTitle: 'Galerie domů',
         output: 'Kniha k tisku · Propojené stránky',
         tooBig: (mb: string) => `Soubor bude velký (${mb}).`,
         printFoot: (file: string) => `${file} · vytištěna jen tato stránka`,
@@ -32379,6 +32400,25 @@ const stringsCZ: StringsType = {
             ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost neukazuje', 'události neukazují', 'událostí neukazuje')}; poloha domu je skrytá ručně.`
             : e ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost neukazuje', 'události neukazují', 'událostí neukazuje')}.`
                 : loc === 'manual' ? 'Ve výstupech (HTML, kniha) je poloha domu skrytá ručně.' : '',
+        // Galerie domů (spec 145 T29): portréty domů po obcích, zvětšení s listováním.
+        gallery: {
+            action: 'Galerie',
+            title: 'Galerie domů',
+            townAria: (t: string) => `Galerie domů obce ${t}`,
+            lede: (n: number, t: number) => `${nCs(n, 'dům', 'domy', 'domů')} s obrázkem ${townsInCs(t)}`,
+            ledeTown: (n: number, all: number) => `${n} ${zeCs(all)} ${all} ${plural('cs', all, 'domu', 'domů', 'domů')} s obrázkem`,
+            townCount: (n: number) => nCs(n, 'dům', 'domy', 'domů'),
+            missing: (n: number) => `${nCs(n, 'dům', 'domy', 'domů')} bez obrázku`,
+            restTowns: (n: number) => `Další obce bez obrázků domů: ${n}`,
+            zoom: (h: string) => `Zvětšit: ${h}`,
+            empty: 'Žádný dům zatím nemá obrázek.',
+            openList: 'Otevřít seznam Domy',
+            houseLink: 'Galerie domů ›',
+            saveTitle: 'Uložit galerii domů',
+            saveFile: 'Jeden soubor: galerie a zvětšení. Stránky domů v něm nejsou.',
+            indexLine: (n: number) => `${nCs(n, 'dům', 'domy', 'domů')} s obrázkem`,
+            fileName: 'galerie-domu',
+        },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             /** Spec 172: what the mark "Research off" says the page misses. */
@@ -45148,6 +45188,7 @@ const stringsDE: StringsType = {
         tocIdx: 'Register',
         mapNote: 'Die Umrisse sind Teil der Datei, die Karte funktioniert ohne Internet.',
         lbHint: 'Schließt mit ×, Esc, Tippen neben das Bild oder Zurück.',
+        galleryTitle: 'Häusergalerie',
         output: 'Buch zum Drucken · Verknüpfte Seiten',
         tooBig: (mb: string) => `Die Datei wird groß (${mb}).`,
         printFoot: (file: string) => `${file} · nur diese Seite`,
@@ -48182,6 +48223,25 @@ const stringsDE: StringsType = {
             ? `In Ausgaben (HTML, Buch) ${e === 1 ? 'wird 1 Ereignis' : `werden ${e} Ereignisse`} nicht gezeigt; die Lage des Hauses ist von Hand ausgeblendet.`
             : e ? `In Ausgaben (HTML, Buch) ${e === 1 ? 'wird 1 Ereignis' : `werden ${e} Ereignisse`} nicht gezeigt.`
                 : loc === 'manual' ? 'In Ausgaben (HTML, Buch) ist die Lage des Hauses von Hand ausgeblendet.' : '',
+        // Häusergalerie (spec 145 T29).
+        gallery: {
+            action: 'Galerie',
+            title: 'Häusergalerie',
+            townAria: (t: string) => `Häusergalerie von ${t}`,
+            lede: (n: number, t: number) => `${nDe(n, 'Haus', 'Häuser')} mit Bild in ${nDe(t, 'Ort', 'Orten')}`,
+            ledeTown: (n: number, all: number) => `${n} von ${nDe(all, 'Haus', 'Häusern')} mit Bild`,
+            townCount: (n: number) => nDe(n, 'Haus', 'Häuser'),
+            missing: (n: number) => `${nDe(n, 'Haus', 'Häuser')} ohne Bild`,
+            restTowns: (n: number) => `Weitere Orte ohne Hausbilder: ${n}`,
+            zoom: (h: string) => `Vergrößern: ${h}`,
+            empty: 'Noch kein Haus hat ein Bild.',
+            openList: 'Häuserliste öffnen',
+            houseLink: 'Häusergalerie ›',
+            saveTitle: 'Häusergalerie speichern',
+            saveFile: 'Eine Datei: Galerie und Vergrößerung. Hausseiten sind nicht enthalten.',
+            indexLine: (n: number) => `${nDe(n, 'Haus', 'Häuser')} mit Bild`,
+            fileName: 'haeusergalerie',
+        },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             /** Spec 172: what the mark "Research off" says the page misses. */

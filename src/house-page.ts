@@ -26,7 +26,7 @@
  * (src/web-pictures.ts).
  */
 
-import type { HousePortraitSource, PersonId, PlaceRecord, StromData } from './types.js';
+import type { HousePortraitSource, HouseUserData, PersonId, PlaceRecord, StromData } from './types.js';
 import type {
     HouseCertainty, HouseEvent, HouseHolder, HouseMaterial, HouseNumberItem, HouseResearch, HouseResident, HouseSource, HouseState,
     HouseLookImage, HouseManual, HouseUnknown,
@@ -556,12 +556,25 @@ function heroHtml(c: Ctx): string {
 // ==================== THE HOUSE'S PORTRAIT (spec 145 T14 §1, §6) ====================
 
 /** The house's portrait as the page shows it: the tree's (a file only as a data URL put in by the save); null none. */
-function shownPortrait(c: Ctx): { src: string; source?: HousePortraitSource; top?: true } | null {
+function shownPortrait(c: Ctx): HouseShownPortrait | null {
     const user = c.data.houses?.[c.house.id];
+    if (!c.app) return houseFilePortrait(user, c.opts);
     const src = user?.portrait;
-    if (!src || (!c.app && (!src.startsWith('data:') || c.opts.portrait === false))) return null;
-    if (!c.app && user.portraitSource?.private && c.opts.privatePictures === false) {
-        // A street snapshot left out (spec 145 T28 §7, N9): the view from above takes its place.
+    return src ? { src, ...(user.portraitSource ? { source: user.portraitSource } : {}) } : null;
+}
+
+/** A house's portrait as a page shows it: the picture, its source, `top` the view from above in a snapshot's place. */
+export interface HouseShownPortrait { src: string; source?: HousePortraitSource; top?: true }
+
+/**
+ * A house's portrait in an output (a file): only as a data URL put in by the save, none without the group of photos
+ * (`portrait: false`); a street snapshot for private use in an output for others gives way to the view from above
+ * (spec 145 T28 §7, N9), without one the house has none. One rule for the house page and the house gallery (T29 §7).
+ */
+export function houseFilePortrait(user: HouseUserData | undefined, opts: { portrait?: boolean; privatePictures?: boolean }): HouseShownPortrait | null {
+    const src = user?.portrait;
+    if (!src || !src.startsWith('data:') || opts.portrait === false) return null;
+    if (user.portraitSource?.private && opts.privatePictures === false) {
         const top = user.topView;
         return top?.startsWith('data:') && user.topViewSource ? { src: top, source: user.topViewSource, top: true } : null;
     }
