@@ -47,6 +47,8 @@ describe('the map of research actions to their marks', () => {
         expect(researchLinkMark('task', { taskDo: 'park' })).toBe('terminal');
         expect(researchLinkMark('conflict', { conflictDo: 'agent' })).toBe('agent');
         expect(researchLinkMark('conflict', { conflictDo: 'decide' })).toBe('terminal');
+        // Correcting the person's fact by the decision in the research's terminal (spec 196 K1.2 §5): the terminal mark.
+        expect(researchLinkMark('conflict', { conflictDo: 'apply' })).toBe('terminal');
         expect(researchLinkMark('experiment', { experimentDo: 'on' })).toBe('terminal');
         expect(researchLinkMark('experiment', { experimentDo: 'off' })).toBe('none');
         // A fix whose agent reads again (paid) starts its work on a yes; a fix without it and any undo only ask.
@@ -161,6 +163,8 @@ describe('the map of research actions to their marks', () => {
         // Deciding in the app and "Pair and send" (spec 174 U4 §7, D2): sealed through the bridge, the code in the research's window.
         for (const a of ['conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair'] as const) expect(RESEARCH_BRIDGE_MARKS[a]).toBe('none');
         expect(researchBridgeActionLabel(strings.conflict.pairSend, 'here-pair')).toBe(strings.conflict.pairSend);
+        // Correcting the person's fact after a decided conflict (spec 196 K1.2): through the bridge, nothing.
+        expect(RESEARCH_BRIDGE_MARKS['conflict-apply']).toBe('none');
         expect(researchBridgeActionLabel(strings.materials.agentSort.sort, 'run-stop')).not.toContain('research-ai-badge');
         const sort = researchBridgeActionLabel(strings.materials.agentSort.sort, 'material-sort');
         expect(sort).toContain('research-ai-badge');

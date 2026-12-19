@@ -31589,6 +31589,33 @@
         /* A decided conflict's row: its reason and who decided, quiet, two lines at most. */
         .prs-why { flex: 1 1 100%; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light);
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        /* Spec 196 K1.2: the offer to correct the person's fact after a decided conflict. Only :root tokens and --r-*. */
+        .prc-fix-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; font-size: 13px; line-height: 1.45;
+            color: var(--text-light); overflow-wrap: anywhere; }
+        .prc-fix-values b { font-weight: 600; color: var(--text); }
+        @container (max-width: 519px) { .prc-fix-values { flex-direction: column; gap: 0; } .prc-fix-sep { display: none; } }
+        .modal button.secondary.prc-fix-offer { min-height: 32px; padding: 4px 14px; margin: 0; border-radius: var(--r-md); font-size: 13.5px;
+            font-weight: 600; line-height: 1.2; white-space: normal; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+        .prs-fix { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; font-size: 12.5px;
+            line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .prs-fix .link-button { padding: 2px 0; font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+        .prs-fix .link-button:disabled, .prs-fix .link-button[aria-disabled="true"] { color: var(--text-ghost); cursor: default; }
+        .person-research-review .prs-fix { margin-top: 6px; }
+        .prc-fix-confirm { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 10px;
+            border-top: 1px solid var(--divider); }
+        .prc-fix-ask { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+        .prc-fix-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .prc-fix-confirm .prc-send-row { margin-top: 4px; }
+        .prc-fix-state { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+        .prc-fix-state .prc-send-row { justify-content: flex-start; }
+        .prc-fix-state .prc-line .busy-spin { margin-right: 6px; }
+        @media (pointer: coarse), (max-width: 1024px) {
+            .modal button.secondary.prc-fix-offer { min-height: 44px; }
+            .prs-fix .link-button { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .modal button.secondary.prc-fix-offer { width: 100%; justify-content: center; text-align: center; }
+        }
         /* "What waits": a conflict of the sources is decided one by one – no box, the same room kept. */
         .research-overview__waiting-rows.has-pick > li.dbk-item > .prs-nobox { grid-column: 1; grid-row: 1; width: 18px; }
         .prs-one { color: var(--text-light); }

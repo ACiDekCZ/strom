@@ -22,7 +22,7 @@ import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
     researchConflictRef, ResearchConflictTake, ResearchHeader, parseLiveBridge, readResearchHeader, stabilizeIds, researchHasTitles,
-    researchLinkMark, researchPersonRef, inShowcase,
+    researchLinkMark, researchPersonRef, inShowcase, researchDeviceAllows,
 } from '../research-link.js';
 import { keepTreeOwn } from '../research-keep.js';
 import { storedResearchBridge, researchAutoState, researchConflictSides } from '../research-device.js';
@@ -38,10 +38,11 @@ import { decideReasonHtml, growDecideReasons } from './decide-reason.js';
 import { otherRevertChanges, revertedFact, RevertResult } from '../research-revert.js';
 import {
     ConflictCardState, ConflictCardView, ConflictDecidedBy, ConflictDecidedValues, ConflictDraft, ConflictPairStep, DecidedFact, DECIDED_CARD_MS, conflictCardView, conflictDraftOf, conflictFactParts, conflictSentChanged,
-    isDecidedRow, otherLoadChanges,
+    isDecidedRow, otherLoadChanges, conflictFixStateOf, conflictFixValues, type ConflictApplyAnswer, type FixHow, type FixOffer, type FixState,
 } from '../research-conflict-card.js';
+import { applyConflict, conflictApplyDown, conflictApplyOffered } from '../source-retract.js';
 import {
-    conflictScope, conflictUnderReview, conflictValueHtml, conflictValueSaid as said, researchConflictTitle, researchValueText, retractedSourceHtml, reviewTagHtml,
+    conflictScope, conflictUnderReview, conflictValueHtml, conflictValueSaid as said, researchConflictTitle, researchFactLabel, researchValueText, retractedSourceHtml, reviewTagHtml,
 } from './person-research-ui.js';
 import { readResearchTreeFile, researchDateLabel } from './research-ui.js';
 import { lastBridgeStatus, researchSendMode } from './research-sync-ui.js';
@@ -128,6 +129,13 @@ function decisionKeepsTree(c: Pick<ResearchConflict, 'fact'>, take: ResearchConf
 function stateKey(conflictId: string): string {
     return `${DataManager.getCurrentTreeId() ?? ''}|${conflictId}`;
 }
+
+/**
+ * The offer to correct the person's fact after a decided conflict (spec 196 K1.2): its state in this page, by tree
+ * and conflict (none: the offer as the data say it), and the offer as the confirmation showed it (what is sent).
+ */
+const fixStates = new Map<string, FixState>();
+const fixOffers = new Map<string, FixOffer>();
 
 /** A value of a side as people read it (the sex by its machine value when the research said it; '' = empty). */
 function sideText(c: ResearchConflict, v: ResearchConflictValue): string {
@@ -596,6 +604,325 @@ export const conflictDecideMethods = uiModule({
         return text;
     },
 
+    // ==================== THE OFFER TO CORRECT THE FACT (spec 196 K1.2) ====================
+
+    /**
+     * How the person's fact is corrected here (DEV oprava-po-rozporu §5): the showcase, view mode, a device by its
+     * gateway's right, the bridge with `conflict.apply`, the terminal while the research does not run here; null:
+     * the research cannot correct it (an older one).
+     */
+    researchConflictFixHow(): FixHow | null {
+        if (inShowcase()) return 'showcase';
+        if (DataManager.isBrowse()) return 'read';
+        if (inDeviceMode()) return researchDeviceAllows('conflict-apply') && conflictApplyOffered() ? 'bridge' : 'away';
+        if (conflictApplyOffered()) return 'bridge';
+        return conflictApplyDown() && this.researchLinkAvailable('conflict') ? 'terminal' : null;
+    },
+
+    /**
+     * The offer to correct the person's fact to the decision's value (DEV §Společné): a decided conflict about an
+     * event's date or place whose value the research wrote (_STROM_VALUE) and which differs from the person's fact;
+     * null otherwise (or when the research cannot correct it).
+     */
+    researchConflictFixOffer(personId: PersonId, c: ResearchConflict): FixOffer | null {
+        const scope = conflictScope(c);
+        if (scope !== 'date' && scope !== 'place') return null;
+        const data = DataManager.getData();
+        const values = conflictFixValues(c, scope, personId, data);
+        if (!values || values.same) return null;
+        const how = this.researchConflictFixHow();
+        if (!how) return null;
+        const u = values.union;
+        const a = u ? DataManager.getPerson(u.person1Id) : null;
+        const b = u ? DataManager.getPerson(u.person2Id) : null;
+        const person = DataManager.getPerson(personId);
+        const who = a && b ? strings.conflict.fixCouple(shownName(a), shownName(b)) : person ? shownName(person) : '';
+        const sources = data.sources ?? {};
+        const sid = c.decision?.sourceIds?.find(x => sources[x]);
+        return {
+            now: values.now, to: values.to, what: researchFactLabel(c.fact), who, source: sid ? sources[sid].title : '', how,
+            value: (c.decided?.value ?? '').trim(), expect: values.expect,
+        };
+    },
+
+    /** Another conflict's correction is being confirmed or written in this tree: one at a time (DEV §Společné). */
+    researchConflictFixLocked(conflictId: string): boolean {
+        const own = stateKey(conflictId);
+        const prefix = `${DataManager.getCurrentTreeId() ?? ''}|`;
+        for (const [key, st] of fixStates) {
+            if (key !== own && key.startsWith(prefix) && (st.kind === 'confirm' || st.kind === 'busy')) return true;
+        }
+        return false;
+    },
+
+    /** The card stays unfolded (N1): an offer to click, or a correction going on or said. */
+    researchConflictFixHolds(conflictId: string): boolean {
+        if (fixStates.has(stateKey(conflictId))) return true;
+        const personId = document.getElementById(DIALOG_ID)?.dataset.person as PersonId | undefined;
+        const c = personId ? this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === conflictId) : undefined;
+        return !!personId && !!c && this.researchConflictFixOffer(personId, c) !== null;
+    },
+
+    /**
+     * The person's fact under a decided card with nothing to offer: it matches the decision's value (fixMatches), or
+     * today's sentence that it stayed as it was.
+     */
+    researchConflictFactLineHtml(personId: PersonId, c: ResearchConflict): string {
+        const k = strings.conflict;
+        const scope = conflictScope(c);
+        const values = scope === 'date' || scope === 'place' ? conflictFixValues(c, scope, personId, DataManager.getData()) : null;
+        if (values?.same) return `
+                    <p class="prc-decided-line">${esc(k.fixMatches(values.to))}</p>`;
+        const now = this.researchConflictValueNow(personId, c);
+        return `
+                    <p class="prc-decided-line">${esc(now ? k.claimsFactKept(now) : k.claimsFactKeptPlain)}</p>`;
+    },
+
+    /**
+     * The offer to correct the person's fact and its state (DEV §1–§4): in a decided card (`card`: the values and
+     * "Correct the fact to …"; without an offer today's sentence unless `plain` is false), in a decided row (`row`:
+     * "The person's fact differs" with the link) or in a card to review (`review`: the sentence; its link among the
+     * card's actions, researchConflictFixActionHtml). The confirmation, the progress and the answer take its place.
+     * This part draws the offer through the bridge; the other ways (§5) say today's sentence.
+     */
+    researchConflictFixHtml(personId: PersonId, c: ResearchConflict, where: 'card' | 'row' | 'review', plain = true): string {
+        const id = researchConflictRef(c.id);
+        const k = strings.conflict;
+        const key = id ? stateKey(id) : '';
+        const state = id ? fixStates.get(key) : undefined;
+        const found = this.researchConflictFixOffer(personId, c);
+        const offer = found?.how === 'bridge' ? found : null;
+        if (!id || (!offer && !state)) return where === 'card' && plain ? this.researchConflictFactLineHtml(personId, c) : '';
+        const off = this.researchConflictFixLocked(id) ? ' disabled' : '';
+        const label = (o: FixOffer): string => researchBridgeActionLabel(k.fixOffer(o.to), 'conflict-apply');
+        const valuesHtml = (o: FixOffer): string => `
+                    <p class="prc-fix-values"><span>${esc(k.fixNow)}: <b>${esc(o.now || k.fixMissing)}</b></span><span class="prc-fix-sep" aria-hidden="true">·</span><span>${esc(k.fixTo)}: <b>${esc(o.to)}</b></span></p>`;
+        const button = (o: FixOffer): string => `
+                    <div class="person-research-conflict-actions">
+                        <button type="button" class="secondary prc-fix-offer" data-fix="${esc(id)}" data-focus="fix"${off}>${label(o)}</button>
+                    </div>`;
+        const link = (o: FixOffer): string => ` <button type="button" class="link-button prs-fix-link" data-fix="${esc(id)}" data-focus="fix"${off}>${label(o)}</button>`;
+        const differs = (o: FixOffer, withLink: boolean): string => `
+                    <p class="prs-fix"><span>${esc(k.fixDiffers(o.now || k.fixMissing))}</span>${withLink ? link(o) : ''}</p>`;
+        // The offer itself: the values and the button in a card, the sentence (with its link in a row) elsewhere.
+        const offerHtml = (o: FixOffer): string => where === 'card' ? valuesHtml(o) + button(o) : differs(o, where === 'row');
+        if (!state) return offer ? offerHtml(offer) : '';
+        const line = (tone: string, text: string, spin = false): string => `
+                        <p class="prc-line${tone ? ` prc-line--${tone}` : ''}" role="status">${spin ? '<i class="busy-spin s12" aria-hidden="true"></i>' : ''}${esc(text)}</p>`;
+        const sent = fixOffers.get(key) ?? offer;
+        // In a row or a card to review its sentence stays above (without the link while it goes on).
+        const above = where !== 'card' && sent ? differs(sent, false) : '';
+        if (state.kind === 'confirm' || state.kind === 'busy') {
+            if (!sent) return '';
+            const busy = state.kind === 'busy';
+            const ask = k.fixAsk(sent.what, sent.now || k.fixMissing, sent.to);
+            const askId = `prc-fix-ask-${id}`;
+            const noteId = `prc-fix-note-${id}`;
+            return `${above}
+                    <div class="prc-fix-confirm" role="group" aria-labelledby="${esc(askId)}">
+                        <p class="prc-fix-ask" id="${esc(askId)}">${esc(ask.before)}<span class="prc-name">${esc(sent.who)}</span>${esc(ask.after)}</p>
+                        <p class="prc-fix-note" id="${esc(noteId)}">${esc(sent.source ? k.fixNote(sent.source) : k.fixNotePlain)}</p>
+                        <div class="prc-send-row">
+                            <button type="button" class="secondary prs-cancel" data-fix-cancel data-focus="fix-cancel"${busy ? ' disabled' : ''}>${esc(strings.buttons.cancel)}</button>
+                            <button type="button" class="prc-send" data-fix-do data-focus="fix-do" aria-describedby="${esc(askId)} ${esc(noteId)}"${busy ? ' aria-busy="true" aria-disabled="true"' : ''}>${busy
+                                ? `<i class="busy-spin s12" aria-hidden="true"></i>${esc(k.fixBusy)}` : esc(k.fixDo)}</button>
+                        </div>
+                    </div>`;
+        }
+        const retryRow = `
+                        <div class="prc-send-row">
+                            <button type="button" class="secondary prs-cancel" data-fix-cancel data-focus="fix-cancel">${esc(strings.buttons.cancel)}</button>
+                            <button type="button" class="prc-send prc-send--retry" data-fix-retry data-focus="fix-retry">${esc(k.retry)}</button>
+                        </div>`;
+        let body: string;
+        switch (state.kind) {
+            case 'done': body = line('', k.fixDone(sent?.what ?? researchFactLabel(c.fact), state.to)) + (state.loading ? line('info', k.fixLoading, true) : ''); break;
+            case 'changed': body = line('warn', k.fixChanged); break;
+            case 'gone': body = line('info', k.claimsGone); break;
+            case 'reopened': body = line('info', k.fixReopened); break;
+            case 'retry': body = (state.error === 'busy' ? line('warn', k.decideBusy) : line('error', k.fixNet)) + retryRow; break;
+            default: body = line('error', k.notPossible(state.reason || k.refusedPlain));
+        }
+        const block = `
+                    <div class="prc-fix-state">${body}
+                    </div>`;
+        // The fact changed meanwhile: the offer by the research's version under the sentence, once it is here.
+        if (state.kind === 'changed') return block + (offer ? offerHtml(offer) : '');
+        return above + block;
+    },
+
+    /** "Correct the fact to …" among the actions of a card to review (DEV §2, last): only while nothing goes on. */
+    researchConflictFixActionHtml(personId: PersonId, c: ResearchConflict): string {
+        const id = researchConflictRef(c.id);
+        if (!id) return '';
+        const state = fixStates.get(stateKey(id));
+        if (state && state.kind !== 'changed') return '';
+        const offer = this.researchConflictFixOffer(personId, c);
+        if (offer?.how !== 'bridge') return '';
+        return `
+                        <button type="button" class="link-button prs-fix-link" data-fix="${esc(id)}" data-focus="fix"${this.researchConflictFixLocked(id) ? ' disabled' : ''}>${researchBridgeActionLabel(strings.conflict.fixOffer(offer.to), 'conflict-apply')}</button>`;
+    },
+
+    /** Where a conflict's offer is drawn in the open dialog: its card of the sources, its decided row or its card to review. */
+    researchConflictFixHost(conflictId: string): HTMLElement | null {
+        const q = CSS.escape(conflictId);
+        return document.getElementById(DIALOG_ID)?.querySelector<HTMLElement>(`[data-claims-card="${q}"], [data-decided="${q}"], [data-review-card="${q}"]`) ?? null;
+    },
+
+    /** All offers drawn again (one at a time: the others are off while one is confirmed or written). */
+    refreshResearchConflictFixes(): void {
+        this.refreshResearchClaimsCards();
+    },
+
+    /**
+     * A click on the offer (DEV §3): "Correct the fact to …" asks in place, Cancel ends it, Correct and Try again
+     * send. True: handled.
+     */
+    researchConflictFixClick(personId: PersonId, conflictId: string, target: HTMLElement): boolean {
+        const key = stateKey(conflictId);
+        const offerBtn = target.closest<HTMLButtonElement>('[data-fix]');
+        if (offerBtn) {
+            if (offerBtn.disabled || this.researchConflictFixLocked(conflictId)) return true;
+            const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === conflictId);
+            const offer = c ? this.researchConflictFixOffer(personId, c) : null;
+            if (!offer || offer.how !== 'bridge') return true;
+            fixOffers.set(key, offer);
+            fixStates.set(key, { kind: 'confirm' });
+            this.refreshResearchConflictFixes();
+            this.researchConflictFixHost(conflictId)?.querySelector<HTMLElement>('[data-fix-do]')?.focus({ preventScroll: true });
+            return true;
+        }
+        const cancel = target.closest<HTMLButtonElement>('[data-fix-cancel]');
+        if (cancel) {
+            if (!cancel.disabled) this.cancelResearchConflictFix(conflictId);
+            return true;
+        }
+        const send = target.closest<HTMLButtonElement>('[data-fix-do], [data-fix-retry]');
+        if (send) {
+            if (!send.disabled && send.getAttribute('aria-disabled') !== 'true') void this.applyResearchConflictFix(personId, conflictId);
+            return true;
+        }
+        return false;
+    },
+
+    /** Cancel (or Esc in the confirmation): the offer as before, the keyboard back on it. */
+    cancelResearchConflictFix(conflictId: string): void {
+        const key = stateKey(conflictId);
+        if (fixStates.get(key)?.kind === 'busy') return;
+        fixStates.delete(key);
+        fixOffers.delete(key);
+        this.refreshResearchConflictFixes();
+        const host = this.researchConflictFixHost(conflictId);
+        (host?.querySelector<HTMLElement>('[data-focus="fix"]:not(:disabled)') ?? host)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * The keyboard in the dialog (DEV §3): Esc in the confirmation cancels it (the dialog stays), a held Enter does
+     * not confirm. True: handled.
+     */
+    researchConflictFixKey(e: KeyboardEvent): boolean {
+        const target = e.target as HTMLElement | null;
+        if (!target) return false;
+        if (e.key === 'Enter' && e.repeat && target.closest('[data-fix-do]')) {
+            e.preventDefault();
+            return true;
+        }
+        if (e.key !== 'Escape') return false;
+        const confirm = target.closest('.prc-fix-confirm');
+        const host = confirm?.closest<HTMLElement>('[data-claims-card], [data-decided], [data-review-card]');
+        const id = host?.dataset.claimsCard ?? host?.dataset.decided ?? host?.dataset.reviewCard;
+        if (!id) return false;
+        e.preventDefault();
+        e.stopPropagation();
+        this.cancelResearchConflictFix(id);
+        return true;
+    },
+
+    /** The offer's control in sight (a refusal or Try again said by a toast otherwise). */
+    researchConflictFixInSight(conflictId: string): boolean {
+        return this.researchConflictFixHost(conflictId) !== null;
+    },
+
+    /**
+     * Correct the person's fact through the research's bridge (DEV §Společné): the offer as confirmed goes
+     * (`POST /conflict/apply`), its answer becomes the state; written, the research's version loads (a backup first,
+     * the overview of changes, as after any change in the research). Nothing goes to Undo.
+     */
+    async applyResearchConflictFix(personId: PersonId, conflictId: string): Promise<void> {
+        const key = stateKey(conflictId);
+        const offer = fixOffers.get(key);
+        if (!offer || fixStates.get(key)?.kind === 'busy') return;
+        const busy: FixState = { kind: 'busy' };
+        fixStates.set(key, busy);
+        this.refreshResearchConflictFixes();
+        let answer: ConflictApplyAnswer | null = null;
+        await this.postResearchBridgeWrite(async (base) => {
+            const a = await applyConflict(base, conflictId, offer.value, offer.expect);
+            answer = a;
+            return a.ok ? { ok: true, head: a.head } : { ok: false };
+        }, { load: false });
+        const next = conflictFixStateOf(answer, offer.to);
+        // The dialog closed meanwhile: its states are forgotten (a write done still loads).
+        const open = fixStates.get(key) === busy;
+        if (next === 'unpaired') {
+            fixStates.delete(key);
+            fixOffers.delete(key);
+            this.setResearchConflictPairStep(conflictId, { step: 'lost' });
+            this.refreshResearchConflictFixes();
+            return;
+        }
+        if (open) {
+            fixStates.set(key, next);
+            if (next.kind !== 'retry') fixOffers.delete(key);
+            if (next.kind === 'done') fixOffers.set(key, offer);
+        }
+        this.refreshResearchConflictFixes();
+        const host = this.researchConflictFixHost(conflictId);
+        if (open && host) {
+            const to = next.kind === 'retry' ? host.querySelector<HTMLElement>('[data-fix-retry]') : null;
+            (to ?? host).focus({ preventScroll: true });
+        }
+        if ((next.kind === 'refused' || next.kind === 'retry') && !this.researchConflictFixInSight(conflictId)) {
+            this.showToast(strings.conflict.fixErrToast, 6000,
+                { action: { label: strings.conflict.show, run: () => this.showPersonResearchDialog(personId, { conflict: conflictId }) } });
+        }
+        if (next.kind === 'done') {
+            try { await this.researchLoadNewer(); } catch { /* the load says its own failure */ }
+            this.researchConflictFixLoaded(personId, conflictId, next);
+        } else if (next.kind === 'changed' || next.kind === 'reopened') {
+            // The research's version: the fact as it is now (a new offer under the sentence), or the conflict open again.
+            try { await this.researchLoadNewer(); } catch { /* the load says its own failure */ }
+            if (next.kind === 'reopened' && fixStates.get(key) === next) {
+                fixStates.delete(key);
+                const card = this.researchConflictCardState(conflictId);
+                if (card?.kind === 'claimed' || card?.kind === 'claimsElsewhere') this.setResearchConflictCardState(conflictId, null);
+            }
+            this.refreshResearchConflictFixes();
+        }
+    },
+
+    /**
+     * The research's version taken after a correction (DEV §4 c): the fact is the decision's now — the state goes
+     * (the card says it matches and folds as today); not taken (failed, refused in the load's dialog) — "corrected"
+     * stays without the loading line, the offer does not come back.
+     */
+    researchConflictFixLoaded(personId: PersonId, conflictId: string, done: FixState & { kind: 'done' }): void {
+        const key = stateKey(conflictId);
+        if (fixStates.get(key) !== done) return;
+        const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === conflictId);
+        const scope = c ? conflictScope(c) : 'fact';
+        const values = c && (scope === 'date' || scope === 'place') ? conflictFixValues(c, scope, personId, DataManager.getData()) : null;
+        if (values?.same) {
+            fixStates.delete(key);
+            fixOffers.delete(key);
+        } else {
+            fixStates.set(key, { ...done, loading: false });
+        }
+        this.refreshResearchConflictFixes();
+        const card = this.researchConflictCardState(conflictId);
+        if (values?.same && (card?.kind === 'claimed' || card?.kind === 'claimsElsewhere')) this.researchClaimsFoldLater(conflictId, card);
+    },
+
     /**
      * The card of a conflict canDecideInApp offers, in its state (DEV §2–3):
      * the head with the state's tag, a notice row when there is one, the two
@@ -809,11 +1136,12 @@ export const conflictDecideMethods = uiModule({
         if (!personId) return;
         // A decided conflict marked for review is a card of its own (person-research-ui.ts), drawn again here too.
         // A conflict of the sources (spec 177): its card or its folded table, both by data-claims-card.
+        // A decided row too: its offer to correct the person's fact (spec 196 K1.2).
         const sel = conflictId
-            ? `[data-conflict-card="${CSS.escape(conflictId)}"], [data-review-card="${CSS.escape(conflictId)}"], [data-claims-card="${CSS.escape(conflictId)}"]`
-            : '[data-conflict-card], [data-review-card], [data-claims-card]';
+            ? `[data-conflict-card="${CSS.escape(conflictId)}"], [data-review-card="${CSS.escape(conflictId)}"], [data-claims-card="${CSS.escape(conflictId)}"], [data-decided="${CSS.escape(conflictId)}"]`
+            : '[data-conflict-card], [data-review-card], [data-claims-card], [data-decided]';
         dialog.querySelectorAll<HTMLElement>(sel).forEach(card => {
-            const id = card.dataset.conflictCard ?? card.dataset.reviewCard ?? card.dataset.claimsCard!;
+            const id = card.dataset.conflictCard ?? card.dataset.reviewCard ?? card.dataset.claimsCard ?? card.dataset.decided!;
             const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === id);
             const focused = card.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
             const focusKey = focused?.dataset.focus ?? '';
@@ -1141,6 +1469,9 @@ export const conflictDecideMethods = uiModule({
         }
         // A pairing not finished on a card ends with it (the research's code expires by itself).
         for (const key of [...pairSteps.keys()]) if (key.startsWith(prefix)) pairSteps.delete(key);
+        // The offers to correct the person's fact (spec 196 K1.2): opened again, the data say it.
+        for (const key of [...fixStates.keys()]) if (key.startsWith(prefix)) fixStates.delete(key);
+        for (const key of [...fixOffers.keys()]) if (key.startsWith(prefix)) fixOffers.delete(key);
         // A conflict of the sources: what was opened by "Decide" (spec 177 §1).
         this.researchClaimsClosed();
     },

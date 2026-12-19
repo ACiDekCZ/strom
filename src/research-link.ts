@@ -154,7 +154,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
     'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
-    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim',
+    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim', 'conflict-apply',
     'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe',
     'review-decide', 'review-run', 'hypothesis-move'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
@@ -206,6 +206,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 177 U4: a conflict of the sources decided in the app (a claim or a conclusion, with a reason) goes sealed
     // through the bridge or a device's gateway — no terminal, no agent starts.
     'conflict-claim': 'none',
+    // spec 196 K1.2: the person's fact corrected after a decided conflict goes through the bridge (or a device's
+    // gateway) — no terminal, no agent starts.
+    'conflict-apply': 'none',
     // spec 188: frames on a photo of the research written by a person (marked, named, confirmed, dropped, deleted) carry
     // nothing; "Find people and houses" on one photo (§5) or on many (§10) is the agent's work without a terminal.
     'photo-regions': 'none', 'photo-regions-find': 'bridgeAgent', 'photo-regions-find-many': 'bridgeAgent',
@@ -423,6 +426,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'waiting-answer-whole': 'waiting.answer.whole',
     // spec 177 §9: a conflict of the sources decided through the gateway when it says so (`device.actions`: conflict.claims).
     'conflict-claim': 'conflict.claims',
+    // spec 196 K1.2: the person's fact corrected through the gateway when it says so (`device.actions`: conflict.apply).
+    'conflict-apply': 'conflict.apply',
     // The agent's work in the research's terminal on the computer, started by the gateway (K3.15 `device/agent`): the
     // queue, a line's run or a conversation about it, a task or a conflict left to the agent, the places and a place's
     // history searched, a paid fix. Only their agent's links: `researchDeviceLinkAllows` refines them by `do=`.
@@ -669,7 +674,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
@@ -1251,9 +1256,9 @@ export function researchAgentRef(id: unknown): string | null {
  */
 export type ResearchTaskDo = 'park' | 'drop' | 'wake' | 'file' | 'note' | 'folder' | 'sent' | 'chat';
 const TASK_DOS: readonly string[] = ['park', 'drop', 'wake', 'file', 'note', 'folder', 'sent', 'chat'];
-/** A conflict: decide it there, or leave it to the agent. */
-export type ResearchConflictDo = 'decide' | 'agent';
-const CONFLICT_DOS: readonly string[] = ['decide', 'agent'];
+/** A conflict: decide it there, leave it to the agent, or correct the person's fact by its decision (spec 196 K1.2). */
+export type ResearchConflictDo = 'decide' | 'agent' | 'apply';
+const CONFLICT_DOS: readonly string[] = ['decide', 'agent', 'apply'];
 /** A conflict made by an edit in the app, decided by a side: keep the user's value, or take the research's. */
 export type ResearchConflictTake = 'user' | 'research';
 const CONFLICT_TAKES: readonly string[] = ['user', 'research'];

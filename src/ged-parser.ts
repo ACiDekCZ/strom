@@ -271,8 +271,8 @@ function toStory(raw: RawStory | undefined, mapRefs: (refs?: string[]) => string
  */
 interface RawResearch {
     conflicts: { id: string; fact: string; title: string; stat: string; take: string; kind?: string; review?: string; child?: string; values: RawResearchValue[]; decision?: RawResearchValue;
-        /** 3 _STROM_WHY (4 CONC/CONT), 3 _BY, 3 _AT, 3 _STROM_DEVICE under 2 DECI (spec 177), as written. */
-        decided?: { why?: string; by?: string; at?: string; device?: string } }[];
+        /** 3 _STROM_WHY (4 CONC/CONT), 3 _BY, 3 _AT, 3 _STROM_DEVICE (spec 177), 3 _STROM_VALUE (spec 196) under 2 DECI, as written. */
+        decided?: { why?: string; by?: string; at?: string; device?: string; value?: string } }[];
     hypotheses: RawResearchHypothesis[];
     searched: { title: string; date: string; resn: string; at: string }[];
     /** The _STROM_EDGE / _STROM_ISLAND block: its value and the lines under it (level, tag, value). */
@@ -469,18 +469,21 @@ function conflictReviewOf(value: string | undefined): string | undefined {
  * Why, by whom and when a conflict was decided (spec 177, under 2 DECI), cleaned: the reason one line (at most 600
  * characters), `by` one word, `at` an ISO day, the device's name one line; null when nothing is said.
  */
-function conflictDecidedOf(raw: { why?: string; by?: string; at?: string; device?: string } | undefined): ResearchConflict['decided'] | null {
+function conflictDecidedOf(raw: { why?: string; by?: string; at?: string; device?: string; value?: string } | undefined): ResearchConflict['decided'] | null {
     if (!raw) return null;
     const line = (v: string | undefined, max: number): string => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
     const why = line(raw.why, 600);
     const by = raw.by?.trim().toLowerCase();
     const at = raw.at?.trim().match(/^\d{4}-\d{2}-\d{2}/)?.[0];
     const device = line(raw.device, 80);
+    // The chosen value (spec 196 K1.2): a GEDCOM date or a place, one line.
+    const value = line(raw.value, 300);
     const out = {
         ...(why ? { why } : {}),
         ...(by && /^[a-z][a-z-]{0,19}$/.test(by) ? { by } : {}),
         ...(at ? { at } : {}),
         ...(device ? { device } : {}),
+        ...(value ? { value } : {}),
     };
     return Object.keys(out).length > 0 ? out : null;
 }
@@ -4967,13 +4970,14 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         open.sub3 = null;
                     } else if (level === 4 && open.sub === 'DECI' && open.sub3 === '_STROM_WHY' && c.decided && (tag === 'CONC' || tag === 'CONT')) {
                         c.decided.why = (c.decided.why ?? '') + (tag === 'CONT' ? ' ' : '') + value;
-                    } else if (level === 3 && open.sub === 'DECI' && (tag === '_STROM_WHY' || tag === '_BY' || tag === '_AT' || tag === '_STROM_DEVICE')) {
-                        // Why, by whom and when it was decided (spec 177).
+                    } else if (level === 3 && open.sub === 'DECI' && (tag === '_STROM_WHY' || tag === '_BY' || tag === '_AT' || tag === '_STROM_DEVICE' || tag === '_STROM_VALUE')) {
+                        // Why, by whom and when it was decided (spec 177); the chosen value (spec 196 K1.2).
                         open.sub3 = tag;
                         const d = (c.decided ??= {});
                         if (tag === '_STROM_WHY') d.why = value;
                         else if (tag === '_BY') d.by = value;
                         else if (tag === '_AT') d.at = value;
+                        else if (tag === '_STROM_VALUE') d.value = value;
                         else d.device = value;
                     } else if (level === 3) {
                         open.sub3 = null;

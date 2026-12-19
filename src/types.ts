@@ -1343,8 +1343,10 @@ export interface ResearchConflict {
      * Why, by whom and when it was decided (spec 177; GEDCOM 3 _STROM_WHY, 3 _BY, 3 _AT, 3 _STROM_DEVICE under
      * 2 DECI), decided only, as far as the research wrote it: the reason in the decider's words, `by` the
      * research's word (user | agent | app …), `at` an ISO day, `device` the name of the device it was decided on.
+     * `value` (GEDCOM 3 _STROM_VALUE under 2 DECI, spec 196 K1.2): the chosen value of the fact, a GEDCOM date or a
+     * place as the research wrote it; only when the conclusion is a value, not words.
      */
-    decided?: { why?: string; by?: string; at?: string; device?: string };
+    decided?: { why?: string; by?: string; at?: string; device?: string; value?: string };
     /**
      * Made by an edit in the app and decidable by a side — keep the app's
      * value or take the research's (GEDCOM 2 _STROM_TAKE Y; `take: true` in

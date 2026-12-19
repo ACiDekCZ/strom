@@ -24,6 +24,7 @@ import { shownName } from './person-name.js';
 import { isResearchHead, withAppVersion } from './research-link.js';
 import { BridgeOptions, MATERIAL_TREES_FEATURE, RawAnswer, postInit, withBusyRetry } from './materials.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
+import type { ConflictApplyAnswer } from './research-conflict-card.js';
 
 // ==================== GATES ====================
 
@@ -144,6 +145,36 @@ export function conflictKeepOffered(): boolean {
     const link = TreeManager.getActiveTreeMetadata()?.research;
     if (!link?.id || link.copy) return false;
     return conflictKeepOfferedIn(bridgeOf(link.id.toLowerCase()), DataManager.isReadOnly());
+}
+
+/** The research corrects the person's fact by a decided conflict (spec 196 K1.2, `POST /conflict/apply`). */
+export const CONFLICT_APPLY_FEATURE = 'conflict.apply';
+
+/**
+ * Correcting the person's fact after a decided conflict, through the bridge (spec 196 K1.2): the research says
+ * `conflict.apply`, its bridge answers and it is writable from here, in an app that takes edits.
+ */
+export function conflictApplyOfferedIn(bridge: SourceRetractBridge | null, appReadOnly: boolean): boolean {
+    return !!bridge && !appReadOnly && !bridge.readOnly && bridge.bridgeUp && has(bridge.features, CONFLICT_APPLY_FEATURE);
+}
+
+/** The same for the open tree's research, now. */
+export function conflictApplyOffered(): boolean {
+    const link = TreeManager.getActiveTreeMetadata()?.research;
+    if (!link?.id || link.copy) return false;
+    return conflictApplyOfferedIn(bridgeOf(link.id.toLowerCase()), DataManager.isReadOnly());
+}
+
+/**
+ * The research's bridge does not answer here now and was not heard to lack `conflict.apply` (it never said its
+ * features, or said them with it): its terminal may correct the fact (spec 196 K1.2 §5, `do=apply`).
+ */
+export function conflictApplyDown(): boolean {
+    const link = TreeManager.getActiveTreeMetadata()?.research;
+    if (!link?.id || link.copy) return false;
+    const bridge = bridgeOf(link.id.toLowerCase());
+    if (bridge?.bridgeUp) return false;
+    return !bridge?.features || has(bridge.features, CONFLICT_APPLY_FEATURE);
 }
 
 /**
@@ -809,6 +840,33 @@ export async function keepConflict(base: string, conflict: string, opts: BridgeO
     const b = obj(answer.body);
     if (answer.status === 200 && b) return { ok: true, value: { conflict: ref(b.conflict, CONFLICT_REF) ?? id, ...heads(b) } };
     return { ok: false, error: retractErrorOf(answer.status, answer.body, answer.retryAfter) };
+}
+
+/** The most characters of a value or of the fact as shown that go to the research (a date or a place, one line). */
+const APPLY_VALUE_MAX = 300;
+
+/**
+ * Correct the person's fact by a decided conflict (spec 196 K1.2, `POST /conflict/apply {conflict, value, expect}`):
+ * `value` the decision's value as the research wrote it (_STROM_VALUE), `expect` the person's fact as the card showed
+ * it, in its GEDCOM form ('' missing). The answer as research-conflict-card.ts reads it: written (its head), or the
+ * code and words of a refusal (status 0, code '': no answer). Never throws.
+ */
+export async function applyConflict(base: string, conflict: string, value: string, expect: string,
+    opts: BridgeOptions = {}): Promise<ConflictApplyAnswer> {
+    const id = ref(conflict, CONFLICT_REF);
+    if (!id || typeof value !== 'string' || !value.trim() || value.length > APPLY_VALUE_MAX
+        || typeof expect !== 'string' || expect.length > APPLY_VALUE_MAX) return { ok: false, status: 400, code: 'conflict.body', reason: '' };
+    const answer = await post(base, '/conflict/apply', { conflict: id, value, expect }, opts);
+    if ('kind' in answer) return { ok: false, status: 0, code: '', reason: '' };
+    const b = obj(answer.body);
+    if (answer.status === 200 && b && b.ok !== false) {
+        const h = heads(b);
+        // The research's word for its new version: `head`, or `rev` as §G named it.
+        return { ok: true, head: h.head || (isResearchHead(b.rev) ?? ''), parent: h.parent };
+    }
+    const code = typeof b?.code === 'string' ? b.code.slice(0, 80) : '';
+    const words = typeof b?.error === 'string' ? b.error : typeof b?.message === 'string' ? b.message : '';
+    return { ok: false, status: answer.status, code, reason: words.replace(/\s+/g, ' ').trim().slice(0, 300) };
 }
 
 // ==================== SOURCES DELETED IN EDIT MODE ====================

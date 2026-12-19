@@ -257,7 +257,6 @@ export const conflictClaimsMethods = uiModule({
             const sources = DataManager.getData().sources ?? {};
             const sid = v?.sourceIds?.find(s => sources[s]);
             const side = sid ? sources[sid].title : '';
-            const now = this.researchConflictValueNow(personId, c);
             body = `
                 <div class="prc-decided">
                     <div class="prc-decided-row">
@@ -266,19 +265,21 @@ export const conflictClaimsMethods = uiModule({
                         ${side ? `<span class="prc-decided-side">${esc(side)}</span>` : ''}
                     </div>
                     <p class="prc-decided-line">${esc(k.claimsDecidedLine(dayOfTime(state.at), claimsDecidedWhere(inDeviceMode(), pairingNow()?.name ?? ''), state.note))}</p>
-                    <p class="prc-decided-line">${esc(now ? k.claimsFactKept(now) : k.claimsFactKeptPlain)}</p>
+${this.researchConflictFixHtml(personId, c, 'card')}
                 </div>`;
         } else if (state?.kind === 'claimsElsewhere') {
             const { who, when } = decidedByWords(state.decided);
             const what = state.resolution;
             const line = who || when ? k.decidedElsewhereBy(what, who, when) : k.alreadyDecided(what);
+            // The decision's value differs from the person's fact: the offer under "Holds", once the research's version brings it.
+            const fix = this.researchConflictFixHtml(personId, c, 'card', false);
             body = `
-                <p class="prc-line prc-line--info" role="status">${esc(line)}</p>${what ? `
-                <div class="prc-decided">
+                <p class="prc-line prc-line--info" role="status">${esc(line)}</p>${what || fix ? `
+                <div class="prc-decided">${what ? `
                     <div class="prc-decided-row">
                         <span class="prc-valid">${esc(k.valid)}</span>
                         <span class="prc-value">${esc(what)}</span>
-                    </div>
+                    </div>` : ''}${fix}
                 </div>` : ''}${state.note ? `
                 <p class="prc-line prc-line--info prc-unsent">${esc(k.reasonNotSent(state.note))} · <button type="button" class="link-button prc-copy" data-copy-reason data-focus="copy">${esc(k.copyReason)}</button></p>` : ''}`;
         } else {
@@ -620,6 +621,9 @@ export const conflictClaimsMethods = uiModule({
         if (state.kind === 'claimsElsewhere' && state.note) return;
         setTimeout(() => {
             if (this.researchConflictCardState(conflictId) !== state) return;
+            // An offer to correct the person's fact (or one going on) keeps the card open till the dialog closes (N1):
+            // the button would move under the hand. After a correction taken it folds (researchConflictFixLoaded).
+            if (this.researchConflictFixHolds(conflictId)) return;
             claimsOpen.delete(conflictId);
             if (firstOpen === conflictId) firstOpen = '';
             this.setResearchConflictCardState(conflictId, null);

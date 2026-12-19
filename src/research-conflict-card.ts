@@ -6,10 +6,12 @@
  * (src/ui/conflict-decide-ui.ts) — a decision is no change of the tree.
  */
 
-import { Partnership, Person, PersonId, StromData } from './types.js';
+import { Partnership, Person, PersonId, ResearchConflict, StromData } from './types.js';
 import { ResearchConflictTake } from './research-link.js';
 import { ChangedClaim, ConflictDecideMode } from './research-decide.js';
-import { gedcomTagEventType } from './ged-parser.js';
+import { gedcomTagEventType, parseGedcomDate, gedcomDatePhrase } from './ged-parser.js';
+import { formatGedcomDate } from './ged-exporter.js';
+import { formatFlexDate } from './dates.js';
 import { stable, ValueChange, ValueDiff, ValueField } from './research-changes.js';
 
 /** What the card shows of a decided conflict, as it read when it was decided (the data may move on). */
@@ -458,4 +460,135 @@ export function isDecidedRow(row: ValueChange, decided: readonly DecidedFact[]):
 export function otherLoadChanges(diff: ValueDiff, decided: readonly DecidedFact[]): number {
     const decidedFills = diff.filled.filter(r => isDecidedRow(r, decided)).length;
     return diff.rows.filter(r => !isDecidedRow(r, decided)).length + diff.addedPersons + diff.addedFacts - decidedFills;
+}
+
+// ==================== THE OFFER TO CORRECT THE FACT AFTER A DECISION (spec 196 K1.2) ====================
+
+/**
+ * How the offer to correct the person's fact is made (DEV oprava-po-rozporu §5): through the research's bridge (also a
+ * device's gateway that allows it), a link into the research's terminal (the research not running here), not on this
+ * device, only to read (view mode), greyed in the showcase.
+ */
+export type FixHow = 'bridge' | 'terminal' | 'away' | 'read' | 'showcase';
+
+/**
+ * The offer for one decided conflict: the person's fact now as people read it ('' missing), the decision's value
+ * as people read it, the fact's name, whose fact it is (a couple: both partners), the chosen claim's source ('' none),
+ * how it is made; `value` the research's value as written (_STROM_VALUE) and `expect` the person's fact as the
+ * card showed it in its GEDCOM form ('' missing) — both go to the research as they are.
+ */
+export interface FixOffer {
+    now: string;
+    to: string;
+    what: string;
+    who: string;
+    source: string;
+    how: FixHow;
+    value: string;
+    expect: string;
+}
+
+/**
+ * The offer's state in this page (none: the offer as the data say it):
+ * - `confirm`: "Correct the fact to …" clicked, the confirmation shown in place;
+ * - `busy`: sent, the research's answer not here yet;
+ * - `done`: written in the research (`to` as shown), its version loading (`loading`) or not taken;
+ * - `changed`: the person's fact in the research was not what the card showed (409 conflict.changed);
+ * - `gone`: no such conflict (404 conflict.no-match); `reopened`: no longer decided (409 conflict.open);
+ * - `retry`: the research busy (503 research.busy) or no answer: to send again;
+ * - `refused`: the research refused it, its words in `reason` ('' none said).
+ */
+export type FixState = { kind: 'confirm' } | { kind: 'busy' } | { kind: 'done'; to: string; loading: boolean }
+    | { kind: 'changed' } | { kind: 'gone' } | { kind: 'reopened' } | { kind: 'retry'; error: 'busy' | 'net' }
+    | { kind: 'refused'; reason: string };
+
+/** The research's answer to a correction (`POST /conflict/apply`), as src/source-retract.ts reads it. */
+export type ConflictApplyAnswer = { ok: true; head: string; parent: string }
+    | { ok: false; status: number; code: string; reason: string };
+
+/** The facts an offer can correct: an event with a date and a place — a person's, a couple's wedding or divorce. */
+export function conflictFixFact(fact: string): boolean {
+    const tag = fact.trim().toUpperCase();
+    if (tag === 'BIRT' || tag === 'DEAT' || tag === 'MARR' || tag === 'DIV') return true;
+    // A name, its titles, the sex, a child's parents, a person removed, an event the research does not name: never.
+    if (['NAME', 'NPFX', 'NSFX', 'SEX', 'FAMC', 'PERSON', 'EVEN'].includes(tag)) return false;
+    return gedcomTagEventType(tag) !== null;
+}
+
+/** One line, the spaces joined (a place compared as written). */
+const oneLine = (v: unknown): string => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+
+/**
+ * The fact's date or place a conflict is about, here: its stored value, the form the imported file wrote a date in
+ * and the couple it belongs to. Null when the fact is not one place in the data: a person's event of that kind more
+ * than once, a couple's fact of a person with more than one couple (which one is not known).
+ */
+function conflictFixSlot(fact: string, scope: 'date' | 'place', personId: PersonId,
+    data: Pick<StromData, 'persons' | 'partnerships'>): { stored: string; asWritten?: Record<string, string>; union?: Partnership } | null {
+    const p = (data.persons as Record<string, Person | undefined>)[personId];
+    if (!p) return null;
+    const tag = fact.trim().toUpperCase();
+    const pick = (date: unknown, place: unknown) => scope === 'date' ? str(date) : str(place);
+    if (tag === 'BIRT') return { stored: pick(p.birthDate, p.birthPlace), ...(p.gedcomDates ? { asWritten: p.gedcomDates } : {}) };
+    if (tag === 'DEAT') return { stored: pick(p.deathDate, p.deathPlace), ...(p.gedcomDates ? { asWritten: p.gedcomDates } : {}) };
+    if (tag === 'MARR' || tag === 'DIV') {
+        const unions = Object.values(data.partnerships as Record<string, Partnership>)
+            .filter(u => u.person1Id === personId || u.person2Id === personId);
+        if (unions.length !== 1) return null;
+        const u = unions[0];
+        return { stored: tag === 'MARR' ? pick(u.startDate, u.startPlace) : pick(u.endDate, u.endPlace), ...(u.gedcomDates ? { asWritten: u.gedcomDates } : {}), union: u };
+    }
+    const type = gedcomTagEventType(tag);
+    if (!type) return null;
+    const events = (p.events ?? []).filter(e => e.type === type);
+    if (events.length > 1) return null;
+    return { stored: events[0] ? pick(events[0].date, events[0].place) : '' };
+}
+
+/**
+ * The person's fact and the decision's value of a decided conflict (spec 196 K1.2): `now` and `to` as people read
+ * them ('' missing; a date in the app's style, a place as written), `expect` the fact in its GEDCOM form, `same` when
+ * they say one value (a date written otherwise is the same date, a place compared by its words), `union` a couple's.
+ * Null when there is nothing to offer: not decided, no value from the research (a conclusion in words, an older
+ * research), not an event's date or place, a value that is not a date where a date is asked, the fact not one place
+ * here.
+ */
+export function conflictFixValues(c: ResearchConflict, scope: ConflictScope, personId: PersonId,
+    data: Pick<StromData, 'persons' | 'partnerships'>): { now: string; to: string; expect: string; same: boolean; union?: Partnership } | null {
+    const value = typeof c.decided?.value === 'string' ? oneLine(c.decided.value) : '';
+    if (c.status !== 'decided' || !value || !conflictFixFact(c.fact) || (scope !== 'date' && scope !== 'place')) return null;
+    const slot = conflictFixSlot(c.fact, scope, personId, data);
+    if (!slot) return null;
+    const union = slot.union ? { union: slot.union } : {};
+    if (scope === 'date') {
+        // Only a date read whole (a phrase or a word not understood is no value to write).
+        let date = '';
+        try { date = gedcomDatePhrase(value) === null ? parseGedcomDate(value) : ''; } catch { date = ''; }
+        if (!date) return null;
+        const to = formatFlexDate(date);
+        const now = slot.stored ? formatFlexDate(slot.stored) : '';
+        return { now, to, expect: slot.stored ? formatGedcomDate(slot.stored, slot.asWritten) ?? slot.stored : '', same: now === to, ...union };
+    }
+    const now = oneLine(slot.stored);
+    return { now, to: value, expect: slot.stored, same: now === value, ...union };
+}
+
+/**
+ * The state the research's answer to a correction leaves (DEV §Společné): written — done, its version loading;
+ * the fact changed meanwhile, the conflict gone or open again, the research busy, no answer (null: no bridge or the
+ * send failed), refused with its words; `unpaired` when the research no longer knows this page's pairing.
+ */
+export function conflictFixStateOf(answer: ConflictApplyAnswer | null, to: string): FixState | 'unpaired' {
+    if (!answer) return { kind: 'retry', error: 'net' };
+    if (answer.ok) return { kind: 'done', to, loading: true };
+    switch (answer.code) {
+        case 'conflict.changed': return { kind: 'changed' };
+        case 'conflict.no-match': case 'conflict.unknown': return { kind: 'gone' };
+        case 'conflict.open': return { kind: 'reopened' };
+        case 'research.busy': return { kind: 'retry', error: 'busy' };
+        case 'device.unpaired': return 'unpaired';
+    }
+    if (answer.status === 0) return { kind: 'retry', error: 'net' };
+    if (answer.status === 503) return { kind: 'retry', error: 'busy' };
+    return { kind: 'refused', reason: answer.reason };
 }

@@ -447,6 +447,10 @@ export const personResearchMethods = uiModule({
         // The conflicts' controls by delegation: a card is drawn again as its state moves (conflict-decide-ui.ts).
         overlay.querySelector('.person-research-body')?.addEventListener('click', (e) => {
             const target = e.target as HTMLElement;
+            // The offer to correct the person's fact (spec 196 K1.2): in a card, a card to review or a decided row.
+            const fixHost = target.closest<HTMLElement>('[data-claims-card], [data-decided], [data-review-card]');
+            const fixId = fixHost?.dataset.claimsCard ?? fixHost?.dataset.decided ?? fixHost?.dataset.reviewCard;
+            if (fixId && this.researchConflictFixClick(personId, fixId, target)) return;
             if (!target.closest('.person-research-conflict')) return;
             const source = target.closest<HTMLButtonElement>('.person-research-source');
             if (source) {
@@ -505,7 +509,11 @@ export const personResearchMethods = uiModule({
             if (!pick || !card || !pick.checked) return;
             this.setResearchConflictDraft(card.dataset.conflictCard!, { take: pick.value === 'research' ? 'research' : 'user' });
         });
-        body?.addEventListener('keydown', (e) => this.researchConflictCodeKey(e));
+        body?.addEventListener('keydown', (e) => {
+            // Esc in the confirmation of a correction cancels it, the dialog stays (spec 196 K1.2 §3).
+            if (this.researchConflictFixKey(e)) return;
+            this.researchConflictCodeKey(e);
+        });
         body?.addEventListener('input', (e) => {
             const code = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pair-code]');
             const codeCard = code?.closest<HTMLElement>('[data-conflict-card], [data-claims-card]');
@@ -533,11 +541,13 @@ export const personResearchMethods = uiModule({
         this.bindResearchHypothesesOffer(overlay);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
         const edgeHead = opts.edge ? overlay.querySelector<HTMLElement>('#research-edge-section summary') : null;
-        const cardSel = opts.conflict ? `[data-conflict-card="${CSS.escape(opts.conflict)}"], [data-claims-card="${CSS.escape(opts.conflict)}"]` : '';
+        // A decided conflict too (spec 196 K1.2 §2): its row or its card to review, the keyboard on its offer to correct the fact.
+        const cardSel = opts.conflict ? `[data-conflict-card="${CSS.escape(opts.conflict)}"], [data-claims-card="${CSS.escape(opts.conflict)}"], [data-review-card="${CSS.escape(opts.conflict)}"], [data-decided="${CSS.escape(opts.conflict)}"]` : '';
         const conflictCard = cardSel ? overlay.querySelector<HTMLElement>(cardSel) : null;
         if (conflictCard) {
-            conflictCard.scrollIntoView({ block: 'center' });
-            (conflictCard.querySelector<HTMLElement>('.prc-choice:not(:disabled), input[data-claim]:not(:disabled)') ?? conflictCard).focus({ preventScroll: true });
+            const decidedOne = conflictCard.dataset.decided !== undefined || conflictCard.dataset.reviewCard !== undefined;
+            conflictCard.scrollIntoView({ block: decidedOne ? 'nearest' : 'center' });
+            (conflictCard.querySelector<HTMLElement>('.prc-choice:not(:disabled), input[data-claim]:not(:disabled), [data-focus="fix"]:not(:disabled)') ?? conflictCard).focus({ preventScroll: true });
             // Lit up a moment, so it is clear where the way led (without motion when asked so: CSS).
             conflictCard.classList.add('prc--highlight');
             // (A card drawn again meanwhile carries the light over: conflict-decide-ui.ts.)
@@ -1201,7 +1211,7 @@ export const personResearchMethods = uiModule({
     },
 
     /** Today's row of a decided conflict: its question, the values, the decision with its source. */
-    researchConflictDecidedRowHtml(c: ResearchConflict): string {
+    researchConflictDecidedRowHtml(personId: PersonId, c: ResearchConflict): string {
         const r = strings.research;
         const values = c.values.map(v => conflictValueSaid(researchValueText(c.fact, v.value))).join(' vs. ');
         // The decision is words ("1865 (S0001)"); a source only when the research names one.
@@ -1210,7 +1220,7 @@ export const personResearchMethods = uiModule({
         return `
                 <div class="person-research-decided"${id ? ` data-decided="${esc(id)}"` : ''} tabindex="-1">
                     <span>${esc(researchConflictTitle(c))}: ${esc(values)}</span>
-                    ${decision ? `<span class="person-research-decision">${esc(decision)}</span>` : ''}${this.researchConflictWhyHtml(c)}
+                    ${decision ? `<span class="person-research-decision">${esc(decision)}</span>` : ''}${this.researchConflictWhyHtml(c)}${this.researchConflictFixHtml(personId, c, 'row')}
                 </div>`;
     },
 
@@ -1245,7 +1255,7 @@ export const personResearchMethods = uiModule({
 
     /** A decided conflict in the dialog: as a card while it is marked for review (spec 117 §8), else today's row. */
     researchConflictDecidedHtml(personId: PersonId, c: ResearchConflict): string {
-        return conflictUnderReview(c) ? this.researchConflictReviewCardHtml(personId, c) : this.researchConflictDecidedRowHtml(c);
+        return conflictUnderReview(c) ? this.researchConflictReviewCardHtml(personId, c) : this.researchConflictDecidedRowHtml(personId, c);
     },
 
     /**
@@ -1258,7 +1268,7 @@ export const personResearchMethods = uiModule({
      */
     researchConflictReviewCardHtml(personId: PersonId, c: ResearchConflict): string {
         const id = researchConflictRef(c.id);
-        if (!id) return this.researchConflictDecidedRowHtml(c);
+        if (!id) return this.researchConflictDecidedRowHtml(personId, c);
         const r = strings.research;
         const C = r.review;
         const state = keepStates.get(reviewKey(id));
@@ -1277,6 +1287,9 @@ export const personResearchMethods = uiModule({
         const err = state === 'readonly' ? C.keepReadonly : state === 'failed' ? strings.sources.retract.failed : '';
         const errHtml = err ? `
                         <span class="prc-keep-err" role="status">${esc(err)}</span>` : '';
+        // The offer to correct the person's fact (spec 196 K1.2 §2): its sentence under the note, its link the last action.
+        const fix = this.researchConflictFixHtml(personId, c, 'review');
+        const fixLink = this.researchConflictFixActionHtml(personId, c);
         return `
                 <div class="person-research-conflict person-research-review" data-review-card="${esc(id)}" tabindex="-1">
                     <div class="person-research-conflict-head">
@@ -1287,8 +1300,8 @@ export const personResearchMethods = uiModule({
                         <thead><tr><th scope="col">${esc(r.conflictValue)}</th><th scope="col">${esc(r.conflictSource)}</th></tr></thead>
                         <tbody>${values}${decision}</tbody>
                     </table>
-                    <p class="person-research-review-note">${esc(C.reviewNoteDecided)}</p>${keep || again || errHtml ? `
-                    <div class="person-research-conflict-actions">${keep}${again}${errHtml}
+                    <p class="person-research-review-note">${esc(C.reviewNoteDecided)}</p>${fix}${keep || again || errHtml || fixLink ? `
+                    <div class="person-research-conflict-actions">${keep}${again}${errHtml}${fixLink}
                     </div>` : ''}
                 </div>`;
     },

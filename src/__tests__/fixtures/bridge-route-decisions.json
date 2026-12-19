@@ -97,6 +97,7 @@
   {"method": "POST", "route": "source/retract", "body": {"confirm": "x"}, "device": "device"},
   {"method": "POST", "route": "source/restore", "body": {}, "device": "device"},
   {"method": "POST", "route": "conflict/keep", "body": {}, "device": "device"},
+  {"method": "POST", "route": "conflict/apply", "body": {}, "device": "device"},
   {"method": "POST", "route": "conflict/<conflict>", "body": {"do": "decide"}, "device": "computer"},
   {"method": "POST", "route": "hypothesis/<hypothesis>", "body": {"do": "decide"}, "device": "computer"},
   {"method": "POST", "route": "device/conflict/<conflict>", "body": {"take": "x"}, "device": "gateway"},
