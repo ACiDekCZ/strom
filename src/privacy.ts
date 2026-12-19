@@ -820,6 +820,11 @@ export interface LivingPrivacyOptions {
     dropRegions?: boolean;
     /** The name of a living person under "Hide names" and "Surname only": "Living person" in the output's language (default: the app's). */
     livingLabel?: string;
+    /**
+     * Who is living, judged before (a cut by the whole tree it is from, N4 of 3.39/1.44): only the
+     * people of `data` among them count. Missing: judged on `data`.
+     */
+    living?: ReadonlySet<string>;
 }
 
 /**
@@ -1112,9 +1117,10 @@ export function applyLivingPrivacy(
     // child was born in 1880 is certainly not living, even with no dates of
     // their own.
     const bounds = inferBirthUpperBounds(copy);
+    const judged = options.living;
     const living = new Set(
         Object.values(copy.persons)
-            .filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds))
+            .filter(p => !p.isPlaceholder && (judged ? judged.has(p.id) : isLivingPerson(p, currentYear, bounds)))
             .map(p => p.id)
     );
     // The living shown in full (all of them under 'full'); the rest are obscured by the mode.
@@ -1515,9 +1521,12 @@ export function readPrivacyMark(parsed: unknown): PrivacyMark | null {
 }
 
 /** The mark an output written with `mode` carries: null at full data or without living people (nothing protected). */
-export function privacyMarkFor(data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): PrivacyMark | null {
+export function privacyMarkFor(
+    data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(), judged?: ReadonlySet<string>,
+): PrivacyMark | null {
     if (mode === 'full') return null;
-    const living = countLivingPersons(data, currentYear);
+    // `judged`: the living judged before (a cut by its whole tree, N4 of 3.39/1.44).
+    const living = judged ? judged.size : countLivingPersons(data, currentYear);
     return living > 0 ? { mode, living } : null;
 }
 

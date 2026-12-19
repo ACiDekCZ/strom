@@ -134,6 +134,23 @@ export function livingIdsOf(data: StromData, year: number): Set<PersonId> {
 }
 
 /**
+ * The living of a cut judged by the whole tree it is from (N4 of 3.39/1.44): a person of the cut whom only
+ * someone outside it dates (a great-aunt whose daughter was born in 1860) is not living, as the research's
+ * output judges her; a person of the cut the whole tree does not hold is judged on the cut.
+ */
+export function cutLivingIds(cut: StromData, whole: StromData, year: number): Set<PersonId> {
+    const inWhole = livingIdsOf(whole, year);
+    let inCut: Set<PersonId> | null = null;
+    const out = new Set<PersonId>();
+    for (const p of Object.values(cut.persons)) {
+        if (p.isPlaceholder) continue;
+        const living = whole.persons[p.id] ? inWhole.has(p.id) : (inCut ??= livingIdsOf(cut, year)).has(p.id);
+        if (living) out.add(p.id);
+    }
+    return out;
+}
+
+/**
  * The lists of people of a protected output (`out`, `source` before the
  * protection; mutates `out`): a list's name, the person its rule is about and
  * its highlight's note (spec 189 U3) name the living as the output does. (People
@@ -173,11 +190,14 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     const namesOnly = steps.omit === 'textNames' || steps.omit === 'names';
     const applied = namesOnly ? textPrivacyMode(mode) : mode;
     const keepFull = applied !== 'full' && opts.keepFull?.size ? opts.keepFull : null;
-    let living: ReadonlySet<string> | undefined = opts.living;
+    // A cut judged by the whole tree it is from (N4 of 3.39/1.44), as the research's outputs judge it.
+    const whole = opts.whole && opts.whole !== data ? opts.whole : null;
+    const judged: ReadonlySet<string> | undefined = opts.living ?? (whole ? cutLivingIds(data, whole, year) : undefined);
+    let living: ReadonlySet<string> | undefined;
     // The living the output protects: those kept in full aside.
     const livingNow = (): ReadonlySet<string> => (living ??= keepFull
-        ? new Set([...(opts.living ?? livingIdsOf(data, year))].filter(id => !keepFull.has(id as PersonId)))
-        : opts.living ?? livingIdsOf(data, year));
+        ? new Set([...(judged ?? livingIdsOf(data, year))].filter(id => !keepFull.has(id as PersonId)))
+        : judged ?? livingIdsOf(data, year));
 
     // 1. The living as the mode shows them; the deceased whole with their sources.
     // "Living person" in the output's language (`lang`), not the app's: a book, a gift's package (spec 166 C32).
@@ -189,6 +209,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         ...(opts.houseRecent ? { recentByName: true } : {}),
         ...(opts.gift ?? {}),
         ...(keepFull ? { fullIds: [...(opts.gift?.fullIds ?? []), ...keepFull] } : {}),
+        ...(whole && judged ? { living: judged } : {}),
     });
     if (opts.recentNamed && applied !== 'full') {
         const { isRecent, label } = opts.recentNamed;
@@ -210,7 +231,6 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     if (AGENT_WORK_OUT.has(kind) || applied !== 'full') dropListAgentWork(out);
     // 3. The research's texts.
     if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
-        const whole = opts.whole && opts.whole !== data ? opts.whole : null;
         out = protectResearchRefs(out, data, S.giftTree.trace.omitted, whole ? () => cutOutside(whole, data, year) : undefined);
     }
     // 4. The workshop.
@@ -218,7 +238,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     if (steps.researchWork) out = stripResearchWork(out);
     // 5. The mark.
     if (steps.mark) {
-        const found = privacyMarkFor(data, mode, year);
+        const found = privacyMarkFor(data, mode, year, whole ? judged : undefined);
         // The people kept in full are not among the file's protected.
         const mark = found && keepFull ? (livingNow().size ? { ...found, living: livingNow().size } : null) : found;
         if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);

@@ -635,7 +635,7 @@ export const importExportMethods = uiModule({
         this.showExportPasswordDialog(async () => {
             const { exportGedcomWithImages } = await import('../ged-export-images.js');
             const { privacyMarkFor, cutOutside } = await import('../privacy.js');
-            const { protectForOutput } = await import('../output-privacy.js');
+            const { protectForOutput, cutLivingIds } = await import('../output-privacy.js');
             // The images stay in the pool: each is read as the file is written (no expanded copy of the tree).
             const stored = await storedTreeWithRefs(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
@@ -651,8 +651,9 @@ export const importExportMethods = uiModule({
             // Every privacy choice keeps the deceased's sources and citations (spec 066 §4); the research's texts name
             // the living no more than the file does, a cut's not even those of the tree outside it (spec 166 K1.5).
             const filtered = protectForOutput(data, privacy, 'gedcom', scoped ? { whole: stored } : {});
-            // A protected file says so in its header (spec 151 §13), never tied to the research.
-            const privacyMark = privacyMarkFor(data, privacy);
+            // A protected file says so in its header (spec 151 §13), never tied to the research; a cut's living by its whole tree (N4).
+            const year = new Date().getFullYear();
+            const privacyMark = privacyMarkFor(data, privacy, year, scoped && privacy !== 'full' ? cutLivingIds(data, stored, year) : undefined);
             // A faithful export of a research tree names the research and its version.
             const research = !privacyMark && metadata?.research && isFaithfulExport(privacy, resolveContentOptions(content))
                 ? { id: metadata.research.id, head: metadata.research.head, appTree: treeId, transcripts: this.researchTranscriptsLink(metadata.research).transcripts } : undefined;
