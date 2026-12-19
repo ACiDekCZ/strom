@@ -19,7 +19,7 @@ export const SELECTABLE_EVENT_TYPES: LifeEventType[] = [
     'religion', 'nationality', 'title', 'adoption',
     // A part at another's event recorded as the person's own (spec 085 §6).
     'godparent', 'weddingWitness',
-    'will', 'probate', 'burial', 'cremation', 'custom',
+    'will', 'probate', 'burial', 'cremation', 'exhumation', 'custom',
 ];
 
 /**
@@ -142,7 +142,7 @@ export function sortLifeEvents(events: LifeEvent[]): LifeEvent[] {
 
 /** Events recorded after a death: what happened to the body and the estate. */
 export function isPosthumousEvent(type: LifeEventType | undefined): boolean {
-    return type === 'burial' || type === 'cremation' || type === 'probate';
+    return type === 'burial' || type === 'cremation' || type === 'exhumation' || type === 'probate';
 }
 
 /**
@@ -166,7 +166,7 @@ export function isPosthumousEvent(type: LifeEventType | undefined): boolean {
  */
 export const NOT_RESIDENCE_EVENT_TYPES: ReadonlySet<LifeEventType> = new Set<LifeEventType>([
     'baptism', 'confirmation', 'firstCommunion', 'barMitzvah', 'batMitzvah', 'ordination',
-    'burial', 'cremation', 'probate', 'will',
+    'burial', 'cremation', 'exhumation', 'probate', 'will',
     'godparent', 'weddingWitness',
 ]);
 
@@ -252,7 +252,7 @@ export function coupleEventLabel(event: Pick<CoupleEvent, 'type' | 'customLabel'
 
 /**
  * LifeEvent type -> GEDCOM tag. Types with no GEDCOM equivalent ('military',
- * 'custom') ride on the generic EVEN tag with a TYPE label; birth and death
+ * 'exhumation', 'custom') ride on the generic EVEN tag with a TYPE label; birth and death
  * are the person's own BIRT / DEAT (not events of the list).
  */
 export const LIFE_EVENT_TAG: Readonly<Partial<Record<LifeEventType, string>>> = {

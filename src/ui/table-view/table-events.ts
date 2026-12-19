@@ -19,7 +19,7 @@ const MARRIAGE_COUPLE_TYPES: ReadonlySet<CoupleEventType> = new Set(['engagement
 
 function lifeCategory(type: LifeEventType): EventCategory {
     if (type === 'birth' || type === 'baptism') return 'birth';
-    if (type === 'death' || type === 'burial' || type === 'cremation') return 'death';
+    if (type === 'death' || type === 'burial' || type === 'cremation' || type === 'exhumation') return 'death';
     return 'other';
 }
 

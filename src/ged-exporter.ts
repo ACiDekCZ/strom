@@ -2145,7 +2145,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         if (trace) pushResearchTrace(lines, trace);
 
         // Life events. OCCU carries its detail as the tag value; the rest use
-        // level-2 DATE/PLAC/NOTE. 'custom'/'military' have no dedicated tag and
+        // level-2 DATE/PLAC/NOTE. 'custom'/'military'/'exhumation' have no dedicated tag and
         // ride on the generic EVEN with a TYPE label, so nothing is dropped.
         // The contact's addresses written under an event (see below).
         const contact = writeContacts ? cleanEmails(person.emails) ?? [] : [];

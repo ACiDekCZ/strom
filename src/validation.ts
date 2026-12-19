@@ -1242,11 +1242,12 @@ function certainlyBefore(a: FlexDate | null, b: FlexDate | null, gapMonths = 0):
 
 /**
  * A person's events that come after the death by their nature: burial,
- * cremation, probate and the will (read and proved after it). The research's
- * `strom check` after-death warning leaves out the same four (BURI, CREM, PROB,
- * WILL), so both report the same events.
+ * cremation, exhumation (spec 196 K5.1), probate and the will (read and proved
+ * after it). The research's `strom check` after-death warning leaves out the
+ * same (BURI, CREM, PROB, WILL, and EVEN with the exhumation's TYPE), so both
+ * report the same events.
  */
-export const AFTER_DEATH_EVENT_TYPES: ReadonlySet<string> = new Set(['burial', 'cremation', 'probate', 'will']);
+export const AFTER_DEATH_EVENT_TYPES: ReadonlySet<string> = new Set(['burial', 'cremation', 'exhumation', 'probate', 'will']);
 
 /** The earliest year a date can mean: "~1861" → 1861, "1860..1862" → 1860. */
 function earliestYear(d: FlexDate): number {
@@ -1290,8 +1291,8 @@ function checkDateConsistency(data: StromData, addIssue: AddIssue): void {
                 addIssue('warning', 'eventBeforeBirth', `${name}: event dated before birth`,
                     [personId], undefined, `${label} ${ev.date} < * ${person.birthDate}`, undefined, { field: ev.type });
             }
-            // Burial, cremation, probate and a will's reading naturally come
-            // after death; anything else is suspicious.
+            // Burial, cremation, exhumation, probate and a will's reading
+            // naturally come after death; anything else is suspicious.
             if (!AFTER_DEATH_EVENT_TYPES.has(ev.type) && certainlyBefore(death, evDate)) {
                 addIssue('warning', 'eventAfterDeath', `${name}: event dated after death`,
                     [personId], undefined, `${label} ${ev.date} > † ${person.deathDate}`,

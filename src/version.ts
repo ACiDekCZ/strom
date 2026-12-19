@@ -261,6 +261,13 @@
  *   HouseUserData.topView / topViewSource, portraitSource.view 'street' and
  *   .taken. The betas of 3.39.0 up to beta.16 drop them on a re-save; no
  *   release of the app ever did.
+ *   Within v32 (spec 196 K5.1, 3.40.0, no bump): LifeEventType 'exhumation'.
+ *   An older app (checked on 3.39.0) keeps such events whole on a re-save:
+ *   migrateData and cleanEventShares never filter events by type; it only
+ *   shows the event without a type name, and its GEDCOM export writes it as
+ *   `1 EVEN` without `2 TYPE` (the kind is lost there, the date and place
+ *   stay). This app writes `1 EVEN` + `2 TYPE Exhumation` (any UI language),
+ *   which an older app and the research read as a custom event.
  */
 export const STROM_DATA_VERSION = 32;
 

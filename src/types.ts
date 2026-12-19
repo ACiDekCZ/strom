@@ -51,6 +51,9 @@ export type LifeEventType =
     // What was written about the person rather than done by them.
     | 'title' | 'nationality'
     | 'cremation'
+    // Lifting the remains from a grave after the death (spec 196 K5.1). No
+    // GEDCOM tag: written as EVEN + TYPE like military service.
+    | 'exhumation'
     // A census: the person as a household listed them (spec 053).
     | 'census'
     // The person's own part at another's event (spec 085 §6): godparent at a

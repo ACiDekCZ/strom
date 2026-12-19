@@ -12,7 +12,7 @@
  * (OCCU value <-> event note). Sources map both ways: 0 @Sx@ SOUR records
  * (TITL/REPO/PAGE->reference/WWW->url/NOTE) with 1 SOUR refs on individuals and
  * 2 SOUR refs on events <-> the per-tree source catalog + sourceIds. Partnership
- * statuses 'partners'/'separated' ride on 1 _STAT, 'military' on EVEN + TYPE,
+ * statuses 'partners'/'separated' ride on 1 _STAT, 'military' and 'exhumation' on EVEN + TYPE,
  * 'custom' on EVEN + TYPE <label>. The isPrimary flag has no GEDCOM equivalent
  * and is dropped on export. docs/GEDCOM-IMPORT.md is the full contract.
  */
@@ -1105,13 +1105,28 @@ export function gedcomTagEventType(tag: string): LifeEventType | null {
     return EVENT_TAG_TO_TYPE[tag.toUpperCase()] ?? null;
 }
 
-/** An EVEN TYPE that names military service, in any language the app speaks. */
-function isMilitaryLabel(label: string): boolean {
-    const key = label.trim().toLowerCase();
-    if (!key) return false;
-    return (['en', 'cs', 'de', 'pl'] as const).some(lang =>
-        getStringsForLang(lang).events.types.military.toLowerCase() === key)
-        || key === 'military';
+/**
+ * Event types with no GEDCOM tag of their own that the app writes as
+ * 1 EVEN / 2 TYPE <the type's name in the UI language> (military service,
+ * an exhumation, spec 196 K5.1).
+ */
+const TYPED_EVEN_TYPES = ['military', 'exhumation'] as const;
+
+/** A label compared without case and diacritics (Exhumace = exhumace = EXHUMACE). */
+function labelKey(label: string): string {
+    return label.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+/**
+ * The type an EVEN TYPE names when it is the name of one of TYPED_EVEN_TYPES
+ * in any language the app speaks (or the type's own id), else null: the
+ * label of a custom event.
+ */
+function typedEvenLabel(label: string): (typeof TYPED_EVEN_TYPES)[number] | null {
+    const key = labelKey(label);
+    if (!key) return null;
+    return TYPED_EVEN_TYPES.find(type => key === type
+        || (['en', 'cs', 'de', 'pl'] as const).some(lang => labelKey(getStringsForLang(lang).events.types[type]) === key)) ?? null;
 }
 
 /**
@@ -5271,8 +5286,9 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                             // 1 EVEN / 2 TYPE Rychtář — the TYPE is the label.
                             // A value on the EVEN line itself is the fact's
                             // content, not a label: it moves to the note.
-                            if (isMilitaryLabel(value)) {
-                                currentEvent.type = 'military';
+                            const typed = typedEvenLabel(value);
+                            if (typed) {
+                                currentEvent.type = typed;
                                 delete currentEvent.customLabel;
                             } else {
                                 currentEvent.customLabel = value;

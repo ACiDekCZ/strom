@@ -276,15 +276,15 @@ describe('possible duplicates with a stand-in birth year (K1.3)', () => {
 describe('events that come after a death by their nature', () => {
     const at = (type: LifeEvent['type'], date: string): LifeEvent => ({ id: `e_${type}`, type, date });
 
-    it('burial, cremation, probate and the will are not reported; other events are', () => {
+    it('burial, cremation, exhumation, probate and the will are not reported; other events are', () => {
         const d = tree(person('a', 'Jan', 'Lhoták', {
             birthDate: '1800', deathDate: '1860',
-            events: [at('burial', '1861'), at('cremation', '1861'), at('probate', '1862'), at('will', '1863'), at('residence', '1865')],
+            events: [at('burial', '1861'), at('cremation', '1861'), at('exhumation', '1870'), at('probate', '1862'), at('will', '1863'), at('residence', '1865')],
         }));
         const after = issuesOf(d, 'eventAfterDeath');
         expect(after).toHaveLength(1);
         expect(after[0].detail).toContain('residence');
-        expect([...AFTER_DEATH_EVENT_TYPES].sort()).toEqual(['burial', 'cremation', 'probate', 'will']);
+        expect([...AFTER_DEATH_EVENT_TYPES].sort()).toEqual(['burial', 'cremation', 'exhumation', 'probate', 'will']);
     });
 
     it('the finding carries the earliest year of the event, the subject the research keys it by', () => {

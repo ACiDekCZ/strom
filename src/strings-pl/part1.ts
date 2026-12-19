@@ -950,6 +950,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             title: 'Tytuł',
             nationality: 'Narodowość',
             cremation: 'Kremacja',
+            exhumation: 'Ekshumacja',
             census: 'Spis ludności',
             godparent: 'Chrzestny', weddingWitness: 'Świadek ślubu',
             custom: 'Własne'
@@ -961,7 +962,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             immigration: 'imigracji', education: 'wykształcenia', religion: 'wyznania', confirmation: 'bierzmowania',
             firstCommunion: 'Pierwszej Komunii Świętej', barMitzvah: 'bar micwy', batMitzvah: 'bat micwy', ordination: 'święceń',
             adoption: 'adopcji', naturalization: 'naturalizacji', will: 'testamentu', probate: 'postępowania spadkowego',
-            title: 'tytułu', nationality: 'narodowości', cremation: 'kremacji', census: 'spisu ludności',
+            title: 'tytułu', nationality: 'narodowości', cremation: 'kremacji', exhumation: 'ekshumacji', census: 'spisu ludności',
             godparent: 'roli chrzestnego', weddingWitness: 'świadka ślubu', custom: 'własnego wydarzenia', marriage: 'ślubu',
             divorce: 'rozwodu', engagement: 'zaręczyn', banns: 'zapowiedzi', marriageLicence: 'zezwolenia na ślub',
             marriageContract: 'kontraktu małżeńskiego', marriageSettlement: 'intercyzy', divorceFiled: 'pozwu o rozwód', annulment: 'unieważnienia małżeństwa',
