@@ -170,4 +170,36 @@ describe('an output\'s gallery = its house pages (§7)', () => {
         expect(galleryOutputModel(s2).towns.flatMap(t => t.items).some(i => i.id === HOUSE_ID)).toBe(false);
         expect(galleryOutputModel(set(tree(), { photos: 'none' })).count).toBe(0);
     });
+
+    it('the family pages\' gallery page (§8): under the index of houses, linked from it and from each house page with a tile', () => {
+        const s = set(tree(), {});
+        expect(s.gallerySlug).toBe('galerie-domu');
+        const page = s.bySlug.get('galerie-domu')!;
+        expect(page.kind).toBe('housesGallery');
+        expect(page.crumbs.map(c => c.slug)).toEqual([s.introSlug, s.bySlug.get(page.crumbs[1].slug)!.slug, 'galerie-domu']);
+        expect(s.bySlug.get(page.crumbs[1].slug)!.kind).toBe('index');
+        const html = buildPageSetHtml(s);
+        const items = galleryOutputModel(s).towns.flatMap(t => t.items);
+        // One enlargement per tile, ‹ › between them, "House page ›" to the house's page.
+        expect(html.match(/class="pp-lb hg-lb" id="galerie-domu--obr-\d+"/g)?.length).toBe(items.length);
+        expect(html).toContain('href="#galerie-domu--obr-1"');
+        expect(html).toContain(`class="pp-lb-nav hg-lb-page" href="#${s.houseSlug!.get(HOUSE_ID)}"`);
+        // The index's line and the house pages' link, the swipe in the script.
+        expect(html).toContain('<p class="hg-ixline"><a class="pp-act" href="#galerie-domu">');
+        expect(html.match(/hp-gal-link" href="#galerie-domu"/g)?.length).toBe(items.length);
+        expect(html).toContain("addEventListener('touchend'");
+        // The tiles are the set's images (one copy in the file's styles).
+        expect(html).toMatch(/<span class="pp-img pp-gal-img img-\d+" role="img"/);
+    });
+
+    it('no gallery page without house pictures in the output, and no link to one', () => {
+        for (const extra of [{ photos: 'none' }, { houses: 'mention' }]) {
+            const s = set(tree(), extra);
+            expect(s.gallerySlug).toBeUndefined();
+            expect(s.bySlug.has('galerie-domu')).toBe(false);
+            const html = buildPageSetHtml(s);
+            expect(html).not.toContain('galerie-domu');
+            expect(html).not.toContain('hg-ixline');
+        }
+    });
 });

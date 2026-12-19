@@ -1,13 +1,23 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { openApp, seedTree } from './helpers.js';
+import { buildPageSet } from '../src/family-pages';
+import { buildPageSetHtml } from '../src/family-pages-html';
+import { buildLineages, rods } from '../src/lineage';
+import { HOUSE_ID, HOUSE_NOW, OLD_HOUSE_ID, houseTree } from '../src/__tests__/helpers/house-book-fixture';
 
 /**
  * The house gallery (spec 145 T29): opened from the Houses window ("Gallery", a town's "Gallery"), the tiles by town
  * in the list's order, a picture large in the viewer (‹ ›, its credit, "House page ›" and back at its tile), from a
  * house page ("House gallery ›" under its portrait, its tile selected; "All towns"), an empty gallery, a locked tree
  * (no walk, no "Open the Houses list"), Save HTML (one file; a picture for private use only left out by default),
- * and the page at 1440, 1024, 390 and a phone held sideways in German with a long name, light and dark.
+ * and the page at 1440, 1024, 390 and a phone held sideways in German with a long name, light and dark. In the family
+ * pages (§8): the window's gallery page opens the app's viewer; the saved file's page from the index of houses and a
+ * house page, its enlargements with ← →, a swipe and "House page ›", at 1440, 1024 and 390, light, dark and print.
  *
  * Invented towns and people: Lomnava čp. 3, 12, 47 (47 without a picture), Velké Smrkovišťany u Lomnavy čp. 214
  * "Hospodářský dvůr Pod Lipovou strání" (a picture for private use only), Kozlotín čp. 5 without any picture.
@@ -236,6 +246,137 @@ for (const [w, h] of [[1440, 900], [1024, 768], [390, 844], [844, 390]] as const
             await page.keyboard.press('Escape');
             await expect(gallery(page)).toHaveCount(0);
             await page.keyboard.press('Escape');
+        }
+    });
+}
+
+// ── The family pages (§8) ──
+
+test('the family pages\' window: the gallery page from the index of houses, a tile in the app\'s viewer, "House page ›" in the window', async ({ page }) => {
+    await seedVillage(page, { lang: 'en' });
+    await page.evaluate(() => window.Strom.UI.openFamilyPagesForFocus());
+    const fp = page.locator('#person-page-modal');
+    await expect(fp).toHaveClass(/pp-is-set/);
+    await fp.locator('.sp-fbar-nav [data-sp-open]').first().click();
+    await fp.locator('[data-sp-open="page:rejstrik-domy"]:visible').first().click();
+    const line = fp.locator('.pp-body .hg-ixline');
+    // The line's count: the houses of the focus's pages with a picture (the farm's picture is for private use only).
+    await expect(line).toContainText(/House gallery › \d+ houses? with a picture/);
+    await line.locator('[data-sp-open="page:galerie-domu"]').click();
+    await expect(fp.locator('#pp-title')).toHaveText('House gallery');
+    const page1 = fp.locator('.pp-body .sp-page--housesGallery');
+    await expect(page1.locator('.pp-gal-item').first()).toBeVisible();
+    // The window draws no enlargement of the file: a tile opens the app's viewer.
+    await expect(page1.locator('.pp-lb')).toHaveCount(0);
+    const n = await page1.locator('.pp-gal-item').count();
+    await page1.locator('.pp-gal-thumb').first().click();
+    await expect(viewer(page)).toBeVisible();
+    await expect(viewer(page)).toContainText(`1 / ${n}`);
+    if (n > 1) {
+        await page.keyboard.press('ArrowRight');
+        await expect(viewer(page)).toContainText(`2 / ${n}`);
+    }
+    const title = (await viewer(page).locator('.mv-title').textContent())!;
+    await viewer(page).locator('[data-action="house-page"]').click();
+    await expect(viewer(page)).toBeHidden();
+    await expect(fp.locator('.pp-body article.hp h1.pp-name')).toHaveText(title);
+    // The house page leads back to the gallery.
+    await fp.locator('.pp-body .hp-gal-link').click();
+    await expect(fp.locator('#pp-title')).toHaveText('House gallery');
+});
+
+/** A family pages' file of the Prouzal line with two house portraits (real pictures, drawn in the page). */
+async function galleryFile(page: Page, lang: 'en' | 'de'): Promise<string> {
+    const [a, b] = await page.evaluate(() => ['#d9c4a0', '#a8c0d0'].map((color) => {
+        const c = document.createElement('canvas');
+        c.width = 320; c.height = 240;
+        const g = c.getContext('2d')!;
+        g.fillStyle = color; g.fillRect(0, 0, 320, 240);
+        g.fillStyle = '#5b4630'; g.fillRect(90, 110, 140, 110);
+        return c.toDataURL('image/jpeg', 0.8);
+    }));
+    const data = houseTree();
+    data.houses = {
+        ...data.houses,
+        [HOUSE_ID]: { ...data.houses![HOUSE_ID], portrait: a,
+            portraitSource: { by: 'user', from: { kind: 'web', url: SOURCE }, region: { x: 0, y: 0, w: 1, h: 1 }, credit: CREDIT, source: SOURCE } },
+        [OLD_HOUSE_ID]: { ...data.houses![OLD_HOUSE_ID], portrait: b, portraitSource: { by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 } } },
+    } as never;
+    const rod = rods(buildLineages(data)).find(r => r.surname === 'Prouzal')!;
+    const set = buildPageSet(data, { kind: 'rods', rods: [rod.id] }, { lang, now: HOUSE_NOW });
+    const file = join(mkdtempSync(join(tmpdir(), 'strom-house-gallery-')), `pages-${lang}.html`);
+    writeFileSync(file, buildPageSetHtml(set), 'utf-8');
+    return pathToFileURL(file).href;
+}
+
+test('the family pages\' file: the gallery from the index of houses and a house page, its enlargements with ← →, a swipe and "House page ›"', async ({ page }) => {
+    const url = await galleryFile(page, 'en');
+    await page.goto(`${url}#rejstrik-domy`);
+    const line = page.locator('section#rejstrik-domy .hg-ixline');
+    await expect(line).toHaveText('House gallery › 2 houses with a picture');
+    await line.locator('a').click();
+    const gal = page.locator('section#galerie-domu');
+    await expect(gal).toBeVisible();
+    await expect(gal.locator('.sp-crumbs, nav').first()).toContainText('House gallery');
+    await expect(gal.locator('.pp-gal-item')).toHaveCount(2);
+    // A tile large: 1 / 2, → to the second, ← back, a swipe to the left forward again.
+    await gal.locator('.pp-gal-thumb').first().click();
+    const lb = page.locator('.pp-lb.sp-lb-on');
+    await expect(lb).toBeVisible();
+    await expect(lb.locator('.pp-lb-count')).toHaveText('1 / 2');
+    await page.keyboard.press('ArrowRight');
+    await expect(lb.locator('.pp-lb-count')).toHaveText('2 / 2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(lb.locator('.pp-lb-count')).toHaveText('1 / 2');
+    await lb.evaluate((box) => {
+        const touch = (x: number): Touch => new Touch({ identifier: 1, target: box, clientX: x, clientY: 300 });
+        box.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(300)], changedTouches: [touch(300)] }));
+        box.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [touch(180)] }));
+    });
+    await expect(lb.locator('.pp-lb-count')).toHaveText('2 / 2');
+    // "House page ›" leads to the house's page; its "House gallery ›" back to the gallery.
+    const house = (await lb.getAttribute('aria-label'))!;
+    await lb.locator('.hg-lb-page').click();
+    await expect(page.locator('.pp-lb.sp-lb-on')).toHaveCount(0);
+    const hp = page.locator('section.sp-page--house:visible');
+    await expect(hp.locator('h1.pp-name')).toContainText(house.replace(/^.* (čp\.)/, '$1'));
+    await hp.locator('.hp-gal-link').click();
+    await expect(gal).toBeVisible();
+    // Escape closes an enlargement.
+    await gal.locator('.pp-gal-thumb').nth(1).click();
+    await expect(page.locator('.pp-lb.sp-lb-on')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.pp-lb.sp-lb-on')).toHaveCount(0);
+    await expect(gal).toBeVisible();
+});
+
+for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+    test(`the family pages' gallery in German at ${w}×${h}, light, dark and print: nothing overflows`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: h });
+        const url = await galleryFile(page, 'de');
+        for (const scheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme: scheme, media: 'screen' });
+            await page.goto(`${url}#galerie-domu`);
+            const gal = page.locator('section#galerie-domu');
+            await expect(gal.locator('.pp-gal-item')).toHaveCount(2);
+            expect(await overflow(page)).toBe(0);
+            await snap(page, `strany-galerie-${w}-${scheme}`);
+            await gal.locator('.pp-gal-thumb').first().click();
+            await expect(page.locator('.pp-lb.sp-lb-on')).toBeVisible();
+            expect(await overflow(page)).toBe(0);
+            await snap(page, `strany-zvetseni-${w}-${scheme}`);
+            await page.keyboard.press('Escape');
+            await page.goto(`${url}#rejstrik-domy`);
+            await expect(page.locator('section#rejstrik-domy .hg-ixline')).toBeVisible();
+            expect(await overflow(page)).toBe(0);
+            await snap(page, `strany-rejstrik-${w}-${scheme}`);
+        }
+        if (w === 1440 && process.env.SNIMKY_DIR) {
+            await page.emulateMedia({ colorScheme: 'light', media: 'print' });
+            await page.goto(`${url}#galerie-domu`);
+            await expect(page.locator('section#galerie-domu .pp-gal-item')).toHaveCount(2);
+            await page.pdf({ path: `${process.env.SNIMKY_DIR}/strany-galerie-tisk.pdf` }).catch(() => snap(page, 'strany-galerie-tisk'));
+            await snap(page, 'strany-galerie-tisk');
         }
     });
 }

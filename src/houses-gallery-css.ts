@@ -28,7 +28,7 @@ export const HOUSES_GALLERY_CSS = `
 @container (max-width: 560px) { .pp-gal.pp-gal--houses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; } }
 @media (pointer: coarse) { .hg-missing .pp-act { min-height: 44px; } }
 .hp-portrait-col .hp-gal-link, .pp-portrait-col .hp-gal-link { display: inline-block; margin-top: 2px; }
-.hg-ixline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 4px; font-size: 13.5px; color: var(--text-light); }
+.hg-ixline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 16px; font-size: 13.5px; color: var(--text-light); }
 .hg-ixline .pp-act { margin-top: 0; padding: 0; font-size: 14px; }
 .sp-page--housesGallery .pp-gal-cap .pp-link { font-weight: 600; text-decoration: none; color: var(--primary); }
 .hg-lb .pp-lb-img { width: 100%; max-width: 512px; align-self: center; object-fit: contain; }

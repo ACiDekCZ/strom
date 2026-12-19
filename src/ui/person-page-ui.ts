@@ -1057,6 +1057,14 @@ export const personPageMethods = uiModule({
         // The life chart (§2.1): a period, mark or line leads to its timeline row.
         const osa = target.closest<HTMLElement>('.pp-chart [data-pp-osa]');
         if (osa) { e.preventDefault(); this.scrollPersonPageOsa(osa.dataset.ppOsa ?? ''); return; }
+        // A tile of the family pages' houses' gallery (spec 145 T29 §8): the app's viewer, not the file's enlargement.
+        const galThumb = setRef ? target.closest<HTMLAnchorElement>('.sp-page--housesGallery a.pp-gal-thumb') : null;
+        if (galThumb && setRef) {
+            e.preventDefault();
+            const all = [...(galThumb.closest('.sp-page')?.querySelectorAll('a.pp-gal-thumb') ?? [])];
+            this.zoomFamilyPagesGallery(setRef, Math.max(0, all.indexOf(galThumb)));
+            return;
+        }
         // A link of a family pages' page (or of a person page to the set): the target's page in this window.
         const spOpen = target.closest<HTMLElement>('[data-sp-open]');
         if (spOpen) {

@@ -48,6 +48,9 @@ import {
 } from './family-pages.js';
 import { FAMILY_PAGES_CSS, PAGE_SET_SCRIPT } from './family-pages-css.js';
 import { HOUSE_PAGE_CSS, HOUSE_PAGE_FILE_TOKENS } from './house-page-css.js';
+import { HOUSES_GALLERY_CSS } from './houses-gallery-css.js';
+import { galleryOutputModel, type GalleryModel } from './houses-gallery.js';
+import { galleryArticleHtml, galleryLightboxesHtml, type GalleryHtmlOptions } from './houses-gallery-html.js';
 import { buildHousePage } from './house-page.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HousePrivacyContext } from './house-privacy.js';
 import { houseOfAddress } from './person-houses.js';
@@ -236,12 +239,61 @@ function housePageHtml(r: Render, page: SetPage): string {
         ...(stored?.size ? { storedPicture: (sha: string) => stored.get(sha.toLowerCase()) ?? null } : {}),
         ...(set.houseStoriesLiving === false ? { storyLiving: false } : {}),
         ...(set.houseLocations === false ? { location: false } : {}),
+        ...(set.gallerySlug && galleryHas(r, shown.house.id)
+            ? { galleryLinkHtml: pageLink(r, set.gallerySlug, esc(r.S.houses.gallery.houseLink), 'pp-act pp-portrait-link hp-gal-link') } : {}),
         personLink: (id, html) => {
             const slug = isProtectedPerson(prot, id) ? undefined : set.personSlug.get(id);
             return slug ? pageLink(r, slug, html) : null;
         },
     });
     return prefixPageIds(body, page.slug, new Set(set.bySlug.keys()));
+}
+
+/** The set's houses' gallery (spec 145 T29 §7): the house pages' own pictures, read once per render. */
+function setGallery(r: Render): GalleryModel {
+    const memo = galleryMemo.get(r);
+    if (memo) return memo;
+    const model = r.set.gallerySlug ? galleryOutputModel(r.set) : { towns: [], restTowns: 0, count: 0 };
+    galleryMemo.set(r, model);
+    return model;
+}
+const galleryMemo = new WeakMap<Render, GalleryModel>();
+
+/** The house has a tile in the set's gallery. */
+function galleryHas(r: Render, id: string): boolean {
+    return setGallery(r).towns.some(t => t.items.some(i => i.id === id));
+}
+
+/**
+ * The houses' gallery page (spec 145 T29 §8): the app's article with anchors to its enlargements, each house's
+ * number a link to its page, and in the file the enlargements (‹ ›, Close, "House page ›"). The window draws no
+ * enlargement: a tile opens the app's viewer (family-pages-ui.ts).
+ */
+function galleryPageHtml(r: Render, page: SetPage): string {
+    const set = r.set;
+    const model = setGallery(r);
+    if (!model.count) return '';
+    // The hero names what the set is of (the tree, the line), as its bar does; the kicker says "House gallery".
+    const name = set.treeName || set.bySlug.get(set.introSlug)?.title || page.title;
+    const o: GalleryHtmlOptions = {
+        lang: set.options.lang as Language, mode: 'file', name, anchor: page.slug, closeHref: `#${page.slug}`,
+        houseLink: (it, label) => {
+            const slug = set.houseSlug?.get(it.id);
+            return slug ? pageLink(r, slug, `<b>${label}</b>`, 'pp-link') : null;
+        },
+        housePageHref: (it) => {
+            const slug = set.houseSlug?.get(it.id);
+            return slug ? `#${slug}` : null;
+        },
+        ...(r.mode === 'file' ? {
+            image: (src: string, alt: string, cls: 'pp-gal-img' | 'pp-lb-img') => {
+                const c = set.images.add(src, 'photo');
+                return c ? `<span class="pp-img ${cls} ${c}" role="img" aria-label="${esc(alt)}"></span>` : '';
+            },
+        } : {}),
+    };
+    const lightboxes = r.mode === 'file' ? galleryLightboxesHtml(model, o) : '';
+    return `<div class="hp sp-hg">${galleryArticleHtml(model, o)}${lightboxes}</div>`;
 }
 
 /**
@@ -271,12 +323,16 @@ function housesIndexHtml(r: Render): string {
     const lang = r.set.options.lang;
     const rows = protectedHouseOutputs(r.set.protectedTree, r.set.options.now).houses.filter(h => r.set.houseSlug?.has(h.house.id));
     if (!rows.length) return emptyIndex(r);
+    // The houses' gallery (spec 145 T29 §8, D01): a line over the towns.
+    const gallery = r.set.gallerySlug ? setGallery(r).count : 0;
+    const line = gallery ? `<p class="hg-ixline">${pageLink(r, r.set.gallerySlug!, esc(r.S.houses.gallery.houseLink), 'pp-act')}`
+        + ` <span>${esc(r.S.houses.gallery.indexLine(gallery))}</span></p>` : '';
     const towns = new Map<string, typeof rows>();
     for (const h of [...rows].sort((a, b) => a.house.ref.town.localeCompare(b.house.ref.town, lang))) {
         const list = towns.get(h.house.ref.town) ?? towns.set(h.house.ref.town, []).get(h.house.ref.town)!;
         list.push(h);
     }
-    return [...towns].map(([town, list]) => `<div class="sp-ix-group"><h2 class="sp-ix-letter">${esc(town)}</h2><ul class="sp-ix-list">`
+    return line + [...towns].map(([town, list]) => `<div class="sp-ix-group"><h2 class="sp-ix-letter">${esc(town)}</h2><ul class="sp-ix-list">`
         + list.map(h => `<li class="sp-ix-row">${houseLinkHtml(r, h.house.id, esc(houseLabel(h.house.text)), `${town} ${h.house.text}`)}`
             + `${h.period ? ` <span class="sp-ix-y">${h.period.from === h.period.to ? h.period.from : `${h.period.from}–${h.period.to}`}</span>` : ''}`
             + ` <span class="sp-ix-t">${esc(r.S.houses.integration.colGens)} ${h.generations}</span></li>`).join('')
@@ -2255,6 +2311,7 @@ function nothingLeftHtml(r: Render, page: SetPage): string {
 function pageInnerHtml(r: Render, page: SetPage): string {
     const crumbs = crumbsHtml(r, page);
     if (page.kind === 'house') return `${crumbs}${housePageHtml(r, page)}`;
+    if (page.kind === 'housesGallery') return `${crumbs}${galleryPageHtml(r, page)}`;
     if (page.kind === 'person') {
         const o = personPageOpts(r, page);
         // The set's history (the lines' timelines') for every person page (spec 166 N1), unless the caller
@@ -2306,7 +2363,7 @@ function fileTocHtml(r: Render, pages: readonly SetPage[]): string {
     row(F.tocFams, pages.filter(p => p.kind === 'family'));
     row(F.tocPers, pages.filter(p => p.kind === 'person'));
     row(r.S.houses.integration.index, pages.filter(p => p.kind === 'house'));
-    row(F.tocIdx, pages.filter(p => p.kind === 'index' || p.kind === 'map'));
+    row(F.tocIdx, pages.filter(p => p.kind === 'index' || p.kind === 'map' || p.kind === 'housesGallery'));
     return `<nav class="sp-toc-file" aria-label="${esc(F.tocTitle)}"><h2 class="sp-toc-h">${esc(F.tocTitle)}</h2>${rows.join('')}</nav>`;
 }
 
@@ -2317,7 +2374,8 @@ function searchIndexJson(set: PageSet): string {
 
 /** The set's rules: the house page's too when it has a house page (spec 030 §13). */
 function setCss(set: PageSet): string {
-    return set.houseSlug?.size ? FAMILY_PAGES_CSS + HOUSE_PAGE_FILE_TOKENS + HOUSE_PAGE_CSS : FAMILY_PAGES_CSS;
+    if (!set.houseSlug?.size) return FAMILY_PAGES_CSS;
+    return FAMILY_PAGES_CSS + HOUSE_PAGE_FILE_TOKENS + HOUSE_PAGE_CSS + (set.gallerySlug ? HOUSES_GALLERY_CSS : '');
 }
 
 function assemble(r: Render, pages: readonly SetPage[], sections: readonly string[]): string {

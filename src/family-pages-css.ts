@@ -18,6 +18,7 @@ import { rodTimelineScript } from './rod-timeline-wire.js';
 import { SEL_DARK_DECLS } from './ui/sel-css.js';
 import { HISTORY_KINDS } from './history.js';
 import { HOUSE_PAGE_CSS } from './house-page-css.js';
+import { HOUSES_GALLERY_CSS } from './houses-gallery-css.js';
 
 /** The lineage bars' colour (light / dark), next to the person page's tokens. */
 const LIGHT_EXTRA = '--rod-bar: #9fb8a6; --sp-frame: #d0c6b2; --tint: #f1ece1; --hist: #f3e3cf;';
@@ -636,7 +637,7 @@ export function ensureFamilyPagesAppCss(doc: Document = document): void {
     const style = doc.createElement('style');
     style.id = 'family-pages-css';
     // A set's house pages (spec 030 §13): the house page's rules (all under .hp).
-    style.textContent = FAMILY_PAGES_APP_CSS + HOUSE_PAGE_CSS;
+    style.textContent = FAMILY_PAGES_APP_CSS + HOUSE_PAGE_CSS + HOUSES_GALLERY_CSS;
     doc.head.appendChild(style);
 }
 
@@ -870,6 +871,10 @@ if(lbEl&&lbEl.contains(t)&&!t.closest('a,button,.pp-lb-img')){e.preventDefault()
 window.addEventListener('keydown',function(e){if(!lbEl)return;var k=e.key;
 if(k==='Escape'||k==='Esc'){e.preventDefault();e.stopPropagation();lbClose();return}
 if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();e.stopPropagation();var l=lbEl.querySelector('[data-pp-lb="'+(k==='ArrowLeft'?'prev':'next')+'"]');if(l)l.click()}},true);
+var sx=0,sy=0,sOn=false;
+d.addEventListener('touchstart',function(e){sOn=!!lbEl&&e.touches.length===1&&lbEl.contains(e.target);if(sOn){sx=e.touches[0].clientX;sy=e.touches[0].clientY}},{passive:true});
+d.addEventListener('touchend',function(e){if(!sOn||!lbEl)return;sOn=false;var c=e.changedTouches[0];if(!c)return;var dx=c.clientX-sx,dy=c.clientY-sy;
+if(Math.abs(dx)<50||Math.abs(dx)<=1.5*Math.abs(dy))return;var l=lbEl.querySelector('[data-pp-lb="'+(dx<0?'next':'prev')+'"]');if(l)l.click()},{passive:true});
 d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-sp-place]');if(!a)return;
 var m=d.getElementById((a.getAttribute('href')||'').slice(1));if(!m||!m.classList.contains('sp-page--map'))return;selPlace(m,a.getAttribute('data-sp-place'))});
 window.addEventListener('popstate',lbSync);

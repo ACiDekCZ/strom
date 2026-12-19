@@ -40,6 +40,8 @@ export interface GalleryHtmlOptions {
     selected?: HouseId | null;
     /** The app: what an empty gallery shows under its hero (§9). */
     emptyHtml?: string;
+    /** A family pages' file: a picture as the set's image (its registry), none: an `<img>` with its address. */
+    image?: (src: string, alt: string, cls: 'pp-gal-img' | 'pp-lb-img') => string;
 }
 
 /** The town sections' ids, in the gallery's order. */
@@ -79,7 +81,8 @@ export function galleryArticleHtml(model: GalleryModel, o: GalleryHtmlOptions): 
         const tiles = t.items.map((it) => {
             n++;
             const alt = esc(it.title);
-            const img = `<img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${alt}" loading="lazy" decoding="async">`;
+            const img = o.image ? o.image(it.src, it.title, 'pp-gal-img')
+                : `<img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${alt}" loading="lazy" decoding="async">`;
             const aria = esc(G.zoom(it.title));
             const thumb = o.mode === 'app'
                 ? `<button type="button" class="pp-gal-thumb" data-hg-i="${n - 1}" aria-label="${aria}">${img}</button>`
@@ -118,7 +121,7 @@ export function galleryLightboxesHtml(model: GalleryModel, o: GalleryHtmlOptions
         return `<div class="pp-lb hg-lb" id="${esc(anchor)}--obr-${n}" role="dialog" aria-label="${esc(it.title)}">`
             + `<div class="pp-lb-top"><span class="pp-lb-count">${esc(P.gal.counter(n, m))}</span>`
             + `<a class="pp-lb-close" href="${esc(o.closeHref ?? '#hg-sec-top')}" data-pp-lb="close">${esc(P.gal.closeZoom)}</a></div>`
-            + `<img class="pp-lb-img" ${imageAddrAttr(it.src)} alt="${esc(it.title)}">`
+            + (o.image ? o.image(it.src, it.title, 'pp-lb-img') : `<img class="pp-lb-img" ${imageAddrAttr(it.src)} alt="${esc(it.title)}">`)
             + `<div class="pp-lb-foot"><span class="pp-lb-cap">${esc(cap)}</span>`
             + `<span class="pp-lb-navs">${prev}${next}${page}</span></div></div>`;
     }).join('');
