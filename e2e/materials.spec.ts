@@ -525,8 +525,11 @@ test.describe('Materials follow the tree\'s attachments', () => {
         const img = rows(page).filter({ hasText: 'velka-fotka' }).locator('.material-thumb img');
         await expect(img).toHaveAttribute('data-pool-ref', /^p:[0-9a-f]{40}@t$/);
         await expect(img).toHaveAttribute('decoding', 'async');
-        // Put in once on screen.
-        await img.scrollIntoViewIfNeeded();
-        await expect.poll(() => img.evaluate(i => (i as HTMLImageElement).complete ? (i as HTMLImageElement).naturalHeight : 0)).toBe(256);
+        // Put in once on screen. The row may be drawn again meanwhile (its image put in from the pool):
+        // the scroll and the read go to the row's image as it is now, again until it holds (1219, N1 of 3.39.0).
+        await expect(async () => {
+            await img.scrollIntoViewIfNeeded({ timeout: 2000 });
+            expect(await img.evaluate(i => (i as HTMLImageElement).complete ? (i as HTMLImageElement).naturalHeight : 0)).toBe(256);
+        }).toPass();
     });
 });
