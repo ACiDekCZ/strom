@@ -446,6 +446,9 @@ export const overviewWindowMethods = uiModule({
                 if (!s || !w) return 'gone';
                 return this.replaceWaitingAnswer(s, w, a.args.text, a.args.expect);
             }
+            case 'queue-answer-whole':
+                // The whole text of a queued task's answer, for its change in the window (null: not read).
+                return s ? this.readQueueAnswerWhole(s, a.args.task) : null;
             case 'queue-answer': {
                 // A queued task's answer (spec 185 §5): changed or taken back here (its toast), the outcome back.
                 if (!s) return 'none';

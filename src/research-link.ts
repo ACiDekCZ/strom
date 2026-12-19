@@ -3914,6 +3914,13 @@ export const WAITING_ANSWER_EDIT_FEATURE = 'waiting.answer.edit';
 export const ANSWERED_TEXT_MAX = 200;
 
 /**
+ * `/status.features`: the whole text of the person's answer a task holds is read on request (`GET tasks/<T…>/answer`
+ * → `{whole, at}`), where the queue and the status give only its excerpt. Without it an answer cut there is not
+ * changed here (a change would cut it short).
+ */
+export const WAITING_ANSWER_WHOLE_FEATURE = 'waiting.answer.whole';
+
+/**
  * The person's answer a task holds until the agent takes it up (spec 185, `answered` of a queue's task, of a write's
  * reply, and `answer` of 409 `waiting.answered`): when, its text (`cut`: the research gives only its start, ending
  * "…"), where it was given (the app, or the research's own menu or window; absent: a word not known here), the device

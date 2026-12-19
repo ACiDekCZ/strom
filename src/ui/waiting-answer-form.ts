@@ -117,7 +117,8 @@ export interface WaitingAnswerFormOptions {
     sendOff?: (send: HTMLElement) => void;
     /**
      * An answer kept until the agent takes it up, changed (spec 185 §5): the field starts with its text, no draft is
-     * read or kept (the draft is the task's next answer's); `cut`: only its start is known here, said under the field.
+     * read or kept (the draft is the task's next answer's); `cut`: only its start is known here — the field read only and
+     * Save locked until the host gives the whole text (`wholeLoaded`), never saved cut short.
      */
     edit?: { text: string; cut: boolean };
 }
@@ -174,6 +175,9 @@ export class WaitingAnswerForm {
     private readonly answeredBox: HTMLElement;
     private readonly keepDraftLine: HTMLElement;
     private readonly hintLine: HTMLElement;
+    /** An answer changed whose whole text is not here (only its excerpt): being read, or not to be had (Save locked). */
+    private whole: 'loading' | 'missing' | null = null;
+    private readonly wholeLine: HTMLElement | null = null;
 
     constructor(opts: WaitingAnswerFormOptions) {
         this.opts = opts;
@@ -276,8 +280,14 @@ export class WaitingAnswerForm {
             this.filesList.hidden = true;
             this.root.append(this.filesList, add, input);
         }
-        // Only the answer's start is known here (its excerpt, spec 185 §5): said quietly under the field.
-        if (opts.edit?.cut) this.root.appendChild(node('p', 'waiting-answer__cut', T.answerEditCut));
+        // Only the answer's start is known here (its excerpt, spec 185 §5): its whole text is being read, said under the field.
+        if (opts.edit?.cut) {
+            this.whole = 'loading';
+            this.wholeLine = node('p', 'waiting-answer__cut', T.answerEditLoading);
+            this.wholeLine.setAttribute('aria-live', 'polite');
+            this.root.dataset.whole = 'loading';
+            this.root.appendChild(this.wholeLine);
+        }
         this.root.append(foot, this.errorLine);
         if (opts.buttons !== false) {
             const row = node('div', 'waiting-answer__buttons');
@@ -325,7 +335,7 @@ export class WaitingAnswerForm {
     }
 
     get canSend(): boolean {
-        return !this.opts.sendOff && !this.busy && !this.finished && this.text !== null && (!this.opts.check || this.check !== null);
+        return !this.opts.sendOff && this.whole === null && !this.busy && !this.finished && this.text !== null && (!this.opts.check || this.check !== null);
     }
 
     /** The choice of a check (null: none chosen yet, or not a check). */
@@ -379,8 +389,29 @@ export class WaitingAnswerForm {
     async submit(): Promise<WaitingAnswerOutcome | null> {
         const text = this.text;
         const check = this.check;
-        if (this.opts.sendOff || this.busy || this.finished || text === null || (this.opts.check && !check)) return null;
+        if (this.opts.sendOff || this.whole !== null || this.busy || this.finished || text === null || (this.opts.check && !check)) return null;
         return this.sendNow(text, check);
+    }
+
+    /**
+     * The whole text of an answer changed whose excerpt alone was here (`edit.cut`): in the field, Save free; null — it
+     * cannot be had (an older research, a failed read): Save stays locked and the line says why. Once only.
+     */
+    wholeLoaded(text: string | null): void {
+        if (this.whole !== 'loading') return;
+        const T = strings.live.waitingTask;
+        if (text) {
+            this.whole = null;
+            this.textarea.value = text;
+            this.wholeLine?.remove();
+            delete this.root.dataset.whole;
+            if (typeof document !== 'undefined' && document.activeElement === this.textarea) this.textarea.setSelectionRange(text.length, text.length);
+        } else {
+            this.whole = 'missing';
+            this.root.dataset.whole = 'missing';
+            if (this.wholeLine) this.wholeLine.textContent = T.answerEditMissing;
+        }
+        this.update();
     }
 
     /** Yes or No of a task asking to take back: its word sent as the answer (what is written stays as the draft until taken). */
@@ -542,7 +573,7 @@ export class WaitingAnswerForm {
         this.errorLine.hidden = !this.err;
         this.root.classList.toggle('has-error', !!this.err);
         this.root.classList.toggle('is-sending', this.busy);
-        this.textarea.readOnly = this.busy;
+        this.textarea.readOnly = this.busy || this.whole !== null;
         for (const r of this.choices) r.disabled = this.busy;
         for (const b of this.takeBackButtons) b.setAttribute('aria-disabled', String(this.busy || this.finished));
         for (const b of this.root.querySelectorAll<HTMLButtonElement>('.waiting-answer__file-add, .waiting-answer__file-remove, .waiting-answer__replace')) {

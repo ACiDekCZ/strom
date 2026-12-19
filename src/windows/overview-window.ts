@@ -477,6 +477,8 @@ export type OverviewAction =
     | { action: 'waiting-answer-edit'; args: { itemId: string; text: string; expect: string } }
     // A queued task's answer changed or taken back (spec 185 §5).
     | { action: 'queue-answer'; args: { task: string; do: 'edit' | 'undo'; text?: string; expect: string } }
+    // The whole text of a queued task's answer (only its excerpt in the queue), read by the main window's bridge.
+    | { action: 'queue-answer-whole'; args: { task: string } }
     /** Mark an item sent, or back to do. */
     /** `day`: the day it went out ("2026-11-24", spec 149); `change`: a sent item's day changed. */
     | { action: 'waiting-sent'; args: { itemId: string; day?: string; change?: true } }
@@ -571,7 +573,7 @@ export const OVERVIEW_ACTION_IDS = [
     'hover-person', 'verify-stop', 'run-stop', 'highlight-end', 'follow-live', 'stop-follow', 'follow-tree', 'follow-view', 'follow-run', 'turn-on',
     'line-select', 'line-state', 'line-move', 'line-retry',
     'suggest-create', 'suggest-close', 'suggest-reopen', 'suggest-edit', 'suggest-all', 'suggest-toggle', 'suggest-closed-toggle',
-    'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
+    'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
     'review',
@@ -763,6 +765,8 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         case 'waiting-answer-edit':
             return str(a.itemId) && typeof a.text === 'string' && str(a.expect) && a.expect.length <= 40
                 ? { action, args: { itemId: a.itemId, text: a.text, expect: a.expect } } : null;
+        case 'queue-answer-whole':
+            return str(a.task) && a.task.length <= 40 ? { action, args: { task: a.task } } : null;
         case 'queue-answer': {
             if (!str(a.task) || !str(a.expect) || a.expect.length > 40) return null;
             if (a.do === 'undo') return { action, args: { task: a.task, do: 'undo', expect: a.expect } };

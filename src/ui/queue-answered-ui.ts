@@ -8,14 +8,14 @@
  */
 import { strings } from '../strings.js';
 import { inShowcase, researchDeviceAllows, researchTaskRef, type LiveAnswered, type LiveQueueItem } from '../research-link.js';
-import { editWaitingAnswer, undoWaitingAnswer, waitingWrites, writeWaitingDraft } from '../research-waiting-write.js';
+import { WAITING_ANSWER_WHOLE_FEATURE, editWaitingAnswer, undoWaitingAnswer, waitingWrites, writeWaitingDraft } from '../research-waiting-write.js';
 import type { WaitingAnswerForm } from './waiting-answer-form.js';
 import { el, liveQueueItem, researchSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
 import { showToast } from './toast.js';
 import {
     answerEditForm, answerTakenHere, answerUndoBox, answeredLineText, forgetOwnAnswer, ownAnswerText, queueAnswerOutcome,
-    rememberOwnAnswer, type QueueAnswerOutcome,
+    readAnswerWhole, rememberOwnAnswer, type QueueAnswerOutcome,
 } from './queue-answered-core.js';
 
 export {
@@ -127,7 +127,9 @@ export const queueAnsweredMethods = uiModule({
         if (kept && !kept.spent) return kept;
         const form = answerEditForm({
             treeId: s.treeId, task: q.id, a, idPrefix: `queue-answer-${place}-${q.id}`,
-            edit: (text) => this.editQueueAnswer(s, q.id, text, (liveQueueItem(s, q.id)?.answered ?? a).at),
+            edit: (text, expect) => this.editQueueAnswer(s, q.id, text, expect ?? (liveQueueItem(s, q.id)?.answered ?? a).at),
+            // Only its excerpt here: the whole text read from the research (a research without it: not saved cut short).
+            ...(s.features?.includes(WAITING_ANSWER_WHOLE_FEATURE) ? { whole: () => this.readQueueAnswerWhole(s, q.id) } : {}),
             close: () => {
                 editForms.delete(key);
                 close();
@@ -135,6 +137,12 @@ export const queueAnsweredMethods = uiModule({
         });
         editForms.set(key, form);
         return form;
+    },
+
+    /** The whole text of a queued task's answer, read through the research's bridge (`waiting.answer.whole`); null: not read. */
+    readQueueAnswerWhole(s: LiveSession, task: string): Promise<{ text: string; at?: string } | null> {
+        if (!researchTaskRef(task) || !s.features?.includes(WAITING_ANSWER_WHOLE_FEATURE)) return Promise.resolve(null);
+        return readAnswerWhole(s.bridge.base, task);
     },
 
     /** "Edit answer": under the row in the overview's Queue (`inline`), else its dialog. */

@@ -16,7 +16,7 @@
 
 import {
     LiveWaiting, ResearchAccepts, WaitingInbox, researchTaskRef, isResearchHead, cleanText, withAppVersion, waitingNote, imageNumber, imageNumbers,
-    sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, liveAnswered, DEVICE_AGENT_START,
+    sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, liveAnswered, DEVICE_AGENT_START,
     type LiveAnswered,
 } from './research-link.js';
 import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './research-waiting.js';
@@ -42,6 +42,8 @@ export const WAITING_ANSWER_FEATURE = 'waiting.answer';
 export { WAITING_RETRY_FEATURE };
 /** The answer goes first in the queue and can be changed until the agent takes it up (spec 185). */
 export { WAITING_ANSWER_EDIT_FEATURE };
+/** The whole text of an answer a task holds is read on request (`GET tasks/<T…>/answer`). */
+export { WAITING_ANSWER_WHOLE_FEATURE };
 /**
  * `/status.features` (spec 175 K1): a check of a site is answered from the app — works, only to be viewed there,
  * does not work, with a note or none — sealed as the app paired here (`device/x` → `device/check/<T…>`) or through
@@ -867,6 +869,32 @@ export function editWaitingAnswer(base: string, task: string, answer: { text: st
     const body = JSON.stringify({ do: 'edit', text, expect });
     return bridgeRequest(base, `${base}|POST|tasks/${ref}/answer|${body}`, `${base}/tasks/${encodeURIComponent(ref)}/answer`,
         { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
+}
+
+/** The whole text of the person's answer a task holds, or why it was not read. */
+export type WaitingAnswerWholeResult = { ok: true; text: string; at?: string } | WaitingWriteRefused;
+
+/** The bridge's answer to the whole text of an answer, typed (no text, or one longer than an answer: `invalid`). */
+export function waitingAnswerWholeReply(status: number, body: unknown, retryAfter?: string | null): WaitingAnswerWholeResult {
+    if (status >= 200 && status < 300) {
+        const r = asRecord(body) ?? {};
+        const text = typeof r.whole === 'string' ? waitingAnswerText(r.whole.replace(/\r\n?/g, '\n')) : null;
+        if (!text) return { ok: false, code: 'invalid', status, retryAfter: null, reason: '' };
+        const at = typeof r.at === 'string' && r.at.trim() && r.at.length <= 40 ? r.at : '';
+        return { ok: true, text, ...(at ? { at } : {}) };
+    }
+    return refusal(status, body, retryAfter);
+}
+
+/**
+ * Read the whole text of the person's answer a task holds (`GET <base>/tasks/<T…>/answer` → `{whole, at}`,
+ * `waiting.answer.whole`): the queue and the status give only its excerpt; `at` is the `expect` of its change.
+ */
+export function getWaitingAnswerWhole(base: string, task: string, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerWholeResult> {
+    const ref = researchTaskRef(task);
+    if (!ref || ref !== task) return Promise.resolve(notSent());
+    return bridgeRequest(base, `${base}|GET|tasks/${ref}/answer`, `${base}/tasks/${encodeURIComponent(ref)}/answer`,
+        { method: 'GET' }, waitingAnswerWholeReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
 /**

@@ -60,7 +60,7 @@ import {
 import type { DirectionFormOptions } from './direction-form-ui.js';
 import type { ClosedSuggestion, LineSuggestion } from '../research-suggest.js';
 import type { WaitingAnswerOutcome, WaitingAnswerSendResult } from './waiting-answer-form.js';
-import type { WaitingCheck } from '../research-waiting-write.js';
+import { waitingAnswerWholeReply, type WaitingCheck } from '../research-waiting-write.js';
 import type { RowNote } from './waiting-row-notes.js';
 import type { RowBusyView } from './row-busy.js';
 import { taskOrderOutcomeOf, type TaskOrderOutcome, type TaskOrderWrite } from './research-offline-ui.js';
@@ -148,6 +148,12 @@ function answerOutcomeOf(r: unknown): WaitingAnswerSendResult {
 /** A queued task's answer's outcome as the main window sent it; else failed. */
 function queueAnswerOutcomeOf(r: unknown): QueueAnswerOutcome {
     return typeof r === 'string' && QUEUE_ANSWER_OUTCOMES.has(r) ? r as QueueAnswerOutcome : 'fail';
+}
+
+/** The whole text of an answer as the main window sent it, checked as the research's own; else none. */
+function answerWholeOf(r: unknown): { text: string; at?: string } | null {
+    const got = r && typeof r === 'object' ? waitingAnswerWholeReply(200, { whole: (r as { text?: unknown }).text, at: (r as { at?: unknown }).at }) : null;
+    return got?.ok ? { text: got.text, ...(got.at ? { at: got.at } : {}) } : null;
 }
 
 /** How long a page of the queue asked of the main window is waited for: the bridge's own time and a little more. */
@@ -489,6 +495,10 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         // A queued task's answer changed or taken back (spec 185 §5): written by the main window (its toast), the outcome back.
         async editQueueAnswer(_s: LiveSession, task: string, text: string, expect: string): Promise<QueueAnswerOutcome> {
             return queueAnswerOutcomeOf(await port.ask('queue-answer', { task, do: 'edit', text, expect }, OVERVIEW_ANSWER_WAIT_MS));
+        },
+        // The whole text of a queued task's answer (its excerpt alone here): read by the main window's bridge.
+        async readQueueAnswerWhole(_s: LiveSession, task: string): Promise<{ text: string; at?: string } | null> {
+            return answerWholeOf(await port.ask('queue-answer-whole', { task }, OVERVIEW_ANSWER_WAIT_MS));
         },
         async undoQueueAnswer(s: LiveSession, task: string, expect: string): Promise<QueueAnswerOutcome> {
             const out = queueAnswerOutcomeOf(await port.ask('queue-answer', { task, do: 'undo', expect }, OVERVIEW_ANSWER_WAIT_MS));

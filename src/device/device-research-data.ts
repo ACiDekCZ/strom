@@ -26,7 +26,7 @@ import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
 import {
-    TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
+    TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
     HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting,
 } from '../research-link.js';
@@ -56,6 +56,8 @@ export interface DeviceResearchFeatures {
     takeBack?: boolean;
     /** The answer goes first in the queue and a file before its text says so (`waiting.answer.edit`, spec 185). */
     answerEdit?: boolean;
+    /** The whole text of an answer a task holds is read on request (`waiting.answer.whole`): an excerpt changed whole. */
+    answerWhole?: boolean;
     /** A child's move after a hypothesis decided waits among the hypotheses (`hypothesis.move` with `waiting.groups`, spec 194 U4 §5). */
     move?: boolean;
     /** Tasks to look at again (`task.review`, spec 194 U4 §6). */
@@ -80,6 +82,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has('run.finish') ? { runFinish: true } : {}),
         ...(has.has(TASK_TAKE_BACK_FEATURE) ? { takeBack: true } : {}),
         ...(has.has(WAITING_ANSWER_EDIT_FEATURE) ? { answerEdit: true } : {}),
+        ...(has.has(WAITING_ANSWER_WHOLE_FEATURE) ? { answerWhole: true } : {}),
         ...(has.has(HYPOTHESIS_MOVE_FEATURE) && has.has(WAITING_GROUPS_FEATURE) ? { move: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
         ...(agentless ? { agentless: true } : {}),

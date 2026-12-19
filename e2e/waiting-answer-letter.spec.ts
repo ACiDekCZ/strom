@@ -34,6 +34,8 @@ interface Bridge {
     replies: Reply[];
     /** Every write in turn: answers, changes of an answer, files (with the header saying the text follows). */
     writes: { kind: 'answer' | 'edit' | 'file'; task: string; body?: Record<string, unknown>; follows?: string }[];
+    /** The whole texts of answers the queue gives only an excerpt of (`GET tasks/<T…>/answer`, `waiting.answer.whole`). */
+    wholes?: Record<string, { whole: string; at: string }>;
 }
 
 const OFFICE = { key: 'to:Matriční úřad Smrkov', name: 'Matriční úřad Smrkov', kind: 'office' };
@@ -111,6 +113,11 @@ async function follow(page: Page, setup: (b: Bridge) => void, size = { width: 14
             const headers = req.headers();
             bridge.writes.push({ kind: 'file', task: headers['x-strom-task'] ?? '', ...(headers['x-strom-answer-follows'] ? { follows: headers['x-strom-answer-follows'] } : {}) });
             return route.fulfill(json(200, { id: 'M0001', state: 'waiting', follows: true }));
+        }
+        const whole = /\/tasks\/(T\d+)\/answer$/.exec(path);
+        if (whole && req.method() === 'GET') {
+            const w = bridge.features.includes('waiting.answer.whole') ? bridge.wholes?.[whole[1]] : undefined;
+            return route.fulfill(w ? json(200, w) : { status: 404, headers: cors, body: '' });
         }
         const answer = /\/waiting\/(T\d+)$/.exec(path) ?? /\/tasks\/(T\d+)\/answer$/.exec(path);
         if (answer && req.method() === 'POST') {
@@ -640,12 +647,17 @@ test.describe('Answered tasks in the Queue: Edit answer, Take back (spec 185 §4
         expect(bridge.writes.at(-1)).toMatchObject({ kind: 'edit', task: 'T0105', body: { do: 'undo' } });
     });
 
-    test('an excerpt: Edit answer starts with its beginning and says so; the small panel has the tag and the line, its ⋯ a dialog', async ({ page }) => {
-        const long = `${'Úřad zápis nenašel. '.repeat(9)}Matriky do roku 1910 předal okresnímu archivu.`;
+    const LONG = `${'Úřad zápis nenašel. '.repeat(9)}Matriky do roku 1910 předal okresnímu archivu.`;
+    const WHOLE_AT = new Date(Date.now() - 1_700_000).toISOString();
+    const cutTask = () => ({ ...keptTask(true), answered: { ...keptTask(true).answered, text: `${LONG.slice(0, 199)}…`, cut: true } });
+
+    test('an excerpt: Edit answer reads the whole answer into the field, Save sends it whole with what was added; the small panel has the tag and the line, its ⋯ a dialog', async ({ page }) => {
         const bridge = await follow(page, b => {
             // Nothing waiting: the small panel shows its queue.
             b.waiting = [];
-            b.queue = [{ ...keptTask(true), answered: { ...keptTask(true).answered, text: `${long.slice(0, 199)}…`, cut: true } }];
+            b.queue = [cutTask()];
+            b.features = [...b.features, 'waiting.answer.whole'];
+            b.wholes = { T0105: { whole: LONG, at: WHOLE_AT } };
         });
         const panelRow = page.locator('#live-panel li.live-queue-row[data-task="T0105"]');
         await expect(panelRow.locator('.live-queue-kind[data-kind="answered"]')).toHaveText('Answered');
@@ -655,13 +667,35 @@ test.describe('Answered tasks in the Queue: Edit answer, Take back (spec 185 §4
         await page.locator('#live-task-menu [data-action="answer-edit"]').click();
         const dialog = page.locator('#queue-answer-dialog');
         await expect(dialog.getByRole('heading', { name: 'Edit answer' })).toBeVisible();
-        await expect(dialog.locator('.waiting-answer__text')).toHaveValue(long.slice(0, 199));
-        await expect(dialog.locator('.waiting-answer__cut')).toHaveText('The saved answer is longer; only its beginning is here.');
+        await expect(dialog.locator('.waiting-answer__text')).toHaveValue(LONG);
+        await expect(dialog.locator('.waiting-answer__cut')).toHaveCount(0);
         await expect(dialog.locator('.waiting-answer__text')).toBeFocused();
-        await dialog.locator('.waiting-answer__text').fill('Úřad zápis nenašel; matriky má okresní archiv.');
+        await dialog.locator('.waiting-answer__text').press('End');
+        await dialog.locator('.waiting-answer__text').pressSequentially(' Archiv odpoví do měsíce.');
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog).toHaveCount(0);
-        expect(bridge.writes.at(-1)?.body).toMatchObject({ do: 'edit', text: 'Úřad zápis nenašel; matriky má okresní archiv.' });
+        expect(bridge.writes.at(-1)?.body).toEqual({ do: 'edit', text: `${LONG} Archiv odpoví do měsíce.`, expect: WHOLE_AT });
+    });
+
+    test('an excerpt of a research without the whole answer: the field read only, Save locked with why, nothing sent', async ({ page }) => {
+        const bridge = await follow(page, b => {
+            b.queue = [cutTask()];
+        });
+        await openOverview(page);
+        await page.evaluate(() => window.Strom.UI.openQueueAt('T0105'));
+        const row = queueRow(page, 'T0105');
+        await row.getByRole('button', { name: 'Edit answer' }).click();
+        const text = row.locator('.waiting-answer__text');
+        await expect(text).toHaveValue(LONG.slice(0, 199));
+        await expect(text).toHaveJSProperty('readOnly', true);
+        await expect(row.locator('.waiting-answer__cut')).toHaveText('The whole answer is not available here. Saving would cut it short, so it cannot be saved.');
+        const save = row.getByRole('button', { name: 'Save' });
+        await expect(save).toHaveAttribute('aria-disabled', 'true');
+        // Pressed anyway (and Ctrl/Cmd+Enter in the field): nothing goes.
+        await save.dispatchEvent('click');
+        await text.press('ControlOrMeta+Enter');
+        await expect(row.locator('.waiting-answer')).toBeVisible();
+        expect(bridge.writes.filter(w => w.kind === 'edit')).toEqual([]);
     });
 });
 

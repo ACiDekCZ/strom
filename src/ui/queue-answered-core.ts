@@ -8,7 +8,7 @@
  */
 import { strings } from '../strings.js';
 import type { LiveAnswered } from '../research-link.js';
-import { waitingAnswerText, type WaitingAnswerResult } from '../research-waiting-write.js';
+import { getWaitingAnswerWhole, waitingAnswerText, type WaitingAnswerResult } from '../research-waiting-write.js';
 import { WaitingAnswerForm, answeredWhereWhen, type WaitingAnswerSendResult } from './waiting-answer-form.js';
 import { showToast } from './toast.js';
 
@@ -45,6 +45,15 @@ export function ownAnswerText(treeId: string, task: string, a: LiveAnswered): st
     const start = flat(a.cut ? a.text.replace(/…$/u, '') : a.text);
     const mine = flat(own.text);
     return (a.cut ? mine.startsWith(start) : mine === start) ? own.text : null;
+}
+
+/**
+ * The whole text of an answer a task holds, read from the bridge (`GET tasks/<T…>/answer`, `waiting.answer.whole`) with
+ * its `at` (the `expect` of its change); null: not read (refused, no answer, not an answer's text).
+ */
+export async function readAnswerWhole(base: string, task: string): Promise<{ text: string; at?: string } | null> {
+    const r = await getWaitingAnswerWhole(base, task);
+    return r.ok ? { text: r.text, ...(r.at ? { at: r.at } : {}) } : null;
 }
 
 /** The answer's text where it is edited: the whole one known here, else the excerpt without its "…" (and `cut`). */
@@ -175,23 +184,29 @@ export function answerUndoBox(o: {
 
 /**
  * The edit form of an answer a task holds: its text (whole where known here), "Save"; `edit` writes it (the
- * caller's bridge). Taken up meanwhile: noted, the form gone; none any more: a toast; another refusal said in it.
+ * caller's bridge; `expect`: the `at` of the whole text read, absent: the answer's as the caller knows it). Only its
+ * excerpt known here: `whole` reads the whole text (the caller's bridge, only with `waiting.answer.whole`) — Save
+ * locked until it comes, and for good when it cannot be had (absent `whole`, null): never saved cut short.
+ * Taken up meanwhile: noted, the form gone; none any more: a toast; another refusal said in it.
  */
 export function answerEditForm(o: {
     treeId: string; task: string; a: LiveAnswered; idPrefix: string;
-    edit: (text: string) => Promise<QueueAnswerOutcome>; close: () => void;
+    edit: (text: string, expect?: string) => Promise<QueueAnswerOutcome>; close: () => void;
+    whole?: () => Promise<{ text: string; at?: string } | null>;
     buttons?: boolean; onChange?: (form: WaitingAnswerForm) => void;
 }): WaitingAnswerForm {
     const T = strings.live.waitingTask;
+    const start = queueAnswerEditStart(o.treeId, o.task, o.a);
+    let wholeAt: string | undefined;
     let form: WaitingAnswerForm | null = null;
     form = new WaitingAnswerForm({
         treeId: o.treeId, task: o.task, idPrefix: o.idPrefix,
-        label: T.answerLabel, hint: T.answerEditHint, edit: queueAnswerEditStart(o.treeId, o.task, o.a),
+        label: T.answerLabel, hint: T.answerEditHint, edit: start,
         sendLabel: () => T.answerSave,
         ...(o.buttons === false ? { buttons: false } : {}),
         ...(o.onChange ? { onChange: o.onChange } : {}),
         send: async (text): Promise<WaitingAnswerSendResult> => {
-            const out = await o.edit(text);
+            const out = await o.edit(text, wholeAt);
             switch (out) {
                 case 'saved': return 'saved';
                 case 'taken':
@@ -209,5 +224,15 @@ export function answerEditForm(o: {
         cancel: o.close,
         done: o.close,
     });
+    if (start.cut) {
+        const f = form;
+        if (!o.whole) f.wholeLoaded(null);
+        else {
+            o.whole().then((w) => {
+                wholeAt = w?.at;
+                f.wholeLoaded(w?.text ?? null);
+            }, () => f.wholeLoaded(null));
+        }
+    }
     return form;
 }

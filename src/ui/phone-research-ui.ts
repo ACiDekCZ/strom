@@ -50,7 +50,7 @@ import {
 import { openSentDayPopover } from './waiting-sent-day.js';
 import { WaitingAnswerForm, type WaitingAnswerOutcome } from './waiting-answer-form.js';
 import {
-    answerEditForm, answerTakenHere, answerUndoBox, answeredLineText, answeredQueueTag, forgetOwnAnswer, ownAnswerText,
+    answerEditForm, answerTakenHere, answerUndoBox, answeredLineText, answeredQueueTag, forgetOwnAnswer, ownAnswerText, readAnswerWhole,
     queueAnswerOutcome, rememberOwnAnswer, type QueueAnswerOutcome,
 } from './queue-answered-core.js';
 import { waitingAsk } from '../research-waiting.js';
@@ -2148,7 +2148,9 @@ export const phoneResearchMethods = uiModule({
         foot.append(save);
         const form = answerEditForm({
             treeId, task: t.id, a: t.answered, idPrefix: `phone-answer-edit-${t.id}`, buttons: false,
-            edit: (text) => this.phoneAnswerEdit(t.id, text),
+            edit: (text, expect) => this.phoneAnswerEdit(t.id, text, expect),
+            // Only its excerpt here: the whole text read through the gateway (without it: not saved cut short).
+            ...(features?.answerWhole ? { whole: () => readAnswerWhole(deviceBridgeBase(treeId), t.id) } : {}),
             close: () => {
                 sheet.remove();
                 this.renderPhoneResearch();
@@ -2181,11 +2183,11 @@ export const phoneResearchMethods = uiModule({
      * An answered task's answer changed through the gateway (`POST tasks/<T…>/answer {do: "edit"}`, `expect`: the
      * answer's `at` as read): the new one shown at once and kept whole here; a refusal as the outcome.
      */
-    async phoneAnswerEdit(id: string, text: string): Promise<QueueAnswerOutcome> {
+    async phoneAnswerEdit(id: string, text: string, expect?: string): Promise<QueueAnswerOutcome> {
         const treeId = phoneResearchTreeId();
         const t = phoneAnsweredFind(id);
         if (!treeId || !t || !phoneAnswerEditable()) return 'fail';
-        const res = await editWaitingAnswer(deviceBridgeBase(treeId), id, { text, expect: t.answered.at });
+        const res = await editWaitingAnswer(deviceBridgeBase(treeId), id, { text, expect: expect ?? t.answered.at });
         const out = queueAnswerOutcome(res);
         if (res.ok) {
             rememberOwnAnswer(treeId, id, text, res.answered?.at);
