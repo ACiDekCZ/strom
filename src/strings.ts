@@ -16494,6 +16494,8 @@ const stringsEN = {
             saveFile: 'One file: the gallery and its enlargements. The house pages are not in it.',
             indexLine: (n: number) => `${nEn(n, 'house', 'houses')} with a picture`,
             fileName: 'house-gallery',
+            /** The name after the farm in the enlargement (the language's own quotation marks). */
+            quoted: (x: string) => `“${x}”`,
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
@@ -32418,6 +32420,8 @@ const stringsCZ: StringsType = {
             saveFile: 'Jeden soubor: galerie a zvětšení. Stránky domů v něm nejsou.',
             indexLine: (n: number) => `${nCs(n, 'dům', 'domy', 'domů')} s obrázkem`,
             fileName: 'galerie-domu',
+            /** The name after the farm in the enlargement (the language's own quotation marks). */
+            quoted: (x: string) => `„${x}“`,
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
@@ -48241,6 +48245,8 @@ const stringsDE: StringsType = {
             saveFile: 'Eine Datei: Galerie und Vergrößerung. Hausseiten sind nicht enthalten.',
             indexLine: (n: number) => `${nDe(n, 'Haus', 'Häuser')} mit Bild`,
             fileName: 'haeusergalerie',
+            /** The name after the farm in the enlargement (the language's own quotation marks). */
+            quoted: (x: string) => `„${x}“`,
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {

@@ -356,6 +356,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             saveFile: 'Jeden plik: galeria i powiększenia. Stron domów w nim nie ma.',
             indexLine: (n: number) => `${nPl(n, 'dom', 'domy', 'domów')} ze zdjęciem`,
             fileName: 'galeria-domow',
+            /** The name after the farm in the enlargement (the language's own quotation marks). */
+            quoted: (x: string) => `„${x}”`,
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {

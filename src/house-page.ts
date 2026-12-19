@@ -171,6 +171,11 @@ export interface HousePageOptions {
      */
     storedPicture?: (sha: string) => string | null;
     /**
+     * "House gallery ›" under a shown portrait (spec 145 T29 §6, §8): the app's button or the set's link, as HTML;
+     * none: no link (a saved house page, a page opened from the gallery).
+     */
+    galleryLinkHtml?: string;
+    /**
      * The house's portrait from the tree (spec 145 T14 §8, D6): shown (default; the saved page of one house always);
      * false leaves it out, as an output's group of photos leaves the people's portraits out (the family pages'
      * "no photos").
@@ -670,7 +675,7 @@ function housePortraitHtml(c: Ctx): string {
     const shown = shownPortrait(c);
     const PT = c.H.portrait;
     if (shown) {
-        const by = portraitByHtml(c, shown.source);
+        const by = portraitByHtml(c, shown.source) + (c.opts.galleryLinkHtml ?? '');
         const top = shown.top ? '' : topViewHtml(c);
         if (!c.app) {
             return `<div class="pp-portrait-col"><a class="pp-portrait" href="#obr-hp" aria-label="${esc(PT.zoom)}">`

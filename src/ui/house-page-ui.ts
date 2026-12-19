@@ -34,6 +34,8 @@ import { regionFocus } from '../photo-regions.js';
 import { isPoolRef } from '../image-ref.js';
 import { startImageHydrator } from '../image-src.js';
 import { HOUSE_PAGE_CSS } from '../house-page-css.js';
+import { HOUSES_GALLERY_CSS } from '../houses-gallery-css.js';
+import { HOUSES_GALLERY_ID } from './houses-gallery-ui.js';
 import { PERSON_PAGE_CSS } from '../person-page-css.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { houseStateHtml, withRevealed } from './house-state-ui.js';
@@ -109,7 +111,8 @@ export function ensureHousePageCss(): void {
         const style = document.createElement('style');
         style.id = CSS_ID;
         // The person page's rules come with it when that page was never opened (its own id keeps them once).
-        style.textContent = (document.getElementById(PERSON_CSS_ID) ? '' : PERSON_PAGE_CSS) + HOUSE_PAGE_CSS;
+        // The house gallery's page (spec 145 T29) is drawn with the same rules and its own.
+        style.textContent = (document.getElementById(PERSON_CSS_ID) ? '' : PERSON_PAGE_CSS) + HOUSE_PAGE_CSS + HOUSES_GALLERY_CSS;
         document.head.appendChild(style);
     }
 }
@@ -155,6 +158,11 @@ export const housePageMethods = uiModule({
         }
         this.dialogStack = this.dialogStack.filter(d => d !== HOUSE_PAGE_ID);
         this.pushDialog(HOUSE_PAGE_ID);
+        // Opened from the house gallery (spec 145 T29 §6): "‹ House gallery" goes back to it.
+        if (parentId === HOUSES_GALLERY_ID) {
+            const back = overlay.querySelector<HTMLElement>('.pp-back-name');
+            if (back) back.textContent = strings.houses.gallery.title;
+        }
 
         let queued = false;
         const userChange = (): void => {
@@ -203,6 +211,8 @@ export const housePageMethods = uiModule({
         if (opts.restore === false) return;
         this.openDialogById(was.parent);
         if (was.parent === 'houses-modal') this.refreshHousesWindow();
+        // Back in the house gallery (spec 145 T29 §6): at the same place, the house's tile selected.
+        if (was.parent === HOUSES_GALLERY_ID) this.housesGalleryReturn(was.id);
     },
 
     /**
@@ -352,8 +362,12 @@ export const housePageMethods = uiModule({
         const pickModel = portraitEdit && !user?.portrait ? this.housePortraitPickerModel(house.id) : null;
         const portraitPick = !!pickModel && (housePortraitShown(pickModel).length > 0 || pickModel.researchOnly > 0);
         if (user?.portrait && isPoolRef(user.portrait)) startImageHydrator(document);
+        // "House gallery ›" under the portrait (spec 145 T29 §6): not on a page opened from the gallery.
+        const galleryLink = user?.portrait && page.parent !== HOUSES_GALLERY_ID
+            ? `<button type="button" class="pp-act pp-portrait-link hp-gal-link" data-hp-act="gallery">${esc(strings.houses.gallery.houseLink)}</button>` : '';
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, layers, look: !!b && houseFeature(b.features, 'house.look'),
+            ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
             app: {
                 stateHtml, materialActionsHtml: materialActions, lookAttachHtml: lookAttach, materialsLinkHtml: materialsLink, canEdit,
                 canConfirm: canEdit && !!b && houseFeature(b.features, 'house.confirm'),
@@ -612,7 +626,7 @@ export const housePageMethods = uiModule({
     /** "‹ Houses": back to the Houses window it came from, else the window on this house. */
     housePageBack(house: TreeHouse): void {
         const parent = page?.parent ?? null;
-        if (parent === 'houses-modal' && document.getElementById('houses-modal')) {
+        if ((parent === 'houses-modal' || parent === HOUSES_GALLERY_ID) && document.getElementById(parent)) {
             this.closeHousePage();
             return;
         }
@@ -623,6 +637,11 @@ export const housePageMethods = uiModule({
     /** An action inside the page: the name after the farm, a reveal, Confirm / Not the same house. */
     async housePageAct(house: TreeHouse, el: HTMLElement): Promise<void> {
         const act = el.dataset.hpAct;
+        if (act === 'gallery') {
+            // The house gallery of the house's town, at its tile (spec 145 T29 §6); back to this page from it.
+            this.openHousesGallery({ town: house.townKey, house: house.id, parent: HOUSE_PAGE_ID });
+            return;
+        }
         if (act === 'materials') {
             // The Materials window over the page, on this house (a window of its own: in the main window).
             this.openMaterials({ house: house.id });

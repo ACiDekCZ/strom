@@ -3,7 +3,7 @@
  * them. Pure functions, no DOM.
  */
 
-import type { HouseId, HouseUserData, StromData } from './types.js';
+import type { HouseId, HousePortraitSource, HouseUserData, StromData } from './types.js';
 import { houseLabel, houseTitle, type TreeHouse } from './houses.js';
 import { houseTownGroups, type HouseDoneOf, type HousesSort } from './houses-view.js';
 import { houseFilePortrait, houseWalkHouses } from './house-page.js';
@@ -27,6 +27,8 @@ export interface GalleryItem {
     view?: 'map' | 'street';
     /** A picture for private use only (spec 145 T15). */
     privateUse?: true;
+    /** Where the shown picture comes from (the enlargement's line of its source). */
+    source?: HousePortraitSource;
 }
 
 export interface GalleryTown {
@@ -60,11 +62,12 @@ export interface GalleryModelOptions {
     researchOf?: (house: TreeHouse) => HouseResearch | null | undefined;
 }
 
-function itemOf(h: TreeHouse, user: HouseUserData | undefined, src: string, view?: 'map' | 'street', privateUse?: boolean): GalleryItem {
+function itemOf(h: TreeHouse, user: HouseUserData | undefined, src: string, source: HousePortraitSource | undefined): GalleryItem {
     const name = (user?.name ?? h.name ?? '').trim();
     return {
         id: h.id, label: houseLabel(h.text), title: houseTitle(h), src,
-        ...(name ? { name } : {}), ...(view ? { view } : {}), ...(privateUse ? { privateUse: true as const } : {}),
+        ...(name ? { name } : {}), ...(source?.view ? { view: source.view } : {}), ...(source?.private ? { privateUse: true as const } : {}),
+        ...(source ? { source } : {}),
     };
 }
 
@@ -90,8 +93,7 @@ export function galleryModel(data: StromData, houses: readonly TreeHouse[], opts
         for (const h of [...g.houses, ...g.more]) {
             const user = data.houses?.[h.id];
             if (!user?.portrait) continue;
-            const src = user.portraitSource;
-            items.push(itemOf(h, user, user.portrait, src?.view, !!src?.private));
+            items.push(itemOf(h, user, user.portrait, user.portraitSource));
         }
         if (!items.length) { rest++; continue; }
         count += items.length;
@@ -143,7 +145,7 @@ export function galleryOutputModel(set: GalleryOutputInput): GalleryModel {
             const user = tree.houses?.[h.id];
             const shown = houseFilePortrait(user, opts);
             if (!shown) continue;
-            items.push(itemOf(h, user, shown.src, shown.source?.view, !!shown.source?.private));
+            items.push(itemOf(h, user, shown.src, shown.source));
         }
         if (!items.length) continue;
         count += items.length;

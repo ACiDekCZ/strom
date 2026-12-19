@@ -1016,6 +1016,20 @@ export function goViewerList(delta: number): void {
     drawListItem();
 }
 
+/**
+ * The list changed under the open viewer (an item came or went): its new count and the item to show, drawn anew;
+ * an empty list closes the viewer.
+ */
+export function resetViewerList(count: number, index: number): void {
+    const l = list;
+    if (!l || !isOpen()) return;
+    if (count <= 0) { closeImageViewer(); return; }
+    l.count = count;
+    l.index = Math.max(0, Math.min(count - 1, index));
+    renderMediaBar(undefined);
+    drawListItem();
+}
+
 /** Draw the shown item again (its data changed): the panel only, or with `stage` the image or card too. */
 export function redrawViewerList(opts: { stage?: boolean } = {}): void {
     const l = list;

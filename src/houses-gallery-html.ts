@@ -1,0 +1,159 @@
+/**
+ * The house gallery's page as HTML (spec 145 T29 §1, §8): one article for the app's page, the family pages' page
+ * and the saved file, and the file's enlargements (`.pp-lb`, one per house). Pure functions, no DOM.
+ */
+
+import type { HouseId } from './types.js';
+import { getStringsForLang, type Language } from './strings.js';
+import { imageAddrAttr } from './image-ref.js';
+import { housePortraitCredit } from './house-page.js';
+import { createdWithStromHtml, personPageDocumentShell } from './person-page.js';
+import { formatFlexDate } from './dates.js';
+import { safeFileName, asciiSlug } from './filenames.js';
+import { HOUSE_PAGE_FILE_TOKENS, HOUSE_PAGE_CSS } from './house-page-css.js';
+import { HOUSES_GALLERY_CSS } from './houses-gallery-css.js';
+import type { GalleryItem, GalleryModel } from './houses-gallery.js';
+
+function esc(text: string): string {
+    return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+export interface GalleryHtmlOptions {
+    lang: Language;
+    /** The app's page (buttons) or a file's (anchors to its enlargements). */
+    mode: 'app' | 'file';
+    /** The hero's heading: the tree's name, or the town of one town's gallery. */
+    name: string;
+    /** One town's gallery: its lede counts the town's houses ("10 of 14 houses with a picture"). */
+    town?: boolean;
+    /** The app: the lines of the houses without a picture; `walk`: "Go through the town's houses" where it can be done. */
+    missing?: { walk: boolean };
+    /** A file: the prefix of the enlargements' ids (`<anchor>--obr-N`). */
+    anchor?: string;
+    /** A file: the house's number as a link to its page (HTML), none: plain text. */
+    houseLink?: (item: GalleryItem, labelHtml: string) => string | null;
+    /** A file: the address of the house's page for its enlargement ("House page ›"); none: no such link. */
+    housePageHref?: (item: GalleryItem) => string | null;
+    /** A file: where an enlargement's Close goes (`#…`). */
+    closeHref?: string;
+    /** The app: the house whose tile is selected (Linka). */
+    selected?: HouseId | null;
+    /** The app: what an empty gallery shows under its hero (§9). */
+    emptyHtml?: string;
+}
+
+/** The town sections' ids, in the gallery's order. */
+export function galleryTownId(index: number): string {
+    return `hg-t-${index + 1}`;
+}
+
+/** The contents' items (the app's page from three towns): the towns. */
+export function galleryTocItems(model: GalleryModel): { id: string; label: string }[] {
+    return model.towns.map((t, i) => ({ id: galleryTownId(i), label: t.town }));
+}
+
+function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
+    const G = getStringsForLang(o.lang).houses;
+    const title = [it.label, it.name].filter(Boolean).join(' · ');
+    const label = esc(it.label);
+    const num = (o.mode === 'file' && o.houseLink?.(it, label)) || `<b>${label}</b>`;
+    const name = it.name ? ` · <span class="hg-hn">${esc(it.name)}</span>` : '';
+    const sub = it.view === 'map' ? `<span class="pp-gal-sub"><span class="house-tag">${esc(G.portrait.mapView)}</span></span>` : '';
+    return `<figcaption><span class="pp-gal-cap" title="${esc(title)}">${num}${name}</span>${sub}</figcaption>`;
+}
+
+/**
+ * The gallery's article (§1): the hero, a section per town with its tiles, under each (the app) its houses without
+ * a picture, and the towns without one at the end. An empty app gallery says so (§9).
+ */
+export function galleryArticleHtml(model: GalleryModel, o: GalleryHtmlOptions): string {
+    const S = getStringsForLang(o.lang);
+    const G = S.houses.gallery;
+    const lede = !model.count ? ''
+        : o.town && model.towns[0] ? G.ledeTown(model.count, model.towns[0].all)
+            : G.lede(model.count, model.towns.length);
+    const hero = `<header class="pp-sec hg-hero" id="hg-sec-top"><p class="pp-kicker">${esc(G.title)}</p>`
+        + `<h1 class="pp-name">${esc(o.name)}</h1>${lede ? `<p class="hg-lede">${esc(lede)}</p>` : ''}</header>`;
+    let n = 0;
+    const towns = model.towns.map((t, ti) => {
+        const tiles = t.items.map((it) => {
+            n++;
+            const alt = esc(it.title);
+            const img = `<img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${alt}" loading="lazy" decoding="async">`;
+            const aria = esc(G.zoom(it.title));
+            const thumb = o.mode === 'app'
+                ? `<button type="button" class="pp-gal-thumb" data-hg-i="${n - 1}" aria-label="${aria}">${img}</button>`
+                : `<a class="pp-gal-thumb" href="#${esc(o.anchor ?? 'hg')}--obr-${n}" aria-label="${aria}">${img}</a>`;
+            const sel = o.selected === it.id ? ' is-selected' : '';
+            return `<figure class="pp-gal-item pp-gal-item--house${sel}" data-house="${esc(it.id)}">${thumb}${captionHtml(it, o)}</figure>`;
+        }).join('');
+        const missing = o.missing && t.missing > 0
+            ? `<p class="hg-missing">${esc(G.missing(t.missing))}${o.missing.walk && t.walkN > 0
+                ? `<span class="hg-walk-w"> · <button type="button" class="pp-act hg-walk" data-town="${esc(t.townKey)}">${esc(S.houses.portrait.walk)}</button></span>` : ''}</p>`
+            : '';
+        return `<section class="pp-sec hp-sec hg-town" id="${galleryTownId(ti)}" aria-label="${esc(t.town)}" data-town="${esc(t.townKey)}">`
+            + `<div class="pp-sec-head"><h2>${esc(t.town)} <span class="hg-town-n">· ${esc(G.townCount(t.all))}</span></h2></div>`
+            + `<div class="pp-gal pp-gal--houses pp-wide">${tiles}</div>${missing}</section>`;
+    }).join('');
+    const rest = o.missing && model.restTowns > 0 ? `<p class="hg-missing hg-rest">${esc(G.restTowns(model.restTowns))}</p>` : '';
+    const empty = !model.count ? o.emptyHtml ?? '' : '';
+    return `<article class="pp hg" lang="${esc(o.lang)}">${hero}${empty}${towns}${rest}</article>`;
+}
+
+/** The enlargements of a file (§8): one per house in the grid's order, ←/→ through all of them. */
+export function galleryLightboxesHtml(model: GalleryModel, o: GalleryHtmlOptions): string {
+    const S = getStringsForLang(o.lang);
+    const P = S.personPage;
+    const G = S.houses.gallery;
+    const items = model.towns.flatMap(t => t.items);
+    const m = items.length;
+    const anchor = o.anchor ?? 'hg';
+    return items.map((it, i) => {
+        const n = i + 1;
+        const prev = n > 1 ? `<a class="pp-lb-nav" href="#${esc(anchor)}--obr-${n - 1}" data-pp-lb="prev">${esc(P.gal.prev)}</a>` : '';
+        const next = n < m ? `<a class="pp-lb-nav" href="#${esc(anchor)}--obr-${n + 1}" data-pp-lb="next">${esc(P.gal.next)}</a>` : '';
+        const href = o.housePageHref?.(it);
+        const page = href ? `<a class="pp-lb-nav hg-lb-page" href="${esc(href)}">${esc(S.houses.page.open)}</a>` : '';
+        const cap = [it.title, it.name ? G.quoted(it.name) : '', housePortraitCredit(it.source, o.lang)].filter(Boolean).join(' · ');
+        return `<div class="pp-lb hg-lb" id="${esc(anchor)}--obr-${n}" role="dialog" aria-label="${esc(it.title)}">`
+            + `<div class="pp-lb-top"><span class="pp-lb-count">${esc(P.gal.counter(n, m))}</span>`
+            + `<a class="pp-lb-close" href="${esc(o.closeHref ?? '#hg-sec-top')}" data-pp-lb="close">${esc(P.gal.closeZoom)}</a></div>`
+            + `<img class="pp-lb-img" ${imageAddrAttr(it.src)} alt="${esc(it.title)}">`
+            + `<div class="pp-lb-foot"><span class="pp-lb-cap">${esc(cap)}</span>`
+            + `<span class="pp-lb-navs">${prev}${next}${page}</span></div></div>`;
+    }).join('');
+}
+
+/**
+ * Swiping through an open enlargement of a file (§8): a horizontal move of at least 50 px, clearly more across than
+ * down, clicks its ‹ or ›, as the app's viewer does.
+ */
+export const GALLERY_SWIPE_SCRIPT = `(function(){var d=document,x=0,y=0,box=null;
+d.addEventListener('touchstart',function(e){var t=e.target;box=t&&t.closest?t.closest('.pp-lb'):null;if(!box||e.touches.length!==1){box=null;return}x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});
+d.addEventListener('touchend',function(e){if(!box)return;var b=box;box=null;var c=e.changedTouches[0];if(!c)return;var dx=c.clientX-x,dy=c.clientY-y;
+if(Math.abs(dx)<50||Math.abs(dx)<=1.5*Math.abs(dy))return;var l=b.querySelector('[data-pp-lb="'+(dx<0?'next':'prev')+'"]');if(l)l.click()},{passive:true});
+})();`;
+
+/**
+ * The saved gallery (§5, O3): one self-contained file with the gallery and its enlargements, without links to the
+ * house pages (they are not in it). `model` from `galleryOutputModel` (whole pictures, the output's rules).
+ */
+export function buildHousesGalleryDocument(model: GalleryModel, opts: { lang: Language; name: string; town?: boolean; now: Date; fontCss?: string }): string {
+    const o: GalleryHtmlOptions = { lang: opts.lang, mode: 'file', name: opts.name, anchor: 'hg', closeHref: '#hg-sec-top', ...(opts.town ? { town: true } : {}) };
+    const d = opts.now;
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const foot = `<footer class="pp-foot">${createdWithStromHtml(opts.lang, formatFlexDate(iso, opts.lang))}</footer>`;
+    const article = galleryArticleHtml(model, o).replace(/<\/article>$/, `${foot}</article>`);
+    const title = `${getStringsForLang(opts.lang).houses.gallery.title} · ${opts.name}`;
+    return personPageDocumentShell(opts.lang, title, article, opts.fontCss ?? '', '', {
+        css: HOUSE_PAGE_FILE_TOKENS + HOUSE_PAGE_CSS + HOUSES_GALLERY_CSS,
+        afterMain: galleryLightboxesHtml(model, o),
+        script: GALLERY_SWIPE_SCRIPT,
+    });
+}
+
+/** "galerie-domu-lomnava.html" (the tree's or the town's name). */
+export function housesGalleryFileName(lang: Language, name: string): string {
+    const stem = getStringsForLang(lang).houses.gallery.fileName;
+    return `${safeFileName([stem, asciiSlug(name)].filter(Boolean).join('-'), stem)}.html`;
+}

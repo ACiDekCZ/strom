@@ -200,6 +200,7 @@ export const housesMethods = uiModule({
                 <div class="modal-header">
                     <h2 id="houses-title">${this.escapeHtml(s.title)}</h2>
                     <button type="button" class="houses-head-terms" id="houses-head-terms" aria-expanded="false" aria-controls="houses-terms">${this.escapeHtml(s.terms)}</button>
+                    <button type="button" class="houses-head-gallery" id="houses-head-gallery" hidden>${this.escapeHtml(s.gallery.action)}</button>
                     <button class="close-btn" id="houses-close-x" aria-label="${this.escapeHtml(strings.buttons.close)}">&times;</button>
                 </div>
                 <p class="houses-intro">${this.escapeHtml(s.intro)}</p>
@@ -319,6 +320,9 @@ export const housesMethods = uiModule({
         // Terms: the footer's link; on a phone (no footer) a text button in the header (question 3: one item needs no ⋯).
         (overlay.querySelector('#houses-terms-link') as HTMLButtonElement).onclick = () => this.toggleHousesTerms();
         (overlay.querySelector('#houses-head-terms') as HTMLButtonElement).onclick = () => this.toggleHousesTerms();
+        // The house gallery (spec 145 T29 §3, O5): the town chip narrows it, the search and the chips do not.
+        (overlay.querySelector('#houses-head-gallery') as HTMLButtonElement).onclick = () =>
+            this.openHousesGallery({ ...(state?.filter.town ? { town: state.filter.town } : {}), parent: MODAL_ID });
         overlay.addEventListener('click', (e) => {
             const t = e.target as HTMLElement;
             if (t === overlay) { close(); return; }
@@ -353,6 +357,13 @@ export const housesMethods = uiModule({
         const townMore = t.closest<HTMLElement>('.house-town-more');
         if (townMore) {
             this.openHouseTownMenu(townMore, townMore.closest<HTMLElement>('.house-town')?.dataset.town ?? '');
+            return;
+        }
+        // "Gallery" of a town (spec 145 T29 §3): its houses' pictures, over the list.
+        const townGal = t.closest<HTMLElement>('.house-town-gal');
+        if (townGal) {
+            const key = townGal.closest<HTMLElement>('.house-town')?.dataset.town ?? '';
+            if (key) this.openHousesGallery({ town: key, parent: MODAL_ID });
             return;
         }
         // "On the map" of a town (spec 145 T13): its houses on the Map tab.
@@ -462,6 +473,9 @@ export const housesMethods = uiModule({
         const data = DataManager.getData();
         state.pics = result.groups.some(g => g.houses.some(h => !!data.houses?.[h.id]?.portrait) || g.more.some(h => !!data.houses?.[h.id]?.portrait));
         document.querySelector('#houses-modal .houses-modal')?.classList.toggle('houses-pics', state.pics);
+        // "Gallery" at the heading (spec 145 T29 §3): when a house of the window has a portrait.
+        const galleryBtn = document.getElementById('houses-head-gallery');
+        if (galleryBtn) galleryBtn.hidden = !state.pics;
         if (result.groups.length === 0) {
             const text = q ? s.empty(q) : doneOf && state.filter.researched ? s.emptyResearched : s.emptyHistory;
             list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
@@ -474,8 +488,10 @@ export const housesMethods = uiModule({
         // The towns' houses without a portrait in one pass over the window's houses: a town's ⋯ asks for them
         // (spec 145 T15), and asking `collectHouses` for each town took seconds in a big tree (1214).
         const noPortrait = new Map<string, TreeHouse[]>();
+        // The towns with a house picture: their "Gallery" (spec 145 T29 §3), in the same pass.
+        const withPortrait = new Set<string>();
         for (const h of state.houses) {
-            if (data.houses?.[h.id]?.portrait) continue;
+            if (data.houses?.[h.id]?.portrait) { withPortrait.add(h.townKey); continue; }
             const town = noPortrait.get(h.townKey);
             if (town) town.push(h); else noPortrait.set(h.townKey, [h]);
         }
@@ -487,7 +503,7 @@ export const housesMethods = uiModule({
             for (const h of houseWalkHouses(state.houses, data, researchOf)) walkCount.set(h.townKey, (walkCount.get(h.townKey) ?? 0) + 1);
         }
         list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '', onMap.has(g.townKey),
-            noPortrait.get(g.townKey) ?? [], walkCount.get(g.townKey) ?? 0)).join('');
+            noPortrait.get(g.townKey) ?? [], walkCount.get(g.townKey) ?? 0, withPortrait.has(g.townKey))).join('');
         this.watchHousesLoadMore(list);
     },
 
@@ -530,7 +546,7 @@ export const housesMethods = uiModule({
      * A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13); `noPortrait`:
      * its houses without a portrait (every one, not only those the filter shows), for its ⋯ (spec 145 T15).
      */
-    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, noPortrait?: readonly TreeHouse[], walkN?: number): string {
+    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, noPortrait?: readonly TreeHouse[], walkN?: number, pic = false): string {
         if (!state) return '';
         const s = strings.houses;
         const closed = state.closedTowns.has(g.townKey);
@@ -565,7 +581,8 @@ export const housesMethods = uiModule({
                         <span class="tw" aria-hidden="true">${closed ? '▸' : '▾'}</span>
                     </button>
                     ${onMap ? `<button type="button" class="house-town-map" aria-label="${this.escapeHtml(s.townOnMapAria(g.town))}" title="${this.escapeHtml(s.townOnMapAria(g.town))}">${this.escapeHtml(s.page.onMap)}</button>` : ''}
-                    ${this.houseTownMenuItems(g.townKey, null, noPortrait, walkN).length ? `<button type="button" class="house-more-btn house-town-more" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : ''}
+                    ${pic ? `<button type="button" class="house-town-gal" aria-label="${this.escapeHtml(s.gallery.townAria(g.town))}" title="${this.escapeHtml(s.gallery.townAria(g.town))}">${this.escapeHtml(s.gallery.action)}</button>` : ''}
+                    ${((work) => work || pic ? `<button type="button" class="house-more-btn house-town-more${work ? '' : ' house-town-more--narrow'}" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : '')(this.houseTownWorkItems(g.townKey, null, noPortrait, walkN).length > 0)}
                 </div>
                 ${closed ? '' : `<div class="house-town-list">${rows}${rest > 0 ? this.loadMoreHtml(g.townKey, rest) : ''}</div>${more}`}
             </section>`;
@@ -741,9 +758,17 @@ export const housesMethods = uiModule({
      * column of portraits comes or goes (§7). The focus stays where it is (the house page, a dialog, the queue).
      */
     housesListPortraitChanged(id: HouseId): void {
+        // An open house gallery adds or drops the house's tile (spec 145 T29 §9).
+        this.housesGalleryPortraitChanged(id);
         if (!state) return;
-        // A first portrait, or one removed (perhaps the last of the list): the list decides its column again.
-        if (!!DataManager.getData().houses?.[id]?.portrait !== state.pics) {
+        // A first portrait, or one removed (perhaps the last of the list): the list decides its column again; so does
+        // a town's "Gallery" (spec 145 T29 §3) that comes or goes.
+        const data = DataManager.getData();
+        const townKey = state.byId.get(id)?.townKey;
+        const townPic = !!townKey && state.houses.some(h => h.townKey === townKey && !!data.houses?.[h.id]?.portrait);
+        const drawn = !!townKey && !!document.querySelector(`#houses-list .house-town[data-town="${CSS.escape(townKey)}"] .house-town-gal`);
+        const townShown = !!townKey && !!document.querySelector(`#houses-list .house-town[data-town="${CSS.escape(townKey)}"]`);
+        if (!!data.houses?.[id]?.portrait !== state.pics || (townShown && townPic !== drawn)) {
             const content = document.getElementById('houses-list')?.closest('.modal-content');
             const top = content?.scrollTop ?? 0;
             this.renderHousesList();
@@ -917,6 +942,12 @@ export const housesMethods = uiModule({
         };
     },
 
+    /** The Houses window's sort as the list uses it (none open, or "Researched" without the research: by number). */
+    housesWindowSort(): HousesSort {
+        const doneOf = this.houseDoneOf();
+        return state ? (doneOf || state.sort !== 'researched' ? state.sort : 'number') : 'number';
+    },
+
     /**
      * The houses "Go through the town's houses" visits (spec 145 T28 §4): every house of the town with a point and
      * without a portrait or with the view from above alone, in the list's order (the window's sort), the houses below
@@ -924,7 +955,7 @@ export const housesMethods = uiModule({
      */
     houseWalkHouses(townKey: string): TreeHouse[] {
         const doneOf = this.houseDoneOf() ?? undefined;
-        const sort = state ? (doneOf || state.sort !== 'researched' ? state.sort : 'number') : 'number';
+        const sort = this.housesWindowSort();
         return houseWalkHouses(this.houseTownAll(townKey), DataManager.getData(), this.houseWalkResearchOf(), sort, doneOf);
     },
 
@@ -937,6 +968,18 @@ export const housesMethods = uiModule({
      * are gone (spec 145 T28 §5): saving a portrait closes an open one. `walkN`: the walk's count when known.
      */
     houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
+        // On a phone the town's "Gallery" has no room at its heading (spec 145 T29 §3, B05): the ⋯'s first item, in a
+        // tree that cannot be changed too.
+        const data = DataManager.getData();
+        const gallery: HouseMenuItem[] = window.matchMedia('(max-width: 640px)').matches
+            && this.houseTownAll(townKey).some(h => !!data.houses?.[h.id]?.portrait)
+            ? [{ key: 'gallery', label: strings.houses.gallery.title, run: () => this.openHousesGallery({ town: townKey, parent: MODAL_ID }) }]
+            : [];
+        return [...gallery, ...this.houseTownWorkItems(townKey, opener, noPortrait, walkN)];
+    },
+
+    /** A town's ⋯ without the phone's "Gallery": what can be done with its houses (none in a tree that cannot change). */
+    houseTownWorkItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
         if (DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
         const n = walkN ?? this.houseWalkHouses(townKey).length;
         const PT = strings.houses.portrait;

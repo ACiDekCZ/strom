@@ -8066,11 +8066,11 @@
         /* The town's heading and its "On the map" (spec 145 T13): the folding button takes the row, the link after it. */
         .house-town-hrow { display: flex; align-items: baseline; gap: 4px 12px; }
         .house-town-hrow > .house-town-h { flex: 1 1 auto; min-width: 0; }
-        .houses-modal button.house-town-map {
+        .houses-modal button.house-town-map, .houses-modal button.house-town-gal {
             flex: none; padding: 2px 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--primary-dark);
             font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
-        .houses-modal button.house-town-map:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .houses-modal button.house-town-map:focus-visible, .houses-modal button.house-town-gal:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         /* A town's ⋯ (spec 145 T15): after "On the map", the row's ⋯ in size; in the row's flow, not the house grid. */
         .houses-modal .house-town-hrow > button.house-town-more { flex: none; align-self: center; grid-column: auto; grid-area: auto; }
         /* A house row: chevron · number (former number, name) · period and surnames · state · ⋯ */
@@ -8346,7 +8346,7 @@
             .house-row:not(.open):hover { background: var(--hover-bg); }
             .houses-modal button.house-more-btn:hover { background: var(--hover-bg); color: var(--text); }
             .houses-modal button.house-town-h:hover .t, .houses-modal button.house-more-h:hover { color: var(--text); }
-            .houses-modal button.house-town-map:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+            .houses-modal button.house-town-map:hover, .houses-modal button.house-town-gal:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
             .houses-modal .house-person button.p:hover { color: var(--primary-dark); }
             .houses-modal button.houses-terms-link:hover { color: var(--text); }
         }
@@ -8375,7 +8375,7 @@
             .house-town-h .c-short { display: inline; }
             .houses-modal button.house-town-h { padding: 12px 0 4px; min-height: 44px; align-items: center; }
             .house-town-hrow { align-items: center; }
-            .houses-modal button.house-town-map { padding-top: 8px; }
+            .houses-modal button.house-town-map, .houses-modal button.house-town-gal { padding-top: 8px; }
             .house-row {
                 grid-template-columns: minmax(0, 1fr) auto auto;
                 grid-template-areas: "no per more" "main main side";
@@ -36629,10 +36629,10 @@
            here only the window chrome: frame, header, contents, ⋯ menu,
            the "Save as HTML" dialog and the entry points. Below the dialogs
            it opens (person editor, Materials, source viewer), like Sources. */
-        #person-page-modal, #house-page-modal { z-index: 190; }
+        #person-page-modal, #house-page-modal, #houses-gallery-modal { z-index: 190; }
         .toast[data-kind="person-page"] { z-index: 250; }
         /* A sentence from the house's page (Answer: dealt with meanwhile, the research not running) over it. */
-        body:has(#house-page-modal) .toast:not([data-kind="materials"]) { z-index: 250; }
+        body:has(#house-page-modal) .toast:not([data-kind="materials"]), body:has(#houses-gallery-modal) .toast:not([data-kind="materials"]) { z-index: 250; }
         /* "‹ Back to the person page" after the ancestors' path opened from it: above the
            time bar on a computer and a tablet; on a phone at the top, under the map's chips and
            left of its controls (--map-path-toast-top/-right, map-path-ui.ts). */
@@ -36770,7 +36770,7 @@
         /* A phone, and a phone held sideways: the window is the whole screen;
            the header keeps ‹ · the name · Share · ⋯ · × (Save and Print in ⋯). */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            #person-page-modal, #house-page-modal { align-items: stretch; justify-content: stretch; }
+            #person-page-modal, #house-page-modal, #houses-gallery-modal { align-items: stretch; justify-content: stretch; }
             .modal.modal--page {
                 position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0;
             }
@@ -36803,7 +36803,7 @@
         /* Print: the page alone, at full length (the content's own print rules come with it). */
         @media print {
             /* !important: the global print rule hides every .modal-overlay with !important. */
-            body.printing-person-page #person-page-modal {
+            body.printing-person-page #person-page-modal, body.printing-person-page #houses-gallery-modal.active {
                 position: static; display: block !important; background: none;
             }
             body.printing-person-page .modal.modal--page {
@@ -36814,6 +36814,41 @@
             body.printing-person-page .pv-pop, body.printing-person-page .pv-sheet-overlay { display: none !important; }
             body.printing-person-page .pp-layout { display: block; padding: 0; }
         }
+
+        /* The house gallery (spec 145 T29): its page's header, the viewer's panel, the Houses window's "Gallery" and the
+           house page's link. Its content rules come with the house page's (src/houses-gallery-css.ts). */
+        #houses-gallery-modal .modal--page .pp-head .hg-all { font-weight: 500; }
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal--page .pp-head .hg-all { display: none; }
+        }
+        .hg-by { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere; }
+        .hg-by a { color: inherit; }
+        .hg-by-name { margin-bottom: 4px; font-family: var(--font-serif); font-size: 15px; color: var(--text); }
+        .houses-modal button.houses-head-gallery {
+            display: inline-flex; flex: none; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--border);
+            border-radius: var(--r-md); background: var(--surface); font: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+            white-space: nowrap; cursor: pointer;
+        }
+        .houses-modal button.houses-head-gallery[hidden] { display: none; }
+        .houses-modal > .modal-header > button.houses-head-gallery { margin-left: auto; margin-right: 4px; }
+        .houses-modal .house-town-hrow > button.house-town-more--narrow { display: none; }
+        @media (hover: hover) {
+            .houses-modal button.houses-head-gallery:hover { background: var(--hover-bg); }
+        }
+        @media (max-width: 640px) {
+            .houses-modal > .modal-header > h2 { order: -2; }
+            .houses-modal > .modal-header > button.houses-head-gallery { order: -1; margin-left: auto; margin-right: 0; }
+            .houses-modal > .modal-header:has(> button.houses-head-gallery:not([hidden])) > button.houses-head-terms { margin-left: 6px; }
+            .houses-modal .house-town-hrow > button.house-town-gal { display: none; }
+            .houses-modal .house-town-hrow > button.house-town-more--narrow { display: inline-flex; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal.modal--lg.houses-modal { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; }
+            .houses-modal > .modal-header > button.houses-head-gallery { grid-column: 4; grid-row: 1; align-self: center; margin: 0 2px 0 4px; }
+            .houses-modal button.houses-head-terms { grid-column: 5; }
+            .houses-modal > .modal-header > .close-btn { grid-column: 6; }
+        }
+        @media (pointer: coarse) { .houses-modal button.houses-head-gallery { min-height: 44px; } }
 
         /* Darovat rodokmen (spec 093): the guide's window. A page-sized dialog (1250 × 852 at most), the six steps as
            side tabs with the summary under them, the step's pane, Back / Next under it. A phone (and a phone held

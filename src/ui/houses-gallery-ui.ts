@@ -1,0 +1,653 @@
+/**
+ * The house gallery's page (spec 145 T29): the houses' portraits by town in the Houses list's order, a page window
+ * like the house page's ("‹ Houses", Print, Save HTML, ⋯), each picture large in the viewer with its source and
+ * "House page ›". Opened from the Houses window (its heading or a town's), from a house page (its town, at its
+ * tile) and back from a house page opened in it, at the same place.
+ *
+ * `parent`: the dialog under it (the Houses window, a house page) hides while the gallery is open and comes back
+ * when it closes.
+ */
+
+import { strings, getCurrentLanguage } from '../strings.js';
+import { DataManager } from '../data.js';
+import { TreeManager } from '../tree-manager.js';
+import type { HouseId } from '../types.js';
+import { collectHouses, houseTitle, treeHasPrivatePictures } from '../houses.js';
+import { galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel, type GalleryTown } from '../houses-gallery.js';
+import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
+import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
+import { pictureHost } from '../house-portrait-candidates.js';
+import { fetchThumb } from '../materials.js';
+import { researchDeviceState } from '../research-link.js';
+import { closeImageViewer, openViewerList, redrawViewerList, resetViewerList, viewerListIndex, viewerListOpen } from './image-viewer.js';
+import { startImageHydrator } from '../image-src.js';
+import { poolRefIds } from '../image-expand.js';
+import { withImagesWhole } from '../page-images.js';
+import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
+import { imagesReadyForPrint } from './output-images.js';
+import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-switch.js';
+import { normalizeModal } from './modal-skeleton.js';
+import { runBusy } from './busy.js';
+import { ensureHousePageCss, HOUSE_PAGE_ID } from './house-page-ui.js';
+import { uiModule } from './module.js';
+
+export const HOUSES_GALLERY_ID = 'houses-gallery-modal';
+/** The small dialog of Save HTML (§5, O3). */
+export const HOUSES_GALLERY_SAVE_ID = 'houses-gallery-save-modal';
+const HOUSES_MODAL_ID = 'houses-modal';
+
+function esc(text: string): string {
+    return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+interface GalleryState {
+    /** One town's gallery (its key), or the whole tree's. */
+    town: string | null;
+    /** The dialog under the page (the Houses window, a house page): hidden, back on close. */
+    parent: string | null;
+    /** The house whose page opened the gallery ("‹ Lomnava čp. 12"). */
+    from: HouseId | null;
+    /** The tile the focus came back to (Linka), until the next click in the page. */
+    selected: HouseId | null;
+    /** The tiles in the grid's order (the viewer's list). */
+    items: GalleryItem[];
+    /** The viewer is open over the gallery. */
+    zoom: boolean;
+    userChange: () => void;
+}
+
+let gal: GalleryState | null = null;
+/** What opened the dialog of Save HTML (the focus goes back to it). */
+let saveOpener: HTMLElement | null = null;
+/** The research's pictures of the portraits (O2): their 512 px previews by SHA-256, null while one comes or none came. */
+const zoomPictures = { base: '', urls: new Map<string, string | null>() };
+
+function overlayEl(): HTMLElement | null {
+    return document.getElementById(HOUSES_GALLERY_ID);
+}
+
+/** The tree's name for the hero and the file (a file read in browsing: its own name). */
+function treeName(): string {
+    const id = DataManager.getCurrentTreeId();
+    return (id ? TreeManager.getTreeMetadata(id)?.name : DataManager.getEmbeddedEnvelope()?.treeName) ?? '';
+}
+
+function itemsKey(items: readonly GalleryItem[]): string {
+    return items.map(i => `${i.id}\u0000${i.src.length}\u0000${i.src.slice(-32)}`).join('\u0001');
+}
+
+export const housesGalleryMethods = uiModule({
+    /** Is the house gallery open (shown or under a house page)? */
+    isHousesGalleryOpen(): boolean {
+        return !!overlayEl();
+    },
+
+    /**
+     * Open the house gallery (§3, §6): of one town (`town`, its key), else of the whole tree; `house`: its tile
+     * selected and in view; `parent`: the dialog it opens over (hidden, back on close).
+     */
+    openHousesGallery(opts: { town?: string; house?: HouseId; parent?: string } = {}): void {
+        const keepParent = gal?.parent ?? null;
+        const keepFrom = gal?.from ?? null;
+        this.closeHousesGallery({ restore: false });
+        ensureHousePageCss();
+        const G = strings.houses.gallery;
+        const P = strings.houses.page;
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active modal-overlay--page';
+        overlay.id = HOUSES_GALLERY_ID;
+        overlay.innerHTML = `
+            <div class="modal modal--page houses-gallery" role="dialog" aria-modal="true" aria-labelledby="hg-title" data-skeleton="skip">
+                <header class="pp-head">
+                    <button type="button" class="pp-back hg-back"><span class="pp-back-arrow" aria-hidden="true">‹</span><span class="pp-back-name"></span></button>
+                    <div class="pp-titles"><h2 id="hg-title">${esc(G.title)}</h2><span class="pp-sub"></span></div>
+                    <span class="pp-mtitle" aria-hidden="true"><span class="pp-mname">${esc(G.title)}</span></span>
+                    <button type="button" class="pp-hbtn hg-all" hidden>${esc(strings.houses.townAll)}</button>
+                    <button type="button" class="pp-hbtn pp-print">${esc(strings.personPage.print)}</button>
+                    <button type="button" class="pp-hbtn pp-save">${esc(P.save)}</button>
+                    <button type="button" class="pp-hbtn pp-more" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(P.more)}">⋯</button>
+                    <button type="button" class="pp-close" aria-label="${esc(strings.buttons.close)}">&times;</button>
+                </header>
+                <div class="pp-menu" role="menu" aria-label="${esc(P.more)}" hidden></div>
+                <div class="pp-body" tabindex="-1"></div>
+            </div>`;
+        document.body.appendChild(overlay);
+
+        // The dialog it was opened over hides and comes back on close (the Houses window, a house page).
+        const under = opts.parent ?? keepParent;
+        const parentId = under && (under === keepParent || document.getElementById(under)?.classList.contains('active')) ? under : null;
+        if (parentId) {
+            if (!this.dialogStack.includes(parentId)) this.pushDialog(parentId);
+            this.closeDialogById(parentId);
+        }
+        this.dialogStack = this.dialogStack.filter(d => d !== HOUSES_GALLERY_ID);
+        this.pushDialog(HOUSES_GALLERY_ID);
+
+        let queued = false;
+        const userChange = (): void => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(() => {
+                queued = false;
+                if (overlayEl()) this.housesGalleryRefresh();
+            });
+        };
+        const from = parentId === HOUSE_PAGE_ID ? opts.house ?? keepFrom : parentId === keepParent ? keepFrom : null;
+        gal = { town: opts.town ?? null, parent: parentId, from: from ?? null, selected: opts.house ?? null, items: [], zoom: false, userChange };
+        window.addEventListener('strom:user-change', userChange);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) { this.closeHousesGallery(); return; }
+            this.onHousesGalleryClick(e);
+        });
+        overlay.addEventListener('keydown', (e) => this.onHousesGalleryKey(e));
+        this.renderHousesGallery(false);
+        const body = overlay.querySelector<HTMLElement>('.pp-body');
+        const tile = opts.house ? this.housesGalleryTile(opts.house) : null;
+        if (tile) {
+            tile.focus({ preventScroll: true });
+            tile.scrollIntoView({ block: 'center' });
+        } else body?.focus({ preventScroll: true });
+    },
+
+    /** Close the gallery; the dialog it was opened over comes back (unless `restore` is false). */
+    closeHousesGallery(opts: { restore?: boolean } = {}): void {
+        const overlay = overlayEl();
+        const was = gal;
+        if (was) window.removeEventListener('strom:user-change', was.userChange);
+        if (was?.zoom && viewerListOpen()) closeImageViewer();
+        gal = null;
+        this.closeHousesGallerySaveDialog();
+        this.dialogStack = this.dialogStack.filter(d => d !== HOUSES_GALLERY_ID);
+        overlay?.remove();
+        if (!was?.parent || opts.restore === false) return;
+        if (!document.getElementById(was.parent)) return;
+        this.openDialogById(was.parent);
+        if (was.parent === HOUSES_MODAL_ID) this.refreshHousesWindow();
+        if (was.parent === HOUSE_PAGE_ID) this.refreshHousePage();
+    },
+
+    /** "‹ Houses" / "‹ <house>": back to what opened it; opened from elsewhere: the Houses window on its town. */
+    housesGalleryBack(): void {
+        const was = gal;
+        if (!was) return;
+        if (was.parent && document.getElementById(was.parent)) {
+            this.closeHousesGallery();
+            return;
+        }
+        this.closeHousesGallery({ restore: false });
+        this.showHousesWindow({ ...(was.town ? { town: was.town } : {}) });
+    },
+
+    /** Escape (§5): the dialog of Save HTML, the ⋯ menu, then the page (the viewer closes itself first). False: not the gallery's. */
+    housesGalleryEscape(topId: string | undefined): boolean {
+        if (topId === HOUSES_GALLERY_SAVE_ID) { this.closeHousesGallerySaveDialog(); return true; }
+        if (topId !== HOUSES_GALLERY_ID) return false;
+        const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
+        if (menu && !menu.hidden) { this.closeHousesGalleryMenu(true); return true; }
+        this.closeHousesGallery();
+        return true;
+    },
+
+    /** The gallery's model now: its town or the whole tree, the Houses window's sort; the walk only where it can be done. */
+    housesGalleryModel(walk = true): GalleryModel {
+        const data = DataManager.getData();
+        const editable = !DataManager.housesReadOnly() && !DataManager.isBrowse();
+        const doneOf = this.houseDoneOf() ?? undefined;
+        return galleryModel(data, collectHouses(data), {
+            ...(gal?.town ? { town: gal.town } : {}),
+            sort: this.housesWindowSort(), ...(doneOf ? { doneOf } : {}), lang: getCurrentLanguage(),
+            ...(walk && editable ? { researchOf: this.houseWalkResearchOf() } : {}),
+        });
+    },
+
+    /** Draw the page, its scroll kept (`keepScroll`); the focus stays on the same tile. */
+    renderHousesGallery(keepScroll = true): void {
+        const overlay = overlayEl();
+        if (!overlay || !gal) return;
+        const G = strings.houses.gallery;
+        const lang = getCurrentLanguage();
+        const model = this.housesGalleryModel();
+        gal.items = model.towns.flatMap(t => t.items);
+        const editable = !DataManager.housesReadOnly() && !DataManager.isBrowse();
+        const townName = gal.town ? this.houseTownName(gal.town) : '';
+        const tree = treeName();
+        const name = townName || tree;
+        const emptyHtml = `<div class="hg-empty"><p>${esc(G.empty)}</p>${editable
+            ? `<button type="button" class="pp-act hg-open-list">${esc(G.openList)} ›</button>` : ''}</div>`;
+        const article = galleryArticleHtml(model, {
+            lang, mode: 'app', name, ...(gal.town ? { town: true } : {}),
+            missing: { walk: editable }, selected: gal.selected, emptyHtml,
+        });
+        const tocItems = !gal.town && model.towns.length >= 3 ? galleryTocItems(model) : [];
+        const toc = tocItems.length
+            ? `<nav class="pp-toc" aria-label="${esc(strings.personPage.toc)}"><div class="pp-toc-h">${esc(strings.personPage.toc)}</div><ol>`
+                + tocItems.map(s => `<li><a class="pp-toc-link sel-tab" data-sel-dir="side" href="#${esc(s.id)}" data-pp-toc="${esc(s.id)}"><span class="sel-l" data-label="${esc(s.label)}">${esc(s.label)}</span></a></li>`).join('')
+                + '</ol></nav>'
+            : '';
+        // The header: back, the title with the tree or the town, "All towns" for one town's gallery.
+        const fromHouse = gal.from ? this.treeHouseOf(gal.from) : null;
+        const back = gal.parent === HOUSE_PAGE_ID && fromHouse ? houseTitle(fromHouse) : strings.houses.title;
+        (overlay.querySelector('.pp-back-name') as HTMLElement).textContent = back;
+        (overlay.querySelector('.pp-sub') as HTMLElement).textContent = name;
+        (overlay.querySelector('.hg-all') as HTMLElement).hidden = !gal.town;
+        this.closeHousesGalleryMenu(false);
+        const scroller = overlay.querySelector('.pp-body') as HTMLElement;
+        const top = scroller.scrollTop;
+        const focused = document.activeElement instanceof HTMLElement && scroller.contains(document.activeElement)
+            ? document.activeElement.closest<HTMLElement>('.pp-gal-item')?.dataset.house ?? null : null;
+        scroller.innerHTML = `<div class="pp-layout">${toc}${article}</div>`;
+        if (gal.items.some(i => i.src.startsWith('\u0000'))) startImageHydrator(document);
+        if (keepScroll) scroller.scrollTop = top;
+        if (focused) this.housesGalleryTile(focused as HouseId)?.focus({ preventScroll: true });
+    },
+
+    /** A tile's button (its house), or null. */
+    housesGalleryTile(id: HouseId): HTMLElement | null {
+        return overlayEl()?.querySelector<HTMLElement>(`.pp-gal-item[data-house="${CSS.escape(id)}"] .pp-gal-thumb`) ?? null;
+    },
+
+    /** The tile of a house selected (Linka) and focused, in view (§1): after the viewer and after its house page. */
+    housesGallerySelect(id: HouseId): void {
+        const overlay = overlayEl();
+        if (!overlay || !gal) return;
+        gal.selected = id;
+        for (const el of overlay.querySelectorAll('.pp-gal-item.is-selected')) el.classList.remove('is-selected');
+        const tile = this.housesGalleryTile(id);
+        if (!tile) return;
+        tile.closest('.pp-gal-item')?.classList.add('is-selected');
+        tile.focus({ preventScroll: true });
+        tile.scrollIntoView({ block: 'nearest' });
+    },
+
+    /** Back from a house page opened in the gallery (§6): the gallery as it was, the house's tile selected. */
+    housesGalleryReturn(id: HouseId): void {
+        if (!overlayEl()) return;
+        this.housesGalleryRefresh();
+        this.housesGallerySelect(id);
+    },
+
+    /** A house's portrait changed (saved, removed, made by itself): the open gallery adds or drops its tile (§9). */
+    housesGalleryPortraitChanged(_id: HouseId): void {
+        if (overlayEl()) this.housesGalleryRefresh();
+    },
+
+    /**
+     * The tree changed under the open gallery (§9): drawn again, its scroll and focus kept; an open viewer goes on with
+     * the new list (a house whose picture is gone: the next one, at the end the one before).
+     */
+    housesGalleryRefresh(): void {
+        if (!gal) return;
+        const before = gal.items;
+        const shown = gal.zoom && viewerListOpen() ? before[viewerListIndex()]?.id ?? null : null;
+        this.renderHousesGallery(true);
+        if (!gal.zoom || !viewerListOpen()) return;
+        if (itemsKey(before) === itemsKey(gal.items)) { redrawViewerList(); return; }
+        const at = shown ? gal.items.findIndex(i => i.id === shown) : -1;
+        resetViewerList(gal.items.length, at >= 0 ? at : Math.min(viewerListIndex(), gal.items.length - 1));
+    },
+
+    onHousesGalleryClick(e: MouseEvent): void {
+        const target = e.target as HTMLElement;
+        const overlay = overlayEl();
+        if (!overlay || !gal) return;
+        const menu = overlay.querySelector<HTMLElement>('.pp-menu');
+        if (menu && !menu.hidden && !target.closest('.pp-menu') && !target.closest('.pp-more')) this.closeHousesGalleryMenu(false);
+        // The tile selected on return goes at the next click in the page (§1).
+        if (target.closest('.pp-body') && gal.selected) {
+            gal.selected = null;
+            for (const el of overlay.querySelectorAll('.pp-gal-item.is-selected')) el.classList.remove('is-selected');
+        }
+
+        // The header.
+        if (target.closest('.pp-close')) { this.closeHousesGallery(); return; }
+        if (target.closest('.hg-back')) { this.housesGalleryBack(); return; }
+        if (target.closest('.hg-all')) { this.housesGalleryAllTowns(); return; }
+        if (target.closest('.pp-print')) { void this.printHousesGallery(); return; }
+        if (target.closest('.pp-save')) { this.showHousesGallerySaveDialog(target.closest<HTMLElement>('.pp-save')); return; }
+        if (target.closest('.pp-more')) { this.toggleHousesGalleryMenu(); return; }
+        const menuItem = target.closest<HTMLElement>('[data-hg-menu]');
+        if (menuItem) { this.runHousesGalleryMenu(menuItem.dataset.hgMenu ?? ''); return; }
+
+        // The contents: scroll the body, never the location hash.
+        const tocLink = target.closest<HTMLAnchorElement>('[data-pp-toc]');
+        if (tocLink) {
+            e.preventDefault();
+            overlay.querySelector<HTMLElement>(`#${CSS.escape(tocLink.dataset.ppToc ?? '')}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            return;
+        }
+        const thumb = target.closest<HTMLElement>('.pp-gal-thumb[data-hg-i]');
+        if (thumb) { this.zoomHousesGallery(Number(thumb.dataset.hgI)); return; }
+        const walk = target.closest<HTMLButtonElement>('.hg-walk');
+        if (walk) { void this.housesGalleryWalk(walk.dataset.town ?? '', walk); return; }
+        if (target.closest('.hg-open-list')) { this.housesGalleryOpenList(); return; }
+    },
+
+    onHousesGalleryKey(e: KeyboardEvent): void {
+        const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
+        if (!menu || menu.hidden) return;
+        const items = [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].filter(el => el.getClientRects().length > 0);
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            e.stopPropagation();
+            const at = items.indexOf(document.activeElement as HTMLElement);
+            const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+                : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+            items[to]?.focus();
+        }
+    },
+
+    /** "All towns" (§1): the whole tree's gallery in place of the town's, at its top; back goes where it went. */
+    housesGalleryAllTowns(): void {
+        if (!gal) return;
+        gal.town = null;
+        gal.selected = null;
+        this.renderHousesGallery(false);
+        const body = overlayEl()?.querySelector<HTMLElement>('.pp-body');
+        if (body) { body.scrollTop = 0; body.focus({ preventScroll: true }); }
+    },
+
+    /** "Open the Houses list" (⋯, an empty gallery): the Houses window on the gallery's town; the gallery closes. */
+    housesGalleryOpenList(): void {
+        const was = gal;
+        if (!was) return;
+        if (was.parent === HOUSES_MODAL_ID && document.getElementById(HOUSES_MODAL_ID)) {
+            this.closeHousesGallery();
+            return;
+        }
+        this.closeHousesGallery({ restore: false });
+        this.showHousesWindow({ ...(was.town ? { town: was.town } : {}) });
+    },
+
+    /** "Go through the town's houses" (§4): the walk, then the gallery with the new portraits (its scroll kept). */
+    async housesGalleryWalk(townKey: string, btn: HTMLElement): Promise<void> {
+        if (!townKey || DataManager.housesReadOnly() || DataManager.isBrowse()) return;
+        await this.runHouseWalk(townKey, btn);
+        if (overlayEl()) this.renderHousesGallery(true);
+    },
+
+    // ── The viewer (§2) ──
+
+    /** A house's picture large: the viewer over the gallery's tiles (‹ ›, arrows, swipe), its source and "House page ›". */
+    zoomHousesGallery(index: number): void {
+        if (!gal || !gal.items.length) return;
+        const P = strings.personPage;
+        const G = strings.houses.gallery;
+        gal.zoom = true;
+        openViewerList({
+            count: gal.items.length,
+            index,
+            show: (i, slots) => {
+                const it = gal?.items[i];
+                if (!it) return;
+                const user = DataManager.getData().houses?.[it.id];
+                if (!slots.redraw) {
+                    const z = galleryZoomSource(user, 'app');
+                    const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, i) : null;
+                    if (research) slots.image(research, it.src);
+                    else if (z && z.src !== it.src) slots.image(z.src, it.src);
+                    else slots.image(it.src);
+                }
+                slots.pos(P.gal.counter(i + 1, gal?.items.length ?? 1));
+                slots.note(null);
+                const panel = slots.panel;
+                panel.setAttribute('aria-labelledby', 'hg-v-title');
+                const head = document.createElement('div');
+                head.className = 'mv-head';
+                const title = document.createElement('h2');
+                title.className = 'mv-title';
+                title.id = 'hg-v-title';
+                title.textContent = it.title;
+                head.appendChild(title);
+                const body = document.createElement('div');
+                body.className = 'mv-body';
+                if (it.name) {
+                    const n = document.createElement('p');
+                    n.className = 'hg-by hg-by-name';
+                    n.textContent = G.quoted(it.name);
+                    body.appendChild(n);
+                }
+                const src = user?.portraitSource;
+                const credit = housePortraitCredit(src, getCurrentLanguage());
+                const url = housePortraitSourceUrl(src);
+                if (credit || url) {
+                    const by = document.createElement('p');
+                    by.className = 'hg-by';
+                    by.textContent = credit;
+                    if (url) {
+                        if (credit) by.append(' · ');
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.target = '_blank';
+                        a.rel = 'noopener noreferrer';
+                        a.textContent = `${strings.houses.portrait.source(pictureHost(url))} ↗`;
+                        by.appendChild(a);
+                    }
+                    body.appendChild(by);
+                }
+                const gap = document.createElement('div');
+                gap.className = 'mv-gap';
+                const foot = document.createElement('div');
+                foot.className = 'mv-foot';
+                const actions = document.createElement('div');
+                actions.className = 'mv-actions';
+                const page = document.createElement('button');
+                page.type = 'button';
+                page.className = 'mv-act';
+                page.dataset.action = 'house-page';
+                page.textContent = strings.houses.page.open;
+                page.addEventListener('click', () => {
+                    const id = it.id;
+                    closeImageViewer();
+                    this.openHousePage(id, HOUSES_GALLERY_ID);
+                });
+                actions.appendChild(page);
+                foot.appendChild(actions);
+                panel.append(head, body, gap, foot);
+            },
+        }, () => {
+            if (!gal) return;
+            const shown = gal.items[viewerListIndex()];
+            gal.zoom = false;
+            // The house page opened from the viewer keeps the gallery hidden: the tile is selected on return.
+            if (shown && overlayEl()?.classList.contains('active')) this.housesGallerySelect(shown.id);
+            else if (shown) gal.selected = shown.id;
+        });
+    },
+
+    /**
+     * The research's picture a portrait was cut from (O2): its 512 px preview from the bridge once read, else null
+     * (the portrait meanwhile; the viewer draws the item again when it comes). None without a running research.
+     */
+    housesGalleryResearchPicture(sha: string, index: number): string | null {
+        const b = this.houseResearchBridge();
+        if (!b || researchDeviceState()) return null;
+        if (zoomPictures.base !== b.base) {
+            for (const url of zoomPictures.urls.values()) if (url) URL.revokeObjectURL(url);
+            zoomPictures.base = b.base;
+            zoomPictures.urls.clear();
+        }
+        if (zoomPictures.urls.has(sha)) return zoomPictures.urls.get(sha) ?? null;
+        zoomPictures.urls.set(sha, null);
+        void fetchThumb(b.base, sha, 512).then(r => {
+            if (!r.ok || zoomPictures.base !== b.base) return;
+            zoomPictures.urls.set(sha, URL.createObjectURL(r.value));
+            if (gal?.zoom && viewerListOpen() && viewerListIndex() === index) redrawViewerList({ stage: true });
+        });
+        return null;
+    },
+
+    // ── The ⋯ menu (§5) ──
+
+    toggleHousesGalleryMenu(): void {
+        const overlay = overlayEl();
+        const menu = overlay?.querySelector<HTMLElement>('.pp-menu');
+        if (!overlay || !menu || !gal) return;
+        if (!menu.hidden) { this.closeHousesGalleryMenu(true); return; }
+        const G = strings.houses.gallery;
+        const item = (key: string, label: string, narrow = false): string =>
+            `<button type="button" class="pp-menu-item${narrow ? ' pp-menu-item--narrow' : ''}" role="menuitem" data-hg-menu="${key}">${esc(label)}</button>`;
+        menu.innerHTML = [
+            gal.town ? item('all', strings.houses.townAll, true) : '',
+            item('print', strings.personPage.print, true),
+            item('save', strings.houses.page.save, true),
+            item('list', G.openList),
+        ].join('');
+        menu.hidden = false;
+        overlay.querySelector('.pp-more')?.setAttribute('aria-expanded', 'true');
+        [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].find(el => el.getClientRects().length > 0)?.focus();
+    },
+
+    closeHousesGalleryMenu(focusButton: boolean): void {
+        const overlay = overlayEl();
+        const menu = overlay?.querySelector<HTMLElement>('.pp-menu');
+        if (!menu || menu.hidden) return;
+        menu.hidden = true;
+        menu.innerHTML = '';
+        const btn = overlay?.querySelector<HTMLElement>('.pp-more');
+        btn?.setAttribute('aria-expanded', 'false');
+        if (focusButton) btn?.focus();
+    },
+
+    runHousesGalleryMenu(key: string): void {
+        this.closeHousesGalleryMenu(false);
+        const more = overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null;
+        if (key === 'all') this.housesGalleryAllTowns();
+        else if (key === 'print') void this.printHousesGallery();
+        else if (key === 'save') this.showHousesGallerySaveDialog(more);
+        else if (key === 'list') this.housesGalleryOpenList();
+    },
+
+    // ── Print and Save HTML (§5) ──
+
+    /** Print the gallery alone (4 tiles a row), its lazily loaded pictures loaded first. */
+    async printHousesGallery(): Promise<void> {
+        const overlay = overlayEl();
+        if (!overlay) return;
+        await imagesReadyForPrint(overlay);
+        if (!overlayEl()) return;
+        document.body.classList.add('printing-person-page');
+        const done = (): void => {
+            document.body.classList.remove('printing-person-page');
+            window.removeEventListener('afterprint', done);
+        };
+        window.addEventListener('afterprint', done);
+        window.print();
+    },
+
+    /**
+     * Save HTML (O3): a small dialog — the gallery, what the file holds, and "Also private pictures" where the tree
+     * has such a picture (off by default, as in the Gift). Save makes the file.
+     */
+    showHousesGallerySaveDialog(opener: HTMLElement | null = null): void {
+        if (!gal) return;
+        document.getElementById(HOUSES_GALLERY_SAVE_ID)?.remove();
+        const G = strings.houses.gallery;
+        const PT = strings.houses.portrait;
+        const data = DataManager.getData();
+        const model = this.housesGalleryModel(false);
+        const name = gal.town ? this.houseTownName(gal.town) : treeName();
+        const line = [G.title, name, G.townCount(model.count)].filter(Boolean).join(' · ');
+        const priv = treeHasPrivatePictures(data);
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active house-save-overlay';
+        overlay.id = HOUSES_GALLERY_SAVE_ID;
+        overlay.innerHTML = `
+            <div class="modal modal--sm house-save-modal" role="dialog" aria-modal="true" aria-labelledby="${HOUSES_GALLERY_SAVE_ID}-title">
+                <div class="modal-header">
+                    <h2 id="${HOUSES_GALLERY_SAVE_ID}-title">${esc(G.saveTitle)}</h2>
+                    <button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
+                </div>
+                <div class="modal-content">
+                    <p class="house-save-sub">${esc(line)}</p>
+                    <p class="house-save-sub">${esc(G.saveFile)}</p>
+                    ${priv ? `<div class="house-save-opts">${outputSwitchHtml('gallery-private', PT.privateOut, PT.privateOutHint, false)}</div>` : ''}
+                </div>
+                <div class="buttons">
+                    <button type="button" class="secondary" data-dismiss>${esc(strings.buttons.cancel)}</button>
+                    <button type="button" class="primary hg-save-go">${esc(strings.buttons.save)}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        normalizeModal(overlay.querySelector('.modal') as HTMLElement);
+        bindOutputSwitches(overlay);
+        const close = (): void => this.closeHousesGallerySaveDialog();
+        (overlay.querySelector('.close-btn') as HTMLButtonElement).onclick = close;
+        (overlay.querySelector('[data-dismiss]') as HTMLButtonElement).onclick = close;
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        const go = overlay.querySelector<HTMLButtonElement>('.hg-save-go')!;
+        saveOpener = opener;
+        go.onclick = async () => {
+            const privatePictures = outputSwitchOn(overlay, 'gallery-private') ?? false;
+            const ok = await runBusy(go, () => this.saveHousesGallery({ privatePictures }), { label: strings.busy.saving });
+            if (ok) this.closeHousesGallerySaveDialog();
+        };
+        go.focus();
+    },
+
+    /** Close the dialog of Save HTML; the focus back to what opened it. */
+    closeHousesGallerySaveDialog(): void {
+        const el = document.getElementById(HOUSES_GALLERY_SAVE_ID);
+        if (!el) return;
+        el.remove();
+        const back = saveOpener;
+        saveOpener = null;
+        if (back?.isConnected) back.focus({ preventScroll: true });
+        else overlayEl()?.querySelector<HTMLElement>('.pp-body')?.focus({ preventScroll: true });
+    },
+
+    /**
+     * The saved gallery (O3): one file with the tiles and their enlargements, no links to house pages; each house with
+     * the picture a saved file shows (the portrait whole; one for private use only with `privatePictures`, else its
+     * view from above, else the house is left out). True when the file was made.
+     */
+    async saveHousesGallery(choice: { privatePictures: boolean }): Promise<boolean> {
+        if (!gal) return false;
+        const P = strings.houses.page;
+        try {
+            const lang = getCurrentLanguage();
+            const tree = DataManager.getData();
+            const model = this.housesGalleryModel(false);
+            const users = model.towns.flatMap(t => t.items.map(i => tree.houses?.[i.id]));
+            const data = await withImagesWhole(tree, poolRefIds(users));
+            const towns: GalleryTown[] = [];
+            let count = 0;
+            for (const t of model.towns) {
+                const items: GalleryItem[] = [];
+                for (const it of t.items) {
+                    const shown = houseFilePortrait(data.houses?.[it.id], choice.privatePictures ? {} : { privatePictures: false });
+                    if (!shown) continue;
+                    const { view: _v, privateUse: _p, source: _s, ...rest } = it;
+                    items.push({
+                        ...rest, src: shown.src,
+                        ...(shown.source?.view ? { view: shown.source.view } : {}),
+                        ...(shown.source?.private ? { privateUse: true as const } : {}),
+                        ...(shown.source ? { source: shown.source } : {}),
+                    });
+                }
+                if (!items.length) continue;
+                count += items.length;
+                towns.push({ ...t, all: items.length, items, missing: 0, walkN: 0 });
+            }
+            const name = gal.town ? this.houseTownName(gal.town) : treeName();
+            const html = buildHousesGalleryDocument({ towns, restTowns: 0, count }, {
+                lang, name, now: new Date(), fontCss: appFontFaceCss([...POSTER_SERIF_FACES]),
+            });
+            const file = housesGalleryFileName(lang, name);
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = file;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            this.showToast(P.saved(file), 4000, { kind: 'person-page' });
+            return true;
+        } catch {
+            this.showToast(P.saveError, 8000, { kind: 'person-page' });
+            return false;
+        }
+    },
+});
