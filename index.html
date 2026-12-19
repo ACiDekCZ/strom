@@ -28561,6 +28561,16 @@
         /* "Most tasks" (spec 105 U4 §4): the parts of the books, "To download · N books" and "Whole on disk · N books". */
         .research-overview__phase > .research-overview__books-part:first-child { margin-top: 6px; }
         .research-overview__book-meta .is-key { font-weight: 600; color: var(--text); }
+        /* "Tasks for an agent (all) · (first 10)" (1219): two quiet links at the end of Awaiting action (no phone: not drawn there). */
+        .research-overview__agent-tasks { margin: 10px 0 2px; font-size: 12.5px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere; }
+        .research-overview__agent-link { display: inline-block; max-width: 100%; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        .research-overview__agent-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+        @media (hover: hover) {
+            .research-overview__agent-link:hover { text-decoration-thickness: 2px; }
+        }
+        @media (pointer: coarse) {
+            .research-overview__agent-link { display: inline-flex; align-items: center; min-height: 44px; }
+        }
         /* Under the order in "Most tasks": what it puts first. */
         .research-overview__order-note { margin: 2px 0 6px; font-size: 12.5px; line-height: 1.4; color: var(--text-light); }
         .research-overview__order-sheet .bottom-sheet-sub { font-size: 11.5px; color: var(--text-light); }

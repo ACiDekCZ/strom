@@ -71,7 +71,9 @@ import { holdRedrawWhilePressed } from './press-hold.js';
 import { conflictValueSaid, researchValueText } from './person-research-ui.js';
 import { waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
-import { isOpenHypothesis } from '../view-links.js';
+import { isOpenHypothesis, researchHypotheses } from '../view-links.js';
+import { waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
+import { waitingAgentLinksEl } from './waiting-agent-ui.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
 import { endQueuePick } from './queue-pick-ui.js';
 import { clearQueueFilter, queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
@@ -1840,6 +1842,7 @@ export const researchOverviewMethods = uiModule({
             outsideFoot();
             this.decideBarAppend(host, mode);
             this.appendOverviewBooksOffer(host, s, { filter: 'all', toks, searching, searchOpen: search?.searchOpen });
+            this.appendWaitingAgentLinks(host, s, mode, { order, groups: !flat, groupOpts, grouped });
             return;
         }
 
@@ -1971,6 +1974,37 @@ export const researchOverviewMethods = uiModule({
         this.decideBarAppend(host, mode);
         // "Faster by downloading" stands under no place and no phase: not while one is picked.
         if (!placePhase) this.appendOverviewBooksOffer(host, s, { filter, toks, searching, searchOpen });
+        this.appendWaitingAgentLinks(host, s, mode, { order, groups: !flat, groupOpts, grouped });
+    },
+
+    /**
+     * "Tasks for an agent" (1219): the section's whole list as text for an AI agent, whatever its filter or search,
+     * in the order and groups drawn. Not on a phone: an agent with computer use works on a computer, where the
+     * research's folders are; a phone's sheet (or a device of the home network) has no use for it.
+     */
+    appendWaitingAgentLinks(host: HTMLElement, s: LiveSession, mode: Mode,
+        drawn: Pick<AgentTextContext, 'order' | 'groups' | 'groupOpts' | 'grouped'>): void {
+        if (mode === 'sheet' || inDeviceMode() || s.waiting.length === 0) return;
+        host.appendChild(waitingAgentLinksEl((limit) => {
+            const now = liveSession();
+            const live = now && now.researchId === s.researchId ? now : s;
+            return waitingAgentText(live.waiting, {
+                lang: getCurrentLanguage(), research: live.name, now: researchNow(), ...drawn, books: live.books ?? null,
+                personName: (refn) => {
+                    const p = personByRefn(refn);
+                    return p ? fullName(p) : null;
+                },
+                directionName: (id) => taskDirectionName(live, id),
+                hypotheses: researchHypotheses(DataManager.getData()),
+                title: (w) => this.waitingRowTitle(live, w),
+            }, limit);
+        }));
+    },
+
+    /** An item's heading as its row says it, where that is not its `what`. */
+    waitingRowTitle(s: LiveSession, w: LiveWaiting): string | null {
+        return w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s)
+            : w.kind === 'aside' ? this.asideText(w, s) : w.kind === 'import' ? strings.live.importAsk.question : null;
     },
 
     /**
@@ -2885,8 +2919,7 @@ export const researchOverviewMethods = uiModule({
             tag.dataset.house = houseQ.key;
             head.appendChild(tag);
         }
-        head.append(w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s) : w.kind === 'aside' ? this.asideText(w, s)
-            : w.kind === 'import' ? strings.live.importAsk.question : w.what);
+        head.append(this.waitingRowTitle(s, w) ?? w.what);
         row.appendChild(head);
         const meta = el('span', 'research-overview__waiting-meta');
         // A question about a send (1127): its day, how many people and three of them.
