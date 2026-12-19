@@ -8,6 +8,7 @@ import { houseOfQuestion, houseTaskView, type HouseTaskContext } from '../house-
 import { HouseResearchCache, clearHouseCaches, houseCache, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, type HouseListRow } from '../house-bridge.js';
 import { sanitizeQueue } from '../research-link.js';
 import { getStringsForLang, setLanguage } from '../strings.js';
+import { queueItemNarrowed } from '../ui/queue-filter-ui.js';
 import type { TreeHouse } from '../houses.js';
 
 afterEach(() => setLanguage('cs'));
@@ -102,6 +103,14 @@ describe('the queue\'s house and the frames\' towns', () => {
         expect(b!.house).toBeUndefined();
         expect(c!.house).toBeUndefined();
         expect(d!.house).toBeUndefined();
+    });
+
+    it('an accepted finding of the AI check of houses (L…, the research\'s kind house since 1219) is under Houses, its own text, no link', () => {
+        const [f] = sanitizeQueue([{ id: 'T0012', text: 'Ověřit nález L-0003: čp. 16 jinde', state: 'next', taskKind: 'house' }]);
+        expect(f!.taskKind).toBe('house');
+        expect(queueItemNarrowed(f!, { branch: null, lines: [], kinds: ['house'], state: null })).toBe(true);
+        expect(queueItemNarrowed(f!, { branch: null, lines: [], kinds: ['material'], state: null })).toBe(false);
+        expect(houseTaskView(f!, ctx([]))).toEqual({ text: 'Ověřit nález L-0003: čp. 16 jinde' });
     });
 
     it('a house read with its town\'s frame names the frame\'s task; a request\'s answer too', () => {
