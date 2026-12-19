@@ -87,3 +87,19 @@ export function suggestAtMoment<T>(suggest: T, asOf: string): T {
   if (typeof r.at !== "string" || !(Date.parse(r.at) > moment)) return suggest;
   return { ...r, at: new Date(moment).toISOString() } as T;
 }
+
+/**
+ * The tree's export at the sample's moment: the bridge writes its own "now" into the GEDCOM header
+ * (`1 _STROM_ASOF`), and the bridge's clock runs on from the moment while it starts and answers (fixed-clock.cjs). On a
+ * busy computer the export said 09:00:01 although it was asked first (1204, 1213, 1219: load 30+), and the file's check
+ * refused it. A time at most `slackMs` after the moment becomes the moment (written as the bridge writes it, whole
+ * seconds); one at or before it, or later than the slack, stays as it is (the check then says so).
+ */
+export function gedAtMoment(ged: string, asOf: string, slackMs = 10_000): string {
+  const moment = Date.parse(asOf);
+  return ged.replace(/^1 _STROM_ASOF (\S+)$/m, (line, t: string) => {
+    const at = Date.parse(t);
+    if (!(at > moment) || at - moment > slackMs) return line;
+    return `1 _STROM_ASOF ${new Date(moment).toISOString().replace(/\.000Z$/, "Z")}`;
+  });
+}

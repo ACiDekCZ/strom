@@ -1,7 +1,7 @@
 // The order of time in the sample research (sample-clock.ts). Run: node --test tools/ukazka/sample-clock.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SAMPLE_TAIL, SampleClock, checkThenPack, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
+import { SAMPLE_TAIL, SampleClock, checkThenPack, gedAtMoment, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
 
 const NOW = Date.parse("2026-11-01T09:00:00.000Z");
 
@@ -104,4 +104,16 @@ test("1213: the suggestions of new lines 0.737 s after the moment are the moment
   const onTime = { ...late, at: "2026-11-01T08:59:59.000Z" };
   assert.equal(suggestAtMoment(onTime, asOf), onTime);
   assert.equal(suggestAtMoment(null, asOf), null);
+});
+
+test("gedAtMoment: the export's time a few seconds after the moment is the moment; on time or far later it stays", () => {
+  const asOf = "2026-11-01T09:00:00.000Z";
+  const ged = (t: string) => `0 HEAD\n1 SOUR STROM_RESEARCH\n1 _STROM_TREE 943fce29\n1 _STROM_ASOF ${t}\n1 GEDC\n0 TRLR\n`;
+  assert.equal(gedAtMoment(ged("2026-11-01T09:00:01Z"), asOf), ged("2026-11-01T09:00:00Z"));
+  assert.equal(gedAtMoment(ged("2026-11-01T09:00:00Z"), asOf), ged("2026-11-01T09:00:00Z"));
+  assert.equal(gedAtMoment(ged("2026-11-01T08:59:58Z"), asOf), ged("2026-11-01T08:59:58Z"));
+  assert.equal(gedAtMoment(ged("2026-11-01T09:05:00Z"), asOf), ged("2026-11-01T09:05:00Z"));
+  // only the header's line, not a note that quotes one
+  const quoted = `${ged("2026-11-01T09:00:01Z")}2 NOTE 1 _STROM_ASOF 2026-11-01T09:00:01Z\n`;
+  assert.match(gedAtMoment(quoted, asOf), /_STROM_ASOF 2026-11-01T09:00:00Z\n1 GEDC[\s\S]*NOTE 1 _STROM_ASOF 2026-11-01T09:00:01Z/);
 });

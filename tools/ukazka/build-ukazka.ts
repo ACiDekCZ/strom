@@ -32,7 +32,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SAMPLE_AS_OF, SAMPLE_LANGS, sampleExportId, sampleTreeId, type SampleLang } from "./sample.ts";
-import { checkThenPack, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
+import { checkThenPack, gedAtMoment, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
@@ -333,6 +333,8 @@ async function build(lang: SampleLang): Promise<void> {
   if (git("status", "--porcelain")) throw new Error(`the bridge changed the research:\n${git("status", "--porcelain")}`);
 
   // 3. the file
+  // the export's time a few seconds after the moment (a busy computer, 1219) is the moment's (gedAtMoment)
+  ged = gedAtMoment(ged, meta.asOf);
   const treeId = /^1 _STROM_TREE (\S+)/m.exec(ged)?.[1];
   if (!treeId) throw new Error("tree.ged: no _STROM_TREE");
   const d = DATA[lang];
