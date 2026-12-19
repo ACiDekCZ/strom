@@ -10,7 +10,7 @@ import { openApp, seedTree, seedSetting } from './helpers.js';
  */
 
 const TOWN = 'Oberhinterwaldsteinbach an der Kleinen Mühlenache';
-const NAME = 'Beim Großen Mühlbauernhof am Bach';
+const NAME = 'Beim Großen Zwirnelgut am Quellteich';
 const CREDIT = 'Heimatverein Oberhinterwaldsteinbach';
 const SOURCE = 'https://example.org/bilder/haus-1.jpg';
 const keyOf = (name: string): string =>
