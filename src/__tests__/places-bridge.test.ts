@@ -263,6 +263,9 @@ describe('a busy research says what holds it (1219)', () => {
         expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', holding: 'write' }, ALL, '5'))).toBe(5);
         expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', holding: 'strom' }, ALL, '600'))).toBe(30);
         expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', holding: 'send' }, ALL, null))).toBe(5);
+        // The header not readable across origins: the body's retry.
+        expect(placesWriteRefusal(503, { code: 'research.busy', retry: 7, holding: 'send' }, ALL, null).retryAfter).toBe(7);
+        expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', retry: 7, holding: 'send' }, ALL, null))).toBe(7);
         expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy' }, ALL, '5'))).toBeNull();
         expect(placesBusyRetryIn(placesWriteRefusal(423, {}, ALL, null))).toBeNull();
         expect(placesBusyRetryIn({ ok: true })).toBeNull();
@@ -274,7 +277,8 @@ describe('a busy research says what holds it (1219)', () => {
                 expect(W.busyHolding[h], `${lang} ${h}`).toBeTruthy();
                 expect(W.errBusyHolding(W.busyHolding[h])).toContain(W.busyHolding[h]);
             }
-            expect(W.busyRetrying(W.busyHolding.compact, 5)).toContain('5');
+            expect(W.busyRetrying(5)).toContain('5');
+            expect(W.busyWaitLine(W.busyHolding.compact)).toContain(W.busyHolding.compact);
         }
     });
 });

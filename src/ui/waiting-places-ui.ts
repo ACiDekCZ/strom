@@ -673,16 +673,30 @@ export const waitingPlacesMethods = uiModule({
                 if (wait === null || Date.now() + wait * 1000 > until) return res;
                 const what = W.busyHolding[(res as PlacesWriteRefusal).holding!];
                 for (let left = wait; left > 0; left--) {
-                    ctl?.step(W.busyRetrying(what, left));
+                    ctl?.step(W.busyRetrying(left));
+                    waitLine(W.busyWaitLine(what));
                     await new Promise(resolve => setTimeout(resolve, 1000));
                     if (ctl?.signal.aborted) return res;
                 }
                 ctl?.step(strings.busy.sending);
             }
         };
+        // What holds the research, a line under the clicked button's row (the button keeps a short countdown).
+        let line: HTMLElement | null = null;
+        const waitLine = (text: string): void => {
+            if (!el?.isConnected) return;
+            if (!line?.isConnected) {
+                line = document.createElement('p');
+                line.className = 'waiting-place-wait';
+                line.setAttribute('role', 'status');
+                (el.closest('.waiting-place-cand') ?? el).insertAdjacentElement('afterend', line);
+            }
+            if (line.textContent !== text) line.textContent = text;
+        };
         try {
             return el ? await runBusy(el, again, { label: strings.busy.sending, kind: 'local' }) : await again();
         } finally {
+            (line as HTMLElement | null)?.remove();
             view.busy = false;
             view.busyOn = null;
         }

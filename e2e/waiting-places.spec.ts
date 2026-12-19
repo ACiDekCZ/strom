@@ -355,15 +355,16 @@ test.describe('questions about places in Awaiting action', () => {
             const body = route.request().postDataJSON() as { dry?: boolean } | null;
             if (route.request().method() === 'POST' && !body?.dry && busy > 0) {
                 busy--;
-                await route.fulfill({ status: 503, headers: { 'retry-after': '1', 'access-control-allow-origin': '*' }, contentType: 'application/json',
-                    body: JSON.stringify({ error: 'the research is being written: ask again in a while', code: 'research.busy', retry: 1, ...(holding ? { holding } : {}) }) });
+                await route.fulfill({ status: 503, headers: { 'retry-after': '2', 'access-control-allow-origin': '*' }, contentType: 'application/json',
+                    body: JSON.stringify({ error: 'the research is being written: ask again in a while', code: 'research.busy', retry: 2, ...(holding ? { holding } : {}) }) });
                 return;
             }
             await route.fallback();
         });
         const pick = cardOf(page, 'L0012').locator('.waiting-place-pick').first();
         await pick.click();
-        await expect(pick).toContainText('Research: packing its history · again in 1 s');
+        await expect(pick).toContainText(/Again in [12] s/);
+        await expect(cardOf(page, 'L0012').locator('.waiting-place-wait')).toHaveText('The research is busy: packing its history. The answer goes again by itself.');
         await expect(cardOf(page, 'L0013').locator('.waiting-place-pick').first()).toBeDisabled();
         await expect.poll(() => cards(page)).toEqual(['L0013', 'L0020', 'L0021', 'L0030']);
         expect(b.places!.answers.filter(a => !(a as { dry?: boolean }).dry)).toHaveLength(1);

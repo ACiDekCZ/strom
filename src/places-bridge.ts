@@ -422,7 +422,9 @@ export function placesWriteRefusal(status: number, body: unknown, features: read
     if (status === 423) return out('locked');
     if (status === 503 || code === 'research.busy') {
         const holding = HOLDINGS.find(h => h === r.holding);
-        return out('busy', holding ? { holding } : {});
+        // The header may not be readable across origins: the body's `retry` then (the research says both).
+        const retry = typeof r.retry === 'number' && Number.isInteger(r.retry) && r.retry >= 0 && r.retry <= 86_400 ? r.retry : null;
+        return out('busy', { retryAfter: retryAfterSeconds(retryAfter) ?? retry, ...(holding ? { holding } : {}) });
     }
     return out('unknown');
 }
