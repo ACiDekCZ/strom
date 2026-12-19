@@ -47,6 +47,7 @@ import { uiModule } from './module.js';
 import { HOUSES_OPEN_ACTION, satResearchForward, type HousesOpenArgs } from '../windows/window-sat-research.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { helpMark } from './help-mark.js';
+import { isMobile } from '../breakpoints.js';
 
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
 const autoPortraits = createAutoPortraitQueue();
@@ -971,7 +972,7 @@ export const housesMethods = uiModule({
         // On a phone the town's "Gallery" has no room at its heading (spec 145 T29 §3, B05): the ⋯'s first item, in a
         // tree that cannot be changed too.
         const data = DataManager.getData();
-        const gallery: HouseMenuItem[] = window.matchMedia('(max-width: 640px)').matches
+        const gallery: HouseMenuItem[] = isMobile()
             && this.houseTownAll(townKey).some(h => !!data.houses?.[h.id]?.portrait)
             ? [{ key: 'gallery', label: strings.houses.gallery.title, run: () => this.openHousesGallery({ town: townKey, parent: MODAL_ID }) }]
             : [];

@@ -74,7 +74,8 @@ function fakeDocument(): Record<string, unknown> {
 function townsOf(html: string): { town: string; menu: boolean }[] {
     return html.split('<section class="house-town').slice(1).map(part => ({
         town: /data-town="([^"]*)"/.exec(part)?.[1] ?? '',
-        menu: part.includes('house-town-more'),
+        // A ⋯ only for a phone (`--narrow`: its "Gallery", spec 145 T29 §3) is no work with the town's houses.
+        menu: part.includes('house-town-more') && !part.includes('house-town-more--narrow'),
     }));
 }
 
@@ -131,7 +132,7 @@ describe('Houses window: a town\'s ⋯ without collecting the tree for each town
     const open = (ui: Record<string, unknown>): void => (housesMethods.showHousesWindow as (this: unknown) => void).call(ui);
     const redraw = (ui: Record<string, unknown>): void => (housesMethods.renderHousesList as (this: unknown) => void).call(ui);
 
-    it('opening collects the houses once, a drawing of the list not at all; ⋯ only at towns with a house without a portrait', () => {
+    it('opening collects the houses once, a drawing of the list not at all; ⋯ only at towns with a house without a portrait (on a phone also for its Gallery)', () => {
         const ui = fakeUi();
         calls.collect = 0;
         open(ui);
@@ -143,6 +144,8 @@ describe('Houses window: a town\'s ⋯ without collecting the tree for each town
         expect(towns.length).toBe(TOWNS);
         const first = collectHouses(data)[0]!.townKey;
         expect(towns.filter(t => !t.menu).map(t => t.town)).toEqual([first]);
+        // The town whose houses all have a portrait: a ⋯ for a phone only, with the town's "Gallery".
+        expect(list.innerHTML.split('<section class="house-town').slice(1).filter(p => p.includes('house-town-more--narrow')).length).toBe(1);
     });
 
     it('the town\'s ⋯ menu lists the same houses as collecting them anew would', () => {
