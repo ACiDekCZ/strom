@@ -29,6 +29,7 @@ import { requestHouseMapMove } from './house-map-ui.js';
 import { getCurrentLanguage } from '../strings.js';
 import type { PersonId, StromData } from '../types.js';
 import { uiModule } from './module.js';
+import { imgSrcAttr } from '../image-src.js';
 
 /** The open bubble's key of a house (map-ui's openPoint): never a place's key. */
 export const MAP_HOUSE_BUBBLE = '\u0003house:';
@@ -268,6 +269,11 @@ export const mapHousesMethods = uiModule({
         // The house's own point elsewhere (OpenStreetMap, Mapy.com, Google Maps, Street View; Milan 27 Nov 2026).
         const own = mapHouseLocation(house, data.houses, this.mapHouseResearch(house));
         const elsewhere = own ? houseElsewhereHtml({ lat: own.lat, lng: own.lon }, getCurrentLanguage()) : '';
+        // The house's portrait (1219): a strip under the heading; a click opens it large in the gallery's viewer.
+        const portrait = data.houses?.[house.id]?.portrait;
+        const picture = portrait
+            ? `<button type="button" class="map-popup-portrait" data-house="${esc(house.id)}" aria-label="${esc(H.gallery.zoom(houseTitle(house)))}">`
+                + `<img ${imgSrcAttr(portrait)} alt="" decoding="async"></button>` : '';
         return `
             <div class="map-popup-grip" aria-hidden="true"></div>
             <div class="map-popup-top">
@@ -275,6 +281,7 @@ export const mapHousesMethods = uiModule({
                     <strong>${esc(houseTitle(house))}${name ? ` <span class="map-popup-hname">${esc(name)}</span>` : ''}</strong>
                     <button type="button" class="map-popup-close" aria-label="${esc(strings.buttons.close)}">×</button>
                 </div>
+                ${picture}
                 ${summary ? `<div class="map-popup-summary">${esc(summary)}</div>` : ''}
                 ${state ? `<div class="map-popup-hstate">${state}</div>` : ''}
             </div>
@@ -303,11 +310,17 @@ export const mapHousesMethods = uiModule({
     },
 
     /**
-     * A click in the house bubble that is the house's own: House page ›, Move
+     * A click in the house bubble that is the house's own: its portrait (large in the gallery's viewer), House page ›, Move
      * the point (the house page with the point being moved), the research's
      * action and Answer. False: not one of them (the map's own handling).
      */
     mapHouseBubbleClick(target: HTMLElement): boolean {
+        const portrait = target.closest<HTMLElement>('.map-popup-portrait');
+        if (portrait?.dataset.house) {
+            const house = this.mapTreeHouse(portrait.dataset.house);
+            if (house) this.zoomHousePortraitAlone(house);
+            return true;
+        }
         const pageBtn = target.closest<HTMLElement>('.map-popup-house-page');
         if (pageBtn?.dataset.house) {
             this.closeMapPopup();

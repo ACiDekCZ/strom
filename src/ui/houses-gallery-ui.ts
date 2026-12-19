@@ -12,14 +12,14 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import type { HouseId } from '../types.js';
-import { collectHouses, houseTitle, treeHasPrivatePictures } from '../houses.js';
-import { galleryFileModel, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
+import { collectHouses, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
+import { galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
 import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
 import { pictureHost } from '../house-portrait-candidates.js';
 import { fetchThumb } from '../materials.js';
 import { researchDeviceState } from '../research-link.js';
-import { closeImageViewer, openViewerList, redrawViewerList, resetViewerList, viewerListIndex, viewerListOpen } from './image-viewer.js';
+import { closeImageViewer, openViewerList, redrawViewerList, resetViewerList, viewerListIndex, viewerListOpen, type ViewerSlots } from './image-viewer.js';
 import { startImageHydrator } from '../image-src.js';
 import { poolRefIds } from '../image-expand.js';
 import { withImagesWhole } from '../page-images.js';
@@ -61,6 +61,8 @@ let gal: GalleryState | null = null;
 let saveOpener: HTMLElement | null = null;
 /** The research's pictures of the portraits (O2): their 512 px previews by SHA-256, null while one comes or none came. */
 const zoomPictures = { base: '', urls: new Map<string, string | null>() };
+/** The viewer shows one house's picture alone (the map's bubble, 1219), not the gallery's tiles. */
+let aloneZoom = false;
 
 function overlayEl(): HTMLElement | null {
     return document.getElementById(HOUSES_GALLERY_ID);
@@ -370,79 +372,13 @@ export const housesGalleryMethods = uiModule({
     /** A house's picture large: the viewer over the gallery's tiles (‹ ›, arrows, swipe), its source and "House page ›". */
     zoomHousesGallery(index: number): void {
         if (!gal || !gal.items.length) return;
-        const P = strings.personPage;
-        const G = strings.houses.gallery;
         gal.zoom = true;
         openViewerList({
             count: gal.items.length,
             index,
             show: (i, slots) => {
                 const it = gal?.items[i];
-                if (!it) return;
-                const user = DataManager.getData().houses?.[it.id];
-                if (!slots.redraw) {
-                    const z = galleryZoomSource(user, 'app');
-                    const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, i) : null;
-                    if (research) slots.image(research, it.src);
-                    else if (z && z.src !== it.src) slots.image(z.src, it.src);
-                    else slots.image(it.src);
-                }
-                slots.pos(P.gal.counter(i + 1, gal?.items.length ?? 1));
-                slots.note(null);
-                const panel = slots.panel;
-                panel.setAttribute('aria-labelledby', 'hg-v-title');
-                const head = document.createElement('div');
-                head.className = 'mv-head';
-                const title = document.createElement('h2');
-                title.className = 'mv-title';
-                title.id = 'hg-v-title';
-                title.textContent = it.title;
-                head.appendChild(title);
-                const body = document.createElement('div');
-                body.className = 'mv-body';
-                if (it.name) {
-                    const n = document.createElement('p');
-                    n.className = 'hg-by hg-by-name';
-                    n.textContent = G.quoted(it.name);
-                    body.appendChild(n);
-                }
-                const src = user?.portraitSource;
-                const credit = housePortraitCredit(src, getCurrentLanguage());
-                const url = housePortraitSourceUrl(src);
-                if (credit || url) {
-                    const by = document.createElement('p');
-                    by.className = 'hg-by';
-                    by.textContent = credit;
-                    if (url) {
-                        if (credit) by.append(' · ');
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.target = '_blank';
-                        a.rel = 'noopener noreferrer';
-                        a.textContent = `${strings.houses.portrait.source(pictureHost(url))} ↗`;
-                        by.appendChild(a);
-                    }
-                    body.appendChild(by);
-                }
-                const gap = document.createElement('div');
-                gap.className = 'mv-gap';
-                const foot = document.createElement('div');
-                foot.className = 'mv-foot';
-                const actions = document.createElement('div');
-                actions.className = 'mv-actions';
-                const page = document.createElement('button');
-                page.type = 'button';
-                page.className = 'mv-act';
-                page.dataset.action = 'house-page';
-                page.textContent = strings.houses.page.open;
-                page.addEventListener('click', () => {
-                    const id = it.id;
-                    closeImageViewer();
-                    this.openHousePage(id, HOUSES_GALLERY_ID);
-                });
-                actions.appendChild(page);
-                foot.appendChild(actions);
-                panel.append(head, body, gap, foot);
+                if (it) this.drawHouseViewerItem(it, i, gal?.items.length ?? 1, slots, id => this.openHousePage(id, HOUSES_GALLERY_ID));
             },
         }, () => {
             if (!gal) return;
@@ -452,6 +388,94 @@ export const housesGalleryMethods = uiModule({
             if (shown && overlayEl()?.classList.contains('active')) this.housesGallerySelect(shown.id);
             else if (shown) gal.selected = shown.id;
         });
+    },
+
+    /**
+     * One house's picture large outside the gallery (the map's house bubble, 1219): the gallery's viewer with that
+     * house alone (its source and "House page ›"). False: the house has no portrait.
+     */
+    zoomHousePortraitAlone(house: TreeHouse): boolean {
+        const it = galleryItemOf(DataManager.getData(), house);
+        if (!it) return false;
+        if (it.src.startsWith('\u0000')) startImageHydrator(document);
+        aloneZoom = true;
+        openViewerList({
+            count: 1,
+            index: 0,
+            show: (i, slots) => this.drawHouseViewerItem(it, i, 1, slots, id => this.openHouse(id)),
+        }, () => { aloneZoom = false; });
+        return true;
+    },
+
+    /** The viewer's item of a house (the gallery's, or one house's alone): its picture, title, name, source, House page ›. */
+    drawHouseViewerItem(it: GalleryItem, i: number, count: number, slots: ViewerSlots, openPage: (id: HouseId) => void): void {
+        const P = strings.personPage;
+        const G = strings.houses.gallery;
+        const user = DataManager.getData().houses?.[it.id];
+        if (!slots.redraw) {
+            const z = galleryZoomSource(user, 'app');
+            const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, i) : null;
+            if (research) slots.image(research, it.src);
+            else if (z && z.src !== it.src) slots.image(z.src, it.src);
+            else slots.image(it.src);
+        }
+        // One house alone (the map's bubble): no "1 / 1".
+        slots.pos(count > 1 ? P.gal.counter(i + 1, count) : '');
+        slots.note(null);
+        const panel = slots.panel;
+        panel.setAttribute('aria-labelledby', 'hg-v-title');
+        const head = document.createElement('div');
+        head.className = 'mv-head';
+        const title = document.createElement('h2');
+        title.className = 'mv-title';
+        title.id = 'hg-v-title';
+        title.textContent = it.title;
+        head.appendChild(title);
+        const body = document.createElement('div');
+        body.className = 'mv-body';
+        if (it.name) {
+            const n = document.createElement('p');
+            n.className = 'hg-by hg-by-name';
+            n.textContent = G.quoted(it.name);
+            body.appendChild(n);
+        }
+        const src = user?.portraitSource;
+        const credit = housePortraitCredit(src, getCurrentLanguage());
+        const url = housePortraitSourceUrl(src);
+        if (credit || url) {
+            const by = document.createElement('p');
+            by.className = 'hg-by';
+            by.textContent = credit;
+            if (url) {
+                if (credit) by.append(' · ');
+                const a = document.createElement('a');
+                a.href = url;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.textContent = `${strings.houses.portrait.source(pictureHost(url))} ↗`;
+                by.appendChild(a);
+            }
+            body.appendChild(by);
+        }
+        const gap = document.createElement('div');
+        gap.className = 'mv-gap';
+        const foot = document.createElement('div');
+        foot.className = 'mv-foot';
+        const actions = document.createElement('div');
+        actions.className = 'mv-actions';
+        const page = document.createElement('button');
+        page.type = 'button';
+        page.className = 'mv-act';
+        page.dataset.action = 'house-page';
+        page.textContent = strings.houses.page.open;
+        page.addEventListener('click', () => {
+            const id = it.id;
+            closeImageViewer();
+            openPage(id);
+        });
+        actions.appendChild(page);
+        foot.appendChild(actions);
+        panel.append(head, body, gap, foot);
     },
 
     /**
@@ -471,7 +495,7 @@ export const housesGalleryMethods = uiModule({
         void fetchThumb(b.base, sha, 512).then(r => {
             if (!r.ok || zoomPictures.base !== b.base) return;
             zoomPictures.urls.set(sha, URL.createObjectURL(r.value));
-            if (gal?.zoom && viewerListOpen() && viewerListIndex() === index) redrawViewerList({ stage: true });
+            if ((gal?.zoom || aloneZoom) && viewerListOpen() && viewerListIndex() === index) redrawViewerList({ stage: true });
         });
         return null;
     },

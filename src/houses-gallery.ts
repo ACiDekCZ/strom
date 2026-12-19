@@ -104,6 +104,12 @@ export function galleryModel(data: StromData, houses: readonly TreeHouse[], opts
     return { towns, restTowns: town ? 0 : rest, count };
 }
 
+/** A house's item for the viewer outside the gallery (the map's house bubble, 1219): null without a portrait. */
+export function galleryItemOf(data: StromData, house: TreeHouse): GalleryItem | null {
+    const user = data.houses?.[house.id];
+    return user?.portrait ? itemOf(house, user, user.portrait, user.portraitSource) : null;
+}
+
 /**
  * The picture of a house's enlargement (O2): in the app its own photo (at most 1600 px, whole), else the research's
  * picture it was cut from (`research`: its 512 px preview from the bridge, when the research runs), else the
