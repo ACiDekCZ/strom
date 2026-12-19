@@ -365,6 +365,9 @@ export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-do
     | 'media-send'
     // The person's answer changed or taken back until the agent takes it up (spec 185, `POST tasks/<T…>/answer`).
     | 'waiting-answer-edit'
+    // The whole text of an answer read to change it (`GET tasks/<T…>/answer`, a read the gateway lets through only with
+    // `waiting.answer.whole` in `device.actions`, 1219).
+    | 'waiting-answer-whole'
     // spec 145 T15 §3: the research's setting "for private use: also pictures without a free licence".
     | 'settings-pictures';
 
@@ -416,6 +419,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'waiting-check': 'waiting.check',
     // spec 185: an answer changed or taken back through the gateway when it says so (`device.actions`: waiting.answer.edit).
     'waiting-answer-edit': 'waiting.answer.edit',
+    // 1219: the whole text of an answer read through the gateway when it says so (`device.actions`: waiting.answer.whole).
+    'waiting-answer-whole': 'waiting.answer.whole',
     // spec 177 §9: a conflict of the sources decided through the gateway when it says so (`device.actions`: conflict.claims).
     'conflict-claim': 'conflict.claims',
     // The agent's work in the research's terminal on the computer, started by the gateway (K3.15 `device/agent`): the
@@ -669,7 +674,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
-    'run-finish': 'hide', 'queue-state': 'hide', 'waiting-file': 'hide', 'waiting-answer-edit': 'hide', 'waiting-import': 'hide', 'waiting-fix': 'hide',
+    'run-finish': 'hide', 'queue-state': 'hide', 'waiting-file': 'hide', 'waiting-answer-edit': 'hide', 'waiting-answer-whole': 'hide', 'waiting-import': 'hide', 'waiting-fix': 'hide',
     'houses-read': 'show', 'house-request': 'hide', 'house-confirm': 'hide', 'house-material': 'hide', 'houses-auto': 'hide',
     'book-aside': 'hide', 'branch-mode': 'hide', 'offline-tree': 'hide', 'history-place': 'hide', 'media-send': 'hide',
     'history-plan': 'hide', 'history-mode': 'hide', 'history-places-self': 'hide',

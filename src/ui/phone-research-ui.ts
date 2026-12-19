@@ -2149,8 +2149,9 @@ export const phoneResearchMethods = uiModule({
         const form = answerEditForm({
             treeId, task: t.id, a: t.answered, idPrefix: `phone-answer-edit-${t.id}`, buttons: false,
             edit: (text, expect) => this.phoneAnswerEdit(t.id, text, expect),
-            // Only its excerpt here: the whole text read through the gateway (without it: not saved cut short).
-            ...(features?.answerWhole ? { whole: () => readAnswerWhole(deviceBridgeBase(treeId), t.id) } : {}),
+            // Only its excerpt here: the whole text read through the gateway, when it announces the read in
+            // `device.actions` (`waiting.answer.whole`, 1219); without it: not saved cut short.
+            ...(features?.answerWhole && researchDeviceAllows('waiting-answer-whole') ? { whole: () => readAnswerWhole(deviceBridgeBase(treeId), t.id) } : {}),
             close: () => {
                 sheet.remove();
                 this.renderPhoneResearch();

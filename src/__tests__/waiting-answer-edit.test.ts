@@ -8,7 +8,7 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
-    LiveWaiting, WAITING_ANSWER_EDIT_FEATURE, deviceActionOfBridgeWrite, holdsSaid, liveAnswered, sanitizeQueue, sanitizeWaiting,
+    LiveWaiting, WAITING_ANSWER_EDIT_FEATURE, deviceActionOfBridgeWrite, holdsSaid, researchDeviceAllows, setResearchDeviceState, liveAnswered, sanitizeQueue, sanitizeWaiting,
 } from '../research-link.js';
 import { LETTER_ORDER, waitingActions, waitingAsk, waitingLetterKind } from '../research-waiting.js';
 import {
@@ -301,5 +301,20 @@ describe('a device', () => {
         expect(deviceActionOfBridgeWrite('POST', 'tasks/T0021/answer')).toBe('waiting-answer-edit');
         expect(deviceActionOfBridgeWrite('POST', 'waiting/T0021', false, { do: 'answer', text: 'x', first: true })).toBe('waiting-answer');
         expect(deviceActionOfBridgeWrite('POST', 'tasks')).toBeNull();
+    });
+
+    it('the whole text of an answer is read on a phone only when device.actions says waiting.answer.whole (1219)', () => {
+        try {
+            expect(deviceActionOfBridgeWrite('GET', 'tasks/T0021/answer')).toBeNull();
+            setResearchDeviceState({ origin: 'https://device.test', trees: [], computer: 'Desk', actions: ['waiting.answer.edit'] });
+            expect(researchDeviceAllows('waiting-answer-edit')).toBe(true);
+            expect(researchDeviceAllows('waiting-answer-whole')).toBe(false);
+            setResearchDeviceState({ origin: 'https://device.test', trees: [], computer: 'Desk', actions: ['waiting.answer.edit', 'waiting.answer.whole'] });
+            expect(researchDeviceAllows('waiting-answer-whole')).toBe(true);
+            setResearchDeviceState(null);
+            expect(researchDeviceAllows('waiting-answer-whole')).toBe(true);
+        } finally {
+            setResearchDeviceState(null);
+        }
     });
 });
