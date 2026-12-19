@@ -518,6 +518,11 @@ export function healthDay(iso: string, language: Language, now = new Date()): st
     return year ? `${dm}${language === 'cs' ? ' ' : ''}${d.getFullYear()}` : dm;
 }
 
+/** "18. 12. 22:37" / "18 Dec 22:37": a report's day and time, the same in its header and in the list of reports. */
+export function healthWhen(iso: string, language: Language, now = new Date()): string {
+    return `${healthDay(iso, language, now)} ${healthTime(iso, language)}`;
+}
+
 /** "10:42": the time of a report, 24-hour in every language of the app. */
 export function healthTime(iso: string, language: Language): string {
     return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));

@@ -10,9 +10,8 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { Person, PersonId, TreeId } from '../types.js';
-import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
-import { healthAiPatch, healthDay, hasUnreadAi, patchHealthReport, type HealthReport } from '../tree-health.js';
+import { healthAiPatch, healthDay, healthWhen, hasUnreadAi, patchHealthReport, type HealthReport } from '../tree-health.js';
 import { researchRunsHealthAi } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
@@ -200,7 +199,7 @@ export const treeHealthFindingsMethods = uiModule({
         const canStop = !r.older && !r.readOnly && (!researchDeviceState() || researchDeviceAllows('health-stop'));
         const stop = canStop
             ? `<button type="button" class="stv-btn kst-run-stop" data-kai="stop">${researchBridgeActionLabel(h.runStop, 'health-stop')}</button>` : '';
-        const day = (): string => formatDateTime(Date.parse(run.at), getCurrentLanguage());
+        const day = (): string => healthWhen(run.at, getCurrentLanguage());
         const n = run.findings ?? (ai?.findings.length ?? 0);
         switch (run.state) {
             case 'queued': {

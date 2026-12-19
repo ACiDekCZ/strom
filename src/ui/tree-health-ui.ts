@@ -25,11 +25,10 @@ import { collectPlaces } from '../places.js';
 import { hasNumberedHouse } from '../houses.js';
 import { ancestorGenerations, ancestorGenerationLabel } from '../tree-overview.js';
 import { hasUnsavedChanges } from '../file-copy.js';
-import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import {
     buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, setHealthSteps, healthSummary, rebuildHealthReport,
-    hasUnreadAi, olderHealthReport, healthRebuiltWhen, sameScope, healthDay, healthTime, HEALTH_STEPS_SHOWN,
+    hasUnreadAi, olderHealthReport, healthRebuiltWhen, sameScope, healthDay, healthWhen, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
@@ -595,7 +594,7 @@ export const treeHealthMethods = uiModule({
         // The AI letters of the report, else of the finished run it follows (found for it later, healthAiFollowedRun).
         const letters = rep.ai.length ? rep.ai : healthAiFollowedRun(r)?.ai ?? [];
         const rebuilt = rep.rebuiltAt ? [h.rebuiltAt(healthRebuiltWhen(rep, lang()))] : [];
-        return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), letters.length ? h.withAi(letters.join(', ')) : h.builtinOnly, ...rebuilt];
+        return [r.treeName, scope, healthWhen(rep.at, lang()), letters.length ? h.withAi(letters.join(', ')) : h.builtinOnly, ...rebuilt];
     },
 
     /**
@@ -746,7 +745,7 @@ export const treeHealthMethods = uiModule({
             if (rep.rebuiltAt) state += ` · ${h.rebuiltAt(healthRebuiltWhen(rep, l))}`;
             return `<button type="button" class="sel-opt kst-rep${older ? ' is-older' : ''}" data-sel-form="row" data-kst="rep" data-id="${esc(rep.id)}"${current ? ' aria-current="true"' : ''}>
                 <span class="kst-rep-t"><span class="kst-rep-scope">${esc(healthScopeLabel(rep.scope, r.data, 'row'))}</span>${older ? `<span class="kst-tag">${esc(h.olderTag)}</span>` : ''}${dot}</span>
-                <span class="kst-rep-m">${esc(h.repMeta(`${healthDay(rep.at, l)} ${healthTime(rep.at, l)}`, ai))}</span>
+                <span class="kst-rep-m">${esc(h.repMeta(healthWhen(rep.at, l), ai))}</span>
                 <span class="kst-rep-s">${esc(state)}</span></button>`;
         }).join('');
         return `${filter}<div class="kst-reps-rows">${rows}</div>`;

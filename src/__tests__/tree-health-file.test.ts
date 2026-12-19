@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { healthErrorsFileHtml, healthLivingNames, healthLivingReplacements, HEALTH_ERRORS_FILE_CSS, healthCountsText, healthCountsHtml, validationSummaryText } from '../tree-health-file.js';
-import { healthDay, healthReportDays } from '../tree-health.js';
+import { healthDay, healthReportDays, healthWhen } from '../tree-health.js';
 import { setLanguage, strings } from '../strings.js';
 import { translateValidationType, type ValidationIssue } from '../validation.js';
 import type { Gender, Person, PersonId, StromData } from '../types.js';
@@ -243,5 +243,15 @@ describe('spec 184 §1: the counts of the data issues in one form', () => {
             expect(text.match(/66/g)).toHaveLength(1);
             if (said[lang]) expect(text).toBe(said[lang]);
         }
+    });
+});
+
+describe('a report\'s day and time (header = list, 1219)', () => {
+    it('en: "18 Dec 22:37" in the header as in the list, never the American "12/18/2026 10:37 PM"', () => {
+        const now = new Date(2026, 11, 19, 12, 0);
+        const at = new Date(2026, 11, 18, 22, 37).toISOString();
+        expect(healthWhen(at, 'en', now)).toBe('18 Dec 22:37');
+        expect(healthWhen(at, 'cs', now)).toBe('18. 12. 22:37');
+        expect(healthWhen(new Date(2025, 11, 18, 9, 5).toISOString(), 'en', now)).toBe('18 Dec 2025 09:05');
     });
 });
