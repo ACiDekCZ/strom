@@ -2,14 +2,14 @@
  * The tree checks of spec 196 (K1.1 alternative birth/death records, K2.1/K2.2
  * siblings of one name, K3.1 siblings born too close, K4.1 a surname after the
  * husband, K5.1 exhumation) on the cases shared with Strom Research
- * (test/fixtures/quality/cases.json, the original; the research keeps a copy):
+ * (test/fixtures/quality/cases.json, a byte-identical copy of the research's original):
  * every case read by the GEDCOM parser gives exactly its findings of the
  * kinds the app computes, also decomposed (NFD). Then the edges the cases do
  * not pin down. Invented data only.
  */
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
@@ -65,6 +65,16 @@ describe('the shared cases of spec 196 (test/fixtures/quality/cases.json)', () =
 // ==================== edges ====================
 
 let seq = 0;
+// Development only: the copy must stay byte-identical to the research's
+// original. CI has no research checkout next to the app, so it skips.
+const RESEARCH_CASES = join(here, '..', '..', '..', 'strom-research', 'test', 'fixtures', 'quality', 'cases.json');
+describe.skipIf(!existsSync(RESEARCH_CASES))('copy of the research\'s shared cases', () => {
+    it('cases.json is byte-identical to ../strom-research', () => {
+        expect(readFileSync(CASES).equals(readFileSync(RESEARCH_CASES)),
+            'test/fixtures/quality/cases.json differs from strom-research/test/fixtures/quality/cases.json').toBe(true);
+    });
+});
+
 const person = (first: string, last: string, gender: Person['gender'], extra: Partial<Person> = {}): Person => ({
     id: `p${++seq}` as PersonId, firstName: first, lastName: last, gender, isPlaceholder: false,
     partnerships: [], parentIds: [], childIds: [], ...extra,
