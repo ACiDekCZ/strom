@@ -1723,6 +1723,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             imagesMissing: (list: string) => `brakuje ${list}`,
             folder: 'Folder',
             deliver: 'Dostarczyć',
+            where: 'Gdzie szukać',
+            doneWhen: 'Wykonane, gdy',
             since: 'Czeka od',
             sentOn: 'Wysłano',
             question: 'Pytanie',

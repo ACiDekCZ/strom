@@ -3866,6 +3866,10 @@ export interface LiveWaiting {
     note?: string;
     /** Whom a letter goes to. */
     to?: string;
+    /** Where to look, in the task's order (`waiting.detail`, a task by hand; text for an agent). */
+    where?: string[];
+    /** When the task is done (`waiting.detail`). */
+    doneWhen?: string;
     /**
      * Images of a book (kind 'images', or 'web' with one book): how many of
      * those asked for are there and how many it wants (absent: not known), the
@@ -6606,6 +6610,13 @@ function waitingGroupFields(r: Record<string, unknown>, kind: LiveWaiting['kind'
     if (note) out.note = note;
     const to = cleanText(r.to, 120);
     if (to) out.to = to;
+    // A task by hand (`waiting.detail`): where to look and when it is done, whole (each within its bounds).
+    if (Array.isArray(r.where)) {
+        const where = (r.where as unknown[]).slice(0, 30).map(v => cleanText(v, 500)).filter(Boolean);
+        if (where.length) out.where = where;
+    }
+    const doneWhen = cleanText(r.doneWhen, 1000);
+    if (doneWhen) out.doneWhen = doneWhen;
     const inbox = sanitizeWaitingInbox(r.inbox);
     if (inbox) out.inbox = inbox;
     // Only the known actions, in their own order; an empty list stays (it offers none).

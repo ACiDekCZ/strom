@@ -165,6 +165,9 @@ export function agentTaskBlock(w: LiveWaiting, n: number, ctx: AgentTextContext)
         ].filter(Boolean);
         line(A.images, parts.join(' · '));
     }
+    // A task by hand (`waiting.detail`): where to look, in its order, and when it is done.
+    if (w.where?.length) line(A.where, w.where.length === 1 ? w.where[0] : w.where.map((p, i) => `${i + 1}) ${p}`).join('; '));
+    line(A.doneWhen, w.doneWhen);
     if (w.inbox) line(A.folder, w.inbox.dir || w.inbox.folder);
     if (waitingForImages(w)) line(A.deliver, deliverSentence(waitingDeliver(w, ctx.books ?? null), L.waitingTask));
     if (waitingPhase(w) === 'sent') line(A.sentOn, w.sentDay ?? isoDay(w.sentAt ?? w.at));

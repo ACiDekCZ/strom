@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { LiveWaiting } from '../research-link.js';
+import { sanitizeWaiting, type LiveWaiting } from '../research-link.js';
 import type { ResearchHypothesis } from '../types.js';
 import { getStringsForLang, type Language } from '../strings.js';
 import { AGENT_TASKS_FIRST, agentTaskOrder, decidedByPerson, waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
@@ -192,6 +192,41 @@ describe('tasks for an agent: what each task says', () => {
 
     it('never a person’s dates: only their REFN and name', () => {
         expect(text).not.toMatch(/\b1[0-9]{3}-[0-9]{2}-[0-9]{2}\b/);
+    });
+});
+
+describe('tasks for an agent: a task by hand (waiting.detail)', () => {
+    const raw = [{
+        id: 'T0020', what: 'Najít sňatek Fíška', on: '', at: '2026-12-02T08:00:00Z', kind: 'other', section: 'other', order: 0,
+        where: ['Matrika oddaných Čapkov 1850–1870', 'Index sňatků fary Velký Dvůr'], doneWhen: 'Je známo datum sňatku i jména svědků',
+    }, {
+        id: 'T0021', what: 'Ověřit dům', on: '', at: '2026-12-02T08:00:00Z', kind: 'other', section: 'other', order: 1,
+        where: ['Pozemková kniha', '', 7], doneWhen: '',
+    }];
+
+    it('reads where (in order, empty ones left out) and doneWhen; an older research without them: none', () => {
+        const [a, b] = sanitizeWaiting(raw, true);
+        expect(a.where).toEqual(['Matrika oddaných Čapkov 1850–1870', 'Index sňatků fary Velký Dvůr']);
+        expect(a.doneWhen).toBe('Je známo datum sňatku i jména svědků');
+        expect(b.where).toEqual(['Pozemková kniha']);
+        expect(b.doneWhen).toBeUndefined();
+        const [old] = sanitizeWaiting([{ ...raw[0], where: undefined, doneWhen: undefined }], true);
+        expect(old.where).toBeUndefined();
+        expect(old.doneWhen).toBeUndefined();
+    });
+
+    it('the text says where to look, numbered in order, and when it is complete, in every language', () => {
+        const items = sanitizeWaiting(raw, true);
+        const en = waitingAgentText(items, ctx('en'));
+        expect(en).toContain('- Where to look: 1) Matrika oddaných Čapkov 1850–1870; 2) Index sňatků fary Velký Dvůr');
+        expect(en).toContain('- Complete when: Je známo datum sňatku i jména svědků');
+        expect(en).toContain('- Where to look: Pozemková kniha');
+        for (const lang of ['cs', 'de', 'pl'] as Language[]) {
+            const A = getStringsForLang(lang).live.agentTasks;
+            const text = waitingAgentText(items, ctx(lang));
+            expect(text).toContain(`- ${A.where}: 1) Matrika`);
+            expect(text).toContain(`- ${A.doneWhen}: Je známo`);
+        }
     });
 });
 
