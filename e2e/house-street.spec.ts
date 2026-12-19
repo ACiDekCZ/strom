@@ -202,7 +202,8 @@ for (const size of [DESKTOP, PHONE]) {
             await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
             const more = page.locator('#houses-modal .house-town[data-town="lomnava"] .house-town-more');
             await more.click();
-            const item = page.locator('.houses-menu .context-menu-item').first();
+            // By its text: on a phone the town's ⋯ also holds the House gallery (spec 145 T29).
+            const item = page.locator('.houses-menu .context-menu-item').filter({ hasText: 'Go through the town’s houses' });
             await expect(item).toHaveText('Go through the town’s houses (2)');
             await expect(item).toHaveAttribute('title', 'Lomnava · 2 houses without a street photo');
             await item.click();
@@ -269,7 +270,7 @@ for (const size of [DESKTOP, PHONE]) {
             expect((await portraitOf(page, saved)).source).toMatchObject({ view: 'street', credit: 'Google Street View' });
             // The town's ⋯ counts one house now.
             await more.click();
-            await expect(page.locator('.houses-menu .context-menu-item').first()).toHaveText('Go through the town’s houses (1)');
+            await expect(page.locator('.houses-menu .context-menu-item').filter({ hasText: 'Go through the town’s houses' })).toHaveText('Go through the town’s houses (1)');
             expect(asked).toEqual([]);
         });
     });
