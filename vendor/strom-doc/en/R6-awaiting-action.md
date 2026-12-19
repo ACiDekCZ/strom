@@ -281,6 +281,53 @@ decide**, see [R3.4.1](R3-verification-and-citation.md#R3.4.1)). Decisions come 
 
 <!-- zdroj: research:dec54543 src/core/waiting.ts (kind import, group app, section decide), src/cli/menu-waiting.ts (sync as-import --apply|--own) · assets/lang/cs.json ui.waiting.import, ui.wait.kind.import · app:strings.ts live.importAsk -->
 
+<a id="R6.3.6"></a>
+### R6.3.6 Tasks to reconsider
+
+Tasks a change of the tree marked to reconsider ([R2.2.5](R2-lines-and-queue.md#R2.2.5)) wait in the group **Tasks
+to reconsider** (in the terminal **Tasks to look at again**). The terminal shows it as one item with the number and
+the command ("3 tasks to look at again after a change of the tree: strom task list --review"), the Strom app task by
+task.
+
+- **In the app:** **Awaiting action** → **Tasks to reconsider** ("5 tasks · 3 with the agent's proposal"). At each task
+  its wording, when it was created, what changed since then (**Since created:** "Hypothesis H… decided: …", "Conflict
+  X… resolved", "People merged: …", "Person detached: …", "Same task: T…", "Fact proven: …", "Book searched, nothing
+  found: …") and the agent's proposal with its reason (keep, drop, reword with **New wording:**, merge with T…,
+  restore).
+  - **Choices:** the agent's proposal first, then the others: **Keep**, **Drop**, **Reword**, **Merge with T…**; at a
+    dropped task **Restore** and **Leave dropped**. A task without a proposal: "No proposal – reconsider with the agent
+    or decide now.";
+  - **several at once:** the selected tasks (**What to do with the selected**) and **All as proposed** with the
+    confirmation "Apply the proposals for 5 tasks? … · Skipped: 1." A person's task and a task without a proposal are
+    skipped. Selecting works only in one group (conflicts, hypotheses or tasks to reconsider);
+  - **a person's task** has the tag "a person's task – stays in the queue"; dropping it asks: "Drop the person's task
+    T…? It leaves the queue too.";
+  - each decision can be undone (**Undo**); when the tasks have changed meanwhile: "It can no longer be undone: the
+    tasks changed meanwhile." A task the agent is working on right now is decided when it is done.
+- **Reconsider with the agent** with an estimate ("about 3–7 min") creates a run of the agent. When nothing runs in
+  the research terminal, it starts the run there at once ("The review is starting in the research terminal…");
+  otherwise the run waits ("The review waits to start…") and **Start now** starts it in the research terminal. During
+  the run "Reconsidering 2 of 5" (at the task "The agent is reconsidering it now…") and **Stop**; a reconsidering the
+  research started by itself, "The research reconsiders before its next work: 2 of 5". At the end "Proposals for 5
+  tasks are ready." A research without an agent: "this research has no agent now".
+- **Elsewhere in the app:**
+  - the **Queue** says "Out of the queue to reconsider: 5" with **Show ›**; a person's task that stays in the queue
+    has the tag **to reconsider**;
+  - **Table:** a person's bubble lists the person's tasks to reconsider with the tag **to reconsider** and
+    **Reconsider ›**;
+  - the card of a decided hypothesis: "The decision marked 3 tasks to reconsider ›" opens the group;
+  - **phone and other devices:** the group **To reconsider** in **Waiting** with **All as proposed** and the choices at
+    the tasks; the agent's run only on the computer ("Reconsidering with the agent works on the computer with the
+    research.").
+- **Limits:** only a person decides; the agent only proposes. An app older than 3.39.0 gets only the item with the
+  command for the terminal. A research older than 1.44.0 does not mark tasks and the group does not exist. In a Strom
+  archive the group does not exist.
+- **Controls:** app: **Awaiting action** → **Tasks to reconsider**; terminal: **What waits**, `strom task review`
+  ([R2.2.5](R2-lines-and-queue.md#R2.2.5)).
+- **Since:** research 1.44.0 with app 3.39.0
+
+<!-- zdroj: research:14b7bc31 src/core/waiting.ts (W-review, wait.group.review, section decide; ne v archivu; APP_READS_REVIEW) · assets/lang/cs.json review.waiting · app:af618ee2, 3399dcde, a7bedeb3, 7231e600, 3a4d8971, fc5d2c76, 1dfba24f src/ui/review-waiting-ui.ts (volby podle návrhu :1070–1088, Vše podle návrhu, askHuman), src/ui/table-view/table-research-bubble.ts (reconsider), src/ui/person-research-ui.ts cardLine, src/ui/phone-research-ui.ts, src/ui/phone-review.ts · strings.ts research.reconsider.*, decideOneGroup · CHANGELOG.cs.md 3.39.0 „Odpověď na úkol a úkoly k přehodnocení v aplikaci“ -->
+
 <a id="R6.4"></a>
 ## R6.4 Groups and order
 

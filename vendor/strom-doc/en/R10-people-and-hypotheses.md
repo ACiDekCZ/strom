@@ -266,6 +266,42 @@ version are on the tree at once.
 <!-- zdroj 1.42.0: research:5bff8324, 92cd689d src/core/decide.ts device/hypothesis/H (decide | abandon | keep-open; _STAYS → 409 hypothesis.stays, confirm: stays; odpověď wrote/notWritten: merge, siblings, parents, ancestor, other; reopen 403 device.computer-only) · /status features hypothesis.stays, hypothesis.wrote · app:3fdffb63, 59c1a428 src/ui/hypothesis-decide-ui.ts · src/research-hypothesis-card.ts (reopen dál odkazem) · strings.ts research.hypoAcceptRow, hypoLeaveLine, hypoStaysWarn, hypoDecideAnyway, hypoResultDecided, hypoResultChild, hypoResultNotWritten, hypoNotWrittenWhy · dirigent:spec/174 rozhodnutí 5 -->
 <!-- zdroj: research:src/core/links.ts (hypothesis do=decide|abandon|keep-open|reopen, variant; hypotheses do=accept, ids ≤ 50) · assets/lang/cs.json ui.link.asks, ui.link.what.hypothesis.pick/repick, ui.link.hypothesis.why, pick.default, repick.default, isDecided, notInApp, joins, recorded, work, treeSame, ui.hypothesis.tree.now/off/notNow/stays, ui.hypothesis.why.parents/kept/ancestor/merge/siblings, ui.hypothesis.decided.links, ui.link.accept.list/skipped/skip.*/done · src/core/hypolinks.ts writeDecision, undoDecision, workOnLink (rodina vazby po zápisu, sloučení, nová rodina; ne vlastní údaje osob), reopenBlock (tree: vazby zvolené verze ve stromu, které rozhodnutí nezapsalo; work), changeKeeps, pickableInApp (každá vazba každé verze child nebo partners, i verze bez vazby; c769f2eb, spec 074 K1.6) · src/cli/menu-links.ts (treeSame: verze bez vazby a nic z dřívějšího zápisu ve stromu; menu-links.ts:784 recorded) · src/gedcom/export.ts (rozhodnuté a zrušené pickableInApp pro aplikaci s hypothesisPick) · app:strings.ts research.hypoCannotReopenTree · src/commands/analysis.ts hypothesis decide --from-app (rozhodnutí člověka, ne agenta), --reopen, decidedIn app · ui.link.go · src/core/live.ts /status features hypothesis.decide.link, hypotheses.accept.link · src/core/stromapp.ts APP_DECIDES_HYPOTHESES · assets/method/core.md (rozhodnutí člověka je ve stromu hned) · commity 7a8f4b53, 8e27fa5c, 06cca755, d4c6da07 · CHANGELOG.cs.md 1.31.0 „Hypotéza rozhodnutá v aplikaci Strom“ · spec 074 K1.5 -->
 
+<a id="R10.3.4"></a>
+### R10.3.4 Moving a child after a hypothesis is decided
+
+A decided version can place a child in a family while the child has birth parents in another family. Such a link the
+tree did not write before ("Not written to the tree: … (already has birth parents in the family …)",
+[R10.3.3](#R10.3.3)). Now the child can be moved: taken out of the family of the current birth parents and written
+into the family the version names, citing the first source of the version. The move is one change that belongs to
+the decision.
+
+- **Enforced by the code:**
+  - **a person decides:** strom offers the move and waits for the person's word. The decision says "P… can be moved
+    from the family F… to the family F…:" with the command, and **What waits** has the item "Move P… to the family F…
+    (H…, variant B)" with the choices **Move to the family F…** and **Leave where it is**. **Leave where it is**
+    closes the offer and it does not come again;
+  - **the agent decides** (the choice **The AI decides**, [R10.3.2](#R10.3.2)): it makes the move itself as a part of
+    the decision. **What waits** only announces "P… moved from the family F… to the family F… by H… (variant B)" with
+    **Undo: back to the family F…** (the child back, the decision stays) and **Leave it so** (the item goes);
+  - reopening the hypothesis or deciding it otherwise returns the child where it belonged;
+  - the move is refused and nothing is written when the child's parents changed meanwhile, the offer no longer holds,
+    the child would be their own ancestor in the new family, or the child or a parent of the new family is no longer
+    in the research;
+  - **baptism:** when a person's decision rests on a baptism (a source of the kind baptism, or a source that cites a
+    baptism in the tree) that no birth or baptism of the child cites, strom creates the task "Record the baptism from
+    S… for P…".
+- **In the app:** the card of a decided hypothesis says "P… has birth parents in the family F…. Decision B places them
+  in the family F…." with **Move to the family F…** and **Leave**. **Move** asks once more: "… stops being a child of
+  the family F… and becomes a child of the family F…. Undone by reopening hypothesis H…." A move the agent made has in
+  **Awaiting action** the row "Moved as hypothesis H… – B says: …" with **Undo** and **Keep**. The same works on the
+  phone and other devices. Refusals: "Not moved: …", "Not undone: …".
+- **Controls:** terminal: `strom hypothesis move H… --person P… --to F… [--from F…]` (move), `--keep` (leave; at the
+  agent's move keep it moved), `--undo` (undo the agent's move); the menu **What waits**. App: the hypothesis's card,
+  **Awaiting action**.
+- **Since:** research 1.44.0 with app 3.39.0; an older app gets the item with the command in **What waits**.
+
+<!-- zdroj: research:4c1cb722, a90b6686 src/core/hypolinks.ts (moveOffer, moveByDecision, agentMoves, undoMove, MOVE_IS_USERS, baptismTasks HYPOTHESIS_BAPTISM_ORIGIN), src/core/decide.ts (POST device/hypothesis/H/move do: move|keep|undo; move.changed, move.none, move.refused), src/commands/analysis.ts hypothesis move · src/core/waiting.ts W-M, W-MV (kind move, moved; APP_SHOWS_MOVE) · assets/lang/cs.json ui.hypothesis.move.offer, ui.waiting.move, ui.waiting.moved, ui.wait.move.*, ui.wait.moved.*, ui.decide.refused.move*, hypothesis.baptism.* · strom help hypothesis move · app:9e7a0199, fc5d2c76 src/ui/hypothesis-move-ui.ts, src/child-move.ts · strings.ts research.childMove.* · CHANGELOG.cs.md 1.44.0, 3.39.0 -->
+
 <a id="R10.4"></a>
 ## R10.4 A family outside the tree waits for a proven link
 

@@ -40,6 +40,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R2.2.2 | R2-lines-and-queue.md | výzkum 1.1.0 | platí | Vyprávění na řadě | A story is due | Erzählung an der Reihe | Opowieść na kolei |
 | R2.2.3 | R2-lines-and-queue.md | výzkum 1.9.0 | platí | Úkoly, které čekají mimo frontu | Tasks that wait outside the queue | Aufgaben, die außerhalb der Warteschlange warten | Zadania, które czekają poza kolejką |
 | R2.2.4 | R2-lines-and-queue.md | výzkum 1.35.0 | platí | Další úkol téže knihy: `queue.sameBook` | The next task of the same book: `queue.sameBook` | Die nächste Aufgabe desselben Buchs: `queue.sameBook` | Następne zadanie tej samej księgi: `queue.sameBook` |
+| R2.2.5 | R2-lines-and-queue.md | výzkum 1.44.0 | platí | Úkoly k přehodnocení po změně stromu | Tasks to reconsider after a change of the tree | Aufgaben zur Überprüfung nach einer Änderung des Baums | Zadania do ponownej oceny po zmianie drzewa |
 | R2.3 | R2-lines-and-queue.md | výzkum 1.25.0 | platí | Práce mimo linie | Work off the lines | Arbeit außerhalb der Linien | Praca poza liniami |
 | R2.3.1 | R2-lines-and-queue.md | výzkum 1.26.0 | platí | Volba pro jednu větev a jeden úkol | A choice for one branch and one task | Wahl für einen Zweig und eine Aufgabe | Wybór dla jednej gałęzi i jednego zadania |
 | R2.3.2 | R2-lines-and-queue.md | výzkum 1.26.0 | platí | Rostoucí větev dostane návrh linie | A growing branch gets a line proposed | Ein wachsender Zweig bekommt einen Vorschlag für eine Linie | Rosnąca gałąź dostaje propozycję linii |
@@ -119,6 +120,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R6.3.3 | R6-awaiting-action.md | výzkum 1.26.0 | platí | Větve mimo linie | Branches off the lines | Zweige außerhalb der Linien | Gałęzie poza liniami |
 | R6.3.4 | R6-awaiting-action.md | výzkum 1.28.0 | platí | Hypotézy k rozhodnutí | Hypotheses to decide | Hypothesen zu entscheiden | Hipotezy do rozstrzygnięcia |
 | R6.3.5 | R6-awaiting-action.md | výzkum 1.38.0 | platí | Přišlo to z rodokmenu? | Did this come from a family tree? | Stammt das aus einem Stammbaum? | Czy to pochodzi z drzewa genealogicznego? |
+| R6.3.6 | R6-awaiting-action.md | výzkum 1.44.0, aplikace 3.39.0 | platí | Úkoly k přehodnocení | Tasks to reconsider | Aufgaben zur Überprüfung | Zadania do ponownej oceny |
 | R6.4 | R6-awaiting-action.md | výzkum 1.14.0 | platí | Skupiny a pořadí | Groups and order | Gruppen und Reihenfolge | Grupy i kolejność |
 | R6.4.1 | R6-awaiting-action.md | výzkum 1.37.0 | platí | Co nejvíc pomůže | What helps most | Was am meisten hilft | Co najbardziej pomoże |
 | R6.5 | R6-awaiting-action.md | výzkum 1.14.0 | platí | Co jde vyřídit kde | What can be dealt with where | Was sich wo erledigen lässt | Co można załatwić gdzie |
@@ -229,6 +231,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R10.3.1 | R10-people-and-hypotheses.md | výzkum 1.0.0 | platí | Rozhodnutí hypotézy | Deciding a hypothesis | Entscheidung einer Hypothese | Rozstrzygnięcie hipotezy |
 | R10.3.2 | R10-people-and-hypotheses.md | výzkum 1.29.0, aplikace 3.25.0 | platí | Kdo rozhoduje hypotézy: člověk, nebo AI | Who decides the hypotheses: the user or the AI | Wer die Hypothesen entscheidet: der Mensch oder die KI | Kto rozstrzyga hipotezy: człowiek czy AI |
 | R10.3.3 | R10-people-and-hypotheses.md | výzkum 1.31.0, aplikace 3.27.0 | platí | Hypotéza rozhodnutá v aplikaci Strom | A hypothesis decided in the Strom app | Eine in der App Strom entschiedene Hypothese | Hipoteza rozstrzygnięta w aplikacji Strom |
+| R10.3.4 | R10-people-and-hypotheses.md | výzkum 1.44.0, aplikace 3.39.0 | platí | Přesun dítěte po rozhodnutí hypotézy | Moving a child after a hypothesis is decided | Verschieben eines Kindes nach der Entscheidung einer Hypothese | Przeniesienie dziecka po rozstrzygnięciu hipotezy |
 | R10.4 | R10-people-and-hypotheses.md | výzkum 1.9.0 | platí | Rodina mimo strom čeká na doloženou vazbu | A family outside the tree waits for a proven link | Eine Familie außerhalb des Stammbaums wartet auf eine belegte Verbindung | Rodzina poza drzewem czeka na udokumentowane powiązanie |
 | R10.5 | R10-people-and-hypotheses.md | výzkum 1.0.0 | platí | Jména osoby | A person's names | Die Namen einer Person | Imiona i nazwiska osoby |
 | R10.5.1 | R10-people-and-hypotheses.md | výzkum 1.18.0 | platí | Chybné jméno a poznámka se odvolají | A wrong name and a note are retracted | Ein falscher Name und eine Notiz werden zurückgezogen | Błędne imię i notatka zostają wycofane |
@@ -661,6 +664,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S2.3.1 | S2-edits-from-the-app.md | aplikace 3.29.0, výzkum 1.34.0 | koncept | Hlavní citace a odebraná citace z aplikace | The main citation and a removed citation from the app | Hauptzitat und entferntes Zitat aus der App | Cytat główny i usunięty cytat z aplikacji |
 | S2.3.2 | S2-edits-from-the-app.md | výzkum 1.35.0 | platí | Poznámka účastníka z aplikace | A participant's note from the app | Notiz eines Beteiligten aus der App | Notatka uczestnika z aplikacji |
 | S2.3.3 | S2-edits-from-the-app.md | výzkum 1.38.0 | platí | Pořadí sňatků z aplikace | The order of marriages from the app | Reihenfolge der Ehen aus der App | Kolejność małżeństw z aplikacji |
+| S2.3.4 | S2-edits-from-the-app.md | výzkum 1.44.0 | platí | Odebrané a přepsané v aplikaci: poznámky, jména, vyprávění, materiály a pramen | Removed and rewritten in the app: notes, names, stories, materials and a source | In der App Entferntes und Überschriebenes: Notizen, Namen, Erzählungen, Materialien und Quelle | Usunięte i nadpisane w aplikacji: notatki, imiona, opowieści, materiały i źródło |
 | S2.4 | S2-edits-from-the-app.md | výzkum 1.12.0 | platí | Archiv Stromu a výzkum bez agenta | A Strom archive and a research without an agent | Strom-Archiv und Forschung ohne Agent | Archiwum Strom i badanie bez agenta |
 | S2.5 | S2-edits-from-the-app.md | aplikace 3.11.0, výzkum 1.12.0 | platí | Co výzkum nepřijme | What the research does not accept | Was die Forschung nicht annimmt | Czego badanie nie przyjmie |
 | S2.5.1 | S2-edits-from-the-app.md | aplikace 3.29.0, výzkum 1.34.0 | koncept | Nepřevzaté změny jmenovitě | Changes not taken, by name | Nicht übernommene Änderungen einzeln | Nieprzyjęte zmiany z nazwy |

@@ -259,6 +259,47 @@ z aplikace, čtení snímků a návrh znění přepisu (skupina **K rozhodnutí 
 
 <!-- zdroj: research:dec54543 src/core/waiting.ts (kind import, group app, section decide), src/cli/menu-waiting.ts (sync as-import --apply|--own) · assets/lang/cs.json ui.waiting.import, ui.wait.kind.import · app:strings.ts live.importAsk -->
 
+<a id="R6.3.6"></a>
+### R6.3.6 Úkoly k přehodnocení
+
+Úkoly, které změna ve stromu označila k přehodnocení ([R2.2.5](R2-lines-and-queue.md#R2.2.5)), čekají ve skupině
+**Úkoly k přehodnocení**. Terminál ji ukáže jako jednu položku s počtem a příkazem („3 úkoly k přehodnocení po změně
+ve stromu: strom task list --review“), aplikace Strom úkol po úkolu.
+
+- **V aplikaci:** **K vyřízení** → **Úkoly k přehodnocení** („5 úkolů · 3 s návrhem agenta“). U každého úkolu jeho
+  znění, kdy byl založen, co se od té doby změnilo (**Od založení:** „Hypotéza H… rozhodnuta: …“, „Rozpor X…
+  vyřešen“, „Osoby sloučeny: …“, „Osoba odpojena: …“, „Stejný úkol: T…“, „Údaj doložen: …“, „Kniha prohledána bez
+  nálezu: …“) a návrh agenta s důvodem (ponechat, vzdát, upravit znění s **Nové znění:**, sloučit s T…, obnovit).
+  - **Volby:** první je návrh agenta, pak ostatní: **Ponechat**, **Vzdát**, **Upravit znění**, **Sloučit s T…**;
+    u vzdaného úkolu **Obnovit** a **Nechat vzdaný**. Úkol bez návrhu: „Bez návrhu – Přehodnotit agentem, nebo
+    rozhodnout rovnou.“;
+  - **víc naráz:** vybrané úkoly (**Co s vybranými**) a **Vše podle návrhu** s potvrzením „Provést návrhy u 5 úkolů?
+    … · Přeskočí se 1.“ Úkol člověka a úkol bez návrhu se přeskočí. Výběr jde jen v jedné skupině (rozpory,
+    hypotézy, nebo úkoly k přehodnocení);
+  - **úkol člověka** má štítek „úkol člověka – zůstává ve frontě“; jeho vzdání se ptá: „Vzdát úkol člověka T…?
+    Zmizí i z fronty.“;
+  - každé rozhodnutí jde vrátit (**Zpět**); když se úkoly mezitím změnily: „Vrátit už nejde: úkoly se mezitím
+    změnily.“ Na úkolu, na kterém agent právě pracuje, se rozhoduje, až skončí.
+- **Přehodnotit agentem** s odhadem („asi 3–7 min“) založí běh agenta. Když v terminálu výzkumu nic neběží, spustí
+  ho rovnou tam („Přehodnocení se spouští v terminálu výzkumu…“); jinak běh čeká („Přehodnocení čeká na spuštění…“)
+  a **Spustit teď** ho pustí v terminálu výzkumu. Během běhu „Přehodnocuje se 2 z 5“ (u úkolu „Agent ho teď
+  přehodnocuje…“) a **Zastavit**; přehodnocení, které výzkum spustil sám, „Výzkum přehodnocuje sám před další
+  prací: 2 z 5“. Na konci „Návrhy k 5 úkolům jsou hotové.“ Výzkum bez agenta: „tento výzkum teď agenta nemá“.
+- **Jinde v aplikaci:**
+  - **Fronta** řekne „Mimo frontu do přehodnocení: 5“ s **Ukázat ›**; úkol člověka, který ve frontě zůstává, má
+    štítek **k přehodnocení**;
+  - **Tabulka:** bublina osoby vypíše její úkoly k přehodnocení se štítkem **k přehodnocení** a **Přehodnotit ›**;
+  - karta rozhodnuté hypotézy: „Rozhodnutí označilo 3 úkoly k přehodnocení ›“ otevře skupinu;
+  - **telefon a další zařízení:** skupina **K přehodnocení** v **Čeká** s **Vše podle návrhu** a volbami u úkolů;
+    běh agenta jen na počítači („Přehodnotit agentem jde na počítači s výzkumem.“).
+- **Hranice:** rozhoduje jen člověk; agent jen navrhuje. Aplikace starší než 3.39.0 dostane jen položku s příkazem do
+  terminálu. Výzkum starší než 1.44.0 úkoly neoznačuje a skupina není. V Archivu Stromu skupina není.
+- **Ovládání:** aplikace: **K vyřízení** → **Úkoly k přehodnocení**; terminál: **Co čeká**, `strom task review`
+  ([R2.2.5](R2-lines-and-queue.md#R2.2.5)).
+- **Platí od:** výzkum 1.44.0 s aplikací 3.39.0
+
+<!-- zdroj: research:14b7bc31 src/core/waiting.ts (W-review, wait.group.review, section decide; ne v archivu; APP_READS_REVIEW) · assets/lang/cs.json review.waiting · app:af618ee2, 3399dcde, a7bedeb3, 7231e600, 3a4d8971, fc5d2c76, 1dfba24f src/ui/review-waiting-ui.ts (volby podle návrhu :1070–1088, Vše podle návrhu, askHuman), src/ui/table-view/table-research-bubble.ts (reconsider), src/ui/person-research-ui.ts cardLine, src/ui/phone-research-ui.ts, src/ui/phone-review.ts · strings.ts research.reconsider.*, decideOneGroup · CHANGELOG.cs.md 3.39.0 „Odpověď na úkol a úkoly k přehodnocení v aplikaci“ -->
+
 <a id="R6.4"></a>
 ## R6.4 Skupiny a pořadí
 

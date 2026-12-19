@@ -281,6 +281,50 @@ transkrypcje**, zob. [R3.4.1](R3-verification-and-citation.md#R3.4.1)). Decyzje 
 
 <!-- zdroj: research:dec54543 src/core/waiting.ts (kind import, group app, section decide), src/cli/menu-waiting.ts (sync as-import --apply|--own) · assets/lang/cs.json ui.waiting.import, ui.wait.kind.import · app:strings.ts live.importAsk -->
 
+<a id="R6.3.6"></a>
+### R6.3.6 Zadania do ponownej oceny
+
+Zadania, które zmiana w drzewie oznaczyła do ponownej oceny ([R2.2.5](R2-lines-and-queue.md#R2.2.5)), czekają
+w grupie **Zadania do ponownej oceny**. Terminal pokaże ją jako jedną pozycję z liczbą i poleceniem („3 zadania do
+ponownej oceny po zmianie w drzewie: strom task list --review”), aplikacja Strom zadanie po zadaniu.
+
+- **W aplikacji:** **Czeka na załatwienie** → **Zadania do ponownej oceny** („5 zadań · 3 z propozycją agenta”). Przy
+  każdym zadaniu jego treść, kiedy zostało utworzone, co się od tego czasu zmieniło (**Od utworzenia:** „Hipoteza H…
+  rozstrzygnięta: …”, „Sprzeczność X… rozstrzygnięta”, „Osoby scalone: …”, „Osoba odłączona: …”, „To samo zadanie:
+  T…”, „Fakt udokumentowany: …”, „Księga przeszukana bez wyniku: …”) i propozycja agenta z powodem (zachować,
+  porzucić, zmienić treść z **Nowa treść:**, scalić z T…, przywrócić).
+  - **Opcje:** pierwsza jest propozycja agenta, potem pozostałe: **Zachowaj**, **Porzuć**, **Zmień treść**, **Scal
+    z T…**; przy porzuconym zadaniu **Przywróć** i **Zostaw porzucone**. Zadanie bez propozycji: „Bez propozycji –
+    oceń z agentem albo zdecyduj od razu.”;
+  - **kilka naraz:** zaznaczone zadania (**Co z zaznaczonymi**) i **Wszystko wg propozycji** z potwierdzeniem
+    „Wykonać propozycje dla 5 zadań? … · Pominięte: 1.” Zadanie człowieka i zadanie bez propozycji zostają pominięte.
+    Zaznaczać można tylko w jednej grupie (sprzeczności, hipotezy albo zadania do ponownej oceny);
+  - **zadanie człowieka** ma etykietę „zadanie człowieka – zostaje w kolejce”; jego porzucenie pyta: „Porzucić
+    zadanie człowieka T…? Zniknie też z kolejki.”;
+  - każdą decyzję można cofnąć (**Cofnij**); gdy zadania w międzyczasie się zmieniły: „Nie da się już cofnąć:
+    zadania zmieniły się w międzyczasie.” O zadaniu, nad którym agent właśnie pracuje, decyduje się, gdy skończy.
+- **Oceń ponownie z agentem** z szacunkiem („ok. 3–7 min”) tworzy przebieg agenta. Gdy w terminalu badania nic nie
+  trwa, uruchomi go od razu tam („Ocena uruchamia się w terminalu badania…”); inaczej przebieg czeka („Ocena czeka
+  na start…”), a **Uruchom teraz** uruchomi go w terminalu badania. W trakcie przebiegu „Ocenianie: 2 z 5” (przy
+  zadaniu „Agent właśnie je ocenia…”) i **Zatrzymaj**; ponowna ocena, którą badanie uruchomiło samo, „Badanie ocenia
+  samo przed dalszą pracą: 2 z 5”. Na końcu „Propozycje do 5 zadań są gotowe.” Badanie bez agenta: „to badanie nie
+  ma teraz agenta”.
+- **Gdzie indziej w aplikacji:**
+  - **Kolejka** powie „Poza kolejką do ponownej oceny: 5” z **Pokaż ›**; zadanie człowieka, które w kolejce zostaje,
+    ma etykietę **do oceny**;
+  - **Tabela:** dymek osoby wypisze jej zadania do ponownej oceny z etykietą **do oceny** i **Oceń ›**;
+  - karta rozstrzygniętej hipotezy: „Rozstrzygnięcie oznaczyło 3 zadania do ponownej oceny ›” otworzy grupę;
+  - **telefon i inne urządzenia:** grupa **Do oceny** w **Czeka** z **Wszystko wg propozycji** i opcjami przy
+    zadaniach; przebieg agenta tylko na komputerze („Ocena z agentem działa na komputerze z badaniem.”).
+- **Granice:** rozstrzyga tylko człowiek; agent tylko proponuje. Aplikacja starsza niż 3.39.0 dostanie tylko pozycję
+  z poleceniem do terminala. Badanie starsze niż 1.44.0 zadań nie oznacza i grupy nie ma. W Archiwum Strom grupy nie
+  ma.
+- **Obsługa:** aplikacja: **Czeka na załatwienie** → **Zadania do ponownej oceny**; terminal: **Co czeka**,
+  `strom task review` ([R2.2.5](R2-lines-and-queue.md#R2.2.5)).
+- **Obowiązuje od:** badanie 1.44.0 z aplikacją 3.39.0
+
+<!-- zdroj: research:14b7bc31 src/core/waiting.ts (W-review, wait.group.review, section decide; ne v archivu; APP_READS_REVIEW) · assets/lang/cs.json review.waiting · app:af618ee2, 3399dcde, a7bedeb3, 7231e600, 3a4d8971, fc5d2c76, 1dfba24f src/ui/review-waiting-ui.ts (volby podle návrhu :1070–1088, Vše podle návrhu, askHuman), src/ui/table-view/table-research-bubble.ts (reconsider), src/ui/person-research-ui.ts cardLine, src/ui/phone-research-ui.ts, src/ui/phone-review.ts · strings.ts research.reconsider.*, decideOneGroup · CHANGELOG.cs.md 3.39.0 „Odpověď na úkol a úkoly k přehodnocení v aplikaci“ -->
+
 <a id="R6.4"></a>
 ## R6.4 Grupy i kolejność
 

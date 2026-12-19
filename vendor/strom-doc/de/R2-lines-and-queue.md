@@ -208,7 +208,9 @@ Eine Aufgabe wird nicht genommen, solange:
 - die Bilder des Buches fehlen, das sie lesen soll, und auf die Entscheidung gewartet wird, wie sie zu beschaffen
   sind;
 - das Archiv, aus dem sie liest, vorübergehend nicht erreichbar ist;
-- sie außerhalb der Linien liegt und die Wahl **nie** gilt ([R2.3](#R2.3)).
+- sie außerhalb der Linien liegt und die Wahl **nie** gilt ([R2.3](#R2.3));
+- eine Änderung im Stammbaum sie zur Überprüfung markiert hat und der Mensch noch nicht entschieden hat
+  ([R2.2.5](#R2.2.5)); die Aufgabe eines Menschen bleibt in der Warteschlange.
 
 Unterlagen (eine Aufgabe der Art Unterlagen) und eine begonnene Aufgabe warten nie.
 
@@ -242,6 +244,65 @@ sie von der Festplatte.
 - **Gilt seit:** Forschung 1.35.0
 
 <!-- zdroj: research:b1749433 src/core/queue.ts SAME_BOOK_MAX 5, sameBookTurn (ended[0], kniha se snímky: setsWithImages count > 0; inRow < 5), rankTasks inBook (!blocked, !forHistory), cmp (za a.blocked a lineRank u priority, před score), why „the same book as the last session …“ · src/core/mediaindex.ts setsWithImages · src/core/config.ts queue.sameBook (no výchozí) · CHANGELOG.cs.md 1.35.0 -->
+
+<a id="R2.2.5"></a>
+### R2.2.5 Aufgaben zur Überprüfung nach einer Änderung des Baums
+
+Eine Aufgabe entsteht aus dem, was der Stammbaum am Tag ihres Anlegens wusste. Ändert sich der Stammbaum danach,
+markiert strom selbst, kostenlos und ohne Agenten, die offenen Aufgaben, die die Änderung betrifft, als „neu zu
+bewerten“, mit dem Grund. Eine markierte Aufgabe wartet außerhalb der Warteschlange, bis der Mensch sie behält,
+aufgibt oder den Vorschlag des Agenten annimmt. So startet keine unnötige Sitzung.
+
+| Änderung im Stammbaum | Welche offenen Aufgaben sie markiert | Grund bei der Aufgabe |
+|---|---|---|
+| Hypothese entschieden, aufgegeben oder wieder geöffnet | Aufgaben zur Hypothese oder zu ihren Personen | Hypothese H… entschieden: B / aufgegeben / wieder geöffnet |
+| Widerspruch gelöst | Aufgaben zum Widerspruch oder zu seinen Personen | Widerspruch X… gelöst |
+| Personen zusammengeführt | Aufgaben der zusammengeführten Person | P… zusammengeführt mit P… |
+| Person aus dem Stammbaum genommen oder in keiner Familie mehr | Aufgaben zu ihr | P… vom Stammbaum gelöst |
+| Aufgabe erledigt | offene Aufgaben derselben Arbeit | dieselbe Arbeit wie T… |
+| Buch ohne Fund durchsucht | andere Aufgaben desselben Buchs und derselben Personen | vergeblich durchsucht (Buch) |
+| Angabe durch das Original belegt | Aufgaben, die diese Angabe (E…) nennen | E… durch das Original belegt |
+
+- **Prüft der Code:**
+  - **dieselbe Arbeit:** dieselbe Ebene, mindestens eine gemeinsame Person und eine Frage, die gleich lautet, oder fast
+    gleich, wenn beide im Buch sind; wie bei `strom task add` ([R2.2](#R2.2)). Mehrere Fragen zu einer Person in einem
+    Buch (Taufe, Eheschließung) sind nicht dieselbe Arbeit. `strom task done` zählt solche Aufgaben auf („open tasks
+    of the same work: …“);
+  - ein Kind, das von einer Familie in eine andere verschoben wurde, bleibt im Stammbaum; seine Aufgaben werden nicht
+    markiert;
+  - die Markierung hält höchstens die letzten 10 Änderungen; eine weitere Änderung derselben Aufgabe wird angefügt.
+    Das Strom-Archiv markiert nichts;
+  - **Aufgaben eines Menschen** (Anweisung des Menschen, Unterlagen, gesendete Anfrage) bekommen die Markierung,
+    bleiben aber an ihrem Platz in der Warteschlange. Sie werden nur einzeln aufgegeben und zusammengeführt, nie
+    gesammelt nach Vorschlag;
+  - eine **behaltene** Aufgabe verliert die Markierung, und dieselbe Änderung markiert sie nicht wieder; eine andere
+    schon;
+  - eine **aufgegebene** Aufgabe trägt den Grund nach der letzten Änderung; aufgegeben hat sie der Mensch. Wird die
+    Hypothese, derentwegen sie aufgegeben wurde, danach anders entschieden (oder wieder geöffnet), bekommt die
+    aufgegebene Aufgabe den Vorschlag **wiederherstellen**;
+  - jede Entscheidung (auch über mehrere Aufgaben auf einmal) lässt sich als Ganzes zurücknehmen, solange sich die
+    Aufgaben inzwischen nicht geändert haben.
+- **Überprüfung durch den Agenten:** `strom task review` legt einen Lauf des Agenten über die markierten Aufgaben
+  ohne Vorschlag an und stellt ihn in der Warteschlange an die erste Stelle; `strom run` nimmt ihn. Der Agent
+  arbeitet nur mit dem Stammbaum (kein Archiv, keine Bilder, kein Web) und schlägt nur vor: behalten, umformulieren
+  (neuer Wortlaut), aufgeben oder mit einer anderen offenen Aufgabe zusammenführen, jeweils mit einem Satz, warum. Es
+  entscheidet der Mensch. Ein Lauf nimmt höchstens 60 Aufgaben, den Rest der nächste. `--dry` sagt, wie viele
+  Aufgaben und eine Schätzung der Minuten Arbeit des Agenten, und schreibt nichts; `--stop` stellt einen wartenden
+  Lauf zurück, ein begonnener läuft zu Ende, und die fertigen Vorschläge bleiben.
+- **Von selbst vor `strom run`:** warten mindestens 3 markierte Aufgaben ohne Vorschlag, markiert seit der letzten
+  Überprüfung, und wartet oder läuft keine Überprüfung, stellt `strom run` zuerst eine Überprüfung ein: „T…:
+  3 Aufgaben durch eine Änderung im Stammbaum markiert — zuerst neu bewertet (nur Vorschläge)“. Das gilt nicht für
+  einen Lauf mit ausgewählten Aufgaben, einer Linie, nur Ortsgeschichte oder nur Orten.
+- **In der Sitzung:** das Briefing zur Aufgabe nennt, was sich seit ihrem Anlegen geändert hat: entschiedene
+  Hypothesen, gelöste Widersprüche und Angaben ihrer Personen, belegt durch eine seitdem gefundene Quelle (höchstens
+  8 Zeilen, die neuesten zuerst). Der Agent gibt so eine unnötige Aufgabe ohne Arbeit im Archiv zurück.
+- **Bedienung:** Terminal: `strom task list --review` (Aufgaben, Änderungen und Vorschläge), `strom task review`
+  (Lauf des Agenten, `--dry`, `--stop`), `--keep T…`, `--drop T…`, `--apply [T…]` (nach Vorschlag; ohne Nummern alle
+  mit Vorschlag), `--undo <id>` (die id nennt jede Entscheidung); Menü **Was wartet** → **Aufgaben neu zu bewerten**.
+  App: [R6.3.6](R6-awaiting-action.md#R6.3.6).
+- **Gilt seit:** Forschung 1.44.0
+
+<!-- zdroj: research:14b7bc31, 9d132914 src/core/taskreview.ts (REVIEW_KINDS, marksOf: hypothesis, conflict, merge, detach — dítě v jiné rodině ne, task.done → duplicate, searched — negativní hledání úkolu v knize, proven — úkoly jmenující E…; CHANGES_MAX 10, isHumanTask instruction/intake/sent, awaitsReview, sameWork SAME_QUESTION/SAME_QUESTION_IN_BOOK, decideReview keep/drop/proposal, dropReason, restore u hypotézy rozhodnuté jinak, undoReview, RUN_TASKS_MAX 60, AUTO_REVIEW_FROM 3, autoReviewRun, stopReviewRun, reviewEstimate, changedSince max 8) · src/core/queue.ts awaitsReview mimo frontu · src/commands/session.ts step review · src/commands/tasks.ts task done openLikeDone · src/brief/taskreview.ts REVIEW_WEB_RULE · assets/lang/cs.json ui.taskreview.* · strom help task review · CHANGELOG.cs.md 1.44.0 „Přehodnocení úkolů“ -->
 
 <a id="R2.3"></a>
 ## R2.3 Arbeit außerhalb der Linien
