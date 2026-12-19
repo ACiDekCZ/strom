@@ -312,6 +312,9 @@ describe('POST /conflict/apply and the state of each answer', () => {
         expect(await answer(400, { code: 'conflict.body', error: 'value  is not a date' })).toEqual({ kind: 'refused', reason: 'value is not a date' });
         expect(await answer(403, { code: 'device.computer-only' })).toEqual({ kind: 'refused', reason: '' });
         expect(await answer(401, { code: 'device.unpaired' })).toBe('unpaired');
+        // The research's own refusals (its answer of 20 Dec): a decision without a value, a research only to read.
+        expect(await answer(409, { code: 'conflict.no-value', error: 'the decision has no value' })).toEqual({ kind: 'refused', reason: 'the decision has no value' });
+        expect(await answer(403, { code: 'conflict.readonly', reasonCode: 'seal', error: 'sealed' })).toEqual({ kind: 'refused', reason: 'sealed' });
         // No answer at all (the bridge gone): to send again.
         expect(conflictFixStateOf(await applyConflict(BASE, 'X0007', '1813', '1812', { fetchImpl: fakeFetch([]).impl, sleep: async () => {} }), '1813'))
             .toEqual({ kind: 'retry', error: 'net' });
