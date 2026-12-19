@@ -155,7 +155,12 @@ export function issueTargets(issue: ValidationIssue, data: StromData,
         if (!uid) return [];
         return [...ids.flatMap(id => P(id, 'partner', uid)), ...U('p2')];
     }
-    if (t === 'possibleDuplicate') return ids.flatMap(id => P(id, 'name'));
+    if (t === 'possibleDuplicate' || t === 'sameNameSibling') return ids.flatMap(id => P(id, 'name'));
+    // Spec 196: the date an alternative record differs from, both siblings' births, the wife's birth surname.
+    if (t === 'altBirthDiffers') return P(ids[0], 'bDate');
+    if (t === 'altDeathDiffers') return P(ids[0], 'dDate');
+    if (t === 'siblingsTooClose') return ids.flatMap(id => P(id, 'bDate'));
+    if (t === 'surnameAsHusband') return [...P(ids[0], 'name'), ...P(ids[0], 'birthSurname')];
     return [];
 }
 

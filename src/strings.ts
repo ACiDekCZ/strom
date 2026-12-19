@@ -8652,6 +8652,12 @@ const stringsEN = {
         valPartnerAgeGap: 'Extreme age difference between partners',
         valPossibleDuplicate: 'Possible duplicate person (same name and birth year)',
         valMarriageOrderClash: 'Marriage order set by hand does not match the dates',
+        // Spec 196: an alternative record of the birth or death, siblings, a surname after the husband
+        valAltBirthDiffers: 'Alternative birth record with another date',
+        valAltDeathDiffers: 'Alternative death record with another date',
+        valSameNameSibling: 'Siblings with the same given name (no death of the elder before the younger\'s birth)',
+        valSiblingsTooClose: 'Siblings born less than 9 months apart (same mother)',
+        valSurnameAsHusband: 'Birth surname may be the husband\'s surname (no father in the tree)',
         // Houses (spec 145 T9)
         valHouseNumbersOverlap: 'House numbers overlap in time',
         valHouseNumberNoTown: 'House number without a town',
@@ -24838,6 +24844,11 @@ const stringsCZ: StringsType = {
         valPartnerAgeGap: 'Extrémní věkový rozdíl partnerů',
         valPossibleDuplicate: 'Možná duplicitní osoba (stejné jméno a rok narození)',
         valMarriageOrderClash: 'Ruční pořadí sňatků neodpovídá datům',
+        valAltBirthDiffers: 'Alternativní záznam narození s jiným datem',
+        valAltDeathDiffers: 'Alternativní záznam úmrtí s jiným datem',
+        valSameNameSibling: 'Sourozenci se stejným křestním jménem (starší bez úmrtí před narozením mladšího)',
+        valSiblingsTooClose: 'Sourozenci narození méně než 9 měsíců od sebe (stejná matka)',
+        valSurnameAsHusband: 'Rodné příjmení může být příjmení po manželovi (otec není ve stromu)',
         // Domy (spec 145 T9)
         valHouseNumbersOverlap: 'Čísla domu se překrývají v čase',
         valHouseNumberNoTown: 'Číslo domu bez obce',
@@ -40688,6 +40699,11 @@ const stringsDE: StringsType = {
         valPartnerAgeGap: 'Extremer Altersunterschied zwischen Partnern',
         valPossibleDuplicate: 'Mögliche doppelte Person (gleicher Name und Geburtsjahr)',
         valMarriageOrderClash: 'Von Hand gesetzte Reihenfolge der Ehen passt nicht zu den Daten',
+        valAltBirthDiffers: 'Alternativer Geburtseintrag mit anderem Datum',
+        valAltDeathDiffers: 'Alternativer Sterbeeintrag mit anderem Datum',
+        valSameNameSibling: 'Geschwister mit gleichem Vornamen (kein Tod des Älteren vor der Geburt des Jüngeren)',
+        valSiblingsTooClose: 'Geschwister weniger als 9 Monate nacheinander geboren (gleiche Mutter)',
+        valSurnameAsHusband: 'Geburtsname ist vielleicht der Name des Ehemanns (kein Vater im Stammbaum)',
         // Häuser (spec 145 T9)
         valHouseNumbersOverlap: 'Hausnummern überschneiden sich zeitlich',
         valHouseNumberNoTown: 'Hausnummer ohne Ort',

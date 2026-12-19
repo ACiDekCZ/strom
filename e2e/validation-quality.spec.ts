@@ -501,7 +501,8 @@ test.describe('validation: the research\'s verdicts on possible duplicates', () 
         await openGroup(modal, 'possibleDuplicate');
         expect(await dupOrder(modal)).toEqual(['Josef', 'Karel', 'Antonín', 'Tomáš']);
         await expect(dup.locator('.vq-group-count')).toHaveText('4');
-        await expect(sectionHead(modal, 'trace').locator('.vq-section-count')).not.toHaveText('5');
+        // The four pairs and the lead of Marie's surname (her husband's, no father: spec 196 K4.1), not the merged pair.
+        await expect(sectionHead(modal, 'trace').locator('.vq-section-count')).toHaveText('5');
 
         const rows = dupRows(modal);
         await expect(rows.nth(0).locator('.vq-verdict-tag')).toHaveText('Probably the same person');

@@ -10,7 +10,8 @@ import { dataUrlImageSize, isHeldPortraitCropShape, isPortraitRegionSquare, isPo
 import { collectPlaces } from './places.js';
 import { allMedia, filterMedia, mediaSourceId, personMedia, personMediaById } from './media.js';
 import { godparentLeads } from './godparents.js';
-import { strings } from './strings.js';
+import { strings, getStringsForLang } from './strings.js';
+import { feminineFormIn, surnameKey } from './surnames.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { readRecordedAge, recordedAgeGap } from './recorded-age.js';
 import { findDivergentShares, findSeparateSameEvents } from './shared-events.js';
@@ -179,12 +180,16 @@ export function validateTreeData(data: StromData, opts: ValidationOptions = {}):
     checkCrossbranchAnomalies(data, addIssue);
     checkLifeEvents(data, addIssue);
     checkDateConsistency(data, addIssue);
+    checkAltRecords(data, addIssue);
+    checkSameNameSiblings(data, addIssue);
+    checkSiblingsTooClose(data, addIssue);
     checkPhotoData(data, addIssue);
     checkSourceIntegrity(data, addIssue);
     // The checks that give only information: not run for a summary (a tree with many people of
     // one name would otherwise build all their pairs only to count none of them).
     if (!opts.summary) {
         checkPossibleDuplicates(data, addIssue);
+        checkSurnameAsHusband(data, addIssue);
         checkPlaceSpellings(data, addIssue);
         checkRecurringGodparents(data, addIssue);
     }
@@ -1287,13 +1292,17 @@ function checkDateConsistency(data: StromData, addIssue: AddIssue): void {
             const evDate = parseFlexDate(ev.date);
             if (!evDate) continue;
             const label = ev.type === 'custom' ? (ev.customLabel?.trim() || 'custom') : ev.type;
-            if (certainlyBefore(evDate, birth)) {
+            // An alternative record of the birth or death (spec 196 K1.1) is told by
+            // altBirthDiffers / altDeathDiffers, not as an event out of the lifespan
+            // (the research reads it as a second BIRT / DEAT, never after the death).
+            const alt = altRecordOf(ev);
+            if (alt !== 'birth' && certainlyBefore(evDate, birth)) {
                 addIssue('warning', 'eventBeforeBirth', `${name}: event dated before birth`,
                     [personId], undefined, `${label} ${ev.date} < * ${person.birthDate}`, undefined, { field: ev.type });
             }
             // Burial, cremation, exhumation, probate and a will's reading
             // naturally come after death; anything else is suspicious.
-            if (!AFTER_DEATH_EVENT_TYPES.has(ev.type) && certainlyBefore(death, evDate)) {
+            if (alt !== 'death' && !AFTER_DEATH_EVENT_TYPES.has(ev.type) && certainlyBefore(death, evDate)) {
                 addIssue('warning', 'eventAfterDeath', `${name}: event dated after death`,
                     [personId], undefined, `${label} ${ev.date} > † ${person.deathDate}`,
                     undefined, { year: earliestYear(evDate), field: ev.type });
@@ -1689,6 +1698,262 @@ function checkPossibleDuplicates(data: StromData, addIssue: AddIssue): void {
     }
 }
 
+// ==================== CHECKS OF SPEC 196 (K1.1, K2.1, K3.1, K4.1) ====================
+// The research's `strom check` gives the same findings (test/fixtures/quality/cases.json).
+
+/** A date as the days it can mean, read as loosely as monthRange reads it (spec 196 §A): [first, last] day numbers. */
+function dayRange(d: FlexDate): { first: number; last: number } {
+    const startFirst = dayNumber(d.year, d.month ?? 1, d.day ?? 1);
+    const startLast = d.day !== undefined ? dayNumber(d.year, d.month!, d.day) : lastDayOf(d.year, d.month ?? 12);
+    let first = startFirst, last = startLast;
+    if (d.end) {
+        const e = d.end;
+        first = Math.min(first, dayNumber(e.year, e.month ?? 1, e.day ?? 1));
+        last = Math.max(last, e.day !== undefined ? dayNumber(e.year, e.month!, e.day) : lastDayOf(e.year, e.month ?? 12));
+    }
+    const shifted = (day: number, years: number): number => {
+        const at = new Date(day * DAY_MS);
+        return dayNumber(at.getUTCFullYear() + years, at.getUTCMonth() + 1, at.getUTCDate());
+    };
+    if (d.qualifier === '~') { first = shifted(first, -2); last = shifted(last, 2); }
+    if (d.qualifier === '<') first = shifted(first, -20);
+    if (d.qualifier === '>') last = shifted(last, 20);
+    return { first, last };
+}
+
+const DAY_MS = 86_400_000;
+
+/** Days since 1970-01-01 of a calendar day (proleptic Gregorian; any year, also below 100). A day past the month's end is its last day. */
+function dayNumber(year: number, month: number, day: number): number {
+    const at = new Date(0);
+    at.setUTCFullYear(year, month - 1, 1);
+    return Math.round(at.getTime() / DAY_MS) + Math.min(day, daysInMonth(year, month)) - 1;
+}
+
+function lastDayOf(year: number, month: number): number {
+    return dayNumber(year, month, daysInMonth(year, month));
+}
+
+function daysInMonth(year: number, month: number): number {
+    const at = new Date(0);
+    at.setUTCFullYear(year, month, 0);
+    return at.getUTCDate();
+}
+
+/** The day `months` calendar months after a day; a day past the target month's end is its last day (31 May + 9 → 29 Feb or 28 Feb). */
+function addMonths(day: number, months: number): number {
+    const at = new Date(day * DAY_MS);
+    const total = at.getUTCMonth() + months;
+    return dayNumber(at.getUTCFullYear() + Math.floor(total / 12), (total % 12) + 1, at.getUTCDate());
+}
+
+/** A label compared as written in any language: trimmed, NFC, without case. */
+const labelKey = (label: string): string => label.trim().normalize('NFC').toLowerCase();
+
+let altLabelKeys: { birth: Set<string>; death: Set<string> } | null = null;
+
+/**
+ * The labels of an alternative birth / death record (the second 1 BIRT / 1 DEAT of a file, or "both" of a
+ * merge, strings.gedcomNotes.altBirth / altDeath) in every language the app speaks: a tree imported in one
+ * language is checked in another.
+ */
+function altRecordLabels(): { birth: Set<string>; death: Set<string> } {
+    if (!altLabelKeys) {
+        const langs = ['en', 'cs', 'de', 'pl'] as const;
+        altLabelKeys = {
+            birth: new Set(langs.map(l => labelKey(getStringsForLang(l).gedcomNotes.altBirth))),
+            death: new Set(langs.map(l => labelKey(getStringsForLang(l).gedcomNotes.altDeath))),
+        };
+    }
+    return altLabelKeys;
+}
+
+/** Whether an event is an alternative record of the birth or the death (altRecordLabels), else null. */
+function altRecordOf(ev: { type: string; customLabel?: string }): 'birth' | 'death' | null {
+    if (ev.type !== 'custom' || !ev.customLabel) return null;
+    const labels = altRecordLabels();
+    const key = labelKey(ev.customLabel);
+    return labels.birth.has(key) ? 'birth' : labels.death.has(key) ? 'death' : null;
+}
+
+/**
+ * K1.1: an alternative birth (death) record whose date is certainly another than the person's birth (death):
+ * their days do not overlap (1850 and 12 MAR 1850 do; 12 and 14 MAR 1850 do not). One finding for each
+ * earliest year of the alternative dates. No main date, an alternative without a date, or an open conflict
+ * of the research on the same fact: none (the conflict already shows it).
+ */
+function checkAltRecords(data: StromData, addIssue: AddIssue): void {
+    for (const person of Object.values(data.persons)) {
+        if (!person || person.isPlaceholder || !person.events?.length) continue;
+        const open = new Set((person.research?.conflicts ?? []).filter(c => c.status === 'open').map(c => c.fact.toUpperCase()));
+        for (const side of ['birth', 'death'] as const) {
+            const mainText = side === 'birth' ? person.birthDate : person.deathDate;
+            const main = parseFlexDate(mainText);
+            if (!main || open.has(side === 'birth' ? 'BIRT' : 'DEAT')) continue;
+            const mainDays = dayRange(main);
+            const years = new Set<number>();
+            for (const ev of person.events) {
+                if (altRecordOf(ev) !== side) continue;
+                const alt = parseFlexDate(ev.date);
+                if (!alt) continue;
+                const altDays = dayRange(alt);
+                if (altDays.last >= mainDays.first && altDays.first <= mainDays.last) continue;
+                const year = earliestYear(alt);
+                if (years.has(year)) continue;
+                years.add(year);
+                const name = getPersonName(person);
+                addIssue('warning', side === 'birth' ? 'altBirthDiffers' : 'altDeathDiffers',
+                    `${name}: an alternative ${side} record has another date`, [person.id], undefined,
+                    `${side === 'birth' ? '*' : '†'} ${mainText} / ${ev.date}`, undefined, { year, field: side });
+            }
+        }
+    }
+}
+
+/**
+ * The children of each person by their own (birth) link (spec 196 §A): no rel type or 'biological';
+ * an adoptive, step or foster link makes no siblings. Placeholders are left out on both sides: a
+ * placeholder parent is the import's stand-in for the parent a one-parent family lacks (the GEDCOM
+ * has no such person, and the PEDI of an adopted child covers only the real parent).
+ */
+function ownChildrenByParent(data: StromData): Map<PersonId, Person[]> {
+    const out = new Map<PersonId, Person[]>();
+    for (const child of Object.values(data.persons)) {
+        if (!child || child.isPlaceholder) continue;
+        for (const pid of new Set(child.parentIds)) {
+            const rel = child.parentRelTypes?.[pid];
+            if (rel && rel !== 'biological') continue;
+            if (!data.persons[pid] || data.persons[pid].isPlaceholder) continue;
+            (out.get(pid) ?? out.set(pid, []).get(pid)!).push(child);
+        }
+    }
+    return out;
+}
+
+/** The earliest the person can have been born: the birth, else the baptism (as checkPossibleDuplicates reads it). */
+function bornDate(p: Person): FlexDate | null {
+    return parseFlexDate(p.birthDate)
+        ?? parseFlexDate((p.events ?? []).find(e => e.type === 'baptism' && parseFlexDate(e.date))?.date);
+}
+
+/** A given name compared the way checkPossibleDuplicates compares it: trimmed, no case, no diacritics. */
+const givenNameKey = (s: string | undefined): string => (s ?? '').trim().toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * K2.1, K2.2: two siblings (a common own parent) of the same whole given name, A certainly the elder
+ * (by birthYears, with the slack of checkPossibleDuplicates: a pair that can be a possible duplicate never
+ * is this), and A without a death (death, else burial or cremation with a date) or dead certainly only after
+ * B's birth (else baptism). Each pair once, by the children of each parent.
+ */
+function checkSameNameSiblings(data: StromData, addIssue: AddIssue): void {
+    const seen = new Set<string>();
+    for (const children of ownChildrenByParent(data).values()) {
+        if (children.length < 2) continue;
+        const byName = new Map<string, Person[]>();
+        for (const c of children) {
+            const key = givenNameKey(c.firstName);
+            if (key) (byName.get(key) ?? byName.set(key, []).get(key)!).push(c);
+        }
+        for (const group of byName.values()) {
+            for (let i = 0; i < group.length; i++) {
+                for (let j = i + 1; j < group.length; j++) {
+                    const pairKey = [group[i].id, group[j].id].sort().join('|');
+                    if (seen.has(pairKey)) continue;
+                    seen.add(pairKey);
+                    sameNameSiblingPair(group[i], group[j], addIssue);
+                }
+            }
+        }
+    }
+}
+
+function sameNameSiblingPair(x: Person, y: Person, addIssue: AddIssue): void {
+    if (!gendersCompatible(x.gender, y.gender)) return;
+    const yx = birthYears(x), yy = birthYears(y);
+    if (!yx || !yy) return;
+    const slack = yx.from === 'birth' && yy.from === 'birth' ? 0 : STAND_IN_YEARS_SLACK;
+    let older: Person, younger: Person, yo: BirthYears, yn: BirthYears;
+    if (yy.min - yx.max > slack) [older, younger, yo, yn] = [x, y, yx, yy];
+    else if (yx.min - yy.max > slack) [older, younger, yo, yn] = [y, x, yy, yx];
+    else return;
+    const death = deathRecord(older);
+    if (death && !certainlyBefore(bornDate(younger), death.date)) return;
+    addIssue('warning', 'sameNameSibling',
+        `${getPersonName(older)} and ${getPersonName(younger)}: siblings of the same given name, the elder not dead before the younger's birth`,
+        [older.id, younger.id], undefined, `${yo.shown} / ${yn.shown}`);
+}
+
+/** Nine calendar months: the least time between two births of one mother, but for twins (spec 196 K3.1). */
+const SIBLING_MIN_MONTHS = 9;
+/** Births up to two days apart are twins. */
+const TWIN_DAYS = 2;
+
+/**
+ * K3.1: two children of one mother (an own parent who is a woman) whose birth dates, each exact at least to
+ * the month and without a qualifier or range, are certainly less than nine calendar months apart and more
+ * than two days (twins). Every pair, not only neighbours (twins of one date have no order).
+ */
+function checkSiblingsTooClose(data: StromData, addIssue: AddIssue): void {
+    const seen = new Set<string>();
+    for (const [parentId, children] of ownChildrenByParent(data)) {
+        if (children.length < 2 || data.persons[parentId]?.gender !== 'female') continue;
+        const dated: { p: Person; first: number; last: number }[] = [];
+        for (const c of children) {
+            const d = parseFlexDate(c.birthDate);
+            if (!d || d.month === undefined || d.qualifier || d.end || d.period) continue;
+            dated.push({ p: c, ...dayRange(d) });
+        }
+        for (let i = 0; i < dated.length; i++) {
+            for (let j = i + 1; j < dated.length; j++) {
+                const [a, b] = dated[i].first <= dated[j].first ? [dated[i], dated[j]] : [dated[j], dated[i]];
+                const pairKey = [a.p.id, b.p.id].sort().join('|');
+                if (seen.has(pairKey)) continue;
+                seen.add(pairKey);
+                if (b.last >= addMonths(a.first, SIBLING_MIN_MONTHS)) continue;
+                if (Math.max(0, b.first - a.last) <= TWIN_DAYS) continue;
+                addIssue('warning', 'siblingsTooClose',
+                    `${getPersonName(a.p)} and ${getPersonName(b.p)}: born less than ${SIBLING_MIN_MONTHS} months apart`,
+                    [a.p.id, b.p.id], undefined, `* ${a.p.birthDate} / * ${b.p.birthDate}`);
+            }
+        }
+    }
+}
+
+/**
+ * K4.1 (a lead): a woman whose birth surname is her husband's (or its feminine form by the tree's rules:
+ * Novák → Nováková, Jaworski → Jaworska) in a union that is or was a marriage, and who has no father in
+ * the tree (no own parent who is a man; a placeholder is no father) by whom the surname could be checked.
+ * One finding for each such husband. Surnames compared composed (NFC), the import may keep them decomposed.
+ */
+function checkSurnameAsHusband(data: StromData, addIssue: AddIssue): void {
+    const seen = new Set<string>();
+    for (const union of Object.values(data.partnerships)) {
+        if (!union || (union.status !== 'married' && union.status !== 'divorced')) continue;
+        const a = data.persons[union.person1Id], b = data.persons[union.person2Id];
+        if (!a || !b) continue;
+        const [wife, husband] = a.gender === 'female' && b.gender === 'male' ? [a, b]
+            : b.gender === 'female' && a.gender === 'male' ? [b, a] : [null, null];
+        if (!wife || !husband || wife.isPlaceholder || husband.isPlaceholder) continue;
+        const own = surnameKey((wife.lastName ?? '').normalize('NFC'));
+        const his = (husband.lastName ?? '').normalize('NFC');
+        if (!own || !surnameKey(his)) continue;
+        if (own !== surnameKey(his) && own !== surnameKey(feminineFormIn(his, data) ?? '')) continue;
+        const hasFather = wife.parentIds.some(pid => {
+            const rel = wife.parentRelTypes?.[pid];
+            const parent = data.persons[pid];
+            return (!rel || rel === 'biological') && parent?.gender === 'male' && !parent.isPlaceholder;
+        });
+        if (hasFather) continue;
+        const pairKey = `${wife.id}|${husband.id}`;
+        if (seen.has(pairKey)) continue;
+        seen.add(pairKey);
+        addIssue('info', 'surnameAsHusband',
+            `${getPersonName(wife)}: the birth surname may be the husband's (${getPersonName(husband)}), no father in the tree`,
+            [wife.id, husband.id], undefined, `${wife.lastName.trim()} ~ ${husband.lastName.trim()}`);
+    }
+}
+
 /**
  * Strom 3.8.1 and older could give two people of a large GEDCOM import the
  * same id: the later one replaced the earlier, and the one left holds both
@@ -1854,6 +2119,11 @@ const VALIDATION_TYPE_KEYS: Record<string, string> = {
     'photoUnsafeData': 'valPhotoUnsafeData',
     'importMerge': 'valImportMerge',
     'marriageOrderClash': 'valMarriageOrderClash',
+    'altBirthDiffers': 'valAltBirthDiffers',
+    'altDeathDiffers': 'valAltDeathDiffers',
+    'sameNameSibling': 'valSameNameSibling',
+    'siblingsTooClose': 'valSiblingsTooClose',
+    'surnameAsHusband': 'valSurnameAsHusband',
     'houseNumbersOverlap': 'valHouseNumbersOverlap',
     'houseNumberNoTown': 'valHouseNumberNoTown',
     'houseNoLocation': 'valHouseNoLocation',
@@ -1969,7 +2239,8 @@ export function validationCounts(issues: readonly ValidationIssue[]): { errors: 
  * What a finding is, the same way the research names it (ZADANI_DEV §2.4,
  * ZADANI_VYZKUM "Reakce aplikace" (3)): the type, the sorted ids of its
  * people, and the subject where the type has one — the year of the event or
- * the wedding after death (four digits), the godparent's name (NFC, trimmed);
+ * the wedding after death, the earliest year of an alternative birth or death
+ * record's date (spec 196 K1.1; four digits), the godparent's name (NFC, trimmed);
  * none for a possible duplicate. The app's own types (spec 073 §7.6) name the
  * wedding's year of a marriage under 16, and the fact (and the wedding's year)
  * of a recorded age that differs. A finding marked "not an error" is matched by
@@ -1978,7 +2249,8 @@ export function validationCounts(issues: readonly ValidationIssue[]): { errors: 
 export function qualityFinding(issue: ValidationIssue): { kind: string; persons: string[]; subject?: string } {
     const persons = [...new Set((issue.personIds ?? []).map(String))].sort();
     let subject: string | undefined;
-    if (issue.type === 'eventAfterDeath' || issue.type === 'weddingAfterDeath' || issue.type === 'marriageUnder16') {
+    if (issue.type === 'eventAfterDeath' || issue.type === 'weddingAfterDeath' || issue.type === 'marriageUnder16'
+        || issue.type === 'altBirthDiffers' || issue.type === 'altDeathDiffers') {
         subject = issue.year !== undefined ? String(issue.year).padStart(4, '0') : undefined;
     } else if (issue.type === 'recordedAgeMismatch') {
         // The fact, and the wedding's year: a person's ages at two weddings and at the death are three findings.

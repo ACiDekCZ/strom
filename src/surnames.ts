@@ -183,13 +183,14 @@ function treeSignals(data: StromData): TreeSignals {
         else if (/ova$/i.test(name.trim())) out.czechOva++;
     };
     for (const p of Object.values(data.persons)) {
-        const name = p.lastName ?? '';
+        // Composed: an imported file may keep its letters decomposed (NFD), Č then not a Czech letter.
+        const name = (p.lastName ?? '').normalize('NFC');
         if (!name.trim()) continue;
         count(name);
         out.surnames.add(surnameKey(name));
     }
     for (const g of data.surnameVariants ?? []) {
-        if (g.some(n => CZECH_LETTERS.test(n))) out.czechLetters++;
+        if (g.some(n => CZECH_LETTERS.test(n.normalize('NFC')))) out.czechLetters++;
     }
     signalsCache.set(data, out);
     return out;

@@ -1020,6 +1020,11 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         valPartnerAgeGap: 'Skrajna różnica wieku partnerów',
         valPossibleDuplicate: 'Możliwy duplikat osoby (to samo imię i nazwisko oraz rok urodzenia)',
         valMarriageOrderClash: 'Ręczna kolejność małżeństw nie zgadza się z datami',
+        valAltBirthDiffers: 'Alternatywny zapis urodzenia z inną datą',
+        valAltDeathDiffers: 'Alternatywny zapis zgonu z inną datą',
+        valSameNameSibling: 'Rodzeństwo o tym samym imieniu (brak zgonu starszego przed urodzeniem młodszego)',
+        valSiblingsTooClose: 'Rodzeństwo urodzone w odstępie krótszym niż 9 miesięcy (ta sama matka)',
+        valSurnameAsHusband: 'Nazwisko rodowe może być nazwiskiem męża (brak ojca w drzewie)',
         // Houses (spec 145 T9)
         valHouseNumbersOverlap: 'Numery domu nakładają się w czasie',
         valHouseNumberNoTown: 'Numer domu bez miejscowości',

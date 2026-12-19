@@ -565,7 +565,8 @@ export const healthErrorsMethods = uiModule({
             const house = collectHouses(data).find(h => h.id === id || houseGroupIds(h).includes(id as HouseId));
             return [house ? houseTitle(house) : id, ...numbers].join(' · ');
         }
-        const dated = mark.kind === 'eventAfterDeath' || mark.kind === 'weddingAfterDeath';
+        const dated = mark.kind === 'eventAfterDeath' || mark.kind === 'weddingAfterDeath'
+            || mark.kind === 'altBirthDiffers' || mark.kind === 'altDeathDiffers';
         if (dated) return people ? `${people} · ${mark.subject}` : mark.subject;
         return people ? `${mark.subject} – ${people}` : mark.subject;
     },
