@@ -40,13 +40,20 @@ in_alloc=""
 [ "${1:-}" = --run ] || cd "$(dirname "$0")/.."
 
 owner() { sed -n 's/^pid=//p' "$1/owner" 2>/dev/null || true; }
-dead() { p=$(owner "$1"); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
+mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
+# A dead lock (as testy.sh's stale): its owner is gone, or a folder with no
+# owner written older than 30 s (a process that died between mkdir and writing it).
+dead() {
+    p=$(owner "$1")
+    if [ -n "$p" ]; then ! kill -0 "$p" 2>/dev/null; return; fi
+    [ -d "$1" ] && [ ! -f "$1/owner" ] && [ $(( $(date +%s) - $(mtime "$1") )) -gt 30 ]
+}
 # A dead owner's lock is renamed (atomic: one process wins) and dropped only
 # when it still is that dead owner's; one a live run took meanwhile goes back.
 take_over() {
     p=$(owner "$1"); t="$1.dead.$$"
     mv "$1" "$t" 2>/dev/null || return 0
-    if [ "$(owner "$t")" = "$p" ] && ! kill -0 "$p" 2>/dev/null; then rm -rf "$t"
+    if [ "$(owner "$t")" = "$p" ] && { [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; }; then rm -rf "$t"
     elif [ ! -e "$1" ]; then mv "$t" "$1"
     else rm -rf "$t"; fi
 }
@@ -74,6 +81,7 @@ acquire() {
     [ "${STROM_TEST_LOCK_HELD:-}" = 1 ] && return 0
     said=""; got=""; since=$(date +%s)
     while :; do
+        why="another heavy test run"
         if alloc; then
             if dead "$LOCK"; then
                 echo "e2e.sh: the lock of a finished run ($(owner "$LOCK")) is taken over"
@@ -84,9 +92,11 @@ acquire() {
                 got=1
             fi
             alloc_done
+        else
+            why="the allocation lock $ALLOC"
         fi
         [ -n "$got" ] && break
-        waited "$since" "${STROM_TEST_CEKANI_MAX:-7200}" "another heavy test run"
+        waited "$since" "${STROM_TEST_CEKANI_MAX:-7200}" "$why"
         if [ -z "$said" ]; then
             echo "e2e.sh: waiting for another heavy test run:"
             sed 's/^/    /' "$LOCK/owner" 2>/dev/null || true
