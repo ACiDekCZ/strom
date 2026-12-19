@@ -185,6 +185,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         keepDeceasedSources: true, livingLabel: S.privacy.livingPerson,
         ...(steps.shared ? { shared: true } : {}),
         ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),
+        ...(mode === 'omit' ? { dropRegions: true } : {}),
         ...(opts.houseRecent ? { recentByName: true } : {}),
         ...(opts.gift ?? {}),
         ...(keepFull ? { fullIds: [...(opts.gift?.fullIds ?? []), ...keepFull] } : {}),

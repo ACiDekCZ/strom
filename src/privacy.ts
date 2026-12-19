@@ -812,6 +812,12 @@ export interface LivingPrivacyOptions {
      * are left out with their links (`omitLivingPersons`).
      */
     omitAsBlank?: boolean;
+    /**
+     * The output leaves the living out (a text under 'omit' protected as
+     * 'anonymous' first): the frames on pictures that name a protected person
+     * go whole, not only their link (Z1 of 3.39.0).
+     */
+    dropRegions?: boolean;
     /** The name of a living person under "Hide names" and "Surname only": "Living person" in the output's language (default: the app's). */
     livingLabel?: string;
 }
@@ -1208,6 +1214,9 @@ export function applyLivingPrivacy(
         const union = uid ? copy.partnerships[uid] : undefined;
         return !!union && (mediaGo(union.person1Id) || mediaGo(union.person2Id));
     });
+    // A frame on a picture that names a protected person, confirmed or proposed, names them no more (Z1 of 3.39.0):
+    // a file leaving them out drops it whole (where the face was says someone was there), the others keep an unnamed frame.
+    protectPhotoRegions(copy, mediaGo, mode === 'omit' || !!options.dropRegions);
     // A deceased person's own godparent or witness event keeps its role but
     // not whose event it was when that is a living person or a couple whose
     // details went (GEDCOM's `_STROM_AT` would name them), and a shared event
@@ -1290,6 +1299,7 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
     if (omitted.size === 0) return data;
     const src = structuredClone(data);
     const gone = (id: string): boolean => omitted.has(id);
+    protectPhotoRegions(src, gone, true);
     // A godparent or witness left out goes from the event, never kept there by name (spec 151, O1).
     dropParticipantsOf(src, gone);
     for (const union of Object.values(src.partnerships)) {
@@ -1353,6 +1363,31 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
 export function omitLivingForText(tree: StromData, living: ReadonlySet<string>): StromData {
     if (living.size === 0) return structuredClone(tree);
     return omitLivingPersons(tree, living);
+}
+
+/**
+ * The frames on pictures (Attachment.regions) of the people `hidden` and of
+ * people not in `data`: a confirmed frame or a proposal naming one of them
+ * gone (`drop`) or kept without the person (the frame of someone not named).
+ * Mutates.
+ */
+export function protectPhotoRegions(data: StromData, hidden: (id: PersonId) => boolean, drop: boolean): void {
+    // One not in the tree (a cut, a filter) is no one the output may name either.
+    const gone = (id: PersonId): boolean => !data.persons[id] || hidden(id);
+    for (const att of allMedia(data)) {
+        if (!att.regions?.length) continue;
+        const kept: typeof att.regions = [];
+        for (const r of att.regions) {
+            const named = r.personId && gone(r.personId) ? 'personId' as const
+                : r.suggestPersonId && gone(r.suggestPersonId) ? 'suggestPersonId' as const : null;
+            if (!named) { kept.push(r); continue; }
+            if (drop) continue;
+            const copy = { ...r };
+            delete copy[named];
+            kept.push(copy);
+        }
+        if (kept.length) att.regions = kept; else delete att.regions;
+    }
 }
 
 /** The participants of every event and wedding who are `gone`, left out (not kept by name). Mutates. */
