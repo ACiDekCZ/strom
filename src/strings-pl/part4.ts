@@ -344,6 +344,12 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             undone: 'Cofnięto.',
             errChanged: 'Pytanie zmieniło się w międzyczasie; „Czeka na załatwienie” odświeżono.',
             errBusy: 'Nie można teraz odpowiedzieć: badanie jest zajęte. Za chwilę będzie to możliwe.',
+            busyHolding: {
+                send: 'zapis wysyłki z aplikacji', adoption: 'przejęcie drzewa z aplikacji', write: 'inna odpowiedź',
+                compact: 'pakowanie historii', strom: 'inne polecenie (agent, terminal)',
+            },
+            busyRetrying: (what: string, s: number) => `Badanie: ${what} · ponownie za ${s} s`,
+            errBusyHolding: (what: string) => `Nie można teraz odpowiedzieć, badanie jest zajęte: ${what}. Ponowna próba będzie możliwa później.`,
             errLocked: 'Nie można teraz odpowiedzieć: badanie jest zajęte przez inną sesję.',
             errFailed: 'Nie udało się wysłać odpowiedzi.',
         },

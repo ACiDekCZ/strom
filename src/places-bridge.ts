@@ -341,6 +341,14 @@ export async function fetchBridgePlaces(base: string, opts: { rev?: string; time
  * - `held`: sealed elsewhere / not downloaded / disk full; `busy`: 503 research.busy (`retryAfter`);
  * - `network`: no answer; `unknown`: anything else (an older bridge).
  */
+/**
+ * What holds the research in a 503 research.busy (`holding`, research 1.45 / 1219): a send of the app being
+ * written, the app's tree taken in, another write of the person's, the history being packed (gives way within
+ * a second), an agent's or another strom's command.
+ */
+export type ResearchHolding = 'send' | 'adoption' | 'write' | 'compact' | 'strom';
+const HOLDINGS: readonly ResearchHolding[] = ['send', 'adoption', 'write', 'compact', 'strom'];
+
 export type PlacesWriteError = 'invalid' | 'unsupported' | 'archive' | 'later' | 'changed' | 'locked' | 'link' | 'held' | 'busy' | 'network' | 'unknown';
 
 export interface PlacesWriteRefusal {
@@ -353,6 +361,8 @@ export interface PlacesWriteRefusal {
     bridgeCode: string;
     /** `busy`: seconds to wait (null: not said). */
     retryAfter: number | null;
+    /** `busy`: what holds the research, when the bridge says it. */
+    holding?: ResearchHolding;
     /** `link`: the research's link — only one the app would build itself. */
     link?: string;
     held?: ResearchWriteHeld;
@@ -410,8 +420,25 @@ export function placesWriteRefusal(status: number, body: unknown, features: read
         return out('changed', place ? { place } : {});
     }
     if (status === 423) return out('locked');
-    if (status === 503 || code === 'research.busy') return out('busy');
+    if (status === 503 || code === 'research.busy') {
+        const holding = HOLDINGS.find(h => h === r.holding);
+        return out('busy', holding ? { holding } : {});
+    }
     return out('unknown');
+}
+
+/** The longest an answer waits for the research to let go of its tree, trying again as the bridge says (1219). */
+export const PLACES_BUSY_WAIT_MS = 120_000;
+
+/**
+ * Seconds to wait before the same write goes again: only a busy refusal that says what holds the
+ * research (an older bridge says nothing: refused as before), 1–30 s as the bridge says, else 5.
+ */
+export function placesBusyRetryIn(res: unknown): number | null {
+    const r = asRecord(res);
+    if (!r || r.ok !== false || r.code !== 'busy' || typeof r.holding !== 'string') return null;
+    const s = typeof r.retryAfter === 'number' && Number.isFinite(r.retryAfter) ? r.retryAfter : 5;
+    return Math.min(30, Math.max(1, Math.round(s)));
 }
 
 const notSent = (code: 'invalid' | 'unsupported'): PlacesWriteRefusal =>

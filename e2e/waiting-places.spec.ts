@@ -346,6 +346,37 @@ test.describe('questions about places in Awaiting action', () => {
         expect(b.places!.answers.filter(a => !(a as { dry?: boolean }).dry)).toHaveLength(2);
     });
 
+    test('The research busy with what it says (holding): the button says it and the answer goes again by itself; an older bridge\'s busy is refused as before (1219)', async ({ page }) => {
+        const b = await research(page);
+        await openWin(page);
+        let busy = 1;
+        let holding: string | null = 'compact';
+        await page.route(url => url.pathname.endsWith('/places/answer'), async route => {
+            const body = route.request().postDataJSON() as { dry?: boolean } | null;
+            if (route.request().method() === 'POST' && !body?.dry && busy > 0) {
+                busy--;
+                await route.fulfill({ status: 503, headers: { 'retry-after': '1', 'access-control-allow-origin': '*' }, contentType: 'application/json',
+                    body: JSON.stringify({ error: 'the research is being written: ask again in a while', code: 'research.busy', retry: 1, ...(holding ? { holding } : {}) }) });
+                return;
+            }
+            await route.fallback();
+        });
+        const pick = cardOf(page, 'L0012').locator('.waiting-place-pick').first();
+        await pick.click();
+        await expect(pick).toContainText('Research: packing its history · again in 1 s');
+        await expect(cardOf(page, 'L0013').locator('.waiting-place-pick').first()).toBeDisabled();
+        await expect.poll(() => cards(page)).toEqual(['L0013', 'L0020', 'L0021', 'L0030']);
+        expect(b.places!.answers.filter(a => !(a as { dry?: boolean }).dry)).toHaveLength(1);
+
+        // A bridge that does not say what holds it: refused at once, as before.
+        busy = 1;
+        holding = null;
+        await cardOf(page, 'L0013').locator('.waiting-place-pick').first().click();
+        await expect(toast(page)).toContainText('Cannot answer now: the research is busy. It works again in a moment.');
+        await expect.poll(() => cards(page)).toContain('L0013');
+        expect(b.places!.answers.filter(a => !(a as { dry?: boolean }).dry)).toHaveLength(1);
+    });
+
     test('By area: the chip previews only its area\'s suggestions and accepts only them; Escape closes the preview first', async ({ page }) => {
         const b = await research(page);
         await openWin(page);

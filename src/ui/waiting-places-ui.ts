@@ -19,7 +19,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { isPhoneBar } from '../breakpoints.js';
 import type { LiveWaiting, WaitingPlaceCandidate } from '../research-link.js';
 import {
-    postPlacesAnswer, postPlacesUndo, PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE,
+    postPlacesAnswer, postPlacesUndo, PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE, PLACES_BUSY_WAIT_MS, placesBusyRetryIn,
     type PlaceAnswerTake, type PlacesWriteRefusal,
 } from '../places-bridge.js';
 import { waitingDaysAgo, waitingPhase } from '../research-waiting.js';
@@ -42,7 +42,7 @@ import { fetchStatus, liveSession } from './research-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { uiModule } from './module.js';
 import { satResearchForward } from '../windows/window-sat-research.js';
-import { runBusy } from './busy.js';
+import { runBusy, type BusyCtl } from './busy.js';
 import { helpMark } from './help-mark.js';
 import type { ToastWorkEnd } from './toast.js';
 import { guardEdit } from './browse-mode-ui.js';
@@ -656,14 +656,32 @@ export const waitingPlacesMethods = uiModule({
     /**
      * One write of the questions (one at a time): the others locked, the clicked button says "Sending…" from the
      * click until the research answers (B30, B31). Undefined: it failed on its way (said at the button).
+     * The research busy with what it says (`holding`, 1219): the button says what it waits for and the same
+     * write goes again by itself when the bridge said, up to PLACES_BUSY_WAIT_MS; an older bridge's busy: refused as before.
      */
     async waitingPlacesWrite<T>(on: { place: string; act: string }, write: () => Promise<T>): Promise<T | undefined> {
         view.busy = true;
         view.busyOn = on;
         this.renderWaitingPlaces();
         const el = document.querySelector<HTMLElement>(`#${MODAL_ID} [data-action="${WORKING}"]`);
+        const W = strings.places.waiting;
+        const until = Date.now() + PLACES_BUSY_WAIT_MS;
+        const again = async (ctl?: BusyCtl): Promise<T> => {
+            for (;;) {
+                const res = await write();
+                const wait = placesBusyRetryIn(res);
+                if (wait === null || Date.now() + wait * 1000 > until) return res;
+                const what = W.busyHolding[(res as PlacesWriteRefusal).holding!];
+                for (let left = wait; left > 0; left--) {
+                    ctl?.step(W.busyRetrying(what, left));
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    if (ctl?.signal.aborted) return res;
+                }
+                ctl?.step(strings.busy.sending);
+            }
+        };
         try {
-            return el ? await runBusy(el, write, { label: strings.busy.sending, kind: 'local' }) : await write();
+            return el ? await runBusy(el, again, { label: strings.busy.sending, kind: 'local' }) : await again();
         } finally {
             view.busy = false;
             view.busyOn = null;
@@ -776,7 +794,7 @@ export const waitingPlacesMethods = uiModule({
         switch (res.code) {
             case 'changed': text = W.errChanged; void this.waitingPlacesWritten(); break;
             case 'later': text = r.errUndoLater; break;
-            case 'busy': text = W.errBusy; break;
+            case 'busy': text = res.holding ? W.errBusyHolding(W.busyHolding[res.holding]) : W.errBusy; break;
             case 'locked': text = W.errLocked; break;
             case 'network': text = r.errNetwork; break;
             case 'archive': text = res.reason || r.errArchive; break;

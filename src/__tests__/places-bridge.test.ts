@@ -3,8 +3,9 @@ import {
     sanitizeBridgePlaces, sanitizeBridgePlace, placesReadReply, fetchBridgePlaces,
     placesIdentifyBody, placesIdentifyReply, postPlacesIdentify, placesAnswerBody, placesAnswerReply, postPlacesAnswer,
     placesUndoReply, postPlacesUndo, placesWriteRefusal, withBridgePlace, placesResearchAccess, canResearchPlaces, placeCheckFlag,
-    PLACES_IDENTIFY_FEATURE, PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE, PLACES_BRIDGE_LIMITS,
+    PLACES_IDENTIFY_FEATURE, PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE, PLACES_BRIDGE_LIMITS, placesBusyRetryIn,
 } from '../places-bridge.js';
+import { getStringsForLang } from '../strings.js';
 import { researchSchemeUrl } from '../research-link.js';
 import { placeKey } from '../places.js';
 
@@ -246,5 +247,34 @@ describe('who may ask the research', () => {
         expect(placesResearchAccess({ ...env, bridgeLocal: true, bridgeStored: true, phoneLayout: true, researchHere: true })).toBe('phone');
         // Running: ok, whatever is stored.
         expect(placesResearchAccess({ ...env, bridgeLocal: true, bridgeStored: true })).toBe('ok');
+    });
+});
+
+describe('a busy research says what holds it (1219)', () => {
+    const ALL = [PLACES_ANSWER_FEATURE];
+    it('the bridge\'s holding is kept; an unknown one or none is not', () => {
+        const body = { error: 'the research is being written: ask again in a while', code: 'research.busy', retry: 5, holding: 'compact' };
+        expect(placesWriteRefusal(503, body, ALL, '5')).toMatchObject({ code: 'busy', retryAfter: 5, holding: 'compact' });
+        expect(placesWriteRefusal(503, { ...body, holding: 'lunch' }, ALL, '5').holding).toBeUndefined();
+        const { holding: _, ...older } = body;
+        expect(placesWriteRefusal(503, older, ALL, '5').holding).toBeUndefined();
+    });
+    it('only a busy refusal that says what holds the research is tried again, 1–30 s', () => {
+        expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', holding: 'write' }, ALL, '5'))).toBe(5);
+        expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', holding: 'strom' }, ALL, '600'))).toBe(30);
+        expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy', holding: 'send' }, ALL, null))).toBe(5);
+        expect(placesBusyRetryIn(placesWriteRefusal(503, { code: 'research.busy' }, ALL, '5'))).toBeNull();
+        expect(placesBusyRetryIn(placesWriteRefusal(423, {}, ALL, null))).toBeNull();
+        expect(placesBusyRetryIn({ ok: true })).toBeNull();
+    });
+    it('every holding has its words in every language', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            const W = getStringsForLang(lang).places.waiting;
+            for (const h of ['send', 'adoption', 'write', 'compact', 'strom'] as const) {
+                expect(W.busyHolding[h], `${lang} ${h}`).toBeTruthy();
+                expect(W.errBusyHolding(W.busyHolding[h])).toContain(W.busyHolding[h]);
+            }
+            expect(W.busyRetrying(W.busyHolding.compact, 5)).toContain('5');
+        }
     });
 });
