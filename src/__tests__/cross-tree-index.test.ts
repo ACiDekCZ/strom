@@ -34,7 +34,7 @@ function bruteForce(currentTreeId: TreeId, person: Person, allTrees: Trees): Cro
         if (treeId === currentTreeId) continue;
         for (const other of Object.values(tree.data.persons)) {
             if (other.isPlaceholder) continue;
-            const { score, reasons } = quickMatch(person, other, currentData, tree.data);
+            const { score, reasons } = quickMatch(person, other, currentData, tree.data, { strict: true });
             if (score >= 50) {
                 const name = shownNameOrEmpty(other);
                 const year = other.birthDate?.split('-')[0];

@@ -2024,7 +2024,8 @@ function countMatchingParents(
     incoming: Person,
     existingData: StromData,
     incomingData: StromData,
-    checkYears: boolean
+    checkYears: boolean,
+    fatherBySurname = false
 ): number {
     if (existing.parentIds.length === 0 || incoming.parentIds.length === 0) {
         return 0;
@@ -2049,6 +2050,14 @@ function countMatchingParents(
 
             // Accept if first name is similar (last name may differ for women)
             if (firstNameSim >= 0.85 && (lastNameSim >= 0.7 || firstNameSim >= 0.95)) {
+                // A father keeps his surname: with fatherBySurname, a man of the
+                // same first name and another surname is another man.
+                if (fatherBySurname && (existingParent.gender === 'male' || incomingParent.gender === 'male')
+                    && lastNameSim < 0.85
+                    && !sameSurnameIn(existingParent.lastName, incomingParent.lastName, existingData)
+                    && !sameSurnameIn(existingParent.lastName, incomingParent.lastName, incomingData)) {
+                    continue;
+                }
                 if (checkYears) {
                     const y1 = extractYear(existingParent.birthDate);
                     const y2 = extractYear(incomingParent.birthDate);
@@ -2282,8 +2291,23 @@ function birthYearsDiffer(d1: string | undefined, d2: string | undefined): boole
  * - Parents of the same names: one +10, both +18, but never when plain birth
  *   years differ (namesake siblings share parents); partners as in full
  *   merge, and a partner of the same name may outweigh a year apart.
+ *
+ * `strict` (matching between trees, "Also in"; merging and the reading
+ * proposal keep the plain rules) asks more of a weak match:
+ * - the full 45 for the name only with the same surname (or a form of it by
+ *   the surname rules); a merely similar surname gets 35;
+ * - a father counts only with his surname the same too (a mother by her first
+ *   name, her surname may be her married one);
+ * - with no birth or death date in agreement, both parents or a partner are
+ *   needed (one parent is not enough);
+ * - another surname passes only with the same birth day or the same parents
+ *   (the same birth year is not enough).
  */
-export function quickMatch(p1: Person, p2: Person, data1?: StromData, data2?: StromData): QuickMatchResult {
+export function quickMatch(
+    p1: Person, p2: Person, data1?: StromData, data2?: StromData,
+    options: { strict?: boolean } = {}
+): QuickMatchResult {
+    const strict = options.strict === true;
     // Gender must match
     if (!gendersCompatible(p1.gender, p2.gender)) return NO_QUICK_MATCH;
 
@@ -2300,6 +2324,8 @@ export function quickMatch(p1: Person, p2: Person, data1?: StromData, data2?: St
         ? 1.0
         : stringSimilarity(p1.lastName, p2.lastName);
     const nameSim = (firstNameSim + lastNameSim) / 2;
+    // The same surname: the same normalized name, or one by the surname rules.
+    const sameLastName = lastNameSim === 1;
 
     // Names too different - no match
     if (nameSim < QUICK_NAME_MIN) return NO_QUICK_MATCH;
@@ -2310,7 +2336,7 @@ export function quickMatch(p1: Person, p2: Person, data1?: StromData, data2?: St
 
     const reasons: QuickMatchReason[] = ['name'];
     // Base score from name similarity
-    let score = nameSim >= 0.9 ? 45 : nameSim >= 0.8 ? 35 : 25;
+    let score = nameSim >= 0.9 && (sameLastName || !strict) ? 45 : nameSim >= 0.8 ? 35 : 25;
 
     const birthPoints = { day: 40, month: 30, year: 25, near: 3, none: 0 }[birth];
     score += birthPoints;
@@ -2320,22 +2346,30 @@ export function quickMatch(p1: Person, p2: Person, data1?: StromData, data2?: St
     else if (death === 'month' || death === 'year') score += 3;
     if (death === 'day' || death === 'month' || death === 'year') reasons.push('death');
 
+    let parents = 0;
+    let partner = 0;
     if (data1 && data2) {
         // Namesake siblings share their parents (a child named after an
         // earlier one who died): the same parents never make up for plain
         // birth years that differ. The same partner still can.
-        const parents = birthYearsDiffer(p1.birthDate, p2.birthDate)
+        parents = birthYearsDiffer(p1.birthDate, p2.birthDate)
             ? 0
-            : countMatchingParents(p1, p2, data1, data2, true);
+            : countMatchingParents(p1, p2, data1, data2, true, strict);
         if (parents > 0) {
             score += parents >= 2 ? 18 : 10;
             reasons.push('parents');
         }
-        const partner = calculatePartnerMatchScore(p1, p2, data1, data2);
+        partner = calculatePartnerMatchScore(p1, p2, data1, data2);
         if (partner > 0) {
             score += partner;
             reasons.push('partner');
         }
+    }
+
+    if (strict) {
+        const dated = reasons.includes('birth') || reasons.includes('death');
+        if (!dated && parents < 2 && partner === 0) return NO_QUICK_MATCH;
+        if (!sameLastName && birth !== 'day' && parents === 0) return NO_QUICK_MATCH;
     }
 
     return { score: Math.min(score, 100), reasons };

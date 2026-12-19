@@ -201,7 +201,7 @@ function matchPerson(
         const index = matchIndexOf(treeId, tree.data);
         for (const at of candidatesOf(index, first)) {
             const otherPerson = index.persons[at];
-            const { score, reasons } = quickMatch(person, otherPerson, currentData, tree.data);
+            const { score, reasons } = quickMatch(person, otherPerson, currentData, tree.data, { strict: true });
 
             if (score >= MATCH_THRESHOLD) {
                 const personName = shownNameOrEmpty(otherPerson);
