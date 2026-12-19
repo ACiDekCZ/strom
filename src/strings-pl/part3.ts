@@ -1583,10 +1583,10 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         },
         // spec 194 U4 V6: przeniesienie dziecka po rozstrzygnięciu hipotezy („W drzewie teraz: …” po nim to `hypoResultChild`).
         childMove: {
-            line: (c: string, o: string, v: string, n: string) => `${c} ma rodziców biologicznych w rodzinie ${o}. Rozstrzygnięcie ${v} przypisuje go do rodziny ${n}.`,
+            line: (c: string, o: string, v: string, n: string) => `${c} ma rodziców biologicznych w rodzinie ${o}. Rozstrzygnięcie ${v} przypisuje dziecko do rodziny ${n}.`,
             move: (f: string) => `Przenieś do rodziny ${f}`,
             leave: 'Zostaw',
-            what: (c: string, h: string, v: string) => `Przenieś ${c} wg hipotezy ${h} – ${v}`,
+            what: (c: string, h: string, v: string) => `Przenieś dziecko wg hipotezy ${h} – ${v}: ${c}`,
             now: (o: string) => `Teraz: dziecko rodziny ${o}`,
             by: (v: string, n: string) => `Wg ${v}: dziecko rodziny ${n}`,
             ask: (c: string, o: string, n: string, h: string) => `${c} przestanie być dzieckiem rodziny ${o} i stanie się dzieckiem rodziny ${n}. Cofnąć można, ponownie otwierając hipotezę ${h}.`,

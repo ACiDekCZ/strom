@@ -8,7 +8,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { HYPOTHESIS_MOVE_FEATURE, WAITING_GROUPS_FEATURE, isWaitingMovedId, sanitizeLiveStatus, sanitizeWaiting } from '../research-link.js';
 import { hypothesisMoveReply, postHypothesisMove } from '../research-decide.js';
 import { childMoveNames } from '../research-hypotheses.js';
-import { setLanguage } from '../strings.js';
+import { getStringsForLang, setLanguage } from '../strings.js';
 import type { Partnership, PartnershipId, Person, PersonId } from '../types.js';
 
 const BASE = 'http://127.0.0.1:7777/abc123';
@@ -105,5 +105,16 @@ describe('a move said by names', () => {
         expect(n.to.indexOf('Jan')).toBeLessThan(n.to.indexOf('Marie'));
         expect(childMoveNames('P0099', { from: 'F0003', to: 'F0008', fromParents: [], toParents: [] }, { persons, partnerships }))
             .toEqual({ child: '', from: '', to: '' });
+    });
+});
+
+describe('the move line names the child after a colon (no declined name, 1219)', () => {
+    it('cs, de and pl keep the name in its own form at the end', () => {
+        for (const lang of ['cs', 'de', 'pl'] as const) {
+            const c = getStringsForLang(lang).research.childMove;
+            const what = c.what('Bětuše Okřínová', 'H0012', 'B');
+            expect(what.endsWith(': Bětuše Okřínová'), `${lang}: ${what}`).toBe(true);
+            expect(c.line('Bětuše Okřínová', 'F0003', 'B', 'F0009'), lang).not.toMatch(/ ho | ihn | go /);
+        }
     });
 });

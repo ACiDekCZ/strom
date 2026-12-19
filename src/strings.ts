@@ -20944,10 +20944,10 @@ const stringsCZ: StringsType = {
         },
         // spec 194 U4 V6: přesun dítěte po rozhodnutí hypotézy („Ve stromu hned: …“ po něm je `hypoResultChild`).
         childMove: {
-            line: (c: string, o: string, v: string, n: string) => `${c} má rodiče narozením v rodině ${o}. Rozhodnutí ${v} ho řadí do rodiny ${n}.`,
+            line: (c: string, o: string, v: string, n: string) => `${c} má rodiče narozením v rodině ${o}. Rozhodnutí ${v} dítě řadí do rodiny ${n}.`,
             move: (f: string) => `Přesunout do rodiny ${f}`,
             leave: 'Nechat',
-            what: (c: string, h: string, v: string) => `Přesunout ${c} podle hypotézy ${h} – ${v}`,
+            what: (c: string, h: string, v: string) => `Přesunout dítě podle hypotézy ${h} – ${v}: ${c}`,
             now: (o: string) => `Teď: dítě rodiny ${o}`,
             by: (v: string, n: string) => `Podle ${v}: dítě rodiny ${n}`,
             ask: (c: string, o: string, n: string, h: string) => `${c} přestane být dítětem rodiny ${o} a bude dítětem rodiny ${n}. Jde vrátit znovuotevřením hypotézy ${h}.`,
@@ -36768,10 +36768,10 @@ const stringsDE: StringsType = {
         },
         // spec 194 U4 V6: ein Kind nach der Entscheidung einer Hypothese verschoben („Jetzt im Stammbaum: …“ danach ist `hypoResultChild`).
         childMove: {
-            line: (c: string, o: string, v: string, n: string) => `${c} hat leibliche Eltern in der Familie ${o}. Die Entscheidung ${v} ordnet ihn der Familie ${n} zu.`,
+            line: (c: string, o: string, v: string, n: string) => `${c} hat leibliche Eltern in der Familie ${o}. Die Entscheidung ${v} ordnet das Kind der Familie ${n} zu.`,
             move: (f: string) => `In die Familie ${f} verschieben`,
             leave: 'Belassen',
-            what: (c: string, h: string, v: string) => `${c} nach Hypothese ${h} – ${v} verschieben`,
+            what: (c: string, h: string, v: string) => `Kind nach Hypothese ${h} – ${v} verschieben: ${c}`,
             now: (o: string) => `Jetzt: Kind der Familie ${o}`,
             by: (v: string, n: string) => `Nach ${v}: Kind der Familie ${n}`,
             ask: (c: string, o: string, n: string, h: string) => `${c} ist dann nicht mehr Kind der Familie ${o}, sondern Kind der Familie ${n}. Rückgängig durch erneutes Öffnen der Hypothese ${h}.`,
