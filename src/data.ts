@@ -2815,6 +2815,32 @@ class DataManagerClass {
     }
 
     /**
+     * Store several houses' entries the app itself moved (research 1219: what was said under a key an older
+     * research gave, moved to the house's key, houseKeyMoves): no undo step and no toast, a change-log entry
+     * `logLabel`, saved like any other edit. `undefined` forgets that house's entry. Only in the main window; false
+     * while read-only, in another window or when nothing changes.
+     */
+    setHousesUserDataQuiet(changes: Readonly<Record<HouseId, HouseUserData | undefined>>, logLabel: string): boolean {
+        if (this.housesReadOnly() || this.windowSink || this.viewMode) return false;
+        const next = { ...(this.data.houses ?? {}) };
+        let changed = false;
+        for (const [id, value] of Object.entries(changes)) {
+            if (!isHouseId(id)) continue;
+            const clean = value ? sanitizeHouseUserData(id, value) : null;
+            if (JSON.stringify(next[id] ?? null) === JSON.stringify(clean)) continue;
+            if (clean) next[id] = clean;
+            else delete next[id];
+            changed = true;
+        }
+        if (!changed) return false;
+        if (Object.keys(next).length) this.data.houses = next;
+        else delete this.data.houses;
+        this.save();
+        if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'house.edit', logLabel);
+        return true;
+    }
+
+    /**
      * Store what was said about several houses at once (houses joined or told
      * apart touch both sides): `undefined` or an empty record forgets that
      * house. One undo step and one change-log entry. False while read-only or

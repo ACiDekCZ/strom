@@ -23,6 +23,7 @@ interface TermsFile {
     last?: string[];
     house?: string[];
     numbered?: string[];
+    states?: string[];
 }
 
 interface Terms {
@@ -33,6 +34,8 @@ interface Terms {
     house: string[][];
     /** Municipalities whose number after the name is a part of them ("Praha 5"), folded. */
     numbered: Set<string>;
+    /** The names of states ("Polsko", "Italia", "Rakousko-Uhersko"), folded: never a municipality. */
+    states: Set<string>;
 }
 
 /** A word as written: letters, marks and numbers, a dot at its end kept ("č.", "nám."); "№" a word of its own. */
@@ -75,6 +78,7 @@ function streetTerms(): Terms {
         last: new Set((f.last ?? []).map(w => foldText(w))),
         house: (f.house ?? []).map(words).filter(w => w.length).sort((a, b) => b.length - a.length),
         numbered: new Set((f.numbered ?? []).map(w => foldText(w))),
+        states: new Set((f.states ?? []).map(w => foldText(w.replace(/\s+/gu, ' ').trim()))),
     };
     return terms;
 }
@@ -188,6 +192,8 @@ export type KnownStreets = (town: string) => ReadonlySet<string> | undefined;
  * that is none of these (a part of the village, a parish, a district, the
  * municipality's own name with a number: "Praha, Praha 5") stays. A number
  * alone after the name ("Lhota 16") is never taken (see bareNumber).
+ * Nothing where only a state would be left as the place ("Polsko, Tykocin":
+ * the municipality after it), a marker of a house number excepted.
  */
 export function splitStreet(place: string, known?: KnownStreets): StreetSplit | undefined {
     const text = place.normalize('NFC');
@@ -197,6 +203,7 @@ export function splitStreet(place: string, known?: KnownStreets): StreetSplit | 
     const keep: string[] = [];
     const house: string[] = [];
     let by: StreetSplit['by'] = 'word';
+    let marked = false;
     for (const [i, part] of parts.entries()) {
         const toks = tokens(part);
         if (!toks.length) continue;
@@ -206,6 +213,7 @@ export function splitStreet(place: string, known?: KnownStreets): StreetSplit | 
         const free = i > 0 || parts.length > 1;
         if (free && tail && tail.at === 0) {
             // numbers alone, or with their marker: the house number ("12", "č. p. 12")
+            if (tail.at < tail.number) marked = true;
             house.push(part.slice(toks[tail.number]!.start).trim());
             continue;
         }
@@ -228,6 +236,7 @@ export function splitStreet(place: string, known?: KnownStreets): StreetSplit | 
         // a house number with its marker at the end of a part ("Lhota č. p. 12",
         // "Lhota, Horní Lhota Nr. 3"): the number
         if (tail && tail.at < tail.number && tail.at > 0) {
+            marked = true;
             keep.push(part.slice(0, toks[tail.at]!.start).replace(/[\s,;:–-]+$/u, '').trim());
             house.push(part.slice(toks[tail.number]!.start).trim());
             continue;
@@ -235,7 +244,23 @@ export function splitStreet(place: string, known?: KnownStreets): StreetSplit | 
         keep.push(part);
     }
     if (!house.length || !keep.length || !keep[0]) return undefined;
+    // only a state left as the place ("Polsko, Tykocin", "Italia, Barolo 3"):
+    // the part after it is the municipality, its name or its number no street —
+    // unless a marker says it is a house number ("Polsko, čp. 12")
+    if (!marked && keep.every(isState)) return undefined;
     return { town: keep.join(', '), house: house.join(' '), by };
+}
+
+/** Whether a part of a place is a state ("Polsko", "Itálie", "Rakousko-Uhersko"; src/terms/streets.json "states"). */
+export function isState(part: string): boolean {
+    const f = foldText(part.normalize('NFC').replace(/\s+/gu, ' ').trim());
+    return !!f && streetTerms().states.has(f);
+}
+
+/** Whether a place begins with a state and goes on after it ("Polsko, Tykocin"): its first part is no municipality. */
+export function stateFirst(place: string): boolean {
+    const parts = place.normalize('NFC').split(',').map(p => p.trim()).filter(Boolean);
+    return parts.length > 1 && isState(parts[0]!);
 }
 
 /** A number alone after the municipality's name. */

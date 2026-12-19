@@ -11,7 +11,7 @@
 import type { HouseId } from './types.js';
 import type { TreeHouse } from './houses.js';
 import { houseGroupIds } from './houses-view.js';
-import { fetchHouse, fetchHouses, type HouseListRow, type HouseResearch } from './house-bridge.js';
+import { fetchHouse, fetchHouses, houseRowIndex, type HouseListRow, type HouseResearch } from './house-bridge.js';
 
 /** How many results of houses are read at once. */
 export const BOOK_HOUSE_READS = 4;
@@ -59,7 +59,7 @@ export async function loadBookHouseResearch(
     } catch {
         return { research, finished };
     }
-    const byKey = new Map(rows.map(r => [r.key, r]));
+    const byKey = houseRowIndex(rows);
     const todo: { house: TreeHouse; key: string }[] = [];
     for (const house of houses) {
         const row = rowOf(house, byKey);

@@ -123,6 +123,11 @@ export interface HouseListRow {
     /** The research's record (A…); none yet for a house known by a task or a material only. */
     id?: string;
     key: HouseId;
+    /**
+     * Its other keys (feature `house.keys`, research 1219): the key an older research gave it (the first part of the
+     * place, "italie|1"), another form of its town one place record names; `/houses/<key>` takes each of them.
+     */
+    keys?: HouseId[];
     place: HousePlace;
     house: string;
     name?: string;
@@ -421,6 +426,13 @@ export interface HouseResearch {
     /** The research's record (A…); none yet for a house known by a task or a material only. */
     id?: string;
     key: HouseId;
+    /** Its other keys (`keys` of the row, feature `house.keys`). */
+    keys?: HouseId[];
+    /**
+     * The houses of another place its record holds by its key of an older research (research 1219: kept, split
+     * only on a person's word).
+     */
+    joined?: HouseId[];
     place: HousePlace;
     house: string;
     name?: string;
@@ -482,6 +494,12 @@ const text = (v: unknown, max = 2000): string | undefined => {
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | undefined => (list.includes(v as T) ? v as T : undefined);
 const keyOf = (v: unknown): HouseId | undefined =>
     typeof v === 'string' && v.includes('|') && v.length <= KEY_MAX && v === v.trim() ? v : undefined;
+/** A list of keys (`keys`, `joined`): valid, without repeats or the house's own key; none = undefined. */
+const keysOf = (v: unknown, own: HouseId): HouseId[] | undefined => {
+    if (!Array.isArray(v)) return undefined;
+    const out = [...new Set(v.slice(0, 200).map(keyOf).filter((k): k is HouseId => !!k && k !== own))];
+    return out.length ? out : undefined;
+};
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : 0);
 const isoDay = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v) ? v : undefined);
 const date = (v: unknown): string | undefined => text(v, 40);
@@ -771,7 +789,8 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
     const s = asRecord(r.summary) ?? {};
     const numbers = Array.isArray(r.numbers) ? r.numbers.slice(0, MAX_ITEMS).map(rowNumber).filter((n): n is HouseRowNumber => !!n) : undefined;
     return {
-        ...opt('id', id), key, place: p, house, ...opt('name', text(r.name, 200)), ...opt('numbers', numbers?.length ? numbers : undefined), state,
+        ...opt('id', id), key, ...opt('keys', keysOf(r.keys, key)), place: p, house, ...opt('name', text(r.name, 200)),
+        ...opt('numbers', numbers?.length ? numbers : undefined), state,
         ...opt('at', isoDay(r.at)), ...opt('task', idOf(r.task)), ...opt('work', oneOf(r.work, WORKS)),
         ...opt('look', r.work === 'house' && r.look === true ? true as const : undefined), ...opt('question', question(r.question)),
         persons: count(r.persons), ...opt('years', years(r.years)),
@@ -878,7 +897,8 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
     const sensitive = Array.isArray(r.sensitive)
         ? [...new Set(r.sensitive.map(idOf).filter((x): x is string => !!x && timelineIds.has(x)))] : [];
     return {
-        ...opt('id', id), key, place: p, house, ...opt('name', text(r.name, 200)), ...opt('nameBy', text(r.nameBy, 40)), state,
+        ...opt('id', id), key, ...opt('keys', keysOf(r.keys, key)), ...opt('joined', keysOf(r.joined, key)),
+        place: p, house, ...opt('name', text(r.name, 200)), ...opt('nameBy', text(r.nameBy, 40)), state,
         ...opt('at', isoDay(r.at)), ...opt('task', idOf(r.task)), ...opt('work', oneOf(r.work, WORKS)),
         ...opt('lookTask', r.work === 'house' && r.look === true ? true as const : undefined), ...opt('question', question(r.question)),
         persons, ...opt('years', years(r.years)),
@@ -904,17 +924,21 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
 /**
  * The results read in this session, by the house's key; a key that changed
  * (the town's or the house's text written another way) while its id stayed is
- * the same house: its result moves to the new key.
+ * the same house: its result moves to the new key. A house is found by its
+ * other keys too (`keys`, feature `house.keys`: the key an older research gave
+ * it); a house's own key wins over another's other key.
  */
 export class HouseResearchCache {
     private byKey = new Map<HouseId, HouseResearch>();
     private keyOfId = new Map<string, HouseId>();
+    private keyOfAlias = new Map<HouseId, HouseId>();
     list: { rev: string; houses: HouseListRow[] } | null = null;
     /** The towns of the towns' frame tasks met (task T… → the town's name; spec 030 §14: the queue names them). */
     readonly townTasks = new Map<string, string>();
 
     get(keyOrId: string): HouseResearch | undefined {
-        return this.byKey.get(keyOrId) ?? this.byKey.get(this.keyOfId.get(keyOrId) ?? '');
+        return this.byKey.get(keyOrId) ?? this.byKey.get(this.keyOfId.get(keyOrId) ?? '')
+            ?? this.byKey.get(this.keyOfAlias.get(keyOrId) ?? '');
     }
 
     put(house: HouseResearch): void {
@@ -924,12 +948,14 @@ export class HouseResearchCache {
         if (other?.id && other.id !== house.id) this.keyOfId.delete(other.id);
         this.byKey.set(house.key, house);
         if (house.id) this.keyOfId.set(house.id, house.key);
+        for (const k of house.keys ?? []) this.keyOfAlias.set(k, house.key);
         if (house.town?.task) this.townTasks.set(house.town.task, house.town.place?.name || house.place.name);
     }
 
     /** A new list: the rows' keys carry the results read under an old key of the same id. */
     putList(rev: string, houses: HouseListRow[]): void {
         this.list = { rev, houses };
+        for (const row of houses) for (const k of row.keys ?? []) this.keyOfAlias.set(k, row.key);
         for (const row of houses) {
             const was = row.id ? this.keyOfId.get(row.id) : undefined;
             if (was === undefined || was === row.key) continue;
@@ -941,9 +967,20 @@ export class HouseResearchCache {
     clear(): void {
         this.byKey.clear();
         this.keyOfId.clear();
+        this.keyOfAlias.clear();
         this.townTasks.clear();
         this.list = null;
     }
+}
+
+/**
+ * The rows of `GET /houses` by their key, and by their other keys (`keys`, feature `house.keys`) where no row has
+ * that key of its own: a house of the tree under the key an older research gave finds its row.
+ */
+export function houseRowIndex(rows: readonly HouseListRow[]): Map<string, HouseListRow> {
+    const out = new Map<string, HouseListRow>(rows.map(r => [r.key, r]));
+    for (const r of rows) for (const k of r.keys ?? []) if (!out.has(k)) out.set(k, r);
+    return out;
 }
 
 const caches = new Map<string, HouseResearchCache>();

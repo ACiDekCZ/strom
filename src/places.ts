@@ -22,7 +22,7 @@
 import { StromData, Person, PersonId, PlaceGeo, LifeEvent, LifeEventType, CoupleEvent, CoupleEventType } from './types.js';
 import type { SharedEventIndex } from './shared-events.js';
 import {
-    bareNumber, foldText, houseWith, isNumberTok, KnownStreets, nameOf, numberedTown, splitStreet, streetOfHouse, tokens,
+    bareNumber, foldText, houseWith, isNumberTok, isState, KnownStreets, nameOf, numberedTown, splitStreet, streetOfHouse, tokens,
 } from './streets.js';
 
 /** The kind of fact a place stands for on the map (the chips above it). */
@@ -850,7 +850,8 @@ export interface TownHousePlace {
  * research's rules, strom-research streetsOf().bare): the town is written in
  * the tree without a number, nothing tells the number a part of the town (no
  * street under "<Town> N" elsewhere, no house with a street at "<Town> N"),
- * the town's numbers are no parts by the terms (numberedTown), and the
+ * the town's numbers are no parts by the terms (numberedTown), the name is
+ * no state ("Polsko 12": isState), and the
  * geocoder did not find "<Town> N" as a place of its own (coordinates without
  * byTown).
  */
@@ -874,7 +875,7 @@ export function bareOffers(data: StromData, known: KnownStreets): (u: Pick<Place
     for (const t of streetTowns) partOf(t);
     return (u, key) => {
         const b = bareNumber(u.display);
-        if (!b || numberedTown(b.name)) return false;
+        if (!b || numberedTown(b.name) || isState(b.name)) return false;
         const name = foldText(b.name);
         if (!towns.has(name) || parts.has(name)) return false;
         const geo = data.places?.[key];

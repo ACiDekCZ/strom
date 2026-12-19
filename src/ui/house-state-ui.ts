@@ -7,14 +7,14 @@
 
 import { redrawViewerList } from './image-viewer.js';
 import { strings, getCurrentLanguage, type Language } from '../strings.js';
-import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
+import { collectHouses, houseKeyMoves, houseTitle, type TreeHouse } from '../houses.js';
 import { houseOfQuestion, houseTaskView, type HouseTaskView } from '../house-tasks.js';
 import { researchTaskRef, type LiveQueueItem } from '../research-link.js';
 import { houseGroupIds, type HouseDoneOf } from '../houses-view.js';
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouses, houseCache, houseFeature, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouses, houseCache, houseFeature, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -209,13 +209,33 @@ export const houseStateMethods = uiModule({
             const r = await fetchHouses(b.base, rev ? { rev } : {});
             if (!r.ok) return;
             const changed = list?.base !== b.base || list.rev !== r.rev;
-            list = { base: b.base, rev: r.rev, rows: r.houses, byKey: new Map(r.houses.map(h => [h.key, h])) };
+            list = { base: b.base, rev: r.rev, rows: r.houses, byKey: houseRowIndex(r.houses) };
+            // What was said under a key an older research gave moves to the house's key (research 1219).
+            if (changed) this.moveOldHouseKeys(r.houses);
             if (changed) this.houseStatesChanged();
             // The houses' automatic portraits from the research's stored pictures (spec 145 T14 §3).
             this.queueAutoPortraits();
         } finally {
             loading = null;
         }
+    },
+
+    /**
+     * The houses' entries kept under a key an older research gave (research 1219, `keys` of the rows) moved to the
+     * house's key, nothing of it overwritten (houseKeyMoves); quiet, logged under the houses it went to.
+     */
+    moveOldHouseKeys(rows: readonly HouseListRow[]): void {
+        if (DataManager.housesReadOnly()) return;
+        const data = DataManager.getData();
+        const changes = houseKeyMoves(data, rows);
+        if (!changes) return;
+        const houses = collectHouses(data);
+        const to = Object.keys(changes).filter(id => changes[id]);
+        const label = to.map(id => {
+            const h = houses.find(x => x.id === id);
+            return h ? houseTitle(h) : id;
+        }).join(', ');
+        DataManager.setHousesUserDataQuiet(changes, strings.auditLog.houseChanged(label));
     },
 
     /** The list changed: the open Houses window and Places' town lines show it. */

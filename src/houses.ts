@@ -851,6 +851,73 @@ export function housesFor(part: StromData, houses: Readonly<Record<HouseId, Hous
     return Object.keys(out).length ? out : undefined;
 }
 
+/** A row of the research's houses as the moving of old keys reads it (`GET /houses`: id, key, other keys). */
+export interface HouseKeyRow {
+    id?: string;
+    key: HouseId;
+    keys?: readonly HouseId[];
+}
+
+/**
+ * What was said about houses under a key an older research gave (research 1219: the first part of the place,
+ * "italie|1", where the house is "italie barolo|1"), moved to the house's key: an entry of `data.houses` whose id is
+ * no house of the tree and that a row of `GET /houses` names among its other keys (`keys`, feature `house.keys`)
+ * goes into the entry under that row's key. One row names it, or of several the only one with a record (A…);
+ * several without one leave it as it is. Nothing of the house's own entry is overwritten (as a tree merged in,
+ * mergeIncomingHouses: its name, location and portrait stay, the old one's fill what it has not; houses joined and
+ * told apart, events revealed, a location hidden add up), the old entry is gone after, and other entries' joined and
+ * told apart name the house's key instead. The changes (`undefined` = entry gone), null when nothing moves.
+ * Without the research's rows nothing is guessed.
+ */
+export function houseKeyMoves(data: StromData, rows: readonly HouseKeyRow[]): Record<HouseId, HouseUserData | undefined> | null {
+    const houses = data.houses;
+    if (!houses || !rows.length) return null;
+    const byOld = new Map<HouseId, HouseKeyRow[]>();
+    for (const row of rows) {
+        for (const k of new Set(row.keys ?? [])) {
+            if (k === row.key) continue;
+            const list = byOld.get(k) ?? [];
+            list.push(row);
+            byOld.set(k, list);
+        }
+    }
+    if (!byOld.size) return null;
+    const present = houseIdsOf(data);
+    const work = structuredClone(houses) as Record<HouseId, HouseUserData>;
+    let moved = false;
+    for (const from of Object.keys(houses)) {
+        const rowsOf = byOld.get(from);
+        if (!rowsOf || present.has(from) || !work[from]) continue;
+        const withRecord = rowsOf.filter(r => !!r.id);
+        const to = rowsOf.length === 1 ? rowsOf[0]!.key : withRecord.length === 1 ? withRecord[0]!.key : undefined;
+        if (!to || to === from) continue;
+        const old: HouseUserData = { ...work[from]! };
+        const ids = (xs: HouseId[] | undefined): HouseId[] => [...new Set((xs ?? []).map(x => (x === from ? to : x)))].filter(x => x !== to);
+        old.merged = ids(old.merged);
+        old.split = ids(old.split);
+        const next = mergeIncomingHouses(work[to] ? { [to]: work[to]! } : undefined, { [to]: old })?.[to];
+        // A portrait removed by hand stays removed where the house has none (the research's picture never makes it again).
+        if (next && old.portraitOff && !next.portrait) next.portraitOff = true;
+        if (next) work[to] = next;
+        delete work[from];
+        // Other entries joined with it or told apart from it: by the house's key now.
+        for (const [id, entry] of Object.entries(work)) {
+            for (const f of ['merged', 'split'] as const) {
+                if (!entry[f]?.includes(from)) continue;
+                const list = [...new Set(entry[f]!.map(x => (x === from ? to : x)))].filter(x => x !== id);
+                if (list.length) entry[f] = list; else delete entry[f];
+            }
+        }
+        moved = true;
+    }
+    if (!moved) return null;
+    const changes: Record<HouseId, HouseUserData | undefined> = {};
+    for (const id of new Set([...Object.keys(houses), ...Object.keys(work)])) {
+        if (JSON.stringify(houses[id] ?? null) !== JSON.stringify(work[id] ?? null)) changes[id] = work[id];
+    }
+    return Object.keys(changes).length ? changes : null;
+}
+
 /**
  * What was said about houses when another tree is merged in: a house only
  * the incoming tree speaks of is taken whole; for a house both speak of, ours
