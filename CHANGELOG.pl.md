@@ -4,6 +4,13 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.40.0
+
+- **Galeria domów**: portrety domów według miejscowości, w kolejności listy *Domy*, z liczbą domów miejscowości, które nie mają jeszcze zdjęcia. Otwiera się z okna *Domy* (*Galeria* w jego nagłówku i przy miejscowości; na telefonie w ⋯ miejscowości) i ze strony domu (*Galeria domów ›* pod portretem, z zaznaczonym domem; *Wszystkie miejscowości*). Zdjęcie otwiera się w dużym widoku z ‹ ›, nazwą domu, autorem i źródłem, a *Strona domu ›* prowadzi z powrotem; galerię można wydrukować lub zapisać jako jeden plik HTML. Strony rodzinne mają pod indeksem domów stronę *Galeria domów* z tymi samymi domami i zdjęciami co ich strony domów; zapisana galeria i strony rodzinne pomijają domy chronione przez wyniki, tak jak strony domów.
+- **Portret domu na mapie**: dymek domu na mapie pokazuje jego portret jako pasek pod nagłówkiem; kliknięcie otwiera go w dużym widoku z nazwą domu, źródłem i *Strona domu ›*. Dom bez portretu go nie pokazuje.
+- **Praca z badaniem**: gdy badanie jest zajęte, odpowiedź na pytanie o miejsce mówi, co je zatrzymuje, pokazuje *Ponownie za … s* i wysyła się sama ponownie, gdy badanie pozwoli, najwyżej przez dwie minuty. *Edytuj odpowiedź* przy odpowiedzi skróconej w *Kolejce* najpierw wczytuje jej pełny tekst, także na telefonie, gdy badanie to oferuje; do tego czasu i bez tego nie da się jej zapisać, więc odpowiedź nigdy nie zostanie ucięta. W *Czeka na załatwienie* to, na co pozycja czeka, stoi w jednym cichym wierszu pod nagłówkiem, a pytanie o miejsce mówi, kogo i jakich lat dotyczą jego dane (*Dotyczy 4 osób · 1890–1935*). *Zadania dla agenta (wszystkie)* i *(pierwsze 10)* otwierają *Czeka na załatwienie* jako zwykły tekst dla agenta AI, w kolejności jak w aplikacji; zadanie ręczne mówi, gdzie szukać, krok po kroku, i kiedy jest wykonane. Zadanie z przyjętego wyniku kontroli AI domów stoi w *Kolejce* pod *Domy*. Starsze badanie zachowuje dotychczasowy sposób.
+- Drobne poprawki: wyniki jednego rodu oceniają, kto żyje, według całego drzewa, tak jak eksport badania. Ramki na zdjęciach, które wskazują chronioną żyjącą osobę, znikają z wyników pomijających żyjących. *⇄ W innym drzewie* łączy osobę tylko przy ściślejszej zgodności, niż wymaga scalanie: bez zgodnej daty urodzenia lub śmierci muszą się zgadzać także rodzice lub partner. Nagłówek raportu *Kontroli drzewa* zapisuje dzień i godzinę jak lista raportów, a przeniesienie dziecka po rozstrzygniętej hipotezie lepiej brzmi po czesku, niemiecku i polsku.
+
 ## 3.39.0
 
 *Wydano 19 grudnia 2026.*

@@ -2,6 +2,13 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.40.0
+
+- **House gallery**: the portraits of the houses by town, in the order of the *Houses* list, with how many houses of a town have no picture yet. It opens from the *Houses* window (*Gallery* in its header and at a town; on a phone in the town's ⋯) and from a house page (*House gallery ›* under the portrait, the house selected; *All towns*). A picture opens large with ‹ ›, the house's name after the farm, the author and the source, and *House page ›* leads back; the gallery can be printed or saved as one HTML file. The family pages have a *House gallery* page under the index of houses, with the same houses and pictures as their house pages; a saved gallery and the family pages leave out the houses the outputs protect, as the house pages do.
+- **A house's portrait on the map**: a house's bubble on the map shows its portrait as a strip under the heading; a click opens it large with the house's name, its source and *House page ›*. A house without a portrait shows none.
+- **Working with the research**: when the research is busy, an answer to a place question says what holds it, shows *Again in … s* and goes again by itself as the research allows, up to two minutes. *Edit answer* of an answer shortened in the *Queue* reads its whole text first, also on a phone when the research offers it; until then, or without it, it cannot be saved, so an answer is never cut short. In *Awaiting action* what an item waits on is one quiet line under its heading, and a place question says whom and when its facts are about (*About 4 people · 1890–1935*). *Tasks for an agent (all)* and *(first 10)* open *Awaiting action* as plain text for an AI agent, in the order the app shows; a task by hand says where to look, step by step, and when it is complete. A task from an accepted finding of the AI check of houses stands under *Houses* in the *Queue*. An older research keeps the previous way.
+- Smaller fixes: outputs of one family line judge who is living by the whole tree, as the research's export does. Frames on pictures naming a protected living person leave the outputs that leave out the living. *⇄ In another tree* links a person only with a stricter match than merging asks for: without an agreeing birth or death date the parents or a partner have to agree too. A *Tree check* report's header writes its day and time as the list of reports does, and moving a child after a decided hypothesis reads better in Czech, German and Polish.
+
 ## 3.39.0
 
 *Released 19 December 2026.*

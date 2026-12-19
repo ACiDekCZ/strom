@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.40.0
+
+- **Galerie domů**: portréty domů po obcích v pořadí seznamu *Domy*, s tím, kolik domů obce zatím obrázek nemá. Otevírá se z okna *Domy* (*Galerie* v jeho hlavičce a u obce; na telefonu v ⋯ obce) a ze stránky domu (*Galerie domů ›* pod portrétem, s vybraným domem; *Všechny obce*). Obrázek se otevře velký s ‹ ›, jménem domu po chalupě, autorem a zdrojem, a *Stránka domu ›* vede zpět; galerii lze vytisknout nebo uložit jako jeden soubor HTML. Rodinné stránky mají pod rejstříkem domů stránku *Galerie domů* se stejnými domy a obrázky jako jejich stránky domů; uložená galerie i rodinné stránky vynechají domy, které výstupy chrání, stejně jako stránky domů.
+- **Portrét domu na mapě**: bublina domu na mapě ukazuje jeho portrét jako pruh pod nadpisem; klik ho otevře velký se jménem domu, zdrojem a *Stránka domu ›*. Dům bez portrétu žádný nemá.
+- **Práce s výzkumem**: když je výzkum zaneprázdněný, odpověď na otázku k místu řekne, co ho drží, ukáže *Znovu za … s* a odejde znovu sama, jak výzkum dovolí, nejvýš dvě minuty. *Upravit odpověď* u odpovědi zkrácené ve *Frontě* nejdřív načte její celý text, i na telefonu, když to výzkum nabízí; do té doby a bez toho ji nelze uložit, takže se odpověď nikdy nezkrátí. V *Čeká na vyřízení* stojí, na co položka čeká, v jednom tichém řádku pod nadpisem, a otázka k místu říká, koho a kterých let se její údaje týkají (*Týká se 4 osob · 1890–1935*). *Úkoly pro agenta (všechny)* a *(prvních 10)* otevřou *Čeká na vyřízení* jako prostý text pro AI agenta, v pořadí jako v aplikaci; ruční úkol říká, kde hledat, krok za krokem, a kdy je hotový. Úkol z přijatého nálezu AI kontroly domů stojí ve *Frontě* pod *Domy*. Starší výzkum zůstává u dosavadního postupu.
+- Drobné opravy: výstupy jednoho rodu posuzují, kdo žije, podle celého stromu, stejně jako export výzkumu. Rámečky na obrázcích, které jmenují chráněnou žijící osobu, z výstupů vynechávajících žijící zmizí. *⇄ V jiném stromu* spojí osobu jen při přísnější shodě, než chce sloučení: bez shodného data narození nebo úmrtí se musí shodovat i rodiče nebo partner. Hlavička zprávy *Kontrola stromu* píše den a čas jako seznam zpráv a přesun dítěte po rozhodnuté hypotéze se v češtině, němčině a polštině čte lépe.
+
 ## 3.39.0
 
 *Vydáno 19. prosince 2026.*
