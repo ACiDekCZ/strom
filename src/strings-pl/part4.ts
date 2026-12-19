@@ -346,7 +346,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             errBusy: 'Nie można teraz odpowiedzieć: badanie jest zajęte. Za chwilę będzie to możliwe.',
             busyHolding: {
                 send: 'zapis wysyłki z aplikacji', adoption: 'przejęcie drzewa z aplikacji', write: 'inna odpowiedź',
-                compact: 'pakowanie historii', strom: 'inne polecenie (agent, terminal)',
+                compact: 'inne polecenie (agent, terminal)', strom: 'inne polecenie (agent, terminal)',
             },
             busyRetrying: (s: number) => `Ponownie za ${s} s`,
             busyWaitLine: (what: string) => `Badanie jest zajęte: ${what}. Odpowiedź zostanie wysłana ponownie sama.`,

@@ -279,6 +279,8 @@ describe('a busy research says what holds it (1219)', () => {
             }
             expect(W.busyRetrying(5)).toContain('5');
             expect(W.busyWaitLine(W.busyHolding.compact)).toContain(W.busyHolding.compact);
+            // The history's packing reads as another command of the research (its own suggestion, 1219).
+            expect(W.busyHolding.compact, lang).toBe(W.busyHolding.strom);
         }
     });
 });

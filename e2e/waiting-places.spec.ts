@@ -364,7 +364,7 @@ test.describe('questions about places in Awaiting action', () => {
         const pick = cardOf(page, 'L0012').locator('.waiting-place-pick').first();
         await pick.click();
         await expect(pick).toContainText(/Again in [12] s/);
-        await expect(cardOf(page, 'L0012').locator('.waiting-place-wait')).toHaveText('The research is busy: packing its history. The answer goes again by itself.');
+        await expect(cardOf(page, 'L0012').locator('.waiting-place-wait')).toHaveText('The research is busy: another command (an agent, the terminal). The answer goes again by itself.');
         await expect(cardOf(page, 'L0013').locator('.waiting-place-pick').first()).toBeDisabled();
         await expect.poll(() => cards(page)).toEqual(['L0013', 'L0020', 'L0021', 'L0030']);
         expect(b.places!.answers.filter(a => !(a as { dry?: boolean }).dry)).toHaveLength(1);

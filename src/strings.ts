@@ -5423,10 +5423,10 @@ const stringsEN = {
             undone: 'Undone.',
             errChanged: 'The question changed meanwhile; Awaiting action is refreshed.',
             errBusy: 'Cannot answer now: the research is busy. It works again in a moment.',
-            /** What holds the research (the bridge's `holding`, 1219), in the middle of a sentence. */
+            /** What holds the research (the bridge's `holding`, 1219), in the middle of a sentence; `compact` as `strom` (the research's word). */
             busyHolding: {
                 send: 'writing a send of the app', adoption: 'taking in the app’s tree', write: 'another answer',
-                compact: 'packing its history', strom: 'another command (an agent, the terminal)',
+                compact: 'another command (an agent, the terminal)', strom: 'another command (an agent, the terminal)',
             },
             busyRetrying: (s: number) => `Again in ${s} s`,
             busyWaitLine: (what: string) => `The research is busy: ${what}. The answer goes again by itself.`,
@@ -21742,7 +21742,7 @@ const stringsCZ: StringsType = {
             errBusy: 'Odpovědět teď nejde: výzkum je zaneprázdněný. Za chvíli to půjde znovu.',
             busyHolding: {
                 send: 'zápis poslání z aplikace', adoption: 'převzetí stromu z aplikace', write: 'jiná odpověď',
-                compact: 'balení historie', strom: 'jiný příkaz (agent, terminál)',
+                compact: 'jiný příkaz (agent, terminál)', strom: 'jiný příkaz (agent, terminál)',
             },
             busyRetrying: (s: number) => `Znovu za ${s} s`,
             busyWaitLine: (what: string) => `Výzkum má rozdělanou práci: ${what}. Odpověď se pošle znovu sama.`,
@@ -37640,7 +37640,7 @@ const stringsDE: StringsType = {
             errBusy: 'Antworten geht gerade nicht: die Forschung ist beschäftigt. Gleich geht es wieder.',
             busyHolding: {
                 send: 'Sendung der App schreiben', adoption: 'Stammbaum der App übernehmen', write: 'andere Antwort',
-                compact: 'Historie packen', strom: 'anderer Befehl (Agent, Terminal)',
+                compact: 'anderer Befehl (Agent, Terminal)', strom: 'anderer Befehl (Agent, Terminal)',
             },
             busyRetrying: (s: number) => `Erneut in ${s} s`,
             busyWaitLine: (what: string) => `Die Forschung ist beschäftigt: ${what}. Die Antwort wird von selbst erneut gesendet.`,
