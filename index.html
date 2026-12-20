@@ -15871,7 +15871,7 @@
         /* A phone's sheet covers the bottom: the bar steps aside while it is open. */
         .map-sheet-open .map-status { visibility: hidden; }
         /* ↩ / ↪ too: they float over the sheet's foot ("Street View ↗", House page ›) otherwise (drobnosti 20 Dec 2026). */
-        body:has(#map-container.map-sheet-open) .focus-nav-btn { visibility: hidden; }
+        body.map-sheet-open[data-view-mode="map"] .focus-nav-btn { visibility: hidden; }
         .map-attribution {
             position: absolute;
             right: 4px;

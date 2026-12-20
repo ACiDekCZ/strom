@@ -1778,6 +1778,8 @@ export const mapMethods = uiModule({
         const sheet = window.matchMedia(MQ_MOBILE).matches;
         popup.classList.toggle('map-popup--sheet', sheet);
         document.getElementById('map-container')?.classList.toggle('map-sheet-open', sheet);
+        // ↩ / ↪ step aside too (index.html, body.map-sheet-open): a body class, no :has() restyling the page.
+        document.body.classList.toggle('map-sheet-open', sheet);
         // One sheet at a time: the legend's sheets give way to the bubble.
         if (sheet) this.closeMapLinesSheets();
         if (sheet && opts.pan !== false) this.panMapAboveSheet(geo);
@@ -1839,6 +1841,8 @@ export const mapMethods = uiModule({
         const sheet = window.matchMedia(MQ_MOBILE).matches;
         popup.classList.toggle('map-popup--sheet', sheet);
         document.getElementById('map-container')?.classList.toggle('map-sheet-open', sheet);
+        // ↩ / ↪ step aside too (index.html, body.map-sheet-open): a body class, no :has() restyling the page.
+        document.body.classList.toggle('map-sheet-open', sheet);
         if (sheet) this.closeMapLinesSheets();
         if (sheet) this.panMapAboveSheet({ lat: geo.lat, lon: geo.lon });
     },
@@ -2281,6 +2285,7 @@ export const mapMethods = uiModule({
         pendingBubble = null;
         document.querySelectorAll('#map-container .map-house-pt.is-open, #map-container .map-path-house.is-open').forEach(el => el.classList.remove('is-open'));
         document.getElementById('map-container')?.classList.remove('map-sheet-open');
+        document.body.classList.remove('map-sheet-open');
         const popup = document.querySelector('.map-popup') as HTMLElement | null;
         if (popup) {
             popup.style.display = 'none';

@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, seedTree, seedSetting } from './helpers.js';
+import { openApp, seedTree, seedSetting, setHousesView } from './helpers.js';
 
 /**
  * A house's portrait in its bubble on the map (1219): a strip under the heading; a click opens it large in the
@@ -135,3 +135,40 @@ for (const width of [1440, 1024, 390]) {
         });
     });
 }
+
+/**
+ * A phone (drobnosti 20 Dec 2026): ↩ floated over the sheet's foot ("Street View ↗" beside it) of a house with a
+ * portrait. While a map's sheet is open ↩ / ↪ step aside like the status bar; they come back once it closes.
+ */
+test.describe('the house\'s sheet on a phone and the back button', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('nothing of the sheet under ↩; ↩ back once the sheet closes', async ({ page }) => {
+        await seedVillage(page);
+        await setHousesView(page, 'all');
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await page.locator(`#houses-modal .house-town[data-town="${KEY}"] .house-town-map`).click();
+        await expect(page.locator('#map-container .map-town-view')).toBeVisible();
+        const back = page.locator('#focus-back-btn');
+        await expect(back).toBeVisible();
+        for (const scheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme: scheme });
+            await pill(page, '1').click();
+            await expect(popup(page)).toHaveClass(/map-popup--sheet/);
+            await expect(popup(page).locator('.map-popup-portrait')).toBeVisible();
+            await expect(back).toBeHidden();
+            // Every link and button of the sheet takes its own click (nothing floats over it).
+            const covered = await popup(page).evaluate(el => [...el.querySelectorAll<HTMLElement>('a, button')].filter(b => {
+                const r = b.getBoundingClientRect();
+                if (r.width === 0 || r.bottom > window.innerHeight) return false;
+                const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return !top || !(b === top || b.contains(top));
+            }).map(b => b.textContent?.trim()));
+            expect(covered).toEqual([]);
+            await expect(popup(page).getByRole('link', { name: /Street View/ })).toBeVisible();
+            if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/526-390-${scheme}.png` });
+            await popup(page).locator('.map-popup-close').click();
+            await expect(back).toBeVisible();
+        }
+    });
+});
