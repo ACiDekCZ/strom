@@ -581,6 +581,13 @@ async function agentList(page: Page): Promise<void> {
 
 const peopleHead = (page: Page) => dialog(page).locator('.pl-people-head');
 
+/** The part of the window the people's rows take (as drawn, inside the detail). */
+const peopleOfWindow = (page: Page) => page.evaluate(() => {
+    const det = document.querySelector('#person-lists-modal .pl-detail')!.getBoundingClientRect();
+    const pp = document.querySelector('#person-lists-modal .pl-people')!.getBoundingClientRect();
+    return (Math.min(pp.bottom, det.bottom, innerHeight) - Math.max(pp.top, det.top)) / innerHeight;
+});
+
 /** The element's box lies inside the visible part of the list's detail. */
 async function inSight(page: Page, selector: string): Promise<boolean> {
     return page.evaluate((sel) => {
@@ -608,9 +615,13 @@ test.describe('Lists of people: room for the people (spec 189 K1.13 §2)', () =>
             });
             console.log(`K1.13 .pl-people / .pl-detail at 1440×900: ${ratio.toFixed(2)}`);
             expect(ratio).toBeGreaterThanOrEqual(0.6);
+            // And most of the window (1220): the dialog takes the window's height, the people at least 60 % of it.
+            expect(await peopleOfWindow(page)).toBeGreaterThanOrEqual(0.6);
 
             await d.locator('.pl-filter-opt[data-filter="review"]').click();
             await expect(d.locator('[data-key="pa-all"]')).toHaveText('Confirm all (12)');
+            // A lower window, so the 12 to check do not all fit (the dialog takes the window's height since 1220).
+            await page.setViewportSize({ width: 1440, height: 600 });
             // Only the people scroll: their head stays where it was.
             const before = (await peopleHead(page).boundingBox())!.y;
             await d.locator('.pl-people').evaluate(el => { el.scrollTop = el.scrollHeight; });
@@ -621,8 +632,43 @@ test.describe('Lists of people: room for the people (spec 189 K1.13 §2)', () =>
         });
     });
 
+    test.describe('a tablet-sized window', () => {
+        test.use({ viewport: { width: 1024, height: 768 } });
+
+        test('a name of ~35 characters keeps the actions on its row (shortened, whole in its tooltip); the people take 60 % of the window (1220)', async ({ page }) => {
+            await agentList(page);
+            const name = 'Soldiers of the Great War 1914–1918';
+            await page.evaluate((name) => window.Strom.DataManager.renamePersonList('l-soldiers', name), name);
+            await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: 'l-soldiers' } as never));
+            const d = dialog(page);
+            await expect(d.locator('.pl-name')).toHaveAttribute('title', name);
+            const row = (await d.locator('.pl-name-row').boundingBox())!;
+            const open = (await d.locator('.pl-name-row [data-key="open-table"]').boundingBox())!;
+            const title = (await d.locator('.pl-name').boundingBox())!;
+            expect(Math.abs((open.y + open.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(4);
+            expect(row.height).toBeLessThanOrEqual(40);
+            expect(title.x + title.width).toBeLessThanOrEqual(open.x);
+            expect(await peopleOfWindow(page)).toBeGreaterThanOrEqual(0.6);
+            expect(await d.locator('.pl-detail').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        });
+    });
+
     test.describe('a phone', () => {
         test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+        test('the people\'s head in one row: the filter and the sort side by side, their number in the list\'s name (1220)', async ({ page }) => {
+            await agentList(page);
+            await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: 'l-soldiers' } as never));
+            const d = dialog(page);
+            await expect(d.locator('.pl-title')).toContainText('Soldiers 1914–1918');
+            const seg = (await d.locator('.pl-people-head .pl-filter').boundingBox())!;
+            const sort = (await d.locator('.pl-people-head .pl-sort').boundingBox())!;
+            expect(Math.abs(seg.y - sort.y)).toBeLessThanOrEqual(2);
+            expect(sort.x).toBeGreaterThan(seg.x + seg.width);
+            await expect(d.locator('.pl-people-title')).toBeHidden();
+            await expect(d.locator('.pl-people')).toHaveAttribute('aria-label', /14/);
+            expect(await d.locator('.pl-detail').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        });
 
         test('the people\'s head sticks to the top: To check and Confirm all stay in sight after scrolling', async ({ page }) => {
             await agentList(page);

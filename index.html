@@ -42950,6 +42950,24 @@
             .modal .pl-rule.is-line .pl-link { padding: 12px 0; }
             .modal .pl-sum .pl-tile-link { padding: 10px 0; }
         }
+        /* More room for the people (1220): a computer and a tablet give the dialog the window's height (12 px from each edge)
+           and a computer more width; the name keeps the actions on its row (shortened, whole in its tooltip); the head and
+           the foot a little tighter. A phone: the people's head in one row, without its title (their number stands in the numbers above and in the
+           list's name for a screen reader). */
+        @media (min-width: 641px) and (min-height: 501px) {
+            .modal.modal--lg.pl-modal { height: min(900px, calc(100vh - 24px)); max-height: calc(100vh - 24px); }
+        }
+        @media (min-width: 1025px) {
+            .modal.modal--lg.pl-modal { width: 1120px; max-width: min(1120px, 94vw); }
+        }
+        .pl-modal:not(.pl-narrow) .pl-name-row:has(> .pl-acts) { flex-wrap: nowrap; }
+        .pl-modal:not(.pl-narrow) .pl-name-row > .pl-name { flex: 0 1 auto; }
+        .pl-modal:not(.pl-narrow) .pl-detail { padding-top: 14px; }
+        .pl-modal:not(.pl-narrow) .pl-foot { padding: 6px 0 10px; }
+        .pl-modal:not(.pl-narrow) .ua-sec.is-line, .pl-modal:not(.pl-narrow) .pl-people-head { margin-top: 6px; }
+        .pl-modal.pl-narrow .pl-people-title { display: none; }
+        .pl-modal.pl-narrow .pl-people-head > .pl-head-gap { display: none; }
+        .pl-modal.pl-narrow .pl-people-head > .pl-sort { margin-left: auto; }
         /* The one selection indicator (src/ui/sel-css.ts, the same text; src/__tests__/sel-css-sync.test.ts). */
         /* sel:start */
 :root { --sel-line: var(--text); --sel-line-w: 2px; --sel-fill: #f0e9da; --sel-fg: var(--text); --sel-border: var(--text); --sel-r: 4px; --sel-mute: var(--line-color, #b8ae99); }
