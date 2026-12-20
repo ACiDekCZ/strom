@@ -15307,6 +15307,8 @@ const stringsEN = {
     },
     /** "Give a family tree" (spec 093): the gift package's files, its steps, the cover letter's templates and the cover page. */
     giftTree: {
+        /** The gift's tree name (1220): the recipient's name(s) as the cover page has them. */
+        treeName: (names: string) => `Family tree – ${names}`,
         /** The package's file and folder names (§5), in the letter's language. */
         files: {
             zip: (name: string, year: number) => `Family tree – ${name} – ${year}.zip`,
@@ -31444,6 +31446,7 @@ const stringsCZ: StringsType = {
         },
     },
     giftTree: {
+        treeName: (names: string) => `Rodokmen – ${names}`,
         files: {
             zip: (name: string, year: number) => `Rodokmen – ${name} – ${year}.zip`,
             folder: (name: string) => `Rodokmen – ${name}`,
@@ -47408,6 +47411,7 @@ const stringsDE: StringsType = {
         },
     },
     giftTree: {
+        treeName: (names: string) => `Stammbaum – ${names}`,
         files: {
             zip: (name: string, year: number) => `Stammbaum – ${name} – ${year}.zip`,
             folder: (name: string) => `Stammbaum – ${name}`,

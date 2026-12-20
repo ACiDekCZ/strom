@@ -15,7 +15,7 @@ import type { PersonId, StromData } from '../types.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftLang, type GiftParts, type GiftSettings } from '../gift-tree.js';
 import { giftProtectedData } from '../gift-tree.js';
 import {
-    buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanPoster, giftFanShape, giftFileNames, giftStepsFor, GiftOutOfMemory, isOutOfMemory,
+    buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanPoster, giftFanShape, giftFileNames, giftStepsFor, giftTreeName, GiftOutOfMemory, isOutOfMemory,
     type GiftCoverInfo, type GiftPackageEnv, type GiftProgress,
 } from '../gift-package.js';
 import { blobBytes, hasUnzip, readZipEntries, unzipTest, zipFiles } from './helpers/zip-read.js';
@@ -342,10 +342,30 @@ describe('one package', () => {
         expect(await housePage({})).not.toContain('Zděné přízemní stavení.');
     });
 
+    it('1220: the gift\'s tree is named after the recipient in the letter\'s language (a couple as the cover page), never the sender\'s tree', async () => {
+        const named = async (who: string[], lang: GiftLang): Promise<{ app: unknown; ged: string }> => {
+            const c = fresh();
+            const r = await buildGiftPackage({
+                data: sensitiveTree(), settings: settingsFor(who, lang, { pages: false, book: false, fan: false }), treeName: 'Sender tree', env: testEnv(c),
+            });
+            const ged = [...zipFiles(await blobBytes(r.blob)).entries()].find(([k]) => k.endsWith('.ged'))?.[1];
+            return { app: (c.appOpts[0] as { treeName: string }).treeName, ged: ged ? dec.decode(ged) : '' };
+        };
+        const cs = await named(['daniel'], 'cs');
+        expect(cs.app).toBe('Rodokmen – Daniel Berg');
+        expect(cs.ged).toContain('Rodokmen – Daniel Berg');
+        expect(cs.ged).not.toContain('Sender tree');
+        expect((await named(['daniel'], 'en')).app).toBe('Family tree – Daniel Berg');
+        expect((await named(['eva', 'jonas'], 'de')).app).toBe('Stammbaum – Eva Berg und Jonas Holm');
+        expect((await named(['eva', 'jonas'], 'pl')).app).toBe('Drzewo genealogiczne – Eva Berg i Jonas Holm');
+        expect(giftTreeName('cs', ['Eva Berg', 'Jonas Holm', 'Daniel Berg'])).toBe('Rodokmen – Eva Berg, Jonas Holm a Daniel Berg');
+        expect(giftTreeName('en', [])).toBe('');
+    });
+
     it('the app gets the sender and the message with the salutation in place', async () => {
         const c = fresh();
         await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel'], 'en', { pages: false, book: false }), treeName: 'Berg', env: testEnv(c) });
-        expect(c.appOpts[0]).toEqual({ treeName: 'Berg', cards: 'detailed', senderName: 'Grandma', senderMessage: 'Dear Daniel, merry Christmas.',
+        expect(c.appOpts[0]).toEqual({ treeName: 'Family tree – Daniel Berg', cards: 'detailed', senderName: 'Grandma', senderMessage: 'Dear Daniel, merry Christmas.',
             // The living the package protects carry no mark in the app (spec 167 §4).
             reliability: { researchTree: false, shielded: ['demo_eva', 'demo_jonas', 'demo_sarah'] } });
     });

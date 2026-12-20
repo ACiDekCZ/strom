@@ -8,6 +8,7 @@ import { nPl, plPl } from './helpers.js';
 
 export const plPart13: Pick<StringsType, 'giftTree'> = {
     giftTree: {
+        treeName: (names: string) => `Drzewo genealogiczne – ${names}`,
         files: {
             zip: (name: string, year: number) => `Drzewo – ${name} – ${year}.zip`,
             folder: (name: string) => `Drzewo – ${name}`,

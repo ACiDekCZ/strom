@@ -89,8 +89,10 @@ function checkPackage(download: Download, buf: Buffer): string[] {
     const app = at('Family tree (app).html').toString('utf8');
     const m = /window\.STROM_EMBEDDED_DATA = (\{[\s\S]*?\});<\/script>/.exec(app);
     expect(m).toBeTruthy();
-    const envelope = JSON.parse(m![1]) as { data: { defaultPersonId?: string; persons: Record<string, unknown> }; view?: unknown };
+    const envelope = JSON.parse(m![1]) as { treeName?: string; data: { defaultPersonId?: string; persons: Record<string, unknown> }; view?: unknown };
     expect(envelope.data.defaultPersonId).toBe('demo_daniel');
+    // The gift's tree is named after the recipient (1220), not after the sender's tree.
+    expect(envelope.treeName).toBe('Family tree – Daniel Berg');
     // The card detail chosen in step 4 (K5.7), Detailed by default.
     expect(envelope.view).toEqual({ cardDensity: 'detailed' });
     expect(envelope.data.persons.demo_daniel).toBeTruthy();

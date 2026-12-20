@@ -139,6 +139,16 @@ export function giftNamesLabel(lang: GiftLang, names: readonly string[]): string
     return joinAnd(lang, [...names]);
 }
 
+/**
+ * The name of a gift's tree (1220), in the letter's language: "Rodokmen – Daniel Berg", a couple or more
+ * as the cover page names them ("… a …"); the gift's app opens with it and the recipient's app keeps the
+ * tree under it once loaded. Empty without a name.
+ */
+export function giftTreeName(lang: GiftLang, names: readonly string[]): string {
+    const label = giftNamesLabel(lang, names);
+    return label ? getStringsForLang(lang).giftTree.treeName(label) : '';
+}
+
 /** The files of one package (§5), in the letter's language; paths below the folder. */
 export interface GiftFileNames {
     /** The archive: "Rodokmen – Daniel Berg – 2026.zip", or the name typed in the guide. */
@@ -339,6 +349,7 @@ export interface GiftPackageInput {
     /** The whole tree (or its lineages): the cut is taken from it. */
     data: StromData | LineageIndex;
     settings: GiftSettings;
+    /** Only a fallback (no recipient's name): the gift's tree is named after the recipient (giftTreeName, 1220). */
     treeName: string;
     signal?: AbortSignal;
     onProgress?: (p: GiftProgress) => void;
@@ -610,6 +621,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const fan = settings.fan ?? defaultGiftFan();
         const names = giftFileNames(lang, people, now.getFullYear(), settings.fileName, fan);
         folder = names.folder;
+        // The gift's own tree name (1220): the recipient's, never the sender's tree's; the app's file carries it.
+        const treeName = giftTreeName(lang, people.map(p => p.name)) || input.treeName;
         const persons = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
         // The research's trace in the GEDCOM (K1.6): the hypotheses joining the families outside the tree.
         // A join to a person protected as living stays as a NOTE with their name as the file names them (K1.4 first).
@@ -636,7 +649,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             const message = giftMessage(settings.letter).trim();
             const signature = (settings.letter.signature ?? '').trim();
             let blob: Blob | null = await env.app(appRefs, {
-                treeName: input.treeName,
+                treeName,
                 cards: settings.cards ?? 'detailed',
                 // The living it protects named in the file carry no mark there either (cards, bubbles, pages).
                 ...(reliability ? { reliability: { researchTree, ...giftShieldedIn(appRefs, hidden) } } : {}),
@@ -701,7 +714,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 // The footer says how the package shows the living, not "full details" of all (spec 166 D4).
                 livingShown: giftLivingShown(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
             };
-            const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
+            const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName });
             for (const l of data.personLists ?? []) {
                 for (const id of l.personIds ?? []) {
                     const slug = set.personSlug.get(id);
@@ -754,7 +767,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             if (recipients[0]) options.fanCenter = recipients[0];
             let since = 0;
             const html = await buildFamilyBookAsync(data, options, {
-                treeName: input.treeName, dateLabel, forSave: true, now,
+                treeName, dateLabel, forSave: true, now,
                 // The book runs under Full details over the package's protected data: the living the package protects
                 // still say nothing in a period (spec 166 B1, B2, as a book under the same mode).
                 periodHidden: shielded ?? giftProtectedLivingIds(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
@@ -793,7 +806,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 const poster = giftFanPoster(data, f.personId, lang, {
                     ...(env.fan?.generations ? { generations: env.fan.generations } : {}),
                     ...(env.fan?.portrait ? { portrait: env.fan.portrait } : {}),
-                    ...own, treeName: input.treeName, dateLabel,
+                    ...own, treeName, dateLabel,
                     ...(env.fonts?.fan ? { fontCss: env.fonts.fan } : {}),
                 });
                 if (!poster) continue;
@@ -816,7 +829,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             await hold();
             // From the references: the file reads its images a few at a time (ged-export-images.ts).
             const gedOpts = trace ? { researchTrace: trace } : {};
-            const ged = hasPoolRefs(withRefs) ? await exportGedcomBlobWithImages(withRefs, input.treeName, gedOpts, spool) : exportToGedcom(withRefs, input.treeName, gedOpts).content;
+            const ged = hasPoolRefs(withRefs) ? await exportGedcomBlobWithImages(withRefs, treeName, gedOpts, spool) : exportToGedcom(withRefs, treeName, gedOpts).content;
             await put(names.gedcom, ged, 'gedcom');
             end();
         }
@@ -826,7 +839,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         await hold();
         const info: GiftCoverInfo = {
             lang, recipients, names: people.map(p => p.name), parts: { ...parts }, files: cover.slice(),
-            letter: settings.letter, treeName: input.treeName, persons, photos: settings.photos, folder, now,
+            letter: settings.letter, treeName, persons, photos: settings.photos, folder, now,
             shortened: giftShortensLiving(input.data, settings.cut, settings.privacy, now.getFullYear()),
             ...(outside > 0 && (parts.app || parts.gedcom) ? { outsideTree: outside } : {}),
             ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
