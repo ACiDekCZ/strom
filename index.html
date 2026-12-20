@@ -8169,6 +8169,9 @@
         }
         .house-req-modal .hrq-with-item input { flex: none; margin: 0; }
         .house-req-modal .hrq-with-item input:disabled + span { color: var(--text-faint); }
+        /* "On top of the queue" (spec 145 T31 §3.2): the box beside its text, as in the bulk dialog (`.modal label` would stack them). */
+        .modal.house-req-modal label.confirm-check { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; font-size: 14px; font-weight: 400; color: var(--text); }
+        .house-req-modal label.confirm-check input { flex: none; width: auto; margin: 3px 0 0; }
         .hpf-body .hrq-attach-line { margin: 0; }
         @media (hover: hover) {
             button.house-req:hover { text-decoration: underline; text-underline-offset: 2px; }

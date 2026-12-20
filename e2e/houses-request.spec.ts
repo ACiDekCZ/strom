@@ -142,6 +142,26 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         expect(await links(page)).toEqual([]);
     });
 
+    test('setting on with house.request.top: "On top of the queue" ticked, its box beside its text (not on a line of its own), unticked sent as top:false', async ({ page }) => {
+        const houses = await setup(page, { on: true, features: [...HOUSE, 'house.request.top'] });
+        await openHouseDetail(page);
+        await page.locator('#houses-modal .house-research .house-req[data-house-act="research"]').click();
+        const box = dialog(page).locator('input[data-hrq-top]');
+        await expect(box).toBeChecked();
+        const label = dialog(page).locator('label.hrq-top .confirm-check-label');
+        await expect(label).toHaveText('On top of the queue');
+        // `.modal label { display: block }` used to put the box on a line above its text (UI check 20. 12.).
+        const b = (await box.boundingBox())!;
+        const l = (await label.boundingBox())!;
+        expect(l.x).toBeGreaterThan(b.x + b.width - 1);
+        expect(b.y).toBeLessThan(l.y + l.height);
+        expect(b.y + b.height).toBeGreaterThan(l.y);
+        await box.uncheck();
+        await dialog(page).locator('#hrq-go').click();
+        await expect(dialog(page)).toBeHidden();
+        expect(houses.requests).toEqual([{ house: KEY, top: false }]);
+    });
+
     test('Places: the town\'s "Family houses", its houses opened with their action and "House page ›"', async ({ page }) => {
         await setup(page);
         await page.evaluate(() => window.Strom.UI.showPlacesManager(undefined, undefined, 'tree'));
