@@ -42,11 +42,14 @@ export function houseMaterialRequest(house: string, f: { memory: string; witness
 }
 
 /** The sentence of a refused write (the same as other bridge writes where they have one). */
-export function houseMaterialError(r: Extract<HouseWriteResult, { ok: false }>, heldText: () => string): string {
+export function houseMaterialError(r: Extract<HouseWriteResult, { ok: false }>, heldText: () => string, town = ''): string {
     const s = strings.houses;
     const W = strings.live.waitingWrite;
     switch (r.code) {
         case 'town': return s.errTown;
+        // A house or town outside the research: the app's own words, never the bridge's sentence (spec 145 T31 §3.4).
+        case 'unknown-house': return s.req.unknownToast;
+        case 'town-same': return town ? s.req.townSame(town) : W.writeFailed;
         case 'archive': return s.errArchive;
         case 'invalid': return W.badBody;
         case 'held': return heldText();

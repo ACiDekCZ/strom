@@ -33,7 +33,7 @@ vi.mock('../research-link.js', async importOriginal => ({
 
 const { houseMaterialError, houseMaterialRequest, houseMaterialRowHtml, houseMaterialMethods, HOUSE_MAT_THUMB_PX } = await import('../ui/house-material-ui.js');
 import { sendHouseMaterial } from '../house-bridge.js';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
 
 afterEach(() => {
     setLanguage('cs'); vi.unstubAllGlobals();
@@ -90,6 +90,15 @@ describe('houseMaterialError', () => {
         expect(houseMaterialError(refusal('busy'), () => '')).toBe('The research is busy right now; not recorded. It works again in a moment.');
         expect(houseMaterialError(refusal('held'), () => 'held')).toBe('held');
         expect(houseMaterialError(refusal('unknown', 'why'), () => '')).toBe('why');
+    });
+
+    it('a house or town outside the research never in the bridge\'s English sentence (spec 145 T31 §3.4)', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            expect(houseMaterialError(refusal('unknown-house', 'House not found.'), () => '')).toBe(strings.houses.req.unknownToast);
+            expect(houseMaterialError(refusal('town-same', 'Ambiguous town.'), () => '', 'Bělokamen')).toBe(strings.houses.req.townSame('Bělokamen'));
+            expect(houseMaterialError(refusal('town-same', 'Ambiguous town.'), () => '')).not.toBe('Ambiguous town.');
+        }
     });
 
     it('impersonal in every language', () => {
