@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, seedTree, seedSetting } from './helpers.js';
+import { openApp, seedTree, seedSetting, setHousesView } from './helpers.js';
 import { fakeBridge, openResearch, poll, BRIDGE } from './research-bridge.js';
 
 /**
@@ -48,6 +48,8 @@ async function seedTownHouses(page: Page, name = 'Bělokamen'): Promise<void> {
         jaroslav: { firstName: 'Jaroslav', lastName: 'Prouzal', birthDate: '1880', birthPlace: 'Lhotka', birthAddress: 'čp. 8',
             deathPlace: 'Lhotka', deathAddress: 'čp. 8', deathDate: '1950', parents: ['bohumil', 'ludmila'] },
     }, 'Prouzal', 'bohumil');
+    // Every town of the tree in the Houses window (it opens on the ancestors' houses otherwise, spec 145 T31 §1).
+    await setHousesView(page, 'all');
     await page.evaluate(async (key) => {
         const S = window.Strom;
         S.DataManager.setPlaceGeos(new Map([[key, { lat: 49.5, lon: 15.2 }], ['hvozdnice', { lat: 49.7, lon: 15.6 }]]));

@@ -181,11 +181,11 @@ test.describe('Houses: the research\'s state', () => {
         expect(Math.abs(more.x + more.width - (r.x + r.width))).toBeLessThan(2);
     });
 
-    test('a house the research does not list shows nothing; "none" shows "not researched"', async ({ page }) => {
+    test('a house the research does not list: "not known to the research yet" (spec 145 T31 §3.4); "none" shows "not researched"', async ({ page }) => {
         const { bridge, houses } = await setup(page, { houses: fakeHouses([]) });
         await openHouses(page);
         await expect(houseRow(page)).toBeVisible();
-        await expect(houseRow(page).locator('.house-side')).toHaveCount(0);
+        await expect(side(page).locator('.hs.is-text[data-state="unknown"]')).toHaveText('not known to the research yet');
         // A material only, not researched yet.
         await changeHouses(page, bridge, houses, [row({ state: 'none', task: undefined, work: undefined })], 'r2');
         await expect(side(page).locator('.hs.is-text[data-state="none"]')).toHaveText('not researched');

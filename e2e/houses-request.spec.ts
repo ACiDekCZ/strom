@@ -1,10 +1,11 @@
 import { test, expect, Page, Route } from '@playwright/test';
 import { fakeBridge, fakePlaces, links, openResearch, poll, BRIDGE } from './research-bridge.js';
+import { setHousesView } from './helpers.js';
 
 /**
- * Asking the research for a house's history (spec 030 §2, §5): with the setting off the request goes to the
- * research's terminal (`do=search`, the houses going with it in `with=`), with the setting on over the bridge
- * (the house on top of the queue); a town's "Family houses" in Places with their actions and "House page ›";
+ * Researching a house (spec 030 §2, §5; spec 145 T31 §3: "Research the house…" its main action, always through its
+ * dialog): with the setting off the request goes to the research's terminal (`do=search`, the houses going with it
+ * in `with=`), with the setting on over the bridge (the house on top of the queue; a queued one "Research now"); a town's "Family houses" in Places with their actions and "House page ›";
  * an event's address at a house of the tree as the link to the house; an older research (no `house.request`)
  * without any action. A fake bridge with invented data: the Fíšek family of Bělokamen čp. 16, Anna at čp. 4.
  */
@@ -92,13 +93,15 @@ test.describe('Houses: asking the research for a house\'s history', () => {
     test('setting off: the dialog, a family house going with it, the terminal\'s link with do=search and with=', async ({ page }) => {
         const houses = await setup(page);
         await openHouseDetail(page);
-        const ask = page.locator('#houses-modal .house-research .house-req[data-house-act="request"]');
-        await expect(ask).toContainText('Find the house history…');
+        const ask = page.locator('#houses-modal .house-research .house-req[data-house-act="research"]');
+        await expect(ask).toContainText('Research the house…');
         // Through the research's terminal with its agent: the AI badge and the terminal mark.
         await expect(ask.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(ask.locator('.research-open-mark')).toHaveCount(1);
         await ask.click();
         await expect(dialog(page)).toBeVisible();
-        await expect(dialog(page)).toContainText('History of house čp. 16, Bělokamen');
+        await expect(dialog(page)).toContainText('Research house čp. 16, Bělokamen');
+        await expect(dialog(page)).toContainText('House history is off in the research: it asks in the terminal');
         await expect(dialog(page).locator('#hrq-cost')).toContainText('One research session, about 50 min');
         const four = dialog(page).locator('input[data-hrq-with="belokamen|4"]');
         await expect(four).not.toBeChecked();
@@ -113,17 +116,30 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         expect(link).toMatch(/house=belokamen(%7C|\|)16/);
     });
 
-    test('setting on: "Move to the top" over the bridge, no terminal; the house then queued', async ({ page }) => {
+    test('setting on: "Research the house…" with the AI badge alone, its dialog over the bridge, no terminal; the house then queued, "Research now"', async ({ page }) => {
         const houses = await setup(page, { on: true });
         await openHouseDetail(page);
-        const top = page.locator('#houses-modal .house-research .house-req[data-house-act="top"]');
-        await expect(top).toHaveText('Move to the top');
-        await expect(top.locator('.research-ai-badge')).toHaveCount(0);
-        await top.click();
+        const ask = page.locator('#houses-modal .house-research .house-req[data-house-act="research"]');
+        await expect(ask).toContainText('Research the house…');
+        // The agent's work through the bridge, no terminal (CLAUDE.md "Marks of research actions"): the AI badge alone.
+        await expect(ask.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(ask.locator('.research-open-mark')).toHaveCount(0);
+        await ask.click();
+        await expect(dialog(page)).toBeVisible();
+        await expect(dialog(page)).toContainText('The task goes over the bridge to the research queue, without a terminal window.');
+        await dialog(page).locator('#hrq-go').click();
+        await expect(dialog(page)).toBeHidden();
         await expect(page.locator('.toast').filter({ hasText: 'House čp. 16 is at the top of the research queue.' })).toBeVisible();
         expect(houses.requests).toEqual([{ house: KEY }]);
         expect(await links(page)).toEqual([]);
         await expect(houseRow(page).locator('.house-side .hs[data-state="queued"]')).toBeVisible();
+        // Queued: "Research now" without a dialog, over the bridge.
+        const next = page.locator('#houses-modal .house-research .house-req[data-house-act="next"]');
+        await expect(next).toContainText('Research now');
+        await next.click();
+        await expect(page.locator('.toast').filter({ hasText: 'House čp. 16 will be researched next.' })).toBeVisible();
+        expect(houses.requests).toEqual([{ house: KEY }, { house: KEY }]);
+        expect(await links(page)).toEqual([]);
     });
 
     test('Places: the town\'s "Family houses", its houses opened with their action and "House page ›"', async ({ page }) => {
@@ -138,7 +154,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         const r = page.locator(`#places-modal .place-houses-sub .r[data-house="${KEY}"]`);
         await expect(r).toBeVisible();
         await expect(r.locator('b')).toHaveText('čp. 16');
-        await expect(r.locator('.house-req[data-house-act="request"]')).toBeVisible();
+        await expect(r.locator('.house-req[data-house-act="research"]')).toBeVisible();
         // Anna's čp. 4 is not a family house (one person, no history).
         await expect(page.locator('#places-modal .place-houses-sub .r')).toHaveCount(1);
         // The house's page (spec 030 §3) over Places, which comes back when it closes.
@@ -167,7 +183,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
             await page.locator('#places-modal .place-houses-wrap[data-town="belokamen"] .place-houses-toggle').click();
             const r = page.locator(`#places-modal .place-houses-sub .r[data-house="${KEY}"]`);
             await expect(r.locator('.m')).toContainText('Prouzal-Kvitelkovský');
-            await expect(r.locator('.house-req[data-house-act="request"]')).toBeVisible();
+            await expect(r.locator('.house-req[data-house-act="research"]')).toBeVisible();
             const m = await r.locator('.m').boundingBox();
             expect(m!.width).toBeGreaterThanOrEqual(150);
             // The text stays on few lines (a column a few letters wide wraps it into many).
@@ -204,10 +220,13 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await expect(item.locator('.place-menu-house-line')).toHaveText('done 12 Mar 2027 · house page');
     });
 
-    // The row's ⋯ menu (Milan 27 Nov 2026): "House page" first, then the same action as in its detail (houseActionOf), above "Attach material…".
+    // The row's ⋯ menu (Milan 27 Nov 2026; spec 145 T31 §3.3): "House page" first, then the same main action as in its
+    // detail (houseActionOf) with its quiet second line, the other research actions, then "Attach material…".
     const menuItems = (page: Page) => page.locator('.houses-menu [role="menuitem"]');
     const actItem = (page: Page) => page.locator('.houses-menu [role="menuitem"][data-action^="act-"]');
     async function openRowMenu(page: Page, key = KEY, more = false): Promise<void> {
+        // Anna's čp. 4 is not a house of Josef's ancestors (the window's default view): every house.
+        if (key !== KEY) await setHousesView(page, 'all');
         await page.evaluate(() => window.Strom.UI.showHousesWindow());
         // A house without history: under the town's "More houses".
         if (more) await page.locator('#houses-modal .house-more-h').click();
@@ -217,16 +236,18 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await expect(page.locator('.houses-menu')).toBeVisible();
     }
 
-    test('⋯ menu, setting off: "Find the house history…" with AI and the terminal, the dialog', async ({ page }) => {
+    test('⋯ menu, setting off: "Research the house…" with AI and the terminal, its second line, the dialog', async ({ page }) => {
         const houses = await setup(page);
         await openRowMenu(page);
-        await expect(menuItems(page)).toHaveText(['House page', /^Find the house history…/, 'Attach material…', 'Merge with another house…']);
+        await expect(menuItems(page)).toHaveText(['House page', /^Research the house…/, 'Attach material…', 'Merge with another house…']);
         const ask = actItem(page);
+        await expect(ask).toHaveAttribute('data-action', 'act-research');
+        await expect(ask.locator('.menu-item-note')).toHaveText('history, location and look of the house');
         await expect(ask.locator('.research-ai-badge')).toHaveCount(1);
         await expect(ask.locator('.research-open-mark')).toHaveCount(1);
         await ask.click();
         await expect(dialog(page)).toBeVisible();
-        await expect(dialog(page)).toContainText('History of house čp. 16, Bělokamen');
+        await expect(dialog(page)).toContainText('Research house čp. 16, Bělokamen');
         await dialog(page).locator('#hrq-go').click();
         await expect(dialog(page)).toBeHidden();
         expect(houses.requests).toEqual([{ house: KEY }]);
@@ -234,29 +255,40 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         expect((await links(page))[0]).toContain('do=search');
     });
 
-    test('⋯ menu, setting on: "Move to the top" over the bridge, no mark, no terminal; also for a queued house', async ({ page }) => {
+    test('⋯ menu, setting on: "Research the house…" over the bridge with the AI badge alone, no terminal; a queued house "Research now"', async ({ page }) => {
         const houses = await setup(page, { on: true });
         await openRowMenu(page);
-        const top = actItem(page);
-        await expect(top).toHaveText('Move to the top');
-        await expect(top.locator('.research-ai-badge, .research-open-mark')).toHaveCount(0);
-        await top.click();
+        const ask = actItem(page);
+        await expect(ask).toHaveAttribute('data-action', 'act-research');
+        await expect(ask.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(ask.locator('.research-open-mark')).toHaveCount(0);
+        await ask.click();
+        await expect(dialog(page)).toBeVisible();
+        await dialog(page).locator('#hrq-go').click();
         await expect(page.locator('.toast').filter({ hasText: 'House čp. 16 is at the top of the research queue.' })).toBeVisible();
         expect(houses.requests).toEqual([{ house: KEY }]);
         expect(await links(page)).toEqual([]);
-        // Now queued: the menu still offers it.
+        // Now queued: "Research now" (its task next, no dialog), the AI badge alone.
         await expect(houseRow(page).locator('.house-side .hs[data-state="queued"]')).toBeVisible();
         await houseRow(page).locator('.house-more-btn').click();
-        await expect(actItem(page)).toHaveText('Move to the top');
+        await expect(actItem(page)).toHaveAttribute('data-action', 'act-next');
+        await expect(actItem(page)).toContainText('Research now');
+        await expect(actItem(page).locator('.research-ai-badge')).toHaveCount(1);
+        await expect(actItem(page).locator('.research-open-mark')).toHaveCount(0);
+        await actItem(page).click();
+        await expect(page.locator('.toast').filter({ hasText: 'House čp. 16 will be researched next.' })).toBeVisible();
+        expect(houses.requests).toEqual([{ house: KEY }, { house: KEY }]);
     });
 
-    test('⋯ menu: a house done "Request again…"; being researched or waiting nothing but its own items', async ({ page }) => {
+    test('⋯ menu: a house done "Research again…" ("new sources only"); being researched or waiting nothing but its own items', async ({ page }) => {
         const houses = await setup(page, { on: true, rows: [row({ state: 'done', at: '2027-03-12' })] });
         await openRowMenu(page);
-        await expect(menuItems(page)).toHaveText(['House page', 'Request again…', 'Attach material…', 'Merge with another house…']);
+        await expect(menuItems(page)).toHaveText(['House page', /^Research again…/, 'Attach material…', 'Merge with another house…']);
+        await expect(actItem(page).locator('.menu-item-note')).toHaveText('new sources only');
         await actItem(page).click();
         await expect(dialog(page)).toBeVisible();
-        await expect(dialog(page).locator('.hrq-again')).toBeVisible();
+        await expect(dialog(page).locator('#hrq-title')).toHaveText('Research house čp. 16, Bělokamen again');
+        await expect(dialog(page).locator('#hrq-area')).toHaveText('Sources already searched are not searched again; only new and unsearched sources are.');
         await dialog(page).locator('[data-hrq="cancel"].secondary').click();
         await expect(dialog(page)).toBeHidden();
         for (const state of ['running', 'waiting']) {
@@ -271,20 +303,25 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         }
     });
 
-    test('⋯ menu: any house of the tree, also one the research does not know yet (no row, not a family house)', async ({ page }) => {
+    test('⋯ menu: any house of the tree, also one the research does not know yet (no row, not a family house): its dialog says why', async ({ page }) => {
         const houses = await setup(page, { on: true });
         // Anna's čp. 4: one person, no history, no row of the research.
         await openRowMenu(page, 'belokamen|4', true);
-        await expect(actItem(page)).toHaveText('Move to the top');
+        await expect(actItem(page)).toHaveAttribute('data-action', 'act-research');
+        await expect(actItem(page)).toContainText('Research the house…');
         await actItem(page).click();
-        await expect.poll(() => houses.requests).toEqual([{ house: 'belokamen|4' }]);
+        // spec 145 T31 §3.4: the research's list is read and has no row of it – the dialog says so (never a request
+        // that ends in the bridge's English refusal).
+        await expect(dialog(page)).toBeVisible();
+        await expect(dialog(page).locator('#hrq-area')).toHaveText(/^The research (does not know the house yet|did not find the house in its copy of the tree)/);
+        expect(houses.requests).toEqual([]);
     });
 
     // spec 145 T2: the agent's chat about the house only with `house.chat` (without it missing: the tests above).
     test('⋯ menu with house.chat: "Discuss with the agent" after the action, AI and the terminal, do=chat; a house the research does not know by the tree\'s key', async ({ page }) => {
         await setup(page, { features: [...HOUSE, 'house.chat'] });
         await openRowMenu(page);
-        await expect(menuItems(page)).toHaveText(['House page', /^Find the house history…/, /^Discuss with the agent/, 'Attach material…',
+        await expect(menuItems(page)).toHaveText(['House page', /^Research the house…/, /^Discuss with the agent/, 'Attach material…',
             'Merge with another house…']);
         const chat = page.locator('.houses-menu [role="menuitem"][data-action="chat"]');
         await expect(chat.locator('.research-ai-badge')).toHaveCount(1);
@@ -300,15 +337,16 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         expect((await links(page))[1]).toMatch(/&house=belokamen%7C4&do=chat$/);
     });
 
-    test('the house page\'s ⋯ menu: the same action', async ({ page }) => {
-        const houses = await setup(page, { on: true });
+    test('the house page\'s ⋯ menu: the same action (a queued house: "Research now")', async ({ page }) => {
+        const houses = await setup(page, { on: true, rows: [row({ state: 'queued', task: 'T0050', work: 'house' })] });
         await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
         const win = page.locator('#house-page-modal');
         await win.locator('.pp-more').click();
-        const act = win.locator('.pp-menu [data-hp-menu="act-top"]');
-        await expect(act).toHaveText('Move to the top');
+        const act = win.locator('.pp-menu [data-hp-menu="act-next"]');
+        await expect(act).toContainText('Research now');
         await act.click();
         await expect.poll(() => houses.requests).toEqual([{ house: KEY }]);
+        await expect(page.locator('.toast').filter({ hasText: 'House čp. 16 will be researched next.' })).toBeVisible();
     });
 
     test('the Houses window with the research\'s states: the done tag with ✓ and its day, "Researched", "Recently researched", ⋯ "House page"', async ({ page }) => {
@@ -319,6 +357,8 @@ test.describe('Houses: asking the research for a house\'s history', () => {
             const anna = Object.values(dm.getData().persons).find((p: { firstName: string }) => p.firstName === 'Anna') as { id: string };
             dm.updatePerson(anna.id as never, { deathPlace: 'Bělokamen', deathAddress: 'čp. 4', deathDate: '1890' } as never);
         });
+        // Anna's čp. 4 is not a house of Josef's ancestors: every house of the tree.
+        await setHousesView(page, 'all');
         await page.evaluate(() => window.Strom.UI.showHousesWindow());
         const rows = page.locator('#houses-modal .house-row');
         await expect(rows).toHaveCount(2);
@@ -373,6 +413,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
             dm.updatePerson(anna.id as never, { deathPlace: 'Bělokamen', deathAddress: 'čp. 4', deathDate: '1895' } as never);
         });
         await setPoint(true);
+        await setHousesView(page, 'all');
         await page.evaluate(() => window.Strom.UI.showHousesWindow());
         await expect(houseRow(page).locator('.hs[data-state="none"]')).toHaveText('not researched');
         await expect(tagOf(KEY)).toHaveText('Location');
@@ -414,8 +455,10 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await submenu.locator('[data-action="houses"]').click();
         await expect(houseRow(page)).toBeVisible();
         await houseRow(page).locator('.house-more-btn').click();
-        await expect(menuItems(page)).toHaveText(['House page', 'Move to the top', 'Attach material…']);
+        await expect(menuItems(page)).toHaveText(['House page', /^Research the house…/, 'Attach material…']);
         await actItem(page).click();
+        await expect(dialog(page)).toBeVisible();
+        await dialog(page).locator('#hrq-go').click();
         await expect(page.locator('.toast').filter({ hasText: 'House čp. 16 is at the top of the research queue.' })).toBeVisible();
         expect(houses.requests).toEqual([{ house: KEY }]);
         // The houses' own data stays as it is meanwhile (names, merges, points).

@@ -967,3 +967,15 @@ export async function mergeWriteAndSwitch(page: Page, wizard: Locator): Promise<
     await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeId())).toBe(tree!.id);
     return { id: tree!.id, name: tree!.name };
 }
+
+/**
+ * The Houses window's "Show" for the open tree (spec 145 T31 §1.4: remembered per tree on this device), set before
+ * the window opens: `all` every house of the tree (the window starts on the ancestors' houses of the person in the
+ * tree's centre otherwise).
+ */
+export async function setHousesView(page: Page, view: 'all' | 'ancestors' | `line:${string}`): Promise<void> {
+    await page.evaluate(v => {
+        const id = window.Strom.DataManager.getCurrentTreeId();
+        if (id) localStorage.setItem(`strom.housesView.${id}`, v);
+    }, view);
+}

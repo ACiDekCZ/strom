@@ -210,8 +210,11 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         // A street snapshot now: the steps folded under "How it works", kept open over a redraw.
         const how = win(page).locator('.hp-hero .hps details.hps-how');
         await expect(how).not.toHaveAttribute('open');
+        // `toggle` comes as its own task after the click (later under the page clock): the redraw waits for it.
+        const toggled = page.evaluate(() => new Promise<void>(r => document.addEventListener('toggle', () => r(), { capture: true, once: true })));
         await how.locator('summary').click();
         await expect(how).toHaveAttribute('open', '');
+        await toggled;
         await page.evaluate(() => window.Strom.UI.refreshHousePage());
         await expect(win(page).locator('.hp-hero .hps details.hps-how')).toHaveAttribute('open', '');
         // The house's open manual task closed quietly.
@@ -268,23 +271,21 @@ test.describe('Looking up a house portrait (spec 145 T15)', () => {
         await expect(more).toBeVisible();
         await more.click();
         const menu = page.locator('.context-menu').last();
-        await expect(menu.getByText('Look up portraits')).toBeVisible();
+        await expect(menu.getByText('Look up portraits (1)')).toBeVisible();
         await expect(menu.locator('.research-ai-badge')).toHaveCount(1);
         await expect(menu.locator('.research-open-mark')).toHaveCount(0);
         await menu.getByText('Look up portraits').click();
         await expect(page.locator('#confirm-title')).toContainText('Bělokamen');
-        await expect(page.locator('#confirm-message')).toContainText('2');
+        await expect(page.locator('#confirm-message')).toContainText('1 house without a portrait.');
         await page.locator('#confirm-cancel-btn').click();
         expect(houses.asks).toEqual([]);
         await more.click();
         await page.locator('.context-menu').last().getByText('Look up portraits').click();
         await page.locator('#confirm-ok-btn').click();
         await expect.poll(() => houses.asks.length).toBe(1);
-        const ask = houses.asks[0] as { houses: string[]; find: boolean };
-        expect(ask.find).toBe(true);
-        expect([...ask.houses].sort()).toEqual(['A0001', 'A0002']);
-        // The research's ids, with the points the tree knows keyed by them.
-        expect((ask as { points?: Record<string, unknown> }).points).toEqual({ A0001: { lat: 49.6118, lon: 15.2251 } });
+        // The town's houses over the threshold only (spec 145 T31 §2): čp. 16; čp. 4 (Josef's death alone) is below it.
+        // The research's id, with the point the tree knows keyed by it.
+        expect(houses.asks[0]).toEqual({ house: 'A0001', find: true, points: { A0001: { lat: 49.6118, lon: 15.2251 } } });
     });
 
     test('Research for this tree: For private use: also pictures without a free licence, written at once, no mark', async ({ page }) => {
