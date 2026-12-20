@@ -320,6 +320,7 @@ export const mapMethods = uiModule({
             this.mapTileEls = new Map();  // fresh canvas: the old <img> refs are detached
             this.bindMapGestures(container);
             this.bindMapClicks(container);
+            this.bindMapHousePreview(container);
             this.bindMapTime(container);
             this.bindMapKinds(container);
             this.bindMapScope(container);

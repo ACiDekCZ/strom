@@ -172,3 +172,100 @@ test.describe('the house\'s sheet on a phone and the back button', () => {
         }
     });
 });
+
+/** Do two boxes overlap? */
+const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }): boolean =>
+    a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
+
+/** The village's houses on the map from the Houses window's "Auf der Karte" (the town's view). */
+async function townOnMap(page: Page): Promise<void> {
+    await setHousesView(page, 'all');
+    await page.evaluate(() => window.Strom.UI.showHousesWindow());
+    await page.locator(`#houses-modal .house-town[data-town="${KEY}"] .house-town-map`).click();
+    await expect(page.locator('#map-container .map-town-view')).toBeVisible();
+    await expect(pill(page, '1')).toBeVisible();
+}
+
+/**
+ * A mouse's hover over a house's pill (drobnosti 505): the house's portrait small beside the pill, never over the
+ * map's panels or the open bubble; a house without a portrait none; gone when the mouse leaves. German, light and dark.
+ */
+for (const width of [1440, 1024]) {
+    test.describe(`the house's portrait on a hover over its pill at ${width}`, () => {
+        test.use({ viewport: { width, height: 900 } });
+
+        test('a picture beside the pill, clear of the panels and the bubble; none without a portrait', async ({ page }) => {
+            await seedVillage(page);
+            const preview = page.locator('#map-container .map-house-preview');
+            for (const scheme of ['light', 'dark'] as const) {
+                await page.emulateMedia({ colorScheme: scheme });
+                // The town's frame anew (an opened bubble moves the map).
+                await townOnMap(page);
+                await pill(page, '1').hover();
+                await expect(preview).toBeVisible();
+                await page.waitForFunction(() => {
+                    const i = document.querySelector<HTMLImageElement>('#map-container .map-house-preview img');
+                    return !!i && i.complete && i.naturalWidth > 0;
+                });
+                const pv = (await preview.boundingBox())!, pt = (await pill(page, '1').boundingBox())!;
+                expect(overlap(pv, pt)).toBe(false);
+                const map = (await page.locator('#map-container').boundingBox())!;
+                expect(pv.x >= map.x && pv.y >= map.y && pv.x + pv.width <= map.x + map.width && pv.y + pv.height <= map.y + map.height).toBe(true);
+                for (const panel of await page.locator('#map-container :is(.map-topleft, .map-controls, .map-status, .map-timebar)').all()) {
+                    if (await panel.isVisible()) expect(overlap(pv, (await panel.boundingBox())!)).toBe(false);
+                }
+                expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+                if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/505-${width}-${scheme}.png` });
+                // Off the pill: gone. A house without a portrait: none.
+                await page.mouse.move(map.x + map.width / 2, map.y + map.height - 120);
+                await expect(preview).toHaveCount(0);
+                await pill(page, '2').hover();
+                await page.waitForTimeout(100);
+                await expect(preview).toHaveCount(0);
+
+                // The bubble of Nr. 2 open: Nr. 1's picture never over it (beside it, or none).
+                await pill(page, '2').click();
+                await expect(popup(page)).toBeVisible();
+                // (The bubble in the middle may cover Nr. 1 at 1024: then no hover there.)
+                const reachable = await pill(page, '1').evaluate(el => {
+                    const r = el.getBoundingClientRect();
+                    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    return !!top && (el === top || el.contains(top));
+                });
+                if (reachable) {
+                    await pill(page, '1').hover();
+                    if (await preview.count()) expect(overlap((await preview.boundingBox())!, (await popup(page).boundingBox())!)).toBe(false);
+                }
+                await popup(page).locator('.map-popup-close').click();
+                // A press (the click that opens the bubble) takes the picture away; the bubble has the portrait's strip.
+                await pill(page, '1').hover();
+                await expect(preview).toBeVisible();
+                await pill(page, '1').click();
+                await expect(preview).toHaveCount(0);
+                await expect(popup(page).locator('.map-popup-portrait')).toBeVisible();
+                await popup(page).locator('.map-popup-close').click();
+            }
+        });
+    });
+}
+
+test.describe('the house\'s portrait on a phone: a tap alone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('a tap on the pill: no hover picture, the sheet with the portrait\'s strip', async ({ page }) => {
+        await seedVillage(page);
+        await setHousesView(page, 'all');
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await page.locator(`#houses-modal .house-town[data-town="${KEY}"] .house-town-map`).tap();
+        await expect(pill(page, '1')).toBeVisible();
+        await pill(page, '1').tap();
+        await expect(popup(page)).toHaveClass(/map-popup--sheet/);
+        await expect(popup(page).locator('.map-popup-portrait')).toBeVisible();
+        await expect(page.locator('#map-container .map-house-preview')).toHaveCount(0);
+        if (process.env.SNIMKY_DIR) {
+            await page.screenshot({ path: `${process.env.SNIMKY_DIR}/505-390-light.png` });
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.screenshot({ path: `${process.env.SNIMKY_DIR}/505-390-dark.png` });
+        }
+    });
+});

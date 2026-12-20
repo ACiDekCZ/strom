@@ -201,6 +201,12 @@ test.describe('the houses of a town on the map at 390 px', () => {
                 expect(at.y).toBeGreaterThanOrEqual(s.y + s.height);
                 expect(at.y + at.height).toBeLessThanOrEqual(sh.y);
             }
+            if (process.env.SNIMKY_DIR && !touch) {
+                for (const scheme of ['light', 'dark'] as const) {
+                    await page.emulateMedia({ colorScheme: scheme });
+                    await page.screenshot({ path: `${process.env.SNIMKY_DIR}/524-390-${scheme}.png` });
+                }
+            }
             await ctx.close();
         });
     }

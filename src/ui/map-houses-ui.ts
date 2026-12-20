@@ -103,6 +103,9 @@ const TOWN_FIT_PADDING_MIN = 28;
 const TOWN_FIT_MIN_ROOM = 80;
 /** The gap kept between the free room and a panel over the map. */
 const TOWN_PANEL_GAP = 8;
+/** A house's picture on a mouse's hover over its pill (bindMapHousePreview), px. */
+const HOUSE_PREVIEW_W = 168;
+const HOUSE_PREVIEW_H = 104;
 
 /** The frame's room around the houses in a free room of w × h: TOWN_FIT_PADDING, in a short or narrow room a third of it. */
 function townFitPadding(w: number, h: number): number {
@@ -248,6 +251,61 @@ export const mapHousesMethods = uiModule({
                 + ` style="left:${Math.round(at.x)}px; top:${Math.round(at.y)}px;" aria-label="${esc(label)}"`
                 + ` title="${esc(title)}">${done ? '<span class="map-house-ok" aria-hidden="true">✓</span>' : ''}${esc(p.label)}</button>`;
         }).join('');
+    },
+
+    /**
+     * A house's portrait on a mouse's hover over its pill (drobnosti 505): a small picture above the pill, below it
+     * without room there, gone when the mouse leaves, presses or turns the wheel. Only where it covers none of the
+     * map's panels nor the open bubble (else none); never on touch (a phone: the bubble's strip on a click alone).
+     * The picture is the one the bubble shows (in the data already, no loading).
+     */
+    bindMapHousePreview(container: HTMLElement): void {
+        const markers = container.querySelector<HTMLElement>('.map-markers');
+        if (!markers) return;
+        const hide = (): void => { container.querySelector('.map-house-preview')?.remove(); };
+        markers.addEventListener('pointerover', (e: PointerEvent) => {
+            if (e.pointerType !== 'mouse' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+            const pill = (e.target as HTMLElement).closest<HTMLElement>('.map-house-pt');
+            if (pill) this.showMapHousePreview(container, pill);
+        });
+        markers.addEventListener('pointerout', (e: PointerEvent) => {
+            const pill = (e.target as HTMLElement).closest('.map-house-pt');
+            if (pill && !(e.relatedTarget instanceof Node && pill.contains(e.relatedTarget))) hide();
+        });
+        container.addEventListener('pointerdown', hide, true);
+        container.addEventListener('wheel', hide, { capture: true, passive: true });
+        // Pills drawn anew under a still mouse (a zoom by keys, the research's news): the old pill's picture goes.
+        container.addEventListener('pointermove', (e: PointerEvent) => {
+            if (!(e.target as HTMLElement).closest('.map-house-pt') && container.querySelector('.map-house-preview')) hide();
+        });
+    },
+
+    /** The hover's picture of a pill's house (bindMapHousePreview); none for the open house or one without a portrait. */
+    showMapHousePreview(container: HTMLElement, pill: HTMLElement): void {
+        container.querySelector('.map-house-preview')?.remove();
+        const canvas = container.querySelector<HTMLElement>('.map-canvas');
+        const house = pill.dataset.house ? this.mapTreeHouse(pill.dataset.house) : null;
+        const portrait = house ? DataManager.getData().houses?.[house.id]?.portrait : undefined;
+        if (!canvas || !portrait || pill.classList.contains('is-open')) return;
+        const box = canvas.getBoundingClientRect(), p = pill.getBoundingClientRect();
+        const W = HOUSE_PREVIEW_W, H = HOUSE_PREVIEW_H, gap = TOWN_PANEL_GAP;
+        const left = Math.max(gap, Math.min(p.left + p.width / 2 - W / 2 - box.left, box.width - W - gap));
+        // What the picture must not cover: the panels over the map and the open bubble (those shown).
+        const panels = Array.from(container.querySelectorAll<HTMLElement>(
+            '.map-topleft, .map-controls, .map-status, .map-timebar, .map-popup, .map-lines-legend, .map-lines-chipset, .map-time-tip, .map-attribution'))
+            .filter(el => !el.hidden && getComputedStyle(el).visibility !== 'hidden')
+            .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+        const free = (top: number): boolean => top >= 0 && top + H <= box.height && panels.every(r =>
+            r.right <= box.left + left || r.left >= box.left + left + W || r.bottom <= box.top + top || r.top >= box.top + top + H);
+        const top = [p.top - box.top - gap - H, p.bottom - box.top + gap].find(free);
+        if (top === undefined) return;
+        const el = document.createElement('div');
+        el.className = 'map-house-preview';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.left = `${Math.round(left)}px`;
+        el.style.top = `${Math.round(top)}px`;
+        el.innerHTML = `<img ${imgSrcAttr(portrait)} alt="" decoding="async">`;
+        canvas.appendChild(el);
     },
 
     /** The house bubble's content (map-ui's .map-popup); `all`: every person, not the first ones. */
