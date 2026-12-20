@@ -20,6 +20,12 @@ interface FakeHouses {
     requests: { house?: string; with?: string[] }[];
     /** The setting on: a request answers queued (and the house is then queued); off: 403 house.link. */
     on: boolean;
+    /**
+     * Houses of the tree's facts alone (no row of `GET /houses`, its `GET /houses/<key>` answered, state none); any
+     * other key without a row: 404 house.unknown. `reads`: the keys asked for.
+     */
+    facts: string[];
+    reads: string[];
 }
 
 function row(init: Record<string, unknown> = {}): Record<string, unknown> {
@@ -30,9 +36,9 @@ function row(init: Record<string, unknown> = {}): Record<string, unknown> {
     };
 }
 
-async function setup(page: Page, opts: { on?: boolean; features?: string[]; places?: boolean; rows?: Record<string, unknown>[] } = {}): Promise<FakeHouses> {
+async function setup(page: Page, opts: { on?: boolean; features?: string[]; places?: boolean; rows?: Record<string, unknown>[]; facts?: string[] } = {}): Promise<FakeHouses> {
     await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
-    const houses: FakeHouses = { rev: 'r1', rows: opts.rows ?? [row()], requests: [], on: !!opts.on };
+    const houses: FakeHouses = { rev: 'r1', rows: opts.rows ?? [row()], requests: [], on: !!opts.on, facts: opts.facts ?? [], reads: [] };
     const bridge = await fakeBridge(page, {
         features: [...(opts.features ?? HOUSE), ...(opts.places ? ['places.identify'] : [])], links: LINKS,
         statusExtra: { houses: { on: houses.on, rev: houses.rev, counts: { done: 0, running: 0, queued: 0, waiting: 0, held: 0 } } },
@@ -46,17 +52,34 @@ async function setup(page: Page, opts: { on?: boolean; features?: string[]; plac
     await page.route(u => `${u.origin}${u.pathname}`.startsWith(`${BRIDGE}/houses/`), async (route: Route) => {
         const path = decodeURIComponent(new URL(route.request().url()).pathname.replace(/^.*\/houses\//, ''));
         if (route.request().method() === 'POST' && path === 'request') {
-            houses.requests.push(JSON.parse(route.request().postData() ?? 'null'));
+            const body = JSON.parse(route.request().postData() ?? 'null');
+            houses.requests.push(body);
+            if (body?.house !== KEY && !houses.facts.includes(body?.house)) {
+                await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'house.unknown', error: 'Nobody of the tree lived there.' }) });
+                return;
+            }
             if (!houses.on) {
                 await route.fulfill({ status: 403, contentType: 'application/json',
                     body: JSON.stringify({ code: 'house.link', error: 'House history is off.', estimate: { minutes: 50, measured: false } }) });
                 return;
             }
-            houses.rows = [row({ state: 'queued', task: 'T0050', work: 'house' })];
+            const asked = body.house === KEY ? row({ state: 'queued', task: 'T0050', work: 'house' })
+                : row({ id: 'A0002', key: body.house, house: body.house.split('|')[1], persons: 1, state: 'queued', task: 'T0050', work: 'house' });
+            houses.rows = [...houses.rows.filter(r => r.key !== body.house), asked];
             houses.rev = 'r2';
             (bridge.statusExtra!.houses as { rev: string }).rev = 'r2';
             await route.fulfill({ status: 200, contentType: 'application/json',
-                body: JSON.stringify({ house: houses.rows[0], task: 'T0050', head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' }) });
+                body: JSON.stringify({ house: asked, task: 'T0050', head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' }) });
+            return;
+        }
+        houses.reads.push(path);
+        if (!houses.rows.some(r => r.key === path) && !houses.facts.includes(path)) {
+            await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'house.unknown', error: 'Nobody of the tree lived there.' }) });
+            return;
+        }
+        if (houses.facts.includes(path) && !houses.rows.some(r => r.key === path)) {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...row({ id: undefined, key: path, house: path.split('|')[1], persons: 1 }),
+                numbers: [], timeline: [], holders: [], residents: [], maps: [], passed: [], manual: [], unknown: [], archiveOnly: [], sensitive: [], same: [], persons: [], materials: [], rev: houses.rev }) });
             return;
         }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...row(), ...houses.rows[0], numbers: [], timeline: [],
@@ -325,16 +348,49 @@ test.describe('Houses: asking the research for a house\'s history', () => {
 
     test('⋯ menu: any house of the tree, also one the research does not know yet (no row, not a family house): its dialog says why', async ({ page }) => {
         const houses = await setup(page, { on: true });
-        // Anna's čp. 4: one person, no history, no row of the research.
+        // Anna's čp. 4: one person, no history, no row of the research, and the research does not know it (404).
         await openRowMenu(page, 'belokamen|4', true);
         await expect(actItem(page)).toHaveAttribute('data-action', 'act-research');
         await expect(actItem(page)).toContainText('Research the house…');
         await actItem(page).click();
-        // spec 145 T31 §3.4: the research's list is read and has no row of it – the dialog says so (never a request
-        // that ends in the bridge's English refusal).
+        // spec 145 T31 §3.4: the research asked (GET /houses/<key>) said it does not know it – the dialog says so
+        // (never a request that ends in the bridge's English refusal).
         await expect(dialog(page)).toBeVisible();
         await expect(dialog(page).locator('#hrq-area')).toHaveText(/^The research (does not know the house yet|did not find the house in its copy of the tree)/);
+        expect(houses.reads).toContain('belokamen|4');
         expect(houses.requests).toEqual([]);
+        // Its detail says it too once the research answered.
+        await dialog(page).locator('.secondary[data-hrq="cancel"]').click();
+        await page.locator('#houses-modal .house-row[data-house="belokamen|4"] .house-chev').click();
+        await expect(page.locator('#houses-modal .house-research .hs[data-state="unknown"]')).toHaveText('not known to the research yet');
+    });
+
+    test('a house of the tree\'s facts alone (no row of GET /houses, its GET /houses/<key> answered): "not researched" and the usual dialog, the request goes (drobnosti 20 Dec 2026)', async ({ page }) => {
+        const houses = await setup(page, { on: true, facts: ['belokamen|4'] });
+        await setHousesView(page, 'all');
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await page.locator('#houses-modal .house-more-h').click();
+        const four = page.locator('#houses-modal .house-row[data-house="belokamen|4"]');
+        await expect(four).toBeVisible();
+        await four.locator('.house-chev').click();
+        const detail = page.locator('#houses-modal .house-research');
+        await expect(detail).toBeVisible();
+        // A missing row is not a house the research does not know: asked, the research answers it.
+        await expect.poll(() => houses.reads).toContain('belokamen|4');
+        await expect(detail.locator('.hs[data-state="none"]')).toHaveText('not researched');
+        await expect(detail.locator('.hs[data-state="unknown"]')).toHaveCount(0);
+        await expect(detail).not.toContainText('did not find the house');
+        await expect(detail).not.toContainText('does not know the house');
+        await detail.locator('.house-req[data-house-act="research"]').click();
+        // The usual dialog: what is searched, the estimate, "Research the house" (never "did not find it in its copy").
+        await expect(dialog(page)).toBeVisible();
+        await expect(dialog(page).locator('#hrq-area')).not.toHaveText(/did not find|does not know/);
+        await expect(dialog(page).locator('#hrq-cost')).toBeVisible();
+        await dialog(page).locator('#hrq-go').click();
+        await expect(dialog(page)).toHaveCount(0);
+        expect(houses.reads).toContain('belokamen|4');
+        expect(houses.requests.map(r => r.house)).toEqual(['belokamen|4']);
+        await expect(page.locator('.toast').last()).toContainText('čp. 4');
     });
 
     // spec 145 T2: the agent's chat about the house only with `house.chat` (without it missing: the tests above).

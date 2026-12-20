@@ -14,7 +14,7 @@ import { houseGroupIds, type HouseDoneOf } from '../houses-view.js';
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouses, houseCache, houseFeature, houseLocateNotFound, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouse, fetchHouses, houseCache, houseFeature, houseLocateNotFound, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -184,6 +184,18 @@ let list: { base: string; rev: string; rows: HouseListRow[]; byKey: Map<string, 
 let loading: string | null = null;
 let listening = false;
 
+/** How long the research is asked whether it knows a house without a row (`GET /houses/<key>`). */
+const HOUSE_CHECK_TIMEOUT_MS = 5000;
+
+/**
+ * What the research said of houses of the tree it has no row of (drobnosti 20 Dec 2026): `GET /houses` lists only the
+ * houses with a record, a task or a material, so a house of the tree's facts alone has none. `known` true: its
+ * `GET /houses/<key>` answered (state none); false: 404 house.unknown, or a request refused so. `head`: the research's
+ * head it was heard at (asked again once the research changed). Per bridge (`base`), by the tree's house id.
+ */
+let heard: { base: string; keys: Map<string, { known: boolean; head: string }> } | null = null;
+const asking = new Map<string, Promise<boolean | null>>();
+
 export const houseStateMethods = uiModule({
     /** The bridge and its features for the houses, or null (no research, bridge down, no `house`). */
     houseResearchBridge(): { researchId: string; base: string; features: readonly string[] } | null {
@@ -322,6 +334,74 @@ export const houseStateMethods = uiModule({
         };
     },
 
+    /** What was heard of the bridge's houses without a row (`heard`), null without the bridge. */
+    houseHeard(): { base: string; head: string; keys: Map<string, { known: boolean; head: string }> } | null {
+        const b = this.houseResearchBridge();
+        if (!b) return null;
+        if (heard?.base !== b.base) heard = { base: b.base, keys: new Map() };
+        return { base: b.base, head: this.researchStatusOf(b.researchId)?.head ?? '', keys: heard.keys };
+    },
+
+    /**
+     * The research does not know the house (spec 145 T31 §3.4): its list read without a row of it AND the research said
+     * so (`GET /houses/<key>` 404, a request refused house.unknown). A missing row alone is a house of the tree's facts
+     * alone (drobnosti 20 Dec 2026).
+     */
+    houseResearchUnknown(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): boolean {
+        if (!this.houseStatesRead() || this.houseResearchRow(h)) return false;
+        return this.houseHeard()?.keys.get(h.id)?.known === false;
+    },
+
+    /** The badge's row of a house: the research's row; a house without one not said unknown: not researched. */
+    houseStateRow(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): HouseStateOf | null {
+        const row = this.houseResearchRow(h);
+        if (row) return row;
+        return this.houseStatesRead() && !this.houseResearchUnknown(h) ? { state: 'none' } : null;
+    },
+
+    /**
+     * Whether the research knows a house (true), does not (false) or could not be asked (null): its row, else what it
+     * said at its head now, else `GET /houses/<key>` (one at a time per house).
+     */
+    async houseCheckKnown(h: TreeHouse): Promise<boolean | null> {
+        if (this.houseResearchRow(h)) return true;
+        const now = this.houseHeard();
+        if (!now) return null;
+        const had = now.keys.get(h.id);
+        if (had && had.head === now.head) return had.known;
+        const id = `${now.base}\n${h.id}`;
+        let p = asking.get(id);
+        if (!p) {
+            p = fetchHouse(now.base, h.id, { timeoutMs: HOUSE_CHECK_TIMEOUT_MS })
+                .then(r => (r.ok ? true : r.code === 'unknown-house' ? false : null))
+                .finally(() => asking.delete(id));
+            asking.set(id, p);
+        }
+        const known = await p;
+        if (known !== null) this.houseHeardSet(h, known, now.base, now.head);
+        return known;
+    },
+
+    /** What the research said of a house kept; the houses drawn again when that changes what is said of it. */
+    houseHeardSet(h: TreeHouse, known: boolean, base: string, head: string): void {
+        if (heard?.base !== base) return;
+        const before = this.houseResearchUnknown(h);
+        heard.keys.set(h.id, { known, head });
+        if (this.houseResearchUnknown(h) !== before) this.houseStatesChanged();
+    },
+
+    /** A request refused house.unknown: the research does not know the house (at its head now). */
+    houseSetUnknown(h: TreeHouse): void {
+        const now = this.houseHeard();
+        if (now) this.houseHeardSet(h, false, now.base, now.head);
+    },
+
+    /** A house without a row shown: the research asked whether it knows it (drawn again once that changes what is said). */
+    houseRecheckKnown(h: TreeHouse): void {
+        if (!this.houseStatesRead() || this.houseResearchRow(h)) return;
+        void this.houseCheckKnown(h);
+    },
+
     /** The research's row of a house of the tree (any of its joined numbers), or null. */
     houseResearchRow(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): HouseListRow | null {
         const b = this.houseResearchBridge();
@@ -393,7 +473,7 @@ export const houseStateMethods = uiModule({
         this.houseStatesSync();
         const row = this.houseResearchRow(house);
         const features = this.houseResearchBridge()?.features;
-        const html = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true, unknown: this.houseStatesRead() });
+        const html = houseStateHtml(this.houseStateRow(house), { lang: getCurrentLanguage(), answer: true, unknown: this.houseResearchUnknown(house) });
         // The story's and the look's tags (spec 145 T12) under the state, then "Location" of a house with a point
         // ("Location not found" of one the research did not find, spec 145 T31 §3.5).
         return html + houseStoryLookHtml(row, features, this.houseLocated(house), houseLocateNotFound(row, features));
@@ -446,9 +526,11 @@ export const houseStateMethods = uiModule({
         const b = this.houseResearchBridge();
         if (!b) return '';
         const row = this.houseResearchRow(h);
-        const unknown = !row && this.houseStatesRead();
+        // A house without a row: the research asked whether it knows it (a house of the tree's facts alone it does).
+        this.houseRecheckKnown(h);
+        const unknown = this.houseResearchUnknown(h);
         const action = this.houseActionHtml(h);
-        const badge = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true, unknown }) + action;
+        const badge = houseStateHtml(this.houseStateRow(h), { lang: getCurrentLanguage(), answer: true, unknown }) + action;
         const R = strings.houses.req;
         const notFound = houseLocateNotFound(row, b.features) && !this.houseLocated(h);
         const locate = notFound

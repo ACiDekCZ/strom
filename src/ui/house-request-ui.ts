@@ -338,16 +338,29 @@ export const houseRequestMethods = uiModule({
 
     /**
      * The dialog of a request (§2, spec 145 T31 §3.2): what is searched, the estimate, the houses going with it, how it
-     * starts. A house the research does not know (its list read, no row): why, and what can be done (§3.4).
+     * starts. A house the research does not know (§3.4): why, and what can be done. A house without a row of its list is
+     * not one yet (drobnosti 20 Dec 2026: the list leaves out the houses of the tree's facts alone): the research is
+     * asked (`GET /houses/<key>`), its 404 alone says it does not know it.
      */
     openHouseRequest(house: TreeHouse, again = false, opener?: HTMLElement | null): void {
         // View mode (spec 153): not offered, also not from a key or a link.
         if (!guardEdit('research')) return;
         if (!this.houseActionGate()?.request) return;
+        const active = opener ?? document.activeElement;
+        const from = active instanceof HTMLElement ? active : null;
+        if (again || !this.houseStatesRead() || this.houseResearchRow(house)) {
+            this.showHouseRequest(house, again, from, false);
+            return;
+        }
+        // Not answered (the bridge gone a moment): the dialog to ask, the request's own answer says the rest.
+        void this.houseCheckKnown(house).then(known => this.showHouseRequest(house, again, from, known === false));
+    },
+
+    /** The request's dialog drawn: `unknown` the research said it does not know the house. */
+    showHouseRequest(house: TreeHouse, again: boolean, opener: HTMLElement | null, unknown: boolean): void {
         const all = collectHouses(DataManager.getData());
         const neighbours = again ? [] : houseNeighbours(house, all, h => this.houseResearchRow(h));
-        const active = opener ?? document.activeElement;
-        const unknown = !again && this.houseStatesRead() && !this.houseResearchRow(house);
+        const active = opener;
         req = {
             house, key: this.houseRequestKey(house), again, neighbours, chosen: new Set(houseNeighboursChosen(neighbours)),
             busy: false, note: null, opener: active instanceof HTMLElement ? active : null,
@@ -505,12 +518,15 @@ export const houseRequestMethods = uiModule({
         }, { label: strings.busy.sending, kind: 'write', timeoutMs: HOUSE_SEND_MAX_MS + HOUSE_WRITE_TIMEOUT_MS + 15_000 });
         if (req !== st) return;
         if (!r) { this.renderHouseRequest(); return; }
-        if (this.houseResearchRow(st.house)) {
+        // Known now (its row, or a house of the tree's facts alone the research answers): the request goes.
+        if (this.houseResearchRow(st.house) || await this.houseCheckKnown(st.house) !== false) {
+            if (req !== st) return;
             st.key = this.houseRequestKey(st.house);
             st.phase = 'ask';
             await this.houseRequestGo();
             return;
         }
+        if (req !== st) return;
         // Still not sent (refused, a preview to look at first): the send's own words say why; still sent: why not known.
         st.phase = this.houseTreeUnsent() ? 'unsent' : 'missing';
         this.renderHouseRequest();
@@ -550,6 +566,7 @@ export const houseRequestMethods = uiModule({
         }
         // A house or town outside the research (§3.4): the dialog says why and what can be done, never the bridge's words.
         if (r.code === 'unknown-house') {
+            this.houseSetUnknown(st.house);
             st.phase = this.houseTreeUnsent() ? 'unsent' : 'missing';
             this.renderHouseRequest();
             return;

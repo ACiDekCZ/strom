@@ -24,6 +24,8 @@ interface FakeHouses {
     /** Overrides of the house's research (`GET /houses/<key>`), e.g. its timeline and sensitive events. */
     research?: Record<string, unknown>;
     materialReply?: { status: number; contentType: string; body: string };
+    /** Keys the research does not know: their `GET /houses/<key>` 404 house.unknown. */
+    unknownKeys?: string[];
 }
 
 const fakeHouses = (rows: Record<string, unknown>[] = [row()], init: Partial<FakeHouses> = {}): FakeHouses =>
@@ -64,6 +66,10 @@ async function setup(page: Page, opts: { features?: string[]; houses?: FakeHouse
             return;
         }
         houses.reads.push(path);
+        if (houses.unknownKeys?.includes(path)) {
+            await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'house.unknown', error: 'Nobody of the tree lived there.' }) });
+            return;
+        }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...row(), ...houses.rows[0], numbers: [], timeline: [], holders: [],
             residents: [], maps: [], passed: [], manual: [], unknown: [], archiveOnly: [], sensitive: [], same: [], persons: [], materials: houses.materials ?? [],
             ...houses.research }) });
@@ -181,11 +187,17 @@ test.describe('Houses: the research\'s state', () => {
         expect(Math.abs(more.x + more.width - (r.x + r.width))).toBeLessThan(2);
     });
 
-    test('a house the research does not list: "not known to the research yet" (spec 145 T31 §3.4); "none" shows "not researched"', async ({ page }) => {
-        const { bridge, houses } = await setup(page, { houses: fakeHouses([]) });
+    test('a house the research does not list: "not researched" until the research says it does not know it, then "not known to the research yet" (spec 145 T31 §3.4); "none" shows "not researched"', async ({ page }) => {
+        const { bridge, houses } = await setup(page, { houses: fakeHouses([], { unknownKeys: [KEY] }) });
         await openHouses(page);
         await expect(houseRow(page)).toBeVisible();
+        // No row of GET /houses: a house of the tree's facts alone as far as the list says (drobnosti 20 Dec 2026).
+        await expect(side(page).locator('.hs.is-text[data-state="none"]')).toHaveText('not researched');
+        // Its detail asks the research (GET /houses/<key>): 404, it does not know the house.
+        await houseRow(page).locator('.house-chev').click();
         await expect(side(page).locator('.hs.is-text[data-state="unknown"]')).toHaveText('not known to the research yet');
+        expect(houses.reads).toContain(KEY);
+        await houseRow(page).locator('.house-chev').click();
         // A material only, not researched yet.
         await changeHouses(page, bridge, houses, [row({ state: 'none', task: undefined, work: undefined })], 'r2');
         await expect(side(page).locator('.hs.is-text[data-state="none"]')).toHaveText('not researched');

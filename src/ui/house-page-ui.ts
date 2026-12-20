@@ -349,7 +349,8 @@ export const housePageMethods = uiModule({
             houseFeature(b.features, 'house.import')
                 ? `<button type="button" class="hp-mini house-import">${researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' }))}</button>` : '',
         ].join('') : '';
-        const stateHtml = b ? houseStateHtml(row, { lang, answer: true, unknown: this.houseStatesRead() }) + this.houseActionHtml(house) : '';
+        if (b) this.houseRecheckKnown(house);
+        const stateHtml = b ? houseStateHtml(this.houseStateRow(house), { lang, answer: true, unknown: this.houseResearchUnknown(house) }) + this.houseActionHtml(house) : '';
         const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
         // Attach material… under a look not known (spec 145 T1): the same action, only for a tree that can be changed.
         const lookAttach = b && canEdit && houseFeature(b.features, 'house.material')

@@ -121,12 +121,49 @@ describe('An open row\'s research detail (§3.3–§3.5)', () => {
         expect(html).not.toContain('data-house-sub="locate-hand"');
     });
 
-    it('a house the research does not know: its state and why (changes not sent, or not found in its copy)', () => {
-        expect(detail(null)).toContain('data-state="unknown"');
-        expect(detail(null, { houseTreeUnsent: () => true })).toContain(strings.houses.req.unknownUnsentShort);
-        expect(detail(null)).toContain(strings.houses.req.unknownMissing);
+    /** The bridge's `GET /houses/<key>` answering `status` (a house of the tree's facts alone: 200, state none). */
+    const answer = (status: number) => {
+        const known = { id: 'A0007', key: 'lhota|14', place: { key: 'lhota', name: 'Lhota' }, house: '14', state: 'none', persons: [],
+            numbers: [], timeline: [], holders: [], residents: [], maps: [], passed: [], manual: [], unknown: [], archiveOnly: [], materials: [],
+            summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0 }, rev: 'r1' };
+        const body = status === 200 ? known : { error: 'No such house.', code: 'house.unknown' };
+        return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status }));
+    };
+    const bridgeAt = (base: string) => ({
+        houseResearchBridge: () => ({ researchId: 'r1', base, features: ['house', 'house.locate.notFound'] }),
+        researchStatusOf: () => ({ head: 'h1' }),
+    });
+
+    it('a house without a row of the list is not one the research does not know: "not researched", what it does, its action (drobnosti 20 Dec 2026)', async () => {
+        const fetched = answer(200);
+        const changed = vi.fn();
+        const own = { ...bridgeAt('http://127.0.0.1:2'), houseStatesChanged: changed };
+        const first = detail(null, own);
+        expect(first).toContain('data-state="none"');
+        expect(first).not.toContain('data-state="unknown"');
+        expect(first).toContain(strings.houses.req.whatShort);
+        // The research asked once: GET /houses/<key>, a house of the tree's facts alone it answers.
+        await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
+        expect(String(fetched.mock.calls[0][0])).toMatch(/^http:\/\/127\.0\.0\.1:2\/houses\/lhota%7C14(\?|$)/);
+        await Promise.resolve();
+        expect(detail(null, own)).not.toContain('data-state="unknown"');
+        expect(changed).not.toHaveBeenCalled();
+        // Known at the same head: not asked again.
+        expect(fetched).toHaveBeenCalledTimes(1);
+    });
+
+    it('a house the research does not know (GET /houses/<key> 404): its state and why (changes not sent, or not found in its copy)', async () => {
+        answer(404);
+        const changed = vi.fn();
+        const own = { ...bridgeAt('http://127.0.0.1:3'), houseStatesChanged: changed };
+        expect(detail(null, own)).not.toContain('data-state="unknown"');
+        // Heard: the detail drawn again.
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+        expect(detail(null, own)).toContain('data-state="unknown"');
+        expect(detail(null, { ...own, houseTreeUnsent: () => true })).toContain(strings.houses.req.unknownUnsentShort);
+        expect(detail(null, own)).toContain(strings.houses.req.unknownMissing);
         // Before the list is read: no word of it.
-        expect(detail(null, { houseStatesRead: () => false })).not.toContain('data-state="unknown"');
+        expect(detail(null, { ...own, houseStatesRead: () => false })).not.toContain('data-state="unknown"');
     });
 
     it('below the threshold: the sentence about the threshold, queued too', () => {
