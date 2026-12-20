@@ -12,7 +12,9 @@ die Forschung 1.38.0.
 |---|---|---|
 | Häuser des Stammbaums | Fenster **Häuser** ([S10.2](#S10.2)), Hausseite ([S10.3](#S10.3)) | `strom house list`, `strom house show` |
 | Porträts der Häuser nach Orten | **Galerie** im Fenster **Häuser** ([S10.2.3](#S10.2.3)) | – |
-| Geschichte eines Hauses | **Hausgeschichte ermitteln…** ([S10.4](#S10.4)) | `strom house request` ([S10.4.1](#S10.4.1)) |
+| welche Häuser das Fenster zeigt | **Anzeigen** ([S10.2.4](#S10.2.4)) | – |
+| Erforschung eines Hauses | **Haus erforschen…** ([S10.4](#S10.4)) | `strom house request` ([S10.4.1](#S10.4.1)) |
+| Erforschung der angezeigten Häuser | **⋯** in der Leiste und beim Ort ([S10.2.5](#S10.2.5)) | `strom house request --town` |
 | Häuser von selbst | **Forschung für diesen Stammbaum › Hausgeschichte** ([S10.5.1](#S10.5.1)) | **Einstellungen › Hausgeschichte in dieser Forschung** |
 | eigene Recherche zu einem Haus | **Recherche aus Datei übernehmen…** ([S10.8](#S10.8)) | `strom house import` |
 | Gespräch über ein Haus | **Mit Agent besprechen** ([S10.9](#S10.9)) | `strom chat --house` |
@@ -122,10 +124,11 @@ Stammbaum. Hausnummern haben sich früher geändert; Einträge aus der Zeit vor 
 wahrscheinlich.“ und die Schaltfläche **Begriffe** mit einem Glossar (Hof, Häusler, Ausgedinge, Inwohner, Gesinde,
 Hausnummer).
 
-- **Leiste:** Suche **Ort, Nummer, Nachname suchen** (eine beliebig geschriebene Nummer findet das Haus, Namen auch
-  Geburts- und Ehenamen, ohne diakritische Zeichen); Ortschip **Ort: …**; **Nur mit Geschichte**; **Erforscht** (nur
-  mit einer Forschung, die Häuser sendet); **Sortieren**: **Nummer**, **Älteste**, **Meiste Personen**, **Zuletzt
-  erforscht** (nur mit Forschung). Zusammenfassung „{N} Häuser in {M} Orten“.
+- **Leiste:** **Anzeigen** (ab App 3.40.0: Häuser der Vorfahren, Häuser einer Linie, **Alle Häuser**,
+  [S10.2.4](#S10.2.4)); Suche **Ort, Nummer, Nachname suchen** (eine beliebig geschriebene Nummer findet das
+  Haus, Namen auch Geburts- und Ehenamen, ohne diakritische Zeichen); Ortschip **Ort: …**; **Nur mit Geschichte**;
+  **Erforscht** (nur mit einer Forschung, die Häuser sendet); **Sortieren**: **Nummer**, **Älteste**, **Meiste
+  Personen**, **Zuletzt erforscht** (nur mit Forschung). Zusammenfassung „{N} Häuser in {M} Orten“.
 - **Orte** stehen nach der Zahl der Häuser, dann nach Namen; beim Ort der Bezirk (aus den Orten der Forschung), die
   Zahl der Häuser mit Geschichte, der Hausnummern und der Personen.
 - **Zeile eines Hauses:** Nummer (und ältere Nummer), Hausname, Jahre, Folge der Nachnamen, „N Personen · N
@@ -150,7 +153,11 @@ Hausnummer).
   zeigt die Person im Stammbaum.
 - **⋯ beim Haus:** **Hausseite**, **Auf der Karte**; Aktionen der Forschung ([S10.4](#S10.4), [S10.9](#S10.9)), auch
   bei einem Haus unter der Schwelle; **Mit anderem Haus zusammenführen…** und **Es ist ein anderes Haus…**
-  ([S10.1.2](#S10.1.2)).
+  ([S10.1.2](#S10.1.2)). Ab App 3.40.0 in Gruppen (im Fenster **Häuser** und auf der Hausseite): die Hauptaktion der
+  Forschung zum Haus ([S10.4](#S10.4)); weitere Aktionen der Forschung (**Lage des Hauses suchen**, nicht bei einem
+  Haus in der Warteschlange, in Arbeit oder mit nicht gefundener Lage; Porträt; Übernahme eines Bildes auf der
+  Hausseite; **Erzählung über das Haus schreiben** bei einem erforschten Haus; **Lage von Hand bestimmen…**,
+  [S10.6.4](#S10.6.4); **Mit Agent besprechen**); Material und eigene Recherche; zuletzt Änderungen des Stammbaums.
 - **Grenzen:** leere Auswahlen sagen, warum („Kein Haus hat eine Geschichte über 2 Generationen oder 30 Jahre.“, „Noch
   kein Haus ist erforscht.“).
 - **Bedienung:** App: **Aktionen › Stammbaum › Häuser…** und in **Stammbäume verwalten** ⋯ beim geöffneten Stammbaum
@@ -168,8 +175,15 @@ Hausnummer).
   Panorama-Schnappschüsse** ([S10.3.6](#S10.3.6)). Davor stehen **Lage der Häuser suchen**, **Geschichte der Häuser
   ermitteln…** und **Erzählungen über die Häuser schreiben** ([S10.2.2](#S10.2.2)).
 - **Ab App 3.40.0:** **Galerie** im Kopf des Fensters und beim Ort öffnet die Galerie der Hausporträts
-  ([S10.2.3](#S10.2.3)).
+  ([S10.2.3](#S10.2.3)). Das Fenster öffnet sich auf den Häusern der Vorfahren der Person in der Mitte des Stammbaums
+  (**Anzeigen**, [S10.2.4](#S10.2.4)); Aktionen der Forschung für mehrere Häuser nehmen nur die angezeigten Häuser
+  ([S10.2.5](#S10.2.5)). Ein aufgeklapptes Haus zeigt die Erforschung des Hauses: den Stand, die Hauptaktion
+  ([S10.4](#S10.4)), einen gedämpften Satz, was die Forschung tun wird (bei einem Haus unter der Schwelle, dass die
+  Forschung es nicht von selbst nimmt; bei einem Haus, das die Forschung nicht kennt, warum), eine nicht gefundene
+  Lage mit **Lage von Hand bestimmen…** ([S10.6.4](#S10.6.4)) und weitere Aktionen der Forschung als Links. Eine
+  einfache Zeile unter der Schwelle zeigt den Stand des Hauses, wenn die Forschung es erforscht oder fertig hat.
 
+<!-- zdroj: 3.40.0: app:fdff31f0 src/ui/houses-ui.ts openHouseRowMenu (skupiny: hlavní akce, další akce výzkumu, materiál a rešerše, změny stromu; poloha ne při queued/running/nenalezeno), app:406c7e7a src/ui/house-state-ui.ts (výzkum v rozbaleném řádku: stav, hlavní akce, tichá věta, nenalezená poloha, odkazy; jednoduchý řádek pod prahem se stavem running/done) · CHANGELOG.cs.md 3.40.0 -->
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
 <!-- zdroj: 3.35.0: app:56f6db78 src/ui/house-state-ui.ts houseStoryLookHtml (jedna značka na druh, task před status, waiting/held → queued, úkol podoby se stavem řádku queued bez druhé značky), src/house-bridge.ts rowWork (neznámá hodnota nic), src/research-link.ts house.storyState · strings.ts houses.st.story, storyDraft, storyQueued, storyRunning, look, lookUnknown, lookQueued, lookRunning · e2e/houses-research.spec.ts · CHANGELOG.cs.md 3.35.0 · dirigent:spec/145 T12 -->
@@ -230,7 +244,12 @@ erledigt der Agent der Forschung (Marke KI), die Aufgaben gehen über die Brück
   --town <Ort>`, `strom house request --town <Ort>` (`--next` an die Spitze der Warteschlange), `strom house story
   --town <Ort>`; statt `--town` lassen sich Häuser aufzählen. Der Befehl zeigt zuerst, was er tun wird, und fragt;
   `--yes` überspringt die Frage.
-- **Gilt seit:** App 3.39.0, Forschung 1.44.0
+- **Ab App 3.40.0:** die Aktionen nehmen nur die Häuser des Ortes in der Ansicht **Anzeigen**, die die Chips
+  durchlassen, und tragen ihre Anzahl: **Lage der Häuser suchen (N)**, **Häuser des Ortes erforschen (N)…** (früher
+  **Geschichte der Häuser ermitteln…**; Schaltfläche **Erforschen**, die Erforschung der Häuser ermittelt Geschichte,
+  Lage und Aussehen), **Erzählungen über die Häuser schreiben (N)**, **Porträts suchen (N)**; mit **Auch Häuser unter
+  der Schwelle (N)** und „Viel Arbeit“ ab 20 Sitzungen wie bei den angezeigten Häusern ([S10.2.5](#S10.2.5)).
+- **Gilt seit:** App 3.39.0, Forschung 1.44.0; App 3.40.0: nur Häuser der Ansicht, Anzahlen, neue Namen
 
 <!-- zdroj: app:2cf8bb41 src/ui/houses-ui.ts houseTownMenuItems (HOUSE_MANY_ORDER, houseManyFeature, housesReadOnly, isBrowse; AI značka researchBridgeActionLabel), askTownHousesMany (preview: true → showConfirm s body/alive/cost/queueTop, list skippedLead, checkbox top jen request, pak bez preview; none → toast), src/house-bridge.ts requestHousesMany (house.locate, house.requestMany, house.storyMany; po částech nad 100) · app:8e2e606d houseManyNoneText (reasonSentence) · strings.ts houses.many.* (locate, request, story, title, body, alive, cost, queueTop, top, topHint, go, skippedLead, reason, reasonSentence, none, toast) · research:618edd3f, cf8a5f9c src/commands/house.ts bulkHouses (locate|request|story, --town nebo domy, HOUSE_BULK_MAX = HOUSE_FIND_MAX 100, top = kind ≠ request || --next, previewHouses, --yes) · CHANGELOG.cs.md 3.39.0 „Dohledání portrétu domu a domy obce najednou“, research CHANGELOG 1.44.0 „Where the house stands“ · dirigent:spec/145 T18 -->
 
@@ -279,6 +298,89 @@ oben hat, zeigt diese.
 - **Gilt seit:** App 3.40.0
 
 <!-- zdroj: app:6b7c7a19 src/houses-gallery.ts galleryModel (pořadí seznamu Domy, pod prahem za, pohled shora O1, restTowns), galleryZoomSource (vlastní 1600 px, náhled výzkumu 512 px, capTwice), galleryOutputModel (jen domy se stránkou ve výstupu, obrázek houseFilePortrait) · 72e6e9b7 src/ui/houses-gallery-ui.ts (Galerie v hlavičce a u obce, Galerie domů › na stránce domu, zvětšení ‹ › šipky přejetí, Stránka domu ›, walk jen editable, Tisk, Uložit HTML s gallery-private), houses-gallery-html.ts · 5f1cd82a src/family-pages*.ts (PageKind housesGallery, galerie-domu, řádek rejstříku, Galerie domů › na stránce domu, zvětšení v souboru, zoomFamilyPagesGallery) · e24983d1 (telefon: ⋯ obce) · e35425c3 galleryFileModel (outputHouses, protectedHouseIds; prázdná galerie bez restTowns) · 551d27a8 mapa: galleryItemOf, pruh v bublině domu · strings.ts houses.gallery.* (action, title, lede, ledeTown, missing, restTowns, empty, openList, houseLink, saveTitle, saveFile, indexLine), houses.street.walk, houses.portrait.privateOut, familyPages.galleryTitle, townAll · CHANGELOG.cs.md 3.40.0 „Galerie domů“, „Portrét domu na mapě“ · dirigent:spec/145 T29 -->
+
+<a id="S10.2.4"></a>
+### S10.2.4 Anzeigen: Häuser der Vorfahren, Linien, alle Häuser
+
+Das Menü **Anzeigen** in der Leiste des Fensters **Häuser** wählt, welche Häuser das Fenster zeigt. Voreingestellt
+sind die Häuser der Vorfahren der Person in der Mitte des Stammbaums.
+
+- **Häuser der Vorfahren: <Person>** (voreingestellt): Häuser, in denen die Ausgangsperson (die Person in der Mitte
+  des Stammbaums) oder ein direkter Vorfahre von ihr lebte, auf beiden Elternseiten und in allen Generationen.
+  Ehemann oder Ehefrau eines Vorfahren, die selbst keine Vorfahren sind, zählen nicht. Ein Haus gehört zur Ansicht,
+  wenn mindestens eine dieser Personen darin einen Eintrag hat.
+- **Forschungslinien › Häuser der Linie <Zeichen> <Name>:** Häuser der Personen einer Forschungslinie, auch der
+  Nebenzweige, die der Linie hinzugefügt sind; wer in der Linie nur als Partner steht, zählt nicht. Nur bei einem
+  Stammbaum mit Forschung; ohne sie hat das Menü nur die Häuser der Vorfahren und alle Häuser.
+- **Alle Häuser:** jedes Haus des Stammbaums, wie bis App 3.39.0.
+- **Gedächtnis:** die Wahl wird für jeden Stammbaum auf diesem Gerät gemerkt; sie geht nicht in die Daten des
+  Stammbaums, in JSON, GEDCOM oder Ausgaben. Eine gemerkte Linie, die nicht mehr im Menü ist, beginnt bei den Häusern
+  der Vorfahren.
+- **Mit den übrigen Filtern:** Suche, Ortschip, **Nur mit Geschichte** und **Erforscht** lassen sich mit der Ansicht
+  kombinieren. Die Orte und die Gruppe **Weitere Häuser** zählen nur Häuser der Ansicht; die Zusammenfassung hat neben
+  der Anzahl „· von <N>“ (alle Häuser des Stammbaums).
+- **Haus oder Ort von anderswo:** ein Haus oder Ort, geöffnet von der Hausseite, von der Karte oder aus dem Fenster
+  **Orte**, das nicht in der Ansicht ist, zeigt das Fenster unter allen Häusern mit einem Satz („Das Haus čp. 12 ist
+  nicht unter den Häusern der Vorfahren von Jan Horák; alle Häuser werden angezeigt.“) und **Zurück zu den Häusern der
+  Vorfahren**. Das gilt nur für dieses Öffnen, die gemerkte Wahl ändert sich nicht.
+- **Leere Ansicht:** „Bei den Vorfahren von Jan Horák ist kein Haus eingetragen.“ (bei einer Linie „In der Linie … ist
+  kein Haus eingetragen.“) mit **Alle Häuser anzeigen**; eine Suche ohne Ergebnis in der Ansicht bietet **In allen
+  Häusern suchen** an. Ein Stammbaum ohne Person in der Mitte: „Der Stammbaum hat keine Person in der Mitte; die
+  Häuser der Vorfahren lassen sich nicht bestimmen.“
+- **Begriffe:** das Glossar des Fensters hat **Häuser der Vorfahren** und **Häuser der Linie**.
+- **Bedienung:** App: **Aktionen › Stammbaum › Häuser…** › **Anzeigen**.
+- **Gilt seit:** App 3.40.0
+
+<!-- zdroj: app:7fe7a729 src/houses-view.ts HousesView, ancestorsViewSet (domovská osoba + ancestorGenerations both/all, bez partnera), lineViewSet (role line|branch, partner ne), houseInView (personIds), src/houses-view-memory.ts (localStorage strom.housesView.{treeId}, výchozí ancestors, neplatná linie → ancestors), src/ui/houses-ui.ts (Zobrazit, bez výzkumu jen předci a všechny, mimo pohled jen pro otevření, prázdné stavy) · strings.ts houses.view.* (aria, ancestors, linesGroup, line, all, countOf, outside, outsideTown, back, emptyAncestors, emptyLine, emptyNoHome, emptyQuery, showAll, searchAll, termAncestors, termLine) · CHANGELOG.cs.md 3.40.0 „Co okno Domy ukazuje a zkoumá“ · ověření test/vysledek-1220-145-t31-domy.md · dirigent:spec/145 T31 rozhodnutí 1–4 -->
+
+<a id="S10.2.5"></a>
+### S10.2.5 Die angezeigten Häuser auf einmal
+
+Aktionen der Forschung für mehrere Häuser auf einmal nehmen ab App 3.40.0 nur die Häuser der Ansicht **Anzeigen**
+([S10.2.4](#S10.2.4)). Für alle angezeigten Häuser über die Orte hinweg stehen sie im **⋯** in der Leiste des
+Fensters (**Aktionen: angezeigte Häuser**), für die Häuser eines Ortes im **⋯** beim Namen des Ortes
+([S10.2.2](#S10.2.2)).
+
+- **⋯ in der Leiste:** **Angezeigte Häuser erforschen (N)…**, **Lage der angezeigten Häuser suchen**, **Porträts der
+  angezeigten Häuser suchen** (nur wenn einem Haus ein Porträt fehlt) und **Erzählungen über die angezeigten Häuser
+  schreiben**, mit der Marke KI. Unter der ersten steht eine gedämpfte Zeile mit der Ansicht und der Zahl der Orte
+  („Häuser der Vorfahren: Jan Horák · 4 Orte“); steht Text in der Suche, „… · unabhängig von der Suche“.
+- **⋯ beim Ort:** die Beschriftungen tragen die Zahl der Häuser, die die Aktion nimmt: **Lage der Häuser suchen
+  (N)**, **Häuser des Ortes erforschen (N)…** mit der Zeile „nur den Häusern der Vorfahren im Ort“, **Erzählungen über
+  die Häuser schreiben (N)**, **Porträts suchen (N)**. Eine Aktion mit null wird nicht angeboten.
+- **Welche Häuser:** die Häuser der Ansicht, die die Chips **Nur mit Geschichte** und **Erforscht** durchlassen; die
+  Suche nie. Zuerst die Häuser über der Schwelle ([S10.1](#S10.1)); hat die Ansicht keines, die Häuser unter der
+  Schwelle.
+- **Auch Häuser unter der Schwelle (N):** bei **… erforschen (N)…** ein Kästchen für die Häuser unter der Schwelle,
+  die die Forschung nicht von selbst nimmt ([S10.5](#S10.5)). Seine Zeile sagt, wie viele Häuser, Sitzungen, wie viel
+  Zeit und welcher Preis es mit ihnen wird. Die App lädt beide Vorschauen auf einmal; das Anhaken schaltet die
+  Nachricht des Dialogs auf die zweite um.
+- **Dialog** („Häuser erforschen · Häuser der Vorfahren: Jan Horák“): „Die Forschung erforscht N Häuser in M Orten: Geschichte,
+  Lage und Aussehen; benachbarte Häuser einer Familie werden zusammen bearbeitet.“, wie viele Häuser schon eine
+  Aufgabe in der Warteschlange haben, die neuen Sitzungen, Dauer und Preis nur, wenn er gemessen ist, und
+  **Ausgelassen:** mit den Gründen. **An die Spitze der Warteschlange** ist angehakt („Sonst in der üblichen
+  Reihenfolge der Warteschlange.“). Ab **20** neuen Sitzungen beginnt die Nachricht mit „Viel Arbeit: …“ und **An die
+  Spitze der Warteschlange** ist nicht angehakt („So viel Arbeit an der Spitze der Warteschlange würde die anderen
+  Aufgaben der Forschung zurückdrängen.“).
+- **Ein Haus, das die Forschung nicht kennt:** es ist unter den ausgelassenen, und darunter steht „Ein Haus, das die
+  Forschung nicht kennt, kam im Stammbaum hinzu; nach dem Senden der Änderungen an die Forschung nimmt die Aktion es
+  mit.“
+- **Die Vorschau wurde nicht geladen:** der Dialog öffnet sich nicht, und eine Meldung sagt warum: „Die Vorschau ließ
+  sich nicht laden: Die Forschung hat nicht geantwortet.“, „Die Forschung ist beschäftigt, die Vorschau wurde nicht
+  geladen. Gleich geht es wieder.“ oder „Die Vorschau ließ sich nicht laden: Die Forschung hat die Anfrage nicht
+  angenommen.“ Nichts wird geschrieben.
+- **Grenzen:**
+  - ⋯ in der Leiste nur mit einer Forschung, die diese Aktionen kann, nie im Ansichtsmodus und nicht in einem
+    schreibgeschützten Stammbaum;
+  - wenn die Forschung nicht läuft, bleiben ⋯ in der Leiste und beim Ort, und die Aktionen der Forschung sind grau mit
+    dem Grund in der Beschriftung; nichts startet;
+  - in einer Anforderung höchstens 100 Häuser, mehr sendet die App in Teilen ([S10.2.2](#S10.2.2)).
+- **Bedienung:** App: **Aktionen › Stammbaum › Häuser…** › **⋯** in der Leiste oder beim Namen des Ortes. Terminal:
+  `strom house request <Haus…>` oder `--town <Ort>` (`--next` an die Spitze der Warteschlange), `strom house locate`,
+  `strom house story`.
+- **Gilt seit:** App 3.40.0 (mit Forschung 1.44.0 oder neuer)
+
+<!-- zdroj: app:4e8114e7, 08cf7e99, 5a91be2b src/houses-view.ts housesActionScope (inView + čipy, ne hledání), housesByThreshold (main nad prahem, jinak pod prahem; extra), src/ui/houses-ui.ts openHousesBarMenu (barMore, shown.request/locate/find/story, note/noteSearch), townNote, askTownHousesMany (oba náhledy najednou, HOUSES_BIG_TASKS 20, top nezaškrtnutý při heavy, below + belowHint, onCheck, unknownAfter, previewFailed/Busy/Refused), houseOffItem (šedé s důvodem), reference domů z řádků seznamu · strings.ts houses.many.* (barMore, requestN, locateN, storyN, townNote, shown.*, verb, body, big, below, belowHint, top, topHint, topBigHint, previewFailed, previewBusy, previewRefused, unknownAfter, alive, cost) · CHANGELOG.cs.md 3.40.0 · ověření test/vysledek-1220-145-t31-domy.md, test/vysledek-1220-145-t31-hromadne.md · dirigent:spec/145 T31 rozhodnutí 5 -->
 
 <a id="S10.3"></a>
 ## S10.3 Die Hausseite
@@ -600,50 +702,72 @@ eine für die Häuser des Ortes; die Suche nach dem Bild wartet auf sie ([S10.6.
 <!-- zdroj: app:849ade8b src/ui/house-page-ui.ts housePageFindOffered (house.findPicture, upravitelný, bez portrétu, bez hledání), housePageManualOffered (house.manualTask), houseLookFind (stav z lookState.find, actionsHtml paste-panorama, manual-task) · src/house-page.ts portraitFindHtml (pictureSearch.found false a bez portrétu; notFoundWhy; Panorama u domu, data-pano), portraitFindSection (sekce look i bez jiných výsledků), housePanoramaLinks (streetview, mapy u bodu; bez bodu Mapa obce na Mapy.com; nic se nestahuje), houseShownPoint, housePortraitCredit (Pohled z mapy, licence neznámá · soukromé použití) · src/ui/house-portrait-ui.ts askHousePortraitFind (refs + points, findQueuedToast / findTownToast), askHouseManualTask (manualToast, manualNone), pasteHousePanorama (clipboardImage, pasteNone + výběr souboru, treeOnly, private, credit Google Street View / Mapy.com, manual done) · src/ui/houses-ui.ts houseTownMenuItems (most, ne housesReadOnly, ne prohlížení, domy bez portrétu všechny), askTownPortraitFind (findTownBody, odhad estimate.perPicture, findTownStart) · app:5b402529 (id výzkumu A… s body) · strings.ts houses.portrait.find* , notFound*, panorama*, mapyNote, paste*, manual*, mapView, privateUse · research:e859671f src/core/live.ts AGENT_FEATURES house.findPicture (ne house.manualTask) · strom help house picture, house manual · cs.json house.panorama.why · app:20d47d21 src/house-page.ts housePersonPoint · src/ui/house-portrait-ui.ts houseTaskRefs (jen bod člověka, pro askHousePortraitFind i askHouseManualTask) · dirigent:spec/145 T15, T17 -->
 
 <a id="S10.4"></a>
-## S10.4 Die Geschichte eines Hauses anfordern
+## S10.4 Ein Haus erforschen
 
-Die Geschichte eines einzelnen Hauses lässt sich immer anfordern, ob die **Hausgeschichte** ([S10.5](#S10.5))
-eingeschaltet ist oder nicht. Ein angefordertes Haus kommt an die Spitze der Warteschlange der Forschung.
+Die Erforschung lässt sich bei jedem Haus des Stammbaums anfordern, auch bei einem Haus unter der Schwelle
+([S10.1](#S10.1)) und bei einem Haus, das die Forschung noch nicht kennt ([S10.4.2](#S10.4.2)), ob die
+**Hausgeschichte** ([S10.5](#S10.5)) eingeschaltet ist oder nicht. Die Erforschung des Hauses ermittelt seine
+Geschichte, Lage und sein Aussehen ([S10.6](#S10.6)).
 
 - **Stand des Hauses** bei der Zeile, auf der Seite, in der Sprechblase auf der Karte und im Fenster **Orte**: **nicht
   erforscht**, **in der Warteschlange**, **wird erforscht**, **fertig <Tag>**, **wartet auf Antwort** (mit
   **Antworten**), **zurückgestellt**, **eigene Recherche wartet auf Übernahme**, **in der Warteschlange: Aussehen des
-  Hauses**.
-- **Aktionen nach Stand:** nicht erforscht und zurückgestellt → **Hausgeschichte ermitteln…**, bei eingeschalteter
-  Hausgeschichte **An die Spitze der Warteschlange**; in der Warteschlange → bei eingeschalteter Hausgeschichte **An
-  die Spitze der Warteschlange**; fertig → **Erneut anfordern…**; wird erforscht und wartet auf Antwort → nichts.
-- **Fenster Geschichte von <Nummer>, <Ort>:** was gesucht wird („Gesucht wird in Matriken, Ortschroniken, Karten und
-  weiteren freigegebenen Quellen.“, bei einem erneut angeforderten Haus „Bereits durchsuchte Quellen werden nicht erneut
-  durchsucht; gesucht wird nur in neuen und noch nicht durchsuchten Quellen.“); die Schätzung „Eine
-  Forschungssitzung, etwa <Dauer>. Verbraucht das KI-Abo der Forschung.“; **Benachbarte Häuser der Familie im Ort
-  werden mitbearbeitet** (höchstens 3 Häuser, Häuser mit Geschichte vorausgewählt); **Material anhängen…
-  (optional)**; **Abbrechen** / **Geschichte ermitteln**.
+  Hauses**; ab App 3.40.0 auch **der Forschung noch unbekannt** (sobald die App die Häuserliste der Forschung geladen
+  hat) und **Lage nicht gefunden** ([S10.6.4](#S10.6.4)).
+- **Hauptaktion nach Stand** (ab App 3.40.0), jede mit einer gedämpften zweiten Zeile:
+  - nicht erforscht, zurückgestellt und ein Haus, das die Forschung nicht kennt → **Haus erforschen…** („Geschichte,
+    Lage und Aussehen des Hauses“);
+  - in der Warteschlange → **Jetzt erforschen** (nur bei eingeschalteter Hausgeschichte): die Aufgabe des Hauses kommt
+    sofort an die Spitze der Warteschlange, ohne Dialog; die zweite Zeile „jetzt Platz 3 der Warteschlange“, wenn die
+    Forschung die Reihenfolge nennt;
+  - fertig → **Erneut erforschen…** („nur neue Quellen“);
+  - wird erforscht, wartet auf Antwort und eigene Recherche wartet auf Übernahme → keine.
+  Bis App 3.39.0 hießen die Aktionen **Hausgeschichte ermitteln…**, **An die Spitze der Warteschlange** und **Erneut
+  anfordern…**.
+- **Fenster Haus <Nummer>, <Ort> erforschen** (bei einem fertigen **Haus … erneut erforschen**): „Die Forschung
+  ermittelt die Geschichte des Hauses (Matriken, Ortschroniken, Karten und weitere freigegebene Quellen), seine Lage und
+  sein Aussehen.“, bei einem erneut erforschten Haus „Bereits durchsuchte Quellen werden nicht erneut durchsucht;
+  gesucht wird nur in neuen und noch nicht durchsuchten Quellen.“; bei einem Haus unter der Schwelle „Das Haus liegt
+  unter der Schwelle der automatischen Hausgeschichte (2 Generationen oder 30 Jahre); die Forschung nimmt es nicht von
+  selbst.“; die Schätzung; **Benachbarte Häuser der Familie im Ort werden mitbearbeitet** (höchstens 3 Häuser, Häuser
+  mit Geschichte vorausgewählt); **Material anhängen… (optional)**; **An die Spitze der Warteschlange** (unten);
+  **Abbrechen** / **Erforschen** (**Erneut erforschen**). Danach „Haus 12 wird als Nächstes erforscht.“ oder ohne
+  Spitze der Warteschlange „Haus 12 ist in der Warteschlange der Forschung.“
+- **An die Spitze der Warteschlange oder in der Reihe** (App 3.40.0, Forschung 1.45.0): das Kästchen **An die Spitze
+  der Warteschlange** („Sonst in der üblichen Reihenfolge der Warteschlange.“) ist angehakt. Angehakt: die Aufgabe des
+  Hauses kommt an die Spitze der Warteschlange. Nicht angehakt: die Aufgabe wartet, bis sie in der Warteschlange an
+  der Reihe ist. Das Kästchen gibt es nur bei eingeschalteter Hausgeschichte und mit einer Forschung, die es kann;
+  sonst kommt ein angefordertes Haus immer an die Spitze, wie bisher.
+- **Platz in der Warteschlange** (Forschung 1.45.0): ein Haus in der Warteschlange trägt seinen Platz in der
+  Warteschlange, in der Reihenfolge, in der `strom run` die Aufgaben nimmt; die App zeigt ihn bei **Jetzt erforschen**.
 - **Schätzung:** der Median der gemessenen Haussitzungen in dieser Forschung; solange nicht mindestens 3 gemessen
   sind, sind es 30 Minuten je Haus und 20 Minuten je Ortsgerüst, und ein Preis wird nicht gezeigt.
-- **Welcher Weg:** bei eingeschalteter Hausgeschichte kommt das Haus über die Brücke direkt an die Spitze der
-  Warteschlange, ohne Terminal („Das Haus kommt über die Brücke an die Spitze der Warteschlange der Forschung, ohne
-  Terminalfenster.“; danach „<Haus> steht an der Spitze der Warteschlange der Forschung.“). Bei ausgeschalteter öffnet
-  die App das Terminal der Forschung, und das Wort wird dort gegeben ([S10.4.1](#S10.4.1)); die Aktion hat die Marke
-  **KI + Terminal** ([S4.5.1](S4-research-from-the-app.md#S4.5.1)).
+- **Welcher Weg:** bei eingeschalteter Hausgeschichte kommt die Aufgabe über die Brücke, ohne Terminal („Die Aufgabe
+  kommt über die Brücke in die Warteschlange der Forschung, ohne Terminalfenster.“), mit der Marke KI. Bei
+  ausgeschalteter: „Die Hausgeschichte ist in der Forschung aus: sie fragt im Terminal, zeigt die Schätzung und
+  erforscht das Haus nach „ja“ sofort.“ ([S10.4.1](#S10.4.1)); die Aktion hat die Marke **KI + Terminal**
+  ([S4.5.1](S4-research-from-the-app.md#S4.5.1)). **Jetzt erforschen** geht immer über die Brücke.
 - **In der Warteschlange:** die Aufgabe eines Hauses ist angefordert und wird nie zurückgestellt. Das Ortsgerüst
   ([S10.5](#S10.5)) kommt, wenn der Ort es noch nicht hat, vor das Haus. Das Haus wartet auf das Gerüst seines Ortes
   auch nach dem Verschieben an die Spitze. Eine laufende Aufgabe wird nur verschoben, und die Nachbarn kommen zu ihr
   hinzu. Ein fertiges Haus wird erneut nur in neuen Quellen gesucht.
 - **Grenzen:**
-  - nur ein Haus, in dem jemand aus dem Stammbaum lebte, und ein Ort, der ein Ort der Forschung ist; Nachbarhäuser
-    nur aus demselben Ort;
+  - nur ein Haus, in dem jemand aus dem Stammbaum lebte; der Ort muss ein Ort der Forschung sein, oder die Forschung
+    fügt ihn mit dem Haus hinzu ([S10.4.2](#S10.4.2)); Nachbarhäuser nur aus demselben Ort;
   - Nachbarn werden nicht angeboten bei einem Haus in der Warteschlange, in Arbeit oder wartend und bei einem erneut
-    angeforderten;
+    erforschten;
   - nicht im Strom-Archiv und nicht bei einer Forschung, die auf einen Agenten wartet;
-  - **Hausgeschichte ermitteln…** bei ausgeschalteter Hausgeschichte nur dort, wo die App das Terminal der Forschung
-    öffnen kann;
+  - bei ausgeschalteter Hausgeschichte nur dort, wo die App das Terminal der Forschung öffnen kann; **Jetzt
+    erforschen** bei ausgeschalteter gar nicht;
   - eine Ablehnung (Forschung beschäftigt, gesperrt, Festplatte voll, keine Verbindung) nennt den Grund und ändert
     nichts.
-- **Bedienung:** App: Stand des Hauses oder ⋯ beim Haus im Fenster **Häuser**, auf der Hausseite, in der Sprechblase
-  auf der Karte, im Fenster **Orte** (**Hausgeschichte <Nummer>**); Terminal: [S10.4.1](#S10.4.1).
-- **Gilt seit:** App 3.33.0, Forschung 1.38.0
+- **Bedienung:** App: Hauptaktion im aufgeklappten Haus und ⋯ beim Haus im Fenster **Häuser**, auf der Hausseite, in
+  der Sprechblase auf der Karte, im Fenster **Orte** (**Hausgeschichte <Nummer>**); Terminal: [S10.4.1](#S10.4.1).
+- **Gilt seit:** App 3.33.0, Forschung 1.38.0; App 3.40.0: Namen der Aktionen, **Haus erforschen…** bei jedem Haus
+  des Stammbaums, die Stände **der Forschung noch unbekannt** und **Lage nicht gefunden**; Forschung 1.45.0: **An die
+  Spitze der Warteschlange** als Wahl und der Platz in der Warteschlange
 
-<!-- zdroj: app:src/ui/house-state-ui.ts (houses.st.*), src/ui/house-request-ui.ts houseActionOf, dialog houses.req.* (HOUSE_REQUEST_WITH_MAX 2, HOUSE_DEFAULT_MINUTES 30 + 20), POST /houses/request, houseSearchLink · src/research-link.ts RESEARCH_LINK_MARKS.house · commity a79b53aa, 96c78f0a · research:src/core/houseauto.ts askHouse (queueAt next, asked, kostra před dům), houseEstimate (HOUSE_MEASURED_MIN 3, HOUSE_MINUTES 30, TOWN_MINUTES 20), src/core/houses.ts houseChain, src/commands/offline.ts 222–226 · src/core/live.ts houseRequestWrite (403 house.link při vypnuté, 404 house.unknown, 400 house.body/house.town, 409 house.archive, 503 research.busy) · commity f325b1c1, abc8331d, 0002cfb4 · nález: cena až po 3 změřených sezeních (spec 030 K6.4) -->
+<!-- zdroj: app:fdff31f0, 406c7e7a src/ui/house-request-ui.ts houseActionOf (none/held → research, queued → next jen on, done → again, takeover nic), houseActionMark (next nebo on: AI; off: AI + terminál), renderHouseRequest (title/titleAgain, what/againWhat, below, neighbours, attach, top jen on && house.request.top, M.top/topHint), toastNext/toastQueue · src/ui/house-state-ui.ts (st.unknown po načtení seznamu, locate-none) · strings.ts houses.req.* (research, next, again, note.*, title, titleAgain, what, below, modeQueue, modeTerminal, go, goAgain, toastQueue, toastNext), houses.st.unknown, locateNone · research:d1cadd2e src/core/live.ts POST /houses/request top (house.request.top), GET /houses queuePos (house.queuePos), src/core/houseauto.ts askHouse (top !== false → queueAt next) · dřívější zdroj: src/core/houseauto.ts houseEstimate (HOUSE_MEASURED_MIN 3, HOUSE_MINUTES 30, TOWN_MINUTES 20), src/core/live.ts houseRequestWrite (403 house.link, 404 house.unknown, 409 house.archive, 503 research.busy) · CHANGELOG.cs.md aplikace 3.40.0, výzkum 1.45.0 „Domy“ · dirigent:spec/145 T31 -->
 
 <a id="S10.4.1"></a>
 ### S10.4.1 Anfordern im Terminal und über einen Link
@@ -667,10 +791,47 @@ gemessen) und fragt **Die Geschichte des Hauses <Haus> suchen (eine Sitzung des 
     Ort: „Nichts wurde getan.“ mit Grund;
   - eine Bestätigung vom Telefon nur ohne Preis; mit Preis fragt der Computer;
   - `strom house request` steht nicht in der Hilfe `strom help house`; ihn ruft der Link aus der App auf.
-- **Bedienung:** Terminal: `strom house request A0001`, `strom house request "Lhota 16" --with "Lhota 17"`.
-- **Gilt seit:** Forschung 1.38.0
+- **In der Reihe, nicht an der Spitze** (Forschung 1.45.0): `--in-turn` bei einem Haus lässt seine Aufgabe in der
+  üblichen Reihenfolge der Warteschlange warten („… waits in the queue in its own turn“); ohne es kommt ein Haus immer
+  an die Spitze. Mehrere Häuser (`--town`, Aufzählung) kommen nur mit `--next` an die Spitze.
+- **Auch mit dem Ort** (Forschung 1.45.0): `--add-town` bei einem Haus, dessen Ort noch kein Ort der Forschung ist,
+  legt zuerst den Ort aus dem Namen in den Angaben an ([S10.4.2](#S10.4.2)); ein Ort dieses Namens schon eingetragen:
+  abgelehnt. Der Link aus der App tut es bei **Mit dem Ort erforschen**.
+- **Bedienung:** Terminal: `strom house request A0001`, `strom house request "Lhota 16" --with "Lhota 17"`,
+  `strom house request A0001 --in-turn --yes`, `strom house request "lhota|16" --add-town --yes`.
+- **Gilt seit:** Forschung 1.38.0; `--in-turn` und `--add-town` Forschung 1.45.0
 
-<!-- zdroj: research:src/commands/house.ts request (hidden, L232; ui.house.ask, ui.house.minutes, ui.house.usd, ui.house.asked, ui.house.again, ui.house.kept, --yes) · src/cli/menu-links.ts 436–482 (ui.link.asks, ui.link.what.house.search, ui.link.house.none/with/town, ui.link.noconfirm, ui.link.house.done, ui.link.house.now → strom run --task) · src/core/links.ts 525–546 · src/commands/links.ts 164–176 · commit 226f86e1 (K6.3a) · nález: house request skrytý v helpu -->
+<!-- zdroj: research:src/commands/house.ts request (hidden, L232; ui.house.ask, ui.house.minutes, ui.house.usd, ui.house.asked, ui.house.again, ui.house.kept, --yes) · src/cli/menu-links.ts 436–482 (ui.link.asks, ui.link.what.house.search, ui.link.house.none/with/town, ui.link.noconfirm, ui.link.house.done, ui.link.house.now → strom run --task) · src/core/links.ts 525–546 · src/commands/links.ts 164–176 · commit 226f86e1 (K6.3a) · nález: house request skrytý v helpu · research:d1cadd2e src/commands/house.ts request --in-turn, --add-town (jen jeden dům, house.body), src/cli/menu-links.ts houseSearch addTown -->
+
+<a id="S10.4.2"></a>
+### S10.4.2 Ein Haus, das die Forschung nicht kennt, und ein Ort, den sie nicht hat
+
+**Haus erforschen…** geht auch bei einem Haus, das die Forschung noch nicht kennt, und bei einem Haus in einem Ort,
+den die Forschung nicht unter ihren Orten hat. Der Dialog sagt, was geschieht, bevor etwas gesendet wird.
+
+- **Das Haus kam im Stammbaum nach dem letzten Senden an die Forschung hinzu:** „Die Forschung kennt das Haus noch
+  nicht: es kam im Stammbaum hinzu und die Änderungen sind noch nicht in der Forschung.“ und „Die Änderungen werden
+  zuerst an die Forschung gesendet; sobald sie gelesen sind, wird das Haus eingereiht.“ Schaltfläche **An die
+  Forschung senden und erforschen**.
+- **Die Forschung hat das Haus in ihrer Kopie des Stammbaums nicht gefunden:** der Dialog sagt warum („Die Adresse ist
+  im Stammbaum anders geschrieben, als die Forschung sie liest, oder das Haus ist nur von Hand aus mehreren Nummern
+  verbunden. Es hilft, die Adresse bei der Person zu korrigieren; …“) und hat nur **Schließen**.
+- **Ein Ort, den die Forschung nicht unter ihren Orten hat:** „Die Forschung hat Lhota noch nicht unter ihren Orten.“
+  und „Das Erforschen fügt den Ort hinzu und reiht das Haus mit ihm ein. Das erste Haus des Ortes braucht zusätzlich
+  den Rahmen des Ortes, etwa 20 Min.“ Schaltfläche **Mit dem Ort erforschen**. Die Forschung legt den Ort mit dem
+  Namen an, wie ihn die Angaben des Hauses schreiben, und ergänzt nichts weiter (ohne Koordinaten und Art des Ortes;
+  den Ort bestimmt das Ortsgerüst, [S10.5](#S10.5)), und reiht das Haus ein.
+- **Ein Ort dieses Namens ist schon in der Forschung:** die Forschung legt den Ort kein zweites Mal an; welchen Ort
+  die Angaben meinen, entscheidet ein Mensch. Die App sagt „Lhota ist mehrmals in der Forschung; welcher Ort in den
+  Fakten gemeint ist, wird in der Forschung festgelegt.“
+- **Eine ältere Forschung** ohne Hinzufügen des Ortes: der Dialog hat dieselben Sätze und nur **Schließen**.
+- **Eine Ablehnung** der Forschung (Haus oder Ort, die sie nicht kennt, Material, Erzählung, Lage, Bild, Bestätigung)
+  sagt die App mit eigenen Worten, nie mit dem englischen Satz der Brücke.
+- **Bedienung:** App: **Haus erforschen…** im Fenster **Häuser** und auf der Hausseite. Terminal: `strom house
+  request <Haus> --add-town` (damit auch über den Link der App).
+- **Gilt seit:** App 3.40.0; Hinzufügen des Ortes Forschung 1.45.0
+
+<!-- zdroj: app:fdff31f0, 4619e5ce src/ui/house-request-ui.ts (phase unsent/missing/town, goSend, goTown, town: "add" jen s house.request.town, bez něj jen Zavřít), house-bridge.ts (town-same vlastním textem) · strings.ts houses.req.unknownUnsent, unknownUnsentHow, unknownMissing, unknownMissingWhy, townArea, townHow, townSame, goSend, goTown · research:d1cadd2e src/core/houseauto.ts askHouse addTown → townOfFacts (název z údajů, bez souřadnic a druhu), townOfFactsName (house.town, house.town.same), src/commands/house.ts request --add-town, src/cli/menu-links.ts houseSearch (town=add), src/core/live.ts POST /houses/request town: "add" (house.request.town) · test/cli/house-request-town.test.ts · dirigent:spec/145 T31 Z2 -->
 
 <a id="S10.5"></a>
 ## S10.5 Hausgeschichte: Häuser von selbst
@@ -875,6 +1036,8 @@ Aufgabe, die nur ermittelt, wo das Haus steht; die Suche nach seinem Bild wartet
   Straße im Ortsgerüst, eine Karte des Ortes, eine weitere Nummer des Hauses. Sonst endet die Suche nach dem Bild ohne
   Sitzung: „nicht gefunden – Lage fehlt (nicht bestimmt <Tag>, seitdem nichts Neues)“. Eine Anforderung, mit der ein
   Punkt kam, wird immer gesucht, bei diesem Punkt.
+- **Nicht gefunden:** ab Forschung 1.45.0 bekommt das Haus eine Aufgabe von Hand für einen Menschen mit den Schritten
+  des Agenten ([S10.6.4](#S10.6.4)).
 - **Die Erforschung des Hauses** ([S10.6](#S10.6)) versucht bei einem Haus ohne bekannte Lage als ersten Schritt die
   Lage, auf dieselbe Weise; die weiteren Aufgaben des Hauses haben dann einen Punkt.
 - **Suche nach einem Bild, angelegt von einer älteren Version der Forschung:** `strom run` legt für ihre Häuser zuerst
@@ -891,11 +1054,44 @@ Aufgabe, die nur ermittelt, wo das Haus steht; die Suche nach seinem Bild wartet
   **Nur Methodik:** wo der Agent sucht, ein Punkt aus den Nummern der Nachbarn als Schätzung.
 - **Bedienung:** App: **Hausporträt suchen**, **Porträts suchen** ([S10.3.6](#S10.3.6)); Terminal:
   `strom house picture <Haus…> --find`, `strom house add location <Haus> --lat … --lon … --how … --certainty …`,
-  `strom house add location <Haus> --none --text "<was durchgesehen wurde>"`, `strom house add street --town <Ort>
-  --name "<heute>" --was "<früher>" | --renumbered "<alt → neu>" [--since …] --source S… | --url …`.
+  `strom house add location <Haus> --none --text "<was durchgesehen wurde>" [--steps "<was ein Mensch tun kann>"]`,
+  `strom house add street --town <Ort> --name "<heute>" --was "<früher>" | --renumbered "<alt → neu>"
+  [--since …] --source S… | --url …`.
 - **Gilt seit:** Forschung 1.44.0; App 3.39.0 (mit der Anforderung nur ein Punkt vom Menschen)
 
 <!-- zdroj: research:a0646e8e, 44138ec8, 7f866176, f9128362 · src/core/housefind.ts houseLocated, mapPointOk (člověk, jistota high/medium; ne guess, ne bod obce), commonsAddress (kategorie obce, hledání ulice+číslo+obec, jen co jmenuje obojí) · src/core/houseauto.ts LOCATE_MAX 20, locateHouses (po obci, přidat do živého neběžícího, řazení compareHouses), createLocateTask (house.locate.*), inheritedTurn (starší strom: pořadí hledání, nikdy next samo), askHousePictureFind (houseLocated s lookPoint, locateAgain), houseBrief/locateLines (bod obce never the house's, zdroje, sousedé, --none), houseDoneLacks lookLocate · src/core/housestreet.ts STREET_POINTS_MAX 5, STREET_NOT_FOUND_MAX 3, streetLines (kostra first, čísla bez ulice: ostatní jen s číslem, odhad z čísel sousedů), locateBasis (body ulice, ulice kostry, mapy obce, čísla), locateAgain, locateNothingNew · src/core/houselocate.ts ADDRESS_STEP_MAX 3, ADDRESS_RETRY_MS 1 h, houseAddressStep (bez sezení, house.look.find.noplace / nonew, pictureSearch) · src/commands/house.ts add location --none (house.locate.none, locationSearch; potvrzený bod: house.confirmed), add street, show --town ui.house.streets · cs.json house.locate.*, house.look.find.* · strom help house add location, house add street · CHANGELOG.cs.md 1.44.0 „Kde dům stojí“ · ověření test/vysledek-1214-vyzkum-145-t17*.md · dirigent:spec/145 T17 + doplnění 14. 12. · app:20d47d21 src/ui/house-portrait-ui.ts houseTaskRefs (bod výzkumu se neposílá) -->
+
+<a id="S10.6.4"></a>
+### S10.6.4 Lage nicht gefunden: eine Aufgabe von Hand
+
+Wenn die Forschung die Lage eines Hauses nicht findet ([S10.6.3](#S10.6.3)), bekommt das Haus eine Aufgabe von Hand
+**Lage des Hauses von Hand bestimmen: <Haus>** für einen Menschen. Der Agent nimmt sie nicht; die Aufgabe wartet unter
+**Zu erledigen**, bis das Haus einen Punkt hat.
+
+- **Wann sie entsteht:** der Agent trägt ein, dass er die Lage nicht gefunden hat (`strom house add location
+  --none`), und das Haus hat keinen ausreichend guten Punkt. Ausreichend gut ist ein Punkt, den ein Mensch gegeben
+  oder bestätigt hat, oder ein Punkt der Forschung mit der Sicherheit hoch oder mittel; eine Schätzung nicht. Häuser,
+  deren Lage schon mit einer älteren Forschung nicht gefunden wurde, bekommen die Aufgabe beim nächsten `strom run`,
+  auch wenn die Hausgeschichte ausgeschaltet ist.
+- **Was die Aufgabe trägt:** warum („Die Forschung hat die Lage des Hauses nicht gefunden: <was durchgesehen wurde>“)
+  und was ein Mensch tun kann: die Schritte, die der Agent eingetragen hat (`--steps`: welche Karte, welcher Plan oder
+  welches Verzeichnis und was darin zu suchen ist), sonst „Der Punkt des Hauses auf seiner Karte in der Strom-App
+  bestimmt (Seite des Hauses, Karte)“.
+- **Eine Aufgabe je Haus:** eine lebende Aufgabe wird nur um neue Schritte ergänzt. Eine Aufgabe, die ein Mensch
+  geschlossen oder verworfen hat, wird nicht erneut angelegt, bis die Forschung die Lage erneut sucht.
+- **Sie schließt sich selbst,** sobald das Haus einen ausreichend guten Punkt hat (einen Punkt aus der App, aus der
+  Synchronisation oder einen sicheren Punkt der Forschung): „Die Lage des Hauses ist jetzt bestimmt“.
+- **In der App:** Stand des Hauses **Lage nicht gefunden**; in der Zeile des Hauses **Lage nicht gefunden** statt
+  **Lage**. Das aufgeklappte Haus, ⋯ beim Haus und der Eintrag unter **Zu erledigen** haben **Lage von Hand
+  bestimmen…**: das öffnet die Karte des Hauses zum Setzen des Punkts. Das aufgeklappte Haus zeigt die Schritte des
+  Agenten („Agent: …“) und „Die Aufgabe wartet unter Zu erledigen.“ **Lage des Hauses suchen** wird bei einem solchen
+  Haus nicht angeboten.
+- **Grenzen:** nicht im Strom-Archiv; den Punkt gibt nur ein Mensch, der Agent nimmt die Aufgabe nicht.
+- **Bedienung:** App: **Lage von Hand bestimmen…**, Karte des Hauses ([S10.3.1](#S10.3.1)). Terminal: `strom house
+  add location <Haus> --none --text "<was durchgesehen wurde>" --steps "<was ein Mensch tun kann>"`.
+- **Gilt seit:** Forschung 1.45.0, App 3.40.0
+
+<!-- zdroj: research:d1cadd2e src/core/houseauto.ts locateHand (wait.human, poznámka = steps nebo house.locate.hand.note, jeden živý, uzavřený od posledního hledání znovu ne, archiv/dry run ne), raiseLocateHand (bez ohledu na nastavení houses), src/core/houses.ts LOCATE_HAND_PREFIX manual:locate:, ownPointOk (user, confirmed, high, medium), locateNotFound, closeLocateHand (house.locate.hand.done), HouseRow.locateTask · src/commands/house.ts add location --none --steps (max 1000) · cs.json house.locate.hand.what/why/why.none/note/done · app:406c7e7a src/ui/house-state-ui.ts (locate-none, locateHand, locateSteps, locateTaskWaits), src/ui/research-overview-ui.ts (Určit polohu ručně… u položky polohy domu), houses-ui.ts (Poloha nenalezena), fdff31f0 ⋯ (poloha ne při nenalezeno) · ověření test/vysledek-1220-145-t31-domy.md (9 úkolů na kopii, druhé volání 0) · dirigent:spec/145 T31 Z3 -->
 
 <a id="S10.7"></a>
 ## S10.7 Das Aussehen des Hauses

@@ -835,6 +835,8 @@ nenapsáno) · `neplatí od <verze>`.
 | S10.2.1 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce na mapě | A town's houses on the map | Häuser eines Ortes auf der Karte | Domy miejscowości na mapie |
 | S10.2.2 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce najednou: poloha, historie, vyprávění | A town's houses at once: locations, histories, stories | Häuser eines Ortes auf einmal: Lage, Geschichte, Erzählung | Domy miejscowości naraz: położenie, historia, opowieść |
 | S10.2.3 | S10-houses.md | aplikace 3.40.0 | platí | Galerie domů | House gallery | Häusergalerie | Galeria domów |
+| S10.2.4 | S10-houses.md | aplikace 3.40.0 | platí | Zobrazit: domy předků, linie, všechny domy | Show: ancestors' houses, lines, all houses | Anzeigen: Häuser der Vorfahren, Linien, alle Häuser | Pokaż: domy przodków, linie, wszystkie domy |
+| S10.2.5 | S10-houses.md | aplikace 3.40.0 | platí | Zobrazené domy najednou | The houses shown at once | Die angezeigten Häuser auf einmal | Wyświetlone domy naraz |
 | S10.3 | S10-houses.md | aplikace 3.33.0 | platí | Stránka domu | The house page | Die Hausseite | Strona domu |
 | S10.3.1 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Mapa a poloha domu | Map and location of the house | Karte und Lage des Hauses | Mapa i położenie domu |
 | S10.3.2 | S10-houses.md | aplikace 3.33.0 | platí | Uložená stránka domu a ochrana lidí | The saved house page and protecting people | Die gespeicherte Hausseite und der Schutz von Personen | Zapisana strona domu i ochrona osób |
@@ -842,14 +844,16 @@ nenapsáno) · `neplatí od <verze>`.
 | S10.3.4 | S10-houses.md | aplikace 3.33.0 | platí | Poloha domu ve výstupech | The house location in outputs | Die Lage des Hauses in Ausgaben | Położenie domu w wynikach |
 | S10.3.5 | S10-houses.md | aplikace 3.39.0 | platí | Portrét domu | House portrait | Hausporträt | Portret domu |
 | S10.3.6 | S10-houses.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Dohledat portrét domu | Look up house portrait | Hausporträt suchen | Wyszukaj portret domu |
-| S10.4 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Vyžádat historii domu | Requesting a house's history | Die Geschichte eines Hauses anfordern | Zamówić historię domu |
+| S10.4 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Prozkoumat dům | Researching a house | Ein Haus erforschen | Zbadać dom |
 | S10.4.1 | S10-houses.md | výzkum 1.38.0 | platí | Vyžádání v terminálu a z odkazu | Requesting in the terminal and from a link | Anfordern im Terminal und über einen Link | Zamówienie w terminalu i z linku |
+| S10.4.2 | S10-houses.md | aplikace 3.40.0 | platí | Dům, který výzkum nezná, a obec, kterou nemá | A house the research does not know, and a town it does not have | Ein Haus, das die Forschung nicht kennt, und ein Ort, den sie nicht hat | Dom nieznany badaniu i miejscowość, której nie ma |
 | S10.5 | S10-houses.md | výzkum 1.38.0 | platí | Historie domů: domy samy | House history: houses on their own | Hausgeschichte: Häuser von selbst | Historia domów: domy same |
 | S10.5.1 | S10-houses.md | výzkum 1.38.0, aplikace 3.33.0 | platí | Zapnout a vypnout Historii domů | Turning House history on and off | Hausgeschichte ein- und ausschalten | Włączanie i wyłączanie Historii domów |
 | S10.6 | S10-houses.md | výzkum 1.38.0 | platí | Jak agent zkoumá dům | How the agent researches a house | Wie der Agent ein Haus erforscht | Jak agent bada dom |
 | S10.6.1 | S10-houses.md | výzkum 1.38.0 | platí | Prameny domu a co nejde ven | A house's sources and what does not go out | Quellen eines Hauses und was nicht hinausgeht | Źródła domu i co nie wychodzi na zewnątrz |
 | S10.6.2 | S10-houses.md | výzkum 1.38.0 | platí | Převzaté údaje s pramenem na webu | Taken-over facts with a source on the web | Übernommene Angaben mit Quelle im Web | Przejęte dane ze źródłem w sieci |
 | S10.6.3 | S10-houses.md | výzkum 1.44.0 | platí | Poloha domu před obrázkem: `strom house add location --none`, `strom house add street` | Where the house stands before its picture: `strom house add location --none`, `strom house add street` | Wo das Haus steht, vor seinem Bild: `strom house add location --none`, `strom house add street` | Położenie domu przed jego zdjęciem: `strom house add location --none`, `strom house add street` |
+| S10.6.4 | S10-houses.md | výzkum 1.45.0 | platí | Poloha nenalezena: ruční úkol | Location not found: a task by hand | Lage nicht gefunden: eine Aufgabe von Hand | Położenia nie znaleziono: zadanie ręczne |
 | S10.7 | S10-houses.md | výzkum 1.38.0, aplikace 3.33.0 | platí | Podoba domu | The look of the house | Das Aussehen des Hauses | Wygląd domu |
 | S10.7.1 | S10-houses.md | aplikace 3.33.0 | platí | Fotky domu a obce ve výstupech | Pictures of the house and the town in outputs | Bilder des Hauses und des Ortes in Ausgaben | Zdjęcia domu i miejscowości w wynikach |
 | S10.7.2 | S10-houses.md | výzkum 1.44.0, aplikace 3.39.0 | platí | Obrázek domu ve výzkumu: `strom house add look-picture`, `strom house picture` | A picture of the house in the research: `strom house add look-picture`, `strom house picture` | Ein Bild des Hauses in der Forschung: `strom house add look-picture`, `strom house picture` | Zdjęcie domu w badaniu: `strom house add look-picture`, `strom house picture` |
