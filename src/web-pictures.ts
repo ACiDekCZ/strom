@@ -30,8 +30,11 @@ export const WEB_PICTURE_EDGE_PX = 800;
 export const WEB_PICTURE_PARALLEL = 4;
 const JPEG_QUALITY = 0.85;
 
-/** The web pictures of a saved file, as the builders write them (src/house-page.ts pictureImg, src/book-houses.ts). */
-const WEB_IMG = /<img class="(?:hp-img hp-img--web|book-house-img)" src="([^"]*)"/g;
+/**
+ * The web pictures of a saved file, as the builders write them (src/house-page.ts pictureImg, src/book-houses.ts,
+ * the house gallery's enlargements: src/houses-gallery-html.ts).
+ */
+const WEB_IMG = /<img class="(?:hp-img hp-img--web|book-house-img|pp-lb-img hg-lb-web)" src="([^"]*)"/g;
 
 export interface WebPictureDeps {
     /** `fetch` (tests: a stub). */

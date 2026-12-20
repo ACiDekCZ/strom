@@ -463,6 +463,10 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             fileName: 'galeria-domow',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
             quoted: (x: string) => `„${x}”`,
+            /** The enlargement's house pictures from its page (spec 145 T32). */
+            morePictures: (n: number) => `Więcej obrazów (${n})`,
+            picturePos: (k: number, n: number) => `obraz ${k} z ${n}`,
+            pictureLinks: 'Obrazy w sieci:',
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {

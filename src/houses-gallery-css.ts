@@ -34,6 +34,19 @@ export const HOUSES_GALLERY_CSS = `
 .hg-lb .pp-lb-img { width: 100%; max-width: 512px; align-self: center; object-fit: contain; }
 .hg-lb .pp-lb-foot { flex-wrap: wrap; }
 .hg-lb .pp-lb-cap { flex: 1 1 260px; }
+.hg-lb .hg-lb-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hg-lb .hg-lb-text .pp-lb-cap { flex: 0 0 auto; }
+.hg-lb .pp-lb-cap a { display: inline; min-height: 0; padding: 0; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.hg-lb .hg-lb-of { font-weight: 600; color: #e8e3d6; }
+.hg-lb .hg-lb-web { max-width: 800px; }
+.hg-x { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.hg-x p { margin: 0; }
+.hg-lb .hg-x { color: #c9c2b0; }
+.hg-lb .hg-x .hps-links, .hg-lb .hg-x .hg-x-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.hg-lb .hg-x .hps-l, .hg-lb .hg-x .hps-sep { color: #c9c2b0; }
+.hg-lb .hg-x a { display: inline; min-height: 0; padding: 0; color: #e8e3d6; text-decoration: underline; text-underline-offset: 2px; }
+.hg-lb .hg-x .hg-lb-more { font-weight: 600; }
+@media (pointer: coarse) { .hg-lb .hg-x a { display: inline-block; padding-block: 8px; } }
 .pp-lb .pp-lb-navs .hg-lb-page { font-weight: 600; }
 @media print {
   .hg .pp-gal.pp-gal--houses { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14pt 10pt; }

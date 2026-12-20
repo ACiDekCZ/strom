@@ -1253,7 +1253,11 @@ export function houseWalkHouses(houses: readonly TreeHouse[], data: StromData,
  * house's point; a house without a point: none. Links only, nothing is fetched.
  */
 export function housePanoramaLinks(data: StromData, house: TreeHouse, research: HouseResearch | null, lang: Language): { id: string; label: string; url: string }[] {
-    const point = houseShownPoint(data, house, research);
+    return housePanoramaLinksAt(houseShownPoint(data, house, research), lang);
+}
+
+/** The street view's links at a point (housePanoramaLinks; an output's: the location it may show, spec 145 T32). */
+export function housePanoramaLinksAt(point: HouseMapPoint | null | undefined, lang: Language): { id: string; label: string; url: string }[] {
     if (!point) return [];
     const PT = getStringsForLang(lang).houses.portrait;
     const links = houseElsewhereLinks(point, lang);

@@ -70,8 +70,7 @@ import { treeWithStandIns, withFamilyPageImages } from './family-pages-images.js
 import { reliabilityMarksOn } from './person-reliability-ui.js';
 import { galleryOutputModel } from '../houses-gallery.js';
 import { housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
-import { pictureHost } from '../house-portrait-candidates.js';
-import { closeImageViewer, openViewerList } from './image-viewer.js';
+import { openHouseViewer } from './house-viewer-list.js';
 
 /**
  * A page of a set in the window: the set by its selection, the page by its
@@ -814,82 +813,26 @@ export const familyPagesMethods = uiModule({
 
     /**
      * A tile of the window's houses' gallery (spec 145 T29 §8): the app's viewer over the gallery's pictures
-     * (‹ ›, arrows, swipe), the house's name and source, and "House page ›" to its page in this window.
+     * (‹ ›, arrows, swipe), the house's name and source, what its enlargement adds by the set's rules (T32: the street
+     * view, its pictures, its pictures' links) and "House page ›" to its page in this window.
      */
     zoomFamilyPagesGallery(ref: SetRef, index: number): void {
         const set = windowPageSet(ref.spec);
         const items = galleryOutputModel(set).towns.flatMap(t => t.items);
         if (!items.length) return;
-        const P = strings.personPage;
-        const G = strings.houses.gallery;
-        openViewerList({
-            count: items.length,
-            index,
-            show: (i, slots) => {
-                const it = items[i];
-                if (!it) return;
-                if (!slots.redraw) slots.image(it.src);
-                slots.pos(P.gal.counter(i + 1, items.length));
-                slots.note(null);
-                const panel = slots.panel;
-                panel.setAttribute('aria-labelledby', 'hg-v-title');
-                const head = document.createElement('div');
-                head.className = 'mv-head';
-                const title = document.createElement('h2');
-                title.className = 'mv-title';
-                title.id = 'hg-v-title';
-                title.textContent = it.title;
-                head.appendChild(title);
-                const body = document.createElement('div');
-                body.className = 'mv-body';
-                if (it.name) {
-                    const n = document.createElement('p');
-                    n.className = 'hg-by hg-by-name';
-                    n.textContent = G.quoted(it.name);
-                    body.appendChild(n);
-                }
-                const credit = housePortraitCredit(it.source, getCurrentLanguage());
-                const url = housePortraitSourceUrl(it.source);
-                if (credit || url) {
-                    const by = document.createElement('p');
-                    by.className = 'hg-by';
-                    by.textContent = credit;
-                    if (url) {
-                        if (credit) by.append(' · ');
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.target = '_blank';
-                        a.rel = 'noopener noreferrer';
-                        a.textContent = `${strings.houses.portrait.source(pictureHost(url))} ↗`;
-                        by.appendChild(a);
-                    }
-                    body.appendChild(by);
-                }
-                const gap = document.createElement('div');
-                gap.className = 'mv-gap';
-                panel.append(head, body, gap);
-                const slug = set.houseSlug?.get(it.id);
-                const page = slug ? set.bySlug.get(slug) : undefined;
-                if (page) {
-                    const foot = document.createElement('div');
-                    foot.className = 'mv-foot';
-                    const actions = document.createElement('div');
-                    actions.className = 'mv-actions';
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'mv-act';
-                    btn.dataset.action = 'house-page';
-                    btn.textContent = strings.houses.page.open;
-                    btn.addEventListener('click', () => {
-                        closeImageViewer();
-                        this.openFamilyPagesTarget(ref, pageSetAppTarget(page));
-                    });
-                    actions.appendChild(btn);
-                    foot.appendChild(actions);
-                    panel.appendChild(foot);
-                }
-            },
-        });
+        const lang = getCurrentLanguage();
+        openHouseViewer(items.map((it) => {
+            const slug = set.houseSlug?.get(it.id);
+            const page = slug ? set.bySlug.get(slug) : undefined;
+            return {
+                item: it,
+                image: (slots) => slots.image(it.src),
+                credit: housePortraitCredit(it.source, lang),
+                creditUrl: housePortraitSourceUrl(it.source),
+                extras: () => it.extras ?? null,
+                ...(page ? { openPage: () => this.openFamilyPagesTarget(ref, pageSetAppTarget(page)) } : {}),
+            };
+        }), index);
     },
 
     /** A `data-sp-open` link of the window. */

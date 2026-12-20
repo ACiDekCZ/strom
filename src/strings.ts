@@ -16677,6 +16677,10 @@ const stringsEN = {
             fileName: 'house-gallery',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
             quoted: (x: string) => `“${x}”`,
+            /** The enlargement's house pictures from its page (spec 145 T32). */
+            morePictures: (n: number) => `More pictures (${n})`,
+            picturePos: (k: number, n: number) => `picture ${k} of ${n}`,
+            pictureLinks: 'Pictures on the web:',
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
@@ -32763,6 +32767,10 @@ const stringsCZ: StringsType = {
             fileName: 'galerie-domu',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
             quoted: (x: string) => `„${x}“`,
+            /** The enlargement's house pictures from its page (spec 145 T32). */
+            morePictures: (n: number) => `Další obrázky (${n})`,
+            picturePos: (k: number, n: number) => `obrázek ${k} z ${n}`,
+            pictureLinks: 'Obrázky na webu:',
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
@@ -48748,6 +48756,10 @@ const stringsDE: StringsType = {
             fileName: 'haeusergalerie',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
             quoted: (x: string) => `„${x}“`,
+            /** The enlargement's house pictures from its page (spec 145 T32). */
+            morePictures: (n: number) => `Weitere Bilder (${n})`,
+            picturePos: (k: number, n: number) => `Bild ${k} von ${n}`,
+            pictureLinks: 'Bilder im Web:',
         },
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {

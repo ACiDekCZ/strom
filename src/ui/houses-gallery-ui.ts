@@ -17,10 +17,17 @@ import { dataUrlImageSize } from '../photo.js';
 import { galleryFileCount, galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
 import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
-import { pictureHost } from '../house-portrait-candidates.js';
 import { fetchThumb } from '../materials.js';
 import { researchDeviceState } from '../research-link.js';
-import { closeImageViewer, openViewerList, redrawViewerList, resetViewerList, viewerListIndex, viewerListOpen, type ViewerSlots } from './image-viewer.js';
+import { giftFileHasHousePictures, giftFileHousePicture } from '../gift-file-research.js';
+import { loadBookHouseResearch } from '../book-house-research.js';
+import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures } from '../house-stored-pictures.js';
+import { embedWebPictures, webPictureSources } from '../web-pictures.js';
+import { SettingsManager } from '../settings.js';
+import type { HouseResearch } from '../house-bridge.js';
+import { closeImageViewer, type ViewerSlots } from './image-viewer.js';
+import { houseViewerHouseIndex, houseViewerOpen, houseViewerRedraw, houseViewerReset, openHouseViewer, type HouseViewerHouse } from './house-viewer-list.js';
+import { houseGalleryExtras, type GalleryExtras } from '../houses-gallery-extras.js';
 import { startImageHydrator } from '../image-src.js';
 import { poolRefIds } from '../image-expand.js';
 import { withImagesWhole } from '../page-images.js';
@@ -62,8 +69,6 @@ let gal: GalleryState | null = null;
 let saveOpener: HTMLElement | null = null;
 /** The research's pictures of the portraits (O2): their 512 px previews by SHA-256, null while one comes or none came. */
 const zoomPictures = { base: '', urls: new Map<string, string | null>() };
-/** The viewer shows one house's picture alone (the map's bubble, 1219), not the gallery's tiles. */
-let aloneZoom = false;
 
 function overlayEl(): HTMLElement | null {
     return document.getElementById(HOUSES_GALLERY_ID);
@@ -157,7 +162,7 @@ export const housesGalleryMethods = uiModule({
         const overlay = overlayEl();
         const was = gal;
         if (was) window.removeEventListener('strom:user-change', was.userChange);
-        if (was?.zoom && viewerListOpen()) closeImageViewer();
+        if (was?.zoom && houseViewerOpen()) closeImageViewer();
         gal = null;
         this.closeHousesGallerySaveDialog();
         this.dialogStack = this.dialogStack.filter(d => d !== HOUSES_GALLERY_ID);
@@ -281,12 +286,15 @@ export const housesGalleryMethods = uiModule({
     housesGalleryRefresh(): void {
         if (!gal) return;
         const before = gal.items;
-        const shown = gal.zoom && viewerListOpen() ? before[viewerListIndex()]?.id ?? null : null;
+        const was = gal.zoom && houseViewerOpen() ? houseViewerHouseIndex() : -1;
+        const shown = was >= 0 ? before[was]?.id ?? null : null;
         this.renderHousesGallery(true);
-        if (!gal.zoom || !viewerListOpen()) return;
-        if (itemsKey(before) === itemsKey(gal.items)) { redrawViewerList(); return; }
+        if (!gal.zoom || !houseViewerOpen()) return;
+        if (itemsKey(before) === itemsKey(gal.items)) { houseViewerRedraw(); return; }
+        if (!gal.items.length) { closeImageViewer(); return; }
         const at = shown ? gal.items.findIndex(i => i.id === shown) : -1;
-        resetViewerList(gal.items.length, at >= 0 ? at : Math.min(viewerListIndex(), gal.items.length - 1));
+        houseViewerReset(this.housesGalleryViewerHouses(gal.items, id => this.openHousePage(id, HOUSES_GALLERY_ID)),
+            at >= 0 ? at : Math.min(Math.max(was, 0), gal.items.length - 1));
     },
 
     onHousesGalleryClick(e: MouseEvent): void {
@@ -370,20 +378,17 @@ export const housesGalleryMethods = uiModule({
 
     // ── The viewer (§2) ──
 
-    /** A house's picture large: the viewer over the gallery's tiles (‹ ›, arrows, swipe), its source and "House page ›". */
+    /**
+     * A house's picture large: the viewer over the gallery's tiles (‹ ›, arrows, swipe), its source, what its
+     * enlargement adds (spec 145 T32) and "House page ›".
+     */
     zoomHousesGallery(index: number): void {
         if (!gal || !gal.items.length) return;
         gal.zoom = true;
-        openViewerList({
-            count: gal.items.length,
-            index,
-            show: (i, slots) => {
-                const it = gal?.items[i];
-                if (it) this.drawHouseViewerItem(it, i, gal?.items.length ?? 1, slots, id => this.openHousePage(id, HOUSES_GALLERY_ID));
-            },
-        }, () => {
-            if (!gal) return;
-            const shown = gal.items[viewerListIndex()];
+        const state = gal;
+        openHouseViewer(this.housesGalleryViewerHouses(gal.items, id => this.openHousePage(id, HOUSES_GALLERY_ID)), index, (at) => {
+            if (gal !== state) return;
+            const shown = gal.items[at];
             gal.zoom = false;
             // The house page opened from the viewer keeps the gallery hidden: the tile is selected on return.
             if (shown && overlayEl()?.classList.contains('active')) this.housesGallerySelect(shown.id);
@@ -393,90 +398,62 @@ export const housesGalleryMethods = uiModule({
 
     /**
      * One house's picture large outside the gallery (the map's house bubble, 1219): the gallery's viewer with that
-     * house alone (its source and "House page ›"). False: the house has no portrait.
+     * house alone (its source, what its enlargement adds and "House page ›"). False: the house has no portrait.
      */
     zoomHousePortraitAlone(house: TreeHouse): boolean {
         const it = galleryItemOf(DataManager.getData(), house);
         if (!it) return false;
         if (it.src.startsWith('\u0000')) startImageHydrator(document);
-        aloneZoom = true;
-        openViewerList({
-            count: 1,
-            index: 0,
-            show: (i, slots) => this.drawHouseViewerItem(it, i, 1, slots, id => this.openHouse(id)),
-        }, () => { aloneZoom = false; });
+        openHouseViewer(this.housesGalleryViewerHouses([it], id => this.openHouse(id)), 0, undefined, true);
         return true;
     },
 
-    /** The viewer's item of a house (the gallery's, or one house's alone): its picture, title, name, source, House page ›. */
-    drawHouseViewerItem(it: GalleryItem, i: number, count: number, slots: ViewerSlots, openPage: (id: HouseId) => void): void {
-        const P = strings.personPage;
-        const G = strings.houses.gallery;
-        const user = DataManager.getData().houses?.[it.id];
-        if (!slots.redraw) {
-            const z = galleryZoomSource(user, 'app', user?.portrait ? dataUrlImageSize(user.portrait)?.w ?? null : null);
-            const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, i) : null;
-            if (research) slots.image(research, it.src);
-            else if (z && z.src !== it.src) slots.image(z.src, it.src);
-            else slots.image(it.src);
-        }
-        // One house alone (the map's bubble): no "1 / 1".
-        slots.pos(count > 1 ? P.gal.counter(i + 1, count) : '');
-        slots.note(null);
-        const panel = slots.panel;
-        panel.setAttribute('aria-labelledby', 'hg-v-title');
-        const head = document.createElement('div');
-        head.className = 'mv-head';
-        const title = document.createElement('h2');
-        title.className = 'mv-title';
-        title.id = 'hg-v-title';
-        title.textContent = it.title;
-        head.appendChild(title);
-        const body = document.createElement('div');
-        body.className = 'mv-body';
-        if (it.name) {
-            const n = document.createElement('p');
-            n.className = 'hg-by hg-by-name';
-            n.textContent = G.quoted(it.name);
-            body.appendChild(n);
-        }
-        const src = user?.portraitSource;
-        const credit = housePortraitCredit(src, getCurrentLanguage());
-        const url = housePortraitSourceUrl(src);
-        if (credit || url) {
-            const by = document.createElement('p');
-            by.className = 'hg-by';
-            by.textContent = credit;
-            if (url) {
-                if (credit) by.append(' · ');
-                const a = document.createElement('a');
-                a.href = url;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-                a.textContent = `${strings.houses.portrait.source(pictureHost(url))} ↗`;
-                by.appendChild(a);
-            }
-            body.appendChild(by);
-        }
-        const gap = document.createElement('div');
-        gap.className = 'mv-gap';
-        const foot = document.createElement('div');
-        foot.className = 'mv-foot';
-        const actions = document.createElement('div');
-        actions.className = 'mv-actions';
-        const page = document.createElement('button');
-        page.type = 'button';
-        page.className = 'mv-act';
-        page.dataset.action = 'house-page';
-        page.textContent = strings.houses.page.open;
-        page.addEventListener('click', () => {
-            const id = it.id;
-            closeImageViewer();
-            openPage(id);
+    /** The viewer's houses of the app (the gallery's, or one house's alone): each picture as the app shows it large. */
+    housesGalleryViewerHouses(items: readonly GalleryItem[], openPage: (id: HouseId) => void): HouseViewerHouse[] {
+        const lang = getCurrentLanguage();
+        return items.map((it, hi) => {
+            const zoom = () => {
+                const user = DataManager.getData().houses?.[it.id];
+                return { user, z: galleryZoomSource(user, 'app', user?.portrait ? dataUrlImageSize(user.portrait)?.w ?? null : null) };
+            };
+            const src = DataManager.getData().houses?.[it.id]?.portraitSource;
+            return {
+                item: it,
+                image: (slots: ViewerSlots) => {
+                    const { z } = zoom();
+                    const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, hi) : null;
+                    if (research) slots.image(research, it.src);
+                    else if (z && z.src !== it.src) slots.image(z.src, it.src);
+                    else slots.image(it.src);
+                },
+                credit: housePortraitCredit(src, lang),
+                creditUrl: housePortraitSourceUrl(src),
+                extras: () => {
+                    const { z } = zoom();
+                    return this.housesGalleryExtras(it.id, z?.research?.sha ?? null);
+                },
+                openPage: () => openPage(it.id),
+            };
         });
-        actions.appendChild(page);
-        foot.appendChild(actions);
-        panel.append(head, body, gap, foot);
+    },
+
+    /**
+     * What a house's enlargement adds in the app (spec 145 T32): the street view at its point, its pictures from its
+     * page (the research's stored picture and its materials' photos read from the bridge, the viewer drawn again
+     * when one comes) and its pictures' links; `skipSha`: the research's picture the viewer shows already.
+     */
+    housesGalleryExtras(id: HouseId, skipSha: string | null): GalleryExtras | null {
+        const house = this.treeHouseOf(id);
+        if (!house) return null;
+        const data = DataManager.getData();
+        const research = this.housePageResearch(house, true, () => houseViewerRedraw());
+        const b = this.houseResearchBridge();
+        const live = !!b && !researchDeviceState();
+        return houseGalleryExtras(data, house, research, {
+            lang: getCurrentLanguage(), mode: 'app', skipSha,
+            ...(live ? { stored: (sha: string) => this.houseStoredPicture(b!.base, sha), material: (sha: string) => this.houseStoredPicture(b!.base, sha), pending: true }
+                : !b && giftFileHasHousePictures() ? { stored: giftFileHousePicture } : {}),
+        });
     },
 
     /**
@@ -496,7 +473,7 @@ export const housesGalleryMethods = uiModule({
         void fetchThumb(b.base, sha, 512).then(r => {
             if (!r.ok || zoomPictures.base !== b.base) return;
             zoomPictures.urls.set(sha, URL.createObjectURL(r.value));
-            if ((gal?.zoom || aloneZoom) && viewerListOpen() && viewerListIndex() === index) redrawViewerList({ stage: true });
+            if (houseViewerOpen() && houseViewerHouseIndex() === index) houseViewerRedraw(true);
         });
         return null;
     },
@@ -639,12 +616,31 @@ export const housesGalleryMethods = uiModule({
             const model = this.housesGalleryModel(false);
             const users = model.towns.flatMap(t => t.items.map(i => tree.houses?.[i.id]));
             const data = await withImagesWhole(tree, poolRefIds(users));
+            // What the enlargements add (spec 145 T32): the houses' research read from the bridge (or a gift's file),
+            // its stored pictures put in, the outputs' choices of web photos and of the location.
+            const houses = model.towns.flatMap(t => t.items).map(i => this.treeHouseOf(i.id)).filter((h): h is TreeHouse => !!h);
+            const b = this.houseResearchBridge();
+            const research = b && !researchDeviceState() ? (await loadBookHouseResearch(b.base, houses)).research
+                : new Map(houses.map(h => [h.id, this.houseResearchRead(h)] as const).filter((e): e is [HouseId, HouseResearch] => !!e[1]));
+            const webPhotos = SettingsManager.isOutputWebPhotos();
+            const shas = webPhotos && b && !researchDeviceState() ? houseStoredPictureShas(research.values()) : [];
+            const stored = shas.length ? await loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b!.base)) : new Map<string, string>();
+            const giftStored = !b && webPhotos && giftFileHasHousePictures();
             // The houses and names the outputs show (N1 of the 1219 check), each with the picture a file shows.
-            const file = galleryFileModel(data, model, { privatePictures: choice.privatePictures, now: new Date() });
+            const file = galleryFileModel(data, model, {
+                privatePictures: choice.privatePictures, now: new Date(), lang,
+                researchOf: (h) => research.get(h.id) ?? null,
+                location: SettingsManager.isOutputHouseLocation(),
+                webPhotos,
+                ...(stored.size ? { stored: (sha: string) => stored.get(sha.toLowerCase()) ?? null }
+                    : giftStored ? { stored: (sha: string) => { const g = giftFileHousePicture(sha); return g?.startsWith('data:') ? g : null; } } : {}),
+            });
             const name = gal.town ? this.houseTownName(gal.town) : treeName();
-            const html = buildHousesGalleryDocument(file, {
+            let html = buildHousesGalleryDocument(file, {
                 lang, name, now: new Date(), fontCss: appFontFaceCss([...POSTER_SERIF_FACES]),
             });
+            // Embed in file (1129): the web pictures downloaded and put in; one that does not come stays from the web.
+            if (SettingsManager.isOutputWebPhotosEmbed(webPhotos) && webPictureSources(html).length) html = await embedWebPictures(html);
             const fileName = housesGalleryFileName(lang, name);
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);

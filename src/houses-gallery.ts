@@ -3,7 +3,7 @@
  * them. Pure functions, no DOM.
  */
 
-import type { HouseId, HousePortraitSource, HouseUserData, StromData } from './types.js';
+import type { HouseId, HousePortraitSource, HouseUserData, PersonId, StromData } from './types.js';
 import { collectHouses, houseLabel, houseTitle, type TreeHouse } from './houses.js';
 import { outputHouses } from './house-events.js';
 import { protectedHouseIds } from './privacy.js';
@@ -11,9 +11,12 @@ import { houseTownGroups, type HouseDoneOf, type HousesSort } from './houses-vie
 import { houseFilePortrait, houseWalkHouses } from './house-page.js';
 import type { HouseResearch } from './house-bridge.js';
 import { placeKey } from './places.js';
+import type { Language } from './strings.js';
 import type { ProtectedPersonPageTree } from './person-page.js';
 import { protectedHouseOutputs } from './person-page.js';
 import { withPoolRefsReplaced } from './image-expand.js';
+import { housePrivacyContext } from './house-privacy.js';
+import { galleryExtrasEmpty, houseGalleryOutputExtras, type GalleryExtras } from './houses-gallery-extras.js';
 
 /** A house of the gallery: its number, its name after the farm, its picture. */
 export interface GalleryItem {
@@ -32,6 +35,11 @@ export interface GalleryItem {
     privateUse?: true;
     /** Where the shown picture comes from (the enlargement's line of its source). */
     source?: HousePortraitSource;
+    /**
+     * An output's additions to the enlargement (spec 145 T32): the street view, the house's other pictures and its
+     * pictures' links, by the output's rules; none: nothing added (the app reads them when the picture is large).
+     */
+    extras?: GalleryExtras;
 }
 
 export interface GalleryTown {
@@ -138,6 +146,14 @@ export interface GalleryOutputInput {
     /** Pictures for private use left out (an output for others). */
     privatePictures?: boolean;
     options: { now: Date; lang: string; photos: string };
+    /** The research's results of the houses read before the output (spec 145 T6): the enlargements' additions (T32). */
+    houseResearch?: ReadonlyMap<HouseId, HouseResearch>;
+    /** "Web photos in outputs" (spec 145 T8): false links the house's pictures only. */
+    webPhotos?: boolean;
+    /** The research's stored pictures of the houses put in (sha → data URL). */
+    houseStoredPictures?: ReadonlyMap<string, string>;
+    /** "House location and map" (spec 145 T10): false, no street view. */
+    houseLocations?: boolean;
 }
 
 /**
@@ -152,6 +168,18 @@ export function galleryOutputModel(set: GalleryOutputInput): GalleryModel {
     const houses = protectedHouseOutputs(set.protectedTree, set.options.now).houses.map(h => h.house).filter(h => set.houseSlug!.has(h.id));
     const groups = houseTownGroups(houses, { query: '', onlyHistory: false }, 'number', undefined, set.options.lang).groups;
     const opts = set.privatePictures === false ? { privatePictures: false } : {};
+    // Who is living judged on the whole tree, also when the set leaves them out (as its house pages).
+    const prot = set.protectedTree;
+    const whole = (prot.omit?.whole ?? prot.lineages).data;
+    const ctx = housePrivacyContext(whole, set.options.now);
+    // The houses' people as the whole tree knows them (the protected tree may leave the living's facts out).
+    let wholeHouses: Map<HouseId, TreeHouse> | null = null;
+    const people = (id: HouseId): readonly PersonId[] => {
+        if (whole === tree) return [];
+        wholeHouses ??= new Map(collectHouses(whole).map(h => [h.id, h]));
+        return wholeHouses.get(id)?.personIds ?? [];
+    };
+    const stored = set.houseStoredPictures;
     const towns: GalleryTown[] = [];
     let count = 0;
     for (const g of groups) {
@@ -160,7 +188,14 @@ export function galleryOutputModel(set: GalleryOutputInput): GalleryModel {
             const user = tree.houses?.[h.id];
             const shown = houseFilePortrait(user, opts);
             if (!shown) continue;
-            items.push(itemOf(h, user, shown.src, shown.source));
+            const extras = houseGalleryOutputExtras(tree, h, set.houseResearch?.get(h.id) ?? null, {
+                lang: set.options.lang as Language, now: set.options.now, ctx, people: people(h.id),
+                ...(set.houseLocations === false ? { location: false } : {}),
+                ...(set.webPhotos === false ? { webPhotos: false } : {}),
+                ...(set.privatePictures === false ? { privatePictures: false } : {}),
+                ...(stored?.size && set.webPhotos !== false ? { stored: (sha: string) => stored.get(sha.toLowerCase()) ?? null } : {}),
+            });
+            items.push({ ...itemOf(h, user, shown.src, shown.source), ...(galleryExtrasEmpty(extras) ? {} : { extras }) });
         }
         if (!items.length) continue;
         count += items.length;
@@ -179,6 +214,21 @@ export function galleryFileCount(data: StromData, model: GalleryModel, opts: { p
     return galleryFileModel({ ...data, houses }, model, opts).count;
 }
 
+/** What the saved gallery is made with (§5; spec 145 T32: the enlargements' additions with `researchOf`). */
+export interface GalleryFileOptions {
+    privatePictures: boolean;
+    now: Date;
+    /** The research's result of a house (read before the save); none: the enlargements add nothing. */
+    researchOf?: (house: TreeHouse) => HouseResearch | null;
+    lang?: Language;
+    /** "House location and map" of outputs: false, no street view. */
+    location?: boolean;
+    /** "Web photos in outputs": false links the house's pictures only. */
+    webPhotos?: boolean;
+    /** The research's stored pictures put in (sha → data URL). */
+    stored?: (sha: string) => string | null;
+}
+
 /**
  * The gallery the Houses window saves (§5): of the app's `model` only the houses the outputs show (outputHouses: a
  * house of only the living or of people of the last ~100 years is not in it, its address and picture are about
@@ -186,8 +236,11 @@ export function galleryFileCount(data: StromData, model: GalleryModel, opts: { p
  * the picture a saved file shows (houseFilePortrait: one for private use only with `privatePictures`, else its view
  * from above, else the house is left out). `data`: the tree with its images whole.
  */
-export function galleryFileModel(data: StromData, model: GalleryModel, opts: { privatePictures: boolean; now: Date }): GalleryModel {
-    const shown = new Set<string>(outputHouses(data, collectHouses(data), opts.now).map(h => h.house.id));
+export function galleryFileModel(data: StromData, model: GalleryModel, opts: GalleryFileOptions): GalleryModel {
+    const out = outputHouses(data, collectHouses(data), opts.now);
+    const shown = new Set<string>(out.map(h => h.house.id));
+    const byId = new Map(out.map(h => [h.house.id, h.house] as const));
+    const ctx = opts.researchOf ? housePrivacyContext(data, opts.now) : null;
     const nameless = protectedHouseIds(data, opts.now.getFullYear());
     const towns: GalleryTown[] = [];
     let count = 0;
@@ -197,8 +250,17 @@ export function galleryFileModel(data: StromData, model: GalleryModel, opts: { p
             if (!shown.has(it.id)) continue;
             const pic = houseFilePortrait(data.houses?.[it.id], opts.privatePictures ? {} : { privatePictures: false });
             if (!pic) continue;
-            const { view: _v, privateUse: _p, source: _s, name, ...rest } = it;
+            const { view: _v, privateUse: _p, source: _s, extras: _x, name, ...rest } = it;
+            const house = byId.get(it.id);
+            const extras = ctx && house ? houseGalleryOutputExtras(data, house, opts.researchOf!(house), {
+                lang: opts.lang ?? 'en', now: opts.now, ctx,
+                ...(opts.location === false ? { location: false } : {}),
+                ...(opts.webPhotos === false ? { webPhotos: false } : {}),
+                ...(opts.privatePictures ? {} : { privatePictures: false }),
+                ...(opts.stored ? { stored: opts.stored } : {}),
+            }) : null;
             items.push({
+                ...(extras && !galleryExtrasEmpty(extras) ? { extras } : {}),
                 ...rest, src: pic.src,
                 ...(name && !nameless.has(it.id) ? { name } : {}),
                 ...(pic.source?.view ? { view: pic.source.view } : {}),

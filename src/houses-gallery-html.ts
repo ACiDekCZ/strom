@@ -6,7 +6,9 @@
 import type { HouseId } from './types.js';
 import { getStringsForLang, type Language } from './strings.js';
 import { imageAddrAttr } from './image-ref.js';
-import { housePortraitCredit } from './house-page.js';
+import { housePortraitCredit, houseStreetLinksHtml } from './house-page.js';
+import { pictureHost } from './house-portrait-candidates.js';
+import type { GalleryExtraPicture, GalleryExtras } from './houses-gallery-extras.js';
 import { createdWithStromHtml, personPageDocumentShell } from './person-page.js';
 import { formatFlexDate } from './dates.js';
 import { safeFileName, asciiSlug } from './filenames.js';
@@ -104,27 +106,86 @@ export function galleryArticleHtml(model: GalleryModel, o: GalleryHtmlOptions): 
     return `<article class="pp hg" lang="${esc(o.lang)}">${hero}${empty}${towns}${rest}</article>`;
 }
 
-/** The enlargements of a file (§8): one per house in the grid's order, ←/→ through all of them. */
+/** A link out (↗, a new window, no referrer). */
+function outLinkHtml(url: string, text: string, cls = ''): string {
+    return `<a${cls ? ` class="${cls}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)} ↗</a>`;
+}
+
+/**
+ * The lines an enlargement adds under its caption (spec 145 T32): the street view's links, "More pictures (N)" (its
+ * first picture: `moreHref`, the file; none: a button of the app, `data-hg-more`) and the pictures shown only as links.
+ */
+export function galleryExtrasLinesHtml(x: GalleryExtras | undefined, lang: Language, moreHref: string | null): string {
+    if (!x) return '';
+    const G = getStringsForLang(lang).houses.gallery;
+    const street = x.street.length ? houseStreetLinksHtml(x.street, lang).replace('<p class="hps-links">', '<p class="hps-links hg-x-street">') : '';
+    const n = x.pictures.length;
+    const more = !n ? '' : moreHref
+        ? `<p class="hg-x-more"><a class="pp-lb-nav hg-lb-more" href="${esc(moreHref)}">${esc(G.morePictures(n))}</a></p>`
+        : `<p class="hg-x-more"><button type="button" class="mv-act hg-lb-more" data-hg-more>${esc(G.morePictures(n))}</button></p>`;
+    const links = x.links.length
+        ? `<p class="hg-x-links"><span class="hps-l">${esc(G.pictureLinks)}</span>`
+            + x.links.map(l => `<span class="hg-x-link">${l.caption ? `${esc(l.caption)} · ` : ''}${outLinkHtml(l.url, pictureHost(l.url))}</span>`)
+                .join('<span class="hps-sep" aria-hidden="true">·</span>')
+            + '</p>'
+        : '';
+    return street || more || links ? `<div class="hg-x">${street}${more}${links}</div>` : '';
+}
+
+/** An extra picture's caption with its source (↗): "author · licence · Source: host ↗". */
+export function galleryExtraCaptionHtml(pic: GalleryExtraPicture, lang: Language): string {
+    const PT = getStringsForLang(lang).houses.portrait;
+    const link = pic.url ? outLinkHtml(pic.url, PT.source(pictureHost(pic.url)).replace(/\s*↗$/, '')) : '';
+    return [pic.caption ? esc(pic.caption) : '', link].filter(Boolean).join(' · ');
+}
+
+/**
+ * The enlargements of a file (§8): one per house in the grid's order, ←/→ through all of them; a house with more
+ * pictures (spec 145 T32) has one more per picture after its own (`<anchor>--obr-N-K`), → from the last one on to the
+ * next house, ← from the first one back to the house's.
+ */
 export function galleryLightboxesHtml(model: GalleryModel, o: GalleryHtmlOptions): string {
     const S = getStringsForLang(o.lang);
     const P = S.personPage;
     const G = S.houses.gallery;
     const items = model.towns.flatMap(t => t.items);
     const m = items.length;
-    const anchor = o.anchor ?? 'hg';
+    const anchor = esc(o.anchor ?? 'hg');
+    const close = `<a class="pp-lb-close" href="${esc(o.closeHref ?? '#hg-sec-top')}" data-pp-lb="close">${esc(P.gal.closeZoom)}</a>`;
+    const nav = (href: string, dir: 'prev' | 'next'): string =>
+        `<a class="pp-lb-nav" href="#${href}" data-pp-lb="${dir}">${esc(dir === 'prev' ? P.gal.prev : P.gal.next)}</a>`;
     return items.map((it, i) => {
         const n = i + 1;
-        const prev = n > 1 ? `<a class="pp-lb-nav" href="#${esc(anchor)}--obr-${n - 1}" data-pp-lb="prev">${esc(P.gal.prev)}</a>` : '';
-        const next = n < m ? `<a class="pp-lb-nav" href="#${esc(anchor)}--obr-${n + 1}" data-pp-lb="next">${esc(P.gal.next)}</a>` : '';
+        const pics = it.extras?.pictures ?? [];
+        const prev = n > 1 ? nav(`${anchor}--obr-${n - 1}`, 'prev') : '';
+        const nextHref = n < m ? `${anchor}--obr-${n + 1}` : '';
+        const next = nextHref ? nav(nextHref, 'next') : '';
         const href = o.housePageHref?.(it);
         const page = href ? `<a class="pp-lb-nav hg-lb-page" href="${esc(href)}">${esc(S.houses.page.open)}</a>` : '';
         const cap = [it.title, it.name ? G.quoted(it.name) : '', housePortraitCredit(it.source, o.lang)].filter(Boolean).join(' · ');
-        return `<div class="pp-lb hg-lb" id="${esc(anchor)}--obr-${n}" role="dialog" aria-label="${esc(it.title)}">`
-            + `<div class="pp-lb-top"><span class="pp-lb-count">${esc(P.gal.counter(n, m))}</span>`
-            + `<a class="pp-lb-close" href="${esc(o.closeHref ?? '#hg-sec-top')}" data-pp-lb="close">${esc(P.gal.closeZoom)}</a></div>`
+        const house = `<div class="pp-lb hg-lb" id="${anchor}--obr-${n}" role="dialog" aria-label="${esc(it.title)}">`
+            + `<div class="pp-lb-top"><span class="pp-lb-count">${esc(P.gal.counter(n, m))}</span>${close}</div>`
             + (o.image ? o.image(it.src, it.title, 'pp-lb-img') : `<img class="pp-lb-img" ${imageAddrAttr(it.src)} alt="${esc(it.title)}">`)
-            + `<div class="pp-lb-foot"><span class="pp-lb-cap">${esc(cap)}</span>`
+            + `<div class="pp-lb-foot"><div class="hg-lb-text"><span class="pp-lb-cap">${esc(cap)}</span>`
+            + `${galleryExtrasLinesHtml(it.extras, o.lang, pics.length ? `#${anchor}--obr-${n}-1` : null)}</div>`
             + `<span class="pp-lb-navs">${prev}${next}${page}</span></div></div>`;
+        const more = pics.map((pic, k) => {
+            const id = `${anchor}--obr-${n}-${k + 1}`;
+            const back = nav(k > 0 ? `${anchor}--obr-${n}-${k}` : `${anchor}--obr-${n}`, 'prev');
+            const fwd = k + 1 < pics.length ? nav(`${anchor}--obr-${n}-${k + 2}`, 'next') : next;
+            const alt = `${it.title} · ${G.picturePos(k + 1, pics.length)}`;
+            const src = pic.src ?? '';
+            const img = o.image && src.startsWith('data:') ? o.image(src, alt, 'pp-lb-img')
+                : src.startsWith('data:') ? `<img class="pp-lb-img" ${imageAddrAttr(src)} alt="${esc(alt)}">`
+                    : `<img class="pp-lb-img hg-lb-web" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+            const capHtml = galleryExtraCaptionHtml(pic, o.lang);
+            return `<div class="pp-lb hg-lb hg-lb--more" id="${id}" role="dialog" aria-label="${esc(alt)}">`
+                + `<div class="pp-lb-top"><span class="pp-lb-count">${esc(`${P.gal.counter(n, m)} · ${G.picturePos(k + 1, pics.length)}`)}</span>${close}</div>`
+                + img
+                + `<div class="pp-lb-foot"><div class="hg-lb-text"><span class="pp-lb-cap"><b class="hg-lb-of">${esc(it.title)}</b>${capHtml ? ` · ${capHtml}` : ''}</span></div>`
+                + `<span class="pp-lb-navs">${back}${fwd}${page}</span></div></div>`;
+        }).join('');
+        return house + more;
     }).join('');
 }
 

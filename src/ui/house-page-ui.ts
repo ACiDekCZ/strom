@@ -57,6 +57,7 @@ import { houseOutputFilter, houseOutputPeople, housePrivacyContext } from '../ho
 import type { PrivacyMode } from '../privacy.js';
 import { PASTE_FIELDS, pastedImage } from './portrait-editor.js';
 import { giftFileHasHousePictures, giftFileHousePicture, giftFileHouseResearch } from '../gift-file-research.js';
+import { houseViewerPictureCame } from './house-viewer-list.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
 /** The small dialog of Save HTML (spec 151 §7). */
@@ -273,7 +274,7 @@ export const housePageMethods = uiModule({
      * `fetch` false: only what is read already, nothing asked of the bridge (many houses at once: a read a house
      * queued their request behind 100+ reads, 1220-app-145-t31-hromadne).
      */
-    housePageResearch(house: TreeHouse, fetch = true): HouseResearch | null {
+    housePageResearch(house: TreeHouse, fetch = true, then?: () => void): HouseResearch | null {
         const b = this.houseResearchBridge();
         // A gift's app file (1220): the result it carries, as the package showed it.
         if (!b) return giftFileHouseResearch(house.id);
@@ -289,6 +290,7 @@ export const housePageMethods = uiModule({
                 if (!r.ok) return;
                 read.set(row.key, { rev, house: r.house });
                 if (page?.id === house.id) this.refreshHousePage();
+                then?.();
             });
         }
         // A result the bridge read for another view (the Map tab's houses) serves until this one comes.
@@ -514,6 +516,8 @@ export const housePageMethods = uiModule({
             if (!r.ok || storedPictures.base !== base) return;
             storedPictures.urls.set(key, URL.createObjectURL(r.value));
             this.refreshHousePage();
+            // The house gallery's viewer showing the house's pictures (spec 145 T32).
+            houseViewerPictureCame();
         });
         return null;
     },

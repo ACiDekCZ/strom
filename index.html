@@ -36970,6 +36970,13 @@
         .hg-by { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere; }
         .hg-by a { color: inherit; }
         .hg-by-name { margin-bottom: 4px; font-family: var(--font-serif); font-size: 15px; color: var(--text); }
+        /* What a house's enlargement adds (spec 145 T32): the street view's links and the pictures' links, as the house page's row. */
+        .mv-body .hg-x { font-size: 13px; color: var(--text-light); }
+        .mv-body .hg-x .hps-links, .mv-body .hg-x .hg-x-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+        .mv-body .hg-x .hps-l { margin-right: 2px; }
+        .mv-body .hg-x a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        @media (hover: hover) { .mv-body .hg-x a:hover { color: var(--text); } }
+        @media (pointer: coarse) { .mv-body .hg-x a { display: inline-block; padding-block: 8px; } }
         .houses-modal button.houses-head-gallery {
             display: inline-flex; flex: none; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--border);
             border-radius: var(--r-md); background: var(--surface); font: inherit; font-size: 13px; font-weight: 500; color: var(--text);

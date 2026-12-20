@@ -364,8 +364,6 @@ describe('the marks of research actions come from the one map', () => {
             'ui/table-view/table-grid.ts': 1, // the Table view's web address of a source (§14.2 Online): <a target="_blank"> a line above
             'ui/bottom-sheet.ts': 1, // the same "Go to stromapp.info" in the phone's view mode sheet (spec 153 §9)
             'ui/research-diary-ui.ts': 1, // a house item's web address in the diary (spec 145 T11): <a target _blank>, http/https only
-            'ui/houses-gallery-ui.ts': 1, // the house gallery viewer's picture source on the web (spec 145 T29 §2): a.target = '_blank' a line above
-            'ui/family-pages-ui.ts': 1, // the same source in the family pages' gallery viewer (spec 145 T29 §8): a.target = '_blank' a line above
         };
         const found: Record<string, number> = {};
         for (const f of UI) {
