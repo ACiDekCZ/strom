@@ -1086,6 +1086,15 @@ class DataManagerClass {
     }
 
     /**
+     * A gift's app read from its file (1220), not yet saved here: the envelope's `gift`, or the card
+     * type only a gift's app carries (`view`, gifts made before the mark).
+     */
+    isGiftFile(): boolean {
+        const e = this.embeddedEnvelope;
+        return this.viewMode && this.currentTreeId === null && !!e && (e.gift === true || !!e.view);
+    }
+
+    /**
      * Get the embedded envelope (for UI dialogs)
      */
     getEmbeddedEnvelope(): EmbeddedDataEnvelope | null {

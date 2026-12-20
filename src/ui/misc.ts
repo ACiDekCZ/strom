@@ -169,6 +169,12 @@ export const miscMethods = uiModule({
         }
         // Strom Research known on this computer: its version and its "What's new".
         if (meta) this.fillAboutResearchRow(meta);
+        // A standalone file: its separate storage and the way to stromapp.info (1220), in View mode too.
+        const file = modal.querySelector<HTMLElement>('#about-file');
+        if (file) {
+            file.hidden = !document.body.classList.contains('embedded-mode');
+            if (!file.hidden) this.updateGoOnlineLinks();
+        }
 
         // Calculate and display stats
         this.updateAboutStats();
@@ -323,6 +329,12 @@ export const miscMethods = uiModule({
     closeAboutDialog(): void {
         stopAboutCoffee();
         document.getElementById('about-modal')?.classList.remove('active');
+    },
+
+    /** About's "About this file" (1220): About closes, the standalone file's dialog opens. */
+    showEmbeddedInfoFromAbout(): void {
+        this.closeAboutDialog();
+        this.showEmbeddedInfoDialog();
     },
 
     /**

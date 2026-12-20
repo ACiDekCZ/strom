@@ -588,6 +588,8 @@ class AppExporterClass {
             ...(opts.giftAlerts?.relations.length ? { giftAlerts: opts.giftAlerts } : {}),
             // A gift's app always opens in View mode (spec 153 §7, K2.1).
             viewMode: true,
+            // Every ancestor shown at each opening (1220).
+            gift: true,
         };
         let baseline: (() => void) | null = null;
         if (opts.trackTreeId) {

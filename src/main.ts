@@ -1102,7 +1102,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Normal app: use tree's defaultPersonId setting (first person, last focused, or specific)
             TreeRenderer.restoreFromSession();
         }
-        // For view mode with embedded data: use data as-is (no saved focus state)
+        // For view mode with embedded data: use data as-is (no saved focus state);
+        // a gift's app opens with every ancestor shown, in the Family and the Fan view (1220).
+        else if (DataManager.isGiftFile()) TreeRenderer.openGiftDepths();
 
         // Initial render
         await TreeRenderer.renderAsync();

@@ -40,7 +40,11 @@ import {
 import { PersonPicker } from '../person-picker.js';
 
 /** The links to the hosted app that carry the tree name (exported file: view mode, banner, info dialog). */
-const GO_ONLINE_LINK_IDS = ['view-mode-go-online', 'go-online-link', 'embedded-info-go-online'];
+const GO_ONLINE_LINK_IDS = ['view-mode-go-online', 'go-online-link', 'embedded-info-go-online', 'about-file-go-online'];
+/** The "Standalone file" banner closed with its × (stays closed until the page is left). */
+let embeddedBannerClosed = false;
+/** Keeps --embedded-banner-h in step with the banner's height (it wraps on narrow widths). */
+let embeddedBannerWatch: ResizeObserver | null = null;
 
 /** "4. 10. 2026 8:12": a moment in the app's language. */
 function formatDateTime(iso: string): string {
@@ -475,11 +479,8 @@ export const appModeMethods = uiModule({
      * Show the embedded mode banner
      */
     showEmbeddedBanner(): void {
-        const banner = document.getElementById('embedded-mode-banner');
-        if (banner) {
-            banner.classList.add('visible');
-        }
         document.body.classList.add('embedded-mode');
+        this.syncEmbeddedBanner();
 
         // Update go-online links with tree name parameter
         this.updateGoOnlineLinks();
@@ -511,11 +512,29 @@ export const appModeMethods = uiModule({
      * Hide the embedded mode banner
      */
     hideEmbeddedBanner(): void {
-        const banner = document.getElementById('embedded-mode-banner');
-        if (banner) {
-            banner.classList.remove('visible');
-        }
+        embeddedBannerClosed = true;
+        this.syncEmbeddedBanner();
         // Keep embedded-mode class on body for potential other UI adjustments
+    },
+
+    /**
+     * The "Standalone file" banner shows in a standalone file while it can be edited, unless closed (1220):
+     * never in View mode (a gift opens in it; the separate storage is told in About), shown after Edit.
+     */
+    syncEmbeddedBanner(): void {
+        const banner = document.getElementById('embedded-mode-banner');
+        if (!banner) return;
+        const show = document.body.classList.contains('embedded-mode') && !embeddedBannerClosed && !DataManager.isBrowse();
+        banner.classList.toggle('visible', show);
+        // Its height for the bars that go under it (the depth steppers' panel and badge, index.html).
+        const measure = (): void => {
+            if (banner.offsetHeight) document.documentElement.style.setProperty('--embedded-banner-h', `${banner.offsetHeight}px`);
+        };
+        measure();
+        if (show && !embeddedBannerWatch && typeof ResizeObserver !== 'undefined') {
+            embeddedBannerWatch = new ResizeObserver(measure);
+            embeddedBannerWatch.observe(banner);
+        }
     },
 
     /**

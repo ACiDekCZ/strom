@@ -8208,6 +8208,19 @@ class TreeRendererClass {
         return formatFlexDate(dateStr);
     }
 
+    /**
+     * A gift's app read from its file (1220): the person it opens on with every ancestor of the gift, in the
+     * Family view and in the Fan view (its rings within 3–10); nothing stored, the next opening starts so again.
+     */
+    openGiftDepths(): void {
+        const personId = this.focusPersonId && DataManager.getPerson(this.focusPersonId) ? this.focusPersonId : this.findDefaultFocusPerson();
+        if (!personId) return;
+        this.focusPersonId = personId;
+        const up = this.maxGenerations(personId).up;
+        this.focusDepthUp = up;
+        this.fanGenerations = Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, up));
+    }
+
     // ==================== TIMELINE VIEW ====================
 
     /** Render the timeline (life-bars on a year axis) into its own container. */
@@ -8220,7 +8233,8 @@ class TreeRendererClass {
         const v = Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, Math.floor(gens)));
         if (!Number.isFinite(v) || v === this.fanGenerations) return;
         this.fanGenerations = v;
-        writeFanSetting(FAN_STORAGE_KEYS.generations, String(v));
+        // A gift read from its file keeps its rings until it is closed (1220): the reader's own setting stays.
+        if (!DataManager.isGiftFile()) writeFanSetting(FAN_STORAGE_KEYS.generations, String(v));
         if (this.viewMode === 'fan') this.render();
     }
 

@@ -133,6 +133,8 @@ export const browseModeMethods = uiModule({
         document.body.classList.toggle('browse-mode', on);
         const fromFile = DataManager.isBrowseFromFile();
         document.body.classList.toggle('browse-file', on && fromFile);
+        // The "Standalone file" banner only while the file can be edited (1220).
+        this.syncEmbeddedBanner();
         const group = el('vw-mode-group');
         if (group && group.hidden === on) {
             group.hidden = !on;

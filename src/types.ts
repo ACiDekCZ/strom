@@ -2838,6 +2838,8 @@ export interface EmbeddedDataEnvelope {
      * by choice in an HTML export. Absent (older files): as before.
      */
     viewMode?: true;
+    /** A gift package's app (1220): it opens with every ancestor shown, in the Family and the Fan view. */
+    gift?: true;
     /**
      * How the author's app showed names when the file was written (spec 166
      * C23): Settings → Surname display and Show titles. The file's tree shows

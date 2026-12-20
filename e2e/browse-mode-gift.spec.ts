@@ -342,7 +342,10 @@ test('a gift: Fit to screen keeps the top cards out from under the file\'s banne
     await giftApp(page, path, false);
     const gift = await openFile(browser, path, { width: 1440, height: 900 });
     const welcome = gift.locator('#share-welcome-modal');
-    if (await welcome.evaluate(el => el.classList.contains('active'))) await welcome.locator('.share-welcome-buttons > button').first().click();
+    if (await welcome.evaluate(el => el.classList.contains('active'))) await welcome.locator('.share-welcome-buttons > button').nth(1).click();
+    // The file's banner only while it can be edited (1220): Edit brings it.
+    await expect(gift.locator('#embedded-mode-banner')).toBeHidden();
+    await gift.locator('#vw-edit-btn').click();
     await expect(gift.locator('#embedded-mode-banner')).toBeVisible();
     // All six generations: the fit set by the height, the top row at the band's top edge.
     await gift.evaluate(async () => {
@@ -358,6 +361,100 @@ test('a gift: Fit to screen keeps the top cards out from under the file\'s banne
     await gift.evaluate(() => window.Strom.ZoomPan.fitToScreen());
     expect(await cardsUnderBars(gift)).toEqual([]);
     await gift.context().close();
+});
+
+/** Seven generations above `c7`, one couple each: deeper than the Family view's (3) and the Fan's (5) defaults. */
+const DEEP: Record<string, { firstName: string; lastName: string; gender: 'male' | 'female'; partners?: string[]; parents?: string[] }> = (() => {
+    const out: Record<string, { firstName: string; lastName: string; gender: 'male' | 'female'; partners?: string[]; parents?: string[] }> = {
+        jan: { firstName: 'Jan', lastName: 'Novak', gender: 'male', partners: ['eva'] },
+        eva: { firstName: 'Eva', lastName: 'Novakova', gender: 'female', partners: ['jan'] },
+    };
+    let parents = ['jan', 'eva'];
+    for (let g = 1; g <= 7; g++) {
+        out[`c${g}`] = { firstName: `Child${g}`, lastName: 'Novak', gender: 'male', parents, ...(g < 7 ? { partners: [`w${g}`] } : {}) };
+        if (g < 7) out[`w${g}`] = { firstName: `Wife${g}`, lastName: 'Example', gender: 'female', partners: [`c${g}`] };
+        parents = [`c${g}`, `w${g}`];
+    }
+    return out;
+})();
+
+/** The depth steppers on screen (panel, toolbar, phone chips, the Descendants badge) the file's banner covers. */
+async function steppersUnderBanner(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+        const banner = document.getElementById('embedded-mode-banner');
+        const b = banner?.getBoundingClientRect();
+        if (!b || !b.height) return [];
+        return [...document.querySelectorAll<HTMLElement>('.depth-stepper, .focus-chip')].filter(el => {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return false;
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) || !hit || !el.contains(hit);
+        }).map(el => el.className);
+    });
+}
+
+test('1220: a gift opens with every ancestor in the Family and the Fan view; the file\'s banner only after Edit, clear of the depth steppers; About tells the storage', async ({ page, browser }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page);
+    await seedTree(page, DEEP, 'Novak family');
+    const ownDepth = await page.evaluate(() => window.Strom.TreeRenderer.getFanGenerations());
+    const html = await page.evaluate(async () => {
+        const data = { ...window.Strom.DataManager.getData(), defaultPersonId: 'c7' };
+        return (await window.Strom.AppExporter.buildFocusAppBlob(data as never, { treeName: 'Novak family' })).text();
+    });
+    expect(html).toContain('"gift":true');
+    const path = testInfo.outputPath('gift-deep.html');
+    writeFileSync(path, html);
+
+    for (const width of [1440, 1024, 390]) {
+        const gift = await openFile(browser, path, { width, height: width <= 640 ? 844 : 900 });
+        const welcome = gift.locator('#share-welcome-modal');
+        if (await welcome.evaluate(el => el.classList.contains('active'))) await welcome.locator('.share-welcome-buttons > button').nth(1).click();
+        await expect(gift.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+        const depths = () => gift.evaluate(() => [window.Strom.TreeRenderer.getFocusPersonId(), window.Strom.TreeRenderer.getFocusDepthUp(),
+            window.Strom.TreeRenderer.getFanGenerations()]);
+        expect(await depths()).toEqual(['c7', 7, 7]);
+        // View mode: no banner; About tells the separate storage and leads to stromapp.info.
+        await expect(gift.locator('#embedded-mode-banner')).toBeHidden();
+        await gift.evaluate(() => window.Strom.UI.showAboutDialog());
+        const about = gift.locator('#about-file');
+        await expect(about).toBeVisible();
+        await expect(about).toContainText('This file has its own separate data storage.');
+        await expect(gift.locator('#about-file-go-online')).toHaveAttribute('href', /import=from-file/);
+        await gift.locator('#about-file-info').click();
+        await expect(gift.locator('#embedded-info-modal')).toHaveClass(/\bactive\b/);
+        await expect(gift.locator('#about-modal')).not.toHaveClass(/\bactive\b/);
+        await gift.evaluate(() => window.Strom.UI.closeEmbeddedInfoDialog());
+
+        if (width === 1440) {
+            // A change lasts until the file is closed, the reader's own Fan setting untouched; the next opening shows all again.
+            await gift.evaluate(() => window.Strom.TreeRenderer.setFanGenerations(4));
+            expect(await gift.evaluate(() => window.Strom.TreeRenderer.getFanGenerations())).toBe(4);
+            expect(await gift.evaluate(() => localStorage.getItem('strom-fan-generations'))).toBeNull();
+            const again = await gift.context().newPage();
+            await again.goto(pathToFileURL(path).href);
+            await expect(again.locator('.person-card').first()).toBeVisible();
+            expect(await again.evaluate(() => [window.Strom.TreeRenderer.getFocusDepthUp(), window.Strom.TreeRenderer.getFanGenerations()])).toEqual([7, 7]);
+            await again.close();
+        }
+
+        // Edit: the banner shows, every depth stepper stays clear of it (Family and Descendants view).
+        if (width <= 640) {
+            await gift.locator('#vw-state-btn').click();
+            await gift.locator('#sheet-browse-edit').click();
+        } else {
+            await gift.locator('#vw-edit-btn').click();
+        }
+        await expect(gift.locator('body')).not.toHaveClass(/\bbrowse-mode\b/);
+        await expect(gift.locator('#embedded-mode-banner')).toBeVisible();
+        await expect.poll(() => steppersUnderBanner(gift)).toEqual([]);
+        await gift.evaluate(() => window.Strom.TreeRenderer.setViewMode('descendants'));
+        await expect(gift.locator('.descendants-badge')).toBeVisible();
+        await expect.poll(() => steppersUnderBanner(gift)).toEqual([]);
+        await gift.context().close();
+    }
+    // The own app: its depths as before.
+    expect(await page.evaluate(() => window.Strom.TreeRenderer.getFanGenerations())).toBe(ownDepth);
 });
 
 /** The entries of a ZIP (stored or deflated), by path. */

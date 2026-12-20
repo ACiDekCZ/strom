@@ -3099,6 +3099,43 @@
             .about-meta { gap: 0; }
             .about-meta a { padding: 6px 4px; }
         }
+        /* A standalone file's storage (1220): shown in a file only (body.embedded-mode, misc.ts). */
+        .about-file {
+            margin: -6px 0 14px;
+            padding: 8px 12px;
+            background: var(--surface-2);
+            border-radius: 8px;
+            font-size: 12px;
+            color: var(--text-light);
+            text-align: center;
+        }
+        .about-file-text { margin: 0 0 4px; overflow-wrap: anywhere; }
+        .about-file-text strong { display: block; color: var(--text-color); }
+        .about-file-links span { margin: 0 6px; }
+        .about-file-links a,
+        .about-modal .about-file-more {
+            color: var(--primary);
+            text-decoration: none;
+            background: none;
+            border: 0;
+            margin: 0;
+            padding: 0;
+            min-height: 0;
+            height: auto;
+            width: auto;
+            font: inherit;
+            font-size: 12px;
+            line-height: inherit;
+            cursor: pointer;
+        }
+        @media (hover: hover) {
+            .about-file-links a:hover,
+            .about-modal .about-file-more:hover { text-decoration: underline; background: none; }
+        }
+        @media (pointer: coarse) {
+            .about-file-links a,
+            .about-modal .about-file-more { padding: 6px 4px; }
+        }
         .about-stats {
             padding: 12px;
             background: var(--surface-2);
@@ -15833,6 +15870,8 @@
         }
         /* A phone's sheet covers the bottom: the bar steps aside while it is open. */
         .map-sheet-open .map-status { visibility: hidden; }
+        /* ↩ / ↪ too: they float over the sheet's foot ("Street View ↗", House page ›) otherwise (drobnosti 20 Dec 2026). */
+        body:has(#map-container.map-sheet-open) .focus-nav-btn { visibility: hidden; }
         .map-attribution {
             position: absolute;
             right: 4px;
@@ -18417,6 +18456,19 @@
         body:has(#research-transfer-banner) .collab-bar { top: 124px; }
         body:has(#embedded-mode-banner.visible) .collab-badge,
         body:has(#research-transfer-banner) .collab-badge { top: 124px; }
+        /* The depth steppers stay clear of the standalone-file banner (1220; --embedded-banner-h: its height,
+           app-mode.ts): on a computer the person panel goes under it (the narrower widths move the banner
+           under the person row instead); the Descendants badge goes under it at every width. */
+        @media (min-width: 1025px) {
+            body:has(#embedded-mode-banner.visible) .focus-controls { top: calc(64px + var(--embedded-banner-h, 56px)); }
+        }
+        body:has(#embedded-mode-banner.visible) .descendants-badge { top: calc(64px + var(--embedded-banner-h, 56px)); }
+        @media (max-width: 640px) {
+            body:has(#embedded-mode-banner.visible) .descendants-badge { top: calc(var(--toolbar-h) + var(--embedded-banner-h, 56px)); }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            body:has(#embedded-mode-banner.visible) .descendants-badge { top: calc(var(--toolbar-h) + var(--embedded-banner-h, 56px) + 6px); }
+        }
         .collab-bar {
             display: flex; align-items: center; gap: 10px;
             background: var(--primary); color: var(--on-primary);
@@ -44423,6 +44475,17 @@
                     <a id="about-source" href="https://github.com/ACiDekCZ/strom" target="_blank" rel="noopener noreferrer" data-i18n="about.sourceCode"></a>
                     <span aria-hidden="true">•</span>
                     <a id="about-changelog" href="https://github.com/ACiDekCZ/strom/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-i18n="about.whatsNew"></a>
+                </div>
+            </div>
+            <!-- A standalone file (1220): its separate storage is told here, in View mode too
+                 (the "Standalone file" banner shows only while the file can be edited). -->
+            <div class="about-file" id="about-file" hidden>
+                <p class="about-file-text"><strong data-i18n="embeddedMode.banner">Standalone file</strong>
+                    <span data-i18n="embeddedMode.bannerDetail">This file has its own separate data storage.</span></p>
+                <div class="about-meta-row about-file-links">
+                    <button type="button" class="about-file-more" id="about-file-info" onclick="window.Strom.UI.showEmbeddedInfoFromAbout()" data-i18n="embeddedMode.infoTitle">About this file</button>
+                    <span aria-hidden="true">•</span>
+                    <a id="about-file-go-online" href="https://stromapp.info?import=from-file" target="_blank" rel="noopener" data-i18n="embeddedMode.goOnline">stromapp.info</a>
                 </div>
             </div>
             <div class="about-support">
