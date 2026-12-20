@@ -203,3 +203,45 @@ describe('E. the house\'s portrait and the research\'s stored picture (spec 145 
         for (const f of m.files) expect(f.text, f.path).not.toContain('U1RPUkVE');
     });
 });
+
+describe('F. the cover page\'s card "House gallery" (1220)', () => {
+    const PORTRAIT = 'data:image/jpeg;base64,R0FMTEVSWQ==';
+    const withPortrait = (): StromData => {
+        const d = houseTree();
+        d.houses = { ...(d.houses ?? {}), [HOUSE_ID]: { ...(d.houses?.[HOUSE_ID as HouseId] ?? {}), portrait: PORTRAIT, portraitSource: {
+            by: 'auto', from: { kind: 'research', file: 'I0007', sha: 'd4'.repeat(32) }, region: { x: 0, y: 0, w: 1, h: 1 },
+            credit: 'Archiv Brodek', license: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Belokamen_16.jpg',
+        } } };
+        return d;
+    };
+    const startOf = (m: Made) => m.files.find(f => f.text.includes('class="sp-card gl-card')) ?? null;
+    const cardsOf = (m: Made) => [...startOf(m)!.text.matchAll(/<a class="sp-card gl-card[^"]*" href="([^"]+)"><span class="sp-card-t">([^<]+)</g)]
+        .map(x => ({ href: decodeURIComponent(x[1]), title: x[2] }));
+
+    it('right after the family pages, the houses it shows, straight to the gallery\'s page in the package', async () => {
+        const m = await make(settings(), {}, research(), withPortrait());
+        const cards = cardsOf(m);
+        expect(cards.map(c => c.title)).toEqual(['Family pages', 'House gallery', 'Family book']);
+        const gallery = cards[1].href;
+        const page = m.files.find(f => f.path.endsWith(`/${gallery}`) || f.path === gallery);
+        expect(page, gallery).toBeTruthy();
+        expect(page!.text).toContain('sp-page--housesGallery');
+        expect(page!.text).toContain(`data-house="${HOUSE_ID}"`);
+        expect(startOf(m)!.text).toContain('<span class="sp-card-m">1 house</span>');
+    });
+
+    it('in the letter\'s language (de)', async () => {
+        const s = settings();
+        const m = await make({ ...s, letter: { ...s.letter, lang: 'de' } }, {}, research(), withPortrait());
+        expect(cardsOf(m).map(c => c.title)).toContain('Häusergalerie');
+        expect(startOf(m)!.text).toContain('<span class="sp-card-m">1 Haus</span>');
+    });
+
+    it('none without a house portrait, without photos or without the family pages', async () => {
+        const titles = async (s: GiftSettings, d: StromData) => cardsOf(await make(s, {}, research(), d)).map(c => c.title);
+        expect(await titles(settings(), houseTree())).not.toContain('House gallery');
+        expect(await titles(settings({ photos: false }), withPortrait())).not.toContain('House gallery');
+        const s = settings();
+        expect(await titles({ ...s, parts: { ...s.parts, pages: false } }, withPortrait())).toEqual(['Family book']);
+    });
+});

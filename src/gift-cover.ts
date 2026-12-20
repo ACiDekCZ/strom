@@ -532,7 +532,15 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
             + `<span class="sp-card-t">${esc(t)}</span>${preview}`
             + `<span class="sp-card-f">${esc(f.descendants ? C.parts.fan.fTwo : part.f)}</span>`
             + `<span class="sp-card-m">${esc(meta)}</span>`
-            + `<span class="sp-card-go">${esc(f.part === 'gedcom' ? C.showFile : C.open)}</span></a>`;
+            + `<span class="sp-card-go">${esc(f.part === 'gedcom' ? C.showFile : C.open)}</span></a>`
+            // The houses' gallery right after the family pages (1220), straight to its page.
+            + (f.part === 'pages' && info.gallery && info.gallery.count > 0
+                ? `<a class="sp-card gl-card gl-gallery" href="${esc(hrefOf(info.gallery.path))}">`
+                    + `<span class="sp-card-t">${esc(C.gallery.t)}</span>`
+                    + `<span class="sp-card-f">${esc(C.gallery.f)}</span>`
+                    + `<span class="sp-card-m">${esc(`${info.gallery.count} ${C.gallery.houses(info.gallery.count)}`)}</span>`
+                    + `<span class="sp-card-go">${esc(C.open)}</span></a>`
+                : '');
     }).join('');
     const what = `<section class="gl-sec gl-screen"><h2 class="sp-h2">${esc(C.whatH)}</h2>`
         + `<p class="sp-sub gl-lead">${esc(C.whatLead)}</p>`

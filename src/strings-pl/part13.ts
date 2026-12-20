@@ -88,6 +88,11 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
                 },
                 gedcom: { t: 'Dla innych programów', f: 'Rodowód w formacie GEDCOM dla innych programów genealogicznych.', p: 'GEDCOM dla innych programów genealogicznych.' },
             },
+            gallery: {
+                t: 'Galeria domów',
+                f: 'Domy rodziny na zdjęciach, według miejscowości, każdy ze swoją stroną w stronach rodziny.',
+                houses: (n: number) => plPl(n, 'dom', 'domy', 'domów'),
+            },
             open: 'Otwórz ›',
             showFile: 'Pokaż plik ›',
             numbersH: 'Rodowód w liczbach',

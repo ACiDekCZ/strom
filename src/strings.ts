@@ -15397,6 +15397,12 @@ const stringsEN = {
                 },
                 gedcom: { t: 'For other programs', f: 'The family tree in the GEDCOM format for other genealogy programs.', p: 'GEDCOM for other genealogy programs.' },
             },
+            /** The card of the houses' gallery in the family pages (1220): only with a house picture in them. */
+            gallery: {
+                t: 'House gallery',
+                f: 'The family\'s houses in pictures, town by town, each with its page in the family pages.',
+                houses: (n: number) => plural('en', n, 'house', 'houses'),
+            },
             open: 'Open ›',
             showFile: 'Show file ›',
             numbersH: 'The family tree in numbers',
@@ -31526,6 +31532,11 @@ const stringsCZ: StringsType = {
                 },
                 gedcom: { t: 'Pro jiné programy', f: 'Rodokmen ve formátu GEDCOM pro jiné genealogické programy.', p: 'GEDCOM pro jiné genealogické programy.' },
             },
+            gallery: {
+                t: 'Galerie domů',
+                f: 'Domy rodiny v obrázcích, po obcích, každý se svou stránkou v rodinných stránkách.',
+                houses: (n: number) => plural('cs', n, 'dům', 'domy', 'domů'),
+            },
             open: 'Otevřít ›',
             showFile: 'Ukázat soubor ›',
             numbersH: 'Rodokmen v číslech',
@@ -47492,6 +47503,11 @@ const stringsDE: StringsType = {
                     pTwo: 'Die direkten Vorfahren und die Nachkommen in einem Bild.',
                 },
                 gedcom: { t: 'Für andere Programme', f: 'Der Stammbaum im GEDCOM-Format für andere Genealogieprogramme.', p: 'GEDCOM für andere Genealogieprogramme.' },
+            },
+            gallery: {
+                t: 'Häusergalerie',
+                f: 'Die Häuser der Familie in Bildern, nach Orten, jedes mit seiner Seite in den Familienseiten.',
+                houses: (n: number) => plural('de', n, 'Haus', 'Häuser'),
             },
             open: 'Öffnen ›',
             showFile: 'Datei zeigen ›',

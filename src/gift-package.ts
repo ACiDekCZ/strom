@@ -47,6 +47,7 @@ import type { Spool } from './spool.js';
 import type { PersonPageContext } from './person-page.js';
 import { buildPageSet, pageSetPath, type PageSetOptions } from './family-pages.js';
 import { buildPageSetFilesAsync, pageSetRenderedPages } from './family-pages-html.js';
+import { galleryOutputModel } from './houses-gallery.js';
 import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './book.js';
 import { bookHouseDefaults, defaultBookParts, type BookParts } from './book-options.js';
 import { defaultPagesChoices, type PagesChoices } from './book-memory.js';
@@ -259,6 +260,8 @@ export interface GiftCoverInfo {
     alertRelations?: { person: PersonId; text: string }[];
     /** The highlighted people's pages in the package (path from the folder): their names link there. */
     alertPages?: ReadonlyMap<PersonId, string>;
+    /** The houses' gallery in the family pages (1220): its page (path from the folder) and the houses it shows. */
+    gallery?: { path: string; count: number };
 }
 
 /** The cover page ("Start here.html") from the very data every part got. */
@@ -639,6 +642,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const relations = giftAlertRelations(appRefs, recipients, lang);
         // The person pages of the highlighted people (the cover page links them when the package has the pages).
         const alertPages = new Map<PersonId, string>();
+        // The houses' gallery in the pages (1220): the cover page's card, when it shows a house picture.
+        let gallery: GiftCoverInfo['gallery'];
         end();
 
         // 2. The app with the tree, opening on the recipient with the sender's message.
@@ -721,7 +726,13 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                     if (slug) alertPages.set(id, `${names.pages}/${pageSetPath(set, slug)}`);
                 }
             }
-            const total = pageSetRenderedPages(set).length;
+            const rendered = pageSetRenderedPages(set);
+            const total = rendered.length;
+            if (set.gallerySlug && rendered.some(p => p.slug === set.gallerySlug)) {
+                // As many houses as the gallery page shows (its privacy: the same model).
+                const count = galleryOutputModel(set).count;
+                if (count > 0) gallery = { path: `${names.pages}/${pageSetPath(set, set.gallerySlug)}`, count };
+            }
             tick(0, total);
             let since = 0;
             await buildPageSetFilesAsync(set, {
@@ -845,6 +856,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
             ...(relations.length ? { alertRelations: relations } : {}),
             ...(alertPages.size ? { alertPages } : {}),
+            ...(gallery ? { gallery } : {}),
             // The key of the marks the package has (spec 167 §4): the app's file has them all, else the pages' and the book's.
             ...(reliability && (parts.app || parts.pages || parts.book)
                 ? { marks: giftPackageMarks(parts.app ? appRefs : data, parts.app ? giftMarkOptions(appRefs, researchTree, hidden) : marks!) }
