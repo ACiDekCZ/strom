@@ -204,6 +204,8 @@ test('Save HTML: one file with the tiles and their enlargements, only the houses
     const dialog = page.locator('#houses-gallery-save-modal');
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('One file: the gallery and its enlargements.');
+    // The count is the file's (one house), not the window's (drobnosti 19 Dec 2026).
+    await expect(dialog.locator('.hg-save-count')).toHaveText(/ · 1 house$/);
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('.hg-save-go').click()]);
     expect(download.suggestedFilename()).toMatch(/^house-gallery-.*\.html$/);
     const html = await readFile((await download.path())!, 'utf8');
@@ -219,9 +221,15 @@ test('Save HTML: one file with the tiles and their enlargements, only the houses
 
     // With "Also private pictures" the farm comes in.
     await gallery(page).locator('.pp-save').click();
+    await expect(dialog.locator('.hg-save-count')).toHaveText(/ · 1 house$/);
     await dialog.locator('[data-osw="gallery-private"]').click();
+    // The switch changes what the file holds, and the count with it.
+    const said = Number((await dialog.locator('.hg-save-count').textContent())!.match(/ · (\d+) houses?$/)![1]);
     const [again] = await Promise.all([page.waitForEvent('download'), dialog.locator('.hg-save-go').click()]);
-    expect(await readFile((await again.path())!, 'utf8')).toContain(FARM);
+    const withPrivate = await readFile((await again.path())!, 'utf8');
+    expect(withPrivate).toContain(FARM);
+    expect(said).toBe((withPrivate.match(/class="pp-lb hg-lb"/g) ?? []).length);
+    expect(said).toBeGreaterThan(1);
 });
 
 for (const [w, h] of [[1440, 900], [1024, 768], [390, 844], [844, 390]] as const) {

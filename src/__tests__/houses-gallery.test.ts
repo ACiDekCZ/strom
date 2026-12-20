@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { HouseId, HousePortraitSource, PersonId, StromData } from '../types.js';
 import type { TreeHouse } from '../houses.js';
 import { collectHouses } from '../houses.js';
-import { galleryFileModel, galleryModel, galleryOutputModel, galleryZoomSource } from '../houses-gallery.js';
+import { POOL_REF } from '../image-ref.js';
+import { galleryFileCount, galleryFileModel, galleryModel, galleryOutputModel, galleryZoomSource } from '../houses-gallery.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
 import { galleryArticleHtml } from '../houses-gallery-html.js';
@@ -203,6 +204,24 @@ describe('an output\'s gallery = its house pages (§7)', () => {
         const items = galleryFileModel(data, app, { privatePictures: true, now: HOUSE_NOW }).towns.flatMap(t => t.items);
         expect(items.find(i => i.id === HOUSE_ID)?.name).toBeUndefined();
         expect(items.find(i => i.id === OLD_HOUSE_ID)?.name).toBe('Na Mlýnku');
+    });
+
+    it('the Save HTML dialog\'s count is the file\'s, not the window\'s, also before the pictures are loaded whole (drobnosti 19 Dec 2026)', () => {
+        const data = tree();
+        const app = galleryModel(data, collectHouses(data), { lang: 'en' });
+        for (const privatePictures of [true, false]) {
+            const file = galleryFileModel(data, app, { privatePictures, now: HOUSE_NOW }).count;
+            expect(galleryFileCount(data, app, { privatePictures, now: HOUSE_NOW })).toBe(file);
+            // Fewer than the window's: the living person's house is not in the file.
+            expect(file).toBeLessThan(app.count);
+            expect(file).toBeGreaterThan(0);
+        }
+        // The tree as the app holds it: the portraits in the image pool (a reference, not a data: URL) still counted.
+        const pooled: StromData = { ...data, houses: Object.fromEntries(Object.entries(data.houses ?? {}).map(([id, u]) =>
+            [id, { ...u, ...(u.portrait ? { portrait: `${POOL_REF}p:${'a'.repeat(40)}` } : {}) }])) };
+        expect(galleryFileModel(pooled, app, { privatePictures: true, now: HOUSE_NOW }).count).toBe(0);
+        expect(galleryFileCount(pooled, app, { privatePictures: true, now: HOUSE_NOW }))
+            .toBe(galleryFileModel(data, app, { privatePictures: true, now: HOUSE_NOW }).count);
     });
 
     it('without pictures for private use the view from above takes the snapshot\'s place; without one the house is not in it', () => {

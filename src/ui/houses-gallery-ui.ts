@@ -14,7 +14,7 @@ import { TreeManager } from '../tree-manager.js';
 import type { HouseId } from '../types.js';
 import { collectHouses, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
 import { dataUrlImageSize } from '../photo.js';
-import { galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
+import { galleryFileCount, galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
 import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
 import { pictureHost } from '../house-portrait-candidates.js';
@@ -571,7 +571,9 @@ export const housesGalleryMethods = uiModule({
         const data = DataManager.getData();
         const model = this.housesGalleryModel(false);
         const name = gal.town ? this.houseTownName(gal.town) : treeName();
-        const line = [G.title, name, G.townCount(model.count)].filter(Boolean).join(' · ');
+        // The houses the file holds (after what outputs leave out, a private picture only with its switch), not the window's.
+        const line = (privatePictures: boolean): string => [G.title, name,
+            G.townCount(galleryFileCount(data, model, { privatePictures, now: new Date() }))].filter(Boolean).join(' · ');
         const priv = treeHasPrivatePictures(data);
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active house-save-overlay';
@@ -583,7 +585,7 @@ export const housesGalleryMethods = uiModule({
                     <button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
                 <div class="modal-content">
-                    <p class="house-save-sub">${esc(line)}</p>
+                    <p class="house-save-sub hg-save-count">${esc(line(false))}</p>
                     <p class="house-save-sub">${esc(G.saveFile)}</p>
                     ${priv ? `<div class="house-save-opts">${outputSwitchHtml('gallery-private', PT.privateOut, PT.privateOutHint, false)}</div>` : ''}
                 </div>
@@ -594,7 +596,10 @@ export const housesGalleryMethods = uiModule({
             </div>`;
         document.body.appendChild(overlay);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
-        bindOutputSwitches(overlay);
+        bindOutputSwitches(overlay, (key, on) => {
+            const count = overlay.querySelector<HTMLElement>('.hg-save-count');
+            if (key === 'gallery-private' && count) count.textContent = line(on);
+        });
         const close = (): void => this.closeHousesGallerySaveDialog();
         (overlay.querySelector('.close-btn') as HTMLButtonElement).onclick = close;
         (overlay.querySelector('[data-dismiss]') as HTMLButtonElement).onclick = close;

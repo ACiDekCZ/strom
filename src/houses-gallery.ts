@@ -13,6 +13,7 @@ import type { HouseResearch } from './house-bridge.js';
 import { placeKey } from './places.js';
 import type { ProtectedPersonPageTree } from './person-page.js';
 import { protectedHouseOutputs } from './person-page.js';
+import { withPoolRefsReplaced } from './image-expand.js';
 
 /** A house of the gallery: its number, its name after the farm, its picture. */
 export interface GalleryItem {
@@ -166,6 +167,16 @@ export function galleryOutputModel(set: GalleryOutputInput): GalleryModel {
         towns.push({ townKey: g.townKey, town: g.town, all: items.length, items, missing: 0, walkN: 0 });
     }
     return { towns, restTowns: 0, count };
+}
+
+/**
+ * How many houses the saved file holds (drobnosti 19 Dec 2026, N1 of the 1219-davka-340b1 check): galleryFileModel's
+ * count before the pictures are loaded whole — a picture of the image pool counts as there (its file takes it whole).
+ * The dialog of Save HTML says this number, not the window's.
+ */
+export function galleryFileCount(data: StromData, model: GalleryModel, opts: { privatePictures: boolean; now: Date }): number {
+    const houses = data.houses ? withPoolRefsReplaced(data.houses, () => 'data:,') : data.houses;
+    return galleryFileModel({ ...data, houses }, model, opts).count;
 }
 
 /**
