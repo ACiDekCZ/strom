@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Gender, PartnershipId, Person, PersonId, PersonList, StromData } from '../types.js';
 import { defaultGiftPrivacy, giftAlertPlans, giftProtectedData, type GiftCut } from '../gift-tree.js';
-import { defaultGiftAlertLists, giftAlertRelations, giftAlertSummary } from '../gift-alerts.js';
+import { defaultGiftAlertLists, giftAlertRelations, giftAlertSummary, listForRecipient } from '../gift-alerts.js';
 import { recommendSectionHtml } from '../gift-cover.js';
 import { saveGiftMemory } from '../gift-memory.js';
 
@@ -209,5 +209,72 @@ describe('gift highlights (spec 189 U4)', () => {
         const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } };
         saveGiftMemory('t1', pid('ils'), { lastAt: '2026-12-01', cutSize: 4, settings: { alertLists: ['work'] } as never }, storage);
         expect([...store.values()].join('')).not.toContain('alertLists');
+    });
+});
+
+describe('a gift\'s automatic list about the sender\'s home person (1220)', () => {
+    /** The sender's home person Tobin; the recipient Ilsa has a daughter Kaia (living, her household). */
+    function senderTree(): StromData {
+        const d = tree();
+        d.defaultPersonId = pid('tob');
+        d.persons[pid('kai')] = person('kai', 'Kaia', 'Brask', 'female', { birthDate: '1990', parentIds: [pid('ils')] });
+        d.persons[pid('ils')].childIds = [pid('kai')];
+        const base = { sort: 'gen', updated: '2026-06-01T10:00:00Z', alert: alert(true) } as const;
+        d.personLists = [
+            // Rules about the home person: the recipient's in the gift, their names as they are.
+            { id: 'desc', name: 'Tobin\'s line', dynamic: true, rule: { kind: 'descendants', personId: pid('tob'), personName: 'Tobin Brask' }, ...base },
+            {
+                id: 'cust', name: 'Before Tobin', dynamic: false, ...base,
+                custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'ancestors', p: { personId: pid('tob'), personName: 'Tobin Brask' } }] } },
+            },
+            // Another person in the rule, a fixed list naming the home person: as they are.
+            { id: 'other', name: 'Mirela\'s line', dynamic: true, rule: { kind: 'descendants', personId: pid('mir'), personName: 'Mirela Brask' }, ...base },
+            { id: 'fixed', name: 'Tobin alone', dynamic: false, personIds: [pid('tob')], ...base, sort: 'manual' },
+        ] as unknown as PersonList[];
+        return d;
+    }
+    const people = (d: StromData, id: string) => d.personLists!.find(l => l.id === id)?.personIds;
+
+    it('the gift\'s list is worked out for the recipient; another person, a fixed list and the names stay; the sender\'s tree unchanged', () => {
+        const sender = senderTree();
+        const before = structuredClone(sender.personLists);
+        const out = giftProtectedData(sender, cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR, alertLists: ['desc', 'cust', 'other', 'fixed'] });
+        // Ilsa and her descendants (Kaia), not Tobin and his (Fenwick protected).
+        expect(people(out, 'desc')).toEqual([pid('ils'), pid('kai')]);
+        // Ilsa and her ancestors: her parents and grandparents, not Tobin and his parents alone.
+        expect([...people(out, 'cust')!].sort()).toEqual([pid('ils'), pid('mir'), pid('orv'), pid('sen'), pid('tob')].sort());
+        expect([...people(out, 'other')!].sort()).toEqual([pid('ils'), pid('kai'), pid('mir'), pid('tob')].sort());
+        expect(people(out, 'fixed')).toEqual([pid('tob')]);
+        expect(out.personLists!.map(l => l.name)).toEqual(['Tobin\'s line', 'Before Tobin', 'Mirela\'s line', 'Tobin alone']);
+        expect(sender.personLists).toEqual(before);
+        // The guide's preview counts the same people.
+        const plans = giftAlertPlans(senderTree(), cut(), defaultGiftPrivacy(), YEAR);
+        expect(plans.find(p => p.listId === 'desc')!.people).toEqual([pid('ils'), pid('kai')]);
+        expect(plans.find(p => p.listId === 'desc')!.name).toBe('Tobin\'s line');
+    });
+
+    it('listForRecipient: Ancestors, Descendants and Family of the home person in a custom rule, nested; nothing else', () => {
+        const d = senderTree();
+        const family = { t: 'cond', c: 'family', p: { personId: pid('tob'), personName: 'Tobin Brask', up: 1, via: 'both', down: 1, width: 'line', spouses: 'none' } };
+        const list = {
+            id: 'x', name: 'Mixed', dynamic: false, sort: 'gen', updated: '2026-06-01T10:00:00Z',
+            custom: { v: 1, auto: true, root: { t: 'group', op: 'any', items: [
+                family,
+                { t: 'group', op: 'all', items: [{ t: 'cond', c: 'descendants', p: { personId: pid('tob'), personName: 'Tobin Brask' } }, { t: 'cond', c: 'gender', p: { value: 'female' } }] },
+                { t: 'cond', c: 'ancestors', p: { personId: pid('sen'), personName: 'Senna Brask' } },
+            ] } },
+        } as unknown as PersonList;
+        const out = listForRecipient(list, pid('tob'), pid('ils'), d);
+        const text = JSON.stringify(out.custom);
+        expect(text).not.toContain(pid('tob'));
+        expect(text.match(new RegExp(pid('ils'), 'g'))).toHaveLength(2);
+        expect(text).toContain(pid('sen'));
+        expect(out.name).toBe('Mixed');
+        expect(list.custom!.root.items[0]).toEqual(family);
+        // A fixed custom list, a list about someone else, the recipient as the home person: the same list.
+        const fixed = { ...list, custom: { ...list.custom!, auto: false } } as PersonList;
+        expect(listForRecipient(fixed, pid('tob'), pid('ils'), d)).toBe(fixed);
+        expect(listForRecipient(list, pid('orv'), pid('ils'), d)).toBe(list);
+        expect(listForRecipient(list, pid('ils'), pid('ils'), d)).toBe(list);
     });
 });

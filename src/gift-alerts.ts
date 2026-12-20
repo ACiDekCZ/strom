@@ -12,7 +12,8 @@
 
 import type { LineageIndex } from './lineage.js';
 import { buildLineages } from './lineage.js';
-import type { PersonId, PersonList, PersonListAlertSymbol, StromData } from './types.js';
+import type { PersonId, PersonList, PersonListAlertSymbol, RuleNode, StromData } from './types.js';
+import { startupPerson } from './default-person.js';
 import { listIsAuto } from './person-lists-data.js';
 import { listDisplayName, listPersonIds } from './person-lists.js';
 import { livingNames, type CutOutside } from './gift-research-trace.js';
@@ -60,18 +61,50 @@ function indexOf(source: StromData | LineageIndex): LineageIndex {
 }
 
 /**
+ * An automatic list as the gift's recipient would have it (1220): a rule or
+ * condition of Ancestors, Descendants or Family of `home` (the sender's home
+ * person) names `recipient` instead; any other person stays, a fixed list
+ * stays as it is, and so does the name. The list itself when nothing changes.
+ */
+export function listForRecipient(list: PersonList, home: PersonId, recipient: PersonId, data: Pick<StromData, 'persons'>): PersonList {
+    if (home === recipient || !listIsAuto(list) || !data.persons[recipient]) return list;
+    const personName = shownName(data.persons[recipient]);
+    let changed = false;
+    const node = (n: RuleNode): RuleNode => {
+        if (n.t === 'group') return { ...n, items: n.items.map(node) };
+        if ((n.c === 'ancestors' || n.c === 'descendants' || n.c === 'family') && n.p.personId === home) {
+            changed = true;
+            return { ...n, p: { ...n.p, personId: recipient, personName } } as RuleNode;
+        }
+        return n;
+    };
+    const out: PersonList = { ...list };
+    if (list.custom) {
+        out.custom = { ...list.custom, root: node(list.custom.root) as typeof list.custom.root };
+    } else if ((list.rule?.kind === 'ancestors' || list.rule?.kind === 'descendants') && list.rule.personId === home) {
+        changed = true;
+        out.rule = { ...list.rule, personId: recipient, personName };
+    }
+    return changed ? out : list;
+}
+
+/**
  * Every list of the whole tree with a highlight on, as the gift of the cut
  * `sub` (the cut's own tree, giftCutData) would carry it: its people in the
  * cut (an automatic list's worked out on the whole tree), without `protectedIds`,
  * its notes without the ones naming a protected living person of the whole
  * tree (`outside`: the living outside the cut, as the output's protection
- * knows them). The lists in the tree's order; for recipients first.
+ * knows them). The lists in the tree's order; for recipients first. With
+ * `recipient` (the first one of the gift), an automatic list about the sender's
+ * home person (the person the tree opens on) is worked out for the recipient
+ * (listForRecipient); its name stays.
  */
 export function planGiftAlerts(
     source: StromData | LineageIndex, sub: StromData, protectedIds: ReadonlySet<PersonId>,
-    opts: { outside?: CutOutside; omittedLabel?: string } = {},
+    opts: { outside?: CutOutside; omittedLabel?: string; recipient?: PersonId } = {},
 ): GiftAlertPlan[] {
     const whole = 'rodByPerson' in source ? source.data : source;
+    const home = opts.recipient ? startupPerson(whole)?.id : undefined;
     const lists = (whole.personLists ?? []).filter(l => l.alert?.on);
     if (lists.length === 0) return [];
     let index: LineageIndex | null = null;
@@ -88,7 +121,7 @@ export function planGiftAlerts(
     const out: GiftAlertPlan[] = [];
     for (const l of lists) {
         const auto = listIsAuto(l);
-        const ids = listPersonIds(index ??= indexOf(source), l);
+        const ids = listPersonIds(index ??= indexOf(source), home && opts.recipient ? listForRecipient(l, home, opts.recipient, whole) : l);
         const inCut = ids.filter(id => !!sub.persons[id] && !sub.persons[id].isPlaceholder);
         const people = inCut.filter(id => !protectedIds.has(id));
         const alert = l.alert!;

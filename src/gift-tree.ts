@@ -603,7 +603,9 @@ function giftAlertPlansOf(source: StromData | LineageIndex, sub: StromData, cut:
     const protectedIds = protectedLivingIn(sub, cut, privacy, year);
     // The living of the tree outside the cut, as the output's protection knows them (unless the others are shown in full).
     const outside = privacy.others !== 'full' ? cutOutside(whole, sub, year) : undefined;
-    return planGiftAlerts(source, sub, protectedIds, outside ? { outside } : {});
+    // An automatic list about the sender's home person is the first recipient's in the gift (1220).
+    const recipient = cut.recipients.find(r => !!sub.persons[r]);
+    return planGiftAlerts(source, sub, protectedIds, { ...(outside ? { outside } : {}), ...(recipient ? { recipient } : {}) });
 }
 
 /**
