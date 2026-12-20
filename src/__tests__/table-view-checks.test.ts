@@ -17,7 +17,8 @@ import type { GridLine } from '../ui/table-view/table-subrows.js';
 /*
  * An invented family. Orla had Fenwick at 15; Fenwick married Isaura at 15
  * (dated, the age recorded as 30); Garrick's death age is off by ten years.
- * Two places are one place written two ways.
+ * Two places are one place written two ways. Isaura was born a Thornbury
+ * (her husband's surname would be a lead of its own, spec 196 K4.1).
  */
 function tree(): StromData {
     const person = (id: string, firstName: string, gender: 'male' | 'female', extra: Record<string, unknown> = {}) =>
@@ -26,7 +27,7 @@ function tree(): StromData {
         persons: {
             o: person('o', 'Orla', 'female', { birthDate: '1880-03-01', childIds: ['f'], birthPlace: 'Saint Ambry' }),
             f: person('f', 'Fenwick', 'male', { birthDate: '1895-06-01', parentIds: ['o'], partnerships: ['u1'], birthPlace: 'saint ambry' }),
-            i: person('i', 'Isaura', 'female', { birthDate: '1890-01-01', partnerships: ['u1'] }),
+            i: person('i', 'Isaura', 'female', { lastName: 'Thornbury', birthDate: '1890-01-01', partnerships: ['u1'] }),
             g: person('g', 'Garrick', 'male', { birthDate: '1850-01-01', deathDate: '1920-02-01', deathAge: '60' }),
         },
         partnerships: {

@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, asWindowlessTab, fillPerson, exportTreeJson, createFirstPerson, cardAction, personModal, card, waitForPersist, stubPersistence } from './helpers.js';
+import { openApp, asWindowlessTab, fillPerson, exportTreeJson, createFirstPerson, cardAction, personModal, card, waitForPersist, stubPersistence, closeImportReport } from './helpers.js';
 
 /** Import the 53-person fixture as a new tree (it has no version: no warning, straight to the dialog). */
 async function importBigTree(page: Page, name: string): Promise<void> {
@@ -10,6 +10,7 @@ async function importBigTree(page: Page, name: string): Promise<void> {
     await dialog.locator('#import-tree-name').fill(name);
     await dialog.getByRole('button', { name: 'Import' }).click();
     await expect(dialog).toBeHidden();
+    await closeImportReport(page);
 }
 
 /** A user edit: add an unconnected person from the toolbar. */

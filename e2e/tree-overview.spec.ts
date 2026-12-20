@@ -38,7 +38,8 @@ function family(): { persons: Record<string, P>; partnerships: Record<string, P>
     };
     add('fff', 'Gustav', 'male', { birthDate: '1850' });
     add('ff', 'Oskar', 'male', { birthDate: '1880' });
-    add('fm', 'Elin', 'female', { birthDate: '1885', deathDate: '1870' });
+    // Born a Berglund: her husband's surname with no father in the tree would be a lead (spec 196 K4.1).
+    add('fm', 'Elin', 'female', { lastName: 'Berglund', birthDate: '1885', deathDate: '1870' });
     add('mf', 'Nils', 'male', { birthDate: '1890' });
     add('f', 'Erik', 'male', { birthDate: '1920', birthSourceIds: ['s1'] });
     add('m', 'Karin', 'female', { birthDate: '1925' });

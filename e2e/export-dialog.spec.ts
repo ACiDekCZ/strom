@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, fillPerson } from './helpers.js';
+import { openApp, fillPerson, closeImportReport } from './helpers.js';
 
 /**
  * The export dialog: encryption is an option (off, never focused unless asked
@@ -16,6 +16,7 @@ async function importBigTree(page: Page, name: string): Promise<void> {
     await dialog.locator('#import-tree-name').fill(name);
     await dialog.getByRole('button', { name: 'Import' }).click();
     await expect(dialog).toBeHidden();
+    await closeImportReport(page);
 }
 
 async function refusePersistence(page: Page): Promise<void> {

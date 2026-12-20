@@ -37,7 +37,9 @@ function xssTree(): object {
             [EVIL_ID]: {
                 id: EVIL_ID,
                 firstName: `Ada${IMG}`,
-                lastName: 'Evilson',
+                // Born of another name than her husband's: the same would be a lead
+                // (spec 196 K4.1) and the import's report would open over the views.
+                lastName: 'Evilsdottir',
                 gender: 'female',
                 birthDate: birthdayInDays(1950, 3),
                 birthPlace: `Town${IMG}`,
@@ -409,7 +411,7 @@ function privacyTree(): object {
                 partnerships: ['u_old'], parentIds: [], childIds: ['p_liv'],
             },
             p_oldw: {
-                id: 'p_oldw', firstName: 'Beatrix', lastName: 'Oakridge', gender: 'female',
+                id: 'p_oldw', firstName: 'Beatrix', lastName: 'Fernhollow', gender: 'female',
                 birthDate: '1938', deathDate: '2012', isPlaceholder: false,
                 partnerships: ['u_old'], parentIds: [], childIds: ['p_liv'],
             },

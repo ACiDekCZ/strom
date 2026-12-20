@@ -495,6 +495,18 @@ export async function exportTreeJson(
  * Import a JSON file as a NEW tree via the hidden file input, then confirm the
  * import-tree dialog. Switches the app to the imported tree.
  */
+/**
+ * The import's report (spec 091 D1) opens over the tree when the built-in checks find anything; test/comprehensive.json
+ * has leads and findings to verify since spec 196 (siblings of one given name, a surname after the husband). Closed
+ * as a person closes it (Escape), so the test goes on over the tree.
+ */
+export async function closeImportReport(page: Page): Promise<void> {
+    const report = page.locator('#tree-health-modal');
+    await expect(report).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(report).toBeHidden();
+}
+
 export async function importJsonAsNewTree(page: Page, filePath: string, treeName?: string): Promise<void> {
     await page.locator('#file-input').setInputFiles(filePath);
     const dialog = page.locator('#import-tree-modal');
