@@ -77,8 +77,11 @@ async function takeJanOff(page: Page): Promise<void> {
 /** The research's list read again (as the window does when it opens or the research comes back). */
 async function readListAgain(page: Page, bridge: FakeBridge): Promise<void> {
     const before = materialGets(bridge);
-    await page.evaluate(() => (window.Strom.UI as unknown as { mwLoad(): Promise<void> }).mwLoad());
-    expect(materialGets(bridge)).toBeGreaterThan(before);
+    // mwLoad does nothing while the window's own loading still runs (a loaded machine): call it again until it reads.
+    await expect(async () => {
+        await page.evaluate(() => (window.Strom.UI as unknown as { mwLoad(): Promise<void> }).mwLoad());
+        expect(materialGets(bridge)).toBeGreaterThan(before);
+    }).toPass({ timeout: 15_000 });
 }
 
 test.describe('A person taken off a file of the tree stays off until the send (1220)', () => {
