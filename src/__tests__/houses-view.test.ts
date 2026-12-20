@@ -140,6 +140,25 @@ describe('houseTownGroups with a view', () => {
             setLanguage('en');
         }
     });
+
+    it('the town\'s note "only … in the town" in its own case, not the form after "Back to" (drobnosti 20 Dec 2026)', () => {
+        const note = (): [string, string] => [strings.houses.many.townNote(strings.houses.view.note.ancestors),
+            strings.houses.many.townNote(strings.houses.view.note.line('↑', 'Trnovci'))];
+        expect(note()).toEqual(['only ancestors’ houses in the town', 'only houses of line ↑ Trnovci in the town']);
+        try {
+            setLanguage('cs');
+            expect(note()).toEqual(['jen domy předků v obci', 'jen domy linie ↑ Trnovci v obci']);
+            setLanguage('de');
+            expect(note()).toEqual(['nur die Häuser der Vorfahren im Ort', 'nur die Häuser der Linie ↑ Trnovci im Ort']);
+            // "Back to" keeps its dative.
+            expect(strings.houses.view.back(strings.houses.view.short.ancestors)).toBe('Zurück zu den Häusern der Vorfahren');
+            setLanguage('pl');
+            expect(note()).toEqual(['tylko domy przodków w miejscowości', 'tylko domy linii ↑ Trnovci w miejscowości']);
+            expect(strings.houses.view.back(strings.houses.view.short.ancestors)).toBe('Wróć do domów przodków');
+        } finally {
+            setLanguage('en');
+        }
+    });
 });
 
 describe('the houses an action over the view takes (spec 145 T31 §2.1)', () => {

@@ -207,7 +207,8 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         const inView = townItems('belokamen');
         const req = inView.find(i => i.key === 'many-request')!;
         expect(text(req)).toBe(M.requestN(1));
-        expect(req.note).toBe(M.townNote(strings.houses.view.short.ancestors));
+        expect(req.note).toBe(M.townNote(strings.houses.view.note.ancestors));
+        expect(req.note).toBe('only ancestors’ houses in the town');
         choose('all');
         const all = townItems('belokamen').find(i => i.key === 'many-request')!;
         expect(text(all)).toBe(M.requestN(2));

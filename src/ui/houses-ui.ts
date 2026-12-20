@@ -219,18 +219,19 @@ function lineGlyph(l: ResearchLine): string {
 
 /**
  * The view's names (spec 145 T31 §1.8): the option of "Show", the form after "among" (a house opened outside it),
- * the form after "none of" (a search without a hit) and the short one after "Back to"; null for "All houses".
+ * the form after "none of" (a search without a hit), the short one after "Back to" and the one of the town's note
+ * ("only … in the town", its own case in de and pl); null for "All houses".
  */
-function housesViewNames(view: HousesView, home: string, lines: readonly ResearchLine[]): { option: string; among: string; gen: string; short: string } | null {
+function housesViewNames(view: HousesView, home: string, lines: readonly ResearchLine[]): { option: string; among: string; gen: string; short: string; note: string } | null {
     const V = strings.houses.view;
     if (view.kind === 'ancestors') {
-        return { option: V.ancestors(home || '–'), among: V.among.ancestors(home), gen: V.gen.ancestors(home), short: V.short.ancestors };
+        return { option: V.ancestors(home || '–'), among: V.among.ancestors(home), gen: V.gen.ancestors(home), short: V.short.ancestors, note: V.note.ancestors };
     }
     if (view.kind === 'line') {
         const l = lines.find(x => x.id === view.lineId);
         const g = l ? lineGlyph(l) : '·';
         const n = l ? (l.name || l.id) : view.lineId;
-        return { option: V.line(g, n), among: V.among.line(g, n), gen: V.gen.line(g, n), short: V.short.line(g, n) };
+        return { option: V.line(g, n), among: V.among.line(g, n), gen: V.gen.line(g, n), short: V.short.line(g, n), note: V.note.line(g, n) };
     }
     return null;
 }
@@ -1333,7 +1334,7 @@ export const housesMethods = uiModule({
         const label = { locate: M.locateN, request: M.requestN, story: M.storyN } as const;
         const items: HouseMenuItem[] = [...walk, ...many.filter(kind => counts[kind] > 0).map(kind => ({
             key: `many-${kind}`, label: '', html: researchBridgeActionLabel(label[kind](counts[kind]), HOUSE_MANY_MARK[kind]),
-            ...(kind === 'request' && names ? { note: M.townNote(names.short) } : {}),
+            ...(kind === 'request' && names ? { note: M.townNote(names.note) } : {}),
             run: () => { void this.askHousesMany(scope, kind, opener); },
         }))];
         if (!find || !counts.find) return items;
@@ -1374,7 +1375,7 @@ export const housesMethods = uiModule({
         return [
             ...(noPoint ? [this.houseOffItem('many-locate', researchBridgeActionLabel(M.locateN(noPoint), HOUSE_MANY_MARK.locate))] : []),
             this.houseOffItem('many-request', researchBridgeActionLabel(M.requestN(main.length), HOUSE_MANY_MARK.request),
-                names ? M.townNote(names.short) : undefined),
+                names ? M.townNote(names.note) : undefined),
             ...(noPic ? [this.houseOffItem('find', researchBridgeActionLabel(strings.houses.portrait.findTownN(noPic), 'house-picture'))] : []),
         ];
     },

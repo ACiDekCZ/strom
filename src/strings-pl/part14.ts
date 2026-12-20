@@ -219,6 +219,10 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 ancestors: 'domów przodków',
                 line: (g: string, n: string) => `domów linii ${g} ${n}`,
             },
+            note: {
+                ancestors: 'domy przodków',
+                line: (g: string, n: string) => `domy linii ${g} ${n}`,
+            },
         },
         loadMore: (n: number) => `Pokaż więcej (${n})`,
         townHouses: 'Domy w miejscowości ›',

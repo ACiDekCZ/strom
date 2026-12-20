@@ -16390,6 +16390,11 @@ const stringsEN = {
                 ancestors: 'ancestors’ houses',
                 line: (g: string, n: string) => `houses of line ${g} ${n}`,
             },
+            /** The view without its person as the subject of the town's note (many.townNote): its own form (de, pl). */
+            note: {
+                ancestors: 'ancestors’ houses',
+                line: (g: string, n: string) => `houses of line ${g} ${n}`,
+            },
         },
         loadMore: (n: number) => `Show more (${n})`,
         townHouses: 'Houses in this town ›',
@@ -32475,6 +32480,10 @@ const stringsCZ: StringsType = {
                 ancestors: 'domy předků',
                 line: (g: string, n: string) => `domy linie ${g} ${n}`,
             },
+            note: {
+                ancestors: 'domy předků',
+                line: (g: string, n: string) => `domy linie ${g} ${n}`,
+            },
         },
         loadMore: (n: number) => `Zobrazit další (${n})`,
         townHouses: 'Domy obce ›',
@@ -48434,6 +48443,10 @@ const stringsDE: StringsType = {
             short: {
                 ancestors: 'den Häusern der Vorfahren',
                 line: (g: string, n: string) => `den Häusern der Linie ${g} ${n}`,
+            },
+            note: {
+                ancestors: 'die Häuser der Vorfahren',
+                line: (g: string, n: string) => `die Häuser der Linie ${g} ${n}`,
             },
         },
         loadMore: (n: number) => `Weitere anzeigen (${n})`,
