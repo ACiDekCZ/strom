@@ -1612,6 +1612,8 @@ Sprawdza domy badania.
 - **Domyślnie:** zalecana, tylko w drzewie z numerami domów; około 1–2 min na 100 osób.
 - **W badaniu:** `strom house show`; domy ([S10](S10-houses.md)); kontrole domów w aplikacji [A5.10](#A5.10).
 - **Obowiązuje od:** aplikacja 3.33.0 (badanie 1.38.0)
+- **Od badania 1.45.0:** zadanie z zaakceptowanego ustalenia liczy się do domów i w **Kolejce** aplikacji stoi pod
+  **Domy** (aplikacja 3.40.0). <!-- zdroj: research:54b8a35f (nález L → kind house) · app:5b27feee (skupina z taskKind) · CHANGELOG.cs.md 3.40.0, výzkum 1.45.0 -->
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md L (i „a house with no position“) · src/core/health.ts AUDIT_CATALOG L per100 [1, 2], houses · app:5591f0d7 src/research-health-ai.ts HEALTH_AI_CATALOG L houses · strings.ts health.aiTypes.L (bez domu bez polohy) -->
 

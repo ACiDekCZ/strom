@@ -10,6 +10,7 @@ jest w aplikacji w oknie **Domy** i na stronie domu, w księdze i na stronach ro
 | Co | Aplikacja | Terminal |
 |---|---|---|
 | domy drzewa | okno **Domy** ([S10.2](#S10.2)), strona domu ([S10.3](#S10.3)) | `strom house list`, `strom house show` |
+| portrety domów według miejscowości | **Galeria** w oknie **Domy** ([S10.2.3](#S10.2.3)) | – |
 | historia jednego domu | **Ustal historię domu…** ([S10.4](#S10.4)) | `strom house request` ([S10.4.1](#S10.4.1)) |
 | domy same | **Badanie dla drzewa › Historia domów** ([S10.5.1](#S10.5.1)) | **Ustawienia › Historia domów w tym badaniu** |
 | własna kwerenda domu | **Przejmij kwerendę z pliku…** ([S10.8](#S10.8)) | `strom house import` |
@@ -143,6 +144,8 @@ domów w przeszłości się zmieniały; zapisy sprzed potwierdzonej zmiany numer
   ([S10.2.1](#S10.2.1)). Miejscowość z domami bez portretu ma w drzewie z badaniem, które można zmieniać, **⋯** przy
   nazwie: **Wyszukaj portrety** i **Utwórz zadania ręczne: zrzuty z panoramy** ([S10.3.6](#S10.3.6)). Przed nimi
   stoją **Wyszukaj położenie domów**, **Ustal historię domów…** i **Napisz opowieści o domach** ([S10.2.2](#S10.2.2)).
+- **Od aplikacji 3.40.0:** **Galeria** w nagłówku okna i przy miejscowości otwiera galerię portretów domów
+  ([S10.2.3](#S10.2.3)).
 
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
 
@@ -201,6 +204,47 @@ idą przez most bez okna terminala.
 - **Obowiązuje od:** aplikacja 3.39.0, badanie 1.44.0
 
 <!-- zdroj: app:2cf8bb41 src/ui/houses-ui.ts houseTownMenuItems (HOUSE_MANY_ORDER, houseManyFeature, housesReadOnly, isBrowse; AI značka researchBridgeActionLabel), askTownHousesMany (preview: true → showConfirm s body/alive/cost/queueTop, list skippedLead, checkbox top jen request, pak bez preview; none → toast), src/house-bridge.ts requestHousesMany (house.locate, house.requestMany, house.storyMany; po částech nad 100) · app:8e2e606d houseManyNoneText (reasonSentence) · strings.ts houses.many.* (locate, request, story, title, body, alive, cost, queueTop, top, topHint, go, skippedLead, reason, reasonSentence, none, toast) · research:618edd3f, cf8a5f9c src/commands/house.ts bulkHouses (locate|request|story, --town nebo domy, HOUSE_BULK_MAX = HOUSE_FIND_MAX 100, top = kind ≠ request || --next, previewHouses, --yes) · CHANGELOG.cs.md 3.39.0 „Dohledání portrétu domu a domy obce najednou“, research CHANGELOG 1.44.0 „Where the house stands“ · dirigent:spec/145 T18 -->
+
+<a id="S10.2.3"></a>
+### S10.2.3 Galeria domów
+
+**Galeria domów** pokazuje portrety domów ([S10.3.5](#S10.3.5)) według miejscowości, w kolejności okna **Domy**:
+miejscowości według liczby domów, potem według nazwy; w miejscowości domy w kolejności listy, domy poniżej progu
+([S10.1](#S10.1)) dopiero za pozostałymi. Dom bez portretu, który ma zapisany widok z góry, pokazuje ten widok.
+
+- **Co pokazuje:** na górze „12 domów ze zdjęciem w 3 miejscowościach” (przy jednej miejscowości „5 z 7 domów ze
+  zdjęciem”). Miejscowości bez domu ze zdjęciem w galerii nie ma; cała galeria je policzy („Pozostałe miejscowości bez
+  zdjęć domów: 2”). Pod miejscowością „2 domy bez zdjęcia” i w drzewie, które można zmieniać, **Przejrzyj domy
+  miejscowości**. Galeria bez zdjęcia: „Żaden dom nie ma jeszcze zdjęcia.” z **Otwórz listę Domy**.
+- **Powiększenie:** kliknięcie kafelka otwiera zdjęcie w dużym rozmiarze z ‹ › (także strzałkami i przesunięciem
+  palcem), z numerem domu, nazwą domu w cudzysłowie, autorem i źródłem oraz ze **Strona domu ›**; powrót z niej
+  prowadzi na ten sam kafelek. Duże zdjęcie to własne zdjęcie (najwyżej 1600 px, całe), inaczej zdjęcie badania,
+  z którego powstał portret (podgląd 512 px, gdy badanie działa), inaczej portret, najwyżej w podwójnej wielkości.
+- **Drukuj** i **Zapisz HTML:** zapis daje jeden plik z galerią i powiększeniami, bez stron domów („Jeden plik:
+  galeria i powiększenia. Stron domów w nim nie ma.”). W drzewie z obrazami tylko do użytku prywatnego okno **Zapisz
+  galerię domów** ma przełącznik **Także obrazy prywatne** (domyślnie wyłączony, [S10.7.4](#S10.7.4)).
+- **Co plik pomija:** plik ma tylko domy, które pokazują wyniki ([S10.10](#S10.10)): nie ma w nim domu tylko żyjących
+  osób lub ludzi z mniej więcej ostatnich 100 lat ani domu poniżej progu. Dom, który wyniki chronią, jest w nim bez
+  nazwy domu. Każdy dom ma obraz jak jego zapisana strona: obraz prywatny tylko z **Także obrazy prywatne**, inaczej
+  widok z góry, inaczej domu w pliku nie ma.
+- **Strony rodu:** mają pod **Indeksem domów** stronę **Galeria domów**, gdy w zestawie jest strona domu ze zdjęciem.
+  Ma te same domy i te same zdjęcia co strony domów zestawu, a więc i tę samą ochronę żyjących
+  ([S11](S11-protecting-living-people.md)); przy **Zdjęcia i portrety** ustawionym na **Bez**, przy **Tylko wzmianka
+  o domu, bez jego stron** i przy **Bez domów** zestaw jej nie ma. Prowadzi do niej wiersz „Galeria domów › 3 domy ze
+  zdjęciem” w indeksie domów i **Galeria domów ›** na stronie domu ze zdjęciem; numer domu w galerii jest odnośnikiem
+  do strony domu. W pliku każdy dom ma powiększenie (‹ ›, strzałki, przesunięcie palcem, **Zamknij**, **Strona
+  domu ›**). Prezent, zapisany HTML i ZIP dostają ją razem z zestawem.
+- **Mapa:** dymek domu z portretem pokazuje go jako pasek pod nagłówkiem; kliknięcie otwiera go w dużym rozmiarze jak
+  w galerii, tylko z tym domem (nazwa, źródło, **Strona domu ›**, bez licznika). Dom bez portretu paska nie ma.
+- **Granice:** **Przejrzyj domy miejscowości** tylko w drzewie, które można zmieniać, nie w drzewie tylko do odczytu
+  ani w trybie przeglądania. Otwarta galeria doda lub usunie kafelek, gdy portret domu zostanie zapisany lub usunięty.
+- **Obsługa:** aplikacja: **Akcje › Drzewo › Domy…** › **Galeria** w nagłówku okna i **Galeria** przy miejscowości
+  (na telefonie w **⋯** miejscowości); strona domu › **Galeria domów ›** pod portretem (galeria miejscowości domu z jego
+  kafelkiem, **Wszystkie miejscowości**); **Dla rodziny › Strony rodu** › **Indeks domów** › **Galeria domów ›**;
+  dymek domu na mapie.
+- **Obowiązuje od:** aplikacja 3.40.0
+
+<!-- zdroj: app:6b7c7a19 src/houses-gallery.ts galleryModel (pořadí seznamu Domy, pod prahem za, pohled shora O1, restTowns), galleryZoomSource (vlastní 1600 px, náhled výzkumu 512 px, capTwice), galleryOutputModel (jen domy se stránkou ve výstupu, obrázek houseFilePortrait) · 72e6e9b7 src/ui/houses-gallery-ui.ts (Galerie v hlavičce a u obce, Galerie domů › na stránce domu, zvětšení ‹ › šipky přejetí, Stránka domu ›, walk jen editable, Tisk, Uložit HTML s gallery-private), houses-gallery-html.ts · 5f1cd82a src/family-pages*.ts (PageKind housesGallery, galerie-domu, řádek rejstříku, Galerie domů › na stránce domu, zvětšení v souboru, zoomFamilyPagesGallery) · e24983d1 (telefon: ⋯ obce) · e35425c3 galleryFileModel (outputHouses, protectedHouseIds; prázdná galerie bez restTowns) · 551d27a8 mapa: galleryItemOf, pruh v bublině domu · strings.ts houses.gallery.* (action, title, lede, ledeTown, missing, restTowns, empty, openList, houseLink, saveTitle, saveFile, indexLine), houses.street.walk, houses.portrait.privateOut, familyPages.galleryTitle, townAll · CHANGELOG.cs.md 3.40.0 „Galerie domů“, „Portrét domu na mapě“ · dirigent:spec/145 T29 -->
 
 <a id="S10.3"></a>
 ## S10.3 Strona domu
@@ -427,6 +471,8 @@ powiększa; w powiększeniu można przełączyć **Portret · Całe zdjęcie**.
   portret domu…**, **Edytuj kadr portretu**, **Usuń portret**, **Przejmij zdjęcie domu**, **Wyszukaj portret
   domu** ([S10.3.6](#S10.3.6)).
 - **Obowiązuje od:** aplikacja 3.39.0 (przejęcie zdjęcia badanie 1.44.0)
+- **Od aplikacji 3.40.0:** pod portretem stoi **Galeria domów ›**, a dymek domu na mapie pokazuje portret jako pasek
+  pod nagłówkiem ([S10.2.3](#S10.2.3)).
 
 <!-- zdroj: app:e6b1954a (verze dat 31, portrét, zdroj, vlastní fotka, automatický portrét, POST /houses/picture) · 267b716d src/ui/portrait-picker-ui.ts, portrait-editor.ts, house-portrait-ui.ts (jeden krok zpět) · a6078140 hlavička, zvětšení, automatické portréty (po jednom, nejvýš 5 za minutu, ne ve stromu, který nejde měnit) · 5eb616d9 seznam Domy · 0ce14a33 výstupy (800 px, náhled 512, Fotky z webu ve výstupech) · d9352eb2 · strings.ts houses.portrait.*, portrait.fromComputer, fromDevice · CHANGELOG.cs.md 3.39.0 „Portrét domu“ · dirigent:spec/145 T14 -->
 
@@ -1067,6 +1113,8 @@ o nie poprosi.
   **Podarować rodowód** → **Położenie i mapa domów**, **Opowieści o domach z żyjącymi osobami**, **Ustawienia
   księgi…**, **Ustawienia stron…**.
 - **Obowiązuje od:** aplikacja 3.33.0
+- **Od aplikacji 3.40.0:** strony rodu ze stronami domów mają pod **Indeksem domów** stronę **Galeria domów**
+  z tymi samymi domami i zdjęciami ([S10.2.3](#S10.2.3)).
 
 <!-- zdroj: app:src/book-options.ts (book.dlg.kind.house, kindHint.house, chooseHouse, housesHistory, housesOther, dlg.houseScope, houseRecent, bookHouseRecent, parts.houses, parts.houseIndex, bookHouseDefaults, unavailable.houses, unavailable.houseIndexChapter, unavailable.houseIndex), src/book-houses.ts, src/book.ts houseOutputFilter, book.houseIndexProtected, src/lineage.ts case 'house' · src/family-pages.ts 709 outputHouses (overThreshold), src/ui/book-ui.ts 521 familyPages.housesRow, housesOpt.pages/mention/none · page.openInBook · commity 26a28e96, ffc93153, a9f8f9cd, d7db62b4, 5b4d880a, 230afefd, f5b46c5b, 8d93f0d5 · dirigent:spec/145 T6 · T3 poloha v knize: app:438de916 (book.houseChapterProtected) · T4 vyprávění v knize: app:d7f65e13 src/book-houses.ts · T8 koncept a fotky: app:45d99711 src/book-houses.ts picturesHtml, src/book.ts webPhotos, src/family-pages.ts webPhotos · nález N10 (výstupy podle prahu × kniha i s hotovou historií) · 1128: app:28099151 src/book.ts houseStoryForOutput (houseStoriesLiving), src/family-pages-html.ts setStoryHouses, src/ui/book-ui.ts book-house-stories · T10: app:51223455 src/ui/book-ui.ts book-house-maps (outputHouseLocation.housesSwitch; kniha bookHouseMapsState, stránky housesWithLocation), src/house-privacy.ts houseOutputFilter (locationBy manual|output), book.houseChapterProtected · app:6ec8204e src/gift-package.ts (env.pages, env.book z paměti knihy, houseMaps: settings.houseLocations), src/ui/gift-tree-ui.ts giftHouseShots (houseResearch () => null) · 3.33.0: app:a2df1910 src/gift-package.ts houseResearch (most, loadBookHouseResearch), houseShots s výsledky výzkumu (houseOutputFilter: user.location, jinak research.location), webPhotos a embedWeb podle Nastavení, houseStoriesLiving false · 3.35.0: app:d51df223 src/gift-package.ts (settings.photos: bez webových obrázků a výřezů; houseStoriesLiving z GiftSettings; kniha bookHouseDefaults finishedHouses), src/ui/gift-tree-ui.ts gift-house-stories (treeHasHouses, pages nebo book), pagesSettings, src/gift-memory.ts, src/__tests__/gift-houses-outputs.test.ts · CHANGELOG.cs.md 3.35.0 · dirigent:spec/145 T8 -->
 

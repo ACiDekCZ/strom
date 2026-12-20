@@ -732,6 +732,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S4.4.16 | S4-research-from-the-app.md | aplikace 3.38.0 | platí | Filtr v Čeká na vyřízení | The filter in Awaiting action | Der Filter in Wartet auf Bearbeitung | Filtr w Czeka na załatwienie |
 | S4.4.17 | S4-research-from-the-app.md | aplikace 3.38.0, výzkum 1.43.0 | platí | Výzkum u stromu › Agent, model a důkladnost | Research for this tree › Agent, model and thoroughness | Forschung für diesen Stammbaum › Agent, Modell und Gründlichkeit | Badanie dla drzewa › Agent, model i dokładność |
 | S4.4.18 | S4-research-from-the-app.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Odpovědět v aplikaci | Answering in the app | In der App antworten | Odpowiedź w aplikacji |
+| S4.4.19 | S4-research-from-the-app.md | aplikace 3.40.0 | platí | Úkoly pro agenta | Tasks for an agent | Aufgaben für einen Agenten | Zadania dla agenta |
 | S4.5 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Akce, které otevřou výzkum | Actions that open the research | Aktionen, die die Forschung öffnen | Działania, które otwierają badanie |
 | S4.5.1 | S4-research-from-the-app.md | aplikace 3.21.0 | platí | Značky akcí | Action marks | Marken der Aktionen | Oznaczenia działań |
 | S4.5.2 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Kde akce jsou | Where the actions are | Wo die Aktionen sind | Gdzie są działania |
@@ -829,6 +830,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S10.2 | S10-houses.md | aplikace 3.33.0 | platí | Okno Domy | The Houses window | Das Fenster Häuser | Okno Domy |
 | S10.2.1 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce na mapě | A town's houses on the map | Häuser eines Ortes auf der Karte | Domy miejscowości na mapie |
 | S10.2.2 | S10-houses.md | aplikace 3.39.0 | platí | Domy obce najednou: poloha, historie, vyprávění | A town's houses at once: locations, histories, stories | Häuser eines Ortes auf einmal: Lage, Geschichte, Erzählung | Domy miejscowości naraz: położenie, historia, opowieść |
+| S10.2.3 | S10-houses.md | aplikace 3.40.0 | platí | Galerie domů | House gallery | Häusergalerie | Galeria domów |
 | S10.3 | S10-houses.md | aplikace 3.33.0 | platí | Stránka domu | The house page | Die Hausseite | Strona domu |
 | S10.3.1 | S10-houses.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Mapa a poloha domu | Map and location of the house | Karte und Lage des Hauses | Mapa i położenie domu |
 | S10.3.2 | S10-houses.md | aplikace 3.33.0 | platí | Uložená stránka domu a ochrana lidí | The saved house page and protecting people | Die gespeicherte Hausseite und der Schutz von Personen | Zapisana strona domu i ochrona osób |

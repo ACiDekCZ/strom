@@ -1620,6 +1620,8 @@ Checks the research's houses.
 - **Default:** recommended, only in a tree with house numbers; about 1–2 min per 100 people.
 - **In the research:** `strom house show H…`; houses ([S10](S10-houses.md)); house checks in the app [A5.10](#A5.10).
 - **Since:** app 3.33.0 (research 1.38.0)
+- **From research 1.45.0:** a task from an accepted finding counts as a house task and in the app's **Queue** stands
+  under **Houses** (app 3.40.0). <!-- zdroj: research:54b8a35f (nález L → kind house) · app:5b27feee (skupina z taskKind) · CHANGELOG.cs.md 3.40.0, výzkum 1.45.0 -->
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md L (i „a house with no position“) · src/core/health.ts AUDIT_CATALOG L per100 [1, 2], houses · app:5591f0d7 src/research-health-ai.ts HEALTH_AI_CATALOG L houses · strings.ts health.aiTypes.L (bez domu bez polohy) -->
 

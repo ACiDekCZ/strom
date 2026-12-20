@@ -1701,6 +1701,8 @@ Prüft die Häuser der Forschung.
 - **In der Forschung:** `strom house show`; Häuser ([S10](S10-houses.md)); Prüfungen der Häuser in der App
   [A5.10](#A5.10).
 - **Gilt seit:** App 3.33.0 (Forschung 1.38.0)
+- **Ab Forschung 1.45.0:** eine Aufgabe aus einem angenommenen Befund zählt zu den Häusern und steht in der
+  **Warteschlange** der App unter **Häuser** (App 3.40.0). <!-- zdroj: research:54b8a35f (nález L → kind house) · app:5b27feee (skupina z taskKind) · CHANGELOG.cs.md 3.40.0, výzkum 1.45.0 -->
 
 <!-- zdroj: research:1b3685e0 assets/method/audit.md L (i „a house with no position“) · src/core/health.ts AUDIT_CATALOG L per100 [1, 2], houses · app:5591f0d7 src/research-health-ai.ts HEALTH_AI_CATALOG L houses · strings.ts health.aiTypes.L (bez domu bez polohy) -->
 
