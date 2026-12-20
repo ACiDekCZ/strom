@@ -191,7 +191,14 @@ describe('the map of research actions to their marks', () => {
         // A town's houses at once (spec 145 T18): their location, their histories, their stories – the agent's tasks
         // through the bridge, the AI badge alone (one house's history with the setting off stays the terminal's).
         for (const [label, action] of [[strings.houses.many.locate, 'house-locate'], [strings.houses.many.request, 'house-request-many'],
-            [strings.houses.many.story, 'house-story']] as const) {
+            [strings.houses.many.story, 'house-story'],
+            // With their counts in a town's ⋯ and over the view's houses in the bar's ⋯ (spec 145 T31 §2.2): the same groups.
+            [strings.houses.many.locateN(3), 'house-locate'], [strings.houses.many.requestN(3), 'house-request-many'],
+            [strings.houses.many.storyN(3), 'house-story'], [strings.houses.portrait.findTownN(3), 'house-picture'],
+            [strings.houses.many.shown.locate, 'house-locate'], [strings.houses.many.shown.request(9), 'house-request-many'],
+            [strings.houses.many.shown.story, 'house-story'], [strings.houses.many.shown.find, 'house-picture'],
+            // The dialog's confirm button (spec 145 T31 §2.3).
+            [strings.houses.many.go('request'), 'house-request-many']] as const) {
             expect(RESEARCH_BRIDGE_MARKS[action]).toBe('bridgeAgent');
             const html = researchBridgeActionLabel(label, action);
             expect(html).toContain('research-ai-badge');

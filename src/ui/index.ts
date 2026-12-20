@@ -461,6 +461,8 @@ export class UIClass {
      */
     /** The confirm dialog's checkbox as it was when confirmed (ConfirmOptions.checkbox). */
     confirmChecked = false;
+    /** The confirm dialog's `checkboxes` as they were when confirmed, by id (ConfirmOptions.checkboxes). */
+    confirmChecks: Record<string, boolean> = {};
     /** Settles the open "Couldn't connect to the research" dialog as Close (Escape). */
     researchConnectFailedResolve: (() => void) | null = null;
     weddingWitnessesPartnershipId: PartnershipId | null = null;

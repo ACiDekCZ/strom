@@ -99,14 +99,15 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         });
         const menu = await townMenu(page);
         const items = menu.locator('[role="menuitem"]');
-        await expect(items).toHaveText(['Look up house locations', 'Find the houses’ history…', 'Write stories about the houses',
-            'Look up portraits'].map(t => new RegExp(t.replace(/[…?]/g, '.'))));
+        // Each with the count of the town's houses it takes (spec 145 T31 §2.2).
+        await expect(items).toHaveText(['Look up house locations \\(\\d+\\)', 'Research the town’s houses \\(\\d+\\)…', 'Write stories about the houses \\(\\d+\\)',
+            'Look up portraits \\(\\d+\\)'].map(t => new RegExp(t)));
         await expect(menu.locator('.research-ai-badge')).toHaveCount(4);
         await expect(menu.locator('.research-open-mark')).toHaveCount(0);
         await menu.getByText('Look up house locations').click();
         await expect(page.locator('#confirm-title')).toHaveText('Look up house locations · Bělokamen');
         const msg = page.locator('#confirm-message');
-        await expect(msg).toContainText('The location is looked up for 2 houses that need it.');
+        await expect(msg).toContainText('The location is looked up for 2 houses in 1 town that need it.');
         await expect(msg).toContainText('1 house has a task in the queue already.');
         await expect(msg).toContainText('1 new research session, about');
         // Not measured yet: no price.
@@ -131,12 +132,12 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
             },
         });
         const menu = await townMenu(page);
-        await menu.getByText('Find the houses’ history…').click();
-        await expect(page.locator('#confirm-title')).toHaveText('Find the houses’ history · Bělokamen');
+        await menu.getByText('Research the town’s houses').click();
+        await expect(page.locator('#confirm-title')).toHaveText('Research the houses · Bělokamen');
         await expect(page.locator('#confirm-message')).toContainText('USD');
         await expect(page.locator('.confirm-list-lead')).toHaveText('Left out:');
-        await expect(page.locator('.confirm-list li')).toHaveText(['history finished already (again only one house at a time): 1']);
-        const box = page.locator('#confirm-check-input');
+        await expect(page.locator('.confirm-list li')).toHaveText(['research already done (again only one house at a time): 1']);
+        const box = page.locator('#confirm-check-top');
         await expect(box).toBeChecked();
         await expect(page.locator('.confirm-check-label')).toHaveText('On top of the queue');
         await box.uncheck();
@@ -155,7 +156,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         });
         const menu = await townMenu(page);
         await expect(menu.getByText('Look up house locations')).toHaveCount(0);
-        await expect(menu.getByText('Find the houses’ history…')).toHaveCount(0);
+        await expect(menu.getByText('Research the town’s houses')).toHaveCount(0);
         await menu.getByText('Write stories about the houses').click();
         await expect(toast(page, 'None of the town’s houses is ready for a story. History not researched yet: 2.')).toBeVisible();
         await expect(page.locator('#confirm-title')).toBeHidden();

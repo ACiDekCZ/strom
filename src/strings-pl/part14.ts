@@ -5,6 +5,9 @@
 import type { StringsType } from '../strings.js';
 import { capFirstPl, nPl, plPl } from './helpers.js';
 
+/** "w 1 miejscowości", "w 3 miejscowościach". */
+const townsInPl = (m: number): string => `w ${m} ${m === 1 ? 'miejscowości' : 'miejscowościach'}`;
+
 export const plPart14: Pick<StringsType, 'houses'> = {
     houses: {
         title: 'Domy',
@@ -69,6 +72,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             errHas: 'Dom ma już zapisane zdjęcie.',
             find: 'Wyszukaj portret domu',
             findTown: 'Wyszukaj portrety',
+            findTownN: (n: number) => `Wyszukaj portrety (${n})`,
             findTownTip: (n: number) => `Domy miejscowości bez portretu: ${n}`,
             findQueued: 'Wyszukiwanie portretu w kolejce.',
             findRunning: 'Wyszukiwanie portretu trwa.',
@@ -257,16 +261,37 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             locate: 'Wyszukaj położenie domów',
             request: 'Ustal historię domów…',
             story: 'Napisz opowieści o domach',
+            requestN: (n: number) => `Zbadaj domy miejscowości (${n})…`,
+            locateN: (n: number) => `Wyszukaj położenie domów (${n})`,
+            storyN: (n: number) => `Napisz opowieści o domach (${n})`,
+            townNote: (view: string) => `tylko ${view} w miejscowości`,
+            shown: {
+                request: (n: number) => `Zbadaj wyświetlone domy (${n})…`,
+                locate: 'Wyszukaj położenie wyświetlonych domów',
+                find: 'Wyszukaj portrety wyświetlonych domów',
+                story: 'Napisz opowieści o wyświetlonych domach',
+                note: (view: string, m: number) => `${view} · ${nPl(m, 'miejscowość', 'miejscowości', 'miejscowości')}`,
+                noteSearch: (view: string) => `${view} · bez względu na wyszukiwanie`,
+            },
+            verb: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Wyszukaj położenie domów'
+                : kind === 'request' ? 'Zbadaj domy' : 'Napisz opowieści o domach',
             title: (what: string, town: string) => `${what} · ${town}`,
             locateOne: 'Wyszukaj położenie domu',
             locateOneBody: 'Położenie domu zostanie wyszukane.',
             locateOneAlive: 'Dom ma już zadanie w kolejce.',
             locateOneToast: 'Wyszukanie położenia domu w kolejce.',
             locateOneNone: (reason: string) => reason ? `Położenie domu nie jest wyszukiwane: ${reason}.` : 'Położenie domu nie wymaga wyszukania.',
-            body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
-                ? `Położenie zostanie wyszukane dla ${nPl(n, 'domu', 'domów', 'domów')}, które go potrzebują.`
-                : kind === 'request' ? `Historia zostanie ustalona dla ${nPl(n, 'domu', 'domów', 'domów')}; sąsiednie domy jednej rodziny idą razem.`
-                    : `Opowieść zostanie napisana dla ${nPl(n, 'domu', 'domów', 'domów')} z gotową historią i bez opowieści.`,
+            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+                ? `Położenie zostanie wyszukane dla ${nPl(n, 'domu', 'domów', 'domów')} ${townsInPl(m)}, które go potrzebują.`
+                : kind === 'request' ? `Badanie zbada ${nPl(n, 'dom', 'domy', 'domów')} ${townsInPl(m)}: historię, położenie i wygląd; sąsiednie domy jednej rodziny zostaną opracowane razem.`
+                    : `Opowieść zostanie napisana dla ${nPl(n, 'domu', 'domów', 'domów')} ${townsInPl(m)} z gotową historią i bez opowieści.`,
+            big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
+                `Duża praca: ${nPl(n, 'dom', 'domy', 'domów')} ${townsInPl(m)}, ${nPl(t, 'nowa sesja', 'nowe sesje', 'nowych sesji')} badania, około ${dur} pracy agenta${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            below: (n: number) => `Także domy poniżej progu (${n})`,
+            belowHint: (n: number, t: number, dur: string, usd: string | null) =>
+                `Badanie nie bierze ich samo. Z nimi ${nPl(n, 'dom', 'domy', 'domów')}, ${nPl(t, 'sesja', 'sesje', 'sesji')}, około ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            topBigHint: 'Tyle pracy na początku kolejki odsunęłoby pozostałe zadania badania.',
+            unknownAfter: 'Dom nieznany badaniu został dodany w drzewie; po wysłaniu zmian do badania działanie go uwzględni.',
             alive: (n: number) => `${nPl(n, 'dom ma', 'domy mają', 'domów ma')} już zadanie w kolejce.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
                 ? `${nPl(tasks, 'nowa sesja', 'nowe sesje', 'nowych sesji')} badania, około ${dur}${usd ? ` (≈ ${usd} USD)` : ''}. Korzysta z subskrypcji AI agenta badania.`
@@ -274,13 +299,13 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             queueTop: 'Zadania trafią przez most na początek kolejki badania, bez okna terminala.',
             top: 'Na początek kolejki',
             topHint: 'W przeciwnym razie w zwykłej kolejności.',
-            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Wyszukaj' : kind === 'request' ? 'Ustal historię' : 'Napisz',
+            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Wyszukaj' : kind === 'request' ? 'Zbadaj' : 'Napisz',
             skippedLead: 'Pominięte:',
             reason: (code: string) => ({
                 'house.located': 'położenie już znane',
                 'house.locate.nonew': 'wcześniej nie znaleziono, od tego czasu nic nowego',
-                'house.locate.history': 'historia domu czekająca w kolejce wyszuka też jego położenie',
-                'house.done': 'historia już gotowa (ponownie tylko pojedynczo)',
+                'house.locate.history': 'badanie domu czekające w kolejce znajdzie też jego położenie',
+                'house.done': 'badanie już gotowe (ponownie tylko pojedynczo)',
                 'house.story.early': 'historia jeszcze nie zbadana',
                 'house.story.has': 'opowieść już jest (nowa wersja pojedynczo)',
                 'house.story.none': 'brak zapisu o domu',
@@ -289,9 +314,13 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             } as Record<string, string>)[code] ?? 'inny powód',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirstPl(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Żaden dom miejscowości nie potrzebuje wyszukania położenia.'
-                : kind === 'request' ? 'Żaden dom miejscowości nie potrzebuje ustalenia historii.'
-                    : 'Żaden dom miejscowości nie jest gotowy na opowieść.',
+            none: (kind: 'locate' | 'request' | 'story', shown = false) => shown
+                ? (kind === 'locate' ? 'Żaden z wyświetlonych domów nie potrzebuje wyszukania położenia.'
+                    : kind === 'request' ? 'Żaden z wyświetlonych domów nie potrzebuje zbadania.'
+                        : 'Żaden z wyświetlonych domów nie jest gotowy na opowieść.')
+                : kind === 'locate' ? 'Żaden dom miejscowości nie potrzebuje wyszukania położenia.'
+                    : kind === 'request' ? 'Żaden dom miejscowości nie potrzebuje ustalenia historii.'
+                        : 'Żaden dom miejscowości nie jest gotowy na opowieść.',
             toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Wyszukanie położenia w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`
                 : kind === 'request' ? `Historia domów w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`

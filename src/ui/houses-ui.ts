@@ -19,7 +19,8 @@ import {
     type HouseFact, type HouseNumber, type ResearchHouseNumber, type TreeHouse,
 } from '../houses.js';
 import {
-    houseFormerNumbers, houseGroupIds, houseInView, houseMatches, houseSearchText, houseTownGroups, housesViewSet, mergeHouseChanges,
+    houseFormerNumbers, houseGroupIds, houseInView, houseMatches, houseSearchText, houseTownGroups, housesActionScope, housesByThreshold,
+    housesViewSet, mergeHouseChanges,
     readHousesSort, splitHouseChanges, type HouseDoneOf, type HousesFilter, type HousesSort, type HousesView, type HousesViewSet,
     type HouseTownGroup,
 } from '../houses-view.js';
@@ -36,7 +37,7 @@ import {
 } from '../house-bridge.js';
 import { runBusy } from './busy.js';
 import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
-import { researchBridgeActionLabel } from './research-open-mark.js';
+import { researchBridgeActionLabel, researchBridgeAgentLabel } from './research-open-mark.js';
 import { houseRequestCostText } from './house-request-ui.js';
 import { imgSrcAttr } from '../image-src.js';
 import { autoPortraitNeed } from '../house-portrait-auto.js';
@@ -74,12 +75,25 @@ export interface HouseResearchNumber extends ResearchHouseNumber {
     id?: string;
 }
 
-/** A row of a house's ⋯ menu. */
 /** The town's houses at once in the order of its ⋯ (spec 145 T18). */
 export const HOUSE_MANY_ORDER: readonly HouseManyKind[] = ['locate', 'request', 'story'];
 
 /** Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge. */
-const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
+export const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
+
+/** From so many new sessions of the research an action over many houses is a big job (spec 145 T31 §2.3). */
+export const HOUSES_BIG_TASKS = 20;
+
+/** What an action over many houses takes (spec 145 T31 §2): the view's houses of one town, or every one shown. */
+export type HousesManyScope = { townKey: string } | { shown: true };
+
+/** How many houses of a scope each action would take (its label's count; 0: the action is not offered). */
+export interface HousesManyCounts {
+    request: number;
+    locate: number;
+    story: number;
+    find: number;
+}
 
 /** A town's houses at once or one house (spec 145 T18): the research asked, the opener busy meanwhile. */
 function houseManyAsk(b: { base: string; features: readonly string[] }, kind: HouseManyKind, refs: readonly string[],
@@ -107,16 +121,19 @@ export function houseManySkippedLines(skipped: readonly HouseTaskSkipped[]): str
 }
 
 /** "Nothing to do" of a town's houses at once: its sentence, then each reason a sentence of its own ("History not researched yet: 2."). */
-export function houseManyNoneText(kind: HouseManyKind, skipped: readonly HouseTaskSkipped[]): string {
+export function houseManyNoneText(kind: HouseManyKind, skipped: readonly HouseTaskSkipped[], shown = false): string {
     const M = strings.houses.many;
-    return [M.none(kind), ...houseManySkippedCounts(skipped).map(([reason, n]) => M.reasonSentence(reason, n))].join(' ');
+    return [M.none(kind, shown), ...houseManySkippedCounts(skipped).map(([reason, n]) => M.reasonSentence(reason, n))].join(' ');
 }
 
+/** A row of a house's ⋯ menu. */
 export interface HouseMenuItem {
     key: string;
     label: string;
     /** The label as markup (a research action with its mark), in place of `label`. */
     html?: string;
+    /** A quiet second line under the label (spec 145 T31 §2.2: what part of the houses it takes). */
+    note?: string;
     /** The tooltip. */
     title?: string;
     run: () => void;
@@ -451,6 +468,9 @@ export const housesMethods = uiModule({
             state.shown.clear();
             this.renderHousesList();
         };
+        // The bar's ⋯ (spec 145 T31 §2.2): the actions over every house of the view.
+        const barMore = overlay.querySelector('#houses-bar-more') as HTMLButtonElement | null;
+        if (barMore) barMore.onclick = () => this.openHousesBarMenu(barMore);
         const view = overlay.querySelector('#houses-view') as HTMLSelectElement;
         view.onchange = () => {
             if (!state) return;
@@ -671,6 +691,15 @@ export const housesMethods = uiModule({
         // "Gallery" at the heading (spec 145 T29 §3): when a house of the window has a portrait.
         const galleryBtn = document.getElementById('houses-head-gallery');
         if (galleryBtn) galleryBtn.hidden = !state.pics;
+        // The houses the actions take (spec 145 T31 §2.1): the view and the chips, not the search; one pass for every
+        // town, from the window's own houses (nothing collected for a drawing of the list, 1214).
+        const scope = housesActionScope(state.houses, filter, doneOf);
+        const scopeByTown = new Map<string, TreeHouse[]>();
+        for (const h of scope) {
+            const town = scopeByTown.get(h.townKey);
+            if (town) town.push(h); else scopeByTown.set(h.townKey, [h]);
+        }
+        this.renderHousesBarMore(scope.length > 0);
         if (result.groups.length === 0) {
             const btn = (cls: string, label: string): string => `<button type="button" class="secondary ${cls}">${this.escapeHtml(label)}</button>`;
             // The view has no house at all (spec 145 T31 §1.6): say so, and offer every house.
@@ -692,25 +721,19 @@ export const housesMethods = uiModule({
         const onMap = this.townsWithHousePointNow();
         // The research's list of houses read (or asked for) once for the whole list, not for each row (1214).
         this.houseStatesSync();
-        // The towns' houses without a portrait in one pass over the window's houses: a town's ⋯ asks for them
-        // (spec 145 T15), and asking `collectHouses` for each town took seconds in a big tree (1214).
-        const noPortrait = new Map<string, TreeHouse[]>();
-        // The towns with a house picture: their "Gallery" (spec 145 T29 §3), in the same pass.
+        // The towns with a house picture: their "Gallery" (spec 145 T29 §3), in one pass over the window's houses
+        // (asking `collectHouses` for each town took seconds in a big tree, 1214).
         const withPortrait = new Set<string>();
-        for (const h of state.houses) {
-            if (data.houses?.[h.id]?.portrait) { withPortrait.add(h.townKey); continue; }
-            const town = noPortrait.get(h.townKey);
-            if (town) town.push(h); else noPortrait.set(h.townKey, [h]);
-        }
-        // "Go through the town's houses (N)" (spec 145 T28 §4): counted in the same one pass, the research read only
-        // from what is already here (no reading for a drawing of the list).
+        for (const h of state.houses) if (data.houses?.[h.id]?.portrait) withPortrait.add(h.townKey);
+        // "Go through the town's houses (N)" (spec 145 T28 §4, T31 §2.1: the view's houses): counted in one pass, the
+        // research read only from what is already here (no reading for a drawing of the list).
         const walkCount = new Map<string, number>();
         if (!DataManager.housesReadOnly() && !DataManager.isBrowse()) {
             const researchOf = this.houseWalkResearchOf();
-            for (const h of houseWalkHouses(state.houses, data, researchOf)) walkCount.set(h.townKey, (walkCount.get(h.townKey) ?? 0) + 1);
+            for (const h of houseWalkHouses(scope, data, researchOf)) walkCount.set(h.townKey, (walkCount.get(h.townKey) ?? 0) + 1);
         }
         list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '', onMap.has(g.townKey),
-            noPortrait.get(g.townKey) ?? [], walkCount.get(g.townKey) ?? 0, withPortrait.has(g.townKey))).join('');
+            scopeByTown.get(g.townKey) ?? [], walkCount.get(g.townKey) ?? 0, withPortrait.has(g.townKey))).join('');
         this.watchHousesLoadMore(list);
     },
 
@@ -750,10 +773,10 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13); `noPortrait`:
-     * its houses without a portrait (every one, not only those the filter shows), for its ⋯ (spec 145 T15).
+     * A town's group; `onMap`: a house of it has a point ("On the map" at its heading, spec 145 T13); `inView`: the
+     * town's houses its ⋯ takes (the view and the chips, not the search, spec 145 T31 §2.1).
      */
-    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, noPortrait?: readonly TreeHouse[], walkN?: number, pic = false): string {
+    renderHouseTown(g: HouseTownGroup, district: string, onMap = false, inView?: readonly TreeHouse[], walkN?: number, pic = false): string {
         if (!state) return '';
         const s = strings.houses;
         const closed = state.closedTowns.has(g.townKey);
@@ -789,7 +812,7 @@ export const housesMethods = uiModule({
                     </button>
                     ${onMap ? `<button type="button" class="house-town-map" aria-label="${this.escapeHtml(s.townOnMapAria(g.town))}" title="${this.escapeHtml(s.townOnMapAria(g.town))}">${this.escapeHtml(s.page.onMap)}</button>` : ''}
                     ${pic ? `<button type="button" class="house-town-gal" aria-label="${this.escapeHtml(s.gallery.townAria(g.town))}" title="${this.escapeHtml(s.gallery.townAria(g.town))}">${this.escapeHtml(s.gallery.action)}</button>` : ''}
-                    ${((work) => work || pic ? `<button type="button" class="house-more-btn house-town-more${work ? '' : ' house-town-more--narrow'}" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : '')(this.houseTownWorkItems(g.townKey, null, noPortrait, walkN).length > 0)}
+                    ${((work) => work || pic ? `<button type="button" class="house-more-btn house-town-more${work ? '' : ' house-town-more--narrow'}" aria-haspopup="menu" aria-expanded="false" aria-label="${this.escapeHtml(s.rowMenu(g.town))}">⋯</button>` : '')(this.houseTownWorkItems(g.townKey, null, inView, walkN).length > 0)}
                 </div>
                 ${closed ? '' : `<div class="house-town-list">${rows}${rest > 0 ? this.loadMoreHtml(g.townKey, rest) : ''}</div>${more}`}
             </section>`;
@@ -1165,23 +1188,85 @@ export const housesMethods = uiModule({
     /**
      * The houses "Go through the town's houses" visits (spec 145 T28 §4): every house of the town with a point and
      * without a portrait or with the view from above alone, in the list's order (the window's sort), the houses below
-     * the threshold after.
+     * the threshold after; only the houses of the view and the chips (spec 145 T31 §2.1).
      */
     houseWalkHouses(townKey: string): TreeHouse[] {
         const doneOf = this.houseDoneOf() ?? undefined;
         const sort = this.housesWindowSort();
-        return houseWalkHouses(this.houseTownAll(townKey), DataManager.getData(), this.houseWalkResearchOf(), sort, doneOf);
+        return houseWalkHouses(this.houseTownInView(townKey), DataManager.getData(), this.houseWalkResearchOf(), sort, doneOf);
+    },
+
+    /** The window's view and chips as the actions take them (spec 145 T31 §2.1): never its search. */
+    housesActionFilter(): Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched'> {
+        if (!state) return { onlyHistory: false };
+        const view = state.view;
+        const viewSet = state.viewSet;
+        return {
+            onlyHistory: state.filter.onlyHistory,
+            ...(state.filter.researched ? { researched: true } : {}),
+            ...(view.kind === 'all' ? {} : { inView: (h: TreeHouse) => houseInView(h, view, viewSet) }),
+        };
+    },
+
+    /**
+     * A town's houses its ⋯ takes (spec 145 T31 §2.1): those of the view that pass the chips ("With history",
+     * "Researched"), not the search; every house of the town without the window. Reads only the window's houses.
+     */
+    houseTownInView(townKey: string): TreeHouse[] {
+        if (!state) return this.houseTownAll(townKey);
+        return housesActionScope(state.houses, this.housesActionFilter(), this.houseDoneOf(), townKey);
+    },
+
+    /** Every house of the view the bar's ⋯ takes (spec 145 T31 §2.1): the view and the chips across the towns, not the search. */
+    housesShownInView(): TreeHouse[] {
+        if (!state) return [];
+        return housesActionScope(state.houses, this.housesActionFilter(), this.houseDoneOf());
+    },
+
+    /** The houses of a scope of an action over many houses. */
+    housesOfScope(scope: HousesManyScope): TreeHouse[] {
+        return 'townKey' in scope ? this.houseTownInView(scope.townKey) : this.housesShownInView();
+    },
+
+    /** The scope's name after a dialog's title: the town, or the view ("Ancestors' houses: Kvido Ostružník", "All houses"). */
+    housesScopeName(scope: HousesManyScope): string {
+        if ('townKey' in scope) return this.houseTownName(scope.townKey);
+        if (!state) return strings.houses.view.all;
+        return housesViewNames(state.view, this.housesHomeName(), state.lines)?.option ?? strings.houses.view.all;
+    },
+
+    /**
+     * How many of the houses an action takes (`main` of housesByThreshold) need it (spec 145 T31 §2.2): the research of
+     * each of them, the location of those without a point, a story of those researched without one, a portrait of those
+     * without one. Only what the research can do is counted.
+     */
+    housesManyCounts(main: readonly TreeHouse[]): HousesManyCounts {
+        const out: HousesManyCounts = { request: 0, locate: 0, story: 0, find: 0 };
+        const b = this.houseResearchBridge();
+        if (!b) return out;
+        const data = DataManager.getData();
+        if (houseManyFeature(b.features, 'request')) out.request = main.length;
+        if (houseManyFeature(b.features, 'locate')) out.locate = main.filter(h => !this.houseLocated(h)).length;
+        if (houseManyFeature(b.features, 'story')) {
+            out.story = main.filter(h => {
+                const row = this.houseResearchRow(h);
+                return row?.state === 'done' && !row.storyState?.status;
+            }).length;
+        }
+        if (houseFeature(b.features, 'house.findPicture')) out.find = main.filter(h => !data.houses?.[h.id]?.portrait).length;
+        return out;
     },
 
     /**
      * A town's ⋯ (spec 145 T15, T18, T28 §4), in a tree that can be changed: first "Go through the town's houses (N)"
      * (with or without a research, no mark: it stays in the app); with a research that can, each only with its
-     * feature: "Look up house locations", "Find the houses' history…", "Write stories about the houses" (the town's
-     * houses at once, a dialog from the research's preview first) and "Look up portraits" of its houses without one
-     * (all the agent's work through the bridge: the AI badge alone). The person's manual tasks of panorama snapshots
-     * are gone (spec 145 T28 §5): saving a portrait closes an open one. `walkN`: the walk's count when known.
+     * feature: "Look up house locations", "Research the town's houses…", "Write stories about the houses" (the
+     * view's houses of the town at once, a dialog from the research's preview first) and "Look up portraits" of its
+     * houses without one (all the agent's work through the bridge: the AI badge alone). The person's manual tasks of
+     * panorama snapshots are gone (spec 145 T28 §5): saving a portrait closes an open one. `inView`: the town's houses
+     * of the view when known (houseTownInView), `walkN`: the walk's count when known.
      */
-    houseTownMenuItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
+    houseTownMenuItems(townKey: string, opener?: HTMLElement | null, inView?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
         // On a phone the town's "Gallery" has no room at its heading (spec 145 T29 §3, B05): the ⋯'s first item, in a
         // tree that cannot be changed too.
         const data = DataManager.getData();
@@ -1189,11 +1274,14 @@ export const housesMethods = uiModule({
             && this.houseTownAll(townKey).some(h => !!data.houses?.[h.id]?.portrait)
             ? [{ key: 'gallery', label: strings.houses.gallery.title, run: () => this.openHousesGallery({ town: townKey, parent: MODAL_ID }) }]
             : [];
-        return [...gallery, ...this.houseTownWorkItems(townKey, opener, noPortrait, walkN)];
+        return [...gallery, ...this.houseTownWorkItems(townKey, opener, inView, walkN)];
     },
 
-    /** A town's ⋯ without the phone's "Gallery": what can be done with its houses (none in a tree that cannot change). */
-    houseTownWorkItems(townKey: string, opener?: HTMLElement | null, noPortrait?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
+    /**
+     * A town's ⋯ without the phone's "Gallery": what can be done with the view's houses of the town (spec 145 T31
+     * §2.2), each research action with its count (none offered at 0); nothing in a tree that cannot change.
+     */
+    houseTownWorkItems(townKey: string, opener?: HTMLElement | null, inView?: readonly TreeHouse[], walkN?: number): HouseMenuItem[] {
         if (DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
         const n = walkN ?? this.houseWalkHouses(townKey).length;
         const PT = strings.houses.portrait;
@@ -1207,18 +1295,77 @@ export const housesMethods = uiModule({
         const many = HOUSE_MANY_ORDER.filter(k => houseManyFeature(b.features, k));
         if (!find && !many.length) return walk;
         const M = strings.houses.many;
-        // A town of the list has houses: no need to count them for the button.
-        const items: HouseMenuItem[] = [...walk, ...many.map(kind => ({
-                key: `many-${kind}`, label: '', html: researchBridgeActionLabel(M[kind], HOUSE_MANY_MARK[kind]),
-                run: () => { void this.askTownHousesMany(townKey, kind, opener); },
-            }))];
-        if (!find) return items;
-        const houses = noPortrait ?? this.houseTownWithoutPortrait(townKey);
-        if (!houses.length) return items;
+        const { main } = housesByThreshold(inView ?? this.houseTownInView(townKey));
+        const counts = this.housesManyCounts(main);
+        const scope: HousesManyScope = { townKey };
+        // "only the ancestors' houses in the town": the history's second line, not for "All houses".
+        const names = state ? housesViewNames(state.view, this.housesHomeName(), state.lines) : null;
+        const label = { locate: M.locateN, request: M.requestN, story: M.storyN } as const;
+        const items: HouseMenuItem[] = [...walk, ...many.filter(kind => counts[kind] > 0).map(kind => ({
+            key: `many-${kind}`, label: '', html: researchBridgeActionLabel(label[kind](counts[kind]), HOUSE_MANY_MARK[kind]),
+            ...(kind === 'request' && names ? { note: M.townNote(names.short) } : {}),
+            run: () => { void this.askHousesMany(scope, kind, opener); },
+        }))];
+        if (!find || !counts.find) return items;
         return [
             ...items,
-            { key: 'find', label: '', html: researchBridgeActionLabel(PT.findTown, 'house-picture'), run: () => { void this.askTownPortraitFind(townKey, opener); } },
+            { key: 'find', label: '', html: researchBridgeActionLabel(PT.findTownN(counts.find), 'house-picture'), run: () => { void this.askPortraitFindMany(scope, opener); } },
         ];
+    },
+
+    /**
+     * The bar's ⋯ over every house of the view (spec 145 T31 §2.2): the same four actions as a town's ⋯; with "Research
+     * the houses shown (N)…" a second line naming the view and its towns (or saying the search does not count).
+     */
+    housesBarItems(opener?: HTMLElement | null): HouseMenuItem[] {
+        if (!state || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
+        const b = this.houseResearchBridge();
+        if (!b) return [];
+        const M = strings.houses.many;
+        const houses = this.housesShownInView();
+        if (!houses.length) return [];
+        const { main } = housesByThreshold(houses);
+        const counts = this.housesManyCounts(main);
+        const scope: HousesManyScope = { shown: true };
+        const view = this.housesScopeName(scope);
+        const towns = new Set(houses.map(h => h.townKey)).size;
+        const note = state.filter.query.trim() ? M.shown.noteSearch(view) : M.shown.note(view, towns);
+        const items: HouseMenuItem[] = [];
+        if (counts.request) {
+            items.push({ key: 'many-request', label: '', html: researchBridgeActionLabel(M.shown.request(counts.request), HOUSE_MANY_MARK.request),
+                note, run: () => { void this.askHousesMany(scope, 'request', opener); } });
+        }
+        if (houseManyFeature(b.features, 'locate') && main.length) {
+            items.push({ key: 'many-locate', label: '', html: researchBridgeActionLabel(M.shown.locate, HOUSE_MANY_MARK.locate),
+                run: () => { void this.askHousesMany(scope, 'locate', opener); } });
+        }
+        if (counts.find) {
+            items.push({ key: 'find', label: '', html: researchBridgeActionLabel(M.shown.find, 'house-picture'),
+                run: () => { void this.askPortraitFindMany(scope, opener); } });
+        }
+        if (houseManyFeature(b.features, 'story') && main.length) {
+            items.push({ key: 'many-story', label: '', html: researchBridgeActionLabel(M.shown.story, HOUSE_MANY_MARK.story),
+                run: () => { void this.askHousesMany(scope, 'story', opener); } });
+        }
+        return items;
+    },
+
+    /**
+     * The bar's ⋯ (spec 145 T31 §2.2, §4): only with a research that can do one of its actions, in a tree that can
+     * change, and with a house of the view; hidden otherwise.
+     */
+    renderHousesBarMore(any: boolean): void {
+        const btn = document.getElementById('houses-bar-more');
+        if (!btn) return;
+        const b = any && !DataManager.housesReadOnly() && !DataManager.isBrowse() ? this.houseResearchBridge() : null;
+        btn.hidden = !b || !(houseFeature(b.features, 'house.findPicture') || HOUSE_MANY_ORDER.some(k => houseManyFeature(b.features, k)));
+    },
+
+    /** The bar's ⋯ opened: its actions over the houses shown. */
+    openHousesBarMenu(btn: HTMLElement): void {
+        const items = this.housesBarItems(btn);
+        if (!items.length) return;
+        this.openHousesMenu(btn, strings.houses.many.barMore, [items]);
     },
 
     /** Every house of a town (not only those the filter shows), as houseTownWithoutPortrait collects them. */
@@ -1227,44 +1374,112 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * A town's houses at once (spec 145 T18): the research's preview first (`preview: true`, nothing written): how
-     * many houses get work, how many sessions, the time and, once measured, the price, the houses left out by their
-     * reason. Nothing to do: a sentence, not an error. On a yes the same body without the preview; the histories go on
-     * top of the queue when "On top of the queue" stays ticked.
+     * Many houses at once (spec 145 T18, T31 §2.3): the view's houses of a town or every one shown. The research's
+     * preview first (`preview: true`, nothing written) of the houses over the threshold and, when the scope has houses
+     * below it too, a second one with them at the same time: how many houses in how many towns get work, the sessions,
+     * the time and, once measured, the price ("A big job" first from 20 sessions), the houses left out by their reason.
+     * "On top of the queue" (the research, ticked unless a big job) and "Houses below the threshold too" (unticked;
+     * the message then says the second preview's numbers). Nothing to do: a sentence, not an error. On a yes the same
+     * houses without the preview.
      */
-    async askTownHousesMany(townKey: string, kind: HouseManyKind, opener?: HTMLElement | null): Promise<void> {
+    async askHousesMany(scope: HousesManyScope, kind: HouseManyKind, opener?: HTMLElement | null): Promise<void> {
         const b = this.houseResearchBridge();
-        if (!b || !houseManyFeature(b.features, kind) || DataManager.housesReadOnly()) return;
-        const houses = this.houseTownAll(townKey);
-        const { refs } = this.houseTaskRefs(houses);
-        if (!refs.length) return;
+        if (!b || !houseManyFeature(b.features, kind) || DataManager.housesReadOnly() || DataManager.isBrowse()) return;
+        const { main, extra } = housesByThreshold(this.housesOfScope(scope));
+        // Each house's reference for the research and its town (the towns a preview's houses lie in).
+        const refTown = new Map<string, string>();
+        const refsOf = (houses: readonly TreeHouse[]): string[] => {
+            const out = new Set<string>();
+            for (const h of houses) {
+                const row = this.houseResearchRow(h);
+                if (row?.id && !refTown.has(row.id)) refTown.set(row.id, h.townKey);
+                for (const ref of this.houseTaskRefs([h]).refs) {
+                    if (!refTown.has(ref)) refTown.set(ref, h.townKey);
+                    out.add(ref);
+                }
+            }
+            return [...out];
+        };
+        const refsMain = refsOf(main);
+        const inMain = new Set(refsMain);
+        const refsAll = extra.length ? [...refsMain, ...refsOf(extra).filter(r => !inMain.has(r))] : refsMain;
+        if (!refsMain.length) return;
         const M = strings.houses.many;
-        const ask = (preview: boolean, top?: boolean): Promise<HouseManyResult | undefined> => houseManyAsk(b, kind, refs, opener, preview, top);
-        const preview = await ask(true);
-        if (!preview) return;
+        const shown = 'shown' in scope;
+        const send = (refs: readonly string[], preview: boolean, top?: boolean): Promise<HouseManyResult> =>
+            requestHousesMany(b.base, kind, refs, b.features, { preview, ...(top !== undefined ? { top } : {}) });
+        // Both previews at once: the second one's numbers are the checkbox's hint as soon as the dialog opens.
+        const both = (): Promise<[HouseManyResult, HouseManyResult | null]> =>
+            Promise.all([send(refsMain, true), refsAll.length > refsMain.length ? send(refsAll, true) : Promise.resolve(null)]);
+        const got = opener?.isConnected
+            ? await runBusy(opener, both, { label: strings.busy.generic, kind: 'write' })
+            : await both();
+        if (!got) return;
+        const [preview, previewAll] = got;
         if (!preview.ok) { this.houseTasksRefused(preview); return; }
-        const n = preview.houses.length + preview.alive.length;
-        const reasons = houseManySkippedLines(preview.skipped);
-        if (!n) {
-            this.showToast(houseManyNoneText(kind, preview.skipped), 6000);
+        const all = previewAll?.ok ? previewAll : null;
+        type Ok = Extract<HouseManyResult, { ok: true }>;
+        const count = (p: Ok): number => p.houses.length + p.alive.length;
+        const n = count(preview);
+        const nAll = all ? count(all) : 0;
+        if (!n && !nAll) {
+            this.showToast(houseManyNoneText(kind, preview.skipped, shown), 6000);
             return;
         }
-        const e = preview.estimate;
-        const cost = M.cost(preview.tasks, houseWorkDuration(e.minutes), e.usd !== undefined ? houseUsd(e.usd) : null);
-        const message = [M.body(kind, n), preview.alive.length ? M.alive(preview.alive.length) : '', cost,
-            kind === 'request' ? '' : M.queueTop].filter(Boolean).join(' ');
-        const town = houses[0]!.ref.town;
-        const ok = await this.showConfirm(message, M.title(M[kind].replace(/…$/, ''), town), {
+        const usdOf = (p: Ok): string | null => p.estimate.usd !== undefined ? houseUsd(p.estimate.usd) : null;
+        const big = (p: Ok): boolean => p.tasks >= HOUSES_BIG_TASKS;
+        const messageOf = (p: Ok): string => {
+            const k = count(p);
+            // A house the research names by its key: its town is the key's first part.
+            const towns = new Set([...p.houses, ...p.alive].map(r => refTown.get(r) ?? (r.includes('|') ? houseTownKey(r as HouseId) : '')).filter(Boolean)).size || 1;
+            const dur = houseWorkDuration(p.estimate.minutes);
+            return [big(p) ? M.big(k, towns, p.tasks, dur, usdOf(p)) : '', M.body(kind, k, towns), p.alive.length ? M.alive(p.alive.length) : '',
+                M.cost(p.tasks, dur, usdOf(p)), kind === 'request' ? '' : M.queueTop].filter(Boolean).join(' ');
+        };
+        const listOf = (p: Ok): { lead: string; items: string[]; after?: string } | null => {
+            const items = houseManySkippedLines(p.skipped);
+            if (!items.length) return null;
+            return { lead: M.skippedLead, items, ...(p.skipped.some(x => x.reasonCode === 'house.unknown') ? { after: M.unknownAfter } : {}) };
+        };
+        // Nothing to do over the threshold, something below it: the dialog starts with the houses below it.
+        const startAll = !n && !!all;
+        const first = startAll ? all! : preview;
+        const firstList = listOf(first);
+        const checkboxes: { id: string; label: string; hint?: string; checked: boolean }[] = [];
+        if (kind === 'request') {
+            const heavy = big(first);
+            checkboxes.push({ id: 'top', label: M.top, hint: heavy ? M.topBigHint : M.topHint, checked: !heavy });
+        }
+        if (all && extra.length) {
+            checkboxes.push({
+                id: 'below', label: M.below(extra.length),
+                hint: M.belowHint(nAll, all.tasks, houseWorkDuration(all.estimate.minutes), usdOf(all)), checked: startAll,
+            });
+        }
+        const ok = await this.showConfirm(messageOf(first), M.title(M.verb(kind), this.housesScopeName(scope)), {
             confirmLabel: M.go(kind),
-            ...(reasons.length ? { list: { lead: M.skippedLead, items: reasons } } : {}),
-            ...(kind === 'request' ? { checkbox: { label: M.top, hint: M.topHint, checked: true } } : {}),
+            confirmHtml: researchBridgeAgentLabel(M.go(kind)),
+            ...(firstList ? { list: firstList } : {}),
+            ...(checkboxes.length ? { checkboxes } : {}),
+            ...(all ? {
+                onCheck: (id: string, checked: boolean) => {
+                    if (id !== 'below') return;
+                    const p = checked ? all : preview;
+                    return { message: messageOf(p), list: listOf(p) };
+                },
+            } : {}),
         });
         if (!ok) { if (opener?.isConnected) opener.focus({ preventScroll: true }); return; }
-        const r = await ask(false, kind === 'request' ? this.confirmChecked : undefined);
+        const checks = this.confirmChecks ?? {};
+        const refs = all && checks.below ? refsAll : refsMain;
+        const top = kind === 'request' ? !!checks.top : undefined;
+        const r = opener?.isConnected
+            ? await runBusy(opener, () => send(refs, false, top), { label: strings.busy.sending, kind: 'write' })
+            : await send(refs, false, top);
         if (!r) return;
         if (!r.ok) { this.houseTasksRefused(r); return; }
         const done = r.houses.length + r.alive.length;
-        this.showToast(done ? M.toast(kind, done) : M.none(kind), 5000);
+        this.showToast(done ? M.toast(kind, done) : M.none(kind, shown), 5000);
         void this.loadHouseStates();
     },
 
@@ -1323,12 +1538,14 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * "Look up portraits" of a town (spec 145 T15): how many houses and what it takes (`estimate.perPicture`), then one
-     * task a house on top of the research's queue.
+     * "Look up portraits" of the view's houses of a town or of every house shown (spec 145 T15, T31 §2.3): the houses
+     * the scope takes (over the threshold; below it when there are none over it) without a portrait, how many and what
+     * it takes (`estimate.perPicture`), then one task a house on top of the research's queue.
      */
-    async askTownPortraitFind(townKey: string, opener?: HTMLElement | null): Promise<void> {
+    async askPortraitFindMany(scope: HousesManyScope, opener?: HTMLElement | null): Promise<void> {
         const b = this.houseResearchBridge();
-        const houses = this.houseTownWithoutPortrait(townKey);
+        const data = DataManager.getData();
+        const houses = housesByThreshold(this.housesOfScope(scope)).main.filter(h => !data.houses?.[h.id]?.portrait);
         const PT = strings.houses.portrait;
         if (!b) return;
         if (!houses.length) { this.showToast(PT.findTownNone, 4000); return; }
@@ -1338,7 +1555,7 @@ export const housesMethods = uiModule({
             minutes: per.perPicture.minutes * n,
             usd: per.measured && per.perPicture.usd !== undefined ? per.perPicture.usd * n : null,
         }) : '';
-        const ok = await this.showConfirm([PT.findTownBody(n), cost].filter(Boolean).join(' '), PT.findTownTitle(houses[0]!.ref.town),
+        const ok = await this.showConfirm([PT.findTownBody(n), cost].filter(Boolean).join(' '), PT.findTownTitle(this.housesScopeName(scope)),
             { confirmLabel: PT.findTownStart });
         if (!ok) { if (opener?.isConnected) opener.focus({ preventScroll: true }); return; }
         await this.askHousePortraitFind(houses.map(h => h.id), opener);
@@ -1362,7 +1579,10 @@ export const housesMethods = uiModule({
             row.setAttribute('role', 'menuitem');
             row.tabIndex = -1;
             row.dataset.action = it.key;
-            if (it.html) row.innerHTML = it.html; else row.textContent = it.label;
+            const label = it.html ?? this.escapeHtml(it.label);
+            if (it.note) row.innerHTML = `<span class="menu-item-label">${label}<span class="menu-item-note">${this.escapeHtml(it.note)}</span></span>`;
+            else if (it.html) row.innerHTML = it.html;
+            else row.textContent = it.label;
             if (it.title) row.title = it.title;
             menu.appendChild(row);
             rows.push(row);

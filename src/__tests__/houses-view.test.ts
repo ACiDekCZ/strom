@@ -9,7 +9,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { collectHouses } from '../houses.js';
 import {
-    ancestorsViewSet, houseInView, houseSearchText, houseTownGroups, housesViewSet, lineViewSet, sameHousesView, type HousesView,
+    ancestorsViewSet, houseInView, houseSearchText, houseTownGroups, housesActionScope, housesByThreshold, housesViewSet, lineViewSet,
+    sameHousesView, type HousesView,
 } from '../houses-view.js';
 import { researchLinesOf } from '../ui/table-view/table-research.js';
 import { setLanguage, strings } from '../strings.js';
@@ -138,5 +139,39 @@ describe('houseTownGroups with a view', () => {
         } finally {
             setLanguage('en');
         }
+    });
+});
+
+describe('the houses an action over the view takes (spec 145 T31 §2.1)', () => {
+    const data = villages();
+    const houses = collectHouses(data);
+    const set = ancestorsViewSet(data, 'radhost' as PersonId);
+    const inView = (h: Parameters<typeof houseInView>[0]): boolean => houseInView(h, ANCESTORS, set);
+    const ids = (list: readonly { id: string }[]): string[] => list.map(h => h.id).sort();
+
+    it('the view\'s houses (every town, or one), never an other\'s; without a view every house', () => {
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: false }))).toEqual(['belokamen|16', 'hvozdnice|5']);
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: false }, null, 'hvozdnice'))).toEqual(['hvozdnice|5']);
+        expect(housesActionScope(houses, { onlyHistory: false })).toHaveLength(houses.length);
+    });
+
+    it('the chips count ("With history", "Researched" with the research\'s states), the search does not', () => {
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: true }))).toEqual(['belokamen|16']);
+        const doneOf = (h: { id: string }): string | null => (h.id === 'hvozdnice|5' ? '2026-12-01' : null);
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: false, researched: true }, doneOf))).toEqual(['hvozdnice|5']);
+        // "Researched" without the research's states: no chip at all (as the list).
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: false, researched: true }, null))).toEqual(['belokamen|16', 'hvozdnice|5']);
+        // A filter with a search text: the type has no place for it, the list's search never narrows an action.
+        const withSearch = { inView, onlyHistory: false, query: 'Trnovec' };
+        expect(ids(housesActionScope(houses, withSearch))).toEqual(['belokamen|16', 'hvozdnice|5']);
+    });
+
+    it('split by the threshold: the houses over it, those below only when asked; none over it: those below', () => {
+        const split = housesByThreshold(housesActionScope(houses, { inView, onlyHistory: false }));
+        expect(ids(split.main)).toEqual(['belokamen|16']);
+        expect(ids(split.extra)).toEqual(['hvozdnice|5']);
+        const below = housesByThreshold(housesActionScope(houses, { inView, onlyHistory: false }, null, 'hvozdnice'));
+        expect(ids(below.main)).toEqual(['hvozdnice|5']);
+        expect(below.extra).toEqual([]);
     });
 });

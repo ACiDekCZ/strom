@@ -16237,6 +16237,7 @@ const stringsEN = {
             // spec 145 T15: looking up a house's portrait, a view from the map, pictures for private use, a panorama.
             find: 'Look up house portrait',
             findTown: 'Look up portraits',
+            findTownN: (n: number) => `Look up portraits (${n})`,
             findTownTip: (n: number) => `Houses of this town without a portrait: ${n}`,
             findQueued: 'Portrait search queued.',
             findRunning: 'Portrait search running.',
@@ -16436,6 +16437,23 @@ const stringsEN = {
             locate: 'Look up house locations',
             request: 'Find the houses’ history…',
             story: 'Write stories about the houses',
+            // spec 145 T31 §2.2: a town's ⋯ with the count of the view's houses of the town the action takes.
+            requestN: (n: number) => `Research the town’s houses (${n})…`,
+            locateN: (n: number) => `Look up house locations (${n})`,
+            storyN: (n: number) => `Write stories about the houses (${n})`,
+            townNote: (view: string) => `only ${view} in the town`,
+            // The bar's ⋯ over every house of the view (spec 145 T31 §2.2).
+            shown: {
+                request: (n: number) => `Research the houses shown (${n})…`,
+                locate: 'Look up locations of the houses shown',
+                find: 'Look up portraits of the houses shown',
+                story: 'Write stories about the houses shown',
+                note: (view: string, m: number) => `${view} · ${nEn(m, 'town', 'towns')}`,
+                noteSearch: (view: string) => `${view} · regardless of the search`,
+            },
+            /** The dialog's title before " · <town or view>". */
+            verb: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'Look up house locations'
+                : kind === 'request' ? 'Research the houses' : 'Write stories about the houses',
             title: (what: string, town: string) => `${what} · ${town}`,
             // One house's location (a house's ⋯ and its page's ⋯; drobnosti 18. 12.).
             locateOne: 'Look up house location',
@@ -16443,10 +16461,18 @@ const stringsEN = {
             locateOneAlive: 'The house has a task in the queue already.',
             locateOneToast: 'House location lookup in the queue.',
             locateOneNone: (reason: string) => reason ? `The house location is not looked up: ${reason}.` : 'The house location needs no lookup.',
-            body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
-                ? `The location is looked up for ${nEn(n, 'house', 'houses')} that need it.`
-                : kind === 'request' ? `The history is researched for ${nEn(n, 'house', 'houses')}; neighbouring houses of one family go together.`
-                    : `A story is written for ${nEn(n, 'house', 'houses')} with a finished history and no story yet.`,
+            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+                ? `The location is looked up for ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')} that need it.`
+                : kind === 'request' ? `The research will look into ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')}: their history, location and look; neighbouring houses of one family are processed together.`
+                    : `A story is written for ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')} with a finished history and no story yet.`,
+            // spec 145 T31 §2.3: from 20 new sessions the dialog says so first.
+            big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
+                `A big job: ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')}, ${nEn(t, 'new research session', 'new research sessions')}, about ${dur} of the agent’s work${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            below: (n: number) => `Houses below the threshold too (${n})`,
+            belowHint: (n: number, t: number, dur: string, usd: string | null) =>
+                `The research does not take them by itself. With them ${nEn(n, 'house', 'houses')}, ${nEn(t, 'session', 'sessions')}, about ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            topBigHint: 'This much work on top of the queue would push the research’s other tasks back.',
+            unknownAfter: 'A house the research does not know was added in the tree; once the changes are sent to the research, the action takes it.',
             alive: (n: number) => `${nEn(n, 'house has', 'houses have')} a task in the queue already.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
                 ? `${nEn(tasks, 'new research session', 'new research sessions')}, about ${dur}${usd ? ` (≈ ${usd} USD)` : ''}. Uses the research agent’s AI subscription.`
@@ -16454,13 +16480,13 @@ const stringsEN = {
             queueTop: 'The tasks go to the top of the research queue over the bridge, without a terminal window.',
             top: 'On top of the queue',
             topHint: 'Otherwise in the queue’s usual order.',
-            go: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'Look up' : kind === 'request' ? 'Find history' : 'Write',
+            go: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'Look up' : kind === 'request' ? 'Research' : 'Write',
             skippedLead: 'Left out:',
             reason: (code: string) => ({
                 'house.located': 'location known already',
                 'house.locate.nonew': 'not found before, nothing new since',
-                'house.locate.history': 'the house’s history waiting in the queue looks up its location too',
-                'house.done': 'history finished already (again only one house at a time)',
+                'house.locate.history': 'the house’s research waiting in the queue finds its location too',
+                'house.done': 'research already done (again only one house at a time)',
                 'house.story.early': 'history not researched yet',
                 'house.story.has': 'story written already (a new version one house at a time)',
                 'house.story.none': 'no record of the house',
@@ -16469,9 +16495,13 @@ const stringsEN = {
             } as Record<string, string>)[code] ?? 'another reason',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'None of the town’s houses needs its location looked up.'
-                : kind === 'request' ? 'None of the town’s houses needs its history researched.'
-                    : 'None of the town’s houses is ready for a story.',
+            none: (kind: 'locate' | 'request' | 'story', shown = false): string => shown
+                ? (kind === 'locate' ? 'None of the houses shown needs its location looked up.'
+                    : kind === 'request' ? 'None of the houses shown needs research.'
+                        : 'None of the houses shown is ready for a story.')
+                : kind === 'locate' ? 'None of the town’s houses needs its location looked up.'
+                    : kind === 'request' ? 'None of the town’s houses needs its history researched.'
+                        : 'None of the town’s houses is ready for a story.',
             toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Location lookup in the queue for ${nEn(n, 'house', 'houses')}.`
                 : kind === 'request' ? `House history in the queue for ${nEn(n, 'house', 'houses')}.`
@@ -32259,6 +32289,7 @@ const stringsCZ: StringsType = {
             errHas: 'Dům už uložený obrázek má.',
             find: 'Dohledat portrét domu',
             findTown: 'Dohledat portréty',
+            findTownN: (n: number) => `Dohledat portréty (${n})`,
             findTownTip: (n: number) => `Domy obce bez portrétu: ${n}`,
             findQueued: 'Hledání portrétu ve frontě.',
             findRunning: 'Hledání portrétu běží.',
@@ -32447,16 +32478,37 @@ const stringsCZ: StringsType = {
             locate: 'Dohledat polohu domů',
             request: 'Zjistit historii domů…',
             story: 'Napsat vyprávění o domech',
+            requestN: (n: number) => `Prozkoumat domy obce (${n})…`,
+            locateN: (n: number) => `Dohledat polohu domů (${n})`,
+            storyN: (n: number) => `Napsat vyprávění o domech (${n})`,
+            townNote: (view: string) => `jen ${view} v obci`,
+            shown: {
+                request: (n: number) => `Prozkoumat zobrazené domy (${n})…`,
+                locate: 'Dohledat polohu zobrazených domů',
+                find: 'Dohledat portréty zobrazených domů',
+                story: 'Napsat vyprávění o zobrazených domech',
+                note: (view: string, m: number) => `${view} · ${nCs(m, 'obec', 'obce', 'obcí')}`,
+                noteSearch: (view: string) => `${view} · bez ohledu na hledání`,
+            },
+            verb: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Dohledat polohu domů'
+                : kind === 'request' ? 'Prozkoumat domy' : 'Napsat vyprávění o domech',
             title: (what: string, town: string) => `${what} · ${town}`,
             locateOne: 'Dohledat polohu domu',
             locateOneBody: 'Poloha domu se dohledá.',
             locateOneAlive: 'Dům už má úkol ve frontě.',
             locateOneToast: 'Dohledání polohy domu je ve frontě.',
             locateOneNone: (reason: string) => reason ? `Poloha domu se nedohledává: ${reason}.` : 'Poloha domu dohledání nepotřebuje.',
-            body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
-                ? `Poloha se dohledá u ${nCs(n, 'domu', 'domů', 'domů')}, které ji potřebují.`
-                : kind === 'request' ? `Historie se zjistí u ${nCs(n, 'domu', 'domů', 'domů')}; sousední domy jedné rodiny se zpracují spolu.`
-                    : `Vyprávění se napíše u ${nCs(n, 'domu', 'domů', 'domů')} s hotovou historií a bez vyprávění.`,
+            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+                ? `Poloha se dohledá u ${nCs(n, 'domu', 'domů', 'domů')} ${townsInCs(m)}, které ji potřebují.`
+                : kind === 'request' ? `Výzkum prozkoumá ${nCs(n, 'dům', 'domy', 'domů')} ${townsInCs(m)}: historii, polohu a podobu; sousední domy jedné rodiny se zpracují spolu.`
+                    : `Vyprávění se napíše u ${nCs(n, 'domu', 'domů', 'domů')} ${townsInCs(m)} s hotovou historií a bez vyprávění.`,
+            big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
+                `Velká práce: ${nCs(n, 'dům', 'domy', 'domů')} ${townsInCs(m)}, ${nCs(t, 'nové sezení', 'nová sezení', 'nových sezení')} výzkumu, zhruba ${dur} práce agenta${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            below: (n: number) => `I domy pod prahem (${n})`,
+            belowHint: (n: number, t: number, dur: string, usd: string | null) =>
+                `Výzkum je sám nezpracuje. S nimi ${nCs(n, 'dům', 'domy', 'domů')}, ${nCs(t, 'sezení', 'sezení', 'sezení')}, zhruba ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            topBigHint: 'Tolik práce by na vršku fronty odsunulo ostatní úkoly výzkumu.',
+            unknownAfter: 'Dům, který výzkum nezná, přibyl ve stromu; po poslání úprav do výzkumu ho akce vezme.',
             alive: (n: number) => `${nCs(n, 'dům už má', 'domy už mají', 'domů už má')} úkol ve frontě.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
                 ? `${nCs(tasks, 'nové sezení', 'nová sezení', 'nových sezení')} výzkumu, zhruba ${dur}${usd ? ` (≈ ${usd} USD)` : ''}. Čerpá předplatné AI agenta výzkumu.`
@@ -32464,13 +32516,13 @@ const stringsCZ: StringsType = {
             queueTop: 'Úkoly půjdou přes most na vršek fronty výzkumu, bez okna terminálu.',
             top: 'Na vršek fronty',
             topHint: 'Jinak v běžném pořadí fronty.',
-            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Dohledat' : kind === 'request' ? 'Zjistit historii' : 'Napsat',
+            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Dohledat' : kind === 'request' ? 'Prozkoumat' : 'Napsat',
             skippedLead: 'Vynechané domy:',
             reason: (code: string) => ({
                 'house.located': 'poloha už je známá',
                 'house.locate.nonew': 'dřív nenalezen, od té doby nic nového',
-                'house.locate.history': 'historie domu, která čeká ve frontě, dohledá i jeho polohu',
-                'house.done': 'historie už je hotová (znovu jen po jednom domě)',
+                'house.locate.history': 'výzkum domu, který čeká ve frontě, dohledá i jeho polohu',
+                'house.done': 'výzkum už je hotový (znovu jen po jednom domě)',
                 'house.story.early': 'historie domu ještě není probraná',
                 'house.story.has': 'vyprávění už je (nová verze po jednom domě)',
                 'house.story.none': 'dům bez záznamu',
@@ -32479,9 +32531,13 @@ const stringsCZ: StringsType = {
             } as Record<string, string>)[code] ?? 'jiný důvod',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Žádný z domů obce nepotřebuje dohledat polohu.'
-                : kind === 'request' ? 'Žádný z domů obce nepotřebuje zjistit historii.'
-                    : 'Žádný z domů obce není připravený na vyprávění.',
+            none: (kind: 'locate' | 'request' | 'story', shown = false) => shown
+                ? (kind === 'locate' ? 'Žádný ze zobrazených domů nepotřebuje dohledat polohu.'
+                    : kind === 'request' ? 'Žádný ze zobrazených domů nepotřebuje prozkoumat.'
+                        : 'Žádný ze zobrazených domů není připravený na vyprávění.')
+                : kind === 'locate' ? 'Žádný z domů obce nepotřebuje dohledat polohu.'
+                    : kind === 'request' ? 'Žádný z domů obce nepotřebuje zjistit historii.'
+                        : 'Žádný z domů obce není připravený na vyprávění.',
             toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Dohledání polohy ve frontě: ${nCs(n, 'dům', 'domy', 'domů')}.`
                 : kind === 'request' ? `Historie domů ve frontě: ${nCs(n, 'dům', 'domy', 'domů')}.`
@@ -48158,6 +48214,7 @@ const stringsDE: StringsType = {
             errHas: 'Das Haus hat schon ein gespeichertes Bild.',
             find: 'Hausporträt suchen',
             findTown: 'Porträts suchen',
+            findTownN: (n: number) => `Porträts suchen (${n})`,
             findTownTip: (n: number) => `Häuser des Ortes ohne Porträt: ${n}`,
             findQueued: 'Porträtsuche in der Warteschlange.',
             findRunning: 'Porträtsuche läuft.',
@@ -48347,16 +48404,37 @@ const stringsDE: StringsType = {
             locate: 'Lage der Häuser suchen',
             request: 'Geschichte der Häuser ermitteln…',
             story: 'Erzählungen über die Häuser schreiben',
+            requestN: (n: number) => `Häuser des Ortes erforschen (${n})…`,
+            locateN: (n: number) => `Lage der Häuser suchen (${n})`,
+            storyN: (n: number) => `Erzählungen über die Häuser schreiben (${n})`,
+            townNote: (view: string) => `nur ${view} im Ort`,
+            shown: {
+                request: (n: number) => `Angezeigte Häuser erforschen (${n})…`,
+                locate: 'Lage der angezeigten Häuser suchen',
+                find: 'Porträts der angezeigten Häuser suchen',
+                story: 'Erzählungen über die angezeigten Häuser schreiben',
+                note: (view: string, m: number) => `${view} · ${nDe(m, 'Ort', 'Orte')}`,
+                noteSearch: (view: string) => `${view} · unabhängig von der Suche`,
+            },
+            verb: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Lage der Häuser suchen'
+                : kind === 'request' ? 'Häuser erforschen' : 'Erzählungen über die Häuser schreiben',
             title: (what: string, town: string) => `${what} · ${town}`,
             locateOne: 'Lage des Hauses suchen',
             locateOneBody: 'Die Lage des Hauses wird gesucht.',
             locateOneAlive: 'Das Haus hat schon eine Aufgabe in der Warteschlange.',
             locateOneToast: 'Lagesuche des Hauses in der Warteschlange.',
             locateOneNone: (reason: string) => reason ? `Die Lage des Hauses wird nicht gesucht: ${reason}.` : 'Die Lage des Hauses braucht keine Suche.',
-            body: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
-                ? `Die Lage wird für ${nDe(n, 'Haus', 'Häuser')} gesucht, die sie brauchen.`
-                : kind === 'request' ? `Die Geschichte wird für ${nDe(n, 'Haus', 'Häuser')} ermittelt; benachbarte Häuser einer Familie gehen zusammen.`
-                    : `Eine Erzählung wird für ${nDe(n, 'Haus', 'Häuser')} mit fertiger Geschichte und ohne Erzählung geschrieben.`,
+            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+                ? `Die Lage wird für ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')} gesucht, die sie brauchen.`
+                : kind === 'request' ? `Die Forschung erforscht ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')}: Geschichte, Lage und Aussehen; benachbarte Häuser einer Familie werden zusammen bearbeitet.`
+                    : `Eine Erzählung wird für ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')} mit fertiger Geschichte und ohne Erzählung geschrieben.`,
+            big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
+                `Viel Arbeit: ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')}, ${nDe(t, 'neue Forschungssitzung', 'neue Forschungssitzungen')}, etwa ${dur} Arbeit des Agenten${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            below: (n: number) => `Auch Häuser unter der Schwelle (${n})`,
+            belowHint: (n: number, t: number, dur: string, usd: string | null) =>
+                `Die Forschung nimmt sie nicht von selbst. Mit ihnen ${nDe(n, 'Haus', 'Häuser')}, ${nDe(t, 'Sitzung', 'Sitzungen')}, etwa ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
+            topBigHint: 'So viel Arbeit an der Spitze der Warteschlange würde die anderen Aufgaben der Forschung zurückdrängen.',
+            unknownAfter: 'Ein Haus, das die Forschung nicht kennt, kam im Stammbaum hinzu; nach dem Senden der Änderungen an die Forschung nimmt die Aktion es mit.',
             alive: (n: number) => `${nDe(n, 'Haus hat', 'Häuser haben')} schon eine Aufgabe in der Warteschlange.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
                 ? `${nDe(tasks, 'neue Forschungssitzung', 'neue Forschungssitzungen')}, etwa ${`${dur}${usd ? ` (≈ ${usd} USD)` : ''}`.replace(/\.$/, '')}. Verbraucht das KI-Abo der Forschung.`
@@ -48364,13 +48442,13 @@ const stringsDE: StringsType = {
             queueTop: 'Die Aufgaben kommen über die Brücke an die Spitze der Warteschlange der Forschung, ohne Terminalfenster.',
             top: 'An die Spitze der Warteschlange',
             topHint: 'Sonst in der üblichen Reihenfolge der Warteschlange.',
-            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Suchen' : kind === 'request' ? 'Geschichte ermitteln' : 'Schreiben',
+            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Suchen' : kind === 'request' ? 'Erforschen' : 'Schreiben',
             skippedLead: 'Ausgelassen:',
             reason: (code: string) => ({
                 'house.located': 'Lage schon bekannt',
                 'house.locate.nonew': 'früher nicht gefunden, seitdem nichts Neues',
-                'house.locate.history': 'die wartende Hausgeschichte in der Warteschlange sucht auch seine Lage',
-                'house.done': 'Geschichte schon fertig (erneut nur einzeln)',
+                'house.locate.history': 'die wartende Erforschung des Hauses sucht auch seine Lage',
+                'house.done': 'Forschung schon fertig (erneut nur einzeln)',
                 'house.story.early': 'Geschichte noch nicht erforscht',
                 'house.story.has': 'Erzählung schon vorhanden (neue Fassung einzeln)',
                 'house.story.none': 'kein Eintrag zum Haus',
@@ -48379,9 +48457,13 @@ const stringsDE: StringsType = {
             } as Record<string, string>)[code] ?? 'anderer Grund',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Kein Haus des Ortes braucht eine Lagesuche.'
-                : kind === 'request' ? 'Kein Haus des Ortes braucht eine Geschichte.'
-                    : 'Kein Haus des Ortes ist bereit für eine Erzählung.',
+            none: (kind: 'locate' | 'request' | 'story', shown = false) => shown
+                ? (kind === 'locate' ? 'Keines der angezeigten Häuser braucht eine Lagesuche.'
+                    : kind === 'request' ? 'Keines der angezeigten Häuser braucht eine Erforschung.'
+                        : 'Keines der angezeigten Häuser ist bereit für eine Erzählung.')
+                : kind === 'locate' ? 'Kein Haus des Ortes braucht eine Lagesuche.'
+                    : kind === 'request' ? 'Kein Haus des Ortes braucht eine Geschichte.'
+                        : 'Kein Haus des Ortes ist bereit für eine Erzählung.',
             toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
                 ? `Lagesuche in der Warteschlange: ${nDe(n, 'Haus', 'Häuser')}.`
                 : kind === 'request' ? `Hausgeschichte in der Warteschlange: ${nDe(n, 'Haus', 'Häuser')}.`

@@ -242,6 +242,31 @@ export function houseTownGroups(houses: readonly TreeHouse[], filter: HousesFilt
     return { groups, shown, total, totalTree, towns: groups.length };
 }
 
+/**
+ * The houses an action over the view takes (spec 145 T31 §2.1): those of the view (`filter.inView`) that pass the
+ * chips ("With history", "Researched"), never the search (the text searched does not change what an action takes);
+ * one town only with `townKey`. Reads only the houses given (the window's own), nothing collected.
+ */
+export function housesActionScope(houses: readonly TreeHouse[], filter: Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched'>,
+    doneOf?: HouseDoneOf | null, townKey?: string): TreeHouse[] {
+    const researched = !!filter.researched && !!doneOf;
+    return houses.filter(h => (!townKey || h.townKey === townKey)
+        && (!filter.inView || filter.inView(h))
+        && (!filter.onlyHistory || h.overThreshold)
+        && (!researched || doneOf!(h) !== null));
+}
+
+/**
+ * A scope of an action split by the threshold (spec 145 T31 §2.1, CH5): `main` what it takes (the houses over the
+ * threshold; when there are none, the ones below it), `extra` the houses below the threshold it takes only when asked
+ * ("Houses below the threshold too").
+ */
+export function housesByThreshold(list: readonly TreeHouse[]): { main: TreeHouse[]; extra: TreeHouse[] } {
+    const over = list.filter(h => h.overThreshold);
+    const below = list.filter(h => !h.overThreshold);
+    return over.length ? { main: over, extra: below } : { main: below, extra: [] };
+}
+
 /** The number a house goes by now (its own, the last of its numbers in time when they are dated). */
 export function houseCurrentNumber(house: Pick<TreeHouse, 'text'>): string {
     return house.text;

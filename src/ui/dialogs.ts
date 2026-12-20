@@ -4,6 +4,7 @@
  */
 
 import { setResearchOpenLabel } from './research-open-mark.js';
+import { runBusy } from './busy.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { sharedEventTitle, sharedDeleteLines } from '../shared-event-editor.js';
 import { TreeManager } from '../tree-manager.js';
@@ -71,6 +72,32 @@ export interface ConfirmOptions {
     list?: { lead?: string; items: string[]; after?: string };
     /** The quiet sentence of an output for oneself, right after the message (spec 151 §11, K3.1). */
     selfLine?: string;
+    /**
+     * More checkboxes under the message (spec 145 T31 §2.3), marked like `checkbox`; their states at the confirm are
+     * in `UI.confirmChecks` by their `id`.
+     */
+    checkboxes?: ConfirmCheckbox[];
+    /**
+     * A change of one of `checkboxes`: what it returns replaces the message and the list (`list: null` takes it
+     * away). A promise is waited for with the confirm button busy (`aria-disabled`) meanwhile.
+     */
+    onCheck?: (id: string, checked: boolean) => ConfirmCheckUpdate | void | Promise<ConfirmCheckUpdate | void>;
+    /** The confirm button's label as markup (a research action with its mark), in place of `confirmLabel`. */
+    confirmHtml?: string;
+}
+
+/** A checkbox of `ConfirmOptions.checkboxes`. */
+export interface ConfirmCheckbox {
+    id: string;
+    label: string;
+    hint?: string;
+    checked: boolean;
+}
+
+/** What `ConfirmOptions.onCheck` changes in the open dialog. */
+export interface ConfirmCheckUpdate {
+    message?: string;
+    list?: ConfirmOptions['list'] | null;
 }
 
 export const dialogsMethods = uiModule({
@@ -178,15 +205,19 @@ export const dialogsMethods = uiModule({
                         <span><span class="confirm-check-label">${this.escapeHtml(options.checkbox.label)}</span>${options.checkbox.hint
                             ? `<span class="confirm-check-hint">${this.escapeHtml(options.checkbox.hint)}</span>` : ''}</span>
                     </label>` : '';
-                const list = options?.list && options.list.items.length > 0
-                    ? `${options.list.lead ? `<p class="confirm-list-lead">${this.escapeHtml(options.list.lead)}</p>` : ''}`
-                        + `<ul class="confirm-list">${options.list.items.map(i => `<li>${this.escapeHtml(i)}</li>`).join('')}</ul>`
-                        + `${options.list.after ? `<p class="confirm-list-after">${this.escapeHtml(options.list.after)}</p>` : ''}`
-                    : '';
+                const checks = (options?.checkboxes ?? []).map(c => `
+                    <label class="confirm-check">
+                        <input type="checkbox" id="confirm-check-${this.escapeHtml(c.id)}" data-check="${this.escapeHtml(c.id)}"${c.checked ? ' checked' : ''}>
+                        <span><span class="confirm-check-label">${this.escapeHtml(c.label)}</span>${c.hint
+                            ? `<span class="confirm-check-hint">${this.escapeHtml(c.hint)}</span>` : ''}</span>
+                    </label>`).join('');
+                const list = this.confirmListHtml(options?.list);
                 const self = options?.selfLine ? `<p class="pv-self confirm-self">${this.escapeHtml(options.selfLine)}</p>` : '';
-                optionsEl.innerHTML = self + list + check + note;
+                // A list a checkbox can change sits in its own box (redrawn without touching the checkboxes).
+                optionsEl.innerHTML = self + (options?.onCheck ? `<div id="confirm-list-host">${list}</div>` : list) + check + checks + note;
             }
             this.confirmChecked = !!options?.checkbox?.checked;
+            this.confirmChecks = Object.fromEntries((options?.checkboxes ?? []).map(c => [c.id, c.checked]));
 
             // Show Cancel and OK buttons
             const cancelLabel = options?.cancel || strings.buttons.cancel;
@@ -194,11 +225,36 @@ export const dialogsMethods = uiModule({
 
             buttonsEl.innerHTML = `
                 <button class="secondary" id="confirm-cancel-btn">${this.escapeHtml(cancelLabel)}</button>
-                <button class="primary${danger ? ' is-danger' : ''}" id="confirm-ok-btn">${this.escapeHtml(okLabel)}</button>
+                <button class="primary${danger ? ' is-danger' : ''}" id="confirm-ok-btn">${options?.confirmHtml ?? this.escapeHtml(okLabel)}</button>
             `;
 
             const cancelBtn = document.getElementById('confirm-cancel-btn');
             const okBtn = document.getElementById('confirm-ok-btn');
+
+            // A checkbox of `checkboxes`: its state kept, then `onCheck` redraws the message and the list.
+            const apply = (u: ConfirmCheckUpdate | void): void => {
+                if (!u) return;
+                if (u.message !== undefined) messageEl.textContent = u.message;
+                if (u.list !== undefined) {
+                    const host = document.getElementById('confirm-list-host');
+                    if (host) host.innerHTML = this.confirmListHtml(u.list ?? undefined);
+                }
+            };
+            for (const c of options?.checkboxes ?? []) {
+                const box = document.getElementById(`confirm-check-${c.id}`) as HTMLInputElement | null;
+                if (!box) continue;
+                box.onchange = () => {
+                    this.confirmChecks[c.id] = box.checked;
+                    const got = options?.onCheck?.(c.id, box.checked);
+                    if (!got || typeof (got as Promise<unknown>).then !== 'function') { apply(got as ConfirmCheckUpdate | void); return; }
+                    okBtn?.setAttribute('aria-disabled', 'true');
+                    const done = (): void => { okBtn?.removeAttribute('aria-disabled'); };
+                    const wait = okBtn
+                        ? runBusy(okBtn, () => got as Promise<ConfirmCheckUpdate | void>, { label: strings.busy.generic, kind: 'bridge' })
+                        : got as Promise<ConfirmCheckUpdate | void>;
+                    void wait.then(u => { apply(u); done(); }, done);
+                };
+            }
 
             // Helper to close and return to parent
             const closeAndReturn = () => {
@@ -215,8 +271,14 @@ export const dialogsMethods = uiModule({
 
             if (okBtn) {
                 okBtn.onclick = () => {
+                    // The redraw of a checkbox's change is still under way.
+                    if (okBtn.getAttribute('aria-disabled') === 'true') return;
                     const box = document.getElementById('confirm-check-input') as HTMLInputElement | null;
                     if (box) this.confirmChecked = box.checked;
+                    for (const c of options?.checkboxes ?? []) {
+                        const el = document.getElementById(`confirm-check-${c.id}`) as HTMLInputElement | null;
+                        if (el) this.confirmChecks[c.id] = el.checked;
+                    }
                     closeAndReturn();
                     resolve(true);
                 };
@@ -233,6 +295,15 @@ export const dialogsMethods = uiModule({
             this.pushDialog('confirmation-modal');
             modal.classList.add('active');
         });
+    },
+
+    /** The list of a confirm (an optional lead, the items, a sentence after), '' without items. */
+    confirmListHtml(list: ConfirmOptions['list'] | undefined): string {
+        return list && list.items.length > 0
+            ? `${list.lead ? `<p class="confirm-list-lead">${this.escapeHtml(list.lead)}</p>` : ''}`
+                + `<ul class="confirm-list">${list.items.map(i => `<li>${this.escapeHtml(i)}</li>`).join('')}</ul>`
+                + `${list.after ? `<p class="confirm-list-after">${this.escapeHtml(list.after)}</p>` : ''}`
+            : '';
     },
 
     /**

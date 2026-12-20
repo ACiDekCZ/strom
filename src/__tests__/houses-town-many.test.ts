@@ -25,6 +25,7 @@ const { DataManager } = await import('../data.js');
 const { housesMethods, houseManySkippedLines, houseManyNoneText, HOUSE_MANY_ORDER } = await import('../ui/houses-ui.js');
 const { collectHouses } = await import('../houses.js');
 const { housePortraitMethods } = await import('../ui/house-portrait-ui.js');
+const { houseStateMethods } = await import('../ui/house-state-ui.js');
 const { strings, setLanguage, getCurrentLanguage } = await import('../strings.js');
 
 function village(): StromData {
@@ -46,14 +47,19 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         toasts: [], confirms: [],
         escapeHtml: (t: string) => t,
         houseResearchBridge: () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features }),
-        houseResearchRow: () => null,
+        // Every house researched, none with a story or a point: each action of the town has something to take.
+        houseResearchRow: () => ({ state: 'done', summary: {} }),
         housePageResearch: () => null,
         houseResearchRead: () => null,
         houseDoneOf: () => null,
         houseRequestKey: (h: { id: string }) => h.id,
         showToast(text: string) { own.toasts.push(text); },
-        async showConfirm(...a: unknown[]) { own.confirms.push(a); own.confirmChecked = (a[2] as { checkbox?: { checked: boolean } })?.checkbox?.checked ?? false; return confirm; },
-        confirmChecked: false,
+        async showConfirm(...a: unknown[]) {
+            own.confirms.push(a);
+            own.confirmChecks = Object.fromEntries(((a[2] as { checkboxes?: { id: string; checked: boolean }[] })?.checkboxes ?? []).map(c => [c.id, c.checked]));
+            return confirm;
+        },
+        confirmChecks: {},
         loadHouseStates: vi.fn(async () => {}),
         houseTasksRefused: vi.fn(),
     };
@@ -61,6 +67,7 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         get(t, k) {
             if (k in t) return t[k as string];
             if (k in housesMethods) return (housesMethods as Record<PropertyKey, unknown>)[k];
+            if (k === 'houseLocated') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
             return (housePortraitMethods as Record<PropertyKey, unknown>)[k];
         },
         set(t, k, v) { t[k as string] = v; return true; },
@@ -90,7 +97,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
     const items = (ui: Record<string, unknown>) =>
         (housesMethods.houseTownMenuItems as (this: unknown, t: string) => { key: string; html?: string }[]).call(ui, town);
     const ask = (ui: Record<string, unknown>, kind: string) =>
-        (housesMethods.askTownHousesMany as (this: unknown, t: string, k: string) => Promise<void>).call(ui, town, kind);
+        (housesMethods.askHousesMany as (this: unknown, s: { townKey: string }, k: string) => Promise<void>).call(ui, { townKey: town }, kind);
 
     it('the ⋯ in the order locate, history, story, then the portraits; each only with its feature, with the AI badge', () => {
         expect(HOUSE_MANY_ORDER).toEqual(['locate', 'request', 'story']);
@@ -98,6 +105,9 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         // Manual tasks are gone (spec 145 T28 §5): the street view and its snapshot are on the house's page.
         expect(all.map(i => i.key)).toEqual(['many-locate', 'many-request', 'many-story', 'find']);
         for (const i of all.slice(0, 3)) expect(i.html).toContain('research-ai-badge');
+        // Each with the count of the town's houses it takes (spec 145 T31 §2.2).
+        expect(all[1]!.html).toContain('Research the town’s houses');
+        expect(all[1]!.html).toContain('(4)…');
         expect(items(fakeUi(['house', 'house.storyMany'])).map(i => i.key)).toEqual(['many-story']);
         expect(items(fakeUi(['house', 'house.request', 'house.story']))).toEqual([]);
     });
@@ -124,7 +134,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         await ask(ui, 'locate');
         expect(sent.calls.map(c => c.opts)).toEqual([{ preview: true }, { preview: false }]);
         expect(sent.calls[0]!.houses).toHaveLength(4);
-        const [message, title, opts] = ui.confirms[0] as [string, string, { confirmLabel: string; list: { lead: string; items: string[] }; checkbox?: unknown }];
+        const [message, title, opts] = ui.confirms[0] as [string, string, { confirmLabel: string; confirmHtml: string; list: { lead: string; items: string[] }; checkboxes?: unknown }];
         const M = strings.houses.many;
         expect(message).toContain(M.body('locate', 3));
         expect(message).toContain(M.alive(1));
@@ -132,8 +142,9 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         expect(message).toContain(M.queueTop);
         expect(title).toContain('Ves Lipnice');
         expect(opts.confirmLabel).toBe(M.go('locate'));
+        expect(opts.confirmHtml).toContain('research-ai-badge');
         expect(opts.list).toEqual({ lead: M.skippedLead, items: [M.reasonLine(M.reason('house.locate.history'), 1)] });
-        expect(opts.checkbox).toBeUndefined();
+        expect(opts.checkboxes).toBeUndefined();
         expect(ui.toasts).toEqual([M.toast('locate', 3)]);
     });
 
@@ -142,9 +153,9 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         sent.replies.push(ok({ preview: false, houses: ['ves-lipnice|1'], made: 1, tasks: 1 }));
         const ui = fakeUi(ALL);
         await ask(ui, 'request');
-        const [message, , opts] = ui.confirms[0] as [string, string, { checkbox: { label: string; checked: boolean } }];
+        const [message, , opts] = ui.confirms[0] as [string, string, { checkboxes: { id: string; label: string; checked: boolean }[] }];
         expect(message).toContain('USD');
-        expect(opts.checkbox).toMatchObject({ label: strings.houses.many.top, checked: true });
+        expect(opts.checkboxes).toEqual([expect.objectContaining({ id: 'top', label: strings.houses.many.top, checked: true })]);
         expect(sent.calls[1]!.opts).toEqual({ preview: false, top: true });
     });
 
@@ -178,7 +189,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         ];
         const before = getCurrentLanguage();
         const want = {
-            en: 'None of the town’s houses needs its location looked up. Location known already: 2. The house’s history waiting in the queue looks up its location too: 1.',
+            en: 'None of the town’s houses needs its location looked up. Location known already: 2. The house’s research waiting in the queue finds its location too: 1.',
             cs: /^Žádný z domů obce nepotřebuje dohledat polohu\. Poloha už je známá: 2\. \p{Lu}[^.]*: 1\.$/u,
             de: /^Kein Haus des Ortes braucht eine Lagesuche\. Lage schon bekannt: 2\. \p{Lu}[^.]*: 1\.$/u,
             pl: /^Żaden dom miejscowości nie potrzebuje wyszukania położenia\. Położenie już znane: 2\. \p{Lu}[^.]*: 1\.$/u,
