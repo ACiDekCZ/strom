@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, seedTree, seedSetting, SeedPerson } from './helpers.js';
+import { openApp, seedTree, seedSetting, SeedPerson, setHousesView } from './helpers.js';
 import { chooseMapWholeTree } from './map-scope-helpers.js';
 
 /**
@@ -122,6 +122,8 @@ test.describe('the Houses window', () => {
     test('towns, a renumbered house, the search, a row opened in place and a person in the tree', async ({ page }) => {
         await openApp(page);
         await seedVillages(page);
+        // Every house of the tree (the window starts on the ancestors' houses of the person in the centre).
+        await setHousesView(page, 'all');
         await page.evaluate(() => window.Strom.UI.showHousesWindow());
         await expect(win(page)).toBeVisible();
 
@@ -181,6 +183,7 @@ test.describe('the Houses window', () => {
     test('"Houses in this town ›" in the Places dialog opens the window on that town and Close goes back', async ({ page }) => {
         await openApp(page);
         await seedVillages(page);
+        await setHousesView(page, 'all');
         await page.evaluate(() => window.Strom.UI.showPlacesManager(undefined, undefined, 'tree'));
         const places = page.locator('#places-modal');
         await expect(places).toBeVisible();
@@ -221,6 +224,36 @@ test.describe('the Houses window', () => {
         await popup.locator('.map-popup-town-houses').click();
         await expect(win(page)).toBeVisible();
         await expect(win(page).locator('.houses-town-chip')).toContainText('Town: Bělokamen');
+    });
+    // spec 145 T31 §1 and §4 "Kontrola": the window starts on the ancestors' houses of the person in the tree's centre;
+    // "All houses" chosen is remembered for this tree on this device and the next opening starts on it.
+    test('"Show": the ancestors\' houses first, "All houses" remembered for the next opening', async ({ page }) => {
+        await openApp(page);
+        await seedVillages(page);
+        // Opened for Radhost: his ancestors' houses are Bělokamen čp. 16 and Hvozdnice čp. 5, not the Trnovec houses.
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({ home: 'radhost' }));
+        const view = win(page).locator('#houses-view');
+        await expect(view).toHaveValue('ancestors');
+        await expect(view.locator('option:checked')).toHaveText('Ancestors’ houses: Radhost Kvitelka');
+        await expect(row(page, 'belokamen|16')).toBeVisible();
+        await expect(row(page, 'belokamen|7')).toHaveCount(0);
+        await expect(win(page).locator('#houses-count')).toContainText('of 6');
+        await view.selectOption('all');
+        await expect(row(page, 'belokamen|7')).toBeVisible();
+        await expect(win(page).locator('#houses-count')).toHaveText('6 houses in 2 towns');
+        const key = await page.evaluate(() => `strom.housesView.${window.Strom.DataManager.getCurrentTreeId()}`);
+        expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe('all');
+        await win(page).locator('#houses-close').click();
+        await expect(win(page)).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await expect(win(page).locator('#houses-view')).toHaveValue('all');
+        await expect(row(page, 'belokamen|7')).toBeVisible();
+        // Back to the ancestors' houses: remembered too.
+        await win(page).locator('#houses-view').selectOption('ancestors');
+        await win(page).locator('#houses-close').click();
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await expect(win(page).locator('#houses-view')).toHaveValue('ancestors');
+        expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe('ancestors');
     });
 });
 

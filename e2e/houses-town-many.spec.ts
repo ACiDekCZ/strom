@@ -113,7 +113,10 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         // Not measured yet: no price.
         await expect(msg).not.toContainText('USD');
         await expect(page.locator('#confirm-check-input')).toHaveCount(0);
-        await expect(page.locator('#confirm-ok-btn')).toHaveText('Look up');
+        // The agent's work through the bridge (spec 145 T31 §2.3): the button with the AI badge alone.
+        await expect(page.locator('#confirm-ok-btn')).toContainText('Look up');
+        await expect(page.locator('#confirm-ok-btn .research-ai-badge')).toHaveCount(1);
+        await expect(page.locator('#confirm-ok-btn .research-open-mark')).toHaveCount(0);
         expect(asked).toEqual([{ path: 'locate', body: { houses: expect.arrayContaining(['A0001', 'A0002']), preview: true } }]);
         await page.locator('#confirm-ok-btn').click();
         await expect.poll(() => asked.length).toBe(2);
@@ -228,5 +231,66 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         await win.locator('.pp-more').click();
         await expect(win.locator('.pp-menu [data-hp-menu="find-portrait"]')).toBeVisible();
         await expect(win.locator('.pp-menu [data-hp-menu="locate"]')).toHaveCount(0);
+    });
+    // spec 145 T31 §2 and §4 "Kontrola": the bar's ⋯ over the houses of the view, its dialog with "Houses below the
+    // threshold too" (unticked; both previews asked at once, ticking it switches the message, a yes sends them).
+    test('the bar\'s ⋯: "Research the houses shown (N)…" over the ancestors\' houses, the dialog with "Houses below the threshold too"', async ({ page }) => {
+        await setup(page, [...BASE_FEATURES, ...MANY], {});
+        // Jan, Josef's son, born and died at čp. 16 too: čp. 16 a house over the threshold (1820–1900), čp. 4 (Josef's
+        // death alone) below it; both houses of Josef, the person in the tree's centre.
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            for (const p of Object.values(dm.getData().persons) as { id: string; firstName: string }[]) {
+                if (p.firstName === 'Jan') {
+                    dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1850',
+                        deathPlace: 'Bělokamen', deathAddress: 'čp. 16', deathDate: '1900' } as never);
+                }
+            }
+        });
+        const asked: { houses: string[]; preview?: boolean; top?: boolean }[] = [];
+        // Registered last, so first: the preview of the houses sent, a session each.
+        await page.route(u => `${u.origin}${u.pathname}` === `${BRIDGE}/houses/request`, async (route: Route) => {
+            const body = JSON.parse(route.request().postData() ?? 'null') as { houses?: string[]; preview?: boolean; top?: boolean } | null;
+            if (route.request().method() !== 'POST' || !Array.isArray(body?.houses)) { await route.fallback(); return; }
+            asked.push(body as { houses: string[] });
+            const n = body!.houses!.length;
+            const reply = body!.preview
+                ? { preview: true, houses: body!.houses, alive: [], skipped: [], tasks: n, estimate: { minutes: 30 * n, measured: false } }
+                : { tasks: body!.houses!.map((h, i) => ({ task: `T005${i}`, houses: [h], made: true })), skipped: [], estimate: { minutes: 30 * n, measured: false } };
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...reply, head: HEAD, parent: HEAD }) });
+        });
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await expect(page.locator('#houses-view')).toHaveValue('ancestors');
+        const barMore = page.locator('#houses-bar-more');
+        await expect(barMore).toBeVisible();
+        await barMore.click();
+        const menu = page.locator('.houses-menu');
+        await expect(menu).toBeVisible();
+        const request = menu.locator('[role="menuitem"][data-action="many-request"]');
+        await expect(request).toContainText('Research the houses shown (1)…');
+        await expect(request.locator('.menu-item-note')).toHaveText('Ancestors’ houses: Josef Fíšek · 1 town');
+        await expect(menu.locator('[role="menuitem"]')).toHaveText([/^Research the houses shown/, /^Look up locations of the houses shown/,
+            /^Look up portraits of the houses shown/, /^Write stories about the houses shown/]);
+        // The agent's work through the bridge: the AI badge alone.
+        await expect(menu.locator('.research-ai-badge')).toHaveCount(4);
+        await expect(menu.locator('.research-open-mark')).toHaveCount(0);
+        await request.click();
+        await expect(page.locator('#confirm-title')).toHaveText('Research the houses · Ancestors’ houses: Josef Fíšek');
+        const msg = page.locator('#confirm-message');
+        await expect(msg).toContainText('The research will look into 1 house in 1 town');
+        const below = page.locator('#confirm-check-below');
+        await expect(below).not.toBeChecked();
+        await expect(page.locator('label.confirm-check', { has: below }).locator('.confirm-check-label')).toHaveText('Houses below the threshold too (1)');
+        await expect(page.locator('label.confirm-check', { has: below }).locator('.confirm-check-hint')).toContainText('2 houses, 2 sessions');
+        await expect(page.locator('#confirm-check-top')).toBeChecked();
+        // Both previews at once: the houses over the threshold, and with those below it.
+        await expect.poll(() => asked.map(a => [...a.houses].sort()).sort((a, b) => a.length - b.length)).toEqual([['A0001'], ['A0001', 'A0002']]);
+        await below.check();
+        await expect(msg).toContainText('The research will look into 2 houses in 1 town');
+        await page.locator('#confirm-ok-btn').click();
+        await expect.poll(() => asked.length).toBe(3);
+        expect(asked[2]!.preview).toBeUndefined();
+        expect([...asked[2]!.houses].sort()).toEqual(['A0001', 'A0002']);
+        await expect(toast(page, 'House history in the queue for 2 houses.')).toBeVisible();
     });
 });
