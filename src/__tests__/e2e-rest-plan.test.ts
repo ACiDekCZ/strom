@@ -157,6 +157,14 @@ describe('e2e-rest: second phase of a quick e2e run', () => {
         expect(plan.problems.join('\n')).toContain('a test from a spec not asked for');
     });
 
+    it('a spec whose tests are defined in an imported module counts as that spec (timeline-detail-scroll, verify-k062)', () => {
+        const wrapper: Suite = { title: 'twin.spec.ts', file: 'twin.spec.ts', specs: [test('twin-tests.ts', 58, 'scrolls', ['chromium'])] };
+        const plan = planRest([join(ROOT, 'twin.spec.ts')], report([wrapper]), report([wrapper]));
+        expect(plan.problems).toEqual([]);
+        expect(plan.action).toBe('run');
+        expect(collectTests(report([wrapper]))[0].file).toBe(join(ROOT, 'twin.spec.ts'));
+    });
+
     it('scripts/e2e.sh runs the second phase only through the plan, never a bare --grep-invert', () => {
         const sh = readFileSync(join(__dirname, '../../scripts/e2e.sh'), 'utf8');
         const code = sh.split('\n').filter((l) => !l.trim().startsWith('#'));

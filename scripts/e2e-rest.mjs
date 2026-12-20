@@ -25,18 +25,22 @@ import { fileURLToPath } from 'node:url';
 export function collectTests(report) {
     const out = [];
     const rootDir = report?.config?.rootDir ?? '';
-    // The top suites are the files; a describe below adds its title.
-    const walk = (suite, path) => {
+    // The top suites are the files; a describe below adds its title. A test
+    // belongs to the spec file of its top suite: a spec may define its tests
+    // in an imported module (timeline-detail-scroll.spec.ts calls
+    // detailScrollTests() from timeline-detail-scroll.ts), and then spec.file
+    // is that module, not the spec that was asked for.
+    const walk = (suite, path, top) => {
         for (const spec of suite.specs ?? []) {
-            const file = join(rootDir, spec.file);
+            const file = join(rootDir, top ?? spec.file);
             for (const t of spec.tests ?? []) {
                 const title = [...path, spec.title].join(' › ');
                 out.push({ id: `${t.projectName} › ${spec.file}:${spec.line}:${spec.column} › ${title}`, file, project: t.projectName, title });
             }
         }
-        for (const child of suite.suites ?? []) walk(child, [...path, child.title]);
+        for (const child of suite.suites ?? []) walk(child, [...path, child.title], top);
     };
-    for (const suite of report?.suites ?? []) walk(suite, []);
+    for (const suite of report?.suites ?? []) walk(suite, [], suite.file);
     return out;
 }
 
