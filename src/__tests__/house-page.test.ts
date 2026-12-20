@@ -725,3 +725,59 @@ describe('house page — looking up the portrait, private pictures, views from t
         expect(html).not.toContain('blob:m2');
     });
 });
+
+describe('house page — holders and residents in time, the numbers in brief (1220)', () => {
+    /** Residents and holders as the research found them, not in time (1900, 1910, 1921, 1830…). */
+    function unordered(): HouseResearch {
+        const r = houseResearch();
+        r.holders = [
+            { id: 'h3', name: 'Lubor Prouzal', from: '1912', to: '1920', sources: [] },
+            { id: 'h1', name: 'Svatobor Prouzal', from: '1845', to: '1890', sources: [] },
+            { id: 'h2', name: 'Hostivít Prouzal', from: '1890', to: '1912', sources: [] },
+        ];
+        r.residents = [
+            { id: 'r1', name: 'Ctirad Nájemný', from: '1900', sources: [] },
+            { id: 'r2', name: 'Dobroslav Podruh', from: '1910', to: '1915', sources: [] },
+            { id: 'r3', name: 'Bez Roku', sources: [] },
+            { id: 'r4', name: 'Eliška Čeledná', from: '1921', sources: [] },
+            { id: 'r5', name: 'Bořivoj Starý', from: '1830', to: '1860', sources: [] },
+            { id: 'r6', name: 'Bořena Stará', from: '1830', to: '1850', sources: [] },
+            { id: 'r7', name: 'Hořec Druhý', from: '1910', to: '1915', sources: [] },
+        ];
+        return r;
+    }
+    const order = (html: string, names: string[]): number[] => names.map(n => html.indexOf(n));
+    const increasing = (xs: number[]): boolean => xs.every((x, i) => x >= 0 && (i === 0 || x > xs[i - 1]));
+    const residents = ['Bořena Stará', 'Bořivoj Starý', 'Ctirad Nájemný', 'Dobroslav Podruh', 'Hořec Druhý', 'Eliška Čeledná', 'Bez Roku'];
+    const holders = ['Svatobor Prouzal', 'Hostivít Prouzal', 'Lubor Prouzal'];
+
+    it('the app and an output list them by "from", on a tie by "to", else as written, those without a year last', () => {
+        const data = houseTree();
+        const house = houseOf(data, HOUSE_ID);
+        for (const mode of ['app', 'file'] as const) {
+            const html = buildHousePage(data, house, unordered(), mode, opts);
+            const people = html.slice(html.indexOf('id="hp-sec-people"'));
+            expect(increasing(order(people, residents)), mode).toBe(true);
+            expect(increasing(order(people, holders)), mode).toBe(true);
+            // In time, the holders leave no false gap "not known" (1890 follows 1890, 1912 follows 1912).
+            expect(people.slice(0, people.indexOf('Lubor Prouzal'))).not.toContain('hp-gap');
+        }
+    });
+
+    it('one house number says nothing in brief; two or more do', () => {
+        const data = houseTree();
+        const house = houseOf(data, HOUSE_ID);
+        const sum = (r: HouseResearch): string => {
+            const html = buildHousePage(data, house, r, 'app', opts);
+            const at = html.indexOf('id="hp-sec-sum"');
+            return at < 0 ? '' : html.slice(at, html.indexOf('</section>', at));
+        };
+        const one = houseResearch();
+        one.numbers = [{ id: 'n1', number: '16', sources: [] }];
+        expect(sum(one)).not.toMatch(/house numbers?</);
+        const two = houseResearch();
+        two.numbers = [{ id: 'n1', number: '16', from: '1836', sources: [] }, { id: 'n2', number: '9', to: '1835', sources: [] }];
+        expect(sum(two)).toContain('>2<');
+        expect(sum(two)).toContain('house numbers<');
+    });
+});

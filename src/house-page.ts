@@ -37,7 +37,9 @@ import type { LiveHouseLayer } from './research-link.js';
 import { generationsOf, houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
 import { houseKey } from './places.js';
 import { sortHouses, type HouseDoneOf, type HousesSort } from './houses-view.js';
-import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext } from './house-privacy.js';
+import {
+    houseHoldersChronological, houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext,
+} from './house-privacy.js';
 import { type PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { getStringsForLang, joinAnd, type Language } from './strings.js';
@@ -741,7 +743,8 @@ function summaryHtml(c: Ctx): string {
     const family = familyYearsOf(c);
     if (family > 0) cells.push([P.sumYears(family), P.sumFamily]);
     const numbers = new Set(numberRows(c).map(r => houseKey(r.text))).size;
-    if (numbers > 0) cells.push([String(numbers), P.sumNumbers(numbers)]);
+    // One number says nothing; two or more: the house was renumbered (as houseInteresting, src/houses.ts).
+    if (numbers >= 2) cells.push([String(numbers), P.sumNumbers(numbers)]);
     const generations = generationsShown(c);
     if (generations > 0) cells.push([String(generations), P.sumGenerations(generations)]);
     const years = factsOf(c).map(f => f.year).filter((y): y is number => y !== undefined);
@@ -907,12 +910,14 @@ interface HolderView<T> {
 
 function holdersOf(c: Ctx): HolderView<HouseHolder>[] {
     if (c.out) return c.out.holders;
-    return (c.research?.holders ?? []).map(item => ({ item, personId: c.personOfRef(item.person), living: false, noYears: false }));
+    return houseHoldersChronological(c.research?.holders ?? [])
+        .map(item => ({ item, personId: c.personOfRef(item.person), living: false, noYears: false }));
 }
 
 function residentsOf(c: Ctx): HolderView<HouseResident>[] {
     if (c.out) return c.out.residents;
-    return (c.research?.residents ?? []).map(item => ({ item, personId: c.personOfRef(item.person), living: false, noYears: false }));
+    return houseHoldersChronological(c.research?.residents ?? [])
+        .map(item => ({ item, personId: c.personOfRef(item.person), living: false, noYears: false }));
 }
 
 function holdersTable(c: Ctx): string {

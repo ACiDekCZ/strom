@@ -84,6 +84,18 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
 }
 
 /** One of the house's people as an output shows them. */
+/**
+ * A house's holders or residents in time: by the year "from", on a tie by "to", else as the research wrote them (stable);
+ * those without a year "from" after the rest (a row with only "to" by its "to" among them). The research keeps them in the
+ * order it found them (1900, 1910, 1921, 1830…); the app's page and every output show them in time.
+ */
+export function houseHoldersChronological<T extends { from?: string; to?: string }>(list: readonly T[]): T[] {
+    const inf = Number.POSITIVE_INFINITY;
+    return list.map((item, i) => ({ item, i, from: yearOf(item.from) ?? inf, to: yearOf(item.to) ?? inf }))
+        .sort((a, b) => (a.from - b.from) || (a.to - b.to) || (a.i - b.i))
+        .map(x => x.item);
+}
+
 export interface HouseOutputPerson {
     personId: PersonId;
     /** Living: named as the output's privacy names the living. */
@@ -216,8 +228,8 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
         return { item, personId: null, living: false, noYears: false, owned: 'how' in item && item.sources.length > 0 };
     };
     const left = (h: HouseOutputHolder<HouseHolder | HouseResident> | null): boolean => !!h && !(choice.omitLiving && h.living);
-    const holders = (research?.holders ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseHolder> => left(h));
-    const residents = (research?.residents ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseResident> => left(h));
+    const holders = houseHoldersChronological(research?.holders ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseHolder> => left(h));
+    const residents = houseHoldersChronological(research?.residents ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseResident> => left(h));
 
     const loc = user?.location
         ? { lat: user.location.lat, lng: user.location.lng }
