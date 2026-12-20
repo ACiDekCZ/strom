@@ -32,10 +32,11 @@ import { directionGlyph } from './research-directions-ui.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
 import {
-    confirmHouse, fetchHouse, houseCache, houseFeature, houseLookLamp, houseManyFeature, housePicture, houseStatus, requestHousesMany,
+    confirmHouse, fetchHouse, houseCache, houseFeature, houseLocateNotFound, houseLookLamp, houseManyFeature, housePicture, houseStatus, requestHousesMany,
     type HouseManyKind, type HouseResearch, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
 } from '../house-bridge.js';
 import { runBusy } from './busy.js';
+import { requestHouseMapMove } from './house-map-ui.js';
 import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
 import { researchBridgeActionLabel, researchBridgeAgentLabel } from './research-open-mark.js';
 import { houseRequestCostText } from './house-request-ui.js';
@@ -1133,8 +1134,9 @@ export const housesMethods = uiModule({
     // ==================== MENUS ====================
 
     /**
-     * A row's ⋯ (Milan 27 Nov 2026): the house's page and the map first (every house, read-only too), the
-     * research's rows (its action, attach), then the tree's own changes (merge, split).
+     * A row's ⋯ (Milan 27 Nov 2026; spec 145 T31 §3.3): the house's page and the map first (every house, read-only
+     * too), the house's main action, its other research actions, material and one's own research, then the tree's
+     * own changes (merge, split).
      */
     openHouseRowMenu(btn: HTMLElement, h: TreeHouse): void {
         const s = strings.houses;
@@ -1149,11 +1151,11 @@ export const housesMethods = uiModule({
                 ? [{ key: 'map', label: s.page.onMap, run: () => this.showHouseOnMap(h, this.housePageResearch(h)) }] : []),
         ];
         const research = this.houseMenuResearchItems(h, btn);
-        const own: HouseMenuItem[] = DataManager.housesReadOnly() ? [] : [
+        const tree: HouseMenuItem[] = DataManager.housesReadOnly() ? [] : [
             { key: 'merge', label: s.merge, run: () => this.showHouseMergeDialog(h.id) },
             ...(this.houseSplitCandidates(h).length ? [{ key: 'split', label: s.split, run: () => this.showHouseSplitDialog(h.id) }] : []),
         ];
-        this.openHousesMenu(btn, s.rowMenu(houseTitle(h)), [go, research, own]);
+        this.openHousesMenu(btn, s.rowMenu(houseTitle(h)), [go, research.main, research.sub, research.own, tree]);
     },
 
     /**
@@ -1487,11 +1489,35 @@ export const housesMethods = uiModule({
      * "Look up house location" of one house (a house's ⋯ and its page's ⋯; drobnosti 18. 12.): the research looks up
      * where houses stand (`house.locate`, on a device as its gateway allows) and the house has no point yet, neither
      * the tree's nor the research's. Never where the tree cannot change, as the town's "Look up house locations".
+     * Not while the house's research is queued or under way (it looks the location up itself), nor once the research
+     * did not find it ("Set the location by hand…" in its place, spec 145 T31 §3.3, §3.5).
      */
     houseLocateOffered(house: TreeHouse): boolean {
         const b = this.houseResearchBridge();
         if (!b || !houseManyFeature(b.features, 'locate') || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
+        const row = this.houseResearchRow(house);
+        if (row?.state === 'queued' || row?.state === 'running' || houseLocateNotFound(row, b.features)) return false;
         return !this.houseLocated(house);
+    },
+
+    /**
+     * "Set the location by hand…" is offered (spec 145 T31 §3.5): the research looked the location up and did not
+     * find it, the house has no point of its own yet, and the tree can change.
+     */
+    houseLocateHandOffered(house: TreeHouse): boolean {
+        const b = this.houseResearchBridge();
+        if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
+        return houseLocateNotFound(this.houseResearchRow(house), b.features) && !this.houseLocated(house);
+    },
+
+    /**
+     * "Set the location by hand…" (spec 145 T31 §3.5): the house's page on its map with the point being moved; the
+     * point saved there (`POST /houses/confirm`) closes the research's task of it. `parent`: the dialog under the page.
+     */
+    houseLocateByHand(house: TreeHouse, parent?: string): void {
+        if (DataManager.housesReadOnly() || DataManager.isBrowse()) return;
+        requestHouseMapMove(house.id);
+        this.openHouse(house.id, parent, { section: 'map' });
     },
 
     /** The house's ⋯ item of "Look up house location" (the agent's work through the bridge: the AI badge alone). */

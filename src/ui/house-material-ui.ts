@@ -112,31 +112,78 @@ const formatSize = (n: number, lang: string): string => n >= 1024 * 1024
 
 export const houseMaterialMethods = uiModule({
     /**
-     * The research's rows of a row's ⋯ menu: the house's action (houseActionOf, as in its detail: ask, move to the
-     * top, ask again; any house of the tree), "Discuss with the agent" with `house.chat`, "Write the story of the house"
-     * with `house.story` and "Attach material…" with
-     * `house.material`. `opener`: the focus back.
+     * The research's groups of a house's ⋯ menu (spec 145 T31 §3.3), the row's and the page's alike: `main` the house's
+     * main action (houseActionOf: research it, research it now, research it again; with its quiet second line); `sub`
+     * its other research actions – look up the location (not while its research is queued or under way, nor once not
+     * found), look up the portrait (not while its research is queued or under way), take over its picture (the page's
+     * `page`), write its story (once researched), set the location by hand (not found, §3.5), discuss it with the
+     * agent; `own` material and one's own research. `opener`: the focus back; `parent`: the dialog under the house's
+     * page opened by "Set the location by hand…".
      */
-    houseMenuResearchItems(house: TreeHouse, opener?: HTMLElement | null): HouseMenuItem[] {
+    houseMenuResearchItems(house: TreeHouse, opener?: HTMLElement | null, opts: { page?: boolean; parent?: string } = {}):
+        { main: HouseMenuItem[]; sub: HouseMenuItem[]; own: HouseMenuItem[] } {
+        const b = this.houseResearchBridge();
+        if (!b) return { main: [], sub: [], own: [] };
+        const main: HouseMenuItem[] = [];
+        const act = this.houseActionNow(house, 14);
+        if (act) {
+            main.push({ key: `act-${act.action}`, label: act.label, html: act.html, ...(act.note ? { note: act.note } : {}),
+                run: () => this.runHouseAction(house, act.action, opener) });
+        }
+        const sub = this.houseSubItems(house, opener, opts);
+        const own: HouseMenuItem[] = [];
+        if (houseFeature(b.features, 'house.material')) own.push({ key: 'attach', label: strings.houses.attach, run: () => this.showHouseMaterialDialog(house) });
+        // spec 030 §2.8: one's own research of houses taken over in the research's terminal (AI + terminal).
+        if (houseFeature(b.features, 'house.import')) {
+            own.push({
+                key: 'import', label: strings.houses.import,
+                html: researchActionLabel(strings.houses.import, researchLinkMark('house', { houseDo: 'import' }), { size: 14 }),
+                run: () => this.openHouseImport(opener),
+            });
+        }
+        return { main, sub, own };
+    },
+
+    /** A house's research actions besides its main one (houseMenuResearchItems' `sub`), in the menus' order. */
+    houseSubItems(house: TreeHouse, opener?: HTMLElement | null, opts: { page?: boolean; parent?: string } = {}): HouseMenuItem[] {
         const b = this.houseResearchBridge();
         if (!b) return [];
+        const row = this.houseResearchRow(house);
+        const busy = row?.state === 'queued' || row?.state === 'running';
         const items: HouseMenuItem[] = [];
-        const act = this.houseActionNow(house, 14);
-        if (act) items.push({ key: `act-${act.action}`, label: '', html: act.html, run: () => this.runHouseAction(house, act.action, opener) });
-        if (this.houseChatPossible()) items.push({ key: 'chat', label: '', html: this.houseChatLabel(), run: () => this.openHouseChat(house) });
-        // spec 145 T4: the agent writes the house's story, through the bridge (the AI badge alone).
-        if (this.houseStoryPossible()) {
-            items.push({ key: 'story', label: '', html: this.houseStoryLabel(this.housePageResearch(house)), run: () => { void this.askHouseStory(house, opener); } });
+        // One house's location (drobnosti 18. 12.): a house without a point, as the town's "Look up house locations".
+        if (this.houseLocateOffered(house)) {
+            items.push({ key: 'locate', label: strings.houses.many.locateOne, html: this.houseLocateMenuLabel(), run: () => { void this.askHouseLocate(house, opener); } });
         }
-        // spec 145 T15: looking up the portrait of a house without one (the AI badge alone).
-        if (this.housePageFindOffered(house)) {
-            items.push({ key: 'find-portrait', label: '', html: researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'),
+        // spec 145 T15: looking up the portrait of a house without one (the AI badge alone); its research looks it up too.
+        if (!busy && this.housePageFindOffered(house)) {
+            items.push({ key: 'find-portrait', label: strings.houses.portrait.find, html: researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'),
                 run: () => { void this.askHousePortraitFind([house.id], opener); } });
         }
-        // One house's location (drobnosti 18. 12.): a house without a point, as the town's "Look up house locations".
-        if (this.houseLocateOffered(house)) items.push({ key: 'locate', label: '', html: this.houseLocateMenuLabel(), run: () => { void this.askHouseLocate(house, opener); } });
-        if (houseFeature(b.features, 'house.material')) items.push({ key: 'attach', label: strings.houses.attach, run: () => this.showHouseMaterialDialog(house) });
+        // spec 145 T14 §9: the research takes over the picture it knows only by its address (the house's page).
+        if (opts.page && this.housePageTakeOffered(house)) {
+            items.push({ key: 'take-picture', label: strings.houses.portrait.take, html: researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture'),
+                run: () => { void this.askHousePicture(house.id, opener); } });
+        }
+        // spec 145 T4: the agent writes the house's story (the AI badge alone), once the house is researched.
+        if (this.houseStoryPossible() && row?.state === 'done') {
+            items.push({ key: 'story', label: strings.houses.writeStory, html: this.houseStoryLabel(this.housePageResearch(house)),
+                run: () => { void this.askHouseStory(house, opener); } });
+        }
+        // spec 145 T31 §3.5: the location the research did not find, set by hand on the house's map (no mark).
+        if (this.houseLocateHandOffered(house)) {
+            items.push({ key: 'locate-hand', label: strings.houses.req.locateHand, run: () => this.houseLocateByHand(house, opts.parent) });
+        }
+        // spec 145 T2: the agent's chat about the house in the research's terminal (AI + terminal).
+        if (this.houseChatPossible()) items.push({ key: 'chat', label: strings.houses.discuss, html: this.houseChatLabel(), run: () => this.openHouseChat(house, opener) });
         return items;
+    },
+
+    /** "Take over research from a file…": the research's terminal (`do=import`). */
+    openHouseImport(el?: HTMLElement | null): void {
+        const b = this.houseResearchBridge();
+        const url = b ? houseImportLink(b.researchId, announcedResearchScheme()) : null;
+        if (url) void this.launchResearchLink(url, 'terminal', el ?? undefined);
     },
 
     /**
@@ -259,9 +306,7 @@ export const houseMaterialMethods = uiModule({
         }
         const imp = target.closest<HTMLElement>('.house-import');
         if (imp) {
-            const b = this.houseResearchBridge();
-            const url = b ? houseImportLink(b.researchId, announcedResearchScheme()) : null;
-            if (url) void this.launchResearchLink(url, 'terminal', imp);
+            this.openHouseImport(imp);
             return true;
         }
         return false;

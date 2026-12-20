@@ -198,7 +198,9 @@ describe('the map of research actions to their marks', () => {
             [strings.houses.many.shown.locate, 'house-locate'], [strings.houses.many.shown.request(9), 'house-request-many'],
             [strings.houses.many.shown.story, 'house-story'], [strings.houses.many.shown.find, 'house-picture'],
             // The dialog's confirm button (spec 145 T31 §2.3).
-            [strings.houses.many.go('request'), 'house-request-many']] as const) {
+            [strings.houses.many.go('request'), 'house-request-many'],
+            // One house's research over the bridge (the setting on) and "Research now" (spec 145 T31 §3.1, §3.6).
+            [strings.houses.req.research, 'house-request'], [strings.houses.req.again, 'house-request'], [strings.houses.req.next, 'house-next']] as const) {
             expect(RESEARCH_BRIDGE_MARKS[action]).toBe('bridgeAgent');
             const html = researchBridgeActionLabel(label, action);
             expect(html).toContain('research-ai-badge');

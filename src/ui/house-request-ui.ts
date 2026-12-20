@@ -1,12 +1,15 @@
 /**
- * Asking the research for a house's history (spec 030 §2, K2.1a): the action of a house by its research state
- * and the setting "House history" (`/status.houses.on`), and the dialog of the request.
+ * Researching a house (spec 030 §2, K2.1a; spec 145 T31 §3): the house's main action by its research state and the
+ * setting "House history" (`/status.houses.on`), and the dialog of the request.
  *
- * - The setting off: "Find the house history…" opens the dialog; its button asks the bridge (`POST
- *   /houses/request`), which answers `403 house.link` with the terminal's link (AI + terminal mark): the research's
- *   terminal says the estimate and, on a yes, puts the house on top of the queue and the agent works.
- * - The setting on: "Move to the top" asks the bridge at once (no terminal, no mark); a house done asks again
- *   through the dialog (the button without a mark).
+ * - "Research the house…" (not researched, postponed, not known to the research) and "Research again…" (done) open
+ *   the dialog. The setting on: its button asks the bridge (`POST /houses/request`, the AI badge), the task on top of
+ *   the queue or in its order ("On top of the queue", `house.request.top`). The setting off: the bridge answers
+ *   `403 house.link` with the terminal's link (AI + terminal mark): the research's terminal says the estimate and,
+ *   on a yes, the agent works.
+ * - "Research now" (queued, the setting on) moves the house's task on top of the queue at once (the AI badge).
+ * - A house the research does not know (§3.4): the tree's changes are sent first, or a sentence why it is not known;
+ *   a town the research has no place of: "Research with the town" (`town: "add"`, `house.request.town`).
  * Only houses of the tree (a person of the tree lived there), only with `house.request` in `/status.features`.
  */
 
@@ -16,14 +19,17 @@ import { collectHouses, findHouse, houseContext, houseLabel, houseOfFact, type T
 import { placeKey } from '../places.js';
 import { houseGroupIds } from '../houses-view.js';
 import {
-    HOUSE_WRITE_TIMEOUT_MS, houseFeature, houseStatus, requestHouse, type HouseRequestResult,
+    HOUSE_WRITE_TIMEOUT_MS, houseFeature, houseQueuePos, houseStatus, requestHouse, type HouseRequestOptions, type HouseRequestResult,
 } from '../house-bridge.js';
-import { HOUSE_REQUEST_WITH_MAX, researchDeviceLinkAllows, researchDeviceState, researchLinkMark, type LiveHouseEstimate, type ResearchActionMark } from '../research-link.js';
+import {
+    HOUSE_REQUEST_WITH_MAX, researchBridgeMark, researchDeviceLinkAllows, researchDeviceState, researchLinkMark,
+    type LiveHouseEstimate, type ResearchActionMark, type ResearchBridgeMark,
+} from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
+import { researchSyncUnsent } from '../research-sync.js';
 import type { HouseId } from '../types.js';
-import { researchActionLabel } from './research-open-mark.js';
+import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
-import { workConfirmText } from './queue-work-dialog.js';
 import { houseStateHtml, type HouseStateOf } from './house-state-ui.js';
 import { runBusy } from './busy.js';
 import { uiModule } from './module.js';
@@ -36,8 +42,11 @@ export const HOUSE_DEFAULT_MINUTES = { house: 30, town: 20 } as const;
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** What a house offers: ask for its history (dialog), move it to the top (no dialog), ask again (dialog). */
-export type HouseAction = 'request' | 'top' | 'again';
+/**
+ * What a house offers (spec 145 T31 §3.1): research it (dialog), research it now – its queued task on top (no
+ * dialog), research it again (dialog, new sources only).
+ */
+export type HouseAction = 'research' | 'next' | 'again';
 
 /** What decides a house's action besides its state. */
 export interface HouseActionGate {
@@ -50,24 +59,37 @@ export interface HouseActionGate {
 }
 
 /**
- * A house's action by its research state (§2's table): none / postponed → ask (off) or move to the top (on);
- * queued → move to the top (on only: off, the bridge would answer with the terminal); done → ask again;
- * being researched, waiting (its "Answer" is the badge's), taken over → none.
+ * A house's action by its research state (spec 145 T31 §3.1's table): no row (the research does not know the house),
+ * none, postponed → research (the setting off: only where the terminal can open); queued → research now (on only:
+ * off, the bridge would answer with the terminal); done → research again; being researched, waiting (its "Answer"
+ * is the badge's), taken over → none.
  */
 export function houseActionOf(row: HouseStateOf | null | undefined, gate: HouseActionGate): HouseAction | null {
     if (!gate.request || row?.work === 'takeover') return null;
     switch (row?.state ?? 'none') {
         case 'none':
-        case 'held': return gate.on ? 'top' : gate.terminal ? 'request' : null;
-        case 'queued': return gate.on ? 'top' : null;
+        case 'held': return gate.on || gate.terminal ? 'research' : null;
+        case 'queued': return gate.on ? 'next' : null;
         case 'done': return gate.on || gate.terminal ? 'again' : null;
         default: return null;
     }
 }
 
-/** An action's mark: through the terminal (setting off) the agent's (AI + terminal), through the bridge none. */
-export function houseActionMark(action: HouseAction, on: boolean): ResearchActionMark {
-    return action === 'top' || on ? 'none' : researchLinkMark('house', { houseDo: 'search' });
+/** The bridge's action of a house's action (`RESEARCH_BRIDGE_MARKS`). */
+const houseBridgeAction = (action: HouseAction): 'house-next' | 'house-request' => (action === 'next' ? 'house-next' : 'house-request');
+
+/**
+ * An action's mark (spec 145 T31 §3.6): through the bridge (the setting on, and "Research now") the agent works
+ * without a terminal – the AI badge; through the terminal (the setting off) AI + terminal.
+ */
+export function houseActionMark(action: HouseAction, on: boolean): ResearchActionMark | ResearchBridgeMark {
+    return action === 'next' || on ? researchBridgeMark(houseBridgeAction(action)) : researchLinkMark('house', { houseDo: 'search' });
+}
+
+/** An action's label with its mark (houseActionMark); `size` of the terminal's mark: 12 a link in text, 14 a menu item. */
+export function houseActionLabel(label: string, action: HouseAction, on: boolean, size: 12 | 14 = 12): string {
+    return action === 'next' || on ? researchBridgeActionLabel(label, houseBridgeAction(action))
+        : researchActionLabel(label, researchLinkMark('house', { houseDo: 'search' }), { size });
 }
 
 /** A house offered to go with the request ("s ním i"): another house of the family in the same town. */
@@ -121,10 +143,17 @@ export function houseRequestCostText(e: { minutes: number; usd: number | null })
     return strings.houses.req.cost(houseWorkDuration(e.minutes), e.usd === null ? null : houseUsd(e.usd));
 }
 
-/** The sentence of a refused request (the bridge's words when it gave them). */
-export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } | { code: 'link' }>, heldText: () => string): string {
+/**
+ * The sentence of a refused request (the bridge's words when it gave them). A house or town outside the research is
+ * always said in the app's own words (spec 145 T31 §3.4), never the bridge's sentence; `town`: the house's town.
+ */
+export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } | { code: 'link' }>, heldText: () => string, town = ''): string {
     const W = strings.live.waitingWrite;
+    const R = strings.houses.req;
     switch (r.code) {
+        case 'unknown-house': return R.unknownToast;
+        case 'town': return R.townToast(town);
+        case 'town-same': return R.townSame(town);
         case 'held': return heldText();
         case 'locked': return W.locked;
         case 'busy': return W.busy;
@@ -133,6 +162,13 @@ export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } 
         default: return r.reason || W.writeFailed;
     }
 }
+
+/**
+ * The dialog's phase (spec 145 T31 §3.2, §3.4): `ask` the request; `unsent` the research does not know the house and
+ * the tree has changes it lacks (sent first, then the request); `missing` it does not know the house and nothing waits
+ * to be sent (a sentence why, Close); `town` the house's town is not a place of the research (added with it).
+ */
+export type HouseRequestPhase = 'ask' | 'unsent' | 'missing' | 'town';
 
 interface RequestState {
     house: TreeHouse;
@@ -143,6 +179,17 @@ interface RequestState {
     busy: boolean;
     note: string | null;
     opener: HTMLElement | null;
+    phase: HouseRequestPhase;
+    /** "On top of the queue" (`house.request.top`, the setting on): ticked at first. */
+    top: boolean;
+}
+
+/** "Send to the research and research" waits for the send at most this long (then the house is looked for anyway). */
+const HOUSE_SEND_MAX_MS = 90_000;
+
+/** A neighbour's line in the dialog: below the threshold with its tag (spec 145 T31 §3.2). */
+export function houseNeighbourText(n: Pick<HouseNeighbour, 'text' | 'overThreshold'>): string {
+    return n.overThreshold ? n.text : `${n.text} · ${strings.houses.req.belowTag}`;
 }
 
 let req: RequestState | null = null;
@@ -190,14 +237,21 @@ export const houseRequestMethods = uiModule({
         };
     },
 
-    /** A house's action now and its label with its mark (null: none); `size` 12 a link in text, 14 a menu item. */
-    houseActionNow(house: TreeHouse, size: 12 | 14 = 12): { action: HouseAction; html: string } | null {
+    /**
+     * A house's action now, its label with its mark and its quiet second line in a menu (null: none); `size` 12 a
+     * link in text, 14 a menu item. The second line (spec 145 T31 §3.1): what it does, "now 3rd in the queue" only
+     * from the queue's place of the row (`house.queuePos`).
+     */
+    houseActionNow(house: TreeHouse, size: 12 | 14 = 12): { action: HouseAction; html: string; label: string; note?: string } | null {
         const gate = this.houseActionGate();
-        const action = gate ? houseActionOf(this.houseResearchRow(house), gate) : null;
+        const row = this.houseResearchRow(house);
+        const action = gate ? houseActionOf(row, gate) : null;
         if (!gate || !action) return null;
         const r = strings.houses.req;
-        const label = action === 'top' ? r.top : action === 'again' ? r.again : r.request;
-        return { action, html: researchActionLabel(label, houseActionMark(action, gate.on), { size }) };
+        const label = action === 'next' ? r.next : action === 'again' ? r.again : r.research;
+        const pos = action === 'next' ? houseQueuePos(row, this.houseResearchBridge()?.features) : null;
+        const note = action === 'research' ? r.note.research : action === 'again' ? r.note.again : pos ? r.note.next(pos) : undefined;
+        return { action, label, html: houseActionLabel(label, action, gate.on, size), ...(note ? { note } : {}) };
     },
 
     /** The action of a house as a link ('' none): `data-house-act` and the tree's house id. */
@@ -214,11 +268,11 @@ export const houseRequestMethods = uiModule({
     },
 
     /**
-     * What a house's action does: move it to the top over the bridge, or the dialog (ask, ask again). `opener`: the
-     * focus back from the dialog; `busyEl`: the button that shows the bridge's wait (a menu's item is gone: a toast).
+     * What a house's action does: research it now over the bridge, or the dialog (research, research again). `opener`:
+     * the focus back from the dialog; `busyEl`: the button that shows the bridge's wait (a menu's item is gone: a toast).
      */
     runHouseAction(house: TreeHouse, action: HouseAction, opener?: HTMLElement | null, busyEl?: HTMLElement): void {
-        if (action === 'top') void this.houseMoveTop(house, busyEl);
+        if (action === 'next') void this.houseMoveTop(house, busyEl);
         else this.openHouseRequest(house, action === 'again', opener);
     },
 
@@ -235,7 +289,7 @@ export const houseRequestMethods = uiModule({
         const house = this.treeHouseOf(btn.dataset.house ?? '');
         if (!house) return true;
         const act = btn.dataset.houseAct;
-        this.runHouseAction(house, act === 'top' || act === 'again' ? act : 'request', btn, btn);
+        this.runHouseAction(house, act === 'next' || act === 'again' ? act : 'research', btn, btn);
         return true;
     },
 
@@ -244,21 +298,34 @@ export const houseRequestMethods = uiModule({
         return this.houseResearchRow(house)?.key ?? house.id;
     },
 
-    /** "Move to the top" (the setting on): the bridge at once, a toast; with the setting off after all, the terminal. */
+    /** The open tree has changes the research lacks (the sync state "Changes are not in the research yet"). */
+    houseTreeUnsent(): boolean {
+        return researchSyncUnsent(this.currentResearchSyncState().core);
+    },
+
+    /**
+     * "Research now" (the setting on): the house's queued task on top of the queue over the bridge, a toast; with the
+     * setting off after all, the terminal.
+     */
     async houseMoveTop(house: TreeHouse, el?: HTMLElement): Promise<void> {
         const b = this.houseResearchBridge();
         if (!b) return;
         const send = () => requestHouse(b.base, this.houseRequestKey(house), [], b.features,
-            { tree: b.researchId, scheme: announcedResearchScheme() });
+            { tree: b.researchId, scheme: announcedResearchScheme() }, { top: true });
         const r = el ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write', timeoutMs: HOUSE_WRITE_TIMEOUT_MS + 5000 }) : await send();
         if (!r) return;
-        this.houseRequestDone(house, r);
+        this.houseRequestDone(house, r, 'next');
     },
 
-    /** What a request's answer does outside the dialog: a toast, the terminal, or the refusal's sentence. */
-    houseRequestDone(house: TreeHouse, r: HouseRequestResult): void {
+    /**
+     * What a request's answer does outside the dialog: a toast (`how`: researched next, on top of the queue, in its
+     * order), the terminal, or the refusal's sentence.
+     */
+    houseRequestDone(house: TreeHouse, r: HouseRequestResult, how: 'next' | 'top' | 'queue' = 'top'): void {
+        const R = strings.houses.req;
         if (r.ok) {
-            this.showToast(strings.houses.req.toastTop(houseLabel(house.text)), 6000);
+            const n = houseLabel(house.text);
+            this.showToast(how === 'next' ? R.toastNext(n) : how === 'queue' ? R.toastQueue(n) : R.toastTop(n), 6000);
             void this.loadHouseStates();
             return;
         }
@@ -266,10 +333,13 @@ export const houseRequestMethods = uiModule({
             if (r.link) void this.launchResearchLink(r.link, 'terminal');
             return;
         }
-        this.showToast(houseRequestRefusal(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : '')), 6000);
+        this.showToast(houseRequestRefusal(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''), house.ref.town), 6000);
     },
 
-    /** The dialog of a request (§2): what is searched, the estimate, the houses going with it, how it starts. */
+    /**
+     * The dialog of a request (§2, spec 145 T31 §3.2): what is searched, the estimate, the houses going with it, how it
+     * starts. A house the research does not know (its list read, no row): why, and what can be done (§3.4).
+     */
     openHouseRequest(house: TreeHouse, again = false, opener?: HTMLElement | null): void {
         // View mode (spec 153): not offered, also not from a key or a link.
         if (!guardEdit('research')) return;
@@ -277,16 +347,18 @@ export const houseRequestMethods = uiModule({
         const all = collectHouses(DataManager.getData());
         const neighbours = again ? [] : houseNeighbours(house, all, h => this.houseResearchRow(h));
         const active = opener ?? document.activeElement;
+        const unknown = !again && this.houseStatesRead() && !this.houseResearchRow(house);
         req = {
             house, key: this.houseRequestKey(house), again, neighbours, chosen: new Set(houseNeighboursChosen(neighbours)),
             busy: false, note: null, opener: active instanceof HTMLElement ? active : null,
+            phase: unknown ? (this.houseTreeUnsent() ? 'unsent' : 'missing') : 'ask', top: true,
         };
         document.getElementById(HOUSE_REQUEST_DIALOG_ID)?.remove();
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
         overlay.id = HOUSE_REQUEST_DIALOG_ID;
         overlay.innerHTML = '<div class="modal hpf-modal house-req-modal" role="dialog" data-dialog-kind="info" aria-modal="true"'
-            + ' aria-labelledby="hrq-title" aria-describedby="hrq-cost" data-skeleton="done"></div>';
+            + ' aria-labelledby="hrq-title" aria-describedby="hrq-area" data-skeleton="done"></div>';
         overlay.addEventListener('mousedown', e => { if (e.target === overlay) this.closeHouseRequest(); });
         overlay.addEventListener('click', e => this.houseRequestClick(e));
         overlay.addEventListener('change', e => this.houseRequestChange(e));
@@ -314,38 +386,63 @@ export const houseRequestMethods = uiModule({
         const status = this.researchStatusOf(b.researchId);
         const houses = houseStatus(status);
         const on = !!houses?.on;
-        // The town has its frame once the research works or worked on a house of it.
-        const townFramed = this.houseResearchTownRows(st.house.townKey).some(row => row.state !== 'none' && row.state !== 'held');
+        const town = st.house.ref.town;
+        const name = houseLabel(st.house.text);
+        const title = st.again ? r.titleAgain(name, town) : r.title(name, town);
+        const head = '<div class="modal-header hpf-header">'
+            + `<h2 id="hrq-title">${esc(title)}</h2>`
+            + `<button type="button" class="close-btn" data-hrq="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`;
+        const area = (text: string): string => `<p class="hpf-area" id="hrq-area"><strong>${esc(text)}</strong></p>`;
+        const note = st.note ? `<p class="hpf-note" role="status">${esc(st.note)}</p>` : '';
+        // Not known, nothing to send (§3.4): a sentence why, Close only.
+        if (st.phase === 'missing') {
+            modal.innerHTML = head + '<div class="modal-content hpf-body">' + area(r.unknownMissing)
+                + `<p>${esc(r.unknownMissingWhy)}</p>${note}</div>`
+                + `<div class="buttons hpf-foot"><button type="button" class="secondary" data-hrq="cancel">${esc(strings.buttons.close)}</button></div>`;
+            return;
+        }
+        const canTown = houseFeature(b.features, 'house.request.town');
+        // The town's frame comes with the house when the research works on no house of it yet (a town it has no place of never).
+        const townFramed = st.phase !== 'town'
+            && this.houseResearchTownRows(st.house.townKey).some(row => row.state !== 'none' && row.state !== 'held');
         const cost = houseRequestCostText(houseRequestEstimate(houses?.estimate, 1 + st.chosen.size, townFramed));
         const full = st.chosen.size >= HOUSE_REQUEST_WITH_MAX;
-        const withHtml = st.neighbours.length
+        const withHtml = st.neighbours.length && st.phase !== 'town'
             ? `<fieldset class="hrq-with"><legend>${esc(r.neighbours)} <span class="hrq-max">· ${esc(r.max)}</span></legend>`
                 + st.neighbours.map(n => {
-                    const on = st.chosen.has(n.id);
-                    return `<label class="hrq-with-item"><input type="checkbox" data-hrq-with="${esc(n.id)}"${on ? ' checked' : ''}${!on && full ? ' disabled' : ''}>`
-                        + `<span>${esc(n.text)}</span></label>`;
+                    const checked = st.chosen.has(n.id);
+                    return `<label class="hrq-with-item"><input type="checkbox" data-hrq-with="${esc(n.id)}"${checked ? ' checked' : ''}${!checked && full ? ' disabled' : ''}>`
+                        + `<span>${esc(houseNeighbourText(n))}</span></label>`;
                 }).join('') + '</fieldset>'
             : '';
-        const attach = !st.again && houseFeature(b.features, 'house.material')
+        const attach = !st.again && st.phase === 'ask' && houseFeature(b.features, 'house.material')
             ? `<p class="hrq-attach-line"><button type="button" class="link" data-hrq="attach">${esc(r.attach)}</button></p>` : '';
-        const mode = on ? r.modeQueue : workConfirmText(status?.work);
-        const note = st.note ? `<p class="hpf-note" role="status">${esc(st.note)}</p>` : '';
-        const label = strings.houses.req.go;
-        modal.innerHTML = '<div class="modal-header hpf-header">'
-            + `<h2 id="hrq-title">${esc(r.title(houseLabel(st.house.text), st.house.ref.town))}</h2>`
-            + `<button type="button" class="close-btn" data-hrq="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`
+        // "On top of the queue" only where the bridge takes it (§3.2): without it the task goes on top, as before.
+        const M = strings.houses.many;
+        const top = on && houseFeature(b.features, 'house.request.top') && (st.phase !== 'town' || canTown)
+            ? `<label class="confirm-check hrq-top"><input type="checkbox" data-hrq-top${st.top ? ' checked' : ''}>`
+                + `<span><span class="confirm-check-label">${esc(M.top)}</span><span class="confirm-check-hint">${esc(M.topHint)}</span></span></label>`
+            : '';
+        const below = st.house.overThreshold ? '' : `<p class="hrq-below">${esc(r.below)}</p>`;
+        const intro = st.phase === 'unsent' ? area(r.unknownUnsent) + `<p>${esc(r.unknownUnsentHow)}</p>`
+            : st.phase === 'town' ? area(r.townArea(town)) + `<p>${esc(r.townHow)}</p>`
+                : area(st.again ? r.againWhat : r.what);
+        // A town the research has no place of, without `house.request.town`: the same sentences, Close only (§3.4).
+        const goes = st.phase !== 'town' || canTown;
+        const label = st.phase === 'unsent' ? r.goSend : st.phase === 'town' ? r.goTown : st.again ? r.goAgain : r.go;
+        const go = goes
+            ? `<button type="button" class="primary" id="hrq-go" data-hrq="go"${st.busy ? ' aria-disabled="true"' : ''}>`
+                + `${houseActionLabel(label, st.again ? 'again' : 'research', on)}</button>` : '';
+        modal.innerHTML = head
             + '<div class="modal-content hpf-body">'
-            + `<p class="hpf-area"><strong>${esc(r.what)}</strong></p>`
-            + (st.again ? `<p class="hrq-again">${esc(r.againWhat)}</p>` : '')
-            + `<p class="hpf-cost" id="hrq-cost">${esc(cost)}</p>`
-            + withHtml + attach
-            + `<p class="hpf-mode">${esc(mode)}</p>`
+            + intro + below
+            + (goes ? `<p class="hpf-cost" id="hrq-cost">${esc(cost)}</p>` : '')
+            + (goes ? withHtml + attach + top + `<p class="hpf-mode">${esc(on ? r.modeQueue : r.modeTerminal)}</p>` : '')
             + note
             + '</div>'
             + '<div class="buttons hpf-foot">'
-            + `<button type="button" class="secondary" data-hrq="cancel">${esc(strings.buttons.cancel)}</button>`
-            + `<button type="button" class="primary" id="hrq-go" data-hrq="go"${st.busy ? ' aria-disabled="true"' : ''}>`
-            + `${researchActionLabel(label, houseActionMark('request', on))}</button>`
+            + `<button type="button" class="secondary" data-hrq="cancel">${esc(goes ? strings.buttons.cancel : strings.buttons.close)}</button>`
+            + go
             + '</div>';
     },
 
@@ -355,23 +452,68 @@ export const houseRequestMethods = uiModule({
         if (!el || !st) return;
         switch (el.dataset.hrq) {
             case 'cancel': this.closeHouseRequest(); return;
-            case 'go': void this.houseRequestGo(); return;
+            case 'go': void (st.phase === 'unsent' ? this.houseRequestSendThenGo() : this.houseRequestGo()); return;
             // The material dialog over this one (§7): the request stays open under it.
             case 'attach': this.showHouseMaterialDialog(st.house); return;
             default: return;
         }
     },
 
-    /** A house going with it ticked or not: at most two, the others disabled once two are. */
+    /** A house going with it ticked or not (at most two, the others disabled once two are); "On top of the queue". */
     houseRequestChange(e: Event): void {
-        const box = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-hrq-with]');
         const st = req;
-        if (!box || !st) return;
+        const target = e.target as HTMLElement;
+        if (!st) return;
+        const topBox = target.closest<HTMLInputElement>('input[data-hrq-top]');
+        if (topBox) { st.top = topBox.checked; return; }
+        const box = target.closest<HTMLInputElement>('input[data-hrq-with]');
+        if (!box) return;
         const id = box.dataset.hrqWith as HouseId;
         if (box.checked && st.chosen.size < HOUSE_REQUEST_WITH_MAX) st.chosen.add(id);
         else st.chosen.delete(id);
         this.renderHouseRequest();
         document.querySelector<HTMLElement>(`#${HOUSE_REQUEST_DIALOG_ID} input[data-hrq-with="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    },
+
+    /** What the request asks besides its houses: on top or in order (the box), the town added (the town's phase). */
+    houseRequestOptions(st: RequestState): HouseRequestOptions {
+        return { top: st.top, ...(st.phase === 'town' ? { town: 'add' as const } : {}) };
+    },
+
+    /**
+     * "Send to the research and research" (§3.4): the tree's changes go first (as the bar's "Send to the research"),
+     * the research's houses are read again, and the house is asked for once the research knows it; a house it still
+     * does not know turns the dialog to the sentence why.
+     */
+    async houseRequestSendThenGo(): Promise<void> {
+        const st = req;
+        const el = document.getElementById('hrq-go');
+        if (!st || st.busy || !el) return;
+        const r = await runBusy(el, async () => {
+            st.busy = true;
+            st.note = null;
+            try {
+                const out = await this.researchSendOpenTreeNow(HOUSE_SEND_MAX_MS);
+                // Not sent by itself (the tree sends by hand): the bar's "Send to the research".
+                // Its state is drawn on the bar's Send (or in toasts), not on this button that already waits.
+                if (out === 'none' && this.houseTreeUnsent()) await this.researchSendNow({}, document.createElement('span'));
+                await this.loadHouseStates();
+                return true;
+            } finally {
+                st.busy = false;
+            }
+        }, { label: strings.busy.sending, kind: 'write', timeoutMs: HOUSE_SEND_MAX_MS + HOUSE_WRITE_TIMEOUT_MS + 15_000 });
+        if (req !== st) return;
+        if (!r) { this.renderHouseRequest(); return; }
+        if (this.houseResearchRow(st.house)) {
+            st.key = this.houseRequestKey(st.house);
+            st.phase = 'ask';
+            await this.houseRequestGo();
+            return;
+        }
+        // Still not sent (refused, a preview to look at first): the send's own words say why; still sent: why not known.
+        st.phase = this.houseTreeUnsent() ? 'unsent' : 'missing';
+        this.renderHouseRequest();
     },
 
     /** The dialog's button: the bridge's request; the setting off gives the terminal's link, which opens. */
@@ -384,13 +526,14 @@ export const houseRequestMethods = uiModule({
             this.renderHouseRequest();
             return;
         }
-        const more = st.neighbours.filter(n => st.chosen.has(n.id)).map(n => n.key);
+        const more = st.phase === 'town' ? [] : st.neighbours.filter(n => st.chosen.has(n.id)).map(n => n.key);
+        const opts = this.houseRequestOptions(st);
         const send = async (): Promise<HouseRequestResult> => {
             st.busy = true;
             st.note = null;
             this.renderHouseRequest();
             try {
-                return await requestHouse(b.base, st.key, more, b.features, { tree: b.researchId, scheme: announcedResearchScheme() });
+                return await requestHouse(b.base, st.key, more, b.features, { tree: b.researchId, scheme: announcedResearchScheme() }, opts);
             } finally {
                 st.busy = false;
             }
@@ -401,10 +544,22 @@ export const houseRequestMethods = uiModule({
         if (!r) { this.renderHouseRequest(); return; }
         if (r.ok || r.code === 'link') {
             this.closeHouseRequest();
-            this.houseRequestDone(st.house, r);
+            const onTop = !houseFeature(b.features, 'house.request.top') || opts.top !== false;
+            this.houseRequestDone(st.house, r, onTop ? 'top' : 'queue');
             return;
         }
-        st.note = houseRequestRefusal(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''));
+        // A house or town outside the research (§3.4): the dialog says why and what can be done, never the bridge's words.
+        if (r.code === 'unknown-house') {
+            st.phase = this.houseTreeUnsent() ? 'unsent' : 'missing';
+            this.renderHouseRequest();
+            return;
+        }
+        if (r.code === 'town' && st.phase !== 'town') {
+            st.phase = 'town';
+            this.renderHouseRequest();
+            return;
+        }
+        st.note = houseRequestRefusal(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''), st.house.ref.town);
         this.renderHouseRequest();
     },
 

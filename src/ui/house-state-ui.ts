@@ -254,6 +254,12 @@ export const houseStateMethods = uiModule({
         else overviewChanged();
     },
 
+    /** The research's list of houses is read for the bridge now (a house without a row is one it does not know). */
+    houseStatesRead(): boolean {
+        const b = this.houseResearchBridge();
+        return !!b && list?.base === b.base;
+    },
+
     /** The rev of the list read now ('' none). */
     houseStatesRev(): string {
         return list?.rev ?? '';

@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     batchDoneHouse, clearHouseCaches, confirmHouse, fetchHouse, fetchHouses, houseCache, houseFeature, houseMaterialBody, houseStatus,
-    houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
+    houseLocateNotFound, houseQueuePos, houseRequestBody, houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
     HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
 } from '../house-bridge.js';
@@ -411,6 +411,32 @@ describe('part 2: a request of a house', () => {
         const sent = calls.length;
         expect(await requestHouse(BASE, 'no key', [], F2, CHECK)).toMatchObject({ ok: false, code: 'invalid', status: 0 });
         expect(calls.length).toBe(sent);
+    });
+
+    it('sends `top` only with house.request.top and `town: add` only with house.request.town (spec 145 T31 §3.2, §3.4)', async () => {
+        const key = 'belokamen|16' as never;
+        expect(houseRequestBody(key, [], F2, { top: false, town: 'add' })).toEqual({ house: 'belokamen|16' });
+        expect(houseRequestBody(key, [], [...F2, 'house.request.top'], { top: false, town: 'add' })).toEqual({ house: 'belokamen|16', top: false });
+        expect(houseRequestBody(key, [], [...F2, 'house.request.town'], { top: true, town: 'add' })).toEqual({ house: 'belokamen|16', town: 'add' });
+        expect(houseRequestBody(key, [], [...F2, 'house.request.top', 'house.request.town'], {})).toEqual({ house: 'belokamen|16' });
+        replies.push({ status: 200, body: { house: QUEUED_ROW, task: 'T0004', state: 'queued', head: HEAD, parent: PARENT } });
+        await requestHouse(BASE, 'belokamen|16', ['belokamen|4'], [...F2, 'house.request.top', 'house.request.town'], CHECK, { top: true, town: 'add' });
+        expect(JSON.parse(calls[0]!.init!.body as string)).toEqual({ house: 'belokamen|16', with: ['belokamen|4'], top: true, town: 'add' });
+    });
+
+    it('the town\'s name more than once in the research: town-same (house.town.same)', async () => {
+        replies.push({ status: 400, body: { error: 'house.body', code: 'house.body', reasonCode: 'house.town.same', text: 'Ambiguous town.' } });
+        expect(await requestHouse(BASE, 'belokamen|16', [], F2, CHECK)).toMatchObject({ ok: false, code: 'town-same' });
+    });
+
+    it('location not found and the place in the queue only with their features (spec 145 T31 §3.1, §3.5)', () => {
+        const row = sanitizeHouseRow({ ...QUEUED_ROW, queuePos: 3, summary: { ...QUEUED_ROW.summary, locate: 'notFound', locateTask: 'T0042', locateSteps: 'Look in the cadastre.' } });
+        expect(row?.summary).toMatchObject({ locate: 'notFound', locateTask: 'T0042', locateSteps: 'Look in the cadastre.' });
+        expect(houseLocateNotFound(row, F2)).toBe(false);
+        expect(houseLocateNotFound(row, [...F2, 'house.locate.notFound'])).toBe(true);
+        expect(houseQueuePos(row, F2)).toBeNull();
+        expect(houseQueuePos(row, [...F2, 'house.queuePos'])).toBe(3);
+        expect(houseQueuePos(row ? { ...row, state: 'done' } : null, [...F2, 'house.queuePos'])).toBeNull();
     });
 });
 

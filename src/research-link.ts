@@ -152,7 +152,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
+    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'house-request', 'house-next', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim', 'conflict-apply',
     'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe',
@@ -184,6 +184,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // agent's tasks through the bridge, no terminal (the history of one house asked with the setting off goes through
     // the terminal: `house` with `do=search`).
     'house-locate': 'bridgeAgent', 'house-request-many': 'bridgeAgent',
+    // spec 145 T31 §3.1: one house's research asked over the bridge (the setting on) and "Research now" (its queued task
+    // moved up) – the agent's work, no terminal: the AI badge.
+    'house-request': 'bridgeAgent', 'house-next': 'bridgeAgent',
     // spec 091 §2, Q2: the AI checks of the tree check, a task first in the queue (no terminal); stopping one and
     // the person's decision on a finding (accepted: a task in the queue, nothing done yet) carry nothing.
     'health-run': 'bridgeAgent', 'health-stop': 'none', 'audit-decide': 'none',
@@ -408,6 +411,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'house-manual': DEVICE_HOUSES_FEATURE, 'settings-pictures': false,
     // spec 145 T18: a town's houses looked up on the map, their histories asked for: through the gateway as a story.
     'house-locate': DEVICE_HOUSES_FEATURE, 'house-request-many': DEVICE_HOUSES_FEATURE,
+    // spec 145 T31 §3.1: "Research now" is a request of the house alone (`POST /houses/request`), as `house-request`.
+    'house-next': DEVICE_HOUSES_FEATURE,
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
@@ -674,7 +679,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
@@ -1068,6 +1073,11 @@ export interface ResearchLinkParams {
     house?: string;
     /** `house` with `do=search`: at most two more houses of the family in the same town, processed together. */
     houseWith?: string[];
+    /**
+     * `house` with `do=search`: `add` – the house's town, not yet a place of the research, is added as one first
+     * (spec 145 T31 §3.4, the research's `town=add`).
+     */
+    houseTown?: 'add';
     /** `fixes`: one tree fix by its id ("street-places"); without it the list of fixes. */
     fix?: string;
     /** `fixes`: ask to undo what the fix fixed (only with `fix`); the research asks in its terminal. */
@@ -1373,11 +1383,11 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
         case 'house': {
             // spec 030 §2.8: the fixed `do=import`; part 2 (§4.5): `do=search` for one house by its key, with at most
             // two more houses (`with`) — keys only, never a name.
-            if (p.houseDo === 'import') return p.house === undefined && p.houseWith === undefined ? `${base}&do=import` : null;
+            if (p.houseDo === 'import') return p.house === undefined && p.houseWith === undefined && p.houseTown === undefined ? `${base}&do=import` : null;
             // spec 145 T2: a chat is always about one house — no `with`, no text.
             if (p.houseDo === 'chat') {
                 const one = houseLinkKey(p.house);
-                return one && p.houseWith === undefined ? `${base}&house=${encodeURIComponent(one)}&do=chat` : null;
+                return one && p.houseWith === undefined && p.houseTown === undefined ? `${base}&house=${encodeURIComponent(one)}&do=chat` : null;
             }
             if (p.houseDo !== 'search') return null;
             const house = houseLinkKey(p.house);
@@ -1386,7 +1396,9 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
             const keys = more.map(houseLinkKey);
             if (keys.some(k => !k || k === house) || new Set(keys).size !== keys.length) return null;
             const withPart = keys.length ? `&with=${keys.map(k => encodeURIComponent(k!)).join(',')}` : '';
-            return `${base}&house=${encodeURIComponent(house)}&do=search${withPart}`;
+            // spec 145 T31 §3.4: only the one value the research takes.
+            if (p.houseTown !== undefined && p.houseTown !== 'add') return null;
+            return `${base}&house=${encodeURIComponent(house)}&do=search${withPart}${p.houseTown ? '&town=add' : ''}`;
         }
         case 'history-kinds': {
             // spec 035: a fixed scope and kinds from the fixed list (or inherit) — nothing else.
@@ -1539,9 +1551,13 @@ function houseLinkKey(v: unknown): string | null {
  * research's terminal says the estimate, on a yes puts the house's task (and
  * its town's frame) on top of the queue and the agent works at once (AI +
  * terminal mark). Null without a valid tree, key or with more than two more houses.
+ * `town`: `add` – the town is added as a place of the research first (`&town=add`, spec 145 T31 §3.4).
  */
-export function houseSearchLink(tree: string, house: string, more: readonly string[] = [], scheme: string = DEFAULT_RESEARCH_SCHEME): string | null {
-    return researchSchemeUrl('house', { tree, house, houseDo: 'search', ...(more.length ? { houseWith: [...more] } : {}) }, scheme);
+export function houseSearchLink(tree: string, house: string, more: readonly string[] = [], scheme: string = DEFAULT_RESEARCH_SCHEME,
+    town?: 'add'): string | null {
+    return researchSchemeUrl('house', {
+        tree, house, houseDo: 'search', ...(more.length ? { houseWith: [...more] } : {}), ...(town ? { houseTown: town } : {}),
+    }, scheme);
 }
 
 /**
@@ -1564,7 +1580,7 @@ const LINK_QUERY_PARAMS: Partial<Record<ResearchLinkAction, Readonly<Record<stri
     archive: { host: 'host' },
     experiment: { name: 'experiment', do: 'experimentDo' },
     history: { place: 'place', do: 'historyDo' },
-    house: { house: 'house', do: 'houseDo', with: 'houseWith' },
+    house: { house: 'house', do: 'houseDo', with: 'houseWith', town: 'houseTown' },
     'history-kinds': { scope: 'kindsScope', kinds: 'kinds', inherit: 'inherit' },
     hypothesis: { id: 'hypothesis', do: 'hypothesisDo', variant: 'variant' },
     hypotheses: { do: 'hypothesesDo', ids: 'ids', decide: 'decide' },
@@ -3848,8 +3864,13 @@ export interface LiveWaiting {
     by?: PlaceRecordBy;
     /** form: the change of the facts' place text the research proposes. */
     change?: WaitingPlaceChange;
-    /** 'houseStory': the house's key ("belokamen|16"). */
+    /** 'houseStory': the house's key ("belokamen|16"); also a person's task of a house (`houseDo`). */
     house?: string;
+    /**
+     * A person's task about a house (spec 145 T31 §3.5): `locate` – the research did not find the house's location,
+     * the point is set by hand (the house's map); with `house`.
+     */
+    houseDo?: 'locate';
     /** A couple's story: the other partner (REFN). */
     partner?: string;
     /** A permission: the archive's host name. */
@@ -4710,7 +4731,11 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // spec 145 T18: a town's houses at once, each with a preview first (`preview: true`: houses, skipped, sessions,
     // estimate): their location looked up (`POST /houses/locate`), their histories (`POST /houses/request {houses,
     // top?}`), their stories (`POST /houses/story {houses}`).
-    'house.locate', 'house.requestMany', 'house.storyMany'] as const;
+    'house.locate', 'house.requestMany', 'house.storyMany',
+    // spec 145 T31 §3: one house asked for on top of the queue or in its order (`top` of `POST /houses/request`), with
+    // its town added as a place (`town: "add"`), the row's `summary.locate = "notFound"` (+ `locateTask`,
+    // `locateSteps`) with a person's task in Awaiting action, and the queued row's place in the queue (`queuePos`).
+    'house.request.top', 'house.request.town', 'house.locate.notFound', 'house.queuePos'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
@@ -4722,7 +4747,7 @@ export type HouseFeature = typeof HOUSE_FEATURES[number];
 export function houseDeviceAllows(name: HouseFeature): boolean {
     if (!deviceState) return true;
     switch (name) {
-        case 'house.request': return researchDeviceAllows('house-request');
+        case 'house.request': case 'house.request.top': case 'house.request.town': return researchDeviceAllows('house-request');
         case 'house.confirm': return researchDeviceAllows('house-confirm');
         case 'house.material': return researchDeviceAllows('house-material');
         case 'house.story': return researchDeviceAllows('house-story');
@@ -6759,6 +6784,9 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         // A house's story (spec 145 T4): no person, the house's record as its id and its key.
         const houseStory = r.kind === 'story' && !person && typeof r.id === 'string' && /^A\d{1,9}$/.test(r.id)
             && typeof r.house === 'string' && r.house.includes('|') && r.house.length <= 400 && r.house === r.house.trim() ? r.house : null;
+        // A person's task of a house (spec 145 T31 §3.5, the research's `houseDo: "locate"`): the house's key as a story's.
+        const houseTask = !houseStory && r.houseDo === 'locate' && typeof r.house === 'string' && r.house.includes('|')
+            && r.house.length <= 400 && r.house === r.house.trim() ? r.house : null;
         // An archive's question names its host; without a valid one it is just a line. Its id is
         // made of the host (a full one fits, two archives never share it) and its terms stay whole.
         const host = !story && r.kind === 'permission' ? researchArchiveHost(r.host) : null;
@@ -6785,6 +6813,7 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
             ...(person ? { person } : {}), ...(research ? { research } : {}), ...(personIds ? { personIds } : {}),
             ...(story ? { kind: 'story' as const } : {}), ...(partner && partner !== person ? { partner } : {}),
             ...(houseStory ? { kind: 'houseStory' as const, house: houseStory } : {}),
+            ...(houseTask ? { house: houseTask, houseDo: 'locate' as const } : {}),
             ...(host ? { kind: 'permission' as const, host } : {}),
             ...(task && !placeQ && !branch && !hypo && !conflict && !move ? { kind: task } : {}),
             ...(move ? { kind: moved ? 'moved' as const : 'move' as const, move } : {}),

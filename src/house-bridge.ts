@@ -40,6 +40,21 @@ export function houseFeature(features: readonly string[] | null | undefined, nam
     return !!features?.includes(name) && houseDeviceAllows(name);
 }
 
+/**
+ * spec 145 T31 §3.5: the research looked the house's location up and did not find it (`summary.locate`), only when
+ * it says `house.locate.notFound`.
+ */
+export function houseLocateNotFound(row: { summary?: { locate?: 'notFound' } } | null | undefined,
+    features: readonly string[] | null | undefined): boolean {
+    return row?.summary?.locate === 'notFound' && houseFeature(features, 'house.locate.notFound');
+}
+
+/** spec 145 T31 §3.1: a queued house's place in the queue (`queuePos`), only when the research says `house.queuePos`. */
+export function houseQueuePos(row: { state?: string; queuePos?: number } | null | undefined,
+    features: readonly string[] | null | undefined): number | null {
+    return row?.state === 'queued' && row.queuePos && houseFeature(features, 'house.queuePos') ? row.queuePos : null;
+}
+
 /** `/status.houses` of a status: null without the feature `house` or without a valid state. */
 export function houseStatus(status: { features?: readonly string[] | null; houses?: LiveHouses | null } | null | undefined): LiveHouses | null {
     return houseFeature(status?.features, 'house') ? status?.houses ?? null : null;
@@ -96,6 +111,14 @@ export interface HouseSummary {
     picture?: HousePicture;
     /** spec 145 T15 (`house.findPicture`): the last look-up of the house's portrait (read through `housePictureSearch`). */
     pictureSearch?: HousePictureSearch;
+    /**
+     * spec 145 T31 §3.5 (`house.locate.notFound`, read through `houseLocateNotFound`): the research looked the house's
+     * location up and did not find it; a person's task (`locateTask`, T…) waits in Awaiting action with the agent's
+     * steps (`locateSteps`, plain text in the research's language).
+     */
+    locate?: 'notFound';
+    locateTask?: string;
+    locateSteps?: string;
 }
 
 /**
@@ -147,6 +170,8 @@ export interface HouseListRow {
     storyState?: HouseRowWork<HouseRowStory>;
     /** spec 145 T12 (`house.storyState`): the house's look in the list (`look` of the row, not the task's `look: true`). */
     lookState?: HouseRowWork<HouseRowLook>;
+    /** spec 145 T31 §3.1 (`house.queuePos`): a queued row's place in the queue (1 = next), at the time of the answer. */
+    queuePos?: number;
 }
 
 export type HouseRowStory = 'final' | 'draft';
@@ -802,9 +827,13 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             ...opt('lookImage', typeof s.lookImage === 'boolean' ? s.lookImage : undefined),
             ...opt('picture', summaryPicture(s.picture)),
             ...opt('pictureSearch', pictureSearch(s.pictureSearch)),
+            ...(s.locate === 'notFound' ? {
+                locate: 'notFound' as const, ...opt('locateTask', idOf(s.locateTask)), ...opt('locateSteps', text(s.locateSteps, 1000)),
+            } : {}),
         },
         ...opt('storyState', rowWork(r.story, ['final', 'draft'] as const)),
         ...opt('lookState', rowWork(r.look, ['known', 'unknown'] as const)),
+        ...opt('queuePos', state === 'queued' && Number.isSafeInteger(r.queuePos) && (r.queuePos as number) >= 1 ? r.queuePos as number : undefined),
     };
 }
 
@@ -1086,13 +1115,14 @@ export async function fetchHouse(base: string, keyOrId: string, opts: { timeoutM
 
 /**
  * Why a write did not go: `invalid` 400 house.body; `town` 400 with reasonCode house.town (the town has no place
- * in the research); `unknown-house` 404 house.unknown; `archive` 409 house.archive; `held` sealed elsewhere / not
+ * in the research); `town-same` 400 with reasonCode house.town.same (a place of the town's name is in the research
+ * more than once: which one the facts mean is decided in the research, spec 145 T31 §3.4); `unknown-house` 404 house.unknown; `archive` 409 house.archive; `held` sealed elsewhere / not
  * downloaded / disk full (each with its feature); `locked` 423; `busy` 503 research.busy; `full` 507;
  * `network` no answer; `timeout` no answer in time (the write may have gone through); `unknown` anything else.
  * Taking over a house's picture (spec 145 T14 §9), 400 with reasonCode: `picture-none` house.picture.none (no address
  * of a picture to take over), `picture-has` house.picture.has (a picture is stored already).
  */
-export type HouseWriteError = 'invalid' | 'town' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown';
+export type HouseWriteError = 'invalid' | 'town' | 'town-same' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown';
 
 export type HouseWriteResult =
     | { ok: true; house: HouseResearch | null; materials: string[]; head: string; parent: string }
@@ -1114,7 +1144,7 @@ export function houseWriteReply(status: number, body: unknown, features: readonl
     const held = writeHeldOfRefusal(code, r.error, features, r.params);
     if (held) return out('held', { held });
     if (status === 400) {
-        return out(r.reasonCode === 'house.town' ? 'town' : r.reasonCode === 'house.story.none' ? 'none'
+        return out(r.reasonCode === 'house.town' ? 'town' : r.reasonCode === 'house.town.same' ? 'town-same' : r.reasonCode === 'house.story.none' ? 'none'
             : r.reasonCode === 'house.picture.none' ? 'picture-none' : r.reasonCode === 'house.picture.has' ? 'picture-has' : 'invalid');
     }
     if (status === 404) return out('unknown-house');
@@ -1254,7 +1284,7 @@ export function houseRequestWith(house: string, more: readonly string[]): HouseI
 
 /** The reply to `POST /houses/request`, typed; `link` is the research's own only when it is the one the app would build. */
 export function houseRequestReply(status: number, body: unknown, features: readonly string[] | null | undefined,
-    sent: { house: HouseId; with: HouseId[] }, check: HouseLinkCheck): HouseRequestResult {
+    sent: { house: HouseId; with: HouseId[]; town?: 'add' }, check: HouseLinkCheck): HouseRequestResult {
     const r = asRecord(body) ?? {};
     if (status >= 200 && status < 300) {
         const task = idOf(r.task) ?? '';
@@ -1265,7 +1295,7 @@ export function houseRequestReply(status: number, body: unknown, features: reado
     }
     const code = typeof r.code === 'string' && /^[a-z0-9.-]{1,40}$/.test(r.code) ? r.code : '';
     if (status === 403 && code === 'house.link') {
-        const own = houseSearchLink(check.tree, sent.house, sent.with, check.scheme);
+        const own = houseSearchLink(check.tree, sent.house, sent.with, check.scheme, sent.town);
         const said = typeof r.link === 'string' ? r.link : '';
         const link = own && said === own ? said : own ?? '';
         const reason = cleanText(typeof r.text === 'string' && r.text ? r.text : r.error, 400);
@@ -1275,23 +1305,43 @@ export function houseRequestReply(status: number, body: unknown, features: reado
     return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: code } : refused;
 }
 
+/** What a request of one house asks besides its houses (spec 145 T31 §3.2, §3.4). */
+export interface HouseRequestOptions {
+    /** `false`: the task in the queue's usual order; sent only with `house.request.top` (without it: on top, as before). */
+    top?: boolean;
+    /** `add`: the town, not yet a place of the research, added first; sent only with `house.request.town`. */
+    town?: 'add';
+}
+
+/** The body of `POST /houses/request` for one house: `top` and `town` only when the research says it takes them. */
+export function houseRequestBody(key: HouseId, withKeys: readonly HouseId[], features: readonly string[] | null | undefined,
+    opts: HouseRequestOptions = {}): { house: HouseId; with?: HouseId[]; top?: boolean; town?: 'add' } {
+    return {
+        house: key, ...(withKeys.length ? { with: [...withKeys] } : {}),
+        ...(typeof opts.top === 'boolean' && houseFeature(features, 'house.request.top') ? { top: opts.top } : {}),
+        ...(opts.town === 'add' && houseFeature(features, 'house.request.town') ? { town: 'add' as const } : {}),
+    };
+}
+
 /**
- * Ask the research for a house's history (`POST <token>/houses/request {house, with?}`, feature `house.request`):
- * `with` at most two more houses of the family in the same town (another town's house is refused by the research).
- * With the setting off the answer is the terminal's link (`code: 'link'`); never throws.
+ * Ask the research for a house's history (`POST <token>/houses/request {house, with?, top?, town?}`, feature
+ * `house.request`): `with` at most two more houses of the family in the same town (another town's house is refused
+ * by the research); `opts` as `houseRequestBody` (each only with its feature). With the setting off the answer is
+ * the terminal's link (`code: 'link'`); never throws.
  */
 export async function requestHouse(base: string, house: string, more: readonly string[], features: readonly string[] | null | undefined,
-    check: HouseLinkCheck): Promise<HouseRequestResult> {
+    check: HouseLinkCheck, opts: HouseRequestOptions = {}): Promise<HouseRequestResult> {
     const key = keyOf(house);
     if (!key) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
     const withKeys = houseRequestWith(key, more);
+    const body = houseRequestBody(key, withKeys, features, opts);
     const res = await request(`${base}/houses/request`, {
         method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: JSON.stringify({ house: key, ...(withKeys.length ? { with: withKeys } : {}) }),
+        body: JSON.stringify(body),
     }, HOUSE_WRITE_TIMEOUT_MS);
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
-    const reply = houseRequestReply(res.status, jsonOf(res.text), features, { house: key, with: withKeys }, check);
+    const reply = houseRequestReply(res.status, jsonOf(res.text), features, { house: key, with: withKeys, ...(body.town ? { town: body.town } : {}) }, check);
     // The town's frame asked for with it: the queue names its task by the town.
     if (reply.ok && reply.town && reply.house) houseCache(base).townTasks.set(reply.town, reply.house.place.name);
     return reply;

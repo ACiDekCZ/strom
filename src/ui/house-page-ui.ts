@@ -90,6 +90,9 @@ interface PageState {
 
 let page: PageState | null = null;
 
+/** The research's items of the open page ⋯ by their key (houseMenuResearchItems), run on a click. */
+const pageMenuRuns = new Map<string, () => void>();
+
 /**
  * The research's stored pictures of houses for The building (spec 145 T14 §6): their previews from the bridge as blob
  * URLs, by the bridge and the SHA-256; null while one comes or when it did not come.
@@ -741,6 +744,8 @@ export const housePageMethods = uiModule({
             return;
         }
         if (r.house) read.set(r.house.key, { rev: this.houseStatesRev(), house: r.house });
+        // The point closes the research's task of the location (spec 145 T31 §3.5): the states read again.
+        void this.loadHouseStates();
         if (overlayEl()) this.renderHousePage();
     },
 
@@ -993,6 +998,8 @@ export const housePageMethods = uiModule({
         const H = strings.houses;
         const canEdit = !DataManager.housesReadOnly();
         const b = this.houseResearchBridge();
+        const more = overlay.querySelector<HTMLElement>('.pp-more');
+        pageMenuRuns.clear();
         const item = (key: string, label: string, narrow = false, html = false): string =>
             `<button type="button" class="pp-menu-item${narrow ? ' pp-menu-item--narrow' : ''}" role="menuitem" data-hp-menu="${key}">${html ? label : esc(label)}</button>`;
         const sep = '<div class="pp-menu-sep" role="separator"></div>';
@@ -1005,23 +1012,14 @@ export const housePageMethods = uiModule({
                 // The house's portrait (spec 145 T14 §1): only in a tree that can be changed.
                 ...this.housePortraitMenuItems(house.id).map(([key, label]) => item(key, label)),
             ].join(''),
-            b ? [
-                // The house's action, as beside its state (houseActionOf): ask, move to the top, ask again.
-                ((a) => a ? item(`act-${a.action}`, a.html, false, true) : '')(this.houseActionNow(house, 14)),
-                // spec 145 T2: the agent's chat about the house, only with `house.chat`.
-                this.houseChatPossible() ? item('chat', this.houseChatLabel(), false, true) : '',
-                // spec 145 T4: the agent writes the house's story, through the bridge (the AI badge alone).
-                this.houseStoryPossible() ? item('story', this.houseStoryLabel(this.housePageResearch(house)), false, true) : '',
-                // spec 145 T14 §9: the research takes over the picture it knows only by its address (the AI badge alone).
-                this.housePageTakeOffered(house) ? item('take-picture', researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture'), false, true) : '',
-                // spec 145 T15: the agent looks up a portrait of a house without one (the AI badge alone).
-                this.housePageFindOffered(house) ? item('find-portrait', researchBridgeActionLabel(strings.houses.portrait.find, 'house-picture'), false, true) : '',
-                // One house's location (drobnosti 18. 12.): a house without a point.
-                this.houseLocateOffered(house) ? item('locate', this.houseLocateMenuLabel(), false, true) : '',
-                houseFeature(b.features, 'house.material') ? item('attach', H.attach) : '',
-                houseFeature(b.features, 'house.import')
-                    ? item('import', researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' })), false, true) : '',
-            ].join('') : '',
+            // The research's groups (spec 145 T31 §3.3), as the row's ⋯: the house's main action with its quiet second
+            // line, its other research actions (take over the picture here too), material and one's own research.
+            ...(b ? ((r) => [r.main, r.sub, r.own])(this.houseMenuResearchItems(house, more, { page: true, ...(page?.parent ? { parent: page.parent } : {}) })) : [])
+                .map(items => items.map(it => {
+                    pageMenuRuns.set(it.key, it.run);
+                    const label = it.html ?? esc(it.label);
+                    return item(it.key, it.note ? `<span class="menu-item-label">${label}<span class="menu-item-note">${esc(it.note)}</span></span>` : label, false, true);
+                }).join('')),
             canEdit ? [
                 item('merge', H.merge),
                 this.houseSplitCandidates(house).length ? item('split', H.split) : '',
@@ -1073,7 +1071,8 @@ export const housePageMethods = uiModule({
         if (focusButton) btn?.focus();
     },
 
-    runHousePageMenu(house: TreeHouse, key: string, el: HTMLElement): void {
+    runHousePageMenu(house: TreeHouse, key: string, _el: HTMLElement): void {
+        const run = pageMenuRuns.get(key);
         this.closeHousePageMenu(false);
         if (key === 'save') { this.showHouseSaveDialog(house, overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null); return; }
         if (key === 'book') {
@@ -1088,27 +1087,12 @@ export const housePageMethods = uiModule({
             this.startHouseNameEdit();
             return;
         }
-        if (key === 'act-top' || key === 'act-request' || key === 'act-again') {
-            this.runHouseAction(house, key === 'act-top' ? 'top' : key === 'act-again' ? 'again' : 'request',
-                overlayEl()?.querySelector<HTMLElement>('.pp-more'));
-            return;
-        }
-        if (key === 'chat') { this.openHouseChat(house, el); return; }
-        if (key === 'story') { void this.askHouseStory(house, overlayEl()?.querySelector<HTMLElement>('.pp-more')); return; }
+        // The research's items (houseMenuResearchItems): run as the row's ⋯ runs them.
+        if (run) { run(); return; }
         const more = overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null;
-        if (key === 'take-picture') { void this.askHousePicture(house.id, more); return; }
-        if (key === 'find-portrait') { void this.askHousePortraitFind([house.id], more); return; }
-        if (key === 'locate') { void this.askHouseLocate(house, more); return; }
         if (key === 'portrait-add' || key === 'portrait-change') { this.pickHousePortrait(house.id, { change: key === 'portrait-change', anchor: more }); return; }
         if (key === 'portrait-crop') { void this.editHousePortraitCrop(house.id); return; }
         if (key === 'portrait-remove') { this.removeHousePortrait(house.id); return; }
-        if (key === 'attach') { this.showHouseMaterialDialog(house); return; }
-        if (key === 'import') {
-            const b = this.houseResearchBridge();
-            const url = b ? houseImportLink(b.researchId, announcedResearchScheme()) : null;
-            if (url) void this.launchResearchLink(url, 'terminal', el);
-            return;
-        }
         if (key === 'merge' || key === 'split') {
             // The Houses window's dialogs: the window on this house under them.
             const parent = page?.parent ?? null;

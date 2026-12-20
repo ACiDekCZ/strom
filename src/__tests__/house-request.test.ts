@@ -22,39 +22,53 @@ const house = (number: string, init: Partial<TreeHouse> = {}): TreeHouse => ({
     numbers: [], facts: [], surnames: [], generations: 1, persons: 1, personIds: [], marriedIn: [], overThreshold: false, ...init,
 } as TreeHouse);
 
-describe('A house\'s action by its state and the setting', () => {
-    it('none / postponed: ask through the terminal while off, move to the top while on', () => {
-        expect(houseActionOf(null, OFF)).toBe('request');
-        expect(houseActionOf({ state: 'none' }, OFF)).toBe('request');
-        expect(houseActionOf({ state: 'held' }, OFF)).toBe('request');
-        expect(houseActionOf(null, ON)).toBe('top');
-        expect(houseActionOf({ state: 'held' }, ON)).toBe('top');
+describe('A house\'s action by its state and the setting (spec 145 T31 §3.1)', () => {
+    it('unknown, none, postponed: research it (on over the bridge; off only where the terminal opens)', () => {
+        expect(houseActionOf(null, OFF)).toBe('research');
+        expect(houseActionOf(null, ON)).toBe('research');
+        expect(houseActionOf({ state: 'none' }, OFF)).toBe('research');
+        expect(houseActionOf({ state: 'held' }, ON)).toBe('research');
+        expect(houseActionOf(null, { ...OFF, terminal: false })).toBeNull();
+        expect(houseActionOf(null, { ...ON, terminal: false })).toBe('research');
     });
 
-    it('queued: to the top only while on; done: ask again; running, waiting, taken over: nothing', () => {
-        expect(houseActionOf({ state: 'queued' }, ON)).toBe('top');
+    it('queued: research it now only while on; done: again; running, waiting, taken over: nothing', () => {
+        expect(houseActionOf({ state: 'queued' }, ON)).toBe('next');
         expect(houseActionOf({ state: 'queued' }, OFF)).toBeNull();
         expect(houseActionOf({ state: 'done', at: '2027-03-12' }, OFF)).toBe('again');
         expect(houseActionOf({ state: 'done' }, ON)).toBe('again');
+        expect(houseActionOf({ state: 'done' }, { ...OFF, terminal: false })).toBeNull();
         expect(houseActionOf({ state: 'running' }, ON)).toBeNull();
         expect(houseActionOf({ state: 'waiting', question: { id: 'T1' } }, OFF)).toBeNull();
         expect(houseActionOf({ state: 'queued', work: 'takeover' }, ON)).toBeNull();
     });
 
-    it('nothing without `house.request`; without a terminal here only what goes over the bridge', () => {
+    it('nothing without `house.request`', () => {
         expect(houseActionOf(null, { ...OFF, request: false })).toBeNull();
-        expect(houseActionOf(null, { ...ON, request: false })).toBeNull();
-        expect(houseActionOf(null, { ...OFF, terminal: false })).toBeNull();
-        expect(houseActionOf({ state: 'done' }, { ...OFF, terminal: false })).toBeNull();
-        expect(houseActionOf(null, { ...ON, terminal: false })).toBe('top');
+        expect(houseActionOf({ state: 'queued' }, { ...ON, request: false })).toBeNull();
     });
 
-    it('marks: the terminal\'s ask is the agent\'s (AI + terminal), over the bridge none', () => {
-        expect(houseActionMark('request', false)).toBe('agent');
+    it('marks: over the bridge the AI badge alone (bridgeAgent), through the terminal AI + terminal', () => {
+        expect(houseActionMark('research', true)).toBe('bridgeAgent');
+        expect(houseActionMark('again', true)).toBe('bridgeAgent');
+        expect(houseActionMark('next', true)).toBe('bridgeAgent');
+        expect(houseActionMark('next', false)).toBe('bridgeAgent');
+        expect(houseActionMark('research', false)).toBe('agent');
         expect(houseActionMark('again', false)).toBe('agent');
-        expect(houseActionMark('again', true)).toBe('none');
-        expect(houseActionMark('request', true)).toBe('none');
-        expect(houseActionMark('top', false)).toBe('none');
+    });
+
+    it('a house or town outside the research is said in the app\'s words, never the bridge\'s English sentence (cs/en/de/pl)', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const R = strings.houses.req;
+            const reason = 'House not found in the research.';
+            expect(houseRequestRefusal({ ok: false, code: 'unknown-house', status: 404, reason, bridgeCode: 'house.unknown' }, () => '')).toBe(R.unknownToast);
+            expect(houseRequestRefusal({ ok: false, code: 'town', status: 400, reason, bridgeCode: 'house.town' }, () => '', 'Bělokamen'))
+                .toBe(R.townToast('Bělokamen'));
+            expect(houseRequestRefusal({ ok: false, code: 'town-same', status: 400, reason, bridgeCode: 'house.town.same' }, () => '', 'Bělokamen'))
+                .toBe(R.townSame('Bělokamen'));
+            expect(R.townToast('Bělokamen')).toContain('Bělokamen');
+        }
     });
 });
 
