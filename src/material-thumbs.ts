@@ -44,6 +44,8 @@ export interface ThumbEnv {
     base: string | null;
     /** The research makes previews (`matThumb`). */
     thumb: boolean;
+    /** Also of GIF, TIFF and WebP (`matThumbKinds`). */
+    thumbKinds?: boolean;
     bridgeUp: boolean;
 }
 
@@ -79,12 +81,17 @@ interface Waiter { deliver: Deliver; wanted: () => boolean; queued?: () => void 
 const key = (sha: string, px: number) => `${sha}@${px}`;
 
 /** How a preview of this file can be had now: from the research, made here, or not at all. */
-export function thumbSource(task: Pick<ThumbTask, 'mime' | 'name' | 'bytes'>, env: Pick<ThumbEnv, 'thumb' | 'bridgeUp' | 'base'>): 'research' | 'local' | null {
+export function thumbSource(task: Pick<ThumbTask, 'mime' | 'name' | 'bytes'>, env: Pick<ThumbEnv, 'thumb' | 'thumbKinds' | 'bridgeUp' | 'base'>): 'research' | 'local' | null {
     if (!env.bridgeUp || !env.base) return null;
     const type: MaterialType = materialType(task.mime, task.name);
-    // The research's previews; TIFF / GIF / WebP it does not make (415): those as without them.
-    if (env.thumb && researchMakesThumb(task.mime, task.name)) return 'research';
+    // The research's previews; TIFF / GIF / WebP an older one does not make (415): those as without them.
+    if (env.thumb && researchMakesThumb(task.mime, task.name, !!env.thumbKinds)) return 'research';
     if (env.thumb && type !== 'image') return null;
+    return localThumbSource(task);
+}
+
+/** A preview made here of the file itself (a JPEG / PNG / WebP up to 8 MB). */
+function localThumbSource(task: Pick<ThumbTask, 'mime' | 'bytes'>): 'local' | null {
     const mime = (task.mime ?? '').toLowerCase();
     if (!LOCAL_THUMB_TYPES.includes(mime)) return null;
     if (task.bytes !== undefined && task.bytes > LOCAL_THUMB_MAX_BYTES) return null;
@@ -288,9 +295,12 @@ export class MaterialThumbQueue {
             let blob: Blob | null = null;
             // Did not come (an error), not merely a type without a preview (415, not decodable here).
             let broken = false;
+            let local = source === 'local';
             if (source === 'research') {
                 const answer = await this.deps.fetchThumb(base, task.sha, task.px);
                 if (answer.ok) blob = answer.value;
+                // A type the research does not preview (415; a WebP its computer cannot convert): made here when it can be, as from an older research.
+                else if (answer.error.kind === 'type' && localThumbSource(task)) local = true;
                 else if (answer.error.kind === 'busy') {
                     // The research makes too many previews now: wait, then this one again.
                     const wait = Math.min(MAX_RETRY_WAIT_MS, Math.max(1000, (answer.error.retry ?? 1) * 1000));
@@ -306,7 +316,8 @@ export class MaterialThumbQueue {
                 } else if (answer.error.kind !== 'type' && answer.error.kind !== 'size') {
                     broken = true;
                 }
-            } else {
+            }
+            if (local) {
                 const file = await this.deps.fetchFile(base, task.sha);
                 broken = !file;
                 blob = file ? await this.deps.shrink(file, task.px) : null;

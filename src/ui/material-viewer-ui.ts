@@ -700,8 +700,8 @@ export const materialViewerMethods = uiModule({
             slots.card(viewerCard(letters, m.opensWhenRunning, [...start, ...openSystem]));
             return;
         }
-        // (No preview asked of what the research does not preview: TIFF, GIF, WebP — 415.)
-        const preview = ctx!.caps.thumb && sha && type === 'image' && researchMakesThumb(item.mime, itemName(item)) ? thumbUrl(ctx!.base!, sha, 256) : null;
+        // (No preview asked of what an older research does not preview: TIFF, GIF, WebP — 415.)
+        const preview = ctx!.caps.thumb && sha && type === 'image' && researchMakesThumb(item.mime, itemName(item), !!ctx!.caps.thumbKinds) ? thumbUrl(ctx!.base!, sha, 256) : null;
         slots.card(viewerCard(letters, m.openSystemText(ext), openSystem, preview));
     },
 

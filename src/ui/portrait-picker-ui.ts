@@ -522,7 +522,7 @@ export const portraitPickerMethods = uiModule({
         // The research's previews through the shared queue (as the materials' rows).
         const tiles = Array.from(st.host.querySelectorAll<HTMLElement>('.portrait-pick-img[data-sha]'));
         if (tiles.length && mc) {
-            queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, bridgeUp: mc.caps.bridgeUp });
+            queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, thumbKinds: !!mc.caps.thumbKinds, bridgeUp: mc.caps.bridgeUp });
             for (const el of tiles) {
                 const sha = el.dataset.sha ?? '';
                 const c = model.shown.find(x => x.sha === sha);
@@ -632,7 +632,7 @@ export const portraitPickerMethods = uiModule({
         });
         const tiles = Array.from(st.host.querySelectorAll<HTMLElement>('.portrait-pick-img[data-sha]'));
         if (tiles.length && mc) {
-            queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, bridgeUp: mc.caps.bridgeUp });
+            queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, thumbKinds: !!mc.caps.thumbKinds, bridgeUp: mc.caps.bridgeUp });
             for (const el of tiles) {
                 const sha = el.dataset.sha ?? '';
                 const c = shown.find(x => x.sha === sha);

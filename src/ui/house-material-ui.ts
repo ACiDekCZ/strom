@@ -238,7 +238,7 @@ export const houseMaterialMethods = uiModule({
         if (researchDeviceState()) return false;
         const mc = this.materialsContext();
         if (!mc?.base || !mc.caps.bridgeUp) return false;
-        materialThumbs().setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, bridgeUp: mc.caps.bridgeUp });
+        materialThumbs().setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, thumbKinds: !!mc.caps.thumbKinds, bridgeUp: mc.caps.bridgeUp });
         return true;
     },
 

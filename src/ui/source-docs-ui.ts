@@ -519,7 +519,7 @@ export const sourceDocsMethods = uiModule({
             // The research's material: its preview from the bridge (the window's queue), the type's letters until then.
             if (mc && bridgeUp) {
                 const queue = materialThumbs();
-                queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, bridgeUp: mc.caps.bridgeUp });
+                queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, thumbKinds: !!mc.caps.thumbKinds, bridgeUp: mc.caps.bridgeUp });
                 root.querySelectorAll<HTMLElement>('.source-offer-thumb[data-sha]').forEach(el => {
                     const it = items.find(x => x.key === el.dataset.item);
                     queue.want({ sha: el.dataset.sha!, px: OFFER_THUMB_PX, mime: it?.mime, name: it?.file?.name ?? it?.title, bytes: it?.bytes },

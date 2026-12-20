@@ -577,7 +577,7 @@ describe('preview queue', () => {
         expect(asked).toHaveLength(1);
     });
 
-    it('TIFF, GIF and WebP are never asked of the research (it answers 415): WebP made here, others the icon', () => {
+    it('without material.thumb.kinds TIFF, GIF and WebP are never asked of the research (it answers 415): WebP made here, others the icon', () => {
         expect(thumbSource({ mime: 'image/tiff' }, ENV)).toBeNull();
         expect(thumbSource({ mime: 'image/gif' }, ENV)).toBeNull();
         expect(thumbSource({ mime: 'image/webp', bytes: 1000 }, ENV)).toBe('local');
@@ -605,6 +605,73 @@ describe('preview queue', () => {
         q.want({ sha: sha(1), px: 256, mime: 'image/png', bytes: 100 }, () => undefined);
         await tick(); await tick(); await tick();
         expect(asked).toEqual([`file:${sha(1)}`]);
+        expect(cache.has(`${sha(1)}@256`)).toBe(true);
+    });
+
+    // 1220: the research makes previews of GIF (first frame), TIFF (first page) and WebP since `material.thumb.kinds`.
+    it('with material.thumb.kinds GIF, TIFF and WebP are asked of the research; without it not', () => {
+        const kinds = { ...ENV, thumbKinds: true };
+        expect(thumbSource({ mime: 'image/gif' }, kinds)).toBe('research');
+        expect(thumbSource({ mime: 'image/tiff' }, kinds)).toBe('research');
+        expect(thumbSource({ mime: 'image/webp', bytes: 1000 }, kinds)).toBe('research');
+        expect(thumbSource({ name: 'scan.TIF' }, kinds)).toBe('research');
+        expect(thumbSource({ mime: 'application/octet-stream', name: 'a.gif' }, kinds)).toBe('research');
+        expect(thumbSource({ mime: 'audio/mpeg' }, kinds)).toBeNull();
+        // Without the research's previews the feature changes nothing.
+        expect(thumbSource({ mime: 'image/gif' }, { ...kinds, thumb: false })).toBeNull();
+        for (const [mime, name] of [['image/gif', 'a.gif'], ['image/tiff', 'a.tiff'], ['image/webp', 'a.webp'], [undefined, 'a.tif']] as const) {
+            expect(researchMakesThumb(mime, name, true)).toBe(true);
+            expect(researchMakesThumb(mime, name)).toBe(false);
+        }
+        expect(researchMakesThumb('audio/mpeg', 'x.mp3', true)).toBe(false);
+    });
+
+    it('with material.thumb.kinds the queue asks ?thumb= of a GIF; without it the GIF is not asked at all', async () => {
+        const withKinds = fakeDeps(ok);
+        const q = new MaterialThumbQueue(withKinds.deps);
+        q.setEnv({ ...ENV, thumbKinds: true });
+        const got: (string | null)[] = [];
+        q.want({ sha: sha(1), px: 256, mime: 'image/gif' }, url => got.push(url));
+        await tick(); await tick(); await tick();
+        expect(withKinds.asked).toEqual([`${sha(1)}@256`]);
+        expect(got[0]).toMatch(/^blob:/);
+
+        const without = fakeDeps(ok);
+        const q2 = new MaterialThumbQueue(without.deps);
+        q2.setEnv(ENV);
+        const got2: (string | null)[] = [];
+        q2.want({ sha: sha(2), px: 256, mime: 'image/gif' }, url => got2.push(url));
+        await tick(); await tick(); await tick();
+        expect(without.asked).toEqual([]);
+        expect(got2).toEqual([null]);
+    });
+
+    it('a 415 for a TIFF keeps the icon: not broken, not asked again in the same opening', async () => {
+        const { deps, asked } = fakeDeps(() => ({ ok: false, error: { kind: 'type', status: 415, code: 'thumb.type' } }));
+        const q = new MaterialThumbQueue(deps);
+        q.setEnv({ ...ENV, thumbKinds: true });
+        const got: (string | null)[] = [];
+        q.want({ sha: sha(1), px: 256, mime: 'image/tiff' }, url => got.push(url));
+        await tick(); await tick(); await tick();
+        expect(asked).toEqual([`${sha(1)}@256`]);
+        expect(got).toEqual([null]);
+        expect(q.hasFailed(sha(1), 256)).toBe(true);
+        expect(q.isBroken(sha(1), 256)).toBe(false);
+        q.want({ sha: sha(1), px: 256, mime: 'image/tiff' }, url => got.push(url));
+        await tick(); await tick();
+        expect(asked).toHaveLength(1);
+        expect(got).toEqual([null, null]);
+    });
+
+    it('a 415 for a WebP (the research cannot convert it): made here from the file, as before', async () => {
+        const { deps, asked, cache } = fakeDeps(() => ({ ok: false, error: { kind: 'type', status: 415, code: 'thumb.type' } }));
+        const q = new MaterialThumbQueue(deps);
+        q.setEnv({ ...ENV, thumbKinds: true });
+        const got: (string | null)[] = [];
+        q.want({ sha: sha(1), px: 256, mime: 'image/webp', bytes: 1000 }, url => got.push(url));
+        await tick(); await tick(); await tick(); await tick();
+        expect(asked).toEqual([`${sha(1)}@256`, `file:${sha(1)}`]);
+        expect(got[0]).toMatch(/^blob:/);
         expect(cache.has(`${sha(1)}@256`)).toBe(true);
     });
 });

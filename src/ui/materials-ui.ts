@@ -26,7 +26,7 @@ import { personMediaIndex, treeMedia, placeKey, personMediaCount, personMedia } 
 import { researchPersonRef, parseLiveBridge, researchLinkMark, TASK_INSTRUCTION_FEATURE, TASK_UNDO_FEATURE } from '../research-link.js';
 import { storedResearchBridge, announcedResearchScheme, researchLinksEnabled } from '../research-device.js';
 import {
-    MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, MATERIAL_THUMB_FEATURE, MATERIAL_USES_FEATURE, MATERIAL_EDIT_FEATURE,
+    MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, MATERIAL_THUMB_FEATURE, MATERIAL_THUMB_KINDS_FEATURE, MATERIAL_USES_FEATURE, MATERIAL_EDIT_FEATURE,
     MATERIAL_SORT_FEATURE, MATERIALS_EVENT,
     MaterialCaps, MaterialEnv, MaterialItem, MaterialList, MaterialAction, MaterialActionId, MaterialFile, MaterialBatch,
     MaterialPerson, materialPerson,
@@ -58,7 +58,7 @@ export const PERSON_SECTION_ROWS = 6;
 const THUMB_PX = 128;
 /** The research's material capabilities, remembered per research (`/status` is gone while it is not running). */
 const FEATURES_KEY = 'strom-material-features:';
-const MATERIAL_FEATURE_NAMES = [MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, MATERIAL_THUMB_FEATURE,
+const MATERIAL_FEATURE_NAMES = [MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, MATERIAL_THUMB_FEATURE, MATERIAL_THUMB_KINDS_FEATURE,
     MATERIAL_USES_FEATURE, MATERIAL_EDIT_FEATURE, MATERIAL_SORT_FEATURE,
     // A task for the agent (spec 173 U4 §8): offered greyed while the research is off.
     TASK_INSTRUCTION_FEATURE, TASK_UNDO_FEATURE];
@@ -1130,7 +1130,7 @@ export const materialsMethods = uiModule({
         const tiles = Array.from(root.querySelectorAll<HTMLElement>('.material-thumb[data-sha]'));
         if (tiles.length === 0) return;
         const queue = materialThumbs();
-        queue.setEnv({ treeId: ctx.treeId, base: ctx.base, thumb: ctx.caps.thumb, bridgeUp: ctx.caps.bridgeUp });
+        queue.setEnv({ treeId: ctx.treeId, base: ctx.base, thumb: ctx.caps.thumb, thumbKinds: !!ctx.caps.thumbKinds, bridgeUp: ctx.caps.bridgeUp });
         const want = (el: HTMLElement) => {
             const sha = el.dataset.sha;
             const item = sectionItems.get(el.closest<HTMLElement>('.material-row')?.dataset.key ?? '');

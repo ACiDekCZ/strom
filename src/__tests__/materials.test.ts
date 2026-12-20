@@ -9,7 +9,7 @@ import { Attachment } from '../types.js';
 import { setLanguage, strings } from '../strings.js';
 import {
     MaterialFile, MaterialList, MaterialCacheRecord, MaterialCaps, ThumbMeta,
-    parseMaterialList, personMaterials, materialActions, materialCaps, matList, matAssign, matThumb,
+    parseMaterialList, personMaterials, materialActions, materialCaps, matList, matAssign, matThumb, matThumbKinds,
     materialMatches, foldText, fileWithoutPerson, materialKindLabel, batchFolderLabel, materialFolder, materialType,
     fetchMaterial, assignMaterial, hideMaterial, fetchThumb, materialErrorText, materialErrorAction, materialErrorOf,
     materialUrl, thumbUrl, fileUrl, materialSystemLink,
@@ -255,6 +255,16 @@ describe('gates', () => {
         expect(materialCaps({ ...env, onComputer: false })).toEqual({
             list: false, assign: false, thumb: false, bridgeUp: true, links: false, edit: false, uses: false, sort: false, sortRun: false, sourceOf: false, left: false, sameAs: false, delete: false, trees: false, mediaApp: false,
         });
+    });
+
+    it('previews of GIF, TIFF and WebP need material.thumb.kinds besides material.thumb (1220)', () => {
+        const kinds = { ...env, features: [...env.features, 'material.thumb.kinds'] };
+        expect(matThumbKinds(kinds)).toBe(true);
+        expect(materialCaps(kinds).thumbKinds).toBe(true);
+        expect(matThumbKinds(env)).toBe(false);
+        expect(materialCaps(env).thumbKinds).toBeUndefined();
+        expect(matThumbKinds({ ...kinds, bridgeUp: false })).toBe(false);
+        expect(matThumbKinds({ ...kinds, features: ['material.list', 'material.thumb.kinds'] })).toBe(false);
     });
 });
 

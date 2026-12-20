@@ -166,7 +166,7 @@ describe('a photo among the house materials: its preview instead of ▣ (spec 14
         const html = detail(MC);
         expect(html).toContain('<img src="blob:nahled-2"');
         expect(html).toContain('✎');
-        expect(fake.env).toEqual({ treeId: 't1', base: 'http://127.0.0.1:7777', thumb: true, bridgeUp: true });
+        expect(fake.env).toEqual({ treeId: 't1', base: 'http://127.0.0.1:7777', thumb: true, thumbKinds: false, bridgeUp: true });
     });
 
     it('the window: the research not running, a device of the home network, a preview that failed: ▣ and nothing asked', () => {

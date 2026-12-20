@@ -260,7 +260,7 @@ export function previewEl(mc: Pick<MaterialsContext, 'treeId' | 'base' | 'caps'>
         setTileState(box, 'failed', 0);
         return box;
     }
-    queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, bridgeUp: mc.caps.bridgeUp });
+    queue.setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, thumbKinds: !!mc.caps.thumbKinds, bridgeUp: mc.caps.bridgeUp });
     queue.want({ sha, px: PREVIEW_PX, mime: item.mime, name: item.file?.name ?? item.name, bytes: item.bytes },
         url => {
             if (url) {

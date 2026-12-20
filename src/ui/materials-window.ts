@@ -282,7 +282,7 @@ interface SelAction {
 }
 
 function capsKey(caps: MaterialCaps, base: string | null): string {
-    return `${caps.list}|${caps.assign}|${caps.thumb}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${base ?? ''}`;
+    return `${caps.list}|${caps.assign}|${caps.thumb}|${!!caps.thumbKinds}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${base ?? ''}`;
 }
 
 let win: Win | null = null;
@@ -755,7 +755,7 @@ export const materialsWindowMethods = uiModule({
         w.canvas.setAttribute('aria-rowcount', String(w.layout.rows.length));
         this.mwRenderRows(true);
         this.mwSelectionChanged(false);
-        materialThumbs().setEnv({ treeId: w.treeId, base: ctx.base, thumb: ctx.caps.thumb, bridgeUp: ctx.caps.bridgeUp });
+        materialThumbs().setEnv({ treeId: w.treeId, base: ctx.base, thumb: ctx.caps.thumb, thumbKinds: !!ctx.caps.thumbKinds, bridgeUp: ctx.caps.bridgeUp });
         this.mwThumbStrip(materialThumbs().snapshot());
         for (const id of this.mwOpenPendingBatches()) void this.mwLoadBatch(id);
     },

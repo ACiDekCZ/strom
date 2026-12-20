@@ -31,6 +31,8 @@ import { formatGedcomDate } from './ged-exporter.js';
 export const MATERIAL_LIST_FEATURE = 'material.list';
 export const MATERIAL_ASSIGN_FEATURE = 'material.assign';
 export const MATERIAL_THUMB_FEATURE = 'material.thumb';
+/** `?thumb=` also of GIF (first frame), TIFF (first page) and WebP (where the research's computer converts it; else 415) (research 7edba304). */
+export const MATERIAL_THUMB_KINDS_FEATURE = 'material.thumb.kinds';
 /** `uses {excerpts, sources, tasks}` on each file of `/material`, `GET /material/<I…>/uses` (Strom Research 1.35, spec 102). */
 export const MATERIAL_USES_FEATURE = 'material.uses';
 /** `POST /material/edit {ids, title?, kind?, date?}`: a file's title, kind and date (Strom Research 1.35, spec 102); `noSort?` with `material.noSort`. */
@@ -599,15 +601,19 @@ export function materialType(mime: string | undefined, name?: string): MaterialT
     return 'file';
 }
 
-/** Images the research makes no preview of (`?thumb=` answers 415 `thumb.type`). */
+/** Images a research without `material.thumb.kinds` makes no preview of (`?thumb=` answers 415 `thumb.type`). */
 const NO_RESEARCH_THUMB_MIME = new Set(['image/tiff', 'image/gif', 'image/webp']);
 const NO_RESEARCH_THUMB_EXT = new Set(['tif', 'tiff', 'gif', 'webp']);
 
-/** Does the research make a preview of this file (`?thumb=`)? Images but TIFF / GIF / WebP, and PDFs. */
-export function researchMakesThumb(mime: string | undefined, name?: string): boolean {
+/**
+ * Does the research make a preview of this file (`?thumb=`)? Images and PDFs; TIFF / GIF / WebP only
+ * with `kinds` (`material.thumb.kinds`), an older research answers 415 for them.
+ */
+export function researchMakesThumb(mime: string | undefined, name?: string, kinds = false): boolean {
     const type = materialType(mime, name);
     if (type === 'pdf') return true;
     if (type !== 'image') return false;
+    if (kinds) return true;
     const m = (mime ?? '').toLowerCase();
     // An image by its type, else (no type given) by its name's extension.
     return m.startsWith('image/') ? !NO_RESEARCH_THUMB_MIME.has(m) : !NO_RESEARCH_THUMB_EXT.has(fileExt(name));
@@ -910,6 +916,11 @@ export function matThumb(env: MaterialEnv): boolean {
     return matList(env) && env.bridgeUp && has(env, MATERIAL_THUMB_FEATURE);
 }
 
+/** The research's previews also of GIF, TIFF and WebP (`material.thumb.kinds`). */
+export function matThumbKinds(env: MaterialEnv): boolean {
+    return matThumb(env) && has(env, MATERIAL_THUMB_KINDS_FEATURE);
+}
+
 /** The research says where each file is used (`material.uses`). */
 export function matUses(env: MaterialEnv): boolean {
     return matList(env) && has(env, MATERIAL_USES_FEATURE);
@@ -990,6 +1001,8 @@ export interface MaterialCaps {
     list: boolean;
     assign: boolean;
     thumb: boolean;
+    /** The research's previews also of GIF, TIFF and WebP (`material.thumb.kinds`); absent: an older research. */
+    thumbKinds?: boolean;
     bridgeUp: boolean;
     /** The research keeps the files' titles and places and gives them back (`material.links`). */
     links: boolean;
@@ -1033,6 +1046,7 @@ export function materialCaps(env: MaterialEnv & { openLinks?: boolean }): Materi
         sortRun: matSortRun(env), sourceOf: matSourceOf(env), left: matLeft(env), sameAs: matSameAs(env), delete: matDelete(env), trees: matTrees(env),
         mediaApp: env.linked && has(env, MEDIA_APP_FEATURE),
     };
+    if (matThumbKinds(env)) caps.thumbKinds = true;
     if (matDecided(env)) caps.decided = true;
     if (matHouses(env)) caps.houses = true;
     if (matNoSort(env)) caps.noSort = true;
