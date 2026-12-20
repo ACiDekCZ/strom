@@ -70,7 +70,11 @@ sind dasselbe Haus.
 - **Ab Forschung 1.40.0:** eine Adresse aus dem Stammbaum der App, in die Forschung übernommen, liest auch „dom nr 31“,
   „No 31“ und „№ 31“ als Haus 31, nicht als weiteres Haus daneben. „No“ und „Nr“ ohne Punkt sind eine Kennzeichnung
   nur vor einer Nummer („Nordweg 5“ bleibt eine Straße).
+- **Ab App 3.40.0 (Forschung 1.45.0):** ein Staat allein ist kein Ort („Polen, Tykocin“ ist nicht das Haus Tykocin
+  im Ort Polen, „Polen, Nr. 12“ mit der Kennzeichnung einer Hausnummer weiterhin schon), und die Forschung erkennt ein
+  Haus wie die App am ganzen Ort, sodass zwei Orte eines Staates mit derselben Nummer zwei Häuser sind.
 
+<!-- zdroj 3.40.0: app:2a1592c4 src/streets.ts splitStreet (stát jen se značkou čísla), src/terms/streets.json states · research:89130d1d src/core/houses.ts (klíč z celého místa jako placeKey aplikace, starý klíč v keys, joined), src/core/streets.ts splitStreet, assets/terms/streets.json states · CHANGELOG.cs.md 3.40.0 Drobné opravy, výzkum 1.45.0 Opravy -->
 <!-- zdroj: app:src/places.ts townOfPlace, houseKey, houseOrder, compareHouses (466–545) · research:src/core/house.ts houseKey, HOUSE_WORDS · 1.40.0: research:c3f8ab81 src/core/import.ts houseOf (dom nr, No/Nr bez tečky jen před číslem, №), test/unit/import-house-of.test.ts · nález: ev. č. bez vlastní řady (app), „12a“ ≠ „12 a“ -->
 
 <a id="S10.1.2"></a>
@@ -526,8 +530,11 @@ umschalten.
   übernehmen**, **Hausporträt suchen** ([S10.3.6](#S10.3.6)).
 - **Gilt seit:** App 3.39.0 (Übernahme eines Bildes Forschung 1.44.0)
 - **Ab App 3.40.0:** unter dem Porträt steht **Häusergalerie ›**, und die Sprechblase eines Hauses auf der Karte
-  zeigt das Porträt als Streifen unter der Überschrift ([S10.2.3](#S10.2.3)).
+  zeigt das Porträt als Streifen unter der Überschrift ([S10.2.3](#S10.2.3)). Ein neues Porträt eines Hauses wird
+  mit so vielen Pixeln gespeichert, wie der Ausschnitt in der Quelle abdeckt, höchstens 1200 und mindestens 256 (das
+  Porträt einer Person bleibt 256 px), sodass die Vergrößerung es scharf zeigt.
 
+<!-- zdroj 3.40.0: app:7d76b417 src/photo.ts (HOUSE_PORTRAIT_MAX_SIDE 1200, PHOTO_SIZE 256 nejméně, bez zvětšení), src/ui/portrait-editor.ts, src/houses-gallery.ts (zvětšení: portrét od 512 px sám) · src/__tests__/house-portrait-size.test.ts · CHANGELOG.cs.md 3.40.0 Drobné opravy -->
 <!-- zdroj: app:e6b1954a (verze dat 31, portrét, zdroj, vlastní fotka, automatický portrét, POST /houses/picture) · 267b716d src/ui/portrait-picker-ui.ts, portrait-editor.ts, house-portrait-ui.ts (jeden krok zpět) · a6078140 hlavička, zvětšení, automatické portréty (po jednom, nejvýš 5 za minutu, ne ve stromu, který nejde měnit) · 5eb616d9 seznam Domy · 0ce14a33 výstupy (800 px, náhled 512, Fotky z webu ve výstupech) · d9352eb2 · strings.ts houses.portrait.*, portrait.fromComputer, fromDevice · CHANGELOG.cs.md 3.39.0 „Portrét domu“ · dirigent:spec/145 T14 -->
 
 <a id="S10.3.6"></a>

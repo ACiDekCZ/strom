@@ -67,7 +67,11 @@ same house.
 - **From research 1.40.0:** an address from the app's tree taken over into the research also reads “dom nr 31”,
   “No 31” and “№ 31” as house 31, not as another house beside it. “No” and “Nr” without a dot are a mark only before
   a number (“Nordweg 5” stays a street).
+- **From app 3.40.0 (research 1.45.0):** a state alone is no town (“Poland, Tykocin” is not the house Tykocin in the
+  town Poland, “Poland, No. 12” with the mark of a house number still is), and the research knows a house by the whole
+  place as the app does, so two towns of one state with the same number are two houses.
 
+<!-- zdroj 3.40.0: app:2a1592c4 src/streets.ts splitStreet (stát jen se značkou čísla), src/terms/streets.json states · research:89130d1d src/core/houses.ts (klíč z celého místa jako placeKey aplikace, starý klíč v keys, joined), src/core/streets.ts splitStreet, assets/terms/streets.json states · CHANGELOG.cs.md 3.40.0 Drobné opravy, výzkum 1.45.0 Opravy -->
 <!-- zdroj: app:src/places.ts townOfPlace, houseKey, houseOrder, compareHouses (466–545) · research:src/core/house.ts houseKey, HOUSE_WORDS · 1.40.0: research:c3f8ab81 src/core/import.ts houseOf (dom nr, No/Nr bez tečky jen před číslem, №), test/unit/import-house-of.test.ts · nález: ev. č. bez vlastní řady (app), „12a“ ≠ „12 a“ -->
 
 <a id="S10.1.2"></a>
@@ -487,8 +491,11 @@ The house page has a square house portrait at the top, cut out like a person's p
   picture**, **Look up house portrait** ([S10.3.6](#S10.3.6)).
 - **Since:** app 3.39.0 (taking over a picture research 1.44.0)
 - **From app 3.40.0:** under the portrait stands **House gallery ›**, and a house's bubble on the map shows the
-  portrait as a strip under the heading ([S10.2.3](#S10.2.3)).
+  portrait as a strip under the heading ([S10.2.3](#S10.2.3)). A new house portrait is saved with as many pixels as
+  the crop covers in the source, at most 1200 and at least 256 (a person's portrait stays 256 px), so the enlargement
+  shows it sharp.
 
+<!-- zdroj 3.40.0: app:7d76b417 src/photo.ts (HOUSE_PORTRAIT_MAX_SIDE 1200, PHOTO_SIZE 256 nejméně, bez zvětšení), src/ui/portrait-editor.ts, src/houses-gallery.ts (zvětšení: portrét od 512 px sám) · src/__tests__/house-portrait-size.test.ts · CHANGELOG.cs.md 3.40.0 Drobné opravy -->
 <!-- zdroj: app:e6b1954a (verze dat 31, portrét, zdroj, vlastní fotka, automatický portrét, POST /houses/picture) · 267b716d src/ui/portrait-picker-ui.ts, portrait-editor.ts, house-portrait-ui.ts (jeden krok zpět) · a6078140 hlavička, zvětšení, automatické portréty (po jednom, nejvýš 5 za minutu, ne ve stromu, který nejde měnit) · 5eb616d9 seznam Domy · 0ce14a33 výstupy (800 px, náhled 512, Fotky z webu ve výstupech) · d9352eb2 · strings.ts houses.portrait.*, portrait.fromComputer, fromDevice · CHANGELOG.cs.md 3.39.0 „Portrét domu“ · dirigent:spec/145 T14 -->
 
 <a id="S10.3.6"></a>
