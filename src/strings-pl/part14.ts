@@ -170,6 +170,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         splitSendFailed: (reason: string) => `Odpowiedź nie dotarła do badania: ${reason}`,
         terms: 'Pojęcia',
         glossary: [
+            { term: 'domy przodków', text: 'domy, w których mieszkała osoba główna (osoba w środku drzewa) lub jej bezpośredni przodek' },
+            { term: 'domy linii', text: 'domy osób jednej linii badania, ze znakiem i nazwą linii' },
             { term: 'gospodarstwo', text: 'zagroda z polami; posiadacz mógł ją sprzedać lub przekazać' },
             { term: 'chałupnik', text: 'posiadacz mniejszej zagrody (chałupy) z niewielką ilością ziemi' },
             { term: 'wymowa (dożywocie)', text: 'prawo poprzedniego gospodarza do mieszkania i wyżywienia po przekazaniu domu' },
@@ -181,6 +183,39 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         emptyHistory: 'Żaden dom nie ma historii 2 pokoleń lub 30 lat.',
         emptyResearched: 'Żaden dom nie został jeszcze zbadany.',
         clearSearch: 'Wyczyść wyszukiwanie',
+        // spec 145 T31 §1: widok „Pokaż” (domy przodków, domy linii badania, wszystkie domy).
+        view: {
+            aria: 'Pokaż',
+            ancestors: (n: string) => `Domy przodków: ${n}`,
+            linesGroup: 'Linie badania',
+            line: (g: string, n: string) => `Domy linii ${g} ${n}`,
+            all: 'Wszystkie domy',
+            countOf: (t: number) => `· z ${t}`,
+            outside: (what: string, view: string) => `${what} nie ma wśród ${view}; wyświetlono wszystkie domy.`,
+            houseWhat: (house: string) => `Domu ${house}`,
+            outsideTown: (town: string, view: string) => `Żadnego domu z ${town} nie ma wśród ${view}; wyświetlono wszystkie domy.`,
+            back: (view: string) => `Wróć do ${view}`,
+            emptyAncestors: (n: string) => `U przodków osoby ${n} nie zapisano żadnego domu.`,
+            emptyLine: (g: string, n: string) => `W linii ${g} ${n} nie zapisano żadnego domu.`,
+            emptyNoHome: 'Drzewo nie ma osoby w środku; domów przodków nie da się ustalić.',
+            emptyQuery: (view: string, q: string) => `Żaden z ${view} nie pasuje do wyszukiwania „${q}”.`,
+            showAll: 'Pokaż wszystkie domy',
+            searchAll: 'Szukaj we wszystkich domach',
+            termAncestors: 'domy, w których mieszkała osoba główna (osoba w środku drzewa) lub jej bezpośredni przodek',
+            termLine: 'domy osób jednej linii badania, ze znakiem i nazwą linii',
+            among: {
+                ancestors: (n: string) => `domów przodków osoby ${n}`,
+                line: (g: string, n: string) => `domów linii ${g} ${n}`,
+            },
+            gen: {
+                ancestors: (n: string) => `domów przodków osoby ${n}`,
+                line: (g: string, n: string) => `domów linii ${g} ${n}`,
+            },
+            short: {
+                ancestors: 'domów przodków',
+                line: (g: string, n: string) => `domów linii ${g} ${n}`,
+            },
+        },
         loadMore: (n: number) => `Pokaż więcej (${n})`,
         townHouses: 'Domy w miejscowości ›',
         townOnMapAria: (town: string) => `Domy w miejscowości ${town} na mapie`,
@@ -217,6 +252,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             toastTop: (n: string) => `Dom ${n} jest na początku kolejki badania.`,
         },
         many: {
+            /** spec 145 T31 §2: the bar's ⋯ over the houses shown. */
+            barMore: 'Działania: wyświetlone domy',
             locate: 'Wyszukaj położenie domów',
             request: 'Ustal historię domów…',
             story: 'Napisz opowieści o domach',

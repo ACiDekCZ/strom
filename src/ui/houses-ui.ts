@@ -13,15 +13,21 @@
 
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
-import type { HouseId, Person, PersonId, PortraitCrop, StromData } from '../types.js';
+import type { HouseId, Person, PersonId, PortraitCrop, ResearchLine, StromData } from '../types.js';
 import {
     collectHouses, houseFacts, houseInteresting, houseLabel, houseTitle, houseTownKey, withResearchNumbers,
     type HouseFact, type HouseNumber, type ResearchHouseNumber, type TreeHouse,
 } from '../houses.js';
 import {
-    houseFormerNumbers, houseGroupIds, houseMatches, houseSearchText, houseTownGroups, mergeHouseChanges, readHousesSort,
-    splitHouseChanges, type HouseDoneOf, type HousesFilter, type HousesSort, type HouseTownGroup,
+    houseFormerNumbers, houseGroupIds, houseInView, houseMatches, houseSearchText, houseTownGroups, housesViewSet, mergeHouseChanges,
+    readHousesSort, splitHouseChanges, type HouseDoneOf, type HousesFilter, type HousesSort, type HousesView, type HousesViewSet,
+    type HouseTownGroup,
 } from '../houses-view.js';
+import { encodeHousesView, housesViewMemoryKey, loadHousesView, parseHousesView, saveHousesView } from '../houses-view-memory.js';
+import { TreeRenderer } from '../renderer.js';
+import { researchLinesOf, selectionLines } from './table-view/table-research.js';
+import { researchTableLive } from './research-ui.js';
+import { directionGlyph } from './research-directions-ui.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
 import {
@@ -132,6 +138,23 @@ interface HousesWindowState {
     closeMenu: (() => void) | null;
     /** A house of the list (after its filter) has a portrait (spec 145 T14 §7): every row has the column of pictures. */
     pics: boolean;
+    /** The view "Show" (spec 145 T31 §1). */
+    view: HousesView;
+    /** The home person of "Ancestors' houses" (the person in the tree's centre, or the one the opener gave). */
+    homeId: PersonId | null;
+    /** The home person came from the opener (a person's page): a redraw keeps it. */
+    homeGiven: boolean;
+    /**
+     * The people of the view, worked out once: on opening, on a change of the view and when the data change
+     * (refreshHousesWindow), never for a drawing of the list (a big tree).
+     */
+    viewSet: HousesViewSet;
+    /** Houses of the view in the whole tree (its empty state). */
+    viewCount: number;
+    /** The research lines offered in "Show" (the research's tree only). */
+    lines: ResearchLine[];
+    /** Opened outside the view (a house or a town from elsewhere): "All houses" for this opening only, and the view it left. */
+    scopeNote: { house?: HouseId; town?: string; was: HousesView } | null;
 }
 
 let state: HousesWindowState | null = null;
@@ -142,7 +165,36 @@ function freshState(parent: string | null): HousesWindowState {
         houses: [], byId: new Map(), texts: new Map(),
         open: new Set(), allRecords: new Set(), closedTowns: new Set(), moreOpen: new Set(), shown: new Map(),
         observer: null, closeMenu: null, pics: false,
+        view: { kind: 'ancestors' }, homeId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null,
     };
+}
+
+/** This device's storage for the remembered view (none where there is no window, e.g. the unit tests). */
+function housesViewStorage(): Storage | null {
+    try { return window.localStorage; } catch { return null; }
+}
+
+/** A research line's glyph as the research's lines show it (↑ ↓ ⌕ ?). */
+function lineGlyph(l: ResearchLine): string {
+    return directionGlyph({ id: l.id, name: l.name, state: l.state ?? 'active', ...(l.kind ? { direction: l.kind } : {}) });
+}
+
+/**
+ * The view's names (spec 145 T31 §1.8): the option of "Show", the form after "among" (a house opened outside it),
+ * the form after "none of" (a search without a hit) and the short one after "Back to"; null for "All houses".
+ */
+function housesViewNames(view: HousesView, home: string, lines: readonly ResearchLine[]): { option: string; among: string; gen: string; short: string } | null {
+    const V = strings.houses.view;
+    if (view.kind === 'ancestors') {
+        return { option: V.ancestors(home || '–'), among: V.among.ancestors(home), gen: V.gen.ancestors(home), short: V.short.ancestors };
+    }
+    if (view.kind === 'line') {
+        const l = lines.find(x => x.id === view.lineId);
+        const g = l ? lineGlyph(l) : '·';
+        const n = l ? (l.name || l.id) : view.lineId;
+        return { option: V.line(g, n), among: V.among.line(g, n), gen: V.gen.line(g, n), short: V.short.line(g, n) };
+    }
+    return null;
 }
 
 /** A number as "formerly" shows it beside the house's own: "9" of "čp. 9", a street whole. */
@@ -178,18 +230,40 @@ export const housesMethods = uiModule({
      * row; `onlyHistory` starts with the chip "With history" on (spec 145 T9,
      * the tree overview); `parent` is the dialog it came from (back to it on close).
      */
-    showHousesWindow(opts: { town?: string; house?: HouseId; onlyHistory?: boolean; parent?: string } = {}): void {
+    showHousesWindow(opts: { town?: string; house?: HouseId; onlyHistory?: boolean; parent?: string; home?: PersonId } = {}): void {
         const data = DataManager.getData();
         const parent = opts.parent ?? null;
         state = freshState(parent);
         if (opts.town) state.filter.town = placeKey(opts.town);
         if (opts.onlyHistory) state.filter.onlyHistory = true;
         this.loadHouses(data);
-        if (opts.house) {
-            const h = state.byId.get(opts.house);
-            if (h) {
-                state.open.add(h.id);
-                state.filter.town ??= h.townKey;
+        const target = opts.house ? state.byId.get(opts.house) : undefined;
+        if (target) {
+            state.open.add(target.id);
+            state.filter.town ??= target.townKey;
+        }
+        // The view (spec 145 T31 §1): the one remembered for this tree, its people worked out once here.
+        state.homeGiven = !!opts.home && !!data.persons[opts.home];
+        state.homeId = state.homeGiven ? opts.home! : this.housesHomeNow();
+        const treeId = DataManager.getCurrentTreeId() ?? null;
+        let remembered: string | null = null;
+        try { remembered = treeId ? housesViewStorage()?.getItem(housesViewMemoryKey(treeId)) ?? null : null; } catch { /* none */ }
+        const keep = parseHousesView(remembered);
+        state.lines = this.housesOfferedLines(data, keep?.kind === 'line' ? keep.lineId : null);
+        state.view = loadHousesView(housesViewStorage(), treeId, state.lines.map(l => l.id));
+        this.computeHousesViewSet(data);
+        // Opened from elsewhere on a house (or a town) outside the view: every house for this opening only, and a word on it.
+        if (state.view.kind !== 'all') {
+            const was = state.view;
+            const inView = (h: TreeHouse): boolean => houseInView(h, was, state!.viewSet);
+            if (target && !inView(target)) state.scopeNote = { house: target.id, was };
+            else if (!target && opts.town && !state.houses.some(h => h.townKey === state!.filter.town && inView(h))
+                && state.houses.some(h => h.townKey === state!.filter.town)) {
+                state.scopeNote = { town: state.filter.town!, was };
+            }
+            if (state.scopeNote) {
+                state.view = { kind: 'all' };
+                this.computeHousesViewSet(data);
             }
         }
         const s = strings.houses;
@@ -205,6 +279,7 @@ export const housesMethods = uiModule({
                     <button type="button" class="houses-head-gallery" id="houses-head-gallery" hidden>${this.escapeHtml(s.gallery.action)}</button>
                     <button class="close-btn" id="houses-close-x" aria-label="${this.escapeHtml(strings.buttons.close)}">&times;</button>
                 </div>
+                <p class="houses-scope-note" id="houses-scope-note" hidden></p>
                 <p class="houses-intro">${this.escapeHtml(s.intro)}</p>
                 <div class="houses-list" id="houses-list"></div>
                 <div class="buttons houses-footer">
@@ -230,6 +305,8 @@ export const housesMethods = uiModule({
                 <span class="hm-search-count" id="houses-filter-count" aria-live="polite"></span>
                 <button type="button" class="hm-search-clear" id="houses-filter-clear" hidden aria-label="${this.escapeHtml(s.searchClear)}">&times;</button>
             </div>
+            <select class="places-sort houses-view" id="houses-view" aria-label="${this.escapeHtml(s.view.aria)}" title="${this.escapeHtml(s.view.aria)}"></select>
+            <span class="houses-bar-break"></span>
             <span class="houses-town-chip-host"></span>
             <button type="button" class="places-chip sel-opt houses-history-chip" id="houses-only-history" aria-pressed="false">${this.escapeHtml(s.onlyHistory)}</button>
             <button type="button" class="places-chip sel-opt houses-researched-chip" id="houses-researched" aria-pressed="false" hidden>${this.escapeHtml(s.researchedOnly)}</button>
@@ -237,8 +314,10 @@ export const housesMethods = uiModule({
                 ${([['number', s.sortNumber], ['oldest', s.sortOldest], ['people', s.sortPeople], ['researched', s.sortResearched]] as const)
                     .map(([v, label]) => `<option value="${v}"${v === 'researched' ? ' hidden disabled' : ''}>${this.escapeHtml(label)}</option>`).join('')}
             </select>
-            <span class="houses-count" id="houses-count"></span>`;
+            <span class="houses-count" id="houses-count"></span>
+            <button type="button" class="house-more-btn houses-bar-more" id="houses-bar-more" aria-haspopup="menu" aria-label="${this.escapeHtml(s.many.barMore)}" hidden>⋯</button>`;
         modal.insertBefore(bar, modal.querySelector(':scope > .modal-content'));
+        this.renderHousesViewSelect();
         this.bindHousesWindow(overlay);
 
         // Back to the dialog it came from on close; a parent already in the stack (Places opened
@@ -269,6 +348,69 @@ export const housesMethods = uiModule({
         state.byId = new Map(houses.map(h => [h.id, h]));
         // The research's code of the house (its record, "A0043" of its row in GET /houses) is found too (1211).
         state.texts = new Map(houses.map(h => [h.id, houseSearchText(h, data, this.houseResearchRow(h)?.id)]));
+    },
+
+    /** The home person of "Ancestors' houses" now: the person in the tree's centre, as the Table has it (spec 145 T31 CH2). */
+    housesHomeNow(): PersonId | null {
+        const id = TreeRenderer.getFocusPersonId();
+        const p = id ? DataManager.getData().persons[id] : undefined;
+        return p && !p.isPlaceholder ? p.id : null;
+    },
+
+    /**
+     * The research lines "Show" offers (spec 145 T31 §1.3): a tree with the research (its bridge, or the research
+     * off, spec 172: the lines of its file) whose file has lines; an ended one only when `keep` (the one chosen).
+     */
+    housesOfferedLines(data: StromData, keep: string | null): ResearchLine[] {
+        const research = !!this.houseResearchBridge() || !!this.researchLiveBadgeState(DataManager.getCurrentTreeId() ?? '');
+        if (!research || researchLinesOf(data).source === 'none') return [];
+        let places = null;
+        try { places = researchTableLive().places ?? null; } catch { /* the file's lines */ }
+        return selectionLines(data, places, keep);
+    },
+
+    /** The people of the view and its houses in the tree, worked out once (opening, a change of the view or of the data). */
+    computeHousesViewSet(data: StromData): void {
+        if (!state) return;
+        const view = state.view;
+        state.viewSet = housesViewSet(data, view, state.homeId, () => {
+            let places = null;
+            try { places = researchTableLive().places ?? null; } catch { /* the file's lines */ }
+            return researchLinesOf(data, places);
+        });
+        state.viewCount = view.kind === 'all' ? state.houses.length : state.houses.filter(h => houseInView(h, view, state!.viewSet)).length;
+    },
+
+    /** Switch the view: its people anew, the list from its start; `remember`: for this tree on this device. */
+    setHousesView(view: HousesView, remember: boolean): void {
+        if (!state) return;
+        state.view = view;
+        state.scopeNote = null;
+        state.shown.clear();
+        this.computeHousesViewSet(DataManager.getData());
+        if (remember) saveHousesView(housesViewStorage(), DataManager.getCurrentTreeId() ?? null, view);
+        this.renderHousesList();
+    },
+
+    /** The options of "Show": the ancestors' houses, the research lines (with the research), every house. */
+    renderHousesViewSelect(): void {
+        const sel = document.getElementById('houses-view') as HTMLSelectElement | null;
+        if (!state || !sel) return;
+        const V = strings.houses.view;
+        const data = DataManager.getData();
+        const home = state.homeId ? data.persons[state.homeId] : undefined;
+        const homeName = home ? shownName(home) : '';
+        const opt = (value: string, label: string): string => `<option value="${this.escapeHtml(value)}">${this.escapeHtml(label)}</option>`;
+        const lines = state.lines.map(l => opt(encodeHousesView({ kind: 'line', lineId: l.id }), housesViewNames({ kind: 'line', lineId: l.id }, homeName, state!.lines)!.option));
+        sel.innerHTML = opt('ancestors', V.ancestors(homeName || '–'))
+            + (lines.length ? `<optgroup label="${this.escapeHtml(V.linesGroup)}">${lines.join('')}</optgroup>` : '')
+            + opt('all', V.all);
+    },
+
+    /** The home person's name ('' without one). */
+    housesHomeName(): string {
+        const home = state?.homeId ? DataManager.getData().persons[state.homeId] : undefined;
+        return home ? shownName(home) : '';
     },
 
     bindHousesWindow(overlay: HTMLElement): void {
@@ -309,6 +451,11 @@ export const housesMethods = uiModule({
             state.shown.clear();
             this.renderHousesList();
         };
+        const view = overlay.querySelector('#houses-view') as HTMLSelectElement;
+        view.onchange = () => {
+            if (!state) return;
+            this.setHousesView(parseHousesView(view.value) ?? { kind: 'ancestors' }, true);
+        };
         const sort = overlay.querySelector('#houses-sort') as HTMLSelectElement;
         sort.onchange = () => {
             if (!state) return;
@@ -343,6 +490,20 @@ export const housesMethods = uiModule({
             state.shown.clear();
             this.renderHousesList();
             (document.getElementById('houses-filter') as HTMLInputElement | null)?.focus();
+            return;
+        }
+        // "Back to the ancestors' houses" (spec 145 T31 §1.5): the view remembered, the town it was opened on let go.
+        if (t.closest('.houses-scope-back')) {
+            const was = state.scopeNote?.was;
+            if (was) {
+                if (state.filter.town && (state.scopeNote?.town || state.scopeNote?.house)) delete state.filter.town;
+                this.setHousesView(was, false);
+            }
+            return;
+        }
+        // "Show all houses" / "Search all houses" of an empty list (spec 145 T31 §1.6): the search stays.
+        if (t.closest('.houses-empty-all')) {
+            this.setHousesView({ kind: 'all' }, true);
             return;
         }
         if (t.closest('.houses-empty-clear')) {
@@ -444,8 +605,15 @@ export const housesMethods = uiModule({
         const lang = getCurrentLanguage();
         // "Researched" and "Recently researched": only with the research's houses (their states).
         const doneOf = this.houseDoneOf();
-        const result = houseTownGroups(state.houses, state.filter, doneOf ? state.sort : (state.sort === 'researched' ? 'number' : state.sort),
+        // The view first (spec 145 T31 §1.1): its people were worked out when it was chosen, here only looked up.
+        const view = state.view;
+        const viewSet = state.viewSet;
+        const filter: HousesFilter = view.kind === 'all' ? { ...state.filter, view }
+            : { ...state.filter, view, inView: (h: TreeHouse) => houseInView(h, view, viewSet) };
+        const result = houseTownGroups(state.houses, filter, doneOf ? state.sort : (state.sort === 'researched' ? 'number' : state.sort),
             state.texts, lang, doneOf ?? undefined);
+        const V = s.view;
+        const names = housesViewNames(view, this.housesHomeName(), state.lines);
         const ids = state.filter.town || result.groups.length ? this.placeIdentitiesNowSafe(result.groups.map(g => g.townKey)) : new Map<string, string>();
         // The bar: search count, town chip, chip state, the sort, the totals.
         const q = state.filter.query.trim();
@@ -462,8 +630,33 @@ export const housesMethods = uiModule({
             if (opt) { opt.hidden = !doneOf; opt.disabled = !doneOf; }
             sort.value = doneOf || state.sort !== 'researched' ? state.sort : 'number';
         }
+        const viewSel = document.getElementById('houses-view') as HTMLSelectElement | null;
+        if (viewSel) {
+            viewSel.value = encodeHousesView(view);
+            viewSel.title = names?.option ?? V.all;
+        }
+        // "12 houses in 3 towns · of 48": the view hides some houses, they are not gone.
         const totals = document.getElementById('houses-count');
-        if (totals) totals.textContent = s.count(result.shown, result.towns);
+        if (totals) {
+            totals.innerHTML = this.escapeHtml(s.count(result.shown, result.towns))
+                + (view.kind !== 'all' && result.totalTree > result.shown ? ` <span class="houses-count-all">${this.escapeHtml(V.countOf(result.totalTree))}</span>` : '');
+        }
+        // Opened outside the view (spec 145 T31 §1.5): which view it is not in, and back to it.
+        const note = document.getElementById('houses-scope-note');
+        if (note) {
+            const scope = state.scopeNote;
+            const was = scope ? housesViewNames(scope.was, this.housesHomeName(), state.lines) : null;
+            if (scope && was) {
+                const house = scope.house ? state.byId.get(scope.house) : undefined;
+                const town = scope.town ? state.houses.find(h => h.townKey === scope.town)?.ref.town ?? scope.town : '';
+                const text = house ? V.outside(V.houseWhat(houseTitle(house)), was.among) : V.outsideTown(town, was.among);
+                note.innerHTML = `${this.escapeHtml(text)}<button type="button" class="houses-load-more houses-scope-back">${this.escapeHtml(V.back(was.short))}</button>`;
+                note.hidden = false;
+            } else {
+                note.innerHTML = '';
+                note.hidden = true;
+            }
+        }
         const host = document.querySelector('#houses-modal .houses-town-chip-host');
         if (host) {
             const town = state.filter.town ? state.houses.find(h => h.townKey === state!.filter.town)?.ref.town ?? state.filter.town : '';
@@ -479,9 +672,21 @@ export const housesMethods = uiModule({
         const galleryBtn = document.getElementById('houses-head-gallery');
         if (galleryBtn) galleryBtn.hidden = !state.pics;
         if (result.groups.length === 0) {
-            const text = q ? s.empty(q) : doneOf && state.filter.researched ? s.emptyResearched : s.emptyHistory;
+            const btn = (cls: string, label: string): string => `<button type="button" class="secondary ${cls}">${this.escapeHtml(label)}</button>`;
+            // The view has no house at all (spec 145 T31 §1.6): say so, and offer every house.
+            if (view.kind !== 'all' && state.viewCount === 0) {
+                const line = view.kind === 'line' ? state.lines.find(l => l.id === view.lineId) : undefined;
+                const text = view.kind === 'ancestors'
+                    ? (viewSet ? V.emptyAncestors(this.housesHomeName()) : V.emptyNoHome)
+                    : V.emptyLine(line ? lineGlyph(line) : '·', line ? (line.name || line.id) : (view.kind === 'line' ? view.lineId : ''));
+                list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
+                    <div class="houses-empty-btns">${btn('houses-empty-all', V.showAll)}</div></div>`;
+                return;
+            }
+            const text = q ? (names ? V.emptyQuery(names.gen, q) : s.empty(q)) : doneOf && state.filter.researched ? s.emptyResearched : s.emptyHistory;
+            // Clearing the search and the chips keeps the view; "Search all houses" switches the view and keeps the search.
             list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
-                <button type="button" class="secondary houses-empty-clear">${this.escapeHtml(s.clearSearch)}</button></div>`;
+                <div class="houses-empty-btns">${btn('houses-empty-clear', s.clearSearch)}${names ? btn('houses-empty-all', q ? V.searchAll : V.showAll) : ''}</div></div>`;
             return;
         }
         const onMap = this.townsWithHousePointNow();
@@ -1413,9 +1618,19 @@ export const housesMethods = uiModule({
         if (!state || !document.getElementById(MODAL_ID)) return;
         const content = document.querySelector('#houses-modal .modal-content');
         const top = content?.scrollTop ?? 0;
-        this.loadHouses(DataManager.getData());
+        const data = DataManager.getData();
+        this.loadHouses(data);
         for (const id of [...state.open]) if (!state.byId.has(id)) state.open.delete(id);
         if (state.filter.town && !state.houses.some(h => h.townKey === state!.filter.town)) delete state.filter.town;
+        // The data changed: the view's people anew (the home person too, unless the opener gave one).
+        if (!state.homeGiven || !state.homeId || !data.persons[state.homeId]) {
+            state.homeGiven = false;
+            state.homeId = this.housesHomeNow();
+        }
+        state.lines = this.housesOfferedLines(data, state.view.kind === 'line' ? state.view.lineId
+            : state.scopeNote?.was.kind === 'line' ? state.scopeNote.was.lineId : null);
+        this.computeHousesViewSet(data);
+        this.renderHousesViewSelect();
         this.renderHousesList();
         if (content) content.scrollTop = top;
     },

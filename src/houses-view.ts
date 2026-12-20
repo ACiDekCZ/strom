@@ -9,6 +9,8 @@ import type { HouseId, HouseUserData, PersonId, StromData } from './types.js';
 import { compareHouses, houseIsStreet, houseKey, placeKey, sameHouseNumber } from './places.js';
 import { foldSearch } from './history-manage.js';
 import type { HouseNumber, TreeHouse } from './houses.js';
+import { ancestorGenerations } from './lineage.js';
+import type { ResearchLinesModel } from './ui/table-view/table-research.js';
 
 /**
  * How the houses of a town are ordered: by number, the oldest first, the most people first, the research's most
@@ -28,7 +30,69 @@ export function readHousesSort(v: unknown): HousesSort {
     return HOUSES_SORTS.includes(v as HousesSort) ? v as HousesSort : 'number';
 }
 
+// ==================== THE VIEW "SHOW" (spec 145 T31 §1) ====================
+
+/**
+ * Which houses the window shows (spec 145 T31 §1): the houses of the home person and their direct ancestors, the
+ * houses of one research line's people, or every house of the tree.
+ */
+export type HousesView = { kind: 'ancestors' } | { kind: 'line'; lineId: string } | { kind: 'all' };
+
+/**
+ * The people of a view, worked out once when the window opens (or its home person or the data change), never for
+ * a drawing of the list: null for "All houses" and for "Ancestors' houses" without a home person.
+ */
+export type HousesViewSet = ReadonlySet<PersonId> | null;
+
+/** The home person and their direct ancestors (both parents' sides, every generation; no partner of an ancestor). */
+export function ancestorsViewSet(data: StromData, homeId: PersonId | null | undefined): Set<PersonId> | null {
+    if (!homeId || !data.persons[homeId]) return null;
+    return new Set<PersonId>([homeId, ...ancestorGenerations(data, homeId, 'both', 'all').flat()]);
+}
+
+/**
+ * The people of a research line: those whose place in the research names the line, a side branch added to it
+ * counted; a person who stands in it only as a partner is not (spec 145 T31 §1, CH3).
+ */
+export function lineViewSet(data: StromData, model: ResearchLinesModel, lineId: string): Set<PersonId> {
+    const out = new Set<PersonId>();
+    if (model.source === 'none') return out;
+    const lineOf = (place: ReturnType<ResearchLinesModel['placesOf']>[number]): string | undefined =>
+        place.role === 'line' ? place.line
+            : place.role === 'branch' ? (model.branches.find(b => b.id === place.branch)?.line ?? place.line)
+            : undefined;
+    for (const p of Object.values(data.persons)) {
+        if (!p.refn) continue;
+        if (model.placesOf(p.refn).some(place => lineOf(place) === lineId)) out.add(p.id);
+    }
+    return out;
+}
+
+/** The people of a view (housesViewSet), for "All houses" null. */
+export function housesViewSet(data: StromData, view: HousesView, homeId: PersonId | null | undefined,
+    lines: () => ResearchLinesModel): HousesViewSet {
+    if (view.kind === 'ancestors') return ancestorsViewSet(data, homeId);
+    if (view.kind === 'line') return lineViewSet(data, lines(), view.lineId);
+    return null;
+}
+
+/** A house is in the view when someone of its people (with a fact there) is of the view; every house for "All houses". */
+export function houseInView(h: Pick<TreeHouse, 'personIds'>, view: HousesView, set: HousesViewSet): boolean {
+    if (view.kind === 'all') return true;
+    if (!set) return false;
+    return h.personIds.some(id => set.has(id));
+}
+
+/** Two views are the same (the same line). */
+export function sameHousesView(a: HousesView, b: HousesView): boolean {
+    return a.kind === b.kind && (a.kind !== 'line' || a.lineId === (b as { lineId: string }).lineId);
+}
+
 export interface HousesFilter {
+    /** The view "Show" (spec 145 T31 §1), as the window chose it; `inView` applies it. */
+    view?: HousesView;
+    /** A house of the view: applied before every other filter, the towns' counts follow it. */
+    inView?: (h: TreeHouse) => boolean;
     query: string;
     onlyHistory: boolean;
     /** Only houses the research has done ("Researched"). */
@@ -60,8 +124,10 @@ export interface HousesListResult {
     groups: HouseTownGroup[];
     /** Houses shown (after the filter). */
     shown: number;
-    /** Every house (before the filter, within the town when one is chosen). */
+    /** Every house of the view (before the filter, within the town when one is chosen). */
     total: number;
+    /** Every house of the tree regardless of the view (within the town when one is chosen): "· of 48". */
+    totalTree: number;
     /** Towns with a house shown. */
     towns: number;
 }
@@ -125,15 +191,19 @@ const mostOf = (m: ReadonlyMap<string, number>): string =>
  * The window's towns: each with its houses with history (sorted) and the
  * others (by number), the counts of the whole town, towns by their number of
  * houses (most first), then by name. A town with nothing left after the
- * filter is left out. `searchTexts` (by house id) saves building them again.
+ * filter is left out. The view (`filter.inView`) goes first: a town's counts
+ * and its "More houses" count only the houses of the view. `searchTexts` (by house id) saves building them again.
  */
 export function houseTownGroups(houses: readonly TreeHouse[], filter: HousesFilter, sort: HousesSort,
     searchTexts?: ReadonlyMap<HouseId, string>, lang?: string, doneOf?: HouseDoneOf): HousesListResult {
     const researched = !!filter.researched && !!doneOf;
     const town = filter.town ? placeKey(filter.town) : '';
     const byTown = new Map<string, TreeHouse[]>();
+    let totalTree = 0;
     for (const h of houses) {
         if (town && h.townKey !== town) continue;
+        totalTree++;
+        if (filter.inView && !filter.inView(h)) continue;
         const list = byTown.get(h.townKey) ?? [];
         list.push(h);
         byTown.set(h.townKey, list);
@@ -169,7 +239,7 @@ export function houseTownGroups(houses: readonly TreeHouse[], filter: HousesFilt
         });
     }
     groups.sort((a, b) => b.total - a.total || collator.compare(a.town, b.town) || (a.townKey < b.townKey ? -1 : 1));
-    return { groups, shown, total, towns: groups.length };
+    return { groups, shown, total, totalTree, towns: groups.length };
 }
 
 /** The number a house goes by now (its own, the last of its numbers in time when they are dated). */

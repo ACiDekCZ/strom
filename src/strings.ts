@@ -16338,6 +16338,8 @@ const stringsEN = {
         splitSendFailed: (reason: string) => `The answer did not reach the research: ${reason}`,
         terms: 'Terms',
         glossary: [
+            { term: 'ancestors’ houses', text: 'houses where the home person (the person in the tree’s centre) or a direct ancestor lived' },
+            { term: 'houses of a line', text: 'houses of the people of one research line, with the line’s mark and name' },
             { term: 'farmstead', text: 'a holding with its fields; the holder could sell it or hand it on' },
             { term: 'cottager', text: 'the holder of a smaller holding (a cottage) with little land' },
             { term: 'retirement right', text: 'the former farmer’s right to lodging and board after handing the house over' },
@@ -16349,6 +16351,45 @@ const stringsEN = {
         emptyHistory: 'No house has a history of 2 generations or 30 years.',
         emptyResearched: 'No house has been researched yet.',
         clearSearch: 'Clear the search',
+        // spec 145 T31 §1: the view "Show" (the ancestors' houses, a research line's houses, every house).
+        view: {
+            aria: 'Show',
+            ancestors: (n: string) => `Ancestors’ houses: ${n}`,
+            linesGroup: 'Research lines',
+            line: (g: string, n: string) => `Houses of line ${g} ${n}`,
+            all: 'All houses',
+            countOf: (t: number) => `· of ${t}`,
+            /** A house opened from elsewhere outside the view: `what` is houseWhat, `view` the form of `among`. */
+            outside: (what: string, view: string) => `${what} is not among ${view}; all houses are shown.`,
+            houseWhat: (house: string) => `House ${house}`,
+            /** A town opened from elsewhere none of whose houses is in the view. */
+            outsideTown: (town: string, view: string) => `No house of ${town} is among ${view}; all houses are shown.`,
+            back: (view: string) => `Back to ${view}`,
+            emptyAncestors: (n: string) => `No house is recorded for the ancestors of ${n}.`,
+            emptyLine: (g: string, n: string) => `No house is recorded in line ${g} ${n}.`,
+            emptyNoHome: 'The tree has no person in its centre, so ancestors’ houses cannot be worked out.',
+            /** `view` the form of `gen`. */
+            emptyQuery: (view: string, q: string) => `None of ${view} matches “${q}”.`,
+            showAll: 'Show all houses',
+            searchAll: 'Search all houses',
+            termAncestors: 'houses where the home person (the person in the tree’s centre) or a direct ancestor lived',
+            termLine: 'houses of the people of one research line, with the line’s mark and name',
+            /** The view after "among" (outside, outsideTown). */
+            among: {
+                ancestors: (n: string) => `the houses of the ancestors of ${n}`,
+                line: (g: string, n: string) => `the houses of line ${g} ${n}`,
+            },
+            /** The view after "none of" (emptyQuery). */
+            gen: {
+                ancestors: (n: string) => `the houses of the ancestors of ${n}`,
+                line: (g: string, n: string) => `the houses of line ${g} ${n}`,
+            },
+            /** The view without its person, after "Back to" (back). */
+            short: {
+                ancestors: 'ancestors’ houses',
+                line: (g: string, n: string) => `houses of line ${g} ${n}`,
+            },
+        },
         loadMore: (n: number) => `Show more (${n})`,
         townHouses: 'Houses in this town ›',
         // spec 145 T13: the houses of a town on the map ("On the map" at the town in the Houses window).
@@ -16390,6 +16431,8 @@ const stringsEN = {
         },
         // spec 145 T18: a town's houses at once (the Houses window's town ⋯), each from the research's preview.
         many: {
+            /** spec 145 T31 §2: the bar's ⋯ over the houses shown. */
+            barMore: 'Actions: houses shown',
             locate: 'Look up house locations',
             request: 'Find the houses’ history…',
             story: 'Write stories about the houses',
@@ -32317,6 +32360,8 @@ const stringsCZ: StringsType = {
         splitSendFailed: (reason: string) => `Odpověď se do výzkumu nedostala: ${reason}`,
         terms: 'Pojmy',
         glossary: [
+            { term: 'domy předků', text: 'domy, kde žila domovská osoba (osoba ve středu stromu) nebo její přímý předek' },
+            { term: 'domy linie', text: 'domy lidí jedné linie výzkumu, se značkou a jménem linie' },
             { term: 'grunt', text: 'usedlost s polností; držitel ji mohl prodat nebo předat' },
             { term: 'chalupník', text: 'držitel menší usedlosti (chalupy) s malou výměrou' },
             { term: 'výměnek', text: 'právo předchozího hospodáře na byt a stravu po předání domu' },
@@ -32328,6 +32373,39 @@ const stringsCZ: StringsType = {
         emptyHistory: 'Žádný dům nemá historii přes 2 generace nebo 30 let.',
         emptyResearched: 'Žádný dům zatím není prozkoumaný.',
         clearSearch: 'Zrušit hledání',
+        // spec 145 T31 §1: pohled „Zobrazit“ (domy předků, domy linie výzkumu, všechny domy).
+        view: {
+            aria: 'Zobrazit',
+            ancestors: (n: string) => `Domy předků: ${n}`,
+            linesGroup: 'Linie výzkumu',
+            line: (g: string, n: string) => `Domy linie ${g} ${n}`,
+            all: 'Všechny domy',
+            countOf: (t: number) => `· z ${t}`,
+            outside: (what: string, view: string) => `${what} není mezi ${view}; zobrazeny jsou všechny domy.`,
+            houseWhat: (house: string) => `Dům ${house}`,
+            outsideTown: (town: string, view: string) => `Žádný dům obce ${town} není mezi ${view}; zobrazeny jsou všechny domy.`,
+            back: (view: string) => `Zpět na ${view}`,
+            emptyAncestors: (n: string) => `U předků osoby ${n} není zapsaný žádný dům.`,
+            emptyLine: (g: string, n: string) => `V linii ${g} ${n} není zapsaný žádný dům.`,
+            emptyNoHome: 'Strom nemá osobu ve středu, domy předků nejde určit.',
+            emptyQuery: (view: string, q: string) => `Žádný z ${view} neodpovídá hledání „${q}“.`,
+            showAll: 'Zobrazit všechny domy',
+            searchAll: 'Hledat ve všech domech',
+            termAncestors: 'domy, kde žila domovská osoba (osoba ve středu stromu) nebo její přímý předek',
+            termLine: 'domy lidí jedné linie výzkumu, se značkou a jménem linie',
+            among: {
+                ancestors: (n: string) => `domy předků osoby ${n}`,
+                line: (g: string, n: string) => `domy linie ${g} ${n}`,
+            },
+            gen: {
+                ancestors: (n: string) => `domů předků osoby ${n}`,
+                line: (g: string, n: string) => `domů linie ${g} ${n}`,
+            },
+            short: {
+                ancestors: 'domy předků',
+                line: (g: string, n: string) => `domy linie ${g} ${n}`,
+            },
+        },
         loadMore: (n: number) => `Zobrazit další (${n})`,
         townHouses: 'Domy obce ›',
         townOnMapAria: (town: string) => `Domy obce ${town} na mapě`,
@@ -32364,6 +32442,8 @@ const stringsCZ: StringsType = {
             toastTop: (n: string) => `Dům ${n} je na vršku fronty výzkumu.`,
         },
         many: {
+            /** spec 145 T31 §2: the bar's ⋯ over the houses shown. */
+            barMore: 'Akce: zobrazené domy',
             locate: 'Dohledat polohu domů',
             request: 'Zjistit historii domů…',
             story: 'Napsat vyprávění o domech',
@@ -48179,6 +48259,8 @@ const stringsDE: StringsType = {
         splitSendFailed: (reason: string) => `Die Antwort hat die Forschung nicht erreicht: ${reason}`,
         terms: 'Begriffe',
         glossary: [
+            { term: 'Häuser der Vorfahren', text: 'Häuser, in denen die Ausgangsperson (die Person in der Mitte des Stammbaums) oder ein direkter Vorfahre lebte' },
+            { term: 'Häuser der Linie', text: 'Häuser der Personen einer Forschungslinie, mit Zeichen und Namen der Linie' },
             { term: 'Hof', text: 'Anwesen mit Feldern; der Besitzer konnte es verkaufen oder übergeben' },
             { term: 'Häusler', text: 'Besitzer eines kleineren Anwesens (Häusel) mit wenig Grund' },
             { term: 'Ausgedinge', text: 'Recht des früheren Bauern auf Wohnung und Kost nach der Übergabe des Hauses' },
@@ -48190,6 +48272,39 @@ const stringsDE: StringsType = {
         emptyHistory: 'Kein Haus hat eine Geschichte über 2 Generationen oder 30 Jahre.',
         emptyResearched: 'Noch kein Haus ist erforscht.',
         clearSearch: 'Suche aufheben',
+        // spec 145 T31 §1: die Ansicht „Anzeigen“ (Häuser der Vorfahren, einer Forschungslinie, alle Häuser).
+        view: {
+            aria: 'Anzeigen',
+            ancestors: (n: string) => `Häuser der Vorfahren: ${n}`,
+            linesGroup: 'Forschungslinien',
+            line: (g: string, n: string) => `Häuser der Linie ${g} ${n}`,
+            all: 'Alle Häuser',
+            countOf: (t: number) => `· von ${t}`,
+            outside: (what: string, view: string) => `${what} ist nicht unter ${view}; alle Häuser werden angezeigt.`,
+            houseWhat: (house: string) => `Das Haus ${house}`,
+            outsideTown: (town: string, view: string) => `Kein Haus von ${town} ist unter ${view}; alle Häuser werden angezeigt.`,
+            back: (view: string) => `Zurück zu ${view}`,
+            emptyAncestors: (n: string) => `Bei den Vorfahren von ${n} ist kein Haus eingetragen.`,
+            emptyLine: (g: string, n: string) => `In der Linie ${g} ${n} ist kein Haus eingetragen.`,
+            emptyNoHome: 'Der Stammbaum hat keine Person in der Mitte; die Häuser der Vorfahren lassen sich nicht bestimmen.',
+            emptyQuery: (view: string, q: string) => `Keines der ${view} passt zur Suche „${q}“.`,
+            showAll: 'Alle Häuser anzeigen',
+            searchAll: 'In allen Häusern suchen',
+            termAncestors: 'Häuser, in denen die Ausgangsperson (die Person in der Mitte des Stammbaums) oder ein direkter Vorfahre lebte',
+            termLine: 'Häuser der Personen einer Forschungslinie, mit Zeichen und Namen der Linie',
+            among: {
+                ancestors: (n: string) => `den Häusern der Vorfahren von ${n}`,
+                line: (g: string, n: string) => `den Häusern der Linie ${g} ${n}`,
+            },
+            gen: {
+                ancestors: (n: string) => `Häuser der Vorfahren von ${n}`,
+                line: (g: string, n: string) => `Häuser der Linie ${g} ${n}`,
+            },
+            short: {
+                ancestors: 'den Häusern der Vorfahren',
+                line: (g: string, n: string) => `den Häusern der Linie ${g} ${n}`,
+            },
+        },
         loadMore: (n: number) => `Weitere anzeigen (${n})`,
         townHouses: 'Häuser im Ort ›',
         townOnMapAria: (town: string) => `Häuser von ${town} auf der Karte`,
@@ -48227,6 +48342,8 @@ const stringsDE: StringsType = {
             toastTop: (n: string) => `${n} steht an der Spitze der Warteschlange der Forschung.`,
         },
         many: {
+            /** spec 145 T31 §2: the bar's ⋯ over the houses shown. */
+            barMore: 'Aktionen: angezeigte Häuser',
             locate: 'Lage der Häuser suchen',
             request: 'Geschichte der Häuser ermitteln…',
             story: 'Erzählungen über die Häuser schreiben',

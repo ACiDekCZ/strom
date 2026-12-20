@@ -1,0 +1,142 @@
+/**
+ * The Houses window's view "Show" without the DOM (spec 145 T31 §1.1): the ancestors' houses of the home person
+ * (direct ancestors only, a partner of an ancestor not), the houses of a research line (a side branch added to it
+ * counted, a person in it only as a partner not), and what the view does to the towns' counts, "More houses" and
+ * the count of every house of the tree ("· of 48").
+ *
+ * The tree: helpers/houses-view-fixture.ts (Radhost Kvitelka the home person).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { collectHouses } from '../houses.js';
+import {
+    ancestorsViewSet, houseInView, houseSearchText, houseTownGroups, housesViewSet, lineViewSet, sameHousesView, type HousesView,
+} from '../houses-view.js';
+import { researchLinesOf } from '../ui/table-view/table-research.js';
+import { setLanguage, strings } from '../strings.js';
+import type { PersonId } from '../types.js';
+import { villages, withLines } from './helpers/houses-view-fixture.js';
+
+const ANCESTORS: HousesView = { kind: 'ancestors' };
+const ALL: HousesView = { kind: 'all' };
+
+beforeAll(() => setLanguage('en'));
+
+describe('the view "Ancestors\' houses"', () => {
+    const data = villages();
+    const houses = collectHouses(data);
+    const set = ancestorsViewSet(data, 'radhost' as PersonId);
+    const ids = (view: HousesView, s = set): string[] => houses.filter(h => houseInView(h, view, s)).map(h => h.id).sort();
+
+    it('holds the home person and the direct ancestors, never a partner of an ancestor', () => {
+        expect([...set!].sort()).toEqual(['dobromil', 'dobroslava', 'radegunda', 'radhost', 'svatobor']);
+        expect(set!.has('vendelina' as PersonId)).toBe(false);
+    });
+
+    it('an ancestor\'s house and the home person\'s own are in it; the house of an ancestor\'s partner and of no kin are not', () => {
+        expect(ids(ANCESTORS)).toEqual(['belokamen|16', 'hvozdnice|5']);
+        expect(houses.some(h => h.id === 'hvozdnice|8')).toBe(true);
+    });
+
+    it('without a home person there is no set and no house; "All houses" has every one', () => {
+        expect(ancestorsViewSet(data, null)).toBeNull();
+        expect(ancestorsViewSet(data, 'nobody' as PersonId)).toBeNull();
+        expect(ids(ANCESTORS, null)).toEqual([]);
+        expect(ids(ALL, null)).toEqual(houses.map(h => h.id).sort());
+    });
+
+    it('housesViewSet works the set out for the view (none for "All houses")', () => {
+        const lines = (): never => { throw new Error('no lines for ancestors'); };
+        expect([...housesViewSet(data, ANCESTORS, 'radhost' as PersonId, lines)!].sort()).toEqual([...set!].sort());
+        expect(housesViewSet(data, ALL, 'radhost' as PersonId, lines)).toBeNull();
+    });
+});
+
+describe('the view "Houses of a line"', () => {
+    const data = withLines(villages());
+    const houses = collectHouses(data);
+    const model = researchLinesOf(data);
+
+    it('holds the line\'s people and a side branch added to it, never one in it only as a partner', () => {
+        expect([...lineViewSet(data, model, 'G1')].sort()).toEqual(['kresomysl', 'lubomir']);
+        expect([...lineViewSet(data, model, 'G2')]).toEqual(['radhost']);
+        expect(lineViewSet(data, model, 'G9').size).toBe(0);
+    });
+
+    it('its houses: the line\'s people\'s, not the partner\'s', () => {
+        const view: HousesView = { kind: 'line', lineId: 'G1' };
+        const set = housesViewSet(data, view, null, () => model);
+        expect(houses.filter(h => houseInView(h, view, set)).map(h => h.id)).toEqual(['belokamen|7']);
+    });
+
+    it('a tree without lines: an empty set', () => {
+        const plain = villages();
+        expect(lineViewSet(plain, researchLinesOf(plain), 'G1').size).toBe(0);
+    });
+
+    it('sameHousesView compares the kind and the line', () => {
+        expect(sameHousesView({ kind: 'line', lineId: 'G1' }, { kind: 'line', lineId: 'G1' })).toBe(true);
+        expect(sameHousesView({ kind: 'line', lineId: 'G1' }, { kind: 'line', lineId: 'G2' })).toBe(false);
+        expect(sameHousesView(ANCESTORS, ALL)).toBe(false);
+    });
+});
+
+describe('houseTownGroups with a view', () => {
+    const data = villages();
+    const houses = collectHouses(data);
+    const texts = new Map(houses.map(h => [h.id, houseSearchText(h, data)]));
+    const set = ancestorsViewSet(data, 'radhost' as PersonId);
+    const inView = (h: Parameters<typeof houseInView>[0]): boolean => houseInView(h, ANCESTORS, set);
+
+    it('without a view: every house, totalTree the same as total', () => {
+        const r = houseTownGroups(houses, { query: '', onlyHistory: false }, 'number', texts, 'en');
+        expect(r).toMatchObject({ shown: houses.length, total: houses.length, totalTree: houses.length });
+    });
+
+    it('counts only the view\'s houses (the towns\' meta and "More houses" too); totalTree counts every house of the tree', () => {
+        const r = houseTownGroups(houses, { query: '', onlyHistory: false, view: ANCESTORS, inView }, 'number', texts, 'en');
+        expect(r.shown).toBe(2);
+        expect(r.total).toBe(2);
+        expect(r.totalTree).toBe(houses.length);
+        const bel = r.groups.find(g => g.townKey === 'belokamen')!;
+        const hvo = r.groups.find(g => g.townKey === 'hvozdnice')!;
+        // Bělokamen in the view: čp. 16 only (čp. 7 and čp. 40 of the Trnovec family are not).
+        expect(bel.total).toBe(1);
+        expect([...bel.houses, ...bel.more].map(h => h.id)).toEqual(['belokamen|16']);
+        expect(bel.persons).toBe(5);
+        // Hvozdnice: Radhost's čp. 5 (below the threshold, "More houses (1)"), not Vendelína's čp. 8.
+        expect(hvo.total).toBe(1);
+        expect(hvo.more.map(h => h.id)).toEqual(['hvozdnice|5']);
+        expect(strings.houses.more(hvo.more.length)).toContain('1');
+        // Without the view Hvozdnice has both houses (Vendelína's čp. 8 too).
+        const all = houseTownGroups(houses, { query: '', onlyHistory: false }, 'number', texts, 'en');
+        const hvoAll = all.groups.find(g => g.townKey === 'hvozdnice')!;
+        expect([...hvoAll.houses, ...hvoAll.more].map(h => h.id).sort()).toEqual(['hvozdnice|5', 'hvozdnice|8']);
+    });
+
+    it('the search and the town work inside the view; totalTree keeps to the town chosen', () => {
+        const q = houseTownGroups(houses, { query: 'Trnovec', onlyHistory: false, view: ANCESTORS, inView }, 'number', texts, 'en');
+        expect(q.shown).toBe(0);
+        const t = houseTownGroups(houses, { query: '', onlyHistory: false, town: 'Bělokamen', view: ANCESTORS, inView }, 'number', texts, 'en');
+        expect(t).toMatchObject({ shown: 1, total: 1, totalTree: 3, towns: 1 });
+    });
+
+    it('the bar\'s "· of N" and the view\'s names in every language', () => {
+        expect(strings.houses.view.countOf(48)).toBe('· of 48');
+        setLanguage('cs');
+        try {
+            expect(strings.houses.view.countOf(48)).toBe('· z 48');
+            expect(strings.houses.view.emptyQuery(strings.houses.view.gen.ancestors('Radhost Kvitelka'), 'Kapr'))
+                .toBe('Žádný z domů předků osoby Radhost Kvitelka neodpovídá hledání „Kapr“.');
+            expect(strings.houses.view.outside(strings.houses.view.houseWhat('Bělokamen čp. 7'), strings.houses.view.among.ancestors('Radhost Kvitelka')))
+                .toBe('Dům Bělokamen čp. 7 není mezi domy předků osoby Radhost Kvitelka; zobrazeny jsou všechny domy.');
+            expect(strings.houses.view.back(strings.houses.view.short.ancestors)).toBe('Zpět na domy předků');
+            setLanguage('de');
+            expect(strings.houses.view.emptyQuery(strings.houses.view.gen.ancestors('Radhost Kvitelka'), 'Kapr'))
+                .toBe('Keines der Häuser der Vorfahren von Radhost Kvitelka passt zur Suche „Kapr“.');
+            setLanguage('pl');
+            expect(strings.houses.view.back(strings.houses.view.short.line('↑', 'Trnovci'))).toBe('Wróć do domów linii ↑ Trnovci');
+        } finally {
+            setLanguage('en');
+        }
+    });
+});

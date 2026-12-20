@@ -111,6 +111,10 @@ describe('Houses window: a town\'s ⋯ without collecting the tree for each town
         list = { ...fakeElement(), innerHTML: '' } as typeof list;
         vi.stubGlobal('document', fakeDocument());
         vi.stubGlobal('CSS', { escape: (t: string) => t });
+        // The view "All houses" remembered for the tree (spec 145 T31 §1.4): every town of the tree is drawn (the
+        // default "Ancestors' houses" of a tree without a person in its centre would show none).
+        const stored = new Map([['strom.housesView.t1', 'all']]);
+        vi.stubGlobal('window', { localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) } });
         data = bigVillages();
         // The first village's houses all have a portrait: nothing of it to look up.
         const portraits: Record<string, HouseUserData> = {};
