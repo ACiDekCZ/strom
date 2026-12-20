@@ -2926,6 +2926,8 @@ export const researchSyncMethods = uiModule({
         patchResearchAutoState(treeId, { lastWritten: { ...base, conflicts: 0 } });
         justWritten = { treeId, until: Date.now() + WRITTEN_MARK_MS };
         setTimeout(() => { justWritten = null; this.renderResearchSyncPill(); }, WRITTEN_MARK_MS + 50);
+        // Files taken off people before the send: the research took it in now (1220), its list is read again.
+        this.materialsAfterWrittenSend(treeId);
         this.refreshResearchSyncUi();
         // Conflicts the research names in its reply: known before anything loads — the version keeps
         // the research's values in their place, so it is not loaded over the user's quietly.

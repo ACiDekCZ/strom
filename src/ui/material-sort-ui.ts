@@ -457,7 +457,7 @@ export const materialSortMethods = uiModule({
 
     /** The items the window shows (the research's list with the tree's files), by the research's I…. */
     materialSortItemMap(treeId: string): Map<string, MaterialItem> {
-        const items = overviewItems(cachedMaterialList(treeId), treeRecords(true));
+        const items = overviewItems(cachedMaterialList(treeId), treeRecords(true), { unsentOff: this.materialsUnsentOff() });
         const marked = this.materialNoSortOf(treeId);
         const out = new Map<string, MaterialItem>();
         for (const i of items) {

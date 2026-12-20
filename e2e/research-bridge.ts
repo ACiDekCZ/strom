@@ -2638,6 +2638,9 @@ export interface FakeMaterialFile {
     tasks?: { id: string; state: string; undone?: boolean }[];
     /** Marked Don't sort in the research (`material.noSort`, 1216); written by `POST /material/edit {noSort}`. */
     noSort?: true;
+    /** A file of the app's tree (`material.links`): `app`, its people and events in the tree as last sent (`links`). */
+    origin?: 'app';
+    links?: { type: string; ref: string; event?: string }[];
 }
 
 export interface FakeMaterialBatch {

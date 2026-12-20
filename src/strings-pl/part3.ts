@@ -423,6 +423,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         groupPerson: 'Według osoby',
         addedWith: (names: string[]) => `dodano przy osobach ${names.join(', ')}`,
         inTreeTag: 'W drzewie',
+        unsentOffTag: 'Czeka na wysłanie',
+        unsentOffTitle: (names: string) => `Usunięto: ${names}. Badanie zapisze to przy wysłaniu zmian`,
         places: (n: number) => nPl(n, 'miejsce', 'miejsca', 'miejsc'),
         nowhere: 'nigdzie',
         emptyTreeTitle: 'W drzewie nie ma jeszcze plików',

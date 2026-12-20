@@ -255,6 +255,8 @@ interface Win {
     drawnCaps: string;
     /** The tree's attachments its items were built from (see treeAttachmentsKey). */
     drawnAttachments: string;
+    /** The people taken off the tree's files here and not sent its items were built with (1220, materialsUnsentOff). */
+    drawnUnsent: ReadonlyMap<string, ReadonlySet<string>> | null;
     /** This browser's memory of the files a closed proposal left (sortLeft) the tags were drawn with (spec 147 K6). */
     drawnLeft: string;
     /** The one strip of sorting over the window (spec 102 §1) as drawn last. */
@@ -423,6 +425,7 @@ export const materialsWindowMethods = uiModule({
             bridgeUp: ctx.caps.bridgeUp,
             drawnCaps: '',
             drawnAttachments: '',
+            drawnUnsent: null,
             drawnLeft: '',
             sortView: null,
             sortClosedState: null,
@@ -526,13 +529,14 @@ export const materialsWindowMethods = uiModule({
         if (addBtn) addBtn.hidden = !this.materialsAddOffered();
         // The agent's sorting moves on its own (its progress, its proposal ready).
         this.mwSortStrip();
+        const unsentNow = () => (w.model === 'archive' ? this.materialsUnsentOff() : null);
         const changed = capsKey(ctx.caps, ctx.base) !== w.drawnCaps || (cachedMaterials(w.treeId)?.list ?? null) !== w.list
-            || treeAttachmentsKey() !== w.drawnAttachments || sortLeftKey(w.treeId) !== w.drawnLeft;
+            || treeAttachmentsKey() !== w.drawnAttachments || sortLeftKey(w.treeId) !== w.drawnLeft || unsentNow() !== w.drawnUnsent;
         if (changed && !w.raf) {
             w.raf = requestAnimationFrame(() => {
                 w.raf = 0;
                 if (!alive(w.gen)) return;
-                this.mwRebuild({ items: treeAttachmentsKey() !== w.drawnAttachments });
+                this.mwRebuild({ items: treeAttachmentsKey() !== w.drawnAttachments || unsentNow() !== w.drawnUnsent });
             });
         }
         if (cameUp) {
@@ -695,10 +699,13 @@ export const materialsWindowMethods = uiModule({
         }
         const rec = model === 'archive' ? cachedMaterials(w.treeId) : null;
         const list = rec?.list ?? null;
-        if (opts.items || list !== w.list) {
+        if (opts.items || list !== w.list || (model === 'archive' && this.materialsUnsentOff() !== w.drawnUnsent)) {
             w.list = list;
             w.drawnAttachments = treeAttachmentsKey();
-            w.items = overviewItems(list, treeRecords(model === 'archive'), { sourceOf: model === 'archive' && ctx.caps.sourceOf });
+            w.drawnUnsent = model === 'archive' ? this.materialsUnsentOff() : null;
+            w.items = overviewItems(list, treeRecords(model === 'archive'), {
+                sourceOf: model === 'archive' && ctx.caps.sourceOf, ...(w.drawnUnsent?.size ? { unsentOff: w.drawnUnsent } : {}),
+            });
             w.names = namesOf(list, model);
             const keys = new Set(w.items.map(i => i.key));
             for (const k of [...w.selected]) if (!keys.has(k)) w.selected.delete(k);
@@ -1327,7 +1334,7 @@ export const materialsWindowMethods = uiModule({
         return `<div class="mw-tile${selected ? ' is-selected' : ''}${item.hidden ? ' is-hidden' : ''}" role="gridcell" tabindex="-1" data-key="${esc(item.key)}" aria-label="${esc(this.mwAriaLabel(item))}"${w.selecting ? ` aria-selected="${selected}"` : ''}>
             ${this.mwThumbHtml(item, group, false)}
             <span class="mw-tile-title" title="${esc(item.title)}">${fileNameBreakParts(item.title).map(esc).join('<wbr>')}</span>
-            ${item.tree ? this.mwTreeTilePersonsHtml(item) : `<span class="mw-tile-persons${persons.none ? ' is-none' : ''}">${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item)}${esc(persons.text)}</span>`}
+            ${item.tree ? this.mwTreeTilePersonsHtml(item) : `<span class="mw-tile-persons${persons.none ? ' is-none' : ''}">${this.mwUnsentTagHtml(item)}${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item)}${esc(persons.text)}</span>`}
             ${this.mwRestoreHtml(item)}
         </div>`;
     },
@@ -1366,7 +1373,7 @@ export const materialsWindowMethods = uiModule({
             </span>
             <span class="mw-li-kind" title="${esc(kind)}">${esc(kind)}</span>
             <span class="mw-li-date">${esc(date)}</span>
-            <span class="mw-li-persons${persons.none ? ' is-none' : ''}${item.tree ? ' is-tree' : ''}">${this.mwTaskTagHtml(item, 'mw-intree-tag mw-sort-tag')}${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item, 'mw-li-srctag')}${item.tree ? `<span class="mw-li-treeline">${esc(this.mwTreeFileLine(item))}</span>` : esc(persons.text)}</span>
+            <span class="mw-li-persons${persons.none ? ' is-none' : ''}${item.tree ? ' is-tree' : ''}">${this.mwUnsentTagHtml(item)}${this.mwTaskTagHtml(item, 'mw-intree-tag mw-sort-tag')}${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item, 'mw-li-srctag')}${item.tree ? `<span class="mw-li-treeline">${esc(this.mwTreeFileLine(item))}</span>` : esc(persons.text)}</span>
             ${this.mwListHouseHtml(item)}
             ${this.mwListSourceHtml(item)}
             ${inTree}
@@ -1379,6 +1386,14 @@ export const materialsWindowMethods = uiModule({
         const bytes = item.bytes ?? item.file?.bytes;
         const text = [item.name, bytes ? formatBytesShort(bytes) : ''].filter(Boolean).join(' · ');
         return `<span class="mw-li-file" title="${esc(text)}">${esc(text)}</span>`;
+    },
+
+    /** The tag "Waiting to be sent" before the people of a file taken off people here and not sent (1220); '' none. */
+    mwUnsentTagHtml(item: MaterialItem): string {
+        if (!item.unsentOff?.length) return '';
+        const m = strings.materials;
+        const names = personsShort(item.unsentOff, refn => win?.names.get(refn) ?? null);
+        return `<span class="mw-intree-tag mw-unsent-tag" data-tag="unsent" title="${esc(m.unsentOffTitle(names))}">${esc(m.unsentOffTag)}</span>`;
     },
 
     /** The tag "File of a source" before the people (spec 102 §7; in a list row only on a phone, where the Source column is not). */

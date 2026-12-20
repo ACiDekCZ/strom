@@ -16,9 +16,9 @@
  */
 
 import { parseMaterialAgentTasks, type MaterialAgentTask } from './agent-task-bridge.js';
-import { Attachment, MaterialKind, Person, PhotoRegionBase, StromData } from './types.js';
+import { Attachment, MaterialKind, Person, PersonId, PhotoRegionBase, StromData } from './types.js';
 import { rebaseRegions, regionEditBetween, REGIONS_MAX, sanitizePhotoRegions } from './photo-regions.js';
-import { personMedia } from './media.js';
+import { mediaPersonIds, personMedia } from './media.js';
 import { cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, MATERIAL_LINKS_FEATURE, MEDIA_APP_FEATURE, researchDeviceAllows, REGIONS_AUTO_FEATURE } from './research-link.js';
 import { strings } from './strings.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
@@ -269,6 +269,11 @@ export interface MaterialItem {
      * the list shows them, the research's assign still adds them.
      */
     treePersons?: string[];
+    /**
+     * People the tree's file was taken off here since the research's version (1220; left out of `persons`): the
+     * research still names them through the tree until the next send writes it ("Waiting to be sent").
+     */
+    unsentOff?: string[];
     /** The sender's note (notes by "user"), else the attachment's note. */
     noteUser?: string;
     hidden?: { reason?: HiddenReason };
@@ -766,6 +771,40 @@ export function attachmentItem(att: Attachment, persons: string | null | readonl
     return item;
 }
 
+/** The research names the person at the file through the app's tree (`links`: the person, an event of theirs). */
+export function materialLinkedTo(file: Pick<MaterialFile, 'links'>, refn: string): boolean {
+    return (file.links ?? []).some(l => l.ref === refn && (l.type === 'person' || (l.type === 'event' && l.ref.startsWith('P'))));
+}
+
+/** The people of the tree's files by the original's hash (lowercase); a file taken out of the tree has none. */
+function peopleBySha(data: Pick<StromData, 'media'>): Map<string, PersonId[]> {
+    const out = new Map<string, PersonId[]>();
+    for (const att of Object.values(data.media ?? {})) {
+        const sha = att && typeof att === 'object' ? att.original?.sha256?.toLowerCase() : undefined;
+        if (!sha) continue;
+        const now = att.removed ? [] : mediaPersonIds(att);
+        out.set(sha, [...new Set([...(out.get(sha) ?? []), ...now])]);
+    }
+    return out;
+}
+
+/**
+ * The people the tree's files were taken off here since the research's version `base` (1220), by the original's
+ * hash: until the next send writes it, the research still names them at those files through the tree (its
+ * `links`), so a list read meanwhile would put them back. A person still at another record of the same original
+ * is not taken off; a file taken out of the tree is taken off all its people.
+ */
+export function unsentFileRemovals(base: Pick<StromData, 'media'>, now: Pick<StromData, 'media'>): Map<string, Set<PersonId>> {
+    const after = peopleBySha(now);
+    const out = new Map<string, Set<PersonId>>();
+    for (const [sha, before] of peopleBySha(base)) {
+        const still = after.get(sha) ?? [];
+        const off = before.filter(p => !still.includes(p));
+        if (off.length) out.set(sha, new Set(off));
+    }
+    return out;
+}
+
 /** The item's people as the research has them: without those only at the tree's file (`treePersons`). */
 export function researchPersonsOf(item: Pick<MaterialItem, 'persons' | 'treePersons'>): string[] {
     const tree = item.treePersons;
@@ -811,7 +850,8 @@ export function materialPerson(data: StromData, person: Pick<Person, 'id' | 'ref
     return { refn: person.refn, attachments: personMedia(data, person.id) };
 }
 
-export function personMaterials(person: MaterialPerson, list?: MaterialList | null, opts: { includeHidden?: boolean } = {}): MaterialItem[] {
+export function personMaterials(person: MaterialPerson, list?: MaterialList | null,
+    opts: { includeHidden?: boolean; unsentOff?: ReadonlyMap<string, ReadonlySet<string>> } = {}): MaterialItem[] {
     const refn = researchPersonRef(person.refn);
     const attachments = person.attachments ?? [];
     if (!list || !refn) return attachments.map(a => attachmentItem(a, refn));
@@ -831,6 +871,9 @@ export function personMaterials(person: MaterialPerson, list?: MaterialList | nu
     }
     for (const file of list.files) {
         if (used.has(file.id) || !fileConcerns(file, refn, batches)) continue;
+        // Taken off the person here and not sent yet (1220): the research names them only through the tree's file.
+        if (opts.unsentOff?.get(file.sha)?.has(refn) && materialLinkedTo(file, refn)
+            && !(file.batch && batches.get(file.batch)?.persons?.includes(refn))) continue;
         items.push(materialFileItem(file, list, undefined, batches));
     }
     const shown = opts.includeHidden ? items : items.filter(i => !i.hidden);
@@ -1431,14 +1474,56 @@ export function materialFilesQueries(files: readonly Pick<MaterialFile, 'batch' 
     return out.size > most ? [{}] : [...out.values()];
 }
 
+/**
+ * The app's own writes into the research's records (`assign`/`hide` answers merged into the cache, 1220), by
+ * tree and file id, numbered in the order they came. A list asked before one of them and answered after it
+ * (a big list read while a person was taken off a file) is older than the write: the written record stays.
+ */
+let ownWriteSeq = 0;
+const ownWrites = new Map<string, Map<string, { file: MaterialFile; seq: number; at: number }>>();
+/** The last own write numbered when a list was asked (the lists `fetchMaterial` answered). */
+const listAskedAt = new WeakMap<MaterialList, number>();
+/** How long an own write is kept against a list asked before it. */
+const OWN_WRITE_KEEP_MS = 10 * 60_000;
+
+function noteOwnWrites(treeId: string, files: readonly MaterialFile[], now: number): void {
+    const seq = ++ownWriteSeq;
+    const mine = ownWrites.get(treeId) ?? new Map<string, { file: MaterialFile; seq: number; at: number }>();
+    for (const [id, w] of mine) if (now - w.at > OWN_WRITE_KEEP_MS) mine.delete(id);
+    for (const file of files) mine.set(file.id, { file, seq, at: now });
+    ownWrites.set(treeId, mine);
+}
+
+/**
+ * Records read fresh after the research took a send in (1220): a list asked before it and answered after it
+ * keeps these, as it keeps the app's own writes.
+ */
+export function keepFreshRecords(treeId: string, files: readonly MaterialFile[], now: number = Date.now()): void {
+    if (files.length) noteOwnWrites(treeId, files, now);
+}
+
+/** A list answer with the records the app wrote after it was asked put back as written (pure but for the memory). */
+export function withOwnWritesSince(treeId: string, list: MaterialList, now: number = Date.now()): MaterialList {
+    const asked = listAskedAt.get(list);
+    const mine = ownWrites.get(treeId);
+    if (asked === undefined || !mine?.size) return list;
+    const newer = new Map<string, MaterialFile>();
+    for (const [id, w] of mine) if (w.seq > asked && now - w.at <= OWN_WRITE_KEEP_MS) newer.set(id, w.file);
+    if (!newer.size || !list.files.some(f => newer.has(f.id))) return list;
+    return { ...list, files: list.files.map(f => newer.get(f.id) ?? f) };
+}
+
 /** The research's materials (`GET /material`). */
 export async function fetchMaterial(base: string, q: MaterialQuery = {}, opts: BridgeOptions = {}): Promise<MaterialResult<MaterialList>> {
     const url = materialUrl(base, q);
     if (!url) return { ok: false, error: { kind: 'query', status: 0 } };
+    const asked = ownWriteSeq;
     const answer = await withBusyRetry(url, { method: 'GET' }, opts);
     if ('kind' in answer) return { ok: false, error: answer };
     if (answer.status === 200 && answer.body && typeof answer.body === 'object') {
-        return { ok: true, value: parseMaterialList(answer.body, (opts.now ?? Date.now)()) };
+        const value = parseMaterialList(answer.body, (opts.now ?? Date.now)());
+        listAskedAt.set(value, asked);
+        return { ok: true, value };
     }
     return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
 }
@@ -2713,11 +2798,12 @@ async function putRecord(rec: MaterialCacheRecord, now: number): Promise<Materia
 /** Store a fresh answer of `GET /material` for the tree (by what it was asked for). */
 export async function saveMaterialList(treeId: string, list: MaterialList, scope: MaterialScope, now: number = Date.now()): Promise<MaterialCacheRecord> {
     await primeMaterials(treeId);
-    return putRecord(applyMaterialAnswer(cachedMaterials(treeId), treeId, list, scope), now);
+    return putRecord(applyMaterialAnswer(cachedMaterials(treeId), treeId, withOwnWritesSince(treeId, list, now), scope), now);
 }
 
 /** Records from an `assign`/`hide` answer into the cache (same id replaced; people added). */
 export async function mergeIntoCache(treeId: string, files: MaterialFile[], people: Record<string, string> = {}, now: number = Date.now()): Promise<MaterialCacheRecord> {
+    noteOwnWrites(treeId, files, now);
     await primeMaterials(treeId);
     const rec = cloneRecord(cachedMaterials(treeId) ?? emptyRecord(treeId));
     rec.list.files = mergeFiles(rec.list.files, files);
@@ -2742,6 +2828,7 @@ export async function mergeAssignIntoCache(
     treeId: string, files: MaterialFile[], people: Record<string, string> = {},
     batch?: { id: string; add?: readonly string[]; remove?: readonly string[] }, now: number = Date.now(),
 ): Promise<MaterialCacheRecord> {
+    noteOwnWrites(treeId, files, now);
     await primeMaterials(treeId);
     let rec = cloneRecord(cachedMaterials(treeId) ?? emptyRecord(treeId));
     rec.list.files = mergeFiles(rec.list.files, files);

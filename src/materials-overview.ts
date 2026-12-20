@@ -14,7 +14,7 @@ import { houseTitle, type TreeHouse } from './houses.js';
 import { houseGroupIds } from './houses-view.js';
 import {
     MaterialItem, MaterialList, MaterialBatch, MaterialFile, MaterialKind,
-    materialFileItem, attachmentItem, materialFolder, foldText,
+    materialFileItem, attachmentItem, materialFolder, foldText, materialLinkedTo,
 } from './materials.js';
 
 /** With an archive: by batch or the day received; without one (the tree's own files): by the day added or by person. */
@@ -118,6 +118,11 @@ export interface TreeRecord {
 export interface OverviewItemsOpts {
     /** The research says which sources a file is the file of (`material.sourceOf`, spec 102 §7). */
     sourceOf?: boolean;
+    /**
+     * The people (REFN) the tree's files were taken off here and not sent, by the original's hash (1220): left
+     * out of a joined item's people when the research names them only through the tree (`unsentOff` on the item).
+     */
+    unsentOff?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /**
@@ -183,6 +188,16 @@ export function overviewItems(list: MaterialList | null, tree: readonly TreeReco
             if (more.length) {
                 item.persons.push(...more);
                 item.treePersons = more;
+            }
+        }
+        // Taken off here and not sent (1220): the research still names them through the tree's file until the send.
+        const off = opts.unsentOff?.get(f.sha);
+        if (off) {
+            const batchPersons = f.batch ? batches.get(f.batch)?.persons ?? [] : [];
+            const gone = item.persons.filter(p => off.has(p) && !rec?.persons.includes(p) && materialLinkedTo(f, p) && !batchPersons.includes(p));
+            if (gone.length) {
+                item.persons = item.persons.filter(p => !gone.includes(p));
+                item.unsentOff = gone;
             }
         }
         const out = !rec ? removed.get(f.id) : undefined;

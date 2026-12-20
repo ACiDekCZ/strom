@@ -33,7 +33,7 @@ import {
     materialCaps, materialActions, personMaterials, materialCounter, materialKindLabel, batchFolderLabel,
     materialType, fileExt, primeMaterials, cachedMaterials, cachedMaterialList, saveMaterialList,
     fetchMaterial, getCachedThumb, fileUrl, materialSystemLink,
-    clearMaterialsCache, mergeIntoCache, markBatchOpened, materialDate,
+    clearMaterialsCache, mergeIntoCache, markBatchOpened, materialDate, unsentFileRemovals, keepFreshRecords,
 } from '../materials.js';
 import { materialThumbs } from '../material-thumbs.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT } from '../image-loads.js';
@@ -331,6 +331,20 @@ const personAttachmentIds = (p: Person): string => personMedia(shownData(), p.id
 const personLoading = new Set<string>();
 /** Trees whose whole list was asked in this page (once per page; later answers come per person). */
 const fullAsked = new Set<string>();
+/** The tree's files taken off people here and not sent (1220), for the base and the tree they were told from. */
+let unsentMemo: { treeId: string; key: string; base: object; off: Map<string, Set<string>> } | null = null;
+/** People of files taken off here before a send; the views read the research's list again once it is written. */
+let unsentBeforeSend: { treeId: string; any: boolean } | null = null;
+/** Those people while the research's list is read again after the written send (they do not flash back meanwhile). */
+let unsentSent: { treeId: string; off: Map<string, Set<string>> } | null = null;
+const NO_UNSENT: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+/** The people taken off here and not sent, with those of a written send whose list is being read again. */
+function withSent(off: Map<string, Set<string>>, sent: Map<string, Set<string>> | null): ReadonlyMap<string, ReadonlySet<string>> {
+    if (!sent?.size) return off;
+    const out = new Map([...off].map(([k, v]) => [k, new Set(v)]));
+    for (const [sha, refns] of sent) for (const r of refns) (out.get(sha) ?? out.set(sha, new Set()).get(sha)!).add(r);
+    return out;
+}
 /** What the cards and the gates showed last (a change redraws the cards). */
 let drawnSignature = '';
 let providerState: { on: boolean; count: ((p: MaterialPerson) => number) | null } = { on: false, count: null };
@@ -437,7 +451,62 @@ export const materialsMethods = uiModule({
         const person = DataManager.getPerson(personId);
         if (!person) return [];
         const ctx = this.materialsContext();
-        return personMaterials(materialPerson(shownData(), person), ctx?.caps.list ? cachedMaterialList(ctx.treeId) : null);
+        return personMaterials(materialPerson(shownData(), person), ctx?.caps.list ? cachedMaterialList(ctx.treeId) : null,
+            { unsentOff: this.materialsUnsentOff() });
+    },
+
+    /**
+     * The people (REFN) the tree's files were taken off here since the research's version, by the original's
+     * hash (1220): until the next send writes it, the research names them at those files through the tree, so
+     * the materials leave them out ("Waiting to be sent"). Empty when in step or the research's version is not known.
+     */
+    materialsUnsentOff(): ReadonlyMap<string, ReadonlySet<string>> {
+        const b = this.researchChangesBase();
+        const sent = unsentSent && unsentSent.treeId === DataManager.getCurrentTreeId() ? unsentSent.off : null;
+        if (!b || b === 'same') return sent ?? NO_UNSENT;
+        const key = `${b.key}|${DataManager.getRevision()}`;
+        if (unsentMemo && unsentMemo.treeId === b.treeId && unsentMemo.key === key && unsentMemo.base === b.base) return withSent(unsentMemo.off, sent);
+        const now = DataManager.getData();
+        const off = new Map<string, Set<string>>();
+        for (const [sha, ids] of unsentFileRemovals(b.base, now)) {
+            const refns = new Set<string>();
+            for (const id of ids) {
+                const refn = researchPersonRef(b.base.persons?.[id]?.refn ?? now.persons?.[id]?.refn);
+                if (refn) refns.add(refn);
+            }
+            if (refns.size) off.set(sha, refns);
+        }
+        unsentMemo = { treeId: b.treeId, key, base: b.base, off };
+        if (off.size) unsentBeforeSend = { treeId: b.treeId, any: true };
+        return withSent(off, sent);
+    },
+
+    /**
+     * A send was written (1220): files were taken off people before it, so the research's list is read again (it
+     * took the removals in only now); the open materials window and person's section are drawn from it.
+     */
+    materialsAfterWrittenSend(treeId: TreeId): void {
+        if (unsentBeforeSend?.treeId !== treeId || !unsentBeforeSend.any) return;
+        const off = unsentMemo?.treeId === treeId ? unsentMemo.off : null;
+        unsentBeforeSend = null;
+        unsentMemo = null;
+        const mark = off?.size ? { treeId, off } : null;
+        unsentSent = mark;
+        const ctx = this.materialsContext();
+        // The whole list (a reading already under way may have been asked before the research took the send in).
+        const read = ctx?.treeId === treeId && ctx.caps.list && ctx.caps.bridgeUp && ctx.base
+            ? fetchMaterial(ctx.base, { trees: ctx.caps.trees }).then(answer => {
+                if (!answer.ok) return null;
+                keepFreshRecords(treeId, answer.value.files.filter(f => off?.has(f.sha)));
+                return saveMaterialList(treeId, answer.value, { kind: 'all' });
+            })
+            : Promise.resolve(null);
+        void read.catch(() => null).then(() => {
+            if (unsentSent !== mark) return;
+            unsentSent = null;
+            this.mwRebuild({ items: true });
+            if (this.currentId) this.renderMaterialsSection();
+        });
     },
 
     /** The person menu's "Materials N" (0: no row; only where materials are shown). */
