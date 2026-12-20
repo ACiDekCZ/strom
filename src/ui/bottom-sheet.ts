@@ -15,6 +15,7 @@ import { TreeRenderer } from '../renderer.js';
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
 import { pickMenuReport, healthMenuSignal } from '../tree-health.js';
+import { hasNumberedHouse } from '../houses.js';
 import { ZoomPan, CARD_PAN_THRESHOLD_PX } from '../zoom.js';
 import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE, MQ_SHORT_PHONE_LANDSCAPE, MQ_SHORT_PHONE_PORTRAIT } from '../breakpoints.js';
 import { currentFullscreenOffer, toggleFullscreen } from './fullscreen.js';
@@ -515,20 +516,31 @@ export const bottomSheetMethods = uiModule({
         // A phone held sideways and short (568×320) has no height for their lines of two: there these rows are
         // tiles of one line, each as wide as its name (menu 1020 §7: the first level without scrolling).
         const tiles = typeof matchMedia === 'function' && matchMedia(MQ_SHORT_PHONE_LANDSCAPE).matches;
+        // View mode, of the own app or of a file (1220): what Tree › offers to read, beside the overview — the
+        // Statistics and Houses… (a tree with a numbered house) — and Sources to read after the lists, as in ⋯.
+        const readRows: MenuRow[] = browse ? [
+            { label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() },
+            ...(hasNumberedHouse(DataManager.getData()) ? [{ label: s.houses.menu, id: 'sheet-houses', run: () => this.showHousesWindow() }] : []),
+        ] : [];
+        const browseSources: MenuRow[] = browse && this.isSourcesMenuOffered()
+            ? [{ label: s.sources.menu, id: 'sheet-sources', run: () => this.showSourcesDialog() }] : [];
         if (viewMode) {
             // An exported page (menu 1020 §10, D1): the overview takes the place of Tree ›.
             blocks.push({ divider: blocks.length > 0, tiles, rows: [
-                annRow, listsRow, familyRow,
+                annRow, listsRow, ...browseSources, familyRow,
                 { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
+                ...readRows,
             ] });
         } else if (readTree) {
             // View mode of the own app (spec 153 §9): its first level has room, Materials stay on it.
             blocks.push({ divider: blocks.length > 0, tiles, rows: [
                 annRow, listsRow,
                 ...(materialsRow ? [materialsRow] : []),
+                ...browseSources,
                 familyRow,
                 { label: s.menu.exportAll, id: 'sheet-export', run: () => this.showExportDialog() },
                 { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
+                ...readRows,
                 // A kept report of the tree check, to read (spec 184 §11).
                 ...(pickMenuReport(DataManager.getData().healthReports)
                     ? [{ label: s.health.title, id: 'sheet-health', run: () => this.openBrowseTreeHealth() }] : []),
@@ -578,11 +590,10 @@ export const bottomSheetMethods = uiModule({
             { label: s.viewModeSwitch.map, run: () => this.setDisplayViewMode('map'), active: mode === 'map' },
             { label: s.viewModeSwitch.timeline, run: () => this.setDisplayViewMode('timeline'), active: mode === 'timeline' },
             // The Statistics (spec 138 §10.1): no view mode, a window over the tree; an exported page has none
-            // (in View mode, of the own app or of a file, a row of its own under the view tiles, spec 153 §9).
+            // (in View mode, of the own app or of a file, a row beside the overview, 1220).
             ...(viewMode || readTree ? [] : [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }]),
             ...(fullscreenRow && sideways ? [fullscreenRow] : []),
         ], valueRow: selectionRow, valueInPair: sideways });
-        if (readTree || (viewMode && browse)) blocks.push({ rows: [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }] });
         if (browseTile && !sideways) blocks.push({ rows: [], pair: fullscreenRow ? [fullscreenRow] : [], pairExtra: browseTile });
         else if (fullscreenRow && !sideways) blocks.push({ rows: [fullscreenRow] });
 

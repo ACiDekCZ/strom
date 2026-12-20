@@ -26,6 +26,7 @@ import {
     LastFocusedMarker
 } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
+import { hasNumberedHouse } from '../houses.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { pickMenuReport, healthMenuSignal, newestScopeReport, hasUnreadAi } from '../tree-health.js';
 import { formatRelativeDateTime, formatTreeSize } from '../format.js';
@@ -425,7 +426,7 @@ export const treeManagementMethods = uiModule({
 
     /**
      * ⋯ in view mode (spec 153 §6): Anniversaries · Lists of people · Materials · Sources, then the outputs,
-     * the overview, help and Settings (the hiding in CSS, body.browse-mode); under the View mode row the
+     * the overview with the Statistics and Houses… (1220), help and Settings (the hiding in CSS, body.browse-mode); under the View mode row the
      * quiet note "The tree follows the research." while it does (§5). Back in editing, today's order.
      */
     syncBrowseActionsMenu(): void {
@@ -436,6 +437,9 @@ export const treeManagementMethods = uiModule({
         const sources = document.getElementById('actions-sources-row');
         const materials = document.getElementById('actions-materials-row');
         const lists = document.getElementById('actions-lists-row');
+        // Houses… beside the overview for a tree with a numbered house (1220; the Statistics always, CSS).
+        const houses = document.getElementById('actions-view-houses-row');
+        if (houses) houses.hidden = !(browse && hasNumberedHouse(DataManager.getData()));
         if (!ann || !sources || !materials || !lists) return;
         // Editing: Anniversaries · Sources · Materials · Lists; view mode: Anniversaries · Lists · Materials · Sources.
         if (browse) { ann.after(lists); lists.after(materials); materials.after(sources); }

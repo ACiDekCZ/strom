@@ -11809,7 +11809,7 @@
 
         /* View mode (153): checks, research, screens */
         /* §6 ⋯: Anniversaries · Lists · Materials · Sources (JS order, syncBrowseActionsMenu) · Export · For the family ›
-           · Tree overview · help · Settings; no Tree ›, Research or the research tree's export reminder. */
+           · Tree overview · Statistics · Houses… · help · Settings; no Tree ›, Research or the research tree's export reminder. */
         body.browse-mode .actions-menu-dropdown :is(#research-menu-row, #actions-tree-wrap, #actions-export-reminder) { display: none !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row { display: flex !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row + .tree-switcher-divider { display: none !important; }
@@ -11817,6 +11817,11 @@
         /* Tree check (spec 184 §11): under the overview while a report is kept (JS: hidden), never outside view mode. */
         .actions-menu-dropdown #actions-view-health-row { display: none !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-health-row:not([hidden]) { display: flex !important; }
+        /* 1220: the Statistics and Houses… (a tree with a numbered house) beside the overview, Tree › being hidden;
+           outside view mode they are in Tree ›. A gift's app gives no gift (spec 093 §1), as its phone's More. */
+        .actions-menu-dropdown :is(#actions-view-stats-row, #actions-view-houses-row) { display: none !important; }
+        body.browse-mode .actions-menu-dropdown :is(#actions-view-stats-row, #actions-view-houses-row:not([hidden])) { display: flex !important; }
+        body.browse-file .actions-menu-dropdown #actions-family-submenu > :is(#actions-gift-row, #actions-gift-divider) { display: none !important; }
         #actions-view-health-row > .kst-dot { margin-left: auto; }
         /* The source catalog row is no edit-only row any more (it is shown to read in view mode): the frozen pages keep it hidden. */
         body:is(.view-mode:not(.browse-file), .data-locked, .data-newer) #actions-sources-row { display: none !important; }
@@ -43239,6 +43244,14 @@
                      Tree › row (menu 1020 §10, D1). -->
                 <div class="tree-switcher-action view-only-row" id="actions-view-overview-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showActiveTreeOverview()" tabindex="0" role="menuitem">
                     <span data-i18n="treeOverview.menu"></span>
+                </div>
+                <!-- View mode (1220): what Tree › offers to read beside the overview — the Statistics and, for a tree
+                     with a numbered house, Houses… (the menu shows them in view mode only; JS: the houses row's hidden). -->
+                <div class="tree-switcher-action" id="actions-view-stats-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showActiveTreeStats()" tabindex="0" role="menuitem">
+                    <span data-i18n="treeStats.menu"></span>
+                </div>
+                <div class="tree-switcher-action" id="actions-view-houses-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showHousesWindow()" tabindex="0" role="menuitem" hidden>
+                    <span data-i18n="houses.menu"></span>
                 </div>
                 <!-- View mode of the own app (spec 184 §11): a kept report of the tree check, to read. -->
                 <div class="tree-switcher-action" id="actions-view-health-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.openBrowseTreeHealth()" tabindex="0" role="menuitem" hidden>
