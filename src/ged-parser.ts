@@ -6347,9 +6347,13 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         }));
         if (ownEvents.length > 0) {
             person.events = ownEvents.map((ev): LifeEvent => {
-                const out: LifeEvent = { id: generateLifeEventId(), type: ev.type };
+                // "1 EVEN Exhumace" with no TYPE: an exhumation too, as the research reads it (its labelkind
+                // isExhumation, spec 196 §F) — the findings of both agree; another value stays the custom event's label.
+                const bareExhumation = ev.type === 'custom' && !!ev.tagValue && ev.customLabel === ev.tagValue
+                    && typedEvenLabel(ev.tagValue) === 'exhumation';
+                const out: LifeEvent = { id: generateLifeEventId(), type: bareExhumation ? 'exhumation' : ev.type };
                 if (ev.media?.length) eventIdOfRaw.set(ev, out.id);
-                if (ev.customLabel) out.customLabel = ev.customLabel;
+                if (ev.customLabel && !bareExhumation) out.customLabel = ev.customLabel;
                 if (ev.date) out.date = ev.date;
                 if (ev.place) out.place = ev.place;
                 if (ev.cause) out.cause = ev.cause;

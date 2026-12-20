@@ -71,13 +71,24 @@ describe('exhumation (spec 196 K5.1)', () => {
         }
     });
 
-    it('another TYPE stays a custom event; 1 EVEN Exhumace without TYPE stays custom', () => {
+    it('another TYPE stays a custom event; 1 EVEN Exhumace without TYPE is an exhumation, as the research reads it', () => {
         const other = only(importGed(withEven('2 TYPE Přenesení ostatků'))).events?.[0];
         expect(other?.type).toBe('custom');
         expect(other?.customLabel).toBe('Přenesení ostatků');
-        const ged = GED(['0 @I1@ INDI', '1 NAME Bořivoj /Smrkovec/', '1 SEX M', '1 EVEN Exhumace', '2 DATE 1925']);
-        const onLine = only(importGed(ged)).events?.[0];
-        expect(onLine?.type).toBe('custom');
+        // The research's labelkind (cf04a686) takes the bare value as an exhumation: so does the app (1220).
+        for (const word of ['Exhumace', 'EXHUMATION', 'Exhumierung', 'ekshumacja']) {
+            const ged = GED(['0 @I1@ INDI', '1 NAME Bořivoj /Smrkovec/', '1 SEX M', '1 DEAT', '2 DATE 1900', `1 EVEN ${word}`, '2 DATE 1925']);
+            const data = importGed(ged);
+            const onLine = only(data).events?.[0];
+            expect(onLine?.type, word).toBe('exhumation');
+            expect(onLine?.customLabel, word).toBeUndefined();
+            expect(validateTreeData(data).issues.filter(i => i.type === 'eventAfterDeath'), word).toEqual([]);
+        }
+        // Another value on the EVEN line stays the custom event's label.
+        const ged = GED(['0 @I1@ INDI', '1 NAME Bořivoj /Smrkovec/', '1 SEX M', '1 EVEN Přenesení ostatků', '2 DATE 1925']);
+        const kept = only(importGed(ged)).events?.[0];
+        expect(kept?.type).toBe('custom');
+        expect(kept?.customLabel).toBe('Přenesení ostatků');
     });
 
     it('after the death gives no eventAfterDeath; another custom event still does', () => {
