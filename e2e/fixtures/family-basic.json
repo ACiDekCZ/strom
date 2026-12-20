@@ -43,5 +43,6 @@
       "status": "married",
       "childIds": ["p_petr"]
     }
-  }
+  },
+  "qualityDismissed": [{ "kind": "surnameAsHusband", "persons": ["p_eva", "p_jan"], "at": "2026-12-20T00:00:00.000Z" }]
 }

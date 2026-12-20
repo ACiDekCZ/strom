@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeWrite, openTreeActions, reloadApp } from './helpers.js';
+import { openApp, closeImportReport, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeWrite, openTreeActions, reloadApp } from './helpers.js';
 
 /**
  * The tree's merges after the write (spec 134 §9, §10): Merge history… in
@@ -163,6 +163,8 @@ test('Open the list: step 6 read from the record after a reload, and in a copy e
     const file = testInfo.outputPath('modrinovi-export.json');
     await (await download).saveAs(file);
     await importJsonAsNewTree(page, file, 'Modřínovi kopie');
+    // The merged Jilms bring a lead (a wife with her husband's surname, no father): the import's report first.
+    await closeImportReport(page);
     // The Jilms came without a link to the Modříns: the import says the file holds two families.
     const families = page.locator('#confirmation-modal');
     await expect(families).toContainText('2 families that nothing connects');
