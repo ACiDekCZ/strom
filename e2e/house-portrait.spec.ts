@@ -187,9 +187,16 @@ test.describe('The house portrait with a mouse (1440)', () => {
     test('the automatic portrait from the stored picture: titled, its zoom with Portrait | Whole picture and the source', async ({ page }) => {
         const { bridge } = await setup(page, { features: [...BASE_FEATURES, 'house.picture'], picture: true });
         await openPage(page);
-        // Cut in the background from the stored picture's preview of 512 px.
+        // Cut in the background from the stored picture itself (spec 145 T30: up to 1200 px), not its preview of 512 px
+        // (that one the building's section asks for); the fake research's file is 320 × 240, so 256 px.
         await expect.poll(async () => (await portraitOf(page)).source?.by ?? null).toBe('auto');
-        expect(bridge.material!.thumbAsks).toContain(`${SHA}@512`);
+        expect(bridge.seen).toContain(`GET /media/${SHA}`);
+        expect(await page.evaluate(async (k) => {
+            const S = window.Strom;
+            const h = (await S.Images.expandedData({ houses: S.DataManager.getData().houses })).houses as Record<string, { portrait: string }>;
+            const bmp = await createImageBitmap(await (await fetch(h[k].portrait)).blob());
+            return [bmp.width, bmp.height];
+        }, KEY)).toEqual([256, 256]);
         expect((await portraitOf(page)).source).toMatchObject({ from: { kind: 'research', file: 'I0007', sha: SHA }, credit: 'Archiv Brodek',
             license: 'CC BY-SA 4.0', source: SOURCE_URL });
         const zoom = hero(page).locator('[data-pp-zoom]');

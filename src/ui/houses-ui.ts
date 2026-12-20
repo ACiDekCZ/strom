@@ -13,7 +13,7 @@
 
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
-import type { HouseId, Person, PersonId, StromData } from '../types.js';
+import type { HouseId, Person, PersonId, PortraitCrop, StromData } from '../types.js';
 import {
     collectHouses, houseFacts, houseInteresting, houseLabel, houseTitle, houseTownKey, withResearchNumbers,
     type HouseFact, type HouseNumber, type ResearchHouseNumber, type TreeHouse,
@@ -35,7 +35,8 @@ import { houseRequestCostText } from './house-request-ui.js';
 import { imgSrcAttr } from '../image-src.js';
 import { autoPortraitNeed } from '../house-portrait-auto.js';
 import { createAutoPortraitQueue } from '../house-portrait-queue.js';
-import { fetchThumb } from '../materials.js';
+import { fetchThumb, fileUrl } from '../materials.js';
+import { fetchPicture } from './house-portrait-ui.js';
 import { compressPhoto, defaultPortraitCrop } from '../photo.js';
 import { researchDeviceState } from '../research-link.js';
 import { houseWalkHouses, type HousePageSectionKey } from '../house-page.js';
@@ -686,8 +687,8 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * One automatic portrait: the stored picture's preview (512 px) from the bridge, its centre square as the
-     * portrait (JPEG 256 px), its author, licence and page from the house's look; written without an undo step and
+     * One automatic portrait: the stored picture from the bridge (its 512 px preview when the browser cannot read
+     * the file), its centre square as the portrait (JPEG up to 1200 px, spec 145 T30), its author, licence and page from the house's look; written without an undo step and
      * checked again just before (a person may have chosen one meanwhile). A picture that did not come is not asked
      * again in this session.
      */
@@ -703,19 +704,26 @@ export const housesMethods = uiModule({
         const first = fresh();
         if (!first) return;
         const failed = `${b.base}|${sha}`;
-        const thumb = await fetchThumb(b.base, sha, 512);
-        if (!thumb.ok) { autoPortraitFailed.add(failed); return; }
-        let crop;
-        let portrait: string;
-        try {
-            const bmp = await createImageBitmap(thumb.value);
-            crop = defaultPortraitCrop(bmp.width, bmp.height);
-            bmp.close();
-            portrait = await compressPhoto(new File([thumb.value], 'house.jpg', { type: thumb.value.type || 'image/jpeg' }));
-        } catch {
-            autoPortraitFailed.add(failed);
-            return;
+        // The stored picture itself (a portrait up to 1200 px, spec 145 T30); one the browser cannot read (HEIC…)
+        // or that did not come: its 512 px preview, as before.
+        const cut = async (blob: Blob): Promise<{ crop: PortraitCrop; portrait: string } | null> => {
+            try {
+                const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+                const crop = defaultPortraitCrop(bmp.width, bmp.height);
+                bmp.close();
+                return { crop, portrait: await compressPhoto(new File([blob], 'house.jpg', { type: blob.type || 'image/jpeg' }), { house: true }) };
+            } catch {
+                return null;
+            }
+        };
+        const file = await fetchPicture(fileUrl(b.base, sha), false);
+        let made = file ? await cut(file) : null;
+        if (!made) {
+            const thumb = await fetchThumb(b.base, sha, 512);
+            made = thumb.ok ? await cut(thumb.value) : null;
         }
+        if (!made) { autoPortraitFailed.add(failed); return; }
+        const { crop, portrait } = made;
         const key = this.houseResearchRow(first.house)?.key ?? id;
         const detail = await fetchHouse(b.base, key);
         const im = detail.ok ? detail.house.look?.images.find(i => i.sha?.toLowerCase() === sha.toLowerCase()) : undefined;

@@ -110,16 +110,22 @@ export function galleryItemOf(data: StromData, house: TreeHouse): GalleryItem | 
     return user?.portrait ? itemOf(house, user, user.portrait, user.portraitSource) : null;
 }
 
+/** The side of the research's preview the app's enlargement shows of a picture (the bridge's largest, 512 px). */
+export const GALLERY_RESEARCH_PREVIEW_PX = 512;
+
 /**
  * The picture of a house's enlargement (O2): in the app its own photo (at most 1600 px, whole), else the research's
- * picture it was cut from (`research`: its 512 px preview from the bridge, when the research runs), else the
- * portrait; in a file the portrait only. `capTwice`: the 256 px portrait, shown at most twice its size.
+ * picture it was cut from (`research`: its 512 px preview from the bridge, when the research runs) while the portrait
+ * is smaller than that preview (`portraitSide`, its side in pixels when known: a portrait of 256 px from before;
+ * one cut up to 1200 px, spec 145 T30, shows itself), else the portrait; in a file the portrait only. `capTwice`:
+ * the portrait, shown at most twice its size.
  */
-export function galleryZoomSource(user: HouseUserData | undefined, mode: 'app' | 'file'): { src: string; research?: { sha: string }; capTwice: boolean } | null {
+export function galleryZoomSource(user: HouseUserData | undefined, mode: 'app' | 'file', portraitSide: number | null = null): { src: string; research?: { sha: string }; capTwice: boolean } | null {
     if (!user?.portrait) return null;
     if (mode === 'app' && user.photo) return { src: user.photo, capTwice: false };
     const from = user.portraitSource?.from;
-    if (mode === 'app' && from?.kind === 'research') return { src: user.portrait, research: { sha: from.sha.toLowerCase() }, capTwice: true };
+    const sharp = portraitSide !== null && portraitSide >= GALLERY_RESEARCH_PREVIEW_PX;
+    if (mode === 'app' && from?.kind === 'research' && !sharp) return { src: user.portrait, research: { sha: from.sha.toLowerCase() }, capTwice: true };
     return { src: user.portrait, capTwice: true };
 }
 

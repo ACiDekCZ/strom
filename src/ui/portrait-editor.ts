@@ -26,7 +26,7 @@ import {
     panPortraitView, zoomPortraitView, straightenPortraitView, turnPortraitView, mirrorPortraitView,
     portraitViewMatrix, portraitOutputMatrix, portraitZoomRange, defaultPortraitView, portraitCropFromView,
     portraitPageMatrix, invertMatrix, applyMatrix, portraitScale, portraitPageSize,
-    PORTRAIT_MAX_ANGLE, PORTRAIT_ANGLE_STEP, PORTRAIT_EMPTY_FILL,
+    PORTRAIT_MAX_ANGLE, PORTRAIT_ANGLE_STEP, PORTRAIT_EMPTY_FILL, housePortraitSide, portraitSourcePixels,
 } from '../photo.js';
 import { ATTACHMENT_MAX_SIDE, ATTACHMENT_QUALITY } from '../attachments.js';
 import { decodeImage, renderRotated, cropToJpeg, WORK_MAX_SIDE, createEditorOverlay, bindEditorKeys } from './crop-editor.js';
@@ -1025,19 +1025,21 @@ ${previewHtml}
                     if (isIdentityPortrait({ fromFile, squareOnly, stepCount: states.length }, crop, W, H)) {
                         // K1.5: nothing moved — today's bytes.
                         const src = source as Blob;
-                        photo = await compressPhoto(src instanceof File ? src : new File([src], 'photo', { type: src.type }));
+                        photo = await compressPhoto(src instanceof File ? src : new File([src], 'photo', { type: src.type }), { house: !!house });
                     } else {
+                        // A house's portrait as many pixels as its frame covers, up to 1200 (spec 145 T30); a person's 256.
+                        const side = house ? housePortraitSide(portraitSourcePixels(crop, W, H)) : PHOTO_SIZE;
                         const c = document.createElement('canvas');
-                        c.width = PHOTO_SIZE;
-                        c.height = PHOTO_SIZE;
+                        c.width = side;
+                        c.height = side;
                         const ctx = c.getContext('2d');
                         if (!ctx) throw new Error('Canvas 2D context unavailable');
                         // The frame off the photo's edge: the neutral fill;
                         // the photo itself on white (JPEG has no alpha, §10).
                         ctx.fillStyle = PORTRAIT_EMPTY_FILL;
-                        ctx.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+                        ctx.fillRect(0, 0, side, side);
                         ctx.imageSmoothingQuality = 'high';
-                        ctx.setTransform(...portraitOutputMatrix(crop, W, H, PHOTO_SIZE));
+                        ctx.setTransform(...portraitOutputMatrix(crop, W, H, side));
                         ctx.fillStyle = '#fff';
                         ctx.fillRect(0, 0, W, H);
                         ctx.drawImage(bmp, 0, 0);

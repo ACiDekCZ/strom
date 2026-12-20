@@ -158,7 +158,7 @@ export function housePortraitAfterRemove(user: HouseUserData | undefined, hasRes
 }
 
 /** A picture over the network (the bridge's file, or a web picture without the referrer); null when it did not come. */
-async function fetchPicture(url: string, web: boolean): Promise<Blob | null> {
+export async function fetchPicture(url: string, web: boolean): Promise<Blob | null> {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), WEB_PICTURE_TIMEOUT_MS);
     try {

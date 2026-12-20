@@ -13,6 +13,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import type { HouseId } from '../types.js';
 import { collectHouses, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
+import { dataUrlImageSize } from '../photo.js';
 import { galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
 import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
@@ -413,7 +414,7 @@ export const housesGalleryMethods = uiModule({
         const G = strings.houses.gallery;
         const user = DataManager.getData().houses?.[it.id];
         if (!slots.redraw) {
-            const z = galleryZoomSource(user, 'app');
+            const z = galleryZoomSource(user, 'app', user?.portrait ? dataUrlImageSize(user.portrait)?.w ?? null : null);
             const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, i) : null;
             if (research) slots.image(research, it.src);
             else if (z && z.src !== it.src) slots.image(z.src, it.src);

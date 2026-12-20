@@ -17,6 +17,23 @@ import { pooledImageByteSize, pooledImageSize } from './image-meta.js';
 export const PHOTO_SIZE = 256;
 /** JPEG quality for the compressed portrait. */
 export const PHOTO_QUALITY = 0.8;
+/**
+ * A house's portrait (spec 145 T30): its side at most this many pixels, as an
+ * excerpt of a scan (EXCERPT_MAX_SIDE), so the gallery's enlargement and the
+ * house's page stay sharp; a person's portrait stays PHOTO_SIZE.
+ */
+export const HOUSE_PORTRAIT_MAX_SIDE = 1200;
+
+/**
+ * The side a house's portrait is saved at: as many pixels as the original
+ * gives under its frame (`sourcePixels`, portraitSourcePixels), never above
+ * HOUSE_PORTRAIT_MAX_SIDE (no upscaling, no bigger file for nothing) and never
+ * below PHOTO_SIZE (what a portrait had before).
+ */
+export function housePortraitSide(sourcePixels: number): number {
+    if (!Number.isFinite(sourcePixels)) return PHOTO_SIZE;
+    return Math.max(PHOTO_SIZE, Math.min(HOUSE_PORTRAIT_MAX_SIDE, Math.round(sourcePixels)));
+}
 
 export interface CropRect {
     sx: number;
@@ -40,20 +57,23 @@ export function computeCoverCrop(srcWidth: number, srcHeight: number): CropRect 
 
 /**
  * Compress a user-selected image file into a square JPEG data URL.
- * Uses createImageBitmap with EXIF orientation applied, then a 256x256
- * cover-crop on a canvas. Browser-only (needs canvas + createImageBitmap).
+ * Uses createImageBitmap with EXIF orientation applied, then a cover-crop on
+ * a canvas: PHOTO_SIZE (a person's portrait), or with `house` the side
+ * housePortraitSide gives the centre square (a house's portrait, spec 145
+ * T30). Browser-only (needs canvas + createImageBitmap).
  */
-export async function compressPhoto(file: File): Promise<string> {
+export async function compressPhoto(file: File, opts: { house?: boolean } = {}): Promise<string> {
     // Respect EXIF orientation so phone photos are upright.
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     try {
         const crop = computeCoverCrop(bitmap.width, bitmap.height);
+        const side = opts.house ? housePortraitSide(crop.size) : PHOTO_SIZE;
         const canvas = document.createElement('canvas');
-        canvas.width = PHOTO_SIZE;
-        canvas.height = PHOTO_SIZE;
+        canvas.width = side;
+        canvas.height = side;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas 2D context unavailable');
-        ctx.drawImage(bitmap, crop.sx, crop.sy, crop.size, crop.size, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+        ctx.drawImage(bitmap, crop.sx, crop.sy, crop.size, crop.size, 0, 0, side, side);
         return canvas.toDataURL('image/jpeg', PHOTO_QUALITY);
     } finally {
         bitmap.close();

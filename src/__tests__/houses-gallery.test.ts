@@ -121,6 +121,13 @@ describe('the enlargement\'s picture (O2)', () => {
         expect(galleryZoomSource({ portrait: 'p', portraitSource: STREET }, 'app')).toEqual({ src: 'p', capTwice: true });
         expect(galleryZoomSource({}, 'app')).toBeNull();
     });
+
+    it('a research portrait of 512 px and more shows itself, an older smaller one the research preview (spec 145 T30)', () => {
+        expect(galleryZoomSource({ portrait: 'p', portraitSource: MAP }, 'app', 1200)).toEqual({ src: 'p', capTwice: true });
+        expect(galleryZoomSource({ portrait: 'p', portraitSource: MAP }, 'app', 512)).toEqual({ src: 'p', capTwice: true });
+        expect(galleryZoomSource({ portrait: 'p', portraitSource: MAP }, 'app', 256)).toEqual({ src: 'p', research: { sha: 'a'.repeat(64) }, capTwice: true });
+        expect(galleryZoomSource({ portrait: 'p', portraitSource: MAP }, 'app', null)).toEqual({ src: 'p', research: { sha: 'a'.repeat(64) }, capTwice: true });
+    });
 });
 
 describe('an output\'s gallery = its house pages (§7)', () => {
