@@ -1,6 +1,6 @@
 /**
  * "Tasks for an agent" (1219): Awaiting action as one text — in the app's order (phases, places, the order chosen),
- * "first 10" the first ten to do, every decision's options and how it is answered, "Decided by a person" where an
+ * "by the filter" only what the app's filter shows (1220), every decision's options and how it is answered, "Decided by a person" where an
  * agent leaves it, the research's own command only where it exists, in all four languages, never addressing the
  * reader. Invented data (the Fíškovi of Čapkov).
  */
@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { sanitizeWaiting, type LiveWaiting } from '../research-link.js';
 import type { ResearchHypothesis } from '../types.js';
 import { getStringsForLang, type Language } from '../strings.js';
-import { AGENT_TASKS_FIRST, agentTaskOrder, decidedByPerson, waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
+import { agentTaskOrder, decidedByPerson, waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
 import { waitingPhases } from '../research-waiting.js';
 
 const NOW = Date.parse('2026-12-19T10:00:00Z');
@@ -94,24 +94,48 @@ describe('tasks for an agent: order', () => {
     });
 });
 
-describe('tasks for an agent: first 10', () => {
-    it('lists the first ten to do in the same order, none awaiting a reply, and says how many there are', () => {
+describe('tasks for an agent: by the filter (1220)', () => {
+    it('lists only what the filter shows, to do and awaiting a reply, in the same order; the counts stay those of all', () => {
         const items = waiting();
         const all = listedIds(waitingAgentText(items, ctx()));
-        const text = waitingAgentText(items, ctx(), AGENT_TASKS_FIRST);
+        // A filter of letters: two to do, one sent (given in another order than the app's).
+        const shown = new Set(['T0015', 'T0011', 'T0002']);
+        const text = waitingAgentText(items, ctx(), shown);
         const ids = listedIds(text);
-        expect(ids).toEqual(all.slice(0, 10));
-        expect(ids).not.toContain(all[10]);
-        expect(text).not.toContain('T0015');
-        expect(text).not.toContain('## Awaiting a reply');
-        expect(text).toContain('Listed: the first 10 of 14 to do');
+        expect(ids).toEqual(all.filter(id => shown.has(id)));
+        expect(ids).toEqual(['T0002', 'T0011', 'T0015']);
+        expect(text).toContain('## To do · 2');
+        expect(text).toContain('## Awaiting a reply · 1');
+        expect(text).toContain('Listed: the 3 of 16 the filter of Awaiting action shows in the app, in its order.');
         expect(text).toContain('To do: 14 · awaiting a reply: 2');
+        expect(text).not.toContain('T0001');
     });
 
-    it('nothing to do: says so', () => {
-        const text = waitingAgentText(waiting().filter(w => w.phase === 'sent'), ctx(), AGENT_TASKS_FIRST);
+    it('all: no "Listed" of a filter', () => {
+        const text = waitingAgentText(waiting(), ctx());
+        expect(text).toContain('Listed: all, in the order of Awaiting action in the app.');
+        expect(listedIds(text)).toHaveLength(16);
+    });
+
+    it('only sent ones shown: listed under Awaiting a reply, none to do', () => {
+        const text = waitingAgentText(waiting(), ctx(), new Set(['T0016']));
+        expect(listedIds(text)).toEqual(['T0016']);
+        expect(text).not.toContain('## To do');
+    });
+
+    it('nothing the filter shows is still in the research: says nothing awaits', () => {
+        const text = waitingAgentText(waiting(), ctx(), new Set(['T9999']));
         expect(text).toContain('Nothing awaits action.');
         expect(listedIds(text)).toEqual([]);
+    });
+
+    it('in every language the filter is said, impersonally', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as Language[]) {
+            const A = getStringsForLang(lang).live.agentTasks;
+            const text = waitingAgentText(waiting(), ctx(lang), new Set(['T0002']));
+            expect(text).toContain(A.listedFiltered(1, 16));
+            expect(`${A.lead} ${A.linkAll} · ${A.linkFiltered(3)}`).not.toMatch(/\b(you|your|Sie|Ihr|du|vy|váš|wasz)\b/i);
+        }
     });
 });
 

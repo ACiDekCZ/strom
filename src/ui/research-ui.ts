@@ -716,6 +716,8 @@ export function liveSection(host: HTMLElement, o: {
     collapsed: boolean; headCls?: string; onToggle: () => void;
     /** A control beside the heading (not inside its button). */
     aside?: HTMLElement;
+    /** A class of the heading's row (with `aside`). */
+    rowCls?: string;
     /** The help mark "?" of this place: the last item of the heading row, after `aside`. */
     help?: HelpTopic;
     extra?: HTMLElement[];
@@ -773,13 +775,13 @@ export function liveSection(host: HTMLElement, o: {
     const win = o.window ? [sectionWindowButton(o.window)] : [];
     if (o.aside && o.help) {
         // The control and "?" go under the heading together when they do not fit beside it.
-        const row = el('div', 'live-section__headrow live-section__headrow--m');
+        const row = el('div', `live-section__headrow live-section__headrow--m${o.rowCls ? ` ${o.rowCls}` : ''}`);
         const tail = el('span', 'live-section__tail');
         tail.append(o.aside, ...win, helpMark(o.help));
         row.append(head, tail);
         host.append(row);
     } else if (o.aside) {
-        const row = el('div', 'live-section__headrow');
+        const row = el('div', `live-section__headrow${o.rowCls ? ` ${o.rowCls}` : ''}`);
         row.append(head, o.aside, ...win);
         host.append(row);
     } else if (o.help) {

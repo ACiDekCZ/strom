@@ -28659,12 +28659,25 @@
         /* "Most tasks" (spec 105 U4 §4): the parts of the books, "To download · N books" and "Whole on disk · N books". */
         .research-overview__phase > .research-overview__books-part:first-child { margin-top: 6px; }
         .research-overview__book-meta .is-key { font-weight: 600; color: var(--text); }
-        /* "Tasks for an agent (all) · (first 10)" (1219): two quiet links at the end of Awaiting action (no phone: not drawn there). */
-        .research-overview__agent-tasks { margin: 10px 0 2px; font-size: 12.5px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere; }
-        .research-overview__agent-link { display: inline-block; max-width: 100%; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        /* "For an agent: all · by the filter (N)" (1219, 1220): quiet links in Awaiting action's heading, folded too,
+           never broken over lines. A wide overview (its own window, expanded): on the heading's line, left of ⧉ and
+           "?". A panel too narrow for the title and the links side by side (1024 and 1440 in German): their own short
+           line under the heading, on its right; the title is never cut for them, ⧉ and "?" stay on its line.
+           (No phone: not drawn there.) */
+        .live-section__headrow.live-section__headrow--agent { container-type: inline-size; align-items: baseline; row-gap: 0; column-gap: 8px; }
+        .live-section__headrow.live-section__headrow--agent > .live-section__head { flex: 1 1 0; min-width: 0; }
+        .live-section__headrow--agent > .live-section__tail { display: contents; }
+        .research-overview__agent-tasks {
+            order: 9; flex: 1 0 100%; text-align: right; margin-top: 1px;
+            font-size: 12px; font-weight: 400; line-height: 1.4; white-space: nowrap; color: var(--text-light);
+        }
+        @container (min-width: 600px) {
+            .research-overview__agent-tasks { order: 0; flex: none; margin: 0 0 0 4px; text-align: left; }
+        }
+        .research-overview__agent-link { color: var(--text-light); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
         .research-overview__agent-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
         @media (hover: hover) {
-            .research-overview__agent-link:hover { text-decoration-thickness: 2px; }
+            .research-overview__agent-link:hover { color: var(--primary); text-decoration-color: currentColor; }
         }
         @media (pointer: coarse) {
             .research-overview__agent-link { display: inline-flex; align-items: center; min-height: 44px; }

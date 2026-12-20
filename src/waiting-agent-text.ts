@@ -18,9 +18,6 @@ import { candidateLetter } from './waiting-places.js';
 import type { ResearchHypothesis } from './types.js';
 import { getStringsForLang, type Language } from './strings.js';
 
-/** How many items "first N" lists. */
-export const AGENT_TASKS_FIRST = 10;
-
 /** What the text is made with: the language, the order the app draws, and what the app knows beside the items. */
 export interface AgentTextContext {
     lang: Language;
@@ -92,10 +89,11 @@ function oneLine(text: string): string {
 }
 
 /**
- * The text for an agent: a heading, what it lists, then each item under its number. `limit`: the first so many
- * to do (none awaiting a reply); null: all, to do first, then awaiting a reply.
+ * The text for an agent: a heading, what it lists, then each item under its number. `shown`: only the items the
+ * app's filter or search shows (their ids; to do and awaiting a reply alike, in the same order); null: all, to do
+ * first, then awaiting a reply. The counts are always of all of them.
  */
-export function waitingAgentText(items: readonly LiveWaiting[], ctx: AgentTextContext, limit: number | null = null): string {
+export function waitingAgentText(items: readonly LiveWaiting[], ctx: AgentTextContext, shown: ReadonlySet<string> | null = null): string {
     const S = getStringsForLang(ctx.lang);
     const A = S.live.agentTasks;
     const { todo, sent } = agentTaskOrder(items, ctx);
@@ -103,10 +101,11 @@ export function waitingAgentText(items: readonly LiveWaiting[], ctx: AgentTextCo
     if (ctx.research) out.push(A.research(ctx.research));
     out.push(A.asOf(new Date(ctx.now).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'));
     out.push(A.counts(todo.length, sent.length));
-    const listedTodo = limit === null ? todo : todo.slice(0, limit);
-    out.push(limit === null ? A.listedAll : A.listedFirst(listedTodo.length, todo.length));
+    const listedTodo = shown ? todo.filter(w => shown.has(w.id)) : todo;
+    const listedSent = shown ? sent.filter(w => shown.has(w.id)) : sent;
+    out.push(shown ? A.listedFiltered(listedTodo.length + listedSent.length, todo.length + sent.length) : A.listedAll);
     out.push('', A.intro, '');
-    if (listedTodo.length === 0 && (limit !== null || sent.length === 0)) {
+    if (listedTodo.length === 0 && listedSent.length === 0) {
         out.push(A.none, '');
         return out.join('\n');
     }
@@ -117,7 +116,7 @@ export function waitingAgentText(items: readonly LiveWaiting[], ctx: AgentTextCo
         for (const w of list) out.push(...agentTaskBlock(w, ++n, ctx), '');
     };
     phase(S.live.waitingPhaseTodo, listedTodo);
-    if (limit === null) phase(S.live.waitingPhaseSent, sent);
+    phase(S.live.waitingPhaseSent, listedSent);
     return out.join('\n');
 }
 

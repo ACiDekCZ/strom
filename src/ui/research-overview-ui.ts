@@ -73,7 +73,7 @@ import { waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis, researchHypotheses } from '../view-links.js';
 import { waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
-import { waitingAgentLinksEl } from './waiting-agent-ui.js';
+import { fillWaitingAgentLinks, waitingAgentLinksSlot } from './waiting-agent-ui.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
 import { endQueuePick } from './queue-pick-ui.js';
 import { clearQueueFilter, queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
@@ -1734,9 +1734,12 @@ export const researchOverviewMethods = uiModule({
             onArrowDown: () => focusFirstSectionRow(search!),
         }) : overviewSearches.get('waiting');
         const toks = tokenize(search?.text ?? '');
+        // "For an agent: all · by the filter (N)" on the heading's right (1219, 1220); filled once the filter is known.
+        const agentLinks = this.waitingAgentLinksOffered(s, mode) ? waitingAgentLinksSlot() : null;
         const host = liveSection(body, {
             ...fold, title: `${r.waiting} · ${todo + reviewTodoCount(s)}`, summary: replies > 0 ? L.waitingReplyCount(replies) : undefined, headCls: 'live-panel-heading-waiting',
             help: 'waiting',
+            ...(agentLinks ? { aside: agentLinks, rowCls: 'live-section__headrow--agent' } : {}),
             ...(fold.collapsed && typed.trim() ? { summaryEl: searchSummaryEl(typed) } : {}),
         });
         host.classList.add('research-overview__waiting');
@@ -1842,7 +1845,8 @@ export const researchOverviewMethods = uiModule({
             outsideFoot();
             this.decideBarAppend(host, mode);
             this.appendOverviewBooksOffer(host, s, { filter: 'all', toks, searching, searchOpen: search?.searchOpen });
-            this.appendWaitingAgentLinks(host, s, mode, { order, groups: !flat, groupOpts, grouped });
+            this.fillWaitingAgentLinks(agentLinks, s, { order, groups: !flat, groupOpts, grouped },
+                searching || scope ? new Set(res.shown.map(w => w.id)) : null);
             return;
         }
 
@@ -1974,18 +1978,27 @@ export const researchOverviewMethods = uiModule({
         this.decideBarAppend(host, mode);
         // "Faster by downloading" stands under no place and no phase: not while one is picked.
         if (!placePhase) this.appendOverviewBooksOffer(host, s, { filter, toks, searching, searchOpen });
-        this.appendWaitingAgentLinks(host, s, mode, { order, groups: !flat, groupOpts, grouped });
+        this.fillWaitingAgentLinks(agentLinks, s, { order, groups: !flat, groupOpts, grouped },
+            searching || narrowed || scope ? new Set([...phases.todo, ...phases.sent].flatMap(g => g.items.map(w => w.id))) : null);
     },
 
     /**
-     * "Tasks for an agent" (1219): the section's whole list as text for an AI agent, whatever its filter or search,
-     * in the order and groups drawn. Not on a phone: an agent with computer use works on a computer, where the
-     * research's folders are; a phone's sheet (or a device of the home network) has no use for it.
+     * "For an agent" (1219): not on a phone — an agent with computer use works on a computer, where the research's
+     * folders are; a phone's sheet (or a device of the home network) has no use for it. Only with something waiting.
      */
-    appendWaitingAgentLinks(host: HTMLElement, s: LiveSession, mode: Mode,
-        drawn: Pick<AgentTextContext, 'order' | 'groups' | 'groupOpts' | 'grouped'>): void {
-        if (mode === 'sheet' || inDeviceMode() || s.waiting.length === 0) return;
-        host.appendChild(waitingAgentLinksEl((limit) => {
+    waitingAgentLinksOffered(s: LiveSession, mode: Mode): boolean {
+        return mode !== 'sheet' && !inDeviceMode() && s.waiting.length > 0;
+    },
+
+    /**
+     * "For an agent: all · by the filter (N)" (1219, 1220): "all" is the section's whole list as text for an AI
+     * agent whatever its filter or search; "by the filter" only what the filter, the search or the narrowing shows
+     * (`shown`; null: nothing narrows it), both in the order and groups drawn.
+     */
+    fillWaitingAgentLinks(slot: HTMLElement | null, s: LiveSession,
+        drawn: Pick<AgentTextContext, 'order' | 'groups' | 'groupOpts' | 'grouped'>, shown: ReadonlySet<string> | null): void {
+        if (!slot) return;
+        fillWaitingAgentLinks(slot, (only) => {
             const now = liveSession();
             const live = now && now.researchId === s.researchId ? now : s;
             return waitingAgentText(live.waiting, {
@@ -1997,8 +2010,8 @@ export const researchOverviewMethods = uiModule({
                 directionName: (id) => taskDirectionName(live, id),
                 hypotheses: researchHypotheses(DataManager.getData()),
                 title: (w) => this.waitingRowTitle(live, w),
-            }, limit);
-        }));
+            }, only);
+        }, shown);
     },
 
     /** An item's heading as its row says it, where that is not its `what`. */
