@@ -24,7 +24,8 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
-import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
+import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, Source, SourceExcerpt, StromData } from './types.js';
+import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
@@ -346,6 +347,12 @@ export interface GiftPackageEnv {
      * the research's origin, as the app's file then does; default false.
      */
     researchTree?: boolean;
+    /**
+     * The research's images of the package's sources (1220): the ones the app keeps from it and, while it runs,
+     * the rest loaded now (`tick` per image); by source id. None: the sources without them. The package's
+     * protection chose `sources` already (giftHeldSources); an abort goes back to the making.
+     */
+    researchImages?: (sources: readonly Source[], signal: AbortSignal | undefined, tick: (done: number, total: number) => void) => Promise<Record<string, SourceExcerpt[]>>;
 }
 
 export interface GiftPackageInput {
@@ -597,6 +604,17 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const outside = giftIslandsIn(input.data, settings.cut);
         let withRefs = protect(settings.cut);
         let treeRefs = outside > 0 ? protect(giftTreeCut(settings.cut)) : withRefs;
+        // The source images only in the research (1220): put in with the photos and the choice, as the protection
+        // left the sources; the package's sources never say an image is held in the research.
+        const researchImages = settings.photos && settings.researchImages !== false && env.researchImages ? env.researchImages : null;
+        const held = researchImages ? giftHeldSources(treeRefs === withRefs ? [withRefs] : [withRefs, treeRefs], null) : [];
+        let excerpts: Record<string, SourceExcerpt[]> | null = null;
+        if (researchImages && held.length) {
+            try { excerpts = await researchImages(held, signal, tick); } catch (e) { if (isAbortError(e)) throw e; excerpts = null; }
+            checkAbort(signal);
+        }
+        applyGiftResearchImages(withRefs, excerpts);
+        if (treeRefs !== withRefs) applyGiftResearchImages(treeRefs, excerpts);
         if (env.expand) {
             const same = treeRefs === withRefs;
             withRefs = await env.expand(withRefs);
@@ -1067,15 +1085,20 @@ export interface GiftSizeEstimate {
  */
 export function estimateGiftSize(
     source: StromData | LineageIndex, settings: GiftSettings,
-    opts: { appProgramBytes?: number; protectedData?: StromData; now?: Date; treeFanShape?: FanShape } = {},
+    opts: {
+        appProgramBytes?: number; protectedData?: StromData; now?: Date; treeFanShape?: FanShape;
+        /** The research's images the package's sources would take (1220, giftResearchImages): with the photos and the choice. */
+        researchImages?: { count: number; bytes: number };
+    } = {},
 ): GiftSizeEstimate {
     const now = opts.now ?? new Date();
     const data = opts.protectedData
         ?? giftProtectedData(source, settings.cut, settings.privacy, { photos: true, currentYear: now.getFullYear(), lang: settings.letter.lang });
     const persons = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
     const families = Object.keys(data.partnerships).length;
-    const imageBytes = Math.round(treeImageChars(data) * 0.75);
-    let imageCount = 0;
+    const research = settings.researchImages !== false ? opts.researchImages : undefined;
+    const imageBytes = Math.round(treeImageChars(data) * 0.75) + (research?.bytes ?? 0);
+    let imageCount = research?.count ?? 0;
     forEachImagePlace(data, (holder, key) => { if (holder[key]) imageCount++; });
     const json = jsonBytesWithoutImages(data);
     const text = (n: number): number => Math.round(n * GIFT_TEXT_RATIO);

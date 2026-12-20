@@ -372,6 +372,15 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             withoutPhotos: 'Bez zdjęć',
             smaller: 'mniejsza paczka',
             photosNote: 'Zdjęcia są w aplikacji, na stronach i w księdze; bez nich wszystkie części są mniejsze.',
+            researchImages: (n: number, size: string) => size
+                ? `Dołącz obrazy źródeł z badania (${n}, około ${size})`
+                : `Dołącz obrazy źródeł z badania (${n})`,
+            researchImagesHint: 'Obrazy, których aplikacja jeszcze nie ma, zostaną wczytane z badania podczas tworzenia paczki.',
+            researchImagesKept: 'Obrazy, które aplikacja ma już z badania.',
+            researchOff: (images: number, houses: boolean) => `Badanie nie działa: ${[
+                images ? `${images} ${plPl(images, 'obraz źródła', 'obrazy źródeł', 'obrazów źródeł')}` : '',
+                houses ? 'położenie i wyniki badania domów' : '',
+            ].filter(Boolean).join(' ani ')} nie ${houses ? 'trafią' : plPl(images, 'trafi', 'trafią', 'trafi')} do paczki; źródła w niej będą bez nich.`,
             reliability: 'Wiarygodność danych',
             reliabilityHint: 'Aplikacja, strony i księga pokazują przy danych, kto za nimi stoi; list przewodni wyjaśni oznaczenia. Domyślnie według Ustawień.',
             zipH: 'Zawartość pliku ZIP',

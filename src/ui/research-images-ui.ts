@@ -997,4 +997,56 @@ export const researchImagesMethods = uiModule({
     stopExportImageLoad(): void {
         exportLoad?.stop();
     },
+
+    // ==================== GIFT (1220) ====================
+
+    /**
+     * The research's list of what it left out, for an output's estimate (the gift's guide): the one read, else read
+     * once while the research runs (`onCame` when it came); null while not known.
+     */
+    heldImagesListFor(treeId: string | null, onCame: () => void): MissingList | null {
+        if (!treeId) return null;
+        if (exportMissing?.treeId === treeId) return exportMissing.list;
+        const env = this.researchImagesEnv();
+        if (env.mode !== 'fetch' || env.treeId !== treeId) return bulkPlan?.list ?? null;
+        exportMissing = { treeId, list: null, loading: true };
+        void fetchMissingList(env.base).catch(() => null).then(list => {
+            if (exportMissing?.treeId !== treeId) return;
+            exportMissing = { treeId, list, loading: false };
+            if (list) onCame();
+        });
+        return null;
+    },
+
+    /**
+     * The research's images of an output's sources (the gift, 1220), by source id: those the app keeps, and with
+     * `load` while the research runs the rest loaded first, one by one over its bridge, kept in the app as
+     * "Load all from the research…" keeps them. A failed image stays out; an abort ends the load.
+     */
+    async researchImagesForOutput(sources: readonly Source[], load: boolean, signal?: AbortSignal,
+        tick?: (done: number, total: number) => void): Promise<Record<string, SourceExcerpt[]>> {
+        const treeId = DataManager.getCurrentTreeId();
+        if (!treeId) return {};
+        await primeResearchImages(treeId);
+        const env = this.researchImagesEnv();
+        if (load && env.mode === 'fetch' && env.treeId === treeId) {
+            const jobs = sources.flatMap(src => {
+                const ref = sourceRefOf(src);
+                return ref ? pendingClips(treeId, src, env.head).map(clip => ({ ref, clip })) : [];
+            });
+            let done = 0;
+            if (jobs.length) tick?.(0, jobs.length);
+            for (const job of jobs) {
+                if (signal?.aborted) break;
+                await loadResearchImage(treeId, env.base, env.head, job.ref, job.clip, signal);
+                tick?.(++done, jobs.length);
+            }
+        }
+        const out: Record<string, SourceExcerpt[]> = {};
+        for (const src of sources) {
+            const stored = storedImagesOf(treeId, src);
+            if (stored.length) out[src.id] = stored.map(r => r.excerpt);
+        }
+        return out;
+    },
 });

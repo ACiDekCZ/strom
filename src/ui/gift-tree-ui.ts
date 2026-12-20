@@ -8,7 +8,9 @@
  * it and changes it. × and Escape make nothing and remember the settings.
  */
 
-import type { CardDensity, HouseId, Person, PersonId, StromData, TreeId } from '../types.js';
+import type { CardDensity, HouseId, Person, PersonId, Source, StromData, TreeId } from '../types.js';
+import { giftHeldSources, giftResearchImages, type GiftResearchImages } from '../gift-research.js';
+import { primeResearchImages, researchImagesPrimed } from '../research-images.js';
 import type { CardFieldSettings } from '../card-fields.js';
 import { DataManager } from '../data.js';
 import { imagesBeforeOutput } from './output-images.js';
@@ -154,6 +156,10 @@ interface GiftUi {
     /** Step 4's estimates for these settings, and each recipient's fan shape by default (K5.6). */
     estKey: string;
     est: GiftEstimates | null;
+    /** The protected data the estimates and the research's offer read (for `pdKey`), and its sources held in the research (1220). */
+    pdKey?: string;
+    pd?: StromData;
+    held?: Source[];
     /** Step 5's typing: the cover page's preview drawn again a moment later. */
     letterTimer: number;
     /** A list or the selection (§7 [53]): its recipients' rows; null for a person or a couple. */
@@ -335,7 +341,7 @@ function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields
 /** What the making needs from the app: the app's file, PNG drawing, fonts, the book's and pages' remembered choices, the fan's look. */
 function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: (html: string) => void,
     houseShots?: GiftPackageEnv['houseShots'], houseResearch?: GiftPackageEnv['houseResearch'], history?: GiftPackageEnv['history'],
-    houseStoredPictures?: GiftPackageEnv['houseStoredPictures']): GiftPackageEnv {
+    houseStoredPictures?: GiftPackageEnv['houseStoredPictures'], researchImages?: GiftPackageEnv['researchImages']): GiftPackageEnv {
     // Web photos in outputs and Embed in file (Settings › Data), as the family pages and the book follow them (prod 3.33.0 N6).
     const webPhotos = SettingsManager.isOutputWebPhotos();
     const embedWeb = SettingsManager.isOutputWebPhotosEmbed(webPhotos) ? webPictureEmbedder() : null;
@@ -381,6 +387,7 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
         ...(embedWeb ? { embedWeb } : {}),
         ...(webPhotos && houseStoredPictures ? { houseStoredPictures } : {}),
         ...(history ? { history } : {}),
+        ...(researchImages ? { researchImages } : {}),
     };
 }
 
@@ -397,15 +404,30 @@ interface GiftEstimates {
     shapes: Array<'two' | 'half'>;
 }
 
-/** Step 4's estimates: the package as chosen, and every part's size as if it were in (cached by the settings and the fan's variants). */
-function estimatesOf(u: GiftUi): GiftEstimates {
+/** The package's protected data with photos as the estimates read it, and its sources held in the research (1220); kept for the cut. */
+function protectedOf(u: GiftUi): { data: StromData; held: Source[] } {
+    const s = u.g.settings;
+    const key = JSON.stringify([s.cut, s.privacy, s.letter.lang]);
+    if (!u.pd || u.pdKey !== key) {
+        u.pd = giftProtectedData(u.data, s.cut, s.privacy, { photos: true, currentYear: new Date().getFullYear(), lang: s.letter.lang });
+        u.held = giftHeldSources([u.pd], null);
+        u.pdKey = key;
+    }
+    return { data: u.pd, held: u.held ?? [] };
+}
+
+/**
+ * Step 4's estimates: the package as chosen, and every part's size as if it were in (cached by the settings and the
+ * fan's variants); `research` the research's images the sources would take (1220).
+ */
+function estimatesOf(u: GiftUi, research?: { count: number; bytes: number }): GiftEstimates {
     const s = u.g.settings;
     const treeFanShape = treeFanShapeOf(u);
-    const key = JSON.stringify([cutKey(u.g), s.fan, treeFanShape ?? null]);
+    const key = JSON.stringify([cutKey(u.g), s.fan, treeFanShape ?? null, s.researchImages !== false && research ? research : null]);
     if (!u.est || u.estKey !== key) {
         const now = new Date();
-        const protectedData = giftProtectedData(u.data, s.cut, s.privacy, { photos: true, currentYear: now.getFullYear(), lang: s.letter.lang });
-        const opts = { now, protectedData, ...(treeFanShape ? { treeFanShape } : {}) };
+        const protectedData = protectedOf(u).data;
+        const opts = { now, protectedData, ...(treeFanShape ? { treeFanShape } : {}), ...(research?.count ? { researchImages: research } : {}) };
         u.est = {
             now: estimateGiftSize(u.data, s, opts),
             all: estimateGiftSize(u.data, { ...s, photos: s.photos, parts: { app: true, pages: true, book: true, fan: true, gedcom: true } }, opts),
@@ -788,6 +810,23 @@ function alertChosen(u: GiftUi): string[] {
 
 export const giftTreeMethods = uiModule({
     /**
+     * What the package takes from the research (1220): its source images the package's sources could take (those
+     * the app keeps, and while the research runs the rest), and whether the houses' locations and results the
+     * research has stay out (it does not run). Null: the tree has nothing to do with a research.
+     */
+    giftResearchOffer(u: GiftUi): { images: GiftResearchImages; fetch: boolean; housesOff: boolean } | null {
+        const treeId = DataManager.getCurrentTreeId();
+        const { held } = protectedOf(u);
+        const link = this.researchSyncLink()?.link ?? null;
+        if (!held.length && !link) return null;
+        if (treeId && !researchImagesPrimed(treeId)) void primeResearchImages(treeId).then(() => { if (ui === u) this.giftRender(); });
+        const env = this.researchImagesEnv();
+        const fetch = env.mode === 'fetch';
+        const list = fetch && held.length ? this.heldImagesListFor(treeId, () => { if (ui === u) this.giftRender(); }) : null;
+        return { images: giftResearchImages(held, treeId, env.head, list), fetch, housesOff: false };
+    },
+
+    /**
      * The cuts of the map of a package's houses (spec 145 T10), from its protected data: today's map and the
      * research's layers around each house whose location the package shows, made once and kept (as the pages').
      */
@@ -1021,7 +1060,7 @@ export const giftTreeMethods = uiModule({
                     this.giftRunTick(run);
                 },
                 env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d, r) => this.giftHouseShots(d, settings.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory(),
-                    (r) => this.giftHouseStored(r)),
+                    (r) => this.giftHouseStored(r), (srcs, signal, tick) => this.researchImagesForOutput(srcs, true, signal, tick)),
             });
             if (ui !== u || u.run !== run) return;
             run.phase = 'done';
@@ -1114,7 +1153,7 @@ export const giftTreeMethods = uiModule({
                 onPersonDone: (row) => { info.done.push(row); this.giftRunTick(run); },
                 ...(folder ? { onPersonZip: async (name: string, blob: Blob) => { await writeToFolder(folder, name, blob); info.written.push(name); } } : {}),
                 env: giftPackageEnv(treeId, common, () => undefined, (d, r) => this.giftHouseShots(d, common.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory(),
-                    (r) => this.giftHouseStored(r)),
+                    (r) => this.giftHouseStored(r), (srcs, signal, tick) => this.researchImagesForOutput(srcs, true, signal, tick)),
             });
             if (ui !== u || u.run !== run) return;
             run.ctrl = null;
@@ -1439,7 +1478,11 @@ export const giftTreeMethods = uiModule({
         const t = strings.giftTree;
         const K = t.pkg;
         const language = lang();
-        const est = estimatesOf(u);
+        // The research's source images the package's sources could take (1220): counted in the photos and the sizes.
+        const offer = this.giftResearchOffer(u);
+        const offered = offer ? offer.images.stored + (offer.fetch ? offer.images.pending : 0) : 0;
+        const offeredBytes = offer ? offer.images.storedBytes + (offer.fetch ? offer.images.pendingBytes : 0) : 0;
+        const est = estimatesOf(u, offered ? { count: offered, bytes: offeredBytes } : undefined);
         const size = (n: number): string => formatTreeSize(n, language);
         const cols = el('div', 'gift-cols is-s4');
         const left = el('div', 'gift-col gift-parts');
@@ -1495,6 +1538,17 @@ export const giftTreeMethods = uiModule({
             this.giftRender();
         }));
         left.appendChild(el('p', 'gift-note', K.photosNote));
+        // The source images only in the research (1220): with the photos, those the app keeps and, while the research
+        // runs, the rest loaded when the package is made; while it does not run one sentence says what stays out.
+        if (offer && s.photos && offered > 0) {
+            const box = el('div', 'gift-research-images');
+            box.innerHTML = outputSwitchHtml('gift-research-images', K.researchImages(offered, offeredBytes > 0 ? size(offeredBytes) : ''),
+                offer.fetch && offer.images.pending ? K.researchImagesHint : K.researchImagesKept, s.researchImages !== false);
+            bindOutputSwitches(box, (_key, on) => { s.researchImages = on; this.giftRender(); });
+            left.appendChild(box);
+        }
+        const offImages = offer && s.photos && s.researchImages !== false && !offer.fetch ? offer.images.pending : 0;
+        if (offer && (offImages || offer.housesOff)) left.appendChild(el('p', 'gift-note gift-research-off', K.researchOff(offImages, offer.housesOff)));
         // Each fact's reliability (spec 167 §4): one choice for the app, the pages and the book; a batch's for every row.
         {
             const box = el('div', 'gift-reliability');

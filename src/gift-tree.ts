@@ -190,6 +190,12 @@ export interface GiftSettings {
      */
     houseStoriesLiving?: boolean;
     /**
+     * The source images only in the research (1220, "Source images from the research"): put into the package's
+     * sources, those the app has not loaded yet loaded while the research runs (with the photos only). Absent: on;
+     * false leaves them out. Either way the package's sources carry no mark of an image held in the research.
+     */
+    researchImages?: boolean;
+    /**
      * Each fact's reliability mark in the whole package (spec 167 §4, "Fact reliability"): the app's file carries
      * it (its envelope), the pages and the book mark each fact, the cover page explains the marks; false leaves
      * out all a mark is read from (applyReliability). Absent: on (the guide fills in Settings › Outputs).

@@ -15696,6 +15696,15 @@ const stringsEN = {
             withoutPhotos: 'Without photos',
             smaller: 'smaller package',
             photosNote: 'Photos are in the app, the pages and the book; without them every part is smaller.',
+            researchImages: (n: number, size: string) => size
+                ? `Include source images from the research (${n}, about ${size})`
+                : `Include source images from the research (${n})`,
+            researchImagesHint: 'Images the app does not have yet are loaded from the research while the package is made.',
+            researchImagesKept: 'The images the app keeps from the research.',
+            researchOff: (images: number, houses: boolean) => `The research is not running: ${[
+                images ? `${images} ${plural('en', images, 'source image', 'source images')}` : '',
+                houses ? 'the houses\u2019 locations and research results' : '',
+            ].filter(Boolean).join(' and ')} will not be included; the package\u2019s sources are then without them.`,
             reliability: 'Fact reliability',
             reliabilityHint: 'The app, pages and book show who stands behind each fact; the cover sheet explains the marks. Default from Settings.',
             zipH: 'Contents of the ZIP file',
@@ -31817,6 +31826,15 @@ const stringsCZ: StringsType = {
             withoutPhotos: 'Bez fotek',
             smaller: 'menší balíček',
             photosNote: 'Fotky jsou v aplikaci, na stránkách i v knize; bez nich jsou všechny části menší.',
+            researchImages: (n: number, size: string) => size
+                ? `Přibalit obrazy pramenů z výzkumu (${n}, asi ${size})`
+                : `Přibalit obrazy pramenů z výzkumu (${n})`,
+            researchImagesHint: 'Obrazy, které aplikace ještě nemá, se při vytváření balíčku načtou z výzkumu.',
+            researchImagesKept: 'Obrazy, které aplikace z výzkumu už má.',
+            researchOff: (images: number, houses: boolean) => `Výzkum neběží: ${[
+                images ? `${images} ${plural('cs', images, 'obraz pramene', 'obrazy pramenů', 'obrazů pramenů')}` : '',
+                houses ? 'polohy a výsledky výzkumu domů' : '',
+            ].filter(Boolean).join(' ani ')} se do balíčku nepřibalí; prameny v něm budou bez nich.`,
             reliability: 'Spolehlivost údajů',
             reliabilityHint: 'Aplikace, stránky a kniha ukazují u údajů, kdo za nimi stojí; průvodní list značky vysvětlí. Výchozí podle Nastavení.',
             zipH: 'Obsah souboru ZIP',
@@ -47789,6 +47807,15 @@ const stringsDE: StringsType = {
             withoutPhotos: 'Ohne Fotos',
             smaller: 'kleineres Paket',
             photosNote: 'Fotos sind in der App, auf den Seiten und im Buch; ohne sie werden alle Teile kleiner.',
+            researchImages: (n: number, size: string) => size
+                ? `Quellenbilder aus der Forschung beilegen (${n}, etwa ${size})`
+                : `Quellenbilder aus der Forschung beilegen (${n})`,
+            researchImagesHint: 'Bilder, die die App noch nicht hat, werden beim Erstellen des Pakets aus der Forschung geladen.',
+            researchImagesKept: 'Die Bilder, die die App aus der Forschung schon hat.',
+            researchOff: (images: number, houses: boolean) => `Die Forschung läuft nicht: ${[
+                images ? `${images} ${plural('de', images, 'Quellenbild', 'Quellenbilder')}` : '',
+                houses ? 'Lage und Forschungsergebnisse der Häuser' : '',
+            ].filter(Boolean).join(' sowie ')} ${images === 1 && !houses ? 'kommt' : 'kommen'} nicht ins Paket; die Quellen darin bleiben ohne sie.`,
             reliability: 'Verlässlichkeit der Angaben',
             reliabilityHint: 'App, Seiten und Buch zeigen bei den Angaben, wer dahintersteht; das Begleitblatt erklärt die Marken. Standard aus den Einstellungen.',
             zipH: 'Inhalt der ZIP-Datei',
