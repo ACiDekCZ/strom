@@ -32,6 +32,7 @@ const { DataManager } = await import('../data.js');
 const { TreeRenderer } = await import('../renderer.js');
 const { housesMethods } = await import('../ui/houses-ui.js');
 const { housePortraitMethods } = await import('../ui/house-portrait-ui.js');
+const { housePageMethods } = await import('../ui/house-page-ui.js');
 const { houseStateMethods } = await import('../ui/house-state-ui.js');
 const { strings, setLanguage } = await import('../strings.js');
 
@@ -276,6 +277,53 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         expect(ui.confirms).toHaveLength(0);
         expect(ui.toasts[0]!.startsWith(strings.houses.many.none('locate', true))).toBe(true);
     });
+    // 1220-app-145-t31-hromadne: on a real research (112 houses) the click read each house's detail first (a GET a
+    // house); the browser's six connections to the bridge held the previews behind them until their 15 s ran out.
+    it('1220: no house\'s detail read from the bridge before the previews (only the list\'s rows): the previews go out alone', async () => {
+        open();
+        const fetchSpy = vi.fn(async () => { throw new Error('no fetch in this test'); });
+        vi.stubGlobal('fetch', fetchSpy);
+        // The real reading of a house's detail, each house with its row's key and id.
+        ui.housePageResearch = (housePageMethods.housePageResearch as (...a: unknown[]) => unknown).bind(ui);
+        ui.houseResearchRow = (h: { id: string }) => ({ key: h.id, id: `A-${h.id}`, state: 'done', summary: {} });
+        sent.replies.push(ok({ houses: ['A-belokamen|16'], tasks: 1 }));
+        sent.replies.push(ok({ houses: ['A-belokamen|16', 'A-hvozdnice|5'], tasks: 2 }));
+        ui.answer = false;
+        await ask({ shown: true }, 'request');
+        expect(fetchSpy).not.toHaveBeenCalled();
+        // The research's ids from the list's rows.
+        expect(sent.calls.map(c => c.houses)).toEqual([['A-belokamen|16'], ['A-belokamen|16', 'A-hvozdnice|5']]);
+        expect(ui.confirms).toHaveLength(1);
+    });
+
+    it('1220: a preview without an answer says so in its own words (it writes nothing: never "writing failed")', async () => {
+        const M = strings.houses.many;
+        const fail = (code: string): HouseManyResult => ({ ok: false, code, status: 0, reason: 'An English sentence of the bridge', bridgeCode: '' } as HouseManyResult);
+        for (const [code, said] of [['timeout', M.previewFailed], ['network', M.previewFailed], ['busy', M.previewBusy], ['invalid', M.previewRefused], ['unknown', M.previewRefused]] as const) {
+            open();
+            ui.toasts = [];
+            sent.replies.push(fail(code), fail(code));
+            await ask({ shown: true }, 'request');
+            expect(ui.toasts).toEqual([said]);
+            expect(ui.confirms).toHaveLength(0);
+        }
+        expect(ui.houseTasksRefused).not.toHaveBeenCalled();
+        // A house's or town's own refusal stays the write's (an archive, a house the research does not know).
+        open();
+        sent.replies.push(fail('archive'), fail('archive'));
+        await ask({ shown: true }, 'locate');
+        expect(ui.houseTasksRefused).toHaveBeenCalledTimes(1);
+        // Every language: the preview's words, never a write's.
+        for (const lang of ['cs', 'de', 'pl', 'en'] as const) {
+            setLanguage(lang);
+            const W = strings.live.waitingWrite;
+            for (const t of [strings.houses.many.previewFailed, strings.houses.many.previewBusy, strings.houses.many.previewRefused]) {
+                expect(t).toBeTruthy();
+                expect([W.failed, W.busy, W.badBody, W.writeFailed]).not.toContain(t);
+            }
+        }
+    });
+
     // ==================== §4: the edge states and the devices ====================
 
     /** The options of "Show" as drawn: their values. */

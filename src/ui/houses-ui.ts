@@ -105,6 +105,21 @@ function houseManyAsk(b: { base: string; features: readonly string[] }, kind: Ho
         : send();
 }
 
+/**
+ * A preview of houses at once that failed, in the preview's own words (it writes nothing: never "writing failed",
+ * 1220-app-145-t31-hromadne): no answer, the research busy, the request not taken; null: the house's or town's own
+ * refusal (unknown house, archive, a town), said as a write's.
+ */
+export function houseManyPreviewError(r: Extract<HouseManyResult, { ok: false }>): string | null {
+    const M = strings.houses.many;
+    switch (r.code) {
+        case 'network': case 'timeout': return M.previewFailed;
+        case 'busy': return M.previewBusy;
+        case 'invalid': case 'locked': case 'none': case 'unknown': case 'full': return M.previewRefused;
+        default: return null;
+    }
+}
+
 /** The houses left out counted by their reason's text, in the order first met. */
 function houseManySkippedCounts(skipped: readonly HouseTaskSkipped[]): [string, number][] {
     const M = strings.houses.many;
@@ -1440,6 +1455,13 @@ export const housesMethods = uiModule({
         this.openHousesMenu(btn, strings.houses.many.barMore, [items]);
     },
 
+    /** A preview of houses at once refused or unanswered: its own words, else the refusal as a write's. */
+    houseManyPreviewRefused(r: Extract<HouseManyResult, { ok: false }>): void {
+        const text = houseManyPreviewError(r);
+        if (text) this.showToast(text, 6000);
+        else this.houseTasksRefused(r);
+    },
+
     /** Every house of a town (not only those the filter shows), as houseTownWithoutPortrait collects them. */
     houseTownAll(townKey: string): TreeHouse[] {
         return (state?.houses ?? collectHouses(DataManager.getData())).filter(h => h.townKey === townKey);
@@ -1488,7 +1510,7 @@ export const housesMethods = uiModule({
             : await both();
         if (!got) return;
         const [preview, previewAll] = got;
-        if (!preview.ok) { this.houseTasksRefused(preview); return; }
+        if (!preview.ok) { this.houseManyPreviewRefused(preview); return; }
         const all = previewAll?.ok ? previewAll : null;
         type Ok = Extract<HouseManyResult, { ok: true }>;
         const count = (p: Ok): number => p.houses.length + p.alive.length;
@@ -1610,7 +1632,7 @@ export const housesMethods = uiModule({
         const none = (skipped: readonly HouseTaskSkipped[]): string => M.locateOneNone(skipped[0] ? M.reason(skipped[0].reasonCode) : '');
         const preview = await houseManyAsk(b, 'locate', refs, opener, true);
         if (!preview) return;
-        if (!preview.ok) { this.houseTasksRefused(preview); return; }
+        if (!preview.ok) { this.houseManyPreviewRefused(preview); return; }
         if (!preview.houses.length && !preview.alive.length) { this.showToast(none(preview.skipped), 6000); return; }
         const e = preview.estimate;
         const message = [preview.alive.length ? M.locateOneAlive : M.locateOneBody,

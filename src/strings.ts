@@ -16508,6 +16508,9 @@ const stringsEN = {
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `The research does not take them by itself. With them ${nEn(n, 'house', 'houses')}, ${nEn(t, 'session', 'sessions')}, about ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'This much work on top of the queue would push the research’s other tasks back.',
+            previewFailed: 'The preview could not be loaded: the research did not answer.',
+            previewBusy: 'The research is busy, the preview was not loaded. It will work in a moment.',
+            previewRefused: 'The preview could not be loaded: the research did not accept the request.',
             unknownAfter: 'A house the research does not know was added in the tree; once the changes are sent to the research, the action takes it.',
             alive: (n: number) => `${nEn(n, 'house has', 'houses have')} a task in the queue already.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
@@ -32576,6 +32579,9 @@ const stringsCZ: StringsType = {
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `Výzkum je sám nezpracuje. S nimi ${nCs(n, 'dům', 'domy', 'domů')}, ${nCs(t, 'sezení', 'sezení', 'sezení')}, zhruba ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'Tolik práce by na vršku fronty odsunulo ostatní úkoly výzkumu.',
+            previewFailed: 'Náhled se nepodařilo načíst, výzkum neodpověděl.',
+            previewBusy: 'Výzkum je zaneprázdněný, náhled se nenačetl. Za chvíli to půjde.',
+            previewRefused: 'Náhled se nepodařilo načíst: výzkum požadavek nepřijal.',
             unknownAfter: 'Dům, který výzkum nezná, přibyl ve stromu; po poslání úprav do výzkumu ho akce vezme.',
             alive: (n: number) => `${nCs(n, 'dům už má', 'domy už mají', 'domů už má')} úkol ve frontě.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0
@@ -48534,6 +48540,9 @@ const stringsDE: StringsType = {
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `Die Forschung nimmt sie nicht von selbst. Mit ihnen ${nDe(n, 'Haus', 'Häuser')}, ${nDe(t, 'Sitzung', 'Sitzungen')}, etwa ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'So viel Arbeit an der Spitze der Warteschlange würde die anderen Aufgaben der Forschung zurückdrängen.',
+            previewFailed: 'Die Vorschau ließ sich nicht laden: Die Forschung hat nicht geantwortet.',
+            previewBusy: 'Die Forschung ist beschäftigt, die Vorschau wurde nicht geladen. Gleich geht es wieder.',
+            previewRefused: 'Die Vorschau ließ sich nicht laden: Die Forschung hat die Anfrage nicht angenommen.',
             unknownAfter: 'Ein Haus, das die Forschung nicht kennt, kam im Stammbaum hinzu; nach dem Senden der Änderungen an die Forschung nimmt die Aktion es mit.',
             alive: (n: number) => `${nDe(n, 'Haus hat', 'Häuser haben')} schon eine Aufgabe in der Warteschlange.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0

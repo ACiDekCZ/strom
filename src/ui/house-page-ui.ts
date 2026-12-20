@@ -267,15 +267,19 @@ export const housePageMethods = uiModule({
         this.housesListPortraitChanged(id);
     },
 
-    /** The research's whole result of a house (read once per list rev; the page redraws when it comes), null none. */
-    housePageResearch(house: TreeHouse): HouseResearch | null {
+    /**
+     * The research's whole result of a house (read once per list rev; the page redraws when it comes), null none.
+     * `fetch` false: only what is read already, nothing asked of the bridge (many houses at once: a read a house
+     * queued their request behind 100+ reads, 1220-app-145-t31-hromadne).
+     */
+    housePageResearch(house: TreeHouse, fetch = true): HouseResearch | null {
         const b = this.houseResearchBridge();
         const row = b ? this.houseResearchRow(house) : null;
         if (!b || !row) return null;
         const rev = this.houseStatesRev();
         const got = read.get(row.key);
         if (got && got.rev === rev) return got.house;
-        if (!loading.has(row.key)) {
+        if (fetch && !loading.has(row.key)) {
             loading.add(row.key);
             void fetchHouse(b.base, row.key).then(r => {
                 loading.delete(row.key);

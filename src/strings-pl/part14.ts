@@ -323,6 +323,9 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `Badanie nie bierze ich samo. Z nimi ${nPl(n, 'dom', 'domy', 'domów')}, ${nPl(t, 'sesja', 'sesje', 'sesji')}, około ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'Tyle pracy na początku kolejki odsunęłoby pozostałe zadania badania.',
+            previewFailed: 'Nie udało się wczytać podglądu: badanie nie odpowiedziało.',
+            previewBusy: 'Badanie jest zajęte, podgląd się nie wczytał. Za chwilę się uda.',
+            previewRefused: 'Nie udało się wczytać podglądu: badanie nie przyjęło żądania.',
             unknownAfter: 'Dom nieznany badaniu został dodany w drzewie; po wysłaniu zmian do badania działanie go uwzględni.',
             alive: (n: number) => `${nPl(n, 'dom ma', 'domy mają', 'domów ma')} już zadanie w kolejce.`,
             cost: (tasks: number, dur: string, usd: string | null) => tasks > 0

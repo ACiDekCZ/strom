@@ -428,7 +428,7 @@ export const housePortraitMethods = uiModule({
         const house = this.treeHouseOf(houseId);
         const b = this.houseResearchBridge();
         if (!house || !b || !houseFeature(b.features, 'house.takePicture') || DataManager.housesReadOnly()) return false;
-        const research = this.housePageResearch(house) ?? this.houseResearchRead(house);
+        const research = this.housePageResearch(house, false) ?? this.houseResearchRead(house);
         const ref = research?.id ?? this.houseResearchRow(house)?.key ?? this.houseRequestKey(house);
         const send = (): Promise<HousePictureWriteResult> => requestHousePicture(b.base, ref, b.features);
         const r: HousePictureWriteResult | undefined = el ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write' }) : await send();
@@ -448,16 +448,20 @@ export const housePortraitMethods = uiModule({
      * The houses' references for the research and a person's pins of them (spec 145 T15, V13, T17): the research's
      * house where it has one, else the tree's request key. A point the research gave (any certainty) is not sent
      * back: the research knows it itself and would take it for a person's pin (no location task before the picture).
+     * Only what is read already: no house's detail is asked of the bridge here (100+ reads at once held the request
+     * itself in the browser's queue until its time ran out, 1220-app-145-t31-hromadne); the list's row has the id.
      */
     houseTaskRefs(houses: readonly TreeHouse[]): { refs: string[]; points: Record<string, HousePoint> } {
         const data = DataManager.getData();
         const refs: string[] = [];
+        const seen = new Set<string>();
         const points: Record<string, HousePoint> = {};
         for (const house of houses) {
-            const research = this.housePageResearch(house) ?? this.houseResearchRead(house);
+            const research = this.housePageResearch(house, false) ?? this.houseResearchRead(house);
             const row = this.houseResearchRow(house);
             const ref = research?.id ?? row?.id ?? row?.key ?? this.houseRequestKey(house);
-            if (!ref || refs.includes(ref)) continue;
+            if (!ref || seen.has(ref)) continue;
+            seen.add(ref);
             refs.push(ref);
             const p = housePersonPoint(data, house);
             if (p) points[ref] = { lat: p.lat, lon: p.lng };
@@ -537,7 +541,7 @@ export const housePortraitMethods = uiModule({
     async pasteHouseStreet(houseId: HouseId, blob?: Blob): Promise<void> {
         const house = this.treeHouseOf(houseId);
         if (!house || !this.housePortraitCanEdit(houseId)) return;
-        const research = this.housePageResearch(house) ?? this.houseResearchRead(house) ?? null;
+        const research = this.housePageResearch(house, false) ?? this.houseResearchRead(house) ?? null;
         const links = housePanoramaLinks(DataManager.getData(), house, research, getCurrentLanguage());
         const edit = async (picture: Blob, fileName: string): Promise<void> => {
             const user = houseUser(houseId);
