@@ -130,6 +130,17 @@ test.describe('the offer to correct the person\'s fact', () => {
         expect(decide.asks.map(a => a.id)).toEqual(['apply', 'apply']);
     });
 
+    test('the research only to read or the decision without a value: said in the app\'s words, not the bridge\'s', async ({ page }) => {
+        const { decide } = await setupConflict(page, { opened: DECIDED, features: FIX_FEATURES });
+        await openKnows(page);
+        decide.replies.push({ status: 403, body: { code: 'conflict.readonly', reasonCode: 'seal.other-key', error: 'the research is sealed by another key' } });
+        await offerOf(page).click();
+        await doFix(page).click();
+        await expect(stateLine(page)).toHaveText('Not possible: the research is sealed with another computer\'s key; nothing was corrected.');
+        await expect(stateLine(page)).toHaveClass(/prc-line--error/);
+        expect(decide.asks.map(a => a.id)).toEqual(['apply']);
+    });
+
     test('gone: said, no offer', async ({ page }) => {
         const { decide } = await setupConflict(page, { opened: DECIDED, features: FIX_FEATURES });
         await openKnows(page);

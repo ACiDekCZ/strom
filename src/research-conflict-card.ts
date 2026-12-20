@@ -496,15 +496,24 @@ export interface FixOffer {
  * - `changed`: the person's fact in the research was not what the card showed (409 conflict.changed);
  * - `gone`: no such conflict (404 conflict.no-match); `reopened`: no longer decided (409 conflict.open);
  * - `retry`: the research busy (503 research.busy) or no answer: to send again;
- * - `refused`: the research refused it, its words in `reason` ('' none said).
+ * - `refused`: the research refused it, its words in `reason` ('' none said); `why` the refusals the app says in
+ *   its own words: no value to write (409 conflict.no-value), nothing writable here (403 conflict.readonly, why in `reasonCode`).
  */
 export type FixState = { kind: 'confirm' } | { kind: 'busy' } | { kind: 'done'; to: string; loading: boolean }
     | { kind: 'changed' } | { kind: 'gone' } | { kind: 'reopened' } | { kind: 'retry'; error: 'busy' | 'net' }
-    | { kind: 'refused'; reason: string };
+    | { kind: 'refused'; reason: string; why?: 'noValue' | 'readonly'; reasonCode?: string };
 
 /** The research's answer to a correction (`POST /conflict/apply`), as src/source-retract.ts reads it. */
 export type ConflictApplyAnswer = { ok: true; head: string; parent: string }
-    | { ok: false; status: number; code: string; reason: string };
+    | { ok: false; status: number; code: string; reason: string; reasonCode?: string };
+
+/** The words of the app for the research's refusal of a correction: its own for no value and a research not writable here. */
+export function conflictFixRefusedText(state: { reason: string; why?: 'noValue' | 'readonly'; reasonCode?: string },
+    k: { fixNoValue: string; fixReadonly: Record<string, string> & { plain: string }; refusedPlain: string }): string {
+    if (state.why === 'noValue') return k.fixNoValue;
+    if (state.why === 'readonly') return (state.reasonCode && Object.prototype.hasOwnProperty.call(k.fixReadonly, state.reasonCode) && k.fixReadonly[state.reasonCode]) || k.fixReadonly.plain;
+    return state.reason || k.refusedPlain;
+}
 
 /** The facts an offer can correct: an event with a date and a place — a person's, a couple's wedding or divorce. */
 export function conflictFixFact(fact: string): boolean {
@@ -590,5 +599,9 @@ export function conflictFixStateOf(answer: ConflictApplyAnswer | null, to: strin
     }
     if (answer.status === 0) return { kind: 'retry', error: 'net' };
     if (answer.status === 503) return { kind: 'retry', error: 'busy' };
+    if (answer.code === 'conflict.no-value') return { kind: 'refused', reason: answer.reason, why: 'noValue' };
+    if (answer.code === 'conflict.readonly') {
+        return { kind: 'refused', reason: answer.reason, why: 'readonly', ...(answer.reasonCode ? { reasonCode: answer.reasonCode } : {}) };
+    }
     return { kind: 'refused', reason: answer.reason };
 }

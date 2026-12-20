@@ -866,7 +866,8 @@ export async function applyConflict(base: string, conflict: string, value: strin
     }
     const code = typeof b?.code === 'string' ? b.code.slice(0, 80) : '';
     const words = typeof b?.error === 'string' ? b.error : typeof b?.message === 'string' ? b.message : '';
-    return { ok: false, status: answer.status, code, reason: words.replace(/\s+/g, ' ').trim().slice(0, 300) };
+    const reasonCode = typeof b?.reasonCode === 'string' ? b.reasonCode.slice(0, 80) : '';
+    return { ok: false, status: answer.status, code, reason: words.replace(/\s+/g, ' ').trim().slice(0, 300), ...(reasonCode ? { reasonCode } : {}) };
 }
 
 // ==================== SOURCES DELETED IN EDIT MODE ====================

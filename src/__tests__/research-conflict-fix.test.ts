@@ -7,7 +7,7 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
-import { conflictFixFact, conflictFixStateOf, conflictFixValues } from '../research-conflict-card.js';
+import { conflictFixFact, conflictFixRefusedText, conflictFixStateOf, conflictFixValues } from '../research-conflict-card.js';
 import {
     applyConflict, conflictApplyDown, conflictApplyOffered, conflictApplyOfferedIn, setSourceRetractLookup, CONFLICT_APPLY_FEATURE,
 } from '../source-retract.js';
@@ -312,9 +312,27 @@ describe('POST /conflict/apply and the state of each answer', () => {
         expect(await answer(400, { code: 'conflict.body', error: 'value  is not a date' })).toEqual({ kind: 'refused', reason: 'value is not a date' });
         expect(await answer(403, { code: 'device.computer-only' })).toEqual({ kind: 'refused', reason: '' });
         expect(await answer(401, { code: 'device.unpaired' })).toBe('unpaired');
-        // The research's own refusals (its answer of 20 Dec): a decision without a value, a research only to read.
-        expect(await answer(409, { code: 'conflict.no-value', error: 'the decision has no value' })).toEqual({ kind: 'refused', reason: 'the decision has no value' });
-        expect(await answer(403, { code: 'conflict.readonly', reasonCode: 'seal', error: 'sealed' })).toEqual({ kind: 'refused', reason: 'sealed' });
+        // The research's own refusals (its answer of 20 Dec): a decision without a value, a research only to read —
+        // said in the app's words (by reasonCode), never the bridge's English with its CLI command (1220).
+        const noValue = await answer(409, { code: 'conflict.no-value', error: 'C0004 chose no date or place of a fact (x): change the fact with strom event edit' });
+        expect(noValue).toEqual({ kind: 'refused', reason: 'C0004 chose no date or place of a fact (x): change the fact with strom event edit', why: 'noValue' });
+        const sealed = await answer(403, { code: 'conflict.readonly', reasonCode: 'seal.other-key', error: 'sealed by another key' });
+        expect(sealed).toEqual({ kind: 'refused', reason: 'sealed by another key', why: 'readonly', reasonCode: 'seal.other-key' });
+        const plain = await answer(403, { code: 'conflict.readonly', error: 'nothing can be written into the research on this computer' });
+        expect(plain).toEqual({ kind: 'refused', reason: 'nothing can be written into the research on this computer', why: 'readonly' });
+        const odd = await answer(403, { code: 'conflict.readonly', reasonCode: 'toString', error: 'x' });
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const k = strings.conflict;
+            const text = (s: unknown) => conflictFixRefusedText(s as { reason: string }, k);
+            expect(text(noValue)).toBe(k.fixNoValue);
+            expect(text(sealed)).toBe(k.fixReadonly['seal.other-key']);
+            expect(text(plain)).toBe(k.fixReadonly.plain);
+            expect(text(odd)).toBe(k.fixReadonly.plain);
+            for (const code of ['fs.no-permission', 'fs.sandboxed', 'git.unwritable', 'needs-consent']) expect(k.fixReadonly[code]).toBeTruthy();
+            for (const s of [noValue, sealed, plain]) expect(text(s)).not.toMatch(/strom event|chose no date|sealed by/);
+        }
+        setLanguage('en');
         // No answer at all (the bridge gone): to send again.
         expect(conflictFixStateOf(await applyConflict(BASE, 'X0007', '1813', '1812', { fetchImpl: fakeFetch([]).impl, sleep: async () => {} }), '1813'))
             .toEqual({ kind: 'retry', error: 'net' });

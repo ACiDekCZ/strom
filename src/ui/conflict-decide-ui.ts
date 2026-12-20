@@ -38,7 +38,7 @@ import { decideReasonHtml, growDecideReasons } from './decide-reason.js';
 import { otherRevertChanges, revertedFact, RevertResult } from '../research-revert.js';
 import {
     ConflictCardState, ConflictCardView, ConflictDecidedBy, ConflictDecidedValues, ConflictDraft, ConflictPairStep, DecidedFact, DECIDED_CARD_MS, conflictCardView, conflictDraftOf, conflictFactParts, conflictSentChanged,
-    isDecidedRow, otherLoadChanges, conflictFixStateOf, conflictFixValues, type ConflictApplyAnswer, type FixHow, type FixOffer, type FixState,
+    isDecidedRow, otherLoadChanges, conflictFixStateOf, conflictFixRefusedText, conflictFixValues, type ConflictApplyAnswer, type FixHow, type FixOffer, type FixState,
 } from '../research-conflict-card.js';
 import { applyConflict, conflictApplyDown, conflictApplyOffered } from '../source-retract.js';
 import {
@@ -743,7 +743,7 @@ export const conflictDecideMethods = uiModule({
             case 'gone': body = line('info', k.claimsGone); break;
             case 'reopened': body = line('info', k.fixReopened); break;
             case 'retry': body = (state.error === 'busy' ? line('warn', k.decideBusy) : line('error', k.fixNet)) + retryRow; break;
-            default: body = line('error', k.notPossible(state.reason || k.refusedPlain));
+            default: body = line('error', k.notPossible(conflictFixRefusedText(state, k)));
         }
         const block = `
                     <div class="prc-fix-state">${body}
