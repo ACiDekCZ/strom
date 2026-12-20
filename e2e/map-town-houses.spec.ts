@@ -171,6 +171,39 @@ test.describe('the houses of a town on the map at 390 px', () => {
         expect(await insideMap(page, strip(page))).toBe(true);
         expect(await strip(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     });
+
+    /**
+     * A house's sheet opened from its pill (drobnosti 19–20 Dec 2026): the map moved its point up above the sheet,
+     * but to 18 % of the map's height, under the corner with the town's strip (two rows on a phone), so the pills
+     * could not be clicked. The point stands below the corner now: each pill opens its sheet, the next one too.
+     */
+    for (const touch of [false, true]) {
+        test(`each house's pill opens its sheet, the open pill below the strip and above the sheet${touch ? ' (touch)' : ''}`, async ({ browser }) => {
+            const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
+            const page = await ctx.newPage();
+            await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+            await stubTiles(page);
+            await openApp(page);
+            await seedTownHouses(page, 'Bělokamen nad Tichou Hvozdnicí');
+            await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+            const key = keyOf('Bělokamen nad Tichou Hvozdnicí');
+            await page.evaluate(() => window.Strom.UI.showHousesWindow());
+            await (touch ? onMap(page, key).tap() : onMap(page, key).click());
+            await expect(strip(page)).toBeVisible();
+            for (const nr of ['16', '4', '16']) {
+                const p = pill(page, `${key}|${nr}`);
+                // No trial: a strip over the pill takes the click (Playwright waits until it times out).
+                await (touch ? p.tap({ timeout: 3000 }) : p.click({ timeout: 3000 }));
+                await expect(p).toHaveClass(/is-open/);
+                const sheet = page.locator('.map-popup.map-popup--sheet');
+                await expect(sheet).toBeVisible();
+                const at = (await p.boundingBox())!, s = (await strip(page).boundingBox())!, sh = (await sheet.boundingBox())!;
+                expect(at.y).toBeGreaterThanOrEqual(s.y + s.height);
+                expect(at.y + at.height).toBeLessThanOrEqual(sh.y);
+            }
+            await ctx.close();
+        });
+    }
 });
 
 /**

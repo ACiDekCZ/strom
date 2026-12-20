@@ -98,6 +98,8 @@ const NO_HOUSE = '\u0000';
 const OUTSIDE = '\u0002outside';
 /** Above this many houses a town bubble gets its search and shortens each house's people. */
 const TOWN_BIG = 30;
+/** A sheet's point clear of the map's top-left corner and of the sheet: half an open pill (scaled 1.2) and a gap. */
+const SHEET_POINT_CLEAR = 28;
 /** The opacity of what lies outside the window's selection highlighted (spec 098 §11d, as `.evidence-dim`). */
 export const MAP_DIM = 0.45;
 
@@ -2112,15 +2114,52 @@ export const mapMethods = uiModule({
         }).join('');
     },
 
-    /** Move the map so the point of an opened sheet stands at about 18 % of its height, above the sheet. */
+    /**
+     * Move the map so the point of an opened sheet stands at about 18 % of its height, above the sheet. Never under
+     * the map's top-left corner (scope, kinds, a town's strip, two rows on a phone): the point stands below it, and
+     * above the sheet's top where the room between them allows. A town's view keeps its houses in that room too
+     * when they fit, moved no more than needed (a point already there stays): its other pills stay in sight and
+     * clickable, neither under the strip nor under the sheet (drobnosti 20 Dec 2026).
+     */
     panMapAboveSheet(geo: PlaceGeo): void {
         const container = document.getElementById('map-container');
         if (!container || !this.mapCenter) return;
         const { width, height } = this.mapViewportSize(container);
         const at = pointInViewport(geo, this.mapCenter, this.mapZoom, width, height);
-        this.mapCenter = panCenter(this.mapCenter, this.mapZoom, 0, Math.round(height * 0.18 - at.y));
+        const room = this.mapSheetRoom(container, height);
+        const box = container.getBoundingClientRect();
+        const town = Array.from(container.querySelectorAll<HTMLElement>('.map-house-pt.is-town, .map-house-pt.is-open'))
+            .map(el => el.getBoundingClientRect()).filter(r => r.height > 0).map(r => (r.top + r.bottom) / 2 - box.top);
+        const ys = [at.y, ...town];
+        const lo = Math.min(...ys), hi = Math.max(...ys);
+        let dy: number;
+        if (lo >= room.top && hi <= room.bottom) return;
+        if (hi - lo <= room.bottom - room.top) dy = lo < room.top ? room.top - lo : room.bottom - hi;
+        else if (at.y >= room.top && at.y <= room.bottom) return;
+        else dy = room.y - at.y;
+        this.mapCenter = panCenter(this.mapCenter, this.mapZoom, 0, Math.round(dy));
         this.drawMapTiles(container);
         this.drawMapMarkers(container, this.mapPlaces());
+    },
+
+    /**
+     * The room of a sheet's point (px from the map's top, see panMapAboveSheet): `top`–`bottom` below the corner and
+     * above the sheet, `y` where a point outside it moves to.
+     */
+    mapSheetRoom(container: HTMLElement, height: number): { top: number; bottom: number; y: number } {
+        const box = container.getBoundingClientRect();
+        const rectOf = (el: Element | null): DOMRect | null => {
+            const r = el instanceof HTMLElement && !el.hidden ? el.getBoundingClientRect() : null;
+            return r && r.width > 0 && r.height > 0 ? r : null;
+        };
+        const corner = rectOf(container.querySelector('.map-topleft'));
+        const top = corner ? corner.bottom - box.top + SHEET_POINT_CLEAR : SHEET_POINT_CLEAR;
+        const sheet = rectOf(document.querySelector('.map-popup.map-popup--sheet'));
+        const bottom = sheet ? sheet.top - box.top - SHEET_POINT_CLEAR : height - SHEET_POINT_CLEAR;
+        let y = Math.max(height * 0.18, top);
+        // A tall sheet: the middle of the room; no room at all: just below the corner.
+        if (y > bottom) y = Math.max(top, (top + bottom) / 2);
+        return { top, bottom, y };
     },
 
     /**
