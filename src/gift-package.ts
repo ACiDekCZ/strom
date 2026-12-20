@@ -26,6 +26,7 @@
 
 import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, Source, SourceExcerpt, StromData } from './types.js';
 import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
+import { giftAppResearch, type GiftResearchEnvelope } from './gift-house-research.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
@@ -287,7 +288,7 @@ export interface GiftFanOptions {
 /** What the making needs from the window (all optional where tests can do without). */
 export interface GiftPackageEnv {
     /** The app with these data embedded, as a Blob (AppExporter.buildFocusAppBlob); required for the app part. `cards` the detail its cards open with (K5.7). */
-    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope }) => Promise<Blob>;
+    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope; giftResearch?: GiftResearchEnvelope }) => Promise<Blob>;
     /** An SVG (as a Blob, its images whole) drawn to a PNG (svgBlobToPngBlob); none or null: the fan only as SVG. */
     png?: (svg: Blob, widthPx: number, heightPx: number) => Promise<Blob | null>;
     /** The cover page; default: buildGiftCover. */
@@ -664,6 +665,27 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         let gallery: GiftCoverInfo['gallery'];
         end();
 
+        // The research's results of the houses (the look, the pictures; prod 3.33.0 N6), read before the app (1220: its
+        // file carries them, gift-house-research.ts): the map's cuts of the pages and the book place by them too. The
+        // app's data may have houses of the families outside the tree besides.
+        const outputs = parts.app || parts.pages || parts.book;
+        let houseResearch: ReadonlyMap<HouseId, HouseResearch> | null = null;
+        if (outputs && env.houseResearch) {
+            try { houseResearch = await env.houseResearch(parts.app ? appRefs : data); } catch (e) { if (isAbortError(e)) throw e; houseResearch = null; }
+            checkAbort(signal);
+        }
+        // Without photos (spec 145 T8, "Without photos – smaller") no picture of a house or a town either: neither the
+        // research's web pictures nor the cuts of the map (the locations in words, as the switch of the locations says).
+        const webPhotos = settings.photos && env.webPhotos !== false;
+        const embedWeb = webPhotos ? env.embedWeb : undefined;
+        // The pictures the research took over and keeps (spec 145 T14 §8, D6): put in from the bridge with the photos
+        // and the web pictures, whether these are embedded or not; none read: their captions with the links.
+        let houseStored: ReadonlyMap<string, string> | null = null;
+        if (outputs && webPhotos && houseResearch?.size && env.houseStoredPictures) {
+            try { houseStored = await env.houseStoredPictures(houseResearch); } catch (e) { if (isAbortError(e)) throw e; houseStored = null; }
+            checkAbort(signal);
+        }
+
         // 2. The app with the tree, opening on the recipient with the sender's message.
         if (parts.app) {
             begin('app');
@@ -680,6 +702,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(signature ? { senderName: signature } : {}),
                 ...(message ? { senderMessage: message } : {}),
                 ...(relations.length ? { giftAlerts: { relations } } : {}),
+                ...((r) => Object.keys(r).length ? { giftResearch: r } : {})(giftAppResearch(appRefs, houseResearch, houseStored, {
+                    now, settings, webPhotos, history: history?.payload ?? null, whole,
+                    shielded: giftProtectedLivingIds(input.data, settings.cut, settings.privacy, now.getFullYear()),
+                })),
             });
             await put(names.app, blob, 'app');
             blob = null;
@@ -688,23 +714,6 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
 
         // The cuts of the map of the houses (spec 145 T10): pictures in the pages and the book, unless the package
         // leaves the locations out; none (offline, no consent to the map, an error): the locations in words.
-        // The research's results of the houses first (the look, the pictures; prod 3.33.0 N6): the map's cuts place by them too.
-        let houseResearch: ReadonlyMap<HouseId, HouseResearch> | null = null;
-        if ((parts.pages || parts.book) && env.houseResearch) {
-            try { houseResearch = await env.houseResearch(data); } catch { houseResearch = null; }
-            checkAbort(signal);
-        }
-        // Without photos (spec 145 T8, "Without photos – smaller") no picture of a house or a town either: neither the
-        // research's web pictures nor the cuts of the map (the locations in words, as the switch of the locations says).
-        const webPhotos = settings.photos && env.webPhotos !== false;
-        const embedWeb = webPhotos ? env.embedWeb : undefined;
-        // The pictures the research took over and keeps (spec 145 T14 §8, D6): put in from the bridge with the photos
-        // and the web pictures, whether these are embedded or not; none read: their captions with the links.
-        let houseStored: ReadonlyMap<string, string> | null = null;
-        if ((parts.pages || parts.book) && webPhotos && houseResearch?.size && env.houseStoredPictures) {
-            try { houseStored = await env.houseStoredPictures(houseResearch); } catch { houseStored = null; }
-            checkAbort(signal);
-        }
         let houseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
         if ((parts.pages || parts.book) && settings.houseLocations !== false && settings.photos && env.houseShots) {
             try { houseShots = await env.houseShots(data, houseResearch); } catch { houseShots = null; }

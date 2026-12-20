@@ -57,6 +57,7 @@ import { HOUSES_OPEN_ACTION, satResearchForward, type HousesOpenArgs } from '../
 import { normalizeModal } from './modal-skeleton.js';
 import { helpMark } from './help-mark.js';
 import { isMobile } from '../breakpoints.js';
+import { giftFileHouseResearch } from '../gift-file-research.js';
 
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
 const autoPortraits = createAutoPortraitQueue();
@@ -1204,7 +1205,8 @@ export const housesMethods = uiModule({
         const b = this.houseResearchBridge();
         const cache = b ? houseCache(b.base) : null;
         return (h) => {
-            if (!b) return null;
+            // A gift's app file (1220): the results it carries.
+            if (!b) return giftFileHouseResearch(h.id);
             const row = this.houseResearchRow(h);
             return (row && cache?.get(row.key)) || this.houseResearchRead(h);
         };

@@ -816,14 +816,17 @@ export const giftTreeMethods = uiModule({
      */
     giftResearchOffer(u: GiftUi): { images: GiftResearchImages; fetch: boolean; housesOff: boolean } | null {
         const treeId = DataManager.getCurrentTreeId();
-        const { held } = protectedOf(u);
+        const { data, held } = protectedOf(u);
         const link = this.researchSyncLink()?.link ?? null;
         if (!held.length && !link) return null;
+        // The houses' locations and results (1220): read when the package is made, none while the research does not run.
+        const parts = u.g.settings.parts;
+        const housesOff = !!link && !this.researchBridgeUp(link.id) && (parts.app || parts.pages || parts.book) && collectHouses(data).length > 0;
         if (treeId && !researchImagesPrimed(treeId)) void primeResearchImages(treeId).then(() => { if (ui === u) this.giftRender(); });
         const env = this.researchImagesEnv();
         const fetch = env.mode === 'fetch';
         const list = fetch && held.length ? this.heldImagesListFor(treeId, () => { if (ui === u) this.giftRender(); }) : null;
-        return { images: giftResearchImages(held, treeId, env.head, list), fetch, housesOff: false };
+        return { images: giftResearchImages(held, treeId, env.head, list), fetch, housesOff };
     },
 
     /**
@@ -1560,8 +1563,9 @@ export const giftTreeMethods = uiModule({
             });
             left.appendChild(box);
         }
-        // The houses' locations and maps (spec 145 T10): only for a tree with a house whose location may go out.
-        if (Object.values(u.data.houses ?? {}).some(h => !!h.location && !h.hideLocation)) {
+        // The houses' locations and maps (spec 145 T10): only for a tree with a house whose location may go out, or
+        // whose houses the running research may know the locations of (1220: they go into the package too).
+        if (Object.values(u.data.houses ?? {}).some(h => !!h.location && !h.hideLocation) || (!!this.houseResearchBridge() && treeHasHouses(u.data))) {
             const L = strings.outputHouseLocation;
             const box = el('div', 'gift-house-location');
             box.innerHTML = outputSwitchHtml('gift-house-location', L.housesSwitch, L.dataSwitchHint, s.houseLocations !== false);
@@ -1577,7 +1581,8 @@ export const giftTreeMethods = uiModule({
             left.appendChild(box);
         }
         // The stories of houses with living people (spec 145 T8): for a tree with houses, with the pages or the book; off by default.
-        if ((s.parts.pages || s.parts.book) && treeHasHouses(u.data)) {
+        // The app's file carries the houses' stories too while the research runs (1220).
+        if ((s.parts.pages || s.parts.book || (s.parts.app && !!this.houseResearchBridge())) && treeHasHouses(u.data)) {
             const D = strings.book.dlg;
             const box = el('div', 'gift-house-stories');
             box.innerHTML = outputSwitchHtml('gift-house-stories', D.houseStoriesLiving, D.houseStoriesLivingHint, s.houseStoriesLiving === true);

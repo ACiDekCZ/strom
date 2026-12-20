@@ -30,6 +30,7 @@ import { getCurrentLanguage } from '../strings.js';
 import type { PersonId, StromData } from '../types.js';
 import { uiModule } from './module.js';
 import { imgSrcAttr } from '../image-src.js';
+import { giftFileHouseResearch } from '../gift-file-research.js';
 
 /** The open bubble's key of a house (map-ui's openPoint): never a place's key. */
 export const MAP_HOUSE_BUBBLE = '\u0003house:';
@@ -117,8 +118,10 @@ export const mapHousesMethods = uiModule({
     /** The research's result of a house for its point: the one read, else asked for in the background. */
     mapHouseResearch(house: TreeHouse): HouseResearch | null {
         const b = this.houseResearchBridge();
-        const row = b ? this.houseResearchRow(house) : null;
-        if (!b || !row) return null;
+        // A gift's app file (1220): the result it carries (its location as the package showed it).
+        if (!b) return giftFileHouseResearch(house.id);
+        const row = this.houseResearchRow(house);
+        if (!row) return null;
         const got = houseCache(b.base).get(row.key) ?? null;
         // A house the research has a record of: its result once, again when its row changes.
         const mark = `${row.state}|${row.at ?? ''}`;

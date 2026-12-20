@@ -15705,7 +15705,7 @@ const stringsEN = {
             researchOff: (images: number, houses: boolean) => `The research is not running: ${[
                 images ? `${images} ${plural('en', images, 'source image', 'source images')}` : '',
                 houses ? 'the houses\u2019 locations and research results' : '',
-            ].filter(Boolean).join(' and ')} will not be included; the package\u2019s sources are then without them.`,
+            ].filter(Boolean).join(' and ')} will not be included${images ? '; the package\u2019s sources are then without their images' : ''}.`,
             reliability: 'Fact reliability',
             reliabilityHint: 'The app, pages and book show who stands behind each fact; the cover sheet explains the marks. Default from Settings.',
             zipH: 'Contents of the ZIP file',
@@ -31836,7 +31836,7 @@ const stringsCZ: StringsType = {
             researchOff: (images: number, houses: boolean) => `Výzkum neběží: ${[
                 images ? `${images} ${plural('cs', images, 'obraz pramene', 'obrazy pramenů', 'obrazů pramenů')}` : '',
                 houses ? 'polohy a výsledky výzkumu domů' : '',
-            ].filter(Boolean).join(' ani ')} se do balíčku nepřibalí; prameny v něm budou bez nich.`,
+            ].filter(Boolean).join(' ani ')} se do balíčku nepřibalí${images ? '; prameny v něm budou bez obrazů' : ''}.`,
             reliability: 'Spolehlivost údajů',
             reliabilityHint: 'Aplikace, stránky a kniha ukazují u údajů, kdo za nimi stojí; průvodní list značky vysvětlí. Výchozí podle Nastavení.',
             zipH: 'Obsah souboru ZIP',
@@ -47818,7 +47818,7 @@ const stringsDE: StringsType = {
             researchOff: (images: number, houses: boolean) => `Die Forschung läuft nicht: ${[
                 images ? `${images} ${plural('de', images, 'Quellenbild', 'Quellenbilder')}` : '',
                 houses ? 'Lage und Forschungsergebnisse der Häuser' : '',
-            ].filter(Boolean).join(' sowie ')} ${images === 1 && !houses ? 'kommt' : 'kommen'} nicht ins Paket; die Quellen darin bleiben ohne sie.`,
+            ].filter(Boolean).join(' sowie ')} ${images === 1 && !houses ? 'kommt' : 'kommen'} nicht ins Paket${images ? '; die Quellen darin bleiben ohne Bilder' : ''}.`,
             reliability: 'Verlässlichkeit der Angaben',
             reliabilityHint: 'App, Seiten und Buch zeigen bei den Angaben, wer dahintersteht; das Begleitblatt erklärt die Marken. Standard aus den Einstellungen.',
             zipH: 'Inhalt der ZIP-Datei',

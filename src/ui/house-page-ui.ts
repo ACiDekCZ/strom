@@ -56,6 +56,7 @@ import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-s
 import { houseOutputFilter, houseOutputPeople, housePrivacyContext } from '../house-privacy.js';
 import type { PrivacyMode } from '../privacy.js';
 import { PASTE_FIELDS, pastedImage } from './portrait-editor.js';
+import { giftFileHasHousePictures, giftFileHousePicture, giftFileHouseResearch } from '../gift-file-research.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
 /** The small dialog of Save HTML (spec 151 §7). */
@@ -274,8 +275,10 @@ export const housePageMethods = uiModule({
      */
     housePageResearch(house: TreeHouse, fetch = true): HouseResearch | null {
         const b = this.houseResearchBridge();
-        const row = b ? this.houseResearchRow(house) : null;
-        if (!b || !row) return null;
+        // A gift's app file (1220): the result it carries, as the package showed it.
+        if (!b) return giftFileHouseResearch(house.id);
+        const row = this.houseResearchRow(house);
+        if (!row) return null;
         const rev = this.houseStatesRev();
         const got = read.get(row.key);
         if (got && got.rev === rev) return got.house;
@@ -299,7 +302,8 @@ export const housePageMethods = uiModule({
      */
     houseHasStory(id: string, then?: () => void): boolean {
         const b = this.houseResearchBridge();
-        if (!b || !houseFeature(b.features, 'house.story')) return false;
+        if (!b) return giftFileHouseResearch(id)?.story?.status === 'final';
+        if (!houseFeature(b.features, 'house.story')) return false;
         const house = this.treeHouseOf(id);
         if (!house) return false;
         const row = this.houseResearchRow(house);
@@ -387,7 +391,8 @@ export const housePageMethods = uiModule({
                 ...(b && !researchDeviceState() ? { materialThumb: (sha: string) => this.houseStoredPicture(b.base, sha, 128) } : {}),
                 materialFocus: (m) => { const f = this.houseMaterialFrame(house.id, m); return f ? regionFocus(f) : null; },
             },
-            ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) } : {}),
+            ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) }
+                : !b && giftFileHasHousePictures() ? { storedPicture: giftFileHousePicture } : {}),
         });
         if (portraitOnly) {
             const scroller = overlay.querySelector<HTMLElement>('.pp-body');

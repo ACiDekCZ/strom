@@ -38,6 +38,7 @@ import {
     type HistorySettingsAction, type EffectiveHidden, type PersonHistoryEnv,
 } from '../history.js';
 import { manageSummaries } from '../history-manage.js';
+import { giftFileHistory } from '../gift-file-research.js';
 import {
     fetchBridgeHistory, hideRequestBody, postBridgeHide, postBridgeExperimentsOff, experimentOfSwitch, HISTORY_READ_TIMEOUT_MS,
     postBridgeFirst, postBridgeSkip, postBridgePlace, HISTORY_WRITE_TIMEOUT_MS,
@@ -478,7 +479,7 @@ export const historyMethods = uiModule({
     historyForPerson(personId: string): PersonHistoryView | null {
         if (!SettingsManager.isHistoryLayer()) return null;
         const rid = activeResearchId();
-        if (!rid) return null;
+        if (!rid) return this.giftFileHistoryView(personId);
         if (!cache.has(rid)) {
             void this.ensureHistoryCache(rid).then(() => this.historyChanged());
             return null;
@@ -577,7 +578,12 @@ export const historyMethods = uiModule({
     historyTimelineSource(): { researchId: string; payload: HistoryPayload; queue: readonly HistoryHideOp[]; kinds: HistoryKinds } | undefined {
         if (!SettingsManager.isHistoryLayer()) return undefined;
         const rid = activeResearchId();
-        if (!rid) return undefined;
+        if (!rid) {
+            // A gift's app file (1220): the history it carries, no research to hide anything in.
+            const payload = giftFileHistory();
+            if (!payload || !historyCardShows(payload, {}) || !lifelineChips(DataManager.getCurrentTreeId()).history) return undefined;
+            return { researchId: '', payload, queue: [], kinds: this.historyKindsNow().kinds };
+        }
         if (!cache.has(rid)) {
             void this.ensureHistoryCache(rid).then(() => this.historyChanged());
             return undefined;
@@ -604,6 +610,11 @@ export const historyMethods = uiModule({
         const view = this.historyForPerson(personId);
         if (!view?.history) return undefined;
         const rid = view.researchId;
+        // A gift's app file (1220): the history it carries (none for a living person the package protects).
+        if (!rid) {
+            const payload = giftFileHistory(personId);
+            return payload ? { payload, env: { queue: [], kinds: this.historyKindsNow().kinds } } : undefined;
+        }
         const payload = cache.get(rid);
         if (!payload) return undefined;
         const status = this.researchBridgeUp(rid) ? this.researchStatusOf(rid) : null;
@@ -971,6 +982,18 @@ export const historyMethods = uiModule({
      * §6: the kinds the card shows and whether the place kind is offered
      * (`history.place` in the research's last status, the bridge up or not).
      */
+    /**
+     * A gift's app file (1220): the card's history from the layer the file carries, as the package's pages show it;
+     * none for a living person the package protects, nothing offered of the research (it has none).
+     */
+    giftFileHistoryView(personId: string): PersonHistoryView | null {
+        const payload = giftFileHistory(personId);
+        if (!payload || !historyCardShows(payload, {})) return null;
+        const history = computePersonHistory(DataManager.getData(), personId, payload, lang(), { queue: [], kinds: this.historyKindsNow().kinds });
+        if (history.state.kind === 'noSearch') return null;
+        return { researchId: '', chipOn: lifelineChips(DataManager.getCurrentTreeId()).history, history, canLinkOn: false };
+    },
+
     historyKindsNow(): { kinds: HistoryKinds; placeShown: boolean } {
         const rid = activeResearchId();
         const placeShown = !!rid && (this.researchStatusOf(rid)?.features ?? []).includes(HISTORY_PLACE_FEATURE);

@@ -139,7 +139,7 @@ test.describe('source images only in the research in a gift (1220)', () => {
         const dialog = await guideAtParts(page);
         await expect(dialog.locator('.gift-research-images')).toHaveCount(0);
         await expect(dialog.locator('.gift-research-off'))
-            .toHaveText('The research is not running: 2 source images will not be included; the package\u2019s sources are then without them.');
+            .toHaveText('The research is not running: 2 source images will not be included; the package\u2019s sources are then without their images.');
 
         const sources = await create(page);
         expect(asks).toEqual([]);

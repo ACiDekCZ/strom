@@ -568,7 +568,7 @@ class AppExporterClass {
      * `spool`: the file written there (a large tree's, spool.ts). `reliability`: the
      * facts' marks go with the file (spec 167 §4, the envelope's `reliability`).
      */
-    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: EmbeddedDataEnvelope['giftAlerts'] }): Promise<Blob> {
+    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: EmbeddedDataEnvelope['giftAlerts']; giftResearch?: EmbeddedDataEnvelope['giftResearch'] }): Promise<Blob> {
         if (!this.isBuiltVersion()) throw new Error(strings.export.devModeNotSupported);
         const html = this.getExportHtml();
         const exportId = generateExportId();
@@ -586,6 +586,8 @@ class AppExporterClass {
             ...(opts.reliability ? { reliability: opts.reliability } : {}),
             // The highlighted people's relation to the recipient (spec 189 V3).
             ...(opts.giftAlerts?.relations.length ? { giftAlerts: opts.giftAlerts } : {}),
+            // The research's results of the houses and the history during a life (1220): the file has no research.
+            ...(opts.giftResearch && Object.keys(opts.giftResearch).length ? { giftResearch: opts.giftResearch } : {}),
             // A gift's app always opens in View mode (spec 153 §7, K2.1).
             viewMode: true,
             // Every ancestor shown at each opening (1220).

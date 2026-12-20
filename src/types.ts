@@ -8,6 +8,7 @@
 // src/ids.ts, src/model-values.ts, src/layout-config.ts and src/version.ts
 // (STROM_DATA_VERSION with its history, APP_VERSION).
 import type { HealthReport } from './tree-health.js';
+import type { GiftResearchEnvelope } from './gift-house-research.js';
 import type { LAST_FOCUSED, PARTNERSHIP_CITATION_FIELDS, PERSON_CITATION_FIELDS } from './model-values.js';
 
 // Kept for readers outside the app that take the data version of a checkout
@@ -2861,6 +2862,12 @@ export interface EmbeddedDataEnvelope {
      * Pairs, not a map. Absent: no relation shown (an own tree in view mode, D3).
      */
     giftAlerts?: GiftAlertsEnvelope;
+    /**
+     * What a gift's app takes of the research (1220): its results of the package's houses, the pictures of them it
+     * keeps, the history during a life, as outputs show them (gift-house-research.ts). The file has no research: the
+     * Houses window, the house page, the map and the Timeline read them from here. Absent: none.
+     */
+    giftResearch?: GiftResearchEnvelope;
 }
 
 /** The gift's highlights in the envelope (EmbeddedDataEnvelope.giftAlerts). */

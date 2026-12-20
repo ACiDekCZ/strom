@@ -22,6 +22,7 @@ import { researchActionLabel } from './research-open-mark.js';
 import { showToast } from './toast.js';
 import { uiModule } from './module.js';
 import type { HouseMenuItem } from './houses-ui.js';
+import { giftFileHouseResearch } from '../gift-file-research.js';
 
 const MATERIAL_ID = 'house-material-modal';
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -195,6 +196,8 @@ export const houseMaterialMethods = uiModule({
      */
     houseResearchOf(house: TreeHouse): HouseResearch | null {
         const b = this.houseResearchBridge();
+        // A gift's app file (1220): the result it carries, as the package showed it.
+        if (!b) return giftFileHouseResearch(house.id);
         const row = this.houseResearchRow(house);
         if (!b || !row || !(row.summary.materials || row.summary.events)) return null;
         const rev = this.houseStatesRev();
@@ -214,7 +217,7 @@ export const houseMaterialMethods = uiModule({
 
     /** The research's result of a house read so far (no reading): what an output built now can use. */
     houseResearchRead(house: TreeHouse): HouseResearch | null {
-        if (!this.houseResearchBridge()) return null;
+        if (!this.houseResearchBridge()) return giftFileHouseResearch(house.id);
         const row = this.houseResearchRow(house);
         return row ? detailRead.get(row.key)?.house ?? null : null;
     },

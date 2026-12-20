@@ -380,7 +380,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             researchOff: (images: number, houses: boolean) => `Badanie nie działa: ${[
                 images ? `${images} ${plPl(images, 'obraz źródła', 'obrazy źródeł', 'obrazów źródeł')}` : '',
                 houses ? 'położenie i wyniki badania domów' : '',
-            ].filter(Boolean).join(' ani ')} nie ${houses ? 'trafią' : plPl(images, 'trafi', 'trafią', 'trafi')} do paczki; źródła w niej będą bez nich.`,
+            ].filter(Boolean).join(' ani ')} nie ${houses ? 'trafią' : plPl(images, 'trafi', 'trafią', 'trafi')} do paczki${images ? '; źródła w niej będą bez obrazów' : ''}.`,
             reliability: 'Wiarygodność danych',
             reliabilityHint: 'Aplikacja, strony i księga pokazują przy danych, kto za nimi stoi; list przewodni wyjaśni oznaczenia. Domyślnie według Ustawień.',
             zipH: 'Zawartość pliku ZIP',

@@ -31,6 +31,7 @@ import {
 import { historyKindSvg } from '../history-symbols.js';
 import type { PersonId, StromData } from '../types.js';
 import { uiModule } from './module.js';
+import { giftFileHistoryShielded } from '../gift-file-research.js';
 
 function esc(text: string): string {
     return text
@@ -159,7 +160,9 @@ export const timelineHistoryMethods = uiModule({
         const rev = DataManager.getContentRevision();
         const treeId = DataManager.getCurrentTreeId();
         if (!residences || residences.data !== data || residences.rev !== rev) residences = { data, rev, map: new Map() };
-        const ids = rowIds.filter(id => hasRow(data, id));
+        // A gift's app file (1220): never the history of a living person the package protects.
+        const shielded = giftFileHistoryShielded();
+        const ids = rowIds.filter(id => hasRow(data, id) && !shielded.has(id));
         const lang = getCurrentLanguage();
         const key = JSON.stringify([treeId, rev, src.researchId, src.queue, src.kinds, lang, ids]);
         if (!computed || computed.key !== key || computed.payload !== src.payload || computed.data !== data) {
@@ -187,7 +190,7 @@ export const timelineHistoryMethods = uiModule({
      */
     timelineDetailHistory(personId: string): TimelineDetailHistoryInput | null {
         const src = this.historyTimelineSource();
-        if (!src) return null;
+        if (!src || giftFileHistoryShielded().has(personId)) return null;
         const data = DataManager.getData();
         const rev = DataManager.getContentRevision();
         if (!residences || residences.data !== data || residences.rev !== rev) residences = { data, rev, map: new Map() };
