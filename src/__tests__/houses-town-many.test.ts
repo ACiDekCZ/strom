@@ -47,6 +47,8 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         toasts: [], confirms: [],
         escapeHtml: (t: string) => t,
         houseResearchBridge: () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features }),
+        // No research off (spec 172): without the bridge there is no research at all.
+        researchLiveBadgeState: () => null,
         // Every house researched, none with a story or a point: each action of the town has something to take.
         houseResearchRow: () => ({ state: 'done', summary: {} }),
         housePageResearch: () => null,

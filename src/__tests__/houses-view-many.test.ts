@@ -13,7 +13,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HouseManyResult } from '../house-bridge.js';
 import type { PersonId, StromData } from '../types.js';
-import { villages } from './helpers/houses-view-fixture.js';
+import { villages, withLines } from './helpers/houses-view-fixture.js';
+import { setResearchDeviceState } from '../research-link.js';
 
 const sent = vi.hoisted(() => ({ calls: [] as { kind: string; houses: string[]; opts: Record<string, unknown> }[], replies: [] as unknown[] }));
 vi.mock('../house-bridge.js', async importOriginal => {
@@ -110,7 +111,7 @@ const ok = (o: Partial<Extract<HouseManyResult, { ok: true }>>): HouseManyResult
     ok: true, preview: true, houses: [], alive: [], skipped: [], tasks: 0, made: 0, estimate: { minutes: 0, measured: false }, head: '', parent: '', ...o,
 });
 
-type Item = { key: string; label: string; html?: string; note?: string };
+type Item = { key: string; label: string; html?: string; note?: string; title?: string; off?: boolean; run: () => void };
 
 /** An item's label as read: its markup without tags and the screen reader's ", AI". */
 const text = (i: Item | undefined): string => (i?.html ?? i?.label ?? '').replace(/<span class="research-open-sr">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '').replace(/AI$/, '');
@@ -274,5 +275,86 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         await ask({ shown: true }, 'locate');
         expect(ui.confirms).toHaveLength(0);
         expect(ui.toasts[0]!.startsWith(strings.houses.many.none('locate', true))).toBe(true);
+    });
+    // ==================== §4: the edge states and the devices ====================
+
+    /** The options of "Show" as drawn: their values. */
+    const viewOptions = (): string[] => [...byId.get('houses-view')!.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]!);
+
+    it('§4 without a research: "Show" only the ancestors\' houses and every house (the file\'s lines not offered), no bar ⋯, a town\'s ⋯ only its walk', () => {
+        data = withLines(villages());
+        vi.spyOn(DataManager, 'getData').mockReturnValue(data);
+        ui.features = null;
+        open();
+        expect(viewOptions()).toEqual(['ancestors', 'all']);
+        expect(byId.get('houses-bar-more')!.hidden).toBe(true);
+        expect(barItems()).toEqual([]);
+        expect(townItems('belokamen').every(i => i.key === 'walk')).toBe(true);
+    });
+
+    it('§4 the research off (spec 172): the bar\'s ⋯ and a town\'s ⋯ stay, their research actions greyed with the reason; "Show" keeps the file\'s lines', async () => {
+        data = withLines(villages());
+        vi.spyOn(DataManager, 'getData').mockReturnValue(data);
+        ui.features = null;
+        ui.researchLiveBadgeState = () => ({ kind: 'off', researchId: 'r1', pendWords: '' });
+        open();
+        expect(viewOptions()).toEqual(['ancestors', 'line:G1', 'line:G2', 'all']);
+        expect(byId.get('houses-bar-more')!.hidden).toBe(false);
+        const M = strings.houses.many;
+        const bar = barItems();
+        expect(bar.map(i => i.key)).toEqual(['many-request', 'many-locate', 'find', 'many-story']);
+        expect(text(bar[0])).toBe(M.shown.request(1));
+        expect(bar[0]!.note).toBe('Ancestors’ houses: Radhost Kvitelka · 2 towns');
+        for (const i of [...bar, ...townItems('belokamen').filter(t => t.key !== 'walk')]) {
+            expect(i.off).toBe(true);
+            expect(i.title).toBe(strings.houses.researchOffWhy);
+            // The same mark as when the research runs (the agent's work through the bridge).
+            expect(i.html).toContain('research-ai-badge');
+        }
+        const town = townItems('belokamen');
+        expect(town.filter(i => i.off).map(i => i.key)).toEqual(['many-locate', 'many-request', 'find']);
+        expect(text(town.find(i => i.key === 'many-request'))).toBe(M.requestN(1));
+        // A greyed item does nothing, and the dialog is never asked without the bridge.
+        bar[0]!.run();
+        await ask({ shown: true }, 'request');
+        expect(sent.calls).toHaveLength(0);
+        expect(ui.confirms).toHaveLength(0);
+    });
+
+    it('§4 a tree that cannot change and view mode: no bar ⋯ and no town actions, the research off too; no dialog', async () => {
+        ui.researchLiveBadgeState = () => ({ kind: 'off', researchId: 'r1', pendWords: '' });
+        for (const mode of ['readOnly', 'browse'] as const) {
+            vi.spyOn(DataManager, 'housesReadOnly').mockReturnValue(mode === 'readOnly');
+            vi.spyOn(DataManager, 'isBrowse').mockReturnValue(mode === 'browse');
+            for (const features of [ALL, null]) {
+                ui.features = features;
+                open();
+                expect(byId.get('houses-bar-more')!.hidden).toBe(true);
+                expect(barItems()).toEqual([]);
+                expect(townItems('belokamen')).toEqual([]);
+            }
+            ui.features = ALL;
+            await ask({ shown: true }, 'request');
+            await ask({ townKey: 'belokamen' }, 'locate');
+            expect(sent.calls).toHaveLength(0);
+            expect(ui.confirms).toHaveLength(0);
+        }
+    });
+
+    it('§4 a phone of the home network (the gateway carrying the houses): the actions through the bridge with the AI badge when the gateway lets the agent through, plain otherwise', () => {
+        try {
+            setResearchDeviceState({ origin: 'https://device.test', trees: [], computer: 'Desk', actions: [], features: ['device.houses'] });
+            open();
+            const plain = barItems();
+            expect(plain.map(i => i.key)).toEqual(['many-request', 'many-locate', 'find', 'many-story']);
+            for (const i of [...plain, ...townItems('belokamen').filter(t => t.key !== 'walk')]) expect(i.html).not.toContain('research-ai-badge');
+            setResearchDeviceState({ origin: 'https://device.test', trees: [], computer: 'Desk', actions: ['agent.bridge'], features: ['device.houses'] });
+            for (const i of barItems()) {
+                expect(i.html).toContain('research-ai-badge');
+                expect(i.html).not.toContain('research-open-mark');
+            }
+        } finally {
+            setResearchDeviceState(null);
+        }
     });
 });

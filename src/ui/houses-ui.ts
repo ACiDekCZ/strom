@@ -137,6 +137,11 @@ export interface HouseMenuItem {
     note?: string;
     /** The tooltip. */
     title?: string;
+    /**
+     * Greyed and not run (spec 172 §4, spec 145 T31 §4): a research action while the research is off; `title` says
+     * what waits for it.
+     */
+    off?: boolean;
     run: () => void;
 }
 
@@ -309,7 +314,11 @@ export const housesMethods = uiModule({
         overlay.querySelector('#houses-head-terms')?.after(help);
         // Spec 172: the research off here, the houses' states wait for it (one mark, at the heading).
         help.after(this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', s.researchOffWhy));
-        overlay.addEventListener('researchbadgechange', () => this.renderHousesResearchedChip(this.houseDoneOf()));
+        overlay.addEventListener('researchbadgechange', () => {
+            this.renderHousesResearchedChip(this.houseDoneOf());
+            // The bar's ⋯ follows (spec 145 T31 §4: with the research off its items greyed, not hidden).
+            this.renderHousesBarMore(this.housesShownInView().length > 0);
+        });
         document.body.appendChild(overlay);
         const modal = overlay.querySelector('.modal') as HTMLElement;
         normalizeModal(modal);
@@ -1296,7 +1305,7 @@ export const housesMethods = uiModule({
             run: () => this.openHouseWalk(townKey, opener),
         }] : [];
         const b = this.houseResearchBridge();
-        if (!b) return walk;
+        if (!b) return [...walk, ...this.houseTownOffItems(townKey, inView)];
         const find = houseFeature(b.features, 'house.findPicture');
         const many = HOUSE_MANY_ORDER.filter(k => houseManyFeature(b.features, k));
         if (!find && !many.length) return walk;
@@ -1320,13 +1329,68 @@ export const housesMethods = uiModule({
     },
 
     /**
+     * The tree's research is there but off now (spec 172; spec 145 T31 §4): its actions over many houses stay in the
+     * ⋯ menus, greyed. Not in view mode nor in a tree that cannot change (no action there at all).
+     */
+    housesResearchOff(): boolean {
+        if (DataManager.housesReadOnly() || DataManager.isBrowse() || this.houseResearchBridge()) return false;
+        return !!this.researchLiveBadgeState(DataManager.getCurrentTreeId() ?? '');
+    },
+
+    /** A greyed research action (the research off): its label and mark as when it runs, the title says why. */
+    houseOffItem(key: string, html: string, note?: string): HouseMenuItem {
+        return { key, label: '', html, title: strings.houses.researchOffWhy, off: true, ...(note ? { note } : {}), run: () => {} };
+    },
+
+    /**
+     * A town's research actions with the research off (spec 145 T31 §4): greyed, with the counts the tree knows
+     * itself (the houses of the view over the threshold, those without a point, without a portrait). "Write stories"
+     * waits for the research's states (which house is researched), so it is not offered.
+     */
+    houseTownOffItems(townKey: string, inView?: readonly TreeHouse[]): HouseMenuItem[] {
+        if (!this.housesResearchOff()) return [];
+        const { main } = housesByThreshold(inView ?? this.houseTownInView(townKey));
+        if (!main.length) return [];
+        const M = strings.houses.many;
+        const data = DataManager.getData();
+        const names = state ? housesViewNames(state.view, this.housesHomeName(), state.lines) : null;
+        const noPoint = main.filter(h => !this.houseLocated(h)).length;
+        const noPic = main.filter(h => !data.houses?.[h.id]?.portrait).length;
+        return [
+            ...(noPoint ? [this.houseOffItem('many-locate', researchBridgeActionLabel(M.locateN(noPoint), HOUSE_MANY_MARK.locate))] : []),
+            this.houseOffItem('many-request', researchBridgeActionLabel(M.requestN(main.length), HOUSE_MANY_MARK.request),
+                names ? M.townNote(names.short) : undefined),
+            ...(noPic ? [this.houseOffItem('find', researchBridgeActionLabel(strings.houses.portrait.findTownN(noPic), 'house-picture'))] : []),
+        ];
+    },
+
+    /** The bar's actions with the research off (spec 145 T31 §4): the same four as when it runs, greyed. */
+    housesBarOffItems(): HouseMenuItem[] {
+        if (!state || !this.housesResearchOff()) return [];
+        const houses = this.housesShownInView();
+        const { main } = housesByThreshold(houses);
+        if (!main.length) return [];
+        const M = strings.houses.many;
+        const data = DataManager.getData();
+        const view = this.housesScopeName({ shown: true });
+        const towns = new Set(houses.map(h => h.townKey)).size;
+        const note = state.filter.query.trim() ? M.shown.noteSearch(view) : M.shown.note(view, towns);
+        return [
+            this.houseOffItem('many-request', researchBridgeActionLabel(M.shown.request(main.length), HOUSE_MANY_MARK.request), note),
+            this.houseOffItem('many-locate', researchBridgeActionLabel(M.shown.locate, HOUSE_MANY_MARK.locate)),
+            ...(main.some(h => !data.houses?.[h.id]?.portrait) ? [this.houseOffItem('find', researchBridgeActionLabel(M.shown.find, 'house-picture'))] : []),
+            this.houseOffItem('many-story', researchBridgeActionLabel(M.shown.story, HOUSE_MANY_MARK.story)),
+        ];
+    },
+
+    /**
      * The bar's ⋯ over every house of the view (spec 145 T31 §2.2): the same four actions as a town's ⋯; with "Research
      * the houses shown (N)…" a second line naming the view and its towns (or saying the search does not count).
      */
     housesBarItems(opener?: HTMLElement | null): HouseMenuItem[] {
         if (!state || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
         const b = this.houseResearchBridge();
-        if (!b) return [];
+        if (!b) return this.housesBarOffItems();
         const M = strings.houses.many;
         const houses = this.housesShownInView();
         if (!houses.length) return [];
@@ -1357,14 +1421,16 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * The bar's ⋯ (spec 145 T31 §2.2, §4): only with a research that can do one of its actions, in a tree that can
-     * change, and with a house of the view; hidden otherwise.
+     * The bar's ⋯ (spec 145 T31 §2.2, §4): only with a research that can do one of its actions (or the research off:
+     * its items greyed), in a tree that can change, and with a house of the view; hidden otherwise.
      */
     renderHousesBarMore(any: boolean): void {
         const btn = document.getElementById('houses-bar-more');
         if (!btn) return;
-        const b = any && !DataManager.housesReadOnly() && !DataManager.isBrowse() ? this.houseResearchBridge() : null;
-        btn.hidden = !b || !(houseFeature(b.features, 'house.findPicture') || HOUSE_MANY_ORDER.some(k => houseManyFeature(b.features, k)));
+        const can = any && !DataManager.housesReadOnly() && !DataManager.isBrowse();
+        const b = can ? this.houseResearchBridge() : null;
+        const on = !!b && (houseFeature(b.features, 'house.findPicture') || HOUSE_MANY_ORDER.some(k => houseManyFeature(b.features, k)));
+        btn.hidden = !on && !(can && this.housesResearchOff());
     },
 
     /** The bar's ⋯ opened: its actions over the houses shown. */
@@ -1614,6 +1680,10 @@ export const housesMethods = uiModule({
             else if (it.html) row.innerHTML = it.html;
             else row.textContent = it.label;
             if (it.title) row.title = it.title;
+            if (it.off) {
+                row.classList.add('is-disabled', 'is-off');
+                row.setAttribute('aria-disabled', 'true');
+            }
             menu.appendChild(row);
             rows.push(row);
         };
@@ -1650,6 +1720,8 @@ export const housesMethods = uiModule({
         };
         const run = (row: HTMLElement): void => {
             const it = all.find(x => x.key === row.dataset.action);
+            // A greyed action (the research off) stays as it is: its title says why.
+            if (it?.off) return;
             close(false);
             it?.run();
         };
