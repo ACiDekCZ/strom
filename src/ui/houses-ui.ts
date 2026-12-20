@@ -870,9 +870,13 @@ export const housesMethods = uiModule({
         if (simple) {
             const first = h.personIds[0] ? data.persons[h.personIds[0]] : undefined;
             const line = [first ? shownName(first) : '', yearsText(h)].filter(Boolean).join(' · ');
+            // The house's state only when the research has it at work or done (spec 145 T31 §3.7): "not researched" and
+            // "not known" stay in the detail, the folded list stays quiet.
+            const row = this.houseResearchRow(h);
+            const side = row && row.state !== 'none' ? this.renderHouseStateSlot(h) : '';
             return `
-                <div class="house-row house-simple${open ? ' open' : ''}" data-house="${this.escapeHtml(h.id)}">
-                    ${chev}${pic}${no}<span class="house-main"><span class="l1">${this.escapeHtml(line)}</span></span>${menu}
+                <div class="house-row house-simple${open ? ' open' : ''}${side ? ' has-side' : ''}" data-house="${this.escapeHtml(h.id)}">
+                    ${chev}${pic}${no}<span class="house-main"><span class="l1">${this.escapeHtml(line)}</span></span>${side ? `<span class="house-side">${side}</span>` : ''}${menu}
                 </div>${open ? this.renderHouseDetailHtml(h, detailId) : ''}`;
         }
         const query = foldSearch(state.filter.query.trim());

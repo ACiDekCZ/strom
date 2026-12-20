@@ -3165,6 +3165,18 @@ export const researchOverviewMethods = uiModule({
             this.appendImportAskDetail(detail, w, s);
             return detail;
         }
+        // A house's location the research did not find (spec 145 T31 §3.5): "Set the location by hand…" on the house's
+        // map (no mark: it stays in the app); the point saved there closes the task. Then the item's usual actions.
+        const locateHouse = w.houseDo === 'locate' && w.house && !DataManager.housesReadOnly() && !DataManager.isBrowse()
+            ? this.treeHouseOf(w.house) : null;
+        if (locateHouse) {
+            const actions = el('div', 'research-overview__waiting-actions');
+            const btn = el('button', 'live-waiting-answer house-locate-hand', strings.houses.req.locateHand) as HTMLButtonElement;
+            btn.type = 'button';
+            btn.onclick = (e) => { e.stopPropagation(); this.houseLocateByHand(locateHouse); };
+            actions.appendChild(btn);
+            detail.appendChild(actions);
+        }
         // Images, a website or a check (spec 048 U6): the actions of their kind, an answer written here, the images' state.
         const writes = this.liveWaitingWrites(s);
         // "Retry with the agent" (spec 089 §1.2) stands among the actions of an item without the Deliver block.

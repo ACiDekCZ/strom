@@ -276,4 +276,46 @@ describe('Houses window: the view "Show" (spec 145 T31 §1)', () => {
         sel.onchange!();
         expect(calls.ancestors).toBe(1);
     });
+
+    it('a plain row below the threshold shows the house\'s state only when the research has it at work or done (T31 §3.7)', async () => {
+        const { collectHouses } = await import('../houses.js');
+        open();
+        const plain = collectHouses(data).find(h => !h.overThreshold)!;
+        ui.renderHouseStateSlot = () => '<span class="hs" data-state="queued">queued</span>';
+        const row = (state: string | null): string => {
+            ui.houseResearchRow = () => (state ? { state, summary: {} } : null);
+            return (housesMethods.renderHouseRowHtml as (this: unknown, h: unknown, simple: boolean) => string).call(ui, plain, true);
+        };
+        for (const state of ['queued', 'running', 'done', 'waiting', 'held']) {
+            const html = row(state);
+            expect(html, state).toContain('house-row house-simple has-side');
+            expect(html, state).toContain('<span class="house-side"><span class="hs" data-state="queued">queued</span></span>');
+        }
+        // "Not researched" and "not known to the research" stay in the detail: the folded list stays quiet.
+        for (const state of ['none', null]) {
+            const html = row(state);
+            expect(html, String(state)).not.toContain('has-side');
+            expect(html, String(state)).not.toContain('house-side');
+        }
+    });
+
+    it('a row\'s ⋯ in groups: page and map, the main action, the other research actions, material and own research, the tree\'s changes (T31 §3.3)', async () => {
+        const { collectHouses } = await import('../houses.js');
+        open();
+        const h = collectHouses(data)[0]!;
+        const menu = vi.fn();
+        ui.openHousesMenu = menu;
+        ui.houseOnMapPossible = () => true;
+        ui.houseSplitCandidates = () => [];
+        ui.houseMenuResearchItems = () => ({
+            main: [{ key: 'act-research', label: 'Research the house…' }],
+            sub: [{ key: 'locate', label: 'l' }, { key: 'find-portrait', label: 'f' }, { key: 'locate-hand', label: 'h' }, { key: 'chat', label: 'c' }],
+            own: [{ key: 'attach', label: 'a' }, { key: 'import', label: 'i' }],
+        });
+        (housesMethods.openHouseRowMenu as (this: unknown, b: unknown, h: unknown) => void).call(ui, fakeElement(), h);
+        const groups = menu.mock.calls[0]![2] as { key: string }[][];
+        expect(groups.map(g => g.map(it => it.key))).toEqual([
+            ['page', 'map'], ['act-research'], ['locate', 'find-portrait', 'locate-hand', 'chat'], ['attach', 'import'], ['merge'],
+        ]);
+    });
 });

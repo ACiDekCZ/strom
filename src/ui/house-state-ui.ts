@@ -14,7 +14,7 @@ import { houseGroupIds, type HouseDoneOf } from '../houses-view.js';
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouses, houseCache, houseFeature, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouses, houseCache, houseFeature, houseLocateNotFound, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -84,20 +84,26 @@ export interface HouseStateOf {
  * The badge of a house's research state (empty without a row: the research does not know the house).
  * `answer`: the waiting state carries its "Answer" (the question opens as an item of "Awaiting action").
  * `plain`: a line of words (the place menu's item), without the done tag's ✓.
+ * `unknown`: a house without a row says "not known to the research yet" (spec 145 T31 §3.4: only once the research's
+ * list is read, `houseStatesRead`).
  */
-export function houseStateHtml(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean }): string {
+export function houseStateHtml(row: HouseStateOf | null | undefined,
+    opts: { lang: Language; answer?: boolean; plain?: boolean; unknown?: boolean }): string {
     const html = houseStateBadge(row, opts);
     // The task's number, quiet after the badge while the task is under way (Milan 16 Dec 2026); not in a line of words.
     const code = html && !opts.plain && row && TASK_STATES.has(row.state) ? researchTaskRef(row.task) : null;
     return code ? `${html}<span class="hs-code task-code" title="${esc(strings.live.waitingTask.taskNo)}">${esc(code)}</span>` : html;
 }
 
+/** The detail's other research actions (spec 145 T31 §3.3): the ⋯ item's key → its `data-house-sub`. */
+const HOUSE_DETAIL_SUBS: Readonly<Record<string, string>> = { locate: 'locate', 'find-portrait': 'find', story: 'story', chat: 'chat' };
+
 /** The states of a house with its task under way (queued, at work, waiting, held). */
 const TASK_STATES: ReadonlySet<HouseState> = new Set<HouseState>(['queued', 'running', 'waiting', 'held']);
 
-function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean }): string {
-    if (!row) return '';
+function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean; unknown?: boolean }): string {
     const st = strings.houses.st;
+    if (!row) return opts.unknown ? `<span class="hs is-text" data-state="unknown">${esc(st.unknown)}</span>` : '';
     switch (row.state) {
         case 'none': return `<span class="hs is-text" data-state="none">${esc(st.none)}</span>`;
         case 'queued':
@@ -130,18 +136,21 @@ function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Lan
  * read as queued. '' without the feature (an older research: not known) or with nothing to say. A look task the
  * row's own state already names ("queued: the look of the house") gives no second tag. `located`: the house has a
  * point on the map (the tree's or the research's), a "Location" tag after them, a house not researched or without a
- * research too (drobnosti 18. 12.).
+ * research too (drobnosti 18. 12.). `notFound`: the research looked the location up and did not find it, a house
+ * without a point: "Location not found" in its place (spec 145 T31 §3.5, `houseLocateNotFound`).
  */
 export function houseStoryLookHtml(
     row: Pick<HouseListRow, 'state' | 'look' | 'storyState' | 'lookState'> | null | undefined,
     features: readonly string[] | null | undefined,
     located = false,
+    notFound = false,
 ): string {
     const st = strings.houses.st;
     const tag = (kind: 'story' | 'look' | 'location', value: string, text: string): string =>
         `<span class="hs is-muted" data-${kind}="${value}">${value === 'running' ? '<span class="hs-pulse" aria-hidden="true"></span>' : ''}${esc(text)}</span>`;
     const parts = row && houseFeature(features, 'house.storyState') ? storyLookTags(row, tag) : [];
     if (located) parts.push(tag('location', 'known', st.location));
+    else if (notFound) parts.push(tag('location', 'notFound', st.locationNotFound));
     return parts.length ? `<span class="hs-more">${parts.join('')}</span>` : '';
 }
 
@@ -383,9 +392,11 @@ export const houseStateMethods = uiModule({
         if (DataManager.isBrowse()) return '';
         this.houseStatesSync();
         const row = this.houseResearchRow(house);
-        const html = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true });
-        // The story's and the look's tags (spec 145 T12) under the state, then "Location" of a house with a point.
-        return html + houseStoryLookHtml(row, this.houseResearchBridge()?.features, this.houseLocated(house));
+        const features = this.houseResearchBridge()?.features;
+        const html = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true, unknown: this.houseStatesRead() });
+        // The story's and the look's tags (spec 145 T12) under the state, then "Location" of a house with a point
+        // ("Location not found" of one the research did not find, spec 145 T31 §3.5).
+        return html + houseStoryLookHtml(row, features, this.houseLocated(house), houseLocateNotFound(row, features));
     },
 
     /** The house has a point on the map: the tree's, the research's read so far, or the research placed it (`located`). */
@@ -425,22 +436,61 @@ export const houseStateMethods = uiModule({
         this.showOverviewWaitingItem(questionId);
     },
 
-    /** The research's part of an open row's detail: its state (with "Answer"), its materials and links (§7). */
+    /**
+     * The research's part of an open row's detail (spec 145 T31 §3.3): its state (with "Answer") and main action, the
+     * location not found with "Set the location by hand…" (§3.5), a quiet sentence (what the research does, below the
+     * threshold, a house it does not know, the agent's steps), its other research actions, then its materials and
+     * links (§7).
+     */
     renderHouseResearchDetail(h: TreeHouse): string {
-        if (!this.houseResearchBridge()) return '';
+        const b = this.houseResearchBridge();
+        if (!b) return '';
         const row = this.houseResearchRow(h);
-        const badge = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true }) + this.houseActionHtml(h);
+        const unknown = !row && this.houseStatesRead();
+        const action = this.houseActionHtml(h);
+        const badge = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true, unknown }) + action;
+        const R = strings.houses.req;
+        const notFound = houseLocateNotFound(row, b.features) && !this.houseLocated(h);
+        const locate = notFound
+            ? `<div class="house-research-state"><span class="hs is-wait" data-state="locate-none">${esc(strings.houses.st.locateNone)}</span>`
+                + (this.houseLocateHandOffered(h) ? `<button type="button" class="hs-act house-locate-hand">${esc(R.locateHand)}</button>` : '')
+                + '</div>'
+            : '';
+        const steps = notFound ? row?.summary.locateSteps : undefined;
+        const note = notFound ? (steps ? `${R.locateSteps(steps)} ${R.locateTaskWaits}` : R.locateTaskWaits)
+            : unknown ? (this.houseTreeUnsent() ? R.unknownUnsentShort : R.unknownMissing)
+            : !h.overThreshold ? R.belowShort
+            : action && (!row || row.state === 'none') ? R.whatShort : '';
+        const acts = this.houseSubItems(h).filter(it => HOUSE_DETAIL_SUBS[it.key])
+            .map(it => `<button type="button" class="house-research-act" data-house-sub="${HOUSE_DETAIL_SUBS[it.key]}">${it.html ?? esc(it.label)}</button>`)
+            .join('');
         const more = this.renderHouseMaterialsHtml(h);
         const sensitive = houseSensitiveHtml(h, this.houseResearchOf(h), DataManager.getData(), new Date(),
             { lang: getCurrentLanguage(), readOnly: DataManager.housesReadOnly() });
-        return badge || more || sensitive
-            ? `<div class="house-research">${badge ? `<div class="house-research-state">${badge}</div>` : ''}${sensitive}${more}</div>` : '';
+        const head = (badge ? `<div class="house-research-state">${badge}</div>` : '') + locate
+            + (note ? `<p class="house-research-note">${esc(note)}</p>` : '') + (acts ? `<div class="house-research-acts">${acts}</div>` : '');
+        return head || more || sensitive ? `<div class="house-research">${head}${sensitive}${more}</div>` : '';
     },
 
     /** A click in the detail's research part: true when handled. */
     houseResearchDetailClick(target: HTMLElement, house: TreeHouse): boolean {
-        return this.houseStateSlotClick(target, house) || this.houseActionClick(target) || this.houseRevealClick(target, house)
-            || this.houseMaterialClick(target, house);
+        return this.houseStateSlotClick(target, house) || this.houseActionClick(target) || this.houseSubActClick(target, house)
+            || this.houseRevealClick(target, house) || this.houseMaterialClick(target, house);
+    },
+
+    /** The detail's other research actions and "Set the location by hand…" (spec 145 T31 §3.3, §3.5): true when handled. */
+    houseSubActClick(target: HTMLElement, house: TreeHouse): boolean {
+        if (target.closest('.house-locate-hand')) {
+            const under = target.closest<HTMLElement>('.modal-overlay')?.id;
+            this.houseLocateByHand(house, under || undefined);
+            return true;
+        }
+        const btn = target.closest<HTMLElement>('.house-research-act[data-house-sub]');
+        const sub = btn?.dataset.houseSub;
+        if (!btn || !sub) return false;
+        const key = Object.keys(HOUSE_DETAIL_SUBS).find(k => HOUSE_DETAIL_SUBS[k] === sub);
+        this.houseSubItems(house, btn).find(it => it.key === key)?.run();
+        return true;
     },
 
     /** "Show in outputs" / "Hide in outputs" of a sensitive event: one step of undo. */
