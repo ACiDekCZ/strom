@@ -467,12 +467,12 @@ test('the send preview opens under the research\'s place in the toolbar from the
 });
 
 test.describe('Send answers at the click (1216)', () => {
-    async function amberPill(page: Page, syncDelayMs = 0): Promise<FakeBridge> {
+    async function amberPill(page: Page, syncDelayMs = 0, ged: (head: string) => string = researchGed): Promise<FakeBridge> {
         await page.setViewportSize({ width: 1440, height: 900 });
-        await openResearch(page);
-        const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null }, syncDelayMs });
+        await openResearch(page, { ged: ged(HEAD) });
+        const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null }, syncDelayMs, treeGed: ged(HEAD) });
         bridge.head = NEW_HEAD;
-        bridge.treeGed = researchGed(NEW_HEAD);
+        bridge.treeGed = ged(NEW_HEAD);
         await previewOn(page);
         await editJan(page, 'Praha');
         await poll(page);
@@ -512,7 +512,47 @@ test.describe('Send answers at the click (1216)', () => {
         await expect(send).toHaveCount(0);
         expect(bridge.posts).toHaveLength(1);
     });
+
+    test('a tree of 1,700 people (490): the pill\'s Send shows its state at the click and the preview follows at once, nothing posted', async ({ page }) => {
+        // Measured on such a tree: the state at the click, the preview ~10–30 ms after it, a send's POST ~230 ms; the
+        // minute without an answer came from a send already on its way (the research writing the big tree), which the
+        // previous test covers. The tree is invented: couples in a binary tree, each husband the son of the couple above.
+        await amberPill(page, 0, head => bigResearchGed(850, head));
+        expect(await page.evaluate(() => Object.keys(window.Strom.DataManager.getData().persons).length)).toBe(1700);
+        const at = await page.evaluate(() => {
+            const btn = document.querySelector<HTMLElement>('#research-sync-pill .research-sync-pill-send')!;
+            void window.Strom.UI.researchSendNow({}, btn);
+            return btn.dataset.busy;
+        });
+        expect(at).toBe('busy');
+        await expect(page.locator('#research-changes-panel')).toBeVisible();
+        await expect(page.locator('#research-changes-panel')).toContainText('Jan');
+    });
 });
+
+/** An invented research tree of `couples` couples (2 × couples people); the first husband is Jan, as editJan wants. */
+function bigResearchGed(couples: number, head: string): string {
+    const id = (n: number) => `P${String(n).padStart(4, '0')}`;
+    const depth = (c: number) => Math.floor(Math.log2(c + 1));
+    const men = ['Arvel', 'Brannoc', 'Cedrin', 'Dorwen', 'Elmric', 'Faldo', 'Garrick'];
+    const women = ['Ysolde', 'Maelis', 'Brenna', 'Talwyn', 'Odessa'];
+    const out = ['0 HEAD', '1 SOUR STROM_RESEARCH', '2 NAME Strom Research', '1 DATE 27 SEP 2026', `1 _STROM_TREE ${UUID}`, `1 _STROM_HEAD ${head}`,
+        '1 _STROM_LINKS send open live app setup', '1 CHAR UTF-8', '1 NOTE Quillmore'];
+    for (let c = 0; c < couples; c++) {
+        const y = 1700 + depth(c) * 28;
+        const up = c === 0 ? [] : [`1 FAMC @F${Math.floor((c - 1) / 2) + 1}@`];
+        out.push(`0 @${id(2 * c + 1)}@ INDI`, `1 NAME ${c === 0 ? 'Jan' : men[c % men.length]} /Quillmore${c % 7}/`, '1 SEX M', `1 REFN ${id(2 * c + 1)}`, '2 TYPE strom-research',
+            '1 BIRT', `2 DATE ${1 + (c % 28)} JAN ${y}`, `2 PLAC Tarrowmere ${c % 40}`, `1 FAMS @F${c + 1}@`, ...up);
+        out.push(`0 @${id(2 * c + 2)}@ INDI`, `1 NAME ${women[c % women.length]} /Brightwater${c % 9}/`, '1 SEX F', `1 REFN ${id(2 * c + 2)}`, '2 TYPE strom-research',
+            '1 BIRT', `2 DATE ${2 + (c % 27)} MAR ${y + 2}`, `1 FAMS @F${c + 1}@`);
+    }
+    for (let c = 0; c < couples; c++) {
+        const kids = [2 * c + 1, 2 * c + 2].filter(k => k < couples).map(k => `1 CHIL @${id(2 * k + 1)}@`);
+        out.push(`0 @F${c + 1}@ FAM`, `1 HUSB @${id(2 * c + 1)}@`, `1 WIFE @${id(2 * c + 2)}@`, ...kids);
+    }
+    out.push('0 TRLR');
+    return out.join('\n');
+}
 
 test('after a send that added a person (the research gave its number) the next edit\'s preview lists what will be sent (N58-1)', async ({ page }) => {
     const { openResearch, fakeBridge, poll, editJan, researchGed } = await import('./research-bridge.js');
