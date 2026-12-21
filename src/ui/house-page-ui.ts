@@ -43,6 +43,7 @@ import { PERSON_PAGE_CSS } from '../person-page-css.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { houseStateHtml, withRevealed } from './house-state-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
+import { HOUSE_ADD_ID } from './house-add-ui.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { runBusy } from './busy.js';
 import { WEB_PICTURE_PARALLEL, WEB_PICTURE_TIMEOUT_MS, embedWebPictures, webPictureSources } from '../web-pictures.js';
@@ -266,6 +267,7 @@ export const housePageMethods = uiModule({
     /** Escape: the ⋯ menu first, the name being written next, then the window. False: not the page's. */
     housePageEscape(topId: string | undefined): boolean {
         if (topId === HOUSE_SAVE_ID) { this.closeHouseSaveDialog(); return true; }
+        if (topId === HOUSE_ADD_ID) { this.closeHouseAddDialog(); return true; }
         if (topId !== HOUSE_PAGE_ID) return false;
         const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
         if (menu && !menu.hidden) { this.closeHousePageMenu(true); return true; }
@@ -756,6 +758,16 @@ export const housePageMethods = uiModule({
     /** The focus on a row's name off the tree, after its detail was drawn again (an action, Esc). */
     focusHouseRow(rowId: string | undefined): void {
         if (rowId) overlayEl()?.querySelector<HTMLElement>(`.hp-ext-btn[data-hp-row="${CSS.escape(rowId)}"]`)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * A row of a house was taken into the tree, or the research heard of it (spec 145 T34 §3): its detail closed, the
+     * open page drawn again (the row is the person now); `house` the research's reply, kept for the page.
+     */
+    houseRowLinked(rowId: string, house?: HouseResearch | null): void {
+        if (house) read.set(house.key, { rev: this.houseStatesRev(), house });
+        if (page?.openRow === rowId) delete page.openRow;
+        this.refreshHousePage();
     },
 
     /** A refusal of a house's family or window write in the app's words (spec 145 T34, T35). */

@@ -13,7 +13,7 @@ import { keepImports } from './import-origin.js';
 import { keepTableViews } from './table-views-data.js';
 import {
     keepContacts, keepEventShares, keepLineageOverrides, keepMarriageOrder, keepMarriedSurname, keepNameFormKinds,
-    keepSurnameVariants, keepTitles,
+    keepSurnameVariants, keepTitles, personsPrevToNext,
 } from './research-link.js';
 
 /**
@@ -34,6 +34,6 @@ export function keepTreeOwn(next: StromData, previous: StromData, features: read
     data = keepTableViews(data, previous);
     data = keepEventShares(data, previous, features);
     data = keepContacts(data, previous, features);
-    data = keepHouses(data, previous);
+    data = keepHouses(data, previous, () => personsPrevToNext(data, previous));
     return keepNameFormKinds(data, previous);
 }

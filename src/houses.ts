@@ -14,7 +14,7 @@
  * them; the research's results stay in the research (src/house-bridge.ts).
  */
 
-import type { HouseId, HousePortraitSource, HouseUserData, PersonId, StromData } from './types.js';
+import type { HouseId, HousePortraitSource, HouseRowLink, HouseUserData, PersonId, StromData } from './types.js';
 import { yearOf } from './dates.js';
 import { isPoolRef } from './image-ref.js';
 import { imageMetaOf, isOwnImage } from './image-meta.js';
@@ -656,6 +656,10 @@ export function isHouseId(v: unknown): v is HouseId {
     return typeof v === 'string' && HOUSE_ID_RE.test(v) && v === v.trim();
 }
 
+/** The id of a research row of a house (a holder, a resident), as the research gives it. */
+const HOUSE_ROW_ID_RE = /^[A-Za-z0-9_.:-]{1,40}$/;
+const HOUSE_ROW_RELATIONS = ['sibling', 'parent', 'child', 'partner', 'none'] as const;
+
 /** One house's data as stored, checked: only valid fields, none = null. */
 export function sanitizeHouseUserData(id: HouseId, value: unknown): HouseUserData | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -696,6 +700,18 @@ export function sanitizeHouseUserData(id: HouseId, value: unknown): HouseUserDat
     if (left && typeof left === 'object' && !Array.isArray(left)) {
         const url = houseHttpUrl((left as Record<string, unknown>).source);
         out.privateLeft = url ? { source: url } : {};
+    }
+    // Research rows taken into the tree (spec 145 T34 §3): by the row's id, a person id and the relation chosen.
+    if (v.links && typeof v.links === 'object' && !Array.isArray(v.links)) {
+        const links: Record<string, HouseRowLink> = {};
+        for (const [row, link] of Object.entries(v.links as Record<string, unknown>).slice(0, 2000)) {
+            if (!HOUSE_ROW_ID_RE.test(row) || !link || typeof link !== 'object') continue;
+            const l = link as Record<string, unknown>;
+            if (typeof l.person !== 'string' || !l.person || l.person.length > 100) continue;
+            const relation = HOUSE_ROW_RELATIONS.find(r => r === l.relation);
+            links[row] = { person: l.person as PersonId, ...(relation ? { relation } : {}) };
+        }
+        if (Object.keys(links).length) out.links = links;
     }
     return Object.keys(out).length ? out : null;
 }
@@ -817,9 +833,22 @@ export function sanitizeHouses(value: unknown): Record<HouseId, HouseUserData> |
  * mode, an older app's or research's file without the new lines). Returns
  * `next` itself when nothing is carried.
  */
-export function keepHouses(next: StromData, previous: StromData): StromData {
+export function keepHouses(next: StromData, previous: StromData, persons?: () => ReadonlyMap<string, string>): StromData {
     if (!previous.houses || !Object.keys(previous.houses).length) return next;
     const out = structuredClone(previous.houses) as Record<HouseId, HouseUserData>;
+    // Rows taken into the tree (spec 145 T34 §3) follow their person to its id in `next` (`persons`: previous id →
+    // next id); a person the version no longer has drops its link.
+    let map: ReadonlyMap<string, string> | null = null;
+    for (const [id, entry] of Object.entries(out)) {
+        if (!entry.links) continue;
+        map ??= persons?.() ?? new Map();
+        for (const [row, link] of Object.entries(entry.links)) {
+            const to = map.get(link.person) ?? (next.persons?.[link.person] ? link.person : undefined);
+            if (to) link.person = to as PersonId; else delete entry.links[row];
+        }
+        if (!Object.keys(entry.links).length) delete entry.links;
+        if (!Object.keys(entry).length) delete out[id];
+    }
     const union = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): T[] => [...new Set([...(a ?? []), ...(b ?? [])])];
     for (const [id, theirs] of Object.entries(next.houses ?? {})) {
         const entry: HouseUserData = out[id] ?? {};
@@ -829,6 +858,7 @@ export function keepHouses(next: StromData, previous: StromData): StromData {
         if (theirs.location) entry.location = { ...theirs.location };
         if (theirs.hideLocation) entry.hideLocation = true;
         if (theirs.revealInOutputs?.length) entry.revealInOutputs = union(entry.revealInOutputs, theirs.revealInOutputs);
+        if (theirs.links) entry.links = { ...theirs.links, ...entry.links };
         if (Object.keys(entry).length) out[id] = entry;
     }
     // Told apart wins over joined, whichever side said which.

@@ -38,7 +38,7 @@ import { generationsOf, houseFacts, houseLabel, houseTitle, type HouseFact, type
 import { houseKey } from './places.js';
 import { sortHouses, type HouseDoneOf, type HousesSort } from './houses-view.js';
 import {
-    houseHoldersChronological, houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext,
+    houseHoldersChronological, houseOutputFilter, houseRowPerson, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext,
 } from './house-privacy.js';
 import { type PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
@@ -1106,13 +1106,13 @@ interface HolderView<T> {
 function holdersOf(c: Ctx): HolderView<HouseHolder>[] {
     if (c.out) return c.out.holders;
     return houseHoldersChronological(c.research?.holders ?? [])
-        .map(item => ({ item, personId: c.personOfRef(item.person), living: false, noYears: false }));
+        .map(item => ({ item, personId: houseRowPerson(c.data, c.house.id, c, item), living: false, noYears: false }));
 }
 
 function residentsOf(c: Ctx): HolderView<HouseResident>[] {
     if (c.out) return c.out.residents;
     return houseHoldersChronological(c.research?.residents ?? [])
-        .map(item => ({ item, personId: c.personOfRef(item.person), living: false, noYears: false }));
+        .map(item => ({ item, personId: houseRowPerson(c.data, c.house.id, c, item), living: false, noYears: false }));
 }
 
 function holdersTable(c: Ctx): string {

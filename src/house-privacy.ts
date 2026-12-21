@@ -23,7 +23,7 @@
  * outputs only. `now` comes from the caller (fixed in tests).
  */
 
-import type { HouseUserData, Person, PersonId, StromData } from './types.js';
+import type { HouseId, HouseUserData, Person, PersonId, StromData } from './types.js';
 import type { HouseEvent, HouseHolder, HouseResearch, HouseResident, HouseStoryText } from './house-bridge.js';
 import type { HouseFact, TreeHouse } from './houses.js';
 import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, recentFrom } from './privacy.js';
@@ -81,6 +81,18 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
             return refs.get(ref) ?? null;
         },
     };
+}
+
+/**
+ * The tree's person a holder's or a resident's row of a house is: the research's person (P…), else the person the
+ * row was taken into the tree as ("Add to the tree…", HouseUserData.links, spec 145 T34 §3) while the tree has them.
+ */
+export function houseRowPerson(data: StromData, houseId: string, ctx: Pick<HousePrivacyContext, 'personOfRef'>,
+    item: Pick<HouseHolder | HouseResident, 'id' | 'person'>): PersonId | null {
+    const own = ctx.personOfRef(item.person);
+    if (own) return own;
+    const link = data.houses?.[houseId as HouseId]?.links?.[item.id];
+    return link && data.persons[link.person] ? link.person : null;
 }
 
 /** One of the house's people as an output shows them. */
@@ -216,7 +228,7 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
     const sensitiveHidden = [...sensitive].filter(id => !revealed.has(id));
 
     const holderOf = <T extends HouseHolder | HouseResident>(item: T): HouseOutputHolder<T> | null => {
-        const personId = ctx.personOfRef(item.person);
+        const personId = houseRowPerson(data, house.id, ctx, item);
         const inRecent = yearsOf(item.from, item.to).some(y => y >= from);
         if (personId) {
             const living = ctx.living(personId);

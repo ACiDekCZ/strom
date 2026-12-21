@@ -216,7 +216,8 @@ import { housesMethods } from './houses-ui.js';
 import { houseStateMethods } from './house-state-ui.js';
 import { houseMaterialMethods } from './house-material-ui.js';
 import { houseRequestMethods } from './house-request-ui.js';
-import { housePageMethods } from './house-page-ui.js';
+import { housePageMethods, setHouseFamilyAdd } from './house-page-ui.js';
+import { houseAddMethods } from './house-add-ui.js';
 import { housesGalleryMethods } from './houses-gallery-ui.js';
 import { mapHousesMethods } from './map-houses-ui.js';
 import { placesResearchMethods } from './places-research-ui.js';
@@ -1422,6 +1423,9 @@ Object.assign(UIClass.prototype, houseRequestMethods);
 type HousePageMethods = typeof housePageMethods;
 export interface UIClass extends HousePageMethods {}
 Object.assign(UIClass.prototype, housePageMethods);
+type HouseAddMethods = typeof houseAddMethods;
+export interface UIClass extends HouseAddMethods {}
+Object.assign(UIClass.prototype, houseAddMethods);
 type HousesGalleryMethods = typeof housesGalleryMethods;
 export interface UIClass extends HousesGalleryMethods {}
 Object.assign(UIClass.prototype, housesGalleryMethods);
@@ -1588,3 +1592,5 @@ export const UI = new UIClass();
 setUIGetter(() => UI);
 // The checks of houses read the research's list of houses the UI keeps (spec 145 T9).
 setHouseResearchSource(data => UI.houseValidationResearch(data));
+// "Add to the tree…" of a house's row off the tree opens its dialog (spec 145 T34 §3).
+setHouseFamilyAdd((house, row, research) => UI.showHouseAddDialog(house, row, research));

@@ -17889,6 +17889,20 @@
         #relation-modal .rel-foot-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; margin-left: auto; }
         #relation-modal .rel-foot-btns > [hidden] { display: none !important; }
         @media (max-width: 640px) { #relation-modal .link-button.rel-link-toggle { white-space: normal; min-height: 44px; } }
+        /* "Add to the tree…" of a house's row off the tree (spec 145 T34 §3), over the house page: the name split in two,
+           the residence from–to, the relation (a select in every language) and what is attached. A phone puts the
+           name and the relation's two selects under each other; the residence's from–to stays side by side. */
+        .add-tree-srcs { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere; }
+        .house-add-modal .form-group.half { min-width: 0; }
+        .house-add-modal .form-group.half > input, .house-add-modal .form-group.half > select { width: 100%; min-width: 0; }
+        .house-add-modal .house-add-from { margin: -10px 0 14px; }
+        .house-add-modal .house-add-stay { margin-bottom: 6px; }
+        .house-add-modal .house-add-row, .house-add-modal .rel-from-text { overflow-wrap: anywhere; }
+        .house-add-modal .house-add-attach { margin-bottom: 4px; }
+        @media (max-width: 640px) {
+            .house-add-modal .form-row:not(.house-add-stay) { flex-direction: column; gap: 10px; }
+        }
+        @media (pointer: coarse) { .house-add-modal select { min-height: 44px; } }
         /* A phone (spec 178 §3, §19): Add on top, Add and another under it, Link existing and Cancel side by side. */
         @media (max-width: 640px) {
             #relation-modal .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }

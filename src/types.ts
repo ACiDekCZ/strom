@@ -2358,6 +2358,19 @@ export interface HouseUserData {
      * use only · Source: host ↗"). Never in the tree's own data.
      */
     privateLeft?: { source?: string };
+    /**
+     * Rows of the research's holders and residents taken into the tree (spec 145 T34 §3, "Add to the tree…"): by the
+     * row's id, the person of the tree it is and the relation chosen to the hypothesis' person (`none`: only lived in
+     * the house). The row is that person in the app and in outputs at once; the research hears of it once the person
+     * has its research id (`POST /houses/resident`). Optional, no data version.
+     */
+    links?: Record<string, HouseRowLink>;
+}
+
+/** A research row of a house taken into the tree (HouseUserData.links). */
+export interface HouseRowLink {
+    person: PersonId;
+    relation?: 'sibling' | 'parent' | 'child' | 'partner' | 'none';
 }
 
 /**

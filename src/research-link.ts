@@ -2745,6 +2745,31 @@ function withoutTitleWords(name: string, title: string, end: 'start' | 'end'): s
     return end === 'end' ? words.join(' ').replace(/,+$/, '') : words.join(' ');
 }
 
+/**
+ * Each person of `previous` mapped to the same person in `next` (a version of the research, its own ids), as
+ * keepContacts matches them: by REFN, else by the same id, else (no REFN yet) by matchUnlinkedPersons; a person
+ * with no match is left out. Neither input is changed.
+ */
+export function personsPrevToNext(next: StromData, previous: StromData): Map<string, string> {
+    const out = new Map<string, string>();
+    const nextByRefn = uniqueRefns(next);
+    for (const [refn, prevId] of uniqueRefns(previous)) {
+        const nextId = nextByRefn.get(refn);
+        if (nextId) out.set(prevId, nextId);
+    }
+    let unlinked: Map<string, string> | null = null;
+    const taken = new Set(out.values());
+    for (const [prevId, was] of Object.entries(previous.persons ?? {})) {
+        if (!was || out.has(prevId)) continue;
+        const sameId = next.persons?.[prevId as PersonId] && (!was.refn?.trim() || next.persons[prevId as PersonId].refn?.trim() === was.refn.trim());
+        const nextId = sameId ? prevId : (unlinked ??= matchUnlinkedPersons(next, previous)).get(prevId);
+        if (!nextId || !next.persons?.[nextId as PersonId] || taken.has(nextId)) continue;
+        taken.add(nextId);
+        out.set(prevId, nextId);
+    }
+    return out;
+}
+
 /** Reference numbers that occur exactly once, mapped to their person id. */
 function uniqueRefns(data: StromData): Map<string, PersonId> {
     const seen = new Map<string, PersonId | null>();

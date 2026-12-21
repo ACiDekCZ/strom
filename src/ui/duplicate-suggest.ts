@@ -32,6 +32,8 @@ function esc(text: string): string {
 const config = {
     person: { container: 'duplicate-suggest-person', first: 'input-firstname', last: 'input-lastname', gender: 'input-gender', birth: 'input-birthdate' },
     relation: { container: 'duplicate-suggest-relation', first: 'rel-firstname', last: 'rel-lastname', gender: 'rel-gender', birth: 'rel-birthdate' },
+    // A house's row taken into the tree (spec 145 T34 §3): no birth field.
+    house: { container: 'duplicate-suggest-house', first: 'house-add-first', last: 'house-add-last', gender: 'house-add-gender', birth: 'house-add-birth' },
 } as const;
 
 type SuggestContext = keyof typeof config;
@@ -40,7 +42,7 @@ type SuggestContext = keyof typeof config;
  * The first person the hint shows, per context: saved anyway, the new
  * person's undo pill offers "Merge with {name}…" (spec 178 §10).
  */
-const shownCandidate: Record<SuggestContext, PersonId | null> = { person: null, relation: null };
+const shownCandidate: Record<SuggestContext, PersonId | null> = { person: null, relation: null, house: null };
 
 export const duplicateSuggestMethods = uiModule({
     /** Debounced re-check for the given context (called from input listeners). */
@@ -177,6 +179,7 @@ export const duplicateSuggestMethods = uiModule({
             btn.addEventListener('click', () => {
                 const id = btn.dataset.personId ?? '';
                 if (context === 'person') this.goToSuggestedPerson(id);
+                else if (context === 'house') this.houseAddUseExisting(id);
                 else this.useSuggestedPerson(id);
             });
         });
@@ -194,6 +197,7 @@ export const duplicateSuggestMethods = uiModule({
     notAddSuggestedPerson(context: SuggestContext, personId: string): void {
         const id = personId as PersonId;
         if (!DataManager.getPerson(id)) return;
+        if (context === 'house') { this.houseAddOpenPerson(id); return; }
         this.clearDuplicateSuggest(context);
         if (context === 'person') this.forceCloseModal();
         else this.closeRelationModal();

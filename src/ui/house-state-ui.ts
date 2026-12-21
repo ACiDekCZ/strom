@@ -213,6 +213,8 @@ export const houseStateMethods = uiModule({
             onBridgeStatus((rid, status) => {
                 const b = this.houseResearchBridge();
                 if (!b || b.researchId.toLowerCase() !== rid.toLowerCase()) return;
+                // Rows taken into the tree waiting for the tree's send go to the research (spec 145 T34 §3).
+                void this.flushHouseLinks();
                 const rev = houseStatus(status)?.rev;
                 if (rev && list?.base === b.base && list.rev === rev) return;
                 void this.loadHouseStates(rev);

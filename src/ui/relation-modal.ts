@@ -1070,7 +1070,7 @@ export const relationModalMethods = uiModule({
      * false when the link was refused (nothing is changed then).
      */
     createRelationship(personId: PersonId, newPersonId: PersonId, relationType: RelationType, includePartner?: PersonId,
-        extras?: PartnerExtras): boolean {
+        extras?: PartnerExtras, also?: readonly PersonId[]): boolean {
         const person = DataManager.getPerson(personId);
         if (!person) return false;
         if (!this.canLinkRelation(personId, newPersonId, relationType)) {
@@ -1078,12 +1078,21 @@ export const relationModalMethods = uiModule({
             this.showLinkRefused();
             return false;
         }
-        DataManager.runBatch(null, () => this.createRelationshipInner(person, personId, newPersonId, relationType, includePartner, extras));
+        DataManager.runBatch(null, () => this.createRelationshipInner(person, personId, newPersonId, relationType, includePartner, extras, also));
         return true;
     },
 
+    /**
+     * The relation of a person just made outside this dialog (a house's row taken into the tree, spec 145 T34 §3):
+     * as Add relative links it, the parent case without its other children (no checkboxes of this dialog read).
+     * Returns false when refused (a toast says why, nothing is changed).
+     */
+    applyRelation(personId: PersonId, newPersonId: PersonId, relationType: RelationType): boolean {
+        return this.createRelationship(personId, newPersonId, relationType, undefined, undefined, []);
+    },
+
     createRelationshipInner(person: Person, personId: PersonId, newPersonId: PersonId, relationType: RelationType, includePartner?: PersonId,
-        extras?: PartnerExtras): void {
+        extras?: PartnerExtras, alsoGiven?: readonly PersonId[]): void {
         const treeId = DataManager.getCurrentTreeId();
         // Begin batch if not already started (new person path starts it earlier)
         if (!AuditLogManager.isBatching()) {
@@ -1133,7 +1142,8 @@ export const relationModalMethods = uiModule({
             }
 
             case 'parent': {
-                const also = [...document.querySelectorAll<HTMLInputElement>('#rel-also-children-list input:checked')].map(b => b.value as PersonId);
+                const also = alsoGiven ? [...alsoGiven]
+                    : [...document.querySelectorAll<HTMLInputElement>('#rel-also-children-list input:checked')].map(b => b.value as PersonId);
                 DataManager.addParentChild(newPersonId, personId, undefined, also);
                 const child = DataManager.getPerson(personId);
                 if (child && child.parentIds.length === 2) {
