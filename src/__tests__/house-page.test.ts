@@ -1154,3 +1154,35 @@ describe('house page — "maybe family" and the detail of a row off the tree (sp
         expect([pl.familySummary(3), pl.familySummary(5)]).toEqual(['3 możliwi krewni poza drzewem', '5 możliwych krewnych poza drzewem']);
     });
 });
+
+describe('At a glance: the grid as wide as its cells (1221)', () => {
+    it('one, two or three cells carry their count, four the plain grid; no empty tinted room', () => {
+        const data = dataWithSources();
+        // A house of one person (the snapshot of 21. 12.: a house with "1783" and an empty tinted box beside it).
+        const base = Object.values(data.persons)[0];
+        for (const [id, birthDate] of [['jarohnev', '1783'], ['bezdat', '']] as const) {
+            data.persons[id as PersonId] = {
+                ...structuredClone(base), id: id as PersonId, firstName: id, parentIds: [], childIds: [], partnerships: [], events: [],
+                birthPlace: 'Vranovice', birthAddress: id === 'bezdat' ? 'čp. 45' : 'čp. 44', birthDate, deathPlace: '', deathAddress: '', deathDate: '',
+            };
+        }
+        const seen = new Set<number>();
+        for (const h of collectHouses(data)) {
+            for (const research of [null, fullResearch()]) {
+                const html = buildHousePage(data, h, research, 'app', opts);
+                const m = /<div class="(pp-sum[^"]*)">((?:<div class="pp-sum-cell">.*?<\/div>)+)<\/div><\/section>/.exec(html);
+                if (!m) continue;
+                const n = (m[2].match(/class="pp-sum-cell"/g) ?? []).length;
+                seen.add(n);
+                expect(m[1], `${h.id}: ${n} cells`).toBe(n < 4 ? `pp-sum pp-sum--${n}` : 'pp-sum');
+            }
+        }
+        expect([...seen].some(n => n < 3), `cells seen: ${[...seen]}`).toBe(true);
+    });
+
+    it('the stylesheet has a column count for one and two cells, also on a narrow page', async () => {
+        const { PERSON_PAGE_CSS } = await import('../person-page-css.js');
+        expect(PERSON_PAGE_CSS).toContain('.pp-sum--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+        expect(PERSON_PAGE_CSS.match(/\.pp-sum--1 \{ grid-template-columns: minmax\(0, 1fr\); \}/g)?.length).toBe(3);
+    });
+});

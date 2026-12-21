@@ -158,6 +158,9 @@ span.pp-pdf-name { color: var(--text); }
 /* In brief (§0.3): under the header, 3 or 4 cells. */
 .pp-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: -8px; background: var(--divider); border: 1px solid var(--divider); border-radius: var(--r-lg, 8px); overflow: hidden; }
 .pp-sum--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Fewer cells (a house page may have one or two): the grid as wide as its cells, no empty tinted room (1221). */
+.pp-sum--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pp-sum--1 { grid-template-columns: minmax(0, 1fr); }
 .pp-sum-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; background: var(--surface); }
 .pp-sum-big { font-family: var(--font-serif); font-size: 21px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .pp-sum-lab { font-size: 12.5px; line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; }
@@ -466,6 +469,7 @@ ${PP_MARKS_CSS}.pp .pp-print-only { display: none; }
   .pp-initials--small { width: 52px; height: 52px; font-size: 19px; }
   .pp-sum, .pp-sum--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pp-sum--3 .pp-sum-cell:last-child { grid-column: span 2; }
+  .pp-sum--1 { grid-template-columns: minmax(0, 1fr); }
   .pp-people-row { grid-template-columns: minmax(0, 1fr); }
   .pp-gal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pp-gal-item--wide { grid-column: 1 / -1; }
@@ -504,6 +508,7 @@ ${PP_MARKS_CSS}.pp .pp-print-only { display: none; }
   .pp-initials--small { width: 52px; height: 52px; font-size: 19px; }
   .pp-sum, .pp-sum--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pp-sum--3 .pp-sum-cell:last-child { grid-column: span 2; }
+  .pp-sum--1 { grid-template-columns: minmax(0, 1fr); }
   .pp-people-row { grid-template-columns: minmax(0, 1fr); }
   .pp-gal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pp-gal-item--wide { grid-column: 1 / -1; }

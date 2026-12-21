@@ -821,7 +821,7 @@ function summaryHtml(c: Ctx): string {
     if (years.length) cells.push([String(Math.min(...years)), P.sumOldest]);
     if (!cells.length) return '';
     return `<section class="pp-sec hp-sec hp-sec--sum" id="${housePageSectionId('sum')}" aria-label="${esc(P.sum)}">`
-        + `<div class="pp-sum${cells.length === 3 ? ' pp-sum--3' : ''}">`
+        + `<div class="pp-sum${cells.length < 4 ? ` pp-sum--${cells.length}` : ''}">`
         + cells.map(([big, lab]) => `<div class="pp-sum-cell"><span class="pp-sum-big">${esc(big)}</span><span class="pp-sum-lab">${esc(lab)}</span></div>`).join('')
         + '</div></section>';
 }
