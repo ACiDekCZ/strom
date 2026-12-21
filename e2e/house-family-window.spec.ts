@@ -181,11 +181,11 @@ test.describe('Maybe family (spec 145 T34 §2)', () => {
         await nameBtn(page, 'h2').click();
         const dt = people(page).locator('tr.hp-dt');
         await expect(dt).toHaveCount(1);
-        await expect(dt.locator('.hp-dt-box#hp-dt-h2')).toContainText('sibling · certainty medium');
+        await expect(dt.locator('.hp-dt-box#hp-dt-h2')).toContainText('brother · certainty medium');
         await expect(nameBtn(page, 'h2')).toHaveAttribute('aria-expanded', 'true');
         await nameBtn(page, 'r1').click();
         await expect(dt).toHaveCount(1);
-        await expect(dt.locator('.hp-dt-box#hp-dt-r1')).toContainText('sibling · certainty high');
+        await expect(dt.locator('.hp-dt-box#hp-dt-r1')).toContainText('sister · certainty high');
         await expect(nameBtn(page, 'h2')).toHaveAttribute('aria-expanded', 'false');
         await page.keyboard.press('Escape');
         await expect(dt).toHaveCount(0);
