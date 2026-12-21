@@ -226,9 +226,13 @@ export const housesGalleryMethods = uiModule({
         const name = townName || tree;
         const emptyHtml = `<div class="hg-empty"><p>${esc(G.empty)}</p>${editable
             ? `<button type="button" class="pp-act hg-open-list">${esc(G.openList)} ›</button>` : ''}</div>`;
+        // "maybe family N" on a tile (spec 145 T34): the research's count, only in the app.
+        const familyOf = this.houseFamilyOf();
+        const byId = familyOf ? new Map(collectHouses(DataManager.getData()).map(h => [h.id, h])) : null;
+        const family = familyOf && byId ? (id: HouseId): number => { const h = byId.get(id); return h ? familyOf(h) : 0; } : undefined;
         const article = galleryArticleHtml(model, {
             lang, mode: 'app', name, ...(gal.town ? { town: true } : {}),
-            missing: { walk: editable }, selected: gal.selected, emptyHtml,
+            missing: { walk: editable }, selected: gal.selected, emptyHtml, ...(family ? { family } : {}),
         });
         const tocItems = !gal.town && model.towns.length >= 3 ? galleryTocItems(model) : [];
         const toc = tocItems.length

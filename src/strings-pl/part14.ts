@@ -18,6 +18,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         searchCount: (shown: number, total: number) => `${shown} z ${total}`,
         onlyHistory: 'Tylko z historią',
         researchedOnly: 'Zbadane',
+        familyOnly: 'Z możliwą rodziną',
+        familyTag: (n: number) => `może rodzina ${n}`,
         researchOffWhy: 'Które domy są zbadane, pokaże badanie, gdy będzie działać.',
         pageItem: 'Strona domu',
         researchedMark: 'historia zbadana',
@@ -186,6 +188,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         empty: (q: string) => `Żaden dom nie pasuje do „${q}”.`,
         emptyHistory: 'Żaden dom nie ma historii 2 pokoleń lub 30 lat.',
         emptyResearched: 'Żaden dom nie został jeszcze zbadany.',
+        emptyFamily: 'Żaden dom nie ma możliwej rodziny spoza drzewa.',
         clearSearch: 'Wyczyść wyszukiwanie',
         // spec 145 T31 §1: widok „Pokaż” (domy przodków, domy linii badania, wszystkie domy).
         view: {

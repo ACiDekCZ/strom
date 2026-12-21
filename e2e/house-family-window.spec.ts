@@ -398,6 +398,65 @@ test.describe('Find family outside the tree (spec 145 T34 §4)', () => {
     });
 });
 
+test.describe('"maybe family N" in the Houses window (1221)', () => {
+    /** A second house of the town (čp. 17) without the research's family. */
+    async function secondHouse(page: Page): Promise<void> {
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            const p = (Object.values(dm.getData().persons) as { id: string; firstName: string }[]).find(x => x.firstName !== 'Josef' && x.firstName !== 'Jan')!;
+            dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 17', birthDate: '1860' } as never);
+        });
+    }
+    const row = (page: Page, no: string) => page.locator('#houses-list .house-row').filter({ has: page.locator('.house-no b', { hasText: new RegExp(`^čp.\\s${no}$`) }) });
+
+    test('a house with open hypotheses has the tag, the chip "With maybe family" leaves only such houses', async ({ page }) => {
+        await setup(page);
+        await secondHouse(page);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        const chip = page.locator('#houses-family');
+        await expect(chip).toBeVisible();
+        await expect(chip).toHaveText('With maybe family');
+        // All houses (the ancestors' view leaves čp. 17 out).
+        await page.locator('#houses-view').selectOption('all');
+        // Every house shown first (čp. 17 under "More houses", opened).
+        const more = page.locator('.house-town').filter({ hasText: 'Bělokamen' }).locator('.house-more-h');
+        if (await more.count()) { if (await more.getAttribute('aria-expanded') === 'false') await more.click(); }
+        await expect(row(page, '17')).toHaveCount(1);
+        const tag = row(page, '16').locator('.house-tag--family');
+        await expect(tag).toHaveText('maybe family 2');
+        await expect(tag).toHaveAttribute('title', '2 possible relatives outside the tree');
+        await expect(row(page, '17').locator('.house-tag--family')).toHaveCount(0);
+        await chip.click();
+        await expect(chip).toHaveAttribute('aria-pressed', 'true');
+        await expect(row(page, '17')).toHaveCount(0);
+        await expect(row(page, '16')).toHaveCount(1);
+        await chip.click();
+        await expect(chip).toHaveAttribute('aria-pressed', 'false');
+        await expect(row(page, '17')).toHaveCount(1);
+    });
+
+    test('no open hypothesis (summary.family 0): no tag; the chip shows the empty list with its sentence', async ({ page }) => {
+        const d = detail();
+        (d.summary as Rec).family = 0;
+        await setup(page, { detail: d });
+        await page.evaluate(() => window.Strom.UI.setLanguage('cs' as never));
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await expect(page.locator('#houses-list .house-tag--family')).toHaveCount(0);
+        await page.locator('#houses-family').click();
+        await expect(page.locator('#houses-list .houses-empty')).toContainText('Žádný dům nemá možnou rodinu mimo strom.');
+        await page.locator('.houses-empty-clear').click();
+        await expect(page.locator('#houses-family')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('without house.family: no chip and no tag', async ({ page }) => {
+        await setup(page, { features: [...BASE, ...DECIDE] });
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await expect(page.locator('#houses-list .house-row').first()).toBeVisible();
+        await expect(page.locator('#houses-family')).toBeHidden();
+        await expect(page.locator('#houses-list .house-tag--family')).toHaveCount(0);
+    });
+});
+
 test.describe('German at its widths (spec 145 T33–T35)', () => {
     test('the ⋯ of a house page and of a Houses window row keep their width with the long note of Find family outside the tree', async ({ page }) => {
         await setup(page, { detail: detail({ family: false }), viewport: { width: 1440, height: 900 } });

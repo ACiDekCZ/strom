@@ -16282,6 +16282,8 @@ const stringsEN = {
         searchCount: (shown: number, total: number) => `${shown} of ${total}`,
         onlyHistory: 'With history only',
         researchedOnly: 'Researched',
+        familyOnly: 'With maybe family',
+        familyTag: (n: number) => `maybe family ${n}`,
         researchOffWhy: 'The research shows which houses are researched once it runs.',
         pageItem: 'House page',
         researchedMark: 'history researched',
@@ -16453,6 +16455,7 @@ const stringsEN = {
         empty: (q: string) => `No house matches “${q}”.`,
         emptyHistory: 'No house has a history of 2 generations or 30 years.',
         emptyResearched: 'No house has been researched yet.',
+        emptyFamily: 'No house has possible relatives outside the tree.',
         clearSearch: 'Clear the search',
         // spec 145 T31 §1: the view "Show" (the ancestors' houses, a research line's houses, every house).
         view: {
@@ -32570,6 +32573,8 @@ const stringsCZ: StringsType = {
         searchCount: (shown: number, total: number) => `${shown} z ${total}`,
         onlyHistory: 'Jen s historií',
         researchedOnly: 'Prozkoumané',
+        familyOnly: 'S možnou rodinou',
+        familyTag: (n: number) => `možná rodina ${n}`,
         researchOffWhy: 'Stav prozkoumání domů ukáže výzkum, až poběží.',
         pageItem: 'Stránka domu',
         researchedMark: 'historie prozkoumaná',
@@ -32738,6 +32743,7 @@ const stringsCZ: StringsType = {
         empty: (q: string) => `Žádný dům neodpovídá hledání „${q}“.`,
         emptyHistory: 'Žádný dům nemá historii přes 2 generace nebo 30 let.',
         emptyResearched: 'Žádný dům zatím není prozkoumaný.',
+        emptyFamily: 'Žádný dům nemá možnou rodinu mimo strom.',
         clearSearch: 'Zrušit hledání',
         // spec 145 T31 §1: pohled „Zobrazit“ (domy předků, domy linie výzkumu, všechny domy).
         view: {
@@ -48720,6 +48726,8 @@ const stringsDE: StringsType = {
         searchCount: (shown: number, total: number) => `${shown} von ${total}`,
         onlyHistory: 'Nur mit Geschichte',
         researchedOnly: 'Erforscht',
+        familyOnly: 'Mit möglichen Verwandten',
+        familyTag: (n: number) => `vielleicht verwandt ${n}`,
         researchOffWhy: 'Welche Häuser erforscht sind, zeigt die Forschung, sobald sie läuft.',
         pageItem: 'Hausseite',
         researchedMark: 'Geschichte erforscht',
@@ -48888,6 +48896,7 @@ const stringsDE: StringsType = {
         empty: (q: string) => `Kein Haus passt zur Suche „${q}“.`,
         emptyHistory: 'Kein Haus hat eine Geschichte über 2 Generationen oder 30 Jahre.',
         emptyResearched: 'Noch kein Haus ist erforscht.',
+        emptyFamily: 'Kein Haus hat mögliche Verwandte außerhalb des Stammbaums.',
         clearSearch: 'Suche aufheben',
         // spec 145 T31 §1: die Ansicht „Anzeigen“ (Häuser der Vorfahren, einer Forschungslinie, alle Häuser).
         view: {

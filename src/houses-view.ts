@@ -26,6 +26,13 @@ export const HOUSES_SORTS: readonly HousesSort[] = ['number', 'oldest', 'people'
  */
 export type HouseDoneOf = (house: TreeHouse) => string | null;
 
+/**
+ * The research's count of a house's open hypotheses of the family of those off the tree (spec 145 T34,
+ * `summary.family` of `GET /houses`; rejected and decided ones not counted): 0 none or not said. Without it (no
+ * research with `house.family`, its list not read yet) "maybe family N" and the chip "With maybe family" do nothing.
+ */
+export type HouseFamilyOf = (house: TreeHouse) => number;
+
 export function readHousesSort(v: unknown): HousesSort {
     return HOUSES_SORTS.includes(v as HousesSort) ? v as HousesSort : 'number';
 }
@@ -97,6 +104,8 @@ export interface HousesFilter {
     onlyHistory: boolean;
     /** Only houses the research has done ("Researched"). */
     researched?: boolean;
+    /** Only houses with open hypotheses of the family ("With maybe family", spec 145 T34). */
+    family?: boolean;
     /** One town only (its placeKey), when opened from a town. */
     town?: string;
 }
@@ -195,8 +204,9 @@ const mostOf = (m: ReadonlyMap<string, number>): string =>
  * and its "More houses" count only the houses of the view. `searchTexts` (by house id) saves building them again.
  */
 export function houseTownGroups(houses: readonly TreeHouse[], filter: HousesFilter, sort: HousesSort,
-    searchTexts?: ReadonlyMap<HouseId, string>, lang?: string, doneOf?: HouseDoneOf): HousesListResult {
+    searchTexts?: ReadonlyMap<HouseId, string>, lang?: string, doneOf?: HouseDoneOf, familyOf?: HouseFamilyOf): HousesListResult {
     const researched = !!filter.researched && !!doneOf;
+    const family = !!filter.family && !!familyOf;
     const town = filter.town ? placeKey(filter.town) : '';
     const byTown = new Map<string, TreeHouse[]>();
     let totalTree = 0;
@@ -224,6 +234,7 @@ export function houseTownGroups(houses: readonly TreeHouse[], filter: HousesFilt
         }
         const passing = list.filter(h => (!filter.onlyHistory || h.overThreshold)
             && (!researched || doneOf!(h) !== null)
+            && (!family || familyOf!(h) > 0)
             && houseMatches(h, filter.query, searchTexts?.get(h.id)));
         if (passing.length === 0) continue;
         shown += passing.length;
@@ -247,13 +258,15 @@ export function houseTownGroups(houses: readonly TreeHouse[], filter: HousesFilt
  * chips ("With history", "Researched"), never the search (the text searched does not change what an action takes);
  * one town only with `townKey`. Reads only the houses given (the window's own), nothing collected.
  */
-export function housesActionScope(houses: readonly TreeHouse[], filter: Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched'>,
-    doneOf?: HouseDoneOf | null, townKey?: string): TreeHouse[] {
+export function housesActionScope(houses: readonly TreeHouse[], filter: Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched' | 'family'>,
+    doneOf?: HouseDoneOf | null, townKey?: string, familyOf?: HouseFamilyOf | null): TreeHouse[] {
     const researched = !!filter.researched && !!doneOf;
+    const family = !!filter.family && !!familyOf;
     return houses.filter(h => (!townKey || h.townKey === townKey)
         && (!filter.inView || filter.inView(h))
         && (!filter.onlyHistory || h.overThreshold)
-        && (!researched || doneOf!(h) !== null));
+        && (!researched || doneOf!(h) !== null)
+        && (!family || familyOf!(h) > 0));
 }
 
 /**

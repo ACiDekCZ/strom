@@ -38,6 +38,11 @@ export interface GalleryHtmlOptions {
     housePageHref?: (item: GalleryItem) => string | null;
     /** A file: where an enlargement's Close goes (`#…`). */
     closeHref?: string;
+    /**
+     * The app: a house's open hypotheses of the family (spec 145 T34), its tile's "maybe family N"; never in a file
+     * (no hypothesis goes out).
+     */
+    family?: (id: HouseId) => number;
     /** The app: the house whose tile is selected (Linka). */
     selected?: HouseId | null;
     /** The app: what an empty gallery shows under its hero (§9). */
@@ -62,7 +67,10 @@ function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
     const label = esc(it.label);
     const num = (o.mode === 'file' && o.houseLink?.(it, label)) || `<b>${label}</b>`;
     const name = it.name ? ` · <span class="hg-hn">${esc(it.name)}</span>` : '';
-    const sub = it.view === 'map' ? `<span class="pp-gal-sub"><span class="house-tag">${esc(G.portrait.mapView)}</span></span>` : '';
+    const fam = o.mode === 'app' && o.family ? o.family(it.id) : 0;
+    const tags = (it.view === 'map' ? `<span class="house-tag">${esc(G.portrait.mapView)}</span>` : '')
+        + (fam > 0 ? `<span class="house-tag house-tag--family" title="${esc(G.page.familySummary(fam))}">${esc(G.familyTag(fam))}</span>` : '');
+    const sub = tags ? `<span class="pp-gal-sub">${tags}</span>` : '';
     // The app: the name is a link to the house's page (1221); the picture above it enlarges.
     const cap = o.mode === 'app'
         ? `<a class="hg-page" href="#" data-house="${esc(it.id)}" aria-label="${esc(G.gallery.pageOf(title))}">${num}${name}</a>`

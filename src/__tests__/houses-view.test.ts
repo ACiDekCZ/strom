@@ -185,6 +185,18 @@ describe('the houses an action over the view takes (spec 145 T31 §2.1)', () => 
         expect(ids(housesActionScope(houses, withSearch))).toEqual(['belokamen|16', 'hvozdnice|5']);
     });
 
+    it('"With maybe family" (spec 145 T34): the houses with open hypotheses of the family, nothing without the research\'s count', () => {
+        const familyOf = (h: { id: string }): number => (h.id === 'belokamen|16' ? 2 : 0);
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: false, family: true }, null, undefined, familyOf))).toEqual(['belokamen|16']);
+        expect(ids(housesActionScope(houses, { inView, onlyHistory: false, family: true }, null, undefined, null))).toEqual(['belokamen|16', 'hvozdnice|5']);
+        // The list as the action: one town left with a house below the threshold passing (shown under "More houses").
+        const below = (h: { id: string }): number => (h.id === 'hvozdnice|5' ? 1 : 0);
+        const r = houseTownGroups(houses, { query: '', onlyHistory: false, family: true }, 'number', undefined, 'en', undefined, below);
+        expect(r.shown).toBe(1);
+        expect(r.groups.map(g => [...g.houses, ...g.more].map(h => h.id))).toEqual([['hvozdnice|5']]);
+        expect(houseTownGroups(houses, { query: '', onlyHistory: false, family: true }, 'number', undefined, 'en').shown).toBe(houses.length);
+    });
+
     it('split by the threshold: the houses over it, those below only when asked; none over it: those below', () => {
         const split = housesByThreshold(housesActionScope(houses, { inView, onlyHistory: false }));
         expect(ids(split.main)).toEqual(['belokamen|16']);

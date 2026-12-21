@@ -281,6 +281,18 @@ describe('an output\'s gallery = its house pages (§7)', () => {
         }
     });
 
+    it('"maybe family N" on a tile (spec 145 T34): in the app with the research\'s count, never in a file', () => {
+        const data = tree();
+        const app = galleryModel(data, collectHouses(data), { lang: 'cs' });
+        const first = app.towns[0].items[0].id;
+        const family = (id: string): number => (id === first ? 2 : 0);
+        const html = galleryArticleHtml(app, { lang: 'cs', mode: 'app', name: 'Strom', family });
+        expect(html.match(/house-tag--family/g)?.length).toBe(1);
+        expect(html).toContain('title="2 možní příbuzní mimo strom">možná rodina 2</span>');
+        expect(galleryArticleHtml(app, { lang: 'cs', mode: 'file', name: 'Strom', family })).not.toContain('house-tag--family');
+        expect(galleryArticleHtml(app, { lang: 'cs', mode: 'app', name: 'Strom' })).not.toContain('house-tag--family');
+    });
+
     it('no gallery page without house pictures in the output, and no link to one', () => {
         for (const extra of [{ photos: 'none' }, { houses: 'mention' }]) {
             const s = set(tree(), extra);

@@ -21,7 +21,7 @@ import {
 import {
     houseFormerNumbers, houseGroupIds, houseInView, houseMatches, houseSearchText, houseTownGroups, housesActionScope, housesByThreshold,
     housesViewSet, mergeHouseChanges,
-    readHousesSort, splitHouseChanges, type HouseDoneOf, type HousesFilter, type HousesSort, type HousesView, type HousesViewSet,
+    readHousesSort, splitHouseChanges, type HouseDoneOf, type HouseFamilyOf, type HousesFilter, type HousesSort, type HousesView, type HousesViewSet,
     type HouseTownGroup,
 } from '../houses-view.js';
 import { encodeHousesView, housesViewMemoryKey, loadHousesView, parseHousesView, saveHousesView } from '../houses-view-memory.js';
@@ -348,6 +348,7 @@ export const housesMethods = uiModule({
         help.after(this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', s.researchOffWhy));
         overlay.addEventListener('researchbadgechange', () => {
             this.renderHousesResearchedChip(this.houseDoneOf());
+            this.renderHousesFamilyChip(this.houseFamilyOf());
             // The bar's ⋯ follows (spec 145 T31 §4: with the research off its items greyed, not hidden).
             this.renderHousesBarMore(this.housesShownInView().length > 0);
         });
@@ -369,6 +370,7 @@ export const housesMethods = uiModule({
             <span class="houses-town-chip-host"></span>
             <button type="button" class="places-chip sel-opt houses-history-chip" id="houses-only-history" aria-pressed="false">${this.escapeHtml(s.onlyHistory)}</button>
             <button type="button" class="places-chip sel-opt houses-researched-chip" id="houses-researched" aria-pressed="false" hidden>${this.escapeHtml(s.researchedOnly)}</button>
+            <button type="button" class="places-chip sel-opt houses-family-chip" id="houses-family" aria-pressed="false" hidden>${this.escapeHtml(s.familyOnly)}</button>
             <select class="places-sort" id="houses-sort" aria-label="${this.escapeHtml(s.sortLabel)}" title="${this.escapeHtml(s.sortLabel)}">
                 ${([['number', s.sortNumber], ['oldest', s.sortOldest], ['people', s.sortPeople], ['researched', s.sortResearched]] as const)
                     .map(([v, label]) => `<option value="${v}"${v === 'researched' ? ' hidden disabled' : ''}>${this.escapeHtml(label)}</option>`).join('')}
@@ -510,6 +512,14 @@ export const housesMethods = uiModule({
             state.shown.clear();
             this.renderHousesList();
         };
+        // "With maybe family" (spec 145 T34): the houses with open hypotheses of the family of those off the tree.
+        const family = overlay.querySelector('#houses-family') as HTMLButtonElement;
+        family.onclick = () => {
+            if (!state) return;
+            state.filter.family = !state.filter.family;
+            state.shown.clear();
+            this.renderHousesList();
+        };
         // The bar's ⋯ (spec 145 T31 §2.2): the actions over every house of the view.
         const barMore = overlay.querySelector('#houses-bar-more') as HTMLButtonElement | null;
         if (barMore) barMore.onclick = () => this.openHousesBarMenu(barMore);
@@ -572,6 +582,7 @@ export const housesMethods = uiModule({
             state.filter.query = '';
             state.filter.onlyHistory = false;
             state.filter.researched = false;
+            state.filter.family = false;
             const input = document.getElementById('houses-filter') as HTMLInputElement | null;
             if (input) input.value = '';
             this.renderHousesList();
@@ -667,13 +678,15 @@ export const housesMethods = uiModule({
         const lang = getCurrentLanguage();
         // "Researched" and "Recently researched": only with the research's houses (their states).
         const doneOf = this.houseDoneOf();
+        // "maybe family N" and "With maybe family": only with a research that counts them (spec 145 T34).
+        const familyOf = this.houseFamilyOf();
         // The view first (spec 145 T31 §1.1): its people were worked out when it was chosen, here only looked up.
         const view = state.view;
         const viewSet = state.viewSet;
         const filter: HousesFilter = view.kind === 'all' ? { ...state.filter, view }
             : { ...state.filter, view, inView: (h: TreeHouse) => houseInView(h, view, viewSet) };
         const result = houseTownGroups(state.houses, filter, doneOf ? state.sort : (state.sort === 'researched' ? 'number' : state.sort),
-            state.texts, lang, doneOf ?? undefined);
+            state.texts, lang, doneOf ?? undefined, familyOf ?? undefined);
         const V = s.view;
         const names = housesViewNames(view, this.housesHomeName(), state.lines);
         const ids = state.filter.town || result.groups.length ? this.placeIdentitiesNowSafe(result.groups.map(g => g.townKey)) : new Map<string, string>();
@@ -686,6 +699,7 @@ export const housesMethods = uiModule({
         const chip = document.getElementById('houses-only-history');
         chip?.setAttribute('aria-pressed', String(state.filter.onlyHistory));
         this.renderHousesResearchedChip(doneOf);
+        this.renderHousesFamilyChip(familyOf);
         const sort = document.getElementById('houses-sort') as HTMLSelectElement | null;
         if (sort) {
             const opt = sort.querySelector<HTMLOptionElement>('option[value="researched"]');
@@ -735,7 +749,7 @@ export const housesMethods = uiModule({
         if (galleryBtn) galleryBtn.hidden = !state.pics;
         // The houses the actions take (spec 145 T31 §2.1): the view and the chips, not the search; one pass for every
         // town, from the window's own houses (nothing collected for a drawing of the list, 1214).
-        const scope = housesActionScope(state.houses, filter, doneOf);
+        const scope = housesActionScope(state.houses, filter, doneOf, undefined, familyOf);
         const scopeByTown = new Map<string, TreeHouse[]>();
         for (const h of scope) {
             const town = scopeByTown.get(h.townKey);
@@ -754,7 +768,9 @@ export const housesMethods = uiModule({
                     <div class="houses-empty-btns">${btn('houses-empty-all', V.showAll)}</div></div>`;
                 return;
             }
-            const text = q ? (names ? V.emptyQuery(names.gen, q) : s.empty(q)) : doneOf && state.filter.researched ? s.emptyResearched : s.emptyHistory;
+            const text = q ? (names ? V.emptyQuery(names.gen, q) : s.empty(q))
+                : doneOf && state.filter.researched ? s.emptyResearched
+                : familyOf && state.filter.family ? s.emptyFamily : s.emptyHistory;
             // Clearing the search and the chips keeps the view; "Search all houses" switches the view and keeps the search.
             list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
                 <div class="houses-empty-btns">${btn('houses-empty-clear', s.clearSearch)}${names ? btn('houses-empty-all', q ? V.searchAll : V.showAll) : ''}</div></div>`;
@@ -800,6 +816,23 @@ export const housesMethods = uiModule({
         }
     },
 
+    /** The chip "With maybe family" (spec 145 T34): only with a research that counts the houses' open hypotheses. */
+    renderHousesFamilyChip(familyOf: HouseFamilyOf | null): void {
+        if (!state) return;
+        const chip = document.getElementById('houses-family');
+        if (!chip) return;
+        chip.hidden = !familyOf;
+        chip.setAttribute('aria-pressed', String(!!familyOf && !!state.filter.family));
+    },
+
+    /** "maybe family N" of a house (spec 145 T34): the research's count of its open hypotheses, nothing without one. */
+    houseFamilyTagHtml(h: TreeHouse, familyOf: HouseFamilyOf | null): string {
+        const n = familyOf ? familyOf(h) : 0;
+        if (n <= 0) return '';
+        const s = strings.houses;
+        return `<span class="house-tag house-tag--family" title="${this.escapeHtml(s.page.familySummary(n))}">${this.escapeHtml(s.familyTag(n))}</span>`;
+    },
+
     /** Today's district of the towns, from the research's place records (none without them). */
     placeIdentitiesNowSafe(townKeys: readonly string[]): Map<string, string> {
         const out = new Map<string, string>();
@@ -823,7 +856,8 @@ export const housesMethods = uiModule({
         const s = strings.houses;
         const closed = state.closedTowns.has(g.townKey);
         // A search or "Researched" (the houses done may all be below the threshold): the town's count of hits.
-        const searching = !!state.filter.query.trim() || (!!state.filter.researched && !!this.houseDoneOf());
+        const searching = !!state.filter.query.trim() || (!!state.filter.researched && !!this.houseDoneOf())
+            || (!!state.filter.family && !!this.houseFamilyOf());
         const full = [district, s.townMeta(g.withHistory, g.numbers, g.persons)].filter(Boolean).join(' · ');
         const short = s.townMetaShort(g.withHistory, g.numbers);
         const meta = searching ? [district, s.searchCount(g.houses.length + g.more.length, g.total)].filter(Boolean).join(' · ') : full;
@@ -832,7 +866,7 @@ export const housesMethods = uiModule({
         const rest = g.houses.length - Math.min(limit, g.houses.length);
         // "Researched": the houses done below the threshold shown too (the chip asks for every one of them).
         const moreOpen = state.moreOpen.has(g.townKey) || (searching && g.houses.length === 0)
-            || (!!state.filter.researched && !!this.houseDoneOf());
+            || (!!state.filter.researched && !!this.houseDoneOf()) || (!!state.filter.family && !!this.houseFamilyOf());
         const moreLimit = state.shown.get(`${g.townKey}\u0000more`) ?? HOUSES_BATCH;
         const more = g.more.length ? `
             <div class="house-more">
@@ -911,13 +945,14 @@ export const housesMethods = uiModule({
         if (simple) {
             const first = h.personIds[0] ? data.persons[h.personIds[0]] : undefined;
             const line = [first ? shownName(first) : '', yearsText(h)].filter(Boolean).join(' · ');
+            const fam = this.houseFamilyTagHtml(h, this.houseFamilyOf());
             // The house's state only when the research has it at work or done (spec 145 T31 §3.7): "not researched" and
             // "not known" stay in the detail, the folded list stays quiet.
             const row = this.houseResearchRow(h);
             const side = row && row.state !== 'none' ? this.renderHouseStateSlot(h) : '';
             return `
                 <div class="house-row house-simple${open ? ' open' : ''}${side ? ' has-side' : ''}" data-house="${this.escapeHtml(h.id)}">
-                    ${chev}${pic}${no}<span class="house-main"><span class="l1">${this.escapeHtml(line)}</span></span>${side ? `<span class="house-side">${side}</span>` : ''}${menu}
+                    ${chev}${pic}${no}<span class="house-main"><span class="l1">${this.escapeHtml(line)}${fam}</span></span>${side ? `<span class="house-side">${side}</span>` : ''}${menu}
                 </div>${open ? this.renderHouseDetailHtml(h, detailId) : ''}`;
         }
         const query = foldSearch(state.filter.query.trim());
@@ -931,12 +966,13 @@ export const housesMethods = uiModule({
             return `<span class="house-tag">${this.escapeHtml(m.sex === 'f' ? s.marriedInF : s.marriedInM)} <span class="nm">${this.escapeHtml(shownName(p))}</span></span>`;
         }).filter(Boolean);
         const side = this.renderHouseStateSlot(h);
+        const fam = this.houseFamilyTagHtml(h, this.houseFamilyOf());
         return `
             <div class="house-row${open ? ' open' : ''}${side ? ' has-side' : ''}" data-house="${this.escapeHtml(h.id)}">
                 ${chev}${pic}${no}
                 <span class="house-main">
                     <span class="l1"><span class="per">${this.escapeHtml(yearsText(h))}</span> <span class="seq">${seq}</span></span>
-                    <span class="l2"><span class="l2-n">${this.escapeHtml(`${s.persons(h.persons)} · ${s.generations(h.generations)}`)}</span>${married.join('')}</span>
+                    <span class="l2"><span class="l2-n">${this.escapeHtml(`${s.persons(h.persons)} · ${s.generations(h.generations)}`)}</span>${fam}${married.join('')}</span>
                 </span>
                 ${side ? `<span class="house-side">${side}</span>` : ''}
                 ${menu}
@@ -1245,13 +1281,14 @@ export const housesMethods = uiModule({
     },
 
     /** The window's view and chips as the actions take them (spec 145 T31 §2.1): never its search. */
-    housesActionFilter(): Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched'> {
+    housesActionFilter(): Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched' | 'family'> {
         if (!state) return { onlyHistory: false };
         const view = state.view;
         const viewSet = state.viewSet;
         return {
             onlyHistory: state.filter.onlyHistory,
             ...(state.filter.researched ? { researched: true } : {}),
+            ...(state.filter.family ? { family: true } : {}),
             ...(view.kind === 'all' ? {} : { inView: (h: TreeHouse) => houseInView(h, view, viewSet) }),
         };
     },
@@ -1262,13 +1299,13 @@ export const housesMethods = uiModule({
      */
     houseTownInView(townKey: string): TreeHouse[] {
         if (!state) return this.houseTownAll(townKey);
-        return housesActionScope(state.houses, this.housesActionFilter(), this.houseDoneOf(), townKey);
+        return housesActionScope(state.houses, this.housesActionFilter(), this.houseDoneOf(), townKey, this.houseFamilyOf());
     },
 
     /** Every house of the view the bar's ⋯ takes (spec 145 T31 §2.1): the view and the chips across the towns, not the search. */
     housesShownInView(): TreeHouse[] {
         if (!state) return [];
-        return housesActionScope(state.houses, this.housesActionFilter(), this.houseDoneOf());
+        return housesActionScope(state.houses, this.housesActionFilter(), this.houseDoneOf(), undefined, this.houseFamilyOf());
     },
 
     /** The houses of a scope of an action over many houses. */

@@ -10,11 +10,11 @@ import { strings, getCurrentLanguage, type Language } from '../strings.js';
 import { collectHouses, houseKeyMoves, houseTitle, type TreeHouse } from '../houses.js';
 import { houseOfQuestion, houseTaskView, type HouseTaskView } from '../house-tasks.js';
 import { researchTaskRef, type LiveQueueItem } from '../research-link.js';
-import { houseGroupIds, type HouseDoneOf } from '../houses-view.js';
+import { houseGroupIds, type HouseDoneOf, type HouseFamilyOf } from '../houses-view.js';
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouse, fetchHouses, houseCache, houseFeature, houseLocateNotFound, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseFeature, houseLocateNotFound, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -301,6 +301,19 @@ export const houseStateMethods = uiModule({
             const row = this.houseResearchRow(h);
             return row?.state === 'done' ? row.at ?? '' : null;
         };
+    },
+
+    /**
+     * The houses' open hypotheses of the family (spec 145 T34, `summary.family`) for the Houses window's "maybe family
+     * N" and its chip "With maybe family", the house gallery's tiles too; null without a research that says them
+     * (`house.family`) or before its list is read.
+     */
+    houseFamilyOf(): HouseFamilyOf | null {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.family')) return null;
+        this.houseStatesSync();
+        if (list?.base !== b.base) return null;
+        return h => houseFamilyCount(b.features, this.houseResearchRow(h)) ?? 0;
     },
 
     /** The research's row of `GET /houses` by its key, else by its record (A…), or null (not read yet). */

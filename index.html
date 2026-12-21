@@ -8161,6 +8161,8 @@
             display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 6px; border: 1px solid var(--border); white-space: nowrap;
             border-radius: var(--r-tag); background: var(--surface-2); font-size: 11.5px; line-height: 18px; color: var(--text-light);
         }
+        /* The house gallery's tile (spec 145 T34): "maybe family N" beside "View from above". */
+        .pp-gal--houses .pp-gal-sub .house-tag + .house-tag { margin-left: 4px; }
         .house-tag .nm { font-family: var(--font-serif); color: var(--text); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .house-side { grid-column: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; min-width: 0; }
         /* The research's state of a house (spec 030 §2): a tag, a quiet text or a note; "Answer" as a link. */
@@ -8464,6 +8466,7 @@
             .house-simple .house-main { display: flex; grid-column: 1 / 3; grid-row: 2; }
             .house-simple > .house-side { grid-row: 2; }
             .house-simple .house-main .l1 { display: block; }
+            .house-simple .house-main .l1 .house-tag { margin-left: 6px; vertical-align: 1px; }
             /* The portrait (spec 145 T14 §7) 28 px beside both lines of the row, 20 px beside a plain one. */
             .houses-pics .house-row { grid-template-columns: 28px minmax(0, 1fr) auto auto; grid-template-areas: "pic no per more" "pic main main side"; }
             .houses-pics .house-row > .house-pic { grid-area: pic; grid-row: 1 / 3; width: 28px; height: 28px; align-self: start; }
