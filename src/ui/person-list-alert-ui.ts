@@ -25,6 +25,8 @@ import { selectionGroup } from './view-selection-ui.js';
 import { shownName } from '../person-name.js';
 import { cardYears } from '../card-fields.js';
 import { uiModule } from './module.js';
+import { flashRecLight, REC_BTN_ID, requestRecLight } from './rec-light.js';
+import { tourHashScope } from '../browse-start.js';
 
 const DIALOG_ID = 'person-list-alert';
 
@@ -128,8 +130,10 @@ function panelTrigger(pid: PersonId, where: AlertCtx['where']): HTMLElement | nu
         ?? document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${id}"]`);
 }
 
+type Recommended = { lists: (AlertTourList & { people: PersonId[] })[]; n: number };
+
 /** The lists for recipients in view mode (spec 189 §11) with their people, and how many people in all. */
-function recommended(): { lists: (AlertTourList & { people: PersonId[] })[]; n: number } {
+export function recommended(): Recommended {
     if (!DataManager.isBrowse()) return { lists: [], n: 0 };
     const index = DataManager.getLineageIndex();
     const lists = alertLists(DataManager.getPersonLists(), { mode: 'browse', where: 'card' })
@@ -246,9 +250,69 @@ function tourIndexOf(steps: readonly AlertTourStep[], at: PersonId | number | un
 }
 
 const REC_ID = 'ua-rec';
-const REC_BTN_ID = 'ua-rec-btn';
-const REC_HL_MS = 4000;
-let recHlTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * What "Recommended" offers, shared by its panel and the recipient's start
+ * (1221 §1): the lists, whether there are more, the range of the tour of them
+ * all (one list: its own) and where that tour stopped last time.
+ */
+export interface RecommendBlock {
+    rec: Recommended;
+    many: boolean;
+    scope: AlertTourScope;
+    resume: number | null;
+}
+
+export function recommendBlock(): RecommendBlock | null {
+    const rec = recommended();
+    if (rec.n === 0) return null;
+    const many = rec.lists.length > 1;
+    const scope: AlertTourScope = many ? 'all' : rec.lists[0].list.id;
+    return { rec, many, scope, resume: tourResumeOf(scope, alertTourSteps(rec.lists, scope)) };
+}
+
+function recommendGoList(list: PersonList, n: number): string {
+    const a = strings.lists.alert;
+    return `<button type="button" class="ua-rec-go" data-rec="list" data-list="${esc(list.id)}" aria-label="${esc(a.tourListAria(listDisplayName(list), n))}">${esc(a.tourList)}</button>`;
+}
+
+/**
+ * More lists: a row per list (symbol, name, count, its own tour); one list: none.
+ * The panel's names jump to the list's part (buttons); the start's are text.
+ */
+export function recommendOverviewHtml(b: RecommendBlock, names: 'button' | 'text'): string {
+    if (!b.many) return '';
+    return `<div class="ua-rec-ov" role="list">` + b.rec.lists.map(({ list, people }) =>
+        `<div class="ua-rec-ov-r" role="listitem">${alertSymbolHtml(list.alert!.symbol)}`
+        + (names === 'button'
+            ? `<button type="button" class="ua-rec-ov-name" data-rec="show" data-list="${esc(list.id)}">${esc(listDisplayName(list))}</button>`
+            : `<span class="ua-rec-ov-name">${esc(listDisplayName(list))}</span>`)
+        + `<span class="ua-rec-cnt">${people.length}</span>${recommendGoList(list, people.length)}</div>`).join('') + '</div>';
+}
+
+/**
+ * The tour of them all (one list: its tour), or where the last one stopped
+ * (1221 §2) with "Continue from N" / "From the start". `primary`: the panel's
+ * main button; the start keeps its buttons secondary (Browse is its primary).
+ */
+export function recommendStartHtml(b: RecommendBlock, primary: boolean): string {
+    const a = strings.lists.alert;
+    const main = primary ? 'primary' : 'secondary';
+    return b.resume !== null
+        ? `<p class="ua-rec-resume">${esc(a.tourLast(b.resume + 1))}</p><div class="ua-rec-resume-row">`
+            + `<button type="button" class="${main} ua-rec-tour" data-rec="resume">${esc(a.tourResume(b.resume + 1))}</button>`
+            + `<button type="button" class="secondary ua-rec-restart" data-rec="restart">${esc(a.tourRestart)}</button></div>`
+        : `<button type="button" class="${main} ua-rec-tour" data-rec="tour">${esc(b.many ? a.tourAll(b.rec.n) : a.tourStart(b.rec.n))}</button>`;
+}
+
+/** The tour a press in those parts starts (from the start again forgets the place); null: none of them. */
+export function recommendTourOf(t: HTMLElement, b: RecommendBlock): { scope: AlertTourScope; at?: number } | null {
+    if (t.closest('[data-rec="tour"]')) return { scope: b.scope };
+    if (t.closest('[data-rec="resume"]') && b.resume !== null) return { scope: b.scope, at: b.resume };
+    if (t.closest('[data-rec="restart"]')) { forgetTourPlace(b.scope); return { scope: b.scope }; }
+    const go = t.closest<HTMLElement>('[data-rec="list"]');
+    return go?.dataset.list ? { scope: go.dataset.list } : null;
+}
 
 const isSheetView = (): boolean => isMobile() || (typeof window.matchMedia === 'function' && window.matchMedia(MQ_PHONE_LANDSCAPE).matches);
 
@@ -325,17 +389,14 @@ export const personListAlertMethods = uiModule({
         btn.innerHTML = `${alertSymbolHtml(rec.lists[0].list.alert!.symbol)}<span class="ua-rec-label">${esc(a.recommend)}</span><span class="ua-rec-n">${rec.n}</span>`;
         btn.setAttribute('aria-label', a.recommendAria(rec.n));
         btn.title = a.recommendTitle;
-        // Lit up the first time in an opening of the file (sessionStorage), 4 s.
-        const key = `strom.uaRecHl.${DataManager.getCurrentTreeId() ?? location.pathname}`;
-        try {
-            if (!sessionStorage.getItem(key)) {
-                sessionStorage.setItem(key, '1');
-                btn.classList.add('is-hl');
-                if (recHlTimer) clearTimeout(recHlTimer);
-                recHlTimer = setTimeout(() => { recHlTimer = null; document.getElementById(REC_BTN_ID)?.classList.remove('is-hl'); }, REC_HL_MS);
-            }
-        } catch { /* storage refused: no light */ }
+        // Lit up the first time in an opening of the file (sessionStorage), 4 s; under the recipient's start, once it closes (1221 §2).
+        requestRecLight(`strom.uaRecHl.${DataManager.getCurrentTreeId() ?? location.pathname}`);
         this.alertTourFromAddress(rec.lists);
+    },
+
+    /** The recipient's start closed: "Recommended" lights up now if it waited for that. */
+    flashAlertRecommend(): void {
+        flashRecLight();
     },
 
     /**
@@ -347,11 +408,8 @@ export const personListAlertMethods = uiModule({
     alertTourFromAddress(lists: readonly AlertTourList[]): void {
         if (bootTourRead) return;
         bootTourRead = true;
-        const m = /^#tour=(.+)$/.exec(BOOT_TOUR_HASH);
-        if (!m) return;
-        let scope: string;
-        try { scope = decodeURIComponent(m[1]); } catch { return; }
-        if (scope !== 'all' && !lists.some(l => l.list.id === scope)) return;
+        const scope = tourHashScope(BOOT_TOUR_HASH, lists.map(l => l.list.id));
+        if (scope === null) return;
         const until = Date.now() + 15000;
         const go = (): void => {
             if (!document.querySelector('#tree-canvas .person-card') && Date.now() < until) { setTimeout(go, 100); return; }
@@ -379,13 +437,11 @@ export const personListAlertMethods = uiModule({
     /** The panel of the lists for recipients and their people in the giver's order; a person shown in the tree. */
     openAlertRecommend(): void {
         this.closeAlertRecommend(false);
-        const rec = recommended();
-        if (rec.n === 0) return;
+        const b = recommendBlock();
+        if (!b) return;
+        const { rec, many } = b;
         const a = strings.lists.alert;
         const data = DataManager.getData();
-        const many = rec.lists.length > 1;
-        const goList = (list: PersonList, n: number): string =>
-            `<button type="button" class="ua-rec-go" data-rec="list" data-list="${esc(list.id)}" aria-label="${esc(a.tourListAria(listDisplayName(list), n))}">${esc(a.tourList)}</button>`;
         const lists = rec.lists.map(({ list, people }) => {
             const notes = new Map((list.personNotes ?? []).map(n => [n.person, n.note]));
             const rows = people.map(pid => {
@@ -399,24 +455,12 @@ export const personListAlertMethods = uiModule({
                     + (pn ? `<span class="ua-rec-pt">${esc(pn)}</span>` : '') + '</button>';
             }).join('');
             return `<section class="ua-rec-list" data-list="${esc(list.id)}"><div class="ua-rec-lname">${alertSymbolHtml(list.alert!.symbol)}<span class="ua-rec-lname-t">${esc(listDisplayName(list))}</span>`
-                + `<span class="ua-rec-cnt">${people.length}</span>${many ? goList(list, people.length) : ''}</div>`
+                + `<span class="ua-rec-cnt">${people.length}</span>${many ? recommendGoList(list, people.length) : ''}</div>`
                 + (list.alert?.note ? `<p class="ua-rec-lnote">${esc(list.alert.note)}</p>` : '') + rows + '</section>';
         }).join('');
         // More lists: a row per list with its own tour, then the tour of them all; one list: its tour.
-        const overview = many
-            ? `<div class="ua-rec-ov" role="list">` + rec.lists.map(({ list, people }) =>
-                `<div class="ua-rec-ov-r" role="listitem">${alertSymbolHtml(list.alert!.symbol)}`
-                + `<button type="button" class="ua-rec-ov-name" data-rec="show" data-list="${esc(list.id)}">${esc(listDisplayName(list))}</button>`
-                + `<span class="ua-rec-cnt">${people.length}</span>${goList(list, people.length)}</div>`).join('') + '</div>'
-            : '';
-        // The tour of them all (one list: its tour), or where the last one stopped (1221 §2).
-        const scope: AlertTourScope = many ? 'all' : rec.lists[0].list.id;
-        const resume = tourResumeOf(scope, alertTourSteps(rec.lists, scope));
-        const start = resume !== null
-            ? `<p class="ua-rec-resume">${esc(a.tourLast(resume + 1))}</p><div class="ua-rec-resume-row">`
-                + `<button type="button" class="primary ua-rec-tour" data-rec="resume">${esc(a.tourResume(resume + 1))}</button>`
-                + `<button type="button" class="secondary ua-rec-restart" data-rec="restart">${esc(a.tourRestart)}</button></div>`
-            : `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(many ? a.tourAll(rec.n) : a.tourStart(rec.n))}</button>`;
+        const overview = recommendOverviewHtml(b, 'button');
+        const start = recommendStartHtml(b, true);
         const box = document.createElement('div');
         box.id = REC_ID;
         box.className = 'ua-rec';
@@ -429,11 +473,8 @@ export const personListAlertMethods = uiModule({
         box.addEventListener('click', (e) => {
             const t = e.target as HTMLElement;
             if (t.closest('[data-rec="close"]')) { this.closeAlertRecommend(); return; }
-            if (t.closest('[data-rec="tour"]')) { this.closeAlertRecommend(false); void this.startAlertTour({ scope }); return; }
-            if (t.closest('[data-rec="resume"]') && resume !== null) { this.closeAlertRecommend(false); void this.startAlertTour({ scope, at: resume }); return; }
-            if (t.closest('[data-rec="restart"]')) { forgetTourPlace(scope); this.closeAlertRecommend(false); void this.startAlertTour({ scope }); return; }
-            const go = t.closest<HTMLElement>('[data-rec="list"]');
-            if (go?.dataset.list) { this.closeAlertRecommend(false); void this.startAlertTour({ scope: go.dataset.list }); return; }
+            const tourOf = recommendTourOf(t, b);
+            if (tourOf) { this.closeAlertRecommend(false); void this.startAlertTour(tourOf); return; }
             const show = t.closest<HTMLElement>('[data-rec="show"]');
             if (show?.dataset.list) {
                 // The overview's name: the panel at the list's part, the focus on its first person.
@@ -615,6 +656,12 @@ export const personListAlertMethods = uiModule({
                 this.pushDialog('person-story-modal');
                 this.showPersonStoryDialog(st.pid);
                 return;
+            case 'start':
+                // The last step's "What else works here ›": the tour ends there, the start opens again.
+                if (t.i === t.steps.length - 1) forgetTourPlace(t.scope);
+                this.endAlertTour();
+                this.showBrowseStart({ reopen: this.browseStartSeen() });
+                return;
             case 'end':
                 // The end at the last person: the range's place is done with.
                 if (t.i === t.steps.length - 1) forgetTourPlace(t.scope);
@@ -766,7 +813,10 @@ export const personListAlertMethods = uiModule({
             if (p.story?.text?.trim() || coupleStories(DataManager.getData(), p).length) {
                 acts.push(`<button type="button" class="st-link" data-tour="story">${esc(strings.story.readerTitle)}</button>`);
             }
-            // (1221 C: the recipient's "What else is here ›" joins the acts on the last step.)
+            // The last step of a file opened in view mode: "What else works here ›" back to the recipient's start (1221 §2).
+            if (last && DataManager.isBrowseFromFile()) {
+                acts.push(`<button type="button" class="st-link" data-tour="start">${esc(strings.browseStart.whatNext)}</button>`);
+            }
             part('ua-tour-acts').innerHTML = acts.join('');
             const prev = compact
                 ? `<button type="button" class="secondary ua-tour-ibtn" data-tour="prev" aria-label="${esc(a.prev)}"${i === 0 ? ' disabled' : ''}>‹</button>`

@@ -26,6 +26,7 @@ import { outputLegendHtml } from './ui/fact-status.js';
 import { PERSON_PAGE_VIZ_LIGHT_TOKENS } from './person-page-viz-css.js';
 import { alertSymbolHtml } from './person-list-alerts.js';
 import { cardYears } from './card-fields.js';
+import { hasNumberedHouse } from './houses.js';
 
 /** The cover page's own rules (the design's `.gl-*`), on the family pages' tokens. */
 export const GIFT_COVER_CSS = `html, body { margin: 0; background: var(--surface); color: var(--text); }
@@ -47,6 +48,8 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit
 .gl-card .sp-card-go { margin-top: auto; }
 .gl-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .gl-fan { display: block; margin: 2px 0; max-width: 100%; height: auto; }
+.gl-inapp-l { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
+.gl-inapp-l li + li { margin-top: 4px; }
 .gl-h3 { margin: 0 0 4px; font-family: var(--font-serif); font-size: 16px; font-weight: 600; }
 .gl-chart .sp-bar-row { grid-template-columns: 34px minmax(0, 1fr) 34px; }
 .gl-chart .sp-bar-n { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -436,6 +439,22 @@ const COVER_LIST_PEOPLE = 5;
  * app a link to the list's tour in it; then a link to the app. Empty without
  * such a list.
  */
+/** The points of "In the app" in the letter's language (no script on the page: a tap and a click at once). */
+export function inAppHtml(data: StromData, lang: GiftLang): string {
+    const L = getStringsForLang(lang);
+    const C = L.giftTree.cover;
+    const v = L.viewModeSwitch;
+    const bare = (label: string): string => label.replace(/\s*…$/, '');
+    const lists = (data.personLists ?? []).some(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id] && !data.persons[id].isPlaceholder));
+    const points = [
+        C.inApp1,
+        C.inApp2(v.map, v.timeline, v.fan, hasNumberedHouse(data) ? bare(L.houses.menu) : undefined),
+        ...(lists ? [C.inApp3(L.lists.alert.recommend)] : []),
+        C.inApp4(L.menu.actions, L.mobileMenu.more, L.browseStart.menuIntro),
+    ];
+    return `<div class="gl-inapp"><h3 class="gl-h3">${esc(C.inAppH)}</h3><ul class="gl-inapp-l">${points.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+}
+
 export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 'lang' | 'files' | 'parts' | 'alertRelations' | 'alertPages'>): string {
     const lists = (data.personLists ?? []).filter(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id]));
     if (lists.length === 0) return '';
@@ -529,7 +548,7 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
     const order: GiftCoverFile['part'][] = ['app', 'pages', 'book', 'fan', 'gedcom'];
     files.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part));
     let fanIndex = 0;
-    const cards = files.map(f => {
+    const cardList = files.map(f => {
         const part = C.parts[f.part];
         const t = f.part === 'fan' ? stemOf(f.path) : part.t;
         const meta = f.part === 'pages' ? f.path.split('/').join(' / ') : `${baseName(f.path)} · ${formatTreeSize(f.bytes, lang)}`;
@@ -547,10 +566,17 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
                     + `<span class="sp-card-m">${esc(`${info.gallery.count} ${C.gallery.houses(info.gallery.count)}`)}</span>`
                     + `<span class="sp-card-go">${esc(C.open)}</span></a>`
                 : '');
-    }).join('');
+    });
+    const cards = cardList.join('');
+    // "In the app" beside the app's card (1221 §2): what a tap does there, its views, its lists, its start again.
+    const appAt = files.findIndex(f => f.part === 'app');
+    const inApp = appAt >= 0 ? inAppHtml(data, lang) : '';
+    const appCard = appAt >= 0 ? cardList[appAt] : '';
+    const restCards = appAt >= 0 ? cardList.filter((_, i) => i !== appAt).join('') : cards;
     const what = `<section class="gl-sec gl-screen"><h2 class="sp-h2">${esc(C.whatH)}</h2>`
         + `<p class="sp-sub gl-lead">${esc(C.whatLead)}</p>`
-        + (cards ? `<div class="sp-cards">${cards}</div>` : '')
+        + (inApp ? `<div class="gl-two gl-app-two">${appCard}${inApp}</div>` : '')
+        + (restCards ? `<div class="sp-cards">${restCards}</div>` : '')
         + `<p class="gl-unzip">${esc(C.unzip)}</p></section>`;
 
     // 5b. What the marks mean (spec 167 §4): the key of the marks the package's facts have, when it has them.
@@ -600,7 +626,7 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
         })).join('');
     const printed = `<section class="gl-sec gl-print gl-page2"><h2 class="sp-h2">${esc(C.whatH)}</h2>`
         + `<p class="sp-sub gl-lead">${esc(C.printLead(info.folder))}</p>${tocRows}`
-        + `<p class="gl-unzip">${esc(C.unzip)}</p></section>`
+        + `<p class="gl-unzip">${esc(C.unzip)}</p>${inApp}</section>`
         + (chart ? `<section class="gl-sec gl-print"><div class="sp-chart gl-chart">${chart}</div></section>` : '');
 
     // 7. The footer: when, offline, and whether the protection shortened anything.

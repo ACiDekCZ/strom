@@ -12,7 +12,7 @@ import { test, expect, Page, Browser } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
 import { inflateRawSync } from 'zlib';
 import { pathToFileURL } from 'url';
-import { openApp, seedTree, cardAction, seedResearchPromoSeen, seedWhatsNewSeen, seedSetting } from './helpers';
+import { openApp, seedTree, cardAction, seedResearchPromoSeen, seedWhatsNewSeen, seedSetting, seedBrowseStartSeen } from './helpers';
 
 const NOW = new Date('2026-11-16T10:30:00Z');
 
@@ -180,6 +180,7 @@ async function openFile(browser: Browser, path: string, size: { width: number; h
     await seedWhatsNewSeen(page);
     await seedSetting(page, 'fileCopyReminders', false);
     await seedSetting(page, 'onThisDay', false);
+    await seedBrowseStartSeen(page);
     await page.goto(pathToFileURL(path).href);
     await expect(page.locator('.person-card').first()).toBeVisible();
     return page;
@@ -545,5 +546,102 @@ test.describe('The tour\'s card (1221 §2–§4)', () => {
         const tops = await tour.locator('.ua-tour-bar button').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
         expect(new Set(tops).size).toBe(1);
         await app.context().close();
+    });
+});
+
+/** The gift's app opened as the recipient opens it: the start not seen yet in this browser. */
+async function openFresh(browser: Browser, url: string, size = { width: 1440, height: 900 }): Promise<Page> {
+    const ctx = await browser.newContext({ viewport: size });
+    const page = await ctx.newPage();
+    await seedResearchPromoSeen(page);
+    await seedWhatsNewSeen(page);
+    await seedSetting(page, 'fileCopyReminders', false);
+    await seedSetting(page, 'onThisDay', false);
+    await page.goto(url);
+    await expect(page.locator('.person-card').first()).toBeVisible();
+    return page;
+}
+
+const startKeys = (page: Page): Promise<string[]> => page.evaluate(() =>
+    [localStorage, sessionStorage].flatMap(s => Object.keys(s)).filter(k => k.startsWith('strom.browseStart.')));
+
+test.describe('The recipient\'s start (1221 §1–§2)', () => {
+    test('the first opening shows the start (1440: nothing overflows, Browse without scrolling); Browse closes it and lights ⭐, a reload does not show it', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const app = await openFresh(browser, pathToFileURL(file).href);
+        const modal = app.locator('#share-welcome-modal');
+        await expect(modal).toHaveClass(/\bactive\b/);
+        const box = modal.locator('.modal.sw-start');
+        await expect(box).toBeVisible();
+        await expect(app.locator('#share-welcome-title')).toHaveText('Varnholm family');
+        await expect(box.locator('.sw-body [data-sw="timeline"]')).toBeVisible();
+        // Filled once the first drawing has the recipient in focus: the fan of his ancestors and how the tree reads.
+        await expect(box.locator('.sw-body [data-sw="fan"]')).toBeVisible();
+        await expect(box.locator('.sw-body .sw-sec', { hasText: 'How the tree reads' })).toBeVisible();
+        await expect(box.locator('.sw-body .sw-txt')).toContainText('Quillon');
+        // The recommended lists' tours stay secondary: Browse is the one main button.
+        await expect(box.locator('.sw-body .ua-rec-tour')).toHaveClass(/\bsecondary\b/);
+        const browse = app.locator('#share-welcome-close');
+        await expect(browse).toHaveText('Browse');
+        await expect(browse).toHaveClass(/\bprimary\b/);
+        await expect(app.locator('#share-welcome-edit')).toBeHidden();
+        await expect(app.locator('#share-welcome-x')).toBeHidden();
+        const b = (await browse.boundingBox())!;
+        expect(b.y + b.height).toBeLessThanOrEqual(900);
+        expect(await box.evaluate(el => [el, ...el.querySelectorAll<HTMLElement>('*')]
+            .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'hidden' && e.clientWidth > 0)
+            .map(e => e.className))).toEqual([]);
+        expect(await app.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        // ⭐ waits for the start.
+        await expect(app.locator('#ua-rec-btn')).not.toHaveClass(/\bis-hl\b/);
+
+        await browse.click();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await expect(app.locator('#ua-rec-btn')).toHaveClass(/\bis-hl\b/);
+        expect((await startKeys(app)).length).toBe(1);
+
+        await app.reload();
+        await expect(app.locator('.person-card').first()).toBeVisible();
+        await expect(app.locator('#ua-rec-btn')).toBeVisible();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await app.context().close();
+    });
+
+    test('"View ›" at the timeline closes the start and switches to the timeline', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const app = await openFresh(browser, pathToFileURL(file).href);
+        const modal = app.locator('#share-welcome-modal');
+        await expect(modal).toHaveClass(/\bactive\b/);
+        await modal.locator('.sw-body [data-sw="timeline"]').click();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await expect.poll(() => app.evaluate(() => window.Strom.TreeRenderer.getViewMode())).toBe('timeline');
+        await expect(app.locator('#timeline-container .timeline-bar').first()).toBeVisible();
+        expect((await startKeys(app)).length).toBe(1);
+        await app.context().close();
+    });
+
+    test('#tour=<list> opens the tour without the start and keeps it unseen; an unknown list opens as without the hash', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const url = pathToFileURL(file).href;
+        const app = await openFresh(browser, `${url}#tour=all`);
+        await expect(app.locator('#ua-tour')).toBeVisible();
+        await expect(app.locator('#share-welcome-modal')).not.toHaveClass(/\bactive\b/);
+        expect(await startKeys(app)).toEqual([]);
+        // The same browser later without the hash: the start still comes.
+        await app.goto(url);
+        await expect(app.locator('.person-card').first()).toBeVisible();
+        await expect(app.locator('#share-welcome-modal')).toHaveClass(/\bactive\b/);
+        await app.context().close();
+
+        const other = await openFresh(browser, `${url}#tour=no-such-list`);
+        await expect(other.locator('#share-welcome-modal')).toHaveClass(/\bactive\b/);
+        await expect(other.locator('#ua-tour')).toHaveCount(0);
+        await other.context().close();
     });
 });

@@ -39,6 +39,21 @@ export async function seedWhatsNewSeen(page: Page): Promise<void> {
 }
 
 /**
+ * Mark the recipient's start (1221 §2) as already seen for every file this
+ * page opens in view mode: a gift's app or an HTML export would otherwise
+ * open under it in suites that test something else. Its key carries the
+ * file's exportId, so every "strom.browseStart.*" key reads as seen.
+ */
+export async function seedBrowseStartSeen(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (this: Storage, key: string): string | null {
+            return typeof key === 'string' && key.startsWith('strom.browseStart.') ? '1' : get.call(this, key);
+        };
+    });
+}
+
+/**
  * Set one browser setting before the app starts, unless it is already set
  * (on every navigation of the page).
  */

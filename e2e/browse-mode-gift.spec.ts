@@ -2,7 +2,7 @@ import { test, expect, Page, Browser, ConsoleMessage } from '@playwright/test';
 import { writeFileSync, readFileSync } from 'fs';
 import { inflateRawSync } from 'node:zlib';
 import { pathToFileURL } from 'url';
-import { openApp, seedTree, card, cardAction, seedResearchPromoSeen, seedWhatsNewSeen, seedSetting } from './helpers.js';
+import { openApp, seedTree, card, cardAction, seedResearchPromoSeen, seedWhatsNewSeen, seedSetting, seedBrowseStartSeen } from './helpers.js';
 
 /**
  * View mode (spec 153 §7, §9, §11) in a gift's app and an HTML export: the
@@ -38,13 +38,15 @@ async function giftApp(page: Page, path: string, sender: boolean): Promise<void>
 }
 
 /** The file opened in a browser of its own (nothing stored there yet). */
-async function openFile(browser: Browser, path: string, size: { width: number; height: number }): Promise<Page> {
+async function openFile(browser: Browser, path: string, size: { width: number; height: number }, start = false): Promise<Page> {
     const ctx = await browser.newContext({ viewport: size, acceptDownloads: true });
     const page = await ctx.newPage();
     await seedResearchPromoSeen(page);
     await seedWhatsNewSeen(page);
     await seedSetting(page, 'fileCopyReminders', false);
     await seedSetting(page, 'onThisDay', false);
+    // The recipient's start (1221) only where a test looks at it.
+    if (!start) await seedBrowseStartSeen(page);
     await page.goto(pathToFileURL(path).href);
     await expect(page.locator('.person-card').first()).toBeVisible();
     return page;
@@ -70,29 +72,30 @@ async function dropFile(page: Page, name: string, content: string): Promise<void
     expect(await page.evaluate(() => (window as unknown as { __overlayShown: boolean }).__overlayShown)).toBe(false);
 }
 
-test('a gift opens in View mode: the welcome offers Browse, drops and keys change nothing, Edit saves it here in one click', async ({ page, browser }, testInfo) => {
+test('a gift opens in View mode: the recipient\'s start offers Browse, drops and keys change nothing, Edit saves it here in one click', async ({ page, browser }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openApp(page);
     await seedTree(page, PEOPLE, 'Novak family');
     const path = testInfo.outputPath('gift-app.html');
     await giftApp(page, path, true);
 
-    const gift = await openFile(browser, path, { width: 1280, height: 800 });
+    const gift = await openFile(browser, path, { width: 1280, height: 800 }, true);
     const refused = watchRefusals(gift);
     await expect(gift.locator('body')).toHaveClass(/\bbrowse-mode\b/);
     await expect(gift.locator('body')).toHaveClass(/\bbrowse-file\b/);
     await expect(gift.locator('#view-mode-banner')).toBeHidden();
     expect(await storedTrees(gift)).toBe(0);
 
-    // The welcome: "Add what I know" first and quiet, "Browse" the main button, the sentence under them.
+    // The recipient's start (1221): "Add what I know" first and quiet, "Browse" the main button, the sentence under them.
     const welcome = gift.locator('#share-welcome-modal');
     await expect(welcome).toHaveClass(/\bactive\b/);
+    await expect(welcome.locator('.modal.sw-start #share-welcome-body')).toBeVisible();
     const buttons = welcome.locator('.share-welcome-buttons > button');
     await expect(buttons.nth(0)).toHaveAttribute('id', 'share-welcome-edit');
     await expect(buttons.nth(0)).toHaveClass(/\bsecondary\b/);
     await expect(buttons.nth(1)).toHaveText('Browse');
     await expect(buttons.nth(1)).toHaveClass(/\bprimary\b/);
-    await expect(welcome.locator('#share-welcome-local')).toHaveText('Changes stay in this browser only.');
+    await expect(welcome.locator('#share-welcome-local')).toContainText('Nothing changes here by mistake; changes stay in this browser only.');
     await buttons.nth(1).click();
     await expect(welcome).not.toHaveClass(/\bactive\b/);
     await expect(gift.locator('body')).toHaveClass(/\bbrowse-mode\b/);

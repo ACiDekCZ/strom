@@ -17,6 +17,8 @@ import { SettingsManager } from '../settings.js';
 import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile, replyProtectedIds } from '../share.js';
+import { openingSurface, tourHashScope } from '../browse-start.js';
+import { recommendBlock } from './person-list-alert-ui.js';
 import { packetHeldBack, shareDateText, type ChangePacket, type HeldBackChange } from '../share-diff.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
@@ -998,11 +1000,24 @@ export const shareUiMethods = uiModule({
     maybeShowShareSurface(): boolean {
         const envelope = DataManager.getEmbeddedEnvelope();
         const kind = classifyShareFile(envelope, (id) => TreeManager.findTreeBySharedExportId(id));
-        if (kind.kind === 'reply') {
+        // A file in view mode opens on the recipient's start once (1221 §2); a valid "#tour=…" goes straight to its tour (an unknown list: as without it).
+        const browse = DataManager.isBrowseFromFile();
+        const surface = openingSurface({
+            reply: kind.kind === 'reply',
+            tour: tourHashScope(location.hash, recommendBlock()?.rec.lists.map(l => l.list.id) ?? []) !== null,
+            browseFromFile: browse,
+            seen: browse && this.browseStartSeen(),
+            welcome: kind.kind === 'welcome',
+        });
+        if (surface === 'reply' && kind.kind === 'reply') {
             this.showShareReplyDialog(kind.tree.id);
             return true;
         }
-        if (kind.kind === 'welcome') {
+        if (surface === 'start') {
+            this.showBrowseStart();
+            return true;
+        }
+        if (surface === 'welcome') {
             this.showShareWelcome();
             return true;
         }
@@ -1013,6 +1028,7 @@ export const shareUiMethods = uiModule({
         const envelope = DataManager.getEmbeddedEnvelope();
         const modal = document.getElementById('share-welcome-modal');
         if (!envelope || !modal) return;
+        this.shareWelcomePlain();
         const sender = envelope.senderName || strings.share.unknownSender;
         const persons = Object.values(DataManager.getData().persons).filter(p => !p.isPlaceholder).length;
 
@@ -1056,14 +1072,35 @@ export const shareUiMethods = uiModule({
         }
     },
 
+    /** The window as the plain welcome (the recipient's start may have used it). */
+    shareWelcomePlain(): void {
+        const box = document.querySelector<HTMLElement>('#share-welcome-modal > .modal');
+        if (!box?.classList.contains('sw-start')) return;
+        box.classList.remove('sw-start');
+        box.classList.add('modal--sm');
+        const body = document.getElementById('share-welcome-body');
+        if (body) { body.hidden = true; body.innerHTML = ''; }
+        const x = document.getElementById('share-welcome-x');
+        if (x) x.hidden = true;
+        const edit = document.getElementById('share-welcome-edit');
+        if (edit) edit.hidden = false;
+        document.getElementById('share-welcome-local')?.setAttribute('data-i18n', 'viewMode.localOnly');
+    },
+
+    /** Browse / Close / Esc / ×: the recipient's start closes as such, the welcome as before. */
     closeShareWelcome(): void {
+        if (document.querySelector('#share-welcome-modal > .modal.sw-start')) {
+            this.closeBrowseStart('browse');
+            return;
+        }
         document.getElementById('share-welcome-modal')?.classList.remove('active');
     },
 
     /** Welcome → "Add what I know": save an editable copy + remember lineage. */
     async shareWelcomeEdit(): Promise<void> {
         const envelope = DataManager.getEmbeddedEnvelope();
-        this.closeShareWelcome();
+        if (document.querySelector('#share-welcome-modal > .modal.sw-start')) this.closeBrowseStart('action');
+        else this.closeShareWelcome();
         await this.importAsNew();
         const treeId = DataManager.getCurrentTreeId();
         if (envelope && treeId) {

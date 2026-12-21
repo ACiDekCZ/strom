@@ -16,7 +16,7 @@ import {
     type GiftCut, type GiftLang, type GiftLetter, type GiftParts, type GiftPrivacy,
 } from '../gift-tree.js';
 import { buildGiftPackage, giftMessage, type GiftCoverFile, type GiftCoverInfo } from '../gift-package.js';
-import { buildGiftCover, giftDefaultSalutation, giftFacts, giftLetterTemplate } from '../gift-cover.js';
+import { buildGiftCover, giftDefaultSalutation, giftFacts, giftLetterTemplate, inAppHtml } from '../gift-cover.js';
 import { getStringsForLang } from '../strings.js';
 import { giftCoverPreviewHtml } from '../gift-guide.js';
 import { blobBytes, zipFiles } from './helpers/zip-read.js';
@@ -360,5 +360,51 @@ describe('the letter\'s templates (§6)', () => {
         expect(giftDefaultSalutation(tree.persons[P('daniel')], 'cs')).toBe('Daniel');
         expect(giftDefaultSalutation([tree.persons[P('daniel')], tree.persons[P('julia')]], 'de')).toBe('Daniel und Julia');
         expect(giftDefaultSalutation([tree.persons[P('daniel')], tree.persons[P('julia')]], 'pl')).toBe('Daniel i Julia');
+    });
+});
+
+describe('"In the app" beside the app\'s card (1221 §2)', () => {
+    const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const withList = (d: StromData, on: boolean): StromData => ({
+        ...d,
+        personLists: [{
+            id: 'ilist', name: 'Worth a look', personIds: [P('eva')], created: '2026-12-01', updated: '2026-12-01',
+            ...(on ? { alert: { on: true, symbol: { t: 'emoji', v: '⭐' }, card: true, table: false, gift: true } } : {}),
+        } as never],
+    });
+
+    it('only with the app in the package, in the letter\'s language, printed too', () => {
+        for (const lang of LANGS) {
+            const C = getStringsForLang(lang).giftTree.cover;
+            const html = coverOf({ lang });
+            const block = html.match(/<div class="gl-inapp">[\s\S]*?<\/div>/g) ?? [];
+            // On the screen beside the app's card, and once more in the printed part.
+            expect(block).toHaveLength(2);
+            expect(html).toContain(`<div class="gl-two gl-app-two"><a class="sp-card gl-card gl-main"`);
+            expect(block[0]).toContain(escHtml(C.inAppH));
+            expect(block[0]).toContain(escHtml(C.inApp1));
+            expect(html).toMatch(/<section class="gl-sec gl-print gl-page2">[\s\S]*class="gl-inapp"/);
+        }
+        const noApp = coverOf({ parts: { app: false } });
+        expect(noApp).not.toContain('class="gl-inapp"');
+        expect(noApp).not.toContain('class="gl-two gl-app-two"');
+    });
+
+    it('names the views as the app does; the third point only with recommended lists', () => {
+        const data = getDemoTree();
+        for (const lang of LANGS) {
+            const L = getStringsForLang(lang);
+            const C = L.giftTree.cover;
+            const none = inAppHtml(withList(data, false), lang);
+            expect(none.match(/<li>/g)).toHaveLength(3);
+            expect(none).not.toContain('⭐');
+            expect(none).toContain(escHtml(L.viewModeSwitch.timeline));
+            expect(none).toContain(escHtml(C.inApp4(L.menu.actions, L.mobileMenu.more, L.browseStart.menuIntro)));
+            const lists = inAppHtml(withList(data, true), lang);
+            expect(lists.match(/<li>/g)).toHaveLength(4);
+            expect(lists).toContain(escHtml(C.inApp3(L.lists.alert.recommend)));
+        }
+        expect(inAppHtml(data, 'cs')).toContain('Mapa ukáže, odkud rod pochází');
+        expect(inAppHtml(data, 'en')).toContain('The Map shows where the family came from');
     });
 });

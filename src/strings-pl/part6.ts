@@ -2,7 +2,7 @@ import type { StringsType } from '../strings.js';
 import { capFirstPl, joinAndPl, nPl, numPl, plPl } from './helpers.js';
 
 export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' | 'exportMenu' | 'settings' | 'treeActions'
-    | 'structure' | 'treeManager' | 'share' | 'shareDiff' | 'viewMode' | 'encryption' | 'treePreview' | 'slideshow' | 'live'
+    | 'structure' | 'treeManager' | 'share' | 'browseStart' | 'shareDiff' | 'viewMode' | 'encryption' | 'treePreview' | 'slideshow' | 'live'
     | 'viewLinks' | 'researchEdge'> = {
     merge: {
         analyzing: 'Analizowanie osób…',
@@ -1240,6 +1240,50 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         backCounting: 'Trwa liczenie zmian…',
         backSave: 'Zapisz plik ze zmianami',
         unknownSender: 'Ktoś z rodziny'
+    },
+
+    // The recipient's start (1221 §1–§2).
+    browseStart: {
+        secLook: 'Co warto zobaczyć',
+        secRead: 'Jak czytać drzewo',
+        secCan: 'Co tu można',
+        show: 'Podgląd ›',
+        mapLine: 'Skąd pochodzi ród i dokąd się przenosił; Migracja w czasie, rok po roku.',
+        timelineLine: (n: number, y: number) => `${nPl(n, 'życiorys', 'życiorysy', 'życiorysów')} obok siebie, od ${y} do dziś; także według rodów.`,
+        housesLine: (n: number) => n === 1 ? '1 dom z numerem: kto w nim mieszkał i kiedy.' : `${nPl(n, 'dom', 'domy', 'domów')} z numerem: kto w nich mieszkał i kiedy.`,
+        fanLine: (name: string, g: number) => `Przodkowie osoby ${name} na jednym obrazie, ${nPl(g, 'pokolenie', 'pokolenia', 'pokoleń')}.`,
+        overviewLine: (names: string[], more: boolean) => `${names.length === 1 && !more ? 'Ród' : 'Rody'} ${more ? `${names.join(', ')} i inne` : joinAndPl(names)}, najstarszy przodek; więcej liczb w Statystykach.`,
+        readText: (name: string) => `Pośrodku jest ${name}; wyżej rodzice i przodkowie, niżej dzieci. Małżonkowie stoją obok siebie; lata to urodzenie i śmierć.`,
+        readTextFocus: (name: string) => `Pośrodku jest osoba w centrum, teraz ${name}; wyżej rodzice i przodkowie, niżej dzieci. Małżonkowie stoją obok siebie; lata to urodzenie i śmierć.`,
+        readTextAlone: (name: string) => `Pośrodku jest ${name}; lata na karcie to urodzenie i śmierć.`,
+        personTitle: 'Osoba',
+        personLine: {
+            mouse: (rel: string) => `Kliknięcie osoby pokaże dane, opowieść i zdjęcia; ${rel} powie, jak są spokrewnieni.`,
+            touch: (rel: string) => `Dotknięcie osoby pokaże dane, opowieść i zdjęcia; ${rel} powie, jak są spokrewnieni.`,
+        },
+        searchTitle: 'Wyszukiwanie',
+        searchLine: 'Imię, miejsce, numer domu albo słowo z opowieści.',
+        mediaTitle: 'Zdjęcia i dokumenty',
+        mediaLine: (n: number) => `${nPl(n, 'zdjęcie lub dokument', 'zdjęcia i dokumenty', 'zdjęć i dokumentów')} w Materiałach, źródła w Źródłach.`,
+        sourcesLine: 'Źródła danych w Źródłach.',
+        familyTitle: 'Dla rodziny',
+        familyLine: 'Księga rodu, plakat, strony do druku, przelot przez drzewo na telewizorze.',
+        move: {
+            mouse: 'Drzewo przesuwa się przeciąganiem, a przybliża kółkiem myszy.',
+            touch: 'Drzewo przesuwa się palcem, a przybliża dwoma palcami.',
+        },
+        safe: 'Nic się tu nie zmieni przez pomyłkę;',
+        safeLocal: 'zmiany zostaną tylko w tej przeglądarce.',
+        safeEdit: (edit: string) => `edycję włącza przycisk ${edit}; zmiany zostaną tylko w tej przeglądarce.`,
+        safeEditPhone: 'Edycja jest pod okiem na pasku; zmiany zostaną tylko w tej przeglądarce.',
+        phoneWhere: 'Polecane listy są pod ⭐ na pasku; to wprowadzenie jest ponownie w Więcej.',
+        help: (title: string) => `Szczegółowo: ${title} ›`,
+        fullMessage: 'Cała wiadomość',
+        countsNoSender: (n: number, g: number, y: number | null) => [nPl(n, 'osoba', 'osoby', 'osób'), g > 1 ? nPl(g, 'pokolenie', 'pokolenia', 'pokoleń') : '', y !== null ? `od ${y}` : ''].filter(Boolean).join(' · '),
+        menuIntro: 'Wprowadzenie',
+        menuIntroMsg: 'Wprowadzenie i wiadomość',
+        coverHome: 'Strona startowa paczki ›',
+        whatNext: 'Co jeszcze tu można ›',
     },
 
     // Change packets (send only changes)

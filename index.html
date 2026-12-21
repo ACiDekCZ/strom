@@ -18550,6 +18550,74 @@
         .share-welcome-buttons > .share-reply-import { flex-basis: 100%; text-align: center; }
         /* The change-packet preview shows either its three choices or, for a file of another share, Close alone (spec 179 K3.1). */
         #share-packet-modal .share-welcome-buttons > button[hidden] { display: none; }
+        /* The welcome's window (1221 §1–§2): the plain welcome as before (its head the scrolling part's inset, its foot
+           only a wrapper); the recipient's start a wide window with a fixed head and foot, only its body scrolls. */
+        .share-welcome > .sw-head { padding: 16px 24px; }
+        .share-welcome:not(.sw-start) > .sw-foot { display: contents; }
+        .share-welcome > .sw-body[hidden], #share-welcome-modal .share-welcome-buttons > button[hidden], .share-welcome > .sw-x[hidden] { display: none; }
+        .modal.share-welcome.sw-start { position: relative; width: 860px; max-width: min(860px, 94vw); max-height: calc(100vh - 64px); text-align: left; }
+        .sw-start > .sw-x { position: absolute; top: 10px; right: 12px; z-index: 1; padding: 0; border-radius: var(--r-md); }
+        .sw-start > .sw-head { flex: none; text-align: center; padding: 16px 28px 12px; border-bottom: 1px solid var(--divider); }
+        .sw-start > .sw-head h2 { margin: 8px 0 4px; font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+        .sw-start .share-welcome-counts { margin-bottom: 0; color: var(--text-light); }
+        .sw-start .share-message { margin: 8px auto 0; max-width: 460px; }
+        .sw-start > .sw-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-content: start; padding: 16px 28px 14px; text-align: left; }
+        .sw-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+        .sw-sect { min-width: 0; }
+        .sw-sec { margin: 0 0 4px; font: 600 11px/1.3 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
+        .sw-lead { margin: 0 0 6px; font-size: 13px; line-height: 1.45; color: var(--text-light); }
+        .sw-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 7px 0; border-bottom: 1px solid var(--divider); }
+        .sw-row:last-child { border-bottom: 0; }
+        .sw-row.sw-row-plain { grid-template-columns: 20px minmax(0, 1fr); }
+        .sw-row > svg { width: 18px; height: 18px; margin-top: 1px; color: var(--text-light); }
+        .sw-rx { min-width: 0; }
+        .sw-rt { font: 600 14px/1.35 var(--font-sans); color: var(--text); overflow-wrap: anywhere; }
+        .sw-rd { display: block; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .modal button.sw-go, .sw-start button.ua-rec-go {
+            flex: none; width: auto; min-width: 0; min-height: 0; margin: 1px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+            font: 500 12.5px var(--font-sans); color: var(--primary); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer;
+        }
+        .sw-start button.ua-rec-go { margin: 0 0 0 8px; }
+        .vw-quiet button.sw-go { white-space: normal; text-align: left; font-size: inherit; margin: 0; }
+        .modal button.sw-go:focus-visible, .sw-start button.ua-rec-go:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) { .modal button.sw-go:hover, .sw-start button.ua-rec-go:hover { text-decoration-thickness: 2px; } }
+        /* Recommended in the start: the panel's overview rows (names as text), its tour buttons secondary. */
+        .sw-start .ua-rec-ov-name { flex: 1 1 auto; min-width: 0; font: 600 13.5px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sw-rec-start { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; }
+        .sw-start .sw-rec-start button { max-width: 100%; overflow-wrap: anywhere; }
+        /* How the tree reads: the tree's cards made small (not clickable). */
+        .sw-fam { position: relative; height: 108px; margin: 4px 0 6px; overflow: hidden; }
+        .sw-fam.is-alone { height: 42px; }
+        .sw-fam-in { position: absolute; left: 0; top: 0; width: 404px; height: 172px; transform: scale(.62); transform-origin: 0 0; pointer-events: none; }
+        .sw-ln { position: absolute; background: var(--line-color); }
+        .sw-pc { position: absolute; box-sizing: border-box; width: 188px; height: 64px; padding: 0 9px; display: flex; align-items: center; gap: 8px;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+        .sw-pc-av { flex: none; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%; background: var(--avatar-bg); border: 2px solid var(--border);
+            display: flex; align-items: center; justify-content: center; font: 600 12px var(--font-sans); color: var(--text-light); }
+        .sw-pc.m .sw-pc-av { border-color: var(--male); }
+        .sw-pc.f .sw-pc-av { border-color: var(--female); }
+        .sw-pc-t { display: flex; flex-direction: column; min-width: 0; }
+        .sw-pc-n { font: 600 15px/1.15 var(--font-serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sw-pc-y { font-size: 11px; line-height: 1.2; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .sw-pc.fo { border: 2px solid var(--primary); padding: 0 8px; box-shadow: var(--shadow-focus); }
+        .sw-pc.fo .sw-pc-av { border-color: var(--primary); }
+        .sw-pc.fo .sw-pc-n { color: var(--primary); }
+        .sw-txt { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+        .sw-start > .sw-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 28px 12px;
+            border-top: 1px solid var(--divider); background: var(--surface-2); }
+        .modal .sw-start > .sw-foot > .buttons, .sw-start > .sw-foot > .buttons { margin: 0; padding: 0; border: 0; background: none; justify-content: center; flex-wrap: wrap; }
+        .sw-start > .sw-foot > .vw-quiet { margin: 0; text-align: center; max-width: 640px; }
+        /* A narrow window (a tablet held upright): one column. */
+        @media (max-width: 760px) {
+            .sw-start > .sw-body { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 20px 12px; }
+            .sw-start > .sw-head { padding: 14px 44px 10px; }
+            .sw-start > .sw-foot { padding: 10px 20px 12px; }
+        }
+        /* Touch: a 44 px target for each "View ›" (the row keeps its height, the target grows over it). */
+        @media (pointer: coarse) {
+            .modal .sw-row > button.sw-go, .sw-start button.ua-rec-go { min-height: 44px; margin-top: -13px; margin-bottom: -13px; display: inline-flex; align-items: center; }
+            .vw-quiet button.sw-go { min-height: 44px; display: inline-flex; align-items: center; }
+        }
         /* The share dialog's named shares (spec 179 K3.1): the scope label's row with "Earlier shares", the muted
            sentences under the select and the recipient, the list of earlier shares. */
         .sh-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -46818,16 +46886,24 @@
     <!-- Recipient welcome (opened shared file) -->
     <div class="modal-overlay" id="share-welcome-modal">
         <div class="modal share-welcome modal--sm" role="dialog" aria-labelledby="share-welcome-title" data-dialog-kind="decision" aria-modal="true">
-            <div class="share-welcome-icon">Strom</div>
-            <h2 id="share-welcome-title"></h2>
-            <div id="share-welcome-counts" class="share-welcome-counts"></div>
-            <blockquote id="share-welcome-message" class="share-message"></blockquote>
-            <div class="buttons share-welcome-buttons">
-                <button type="button" class="secondary" id="share-welcome-close" data-dismiss onclick="window.Strom.UI.closeShareWelcome()" data-i18n="share.welcomeView"></button>
-                <button type="button" class="primary" id="share-welcome-edit" onclick="window.Strom.UI.shareWelcomeEdit()" data-i18n="share.welcomeEdit"></button>
+            <!-- The recipient's start shown again (1221 §2): × beside Close. -->
+            <button type="button" class="close-btn sw-x" id="share-welcome-x" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeShareWelcome()" hidden>&times;</button>
+            <div class="sw-head">
+                <div class="share-welcome-icon">Strom</div>
+                <h2 id="share-welcome-title"></h2>
+                <div id="share-welcome-counts" class="share-welcome-counts"></div>
+                <blockquote id="share-welcome-message" class="share-message"></blockquote>
             </div>
-            <!-- A file in View mode (spec 153 §7): where changes stay. -->
-            <p class="vw-quiet" id="share-welcome-local" data-i18n="viewMode.localOnly" hidden></p>
+            <!-- The recipient's start (1221 §1): what to look at and what works here; only this part scrolls. -->
+            <div class="modal-content sw-body" id="share-welcome-body" hidden></div>
+            <div class="sw-foot">
+                <div class="buttons share-welcome-buttons">
+                    <button type="button" class="secondary" id="share-welcome-close" data-dismiss onclick="window.Strom.UI.closeShareWelcome()" data-i18n="share.welcomeView"></button>
+                    <button type="button" class="primary" id="share-welcome-edit" onclick="window.Strom.UI.shareWelcomeEdit()" data-i18n="share.welcomeEdit"></button>
+                </div>
+                <!-- A file in View mode (spec 153 §7): where changes stay. -->
+                <p class="vw-quiet" id="share-welcome-local" data-i18n="viewMode.localOnly" hidden></p>
+            </div>
         </div>
     </div>
 
