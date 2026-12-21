@@ -458,6 +458,52 @@ test.describe('"maybe family N" in the Houses window (1221)', () => {
 });
 
 test.describe('German at its widths (spec 145 T33–T35)', () => {
+    test('"vielleicht verwandt N" and its chip in the Houses window: a computer, a tablet, a phone, light and dark, a long name; nothing overflows or overlaps (1221)', async ({ page }, testInfo) => {
+        await setup(page, { viewport: { width: 1440, height: 900 } });
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            for (const p of Object.values(dm.getData().persons) as { id: string }[]) dm.updatePerson(p.id as never, { lastName: 'Berg-Hohenstaufen-Wittelsbach' } as never);
+            window.Strom.UI.setLanguage('de' as never);
+        });
+        for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+            for (const theme of ['light', 'dark'] as const) {
+                const where = `${w}×${h} ${theme}`;
+                await page.setViewportSize({ width: w, height: h });
+                await page.evaluate(t => window.Strom.SettingsManager.setTheme(t), theme);
+                await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+                const modal = page.locator('#houses-modal .houses-modal');
+                const tag = modal.locator('.house-tag--family').first();
+                await expect(tag, where).toHaveText('vielleicht verwandt 2');
+                const chip = modal.locator('#houses-family');
+                await expect(chip, where).toHaveText('Mit möglichen Verwandten');
+                const bad = await modal.evaluate(m => {
+                    const wide = [m, ...m.querySelectorAll<HTMLElement>('.house-row, .house-row *, .houses-chips, .houses-chips *, #houses-family')]
+                        .filter(e => e.scrollWidth > e.clientWidth + 1 && !['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(e).overflowX))
+                        .map(e => `${e.tagName}.${e.className}`);
+                    const boxes = (sel: string) => [...m.querySelectorAll<HTMLElement>(sel)].filter(b => b.offsetParent).map(b => ({ n: b.textContent?.trim() ?? '', r: b.getBoundingClientRect() }));
+                    const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+                    const overlaps: string[] = [];
+                    const chips = boxes('.places-chip');
+                    for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) if (hit(chips[i].r, chips[j].r)) overlaps.push(`${chips[i].n} × ${chips[j].n}`);
+                    for (const row of m.querySelectorAll<HTMLElement>('.house-row')) {
+                        const t = row.querySelector<HTMLElement>('.house-tag--family');
+                        if (!t) continue;
+                        for (const o of row.querySelectorAll<HTMLElement>('.house-tag:not(.house-tag--family), .house-no, .house-more-btn, .house-l2 > :not(.house-tag--family)')) {
+                            if (o.offsetParent && !o.contains(t) && hit(t.getBoundingClientRect(), o.getBoundingClientRect())) overlaps.push(`tag × ${o.className}`);
+                        }
+                    }
+                    return { wide, overlaps, doc: document.documentElement.scrollWidth };
+                });
+                expect(bad.wide, where).toEqual([]);
+                expect(bad.overlaps, where).toEqual([]);
+                expect(bad.doc, where).toBeLessThanOrEqual(w);
+                await page.screenshot({ path: testInfo.outputPath(`H-${w}x${h}-${theme}.png`) });
+                await page.keyboard.press('Escape');
+                await expect(modal, where).toBeHidden();
+            }
+        }
+    });
+
     test('the ⋯ of a house page and of a Houses window row keep their width with the long note of Find family outside the tree', async ({ page }) => {
         await setup(page, { detail: detail({ family: false }), viewport: { width: 1440, height: 900 } });
         await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
