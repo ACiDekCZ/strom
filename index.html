@@ -42755,7 +42755,7 @@
         .ua-rec-btn .ua-sym { font-size: 14px; }
         .ua-rec-btn .ua-rec-n { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); font: 600 11px/16px var(--font-sans); color: var(--text-light); text-align: center; }
         .ua-rec-btn.is-hl { box-shadow: var(--shadow-focus); border-color: var(--primary); }
-        .ua-rec { position: fixed; z-index: 300; width: 420px; max-width: calc(100vw - 24px); max-height: calc(100vh - 120px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); font-family: var(--font-sans); overflow: hidden; }
+        .ua-rec { position: fixed; z-index: 185; width: 420px; max-width: calc(100vw - 24px); max-height: calc(100vh - 120px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); font-family: var(--font-sans); overflow: hidden; }
         .ua-rec-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
         .ua-rec-title { flex: 1 1 auto; min-width: 0; font: 600 17px/1.3 var(--font-serif); color: var(--text); }
         .ua-rec-close { flex: none; width: 32px; height: 32px; border: 0; background: transparent; color: var(--text-light); font-size: 20px; cursor: pointer; border-radius: var(--r-md); }
@@ -42803,10 +42803,17 @@
             .ua-rec button.ua-rec-go, .ua-rec button.ua-rec-ov-name { min-height: 44px; }
         }
         .ua-rec button.primary.ua-rec-tour { box-sizing: border-box; min-height: 34px; padding: 0 14px; border-radius: var(--r-md); font: 500 13.5px var(--font-sans); cursor: pointer; background: var(--primary); color: var(--on-primary); border: 1px solid var(--primary); max-width: 100%; overflow-wrap: anywhere; }
-        /* The tour of the recommended people (spec 189 §14): a card at the bottom, the tree stays usable. */
-        .ua-tour { position: fixed; z-index: 290; left: 50%; bottom: 24px; transform: translateX(-50%); width: 560px; max-width: calc(100% - 24px);
+        /* The tour of the recommended people (spec 189 §14, 1221 §2–§4): a card at the bottom, the tree stays usable.
+           Under the windows (z-index 180, the panel Recommended 185; the windows 190–270, menus 300). */
+        .ua-tour { position: fixed; z-index: 180; left: 50%; bottom: 24px; transform: translateX(-50%); width: 560px; max-width: calc(100% - 24px);
             box-sizing: border-box; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
-            padding: 14px 18px 12px; font-family: var(--font-sans); color: var(--text); max-height: calc(100vh - 120px); overflow-y: auto; }
+            padding: 14px 18px 12px; font-family: var(--font-sans); color: var(--text); max-height: min(46vh, 420px);
+            display: flex; flex-direction: column; overflow: hidden; touch-action: pan-y; }
+        .ua-tour > * { flex: none; min-width: 0; }
+        /* Only the person's part scrolls; the list, the actions and the buttons stay. */
+        .ua-tour > .ua-tour-live { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+        /* A window or a sheet from below over the tree: the card waits hidden (inert too, src/ui/person-list-alert-ui.ts). */
+        body:has(.modal-overlay.active) #ua-tour, body:has(.bottom-sheet-overlay) #ua-tour { visibility: hidden; }
         .ua-tour-top { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--text-light); }
         .ua-tour-top .ua-sym { font-size: 14px; }
         .ua-tour-top .ua-tour-list { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
@@ -42817,8 +42824,18 @@
         .ua-tour-years { margin-left: 8px; font: 14px var(--font-sans); color: var(--text-light); white-space: nowrap; }
         .ua-tour-rel { margin-top: 2px; font-size: 13px; color: var(--text-light); overflow-wrap: anywhere; }
         .ua-tour-note { margin-top: 8px; font-size: 15px; line-height: 1.55; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
-        .ua-tour-bar { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider); }
-        .ua-tour-bar .ua-tour-end { margin-right: auto; }
+        /* Notes over 4 lines folded ("Whole note" unfolds them). */
+        .ua-tour-notes.is-folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+        .ua-tour-more { margin-top: 4px; }
+        .ua-tour-resume { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+        .ua-tour-acts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+        .ua-tour-acts:empty { display: none; }
+        .ua-tour button.st-link { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; white-space: normal;
+            font: 500 13px var(--font-sans); color: var(--primary); text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+        .ua-tour :is(.ua-tour-resume, .ua-tour-more) button.st-link { font-size: 12.5px; }
+        .ua-tour button.st-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+        .ua-tour-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider); }
+        .ua-tour-bar .ua-tour-end, .ua-tour-bar > .ua-tour-keys:first-child { margin-right: auto; }
         .ua-tour-keys { font-size: 11.5px; color: var(--text-faint); white-space: nowrap; }
         /* The progress: a part per list of the range, as long as its share of the steps (1221 §1). */
         .ua-tour-progress { display: flex; gap: 6px; margin-top: 8px; }
@@ -42842,33 +42859,78 @@
         .ua-tour button.primary { background: var(--primary); color: var(--on-primary); border: 1px solid var(--primary); }
         .ua-tour button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
         .ua-tour button:disabled { opacity: .45; cursor: default; }
+        /* Square buttons: smaller (⌄ ⌃), and ‹ › of the small card and of the phone's bar. */
+        .ua-tour button.ua-tour-ibtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0;
+            background: var(--surface); font-size: 16px; line-height: 1; }
+        .ua-tour button.ua-tour-ibtn svg { width: 14px; height: 14px; }
+        .ua-tour-top button.ua-tour-min { margin: -4px 0; }
+        /* The small card: one row – the list, "· the person", the position, ‹ › and ⌃ (until the tour ends). */
+        .ua-tour.is-min { flex-direction: row; align-items: center; gap: 10px; width: auto; max-width: min(560px, calc(100% - 24px)); padding: 8px 8px 8px 14px; }
+        .ua-tour.is-min > :is(.ua-tour-progress, .ua-tour-resume, .ua-tour-more, .ua-tour-acts) { display: none; }
+        .ua-tour.is-min > .ua-tour-top { flex: 0 1 auto; }
+        .ua-tour.is-min > .ua-tour-live { flex: 0 1 auto; overflow: hidden; font-size: 12px; color: var(--text-light); white-space: nowrap; text-overflow: ellipsis; }
+        .ua-tour.is-min > .ua-tour-bar { flex: none; margin: 0; padding: 0; border: 0; gap: 6px; font-size: 12px; color: var(--text-light); }
+        .ua-tour.is-min .ua-tour-pos { margin-right: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
         @media (hover: hover) {
             .ua-tour button.ua-tour-scope:hover { background: var(--hover-bg); }
             .ua-scope-menu .ua-scope-row:not([aria-checked="true"]):hover { background: var(--hover-bg); }
             .ua-tour button.secondary:not(:disabled):hover { background: var(--hover-bg); }
             .ua-tour button.primary:hover, .ua-rec button.primary.ua-rec-tour:hover { background: var(--primary-dark); }
+            .ua-tour button.st-link:hover { text-decoration-thickness: 2px; }
         }
         @media (pointer: coarse) {
-            .ua-tour button, .ua-rec button.primary.ua-rec-tour { min-height: 44px; }
+            .ua-tour button, .ua-rec button.primary.ua-rec-tour, .ua-rec button.secondary.ua-rec-restart { min-height: 44px; }
             .ua-tour button.ua-tour-scope { height: 44px; min-height: 44px; margin: -10px 0 -10px -6px; font-size: 13px; }
+            .ua-tour button.ua-tour-ibtn { width: 44px; height: 44px; }
+            .ua-tour-top button.ua-tour-min { margin: -10px 0; }
+            .ua-tour button.st-link { display: inline-flex; align-items: center; min-height: 44px; }
+            .ua-tour-keys { display: none; }
         }
+        /* Tablet: above the bottom bar (not over it). */
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .ua-tour { bottom: calc(var(--bottom-bar-h, 0px) + 16px); }
+        }
+        /* Phone: across the width above the bottom bar, at most 40vh; the bar in one row: End · ‹ · Next ›. */
         @media (max-width: 640px) {
-            .ua-tour { left: 8px; right: 8px; width: auto; max-width: none; transform: none; bottom: 76px; padding: 12px 14px 10px; max-height: 55vh; }
+            .ua-tour { left: 8px; right: 8px; width: auto; max-width: none; transform: none; bottom: calc(var(--bottom-bar-h, 56px) + 12px); padding: 12px 14px 10px; max-height: 40vh; }
             .ua-tour-name { font-size: 18px; }
             .ua-tour-note { font-size: 14.5px; }
-            .ua-tour button { min-height: 44px; padding: 0 10px; }
-            .ua-tour-keys { display: none; }
-            .ua-tour-bar { flex-wrap: wrap; }
-            .ua-tour-bar .ua-tour-end { margin-right: 0; order: 3; flex: 1 0 100%; }
-            .ua-tour-bar [data-tour="prev"], .ua-tour-bar [data-tour="next"], .ua-tour-bar .primary[data-tour="end"] { flex: 1 1 0; min-width: 0; }
+            .ua-tour-notes.is-folded { -webkit-line-clamp: 2; }
+            .ua-tour-notes > .ua-tour-lnote { margin-top: 6px; }
+            .ua-tour-notes > .ua-tour-lnote + .ua-tour-note { margin-top: 2px; }
+            .ua-tour :is(.ua-tour-resume, .ua-tour-more) button.st-link { font-size: 13px; }
+            .ua-tour button { min-height: 44px; padding: 0 12px; }
+            .ua-tour button.ua-tour-ibtn { width: 44px; height: 44px; }
+            .ua-tour .ua-tour-min, .ua-tour-keys { display: none; }
+            .ua-tour-bar { margin-top: 4px; padding-top: 8px; }
+            .ua-tour-bar [data-tour="next"], .ua-tour-bar .primary[data-tour="end"] { min-width: 120px; }
         }
+        /* A phone held sideways: a panel on the right under the toolbar, the bar one row at the bottom. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            .ua-tour { left: auto; right: 0; top: 0; bottom: 0; width: 320px; max-width: 320px; max-height: none; transform: none; border-radius: 0; border-width: 0 0 0 1px; }
-            .ua-tour-keys { display: none; }
-            .ua-tour button { min-height: 40px; }
-            .ua-tour-bar { flex-wrap: wrap; }
-            .ua-tour-bar .ua-tour-end { margin-right: 0; order: 3; flex: 1 0 100%; }
-            .ua-tour-bar [data-tour="prev"], .ua-tour-bar [data-tour="next"], .ua-tour-bar .primary[data-tour="end"] { flex: 1 1 0; min-width: 0; }
+            .ua-tour { left: auto; right: 0; top: var(--toolbar-h); bottom: 0; width: 320px; max-width: 320px; max-height: none; transform: none;
+                border-radius: 0; border-width: 0 0 0 1px; box-shadow: none; padding: 10px 14px; }
+            .ua-tour > .ua-tour-live { flex: 1 1 auto; }
+            .ua-tour .ua-tour-min, .ua-tour-keys { display: none; }
+            .ua-tour button { min-height: 40px; padding: 0 12px; }
+            .ua-tour button.ua-tour-ibtn { width: 40px; height: 40px; }
+            .ua-tour-bar { margin-top: 6px; padding-top: 8px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+            .ua-tour button { min-height: 44px; }
+            .ua-tour button.ua-tour-ibtn { width: 44px; height: 44px; }
+        }
+        /* Where the last tour stopped (1221 §2): Continue from N, From the start. */
+        .ua-rec-resume { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); }
+        .ua-rec-resume-row { display: flex; flex-wrap: wrap; gap: 8px; }
+        .ua-rec button.secondary.ua-rec-restart { box-sizing: border-box; min-height: 34px; padding: 0 14px; border-radius: var(--r-md); font: 500 13.5px var(--font-sans); cursor: pointer;
+            background: transparent; color: var(--text); border: 1px solid var(--border); max-width: 100%; overflow-wrap: anywhere; }
+        @media (hover: hover) { .ua-rec button.secondary.ua-rec-restart:hover { background: var(--hover-bg); } }
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .ua-rec-resume-row { align-self: stretch; }
+            .ua-rec-resume-row > button { flex: 1 1 0; }
+            /* The entry on a phone: ⭐ with the count beside the eye, a 44 px target (its name for screen readers). */
+            .toolbar button.secondary.vw-edit.ua-rec-btn:not([hidden]) { display: inline-flex; height: 44px; min-width: 44px; gap: 4px; padding: 0 8px; justify-content: center; }
+            .ua-rec-btn .ua-rec-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         }
         /* The gift's highlights (spec 189 §13): step 4's lists and step 6's summary. */
         .gift-ua { margin-top: 2px; }

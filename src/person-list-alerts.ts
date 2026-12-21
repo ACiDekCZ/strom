@@ -294,3 +294,49 @@ export function alertTourProgress(steps: readonly AlertTourStep[], i: number): {
     });
     return parts.map(p => ({ n: p.n, done: Math.max(0, Math.min(1, (i - p.start + 1) / p.n)) }));
 }
+
+/** A tour's saved place in a range (1221 §2): the person, the step's index, the range's steps then, when (ms). */
+export interface AlertTourPlace {
+    pid: PersonId;
+    i: number;
+    n: number;
+    at: number;
+}
+
+/** The saved places by range ('all' or a list's id) out of the stored text; anything unreadable is left out. */
+export function parseAlertTourPlaces(raw: string | null): Record<string, AlertTourPlace> {
+    if (!raw) return {};
+    let v: unknown;
+    try { v = JSON.parse(raw); } catch { return {}; }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out: Record<string, AlertTourPlace> = {};
+    for (const [scope, p] of Object.entries(v as Record<string, unknown>)) {
+        if (!p || typeof p !== 'object') continue;
+        const { pid, i, n, at } = p as Record<string, unknown>;
+        out[scope] = {
+            pid: (typeof pid === 'string' ? pid : '') as PersonId,
+            i: typeof i === 'number' ? i : NaN,
+            n: typeof n === 'number' ? n : 0,
+            at: typeof at === 'number' ? at : 0,
+        };
+    }
+    return out;
+}
+
+/**
+ * The step a saved place points to in the range's steps now: its person's
+ * step; a person no longer there: its index (not past the end); neither: null.
+ */
+export function alertTourPlaceIndex(place: Pick<AlertTourPlace, 'pid' | 'i'> | undefined, steps: readonly AlertTourStep[]): number | null {
+    if (!place || steps.length === 0) return null;
+    const k = place.pid ? steps.findIndex(st => st.pid === place.pid) : -1;
+    if (k >= 0) return k;
+    if (!Number.isFinite(place.i) || place.i < 0) return null;
+    return Math.min(Math.trunc(place.i), steps.length - 1);
+}
+
+/** The place worth offering ("Continue from N"): past the first person and before the last; else null. */
+export function alertTourResumeIndex(place: Pick<AlertTourPlace, 'pid' | 'i'> | undefined, steps: readonly AlertTourStep[]): number | null {
+    const k = alertTourPlaceIndex(place, steps);
+    return k !== null && k >= 1 && k < steps.length - 1 ? k : null;
+}

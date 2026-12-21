@@ -12,7 +12,10 @@ import {
     ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, alertListsWithPerson, cleanEmoji, cleanNote, cleanShortText, clipGraphemes,
     onPersonDeleted, onPersonsMerged, sanitizePersonList, withNotesFitted,
 } from '../person-lists-data.js';
-import { alertIndex, alertLists, alertPillHtml, alertTipHtml, alertTourProgress, alertTourSteps, flagText, PRESET_EMOJI } from '../person-list-alerts.js';
+import {
+    alertIndex, alertLists, alertPillHtml, alertTipHtml, alertTourPlaceIndex, alertTourProgress, alertTourResumeIndex, alertTourSteps, flagText,
+    parseAlertTourPlaces, PRESET_EMOJI,
+} from '../person-list-alerts.js';
 import { buildLineages } from '../lineage.js';
 import { graphemes } from '../text-clip.js';
 import { STROM_DATA_VERSION } from '../version.js';
@@ -246,5 +249,41 @@ describe('the tour of the recommended people by its range (1221)', () => {
         expect(steps.map(s => s.listNote)).toEqual(['Zeptat se na fotky', '']);
         expect(alertTourProgress(steps, 0)).toEqual([{ n: 2, done: 0.5 }]);
         expect(alertTourSteps(lists, 'pl-none')).toEqual([]);
+    });
+
+    it('the place where a tour stopped: read back by the person, else by the index; neither usable → no place', () => {
+        const all = alertTourSteps(lists, 'all');
+        const raw = JSON.stringify({
+            all: { pid: C, i: 1, n: 4, at: 5 },
+            'pl-s': { pid: 'p_gone', i: 1, n: 3, at: 6 },
+            'pl-b': { pid: 'p_gone', i: 'x', n: 2, at: 7 },
+            bad: 'text',
+        });
+        const places = parseAlertTourPlaces(raw);
+        expect(places.all).toEqual({ pid: C, i: 1, n: 4, at: 5 });
+        // The person moved in the range (another list ordered before): the person wins over the index.
+        expect(alertTourPlaceIndex(places.all, all)).toBe(2);
+        // The person gone from the list: the index, within the range.
+        expect(alertTourPlaceIndex(places['pl-s'], alertTourSteps(lists, 'pl-s'))).toBe(1);
+        expect(alertTourPlaceIndex({ pid: '' as PersonId, i: 9 }, all)).toBe(3);
+        // Neither the person nor a usable index: ignored.
+        expect(alertTourPlaceIndex(places['pl-b'], alertTourSteps(lists, 'pl-b'))).toBeNull();
+        expect(alertTourPlaceIndex({ pid: '' as PersonId, i: -1 }, all)).toBeNull();
+        expect(alertTourPlaceIndex(undefined, all)).toBeNull();
+        expect(alertTourPlaceIndex(places.all, [])).toBeNull();
+        // A broken record: nothing.
+        expect(parseAlertTourPlaces('{not json')).toEqual({});
+        expect(parseAlertTourPlaces('[1,2]')).toEqual({});
+        expect(parseAlertTourPlaces(null)).toEqual({});
+    });
+
+    it('a tour continues only from the middle: the first or the last person are no place to continue from', () => {
+        const all = alertTourSteps(lists, 'all');
+        expect(alertTourResumeIndex({ pid: B, i: 0 }, all)).toBe(1);
+        expect(alertTourResumeIndex({ pid: C, i: 0 }, all)).toBe(2);
+        expect(alertTourResumeIndex({ pid: A, i: 2 }, all)).toBeNull();
+        expect(alertTourResumeIndex({ pid: D, i: 2 }, all)).toBeNull();
+        expect(alertTourResumeIndex({ pid: 'p_gone' as PersonId, i: 2 }, all)).toBe(2);
+        expect(alertTourResumeIndex({ pid: 'p_gone' as PersonId, i: Number.NaN }, all)).toBeNull();
     });
 });

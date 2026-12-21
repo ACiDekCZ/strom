@@ -5868,9 +5868,12 @@ class TreeRendererClass {
                 // The stack of badges (two or three signals): by mouse, finger or keyboard (a click
                 // without a pointer) the menu of what to open, or straight what the research knows.
                 // The highlight's mark (spec 189 §6): its panel, by mouse, finger or keyboard.
+                // During the tour (1221 §2): a person of its range moves the tour; another one's bubble makes the card small.
                 if (mark && kind === 'ua') {
                     e.stopPropagation();
+                    if (getUI().alertTourGoTo(id)) return;
                     getUI().openAlertPanel(id, null, mark, { focus: e.detail === 0 ? '[data-ua]' : undefined });
+                    getUI().alertTourMinimize();
                     return;
                 }
                 // The count of a collapsed part (§9): the part shown, then the panel at its first highlighted person.

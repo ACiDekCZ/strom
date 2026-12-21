@@ -165,7 +165,6 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             tourEnd: 'Koniec oprowadzania',
             tourPrev: '‹ Poprzednia',
             tourNext: 'Następna ›',
-            tourClose: 'Zamknij',
             tourAlso: 'także',
             tourPos: (i: number, n: number) => `${i} z ${n}`,
             tourKeys: '← → · Esc',

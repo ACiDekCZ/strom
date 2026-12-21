@@ -12,12 +12,14 @@ import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol
 import { listDisplayName, listIsAuto } from '../person-lists.js';
 import { ALERT_PERSON_NOTE_MAX, ALERT_PRESETS, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
 import {
-    alertIndex, alertListPeople, alertLists, alertsStale, alertSymbolHtml, alertTourProgress, alertTourSteps, flagText, PRESET_EMOJI, presetName,
-    type AlertCtx, type AlertMark, type AlertTourList, type AlertTourScope, type AlertTourStep,
+    alertIndex, alertListPeople, alertLists, alertsStale, alertSymbolHtml, alertTourProgress, alertTourResumeIndex, alertTourSteps, flagText,
+    parseAlertTourPlaces, PRESET_EMOJI, presetName,
+    type AlertCtx, type AlertMark, type AlertTourList, type AlertTourPlace, type AlertTourScope, type AlertTourStep,
 } from '../person-list-alerts.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
-import { isMobile, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
+import { isMobile, MQ_PHONE_BAR, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
+import { coupleStories } from '../story-text.js';
 import { closeStatusTip, openPanelTip, statusTipTrigger } from './status-tip.js';
 import { selectionGroup } from './view-selection-ui.js';
 import { shownName } from '../person-name.js';
@@ -147,9 +149,9 @@ const SCOPE_MENU_ID = 'ua-scope-menu';
 
 /**
  * The tour now: its range and steps (the recommended lists as it started),
- * the step shown, where the focus goes back to at the end. `min` (the card
- * made small) and `opener` (the card's button that opened a window) are kept
- * for the card's later parts.
+ * the step shown, where the focus goes back to at the end, the card made
+ * small (`min`, until the end), the card's button that opened a window
+ * (`opener`, the focus back there when it closes).
  */
 interface TourState {
     lists: AlertTourList[];
@@ -160,8 +162,74 @@ interface TourState {
     onKey: (e: KeyboardEvent) => void;
     min: boolean;
     opener: string | null;
+    /** The saved place the card offers ("Continue from N") until the first step; null: none. */
+    resume: number | null;
+    /** The button the last step was made with: the focus stays there. */
+    focusAct: 'prev' | 'next';
+    /** The person's notes unfolded ("Whole note"); folded again at each step. */
+    noteOpen: boolean;
+    /** Hidden under a window or a sheet from below (1221 §3). */
+    paused: boolean;
+    watch: MutationObserver | null;
+    /** The phone's bar (≤ 640 px or held sideways) came or went: the card drawn anew. */
+    onBar: (() => void) | null;
+    /** A finger's press on the card (a swipe steps). */
+    swipe: { x: number; y: number; id: number } | null;
 }
 let tour: TourState | null = null;
+
+/** The saved places of the tours (1221 §2), per file: in this browser only, never in the tree's data. */
+function tourPlacesKey(): string {
+    return `strom.uaTour.${DataManager.getCurrentTreeId() ?? location.pathname}`;
+}
+
+function readTourPlaces(): Record<string, AlertTourPlace> {
+    try { return parseAlertTourPlaces(localStorage.getItem(tourPlacesKey())); } catch { return {}; }
+}
+
+function writeTourPlaces(places: Record<string, AlertTourPlace>): void {
+    try {
+        if (Object.keys(places).length) localStorage.setItem(tourPlacesKey(), JSON.stringify(places));
+        else localStorage.removeItem(tourPlacesKey());
+    } catch { /* storage refused: no place kept */ }
+}
+
+/** The step shown is the range's place now. */
+function saveTourPlace(t: TourState): void {
+    const st = t.steps[t.i];
+    if (!st) return;
+    const places = readTourPlaces();
+    places[t.scope] = { pid: st.pid, i: t.i, n: t.steps.length, at: Date.now() };
+    writeTourPlaces(places);
+}
+
+function forgetTourPlace(scope: AlertTourScope): void {
+    const places = readTourPlaces();
+    if (!(scope in places)) return;
+    delete places[scope];
+    writeTourPlaces(places);
+}
+
+/** The range's saved place worth offering (past its first person, before its last), else null. */
+function tourResumeOf(scope: AlertTourScope, steps: readonly AlertTourStep[]): number | null {
+    return alertTourResumeIndex(readTourPlaces()[scope], steps);
+}
+
+/** A window or a sheet from below over the tree: the card waits under it. */
+const tourCovered = (top: HTMLElement | null): boolean => !!top || !!document.querySelector('.bottom-sheet-overlay');
+
+/** Something above the card takes the keys: a field, a window, a sheet, a menu, the panel Recommended, a bubble. */
+function tourKeysTaken(target: EventTarget | null, top: HTMLElement | null): boolean {
+    const t = target as HTMLElement | null;
+    if (t?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+    if (tourCovered(top)) return true;
+    if (document.querySelector(`#${SCOPE_MENU_ID}, .context-menu, #ua-rec`)) return true;
+    const tip = document.getElementById('status-tip');
+    return !!tip && !tip.hidden;
+}
+
+const CHEV_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const CHEV_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
 
 /** "#tour=<list>" (or "#tour=all") of the address the page opened with: the cover page's link into a list's tour. */
 const BOOT_TOUR_HASH = typeof location !== 'undefined' ? location.hash : '';
@@ -341,9 +409,14 @@ export const personListAlertMethods = uiModule({
                 + `<button type="button" class="ua-rec-ov-name" data-rec="show" data-list="${esc(list.id)}">${esc(listDisplayName(list))}</button>`
                 + `<span class="ua-rec-cnt">${people.length}</span>${goList(list, people.length)}</div>`).join('') + '</div>'
             : '';
-        const start = many
-            ? `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(a.tourAll(rec.n))}</button>`
-            : `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(a.tourStart(rec.n))}</button>`;
+        // The tour of them all (one list: its tour), or where the last one stopped (1221 §2).
+        const scope: AlertTourScope = many ? 'all' : rec.lists[0].list.id;
+        const resume = tourResumeOf(scope, alertTourSteps(rec.lists, scope));
+        const start = resume !== null
+            ? `<p class="ua-rec-resume">${esc(a.tourLast(resume + 1))}</p><div class="ua-rec-resume-row">`
+                + `<button type="button" class="primary ua-rec-tour" data-rec="resume">${esc(a.tourResume(resume + 1))}</button>`
+                + `<button type="button" class="secondary ua-rec-restart" data-rec="restart">${esc(a.tourRestart)}</button></div>`
+            : `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(many ? a.tourAll(rec.n) : a.tourStart(rec.n))}</button>`;
         const box = document.createElement('div');
         box.id = REC_ID;
         box.className = 'ua-rec';
@@ -356,7 +429,9 @@ export const personListAlertMethods = uiModule({
         box.addEventListener('click', (e) => {
             const t = e.target as HTMLElement;
             if (t.closest('[data-rec="close"]')) { this.closeAlertRecommend(); return; }
-            if (t.closest('[data-rec="tour"]')) { this.closeAlertRecommend(false); void this.startAlertTour({ scope: many ? 'all' : rec.lists[0].list.id }); return; }
+            if (t.closest('[data-rec="tour"]')) { this.closeAlertRecommend(false); void this.startAlertTour({ scope }); return; }
+            if (t.closest('[data-rec="resume"]') && resume !== null) { this.closeAlertRecommend(false); void this.startAlertTour({ scope, at: resume }); return; }
+            if (t.closest('[data-rec="restart"]')) { forgetTourPlace(scope); this.closeAlertRecommend(false); void this.startAlertTour({ scope }); return; }
             const go = t.closest<HTMLElement>('[data-rec="list"]');
             if (go?.dataset.list) { this.closeAlertRecommend(false); void this.startAlertTour({ scope: go.dataset.list }); return; }
             const show = t.closest<HTMLElement>('[data-rec="show"]');
@@ -400,7 +475,8 @@ export const personListAlertMethods = uiModule({
      * (on a phone held sideways a panel on the right) with the list, the
      * person, their relation to the recipient and the notes; each step puts
      * the person in focus (no history step) and in the middle; the end brings
-     * back the focus it started from. The tree stays usable meanwhile.
+     * back the focus it started from. The tree stays usable meanwhile; a
+     * window or a sheet from below hides the card until it closes (1221 §3).
      */
     async startAlertTour(opts: { scope?: AlertTourScope; at?: PersonId | number } = {}): Promise<void> {
         this.endAlertTour(false);
@@ -423,42 +499,143 @@ export const personListAlertMethods = uiModule({
         box.setAttribute('aria-label', strings.lists.alert.tourAria);
         // The parts stay (the live region is announced when its content changes, not when it is made anew).
         box.innerHTML = '<div class="ua-tour-top"></div><div class="ua-tour-progress" aria-hidden="true"></div>'
-            + '<div class="ua-tour-live" aria-live="polite"></div><div class="ua-tour-bar"></div>';
+            + '<div class="ua-tour-resume" hidden></div><div class="ua-tour-live" aria-live="polite"></div>'
+            + '<div class="ua-tour-more" hidden></div><div class="ua-tour-acts"></div><div class="ua-tour-bar"></div>';
         box.addEventListener('click', (e) => {
             const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tour]');
-            if (!b) return;
-            const act = b.dataset.tour;
-            if (act === 'prev') void this.alertTourGo(-1);
-            else if (act === 'next') void this.alertTourGo(1);
-            else if (act === 'scope') this.toggleAlertTourScope();
-            else if (act === 'end' || act === 'close') this.endAlertTour();
+            if (!b || !tour) return;
+            this.runAlertTour(b.dataset.tour ?? '', b);
         });
+        // A finger's swipe across the card (not on a button, not in unfolded notes that scroll): ← Next, → Previous.
+        box.addEventListener('pointerdown', (e) => {
+            if (!tour || e.pointerType !== 'touch') return;
+            const t = e.target as HTMLElement;
+            const live = box.querySelector<HTMLElement>('.ua-tour-live');
+            if (t.closest('button, a') || (tour.noteOpen && live?.contains(t) && live.scrollHeight > live.clientHeight)) { tour.swipe = null; return; }
+            tour.swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        });
+        box.addEventListener('pointerup', (e) => {
+            const s = tour?.swipe;
+            if (!tour || !s || s.id !== e.pointerId) return;
+            tour.swipe = null;
+            const dx = e.clientX - s.x;
+            const dy = e.clientY - s.y;
+            if (Math.abs(dx) >= 48 && Math.abs(dx) > 2 * Math.abs(dy)) void this.alertTourGo(dx < 0 ? 1 : -1);
+        });
+        box.addEventListener('pointercancel', () => { if (tour) tour.swipe = null; });
         const onKey = (e: KeyboardEvent): void => {
-            if (!document.getElementById(TOUR_ID)) return;
-            // The list's menu or a sheet above the card takes the keys first (Esc closes it, not the tour).
-            if (document.getElementById(SCOPE_MENU_ID) || document.querySelector('.bottom-sheet-overlay')) return;
-            const t = e.target as HTMLElement | null;
-            if (t?.closest?.('input, textarea, select, [contenteditable="true"], .modal, [role="dialog"]')) return;
-            if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); void this.alertTourGo(-1); }
-            else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); void this.alertTourGo(1); }
+            if (!tour || !document.getElementById(TOUR_ID) || e.altKey || e.ctrlKey || e.metaKey) return;
+            // A window, a sheet, a menu, the panel or a bubble above the card takes the keys first (Esc closes it, not the tour).
+            if (tourKeysTaken(e.target, this.topActiveOverlay())) return;
+            const n = tour.steps.length;
+            const to = (i: number, act: 'prev' | 'next'): void => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (tour) tour.focusAct = act;
+                void this.alertTourAt(i);
+            };
+            if (e.key === 'ArrowLeft' || e.key === 'PageUp') to(tour.i - 1, 'prev');
+            else if (e.key === 'ArrowRight' || e.key === 'PageDown') to(tour.i + 1, 'next');
+            else if (e.key === 'Home') to(0, 'prev');
+            else if (e.key === 'End') to(n - 1, 'next');
             else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.endAlertTour(); }
         };
         document.addEventListener('keydown', onKey, true);
-        tour = { lists, scope, steps, i: tourIndexOf(steps, opts.at), back: TreeRenderer.getFocusPersonId(), onKey, min: false, opener: null };
+        const at = opts.at === undefined ? 0 : tourIndexOf(steps, opts.at);
+        tour = {
+            lists, scope, steps, i: at, back: TreeRenderer.getFocusPersonId(), onKey, min: false, opener: null,
+            // Started anew: the range's saved place offered on the card; started at a place: none.
+            resume: opts.at === undefined ? tourResumeOf(scope, steps) : null,
+            focusAct: 'next', noteOpen: false, paused: false, watch: null, onBar: null, swipe: null,
+        };
+        if (opts.at !== undefined) saveTourPlace(tour);
         document.body.appendChild(box);
+        // A window or a sheet from below opened or closed: the card hidden under it, back on the same step after.
+        const t = tour;
+        t.watch = new MutationObserver((records) => {
+            if (tour !== t) return;
+            for (const r of records) {
+                r.addedNodes.forEach(n => {
+                    if (n instanceof HTMLElement && n.classList.contains('modal-overlay')) t.watch?.observe(n, { attributes: true, attributeFilter: ['class'] });
+                });
+            }
+            this.syncAlertTourPause();
+        });
+        t.watch.observe(document.body, { childList: true });
+        document.querySelectorAll('.modal-overlay').forEach(n => t.watch?.observe(n, { attributes: true, attributeFilter: ['class'] }));
+        if (typeof window.matchMedia === 'function') {
+            const mq = window.matchMedia(MQ_PHONE_BAR);
+            const onBar = (): void => { if (tour === t) void this.alertTourShow({ center: false }); };
+            mq.addEventListener?.('change', onBar);
+            t.onBar = () => mq.removeEventListener?.('change', onBar);
+        }
+        this.syncAlertTourPause();
         await this.alertTourShow();
+        if (tour !== t) return;
         box.querySelector<HTMLElement>('[data-tour="next"], [data-tour="end"]')?.focus({ preventScroll: true });
+    },
+
+    /** A button of the tour's card. */
+    runAlertTour(act: string, el: HTMLElement): void {
+        const t = tour;
+        if (!t) return;
+        const st = t.steps[t.i];
+        switch (act) {
+            case 'prev': case 'next':
+                if ((el as HTMLButtonElement).disabled) return;
+                t.focusAct = act;
+                void this.alertTourGo(act === 'prev' ? -1 : 1);
+                return;
+            case 'scope':
+                this.toggleAlertTourScope();
+                return;
+            case 'min':
+                t.min = !t.min;
+                void this.alertTourShow({ focus: 'min' });
+                return;
+            case 'more': {
+                t.noteOpen = !t.noteOpen;
+                this.alertTourNotes();
+                document.querySelector<HTMLElement>(`#${TOUR_ID} [data-tour="more"]`)?.focus({ preventScroll: true });
+                return;
+            }
+            case 'resume':
+                if (t.resume === null) return;
+                void this.alertTourAt(t.resume);
+                return;
+            case 'person':
+                if (!st) return;
+                t.opener = 'person';
+                this.showPersonReadDetail(st.pid, null);
+                return;
+            case 'story':
+                if (!st) return;
+                t.opener = 'story';
+                this.clearDialogStack();
+                this.pushDialog('person-story-modal');
+                this.showPersonStoryDialog(st.pid);
+                return;
+            case 'end':
+                // The end at the last person: the range's place is done with.
+                if (t.i === t.steps.length - 1) forgetTourPlace(t.scope);
+                this.endAlertTour();
+                return;
+        }
     },
 
     /** The tour's range changed (the card's list choice): its steps anew, from the range's first person. */
     async alertTourScope(scope: AlertTourScope): Promise<void> {
-        if (!tour) return;
-        const steps = alertTourSteps(tour.lists, scope);
+        const t = tour;
+        if (!t) return;
+        const steps = alertTourSteps(t.lists, scope);
         if (steps.length === 0) return;
-        tour.scope = scope;
-        tour.steps = steps;
-        tour.i = 0;
+        t.scope = scope;
+        t.steps = steps;
+        t.i = 0;
+        t.noteOpen = false;
+        t.resume = tourResumeOf(scope, steps);
         await this.alertTourShow();
+        if (tour !== t) return;
         document.querySelector<HTMLElement>(`#${TOUR_ID} [data-tour="scope"]`)?.focus({ preventScroll: true });
     },
 
@@ -474,63 +651,211 @@ export const personListAlertMethods = uiModule({
     /** One step back or on (not past the ends). */
     async alertTourGo(d: number): Promise<void> {
         if (!tour) return;
-        const i = Math.max(0, Math.min(tour.steps.length - 1, tour.i + d));
-        if (i === tour.i) return;
-        tour.i = i;
+        await this.alertTourAt(tour.i + d);
+    },
+
+    /** The step `i` of the range (clamped to its ends), its place saved. */
+    async alertTourAt(i: number): Promise<void> {
+        const t = tour;
+        if (!t) return;
+        const k = Math.max(0, Math.min(t.steps.length - 1, i));
+        if (k === t.i && t.resume === null) return;
+        t.i = k;
+        t.resume = null;
+        t.noteOpen = false;
+        saveTourPlace(t);
         await this.alertTourShow();
     },
 
-    /** The card of the step now, and the tree on its person. */
-    async alertTourShow(): Promise<void> {
+    /**
+     * A person of the tour's range: the tour moved to them (true); not in the
+     * range or no tour: false (1221 §2, a mark on a card or the panel
+     * Recommended during the tour).
+     */
+    alertTourGoTo(pid: PersonId): boolean {
+        const t = tour;
+        if (!t) return false;
+        const k = t.steps.findIndex(st => st.pid === pid);
+        if (k < 0) return false;
+        t.i = k;
+        t.resume = null;
+        t.noteOpen = false;
+        saveTourPlace(t);
+        void this.alertTourShow();
+        return true;
+    },
+
+    /** The card made small (a bubble opened beside it); not on a phone, which has no small card. */
+    alertTourMinimize(): void {
+        const t = tour;
+        if (!t || t.min || isSheetView()) return;
+        t.min = true;
+        void this.alertTourShow({ center: false, focus: 'none' });
+    },
+
+    /**
+     * The card of the step now, and the tree on its person. `center: false`:
+     * the tree stays (the card only drawn anew); `focus`: the card's button
+     * to focus ('none': the focus stays where it is).
+     */
+    async alertTourShow(opts: { center?: boolean; focus?: string } = {}): Promise<void> {
         const box = document.getElementById(TOUR_ID);
-        if (!tour || !box) return;
-        const { steps, i } = tour;
+        const t = tour;
+        if (!t || !box) return;
+        const { steps, i } = t;
         const st = steps[i];
         const a = strings.lists.alert;
         const p = DataManager.getData().persons[st.pid];
         if (!p) return;
         const last = i === steps.length - 1;
+        // The phone's bar (also held sideways): Konec · ‹ · Next › in one row, no small card.
+        const compact = isSheetView();
+        const phone = isMobile();
+        const min = t.min && !compact;
         const years = cardYears(p, false, 'signs');
         const rel = giftRelation(st.pid);
-        const also = st.also.length
-            ? `<span class="ua-tour-also">· ${esc(a.tourAlso)} ${st.also.map(l => alertSymbolHtml(l.alert?.symbol ?? null)).join(' ')}</span>` : '';
-        // A part per list of the range, as long as its share of the steps (no dot per person).
-        const progress = alertTourProgress(steps, i)
-            .map(pt => `<span style="flex: ${pt.n} 1 0"><b style="width: ${Math.round(pt.done * 1000) / 10}%"></b></span>`).join('');
-        // More lists: the list's name chooses the range (a menu, a sheet on a phone); one list: its name.
         const name = listDisplayName(st.list);
-        const listPart = tour.lists.length > 1
-            ? `<button type="button" class="ua-tour-scope" data-tour="scope" aria-haspopup="${isSheetView() ? 'dialog' : 'menu'}" aria-expanded="${!!document.getElementById(SCOPE_MENU_ID)}"`
-                + ` aria-label="${esc(a.tourScopeAria(name))}">${alertSymbolHtml(st.list.alert?.symbol ?? null)}<span class="ua-tour-list">${esc(name)}</span>`
-                + '<span class="ua-tour-chev" aria-hidden="true">▾</span></button>'
-            : `${alertSymbolHtml(st.list.alert?.symbol ?? null)}<span class="ua-tour-list">${esc(name)}</span>`;
-        const btns = last
-            ? `<button type="button" class="secondary ua-tour-end" data-tour="close">${esc(a.tourClose)}</button>`
-              + `<span class="ua-tour-keys">${esc(a.tourKeys)}</span>`
-              + `<button type="button" class="secondary" data-tour="prev"${i === 0 ? ' disabled' : ''}>${esc(a.tourPrev)}</button>`
-              + `<button type="button" class="primary" data-tour="end">${esc(a.tourEnd)}</button>`
-            : `<button type="button" class="secondary ua-tour-end" data-tour="end">${esc(a.tourEnd)}</button>`
-              + `<span class="ua-tour-keys">${esc(a.tourKeys)}</span>`
-              + `<button type="button" class="secondary" data-tour="prev"${i === 0 ? ' disabled' : ''}>${esc(a.tourPrev)}</button>`
-              + `<button type="button" class="primary" data-tour="next">${esc(a.tourNext)}</button>`;
+        const sym = alertSymbolHtml(st.list.alert?.symbol ?? null);
         const part = (cls: string): HTMLElement => box.querySelector<HTMLElement>(`.${cls}`)!;
         const hadFocus = box.contains(document.activeElement);
-        part('ua-tour-top').innerHTML = `${listPart}${also}`
-            + `<span class="ua-tour-pos">${esc(a.tourPos(i + 1, steps.length))}</span>`;
-        part('ua-tour-progress').innerHTML = progress;
-        part('ua-tour-live').innerHTML = (st.listNote ? `<div class="ua-tour-lnote">${esc(st.listNote)}</div>` : '')
-            + `<div class="ua-tour-name">${esc(shownName(p))}${years ? `<span class="ua-tour-years">${esc(years)}</span>` : ''}</div>`
-            + (rel ? `<div class="ua-tour-rel">${esc(rel)}</div>` : '')
-            + st.notes.map(n => `<div class="ua-tour-note">${esc(n)}</div>`).join('');
-        part('ua-tour-bar').innerHTML = btns;
+        box.classList.toggle('is-min', min);
         box.dataset.pid = st.pid;
-        // The focused button again after the redraw (the keys and a press on Next keep going).
-        const focusAct = last ? 'end' : 'next';
-        if (hadFocus || document.activeElement === document.body) {
-            box.querySelector<HTMLElement>(`[data-tour="${focusAct}"]`)?.focus({ preventScroll: true });
+        if (min) {
+            // One row: the list, "· the person" (all the live region says), the position, ‹ ›, larger.
+            part('ua-tour-top').innerHTML = `${sym}<span class="ua-tour-list">${esc(name)}</span>`;
+            part('ua-tour-progress').innerHTML = '';
+            part('ua-tour-resume').hidden = true;
+            part('ua-tour-live').innerHTML = `<span class="ua-tour-mname">· ${esc(shownName(p))}</span>`;
+            part('ua-tour-more').hidden = true;
+            part('ua-tour-acts').innerHTML = '';
+            part('ua-tour-bar').innerHTML = `<span class="ua-tour-pos">${esc(a.tourPos(i + 1, steps.length))}</span>`
+                + `<button type="button" class="secondary ua-tour-ibtn" data-tour="prev" aria-label="${esc(a.prev)}"${i === 0 ? ' disabled' : ''}>‹</button>`
+                + `<button type="button" class="secondary ua-tour-ibtn" data-tour="next" aria-label="${esc(a.next)}"${last ? ' disabled' : ''}>›</button>`
+                + `<button type="button" class="secondary ua-tour-ibtn ua-tour-min" data-tour="min" aria-expanded="false" aria-label="${esc(a.tourMax)}">${CHEV_UP}</button>`;
+        } else {
+            const also = st.also.length
+                ? `<span class="ua-tour-also">· ${esc(a.tourAlso)} ${st.also.map(l => alertSymbolHtml(l.alert?.symbol ?? null)).join(' ')}</span>` : '';
+            // A part per list of the range, as long as its share of the steps (no dot per person).
+            const progress = alertTourProgress(steps, i)
+                .map(pt => `<span style="flex: ${pt.n} 1 0"><b style="width: ${Math.round(pt.done * 1000) / 10}%"></b></span>`).join('');
+            // More lists: the list's name chooses the range (a menu, a sheet on a phone); one list: its name.
+            const listPart = t.lists.length > 1
+                ? `<button type="button" class="ua-tour-scope" data-tour="scope" aria-haspopup="${compact ? 'dialog' : 'menu'}" aria-expanded="${!!document.getElementById(SCOPE_MENU_ID)}"`
+                    + ` aria-label="${esc(a.tourScopeAria(name))}">${sym}<span class="ua-tour-list">${esc(name)}</span>`
+                    + '<span class="ua-tour-chev" aria-hidden="true">▾</span></button>'
+                : `${sym}<span class="ua-tour-list">${esc(name)}</span>`;
+            const minBtn = compact ? ''
+                : `<button type="button" class="secondary ua-tour-ibtn ua-tour-min" data-tour="min" aria-expanded="true" aria-label="${esc(a.tourMin)}">${CHEV_DOWN}</button>`;
+            part('ua-tour-top').innerHTML = `${listPart}${also}<span class="ua-tour-pos">${esc(a.tourPos(i + 1, steps.length))}</span>${minBtn}`;
+            part('ua-tour-progress').innerHTML = progress;
+            // "Last time up to person 23. Continue from 23" while the tour has not stepped yet.
+            const resume = part('ua-tour-resume');
+            resume.hidden = t.resume === null;
+            resume.innerHTML = t.resume === null ? ''
+                : `${esc(a.tourLast(t.resume + 1))} <button type="button" class="st-link" data-tour="resume">${esc(a.tourResumeLink(t.resume + 1))}</button>`;
+            // The list's note before the person; on a phone with the person's notes (folded together to 2 lines).
+            const lnote = st.listNote ? `<div class="ua-tour-lnote">${esc(st.listNote)}</div>` : '';
+            const notes = st.notes.map(n => `<div class="ua-tour-note">${esc(n)}</div>`).join('');
+            const folded = phone ? lnote + notes : notes;
+            part('ua-tour-live').innerHTML = (phone ? '' : lnote)
+                + `<div class="ua-tour-name">${esc(shownName(p))}${years ? `<span class="ua-tour-years">${esc(years)}</span>` : ''}</div>`
+                + (rel ? `<div class="ua-tour-rel">${esc(rel)}</div>` : '')
+                + (folded ? `<div class="ua-tour-notes">${folded}</div>` : '');
+            // To read on: the person's detail, their story when they have one (no editing here).
+            const acts = [`<button type="button" class="st-link" data-tour="person">${esc(a.openPerson)}</button>`];
+            if (p.story?.text?.trim() || coupleStories(DataManager.getData(), p).length) {
+                acts.push(`<button type="button" class="st-link" data-tour="story">${esc(strings.story.readerTitle)}</button>`);
+            }
+            // (1221 C: the recipient's "What else is here ›" joins the acts on the last step.)
+            part('ua-tour-acts').innerHTML = acts.join('');
+            const prev = compact
+                ? `<button type="button" class="secondary ua-tour-ibtn" data-tour="prev" aria-label="${esc(a.prev)}"${i === 0 ? ' disabled' : ''}>‹</button>`
+                : `<button type="button" class="secondary" data-tour="prev"${i === 0 ? ' disabled' : ''}>${esc(a.tourPrev)}</button>`;
+            const keys = compact ? '' : `<span class="ua-tour-keys">${esc(a.tourKeys)}</span>`;
+            // The last step: one way out, the primary End tour (no Close beside it).
+            part('ua-tour-bar').innerHTML = last
+                ? `${keys}${prev}<button type="button" class="primary" data-tour="end">${esc(a.tourEnd)}</button>`
+                : (compact
+                    ? `<button type="button" class="secondary ua-tour-end" data-tour="end" aria-label="${esc(a.tourEnd)}">${esc(a.tourEndShort)}</button>`
+                    : `<button type="button" class="secondary ua-tour-end" data-tour="end">${esc(a.tourEnd)}</button>`)
+                  + `${keys}${prev}<button type="button" class="primary" data-tour="next">${esc(a.tourNext)}</button>`;
+            this.alertTourNotes();
         }
+        // The focus where it was: the button stepped with (at an end the one beside it), or the one asked for.
+        if (opts.focus !== 'none' && (opts.focus || hadFocus || document.activeElement === document.body)) {
+            const want = opts.focus ?? t.focusAct;
+            const usable = (act: string): HTMLElement | null => {
+                const el = box.querySelector<HTMLButtonElement>(`[data-tour="${act}"]`);
+                return el && !el.disabled ? el : null;
+            };
+            const order = want === 'prev' ? ['prev', 'next', 'end'] : want === 'next' ? ['next', 'end', 'prev'] : [want, 'next', 'end'];
+            const el = order.map(usable).find(Boolean) ?? usable('min');
+            if (!t.paused) el?.focus({ preventScroll: true });
+        }
+        if (opts.center === false) return;
         if (TreeRenderer.getFocusPersonId() !== st.pid) await TreeRenderer.setFocus(st.pid, true, undefined, { history: 'replace' });
+        if (tour !== t) return;
         ZoomPan.centerOnPerson(st.pid, { avoid: document.getElementById(TOUR_ID) });
+    },
+
+    /** The person's notes folded to 4 lines (2 on a phone) with "Whole note" when longer, or unfolded. */
+    alertTourNotes(): void {
+        const t = tour;
+        const box = document.getElementById(TOUR_ID);
+        const more = box?.querySelector<HTMLElement>('.ua-tour-more');
+        if (!t || !box || !more) return;
+        const notes = box.querySelector<HTMLElement>('.ua-tour-notes');
+        if (!notes) { more.hidden = true; more.innerHTML = ''; return; }
+        // The whole height against the folded one (a clamped box reports no overflow of its own).
+        notes.classList.remove('is-folded');
+        const whole = notes.getBoundingClientRect().height;
+        notes.classList.add('is-folded');
+        const long = whole > notes.getBoundingClientRect().height + 1;
+        notes.classList.toggle('is-folded', long && !t.noteOpen);
+        more.hidden = !long;
+        const a = strings.lists.alert;
+        more.innerHTML = long
+            ? `<button type="button" class="st-link" data-tour="more" aria-expanded="${t.noteOpen}">${esc(t.noteOpen ? a.tourNoteLess : a.tourNoteMore)}</button>` : '';
+    },
+
+    /**
+     * A window or a sheet from below opened or closed over the tour (1221 §3):
+     * the card hidden and inert under it; after, on the same step, the tree
+     * back on its person when it went out of sight, the focus on the button
+     * that opened the window (else on Next when the focus was lost).
+     */
+    syncAlertTourPause(): void {
+        const t = tour;
+        const box = document.getElementById(TOUR_ID);
+        if (!t || !box) return;
+        const paused = tourCovered(this.topActiveOverlay());
+        box.inert = paused;
+        if (paused) { t.paused = true; return; }
+        const was = t.paused;
+        t.paused = false;
+        // A menu (the person's detail beside the card) is still open: the focus is its.
+        if (document.querySelector('.context-menu')) return;
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (t.opener) {
+            const el = box.querySelector<HTMLElement>(`[data-tour="${t.opener}"]`);
+            t.opener = null;
+            if (was || lost) el?.focus({ preventScroll: true });
+        } else if (was && lost) {
+            box.querySelector<HTMLElement>('[data-tour="next"], [data-tour="end"]')?.focus({ preventScroll: true });
+        }
+        if (!was) return;
+        // The person moved out of sight meanwhile: the tree back on them.
+        const pid = t.steps[t.i]?.pid;
+        const card = pid ? document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(pid)}"]`) : null;
+        const r = card?.getBoundingClientRect();
+        const inView = !!r && r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
+        if (pid && !inView) {
+            if (TreeRenderer.getFocusPersonId() !== pid || !TreeRenderer.isVisible(pid)) {
+                void TreeRenderer.setFocus(pid, true, undefined, { history: 'replace' }).then(() => ZoomPan.centerOnPerson(pid, { avoid: document.getElementById(TOUR_ID) }));
+            } else {
+                ZoomPan.centerOnPerson(pid, { avoid: box });
+            }
+        }
     },
 
     /** The tour ended: the card gone, the focus back where it started (the recipient in a gift). */
@@ -541,6 +866,8 @@ export const personListAlertMethods = uiModule({
         document.getElementById(TOUR_ID)?.remove();
         if (!t) return;
         document.removeEventListener('keydown', t.onKey, true);
+        t.watch?.disconnect();
+        t.onBar?.();
         if (restore && t.back && DataManager.getData().persons[t.back] && TreeRenderer.getFocusPersonId() !== t.back) {
             void TreeRenderer.setFocus(t.back, true, undefined, { history: 'replace' }).then(() => ZoomPan.centerOnPerson(t.back!));
         } else if (restore && t.back) {
@@ -579,6 +906,8 @@ export const personListAlertMethods = uiModule({
             void this.alertTourScope(scope);
         };
         if (isSheetView()) {
+            // The sheet hides the card; after, the focus back on the list's name.
+            t.opener = 'scope';
             const body = this.presentPortraitSheet(esc(a.tourScopeHead), {
                 label: a.tourScopeHead,
                 onClose: () => document.querySelector(`#${TOUR_ID} [data-tour="scope"]`)?.setAttribute('aria-expanded', 'false'),
@@ -681,6 +1010,15 @@ export const personListAlertMethods = uiModule({
 
     /** A person of the panel: the tree moved to them (the focus there when they are not drawn), their highlight's panel. */
     async showRecommendedPerson(pid: PersonId, listId: string | null): Promise<void> {
+        // During the tour (1221 §2): the tour on the person (the range all lists when they are outside it), the panel closed.
+        const t = tour;
+        if (t) {
+            this.closeAlertRecommend(false);
+            if (this.alertTourGoTo(pid)) return;
+            t.scope = 'all';
+            t.steps = alertTourSteps(t.lists, 'all');
+            if (this.alertTourGoTo(pid)) return;
+        }
         if (isSheetView()) this.closeAlertRecommend(false);
         if (!TreeRenderer.isVisible(pid)) await TreeRenderer.setFocus(pid);
         ZoomPan.centerOnPerson(pid);

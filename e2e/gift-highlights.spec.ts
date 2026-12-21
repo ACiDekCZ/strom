@@ -149,16 +149,26 @@ test.describe('Highlights in a gift', () => {
  * A gift's app of the seeded tree with both lists chosen (in a gift every
  * carried list is for recipients) and the relations the package works out, saved as a file.
  */
-async function giftApp(page: Page, path: string): Promise<void> {
-    const html = await page.evaluate(async () => {
+async function giftApp(page: Page, path: string, extra: { story?: boolean; longNote?: boolean } = {}): Promise<void> {
+    const html = await page.evaluate(async (extra) => {
         const data = structuredClone(window.Strom.DataManager.getData());
         for (const l of data.personLists ?? []) if (l.alert) l.alert.gift = true;
+        // Corvin's own story (the card's "Story"); Yselda's note long enough to fold (six lines).
+        if (extra.story) data.persons['c' as never].story = { text: 'Corvin kept the ferry at Olmbrook for thirty years.', status: 'final' };
+        if (extra.longNote) {
+            const s = data.personLists!.find(l => l.name.startsWith('Soldiers'))!;
+            s.personNotes = s.personNotes!.map(n => n.person === 'y'
+                // A note keeps to 300 characters: its lines make it long.
+                ? { ...n, note: 'Nursed the wounded at Brannock Ford.\nWrote the letters home for the men.\nKept every name in a green book.\n'
+                    + 'Taught the village girls to read.\nHer letters went to six families.\nTwo of them still keep them.' }
+                : n);
+        }
         const blob = await window.Strom.AppExporter.buildFocusAppBlob(data, {
             treeName: 'Varnholm family',
             giftAlerts: { relations: [{ person: 'c' as never, text: 'grandfather (Quillon)' }] },
         });
         return blob.text();
-    });
+    }, extra);
     expect(html).toContain('"giftAlerts"');
     writeFileSync(path, html);
 }
@@ -218,7 +228,10 @@ test.describe('The tour in a gift\'s app', () => {
         await expect(tour.locator('.ua-tour-name')).toContainText('Wendrel Varnholm');
         await expect(tour.locator('[data-tour="next"]')).toHaveCount(0);
         await expect(tour.locator('button.primary[data-tour="end"]')).toHaveText('End tour');
-        await expect(tour.locator('[data-tour="close"]')).toHaveText('Close');
+        // The last step: one way out, the primary End tour (no Close beside it).
+        await expect(tour.locator('[data-tour="end"]')).toHaveCount(1);
+        await expect(tour.locator('[data-tour="close"]')).toHaveCount(0);
+        await expect(tour.locator('[data-tour="end"]')).toBeFocused();
         await app.keyboard.press('ArrowLeft');
         await expect(tour.locator('.ua-tour-pos')).toHaveText('3 of 4');
         await app.keyboard.press('Escape');
@@ -327,6 +340,210 @@ test.describe('The tour in a gift\'s app', () => {
         await expect(rows).toHaveCount(0);
         await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 2');
         await expect(tour.locator('.ua-tour-list')).toHaveText('Brothers');
+        await app.context().close();
+    });
+});
+
+test.describe('The tour\'s card (1221 §2–§4)', () => {
+    test('Story from the card hides the card; Esc back on the same step with the focus on Story, Esc again ends; Recommended continues; the end forgets', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file, { story: true });
+        const app = await openFile(browser, file, { width: 1440, height: 900 });
+        await app.locator('#ua-rec-btn').click();
+        await app.locator('#ua-rec [data-rec="tour"]').click();
+        const tour = app.locator('#ua-tour');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        // Tamsel has no story: Open person only.
+        await expect(tour.locator('.ua-tour-acts button')).toHaveText(['Open person']);
+        await app.keyboard.press('PageDown');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 4');
+        await expect(tour.locator('.ua-tour-acts button')).toHaveText(['Open person', 'Story']);
+        await tour.locator('[data-tour="story"]').click();
+        const story = app.locator('#person-story-modal');
+        await expect(story).toBeVisible();
+        await expect(tour).toBeHidden();
+        await expect(tour).toHaveAttribute('inert', '');
+        // The keys are the window's meanwhile.
+        await app.keyboard.press('ArrowRight');
+        await app.keyboard.press('Escape');
+        await expect(story).toHaveCount(0);
+        await expect(tour).toBeVisible();
+        await expect(tour).not.toHaveAttribute('inert', '');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 4');
+        await expect(tour.locator('[data-tour="story"]')).toBeFocused();
+        await app.keyboard.press('Escape');
+        await expect(tour).toHaveCount(0);
+
+        // The panel offers where the tour stopped.
+        await app.locator('#ua-rec-btn').click();
+        const rec = app.locator('#ua-rec');
+        await expect(rec.locator('.ua-rec-resume')).toHaveText('Last time up to person 2.');
+        await expect(rec.locator('[data-rec="resume"]')).toHaveText('Continue from 2 ▶');
+        await expect(rec.locator('[data-rec="restart"]')).toHaveText('From the start');
+        await expect(rec.locator('[data-rec="tour"]')).toHaveCount(0);
+        await rec.locator('[data-rec="resume"]').click();
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 4');
+        await expect(tour.locator('.ua-tour-resume')).toBeHidden();
+        // Home / End: the range's first and last person; ← from the start goes nowhere.
+        await app.keyboard.press('End');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('4 of 4');
+        await expect(tour.locator('.ua-tour-bar button')).toHaveText(['‹ Previous', 'End tour']);
+        await app.keyboard.press('Home');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        await expect(tour.locator('[data-tour="prev"]')).toBeDisabled();
+        await expect(tour.locator('[data-tour="next"]')).toBeFocused();
+        await app.keyboard.press('PageUp');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        // End tour at the last person: the place is done with.
+        await app.keyboard.press('End');
+        await tour.locator('[data-tour="end"]').click();
+        await expect(tour).toHaveCount(0);
+        await app.locator('#ua-rec-btn').click();
+        await expect(rec.locator('.ua-rec-resume')).toHaveCount(0);
+        await expect(rec.locator('[data-rec="tour"]')).toHaveText('Tour of all · 4 ▶');
+        await app.context().close();
+    });
+
+    test('the card offers a list\'s saved place, makes itself small, folds a long note; the panel\'s person moves the tour', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file, { longNote: true });
+        const app = await openFile(browser, file, { width: 1440, height: 900 });
+        const id = await app.evaluate(() => window.Strom.DataManager.getData().personLists!.find(l => l.name.startsWith('Soldiers'))!.id);
+        await app.evaluate((id) => window.Strom.UI.startAlertTour({ scope: id }), id);
+        const tour = app.locator('#ua-tour');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 3');
+        await app.keyboard.press('ArrowRight');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 3');
+        await app.keyboard.press('Escape');
+        await expect(tour).toHaveCount(0);
+        // Started again from the list's first person: the card offers the saved place until the first step.
+        await app.evaluate((id) => window.Strom.UI.startAlertTour({ scope: id }), id);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 3');
+        await expect(tour.locator('.ua-tour-resume')).toHaveText('Last time up to person 2. Continue from 2');
+        await tour.locator('[data-tour="resume"]').click();
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 3');
+        await expect(tour.locator('.ua-tour-resume')).toBeHidden();
+
+        // Yselda's long note: folded to 4 lines with "Whole note".
+        await app.keyboard.press('ArrowRight');
+        await expect(tour.locator('.ua-tour-name')).toContainText('Yselda Fennick');
+        const notes = tour.locator('.ua-tour-notes');
+        await expect(notes).toHaveClass(/is-folded/);
+        const more = tour.locator('[data-tour="more"]');
+        await expect(more).toHaveText('Whole note');
+        await expect(more).toHaveAttribute('aria-expanded', 'false');
+        const folded = await notes.evaluate(el => el.clientHeight);
+        await more.click();
+        await expect(notes).not.toHaveClass(/is-folded/);
+        await expect(more).toHaveText('Shorter');
+        await expect(more).toHaveAttribute('aria-expanded', 'true');
+        expect(await notes.evaluate(el => el.clientHeight)).toBeGreaterThan(folded);
+        // The card's height holds: only the person's part scrolls.
+        const h = await tour.evaluate(el => el.getBoundingClientRect().height);
+        expect(h).toBeLessThanOrEqual(Math.min(900 * 0.46, 420) + 1);
+
+        // Smaller: one row with ‹ › and ⌃, the focus stays on it; until larger again.
+        const min = tour.locator('[data-tour="min"]');
+        await expect(min).toHaveAttribute('aria-label', 'Smaller card');
+        await min.click();
+        await expect(tour).toHaveClass(/is-min/);
+        await expect(min).toHaveAttribute('aria-expanded', 'false');
+        await expect(min).toHaveAttribute('aria-label', 'Larger card');
+        await expect(min).toBeFocused();
+        await expect(tour.locator('.ua-tour-live')).toHaveText('· Yselda Fennick');
+        await expect(tour.locator('.ua-tour-acts')).toBeHidden();
+        const row = await tour.boundingBox();
+        expect(row!.height).toBeLessThan(60);
+        await tour.locator('[data-tour="prev"]').click();
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 3');
+        await expect(tour.locator('.ua-tour-live')).toHaveText('· Corvin Varnholm');
+        await expect(tour.locator('[data-tour="prev"]')).toBeFocused();
+        await min.click();
+        await expect(tour).not.toHaveClass(/is-min/);
+        await expect(min).toBeFocused();
+
+        // A person of the panel Recommended outside the range (Wendrel, Brothers only): the tour of all lists, on them.
+        await app.locator('#ua-rec-btn').click();
+        await app.locator('#ua-rec .ua-rec-p', { hasText: 'Wendrel' }).click();
+        await expect(app.locator('#ua-rec')).toHaveCount(0);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('4 of 4');
+        await expect(tour.locator('.ua-tour-name')).toContainText('Wendrel Varnholm');
+        expect(await app.evaluate(() => window.Strom.UI.alertTourRange())).toBe('all');
+        await app.context().close();
+    });
+
+    test('a phone: the card at most 40vh, the bar in one row (End · ‹ · Next ›), a swipe steps, ⭐ in the toolbar', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file, { story: true, longNote: true });
+        const app = await openFile(browser, file, { width: 390, height: 844 });
+        const star = app.locator('#ua-rec-btn');
+        await expect(star).toBeVisible();
+        expect((await star.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await expect(star).toHaveAttribute('aria-label', /4/);
+        await app.evaluate(() => window.Strom.UI.startAlertTour());
+        const tour = app.locator('#ua-tour');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        await expect(tour.locator('[data-tour="min"]')).toHaveCount(0);
+        const end = tour.locator('[data-tour="end"]');
+        await expect(end).toHaveText('End');
+        await expect(end).toHaveAttribute('aria-label', 'End tour');
+        await expect(tour.locator('[data-tour="prev"]')).toHaveText('‹');
+        const tops = await tour.locator('.ua-tour-bar button').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
+        expect(tops).toHaveLength(3);
+        expect(new Set(tops).size).toBe(1);
+        // A swipe to the left: the next person; to the right: back.
+        const swipe = (dx: number) => tour.evaluate((el, dx) => {
+            const at = el.querySelector('.ua-tour-name')!.getBoundingClientRect();
+            const o = { pointerType: 'touch', pointerId: 7, bubbles: true, clientY: at.top + 5 };
+            el.querySelector('.ua-tour-name')!.dispatchEvent(new PointerEvent('pointerdown', { ...o, clientX: 200 }));
+            el.querySelector('.ua-tour-name')!.dispatchEvent(new PointerEvent('pointerup', { ...o, clientX: 200 + dx }));
+        }, dx);
+        await swipe(-80);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 4');
+        await swipe(30);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 4');
+        await swipe(80);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        // Yselda: the long note folded to 2 lines, the card within 40vh, nothing overflows.
+        await app.evaluate(() => window.Strom.UI.alertTourGo(2));
+        await expect(tour.locator('.ua-tour-name')).toContainText('Yselda Fennick');
+        await expect(tour.locator('.ua-tour-notes')).toHaveClass(/is-folded/);
+        const box = (await tour.boundingBox())!;
+        expect(box.height).toBeLessThanOrEqual(844 * 0.4 + 1);
+        expect(await tour.evaluate(el => [el, ...el.querySelectorAll<HTMLElement>('.ua-tour-bar, .ua-tour-top, .ua-tour-acts')]
+            .every(x => x.scrollWidth <= x.clientWidth + 1))).toBe(true);
+        const bar = await app.locator('.bottom-bar').boundingBox();
+        expect(box.y + box.height).toBeLessThanOrEqual(bar!.y + 1);
+        // The last step: no End on the left, the primary End tour.
+        await app.evaluate(() => window.Strom.UI.alertTourGo(5));
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('4 of 4');
+        await expect(tour.locator('.ua-tour-bar button')).toHaveText(['‹', 'End tour']);
+        await app.context().close();
+    });
+
+    test('a tablet: the card above the bottom bar; a phone held sideways: under the toolbar on the right', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const app = await openFile(browser, file, { width: 1024, height: 768 });
+        await app.evaluate(() => window.Strom.UI.startAlertTour());
+        const tour = app.locator('#ua-tour');
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        const box = (await tour.boundingBox())!;
+        const bar = (await app.locator('.bottom-bar').boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
+        expect(box.width).toBeLessThanOrEqual(561);
+        await app.setViewportSize({ width: 844, height: 390 });
+        await expect.poll(() => tour.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(320);
+        const side = (await tour.boundingBox())!;
+        const top = (await app.locator('.toolbar').boundingBox())!;
+        expect(side.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
+        await expect(tour.locator('[data-tour="end"]')).toHaveText('End');
+        const tops = await tour.locator('.ua-tour-bar button').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
+        expect(new Set(tops).size).toBe(1);
         await app.context().close();
     });
 });
