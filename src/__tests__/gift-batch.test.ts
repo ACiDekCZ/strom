@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getDemoTree } from '../demo-tree.js';
 import type { PersonId, StromData } from '../types.js';
 import { defaultGiftSettings } from '../gift-memory.js';
+import { normalizeCardFields } from '../card-fields.js';
 import { giftDefaultLetter } from '../gift-guide.js';
 import {
     giftBatchActive, giftBatchItems, giftBatchRows, giftBatchRowSettings, giftBatchSalutation, giftMergeOwn, giftOwnDiff, giftOwnParts,
@@ -112,6 +113,33 @@ describe('giving a family tree to each person of a list (spec 093 §7 [53, 54])'
         const follows = giftMergeOwn(otherCommon, undefined, [P('emma')], '');
         expect(follows.fan.asTree).toBe(true);
         expect(follows.cards).toBe('tree');
+    });
+
+    it('1221 E551: a row\'s own "Custom…" cards come with their own settings; the common ones carry theirs', () => {
+        const c = common();
+        const look = {
+            density: 'custom' as const,
+            fields: normalizeCardFields({ on: ['birth', 'death'], fullDate: true }),
+            photo: { size: 'medium' as const, shape: 'rounded' as const, show: true, place: 'beside' as const },
+        };
+        const edited = giftMergeOwn(c, undefined, [P('emma')], '');
+        edited.cards = 'custom';
+        edited.cardLook = structuredClone(look);
+        const own = giftOwnDiff(c, edited)!;
+        expect(own).toEqual({ cards: 'custom', cardLook: look });
+        expect(giftOwnParts(own)).toEqual(['parts']);
+        const merged = giftMergeOwn(c, own, [P('emma')], '');
+        expect([merged.cards, merged.cardLook]).toEqual(['custom', look]);
+        // A copy: changing the merged settings leaves the row's own as they were.
+        merged.cardLook!.fields.on.push('age');
+        expect(own.cardLook!.fields.on).toEqual(['birth', 'death']);
+        // Common "Custom…": a row changing only the settings has its own, a row without follows the common ones.
+        const commonCustom = { ...c, cards: 'custom' as const, cardLook: structuredClone(look) };
+        const tweaked = giftMergeOwn(commonCustom, undefined, [P('emma')], '');
+        tweaked.cardLook = { ...tweaked.cardLook!, density: 'register' };
+        expect(giftOwnDiff(commonCustom, tweaked)).toEqual({ cards: 'custom', cardLook: { ...look, density: 'register' } });
+        expect(giftOwnDiff(commonCustom, giftMergeOwn(commonCustom, undefined, [P('emma')], ''))).toBeNull();
+        expect(giftMergeOwn(commonCustom, undefined, [P('emma')], '').cardLook).toEqual(look);
     });
 
     it('makes one item per package: its recipients, its salutation, its own settings', () => {

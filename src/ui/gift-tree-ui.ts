@@ -11,7 +11,8 @@
 import type { CardDensity, HouseId, Person, PersonId, Source, StromData, TreeId } from '../types.js';
 import { giftHeldSources, giftResearchImages, type GiftResearchImages } from '../gift-research.js';
 import { primeResearchImages, researchImagesPrimed } from '../research-images.js';
-import type { CardFieldSettings } from '../card-fields.js';
+import { normalizeCardFields, normalizeCardPhoto } from '../card-fields.js';
+import { forgetCardTypeCopy, NO_CARD_SIGNALS, renderCardLook, type CardLookPart, type CardLookTarget } from './card-fields-ui.js';
 import { DataManager } from '../data.js';
 import { imagesBeforeOutput } from './output-images.js';
 import { imagesToAwait } from '../image-loads.js';
@@ -39,7 +40,7 @@ import { COFFEE_URL } from '../about-links.js';
 import { helpMark } from './help-mark.js';
 import { giftPrivacyCountText, openPrivacySettings, privacyOriginHtml } from './privacy-block.js';
 import { inferBirthUpperBounds, isLivingPerson, PRIVACY_ORDER, privacyModeLabel, type PrivacyMode } from '../privacy.js';
-import { giftPersonKey, loadGiftMemory, saveGiftMemory } from '../gift-memory.js';
+import { giftPersonKey, loadGiftCardLook, loadGiftMemory, saveGiftMemory } from '../gift-memory.js';
 import {
     buildGiftBatch, buildGiftPackage, estimateGiftSize, GiftOutOfMemory, giftBatchFileName, giftFanShape, giftFileNames, giftNamesLabel, giftStepsFor, isAbortError,
     type GiftBatchProgress, type GiftBatchResult, type GiftBatchRow, type GiftPackageEnv, type GiftPackageResult, type GiftPartKey, type GiftProgress, type GiftSizeEstimate, type GiftStep,
@@ -50,8 +51,8 @@ import { appFontFaceCss, POSTER_LINE_FACES, POSTER_SERIF_FACES } from '../poster
 import { bookItalicFontCss } from '../book-font.js';
 import { bookOptionsFromMemory, loadBookMemory, pagesChoicesFromMemory } from '../book-memory.js';
 import {
-    GIFT_CARDS, GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftBranchCandidates, giftCutData, giftCutIds, giftDepthCounts, giftIslandFamilies,
-    giftAlertPlans, giftIslandsIn, giftProtectedData, type GiftBranch, type GiftCards, type GiftIslandFamily, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
+    GIFT_CARDS, GIFT_DEFAULT_CARDS, GIFT_DEFAULT_DEPTH, giftCardView, GIFT_DEPTHS, giftBranchCandidates, giftCutData, giftCutIds, giftDepthCounts, giftIslandFamilies,
+    giftAlertPlans, giftIslandsIn, giftProtectedData, type GiftBranch, type GiftCardLook, type GiftCardView, type GiftCards, type GiftIslandFamily, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
 } from '../gift-tree.js';
 import { giftAlertSummary, planGiftAlerts, type GiftAlertPlan } from '../gift-alerts.js';
 import { alertsKey, alertSymbolHtml } from '../person-list-alerts.js';
@@ -92,6 +93,8 @@ import {
 } from '../gift-batch.js';
 
 export const GIFT_MODAL_ID = 'gift-modal';
+/** The prefix of the ids of the package's own card settings (Settings' own have none). */
+const GIFT_CARD_IDP = 'gift-';
 
 /** From this many living people step 3 offers a search over its list (§4 [24]). */
 export const GIFT_LIVING_SEARCH_FROM = 50;
@@ -131,6 +134,8 @@ interface GiftUi {
     onMq: (() => void) | null;
     /** Step 2 on a phone: the full preview with the branches (its own screen, "… › Branches"). */
     branchesScreen: boolean;
+    /** Step 4's own screen with the package's own card settings ("Custom…", 1221 E551), "… › Cards in the app". */
+    cardsScreen: boolean;
     /** Step 2's preview: where it looks (kept over changes of the cut), for which recipients and box. */
     view: GiftPreviewView | null;
     viewKey: string;
@@ -331,11 +336,9 @@ function treeHasHouses(data: StromData): boolean {
     return has;
 }
 
-/** The card type the package's app opens with (K5.7): 'tree' is the app's own now, a custom set with its fields. */
-function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields?: CardFieldSettings } {
-    if (cards !== 'tree') return { cardDensity: cards };
-    const density = SettingsManager.getCardDensity();
-    return density === 'custom' ? { cardDensity: density, cardFields: SettingsManager.getCardFields() } : { cardDensity: density };
+/** The cards the package's app opens with (K5.7): 'tree' is the app's own now, 'custom' the package's own settings (E551). */
+function giftCardsView(cards: GiftCards, look: GiftCardLook | undefined): GiftCardView {
+    return giftCardView(cards, look, () => ({ density: SettingsManager.getCardDensity(), fields: SettingsManager.getCardFields() }));
 }
 
 /** What the making needs from the app: the app's file, PNG drawing, fonts, the book's and pages' remembered choices, the fan's look. */
@@ -355,8 +358,8 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
     const colorMode = TreeRenderer.getFanColorMode();
     const lineFonts = appFontFaceCss([...POSTER_SERIF_FACES, ...POSTER_LINE_FACES]);
     return {
-        app: (data, { cards, ...o }) => AppExporter.buildFocusAppBlob(data, {
-            ...o, view: giftCardsView(cards), ...(treeId ? { trackTreeId: treeId } : {}),
+        app: (data, { cards, cardLook, ...o }) => AppExporter.buildFocusAppBlob(data, {
+            ...o, ...giftCardsView(cards, cardLook), ...(treeId ? { trackTreeId: treeId } : {}),
         }),
         // The facts' marks read as the author's tree reads them (spec 167 §4), the app's file too.
         researchTree: reliabilityEnvelope(treeId).researchTree,
@@ -490,6 +493,7 @@ function giftCarried(data: StromData, fresh: GiftSettings, carry: GiftSettings):
         photos: carry.photos,
         fan: { ...carry.fan, styles: [...carry.fan.styles] },
         cards: carry.cards,
+        ...(carry.cardLook ? { cardLook: structuredClone(carry.cardLook) } : {}),
         letter: { ...fresh.letter, lang, motif: carry.letter.motif, date: carry.letter.date, salutation, message: '' },
         ...(carry.reliability !== undefined ? { reliability: carry.reliability } : {}),
     };
@@ -917,7 +921,7 @@ export const giftTreeMethods = uiModule({
         ui = {
             g, data, focusId, listId: opts.listId, query: '', listWhy: false, closePicker: null,
             summaryKey: '', summary: null, livingKey: '', living: null, mq: null, onMq: null,
-            branchesScreen: false, view: null, viewKey: '', expanded: new Set(), cutInfo: null,
+            branchesScreen: false, cardsScreen: false, view: null, viewKey: '', expanded: new Set(), cutInfo: null,
             relKey: '', rel: new Map(), dropPreview: null, run: null, carry: null, coverKey: '', coverHtml: '', estKey: '', est: null, letterTimer: 0,
             batch,
         };
@@ -959,6 +963,7 @@ export const giftTreeMethods = uiModule({
                 return;
             }
             if (ui.branchesScreen) { this.giftBranchesScreen(false); return; }
+            if (ui.cardsScreen) { this.giftCardsScreen(false); return; }
             if (ui.batch?.edit) { this.giftBatchEditEnd(true); return; }
             if (ui.g.step <= 1) this.closeGiftTree();
             else this.giftStep(-1);
@@ -982,6 +987,7 @@ export const giftTreeMethods = uiModule({
         if (ui?.closePicker) { ui.closePicker(); return; }
         if (ui?.run?.phase === 'making') { this.giftCancelRun(); return; }
         if (ui?.branchesScreen) { this.giftBranchesScreen(false); return; }
+        if (ui?.cardsScreen) { this.giftCardsScreen(false); return; }
         this.closeGiftTree();
     },
 
@@ -1358,6 +1364,7 @@ export const giftTreeMethods = uiModule({
         giftGoTo(ui.g, step);
         ui.query = '';
         ui.branchesScreen = false;
+        ui.cardsScreen = false;
         this.giftRender();
         const pane = document.getElementById('gift-pane');
         if (pane) pane.scrollTop = 0;
@@ -1380,11 +1387,13 @@ export const giftTreeMethods = uiModule({
         // Header: ‹ the step before (a phone: ‹ always, from step 1 it closes), the title, "step N of 6: …".
         const back = overlay.querySelector<HTMLButtonElement>('#gift-back');
         const sub2 = g.step === 2 && u.branchesScreen && isPhone();
+        // Step 4's card settings: ‹ back to the step, its name after the step's (E551).
+        const sub4 = g.step === 4 && u.cardsScreen && !u.run;
         const editing = u.batch?.edit ? batchRow(u.batch, u.batch.edit) : null;
         if (back) {
-            back.classList.toggle('is-first', g.step <= 1 && !sub2 && !editing);
+            back.classList.toggle('is-first', g.step <= 1 && !sub2 && !sub4 && !editing);
             back.innerHTML = MODAL_BACK_CHEVRON;
-            const label = editing ? t.batch.allRecipients : sub2 ? names[g.step - 1] : g.step > 1 ? names[g.step - 2] : strings.buttons.close;
+            const label = sub4 || sub2 ? names[g.step - 1] : editing ? t.batch.allRecipients : g.step > 1 ? names[g.step - 2] : strings.buttons.close;
             back.appendChild(el('span', 'gift-back-name', g.step > 1 ? label : ''));
             back.setAttribute('aria-label', editing ? label : g.step > 1 ? `${t.guide.back}: ${label}` : strings.buttons.close);
         }
@@ -1392,10 +1401,10 @@ export const giftTreeMethods = uiModule({
         if (title) title.textContent = editing ? `${t.title} · ${batchRowName(u, editing)}` : t.title;
         overlay.classList.toggle('is-own', !!editing);
         const sub = overlay.querySelector('#gift-sub');
-        if (sub) sub.textContent = t.step(g.step, names[g.step - 1]) + (editing ? ` · ${t.batch.ownSub}` : '');
+        if (sub) sub.textContent = t.step(g.step, names[g.step - 1]) + (sub4 ? ` › ${t.pkg.customH}` : '') + (editing ? ` · ${t.batch.ownSub}` : '');
         const subBtn = overlay.querySelector('#gift-sub-btn');
         if (subBtn) {
-            subBtn.textContent = `${t.stepPhone(g.step, names[g.step - 1])}${sub2 ? ` › ${t.cut.branchesSub}` : ''} `;
+            subBtn.textContent = `${t.stepPhone(g.step, names[g.step - 1])}${sub2 ? ` › ${t.cut.branchesSub}` : ''}${sub4 ? ` › ${t.pkg.customH}` : ''} `;
             const caret = el('span', 'gift-sub-caret', '▾');
             caret.setAttribute('aria-hidden', 'true');
             subBtn.appendChild(caret);
@@ -1444,6 +1453,7 @@ export const giftTreeMethods = uiModule({
             else if (g.step === 1) this.giftRenderForWhom(pane);
             else if (g.step === 2) this.giftRenderCut(pane);
             else if (g.step === 3) this.giftRenderLiving(pane);
+            else if (g.step === 4 && u.cardsScreen) this.giftRenderCardLook(pane);
             else if (g.step === 4) this.giftRenderParts(pane);
             else if (g.step === 5) this.giftRenderLetter(pane);
             else if (g.step === 6) this.giftRenderReview(pane);
@@ -1705,7 +1715,10 @@ export const giftTreeMethods = uiModule({
         return box;
     },
 
-    /** The app's card detail under its part (K5.7); inactive while the app is left out. */
+    /**
+     * The app's card detail under its part (K5.7); inactive while the app is left out. "Custom…" (1221 E551)
+     * opens the package's own card settings; while chosen, "Card settings…" opens them again.
+     */
     giftCardsSub(): HTMLElement {
         const s = ui!.g.settings;
         const K = strings.giftTree.pkg;
@@ -1717,7 +1730,9 @@ export const giftTreeMethods = uiModule({
         const select = el('select', 'gift-select');
         select.dataset.gk = 'cards';
         select.disabled = !on;
-        const label: Record<GiftCards, string> = { compact: D.compact, normal: D.normal, detailed: D.detailed, register: D.register, tree: K.asTree };
+        const label: Record<GiftCards, string> = {
+            compact: D.compact, normal: D.normal, detailed: D.detailed, register: D.register, tree: K.asTree, custom: K.custom,
+        };
         for (const c of GIFT_CARDS) {
             const o = el('option', undefined, label[c]);
             o.value = c;
@@ -1726,11 +1741,92 @@ export const giftTreeMethods = uiModule({
         }
         select.addEventListener('change', () => {
             s.cards = select.value as GiftCards;
+            if (s.cards === 'custom') { this.giftCardsScreen(true); return; }
             this.giftRender();
         });
         field.appendChild(select);
-        box.append(field, el('p', 'gift-note', K.cardsNote));
+        box.appendChild(field);
+        if (s.cards === 'custom') {
+            const edit = button('link-button gift-cards-edit', K.customEdit, () => this.giftCardsScreen(true));
+            edit.dataset.gk = 'cards-edit';
+            edit.disabled = !on;
+            box.appendChild(edit);
+        }
+        box.appendChild(el('p', 'gift-note', K.cardsNote));
         return box;
+    },
+
+    /**
+     * Step 4's own screen with the package's own card settings (1221 E551), or back to step 4 (closed). Opened the
+     * first time it starts from the tree's last own settings, else from the app's card settings now (a copy: the
+     * app's own never change here).
+     */
+    giftCardsScreen(open: boolean): void {
+        const u = ui;
+        if (!u) return;
+        const s = u.g.settings;
+        if (open && !s.cardLook) {
+            s.cardLook = loadGiftCardLook(u.g.treeId) ?? {
+                density: SettingsManager.getCardDensity(),
+                fields: structuredClone(SettingsManager.getCardFields()),
+                photo: { ...SettingsManager.getCardPhoto() },
+            };
+        }
+        u.cardsScreen = open;
+        forgetCardTypeCopy(GIFT_CARD_IDP);
+        this.giftRender();
+        const pane = document.getElementById('gift-pane');
+        if (pane) pane.scrollTop = 0;
+        const overlay = document.getElementById(GIFT_MODAL_ID);
+        if (open) overlay?.querySelector<HTMLElement>('.gift-cardlook .card-type-row [aria-checked="true"]')?.focus({ preventScroll: true });
+        else overlay?.querySelector<HTMLElement>(s.cards === 'custom' ? '[data-gk="cards-edit"]' : '[data-gk="cards"]')?.focus({ preventScroll: true });
+    },
+
+    /** The package's own card settings: the panel of Settings › Person card over the guide's state (E551). */
+    giftRenderCardLook(pane: HTMLElement): void {
+        const u = ui!;
+        const K = strings.giftTree.pkg;
+        const box = el('div', 'gift-cardlook');
+        box.append(el('h3', 'gift-h3', K.customH), el('p', 'gift-note gift-cardlook-note', K.customNote));
+        const body = el('div', 'settings-group-body gift-cardlook-body');
+        const parts: CardLookPart[] = ['type', 'photo', 'preview', 'fields'];
+        for (const part of parts) {
+            const host = el('div', `settings-row card-${part}-settings`);
+            host.dataset.cardPart = part;
+            body.appendChild(host);
+        }
+        box.appendChild(body);
+        const done = button('primary gift-cardlook-done', K.customDone, () => this.giftCardsScreen(false));
+        done.dataset.gk = 'cards-done';
+        const foot = el('div', 'gift-cardlook-foot');
+        foot.appendChild(done);
+        box.appendChild(foot);
+        pane.appendChild(box);
+        const look = (): GiftCardLook => {
+            const s = u.g.settings;
+            s.cardLook ??= { density: GIFT_DEFAULT_CARDS as CardDensity, fields: normalizeCardFields(undefined), photo: normalizeCardPhoto(undefined) };
+            return s.cardLook;
+        };
+        const target: CardLookTarget = {
+            idp: GIFT_CARD_IDP,
+            host: part => body.querySelector<HTMLElement>(`[data-card-part="${part}"]`),
+            density: () => look().density,
+            fields: () => look().fields,
+            photo: () => look().photo,
+            signals: () => NO_CARD_SIGNALS,
+            viewWidth: () => undefined,
+            setDensity: density => {
+                u.g.settings.cardLook = { ...look(), density };
+                forgetCardTypeCopy(GIFT_CARD_IDP);
+                renderCardLook(target);
+            },
+            setFields: fields => { u.g.settings.cardLook = { ...look(), fields: normalizeCardFields(fields) }; },
+            setPhoto: photo => { u.g.settings.cardLook = { ...look(), photo: normalizeCardPhoto(photo) }; },
+            // Nothing is drawn from them here: the app's tree keeps its own cards.
+            redraw: () => {},
+            texts: { scope: '', photoScope: K.customPhotoScope, photoNone: K.customPhotoNone },
+        };
+        renderCardLook(target);
     },
 
     /**

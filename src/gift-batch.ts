@@ -7,7 +7,7 @@
  */
 
 import type { Person, PersonId, StromData } from './types.js';
-import type { GiftCards, GiftCut, GiftFan, GiftLang, GiftLetter, GiftParts, GiftPrivacy, GiftSettings } from './gift-tree.js';
+import type { GiftCardLook, GiftCards, GiftCut, GiftFan, GiftLang, GiftLetter, GiftParts, GiftPrivacy, GiftSettings } from './gift-tree.js';
 import { giftPersonKey } from './gift-memory.js';
 import { giftDefaultSalutation } from './gift-cover.js';
 import { giftHasFamily, giftResolvedSettings } from './gift-guide.js';
@@ -31,6 +31,8 @@ export interface GiftOwnSettings {
     /** Step 4's fan and cards (K5.6, K5.7), each whole. */
     fan?: GiftFan;
     cards?: GiftCards;
+    /** The row's own "Custom…" card settings (1221 E551), with `cards`. */
+    cardLook?: GiftCardLook;
     letter?: Partial<Omit<GiftLetter, 'salutation'>>;
 }
 
@@ -90,6 +92,8 @@ export function giftBatchDefaultSalutation(data: StromData, row: Pick<GiftRecipi
 /** A row's settings: the common ones with its own over them, its recipients and its salutation. */
 export function giftMergeOwn(common: GiftSettings, own: GiftOwnSettings | undefined, recipients: readonly PersonId[], salutation: string): GiftSettings {
     const o = own ?? {};
+    // A row's own cards come with their own settings (1221 E551).
+    const look = o.cards ? o.cardLook : common.cardLook;
     return {
         ...common,
         cut: { ...common.cut, ...o.cut, branches: { ...(o.cut?.branches ?? common.cut.branches) }, recipients: [...recipients] },
@@ -98,6 +102,7 @@ export function giftMergeOwn(common: GiftSettings, own: GiftOwnSettings | undefi
         photos: o.photos ?? common.photos,
         fan: { ...(o.fan ?? common.fan), styles: [...(o.fan ?? common.fan).styles] },
         cards: o.cards ?? common.cards,
+        cardLook: look ? structuredClone(look) : undefined,
         letter: { ...common.letter, ...o.letter, salutation },
         // Each package of a batch is named from its recipients.
         fileName: undefined,
@@ -126,7 +131,11 @@ export function giftOwnDiff(common: GiftSettings, edited: GiftSettings): GiftOwn
     if (Object.keys(parts).length) out.parts = parts;
     if (edited.photos !== common.photos) out.photos = edited.photos;
     if (!same(edited.fan, common.fan)) out.fan = { ...edited.fan, styles: [...edited.fan.styles] };
-    if (edited.cards !== common.cards) out.cards = edited.cards;
+    // The cards whole: the choice with its own settings when they differ (1221 E551).
+    if (edited.cards !== common.cards || (edited.cards === 'custom' && !same(edited.cardLook, common.cardLook))) {
+        out.cards = edited.cards;
+        if (edited.cardLook) out.cardLook = structuredClone(edited.cardLook);
+    }
     const letter: Partial<Omit<GiftLetter, 'salutation'>> = {};
     for (const k of ['lang', 'motif', 'message', 'signature', 'date'] as const) {
         if (edited.letter[k] !== common.letter[k]) (letter as Record<string, unknown>)[k] = edited.letter[k];

@@ -37628,6 +37628,13 @@
         .gift-modal .gift-fan .content-check:has(input:disabled) { cursor: default; }
         .gift-modal label.gift-fan-photos { align-self: flex-start; }
         .gift-modal .gift-cards .gift-select { max-width: 280px; }
+        /* "Custom…" (1221 E551): "Card settings…" under the choice; the package's own card settings on step 4's own
+           screen, the panel of Settings › Person card (src/ui/card-fields-ui.ts), "Done" back to the step. */
+        .gift-modal .gift-cards .gift-cards-edit { align-self: flex-start; }
+        .gift-cardlook { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 720px; }
+        .gift-cardlook-body { min-width: 0; }
+        .gift-cardlook-foot { display: flex; justify-content: flex-end; }
+        .gift-modal button.gift-cardlook-done { margin: 0; }
         .gift-zip-tree { display: flex; flex-direction: column; }
         .gift-zip-r { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 28px; font-size: 13px; color: var(--text); }
         .gift-zip-r.is-l1 { padding-left: 18px; }
@@ -37650,8 +37657,10 @@
             .gift-seg-photos { max-width: none; }
             .gift-pt-sub { padding-left: 32px; }
             .gift-seg-fan-mode, .gift-modal .gift-fan-styles.content-checks, .gift-modal .gift-cards .gift-select { max-width: none; }
+            .gift-cardlook-foot > .gift-cardlook-done { flex: 1 1 auto; }
         }
         @media (pointer: coarse) {
+            .gift-modal button.gift-cards-edit, .gift-modal button.gift-cardlook-done { min-height: 44px; }
             /* A link inside a sentence keeps the line's height; an invisible target around it is the 44px. */
             .gift-modal :is(.gift-review-dl, .gift-pt-d) .link-button { position: relative; min-height: 0; }
             .gift-modal .gift-fan label.content-check { min-height: 44px; }

@@ -9,9 +9,10 @@ import type { PersonId } from './types.js';
 import type { PrivacyMode } from './privacy.js';
 import {
     GIFT_CARDS, GIFT_DEFAULT_CARDS, GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, defaultGiftFan, defaultGiftParts, defaultGiftPrivacy,
-    type GiftCards, type GiftCut, type GiftDepth, type GiftFan, type GiftLang, type GiftLetter, type GiftMemory, type GiftParts, type GiftPrivacy, type GiftSettings,
+    type GiftCardLook, type GiftCards, type GiftCut, type GiftDepth, type GiftFan, type GiftLang, type GiftLetter, type GiftMemory, type GiftParts, type GiftPrivacy, type GiftSettings,
 } from './gift-tree.js';
 import { FAN_STYLES } from './fan-colors.js';
+import { normalizeCardDensity, normalizeCardFields, normalizeCardPhoto, type CardFieldSettings } from './card-fields.js';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -100,6 +101,22 @@ function parseCards(raw: unknown): GiftCards {
     return GIFT_CARDS.includes(raw as GiftCards) ? raw as GiftCards : GIFT_DEFAULT_CARDS;
 }
 
+/**
+ * The package's own card settings ("Custom…", 1221 E551) as stored, repaired as Settings repair theirs (an unknown
+ * type, detail or photo choice takes its default); null when it is not such an entry at all.
+ */
+export function parseGiftCardLook(raw: unknown): GiftCardLook | null {
+    if (!isObj(raw)) return null;
+    return {
+        density: normalizeCardDensity(raw.density),
+        fields: normalizeCardFields(isObj(raw.fields) ? raw.fields as Partial<CardFieldSettings> : undefined),
+        photo: normalizeCardPhoto(raw.photo),
+    };
+}
+
+/** The key of the tree's last own card settings in its memory (never a person's key: ids have no '@'). */
+const CARD_LOOK_KEY = '@cardLook';
+
 function parseLetter(raw: unknown): GiftLetter {
     const o = isObj(raw) ? raw : {};
     return {
@@ -128,13 +145,21 @@ export function parseGiftMemory(raw: unknown, recipients: readonly PersonId[]): 
         fan: parseGiftFan(s.fan),
         cards: parseCards(s.cards),
         letter: parseLetter(s.letter),
+        ...cardLookPart(s.cardLook),
         ...(typeof s.fileName === 'string' && s.fileName ? { fileName: s.fileName } : {}),
         ...(typeof s.houseLocations === 'boolean' ? { houseLocations: s.houseLocations } : {}),
         ...(typeof s.houseStoriesLiving === 'boolean' ? { houseStoriesLiving: s.houseStoriesLiving } : {}),
         ...(typeof s.reliability === 'boolean' ? { reliability: s.reliability } : {}),
     };
+    // "Custom…" without its settings (a damaged entry): the default type.
+    if (settings.cards === 'custom' && !settings.cardLook) settings.cards = GIFT_DEFAULT_CARDS;
     const cutSize = typeof raw.cutSize === 'number' && Number.isFinite(raw.cutSize) ? raw.cutSize : 0;
     return { lastAt: raw.lastAt, ...(typeof raw.madeAt === 'string' && raw.madeAt ? { madeAt: raw.madeAt } : {}), settings, cutSize };
+}
+
+function cardLookPart(raw: unknown): { cardLook?: GiftCardLook } {
+    const look = parseGiftCardLook(raw);
+    return look ? { cardLook: look } : {};
 }
 
 function readAll(storage: StorageLike, treeId: string): Record<string, unknown> {
@@ -162,6 +187,19 @@ export function saveGiftMemory(treeId: string | null | undefined, key: string, m
         // The lists with a highlight are chosen anew each time (spec 189 D2): never kept.
         const { alertLists: _lists, ...settings } = memory.settings;
         all[key] = { ...memory, settings };
+        // The own card settings of a package made "Custom…": the next package of this tree starts its "Custom…" from them.
+        if (settings.cards === 'custom' && settings.cardLook) all[CARD_LOOK_KEY] = settings.cardLook;
         storage.setItem(giftMemoryKey(treeId), JSON.stringify(all));
     } catch { /* not kept */ }
+}
+
+/**
+ * The tree's last own card settings ("Custom…", 1221 E551): what "Custom…" starts from for a package that has none
+ * of its own yet; null when none was kept, the storage is unavailable or the entry unreadable.
+ */
+export function loadGiftCardLook(treeId: string | null | undefined, storage: StorageLike | null = defaultStorage()): GiftCardLook | null {
+    if (!storage || !treeId) return null;
+    try {
+        return parseGiftCardLook(readAll(storage, treeId)[CARD_LOOK_KEY]);
+    } catch { return null; }
 }

@@ -14,6 +14,7 @@ import { getDemoTree } from '../demo-tree.js';
 import type { PersonId, StromData } from '../types.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftLang, type GiftParts, type GiftSettings } from '../gift-tree.js';
 import { giftProtectedData } from '../gift-tree.js';
+import { CARD_FIELD_KEYS, PLACE_KEYS, normalizeCardFields } from '../card-fields.js';
 import {
     buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanPoster, giftFanShape, giftFileNames, giftStepsFor, giftTreeName, GiftOutOfMemory, isOutOfMemory,
     type GiftCoverInfo, type GiftPackageEnv, type GiftProgress,
@@ -413,6 +414,33 @@ describe('one package', () => {
         expect(outputs.gedcom).toContain('30 MAY 1972');
         expect(outputs.gedcom).toContain('Harbour Road 7');
         for (const name of ['pages', 'book', 'fan']) expect(outputs[name], `Daniel in ${name}`).toContain('Daniel');
+    });
+
+    it('"Custom…" cards (1221 E551): the app gets them, but its data are the same protected ones; no detail of a protected living person the cards could show', async () => {
+        const look = {
+            density: 'custom' as const,
+            fields: { ...normalizeCardFields(undefined), on: [...CARD_FIELD_KEYS], place: [...PLACE_KEYS], fullDate: true, cause: true },
+            photo: { size: 'large' as const, shape: 'rounded' as const, show: true, place: 'above' as const },
+        };
+        const plain = fresh();
+        await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel']), treeName: 'Berg', env: testEnv(plain) });
+        const c = fresh();
+        const settings: GiftSettings = { ...settingsFor(['daniel']), cards: 'custom', cardLook: look };
+        await buildGiftPackage({ data: sensitiveTree(), settings, treeName: 'Berg', env: testEnv(c) });
+        expect(c.appOpts[0]).toMatchObject({ cards: 'custom', cardLook: look });
+        // The cut and the protection run over the data whatever the cards show: the very same data as with Detailed.
+        expect(JSON.stringify(c.app[0])).toBe(JSON.stringify(plain.app[0]));
+        const eva = c.app[0].persons[P('eva')];
+        expect(eva.birthDate ?? '').not.toContain('-');
+        for (const key of ['birthPlace', 'birthAddress', 'photo', 'notes', 'emails'] as const) expect(eva[key], key).toBeFalsy();
+        const app = JSON.stringify(c.app[0]);
+        for (const h of [EMAIL, 'Elm Street', '1946-12-01', PNG_EVA_B64]) expect(app.includes(h), h).toBe(false);
+        // The recipient's household in full, as the cards may show it.
+        expect(c.app[0].persons[P('daniel')].birthDate).toBe('1972-05-30');
+        // Another choice: no own settings go with the app.
+        const other = fresh();
+        await buildGiftPackage({ data: sensitiveTree(), settings: { ...settingsFor(['daniel']), cards: 'register', cardLook: look }, treeName: 'Berg', env: testEnv(other) });
+        expect((other.appOpts[0] as { cardLook?: unknown }).cardLook).toBeUndefined();
     });
 
     it('without photos no image in any part', async () => {

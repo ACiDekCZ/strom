@@ -17,7 +17,8 @@
  * pages, the fan and the poster keep the cut by blood (giftTreeCut).
  */
 
-import type { PartnershipId, PersonId, StromData } from './types.js';
+import type { CardDensity, PartnershipId, PersonId, StromData } from './types.js';
+import type { CardFieldSettings, CardPhoto } from './card-fields.js';
 import {
     ancestorGenerations, descentParentIds, descentSiblingsOf, familySet, partnersOf, sortByBirth,
     type FamilySpec, type LineageIndex,
@@ -149,13 +150,52 @@ export interface GiftFan {
     photos: boolean;
 }
 
-/** The detail of the cards in the package's app (spec 093 K5.7); 'tree' = the card type of the app now (a custom set too). */
-export type GiftCards = 'compact' | 'normal' | 'detailed' | 'register' | 'tree';
+/**
+ * The detail of the cards in the package's app (spec 093 K5.7); 'tree' = the card type of the app now (a custom set too);
+ * 'custom' = the package's own card settings (`GiftSettings.cardLook`, 1221 E551), the app's Settings untouched.
+ */
+export type GiftCards = 'compact' | 'normal' | 'detailed' | 'register' | 'tree' | 'custom';
 
-export const GIFT_CARDS: readonly GiftCards[] = ['compact', 'normal', 'detailed', 'register', 'tree'];
+export const GIFT_CARDS: readonly GiftCards[] = ['compact', 'normal', 'detailed', 'register', 'tree', 'custom'];
 
 /** The cards by default: Detailed. */
 export const GIFT_DEFAULT_CARDS: GiftCards = 'detailed';
+
+/**
+ * The package's own card settings ("Custom…", 1221 E551): everything Settings › Person card sets for the card's
+ * look — the type, the details of a Custom card with their look (`fields`), the photo on the card.
+ */
+export interface GiftCardLook {
+    density: CardDensity;
+    fields: CardFieldSettings;
+    photo: CardPhoto;
+}
+
+/** What the package's app opens with: the envelope's `view` and, for the package's own settings, its `cardPhoto`. */
+export interface GiftCardView {
+    view: { cardDensity: CardDensity; cardFields?: CardFieldSettings };
+    cardPhoto?: CardPhoto;
+}
+
+/**
+ * The cards of the package's app (K5.7, 1221 E551): a type as it is; 'tree' the app's own now (`tree()`, a custom
+ * set with its details); 'custom' the package's own settings with the photo (without them: the default type).
+ */
+export function giftCardView(cards: GiftCards, look: GiftCardLook | undefined,
+    tree: () => { density: CardDensity; fields: CardFieldSettings }): GiftCardView {
+    if (cards === 'tree') {
+        const { density, fields } = tree();
+        return { view: density === 'custom' ? { cardDensity: density, cardFields: fields } : { cardDensity: density } };
+    }
+    if (cards === 'custom') {
+        if (!look) return { view: { cardDensity: GIFT_DEFAULT_CARDS as CardDensity } };
+        return {
+            view: look.density === 'custom' ? { cardDensity: 'custom', cardFields: structuredClone(look.fields) } : { cardDensity: look.density },
+            cardPhoto: { ...look.photo },
+        };
+    }
+    return { view: { cardDensity: cards } };
+}
 
 /** The fan by default: Antique with portraits, the shape by the recipient's descendants. */
 export function defaultGiftFan(): GiftFan {
@@ -172,6 +212,8 @@ export interface GiftSettings {
     fan: GiftFan;
     /** The app's cards (K5.7). */
     cards: GiftCards;
+    /** The package's own card settings ("Custom…", 1221 E551); kept while another choice is made, used with 'custom'. */
+    cardLook?: GiftCardLook;
     letter: GiftLetter;
     fileName?: string;
     /**

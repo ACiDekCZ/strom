@@ -568,7 +568,7 @@ class AppExporterClass {
      * `spool`: the file written there (a large tree's, spool.ts). `reliability`: the
      * facts' marks go with the file (spec 167 §4, the envelope's `reliability`).
      */
-    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: EmbeddedDataEnvelope['giftAlerts']; giftResearch?: EmbeddedDataEnvelope['giftResearch']; giftStart?: string }): Promise<Blob> {
+    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; cardPhoto?: CardPhoto; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: EmbeddedDataEnvelope['giftAlerts']; giftResearch?: EmbeddedDataEnvelope['giftResearch']; giftStart?: string }): Promise<Blob> {
         if (!this.isBuiltVersion()) throw new Error(strings.export.devModeNotSupported);
         const html = this.getExportHtml();
         const exportId = generateExportId();
@@ -582,6 +582,8 @@ class AppExporterClass {
             ...(opts.senderMessage ? { senderMessage: opts.senderMessage } : {}),
             ...(opts.senderName ? { senderName: opts.senderName } : {}),
             ...(opts.view ? { view: opts.view } : {}),
+            // The photo on the card of the package's own card settings (1221 E551).
+            ...(opts.cardPhoto ? { cardPhoto: opts.cardPhoto } : {}),
             // Each fact's mark goes with the gift's app (spec 167 §4, the package's "Fact reliability").
             ...(opts.reliability ? { reliability: opts.reliability } : {}),
             // The highlighted people's relation to the recipient (spec 189 V3).

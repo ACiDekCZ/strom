@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { PersonId } from '../types.js';
-import { defaultGiftSettings, giftMemoryKey, giftPersonKey, loadGiftMemory, parseGiftMemory, saveGiftMemory } from '../gift-memory.js';
-import { defaultGiftOthersSensitive, defaultGiftPrivacy, type GiftLetter, type GiftMemory } from '../gift-tree.js';
+import { defaultGiftSettings, giftMemoryKey, giftPersonKey, loadGiftCardLook, loadGiftMemory, parseGiftCardLook, parseGiftMemory, saveGiftMemory } from '../gift-memory.js';
+import { DEFAULT_CARD_FIELDS, normalizeCardFields } from '../card-fields.js';
+import { defaultGiftOthersSensitive, defaultGiftPrivacy, giftCardView, type GiftCardLook, type GiftLetter, type GiftMemory } from '../gift-tree.js';
 
 const P = (s: string) => s as PersonId;
 
@@ -134,5 +135,79 @@ describe('gift memory', () => {
         const back = loadGiftMemory('t1', 'a', storage)!;
         expect(back.settings.fan).toEqual(kept.fan);
         expect(back.settings.cards).toBe('register');
+    });
+});
+
+describe('the package\'s own card settings, "Custom…" (1221 E551)', () => {
+    const LOOK: GiftCardLook = {
+        density: 'custom',
+        fields: { ...normalizeCardFields(undefined), on: ['birth', 'baptism', 'death', 'occupation'], fullDate: true, style: 'labels', widthCap: 400, years: true },
+        photo: { size: 'large', shape: 'rounded', show: true, place: 'above' },
+    };
+
+    it('kept with the person and for the tree: the next package\'s "Custom…" starts from them', () => {
+        const st = memStorage();
+        expect(loadGiftCardLook('t1', st)).toBeNull();
+        const s = defaultGiftSettings([P('a')], LETTER);
+        s.cards = 'custom';
+        s.cardLook = structuredClone(LOOK);
+        saveGiftMemory('t1', 'a', { lastAt: 'x', settings: s, cutSize: 3 }, st);
+        const back = loadGiftMemory('t1', 'a', st)!;
+        expect(back.settings.cards).toBe('custom');
+        expect(back.settings.cardLook).toEqual(LOOK);
+        // The tree keeps the last own settings, another tree none; a person's key is never that entry.
+        expect(loadGiftCardLook('t1', st)).toEqual(LOOK);
+        expect(loadGiftCardLook('t2', st)).toBeNull();
+        expect(loadGiftMemory('t1', '@cardLook', st)).toBeNull();
+        // A package made with another choice keeps its own settings with the person, the tree's stay.
+        const other = defaultGiftSettings([P('b')], LETTER);
+        other.cardLook = { ...structuredClone(LOOK), density: 'compact' };
+        saveGiftMemory('t1', 'b', { lastAt: 'y', settings: other, cutSize: 1 }, st);
+        expect(loadGiftMemory('t1', 'b', st)!.settings.cards).toBe('detailed');
+        expect(loadGiftCardLook('t1', st)).toEqual(LOOK);
+    });
+
+    it('old and damaged values: repaired as Settings repair theirs, "Custom…" without them is the default type', () => {
+        // Before E551 an entry has no cardLook: as it was.
+        const before = parseGiftMemory({ lastAt: 'x', settings: { cards: 'register' } }, [P('a')])!;
+        expect(before.settings.cards).toBe('register');
+        expect(before.settings.cardLook).toBeUndefined();
+        const lost = parseGiftMemory({ lastAt: 'x', settings: { cards: 'custom', cardLook: 'broken' } }, [P('a')])!;
+        expect(lost.settings.cards).toBe('detailed');
+        const odd = parseGiftMemory({ lastAt: 'x', settings: { cards: 'custom', cardLook: {
+            density: 'huge', fields: { on: ['birth', 'bogus'], style: 'fancy', widthCap: 999, years: 'yes' }, photo: { size: 'xl', shape: 'circle', show: false },
+        } } }, [P('a')])!;
+        expect(odd.settings.cards).toBe('custom');
+        expect(odd.settings.cardLook).toEqual({
+            density: 'normal',
+            fields: { ...DEFAULT_CARD_FIELDS, on: ['birth'] },
+            photo: { size: 'small', shape: 'circle', show: false, place: 'beside' },
+        });
+        expect(parseGiftCardLook(null)).toBeNull();
+        expect(parseGiftCardLook([1, 2])).toBeNull();
+        const st = memStorage();
+        st.setItem('strom.gift.t1', JSON.stringify({ '@cardLook': 7 }));
+        expect(loadGiftCardLook('t1', st)).toBeNull();
+        st.setItem('strom.gift.t1', '{nope');
+        expect(loadGiftCardLook('t1', st)).toBeNull();
+        expect(loadGiftCardLook('t1', null)).toBeNull();
+    });
+
+    it('the app of the package opens with them: the type, a Custom card\'s details and the photo', () => {
+        const tree = () => ({ density: 'register' as const, fields: normalizeCardFields(undefined) });
+        const custom = giftCardView('custom', LOOK, tree);
+        expect(custom).toEqual({ view: { cardDensity: 'custom', cardFields: LOOK.fields }, cardPhoto: LOOK.photo });
+        // A copy: the envelope never shares the guide's objects.
+        expect(custom.view.cardFields).not.toBe(LOOK.fields);
+        expect(custom.cardPhoto).not.toBe(LOOK.photo);
+        // A preset type chosen there: the type alone with the photo.
+        expect(giftCardView('custom', { ...LOOK, density: 'normal' }, tree)).toEqual({ view: { cardDensity: 'normal' }, cardPhoto: LOOK.photo });
+        // Without its settings: the default type, no photo.
+        expect(giftCardView('custom', undefined, tree)).toEqual({ view: { cardDensity: 'detailed' } });
+        // "As in the tree" and the types as before (no photo of their own): the look is not read.
+        expect(giftCardView('tree', LOOK, tree)).toEqual({ view: { cardDensity: 'register' } });
+        const own = normalizeCardFields({ on: ['death'] });
+        expect(giftCardView('tree', LOOK, () => ({ density: 'custom', fields: own }))).toEqual({ view: { cardDensity: 'custom', cardFields: own } });
+        expect(giftCardView('compact', LOOK, tree)).toEqual({ view: { cardDensity: 'compact' } });
     });
 });

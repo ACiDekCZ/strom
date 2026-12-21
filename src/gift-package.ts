@@ -33,7 +33,7 @@ import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
     defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
-    type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
+    type GiftCardLook, type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
 import { giftAlertRelations } from './gift-alerts.js';
@@ -288,7 +288,7 @@ export interface GiftFanOptions {
 /** What the making needs from the window (all optional where tests can do without). */
 export interface GiftPackageEnv {
     /** The app with these data embedded, as a Blob (AppExporter.buildFocusAppBlob); required for the app part. `cards` the detail its cards open with (K5.7). */
-    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope; giftResearch?: GiftResearchEnvelope; giftStart?: string }) => Promise<Blob>;
+    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; cardLook?: GiftCardLook; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope; giftResearch?: GiftResearchEnvelope; giftStart?: string }) => Promise<Blob>;
     /** An SVG (as a Blob, its images whole) drawn to a PNG (svgBlobToPngBlob); none or null: the fan only as SVG. */
     png?: (svg: Blob, widthPx: number, heightPx: number) => Promise<Blob | null>;
     /** The cover page; default: buildGiftCover. */
@@ -696,6 +696,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             let blob: Blob | null = await env.app(appRefs, {
                 treeName,
                 cards: settings.cards ?? 'detailed',
+                // "Custom…" (1221 E551): only how the cards draw; the data are the protected ones above whatever they show.
+                ...(settings.cards === 'custom' && settings.cardLook ? { cardLook: settings.cardLook } : {}),
                 // The living it protects named in the file carry no mark there either (cards, bubbles, pages).
                 ...(reliability ? { reliability: { researchTree, ...giftShieldedIn(appRefs, hidden) } } : {}),
                 ...(spool ? { spool } : {}),
