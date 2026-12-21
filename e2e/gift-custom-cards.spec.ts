@@ -46,6 +46,7 @@ async function appCards(page: Page): Promise<unknown> {
         density: window.Strom.SettingsManager.getCardDensity(),
         fields: window.Strom.SettingsManager.getCardFields(),
         photo: window.Strom.SettingsManager.getCardPhoto(),
+        spacing: window.Strom.SettingsManager.getTreeSpacing(),
         body: { density: document.body.dataset.cardDensity, place: document.body.dataset.cardPhotoPlace ?? null, shape: document.body.dataset.cardPhotoShape },
     }));
 }
@@ -94,6 +95,11 @@ test('Custom…: the package\'s own card settings, the app of the package opens 
     await look.locator('.card-look-photo-place [data-value="above"]').click();
     await expect(look.locator('.card-look-photo-place [data-value="above"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(look.locator('.card-preview-settings .person-card[data-place="above"][data-shape="rounded"]')).toHaveCount(1);
+    // The diagram's spacing (1221): from the app's own (Normal), set to Dense for the package.
+    const spacing = look.locator('.gift-cardlook-spacing');
+    await expect(spacing.locator('input[value="normal"]')).toBeChecked();
+    await spacing.locator('label', { hasText: 'Dense' }).click();
+    await expect(spacing.locator('input[value="dense"]')).toBeChecked();
     // The scope sentences are the package's: nothing about this device.
     await expect(look).not.toContainText('on this device');
     // Nothing overflows sideways.
@@ -114,6 +120,13 @@ test('Custom…: the package\'s own card settings, the app of the package opens 
     await dialog.locator('#gift-back').click();
     await expect(dialog.locator('.gift-cardlook')).toHaveCount(0);
     await expect(dialog.locator('#gift-sub')).toHaveText('step 4 of 6: What the package holds');
+    // The footer's Back closes the screen as well, as on the Branches screen of step 2 (1221): still step 4.
+    await dialog.locator('[data-gk="cards-edit"]').click();
+    await expect(dialog.locator('.gift-cardlook .gift-cardlook-spacing input[value="dense"]')).toBeChecked();
+    await dialog.locator('#gift-prev').click();
+    await expect(dialog.locator('.gift-cardlook')).toHaveCount(0);
+    await expect(dialog.locator('#gift-sub')).toHaveText('step 4 of 6: What the package holds');
+    await expect(select).toHaveValue('custom');
 
     // Create the package; its app carries the own settings.
     await dialog.locator('#gift-nav [data-step="6"]').click();
@@ -126,19 +139,33 @@ test('Custom…: the package\'s own card settings, the app of the package opens 
     const app = [...zip].find(([p]) => p.endsWith('/Family tree (app).html'))![1].toString('utf8');
     const m = /window\.STROM_EMBEDDED_DATA = (\{[\s\S]*?\});<\/script>/.exec(app);
     const envelope = JSON.parse(m![1]) as {
-        view?: { cardDensity: string; cardFields?: Record<string, unknown> }; cardPhoto?: unknown;
+        view?: { cardDensity: string; cardFields?: Record<string, unknown>; treeSpacing?: string }; cardPhoto?: unknown;
         data: { persons: Record<string, Record<string, unknown>> };
     };
     expect(envelope.view?.cardDensity).toBe('custom');
     expect(envelope.view?.cardFields).toMatchObject({ fullDate: true, style: 'labels', years: true });
     expect(envelope.view?.cardFields?.on).toContain('baptism');
     expect(envelope.cardPhoto).toEqual({ size: 'large', shape: 'rounded', show: true, place: 'above' });
+    expect(envelope.view?.treeSpacing).toBe('dense');
     // Protected living (Eva, under initials): no place or full date though the cards would show them.
     const eva = envelope.data.persons.demo_eva;
     expect(eva.birthPlace).toBeUndefined();
     expect(String(eva.birthDate ?? '')).not.toContain('-');
     // The app's own card settings: still unchanged after the making.
     expect(await appCards(page)).toEqual(before);
+
+    // The next package of this tree for a new recipient starts on "Custom…" with those settings (1221).
+    await dialog.locator('.modal-header .close-btn').click();
+    await expect(dialog).not.toHaveClass(/active/);
+    await page.evaluate(() => window.Strom.UI.showGiftTree({ personId: 'demo_emma' as never }));
+    await expect(dialog).toHaveClass(/active/);
+    await dialog.locator('#gift-nav [data-step="4"]').click();
+    await expect(select).toHaveValue('custom');
+    await dialog.locator('[data-gk="cards-edit"]').click();
+    await expect(dialog.locator('.gift-cardlook .gift-cardlook-spacing input[value="dense"]')).toBeChecked();
+    await page.keyboard.press('Escape');
+    await dialog.locator('.modal-header .close-btn').click();
+    await expect(dialog).not.toHaveClass(/active/);
 
     // The package's app opened in a fresh browser: its cards as set.
     const path = testInfo.outputPath('gift-custom-cards.html');
@@ -157,8 +184,10 @@ test('Custom…: the package\'s own card settings, the app of the package opens 
         density: window.Strom.SettingsManager.getCardDensity(),
         photo: window.Strom.SettingsManager.getCardPhoto(),
         fields: window.Strom.SettingsManager.getCardFields(),
+        spacing: window.Strom.SettingsManager.getTreeSpacing(),
     }))).toMatchObject({
         density: 'custom',
+        spacing: 'dense',
         photo: { size: 'large', shape: 'rounded', show: true, place: 'above' },
         fields: { fullDate: true, style: 'labels', years: true },
     });
@@ -171,6 +200,21 @@ test('Custom…: the package\'s own card settings, the app of the package opens 
     await expect(daniel).toContainText('1972');
     await expect(daniel.locator('.card-head--years')).toHaveCount(1);
     await ctx.close();
+
+    // Another tree: its first package starts on Detailed (1221).
+    await page.evaluate(async () => {
+        const S = window.Strom;
+        const id = S.TreeManager.createTree('Second');
+        await S.UI.switchToTree(id);
+        const p = S.DataManager.createPerson({ firstName: 'Ida', lastName: 'Second', gender: 'female' });
+        const mother = S.DataManager.createPerson({ firstName: 'Alma', lastName: 'Second', gender: 'female' });
+        S.DataManager.addParentChild(mother.id, p.id);
+        await S.TreeRenderer.setFocus(p.id);
+        S.UI.showGiftTree({ personId: p.id });
+    });
+    await expect(dialog).toHaveClass(/active/);
+    await dialog.locator('#gift-nav [data-step="4"]').click();
+    await expect(dialog.locator('[data-gk="cards"]')).toHaveValue('detailed');
 });
 
 test('Custom…\'s screen in German on a computer, a tablet, a phone upright and sideways, light and dark, a long name: nothing overflows or overlaps', async ({ page }, testInfo) => {
@@ -210,7 +254,7 @@ test('Custom…\'s screen in German on a computer, a tablet, a phone upright and
             expect(wide, where).toEqual([]);
             // The type tiles and the photo's buttons never overlap one another.
             const overlaps = await look.evaluate(el => {
-                const boxes = [...el.querySelectorAll<HTMLElement>('.card-type-tile, .card-look-photo-size button, .card-look-photo-shape button, .card-look-photo-place button, .gift-cardlook-done')]
+                const boxes = [...el.querySelectorAll<HTMLElement>('.card-type-tile, .card-look-photo-size button, .card-look-photo-shape button, .card-look-photo-place button, .gift-cardlook-spacing label, .gift-cardlook-done')]
                     .filter(b => b.offsetParent).map(b => ({ n: b.textContent?.trim() ?? '', r: b.getBoundingClientRect() }));
                 const out: string[] = [];
                 for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
@@ -226,6 +270,10 @@ test('Custom…\'s screen in German on a computer, a tablet, a phone upright and
             await look.locator('.gift-cardlook-body').scrollIntoViewIfNeeded();
             await dialog.locator('.gift-pane').evaluate(p => { p.scrollTop = 0; });
             await page.screenshot({ path: testInfo.outputPath(`E-${w}x${h}-${theme}.png`) });
+            // The spacing (1221): whole on screen, its two choices side by side.
+            await look.locator('.gift-cardlook-spacing').scrollIntoViewIfNeeded();
+            await expect(look.locator('.gift-cardlook-spacing label'), where).toHaveText(['Normal', 'Dicht']);
+            await page.screenshot({ path: testInfo.outputPath(`E-${w}x${h}-${theme}-spacing.png`) });
             await page.keyboard.press('Escape');
             await expect(look, where).toHaveCount(0);
             await dialog.locator('.modal-header .close-btn').click();

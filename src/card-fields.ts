@@ -12,7 +12,7 @@
  * aria-label all read the same lines.
  */
 
-import { Person, StromData, LifeEvent, Partnership, CardDensity, CardPhotoSize, CardPhotoShape, CardPhotoPlace } from './types.js';
+import { Person, StromData, LifeEvent, Partnership, CardDensity, CardPhotoSize, CardPhotoShape, CardPhotoPlace, TreeSpacing } from './types.js';
 import { parseFlexDate, formatFlexDate, toCanonical, ageReached, AgeReached } from './dates.js';
 import { newestLifeEvent, sortLifeEvents } from './events.js';
 import { strings } from './strings.js';
@@ -178,6 +178,16 @@ export function embeddedCardView(view: unknown, readerChose: boolean): { density
     if (density !== 'custom') return { density };
     const raw = v.cardFields && typeof v.cardFields === 'object' ? v.cardFields as Partial<CardFieldSettings> : undefined;
     return { density, fields: normalizeCardFields(raw) };
+}
+
+/**
+ * The diagram's spacing a file asks for (a gift package's own card settings, 1221): only when the reader never chose
+ * one and the file says 'normal' or 'dense'; else null (the reader's own).
+ */
+export function embeddedTreeSpacing(view: unknown, readerChose: boolean): TreeSpacing | null {
+    if (readerChose || !view || typeof view !== 'object') return null;
+    const v = (view as { treeSpacing?: unknown }).treeSpacing;
+    return v === 'dense' || v === 'normal' ? v : null;
 }
 
 /** The photo sizes, shapes and places of Settings → Person card → Photo on the card (spec 096, spec 176 K2). */

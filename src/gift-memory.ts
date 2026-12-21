@@ -111,11 +111,15 @@ export function parseGiftCardLook(raw: unknown): GiftCardLook | null {
         density: normalizeCardDensity(raw.density),
         fields: normalizeCardFields(isObj(raw.fields) ? raw.fields as Partial<CardFieldSettings> : undefined),
         photo: normalizeCardPhoto(raw.photo),
+        // The diagram's spacing (1221): an entry of before it, or unknown, is Normal.
+        spacing: raw.spacing === 'dense' ? 'dense' : 'normal',
     };
 }
 
 /** The key of the tree's last own card settings in its memory (never a person's key: ids have no '@'). */
 const CARD_LOOK_KEY = '@cardLook';
+/** The key of the cards of the tree's last remembered package (1221): "Custom…" or not. */
+const LAST_CARDS_KEY = '@lastCards';
 
 function parseLetter(raw: unknown): GiftLetter {
     const o = isObj(raw) ? raw : {};
@@ -189,6 +193,8 @@ export function saveGiftMemory(treeId: string | null | undefined, key: string, m
         all[key] = { ...memory, settings };
         // The own card settings of a package made "Custom…": the next package of this tree starts its "Custom…" from them.
         if (settings.cards === 'custom' && settings.cardLook) all[CARD_LOOK_KEY] = settings.cardLook;
+        // Whether that package was "Custom…": the next package of a new recipient of this tree starts so (1221).
+        all[LAST_CARDS_KEY] = settings.cards === 'custom' && settings.cardLook ? 'custom' : settings.cards;
         storage.setItem(giftMemoryKey(treeId), JSON.stringify(all));
     } catch { /* not kept */ }
 }
@@ -201,5 +207,17 @@ export function loadGiftCardLook(treeId: string | null | undefined, storage: Sto
     if (!storage || !treeId) return null;
     try {
         return parseGiftCardLook(readAll(storage, treeId)[CARD_LOOK_KEY]);
+    } catch { return null; }
+}
+
+/**
+ * The tree's last package's own card settings when that package was "Custom…" (1221): a new recipient's package of
+ * this tree starts on "Custom…" with them; null when the last one was another choice, none was kept, or unreadable.
+ */
+export function loadGiftLastCustom(treeId: string | null | undefined, storage: StorageLike | null = defaultStorage()): GiftCardLook | null {
+    if (!storage || !treeId) return null;
+    try {
+        const all = readAll(storage, treeId);
+        return all[LAST_CARDS_KEY] === 'custom' ? parseGiftCardLook(all[CARD_LOOK_KEY]) : null;
     } catch { return null; }
 }

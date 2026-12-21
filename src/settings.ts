@@ -1161,6 +1161,11 @@ class SettingsManagerClass {
         this.save();
     }
 
+    /** Whether the user ever picked a spacing of the tree view (a gift package's app takes its own only if not, 1221). */
+    hasTreeSpacing(): boolean {
+        return this.settings.treeSpacing !== undefined;
+    }
+
     /** Spacing of an exported image, poster or PDF (the export dialog); absent or unknown = normal. */
     getPosterSpacing(): TreeSpacing {
         return this.settings.posterSpacing === 'dense' ? 'dense' : 'normal';

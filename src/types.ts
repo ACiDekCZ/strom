@@ -2838,9 +2838,11 @@ export interface EmbeddedDataEnvelope {
     heldBack?: { id: string; kind?: 'person' | 'house'; name?: string; fields: string[] }[];
     /**
      * The card type the file opens with (a gift package's app, spec 093 K5.7),
-     * taken only when the reader never chose one; `cardFields` with 'custom'.
+     * taken only when the reader never chose one; `cardFields` with 'custom';
+     * `treeSpacing` the diagram's spacing of the package's own card settings
+     * (1221), taken only when the reader never chose a spacing.
      */
-    view?: { cardDensity: CardDensity; cardFields?: import('./card-fields.js').CardFieldSettings };
+    view?: { cardDensity: CardDensity; cardFields?: import('./card-fields.js').CardFieldSettings; treeSpacing?: TreeSpacing };
     /**
      * The photo on the card as the author's app drew it (spec 176 K2.3: shown
      * or not, size, shape, place), written by an HTML export when the author

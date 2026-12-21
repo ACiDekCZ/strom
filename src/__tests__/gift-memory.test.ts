@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { PersonId } from '../types.js';
-import { defaultGiftSettings, giftMemoryKey, giftPersonKey, loadGiftCardLook, loadGiftMemory, parseGiftCardLook, parseGiftMemory, saveGiftMemory } from '../gift-memory.js';
-import { DEFAULT_CARD_FIELDS, normalizeCardFields } from '../card-fields.js';
+import { giftGuideStart } from '../gift-guide.js';
+import { defaultGiftSettings, giftMemoryKey, giftPersonKey, loadGiftCardLook, loadGiftLastCustom, loadGiftMemory, parseGiftCardLook, parseGiftMemory, saveGiftMemory } from '../gift-memory.js';
+import { DEFAULT_CARD_FIELDS, embeddedTreeSpacing, normalizeCardFields } from '../card-fields.js';
 import { defaultGiftOthersSensitive, defaultGiftPrivacy, giftCardView, type GiftCardLook, type GiftLetter, type GiftMemory } from '../gift-tree.js';
 
 const P = (s: string) => s as PersonId;
@@ -143,6 +144,7 @@ describe('the package\'s own card settings, "Custom…" (1221 E551)', () => {
         density: 'custom',
         fields: { ...normalizeCardFields(undefined), on: ['birth', 'baptism', 'death', 'occupation'], fullDate: true, style: 'labels', widthCap: 400, years: true },
         photo: { size: 'large', shape: 'rounded', show: true, place: 'above' },
+        spacing: 'dense',
     };
 
     it('kept with the person and for the tree: the next package\'s "Custom…" starts from them', () => {
@@ -182,6 +184,8 @@ describe('the package\'s own card settings, "Custom…" (1221 E551)', () => {
             density: 'normal',
             fields: { ...DEFAULT_CARD_FIELDS, on: ['birth'] },
             photo: { size: 'small', shape: 'circle', show: false, place: 'beside' },
+            // An entry of before the spacing (1221): Normal.
+            spacing: 'normal',
         });
         expect(parseGiftCardLook(null)).toBeNull();
         expect(parseGiftCardLook([1, 2])).toBeNull();
@@ -193,15 +197,15 @@ describe('the package\'s own card settings, "Custom…" (1221 E551)', () => {
         expect(loadGiftCardLook('t1', null)).toBeNull();
     });
 
-    it('the app of the package opens with them: the type, a Custom card\'s details and the photo', () => {
+    it('the app of the package opens with them: the type, a Custom card\'s details, the photo and the spacing (1221)', () => {
         const tree = () => ({ density: 'register' as const, fields: normalizeCardFields(undefined) });
         const custom = giftCardView('custom', LOOK, tree);
-        expect(custom).toEqual({ view: { cardDensity: 'custom', cardFields: LOOK.fields }, cardPhoto: LOOK.photo });
+        expect(custom).toEqual({ view: { cardDensity: 'custom', cardFields: LOOK.fields, treeSpacing: 'dense' }, cardPhoto: LOOK.photo });
         // A copy: the envelope never shares the guide's objects.
         expect(custom.view.cardFields).not.toBe(LOOK.fields);
         expect(custom.cardPhoto).not.toBe(LOOK.photo);
         // A preset type chosen there: the type alone with the photo.
-        expect(giftCardView('custom', { ...LOOK, density: 'normal' }, tree)).toEqual({ view: { cardDensity: 'normal' }, cardPhoto: LOOK.photo });
+        expect(giftCardView('custom', { ...LOOK, density: 'normal', spacing: 'normal' }, tree)).toEqual({ view: { cardDensity: 'normal', treeSpacing: 'normal' }, cardPhoto: LOOK.photo });
         // Without its settings: the default type, no photo.
         expect(giftCardView('custom', undefined, tree)).toEqual({ view: { cardDensity: 'detailed' } });
         // "As in the tree" and the types as before (no photo of their own): the look is not read.
@@ -209,5 +213,39 @@ describe('the package\'s own card settings, "Custom…" (1221 E551)', () => {
         const own = normalizeCardFields({ on: ['death'] });
         expect(giftCardView('tree', LOOK, () => ({ density: 'custom', fields: own }))).toEqual({ view: { cardDensity: 'custom', cardFields: own } });
         expect(giftCardView('compact', LOOK, tree)).toEqual({ view: { cardDensity: 'compact' } });
+    });
+
+    it('the tree\'s last package "Custom…": a new recipient of the same tree starts on it, another tree or a later other choice on Detailed (1221)', () => {
+        const st = memStorage();
+        const start = (treeId: string, who: string) => giftGuideStart({
+            treeId, mode: 'single', recipients: [P(who)], data: { persons: {}, partnerships: {} } as never, lang: 'en', signature: '',
+            now: new Date('2026-12-21T12:00:00Z'), storage: st,
+        });
+        expect(start('t1', 'c').settings.cards).toBe('detailed');
+        const s = defaultGiftSettings([P('a')], LETTER);
+        s.cards = 'custom';
+        s.cardLook = structuredClone(LOOK);
+        saveGiftMemory('t1', 'a', { lastAt: 'x', settings: s, cutSize: 3 }, st);
+        expect(loadGiftLastCustom('t1', st)).toEqual(LOOK);
+        const next = start('t1', 'c').settings;
+        expect(next.cards).toBe('custom');
+        expect(next.cardLook).toEqual(LOOK);
+        expect(start('t2', 'c').settings.cards).toBe('detailed');
+        // A later package of the tree with another choice: Detailed again; the own settings stay for "Custom…".
+        saveGiftMemory('t1', 'b', { lastAt: 'y', settings: defaultGiftSettings([P('b')], LETTER), cutSize: 1 }, st);
+        expect(loadGiftLastCustom('t1', st)).toBeNull();
+        expect(start('t1', 'c').settings.cards).toBe('detailed');
+        expect(loadGiftCardLook('t1', st)).toEqual(LOOK);
+        // A remembered recipient keeps their own choice.
+        expect(start('t1', 'a').settings.cards).toBe('custom');
+    });
+
+    it('the recipient\'s app takes the spacing only when its reader never chose one (1221)', () => {
+        expect(embeddedTreeSpacing({ cardDensity: 'normal', treeSpacing: 'dense' }, false)).toBe('dense');
+        expect(embeddedTreeSpacing({ cardDensity: 'normal', treeSpacing: 'normal' }, false)).toBe('normal');
+        expect(embeddedTreeSpacing({ cardDensity: 'normal', treeSpacing: 'dense' }, true)).toBeNull();
+        expect(embeddedTreeSpacing({ cardDensity: 'normal' }, false)).toBeNull();
+        expect(embeddedTreeSpacing({ treeSpacing: 'wide' }, false)).toBeNull();
+        expect(embeddedTreeSpacing(undefined, false)).toBeNull();
     });
 });

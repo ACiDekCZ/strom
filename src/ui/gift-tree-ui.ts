@@ -949,7 +949,13 @@ export const giftTreeMethods = uiModule({
     wireGiftModal(overlay: HTMLElement): void {
         if (overlay.dataset.wired) return;
         overlay.dataset.wired = '1';
-        overlay.querySelector('#gift-prev')?.addEventListener('click', () => this.giftStep(-1));
+        // On a step's own screen (Branches, Custom…) the footer's Back closes it, as ‹ and Escape do (1221).
+        overlay.querySelector('#gift-prev')?.addEventListener('click', () => {
+            if (!ui) return;
+            if (!ui.run && ui.branchesScreen) { this.giftBranchesScreen(false); return; }
+            if (!ui.run && ui.cardsScreen) { this.giftCardsScreen(false); return; }
+            this.giftStep(-1);
+        });
         overlay.querySelector('#gift-next')?.addEventListener('click', () => {
             if (!ui) return;
             if (ui.g.step >= GIFT_GUIDE_STEPS) this.giftCreatePackage();
@@ -1770,6 +1776,7 @@ export const giftTreeMethods = uiModule({
                 density: SettingsManager.getCardDensity(),
                 fields: structuredClone(SettingsManager.getCardFields()),
                 photo: { ...SettingsManager.getCardPhoto() },
+                spacing: SettingsManager.getTreeSpacing(),
             };
         }
         u.cardsScreen = open;
@@ -1804,9 +1811,10 @@ export const giftTreeMethods = uiModule({
         pane.appendChild(box);
         const look = (): GiftCardLook => {
             const s = u.g.settings;
-            s.cardLook ??= { density: GIFT_DEFAULT_CARDS as CardDensity, fields: normalizeCardFields(undefined), photo: normalizeCardPhoto(undefined) };
+            s.cardLook ??= { density: GIFT_DEFAULT_CARDS as CardDensity, fields: normalizeCardFields(undefined), photo: normalizeCardPhoto(undefined), spacing: 'normal' };
             return s.cardLook;
         };
+        box.insertBefore(this.giftCardSpacingRow(look), foot);
         const target: CardLookTarget = {
             idp: GIFT_CARD_IDP,
             host: part => body.querySelector<HTMLElement>(`[data-card-part="${part}"]`),
@@ -1827,6 +1835,41 @@ export const giftTreeMethods = uiModule({
             texts: { scope: '', photoScope: K.customPhotoScope, photoNone: K.customPhotoNone },
         };
         renderCardLook(target);
+    },
+
+    /**
+     * The diagram's spacing of the package's own card settings (1221): Normal / Dense as Settings › Person card has
+     * it; the package's app opens with it (the recipient can switch it), the app's own spacing never changes here.
+     */
+    giftCardSpacingRow(look: () => GiftCardLook): HTMLElement {
+        const S = strings.spacing;
+        const row = el('div', 'settings-row settings-row-stacked tree-spacing-setting gift-cardlook-spacing');
+        const label = el('span', 'settings-name', S.label);
+        label.id = 'gift-spacing-label';
+        const group = el('div', 'settings-options settings-segment sel-seg tree-spacing-options');
+        group.setAttribute('role', 'radiogroup');
+        group.setAttribute('aria-labelledby', label.id);
+        for (const v of ['normal', 'dense'] as const) {
+            const opt = el('label', 'settings-radio sel-opt');
+            opt.dataset.selForm = 'seg';
+            const input = el('input');
+            input.type = 'radio';
+            input.name = 'gift-tree-spacing';
+            input.value = v;
+            input.dataset.gk = `spacing-${v}`;
+            input.checked = look().spacing === v;
+            input.addEventListener('change', () => {
+                if (!input.checked || !ui) return;
+                ui.g.settings.cardLook = { ...look(), spacing: v };
+            });
+            const glyph = el('span', `spacing-glyph spacing-glyph-${v}`);
+            glyph.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < 5; i++) glyph.appendChild(el('i'));
+            opt.append(input, glyph, el('span', 'spacing-opt-label', v === 'normal' ? S.normal : S.dense));
+            group.appendChild(opt);
+        }
+        row.append(label, group, el('span', 'settings-desc', `${S.desc} ${strings.giftTree.pkg.customSpacingScope}`));
+        return row;
     },
 
     /**

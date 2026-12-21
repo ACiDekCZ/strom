@@ -121,6 +121,7 @@ describe('giving a family tree to each person of a list (spec 093 §7 [53, 54])'
             density: 'custom' as const,
             fields: normalizeCardFields({ on: ['birth', 'death'], fullDate: true }),
             photo: { size: 'medium' as const, shape: 'rounded' as const, show: true, place: 'beside' as const },
+            spacing: 'normal' as const,
         };
         const edited = giftMergeOwn(c, undefined, [P('emma')], '');
         edited.cards = 'custom';

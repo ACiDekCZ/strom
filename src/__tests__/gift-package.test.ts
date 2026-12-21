@@ -421,6 +421,7 @@ describe('one package', () => {
             density: 'custom' as const,
             fields: { ...normalizeCardFields(undefined), on: [...CARD_FIELD_KEYS], place: [...PLACE_KEYS], fullDate: true, cause: true },
             photo: { size: 'large' as const, shape: 'rounded' as const, show: true, place: 'above' as const },
+            spacing: 'dense' as const,
         };
         const plain = fresh();
         await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel']), treeName: 'Berg', env: testEnv(plain) });

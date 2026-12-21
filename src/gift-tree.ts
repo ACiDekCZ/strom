@@ -17,7 +17,7 @@
  * pages, the fan and the poster keep the cut by blood (giftTreeCut).
  */
 
-import type { CardDensity, PartnershipId, PersonId, StromData } from './types.js';
+import type { CardDensity, PartnershipId, PersonId, StromData, TreeSpacing } from './types.js';
 import type { CardFieldSettings, CardPhoto } from './card-fields.js';
 import {
     ancestorGenerations, descentParentIds, descentSiblingsOf, familySet, partnersOf, sortByBirth,
@@ -163,17 +163,19 @@ export const GIFT_DEFAULT_CARDS: GiftCards = 'detailed';
 
 /**
  * The package's own card settings ("Custom…", 1221 E551): everything Settings › Person card sets for the card's
- * look — the type, the details of a Custom card with their look (`fields`), the photo on the card.
+ * look — the type, the details of a Custom card with their look (`fields`), the photo on the card — and the
+ * diagram's spacing (Normal / Dense, 1221: the recipient's app opens with it).
  */
 export interface GiftCardLook {
     density: CardDensity;
     fields: CardFieldSettings;
     photo: CardPhoto;
+    spacing: TreeSpacing;
 }
 
 /** What the package's app opens with: the envelope's `view` and, for the package's own settings, its `cardPhoto`. */
 export interface GiftCardView {
-    view: { cardDensity: CardDensity; cardFields?: CardFieldSettings };
+    view: { cardDensity: CardDensity; cardFields?: CardFieldSettings; treeSpacing?: TreeSpacing };
     cardPhoto?: CardPhoto;
 }
 
@@ -189,8 +191,9 @@ export function giftCardView(cards: GiftCards, look: GiftCardLook | undefined,
     }
     if (cards === 'custom') {
         if (!look) return { view: { cardDensity: GIFT_DEFAULT_CARDS as CardDensity } };
+        const spacing = { treeSpacing: look.spacing === 'dense' ? 'dense' as const : 'normal' as const };
         return {
-            view: look.density === 'custom' ? { cardDensity: 'custom', cardFields: structuredClone(look.fields) } : { cardDensity: look.density },
+            view: look.density === 'custom' ? { cardDensity: 'custom', cardFields: structuredClone(look.fields), ...spacing } : { cardDensity: look.density, ...spacing },
             cardPhoto: { ...look.photo },
         };
     }

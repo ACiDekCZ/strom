@@ -377,6 +377,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             customNote: 'Tylko dla tej paczki: ustawienia kart aplikacji pozostają bez zmian. Chronione osoby żyjące pokazują tylko to, co zostawia ich ochrona z kroku 3.',
             customDone: 'Gotowe',
             customPhotoScope: 'Osoby bez zdjęcia mają inicjały w tym samym rozmiarze.',
+            customSpacingScope: 'Aplikacja w paczce otworzy się z nimi; odstępy już wybrane w przeglądarce obdarowanego pozostają.',
             customPhotoNone: 'Karty bez zdjęcia i inicjałów.',
             photosH: 'Zdjęcia',
             withPhotos: 'Ze zdjęciami',

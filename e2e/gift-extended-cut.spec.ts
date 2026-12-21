@@ -110,6 +110,11 @@ test('a phone: the choice under the depth, the families on the branches screen',
     await expect(dialog.locator('.gift-isl .gift-br-r')).toHaveCount(2);
     const overflow = await dialog.evaluate((el) => [...el.querySelectorAll<HTMLElement>('.gift-isl, .gift-isl *')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'hidden').length);
     expect(overflow).toBe(0);
+    // The footer's Back closes the branches screen, as ‹ does: still step 2 (1221).
+    await dialog.locator('#gift-prev').click();
+    await expect(dialog.locator('.gift-cut-sub')).toHaveCount(0);
+    await expect(dialog.locator('[data-gk="branches-open"]')).toBeVisible();
+    await expect(dialog.locator('#gift-sub')).toContainText('step 2 of 6');
 });
 
 test('export: the person scope offers the choice; the GEDCOM carries the families and the research trace', async ({ page }) => {
