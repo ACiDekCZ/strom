@@ -12,7 +12,7 @@ import {
     ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, alertListsWithPerson, cleanEmoji, cleanNote, cleanShortText, clipGraphemes,
     onPersonDeleted, onPersonsMerged, sanitizePersonList, withNotesFitted,
 } from '../person-lists-data.js';
-import { alertIndex, alertLists, alertPillHtml, alertTipHtml, flagText, PRESET_EMOJI } from '../person-list-alerts.js';
+import { alertIndex, alertLists, alertPillHtml, alertTipHtml, alertTourProgress, alertTourSteps, flagText, PRESET_EMOJI } from '../person-list-alerts.js';
 import { buildLineages } from '../lineage.js';
 import { graphemes } from '../text-clip.js';
 import { STROM_DATA_VERSION } from '../version.js';
@@ -195,6 +195,16 @@ describe('which lists highlight a person, where and in what order', () => {
         expect(alertIndex(index, { mode: 'browse', where: 'card' }).get(SVATOBOR)!.map(m => m.listId)).toEqual(['pl-v']);
     });
 
+    it('browse mode keeps the order of the data (the giver\'s), edit mode sorts by name', () => {
+        const both = [
+            list('pl-z', 'Zajímavé', { alert: { ...ALERT, gift: true } }),
+            list('pl-a', 'Adoptovaní', { alert: { ...ALERT, gift: true } }),
+            list('pl-v', 'Vojáci', { alert: { ...ALERT, gift: true } }),
+        ];
+        expect(alertLists(both, { mode: 'browse', where: 'card' }).map(l => l.id)).toEqual(['pl-z', 'pl-a', 'pl-v']);
+        expect(alertLists(both, { mode: 'edit', where: 'card' }).map(l => l.id)).toEqual(['pl-a', 'pl-v', 'pl-z']);
+    });
+
     it('the mark: at most two symbols (one on a narrow card) and +k; the bubble at most three lists', () => {
         const marks = [1, 2, 3, 4].map(i => ({ listId: `l${i}`, name: `List ${i}`, symbol: null, gift: false, auto: false }));
         const pill = alertPillHtml('p1', marks, false);
@@ -204,5 +214,37 @@ describe('which lists highlight a person, where and in what order', () => {
         const tip = alertTipHtml('p1', marks);
         expect(tip.match(/ua-tip-row/g)!.length).toBe(3);
         expect(tip).toContain('ua-tip-more');
+    });
+});
+
+describe('the tour of the recommended people by its range (1221)', () => {
+    const A = 'p_a' as PersonId;
+    const B = 'p_b' as PersonId;
+    const C = 'p_c' as PersonId;
+    const D = 'p_d' as PersonId;
+    const soldiers = list('pl-s', 'Vojáci', { alert: { ...ALERT, gift: true, note: 'Sloužili ve válce' }, personNotes: [{ person: B, note: 'Raněn' }] });
+    const brothers = list('pl-b', 'Bratři', { alert: { ...ALERT, gift: true, note: 'Zeptat se na fotky' }, personNotes: [{ person: B, note: 'Psal dopisy' }] });
+    const lists = [{ list: soldiers, people: [A, B, C] }, { list: brothers, people: [D, B] }];
+
+    it("'all': the lists in their order, a person once with the other lists and their notes, a part of the bar per list", () => {
+        const steps = alertTourSteps(lists, 'all');
+        expect(steps.map(s => s.pid)).toEqual([A, B, C, D]);
+        expect(steps.map(s => s.seg)).toEqual([0, 0, 0, 1]);
+        expect(steps[1].also.map(l => l.id)).toEqual(['pl-b']);
+        expect(steps[1].notes).toEqual(['Raněn', 'Psal dopisy']);
+        expect(steps.map(s => s.listNote)).toEqual(['Sloužili ve válce', '', '', 'Zeptat se na fotky']);
+        expect(alertTourProgress(steps, 0)).toEqual([{ n: 3, done: 1 / 3 }, { n: 1, done: 0 }]);
+        expect(alertTourProgress(steps, 3)).toEqual([{ n: 3, done: 1 }, { n: 1, done: 1 }]);
+    });
+
+    it("a list: its people in its order, those of other lists too, with 'also' and this list's note first", () => {
+        const steps = alertTourSteps(lists, 'pl-b');
+        expect(steps.map(s => s.pid)).toEqual([D, B]);
+        expect(steps.every(s => s.list.id === 'pl-b' && s.seg === 1)).toBe(true);
+        expect(steps[1].also.map(l => l.id)).toEqual(['pl-s']);
+        expect(steps[1].notes).toEqual(['Psal dopisy', 'Raněn']);
+        expect(steps.map(s => s.listNote)).toEqual(['Zeptat se na fotky', '']);
+        expect(alertTourProgress(steps, 0)).toEqual([{ n: 2, done: 0.5 }]);
+        expect(alertTourSteps(lists, 'pl-none')).toEqual([]);
     });
 });

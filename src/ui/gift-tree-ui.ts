@@ -801,11 +801,16 @@ function alertPlansOf(u: GiftUi): GiftAlertPlan[] {
     return u.alertPlans;
 }
 
-/** The lists the package carries now: the choice made, else the lists for recipients (D2). */
+/**
+ * The lists the package carries now, in the giver's order: the choice made (in the order of choosing and of
+ * Up / Down), else the lists for recipients in the tree's order (D2).
+ */
 function alertChosen(u: GiftUi): string[] {
     const s = batchCommon(u);
     const plans = alertPlansOf(u).filter(p => p.inCut > 0);
-    return s.alertLists ? plans.filter(p => s.alertLists!.includes(p.listId)).map(p => p.listId) : plans.filter(p => p.gift).map(p => p.listId);
+    if (!s.alertLists) return plans.filter(p => p.gift).map(p => p.listId);
+    const has = new Set(plans.map(p => p.listId));
+    return [...new Set(s.alertLists)].filter(id => has.has(id));
 }
 
 export const giftTreeMethods = uiModule({
@@ -1944,9 +1949,26 @@ export const giftTreeMethods = uiModule({
             box.appendChild(note);
             return;
         }
-        const chosen = new Set(alertChosen(u));
+        const order = alertChosen(u);
+        const chosen = new Set(order);
+        // The chosen lists in the giver's order (the gift's app, its cover page and its tour show them so), the others after them.
+        const shown = [...order.map(id => plans.find(p => p.listId === id)!), ...plans.filter(p => !chosen.has(p.listId))];
+        const move = (id: string, d: -1 | 1): void => {
+            const next = alertChosen(u);
+            const i = next.indexOf(id);
+            const j = i + d;
+            if (i < 0 || j < 0 || j >= next.length) return;
+            [next[i], next[j]] = [next[j], next[i]];
+            s.alertLists = next;
+            this.giftRender();
+            // The focus stays on the moved list's button (on the other one at an end).
+            const box = document.querySelector<HTMLElement>('#gift-modal .gift-ua');
+            const btns = box?.querySelectorAll<HTMLButtonElement>(`.gift-ua-move[data-list="${CSS.escape(id)}"]`);
+            const want = btns?.[d < 0 ? 0 : 1];
+            (want && !want.disabled ? want : [...(btns ?? [])].find(b => !b.disabled))?.focus();
+        };
         const rows = el('div', 'gift-pt gift-ua');
-        for (const p of plans) {
+        for (const p of shown) {
             const on = chosen.has(p.listId);
             const row = el('label', `gift-pt-r ua-gift-row${on ? '' : ' is-off'}`);
             const input = el('input');
@@ -1956,9 +1978,10 @@ export const giftTreeMethods = uiModule({
             input.dataset.list = p.listId;
             input.disabled = p.people.length === 0;
             input.addEventListener('change', () => {
-                const next = new Set(alertChosen(u));
-                if (input.checked) next.add(p.listId); else next.delete(p.listId);
-                s.alertLists = plans.map(x => x.listId).filter(id => next.has(id));
+                // A ticked list goes to the end of the order, an unticked one out of it.
+                const next = alertChosen(u).filter(id => id !== p.listId);
+                if (input.checked) next.push(p.listId);
+                s.alertLists = next;
                 this.giftRender();
             });
             const text = el('span', 'gift-pt-x');
@@ -1968,10 +1991,28 @@ export const giftTreeMethods = uiModule({
             const sub = [p.gift ? A.kindGift : A.kindWork, A.count(p.people.length, p.inCut) + (p.omitted ? `, ${A.omitted(p.omitted)}` : '')];
             if (p.auto) sub.push(A.autoSaved);
             text.append(t, el('span', 'gift-pt-d', sub.join(' · ')));
-            row.append(input, text, el('span', 'gift-pt-s', A.people(p.people.length)));
+            const side = el('span', 'gift-ua-side');
+            side.appendChild(el('span', 'gift-pt-s', A.people(p.people.length)));
+            if (on && order.length > 1) {
+                const k = order.indexOf(p.listId);
+                const moves = el('span', 'gift-ua-moves');
+                for (const [d, label, aria] of [[-1, A.moveUp, A.moveUpAria(p.name)], [1, A.moveDown, A.moveDownAria(p.name)]] as const) {
+                    const b = el('button', 'secondary gift-ua-move', label);
+                    b.type = 'button';
+                    b.dataset.list = p.listId;
+                    b.dataset.move = d < 0 ? 'up' : 'down';
+                    b.setAttribute('aria-label', aria);
+                    b.disabled = d < 0 ? k === 0 : k === order.length - 1;
+                    // A press in the row's label would tick its box: the button's own action only.
+                    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); move(p.listId, d); });
+                    moves.appendChild(b);
+                }
+                side.appendChild(moves);
+            }
+            row.append(input, text, side);
             rows.appendChild(row);
         }
-        box.append(rows, el('p', 'gift-note', A.note));
+        box.append(rows, el('p', 'gift-note', `${A.note} ${A.orderNote}`));
     },
 
     /** Step 6's row "Highlights" (spec 189 §13) and what the protection left out of them (V6). */

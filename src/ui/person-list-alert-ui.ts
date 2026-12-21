@@ -11,7 +11,10 @@ import { strings } from '../strings.js';
 import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol } from '../types.js';
 import { listDisplayName, listIsAuto } from '../person-lists.js';
 import { ALERT_PERSON_NOTE_MAX, ALERT_PRESETS, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
-import { alertIndex, alertListPeople, alertLists, alertsStale, alertSymbolHtml, flagText, PRESET_EMOJI, presetName, type AlertCtx, type AlertMark } from '../person-list-alerts.js';
+import {
+    alertIndex, alertListPeople, alertLists, alertsStale, alertSymbolHtml, alertTourProgress, alertTourSteps, flagText, PRESET_EMOJI, presetName,
+    type AlertCtx, type AlertMark, type AlertTourList, type AlertTourScope, type AlertTourStep,
+} from '../person-list-alerts.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { isMobile, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
@@ -124,7 +127,7 @@ function panelTrigger(pid: PersonId, where: AlertCtx['where']): HTMLElement | nu
 }
 
 /** The lists for recipients in view mode (spec 189 §11) with their people, and how many people in all. */
-function recommended(): { lists: { list: PersonList; people: PersonId[] }[]; n: number } {
+function recommended(): { lists: (AlertTourList & { people: PersonId[] })[]; n: number } {
     if (!DataManager.isBrowse()) return { lists: [], n: 0 };
     const index = DataManager.getLineageIndex();
     const lists = alertLists(DataManager.getPersonLists(), { mode: 'browse', where: 'card' })
@@ -139,41 +142,40 @@ function giftRelation(pid: PersonId): string {
     return rel?.find(r => r.person === pid)?.text ?? '';
 }
 
-/** A step of the tour: a person once, at their first list, with the notes of every list they are in. */
-interface TourStep {
-    pid: PersonId;
-    list: PersonList;
-    /** The other lists the person is in (their symbols after "also"). */
-    also: PersonList[];
-    notes: string[];
-    /** The list's note on its first person. */
-    listNote: string;
-}
-
-/** The tour's steps (spec 189 §14): the lists in their order, inside a list its own order, a person once. */
-function tourSteps(): TourStep[] {
-    const rec = recommended();
-    const seen = new Map<PersonId, TourStep>();
-    const steps: TourStep[] = [];
-    for (const { list, people } of rec.lists) {
-        people.forEach((pid, i) => {
-            const note = noteOf(list, pid);
-            const had = seen.get(pid);
-            if (had) {
-                had.also.push(list);
-                if (note) had.notes.push(note);
-                return;
-            }
-            const step: TourStep = { pid, list, also: [], notes: note ? [note] : [], listNote: i === 0 ? list.alert?.note ?? '' : '' };
-            seen.set(pid, step);
-            steps.push(step);
-        });
-    }
-    return steps;
-}
-
 const TOUR_ID = 'ua-tour';
-let tour: { steps: TourStep[]; i: number; back: PersonId | null; onKey: (e: KeyboardEvent) => void } | null = null;
+const SCOPE_MENU_ID = 'ua-scope-menu';
+
+/**
+ * The tour now: its range and steps (the recommended lists as it started),
+ * the step shown, where the focus goes back to at the end. `min` (the card
+ * made small) and `opener` (the card's button that opened a window) are kept
+ * for the card's later parts.
+ */
+interface TourState {
+    lists: AlertTourList[];
+    scope: AlertTourScope;
+    steps: AlertTourStep[];
+    i: number;
+    back: PersonId | null;
+    onKey: (e: KeyboardEvent) => void;
+    min: boolean;
+    opener: string | null;
+}
+let tour: TourState | null = null;
+
+/** "#tour=<list>" (or "#tour=all") of the address the page opened with: the cover page's link into a list's tour. */
+const BOOT_TOUR_HASH = typeof location !== 'undefined' ? location.hash : '';
+let bootTourRead = false;
+
+/** The step to start at: a person of the range, or an index (clamped); else the first. */
+function tourIndexOf(steps: readonly AlertTourStep[], at: PersonId | number | undefined): number {
+    if (typeof at === 'number') return Number.isFinite(at) ? Math.max(0, Math.min(steps.length - 1, Math.trunc(at))) : 0;
+    if (at) {
+        const k = steps.findIndex(st => st.pid === at);
+        if (k >= 0) return k;
+    }
+    return 0;
+}
 
 const REC_ID = 'ua-rec';
 const REC_BTN_ID = 'ua-rec-btn';
@@ -265,6 +267,34 @@ export const personListAlertMethods = uiModule({
                 recHlTimer = setTimeout(() => { recHlTimer = null; document.getElementById(REC_BTN_ID)?.classList.remove('is-hl'); }, REC_HL_MS);
             }
         } catch { /* storage refused: no light */ }
+        this.alertTourFromAddress(rec.lists);
+    },
+
+    /**
+     * The cover page's link into a list's tour (1221 §1): "#tour=<list>" (or
+     * "#tour=all") of the address the page opened with starts that tour once
+     * the tree is drawn, and leaves the address (a reload does not start it
+     * again). An unknown list: nothing, the app opens as ever.
+     */
+    alertTourFromAddress(lists: readonly AlertTourList[]): void {
+        if (bootTourRead) return;
+        bootTourRead = true;
+        const m = /^#tour=(.+)$/.exec(BOOT_TOUR_HASH);
+        if (!m) return;
+        let scope: string;
+        try { scope = decodeURIComponent(m[1]); } catch { return; }
+        if (scope !== 'all' && !lists.some(l => l.list.id === scope)) return;
+        const until = Date.now() + 15000;
+        const go = (): void => {
+            if (!document.querySelector('#tree-canvas .person-card') && Date.now() < until) { setTimeout(go, 100); return; }
+            requestAnimationFrame(() => {
+                void this.startAlertTour({ scope });
+                if (/^#tour=/.test(location.hash)) {
+                    try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* the address stays */ }
+                }
+            });
+        };
+        go();
     },
 
     /** The row "Recommended to look at (7)" of the phone's More sheet (none without such a list). */
@@ -285,6 +315,9 @@ export const personListAlertMethods = uiModule({
         if (rec.n === 0) return;
         const a = strings.lists.alert;
         const data = DataManager.getData();
+        const many = rec.lists.length > 1;
+        const goList = (list: PersonList, n: number): string =>
+            `<button type="button" class="ua-rec-go" data-rec="list" data-list="${esc(list.id)}" aria-label="${esc(a.tourListAria(listDisplayName(list), n))}">${esc(a.tourList)}</button>`;
         const lists = rec.lists.map(({ list, people }) => {
             const notes = new Map((list.personNotes ?? []).map(n => [n.person, n.note]));
             const rows = people.map(pid => {
@@ -297,10 +330,20 @@ export const personListAlertMethods = uiModule({
                     + (rel ? `<span class="ua-rec-pr">${esc(rel)}</span>` : '')
                     + (pn ? `<span class="ua-rec-pt">${esc(pn)}</span>` : '') + '</button>';
             }).join('');
-            return `<section class="ua-rec-list"><div class="ua-rec-lname">${alertSymbolHtml(list.alert!.symbol)}<span class="ua-rec-lname-t">${esc(listDisplayName(list))}</span>`
-                + `<span class="ua-rec-cnt">${people.length}</span></div>`
+            return `<section class="ua-rec-list" data-list="${esc(list.id)}"><div class="ua-rec-lname">${alertSymbolHtml(list.alert!.symbol)}<span class="ua-rec-lname-t">${esc(listDisplayName(list))}</span>`
+                + `<span class="ua-rec-cnt">${people.length}</span>${many ? goList(list, people.length) : ''}</div>`
                 + (list.alert?.note ? `<p class="ua-rec-lnote">${esc(list.alert.note)}</p>` : '') + rows + '</section>';
         }).join('');
+        // More lists: a row per list with its own tour, then the tour of them all; one list: its tour.
+        const overview = many
+            ? `<div class="ua-rec-ov" role="list">` + rec.lists.map(({ list, people }) =>
+                `<div class="ua-rec-ov-r" role="listitem">${alertSymbolHtml(list.alert!.symbol)}`
+                + `<button type="button" class="ua-rec-ov-name" data-rec="show" data-list="${esc(list.id)}">${esc(listDisplayName(list))}</button>`
+                + `<span class="ua-rec-cnt">${people.length}</span>${goList(list, people.length)}</div>`).join('') + '</div>'
+            : '';
+        const start = many
+            ? `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(a.tourAll(rec.n))}</button>`
+            : `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(a.tourStart(rec.n))}</button>`;
         const box = document.createElement('div');
         box.id = REC_ID;
         box.className = 'ua-rec';
@@ -308,13 +351,22 @@ export const personListAlertMethods = uiModule({
         box.setAttribute('aria-labelledby', 'ua-rec-title');
         box.innerHTML = `<div class="ua-rec-head"><h2 class="ua-rec-title" id="ua-rec-title">${esc(a.recommendTitle)}</h2>`
             + `<button type="button" class="ua-rec-close" data-rec="close" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`
-            + `<div class="ua-rec-top"><p class="ua-rec-lead">${esc(a.recommendLead(rec.n, rec.lists.length))}</p>`
-            + `<button type="button" class="primary ua-rec-tour" data-rec="tour">${esc(a.tourStart(rec.n))}</button></div>`
+            + `<div class="ua-rec-top"><p class="ua-rec-lead">${esc(a.recommendLead(rec.n, rec.lists.length))}</p>${overview}${start}</div>`
             + `<div class="ua-rec-body">${lists}</div>`;
         box.addEventListener('click', (e) => {
             const t = e.target as HTMLElement;
             if (t.closest('[data-rec="close"]')) { this.closeAlertRecommend(); return; }
-            if (t.closest('[data-rec="tour"]')) { this.closeAlertRecommend(false); void this.startAlertTour(); return; }
+            if (t.closest('[data-rec="tour"]')) { this.closeAlertRecommend(false); void this.startAlertTour({ scope: many ? 'all' : rec.lists[0].list.id }); return; }
+            const go = t.closest<HTMLElement>('[data-rec="list"]');
+            if (go?.dataset.list) { this.closeAlertRecommend(false); void this.startAlertTour({ scope: go.dataset.list }); return; }
+            const show = t.closest<HTMLElement>('[data-rec="show"]');
+            if (show?.dataset.list) {
+                // The overview's name: the panel at the list's part, the focus on its first person.
+                const sec = box.querySelector<HTMLElement>(`.ua-rec-list[data-list="${CSS.escape(show.dataset.list)}"]`);
+                sec?.scrollIntoView({ block: 'start' });
+                sec?.querySelector<HTMLElement>('.ua-rec-p')?.focus({ preventScroll: true });
+                return;
+            }
             const row = t.closest<HTMLElement>('.ua-rec-p');
             if (row) void this.showRecommendedPerson(row.dataset.pid as PersonId, row.dataset.list ?? null);
         });
@@ -350,10 +402,20 @@ export const personListAlertMethods = uiModule({
      * the person in focus (no history step) and in the middle; the end brings
      * back the focus it started from. The tree stays usable meanwhile.
      */
-    async startAlertTour(): Promise<void> {
+    async startAlertTour(opts: { scope?: AlertTourScope; at?: PersonId | number } = {}): Promise<void> {
         this.endAlertTour(false);
-        const steps = tourSteps();
+        const lists = recommended().lists;
+        // One list: its tour; more: all of them (unless a range is asked for); an unknown list: all of them.
+        let scope: AlertTourScope = opts.scope ?? (lists.length === 1 ? lists[0].list.id : 'all');
+        let steps = alertTourSteps(lists, scope);
+        if (steps.length === 0 && scope !== 'all') {
+            scope = 'all';
+            steps = alertTourSteps(lists, scope);
+        }
         if (steps.length === 0) return;
+        // The highlight's bubble and the panel Recommended give way to the card.
+        if (panel) this.closeAlertPanel(); else closeStatusTip();
+        this.closeAlertRecommend(false);
         const box = document.createElement('div');
         box.id = TOUR_ID;
         box.className = 'ua-tour';
@@ -368,10 +430,13 @@ export const personListAlertMethods = uiModule({
             const act = b.dataset.tour;
             if (act === 'prev') void this.alertTourGo(-1);
             else if (act === 'next') void this.alertTourGo(1);
-            else this.endAlertTour();
+            else if (act === 'scope') this.toggleAlertTourScope();
+            else if (act === 'end' || act === 'close') this.endAlertTour();
         });
         const onKey = (e: KeyboardEvent): void => {
             if (!document.getElementById(TOUR_ID)) return;
+            // The list's menu or a sheet above the card takes the keys first (Esc closes it, not the tour).
+            if (document.getElementById(SCOPE_MENU_ID) || document.querySelector('.bottom-sheet-overlay')) return;
             const t = e.target as HTMLElement | null;
             if (t?.closest?.('input, textarea, select, [contenteditable="true"], .modal, [role="dialog"]')) return;
             if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); void this.alertTourGo(-1); }
@@ -379,10 +444,27 @@ export const personListAlertMethods = uiModule({
             else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.endAlertTour(); }
         };
         document.addEventListener('keydown', onKey, true);
-        tour = { steps, i: 0, back: TreeRenderer.getFocusPersonId(), onKey };
+        tour = { lists, scope, steps, i: tourIndexOf(steps, opts.at), back: TreeRenderer.getFocusPersonId(), onKey, min: false, opener: null };
         document.body.appendChild(box);
         await this.alertTourShow();
         box.querySelector<HTMLElement>('[data-tour="next"], [data-tour="end"]')?.focus({ preventScroll: true });
+    },
+
+    /** The tour's range changed (the card's list choice): its steps anew, from the range's first person. */
+    async alertTourScope(scope: AlertTourScope): Promise<void> {
+        if (!tour) return;
+        const steps = alertTourSteps(tour.lists, scope);
+        if (steps.length === 0) return;
+        tour.scope = scope;
+        tour.steps = steps;
+        tour.i = 0;
+        await this.alertTourShow();
+        document.querySelector<HTMLElement>(`#${TOUR_ID} [data-tour="scope"]`)?.focus({ preventScroll: true });
+    },
+
+    /** The tour's range now ('all' or a list's id); null without a tour. */
+    alertTourRange(): AlertTourScope | null {
+        return tour?.scope ?? null;
     },
 
     isAlertTourOn(): boolean {
@@ -412,7 +494,16 @@ export const personListAlertMethods = uiModule({
         const rel = giftRelation(st.pid);
         const also = st.also.length
             ? `<span class="ua-tour-also">· ${esc(a.tourAlso)} ${st.also.map(l => alertSymbolHtml(l.alert?.symbol ?? null)).join(' ')}</span>` : '';
-        const progress = steps.map((_, k) => `<i${k <= i ? ' class="on"' : ''}></i>`).join('');
+        // A part per list of the range, as long as its share of the steps (no dot per person).
+        const progress = alertTourProgress(steps, i)
+            .map(pt => `<span style="flex: ${pt.n} 1 0"><b style="width: ${Math.round(pt.done * 1000) / 10}%"></b></span>`).join('');
+        // More lists: the list's name chooses the range (a menu, a sheet on a phone); one list: its name.
+        const name = listDisplayName(st.list);
+        const listPart = tour.lists.length > 1
+            ? `<button type="button" class="ua-tour-scope" data-tour="scope" aria-haspopup="${isSheetView() ? 'dialog' : 'menu'}" aria-expanded="${!!document.getElementById(SCOPE_MENU_ID)}"`
+                + ` aria-label="${esc(a.tourScopeAria(name))}">${alertSymbolHtml(st.list.alert?.symbol ?? null)}<span class="ua-tour-list">${esc(name)}</span>`
+                + '<span class="ua-tour-chev" aria-hidden="true">▾</span></button>'
+            : `${alertSymbolHtml(st.list.alert?.symbol ?? null)}<span class="ua-tour-list">${esc(name)}</span>`;
         const btns = last
             ? `<button type="button" class="secondary ua-tour-end" data-tour="close">${esc(a.tourClose)}</button>`
               + `<span class="ua-tour-keys">${esc(a.tourKeys)}</span>`
@@ -424,7 +515,7 @@ export const personListAlertMethods = uiModule({
               + `<button type="button" class="primary" data-tour="next">${esc(a.tourNext)}</button>`;
         const part = (cls: string): HTMLElement => box.querySelector<HTMLElement>(`.${cls}`)!;
         const hadFocus = box.contains(document.activeElement);
-        part('ua-tour-top').innerHTML = `${alertSymbolHtml(st.list.alert?.symbol ?? null)}<span class="ua-tour-list">${esc(listDisplayName(st.list))}</span>${also}`
+        part('ua-tour-top').innerHTML = `${listPart}${also}`
             + `<span class="ua-tour-pos">${esc(a.tourPos(i + 1, steps.length))}</span>`;
         part('ua-tour-progress').innerHTML = progress;
         part('ua-tour-live').innerHTML = (st.listNote ? `<div class="ua-tour-lnote">${esc(st.listNote)}</div>` : '')
@@ -446,6 +537,7 @@ export const personListAlertMethods = uiModule({
     endAlertTour(restore = true): void {
         const t = tour;
         tour = null;
+        this.closeAlertTourScope(false);
         document.getElementById(TOUR_ID)?.remove();
         if (!t) return;
         document.removeEventListener('keydown', t.onKey, true);
@@ -454,6 +546,124 @@ export const personListAlertMethods = uiModule({
         } else if (restore && t.back) {
             ZoomPan.centerOnPerson(t.back);
         }
+    },
+
+    /** The card's list choice: opened, or closed when open. */
+    toggleAlertTourScope(): void {
+        if (document.getElementById(SCOPE_MENU_ID)) this.closeAlertTourScope();
+        else this.openAlertTourScope();
+    },
+
+    /**
+     * The tour's range to choose (1221 §1): "All lists · 58" and each list
+     * with its count, the range chosen marked (the selection "Line"). A menu
+     * above the list's name on a computer and a tablet, a sheet from below on
+     * a phone (also held sideways).
+     */
+    openAlertTourScope(): void {
+        const t = tour;
+        const btn = document.querySelector<HTMLElement>(`#${TOUR_ID} [data-tour="scope"]`);
+        if (!t || !btn) return;
+        this.closeAlertTourScope(false);
+        const a = strings.lists.alert;
+        const all = alertTourSteps(t.lists, 'all').length;
+        const opts: { scope: AlertTourScope; html: string }[] = [
+            { scope: 'all', html: `<span class="ua-scope-name">${esc(a.tourScopeAll(all))}</span>` },
+            ...t.lists.map(({ list, people }) => ({
+                scope: list.id,
+                html: `${alertSymbolHtml(list.alert?.symbol ?? null)}<span class="ua-scope-name">${esc(listDisplayName(list))}</span><span class="ua-scope-n">${people.length}</span>`,
+            })),
+        ];
+        const choose = (scope: AlertTourScope): void => {
+            if (scope === t.scope) { btn.focus({ preventScroll: true }); return; }
+            void this.alertTourScope(scope);
+        };
+        if (isSheetView()) {
+            const body = this.presentPortraitSheet(esc(a.tourScopeHead), {
+                label: a.tourScopeHead,
+                onClose: () => document.querySelector(`#${TOUR_ID} [data-tour="scope"]`)?.setAttribute('aria-expanded', 'false'),
+            });
+            const group = document.createElement('div');
+            group.className = 'ua-scope-sheet';
+            group.setAttribute('role', 'radiogroup');
+            group.setAttribute('aria-label', a.tourScopeHead);
+            group.innerHTML = opts.map(o => `<button type="button" class="bottom-sheet-item sel-opt ua-scope-row" data-sel-form="row" role="radio"`
+                + ` aria-checked="${o.scope === t.scope}" data-scope="${esc(o.scope)}">${o.html}</button>`).join('');
+            group.addEventListener('click', (e) => {
+                const row = (e.target as HTMLElement).closest<HTMLElement>('[data-scope]');
+                if (!row) return;
+                this.hideBottomSheet();
+                choose(row.dataset.scope as AlertTourScope);
+            });
+            body.appendChild(group);
+            btn.setAttribute('aria-expanded', 'true');
+            requestAnimationFrame(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true }));
+            return;
+        }
+        const menu = document.createElement('div');
+        menu.id = SCOPE_MENU_ID;
+        menu.className = 'context-menu ua-scope-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', a.tourScopeHead);
+        menu.innerHTML = opts.map(o => `<div class="context-menu-item sel-opt ua-scope-row" data-sel-form="row" role="menuitemradio" tabindex="-1"`
+            + ` aria-checked="${o.scope === t.scope}" data-scope="${esc(o.scope)}">${o.html}</div>`).join('');
+        document.body.appendChild(menu);
+        // Above the list's name (the card is at the bottom), at its left edge.
+        const r = btn.getBoundingClientRect();
+        const h = menu.offsetHeight;
+        const top = Math.max(8, r.top - h - 6);
+        menu.style.top = `${Math.round(top)}px`;
+        menu.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)))}px`;
+        if (top + h > r.top - 6) menu.style.maxHeight = `${Math.max(120, Math.round(r.top - 14))}px`;
+        btn.setAttribute('aria-expanded', 'true');
+        btn.classList.add('is-open');
+        const items = (): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+        menu.addEventListener('click', (e) => {
+            const item = (e.target as HTMLElement).closest<HTMLElement>('[data-scope]');
+            if (!item) return;
+            this.closeAlertTourScope(false);
+            choose(item.dataset.scope as AlertTourScope);
+        });
+        menu.addEventListener('keydown', (e) => {
+            const list = items();
+            const k = list.indexOf(document.activeElement as HTMLElement);
+            const to = (j: number): void => { e.preventDefault(); list[(j + list.length) % list.length]?.focus(); };
+            if (e.key === 'ArrowDown') to(k + 1);
+            else if (e.key === 'ArrowUp') to(k - 1);
+            else if (e.key === 'Home') to(0);
+            else if (e.key === 'End') to(list.length - 1);
+            else if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (k >= 0) { this.closeAlertTourScope(false); choose(list[k].dataset.scope as AlertTourScope); }
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                this.closeAlertTourScope();
+            } else if (e.key === 'Tab') {
+                // Tab goes on from the list's name.
+                this.closeAlertTourScope();
+            }
+        });
+        // A press beside the menu closes it (the name toggles it itself).
+        const away = (e: PointerEvent): void => {
+            const target = e.target as HTMLElement | null;
+            if (!document.getElementById(SCOPE_MENU_ID)) { document.removeEventListener('pointerdown', away, true); return; }
+            if (target?.closest?.(`#${SCOPE_MENU_ID}, #${TOUR_ID} [data-tour="scope"]`)) return;
+            this.closeAlertTourScope(false);
+        };
+        document.addEventListener('pointerdown', away, true);
+        (items().find(x => x.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus({ preventScroll: true });
+    },
+
+    /** The list choice's menu closed (the focus back on the list's name when asked). */
+    closeAlertTourScope(restoreFocus = true): void {
+        const menu = document.getElementById(SCOPE_MENU_ID);
+        if (!menu) return;
+        menu.remove();
+        const btn = document.querySelector<HTMLElement>(`#${TOUR_ID} [data-tour="scope"]`);
+        btn?.setAttribute('aria-expanded', 'false');
+        btn?.classList.remove('is-open');
+        if (restoreFocus) btn?.focus({ preventScroll: true });
     },
 
     isAlertRecommendOpen(): boolean {

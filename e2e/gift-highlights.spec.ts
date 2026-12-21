@@ -9,7 +9,8 @@
  */
 
 import { test, expect, Page, Browser } from '@playwright/test';
-import { writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
+import { inflateRawSync } from 'zlib';
 import { pathToFileURL } from 'url';
 import { openApp, seedTree, cardAction, seedResearchPromoSeen, seedWhatsNewSeen, seedSetting } from './helpers';
 
@@ -20,6 +21,30 @@ const NOW = new Date('2026-11-16T10:30:00Z');
  * gift for Quillon), their parents and grandparents (all dead). "Soldiers"
  * is for recipients; "Brothers" is a work list whose note names Wendrel.
  */
+/** The entries of a ZIP (stored or deflated), by path. */
+function readZip(buf: Buffer): Map<string, Buffer> {
+    const out = new Map<string, Buffer>();
+    let eocd = buf.length - 22;
+    while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+    if (eocd < 0) throw new Error('not a ZIP');
+    const count = buf.readUInt16LE(eocd + 10);
+    let at = buf.readUInt32LE(eocd + 16);
+    for (let i = 0; i < count; i++) {
+        const method = buf.readUInt16LE(at + 10);
+        const csize = buf.readUInt32LE(at + 20);
+        const nameLen = buf.readUInt16LE(at + 28);
+        const extraLen = buf.readUInt16LE(at + 30);
+        const commentLen = buf.readUInt16LE(at + 32);
+        const local = buf.readUInt32LE(at + 42);
+        const name = buf.subarray(at + 46, at + 46 + nameLen).toString('utf8');
+        const dataAt = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+        const raw = buf.subarray(dataAt, dataAt + csize);
+        out.set(name, method === 8 ? inflateRawSync(raw) : Buffer.from(raw));
+        at += 46 + nameLen + extraLen + commentLen;
+    }
+    return out;
+}
+
 async function family(page: Page): Promise<void> {
     await page.clock.setFixedTime(NOW);
     await openApp(page);
@@ -72,6 +97,52 @@ test.describe('Highlights in a gift', () => {
         await expect(dd.locator('[data-gk="alert-fix"]')).toHaveText('Fix in the list ›');
         expect(await dialog.evaluate(el => [...el.querySelectorAll<HTMLElement>('.gift-review-dl, .gift-ua')].every(x => x.scrollWidth <= x.clientWidth + 1))).toBe(true);
     });
+
+    test('step 4: Up and Down order the chosen lists, the gift\'s app carries them in that order, the cover page links each to its tour (1221)', async ({ page }) => {
+        test.setTimeout(90_000);
+        await family(page);
+        await cardAction(page, 'Quillon', 'gift-tree');
+        const dialog = page.locator('#gift-modal');
+        await expect(dialog).toHaveClass(/active/);
+        await dialog.locator('#gift-nav [data-step="4"]').click();
+        const rows = dialog.locator('.gift-ua .ua-gift-row');
+        // One list chosen: nothing to order.
+        await expect(dialog.locator('.gift-ua-move')).toHaveCount(0);
+        await rows.nth(1).locator('input').check();
+        // The chosen in their order (a newly ticked one at the end), Up disabled on the first, Down on the last.
+        await expect(rows.locator('.ua-gift-lname')).toHaveText(['Soldiers 1914–1918', 'Brothers']);
+        await expect(rows.nth(0).locator('[data-move="up"]')).toBeDisabled();
+        await expect(rows.nth(1).locator('[data-move="down"]')).toBeDisabled();
+        await expect(rows.nth(1).locator('[data-move="up"]')).toHaveAttribute('aria-label', 'Move the list Brothers up');
+        await rows.nth(1).locator('[data-move="up"]').click();
+        await expect(rows.locator('.ua-gift-lname')).toHaveText(['Brothers', 'Soldiers 1914–1918']);
+        // The press orders, it does not untick; the focus stays on the moved list's button.
+        await expect(rows.nth(0).locator('input')).toBeChecked();
+        await expect(rows.nth(1).locator('input')).toBeChecked();
+        await expect(rows.nth(0).locator('[data-move="up"]')).toBeDisabled();
+        await expect(page.locator(':focus')).toHaveAttribute('data-list', /.+/);
+        await dialog.locator('#gift-nav [data-step="6"]').click();
+        await expect(dialog.locator('.gift-review-dl dd.ua-sum-line')).toContainText('in 2 lists: Brothers, Soldiers 1914–1918');
+
+        const downloaded = page.waitForEvent('download', { timeout: 60_000 });
+        await dialog.locator('#gift-next').click();
+        const download = await downloaded;
+        const zip = readZip(readFileSync((await download.path())!));
+        const entry = (end: string): string => {
+            const k = [...zip.keys()].find(p => p.endsWith(end));
+            expect(k, end).toBeTruthy();
+            return zip.get(k!)!.toString('utf8');
+        };
+        const app = entry('Family tree (app).html');
+        const m = /window\.STROM_EMBEDDED_DATA = (\{[\s\S]*?\});<\/script>/.exec(app);
+        expect(m).toBeTruthy();
+        const lists = (JSON.parse(m![1]) as { data: { personLists?: { id: string; name: string }[] } }).data.personLists ?? [];
+        expect(lists.map(l => l.name)).toEqual(['Brothers', 'Soldiers 1914–1918']);
+        // The cover page: each list leads to its tour in the app.
+        const cover = entry('Start here.html');
+        for (const l of lists) expect(cover).toContain(`(app).html#tour=${encodeURIComponent(l.id)}`);
+        expect(cover).toContain('Tour of this list in the app ›');
+    });
 });
 
 /**
@@ -105,7 +176,7 @@ async function openFile(browser: Browser, path: string, size: { width: number; h
 }
 
 test.describe('The tour in a gift\'s app', () => {
-    test('Recommended starts the tour: list, relation, notes, ← → Esc, the end back on the recipient', async ({ page, browser }, info) => {
+    test('Recommended starts the tour of all lists: list, relation, notes, ← → Esc, the end back on the recipient', async ({ page, browser }, info) => {
         await family(page);
         const file = info.outputPath('gift-app.html');
         await giftApp(page, file);
@@ -115,18 +186,21 @@ test.describe('The tour in a gift\'s app', () => {
         await app.locator('#ua-rec-btn').click();
         const rec = app.locator('#ua-rec');
         await expect(rec.locator('.ua-rec-p', { hasText: 'Corvin' }).first().locator('.ua-rec-pr')).toHaveText('grandfather (Quillon)');
+        await expect(rec.locator('[data-rec="tour"]')).toHaveText('Tour of all · 4 ▶');
         await rec.locator('[data-rec="tour"]').click();
         const tour = app.locator('#ua-tour');
         await expect(tour).toBeVisible();
         await expect(rec).toHaveCount(0);
-        // The lists as the panel orders them (Brothers, then Soldiers), inside a list its own order.
+        // The lists in the giver's order (Soldiers, then Brothers), inside a list its own order, a person once.
         await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
-        await expect(tour.locator('.ua-tour-list')).toHaveText('Brothers');
-        await expect(tour.locator('.ua-tour-lnote')).toHaveText('Ask Wendrel Varnholm about the photos');
-        await expect(tour.locator('.ua-tour-name')).toContainText('Wendrel Varnholm');
-        await expect.poll(focus).toBe('w');
+        await expect(tour.locator('.ua-tour-list')).toHaveText('Soldiers 1914–1918');
+        await expect(tour.locator('.ua-tour-lnote')).toHaveText('Served in the war');
+        await expect(tour.locator('.ua-tour-name')).toContainText('Tamsel Varnholm');
+        await expect.poll(focus).toBe('t');
+        // The bar: a part per list, as long as its share (3 and 1).
+        await expect(tour.locator('.ua-tour-progress > span')).toHaveCount(2);
         await app.keyboard.press('ArrowRight');
-        // Corvin is in both lists: once, with "also" and the relation, the note of the other list; the list's note only on its first person.
+        // Corvin is in both lists: once, with "also" and the relation; the list's note only on its first person.
         await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 4');
         await expect(tour.locator('.ua-tour-name')).toContainText('Corvin Varnholm');
         await expect(tour.locator('.ua-tour-also')).toContainText('also');
@@ -135,13 +209,13 @@ test.describe('The tour in a gift\'s app', () => {
         await expect(tour.locator('.ua-tour-lnote')).toHaveCount(0);
         await expect.poll(focus).toBe('c');
         await tour.locator('[data-tour="next"]').click();
-        await expect(tour.locator('.ua-tour-list')).toHaveText('Soldiers 1914–1918');
-        await expect(tour.locator('.ua-tour-lnote')).toHaveText('Served in the war');
-        await expect(tour.locator('.ua-tour-name')).toContainText('Tamsel Varnholm');
-        await tour.locator('[data-tour="next"]').click();
-        await expect(tour.locator('.ua-tour-pos')).toHaveText('4 of 4');
         await expect(tour.locator('.ua-tour-name')).toContainText('Yselda Fennick');
         await expect(tour.locator('.ua-tour-note')).toHaveText(['Nursed the wounded']);
+        await tour.locator('[data-tour="next"]').click();
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('4 of 4');
+        await expect(tour.locator('.ua-tour-list')).toHaveText('Brothers');
+        await expect(tour.locator('.ua-tour-lnote')).toHaveText('Ask Wendrel Varnholm about the photos');
+        await expect(tour.locator('.ua-tour-name')).toContainText('Wendrel Varnholm');
         await expect(tour.locator('[data-tour="next"]')).toHaveCount(0);
         await expect(tour.locator('button.primary[data-tour="end"]')).toHaveText('End tour');
         await expect(tour.locator('[data-tour="close"]')).toHaveText('Close');
@@ -151,6 +225,81 @@ test.describe('The tour in a gift\'s app', () => {
         await expect(tour).toHaveCount(0);
         await expect.poll(focus).toBe('q');
         await app.context().close();
+    });
+
+    test('a list\'s own tour from the panel\'s overview, the list\'s name ▾ chooses All lists (1221)', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const app = await openFile(browser, file, { width: 1440, height: 900 });
+        await app.locator('#ua-rec-btn').click();
+        const rec = app.locator('#ua-rec');
+        // Two lists: a row per list with its count and its tour.
+        const ov = rec.locator('.ua-rec-ov .ua-rec-ov-r');
+        await expect(ov.locator('.ua-rec-ov-name')).toHaveText(['Soldiers 1914–1918', 'Brothers']);
+        await expect(ov.locator('.ua-rec-cnt')).toHaveText(['3', '2']);
+        await expect(ov.nth(1).locator('.ua-rec-go')).toHaveAttribute('aria-label', 'Tour of the list Brothers, 2 people');
+        await ov.nth(1).locator('.ua-rec-go').click();
+        const tour = app.locator('#ua-tour');
+        await expect(tour).toBeVisible();
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 2');
+        await expect(tour.locator('.ua-tour-list')).toHaveText('Brothers');
+        await expect(tour.locator('.ua-tour-name')).toContainText('Wendrel Varnholm');
+        await expect(tour.locator('.ua-tour-progress > span')).toHaveCount(1);
+        await tour.locator('[data-tour="next"]').click();
+        // Corvin in the list's own tour: "also" names Soldiers.
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('2 of 2');
+        await expect(tour.locator('.ua-tour-also')).toContainText('also');
+
+        // The list's name ▾: the menu of the ranges, the chosen one marked.
+        const scope = tour.locator('[data-tour="scope"]');
+        await expect(scope).toHaveAttribute('aria-expanded', 'false');
+        await scope.click();
+        const menu = app.locator('#ua-scope-menu');
+        await expect(menu).toBeVisible();
+        await expect(scope).toHaveAttribute('aria-expanded', 'true');
+        const items = menu.locator('[role="menuitemradio"]');
+        await expect(items).toHaveCount(3);
+        await expect(items.nth(0)).toContainText('All lists · 4');
+        await expect(items.nth(2)).toHaveAttribute('aria-checked', 'true');
+        await expect(items.nth(2)).toBeFocused();
+        // Esc closes the menu only; the tour stays, the focus on the name.
+        await app.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await expect(tour).toBeVisible();
+        await expect(scope).toBeFocused();
+        await app.keyboard.press('Enter');
+        await expect(menu).toBeVisible();
+        await app.keyboard.press('Home');
+        await expect(items.nth(0)).toBeFocused();
+        await app.keyboard.press('Enter');
+        await expect(menu).toHaveCount(0);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 4');
+        await expect(tour.locator('.ua-tour-list')).toHaveText('Soldiers 1914–1918');
+        await expect(tour.locator('.ua-tour-progress > span')).toHaveCount(2);
+        await expect(tour.locator('[data-tour="scope"]')).toBeFocused();
+        expect(await tour.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await app.context().close();
+    });
+
+    test('#tour=<list> in the address starts that list\'s tour and leaves the address (1221)', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const id = await page.evaluate(() => window.Strom.DataManager.getData().personLists!.find(l => l.name === 'Brothers')!.id);
+        const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        const app = await ctx.newPage();
+        await seedResearchPromoSeen(app);
+        await seedWhatsNewSeen(app);
+        await seedSetting(app, 'fileCopyReminders', false);
+        await seedSetting(app, 'onThisDay', false);
+        await app.goto(`${pathToFileURL(file).href}#tour=${encodeURIComponent(id)}`);
+        const tour = app.locator('#ua-tour');
+        await expect(tour).toBeVisible();
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 2');
+        await expect(tour.locator('.ua-tour-list')).toHaveText('Brothers');
+        await expect.poll(() => app.evaluate(() => location.hash)).toBe('');
+        await ctx.close();
     });
 
     test('a phone: the tour card above the bottom bar, buttons 44 px, nothing overflows', async ({ page, browser }, info) => {
@@ -167,6 +316,17 @@ test.describe('The tour in a gift\'s app', () => {
         const h = await tour.locator('[data-tour="next"]').evaluate(el => el.getBoundingClientRect().height);
         expect(h).toBeGreaterThanOrEqual(44);
         expect(await tour.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        // The list's name ▾ on a phone: a sheet from below with the ranges as radio rows (1221).
+        const scope = tour.locator('[data-tour="scope"]');
+        await expect(scope).toHaveAttribute('aria-haspopup', 'dialog');
+        await scope.click();
+        const rows = app.locator('.ua-scope-sheet [role="radio"]');
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
+        await rows.nth(2).click();
+        await expect(rows).toHaveCount(0);
+        await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 2');
+        await expect(tour.locator('.ua-tour-list')).toHaveText('Brothers');
         await app.context().close();
     });
 });

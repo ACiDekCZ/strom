@@ -171,8 +171,8 @@ export function planGiftAlerts(
  * §13). Mutates and returns `sub`.
  */
 export function applyGiftAlerts(sub: StromData, plans: readonly GiftAlertPlan[], chosen: readonly string[]): StromData {
-    const pick = new Set(chosen);
-    const lists = plans.filter(p => pick.has(p.listId) && p.list).map(p => p.list!);
+    // In the order of the choice: the giver's order of the lists in the gift's app, its cover page and its tour.
+    const lists = [...new Set(chosen)].map(id => plans.find(p => p.listId === id)?.list).filter((l): l is PersonList => !!l);
     if (lists.length) sub.personLists = lists; else delete sub.personLists;
     return sub;
 }
@@ -191,12 +191,14 @@ export interface GiftAlertSummary {
 
 export function giftAlertSummary(plans: readonly GiftAlertPlan[], chosen: readonly string[]): GiftAlertSummary {
     const pick = new Set(chosen);
-    const on = plans.filter(p => pick.has(p.listId) && p.people.length > 0);
+    // The lists in the order of the choice (the giver's), as the package carries them.
+    const picked = [...pick].map(id => plans.find(p => p.listId === id)).filter((p): p is GiftAlertPlan => !!p);
+    const on = picked.filter(p => p.people.length > 0);
     return {
         lists: on.map(p => ({ listId: p.listId, name: p.name, people: p.people.length })),
         people: new Set(on.flatMap(p => p.people)).size,
-        omitted: plans.filter(p => pick.has(p.listId) && p.omitted > 0).map(p => ({ listId: p.listId, name: p.name, count: p.omitted })),
-        omittedPeople: new Set(plans.filter(p => pick.has(p.listId)).flatMap(p => p.omittedIds)).size,
+        omitted: picked.filter(p => p.omitted > 0).map(p => ({ listId: p.listId, name: p.name, count: p.omitted })),
+        omittedPeople: new Set(picked.flatMap(p => p.omittedIds)).size,
         notesHidden: on.filter(p => p.noteHidden).map(p => ({ listId: p.listId, name: p.name })),
         personNotesHidden: on.reduce((n, p) => n + p.personNotesHidden, 0),
     };

@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Gender, PartnershipId, Person, PersonId, PersonList, StromData } from '../types.js';
 import { defaultGiftPrivacy, giftAlertPlans, giftProtectedData, type GiftCut } from '../gift-tree.js';
-import { defaultGiftAlertLists, giftAlertRelations, giftAlertSummary, listForRecipient } from '../gift-alerts.js';
+import { applyGiftAlerts, defaultGiftAlertLists, giftAlertRelations, giftAlertSummary, listForRecipient } from '../gift-alerts.js';
 import { recommendSectionHtml } from '../gift-cover.js';
 import { saveGiftMemory } from '../gift-memory.js';
 
@@ -134,6 +134,14 @@ describe('gift highlights (spec 189 U4)', () => {
         expect(none.personLists).toBeUndefined();
     });
 
+    it("carries the chosen lists in the order of the choice, the giver's order (1221)", () => {
+        const out = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR, alertLists: ['work', 'anc', 'farm'] });
+        expect((out.personLists ?? []).map(l => l.id)).toEqual(['work', 'anc', 'farm']);
+        const plans = giftAlertPlans(tree(), cut(), defaultGiftPrivacy(), YEAR);
+        const sub = applyGiftAlerts({ persons: {}, partnerships: {} } as unknown as StromData, plans, ['anc', 'farm', 'anc']);
+        expect(sub.personLists!.map(l => l.id)).toEqual(['anc', 'farm']);
+    });
+
     it("sums up what the package carries and what the protection left out (V6)", () => {
         const plans = giftAlertPlans(tree(), cut(), defaultGiftPrivacy(), YEAR);
         const sum = giftAlertSummary(plans, ['farm', 'work']);
@@ -186,6 +194,33 @@ describe('gift highlights (spec 189 U4)', () => {
         expect(html).not.toContain('Fenwick');
         const bare = recommendSectionHtml({ ...out, personLists: [] }, { lang: 'en', files: [], parts: { app: true } as never });
         expect(bare).toBe('');
+    });
+
+    it('the cover page links each list to its tour in the app, only with the app (1221)', () => {
+        const data = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR, alertLists: ['work', 'farm'] });
+        // Seven people in the farm's list: five on the page, the rest in the app.
+        const extra = ['a1', 'a2', 'a3', 'a4', 'a5'].map(k => person(k, `Aster${k}`, 'Brask', 'male', { birthDate: '1800', deathDate: '1850' }));
+        for (const p of extra) data.persons[p.id] = p;
+        const farm = data.personLists!.find(l => l.id === 'farm')!;
+        farm.personIds = [...(farm.personIds ?? []), ...extra.map(p => p.id)];
+        const withApp = recommendSectionHtml(data, {
+            lang: 'en',
+            files: [{ part: 'app', path: 'Ilsa Brask - app.html', bytes: 1 }],
+            parts: { app: true } as never,
+        });
+        const links = [...withApp.matchAll(/<a class="sp-card-go ua-cover-tour" href="([^"]*)">([^<]*)</g)].map(m => [m[1], m[2]]);
+        // In the order of the gift's lists (the giver's order).
+        expect(links).toEqual([
+            ['Ilsa%20Brask%20-%20app.html#tour=work', 'Tour of this list in the app ›'],
+            ['Ilsa%20Brask%20-%20app.html#tour=farm', 'Tour of this list in the app ›'],
+        ]);
+        expect(withApp).toContain('and 2 more in the app<span class="ua-cover-sep"> · </span><a class="sp-card-go ua-cover-tour"');
+        expect(withApp).toContain('>Look in the app ›</a>');
+        const cs = recommendSectionHtml(data, { lang: 'cs', files: [{ part: 'app', path: 'app.html', bytes: 1 }], parts: { app: true } as never });
+        expect(cs).toContain('href="app.html#tour=farm">Prohlídka seznamu v aplikaci ›</a>');
+        const noApp = recommendSectionHtml(data, { lang: 'en', files: [], parts: { app: false, pages: true } as never });
+        expect(noApp).not.toContain('#tour=');
+        expect(noApp).not.toContain('ua-cover-more');
     });
 
     it("the cover page writes a person's years as the gift's app does (1217)", () => {

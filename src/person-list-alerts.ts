@@ -53,11 +53,17 @@ export function flagText(emoji: string): string | null {
     return letters.map(c => String.fromCharCode((c.codePointAt(0) ?? 0) - 0x1F1E6 + 65)).join('');
 }
 
-/** The lists that highlight in this context, in order: for recipients first, then the others, by name (the app's language). */
+/**
+ * The lists that highlight in this context, in order. Edit mode: for
+ * recipients first, then the others, by name (the app's language). View mode:
+ * the lists for recipients in the order of the data (a gift's lists in the
+ * order its giver chose them).
+ */
 export function alertLists(lists: readonly PersonList[], ctx: AlertCtx): PersonList[] {
     const lang = getCurrentLanguage();
-    return lists
-        .filter(l => l.alert?.on && (ctx.mode === 'browse' ? l.alert.gift : l.alert.where[ctx.where]))
+    const on = lists.filter(l => l.alert?.on && (ctx.mode === 'browse' ? l.alert.gift : l.alert.where[ctx.where]));
+    if (ctx.mode === 'browse') return on;
+    return on
         .sort((a, b) => Number(!!b.alert?.gift) - Number(!!a.alert?.gift)
             || listDisplayName(a).localeCompare(listDisplayName(b), lang)
             || a.id.localeCompare(b.id));
@@ -209,4 +215,82 @@ export function alertCellSymsHtml(id: string, marks: readonly AlertMark[]): stri
 /** The Table column's text: "{name}: {person note}; …" (CSV and the cell). */
 export function alertColumnText(marks: readonly AlertMark[]): string {
     return marks.map(m => (m.personNote ? `${m.name}: ${m.personNote.replace(/\s+/g, ' ')}` : m.name)).join('; ');
+}
+
+/** The tour's range (1221): every recommended list ('all') or one list by its id. */
+export type AlertTourScope = 'all' | string;
+
+/** A recommended list with its people in the list's order (the people shown in the tree). */
+export interface AlertTourList {
+    list: PersonList;
+    people: readonly PersonId[];
+}
+
+/** A step of the tour of the recommended people (spec 189 §14, 1221 §1). */
+export interface AlertTourStep {
+    pid: PersonId;
+    /** The list the step belongs to (its name and symbol at the top of the card). */
+    list: PersonList;
+    /** The other recommended lists the person is in (their symbols after "also"). */
+    also: PersonList[];
+    /** The person's notes: of the step's list first, then of the others. */
+    notes: string[];
+    /** The list's note on its first person. */
+    listNote: string;
+    /** The index of the step's list among the recommended lists (its part of the progress bar). */
+    seg: number;
+}
+
+function personNoteOf(list: PersonList, pid: PersonId): string {
+    return list.personNotes?.find(n => n.person === pid)?.note ?? '';
+}
+
+/**
+ * The tour's steps for a range. 'all': the lists in their order, inside a
+ * list its own order, a person once (at their first list, with the notes of
+ * every list they are in). A list's id: that list's people in its order, each
+ * with the other lists they are in; no list of that id: no steps.
+ */
+export function alertTourSteps(lists: readonly AlertTourList[], scope: AlertTourScope): AlertTourStep[] {
+    if (scope !== 'all') {
+        const k = lists.findIndex(l => l.list.id === scope);
+        if (k < 0) return [];
+        const { list, people } = lists[k];
+        return people.map((pid, i) => {
+            const others = lists.filter((l, j) => j !== k && l.people.includes(pid)).map(l => l.list);
+            const notes = [list, ...others].map(l => personNoteOf(l, pid)).filter(Boolean);
+            return { pid, list, also: others, notes, listNote: i === 0 ? list.alert?.note ?? '' : '', seg: k };
+        });
+    }
+    const seen = new Map<PersonId, AlertTourStep>();
+    const steps: AlertTourStep[] = [];
+    lists.forEach(({ list, people }, k) => {
+        people.forEach((pid, i) => {
+            const note = personNoteOf(list, pid);
+            const had = seen.get(pid);
+            if (had) {
+                had.also.push(list);
+                if (note) had.notes.push(note);
+                return;
+            }
+            const step: AlertTourStep = { pid, list, also: [], notes: note ? [note] : [], listNote: i === 0 ? list.alert?.note ?? '' : '', seg: k };
+            seen.set(pid, step);
+            steps.push(step);
+        });
+    });
+    return steps;
+}
+
+/**
+ * The tour's progress bar at step `i`: a part per list in the range (its
+ * share of the steps) and how much of it is done (0–1; the step shown counts).
+ */
+export function alertTourProgress(steps: readonly AlertTourStep[], i: number): { n: number; done: number }[] {
+    const parts: { seg: number; start: number; n: number }[] = [];
+    steps.forEach((st, k) => {
+        const last = parts[parts.length - 1];
+        if (last && last.seg === st.seg) last.n++;
+        else parts.push({ seg: st.seg, start: k, n: 1 });
+    });
+    return parts.map(p => ({ n: p.n, done: Math.max(0, Math.min(1, (i - p.start + 1) / p.n)) }));
 }

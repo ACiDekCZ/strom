@@ -123,6 +123,7 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit
   .gl-xmas .gl-head { min-height: 0; padding-right: 150px; }
   .gl-sec, .sp-toc-row, .gl-chart { break-inside: avoid; }
   .ua-cover-p { break-inside: avoid; }
+  .ua-cover-sep { display: none; }
   .gl-file .sp-foot { margin-top: 28px; }
   .gl-file a { color: inherit; text-decoration: none; }
 }
@@ -431,14 +432,16 @@ const COVER_LIST_PEOPLE = 5;
  * The section "Worth a look" of the cover page (spec 189 §15): per list with
  * a highlight the package carries its symbol and name, its note and its first
  * people (name, years, relation to the recipient, the person's note), a name
- * linking to the person's page when the package has the pages; then a link to
- * the app. Empty without such a list.
+ * linking to the person's page when the package has the pages, and with the
+ * app a link to the list's tour in it; then a link to the app. Empty without
+ * such a list.
  */
 export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 'lang' | 'files' | 'parts' | 'alertRelations' | 'alertPages'>): string {
     const lists = (data.personLists ?? []).filter(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id]));
     if (lists.length === 0) return '';
     const C = getStringsForLang(info.lang).giftTree.cover;
     const rel = new Map((info.alertRelations ?? []).map(r => [r.person, r.text]));
+    const app = info.parts.app ? info.files.find(f => f.part === 'app') : undefined;
     const blocks = lists.map(l => {
         const people = (l.personIds ?? []).filter(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
         const notes = new Map((l.personNotes ?? []).map(n => [n.person, n.note]));
@@ -455,12 +458,15 @@ export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 
                 + (r ? `<span class="ua-cover-pr">${esc(r)}</span>` : '')
                 + (n ? `<span class="ua-cover-pt">${esc(n)}</span>` : '') + '</div>';
         }).join('');
-        const more = people.length > COVER_LIST_PEOPLE && info.parts.app ? `<p class="ua-cover-more">${esc(C.recommendMore(people.length - COVER_LIST_PEOPLE))}</p>` : '';
+        // With the app: the rest of the list there, and its tour (the app starts it from "#tour=<list>").
+        const rest = people.length > COVER_LIST_PEOPLE ? `${esc(C.recommendMore(people.length - COVER_LIST_PEOPLE))}<span class="ua-cover-sep"> · </span>` : '';
+        const more = app
+            ? `<p class="ua-cover-more">${rest}<a class="sp-card-go ua-cover-tour" href="${esc(`${hrefOf(app.path)}#tour=${encodeURIComponent(l.id)}`)}">${esc(C.recommendListGo)}</a></p>`
+            : '';
         return `<div class="ua-cover-list"><h3 class="gl-h3 ua-cover-lname">${alertSymbolHtml(l.alert!.symbol)}<span>${esc(l.name)}</span></h3>`
             + (l.alert?.note ? `<p class="ua-cover-lnote">${esc(l.alert.note)}</p>` : '')
             + rows + more + '</div>';
     }).join('');
-    const app = info.parts.app ? info.files.find(f => f.part === 'app') : undefined;
     const go = app ? `<a class="sp-card-go" href="${esc(hrefOf(app.path))}">${esc(C.recommendGo)}</a>` : '';
     return `<section class="gl-sec ua-cover"><h2 class="sp-h2">${esc(C.recommendH)}</h2>${blocks}${go}</section>`;
 }
