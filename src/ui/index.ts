@@ -219,6 +219,7 @@ import { houseMaterialMethods } from './house-material-ui.js';
 import { houseRequestMethods } from './house-request-ui.js';
 import { housePageMethods, setHouseFamilyAdd } from './house-page-ui.js';
 import { houseAddMethods } from './house-add-ui.js';
+import { houseSameMethods } from './house-same-ui.js';
 import { housesGalleryMethods } from './houses-gallery-ui.js';
 import { mapHousesMethods } from './map-houses-ui.js';
 import { placesResearchMethods } from './places-research-ui.js';
@@ -1430,6 +1431,9 @@ Object.assign(UIClass.prototype, housePageMethods);
 type HouseAddMethods = typeof houseAddMethods;
 export interface UIClass extends HouseAddMethods {}
 Object.assign(UIClass.prototype, houseAddMethods);
+type HouseSameMethods = typeof houseSameMethods;
+export interface UIClass extends HouseSameMethods {}
+Object.assign(UIClass.prototype, houseSameMethods);
 type HousesGalleryMethods = typeof housesGalleryMethods;
 export interface UIClass extends HousesGalleryMethods {}
 Object.assign(UIClass.prototype, housesGalleryMethods);

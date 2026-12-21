@@ -124,7 +124,7 @@ const ok = (o: Partial<Extract<HouseManyResult, { ok: true }>>): HouseManyResult
     ok: true, preview: true, houses: [], alive: [], skipped: [], tasks: 0, made: 0, estimate: { minutes: 0, measured: false }, head: '', parent: '', ...o,
 });
 const found = (o: Partial<Extract<HouseFamilyFindResult, { ok: true }>> = {}): HouseFamilyFindResult => ({
-    ok: true, hypotheses: [], tasks: [], skipped: [], estimate: { minutes: 0, measured: false }, head: '', parent: '', ...o,
+    ok: true, hypotheses: [], links: 0, tasks: [], skipped: [], estimate: { minutes: 0, measured: false }, head: '', parent: '', ...o,
 });
 
 let data: StromData;
@@ -248,6 +248,15 @@ describe('a house\'s ⋯: Find family outside the tree, Further back / forward (
         expect(note()).toContain('nothing new');
         expect(ui.toasts[ui.toasts.length - 1]).toBe(strings.houses.familyNothingToast);
         expect(keys(ui)).toEqual(['extend-past', 'extend-future']);
+        // No hypothesis, but rows linked to people of the tree (spec 145 T36): not "nothing new", the note gone.
+        sent.findReplies.push(found({ links: 2 }));
+        saveHouseFamilyNothing(storage, 't1', house().id, null);
+        await ask();
+        expect(ui.toasts[ui.toasts.length - 1]).toBe('Linked to people of the tree: 2 rows.');
+        expect(note()).toBe('');
+        sent.findReplies.push(found({ links: 1, hypotheses: [{ house: 'x', hypothesis: 'H0012', item: 'h2' }] }));
+        await ask();
+        expect(ui.toasts[ui.toasts.length - 1]).toBe(`Linked to people of the tree: 1 row. ${strings.houses.familyFound(1)}`);
         // A new row off the tree: offered again, the note gone.
         ui.research = research({ residents: [row('r1'), row('r3'), row('r2', { from: '1950', to: '1990' })] });
         expect(note()).toBe('');
@@ -296,6 +305,15 @@ describe('many houses: the family outside the tree and the history further (spec
         expect(update!.message).toContain(strings.houses.many.familyPlain);
         expect(sent.many.map(c => c.opts)).toEqual([{ preview: true }, { preview: false, check: false }]);
         expect(ui.toasts[ui.toasts.length - 1]).toBe(strings.houses.many.familyNothing);
+    });
+
+    it('the family of many: only links (spec 145 T36) are said in the preview and are not "nothing new"', async () => {
+        const one = { houses: ['a'], tasks: 0, hypotheses: 0, links: 3 };
+        sent.manyReplies.push(ok(one), ok({ ...one, preview: false, found: [] }));
+        const ui = fakeUi();
+        await ask(ui, 'family');
+        expect(JSON.stringify(ui.confirms[0])).toContain(strings.houses.many.familyLinks(3));
+        expect(ui.toasts[ui.toasts.length - 1]).toBe(strings.houses.familyLinked(3));
     });
 
     it('the extension: into the past by default, `dir` from its two checkboxes, none ticked the button not usable', async () => {

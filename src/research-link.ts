@@ -4784,7 +4784,10 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // spec 145 T34: the family of those off the tree (`family` of a holder or a resident, `summary.family`), its check
     // (`POST /houses/family {check: true}`) and its search (`{find: true}`; both a research with an agent), a row linked
     // to a person of the tree (`POST /houses/resident`).
-    'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink'] as const;
+    'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink',
+    // spec 145 T36: a row that is a person of the tree (`{person, same: true}`), its link undone (`{unlink: true}`) and
+    // the research's candidates of a row off the tree (`candidates`, `link` of a holder or a resident).
+    'house.residentSame'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
@@ -4808,7 +4811,7 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
         case 'house.extend': return researchDeviceAllows('house-extend');
         case 'house.familyCheck': return researchDeviceAllows('house-family-check');
         case 'house.familyFind': return researchDeviceAllows('house-family-find');
-        case 'house.residentLink': return researchDeviceAllows('house-resident-link');
+        case 'house.residentLink': case 'house.residentSame': return researchDeviceAllows('house-resident-link');
         case 'settings.privatePictures': return researchDeviceAllows('settings-pictures');
         case 'house.auto': return researchDeviceAllows('houses-auto');
         case 'house.import': return researchDeviceLinkAllows('house', { houseDo: 'import' });

@@ -44,6 +44,7 @@ import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { houseStateHtml, withRevealed } from './house-state-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
 import { HOUSE_ADD_ID } from './house-add-ui.js';
+import { HOUSE_SAME_ID } from './house-same-ui.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { runBusy } from './busy.js';
 import { WEB_PICTURE_PARALLEL, WEB_PICTURE_TIMEOUT_MS, embedWebPictures, webPictureSources } from '../web-pictures.js';
@@ -288,6 +289,7 @@ export const housePageMethods = uiModule({
     housePageEscape(topId: string | undefined): boolean {
         if (topId === HOUSE_SAVE_ID) { this.closeHouseSaveDialog(); return true; }
         if (topId === HOUSE_ADD_ID) { this.closeHouseAddDialog(); return true; }
+        if (topId === HOUSE_SAME_ID) { this.closeHouseSameDialog(); return true; }
         if (topId !== HOUSE_PAGE_ID) return false;
         const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
         if (menu && !menu.hidden) { this.closeHousePageMenu(true); return true; }
@@ -435,10 +437,11 @@ export const housePageMethods = uiModule({
             ? `<button type="button" class="pp-act pp-portrait-link hp-gal-link" data-hp-act="gallery">${esc(strings.houses.gallery.houseLink)}</button>` : '';
         // A row off the tree that may be family (spec 145 T34 §2) and the house's window in time (T35 §6).
         const agentOk = (action: 'house-family-check' | 'house-extend'): boolean => researchBridgeMark(action) !== 'none';
-        const family: HousePageApp['family'] = b && houseFeature(b.features, 'house.family') ? {
+        const family: HousePageApp['family'] = b && (houseFeature(b.features, 'house.family') || houseFeature(b.features, 'house.residentSame')) ? {
             canAct: canEdit,
             agent: houseFeature(b.features, 'house.familyCheck') && agentOk('house-family-check'),
             link: houseFeature(b.features, 'house.residentLink'),
+            same: houseFeature(b.features, 'house.residentSame'),
             inResearchCard: (pid: PersonId, h: string) => (DataManager.getPerson(pid)?.research?.hypotheses ?? [])
                 .some(x => researchHypothesisRef(x.id) === h),
             rejected: familyRejected,
@@ -746,8 +749,8 @@ export const housePageMethods = uiModule({
         // A panorama opened at the house (spec 145 T15): the source of a snapshot pasted afterwards; the link goes on.
         const pano = target.closest<HTMLAnchorElement>('a[data-pano]');
         if (pano) { this.housePanoramaOpened(house.id, pano.dataset.pano ?? '', pano.href, pano.textContent?.replace(/\s*\u2197$/, '') ?? ''); return; }
-        // A row off the tree (spec 145 T34 §2): its name, or its label, opens or closes its detail.
-        const ext = target.closest<HTMLElement>('.hp-ext-btn, .hp-ext-rl')?.closest('.hp-ext')?.querySelector<HTMLElement>('.hp-ext-btn[data-hp-row]');
+        // A row off the tree (spec 145 T34 §2), or a linked one (T36): its name, or its label, opens or closes its detail.
+        const ext = target.closest<HTMLElement>('.hp-ext-btn, .hp-ext-rl')?.closest('.hp-ext, .hp-lk')?.querySelector<HTMLElement>('.hp-ext-btn[data-hp-row]');
         if (ext) { this.toggleHouseRow(ext.dataset.hpRow ?? ''); return; }
         const act = target.closest<HTMLElement>('[data-hp-act]');
         if (act) { void this.housePageAct(house, act); return; }
@@ -811,6 +814,9 @@ export const housePageMethods = uiModule({
             case 'family-recent': return H.errFamilyRecent;
             case 'unresearched': return H.errUnresearched;
             case 'window-none': return H.errWindowNone;
+            case 'row-linked': return H.errRowLinked;
+            case 'row-unknown': return H.errRowUnknown;
+            case 'person-unknown': return H.errPersonUnknown;
             default: return houseMaterialError(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''));
         }
     },
@@ -840,6 +846,14 @@ export const housePageMethods = uiModule({
         if (act === 'family-add') {
             const row = this.houseResearchItem(research, el.dataset.hpRow ?? '');
             if (row && research) familyAdd?.(house, row, research);
+            return;
+        }
+        // A row that is a person of the tree (spec 145 T36): its person chosen, or its link undone.
+        if (act === 'family-same' || act === 'family-unlink') {
+            const row = this.houseResearchItem(research, el.dataset.hpRow ?? '');
+            if (!row || !research) return;
+            if (act === 'family-same') this.showHouseSameDialog(house, row, research);
+            else await this.unlinkHouseRow(house, row, research, el);
             return;
         }
         const b = this.houseResearchBridge();
@@ -1125,12 +1139,12 @@ export const housePageMethods = uiModule({
         const treeId = DataManager.getCurrentTreeId();
         const shown = !!overlayEl() && page?.id === house.id;
         const skipped = r.skipped.find(s => s.reasonCode && s.reasonCode !== 'house.family.none');
-        if (!r.hypotheses.length && skipped) {
+        if (!r.hypotheses.length && !r.links && skipped) {
             this.showToast(H.familyFindNone(strings.houses.many.reason(skipped.reasonCode)), 6000);
             return;
         }
         const key = this.houseResearchRow(house)?.key;
-        if (!r.hypotheses.length) {
+        if (!r.hypotheses.length && !r.links) {
             const rows = this.houseFamilyFindRowsNow(house)?.length ?? 0;
             saveHouseFamilyNothing(familyNothingStorage(), treeId, house.id, { at: houseFamilyDay(new Date()), rows });
             if (shown) this.renderHousePage();
@@ -1139,7 +1153,9 @@ export const housePageMethods = uiModule({
         }
         saveHouseFamilyNothing(familyNothingStorage(), treeId, house.id, null);
         const checks = r.tasks.length > 0;
-        this.showToast(checks ? `${H.familyFound(r.hypotheses.length)} ${H.familyCheckToast}` : H.familyFound(r.hypotheses.length), 5000);
+        // Rows the research linked by itself (spec 145 T36) are news too, also without a hypothesis.
+        this.showToast([r.links ? H.familyLinked(r.links) : '', r.hypotheses.length ? H.familyFound(r.hypotheses.length) : '',
+            checks ? H.familyCheckToast : ''].filter(Boolean).join(' '), 5000);
         // The house's detail read again (its rows have their hypotheses now).
         if (key) read.delete(key);
         void this.loadHouseStates();

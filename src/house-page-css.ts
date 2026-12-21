@@ -138,8 +138,8 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-ext-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
 .hp .hp-ext-rl--fam { color: var(--research); }
 .hp .hp-ext-chev { display: inline-block; margin-left: 1px; }
-.hp .hp-ext-btn[aria-expanded="true"] ~ .hp-ext-rl .hp-ext-chev { transform: rotate(90deg); }
-@media (hover: hover) { .hp .hp-ext-btn:hover .hp-ext-nm { text-decoration: underline dotted; text-underline-offset: 3px; } }
+.hp .hp-ext-btn[aria-expanded="true"] ~ .hp-ext-rl .hp-ext-chev, .hp .hp-ext-btn[aria-expanded="true"] .hp-ext-chev { transform: rotate(90deg); }
+@media (hover: hover) { .hp .hp-ext-btn:hover .hp-ext-nm, .hp .hp-lk .hp-ext-btn:hover .hp-ext-rl { text-decoration: underline dotted; text-underline-offset: 3px; } }
 @media (pointer: coarse) { .hp .hp-ext-btn { padding-block: 10px; margin-block: -10px; } }
 .hp .hp-table tr.is-open > td { background: var(--sel-fill); border-bottom-color: transparent; }
 .hp .hp-table tr.is-open > td:first-child { box-shadow: -10px 0 0 var(--sel-fill); }
@@ -160,7 +160,7 @@ export const HOUSE_PAGE_CSS = `
     .hp .hp-dt-box .pp-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .hp .hp-dt-box .pp-facts dd + dt { margin-top: 6px; }
 }
-@media print { .hp .hp-dt, .hp .hp-ext-chev { display: none !important; } }
+@media print { .hp .hp-dt, .hp .hp-lk, .hp .hp-ext-chev { display: none !important; } }
 /* the years the house's research went through, under Holders (spec 145 T35 §6) */
 .hp .hp-win { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 8px 0 0; font-size: 13px; color: var(--text-light); }
 .hp .hp-win-acts { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }

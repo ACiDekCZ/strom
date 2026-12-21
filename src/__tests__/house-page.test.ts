@@ -1090,6 +1090,49 @@ describe('house page — "maybe family" and the detail of a row off the tree (sp
         expect(dt).not.toContain('family-card');
     });
 
+    it('spec 145 T36: "It is a person of the tree…" on every row off the tree, only with house.residentSame on a tree that can be changed', () => {
+        const { data, house, r } = withFamily();
+        const act = 'data-hp-act="family-same" data-hp-row="r1">It is a person of the tree…</button>';
+        const page = (fam: Record<string, unknown>): string => detailOf(buildHousePage(data, house, r, 'app', app(fam, { openRow: 'r1' })), 'r1');
+        expect(page({ same: true })).toContain(act);
+        expect(page({})).not.toContain('family-same');
+        expect(page({ same: true, canAct: false })).not.toContain('family-same');
+        // Without a hypothesis of the family too.
+        delete r.residents.find(x => x.id === 'r1')!.family;
+        expect(page({ same: true })).toContain(act);
+    });
+
+    it('spec 145 T36: a linked row is the person with "linked ›"; its detail says who linked it and why, with Unlink alone', () => {
+        const { data, house, r } = withFamily();
+        const row = r.residents.find(x => x.id === 'r1')!;
+        const person = r.holders.find(h => h.person)!.person!;
+        delete row.family;
+        row.person = person;
+        row.link = { by: 'research', at: '2026-12-21', why: ['name', 'house'] };
+        const html = buildHousePage(data, house, r, 'app', app({ same: true }, { openRow: 'r1' }));
+        expect(rowOf(html, 'r1')).toContain('hp-person');
+        expect(rowOf(html, 'r1')).toContain('· linked <span class="hp-ext-chev"');
+        expect(rowOf(html, 'r1')).not.toContain('outside the tree');
+        const dt = detailOf(html, 'r1');
+        expect(dt).toContain('linked by the research');
+        expect(dt).toContain('match: name, a record in this house');
+        expect(dt).toContain(`in the record: ${row.name}`);
+        expect(dt.match(/data-hp-act="[^"]+"/g)).toEqual(['data-hp-act="family-unlink"']);
+        // Linked by hand the same; by the agent (no link said) without its line.
+        row.link = { by: 'user', why: [] };
+        expect(detailOf(buildHousePage(data, house, r, 'app', app({ same: true }, { openRow: 'r1' })), 'r1')).toContain('linked by hand');
+        delete row.link;
+        const agent = detailOf(buildHousePage(data, house, r, 'app', app({ same: true }, { openRow: 'r1' })), 'r1');
+        expect(agent).not.toContain('linked by');
+        expect(agent).toContain('family-unlink');
+        // An older research, a tree not to be changed, an output: the person alone, as before.
+        for (const h of [buildHousePage(data, house, r, 'app', app({}, { openRow: 'r1' })),
+            buildHousePage(data, house, r, 'file', app({ same: true }, { openRow: 'r1' }))]) {
+            for (const no of ['hp-lk', 'family-unlink', 'hp-dt-r1']) expect(h, no).not.toContain(no);
+        }
+        expect(buildHousePage(data, house, r, 'app', app({ same: true, canAct: false }, { openRow: 'r1' }))).not.toContain('family-unlink');
+    });
+
     it('without house.family the page is as before; an output never has the button, the detail, the summary or the window', () => {
         const { data, house, r } = withFamily();
         r.window = { from: 1840, to: 1955, past: 'more', future: 'more' };

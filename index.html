@@ -17911,6 +17911,14 @@
             .house-add-modal .form-row:not(.house-add-stay) { flex-direction: column; gap: 10px; }
         }
         @media (pointer: coarse) { .house-add-modal select { min-height: 44px; } }
+        /* "It is a person of the tree…" of a house's row (spec 145 T36): the row, the research's suggestions, any other person. */
+        .house-same-modal .house-same-row { margin: 0 0 14px; overflow-wrap: anywhere; }
+        .house-same-modal .house-same-row .pm-date-hint { display: block; }
+        .house-same-modal .house-same-cands { margin-bottom: 14px; }
+        .house-same-modal .house-same-cands legend { margin-bottom: 8px; }
+        .house-same-modal .house-same-cands label { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 400; color: var(--text); }
+        .house-same-modal .house-same-cands .sub { display: block; font-size: 12.5px; color: var(--text-light); }
+        @media (pointer: coarse) { .house-same-modal .house-same-cands label { min-height: 44px; } }
         /* A phone (spec 178 §3, §19): Add on top, Add and another under it, Link existing and Cancel side by side. */
         @media (max-width: 640px) {
             #relation-modal .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }

@@ -667,3 +667,183 @@ test.describe('Outputs and an older research (spec 145 T33–T35)', () => {
         await expect(menu.locator('[data-hp-menu="family-find"], [data-hp-menu="extend-past"], [data-hp-menu="extend-future"]')).toHaveCount(0);
     });
 });
+
+/** The person of the tree by their research id. */
+const personOf = (page: Page, refn: string): Promise<string> => page.evaluate(ref =>
+    (window.Strom.DataManager.getAllPersons() as { id: string; refn?: string }[]).find(p => p.refn === ref)!.id, refn);
+
+/** The research's answers to a row's person: linked by hand, or its link undone (the family open again). */
+function residentReplies(fake: Fake): void {
+    fake.reply.resident = body => {
+        const row = rowOf(fake.detail, String(body.row));
+        if (body.unlink) {
+            if (!row.person) return { status: 400, body: { error: 'house.body', code: 'house.body', reasonCode: 'house.row.unlinked' } };
+            delete row.person; delete row.link;
+        } else {
+            row.person = body.person;
+            if (body.same) row.link = { by: 'user', at: '2026-12-21', why: ['name'] };
+            delete row.family; delete row.candidates;
+        }
+        return { status: 200, body: { house: fake.detail, ...WRITE_HEAD } };
+    };
+}
+
+test.describe('It is a person of the tree… (spec 145 T36)', () => {
+    const SAME = [...FEATURES, 'house.residentSame'];
+    const withCandidates = (): Rec => {
+        const d = detail();
+        rowOf(d, 'r1').candidates = [{ person: 'P0003', why: ['spouse', 'house', 'years'] }, { person: 'P0001', why: ['town', 'moon'] }, { person: 'P0999', why: ['name'] }];
+        return d;
+    };
+    const dialog = (page: Page) => page.locator('#house-same-modal .house-same-modal[role=dialog]');
+    const treeState = (page: Page): Promise<string> => page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()));
+
+    test('the research\'s candidates with why, one chosen and linked, then unlinked; the tree itself never changes', async ({ page }) => {
+        const fake = await setup(page, { features: SAME, detail: withCandidates() });
+        residentReplies(fake);
+        await openPage(page);
+        const before = await treeState(page);
+        await nameBtn(page, 'r1').click();
+        const same = people(page).locator('#hp-dt-r1 [data-hp-act="family-same"]');
+        await expect(same).toHaveText('It is a person of the tree…');
+        await same.click();
+        const cands = dialog(page).locator('.house-same-cands label');
+        // The one the tree does not have is left out; an unknown reason too.
+        await expect(cands).toHaveCount(2);
+        await expect(cands.nth(0)).toContainText('match: spouse, a record in this house, years of life');
+        await expect(cands.nth(1).locator('.sub')).toHaveText('match: a record in the town');
+        const go = dialog(page).locator('.house-same-go');
+        await expect(go).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(win(page)).toBeVisible();
+        await expect(same).toBeFocused();
+        await same.click();
+        await cands.nth(0).click();
+        await go.click();
+        await expect(dialog(page)).toHaveCount(0);
+        expect(fake.posts).toEqual([{ path: 'resident', body: { house: 'A0001', row: 'r1', person: 'P0003', same: true } }]);
+        await expect(toast(page, 'Linked: Zoraida Melichárková is')).toBeVisible();
+        const row = people(page).locator('tr#hp-row-r1');
+        await expect(row.locator('.hp-person')).toBeVisible();
+        await expect(row).not.toContainText('maybe family');
+        await expect(row.locator('.hp-lk')).toHaveText('· linked ›');
+        await expect(people(page).locator('tr.hp-dt')).toHaveCount(0);
+        await nameBtn(page, 'r1').click();
+        const dt = people(page).locator('#hp-dt-r1');
+        await expect(dt).toContainText('linked by hand');
+        await expect(dt.locator('[data-hp-act]')).toHaveText(['Unlink']);
+        await dt.locator('[data-hp-act="family-unlink"]').click();
+        await expect(toast(page, 'The link is removed.')).toBeVisible();
+        expect(fake.posts[1]).toEqual({ path: 'resident', body: { house: 'A0001', row: 'r1', unlink: true } });
+        await expect(row.locator('.hp-person')).toHaveCount(0);
+        await expect(nameBtn(page, 'r1')).toBeFocused();
+        expect(await treeState(page)).toBe(before);
+    });
+
+    test('any other person through the search; a row the research linked itself looks the same and can be unlinked', async ({ page }) => {
+        const d = detail({ family: false });
+        rowOf(d, 'h2').person = 'P0003';
+        rowOf(d, 'h2').link = { by: 'research', at: '2026-12-21', why: ['name', 'house'] };
+        const fake = await setup(page, { features: SAME, detail: d });
+        residentReplies(fake);
+        await openPage(page);
+        const linked = people(page).locator('tr#hp-row-h2');
+        await expect(linked.locator('.hp-person')).toBeVisible();
+        await expect(linked.locator('.hp-lk')).toHaveText('· linked ›');
+        await nameBtn(page, 'h2').click();
+        await expect(people(page).locator('#hp-dt-h2')).toContainText('linked by the research');
+        await expect(people(page).locator('#hp-dt-h2')).toContainText('match: name, a record in this house');
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-same"]').click();
+        await expect(dialog(page).locator('.house-same-cands')).toHaveCount(0);
+        const input = dialog(page).locator('#house-same-picker input');
+        await expect(input).toBeFocused();
+        await input.fill('Josef');
+        await page.locator('.person-picker-dropdown.active .person-picker-item').first().click();
+        await dialog(page).locator('.house-same-go').click();
+        await expect(dialog(page)).toHaveCount(0);
+        expect(fake.posts.at(-1)!.body).toEqual({ house: 'A0001', row: 'r1', person: 'P0001', same: true });
+        await nameBtn(page, 'h2').click();
+        await people(page).locator('#hp-dt-h2 [data-hp-act="family-unlink"]').click();
+        await expect.poll(() => fake.posts.at(-1)!.body).toEqual({ house: 'A0001', row: 'h2', unlink: true });
+        await expect(linked.locator('.hp-person')).toHaveCount(0);
+    });
+
+    test('a refusal is said and the dialog stays; a row taken into the tree and unlinked is not linked again by itself', async ({ page }) => {
+        const fake = await setup(page, { features: SAME, detail: withCandidates() });
+        fake.reply.resident = () => ({ status: 404, body: { error: 'house.person.unknown', code: 'house.person.unknown' } });
+        await openPage(page);
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-same"]').click();
+        await dialog(page).locator('.house-same-cands label').first().click();
+        await dialog(page).locator('.house-same-go').click();
+        await expect(toast(page, 'The research does not have this person yet')).toBeVisible();
+        await expect(dialog(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        // The tree's own link of the row ("Add to the tree…"), as the research heard of it.
+        residentReplies(fake);
+        const jan = await personOf(page, 'P0003');
+        const houseId = await page.evaluate(({ key, person }) => {
+            const S = window.Strom;
+            S.DataManager.setHouseUserData(key as never, { links: { r1: { person, relation: 'none' } } } as never, 'x');
+            void S.UI.flushHouseLinks();
+            return key;
+        }, { key: KEY, person: jan });
+        await expect.poll(() => rowOf(fake.detail, 'r1').person).toBe('P0003');
+        await expect(people(page).locator('tr#hp-row-r1 .hp-lk')).toBeVisible();
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-unlink"]').click();
+        await expect(people(page).locator('tr#hp-row-r1 .hp-person')).toHaveCount(0);
+        expect(await page.evaluate(k => (window.Strom.DataManager.getData().houses as Record<string, { links?: unknown }> | undefined)?.[k]?.links, houseId)).toBeUndefined();
+        const sent = fake.posts.length;
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.flushHouseLinks());
+        expect(fake.posts.length).toBe(sent);
+        await expect(people(page).locator('tr#hp-row-r1 .hp-person')).toHaveCount(0);
+    });
+
+    test('an older research without house.residentSame: neither the action nor "linked"', async ({ page }) => {
+        const d = withCandidates();
+        rowOf(d, 'h2').person = 'P0003';
+        rowOf(d, 'h2').link = { by: 'research', why: ['name'] };
+        delete rowOf(d, 'h2').family;
+        await setup(page, { detail: d });
+        await openPage(page);
+        await nameBtn(page, 'r1').click();
+        await expect(people(page).locator('#hp-dt-r1 [data-hp-act="family-add"]')).toBeVisible();
+        await expect(people(page).locator('[data-hp-act="family-same"]')).toHaveCount(0);
+        await expect(people(page).locator('.hp-lk')).toHaveCount(0);
+    });
+
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+        test(`German at ${vp.width}: the row's detail, the linked row and the dialog fit`, async ({ page }) => {
+            const d = withCandidates();
+            rowOf(d, 'h2').candidates = [{ person: 'P0003', why: ['name', 'spouse', 'house', 'town', 'years'] }];
+            const fake = await setup(page, { features: SAME, detail: d, viewport: vp });
+            residentReplies(fake);
+            await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+            await openPage(page);
+            await page.addStyleTag({ content: '#house-page-modal *, #house-same-modal * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+            const wide = (sel: string): Promise<string[]> => page.locator(sel).evaluate(root => {
+                const box = root.getBoundingClientRect();
+                return [...(root.scrollWidth > root.clientWidth ? ['scroll'] : []), ...Array.from(root.querySelectorAll('button, label, input, td, dd, p, .pm-date-hint'))
+                    .filter(e => e.getBoundingClientRect().width > 0)
+                    .filter(e => { const b = e.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; })
+                    .map(e => e.className || e.tagName)];
+            });
+            await nameBtn(page, 'h2').click();
+            await expect(people(page).locator('#hp-dt-h2 [data-hp-act="family-same"]')).toHaveText('Ist eine Person des Stammbaums…');
+            expect(await wide('#house-page-modal #hp-sec-people')).toEqual([]);
+            await people(page).locator('#hp-dt-h2 [data-hp-act="family-same"]').click();
+            await expect(dialog(page)).toBeVisible();
+            expect(await wide('#house-same-modal .house-same-modal')).toEqual([]);
+            await dialog(page).locator('.house-same-cands label').first().click();
+            await dialog(page).locator('.house-same-go').click();
+            await expect(people(page).locator('tr#hp-row-h2 .hp-lk')).toBeVisible();
+            await nameBtn(page, 'h2').click();
+            await expect(people(page).locator('#hp-dt-h2 [data-hp-act="family-unlink"]')).toHaveText('Verknüpfung aufheben');
+            expect(await wide('#house-page-modal #hp-sec-people')).toEqual([]);
+        });
+    }
+});

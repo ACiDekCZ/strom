@@ -423,13 +423,16 @@ describe('on a device of the home network (spec 094 §6)', () => {
     });
 
     it('spec 145 T34, T35: a house\'s family and its window through the gateway as houses/request; the agent\'s marks only with agent.bridge', () => {
-        const all = ['house', 'house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink'] as const;
+        const all = ['house', 'house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink', 'house.residentSame'] as const;
         const w = (path: string, body: unknown) => deviceActionOfBridgeWrite('POST', path, false, body);
         expect(w('houses/family', '{"house":"h","hypothesis":"H1","check":true}')).toBe('house-family-check');
         expect(w('houses/family', '{"houses":["h"],"find":true}')).toBe('house-family-find');
         expect(w('houses/family', '{"house":"h","find":true,"check":false}')).toBe('house-family-find-plain');
         expect(w('houses/extend', '{"house":"h","dir":"past"}')).toBe('house-extend');
         expect(w('houses/resident', '{"house":"h","row":"r1","person":"P1"}')).toBe('house-resident-link');
+        // spec 145 T36: a row that is a person, and its link undone: the same action, no agent.
+        expect(w('houses/resident', '{"house":"h","row":"r1","person":"P1","same":true}')).toBe('house-resident-link');
+        expect(w('houses/resident', '{"house":"h","row":"r1","unlink":true}')).toBe('house-resident-link');
         device([DEVICE_AGENT_START]);
         for (const f of all) expect(houseFeature([...all], f), f).toBe(false);
         noteResearchDeviceActions([], 0, [...all, 'device.houses']);

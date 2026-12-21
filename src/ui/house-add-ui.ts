@@ -77,7 +77,7 @@ function relWord(rel: Exclude<HouseAddRelation, 'none'>, gender: Gender): string
     return gender === 'male' ? words[0] : gender === 'female' ? words[1] : words[2];
 }
 
-function personLabel(id: PersonId): string {
+export function housePersonLabel(id: PersonId): string {
     const p = DataManager.getPerson(id);
     if (!p) return '';
     const year = displayYear(p.birthDate);
@@ -116,7 +116,7 @@ export const houseAddMethods = uiModule({
                 <label id="house-add-rel-label">${esc(A.rel)}</label>
                 <div class="form-row" role="group" aria-labelledby="house-add-rel-label">
                     <div class="form-group half"><select id="house-add-person" aria-label="${esc(A.person)}">${
-                        candidates.map(id => `<option value="${esc(id)}">${esc(personLabel(id))}</option>`).join('')}</select></div>
+                        candidates.map(id => `<option value="${esc(id)}">${esc(housePersonLabel(id))}</option>`).join('')}</select></div>
                     <div class="form-group half"><select id="house-add-rel" aria-label="${esc(A.relKind)}"></select></div>
                 </div>
                 <div class="pm-date-hint rel-from" id="house-add-research" hidden><span class="rel-from-text"></span></div>
@@ -425,6 +425,13 @@ export const houseAddMethods = uiModule({
         }
     },
 });
+
+/** A row's link was undone (spec 145 T36): linked to the same person later, the research hears of it again. */
+export function forgetHouseLinkSent(houseId: string, rowId: string): void {
+    const part = `|${houseId}|${rowId}|`;
+    for (const key of [...linkSent]) if (key.includes(part)) linkSent.delete(key);
+    for (const key of [...linkTried.keys()]) if (key.includes(part)) linkTried.delete(key);
+}
 
 /** Forget what was sent (tests). */
 export function resetHouseAddState(): void {

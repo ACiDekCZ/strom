@@ -274,6 +274,26 @@ export interface HouseFamily {
     check: HouseFamilyCheck;
 }
 
+/** Why the research takes a row for a person (spec 145 T36): the whole name, the spouse, a fact in this house, one in its town, the years. */
+export const HOUSE_SAME_WHY = ['name', 'spouse', 'house', 'town', 'years'] as const;
+export type HouseSameWhy = typeof HOUSE_SAME_WHY[number];
+
+/** Who linked a row to its person (spec 145 T36): the research by itself (a sure match) or a person; none: the agent. */
+export interface HouseRowLink {
+    by: 'research' | 'user';
+    at?: string;
+    why: HouseSameWhy[];
+}
+
+/** A person of the tree a row off the tree may be (spec 145 T36), the likeliest first; only a suggestion. */
+export interface HouseRowCandidate {
+    person: string;
+    why: HouseSameWhy[];
+}
+
+/** The most candidates of a row (the research sends 5). */
+const MAX_CANDIDATES = 5;
+
 export interface HouseHolder {
     id: string;
     name: string;
@@ -287,6 +307,10 @@ export interface HouseHolder {
     origin?: HouseOrigin;
     /** spec 145 T34: the hypothesis of the family of one off the tree (only without `person`). */
     family?: HouseFamily;
+    /** spec 145 T36: who linked the row to `person`, and why. */
+    link?: HouseRowLink;
+    /** spec 145 T36: the people of the tree the row may be (only without `person`). */
+    candidates?: HouseRowCandidate[];
 }
 
 export type HouseResidentRole = 'farmer' | 'retired' | 'lodger' | 'servant' | 'tenant' | 'other';
@@ -302,6 +326,10 @@ export interface HouseResident {
     origin?: HouseOrigin;
     /** spec 145 T34: the hypothesis of the family of one off the tree (only without `person`). */
     family?: HouseFamily;
+    /** spec 145 T36: who linked the row to `person`, and why. */
+    link?: HouseRowLink;
+    /** spec 145 T36: the people of the tree the row may be (only without `person`). */
+    candidates?: HouseRowCandidate[];
 }
 
 export interface HouseMap {
@@ -876,6 +904,30 @@ export function sanitizeHouseFamily(v: unknown): HouseFamily | undefined {
     };
 }
 
+/** The known reasons of a match, each once, in the app's order (an unknown one left out). */
+function sameWhy(v: unknown): HouseSameWhy[] {
+    return Array.isArray(v) ? HOUSE_SAME_WHY.filter(w => v.includes(w)) : [];
+}
+
+/** The parts of a holder's or a resident's row that hang on its person (spec 145 T34, T36), checked. */
+function rowPersonParts(h: Record<string, unknown>): Pick<HouseHolder, 'person' | 'family' | 'link' | 'candidates'> {
+    const person = idOf(h.person);
+    if (person) {
+        const l = asRecord(h.link);
+        const by = oneOf(l?.by, ['research', 'user'] as const);
+        return { person, ...(l && by ? { link: { by, ...opt('at', isoDay(l.at)), why: sameWhy(l.why) } } : {}) };
+    }
+    const candidates: HouseRowCandidate[] = [];
+    for (const x of Array.isArray(h.candidates) ? h.candidates : []) {
+        const r = asRecord(x);
+        const p = researchPersonRef(r?.person);
+        if (!r || !p || candidates.some(k => k.person === p)) continue;
+        candidates.push({ person: p, why: sameWhy(r.why) });
+        if (candidates.length === MAX_CANDIDATES) break;
+    }
+    return { ...opt('family', sanitizeHouseFamily(h.family)), ...(candidates.length ? { candidates } : {}) };
+}
+
 /**
  * A house's window in time (spec 145 T35), checked: years from–to (from ≤ to) and each edge `more` or `none` (an
  * unknown edge `none`: nothing offered that way); the extending task only with a known way, state and task.
@@ -1031,10 +1083,9 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         const name = text(h.name, 400);
         if (!hid || !name) return null;
         return {
-            id: hid, name, ...opt('person', idOf(h.person)), ...opt('from', date(h.from)), ...opt('to', date(h.to)),
+            id: hid, name, ...rowPersonParts(h), ...opt('from', date(h.from)), ...opt('to', date(h.to)),
             ...opt('how', oneOf(h.how, HOLDER_HOWS)), ...opt('certainty', oneOf(h.certainty, CERTAINTIES)),
             sources: sources(h.sources), ...opt('origin', origin(h.origin)),
-            ...opt('family', idOf(h.person) ? undefined : sanitizeHouseFamily(h.family)),
         } satisfies HouseHolder;
     });
     const residents = list(r.residents, h => {
@@ -1042,9 +1093,8 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         const name = text(h.name, 400);
         if (!hid || !name) return null;
         return {
-            id: hid, name, ...opt('person', idOf(h.person)), ...opt('role', oneOf(h.role, ROLES)),
+            id: hid, name, ...rowPersonParts(h), ...opt('role', oneOf(h.role, ROLES)),
             ...opt('from', date(h.from)), ...opt('to', date(h.to)), sources: sources(h.sources), ...opt('origin', origin(h.origin)),
-            ...opt('family', idOf(h.person) ? undefined : sanitizeHouseFamily(h.family)),
         } satisfies HouseResident;
     });
     const persons = Array.isArray(r.persons) ? r.persons.map(idOf).filter((x): x is string => !!x) : [];
@@ -1253,16 +1303,17 @@ export async function fetchHouse(base: string, keyOrId: string, opts: { timeoutM
  * house.family.recent (a row of the last 100 years), `person-unknown` 404 house.person.unknown (the person is not in
  * the research yet: the tree sent first, then again), 400 with reasonCode `unresearched` house.unresearched (the
  * house's history not researched yet), `window-none` house.window.none (nothing further that way), `row-unknown`
- * house.row.unknown, `row-linked` house.row.linked (the row has its person already).
+ * house.row.unknown, `row-linked` house.row.linked (the row has its person already; T36: another one, its link undone
+ * first), `row-unlinked` house.row.unlinked (T36: the row has no person to unlink).
  */
 export type HouseWriteError = 'invalid' | 'town' | 'town-same' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown'
-    | 'family-done' | 'family-recent' | 'person-unknown' | 'unresearched' | 'window-none' | 'row-unknown' | 'row-linked';
+    | 'family-done' | 'family-recent' | 'person-unknown' | 'unresearched' | 'window-none' | 'row-unknown' | 'row-linked' | 'row-unlinked';
 
 /** A refusal's 400 reasonCode in the app's words (anything else: `invalid`). */
 const REASON_400: Readonly<Record<string, HouseWriteError>> = {
     'house.town': 'town', 'house.town.same': 'town-same', 'house.story.none': 'none', 'house.picture.none': 'picture-none',
     'house.picture.has': 'picture-has', 'house.unresearched': 'unresearched', 'house.window.none': 'window-none',
-    'house.row.unknown': 'row-unknown', 'house.row.linked': 'row-linked',
+    'house.row.unknown': 'row-unknown', 'house.row.linked': 'row-linked', 'house.row.unlinked': 'row-unlinked',
 };
 
 export type HouseWriteResult =
@@ -1779,6 +1830,8 @@ export interface HouseFamilyFound {
  */
 export type HouseFamilyFindResult =
     | { ok: true; hypotheses: HouseFamilyFound[]; tasks: HouseTaskMade[]; skipped: HouseTaskSkipped[]; estimate: HouseManyEstimate;
+        /** Rows the search linked to people of the tree by itself (spec 145 T36; 0 an older research). */
+        links: number;
         head: string; parent: string }
     | Extract<HouseWriteResult, { ok: false }>;
 
@@ -1790,6 +1843,12 @@ function familyFound(v: unknown): HouseFamilyFound[] {
         const item = idOf(f?.item);
         return house && hypothesis && item ? { house, hypothesis, item } : null;
     }).filter((x): x is HouseFamilyFound => !!x);
+}
+
+/** The rows a search linked to people of the tree (spec 145 T36): a write's `[{house, item, person}]`, a preview's count. */
+function linksOf(v: unknown): number {
+    if (typeof v === 'number') return Number.isInteger(v) && v >= 0 ? v : 0;
+    return Array.isArray(v) ? v.filter(x => { const r = asRecord(x); return !!idOf(r?.item) && !!idOf(r?.person); }).length : 0;
 }
 
 function skippedOf(v: unknown): HouseTaskSkipped[] {
@@ -1823,7 +1882,7 @@ export function houseFamilyFindReply(status: number, body: unknown, features: re
         return task && house ? { house, task, made: t!.made === true } : null;
     }).filter((x): x is HouseTaskMade => !!x);
     return {
-        ok: true, hypotheses: familyFound(r.hypotheses), tasks, skipped: skippedOf(r.skipped), estimate: manyEstimate(r.estimate),
+        ok: true, hypotheses: familyFound(r.hypotheses), links: linksOf(r.links), tasks, skipped: skippedOf(r.skipped), estimate: manyEstimate(r.estimate),
         head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '',
     };
 }
@@ -1899,6 +1958,37 @@ export async function linkHouseResident(base: string, house: string, row: string
     return postHouse(base, '/houses/resident', { house: ref, row: item, person: p, ...opt('relation', rel) }, features);
 }
 
+/**
+ * A holder's or a resident's row said to be a person of the tree (`POST <token>/houses/resident {house, row, person,
+ * same: true}`, feature `house.residentSame`, spec 145 T36): the row's name is that person, its hypothesis of the
+ * family closed; nothing is written to the person. A row the research linked itself may be changed so. Refusals:
+ * `person-unknown` (the tree sent first), `row-linked` (another person already), `row-unknown` and those of any house
+ * write. The reply's house is kept in the cache. Never throws.
+ */
+export async function linkHouseSame(base: string, house: string, row: string, person: string,
+    features: readonly string[] | null | undefined): Promise<HouseWriteResult> {
+    const ref = houseRef(house);
+    const item = idOf(row);
+    const p = researchPersonRef(person);
+    if (!ref || !item || !p || !houseFeature(features, 'house.residentSame')) {
+        return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    }
+    return postHouse(base, '/houses/resident', { house: ref, row: item, person: p, same: true }, features);
+}
+
+/**
+ * A row's link to its person undone (`POST <token>/houses/resident {house, row, unlink: true}`, feature
+ * `house.residentSame`, spec 145 T36), whoever made it: the research does not link the row by itself again.
+ * `row-unlinked`: it has no person. Never throws.
+ */
+export async function unlinkHouseRow(base: string, house: string, row: string,
+    features: readonly string[] | null | undefined): Promise<HouseWriteResult> {
+    const ref = houseRef(house);
+    const item = idOf(row);
+    if (!ref || !item || !houseFeature(features, 'house.residentSame')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    return postHouse(base, '/houses/resident', { house: ref, row: item, unlink: true }, features);
+}
+
 // ==================== A TOWN'S HOUSES AT ONCE (spec 145 T18) ====================
 
 /**
@@ -1939,7 +2029,9 @@ export type HouseManyResult =
     | { ok: true; preview: boolean; houses: string[]; alive: string[]; skipped: HouseTaskSkipped[]; tasks: number; made: number;
         estimate: HouseManyEstimate; head: string; parent: string;
         /** `family` (spec 145 T34): the hypotheses made (a preview: would be made) and, written, each of them. */
-        hypotheses?: number; found?: HouseFamilyFound[] }
+        hypotheses?: number; found?: HouseFamilyFound[];
+        /** `family` (spec 145 T36): the rows linked to people of the tree (a preview: would be linked). */
+        links?: number }
     | Extract<HouseWriteResult, { ok: false }>;
 
 const houseRefs = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : [])
@@ -1963,7 +2055,7 @@ export function houseManyReply(kind: HouseManyKind, status: number, body: unknow
     if (r.preview === true) {
         return {
             ok: true, preview: true, houses: houseRefs(r.houses), alive: houseRefs(r.alive), skipped, tasks: n(r.tasks), made: 0, estimate, head, parent,
-            ...(kind === 'family' ? { hypotheses: n(r.hypotheses) } : {}),
+            ...(kind === 'family' ? { hypotheses: n(r.hypotheses), links: linksOf(r.links) } : {}),
         };
     }
     // A write: each task with the houses it took (`locate`, `tasks` of the history) or its house (`tasks` of the story).
@@ -1977,7 +2069,7 @@ export function houseManyReply(kind: HouseManyKind, status: number, body: unknow
         if (t.made === true) { made++; houses.push(...of); } else alive.push(...of);
     }
     const found = kind === 'family' ? familyFound(r.hypotheses) : undefined;
-    return { ok: true, preview: false, houses, alive, skipped, tasks: made, made, estimate, head, parent, ...(found ? { hypotheses: found.length, found } : {}) };
+    return { ok: true, preview: false, houses, alive, skipped, tasks: made, made, estimate, head, parent, ...(found ? { hypotheses: found.length, found, links: linksOf(r.links) } : {}) };
 }
 
 /** The most houses in one request for a town's houses at once (more: `400 house.many`): more go in parts. */
@@ -2000,7 +2092,7 @@ export async function requestHousesMany(base: string, kind: HouseManyKind, house
     const all: Extract<HouseManyResult, { ok: true }> = {
         ok: true, preview: !!opts.preview, houses: [], alive: [], skipped: [], tasks: 0, made: 0,
         estimate: { minutes: 0, measured: true, usd: 0 }, head: '', parent: '',
-        ...(kind === 'family' ? { hypotheses: 0, ...(opts.preview ? {} : { found: [] }) } : {}),
+        ...(kind === 'family' ? { hypotheses: 0, links: 0, ...(opts.preview ? {} : { found: [] }) } : {}),
     };
     for (let i = 0; i < refs.length; i += HOUSE_MANY_MAX) {
         const body = {
@@ -2023,6 +2115,7 @@ export async function requestHousesMany(base: string, kind: HouseManyKind, house
         all.tasks += part.tasks;
         all.made += part.made;
         if (all.hypotheses !== undefined) all.hypotheses += part.hypotheses ?? 0;
+        if (all.links !== undefined) all.links += part.links ?? 0;
         if (all.found && part.found) all.found.push(...part.found);
         all.estimate.minutes += part.estimate.minutes;
         all.estimate.measured &&= part.estimate.measured;

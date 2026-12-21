@@ -1627,6 +1627,7 @@ export const housesMethods = uiModule({
             const towns = new Set([...p.houses, ...p.alive].map(r => refTown.get(r) ?? (r.includes('|') ? houseTownKey(r as HouseId) : '')).filter(Boolean)).size || 1;
             const dur = houseWorkDuration(minutesOf(p));
             return [big(p) ? M.big(k, towns, p.tasks, dur, usdOf(p)) : '', M.body(kind, k, towns), p.alive.length ? M.alive(p.alive.length) : '',
+                kind === 'family' && p.links ? M.familyLinks(p.links) : '',
                 kind === 'family' ? (check ? M.familyCheckOn : M.familyPlain) : '',
                 agent() ? M.cost(p.tasks, dur, usdOf(p)) : '', kind === 'request' || !agent() ? '' : M.queueTop].filter(Boolean).join(' ');
         };
@@ -1707,8 +1708,9 @@ export const housesMethods = uiModule({
         if (kind === 'family') {
             // The search's result comes at once: the houses with a new "maybe family", their follow-ups in the queue.
             const found = new Set([...(r.found ?? []).map(f => f.house), ...r.houses, ...r.alive]).size;
-            this.showToast(!r.found?.length ? M.familyNothing
-                : r.made > 0 ? `${M.toast(kind, found)} ${strings.houses.familyCheckToast}` : M.toast(kind, found), 5000);
+            // Rows linked to people of the tree (spec 145 T36) are news too.
+            this.showToast([r.links ? strings.houses.familyLinked(r.links) : '', r.found?.length ? M.toast(kind, found) : '',
+                r.found?.length && r.made > 0 ? strings.houses.familyCheckToast : ''].filter(Boolean).join(' ') || M.familyNothing, 5000);
         } else {
             const done = r.houses.length + r.alive.length;
             this.showToast(done ? M.toast(kind, done) : M.none(kind, shown), 5000);
