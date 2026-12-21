@@ -16,10 +16,13 @@ import { DataManager } from '../data.js';
 import type { HouseId, HouseUserData } from '../types.js';
 import { houseTitle, type TreeHouse } from '../houses.js';
 import {
-    confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, requestHouseStory, type HouseListRow, type HouseResearch,
-    type HouseStoryWriteResult, type HouseWriteResult,
+    confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, requestHouseExtend, requestHouseFamilyCheck, requestHouseStory,
+    type HouseExtendDir, type HouseHolder, type HouseListRow, type HouseResearch, type HouseResident, type HouseStoryWriteResult, type HouseWriteResult,
 } from '../house-bridge.js';
-import { houseImportLink, researchDeviceState, researchLinkMark, type ResearchStoryDo } from '../research-link.js';
+import {
+    houseImportLink, researchBridgeMark, researchDeviceState, researchHypothesisRef, researchLinkMark, type ResearchStoryDo,
+} from '../research-link.js';
+import type { PersonId } from '../types.js';
 import { houseStoryTarget } from './story-compare-ui.js';
 import { announcedResearchScheme } from '../research-device.js';
 import {
@@ -88,9 +91,28 @@ interface PageState {
     streetHowOpen?: boolean;
     /** ⌘V / Ctrl+V of a picture on the page (spec 145 T28 §3). */
     onPaste: (e: ClipboardEvent) => void;
+    /** The row off the tree whose detail is open (spec 145 T34 §2): one at a time, kept over a redraw. */
+    openRow?: string;
 }
 
 let page: PageState | null = null;
+
+/** How long a rejected "maybe family" waits for its Undo before it goes to the research (spec 145 T34 §2). */
+const FAMILY_REJECT_UNDO_MS = 6000;
+/** Hypotheses of houses rejected here: waiting for their Undo, or sent (until the research's detail says so). */
+const familyRejected = new Set<string>();
+
+/**
+ * "Add to the tree…" of a row off the tree (spec 145 T34 §3): the house, the row and the house's research. Wired by
+ * the add-to-tree dialog (`setHouseFamilyAdd`); none: the button does nothing.
+ */
+export type HouseFamilyAdd = (house: TreeHouse, row: HouseHolder | HouseResident, research: HouseResearch) => void;
+let familyAdd: HouseFamilyAdd | null = null;
+
+/** The add-to-tree dialog takes "Add to the tree…" of the house page's rows (spec 145 T34 §3). */
+export function setHouseFamilyAdd(run: HouseFamilyAdd | null): void {
+    familyAdd = run;
+}
 
 /** The research's items of the open page ⋯ by their key (houseMenuResearchItems), run on a click. */
 const pageMenuRuns = new Map<string, () => void>();
@@ -253,6 +275,11 @@ export const housePageMethods = uiModule({
             overlayEl()?.querySelector<HTMLElement>('.hp-name-edit')?.focus();
             return true;
         }
+        // An open row's detail (spec 145 T34 §2): closed, the focus back on the row's name.
+        if (page?.openRow) {
+            this.toggleHouseRow(page.openRow);
+            return true;
+        }
         this.closeHousePage();
         return true;
     },
@@ -381,6 +408,18 @@ export const housePageMethods = uiModule({
         // "House gallery ›" under the portrait (spec 145 T29 §6): not on a page opened from the gallery.
         const galleryLink = user?.portrait && page.parent !== HOUSES_GALLERY_ID
             ? `<button type="button" class="pp-act pp-portrait-link hp-gal-link" data-hp-act="gallery">${esc(strings.houses.gallery.houseLink)}</button>` : '';
+        // A row off the tree that may be family (spec 145 T34 §2) and the house's window in time (T35 §6).
+        const agentOk = (action: 'house-family-check' | 'house-extend'): boolean => researchBridgeMark(action) !== 'none';
+        const family: HousePageApp['family'] = b && houseFeature(b.features, 'house.family') ? {
+            canAct: canEdit,
+            agent: houseFeature(b.features, 'house.familyCheck') && agentOk('house-family-check'),
+            link: houseFeature(b.features, 'house.residentLink'),
+            inResearchCard: (pid: PersonId, h: string) => (DataManager.getPerson(pid)?.research?.hypotheses ?? [])
+                .some(x => researchHypothesisRef(x.id) === h),
+            rejected: familyRejected,
+        } : undefined;
+        const houseWin: HousePageApp['window'] = b && houseFeature(b.features, 'house.window')
+            ? { canExtend: canEdit && houseFeature(b.features, 'house.extend') && agentOk('house-extend') } : undefined;
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, layers, look: !!b && houseFeature(b.features, 'house.look'),
             ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
@@ -394,6 +433,8 @@ export const housePageMethods = uiModule({
                 ...((street) => street ? { street } : {})(this.houseStreetOffer(house)),
                 ...(b && !researchDeviceState() ? { materialThumb: (sha: string) => this.houseStoredPicture(b.base, sha, 128) } : {}),
                 materialFocus: (m) => { const f = this.houseMaterialFrame(house.id, m); return f ? regionFocus(f) : null; },
+                ...(family ? { family, ...(page.openRow ? { openRow: page.openRow } : {}) } : {}),
+                ...(houseWin ? { window: houseWin } : {}),
             },
             ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) }
                 : !b && giftFileHasHousePictures() ? { storedPicture: giftFileHousePicture } : {}),
@@ -670,6 +711,9 @@ export const housePageMethods = uiModule({
         // A panorama opened at the house (spec 145 T15): the source of a snapshot pasted afterwards; the link goes on.
         const pano = target.closest<HTMLAnchorElement>('a[data-pano]');
         if (pano) { this.housePanoramaOpened(house.id, pano.dataset.pano ?? '', pano.href, pano.textContent?.replace(/\s*\u2197$/, '') ?? ''); return; }
+        // A row off the tree (spec 145 T34 §2): its name, or its label, opens or closes its detail.
+        const ext = target.closest<HTMLElement>('.hp-ext-btn, .hp-ext-rl')?.closest('.hp-ext')?.querySelector<HTMLElement>('.hp-ext-btn[data-hp-row]');
+        if (ext) { this.toggleHouseRow(ext.dataset.hpRow ?? ''); return; }
         const act = target.closest<HTMLElement>('[data-hp-act]');
         if (act) { void this.housePageAct(house, act); return; }
         if (this.houseActionClick(target)) return;
@@ -697,9 +741,143 @@ export const housePageMethods = uiModule({
         this.showHousesWindow({ town: house.ref.town, house: house.id, ...(parent ? { parent } : {}) });
     },
 
+    /**
+     * Open or close the detail of a row off the tree (spec 145 T34 §2): one open at a time, the page drawn again with
+     * its scroll kept and the focus on the row's name.
+     */
+    toggleHouseRow(rowId: string): void {
+        if (!page || !rowId) return;
+        if (page.openRow === rowId) delete page.openRow;
+        else page.openRow = rowId;
+        this.renderHousePage();
+        this.focusHouseRow(rowId);
+    },
+
+    /** The focus on a row's name off the tree, after its detail was drawn again (an action, Esc). */
+    focusHouseRow(rowId: string | undefined): void {
+        if (rowId) overlayEl()?.querySelector<HTMLElement>(`.hp-ext-btn[data-hp-row="${CSS.escape(rowId)}"]`)?.focus({ preventScroll: true });
+    },
+
+    /** A refusal of a house's family or window write in the app's words (spec 145 T34, T35). */
+    houseFamilyError(r: Extract<HouseWriteResult, { ok: false }>): string {
+        const H = strings.houses;
+        switch (r.code) {
+            case 'family-done': return H.errFamilyDone;
+            case 'family-recent': return H.errFamilyRecent;
+            case 'unresearched': return H.errUnresearched;
+            case 'window-none': return H.errWindowNone;
+            default: return houseMaterialError(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''));
+        }
+    },
+
+    /** The row (h…/r…) of the house's research, a holder or a resident. */
+    houseResearchItem(research: HouseResearch | null, rowId: string): HouseHolder | HouseResident | null {
+        return research?.holders.find(h => h.id === rowId) ?? research?.residents.find(x => x.id === rowId) ?? null;
+    },
+
+    /**
+     * The actions of a row off the tree (spec 145 T34 §2): Follow up (the hypothesis' check in the research's queue),
+     * Add to the tree… (the add-to-tree dialog), Reject (at once here, to the research once its Undo is gone), Show in
+     * What the research knows (the person's card at the hypothesis).
+     */
+    async houseFamilyAct(house: TreeHouse, el: HTMLElement, act: string): Promise<void> {
+        const research = this.housePageResearch(house);
+        const hyp = researchHypothesisRef(el.dataset.hypothesis);
+        if (act === 'family-card') {
+            const pid = el.dataset.hpPerson as PersonId | undefined;
+            if (!pid || !hyp || !DataManager.getPerson(pid)) return;
+            this.closeHousePage({ restore: false });
+            this.closeHouseParents();
+            this.showPersonResearchDialog(pid, { hypo: { id: hyp } });
+            return;
+        }
+        if (DataManager.housesReadOnly()) return;
+        if (act === 'family-add') {
+            const row = this.houseResearchItem(research, el.dataset.hpRow ?? '');
+            if (row && research) familyAdd?.(house, row, research);
+            return;
+        }
+        const b = this.houseResearchBridge();
+        if (!b || !hyp || !houseFeature(b.features, 'house.family')) return;
+        if (act === 'family-reject') { this.rejectHouseFamily(house, hyp, el.dataset.hpRow); return; }
+        if (act !== 'family-check' || researchBridgeMark('house-family-check') === 'none') return;
+        const ref = research?.id ?? this.houseResearchRow(house)?.key;
+        if (!ref) return;
+        const r: HouseStoryWriteResult | undefined = await runBusy(el, () => requestHouseFamilyCheck(b.base, ref, hyp, b.features),
+            { label: strings.busy.sending, kind: 'write' });
+        if (!r) return;
+        if (!r.ok) { this.showToast(this.houseFamilyError(r), 6000); return; }
+        this.showToast(strings.houses.familyCheckToast, 5000);
+        if (r.house) read.set(r.house.key, { rev: this.houseStatesRev(), house: r.house });
+        void this.loadHouseStates();
+        if (!overlayEl()) return;
+        this.renderHousePage();
+        this.focusHouseRow(el.dataset.hpRow);
+    },
+
+    /**
+     * Reject a row's "maybe family" (spec 145 T34 §2): hidden at once (the row says "outside the tree"), "Undo" in the
+     * toast; once it is gone the research abandons the hypothesis (`POST /hypotheses {decide: abandon}`, as the card's
+     * "No version holds"). A refusal shows it again with the reason.
+     */
+    rejectHouseFamily(house: TreeHouse, hyp: string, rowId?: string): void {
+        if (familyRejected.has(hyp)) return;
+        familyRejected.add(hyp);
+        let undone = false;
+        const timer = setTimeout(() => { if (!undone) void this.sendHouseFamilyReject(house, hyp); }, FAMILY_REJECT_UNDO_MS);
+        this.showToast(strings.houses.familyRejected, FAMILY_REJECT_UNDO_MS, {
+            action: {
+                label: strings.undo.undo,
+                run: () => {
+                    undone = true;
+                    clearTimeout(timer);
+                    familyRejected.delete(hyp);
+                    if (overlayEl() && page?.id === house.id) this.renderHousePage();
+                },
+            },
+        });
+        this.renderHousePage();
+        this.focusHouseRow(rowId);
+    },
+
+    /** The rejection sent once its Undo is gone: the research's detail read again; refused, the row as it was. */
+    async sendHouseFamilyReject(house: TreeHouse, hyp: string): Promise<void> {
+        const result = await this.postDecide('hypothesis', hyp, { abandon: true, was: 'open' });
+        const W = strings.live.waitingWrite;
+        if (!result.ok && result.code !== 'hypothesis.decided') {
+            familyRejected.delete(hyp);
+            this.showToast(result.code === 'network' ? W.failed : result.reason || W.writeFailed, 6000);
+        }
+        if (result.ok) this.researchDecideLoadEnd(result.head);
+        // The house's detail read again (its hypothesis abandoned now).
+        const key = this.houseResearchRow(house)?.key;
+        if (key) read.delete(key);
+        void this.loadHouseStates();
+        if (overlayEl() && page?.id === house.id) this.renderHousePage();
+    },
+
+    /** Further back / forward (spec 145 T35 §6): one holder further that way, the research's task in its queue. */
+    async extendHouse(house: TreeHouse, el: HTMLElement): Promise<void> {
+        const dir = el.dataset.dir as HouseExtendDir | undefined;
+        const b = this.houseResearchBridge();
+        if (!b || (dir !== 'past' && dir !== 'future') || DataManager.housesReadOnly()) return;
+        if (!houseFeature(b.features, 'house.extend') || researchBridgeMark('house-extend') === 'none') return;
+        const ref = this.housePageResearch(house)?.id ?? this.houseResearchRow(house)?.key;
+        if (!ref) return;
+        const r = await runBusy(el, () => requestHouseExtend(b.base, ref, dir, b.features), { label: strings.busy.sending, kind: 'write' });
+        if (!r) return;
+        if (!r.ok) { this.showToast(this.houseFamilyError(r), 6000); return; }
+        this.showToast(strings.houses.extendToast(houseTitle(house), r.dir ?? dir), 5000);
+        if (r.house) read.set(r.house.key, { rev: this.houseStatesRev(), house: r.house });
+        void this.loadHouseStates();
+        if (overlayEl()) this.renderHousePage();
+    },
+
     /** An action inside the page: the name after the farm, a reveal, Confirm / Not the same house. */
     async housePageAct(house: TreeHouse, el: HTMLElement): Promise<void> {
         const act = el.dataset.hpAct;
+        if (act?.startsWith('family-')) { await this.houseFamilyAct(house, el, act); return; }
+        if (act === 'extend') { await this.extendHouse(house, el); return; }
         if (act === 'gallery') {
             // The house gallery of the house's town, at its tile (spec 145 T29 §6); back to this page from it.
             this.openHousesGallery({ town: house.townKey, house: house.id, parent: HOUSE_PAGE_ID });

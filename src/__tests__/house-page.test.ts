@@ -12,7 +12,7 @@ import {
     buildHousePage, buildHousePageDocument, housePageFileName, housePageSections, houseTreeRows, mapHtml,
 } from '../house-page.js';
 import { HOUSE_ID, HOUSE_NOW, LIVING_NAME, OLD_HOUSE_ID, SENSITIVE_TEXT, houseResearch, houseTree } from './helpers/house-book-fixture.js';
-import { setLanguage, type Language } from '../strings.js';
+import { getStringsForLang, setLanguage, type Language } from '../strings.js';
 
 const houseOf = (data: StromData, id: string): TreeHouse => collectHouses(data).find(h => h.id === id)!;
 const opts = { lang: 'en' as const, now: HOUSE_NOW };
@@ -885,5 +885,198 @@ describe('house page — a row\'s sources by their numbers (spec 145 T33) and th
             expect(html, lang).toContain(`aria-label="${aria}`);
             expect(html, lang).toContain(legend);
         }
+    });
+});
+
+describe('house page — "maybe family" and the detail of a row off the tree (spec 145 T34 §2), "Researched from–to" (T35 §6)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(HOUSE_NOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    type Fam = NonNullable<HouseResearch['residents'][number]['family']>;
+    /** Radegunda (r1, off the tree) maybe Svatobor's sibling; Kvido (h4) off the tree without a hypothesis. */
+    function withFamily(change: Partial<Fam> = {}): { data: StromData; house: TreeHouse; r: HouseResearch } {
+        const data = dataWithSources();
+        const r = fullResearch();
+        const family: Fam = {
+            hypothesis: 'H0012', to: 'P0001', relation: 'sibling', certainty: 'medium', text: 'Same surname in the house in 1845.',
+            sources: [{ source: 'S0003' }], status: 'open', check: { status: 'none' }, ...change,
+        };
+        r.residents = r.residents.map(x => (x.id === 'r1' ? { ...x, sources: [{ source: 'S0001', page: 'f. 14' }], family } : x));
+        return { data, house: houseOf(data, HOUSE_ID), r };
+    }
+    const app = (fam: Partial<NonNullable<NonNullable<typeof opts & { app?: unknown }>['app']>> = {}, more: Record<string, unknown> = {}) => ({
+        ...opts, app: { family: { canAct: true, agent: true, link: true, ...fam }, ...more },
+    });
+    const detailOf = (html: string, id: string): string => {
+        const at = html.indexOf(`<div class="hp-dt-box" id="hp-dt-${id}">`);
+        expect(at, id).toBeGreaterThan(0);
+        return html.slice(at, html.indexOf('</td></tr>', at));
+    };
+    const rowOf = (html: string, id: string): string => {
+        const at = html.search(new RegExp(`<tr id="hp-row-${id}"`));
+        expect(at, id).toBeGreaterThan(0);
+        return html.slice(at, html.indexOf('</tr>', at));
+    };
+
+    it('the label by the hypothesis: open "maybe family", rejected, proposed to reject or refuted "outside the tree"; the summary counts the open ones', () => {
+        const { data, house, r } = withFamily();
+        const html = buildHousePage(data, house, r, 'app', app());
+        expect(rowOf(html, 'r1')).toContain('<button type="button" class="hp-ext-btn" aria-expanded="false" aria-controls="hp-dt-r1" data-hp-row="r1">'
+            + '<span class="hp-ext-nm">Radegunda Prouzalová</span></button><span class="hp-cites">');
+        expect(rowOf(html, 'r1')).toContain('<span class="hp-ext-rl hp-ext-rl--fam">· maybe family <span class="hp-ext-chev" aria-hidden="true">›</span>');
+        // A row without a hypothesis opens its detail too, labelled "outside the tree".
+        expect(rowOf(html, 'h4')).toContain('data-hp-row="h4"');
+        expect(rowOf(html, 'h4')).toContain('<span class="hp-ext-rl">· outside the tree');
+        expect(html).toContain('<span class="hp-sec-note">A resident is not the same as an owner. · 1 possible relative outside the tree</span>');
+        for (const change of [{ status: 'abandoned' as const }, { proposal: 'abandon' as const }, { check: { status: 'done' as const, outcome: 'refuted' as const } }]) {
+            const off = withFamily(change);
+            const page = buildHousePage(off.data, off.house, off.r, 'app', app());
+            expect(rowOf(page, 'r1'), JSON.stringify(change)).toContain('<span class="hp-ext-rl">· outside the tree');
+            expect(page, JSON.stringify(change)).not.toContain('possible relative');
+        }
+        // Rejected here, its Undo not gone yet: the same.
+        const here = buildHousePage(data, house, r, 'app', app({ rejected: new Set(['H0012']) }));
+        expect(rowOf(here, 'r1')).not.toContain('maybe family');
+    });
+
+    it('the open row: its detail under it with the sources, the research\'s sentence, the follow-up and the actions', () => {
+        const { data, house, r } = withFamily();
+        const html = buildHousePage(data, house, r, 'app', app({}, { openRow: 'r1' }));
+        expect(html).toContain('<tr id="hp-row-r1" class="is-open">');
+        expect(rowOf(html, 'r1')).toContain('aria-expanded="true"');
+        expect(html).toContain('<tr class="hp-dt"><td colspan="3"><div class="hp-dt-box" id="hp-dt-r1">');
+        expect(html.match(/class="hp-dt"/g)).toHaveLength(1);
+        const dt = detailOf(html, 'r1');
+        expect(dt).toContain('<dt>Sources</dt><dd><span class="hp-src">Matrika Bělokamen 1820–1860, f. 14</span><span class="hp-cites">');
+        expect(dt).toContain('<dt>Research</dt><dd>sibling · certainty medium<span class="hp-dt-m">to <button type="button" class="pp-link hp-person" data-person-id="svatobor">');
+        expect(dt).toContain('based on: <a class="hp-src" href="https://example.org/pk"');
+        expect(dt).toContain('<span class="hp-dt-m">Same surname in the house in 1845.</span>');
+        expect(dt).toContain('<dt>Follow-up</dt><dd><span class="hp-state"><span class="hs is-text" data-state="none">not done</span>');
+        expect(dt).toMatch(/data-hp-act="family-check" data-hp-row="r1" data-hypothesis="H0012">.*research-ai-badge/);
+        expect(dt).toContain('data-hp-act="family-add" data-hp-row="r1"');
+        expect(dt).toContain('data-hp-act="family-reject" data-hp-row="r1" data-hypothesis="H0012">Reject</button>');
+        // The research's card only where it has the hypothesis.
+        expect(dt).not.toContain('family-card');
+        const card = buildHousePage(data, house, r, 'app', app({ inResearchCard: (p: PersonId, h: string) => p === 'svatobor' && h === 'H0012' }, { openRow: 'r1' }));
+        expect(detailOf(card, 'r1')).toContain('data-hp-act="family-card" data-hp-person="svatobor" data-hypothesis="H0012">Show in What the research knows ›</button>');
+        // A row without a hypothesis: its sources and Add to the tree… only.
+        const h4 = detailOf(buildHousePage(data, house, r, 'app', app({}, { openRow: 'h4' })), 'h4');
+        expect(h4).not.toContain('<dt>Research</dt>');
+        expect(h4).toContain('family-add');
+        expect(h4).not.toContain('family-reject');
+    });
+
+    it('a tree that cannot be changed (read only, View mode): the detail without actions', () => {
+        const { data, house, r } = withFamily();
+        const dt = detailOf(buildHousePage(data, house, r, 'app', app({ canAct: false }, { openRow: 'r1' })), 'r1');
+        expect(dt).toContain('<dt>Follow-up</dt>');
+        expect(dt).not.toContain('hp-dt-acts');
+        expect(dt).not.toContain('data-hp-act');
+    });
+
+    it('Follow up only for a check not done and with the agent; its states in the words of a house\'s state', () => {
+        const page = (change: Partial<Fam>, fam = {}): string => {
+            const { data, house, r } = withFamily(change);
+            return detailOf(buildHousePage(data, house, r, 'app', app(fam, { openRow: 'r1' })), 'r1');
+        };
+        expect(page({}, { agent: false })).not.toContain('family-check');
+        const queued = page({ check: { status: 'queued', task: 'T0042' } });
+        expect(queued).not.toContain('family-check');
+        expect(queued).toContain('<span class="hs" data-state="queued">queued</span><span class="hs-code task-code">T0042</span>');
+        expect(page({ check: { status: 'running', task: 'T0042' } })).toContain('<span class="hs-pulse" aria-hidden="true"></span>being researched');
+        const waiting = page({ check: { status: 'waiting', task: 'T0042' } });
+        expect(waiting).toContain('<span class="hs is-wait" data-state="waiting">waiting for an answer</span>'
+            + '<button type="button" class="hs-act house-answer" data-question="T0042">Answer</button>');
+        const done = page({ check: { status: 'done', at: '2026-12-19', outcome: 'up' } });
+        expect(done).toContain('✓</span>done 19 Dec 2026</span><span class="hs-note">certainty raised</span>');
+        expect(done).not.toContain('family-check');
+        // Refuted: the research proposes to reject it, Reject stays.
+        const refuted = page({ proposal: 'abandon', check: { status: 'done', outcome: 'refuted' } });
+        expect(refuted).toContain('<span class="hs-note">refuted</span>');
+        expect(refuted).toContain('<span class="hp-dt-m">the research proposes to reject it</span>');
+        expect(refuted).toContain('family-reject');
+        // Rejected: one quiet line, no follow-up, no Reject.
+        const rejected = page({ status: 'abandoned' });
+        expect(rejected).toContain('<p class="hp-dt-note">maybe family rejected</p>');
+        expect(rejected).not.toContain('<dt>Follow-up</dt>');
+        expect(rejected).not.toContain('family-reject');
+        expect(rejected).toContain('family-add');
+    });
+
+    it('the person of the hypothesis no longer in the tree says so, without a link', () => {
+        const dt = (() => {
+            const { data, house, r } = withFamily({ to: 'P0999' });
+            return detailOf(buildHousePage(data, house, r, 'app', app({ inResearchCard: () => true }, { openRow: 'r1' })), 'r1');
+        })();
+        expect(dt).toContain('<span class="hp-dt-m">the person the hypothesis is about is no longer in the tree</span>');
+        expect(dt).not.toContain('hp-person');
+        expect(dt).not.toContain('family-card');
+    });
+
+    it('without house.family the page is as before; an output never has the button, the detail, the summary or the window', () => {
+        const { data, house, r } = withFamily();
+        r.window = { from: 1840, to: 1955, past: 'more', future: 'more' };
+        const plain = buildHousePage(data, house, r, 'app', { ...opts, app: { openRow: 'r1' } });
+        expect(plain).toContain('Radegunda Prouzalová <span class="hp-ext-rl">· outside the tree</span></span>');
+        for (const no of ['hp-ext-btn', 'hp-dt', 'maybe family', 'possible relative', 'hp-win']) expect(plain, no).not.toContain(no);
+        const file = buildHousePage(data, house, r, 'file', app({}, { openRow: 'r1', window: { canExtend: true } }));
+        for (const no of ['hp-ext-btn', 'hp-dt', 'maybe family', 'possible relative', 'hp-win', 'Researched']) expect(file, no).not.toContain(no);
+    });
+
+    it('"Researched 1840–1955" under Holders only with the window; an edge hides its link, a live extension both', () => {
+        const page = (w: HouseResearch['window'], win: { canExtend: boolean } | null = { canExtend: true }): string => {
+            const { data, house, r } = withFamily();
+            if (w) r.window = w;
+            return buildHousePage(data, house, r, 'app', { ...opts, app: win ? { window: win } : {} });
+        };
+        const w = { from: 1840, to: 1955, past: 'more' as const, future: 'more' as const };
+        const html = page(w);
+        const win = html.slice(html.indexOf('<p class="hp-win">'), html.indexOf('</p>', html.indexOf('<p class="hp-win">')));
+        expect(win).toContain('<span>Researched 1840–1955</span>');
+        expect(win).toMatch(/data-hp-act="extend" data-dir="past">.*Further.*research-ai-badge/);
+        expect(win).toContain('data-dir="future"');
+        // Right under the Holders' table, before Residents.
+        expect(html.indexOf('<p class="hp-win">')).toBeGreaterThan(html.indexOf('hp-row-h4'));
+        expect(html.indexOf('<p class="hp-win">')).toBeLessThan(html.indexOf('hp-row-r1'));
+        // No row "not known" before the first holder: outside the window nothing was looked for.
+        const holders = html.slice(html.indexOf('<tbody>'));
+        expect(holders.indexOf('<tr id="hp-row-h1"')).toBe('<tbody>'.length);
+        expect(page(undefined)).not.toContain('hp-win');
+        expect(page(w, null)).not.toContain('hp-win');
+        expect(page(w, { canExtend: false })).not.toContain('data-hp-act="extend"');
+        const past = page({ ...w, past: 'none' });
+        expect(past).toContain('Researched 1840–1955 · nothing found earlier');
+        expect(past).not.toContain('data-dir="past"');
+        expect(past).toContain('data-dir="future"');
+        expect(page({ ...w, future: 'none' })).toContain('· nothing found later');
+        const both = page({ ...w, past: 'none', future: 'none' });
+        expect(both).toContain('· nothing found earlier or later');
+        expect(both).not.toContain('data-hp-act="extend"');
+        const ext = page({ ...w, extending: { dir: 'past', status: 'running', task: 'T0050' } });
+        expect(ext).toContain('Researched 1840–1955 · being extended into the past</span>');
+        expect(ext).not.toContain('data-hp-act="extend"');
+        expect(page({ ...w, extending: { dir: 'both', status: 'waiting', task: 'T0050' } })).toContain('Researched 1840–1955 · waiting for an answer</span>');
+    });
+
+    it('cs, de, pl: the label, the summary by number and the sentence', () => {
+        const { data, house, r } = withFamily();
+        r.window = { from: 1840, to: 1955, past: 'none', future: 'more' };
+        for (const [lang, label, summary, win] of [
+            ['cs', '· možná rodina', '1 možný příbuzný mimo strom', 'Zkoumáno 1840–1955 · dřív nic nenalezeno'],
+            ['de', '· vielleicht verwandt', '1 möglicher Verwandter außerhalb des Stammbaums', 'Untersucht 1840–1955 · früher nichts gefunden'],
+            ['pl', '· może rodzina', '1 możliwy krewny poza drzewem', 'Zbadano 1840–1955 · wcześniej nic nie znaleziono'],
+        ] as const) {
+            const html = buildHousePage(data, house, r, 'app', { ...app(), lang, app: { ...app().app, window: { canExtend: true } } });
+            expect(html, lang).toContain(label);
+            expect(html, lang).toContain(summary);
+            expect(html, lang).toContain(win);
+        }
+        const cs = getStringsForLang('cs').houses.page;
+        expect([cs.familySummary(3), cs.familySummary(5)]).toEqual(['3 možní příbuzní mimo strom', '5 možných příbuzných mimo strom']);
+        const pl = getStringsForLang('pl').houses.page;
+        expect([pl.familySummary(3), pl.familySummary(5)]).toEqual(['3 możliwi krewni poza drzewem', '5 możliwych krewnych poza drzewem']);
     });
 });

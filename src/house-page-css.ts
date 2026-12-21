@@ -133,6 +133,40 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-table td.hp-unk { font-style: italic; color: var(--text-faint); }
 .hp .hp-ext-rl { color: var(--text-faint); font-size: 12.5px; }
 .hp .hp-ext--out { font-style: italic; }
+/* a row off the tree that may be family (spec 145 T34 §2): its name opens its detail under the row, one at a time */
+.hp .hp-ext-btn { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.hp .hp-ext-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+.hp .hp-ext-rl--fam { color: var(--research); }
+.hp .hp-ext-chev { display: inline-block; margin-left: 1px; }
+.hp .hp-ext-btn[aria-expanded="true"] ~ .hp-ext-rl .hp-ext-chev { transform: rotate(90deg); }
+@media (hover: hover) { .hp .hp-ext-btn:hover .hp-ext-nm { text-decoration: underline dotted; text-underline-offset: 3px; } }
+@media (pointer: coarse) { .hp .hp-ext-btn { padding-block: 10px; margin-block: -10px; } }
+.hp .hp-table tr.is-open > td { background: var(--sel-fill); border-bottom-color: transparent; }
+.hp .hp-table tr.is-open > td:first-child { box-shadow: -10px 0 0 var(--sel-fill); }
+.hp .hp-table tr.is-open > td:last-child { box-shadow: 10px 0 0 var(--sel-fill); }
+.hp .hp-table tr.hp-dt > td { padding: 0; }
+.hp .hp-dt-box { padding: 2px 0 14px; background: var(--sel-fill); box-shadow: inset 0 -2px 0 var(--sel-line), -10px -2px 0 var(--sel-fill), 10px -2px 0 var(--sel-fill), -10px 0 0 var(--sel-line), 10px 0 0 var(--sel-line); font-size: 13.5px; }
+.hp .hp-dt-box .pp-facts { margin: 0; gap: 4px 14px; font-size: 13.5px; }
+.hp .hp-dt-m { display: block; font-size: 12.5px; color: var(--text-faint); }
+.hp .hp-dt-m .pp-link { color: var(--text-light); }
+.hp .hp-dt-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.hp .hp-dt-acts .pp-act { margin-top: 0; }
+.hp .hp-dt-note { margin: 8px 0 0; font-size: 12.5px; color: var(--text-faint); }
+.hp .hp-mini .research-ai-badge { margin-left: 6px; }
+@media (max-width: 640px) {
+    .hp .hp-table tr.is-open { background: var(--sel-fill); box-shadow: -10px 0 0 var(--sel-fill), 10px 0 0 var(--sel-fill); border-bottom-color: transparent; }
+    .hp .hp-table tr.is-open > td, .hp .hp-table tr.is-open > td:first-child, .hp .hp-table tr.is-open > td:last-child { background: none; box-shadow: none; }
+    .hp .hp-table tr.hp-dt { padding: 0; border-bottom: 0; }
+    .hp .hp-dt-box .pp-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .hp .hp-dt-box .pp-facts dd + dt { margin-top: 6px; }
+}
+@media print { .hp .hp-dt, .hp .hp-ext-chev { display: none !important; } }
+/* the years the house's research went through, under Holders (spec 145 T35 §6) */
+.hp .hp-win { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 8px 0 0; font-size: 13px; color: var(--text-light); }
+.hp .hp-win-acts { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+.hp .hp-win .hmap-act .research-ai-badge { margin-left: 5px; text-decoration: none; display: inline-block; }
+@media (pointer: coarse) { .hp .hp-win .hmap-act { min-height: 44px; } }
+@media print { .hp .hp-win { display: none !important; } }
 /* a row's sources by their numbers, each a link to the source in the list (spec 145 T33) */
 .hp .hp-cites { white-space: nowrap; }
 .hp a.hp-cite { position: relative; margin-left: 2px; font-family: var(--font-sans); font-size: 11px; font-weight: 600; line-height: 0; vertical-align: super; color: var(--accent-text); text-decoration: none; font-variant-numeric: tabular-nums; }

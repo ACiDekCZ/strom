@@ -28,7 +28,7 @@
 
 import type { HousePortraitSource, HouseUserData, PersonId, PlaceRecord, StromData } from './types.js';
 import type {
-    HouseCertainty, HouseEvent, HouseHolder, HouseMaterial, HouseNumberItem, HouseResearch, HouseResident, HouseSource, HouseState,
+    HouseCertainty, HouseEvent, HouseFamily, HouseHolder, HouseMaterial, HouseNumberItem, HouseResearch, HouseResident, HouseSource, HouseState,
     HouseLookImage, HouseManual, HouseUnknown,
 } from './house-bridge.js';
 import type { HouseStoryText } from './house-bridge.js';
@@ -46,7 +46,8 @@ import { getStringsForLang, joinAnd, type Language } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
 import { lifeEventLabel, coupleEventLabelIn } from './person-sources.js';
-import { researchSourceRef } from './research-link.js';
+import { researchSourceRef, researchTaskRef } from './research-link.js';
+import { researchBridgeActionLabel } from './ui/research-open-mark.js';
 import { safeHttpUrl } from './validation.js';
 import { asciiSlug } from './filenames.js';
 import { createdWithStromHtml, personPageDocumentShell } from './person-page.js';
@@ -110,6 +111,26 @@ export interface HousePageApp {
     materialThumb?: (sha: string) => string | null;
     /** A photo among House materials with the house's frame (spec 188 §8): the frame's centre "x% y%" its preview aims at; null: none. */
     materialFocus?: (m: HouseMaterial) => string | null;
+    /**
+     * A row off the tree that may be family (spec 145 T34 §2), only with `house.family`: its name opens its detail under
+     * the row. `canAct` a tree that can be changed (Reject); `agent` Follow up (`house.familyCheck`, the bridge's agent
+     * allowed); `link` Add to the tree… (`house.residentLink`); `inResearchCard` the person's card of the research has
+     * the hypothesis ("Show in What the research knows ›"); `rejected` hypotheses rejected here, not sent yet (Undo).
+     */
+    family?: {
+        canAct: boolean;
+        agent: boolean;
+        link: boolean;
+        inResearchCard?: (personId: PersonId, hypothesis: string) => boolean;
+        rejected?: ReadonlySet<string>;
+    };
+    /** The row (h…/r…) whose detail is open (one at a time, kept by the window). */
+    openRow?: string;
+    /**
+     * The years the house's research went through (spec 145 T35 §6), only with `house.window`: the sentence under
+     * Holders; `canExtend` Further back / forward (`house.extend`, a tree that can be changed, the bridge's agent allowed).
+     */
+    window?: { canExtend: boolean };
 }
 
 export interface HousePageOptions {
@@ -937,11 +958,142 @@ function holderName(c: Ctx, item: HouseHolder | HouseResident, personId: PersonI
     if (personId) {
         // The file names the living as its privacy does (from the tree), never by the research's name.
         const html = personHtml(c, personId, living && c.out ? '' : item.name);
-        if (html) return html;
+        if (html) return html + citeMarksHtml(c, item.sources);
     }
     // An output in italics, one legend above the tables (spec 145 T34 §5); the app keeps the label.
-    if (c.out) return `<span class="hp-ext hp-ext--out">${esc(item.name)}</span>`;
-    return `<span class="hp-ext">${esc(item.name)} <span class="hp-ext-rl">· ${esc(c.P.outsideTree)}</span></span>`;
+    if (c.out) return `<span class="hp-ext hp-ext--out">${esc(item.name)}</span>${citeMarksHtml(c, item.sources)}`;
+    // A research that knows the family of rows off the tree (spec 145 T34 §2): the name opens the row's detail.
+    if (c.opts.app?.family) {
+        const fam = familyOpen(c, item.family);
+        const open = c.opts.app.openRow === item.id;
+        return `<span class="hp-ext"><button type="button" class="hp-ext-btn" aria-expanded="${open}" aria-controls="hp-dt-${esc(item.id)}"`
+            + ` data-hp-row="${esc(item.id)}"><span class="hp-ext-nm">${esc(item.name)}</span></button>${citeMarksHtml(c, item.sources)}`
+            + ` <span class="hp-ext-rl${fam ? ' hp-ext-rl--fam' : ''}">· ${esc(fam ? c.P.maybeFamily : c.P.outsideTree)}`
+            + ' <span class="hp-ext-chev" aria-hidden="true">›</span></span></span>';
+    }
+    return `<span class="hp-ext">${esc(item.name)} <span class="hp-ext-rl">· ${esc(c.P.outsideTree)}</span></span>${citeMarksHtml(c, item.sources)}`;
+}
+
+/** A hypothesis of a row rejected: by the research, or here (sent once its Undo is gone). */
+function familyRejected(c: Ctx, f: HouseFamily): boolean {
+    return f.status === 'abandoned' || !!c.opts.app?.family?.rejected?.has(f.hypothesis);
+}
+
+/** A hypothesis the research refuted: still open, the research proposing to reject it. */
+const familyRefuted = (f: HouseFamily): boolean => f.proposal === 'abandon' || f.check.outcome === 'refuted';
+
+/** The row's hypothesis is open (not decided, rejected or refuted): "maybe family", counted in the summary. */
+function familyOpen(c: Ctx, f: HouseFamily | undefined): f is HouseFamily {
+    return !!f && f.status === 'open' && !familyRejected(c, f) && !familyRefuted(f);
+}
+
+/** The state of a hypothesis' follow-up in the words and tags of a house's research state (src/ui/house-state-ui.ts). */
+function familyCheckHtml(c: Ctx, f: HouseFamily): string {
+    const st = c.H.st;
+    const ck = f.check;
+    const code = researchTaskRef(ck.task);
+    const codeHtml = code ? `<span class="hs-code task-code">${esc(code)}</span>` : '';
+    let html: string;
+    switch (ck.status) {
+        case 'queued': html = `<span class="hs" data-state="queued">${esc(st.queued)}</span>${codeHtml}`; break;
+        case 'running': html = `<span class="hs" data-state="running"><span class="hs-pulse" aria-hidden="true"></span>${esc(st.running)}</span>${codeHtml}`; break;
+        case 'waiting':
+            // Its task waits for a person's answer: the question as an item of Awaiting action (the task's id).
+            html = `<span class="hs is-wait" data-state="waiting">${esc(st.waiting)}</span>`
+                + (code ? `<button type="button" class="hs-act house-answer" data-question="${esc(code)}">${esc(c.H.answer)}</button>` : '');
+            break;
+        case 'done':
+            html = `<span class="hs is-done" data-state="done"><span class="hs-ok" aria-hidden="true">✓</span>${esc(st.done(dayText(ck.at, c.lang)).trim())}</span>`;
+            break;
+        default: html = `<span class="hs is-text" data-state="none">${esc(c.P.check.none)}</span>`;
+    }
+    const outcome = ck.outcome ? `<span class="hs-note">${esc(c.P.check[ck.outcome])}</span>` : '';
+    const propose = familyRefuted(f) && !familyRejected(c, f) ? `<span class="hp-dt-m">${esc(c.P.check.propose)}</span>` : '';
+    return `<span class="hp-state">${html}${outcome}</span>${propose}`;
+}
+
+/**
+ * The detail of a row off the tree (spec 145 T34 §2), under the row: its sources with their numbers, the research's
+ * hypothesis (the app's sentence of the tie and how sure, to whom, based on what, the research's "why"), its
+ * follow-up, and the actions of a tree that can be changed. Only in the app with `house.family`.
+ */
+function houseRowDetailHtml(c: Ctx, item: HouseHolder | HouseResident): string {
+    const P = c.P;
+    const fam = c.opts.app?.family;
+    const facts: string[] = [];
+    const srcs = item.sources.map(s => { const cite = citeHtml(c, s); return cite ? cite + citeMarksHtml(c, [s]) : ''; }).filter(Boolean);
+    if (srcs.length) facts.push(`<dt>${esc(P.dt.sources)}</dt><dd>${srcs.join('<br>')}</dd>`);
+    const f = item.family;
+    const acts: string[] = [];
+    let note = '';
+    if (f) {
+        const rejected = familyRejected(c, f);
+        // The person of the hypothesis: one merged meanwhile is found by the research's ref it keeps; one gone says so.
+        const to = c.personOfRef(f.to);
+        const toHtml = to ? personHtml(c, to) : '';
+        const sentence = [P.familyRel[f.relation], f.certainty ? P.certainty[f.certainty] : ''].filter(Boolean).join(' · ');
+        const own = new Set(item.sources.map(s => sourceKey(c, s) ?? ''));
+        const based = f.sources.filter(s => !own.has(sourceKey(c, s) ?? '')).map(s => citeHtml(c, s)).filter(Boolean);
+        const meta = [toHtml ? `${esc(P.toPerson)} ${toHtml}` : '', based.length ? `${esc(P.basedOn)} ${based.join(', ')}` : ''].filter(Boolean);
+        facts.push(`<dt>${esc(P.dt.research)}</dt><dd>${esc(sentence)}`
+            + (meta.length ? `<span class="hp-dt-m">${meta.join(' · ')}</span>` : '')
+            + (toHtml ? '' : `<span class="hp-dt-m">${esc(P.personGone)}</span>`)
+            + (f.text ? `<span class="hp-dt-m">${esc(f.text)}</span>` : '') + '</dd>');
+        if (!rejected) facts.push(`<dt>${esc(P.dt.check)}</dt><dd>${familyCheckHtml(c, f)}</dd>`);
+        else note = `<p class="hp-dt-note">${esc(P.rejected)}</p>`;
+        const live = f.status === 'open' && !rejected;
+        const hyp = esc(f.hypothesis);
+        if (fam?.canAct && fam.agent && live && !familyRefuted(f) && f.check.status === 'none') {
+            acts.push(`<button type="button" class="hp-mini" data-hp-act="family-check" data-hp-row="${esc(item.id)}" data-hypothesis="${hyp}">`
+                + `${researchBridgeActionLabel(P.act.check, 'house-family-check')}</button>`);
+        }
+        if (fam?.canAct && fam.link) acts.push(`<button type="button" class="hp-mini" data-hp-act="family-add" data-hp-row="${esc(item.id)}">${esc(P.act.add)}</button>`);
+        if (fam?.canAct && live) {
+            acts.push(`<button type="button" class="hp-mini" data-hp-act="family-reject" data-hp-row="${esc(item.id)}" data-hypothesis="${hyp}">${esc(P.act.reject)}</button>`);
+        }
+        if (to && !rejected && fam?.inResearchCard?.(to, f.hypothesis)) {
+            acts.push(`<button type="button" class="pp-act" data-hp-act="family-card" data-hp-person="${esc(to)}" data-hypothesis="${hyp}">${esc(P.act.card)}</button>`);
+        }
+    } else if (fam?.canAct && fam.link) {
+        acts.push(`<button type="button" class="hp-mini" data-hp-act="family-add" data-hp-row="${esc(item.id)}">${esc(P.act.add)}</button>`);
+    }
+    return `<div class="hp-dt-box" id="hp-dt-${esc(item.id)}">${facts.length ? `<dl class="pp-facts">${facts.join('')}</dl>` : ''}${note}`
+        + (acts.length ? `<div class="hp-dt-acts">${acts.join('')}</div>` : '') + '</div>';
+}
+
+/** A row of the holders' or the residents' table, with its detail under it when it is the open one (spec 145 T34 §2). */
+function personRow(c: Ctx, v: HolderView<HouseHolder | HouseResident>, cells: string): string {
+    const open = !c.out && !v.personId && !!c.opts.app?.family && c.opts.app.openRow === v.item.id;
+    const row = `<tr id="hp-row-${esc(v.item.id)}"${open ? ' class="is-open"' : ''}><td class="hp-nmc">${holderName(c, v.item, v.personId, v.living)}</td>${cells}</tr>`;
+    return open ? `${row}<tr class="hp-dt"><td colspan="3">${houseRowDetailHtml(c, v.item)}</td></tr>` : row;
+}
+
+/** The open hypotheses of the house's rows off the tree (the residents' note says how many, spec 145 T34 §2). */
+function familyOpenCount(c: Ctx): number {
+    if (c.out || !c.opts.app?.family) return 0;
+    return [...holdersOf(c), ...residentsOf(c)].filter(v => !v.personId && familyOpen(c, v.item.family)).length;
+}
+
+/**
+ * "Researched 1840–1955" under Holders (spec 145 T35 §6), only in the app with `house.window` and a house whose
+ * history was researched: an edge with nothing further says so, a live extension says which way, Further back /
+ * forward (AI) where it may go further and nothing extends it.
+ */
+function houseWindowHtml(c: Ctx): string {
+    const w = c.app && c.opts.app?.window ? c.research?.window : undefined;
+    if (!w) return '';
+    const P = c.P;
+    const notes: string[] = [];
+    if (w.past === 'none' && w.future === 'none') notes.push(P.edgeBoth);
+    else if (w.past === 'none') notes.push(P.edgePast);
+    else if (w.future === 'none') notes.push(P.edgeFuture);
+    if (w.extending) notes.push(w.extending.status === 'waiting' ? c.H.st.waiting : P.extending[w.extending.dir]);
+    const can = !!c.opts.app?.window?.canExtend && !w.extending;
+    const link = (dir: 'past' | 'future', label: string): string =>
+        `<button type="button" class="hmap-act" data-hp-act="extend" data-dir="${dir}">${researchBridgeActionLabel(label, 'house-extend')}</button>`;
+    const acts = can ? [w.past === 'more' ? link('past', P.extendPast) : '', w.future === 'more' ? link('future', P.extendFuture) : ''].join('') : '';
+    return `<p class="hp-win"><span>${esc([P.window(w.from, w.to), ...notes].join(' · '))}</span>`
+        + (acts ? `<span class="hp-win-acts">${acts}</span>` : '') + '</p>';
 }
 
 interface HolderView<T> {
@@ -971,7 +1123,8 @@ function holdersTable(c: Ctx): string {
     let lastTo: number | null = null;
     for (const h of list) {
         const from = yearOf(h.item.from);
-        // A gap between two holders: "not known", see What is not known.
+        // A gap between two holders: "not known", see What is not known. None before the first (outside the
+        // research's window nothing was looked for, spec 145 T35 §6).
         if (!h.noYears && lastTo !== null && from !== null && from > lastTo) {
             rows.push(`<tr class="hp-gap"><td class="hp-unk">${esc(P.unknownHolder)}</td><td class="hp-y">${lastTo}–${from}</td>`
                 + `<td class="hp-unk">${c.research?.unknown.length ? `<a href="#${housePageSectionId('unknown')}">${esc(P.seeUnknown)}</a>` : ''}</td></tr>`);
@@ -980,21 +1133,21 @@ function holdersTable(c: Ctx): string {
         if (!h.noYears && to !== null) lastTo = to;
         const how = h.item.how ? esc(P.how[h.item.how]) : '';
         const origin = h.item.origin === 'import' ? ` ${tag('own', P.origin.own)}` : '';
-        rows.push(`<tr id="hp-row-${esc(h.item.id)}"><td class="hp-nmc">${holderName(c, h.item, h.personId, h.living)}${citeMarksHtml(c, h.item.sources)}</td>`
-            + `<td class="hp-y">${h.noYears ? '' : esc(yearsSpan(c, h.item.from, h.item.to))}</td><td class="hp-role">${how}${origin}</td></tr>`);
+        rows.push(personRow(c, h, `<td class="hp-y">${h.noYears ? '' : esc(yearsSpan(c, h.item.from, h.item.to))}</td><td class="hp-role">${how}${origin}</td>`));
     }
     return `<h3 class="hp-h3">${esc(P.holders)}</h3><table class="hp-table"><thead><tr><th>${esc(P.colHolder)}</th><th>${esc(P.colWhen)}</th>`
-        + `<th>${esc(P.colHow)}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+        + `<th>${esc(P.colHow)}</th></tr></thead><tbody>${rows.join('')}</tbody></table>${houseWindowHtml(c)}`;
 }
 
 function residentsTable(c: Ctx): string {
     const { P } = c;
     const list = residentsOf(c);
     if (!list.length) return '';
-    const rows = list.map(r => `<tr id="hp-row-${esc(r.item.id)}"><td class="hp-nmc">${holderName(c, r.item, r.personId, r.living)}${citeMarksHtml(c, r.item.sources)}</td>`
-        + `<td class="hp-role">${r.item.role ? esc(P.role[r.item.role]) : ''}</td>`
-        + `<td class="hp-y">${r.noYears ? '' : esc(yearsSpan(c, r.item.from, r.item.to))}</td></tr>`).join('');
-    return `<div class="hp-h3-row"><h3 class="hp-h3">${esc(P.residents)}</h3><span class="hp-sec-note">${esc(P.notOwner)}</span></div>`
+    const rows = list.map(r => personRow(c, r, `<td class="hp-role">${r.item.role ? esc(P.role[r.item.role]) : ''}</td>`
+        + `<td class="hp-y">${r.noYears ? '' : esc(yearsSpan(c, r.item.from, r.item.to))}</td>`)).join('');
+    const fam = familyOpenCount(c);
+    const note = fam ? `${P.notOwner} · ${P.familySummary(fam)}` : P.notOwner;
+    return `<div class="hp-h3-row"><h3 class="hp-h3">${esc(P.residents)}</h3><span class="hp-sec-note">${esc(note)}</span></div>`
         + `<table class="hp-table"><thead><tr><th>${esc(P.colResident)}</th><th>${esc(P.colRole)}</th><th>${esc(P.colWhen)}</th></tr></thead>`
         + `<tbody>${rows}</tbody></table>`;
 }
