@@ -144,7 +144,7 @@ test.describe('A house\'s source numbers (spec 145 T33)', () => {
         await row.locator('a.hp-cite[href="#hp-src-2"]').click();
         const src = win(page).locator('.hp-sr#hp-src-2');
         await expect(src).toHaveClass(/is-flash/);
-        await expect(src.locator('.hp-sr-back')).toHaveText('↩ Back to the row');
+        await expect(src.locator('.hp-sr-back')).toHaveText('↩\uFE0E Back to the row');
         await expect(src).toBeInViewport();
         await src.locator('.hp-sr-back').click();
         await expect(src.locator('.hp-sr-back')).toHaveCount(0);

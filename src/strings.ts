@@ -16817,7 +16817,7 @@ const stringsEN = {
             outsideTree: 'outside the tree',
             outLegend: 'Names in italics: people from the house\'s sources who are not in the family tree.',
             citeAria: (n: number, title: string) => `Source ${n}: ${title}`,
-            citeBack: '↩ Back to the row',
+            citeBack: '↩\uFE0E Back to the row',
             // spec 145 T34 §2: a row off the tree that may be family, its detail under the row (`house.family`).
             maybeFamily: 'maybe family',
             familySummary: (n: number) => `${nEn(n, 'possible relative', 'possible relatives')} outside the tree`,
@@ -32992,7 +32992,7 @@ const stringsCZ: StringsType = {
             outsideTree: 'mimo strom',
             outLegend: 'Jména kurzívou: lidé z pramenů domu, kteří nejsou v rodokmenu.',
             citeAria: (n: number, title: string) => `Pramen ${n}: ${title}`,
-            citeBack: '↩ Zpět k řádku',
+            citeBack: '↩\uFE0E Zpět k řádku',
             // spec 145 T34 §2: a row off the tree that may be family, its detail under the row (`house.family`).
             maybeFamily: 'možná rodina',
             familySummary: (n: number) => `${nCs(n, 'možný příbuzný', 'možní příbuzní', 'možných příbuzných')} mimo strom`,
@@ -49066,7 +49066,7 @@ const stringsDE: StringsType = {
             outsideTree: 'außerhalb des Stammbaums',
             outLegend: 'Namen kursiv: Personen aus den Quellen des Hauses, die nicht im Stammbaum sind.',
             citeAria: (n: number, title: string) => `Quelle ${n}: ${title}`,
-            citeBack: '↩ Zurück zur Zeile',
+            citeBack: '↩\uFE0E Zurück zur Zeile',
             // spec 145 T34 §2: a row off the tree that may be family, its detail under the row (`house.family`).
             maybeFamily: 'vielleicht verwandt',
             familySummary: (n: number) => `${n} ${n === 1 ? 'möglicher Verwandter' : 'mögliche Verwandte'} außerhalb des Stammbaums`,

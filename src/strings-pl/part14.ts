@@ -453,7 +453,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         storyAsked: 'Zadanie agenta, by napisać opowieść, jest na początku kolejki badania.',
         storyMoved: 'Zadanie już istniało; przesunęło się na początek kolejki badania.',
         // spec 145 T34 §2, T35 §6: a row's follow-up and its rejection, a house's research extended in time.
-        familyCheckToast: 'Dalsze badanie jest w kolejce badań.',
+        familyCheckToast: 'Dalsze badanie jest w kolejce badania.',
         familyRejected: '„Może rodzina” odrzucono.',
         // spec 145 T34 §3: "Add to the tree…" of a row off the tree, its dialog and its toast.
         add: {
@@ -486,7 +486,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         familyFindNone: (reason: string) => `Rodzina poza drzewem nie jest szukana: ${reason}.`,
         extendNotePast: (y: number) => `o jednego właściciela przed ${y}`,
         extendNoteFuture: (y: number) => `o jednego właściciela po ${y}`,
-        extendToast: (house: string, dir: 'past' | 'future' | 'both') => `Poszerzenie historii domu ${house} ${dir === 'past' ? 'w przeszłość' : dir === 'future' ? 'w przyszłość' : 'w obie strony'} jest w kolejce badań.`,
+        extendToast: (house: string, dir: 'past' | 'future' | 'both') => `Poszerzenie historii domu ${house} ${dir === 'past' ? 'w przeszłość' : dir === 'future' ? 'w przyszłość' : 'w obie strony'} jest w kolejce badania.`,
         errFamilyDone: 'Badanie już rozstrzygnęło tę hipotezę.',
         errFamilyRecent: 'Wiersz pochodzi z ostatnich 100 lat; badanie nie bada jego rodziny.',
         errUnresearched: 'Historia domu nie jest jeszcze zbadana.',
@@ -600,11 +600,11 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             outsideTree: 'spoza drzewa',
             outLegend: 'Imiona kursywą: osoby ze źródeł domu, których nie ma w drzewie.',
             citeAria: (n: number, title: string) => `Źródło ${n}: ${title}`,
-            citeBack: '↩ Wróć do wiersza',
+            citeBack: '↩\uFE0E Wróć do wiersza',
             // spec 145 T34 §2: a row off the tree that may be family, its detail under the row (`house.family`).
             maybeFamily: 'może rodzina',
             familySummary: (n: number) => `${nPl(n, 'możliwy krewny', 'możliwi krewni', 'możliwych krewnych')} poza drzewem`,
-            dt: { sources: 'Źródła', research: 'Badania', check: 'Dalsze badanie' },
+            dt: { sources: 'Źródła', research: 'Badanie', check: 'Dalsze badanie' },
             familyRel: { sibling: 'rodzeństwo', parent: 'rodzic', child: 'dziecko', partner: 'partner lub partnerka', relative: 'krewny' },
             certainty: { high: 'pewność wysoka', medium: 'pewność średnia', guess: 'przypuszczenie' },
             toPerson: 'do',
@@ -612,7 +612,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             check: { none: 'nie przeprowadzono', up: 'pewność wzrosła', down: 'pewność spadła', refuted: 'obalono', propose: 'badanie proponuje odrzucić' },
             rejected: '„może rodzina” odrzucono',
             personGone: 'osoby, której dotyczy hipoteza, nie ma już w drzewie',
-            act: { check: 'Zbadaj dalej', add: 'Dodaj do drzewa…', reject: 'Odrzuć', card: 'Pokaż w Co wiedzą badania ›' },
+            act: { check: 'Zbadaj dalej', add: 'Dodaj do drzewa…', reject: 'Odrzuć', card: 'Pokaż w „Co wie badanie” ›' },
             // spec 145 T35 §6: the years the house's research went through, under Holders (`house.window`).
             window: (a: number, b: number) => `Zbadano ${a}–${b}`,
             extendPast: 'Dalej w przeszłość',
