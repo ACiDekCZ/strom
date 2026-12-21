@@ -32,7 +32,11 @@ and drawn by these scripts (no real records, no photographs, no generated images
   `https://stromapp.info/ukazka/domy/`, the shots serve them from the folder). What the research writes of a house
   needs no consent; the person's request (`strom house request … --yes`, the mill researched and no. 5 queued) and
   the tree's `strom config set houses on --for-tree` run only in a person's build (`SHOWCASE_NO_ACCEPT=0`), never in
-  an agent's. Test: `node --test tools/ukazka/demo-houses.test.ts`.
+  an agent's. The mill shows the house page of spec 145 T33–T35: holders cite the land register, residents the register
+  of souls (folio, page: the numbers beside a row), a lease within another holder's years, and two people off the tree
+  the agent links to the family on a record (hypotheses, "maybe family"). A person's run adds the maid strom finds by the
+  family's surname, the check of the three (up, down, refuted), the refuted one rejected by the person and the window
+  of the research ("Researched 1801–1950", further back offered). Test: `node --test tools/ukazka/demo-houses.test.ts`.
 - In a sample, the family of the shots (`build-family.ts`, all 57 people with their portraits, register pages and
   sources) comes into the research as the app sends it: `family-ged.ts` writes it as a GEDCOM with the research's IDs
   (the people it already has), `strom sync … --apply` takes the rest; `build-ukazka.ts` fails when a person of the

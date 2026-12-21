@@ -5,6 +5,12 @@
 // the pictures (gen-houses.mjs: drawn, served from stromapp.info/ukazka/domy/ once published), the map link
 // (example.org); the house's point is the village's own point of the demo (family-data.ts), no building of a real place.
 //
+// The mill shows the house page of spec 145 T33–T35 too: each holder cites the land register and each resident the
+// register of souls with its folio or page (the numbers beside a row), a lease within Jan's holding (no false gap after
+// it), and those off the tree who may be of the family — the agent's two hypotheses on a record in any run; in a person's
+// run also the maid strom finds by the family's surname, the check of them (more likely, less likely, refuted) and the
+// refuted one rejected by the person, and the window the research went through ("Researched 1801–1950").
+//
 // build-demo.ts calls addHouses() once, after the places (the municipalities are place records then) and before the
 // lines. What the research writes of the houses (strom house add …) needs nobody's consent: written as the agent
 // (origin research) always. What makes the mill "researched" and puts no. 5 in the queue is the person's word —
@@ -51,6 +57,19 @@ interface HousesText {
   /** The task of its look that follows the mill's research (its look check: picture): the picture gone through, its
    * check closed (none: no more automatically), so the mill is researched (a person's run only). */
   lookSession: { check: string; result: string; summary: string; next: string };
+  /** The two sources of the mill's rows (spec 145 T33, the numbers beside a row): the land register's entry of the mill
+   * (its holders, a folio each) and the parish's register of souls (its residents, a page each). */
+  sources: { land: string; souls: string };
+  /** A holder within another's years (the lease of the mill inside Jan's holding): no false "not known" after it. */
+  lessee: string;
+  /** Those of its history off the tree who may be of the family (spec 145 T34): the brother of Jan's wife, a lodger the
+   * register of souls links to her (the agent's hypothesis, a record); a maid of the family's surname (strom's own find
+   * after the mill's research); the holder before the family, a kinsman by a misread contract (refuted, then rejected). */
+  kin: { name: string; text: string; up: string };
+  maid: { name: string; down: string };
+  holder0Kin: { text: string; refuted: string; decision: string };
+  /** The check of the mill's family (a person's run only): its session. */
+  checkSession: { result: string; summary: string; next: string };
 }
 
 const TEXT: Record<HousesLang, HousesText> = {
@@ -87,13 +106,31 @@ const TEXT: Record<HousesLang, HousesText> = {
       townSummary: "Obec Dolní Lhota: farnost a katastr, pozemkové knihy od roku 1850, kronika od roku 1923, tři pomístní jména, dva obrázky obce.",
       townNext: "Dům čp. 12 podle pozemkové knihy.",
       result: "Dějiny mlýna čp. 12: držitelé 1801–1950, čísla domu, požár 1868, podoba a co zůstává otevřené.",
-      summary: "Mlýn čp. 12 v Dolní Lhotě: pět držitelů od roku 1801, z toho čtyři Horákové; do roku 1805 čp. 9; požár 1868 a obnova 1869.",
+      summary: "Mlýn čp. 12 v Dolní Lhotě: pět držitelů od roku 1801, z toho čtyři Horákové, a nájemce 1875–1885; do roku 1805 čp. 9; požár 1868 a obnova 1869.",
       next: "Podoba mlýna: projít obrázek údolí pod vsí.",
     },
     lookSession: {
       check: "Obrázek údolí pod vsí ukazuje u potoka budovu s vodním kolem – mlýn čp. 12; fotografie z doby před požárem se nenašla.",
       result: "Podoba mlýna čp. 12: obrázek údolí ji potvrzuje; fotografie před požárem 1868 se nenašla.",
       summary: "Podoba mlýna čp. 12 ověřená obrázkem údolí; víc automaticky nejde.",
+      next: "Domy v Horní Lhotě: čp. 5.",
+    },
+    sources: { land: "Pozemková kniha Dolní Lhota, vložka čp. 12", souls: "Soupis duší farnosti Dolní Lhota 1850–1900" },
+    lessee: "Kvido Kvasnica",
+    kin: {
+      name: "Tomáš Dvořák",
+      text: "Soupis duší 1870 ho u čp. 12 vede jako švagra hospodáře, bratra jeho ženy Anny.",
+      up: "Soupis duší 1880 ho vede v Horní Lhotě s poznámkou „bratr mlynářky z čp. 12“.",
+    },
+    maid: { name: "Ludmila Horáková", down: "Farní matriky ji s rodinou mlynáře nespojují; služka přišla z Horní Lhoty, kde je to příjmení časté." },
+    holder0Kin: {
+      text: "Rejstřík kupních smluv nazývá kupce mlýna v roce 1832 příbuzným prodávajícího.",
+      refuted: "Celé znění smlouvy z roku 1832 píše „soused“, ne „příbuzný“; rejstřík slovo přečetl špatně.",
+      decision: "Smlouva píše soused, ne příbuzný.",
+    },
+    checkSession: {
+      result: "Rodina mlýna čp. 12 mimo strom: tři možní příbuzní prověření v soupisu duší a v pozemkové knize.",
+      summary: "Tomáš Dvořák je nejspíš bratr Anny Dvořákové (jistota vysoká); u Ludmily Horákové jistota snížena; Ambrož Vochomůrka příbuzný nebyl.",
       next: "Domy v Horní Lhotě: čp. 5.",
     },
   },
@@ -130,13 +167,31 @@ const TEXT: Record<HousesLang, HousesText> = {
       townSummary: "Thornbury: the parish, court rolls from 1850, the parish magazine from 1923, three field names, two pictures of the place.",
       townNext: "The house no. 12 from the court rolls.",
       result: "The history of the mill no. 12: holders 1801–1950, its numbers, the fire of 1868, its look and what stays open.",
-      summary: "The mill no. 12 at Thornbury: five holders since 1801, four of them Hartleys; no. 9 until 1805; the fire of 1868 and the rebuilding in 1869.",
+      summary: "The mill no. 12 at Thornbury: five holders since 1801, four of them Hartleys, and a lessee 1875–1885; no. 9 until 1805; the fire of 1868 and the rebuilding in 1869.",
       next: "The look of the mill: the picture of the valley below the village.",
     },
     lookSession: {
       check: "The picture of the valley below the village shows a building with a water wheel by the brook — the mill no. 12; no photograph from before the fire was found.",
       result: "The look of the mill no. 12: the picture of the valley bears it out; no photograph from before the fire of 1868 was found.",
       summary: "The look of the mill no. 12 checked against the picture of the valley; nothing more to be had automatically.",
+      next: "The houses of Oakley: no. 5.",
+    },
+    sources: { land: "Court rolls of Thornbury, entries for the mill no. 12", souls: "Thornbury parish visiting book 1850–1900" },
+    lessee: "Arthur Pike",
+    kin: {
+      name: "Thomas Dawson",
+      text: "The visiting book of 1870 lists him at no. 12 as the householder's brother-in-law, the brother of his wife Ann.",
+      up: "The visiting book of 1880 lists him at Oakley with the note “brother of the miller's wife at no. 12”.",
+    },
+    maid: { name: "Mary Hartley", down: "The parish registers do not link her to the miller's family; the maid came from Oakley, where the surname is common." },
+    holder0Kin: {
+      text: "The index of the court rolls calls the mill's buyer a kinsman of the seller in 1832.",
+      refuted: "The full entry of 1832 reads “neighbour”, not “kinsman”; the index misread the word.",
+      decision: "The entry reads neighbour, not kinsman.",
+    },
+    checkSession: {
+      result: "The family of the mill no. 12 off the tree: three possible relatives checked in the visiting book and the court rolls.",
+      summary: "Thomas Dawson is most likely Ann Dawson's brother (certainty high); Mary Hartley less likely; Joseph Lane was no kinsman.",
       next: "The houses of Oakley: no. 5.",
     },
   },
@@ -173,13 +228,31 @@ const TEXT: Record<HousesLang, HousesText> = {
       townSummary: "Oberndorf: Pfarrei und Gemarkung, Grundbücher ab 1850, Chronik ab 1923, drei Flurnamen, zwei Bilder des Ortes.",
       townNext: "Das Haus Nr. 12 nach dem Grundbuch.",
       result: "Geschichte der Mühle Nr. 12: Besitzer 1801–1950, Hausnummern, Brand 1868, Aussehen und was offen bleibt.",
-      summary: "Die Mühle Nr. 12 in Oberndorf: fünf Besitzer seit 1801, davon vier Weber; bis 1805 Nr. 9; Brand 1868 und Wiederaufbau 1869.",
+      summary: "Die Mühle Nr. 12 in Oberndorf: fünf Besitzer seit 1801, davon vier Weber, und ein Pächter 1875–1885; bis 1805 Nr. 9; Brand 1868 und Wiederaufbau 1869.",
       next: "Aussehen der Mühle: das Bild des Tals unterhalb des Dorfes durchgehen.",
     },
     lookSession: {
       check: "Das Bild des Tals unterhalb des Dorfes zeigt am Bach ein Gebäude mit Wasserrad – die Mühle Nr. 12; ein Foto aus der Zeit vor dem Brand fand sich nicht.",
       result: "Aussehen der Mühle Nr. 12: das Bild des Tals bestätigt es; ein Foto vor dem Brand 1868 fand sich nicht.",
       summary: "Aussehen der Mühle Nr. 12 am Bild des Tals geprüft; mehr geht nicht automatisch.",
+      next: "Die Häuser in Unterdorf: Nr. 5.",
+    },
+    sources: { land: "Grundbuch Oberndorf, Blatt Haus Nr. 12", souls: "Seelenbuch der Pfarrei Oberndorf 1850–1900" },
+    lessee: "Georg Lang",
+    kin: {
+      name: "Thomas Bauer",
+      text: "Das Seelenbuch 1870 führt ihn bei Nr. 12 als Schwager des Hausherrn, Bruder seiner Frau Anna.",
+      up: "Das Seelenbuch 1880 führt ihn in Unterdorf mit dem Vermerk „Bruder der Müllerin von Nr. 12“.",
+    },
+    maid: { name: "Maria Weber", down: "Die Kirchenbücher verbinden sie nicht mit der Familie des Müllers; die Magd kam aus Unterdorf, wo der Name häufig ist." },
+    holder0Kin: {
+      text: "Das Kaufregister von 1832 nennt den Käufer der Mühle einen Vetter des Vorbesitzers.",
+      refuted: "Der volle Wortlaut des Vertrags von 1832 sagt „Nachbar“, nicht „Vetter“; das Kaufregister hat das Wort falsch gelesen.",
+      decision: "Der Vertrag sagt Nachbar, nicht Vetter.",
+    },
+    checkSession: {
+      result: "Die Familie der Mühle Nr. 12 außerhalb des Stammbaums: drei mögliche Verwandte im Seelenbuch und im Grundbuch geprüft.",
+      summary: "Thomas Bauer ist wohl der Bruder von Anna Bauer (Sicherheit hoch); Maria Weber weniger wahrscheinlich; Jakob Haas war kein Verwandter.",
       next: "Die Häuser in Unterdorf: Nr. 5.",
     },
   },
@@ -216,7 +289,7 @@ const TEXT: Record<HousesLang, HousesText> = {
       townSummary: "Wierzbno Dolne: parafia i obręb, księgi hipoteczne od 1850 r., kronika od 1923 r., trzy nazwy terenowe, dwa obrazy wsi.",
       townNext: "Dom nr 12 według księgi hipotecznej.",
       result: "Dzieje młyna nr 12: właściciele 1801–1950, numery domu, pożar 1868, wygląd i to, co pozostaje otwarte.",
-      summary: "Młyn nr 12 w Wierzbnie Dolnym: pięciu właścicieli od 1801 r., w tym czterech Jaworskich; do 1805 r. nr 9; pożar 1868 i odbudowa 1869.",
+      summary: "Młyn nr 12 w Wierzbnie Dolnym: pięciu właścicieli od 1801 r., w tym czterech Jaworskich, i dzierżawca 1875–1885; do 1805 r. nr 9; pożar 1868 i odbudowa 1869.",
       next: "Wygląd młyna: przejrzeć obraz doliny poniżej wsi.",
     },
     lookSession: {
@@ -225,10 +298,36 @@ const TEXT: Record<HousesLang, HousesText> = {
       summary: "Wygląd młyna nr 12 sprawdzony z obrazem doliny; więcej automatycznie się nie da.",
       next: "Domy w Wierzbnie Górnym: nr 5.",
     },
+    sources: { land: "Księga hipoteczna Wierzbno Dolne, karta domu nr 12", souls: "Liber status animarum parafii Wierzbno Dolne 1850–1900" },
+    lessee: "Kazimierz Wrzos",
+    kin: {
+      name: "Tomasz Dudek",
+      text: "Liber status animarum z 1870 r. wpisuje go pod nr 12 jako szwagra gospodarza, brata jego żony Anny.",
+      up: "Liber status animarum z 1880 r. wpisuje go w Wierzbnie Górnym z uwagą „brat młynarki z nr 12”.",
+    },
+    maid: { name: "Ludmiła Jaworska", down: "Księgi parafialne nie łączą jej z rodziną młynarza; służąca przyszła z Wierzbna Górnego, gdzie to nazwisko jest częste." },
+    holder0Kin: {
+      text: "Rejestr umów kupna nazywa kupującego młyn w 1832 r. krewnym sprzedającego.",
+      refuted: "Pełna treść umowy z 1832 r. mówi „sąsiad”, nie „krewny”; rejestr źle odczytał słowo.",
+      decision: "Umowa mówi sąsiad, nie krewny.",
+    },
+    checkSession: {
+      result: "Rodzina młyna nr 12 spoza drzewa: troje możliwych krewnych sprawdzonych w liber status animarum i księdze hipotecznej.",
+      summary: "Tomasz Dudek to najpewniej brat Anny Dudek (pewność wysoka); Ludmiła Jaworska mniej prawdopodobna; Jakub Kubiakowski nie był krewnym.",
+      next: "Domy w Wierzbnie Górnym: nr 5.",
+    },
   },
 };
 
 type J = Record<string, unknown>;
+/** A holder or resident of a house as strom house show gives it, with the hypothesis of its family beside it. */
+interface FamilyRow { id: string; family?: { hypothesis?: string; check?: { task?: string } } }
+/** The first ID of a kind (S, H…) in a command's JSON answer. */
+function idIn(j: J, prefix: string): string {
+  const seen = JSON.stringify(j).match(new RegExp(`"id":"(${prefix}\\d{4,})"`));
+  if (!seen) throw new Error(`no ${prefix}… in ${JSON.stringify(j).slice(0, 300)}`);
+  return seen[1]!;
+}
 export interface HousesCtx {
   lang: HousesLang;
   /** strom in the demo research (build-demo.ts), its JSON answer (the data itself, no envelope): as the person (no agent's mark). */
@@ -309,6 +408,10 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
 
   // the mill
   const holder0 = T.holder0;
+  // the mill's rows (h…/r…) and hypotheses (H…) the check of its family speaks of
+  const rows: { holder0?: string; kin?: string; maid?: string } = {};
+  const hypo: { kin?: string; holder0?: string } = {};
+  const src: { land?: string; souls?: string } = {};
   const millDone = session(asked.task, () => {
     item("name", "--name", T.name);
     item("number", "--number", "9", "--until", "1805", "--certainty", "high");
@@ -317,14 +420,32 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
     item("event", "--kind", "renumber", "--date", "1805", "--text", T.events.renumber, "--certainty", "high");
     item("event", "--kind", "fire", "--date", "1868-05", "--text", T.events.fire, "--certainty", "high");
     item("event", "--kind", "rebuilt", "--date", "1869", "--text", T.events.rebuilt, "--certainty", "medium");
-    item("holder", "--name", holder0, "--since", "1801", "--until", "1832", "--how", "purchase", "--certainty", "medium");
-    item("holder", "--name", name("matej"), "--person", c.P.matej!, "--since", "1832", "--until", "1863", "--how", "purchase", "--certainty", "high");
-    item("holder", "--name", name("jan"), "--person", c.P.jan!, "--since", "1863", "--until", "1894", "--how", "inheritance", "--certainty", "high");
-    item("holder", "--name", name("vaclav"), "--person", c.P.vaclav!, "--since", "1894", "--until", "1932", "--how", "inheritance", "--certainty", "high");
-    item("holder", "--name", name("josef"), "--person", c.P.josef!, "--since", "1932", "--until", "1950", "--how", "inheritance", "--certainty", "medium");
-    item("resident", "--name", name("jan"), "--person", c.P.jan!, "--role", "retired", "--since", "1894", "--until", "1902");
-    item("resident", "--name", T.servant, "--role", "servant", "--since", "1880", "--until", "1880");
-    item("resident", "--name", T.lodger, "--role", "lodger", "--since", "1900", "--until", "1904");
+    // the sources of its rows (spec 145 T33): the land register's entry of the mill for its holders, the parish's
+    // register of souls for its residents — the app numbers them in the house's list of sources, each row its number
+    const land = src.land = idIn(agent("source", "add", T.sources.land, "--kind", "land", "--information", "primary", "--url", `https://example.org/land/${c.lang}/12`), "S");
+    const souls = src.souls = idIn(agent("source", "add", T.sources.souls, "--kind", "church", "--information", "secondary"), "S");
+    const fol = (n: number) => ["--source", land, "--locator", `fol. ${n}`];
+    const pag = (n: number) => ["--source", souls, "--locator", `pag. ${n}`];
+    const row = (j: J) => { const x = j.item; if (typeof x !== "string") throw new Error(`no item in ${JSON.stringify(j).slice(0, 200)}`); return x; };
+    rows.holder0 = row(item("holder", "--name", holder0, "--since", "1801", "--until", "1832", "--how", "purchase", "--certainty", "medium", ...fol(3)));
+    item("holder", "--name", name("matej"), "--person", c.P.matej!, "--since", "1832", "--until", "1863", "--how", "purchase", "--certainty", "high", ...fol(3));
+    item("holder", "--name", name("jan"), "--person", c.P.jan!, "--since", "1863", "--until", "1894", "--how", "inheritance", "--certainty", "high", ...fol(7));
+    // the lease within Jan's holding: the app counts a gap from the latest end so far, no "not known 1885–1894"
+    item("holder", "--name", T.lessee, "--since", "1875", "--until", "1885", "--how", "other", "--certainty", "medium", ...fol(9));
+    item("holder", "--name", name("vaclav"), "--person", c.P.vaclav!, "--since", "1894", "--until", "1932", "--how", "inheritance", "--certainty", "high", ...fol(12));
+    item("holder", "--name", name("josef"), "--person", c.P.josef!, "--since", "1932", "--until", "1950", "--how", "inheritance", "--certainty", "medium", ...fol(18));
+    item("resident", "--name", name("jan"), "--person", c.P.jan!, "--role", "retired", "--since", "1894", "--until", "1902", ...pag(96));
+    rows.kin = row(item("resident", "--name", T.kin.name, "--role", "lodger", "--since", "1866", "--until", "1871", ...pag(41)));
+    item("resident", "--name", T.servant, "--role", "servant", "--since", "1880", "--until", "1880", ...pag(77));
+    // of the family's surname: strom finds her itself once the mill's history is done (a person's run)
+    rows.maid = row(item("resident", "--name", T.maid.name, "--role", "servant", "--since", "1884", "--until", "1886", ...pag(83)));
+    item("resident", "--name", T.lodger, "--role", "lodger", "--since", "1900", "--until", "1904", ...pag(98));
+    // the agent's own (spec 145 T34): a record links someone off the tree to a person of the tree — a hypothesis the
+    // person decides, never a new person of the tree
+    hypo.kin = idIn(agent("house", "family", "add", ...mill, "--item", rows.kin, "--to", c.P.annaD!, "--relation", "sibling", "--certainty", "medium",
+      "--text", T.kin.text, ...pag(41)), "H");
+    hypo.holder0 = idIn(agent("house", "family", "add", ...mill, "--item", rows.holder0, "--to", c.P.matej!, "--relation", "relative", "--certainty", "guess",
+      "--text", T.holder0Kin.text, ...fol(3)), "H");
     item("location", `--lat=${c.home[0]}`, `--lon=${c.home[1]}`, "--how", "description", "--certainty", "guess");
     item("map", "--kind", "ortho", "--url", `https://example.org/maps/${c.lang}/mill`, "--manual", "--label", T.map);
     item("look", "--text", T.look, "--certainty", "medium", "--image", pictureUrl("mill"), "--license", PICTURES_LICENCE, "--credit", T.credit);
@@ -349,6 +470,26 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
   // 1.38, spec 145 T1); while that one is open the mill is queued, not researched — so it is done too, the check closed
   const look = millDone?.look;
   if (look) session(look, () => item("look-check", "--next", "none", "--text", T.lookSession.check), T.lookSession.result, T.lookSession.summary, T.lookSession.next);
+
+  // the mill's history done, strom found the maid of the family's surname itself and raised the check of the mill's
+  // family (spec 145 T34): the agent reads the records of each in its session — the brother-in-law more likely, the
+  // maid less, the holder before the family refuted — and the person rejects the refuted one, as strom proposes
+  if (c.consent) {
+    const shown = (c.strom("house", "show", ...mill).house ?? {}) as { holders?: FamilyRow[]; residents?: FamilyRow[] };
+    const fam = [...(shown.holders ?? []), ...(shown.residents ?? [])].filter((x) => x.family?.hypothesis);
+    const check = fam.find((x) => x.family!.check?.task)?.family!.check!.task;
+    if (check) {
+      session(check, () => {
+        for (const x of fam.filter((f) => f.family!.check?.task === check)) {
+          const said = x.id === rows.kin ? ["--outcome", "up", "--certainty", "high", "--text", T.kin.up, "--source", src.souls!, "--locator", "pag. 77"]
+            : x.id === rows.holder0 ? ["--outcome", "refuted", "--certainty", "guess", "--text", T.holder0Kin.refuted, "--source", src.land!, "--locator", "fol. 3"]
+            : ["--outcome", "down", "--certainty", "guess", "--text", T.maid.down];
+          agent("house", "family", "result", x.family!.hypothesis!, ...said);
+        }
+      }, T.checkSession.result, T.checkSession.summary, T.checkSession.next);
+      if (hypo.holder0) person("hypothesis", "decide", hypo.holder0, "--proposed");
+    }
+  }
 
   // the house of the other village: asked for too, its task in the queue in its place (not first)
   if (c.consent) {
