@@ -16444,7 +16444,7 @@ const stringsEN = {
         splitSendFailed: (reason: string) => `The answer did not reach the research: ${reason}`,
         terms: 'Terms',
         glossary: [
-            { term: 'ancestors’ houses', text: 'houses where the home person (the person in the tree’s centre) or a direct ancestor lived' },
+            { term: 'ancestors’ houses', text: 'houses where the person in the tree’s centre or a direct ancestor lived; with another person in the centre, also those of the tree’s default person' },
             { term: 'houses of a line', text: 'houses of the people of one research line, with the line’s mark and name' },
             { term: 'farmstead', text: 'a holding with its fields; the holder could sell it or hand it on' },
             { term: 'cottager', text: 'the holder of a smaller holding (a cottage) with little land' },
@@ -32733,7 +32733,7 @@ const stringsCZ: StringsType = {
         splitSendFailed: (reason: string) => `Odpověď se do výzkumu nedostala: ${reason}`,
         terms: 'Pojmy',
         glossary: [
-            { term: 'domy předků', text: 'domy, kde žila domovská osoba (osoba ve středu stromu) nebo její přímý předek' },
+            { term: 'domy předků', text: 'domy, kde žila osoba ve středu stromu nebo její přímý předek; je-li ve středu někdo jiný, na výběr jsou i domy předků výchozí osoby stromu' },
             { term: 'domy linie', text: 'domy lidí jedné linie výzkumu, se značkou a jménem linie' },
             { term: 'grunt', text: 'usedlost s polností; držitel ji mohl prodat nebo předat' },
             { term: 'chalupník', text: 'držitel menší usedlosti (chalupy) s malou výměrou' },
@@ -48887,7 +48887,7 @@ const stringsDE: StringsType = {
         splitSendFailed: (reason: string) => `Die Antwort hat die Forschung nicht erreicht: ${reason}`,
         terms: 'Begriffe',
         glossary: [
-            { term: 'Häuser der Vorfahren', text: 'Häuser, in denen die Ausgangsperson (die Person in der Mitte des Stammbaums) oder ein direkter Vorfahre lebte' },
+            { term: 'Häuser der Vorfahren', text: 'Häuser, in denen die Person in der Mitte des Stammbaums oder ein direkter Vorfahre lebte; steht jemand anderes in der Mitte, auch die der Standardperson des Stammbaums' },
             { term: 'Häuser der Linie', text: 'Häuser der Personen einer Forschungslinie, mit Zeichen und Namen der Linie' },
             { term: 'Hof', text: 'Anwesen mit Feldern; der Besitzer konnte es verkaufen oder übergeben' },
             { term: 'Häusler', text: 'Besitzer eines kleineren Anwesens (Häusel) mit wenig Grund' },

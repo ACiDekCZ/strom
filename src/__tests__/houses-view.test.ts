@@ -45,6 +45,14 @@ describe('the view "Ancestors\' houses"', () => {
         expect(ids(ALL, null)).toEqual(houses.map(h => h.id).sort());
     });
 
+    it('the home person\'s view shows the ancestors of the person given for it, and is not the chosen person\'s view (1221)', () => {
+        const lines = (): never => { throw new Error('no lines for ancestors'); };
+        const home: HousesView = { kind: 'home' };
+        const s = housesViewSet(data, home, 'radhost' as PersonId, lines);
+        expect(houses.filter(h => houseInView(h, home, s)).map(h => h.id).sort()).toEqual(['belokamen|16', 'hvozdnice|5']);
+        expect(sameHousesView(home, ANCESTORS)).toBe(false);
+    });
+
     it('housesViewSet works the set out for the view (none for "All houses")', () => {
         const lines = (): never => { throw new Error('no lines for ancestors'); };
         expect([...housesViewSet(data, ANCESTORS, 'radhost' as PersonId, lines)!].sort()).toEqual([...set!].sort());

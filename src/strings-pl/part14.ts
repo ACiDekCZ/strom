@@ -176,7 +176,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         splitSendFailed: (reason: string) => `Odpowiedź nie dotarła do badania: ${reason}`,
         terms: 'Pojęcia',
         glossary: [
-            { term: 'domy przodków', text: 'domy, w których mieszkała osoba główna (osoba w środku drzewa) lub jej bezpośredni przodek' },
+            { term: 'domy przodków', text: 'domy, w których mieszkała osoba w środku drzewa lub jej bezpośredni przodek; gdy w środku jest ktoś inny, do wyboru są też domy przodków osoby domyślnej drzewa' },
             { term: 'domy linii', text: 'domy osób jednej linii badania, ze znakiem i nazwą linii' },
             { term: 'gospodarstwo', text: 'zagroda z polami; posiadacz mógł ją sprzedać lub przekazać' },
             { term: 'chałupnik', text: 'posiadacz mniejszej zagrody (chałupy) z niewielką ilością ziemi' },

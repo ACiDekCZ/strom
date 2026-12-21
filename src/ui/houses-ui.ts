@@ -26,6 +26,7 @@ import {
 } from '../houses-view.js';
 import { encodeHousesView, housesViewMemoryKey, loadHousesView, parseHousesView, saveHousesView } from '../houses-view-memory.js';
 import { TreeRenderer } from '../renderer.js';
+import { resolveDefaultTarget } from './default-focus.js';
 import { researchLinesOf, selectionLines } from './table-view/table-research.js';
 import { researchTableLive } from './research-ui.js';
 import { directionGlyph } from './research-directions-ui.js';
@@ -196,6 +197,8 @@ interface HousesWindowState {
     view: HousesView;
     /** The home person of "Ancestors' houses" (the person in the tree's centre, or the one the opener gave). */
     homeId: PersonId | null;
+    /** The tree's home person (the target of ⌂) while it is not `homeId`: "Show" offers their ancestors' houses too (1221). */
+    mainId: PersonId | null;
     /** The home person came from the opener (a person's page): a redraw keeps it. */
     homeGiven: boolean;
     /**
@@ -219,7 +222,7 @@ function freshState(parent: string | null): HousesWindowState {
         houses: [], byId: new Map(), texts: new Map(),
         open: new Set(), allRecords: new Set(), closedTowns: new Set(), moreOpen: new Set(), shown: new Map(),
         observer: null, closeMenu: null, pics: false,
-        view: { kind: 'ancestors' }, homeId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null,
+        view: { kind: 'ancestors' }, homeId: null, mainId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null,
     };
 }
 
@@ -240,7 +243,7 @@ function lineGlyph(l: ResearchLine): string {
  */
 function housesViewNames(view: HousesView, home: string, lines: readonly ResearchLine[]): { option: string; among: string; gen: string; short: string; note: string } | null {
     const V = strings.houses.view;
-    if (view.kind === 'ancestors') {
+    if (view.kind === 'ancestors' || view.kind === 'home') {
         return { option: V.ancestors(home || '–'), among: V.among.ancestors(home), gen: V.gen.ancestors(home), short: V.short.ancestors, note: V.note.ancestors };
     }
     if (view.kind === 'line') {
@@ -300,12 +303,13 @@ export const housesMethods = uiModule({
         // The view (spec 145 T31 §1): the one remembered for this tree, its people worked out once here.
         state.homeGiven = !!opts.home && !!data.persons[opts.home];
         state.homeId = state.homeGiven ? opts.home! : this.housesHomeNow();
+        state.mainId = this.housesMainNow(state.homeId);
         const treeId = DataManager.getCurrentTreeId() ?? null;
         let remembered: string | null = null;
         try { remembered = treeId ? housesViewStorage()?.getItem(housesViewMemoryKey(treeId)) ?? null : null; } catch { /* none */ }
         const keep = parseHousesView(remembered);
         state.lines = this.housesOfferedLines(data, keep?.kind === 'line' ? keep.lineId : null);
-        state.view = loadHousesView(housesViewStorage(), treeId, state.lines.map(l => l.id));
+        state.view = loadHousesView(housesViewStorage(), treeId, state.lines.map(l => l.id), !!state.mainId);
         this.computeHousesViewSet(data);
         // Opened from elsewhere on a house (or a town) outside the view: every house for this opening only, and a word on it.
         if (state.view.kind !== 'all') {
@@ -418,6 +422,13 @@ export const housesMethods = uiModule({
         return p && !p.isPlaceholder ? p.id : null;
     },
 
+    /** The tree's home person (the target of ⌂, src/default-person.ts) when it is another one than `chosen`; else null (1221). */
+    housesMainNow(chosen: PersonId | null): PersonId | null {
+        const id = resolveDefaultTarget()?.id;
+        const p = id && id !== chosen ? DataManager.getData().persons[id] : undefined;
+        return p && !p.isPlaceholder ? p.id : null;
+    },
+
     /**
      * The research lines "Show" offers (spec 145 T31 §1.3): a tree with the research (its bridge, or the research
      * off, spec 172: the lines of its file) whose file has lines; an ended one only when `keep` (the one chosen).
@@ -434,7 +445,7 @@ export const housesMethods = uiModule({
     computeHousesViewSet(data: StromData): void {
         if (!state) return;
         const view = state.view;
-        state.viewSet = housesViewSet(data, view, state.homeId, () => {
+        state.viewSet = housesViewSet(data, view, view.kind === 'home' ? state.mainId : state.homeId, () => {
             let places = null;
             try { places = researchTableLive().places ?? null; } catch { /* the file's lines */ }
             return researchLinesOf(data, places);
@@ -453,24 +464,24 @@ export const housesMethods = uiModule({
         this.renderHousesList();
     },
 
-    /** The options of "Show": the ancestors' houses, the research lines (with the research), every house. */
+    /** The options of "Show": the ancestors' houses (the chosen person's, and the home person's when another), the research lines (with the research), every house. */
     renderHousesViewSelect(): void {
         const sel = document.getElementById('houses-view') as HTMLSelectElement | null;
         if (!state || !sel) return;
         const V = strings.houses.view;
-        const data = DataManager.getData();
-        const home = state.homeId ? data.persons[state.homeId] : undefined;
-        const homeName = home ? shownName(home) : '';
+        const homeName = this.housesHomeName({ kind: 'ancestors' });
         const opt = (value: string, label: string): string => `<option value="${this.escapeHtml(value)}">${this.escapeHtml(label)}</option>`;
         const lines = state.lines.map(l => opt(encodeHousesView({ kind: 'line', lineId: l.id }), housesViewNames({ kind: 'line', lineId: l.id }, homeName, state!.lines)!.option));
         sel.innerHTML = opt('ancestors', V.ancestors(homeName || '–'))
+            + (state.mainId ? opt('home', V.ancestors(this.housesHomeName({ kind: 'home' }))) : '')
             + (lines.length ? `<optgroup label="${this.escapeHtml(V.linesGroup)}">${lines.join('')}</optgroup>` : '')
             + opt('all', V.all);
     },
 
-    /** The home person's name ('' without one). */
-    housesHomeName(): string {
-        const home = state?.homeId ? DataManager.getData().persons[state.homeId] : undefined;
+    /** The name of the person whose ancestors a view shows (by default the window's view; '' without one). */
+    housesHomeName(view?: HousesView): string {
+        const id = (view ?? state?.view)?.kind === 'home' ? state?.mainId : state?.homeId;
+        const home = id ? DataManager.getData().persons[id] : undefined;
         return home ? shownName(home) : '';
     },
 
@@ -721,7 +732,7 @@ export const housesMethods = uiModule({
         const note = document.getElementById('houses-scope-note');
         if (note) {
             const scope = state.scopeNote;
-            const was = scope ? housesViewNames(scope.was, this.housesHomeName(), state.lines) : null;
+            const was = scope ? housesViewNames(scope.was, this.housesHomeName(scope.was), state.lines) : null;
             if (scope && was) {
                 const house = scope.house ? state.byId.get(scope.house) : undefined;
                 const town = scope.town ? state.houses.find(h => h.townKey === scope.town)?.ref.town ?? scope.town : '';
@@ -761,7 +772,7 @@ export const housesMethods = uiModule({
             // The view has no house at all (spec 145 T31 §1.6): say so, and offer every house.
             if (view.kind !== 'all' && state.viewCount === 0) {
                 const line = view.kind === 'line' ? state.lines.find(l => l.id === view.lineId) : undefined;
-                const text = view.kind === 'ancestors'
+                const text = view.kind === 'ancestors' || view.kind === 'home'
                     ? (viewSet ? V.emptyAncestors(this.housesHomeName()) : V.emptyNoHome)
                     : V.emptyLine(line ? lineGlyph(line) : '·', line ? (line.name || line.id) : (view.kind === 'line' ? view.lineId : ''));
                 list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
@@ -2098,6 +2109,12 @@ export const housesMethods = uiModule({
         if (!state.homeGiven || !state.homeId || !data.persons[state.homeId]) {
             state.homeGiven = false;
             state.homeId = this.housesHomeNow();
+        }
+        state.mainId = this.housesMainNow(state.homeId);
+        if (!state.mainId) {
+            // The home person is the chosen one now (or gone): one view of ancestors' houses.
+            if (state.view.kind === 'home') state.view = { kind: 'ancestors' };
+            if (state.scopeNote?.was.kind === 'home') state.scopeNote.was = { kind: 'ancestors' };
         }
         state.lines = this.housesOfferedLines(data, state.view.kind === 'line' ? state.view.lineId
             : state.scopeNote?.was.kind === 'line' ? state.scopeNote.was.lineId : null);

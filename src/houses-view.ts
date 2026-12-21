@@ -40,10 +40,11 @@ export function readHousesSort(v: unknown): HousesSort {
 // ==================== THE VIEW "SHOW" (spec 145 T31 §1) ====================
 
 /**
- * Which houses the window shows (spec 145 T31 §1): the houses of the home person and their direct ancestors, the
- * houses of one research line's people, or every house of the tree.
+ * Which houses the window shows (spec 145 T31 §1): the houses of the chosen person (the one in the tree's
+ * centre) and their direct ancestors, those of the tree's home person (`home`, offered while another person is chosen,
+ * 1221), the houses of one research line's people, or every house of the tree.
  */
-export type HousesView = { kind: 'ancestors' } | { kind: 'line'; lineId: string } | { kind: 'all' };
+export type HousesView = { kind: 'ancestors' } | { kind: 'home' } | { kind: 'line'; lineId: string } | { kind: 'all' };
 
 /**
  * The people of a view, worked out once when the window opens (or its home person or the data change), never for
@@ -75,10 +76,10 @@ export function lineViewSet(data: StromData, model: ResearchLinesModel, lineId: 
     return out;
 }
 
-/** The people of a view (housesViewSet), for "All houses" null. */
+/** The people of a view (housesViewSet), for "All houses" null; `homeId` the person whose ancestors the view shows. */
 export function housesViewSet(data: StromData, view: HousesView, homeId: PersonId | null | undefined,
     lines: () => ResearchLinesModel): HousesViewSet {
-    if (view.kind === 'ancestors') return ancestorsViewSet(data, homeId);
+    if (view.kind === 'ancestors' || view.kind === 'home') return ancestorsViewSet(data, homeId);
     if (view.kind === 'line') return lineViewSet(data, lines(), view.lineId);
     return null;
 }

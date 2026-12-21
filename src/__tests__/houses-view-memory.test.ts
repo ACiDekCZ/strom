@@ -41,6 +41,17 @@ describe('the remembered view of the Houses window', () => {
         expect(loadHousesView(st, 't1')).toEqual({ kind: 'ancestors' });
     });
 
+    it('the home person\'s view is kept and offered only while another person is chosen (1221)', () => {
+        const st = fakeStorage();
+        saveHousesView(st, 't1', { kind: 'home' });
+        expect(st.map.get('strom.housesView.t1')).toBe('home');
+        expect(loadHousesView(st, 't1', [], true)).toEqual({ kind: 'home' });
+        expect(loadHousesView(st, 't1', [], false)).toEqual({ kind: 'ancestors' });
+        expect(loadHousesView(st, 't1')).toEqual({ kind: 'ancestors' });
+        // Kept for the next opening on another person.
+        expect(st.map.get('strom.housesView.t1')).toBe('home');
+    });
+
     it('a storage that throws keeps nothing and breaks nothing', () => {
         const broken: HousesViewStorage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('full'); } };
         expect(() => saveHousesView(broken, 't1', { kind: 'all' })).not.toThrow();
@@ -48,7 +59,7 @@ describe('the remembered view of the Houses window', () => {
     });
 
     it('encodes and parses each other', () => {
-        for (const v of [{ kind: 'ancestors' }, { kind: 'all' }, { kind: 'line', lineId: 'G12' }] as const) {
+        for (const v of [{ kind: 'ancestors' }, { kind: 'home' }, { kind: 'all' }, { kind: 'line', lineId: 'G12' }] as const) {
             expect(parseHousesView(encodeHousesView(v))).toEqual(v);
         }
         expect(parseHousesView(null)).toBeNull();

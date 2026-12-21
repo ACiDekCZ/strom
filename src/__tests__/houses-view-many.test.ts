@@ -147,6 +147,8 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         const stored = new Map<string, string>();
         vi.stubGlobal('window', { localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) } });
         data = villages();
+        // The chosen person is the tree's home person: one option of ancestors' houses (1221).
+        data.defaultPersonId = 'radhost' as PersonId;
         vi.spyOn(DataManager, 'getData').mockReturnValue(data);
         vi.spyOn(DataManager, 'housesReadOnly').mockReturnValue(false);
         vi.spyOn(DataManager, 'isBrowse').mockReturnValue(false);
@@ -332,6 +334,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
 
     it('§4 without a research: "Show" only the ancestors\' houses and every house (the file\'s lines not offered), no bar ⋯, a town\'s ⋯ only its walk', () => {
         data = withLines(villages());
+        data.defaultPersonId = 'radhost' as PersonId;
         vi.spyOn(DataManager, 'getData').mockReturnValue(data);
         ui.features = null;
         open();
@@ -343,6 +346,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
 
     it('§4 the research off (spec 172): the bar\'s ⋯ and a town\'s ⋯ stay, their research actions greyed with the reason; "Show" keeps the file\'s lines', async () => {
         data = withLines(villages());
+        data.defaultPersonId = 'radhost' as PersonId;
         vi.spyOn(DataManager, 'getData').mockReturnValue(data);
         ui.features = null;
         ui.researchLiveBadgeState = () => ({ kind: 'off', researchId: 'r1', pendWords: '' });

@@ -255,6 +255,33 @@ test.describe('the Houses window', () => {
         await expect(win(page).locator('#houses-view')).toHaveValue('ancestors');
         expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe('ancestors');
     });
+
+    // 1221: with another person chosen than the tree's home person, "Show" offers the home person's ancestors' houses too.
+    test('"Show": also the ancestors\' houses of the home person while another person is chosen, remembered; one option when they are the same', async ({ page }) => {
+        await openApp(page);
+        await seedVillages(page);
+        await page.evaluate(() => window.Strom.DataManager.setDefaultPerson('radhost' as never));
+        const view = win(page).locator('#houses-view');
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({ home: 'lubomira' }));
+        await expect(view.locator('option')).toHaveText(['Ancestors’ houses: Lubomíra Kvitelková', 'Ancestors’ houses: Radhost Kvitelka', 'All houses']);
+        await expect(view).toHaveValue('ancestors');
+        await expect(row(page, 'belokamen|16')).toHaveCount(0);
+        await view.selectOption('home');
+        await expect(row(page, 'belokamen|16')).toBeVisible();
+        await expect(row(page, 'hvozdnice|3')).toHaveCount(0);
+        await win(page).locator('#houses-close').click();
+        // Remembered for the next opening on another person; opened on a house outside it, "Back to" returns to it.
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({ home: 'lubomira', house: 'belokamen|7' }));
+        await expect(win(page).locator('#houses-scope-note')).toContainText('the houses of the ancestors of Radhost Kvitelka');
+        await win(page).locator('.houses-scope-back').click();
+        await expect(view).toHaveValue('home');
+        await win(page).locator('#houses-close').click();
+        // The home person chosen: one option of ancestors' houses, the same houses.
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({ home: 'radhost' }));
+        await expect(view.locator('option')).toHaveText(['Ancestors’ houses: Radhost Kvitelka', 'All houses']);
+        await expect(view).toHaveValue('ancestors');
+        await expect(row(page, 'belokamen|16')).toBeVisible();
+    });
 });
 
 test.describe('the Houses window on a phone', () => {
