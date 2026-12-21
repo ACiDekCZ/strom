@@ -215,7 +215,7 @@ describe('house page — the saved file (K7.1, K3.3)', () => {
         expect(doc).not.toContain('195 years');
         expect(doc).toContain('100 years');
         // Today's owner and a stranger of the last ~100 years are not named by years.
-        expect(doc).not.toMatch(/Kvido Stranný[^<]*<\/span><\/span><\/td><td class="hp-y">from 1951/);
+        expect(doc).not.toMatch(/Kvido Stranný[^<]*(<\/span>)+<\/td><td class="hp-y">from 1951/);
         // No actions and no line about what is hidden.
         expect(doc).not.toContain('data-hp-act');
         expect(doc).not.toContain('hp-out');
@@ -779,5 +779,111 @@ describe('house page — holders and residents in time, the numbers in brief (12
         two.numbers = [{ id: 'n1', number: '16', from: '1836', sources: [] }, { id: 'n2', number: '9', to: '1835', sources: [] }];
         expect(sum(two)).toContain('>2<');
         expect(sum(two)).toContain('house numbers<');
+    });
+});
+
+describe('house page — a row\'s sources by their numbers (spec 145 T33) and the names off the tree in an output (T34 §5)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(HOUSE_NOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    /** Four sources: S0001 (numbers, timeline, Svatobor), S0003 (Lubor), S0005 (Kvido of today), S0006 (Radegunda). */
+    function cited(): { data: StromData; r: HouseResearch } {
+        const data = dataWithSources();
+        data.sources = {
+            ...data.sources,
+            s5: { id: 's5', title: 'Kniha trhová Bělokamen', refn: 'S0005' },
+            s6: { id: 's6', title: 'Soupis duší 1857', refn: 'S0006' },
+        } as unknown as StromData['sources'];
+        const r = fullResearch();
+        r.holders = r.holders.map(h => (h.id === 'h4' ? { ...h, sources: [{ source: 'S0005' }] } : h));
+        r.residents = r.residents.map(x => (x.id === 'r1' ? { ...x, sources: [{ source: 'S0006', page: 'f. 3' }] } : x));
+        return { data, r };
+    }
+    const rowOf = (html: string, id: string): string => {
+        const at = html.indexOf(`<tr id="hp-row-${id}">`);
+        expect(at, id).toBeGreaterThan(0);
+        return html.slice(at, html.indexOf('</tr>', at));
+    };
+    const numberOf = (html: string, title: string): number => {
+        const m = html.match(new RegExp(`<div class="hp-sr" id="hp-src-(\\d+)"><b><span class="hp-sr-n">(\\d+)</span>${title}`));
+        expect(m, title).not.toBeNull();
+        expect(m![1]).toBe(m![2]);
+        return Number(m![1]);
+    };
+
+    it('the app: each row\'s number links its source in the list, every source of the list numbered in its order', () => {
+        const { data, r } = cited();
+        const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', opts);
+        expect([numberOf(html, 'Matrika'), numberOf(html, 'Pozemková'), numberOf(html, 'Kniha trhová'), numberOf(html, 'Soupis duší')]).toEqual([1, 2, 3, 4]);
+        expect(rowOf(html, 'h1')).toContain('<span class="hp-cites"><a class="hp-cite" href="#hp-src-1" title="Matrika Bělokamen 1820–1860"'
+            + ' aria-label="Source 1: Matrika Bělokamen 1820–1860">1</a></span>');
+        expect(rowOf(html, 'h3')).toContain('href="#hp-src-2"');
+        expect(rowOf(html, 'h4')).toContain('href="#hp-src-3"');
+        expect(rowOf(html, 'r1')).toContain('title="Soupis duší 1857, f. 3" aria-label="Source 4: Soupis duší 1857, f. 3">4</a>');
+        // A row without a source, or with one the list does not know, carries no number.
+        expect(rowOf(html, 'h2')).not.toContain('hp-cite');
+        // The app keeps the label of a name off the tree.
+        expect(html).toContain('Kvido Stranný <span class="hp-ext-rl">· outside the tree</span></span><span class="hp-cites">');
+        expect(html).not.toContain('pp-legend');
+    });
+
+    it('one source with two pages is one number, its title naming both; two sources two numbers', () => {
+        const { data, r } = cited();
+        r.holders = r.holders.map(h => (h.id === 'h1'
+            ? { ...h, sources: [{ source: 'S0001', page: 'f. 12' }, { source: 'S0001', page: 'f. 14' }, { source: 'S0006' }] } : h));
+        const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', opts);
+        const row = rowOf(html, 'h1');
+        expect(row.match(/class="hp-cite"/g)).toHaveLength(2);
+        expect(row).toContain('title="Matrika Bělokamen 1820–1860, f. 12, f. 14"');
+        expect(row).toContain(`href="#hp-src-${numberOf(html, 'Soupis duší')}"`);
+    });
+
+    it('an output counts after its filter: the row it leaves out shifts no number and its source is not listed', () => {
+        const { data, r } = cited();
+        const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, 'file', opts);
+        expect(html).not.toContain('Kvido Stranný');
+        expect(html).not.toContain('Kniha trhová');
+        expect(html).not.toContain('hp-row-h4');
+        expect([numberOf(html, 'Matrika'), numberOf(html, 'Pozemková'), numberOf(html, 'Soupis duší')]).toEqual([1, 2, 3]);
+        expect(rowOf(html, 'r1')).toContain('<a class="hp-cite" href="#hp-src-3"');
+        expect(html).not.toContain('hp-sr-back');
+    });
+
+    it('an output writes a name off the tree in italics, with one legend only over tables of both kinds', () => {
+        const { data, r } = cited();
+        const house = houseOf(data, HOUSE_ID);
+        const html = buildHousePage(data, house, r, 'file', opts);
+        expect(rowOf(html, 'r1')).toContain('<span class="hp-ext hp-ext--out">Radegunda Prouzalová</span>');
+        expect(html).not.toContain('outside the tree');
+        expect(html).not.toContain('hp-ext-rl');
+        expect(html).not.toContain('hp-ext-btn');
+        const people = html.slice(html.indexOf('id="hp-sec-people"'));
+        expect(people.match(/class="pp-legend"/g)).toHaveLength(1);
+        expect(people.indexOf('pp-legend')).toBeLessThan(people.indexOf('<table'));
+        expect(html).toContain('Names in italics: people from the house&#39;s sources who are not in the family tree.');
+        // Only the tree's people, or only others: no legend.
+        const tree = cited().r;
+        tree.residents = tree.residents.filter(x => x.person);
+        expect(buildHousePage(data, house, tree, 'file', opts)).not.toContain('pp-legend');
+        const others = cited().r;
+        others.holders = [];
+        others.residents = others.residents.filter(x => !x.person);
+        const only = buildHousePage(data, house, others, 'file', opts);
+        expect(only).toContain('hp-ext--out');
+        expect(only).not.toContain('pp-legend');
+    });
+
+    it('cs, de, pl: the number\'s label and the legend in the language', () => {
+        const { data, r } = cited();
+        const house = houseOf(data, HOUSE_ID);
+        for (const [lang, aria, legend] of [['cs', 'Pramen 1: Matrika', 'Jména kurzívou'], ['de', 'Quelle 1: Matrika', 'Namen kursiv'],
+            ['pl', 'Źródło 1: Matrika', 'Imiona kursywą']] as const) {
+            const html = buildHousePage(data, house, r, 'file', { ...opts, lang });
+            expect(html, lang).toContain(`aria-label="${aria}`);
+            expect(html, lang).toContain(legend);
+        }
     });
 });

@@ -138,6 +138,19 @@ describe('the Houses chapter in the book: as outputs show a house', () => {
         expect(html).toContain('href="#book-houses"');
     });
 
+    it('a name off the tree in italics, one sentence under the first table; no number of the house page (spec 145 T33, T34 §5)', () => {
+        const ch = chapter(book(withSources(houseTree()), 'full'));
+        const h16 = ch.slice(ch.indexOf('Bělokamen čp.\u00a016'), ch.indexOf('Mlýnkovice čp.\u00a03'));
+        expect(h16).toContain('<td><i>Radegunda Prouzalová</i>');
+        expect(h16).not.toContain('<i>Svatobor');
+        expect(h16.match(/Jména kurzívou nejsou v rodokmenu\./g)).toHaveLength(1);
+        expect(h16.indexOf('Jména kurzívou')).toBeGreaterThan(h16.indexOf('</table>'));
+        expect(h16.indexOf('Jména kurzívou')).toBeLessThan(h16.lastIndexOf('<table'));
+        expect(ch).not.toContain('mimo strom');
+        // The book numbers its own notes: nothing of the house page's numbers.
+        for (const cls of ['hp-cite', 'hp-src-', 'hp-sr-n', 'hp-row-']) expect(ch).not.toContain(cls);
+    });
+
     it('nothing protected leaks: the living, the years of the last ~100 years, the sensitive event, the stranger, the location', () => {
         for (const privacy of ['initials', 'full'] as const) {
             const ch = chapter(book(withSources(houseTree()), privacy));

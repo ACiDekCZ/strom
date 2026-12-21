@@ -132,6 +132,25 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-table td.hp-role { white-space: nowrap; width: 1%; }
 .hp .hp-table td.hp-unk { font-style: italic; color: var(--text-faint); }
 .hp .hp-ext-rl { color: var(--text-faint); font-size: 12.5px; }
+.hp .hp-ext--out { font-style: italic; }
+/* a row's sources by their numbers, each a link to the source in the list (spec 145 T33) */
+.hp .hp-cites { white-space: nowrap; }
+.hp a.hp-cite { position: relative; margin-left: 2px; font-family: var(--font-sans); font-size: 11px; font-weight: 600; line-height: 0; vertical-align: super; color: var(--accent-text); text-decoration: none; font-variant-numeric: tabular-nums; }
+.hp a.hp-cite + a.hp-cite { margin-left: 5px; }
+.hp a.hp-cite:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+@media (hover: hover) { .hp a.hp-cite:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; } }
+@media (pointer: coarse) {
+    .hp a.hp-cite { font-size: 12px; }
+    .hp a.hp-cite + a.hp-cite { margin-left: 14px; }
+    .hp a.hp-cite::before { content: ""; position: absolute; inset: -16px -8px; }
+}
+.hp .hp-sr { scroll-margin-top: 16px; }
+.hp .hp-sr-n { margin-right: 6px; font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.hp .hp-sr:target, .hp .hp-sr.is-flash { animation: hp-sr-flash 1.6s ease-out; }
+@keyframes hp-sr-flash { 0%, 60% { background: var(--hover-bg); border-color: var(--text-light); } 100% { background: transparent; border-color: var(--border); } }
+@media (prefers-reduced-motion: reduce) { .hp .hp-sr:target, .hp .hp-sr.is-flash { animation: none; border-color: var(--text-light); } }
+.hp .hp-sr-back { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+@media (pointer: coarse) { .hp .hp-sr-back { min-height: 44px; } }
 
 /* the building */
 .hp .hp-look { margin: 0 0 12px; font-size: 15px; }
@@ -304,5 +323,7 @@ export const HOUSE_PAGE_CSS = `
     .hp .hp-story-nv { display: none !important; }
     .hp .hp-fig { break-inside: avoid; }
     .hp .pp-portrait-col--pick, .hp .hp-lb { display: none !important; }
+    .hp .hp-sr-back { display: none !important; }
+    .hp a.hp-cite { color: inherit; }
 }
 `;

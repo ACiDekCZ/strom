@@ -106,6 +106,8 @@ let houseSaveOpener: HTMLElement | null = null;
 const read = new Map<string, { rev: string; house: HouseResearch }>();
 const loading = new Set<string>();
 
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function overlayEl(): HTMLElement | null {
     return document.getElementById(HOUSE_PAGE_ID);
 }
@@ -568,6 +570,32 @@ export const housePageMethods = uiModule({
         }
     },
 
+    /** A source of the list shown from a row's number: scrolled to, flashed 1.6 s, "Back to the row" in it (one at a time). */
+    showHousePageSource(overlay: HTMLElement, cite: HTMLAnchorElement): void {
+        const id = (cite.getAttribute('href') ?? '').slice(1);
+        const src = id ? overlay.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null;
+        if (!src) return;
+        overlay.querySelectorAll('.hp-sr-back').forEach(b => b.remove());
+        const row = cite.closest<HTMLElement>('tr[id^="hp-row-"]');
+        if (row) {
+            const back = document.createElement('button');
+            back.type = 'button';
+            back.className = 'hp-sr-back';
+            back.dataset.back = row.id;
+            back.dataset.src = id;
+            back.textContent = strings.houses.page.citeBack;
+            src.appendChild(back);
+        }
+        src.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        src.classList.remove('is-flash');
+        void src.offsetWidth;
+        src.classList.add('is-flash');
+        const done = (): void => src.classList.remove('is-flash');
+        src.addEventListener('animationend', done, { once: true });
+        // Without motion there is no animation to end.
+        if (reducedMotion()) window.setTimeout(done, 1600);
+    },
+
     onHousePageClick(e: MouseEvent): void {
         const target = e.target as HTMLElement;
         const overlay = overlayEl();
@@ -590,6 +618,24 @@ export const housePageMethods = uiModule({
         if (tocLink) {
             e.preventDefault();
             overlay.querySelector<HTMLElement>(`#${CSS.escape(tocLink.dataset.ppToc ?? '')}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            return;
+        }
+        // A row's source number (spec 145 T33): to its source in the list, flashed, with the way back to the row.
+        const cite = target.closest<HTMLAnchorElement>('a.hp-cite');
+        if (cite) {
+            e.preventDefault();
+            this.showHousePageSource(overlay, cite);
+            return;
+        }
+        const back = target.closest<HTMLElement>('.hp-sr-back');
+        if (back) {
+            e.preventDefault();
+            const row = overlay.querySelector<HTMLElement>(`#${CSS.escape(back.dataset.back ?? '')}`);
+            back.remove();
+            if (row) {
+                row.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+                row.querySelector<HTMLElement>(`a.hp-cite[href="#${CSS.escape(back.dataset.src ?? '')}"]`)?.focus({ preventScroll: true });
+            }
             return;
         }
         // A link inside the page to a section ("see What is not known").

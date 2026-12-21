@@ -329,6 +329,47 @@ function citesHtml(c: Ctx, sources: readonly HouseSource[]): string {
     return sources.map(s => citeHtml(c, s)).filter(Boolean).join('');
 }
 
+/** A source's key in the list of sources: its research ref, or the web's safe URL (null when the list leaves it out). */
+function sourceKey(c: Ctx, s: HouseSource): string | null {
+    if ('url' in s) return safeHttpUrl(s.url);
+    return sourceRecord(c, s.source) ? s.source : null;
+}
+
+const SOURCE_NUMBERS = new WeakMap<Ctx, Map<string, number>>();
+
+/**
+ * Each source of the list "Sources and materials" by its number (spec 145 T33): 1…n in the list's order, the same
+ * source one number on the whole page whatever its page. Counted from what the page shows (an output's filter
+ * included), so a row the output leaves out shifts no number.
+ */
+function sourceNumbers(c: Ctx): Map<string, number> {
+    let got = SOURCE_NUMBERS.get(c);
+    if (!got) {
+        got = new Map(citedSources(c).map((s, i) => [s.key, i + 1]));
+        SOURCE_NUMBERS.set(c, got);
+    }
+    return got;
+}
+
+/** A row's sources as their numbers, each a link to its source in the list (none without a numbered source). */
+function citeMarksHtml(c: Ctx, sources: readonly HouseSource[]): string {
+    const nums = sourceNumbers(c);
+    const marks = new Map<number, { title: string; pages: string[] }>();
+    for (const s of sources) {
+        const key = sourceKey(c, s);
+        const n = key ? nums.get(key) : undefined;
+        if (!key || !n) continue;
+        const got = marks.get(n) ?? marks.set(n, { title: 'url' in s ? hostOf(key) : sourceRecord(c, s.source)!.title, pages: [] }).get(n)!;
+        if (!('url' in s) && s.page && !got.pages.includes(s.page)) got.pages.push(s.page);
+    }
+    if (!marks.size) return '';
+    const links = [...marks].map(([n, m]) => {
+        const title = [m.title, ...m.pages].join(', ');
+        return `<a class="hp-cite" href="#hp-src-${n}" title="${esc(title)}" aria-label="${esc(c.P.citeAria(n, title))}">${n}</a>`;
+    });
+    return `<span class="hp-cites">${links.join('')}</span>`;
+}
+
 // ==================== THE TREE'S RECORDS ====================
 
 /** One record of the tree at the house (a wedding with both partners), by year. */
@@ -898,6 +939,8 @@ function holderName(c: Ctx, item: HouseHolder | HouseResident, personId: PersonI
         const html = personHtml(c, personId, living && c.out ? '' : item.name);
         if (html) return html;
     }
+    // An output in italics, one legend above the tables (spec 145 T34 §5); the app keeps the label.
+    if (c.out) return `<span class="hp-ext hp-ext--out">${esc(item.name)}</span>`;
     return `<span class="hp-ext">${esc(item.name)} <span class="hp-ext-rl">· ${esc(c.P.outsideTree)}</span></span>`;
 }
 
@@ -937,7 +980,7 @@ function holdersTable(c: Ctx): string {
         if (!h.noYears && to !== null) lastTo = to;
         const how = h.item.how ? esc(P.how[h.item.how]) : '';
         const origin = h.item.origin === 'import' ? ` ${tag('own', P.origin.own)}` : '';
-        rows.push(`<tr><td class="hp-nmc">${holderName(c, h.item, h.personId, h.living)}</td>`
+        rows.push(`<tr id="hp-row-${esc(h.item.id)}"><td class="hp-nmc">${holderName(c, h.item, h.personId, h.living)}${citeMarksHtml(c, h.item.sources)}</td>`
             + `<td class="hp-y">${h.noYears ? '' : esc(yearsSpan(c, h.item.from, h.item.to))}</td><td class="hp-role">${how}${origin}</td></tr>`);
     }
     return `<h3 class="hp-h3">${esc(P.holders)}</h3><table class="hp-table"><thead><tr><th>${esc(P.colHolder)}</th><th>${esc(P.colWhen)}</th>`
@@ -948,7 +991,7 @@ function residentsTable(c: Ctx): string {
     const { P } = c;
     const list = residentsOf(c);
     if (!list.length) return '';
-    const rows = list.map(r => `<tr><td class="hp-nmc">${holderName(c, r.item, r.personId, r.living)}</td>`
+    const rows = list.map(r => `<tr id="hp-row-${esc(r.item.id)}"><td class="hp-nmc">${holderName(c, r.item, r.personId, r.living)}${citeMarksHtml(c, r.item.sources)}</td>`
         + `<td class="hp-role">${r.item.role ? esc(P.role[r.item.role]) : ''}</td>`
         + `<td class="hp-y">${r.noYears ? '' : esc(yearsSpan(c, r.item.from, r.item.to))}</td></tr>`).join('');
     return `<div class="hp-h3-row"><h3 class="hp-h3">${esc(P.residents)}</h3><span class="hp-sec-note">${esc(P.notOwner)}</span></div>`
@@ -958,7 +1001,12 @@ function residentsTable(c: Ctx): string {
 
 function peopleHtml(c: Ctx): string {
     const body = holdersTable(c) + residentsTable(c);
-    return body ? section('people', c.P.sec.people, body) : '';
+    if (!body) return '';
+    // An output's legend of the italic names, only where the tables have both the tree's people and others.
+    const rows = [...holdersOf(c), ...residentsOf(c)];
+    const legend = c.out && rows.some(r => r.personId) && rows.some(r => !r.personId)
+        ? `<p class="pp-legend">${esc(c.P.outLegend)}</p>` : '';
+    return section('people', c.P.sec.people, legend + body);
 }
 
 /** Residents from the tree (a house without the research's result): person, years in the house, the records. */
@@ -1458,7 +1506,7 @@ function sourcesHtml(c: Ctx): string {
     const mats = c.research?.materials ?? [];
     const acts = c.app ? c.opts.app?.materialActionsHtml ?? '' : '';
     if (!cited.length && !mats.length && !acts) return '';
-    const srcs = cited.length ? `<div class="hp-srcs">${cited.map(s => `<div class="hp-sr"><b>${esc(s.title)}</b>`
+    const srcs = cited.length ? `<div class="hp-srcs">${cited.map((s, i) => `<div class="hp-sr" id="hp-src-${i + 1}"><b><span class="hp-sr-n">${i + 1}</span>${esc(s.title)}</b>`
         + (s.pages.length ? `<span class="hp-sr-s">${esc(s.pages.join(' · '))}</span>` : '')
         + (s.url ? `<span class="hp-sr-ref"><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(hostOf(s.url))} ↗</a></span>` : '')
         + '</div>').join('')}</div>` : '';

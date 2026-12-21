@@ -257,6 +257,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         housesNote: (houses: number, pages: number) => `${nPl(houses, 'dom', 'domy', 'domów')} · około ${nPl(pages, 'strona', 'strony', 'stron')}`,
         housesIntro: 'Domy, w których rodzina mieszkała co najmniej dwa pokolenia lub trzydzieści lat. Numery domów zmieniały się w przeszłości; przy każdym domu podano, pod jakimi numerami znają go zapisy.',
         housesInteresting: 'Ciekawostki',
+        housesOutside: 'Imiona zapisane kursywą nie występują w drzewie.',
         houseLivedM: 'mieszkał w domu',
         houseLivedF: 'mieszkała w domu',
         detail: { brief: 'Zwięźle', normal: 'Standardowo', all: 'Wszystko' },
