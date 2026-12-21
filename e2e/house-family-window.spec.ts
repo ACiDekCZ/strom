@@ -63,6 +63,8 @@ interface Fake {
     tunnelled: HereAsk[];
     /** The answer to a POST by its path (family, extend, resident), from its body. */
     reply: Record<string, (body: Rec) => { status: number; body: unknown }>;
+    /** Holds a POST's answer until the promise settles (a late answer), from its path and body. */
+    hold?: (path: string, body: Rec) => Promise<void> | undefined;
 }
 
 async function setup(page: Page, opts: { features?: string[]; detail?: Rec; viewport?: { width: number; height: number }; paired?: boolean } = {}): Promise<Fake> {
@@ -97,6 +99,7 @@ async function setup(page: Page, opts: { features?: string[]; detail?: Rec; view
             const body = JSON.parse(req.postData() ?? 'null') as Rec;
             fake.posts.push({ path, body });
             const r = fake.reply[path]?.(body) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+            await fake.hold?.(path, body);
             await route.fulfill({ status: r.status, contentType: 'application/json', body: JSON.stringify(r.body) });
             return;
         }
@@ -491,6 +494,30 @@ test.describe('Researched from–to (spec 145 T35 §6)', () => {
         await expect(page.locator('#confirm-ok-btn')).toBeEnabled();
         await page.locator('#confirm-ok-btn').click();
         await expect.poll(() => fake.posts.filter(p => !p.body.preview).map(p => p.body)).toEqual([{ houses: ['A0001'], dir: 'both' }]);
+    });
+
+    test('a late preview of an earlier way does not make the button usable with neither way ticked (1221)', async ({ page }) => {
+        const fake = await setup(page);
+        fake.reply.extend = body => ({ status: 200, body: { preview: true, houses: ['A0001'], alive: [], skipped: [], tasks: 1, estimate: { minutes: 30, measured: false }, ...WRITE_HEAD } });
+        let release = (): void => {};
+        const late = new Promise<void>(r => { release = r; });
+        fake.hold = (_path, body) => body.dir === 'both' ? late : undefined;
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await page.locator('.house-town').filter({ hasText: 'Bělokamen' }).first().locator('.house-town-more').click();
+        await page.locator('.context-menu').last().locator('[role="menuitem"]', { hasText: 'Extend the houses’ history (1)…' }).click();
+        await expect(page.locator('#confirm-check-past')).toBeChecked();
+        await page.locator('#confirm-check-future').check();
+        await expect.poll(() => fake.posts.map(p => p.body)).toContainEqual({ houses: ['A0001'], dir: 'both', preview: true });
+        // Both ways off while the preview of "both" is still on its way, then its answer comes.
+        await page.locator('#confirm-check-past').uncheck();
+        await page.locator('#confirm-check-future').uncheck();
+        await expect(page.locator('#confirm-ok-btn')).toBeDisabled();
+        const answered = page.waitForResponse(r => r.request().method() === 'POST' && (r.request().postData() ?? '').includes('"both"'));
+        release();
+        await answered;
+        // The late answer handled: the button's busy state over, the button still not usable.
+        await expect(page.locator('#confirm-ok-btn')).not.toHaveAttribute('aria-busy', 'true');
+        await expect(page.locator('#confirm-ok-btn')).toBeDisabled();
     });
 });
 

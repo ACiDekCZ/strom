@@ -1540,6 +1540,8 @@ export const housesMethods = uiModule({
         // the way the history goes one holder further (into the past ticked; both ticked: both ways).
         let check = true;
         let dir: HouseExtendDir = 'past';
+        // The latest change of the ways (an earlier preview's late answer must not enable the button again, 1221).
+        let dirSeq = 0;
         const send = (refs: readonly string[], preview: boolean, top?: boolean): Promise<HouseManyResult> =>
             requestHousesMany(b.base, kind, refs, b.features, {
                 preview, ...(top !== undefined ? { top } : {}),
@@ -1623,11 +1625,13 @@ export const housesMethods = uiModule({
                 onCheck: (id: string, checked: boolean) => {
                     if (id === 'check') { check = checked; return update(); }
                     if (id === 'past' || id === 'future') {
+                        const seq = ++dirSeq;
                         const d = dirOf(this.confirmChecks ?? {});
                         if (!d) return { disabled: true };
                         dir = d;
-                        // The previews again for the new way (their numbers differ).
+                        // The previews again for the new way (their numbers differ); a later change answers instead.
                         return both().then(([p, pa]) => {
+                            if (seq !== dirSeq) return;
                             if (p.ok) { preview = p; all = pa?.ok ? pa : null; }
                             return update();
                         });
