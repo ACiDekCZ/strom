@@ -1,6 +1,6 @@
 import { test, expect, Page, Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { fakeBridge, fakeHere, openResearch, pairHere, poll, researchGed, BRIDGE, HEAD, type FakeBridge, type HereAsk } from './research-bridge.js';
+import { fakeBridge, fakeHere, openResearch, pairHere, poll, researchGed, BRIDGE, HEAD, HERE_CODE, type FakeBridge, type HereAsk } from './research-bridge.js';
 
 /**
  * A house's rows off the tree and its window in time (spec 145 T33–T35) with a fake bridge: a row's source numbers
@@ -65,7 +65,7 @@ interface Fake {
     reply: Record<string, (body: Rec) => { status: number; body: unknown }>;
 }
 
-async function setup(page: Page, opts: { features?: string[]; detail?: Rec; viewport?: { width: number; height: number } } = {}): Promise<Fake> {
+async function setup(page: Page, opts: { features?: string[]; detail?: Rec; viewport?: { width: number; height: number }; paired?: boolean } = {}): Promise<Fake> {
     if (opts.viewport) await page.setViewportSize(opts.viewport);
     const features = opts.features ?? FEATURES;
     const bridge = await fakeBridge(page, {
@@ -114,7 +114,7 @@ async function setup(page: Page, opts: { features?: string[]; detail?: Rec; view
         }
     });
     await poll(page);
-    if (features.includes('decide.here')) await pairHere(page);
+    if (features.includes('decide.here') && opts.paired !== false) await pairHere(page);
     return fake;
 }
 
@@ -238,6 +238,72 @@ test.describe('Maybe family (spec 145 T34 §2)', () => {
             .toEqual([{ m: 'POST', p: 'device/hypothesis/H0102' }]);
         expect(fake.tunnelled[0]!.b).toMatchObject({ abandon: true });
         expect(fake.posts).toEqual([]);
+    });
+});
+
+test.describe('Reject without the pairing (1221): paired first in the row\'s detail, as a hypothesis\' card', () => {
+    const pairBox = (page: Page) => people(page).locator('#hp-dt-r1 .hp-dt-pair');
+
+    test('a research that decides in the app, the page not paired: Reject asks the code, a wrong one says the tries left, paired it is rejected', async ({ page }) => {
+        const fake = await setup(page, { paired: false });
+        await openPage(page);
+        const label = people(page).locator('tr#hp-row-r1 .hp-ext-rl');
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]').click();
+        // The code from the research's window, the keyboard in its field; nothing rejected nor sent yet.
+        const code = pairBox(page).locator('input[data-pair-code]');
+        await expect(code).toBeFocused();
+        await expect(pairBox(page).locator('.prc-pair-label')).toHaveText('The research shows a code in a window titled “Strom”; it goes here:');
+        await expect(people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]')).toHaveCount(0);
+        await expect(label).toHaveText('· maybe family ›');
+        await code.fill('111111');
+        await code.press('Enter');
+        await expect(pairBox(page).locator('.prc-line')).toHaveText('The code does not match. 4 tries left.');
+        await expect(code).toHaveAttribute('aria-invalid', 'true');
+        await code.fill(HERE_CODE);
+        await pairBox(page).locator('button.prc-send').click();
+        // Paired: rejected as any (Undo first), then the research abandons it.
+        await expect(pairBox(page)).toHaveCount(0);
+        await expect(label).toHaveText('· outside the tree ›');
+        await expect(toast(page, 'Maybe family rejected.')).toBeVisible();
+        await expect.poll(() => fake.tunnelled.map(a => a.p), { timeout: 15_000 }).toEqual(['device/hypothesis/H0102']);
+        expect(fake.tunnelled[0]!.b).toMatchObject({ abandon: true });
+    });
+
+    test('the pairing no longer holds when it is sent: the row is back with the card\'s line and Pair and send, which sends it; Cancel leaves Reject', async ({ page }) => {
+        const fake = await setup(page);
+        await openPage(page);
+        const label = people(page).locator('tr#hp-row-r1 .hp-ext-rl');
+        await nameBtn(page, 'r1').click();
+        fake.bridge.here!.x = 'unpaired';
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]').click();
+        await expect(label).toHaveText('· outside the tree ›');
+        // Once the Undo is gone: refused for the pairing, nothing written, no general "not written".
+        await expect(pairBox(page).locator('.prc-line'), { message: 'the line of a lost pairing' })
+            .toHaveText('The pairing with the research no longer holds; the decision was not sent.', { timeout: 15_000 });
+        await expect(label).toHaveText('· maybe family ›');
+        await expect(toast(page, 'The research could not record it.')).toHaveCount(0);
+        expect(fake.tunnelled).toEqual([]);
+        // Pair and send asks the code; Cancel: Reject again.
+        await pairBox(page).locator('button.prc-send').click();
+        await expect(pairBox(page).locator('input[data-pair-code]')).toBeFocused();
+        await pairBox(page).locator('[data-hp-act="family-pair-cancel"]').click();
+        await expect(pairBox(page)).toHaveCount(0);
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]').click();
+        const code = pairBox(page).locator('input[data-pair-code]');
+        await expect(code).toBeFocused();
+        await code.fill(HERE_CODE);
+        await code.press('Enter');
+        await expect(label).toHaveText('· outside the tree ›');
+        await expect.poll(() => fake.tunnelled.map(a => a.p), { timeout: 15_000 }).toEqual(['device/hypothesis/H0102']);
+    });
+
+    test('a research that does not decide in the app: no Reject', async ({ page }) => {
+        await setup(page, { features: [...BASE, ...T3435] });
+        await openPage(page);
+        await nameBtn(page, 'r1').click();
+        await expect(people(page).locator('#hp-dt-r1 [data-hp-act="family-add"]')).toBeVisible();
+        await expect(people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]')).toHaveCount(0);
     });
 });
 

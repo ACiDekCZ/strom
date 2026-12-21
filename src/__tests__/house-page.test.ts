@@ -990,6 +990,19 @@ describe('house page — "maybe family" and the detail of a row off the tree (sp
         expect(h4).not.toContain('family-reject');
     });
 
+    it('Reject only where the research takes the decision from the app; a pairing it waits for in its place (1221)', () => {
+        const { data, house, r } = withFamily();
+        const none = detailOf(buildHousePage(data, house, r, 'app', app({ reject: false }, { openRow: 'r1' })), 'r1');
+        expect(none).not.toContain('family-reject');
+        expect(none).toContain('family-add');
+        const pairHtml = (h: string) => (h === 'H0012' ? '<div class="prc-foot hp-dt-pair">PAIR</div>' : '');
+        const pair = detailOf(buildHousePage(data, house, r, 'app', app({ reject: true, pairHtml }, { openRow: 'r1' })), 'r1');
+        expect(pair).toContain('<div class="prc-foot hp-dt-pair">PAIR</div>');
+        expect(pair).not.toContain('family-reject');
+        // The saved page: neither.
+        expect(buildHousePage(data, house, r, 'file', opts)).not.toContain('hp-dt-pair');
+    });
+
     it('the relation in the word of the row\'s sex, the general one when the name says none (1221)', () => {
         const word = (name: string, relation: Fam['relation'], lang: 'en' | 'cs' = 'en'): string => {
             const { data, house, r } = withFamily({ relation });

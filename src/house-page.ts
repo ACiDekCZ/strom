@@ -124,6 +124,13 @@ export interface HousePageApp {
         link: boolean;
         inResearchCard?: (personId: PersonId, hypothesis: string) => boolean;
         rejected?: ReadonlySet<string>;
+        /**
+         * Reject is offered (1221): decided here as the app paired with the research, through a device's gateway, or
+         * after pairing (`pair`); false where the hypothesis is not decided on this device (none: offered).
+         */
+        reject?: boolean;
+        /** The pairing that waits for a rejection (1221): its block in the detail of its hypothesis, in place of Reject. */
+        pairHtml?: (hypothesis: string) => string;
     };
     /** The row (h…/r…) whose detail is open (one at a time, kept by the window). */
     openRow?: string;
@@ -1066,6 +1073,7 @@ function houseRowDetailHtml(c: Ctx, item: HouseHolder | HouseResident): string {
     const f = item.family;
     const acts: string[] = [];
     let note = '';
+    let pair = '';
     if (f) {
         const rejected = familyRejected(c, f);
         // The person of the hypothesis: one merged meanwhile is found by the research's ref it keeps; one gone says so.
@@ -1093,7 +1101,8 @@ function houseRowDetailHtml(c: Ctx, item: HouseHolder | HouseResident): string {
                 + `${researchBridgeActionLabel(P.act.check, 'house-family-check')}</button>`);
         }
         if (fam?.canAct && fam.link) acts.push(`<button type="button" class="hp-mini" data-hp-act="family-add" data-hp-row="${esc(item.id)}">${esc(P.act.add)}</button>`);
-        if (fam?.canAct && live) {
+        pair = live ? fam?.pairHtml?.(f.hypothesis) ?? '' : '';
+        if (fam?.canAct && live && fam.reject !== false && !pair) {
             acts.push(`<button type="button" class="hp-mini" data-hp-act="family-reject" data-hp-row="${esc(item.id)}" data-hypothesis="${hyp}">${esc(P.act.reject)}</button>`);
         }
         if (to && !rejected && fam?.inResearchCard?.(to, f.hypothesis)) {
@@ -1103,7 +1112,7 @@ function houseRowDetailHtml(c: Ctx, item: HouseHolder | HouseResident): string {
         acts.push(`<button type="button" class="hp-mini" data-hp-act="family-add" data-hp-row="${esc(item.id)}">${esc(P.act.add)}</button>`);
     }
     return `<div class="hp-dt-box" id="hp-dt-${esc(item.id)}">${facts.length ? `<dl class="pp-facts">${facts.join('')}</dl>` : ''}${note}`
-        + (acts.length ? `<div class="hp-dt-acts">${acts.join('')}</div>` : '') + '</div>';
+        + (acts.length ? `<div class="hp-dt-acts">${acts.join('')}</div>` : '') + pair + '</div>';
 }
 
 /** A row of the holders' or the residents' table, with its detail under it when it is the open one (spec 145 T34 §2). */

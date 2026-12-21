@@ -54,6 +54,8 @@ import { withImagesWhole } from '../page-images.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
 import { HOUSE_SHOT_TIMEOUT_MS, type HouseMapShots } from '../house-map-shot.js';
 import { uiModule } from './module.js';
+import { pairRefusedStep } from './conflict-decide-ui.js';
+import { conflictPairView, type ConflictPairStep } from '../research-conflict-card.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
 import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-switch.js';
@@ -106,6 +108,11 @@ let page: PageState | null = null;
 const FAMILY_REJECT_UNDO_MS = 6000;
 /** Hypotheses of houses rejected here: waiting for their Undo, or sent (until the research's detail says so). */
 const familyRejected = new Set<string>();
+/**
+ * The pairing a rejection waits for (1221): the research decides in the app and this page is not paired with it (or
+ * its pairing no longer holds) — paired first, as a hypothesis' card does it, then rejected. One at a time.
+ */
+let familyPair: { houseId: string; rowId: string; hyp: string; step: ConflictPairStep } | null = null;
 
 /**
  * "Add to the tree…" of a row off the tree (spec 145 T34 §3): the house, the row and the house's research. Wired by
@@ -221,6 +228,10 @@ export const housePageMethods = uiModule({
             this.onHousePageClick(e);
         });
         overlay.addEventListener('keydown', (e) => this.onHousePageKey(e));
+        // The code of a rejection's pairing (1221) kept as typed across the page's redraws.
+        overlay.addEventListener('input', (e) => {
+            if (e.target instanceof HTMLInputElement && e.target.matches('.hp-dt-pair input[data-pair-code]')) this.houseFamilyPairTyped(e.target);
+        });
         // "How it works" opened or folded (spec 145 T28 §6): `toggle` does not bubble, so caught on its way down.
         overlay.addEventListener('toggle', (e) => {
             const d = e.target;
@@ -288,6 +299,8 @@ export const housePageMethods = uiModule({
         }
         // An open row's detail (spec 145 T34 §2): closed, the focus back on the row's name.
         if (page?.openRow) {
+            // A rejection's pairing in it ends with it (1221).
+            if (familyPair?.rowId === page.openRow) familyPair = null;
             this.toggleHouseRow(page.openRow);
             return true;
         }
@@ -429,6 +442,8 @@ export const housePageMethods = uiModule({
             inResearchCard: (pid: PersonId, h: string) => (DataManager.getPerson(pid)?.research?.hypotheses ?? [])
                 .some(x => researchHypothesisRef(x.id) === h),
             rejected: familyRejected,
+            reject: ['here', 'device', 'pair'].includes(this.researchDecideMode('hypothesis')),
+            pairHtml: (hyp: string) => (familyPair?.houseId === house.id && familyPair.hyp === hyp ? this.houseFamilyPairHtml(familyPair) : ''),
         } : undefined;
         const houseWin: HousePageApp['window'] = b && houseFeature(b.features, 'house.window')
             ? { canExtend: canEdit && houseFeature(b.features, 'house.extend') && agentOk('house-extend') } : undefined;
@@ -610,6 +625,14 @@ export const housePageMethods = uiModule({
     },
 
     onHousePageKey(e: KeyboardEvent): void {
+        // Enter in a rejection's code field checks it, as the button beside it (1221).
+        const code = e.target instanceof HTMLInputElement && e.target.matches('.hp-dt-pair input[data-pair-code]') ? e.target : null;
+        if (code && e.key === 'Enter') {
+            e.preventDefault();
+            const house = page ? this.treeHouseOf(page.id) : null;
+            if (house) void this.houseFamilyPairCode(house, code.value);
+            return;
+        }
         const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
         if (!menu || menu.hidden) return;
         const items = [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].filter(el => el.getClientRects().length > 0);
@@ -821,7 +844,20 @@ export const housePageMethods = uiModule({
         }
         const b = this.houseResearchBridge();
         if (!b || !hyp || !houseFeature(b.features, 'house.family')) return;
-        if (act === 'family-reject') { this.rejectHouseFamily(house, hyp, el.dataset.hpRow); return; }
+        if (act === 'family-reject') {
+            // Decided here as the app paired with the research, or through a device's gateway; not paired yet: paired first.
+            const mode = this.researchDecideMode('hypothesis');
+            if (mode === 'pair') void this.houseFamilyPairStart(house, hyp, el.dataset.hpRow ?? '');
+            else if (mode === 'here' || mode === 'device') this.rejectHouseFamily(house, hyp, el.dataset.hpRow);
+            return;
+        }
+        if (act === 'family-pair') {
+            const send = el.dataset.send;
+            if (send === 'code') void this.houseFamilyPairCode(house, el.closest('.hp-dt-pair')?.querySelector<HTMLInputElement>('input[data-pair-code]')?.value ?? '');
+            else if (send === 'pair' || send === 'retry') void this.houseFamilyPairStart(house, hyp, el.dataset.hpRow ?? '');
+            return;
+        }
+        if (act === 'family-pair-cancel') { this.houseFamilyPairEnd(el.dataset.hpRow); return; }
         if (act !== 'family-check' || researchBridgeMark('house-family-check') === 'none') return;
         const ref = research?.id ?? this.houseResearchRow(house)?.key;
         if (!ref) return;
@@ -846,7 +882,7 @@ export const housePageMethods = uiModule({
         if (familyRejected.has(hyp)) return;
         familyRejected.add(hyp);
         let undone = false;
-        const timer = setTimeout(() => { if (!undone) void this.sendHouseFamilyReject(house, hyp); }, FAMILY_REJECT_UNDO_MS);
+        const timer = setTimeout(() => { if (!undone) void this.sendHouseFamilyReject(house, hyp, rowId); }, FAMILY_REJECT_UNDO_MS);
         this.showToast(strings.houses.familyRejected, FAMILY_REJECT_UNDO_MS, {
             action: {
                 label: strings.undo.undo,
@@ -862,10 +898,19 @@ export const housePageMethods = uiModule({
         this.focusHouseRow(rowId);
     },
 
-    /** The rejection sent once its Undo is gone: the research's detail read again; refused, the row as it was. */
-    async sendHouseFamilyReject(house: TreeHouse, hyp: string): Promise<void> {
+    /**
+     * The rejection sent once its Undo is gone: the research's detail read again; refused, the row as it was. Not paired
+     * any more (the research forgot this page's pairing, or the page was never paired): nothing was sent — the row's
+     * detail offers the pairing with the rejection waiting, as a hypothesis' card does (pairLost).
+     */
+    async sendHouseFamilyReject(house: TreeHouse, hyp: string, rowId?: string): Promise<void> {
         const result = await this.postDecide('hypothesis', hyp, { abandon: true, was: 'open' });
         const W = strings.live.waitingWrite;
+        if (!result.ok && result.code === 'unpaired') {
+            familyRejected.delete(hyp);
+            this.houseFamilyPairLost(house, hyp, rowId ?? '');
+            return;
+        }
         if (!result.ok && result.code !== 'hypothesis.decided') {
             familyRejected.delete(hyp);
             this.showToast(result.code === 'network' ? W.failed : result.reason || W.writeFailed, 6000);
@@ -876,6 +921,112 @@ export const housePageMethods = uiModule({
         if (key) read.delete(key);
         void this.loadHouseStates();
         if (overlayEl() && page?.id === house.id) this.renderHousePage();
+    },
+
+    /**
+     * The pairing of a rejection (1221) in the row's detail, in place of Reject: the line saying how it stands, the
+     * code from the research's window when asked, Cancel and "Pair and send" — the texts and steps of a hypothesis'
+     * card (conflictPairView); paired, the rejection goes as any (Undo first).
+     */
+    houseFamilyPairHtml(pair: { rowId: string; hyp: string; step: ConflictPairStep }): string {
+        const k = strings.conflict;
+        const view = conflictPairView(pair.step, true);
+        const step = pair.step;
+        const field = `hp-pair-${pair.rowId}`;
+        const lineId = `${field}-line`;
+        const text = !view.line ? '' : ({
+            pairNote: k.pairNote, pairAsking: k.pairAsking, pairCode: '', pairWrong: k.pairWrong(step.step === 'code' ? step.left ?? 0 : 0),
+            pairExpired: k.pairExpired, pairNoWindow: k.pairNoWindow, pairBusy: k.pairBusy, pairFailed: k.pairFailed, pairLost: k.pairLost,
+        } as Record<string, string>)[view.line.text] ?? '';
+        const line = text ? `<p class="prc-line prc-line--${view.line!.tone}" id="${esc(lineId)}" role="status">${esc(text)}</p>` : '';
+        const codeStep = step.step === 'code' ? step : null;
+        const code = codeStep ? `<div class="prc-pair">
+                <label class="prc-pair-label" for="${esc(field)}-code">${esc(k.pairCode)}</label>
+                <input type="text" class="prc-code" id="${esc(field)}-code" data-pair-code inputmode="numeric" autocomplete="one-time-code"
+                    maxlength="7" pattern="[0-9 ]*" spellcheck="false" aria-label="${esc(k.pairCodeLabel)}" value="${esc(codeStep.typed ?? '')}"${codeStep.checking ? ' disabled' : ''}${line ? ` aria-describedby="${esc(lineId)}"` : ''}${codeStep.left !== undefined ? ' aria-invalid="true"' : ''}>
+            </div>` : '';
+        const ids = `data-hp-row="${esc(pair.rowId)}" data-hypothesis="${esc(pair.hyp)}"`;
+        const send = view.send;
+        const label = send?.label === 'retry' ? k.retry : k.pairSend;
+        const shown = researchBridgeActionLabel(label, 'here-pair');
+        const kind = codeStep ? 'code' : send?.label ?? 'pair';
+        const button = send ? `<button type="button" class="prc-send${send.label === 'retry' ? ' prc-send--retry' : ''}" data-hp-act="family-pair" data-send="${kind}" ${ids}`
+            + `${send.busy ? ' aria-busy="true" aria-disabled="true"' : send.disabled ? ' disabled' : ''}>`
+            + `${send.busy ? `<i class="busy-spin s12" aria-hidden="true"></i>${shown}` : shown}</button>` : '';
+        const busy = step.step === 'asking' || !!codeStep?.checking;
+        const cancel = `<button type="button" class="secondary prc-pair-cancel" data-hp-act="family-pair-cancel" ${ids}${busy ? ' disabled' : ''}>${esc(k.pairCancel)}</button>`;
+        return `<div class="prc-foot hp-dt-pair" data-hp-pair="${esc(pair.hyp)}">${codeStep ? code + line : line}<div class="prc-send-row">${cancel}${button}</div></div>`;
+    },
+
+    /** "Pair and send" of a rejection (1221): the research shows a code in its window, typed into the row's detail. */
+    async houseFamilyPairStart(house: TreeHouse, hyp: string, rowId: string): Promise<void> {
+        if (!rowId || familyPair?.step.step === 'asking' || (familyPair?.step.step === 'code' && familyPair.step.checking)) return;
+        const pair = { houseId: house.id, rowId, hyp, step: { step: 'asking' } as ConflictPairStep };
+        familyPair = pair;
+        this.houseFamilyPairDraw(pair.rowId);
+        const r = await this.researchHerePairStart();
+        if (familyPair !== pair) return;
+        pair.step = r.ok ? { step: 'code' } : pairRefusedStep(r.code);
+        this.houseFamilyPairDraw(pair.rowId, r.ok);
+    },
+
+    /** The code typed in the row's detail, checked by the research; paired, the rejection goes (Undo first). */
+    async houseFamilyPairCode(house: TreeHouse, code: string): Promise<void> {
+        const pair = familyPair;
+        if (!pair || pair.houseId !== house.id || pair.step.step !== 'code' || pair.step.checking) return;
+        const digits = code.replace(/\D/g, '');
+        pair.step = { ...pair.step, typed: digits, checking: true };
+        this.houseFamilyPairDraw(pair.rowId);
+        const r = await this.researchHerePairFinish(digits);
+        if (familyPair !== pair) return;
+        if (!r.ok) {
+            pair.step = r.code === 'pair.code' ? { step: 'code', left: r.left ?? 0 } : pairRefusedStep(r.code);
+            this.houseFamilyPairDraw(pair.rowId, r.code === 'pair.code');
+            return;
+        }
+        familyPair = null;
+        if (overlayEl() && page?.id === house.id) this.rejectHouseFamily(house, pair.hyp, pair.rowId);
+        else void this.sendHouseFamilyReject(house, pair.hyp, pair.rowId);
+    },
+
+    /** Cancel of the pairing: Reject again in the row's detail, the focus on the row's name. */
+    houseFamilyPairEnd(rowId?: string): void {
+        familyPair = null;
+        if (!overlayEl()) return;
+        this.renderHousePage();
+        this.focusHouseRow(rowId);
+    },
+
+    /** The code typed so far kept across the page's redraws. */
+    houseFamilyPairTyped(input: HTMLInputElement): void {
+        if (familyPair?.step.step === 'code' && input.closest('.hp-dt-pair')) familyPair.step = { ...familyPair.step, typed: input.value };
+    },
+
+    /** The page drawn again with the pairing's step; `code`: the keyboard into its code field, else on Pair or Cancel. */
+    houseFamilyPairDraw(rowId: string, code = false): void {
+        const overlay = overlayEl();
+        if (!overlay || !page) return;
+        this.renderHousePage();
+        const box = overlay.querySelector<HTMLElement>(`#hp-dt-${CSS.escape(rowId)} .hp-dt-pair`);
+        const to = code ? box?.querySelector<HTMLElement>('input[data-pair-code]') : box?.querySelector<HTMLElement>('button.prc-send:not([disabled])');
+        if (to) to.focus({ preventScroll: true });
+    },
+
+    /**
+     * A rejection the research did not take for want of pairing (1221): the row "maybe family" again, its detail open
+     * with "The pairing with the research no longer holds; the decision was not sent." and Pair and send. The page not
+     * open on the house: the same line as a toast with Show, which opens it there.
+     */
+    houseFamilyPairLost(house: TreeHouse, hyp: string, rowId: string): void {
+        familyPair = rowId ? { houseId: house.id, rowId, hyp, step: { step: 'lost' } } : null;
+        const open = (): void => {
+            if (!page || page.id !== house.id) return;
+            if (rowId) page.openRow = rowId;
+            this.houseFamilyPairDraw(rowId);
+        };
+        if (overlayEl() && page?.id === house.id) { open(); return; }
+        const k = strings.conflict;
+        this.showToast(k.pairLost, 6000, rowId ? { action: { label: k.show, run: () => { if (this.openHousePage(house.id)) open(); } } } : undefined);
     },
 
     /**

@@ -85,7 +85,7 @@ function sameCard(next: HTMLElement, card: HTMLElement): boolean {
 const pairSteps = new Map<string, ConflictPairStep>();
 
 /** The step a refused pairing leaves the card in (HerePairRefused.code). */
-function pairRefusedStep(code: string): ConflictPairStep {
+export function pairRefusedStep(code: string): ConflictPairStep {
     if (code === 'pair.no-window') return { step: 'noWindow' };
     if (code === 'pair.expired') return { step: 'expired' };
     return { step: 'failed', why: code === 'pair.asking' ? 'busy' : 'network' };
