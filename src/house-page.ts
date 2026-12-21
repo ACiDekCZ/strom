@@ -49,6 +49,7 @@ import { lifeEventLabel, coupleEventLabelIn } from './person-sources.js';
 import { researchSourceRef, researchTaskRef } from './research-link.js';
 import { researchBridgeActionLabel } from './ui/research-open-mark.js';
 import { safeHttpUrl } from './validation.js';
+import { guessGender } from './given-name-gender.js';
 import { asciiSlug } from './filenames.js';
 import { createdWithStromHtml, personPageDocumentShell } from './person-page.js';
 import { HOUSE_PAGE_CSS, HOUSE_PAGE_FILE_TOKENS } from './house-page-css.js';
@@ -1013,6 +1014,45 @@ function familyCheckHtml(c: Ctx, f: HouseFamily): string {
 }
 
 /**
+ * The relation of a row off the tree to the hypothesis' person in the word of the row's sex ("sister", not "sibling",
+ * 1221): the sex its name's given name says (any word of it, all agreeing), else the general word.
+ */
+function familyRelWord(c: Ctx, relation: HouseFamily['relation'], name: string): string {
+    if (relation === 'relative') return c.P.familyRel.relative;
+    const words = name.normalize('NFC').split(/\s+/).filter(Boolean);
+    const said = new Set(words.map(w => guessGender(w)).filter((g): g is 'male' | 'female' => g !== null));
+    // A name of the list unknown: a Czech or Slovak woman's surname (…ová) says it.
+    if (!said.size && words.some(w => /ov\u00e1$/i.test(w))) said.add('female');
+    const sex = said.size === 1 ? [...said][0] : null;
+    const rel = c.H.add.relOpt[relation];
+    return sex === 'male' ? rel[0] : sex === 'female' ? rel[1] : c.P.familyRel[relation];
+}
+
+/**
+ * The research's "why" of a hypothesis without its internal ids (1221): a source's id (S…) as its number in the
+ * list (a link, as the rows have), else its title, else left out; a person's id in parentheses "(P…)" left out.
+ */
+function familyTextHtml(c: Ctx, text: string): string {
+    const marks: string[] = [];
+    const titles: string[] = [];
+    const plain = text
+        .replace(/\s*\((?:P|I|F)\d{1,9}\)/g, '')
+        .replace(/\(?\bS\d{1,9}\b\)?[,;:]?/g, (m) => {
+            const ref = researchSourceRef(m.replace(/[^S\d]/g, ''));
+            if (ref) {
+                const mark = citeMarksHtml(c, [{ source: ref }]);
+                const title = mark ? '' : sourceRecord(c, ref)?.title ?? '';
+                if (mark && !marks.includes(mark)) marks.push(mark);
+                if (title && !titles.includes(title)) titles.push(title);
+            }
+            return '';
+        })
+        .replace(/\s{2,}/g, ' ').replace(/\s+([,.;:)])/g, '$1').trim();
+    if (!plain) return '';
+    return esc(plain) + marks.join('') + (titles.length ? ` (${esc(titles.join(', '))})` : '');
+}
+
+/**
  * The detail of a row off the tree (spec 145 T34 §2), under the row: its sources with their numbers, the research's
  * hypothesis (the app's sentence of the tie and how sure, to whom, based on what, the research's "why"), its
  * follow-up, and the actions of a tree that can be changed. Only in the app with `house.family`.
@@ -1031,16 +1071,21 @@ function houseRowDetailHtml(c: Ctx, item: HouseHolder | HouseResident): string {
         // The person of the hypothesis: one merged meanwhile is found by the research's ref it keeps; one gone says so.
         const to = c.personOfRef(f.to);
         const toHtml = to ? personHtml(c, to) : '';
-        const sentence = [P.familyRel[f.relation], f.certainty ? P.certainty[f.certainty] : ''].filter(Boolean).join(' · ');
-        const own = new Set(item.sources.map(s => sourceKey(c, s) ?? ''));
-        const based = f.sources.filter(s => !own.has(sourceKey(c, s) ?? '')).map(s => citeHtml(c, s)).filter(Boolean);
-        const meta = [toHtml ? `${esc(P.toPerson)} ${toHtml}` : '', based.length ? `${esc(P.basedOn)} ${based.join(', ')}` : ''].filter(Boolean);
-        facts.push(`<dt>${esc(P.dt.research)}</dt><dd>${esc(sentence)}`
-            + (meta.length ? `<span class="hp-dt-m">${meta.join(' · ')}</span>` : '')
-            + (toHtml ? '' : `<span class="hp-dt-m">${esc(P.personGone)}</span>`)
-            + (f.text ? `<span class="hp-dt-m">${esc(f.text)}</span>` : '') + '</dd>');
-        if (!rejected) facts.push(`<dt>${esc(P.dt.check)}</dt><dd>${familyCheckHtml(c, f)}</dd>`);
-        else note = `<p class="hp-dt-note">${esc(P.rejected)}</p>`;
+        if (!rejected) {
+            const sentence = [familyRelWord(c, f.relation, item.name), f.certainty ? P.certainty[f.certainty] : ''].filter(Boolean).join(' · ');
+            const own = new Set(item.sources.map(s => sourceKey(c, s) ?? ''));
+            const based = f.sources.filter(s => !own.has(sourceKey(c, s) ?? '')).map(s => citeHtml(c, s)).filter(Boolean);
+            const meta = [toHtml ? `${esc(P.toPerson)} ${toHtml}` : '', based.length ? `${esc(P.basedOn)} ${based.join(', ')}` : ''].filter(Boolean);
+            const why = f.text ? familyTextHtml(c, f.text) : '';
+            facts.push(`<dt>${esc(P.dt.research)}</dt><dd>${esc(sentence)}`
+                + (meta.length ? `<span class="hp-dt-m">${meta.join(' · ')}</span>` : '')
+                + (toHtml ? '' : `<span class="hp-dt-m">${esc(P.personGone)}</span>`)
+                + (why ? `<span class="hp-dt-m">${why}</span>` : '') + '</dd>');
+            facts.push(`<dt>${esc(P.dt.check)}</dt><dd>${familyCheckHtml(c, f)}</dd>`);
+        } else {
+            // Rejected (here or by the research): one quiet line in place of the research's block (no date: the bridge says none).
+            note = `<p class="hp-dt-note">${esc(P.rejected)}</p>`;
+        }
         const live = f.status === 'open' && !rejected;
         const hyp = esc(f.hypothesis);
         if (fam?.canAct && fam.agent && live && !familyRefuted(f) && f.check.status === 'none') {
@@ -1129,8 +1174,10 @@ function holdersTable(c: Ctx): string {
             rows.push(`<tr class="hp-gap"><td class="hp-unk">${esc(P.unknownHolder)}</td><td class="hp-y">${lastTo}–${from}</td>`
                 + `<td class="hp-unk">${c.research?.unknown.length ? `<a href="#${housePageSectionId('unknown')}">${esc(P.seeUnknown)}</a>` : ''}</td></tr>`);
         }
-        const to = yearOf(h.item.to);
-        if (!h.noYears && to !== null) lastTo = to;
+        // Held up to the latest "to" so far (a holder within another's years leaves no false gap, 1221); one
+        // without an end held at least from its "from".
+        const held = yearOf(h.item.to) ?? from;
+        if (!h.noYears && held !== null) lastTo = lastTo === null ? held : Math.max(lastTo, held);
         const how = h.item.how ? esc(P.how[h.item.how]) : '';
         const origin = h.item.origin === 'import' ? ` ${tag('own', P.origin.own)}` : '';
         rows.push(personRow(c, h, `<td class="hp-y">${h.noYears ? '' : esc(yearsSpan(c, h.item.from, h.item.to))}</td><td class="hp-role">${how}${origin}</td>`));

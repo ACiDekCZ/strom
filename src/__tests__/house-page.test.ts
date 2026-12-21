@@ -764,6 +764,27 @@ describe('house page — holders and residents in time, the numbers in brief (12
         }
     });
 
+    it('a holder within another\'s years leaves no false gap "not known"; a real gap after the latest end stays (1221)', () => {
+        const data = houseTree();
+        const house = houseOf(data, HOUSE_ID);
+        const r = houseResearch();
+        r.holders = [
+            { id: 'h1', name: 'Svatobor Prouzal', from: '1845', to: '1890', sources: [] },
+            { id: 'h2', name: 'Hostivít Prouzal', from: '1870', to: '1880', sources: [] },
+            { id: 'h3', name: 'Lubor Prouzal', from: '1890', sources: [] },
+            { id: 'h4', name: 'Kvido Stranný', from: '1900', to: '1910', sources: [] },
+        ];
+        for (const mode of ['app', 'file'] as const) {
+            const html = buildHousePage(data, house, r, mode, opts);
+            const people = html.slice(html.indexOf('id="hp-sec-people"'));
+            expect(people, mode).not.toContain('1880–1890');
+        }
+        // One without an end held at least from its start: from 1890 to 1900 not known, the only gap.
+        const app = buildHousePage(data, house, r, 'app', opts);
+        expect(app.match(/class="hp-gap"/g)).toHaveLength(1);
+        expect(app).toContain('<tr class="hp-gap"><td class="hp-unk">not known</td><td class="hp-y">1890–1900</td>');
+    });
+
     it('one house number says nothing in brief; two or more do', () => {
         const data = houseTree();
         const house = houseOf(data, HOUSE_ID);
@@ -951,7 +972,7 @@ describe('house page — "maybe family" and the detail of a row off the tree (sp
         expect(html.match(/class="hp-dt"/g)).toHaveLength(1);
         const dt = detailOf(html, 'r1');
         expect(dt).toContain('<dt>Sources</dt><dd><span class="hp-src">Matrika Bělokamen 1820–1860, f. 14</span><span class="hp-cites">');
-        expect(dt).toContain('<dt>Research</dt><dd>sibling · certainty medium<span class="hp-dt-m">to <button type="button" class="pp-link hp-person" data-person-id="svatobor">');
+        expect(dt).toContain('<dt>Research</dt><dd>sister · certainty medium<span class="hp-dt-m">to <button type="button" class="pp-link hp-person" data-person-id="svatobor">');
         expect(dt).toContain('based on: <a class="hp-src" href="https://example.org/pk"');
         expect(dt).toContain('<span class="hp-dt-m">Same surname in the house in 1845.</span>');
         expect(dt).toContain('<dt>Follow-up</dt><dd><span class="hp-state"><span class="hs is-text" data-state="none">not done</span>');
@@ -967,6 +988,44 @@ describe('house page — "maybe family" and the detail of a row off the tree (sp
         expect(h4).not.toContain('<dt>Research</dt>');
         expect(h4).toContain('family-add');
         expect(h4).not.toContain('family-reject');
+    });
+
+    it('the relation in the word of the row\'s sex, the general one when the name says none (1221)', () => {
+        const word = (name: string, relation: Fam['relation'], lang: 'en' | 'cs' = 'en'): string => {
+            const { data, house, r } = withFamily({ relation });
+            r.residents = r.residents.map(x => (x.id === 'r1' ? { ...x, name } : x));
+            const dt = detailOf(buildHousePage(data, house, r, 'app', { ...app({}, { openRow: 'r1' }), lang }), 'r1');
+            return dt.slice(dt.indexOf('<dt>') + 4).match(/<dd>([^<·]*?) ·/)?.[1] ?? '';
+        };
+        expect(word('Radegunda Prouzalová', 'sibling')).toBe('sister');
+        expect(word('Prouzal Hostivít', 'sibling')).toBe('brother');
+        expect(word('Ctibora Prouzalová', 'parent', 'cs')).toBe('matka');
+        expect(word('Hostivít Prouzal', 'child', 'cs')).toBe('syn');
+        expect(word('Bořena Stará', 'sibling', 'cs')).toBe('sourozenec');
+        expect(word('Bořena Stará', 'partner', 'cs')).toBe('partner nebo partnerka');
+        expect(word('Ludmila Prouzalová', 'relative', 'cs')).toBe('příbuzný');
+    });
+
+    it('the research\'s "why" names its source by the number in the list, never by the research\'s ids (1221)', () => {
+        const why = (text: string): string => {
+            const { data, house, r } = withFamily({ text });
+            const dt = detailOf(buildHousePage(data, house, r, 'app', app({}, { openRow: 'r1' })), 'r1');
+            const all = dt.match(/<span class="hp-dt-m">/g) ?? [];
+            expect(all.length).toBe(2);
+            const at = dt.lastIndexOf('<span class="hp-dt-m">');
+            return dt.slice(at, dt.indexOf('</dd>', at));
+        };
+        // S0001 is source 1 of the list: its number (a link to it) after the sentence; the person's id left out.
+        const one = why('S0001 The same surname as Svatobor Prouzal (P0001), in the house in the family\'s time: Radegunda Prouzalová');
+        expect(one).toMatch(/^<span class="hp-dt-m">The same surname as Svatobor Prouzal, in the house in the family&#39;s time: Radegunda Prouzalová<span class="hp-cites"><a class="hp-cite" href="#hp-src-\d+"/);
+        expect(one).not.toMatch(/S0001|P0001/);
+        // A source not in the list: its title; one the tree does not know: nothing.
+        const { data } = withFamily();
+        data.sources = { ...data.sources, s9: { id: 's9', title: 'Soupis duší 1871', refn: 'S0009' } } as unknown as StromData['sources'];
+        const r = withFamily({ text: 'Named in (S0009) and S0042.' }).r;
+        const dt = detailOf(buildHousePage(data, houseOf(data, HOUSE_ID), r, 'app', app({}, { openRow: 'r1' })), 'r1');
+        expect(dt).toContain('<span class="hp-dt-m">Named in and. (Soupis duší 1871)</span>');
+        expect(dt).not.toMatch(/S0009|S0042/);
     });
 
     it('a tree that cannot be changed (read only, View mode): the detail without actions', () => {
@@ -998,9 +1057,11 @@ describe('house page — "maybe family" and the detail of a row off the tree (sp
         expect(refuted).toContain('<span class="hs-note">refuted</span>');
         expect(refuted).toContain('<span class="hp-dt-m">the research proposes to reject it</span>');
         expect(refuted).toContain('family-reject');
-        // Rejected: one quiet line, no follow-up, no Reject.
+        // Rejected: one quiet line in place of the research's block (1221), no follow-up, no Reject.
         const rejected = page({ status: 'abandoned' });
         expect(rejected).toContain('<p class="hp-dt-note">maybe family rejected</p>');
+        expect(rejected).not.toContain('<dt>Research</dt>');
+        expect(rejected).not.toContain('Same surname');
         expect(rejected).not.toContain('<dt>Follow-up</dt>');
         expect(rejected).not.toContain('family-reject');
         expect(rejected).toContain('family-add');
