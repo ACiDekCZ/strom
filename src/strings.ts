@@ -46433,7 +46433,7 @@ const stringsDE: StringsType = {
             tourKeys: '← → · Esc',
             tourAria: 'Führung durch die empfohlenen Personen',
             tourAll: (n: number) => `Alle ansehen · ${n} ▶`,
-            tourList: 'Ansehen ▶',
+            tourList: 'Rundgang ▶',
             tourListAria: (name: string, n: number) => `Führung durch die Liste ${name}, ${nDe(n, 'Person', 'Personen')}`,
             tourScopeAll: (n: number) => `Alle Listen · ${n}`,
             tourScopeHead: 'Liste der Führung',
