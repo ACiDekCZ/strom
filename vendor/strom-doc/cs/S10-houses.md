@@ -13,6 +13,8 @@ stránce domu, v knize a ve stránkách rodu. Kapitola popisuje aplikaci Strom 3
 | které domy okno ukazuje | **Zobrazit** ([S10.2.4](#S10.2.4)) | – |
 | výzkum jednoho domu | **Prozkoumat dům…** ([S10.4](#S10.4)) | `strom house request` ([S10.4.1](#S10.4.1)) |
 | výzkum zobrazených domů | **⋯** v liště a u obce ([S10.2.5](#S10.2.5)) | `strom house request --town` |
+| lidé domu mimo strom, kteří mohou být rodina | **· možná rodina ›**, **Najít rodinu mimo strom** ([S10.3.8](#S10.3.8)) | `strom house family find` ([S10.6.6](#S10.6.6)) |
+| historie domu za dobou rodiny | **Dál do minulosti**, **Dál do budoucnosti** ([S10.3.9](#S10.3.9)) | `strom house extend` ([S10.6.5](#S10.6.5)) |
 | domy samy | **Výzkum u stromu › Historie domů** ([S10.5.1](#S10.5.1)) | **Nastavení › Historie domů v tomto výzkumu** |
 | vlastní rešerše domu | **Převzít rešerši ze souboru…** ([S10.8](#S10.8)) | `strom house import` |
 | rozhovor o domě | **Probrat s agentem** ([S10.9](#S10.9)) | `strom chat --house` |
@@ -299,6 +301,8 @@ v **⋯** u názvu obce ([S10.2.2](#S10.2.2)).
 - **⋯ u obce:** popisky nesou počet domů, které akce vezme: **Dohledat polohu domů (N)**, **Prozkoumat domy obce
   (N)…** s řádkem „jen domy předků v obci“, **Napsat vyprávění o domech (N)**, **Dohledat portréty (N)**. Akce
   s nulou se nenabízí.
+- **Rodina a doba domů** (s výzkumem 1.45.0): ⋯ v liště i u obce mají navíc **Najít rodinu mimo strom (N)…**
+  ([S10.3.8](#S10.3.8)) a **Rozšířit historii domů (N)…** ([S10.3.9](#S10.3.9)), se stejným dialogem s náhledem.
 - **Které domy:** domy pohledu, které projdou čipy **Jen s historií** a **Prozkoumané**; hledání nikdy. Napřed domy
   nad prahem ([S10.1](#S10.1)); když v pohledu žádný není, domy pod prahem.
 - **I domy pod prahem (N):** u **Prozkoumat…** zaškrtávátko pro domy pod prahem, které výzkum sám nezpracuje
@@ -336,18 +340,25 @@ Stránka domu má tvar stránky osoby: **‹ Domy**, **Uložit HTML**, ⋯ a zav
 - **Časová osa** má u řádku původ: **z výzkumu**, **z vlastní rešerše**, **domněnka**, **pravděpodobné**. Řádky
   ze zápisů stromu popisuje [S10.3.3](#S10.3.3).
 - **Držitelé a obyvatelé** jsou oddělení: „Obyvatel není totéž co majitel.“ Mezery ukazují „nezjištěno · viz Co
-  nevíme“, lidé mimo strom mají „mimo strom“.
+  nevíme“, lidé mimo strom mají „mimo strom“. Od aplikace 3.40.0 jdou řádky podle let: podle roku „od“, při
+  shodě podle „do“, jinak jak je zapsal výzkum, řádky bez roku „od“ na konci; stejně v uložené stránce, daru,
+  rodinných stránkách a knize. Mezera „nezjištěno“ se počítá od nejpozdějšího dosavadního „do“, takže držitel
+  uvnitř let jiného žádnou mezeru nedělá. Čísla pramenů u řádků: [S10.3.7](#S10.3.7); možná rodina:
+  [S10.3.8](#S10.3.8); **Zkoumáno od–do**: [S10.3.9](#S10.3.9).
 - **Stav prozkoumáno:** ✓ a den („hotovo 12. 3. 2026“) v hlavičce, v okně **Domy** i v bublině na mapě.
 - **Bez výsledku výzkumu** má stránka hlavičku, **V kostce**, **Čísla v čase**, **Časovou osu**, **Obyvatele ze
   stromu**, **Mapu** a větu, odkud je („Stránka je sestavená ze zápisů ve stromu.“, nebo že je dům ve frontě).
 - **⋯ stránky:** **Uložit HTML** ([S10.3.2](#S10.3.2)) · **Otevřít v knize…** ([S10.10](#S10.10)) · **Na mapě** ·
   **Jméno po chalupě…** · akce výzkumu ([S10.4](#S10.4)) · **Napsat vyprávění o domě** ([S10.14](#S10.14)) ·
   **Probrat s agentem** ([S10.9](#S10.9)) · **Přiložit
-  materiál…** · **Převzít rešerši ze souboru…** ([S10.8](#S10.8)) · **Spojit s jiným domem…** · **Je to jiný dům…**
+  materiál…** · **Převzít rešerši ze souboru…** ([S10.8](#S10.8)) · **Spojit s jiným domem…** · **Je to jiný dům…**;
+  od aplikace 3.40.0 i **Najít rodinu mimo strom** ([S10.3.8](#S10.3.8)), **Dál do minulosti** a **Dál do
+  budoucnosti** ([S10.3.9](#S10.3.9)).
 - **Ovládání:** aplikace: **Stránka domu ›** v okně **Domy**, v bublině domu na mapě a u odkazu na dům ve stránce
   osoby ([S10.11](#S10.11)).
-- **Platí od:** aplikace 3.33.0
+- **Platí od:** aplikace 3.33.0; aplikace 3.40.0: držitelé a obyvatelé podle let
 
+<!-- zdroj 3.40.0: app:e4345dcd src/house-privacy.ts houseHoldersChronological (od, do, pořadí výzkumu; bez od na konci), src/house-page.ts holdersOf, residentsOf, src/book-houses.ts · app:bc3c7cb8 src/house-page.ts holdersTable (lastTo = nejvyšší dosavadní do; bez do aspoň od) · CHANGELOG.cs.md 3.40.0 „Kdo dům držel a kdo v něm žil“ -->
 <!-- zdroj: app:src/house-page.ts buildHousePage (houses.page.sec.* kicker, sum, numbers, timeline, people, look, map, unknown, passed, archiveOnly, sources; treeResidents, page.queued, page.treeOnly, page.noResearch, origin.*, notOwner) · src/ui/house-page-ui.ts toggleHousePageMenu · strings.ts houses.st.done, houses.page.* · commity 53d23b9f, 6cbffa3b, 169c35b0 · nález N4: pořadí proti spec 030 K3.1 (V kostce, Podoba, Mapa, Co se prošlo navíc) -->
 
 <a id="S10.3.1"></a>
@@ -411,6 +422,10 @@ stránka domu, kniha a stránky rodu chrání žijící a lidi posledních zhrub
 - **Nikdy:** dnešní vlastníci a obyvatelé (držitel nebo obyvatel s roky v posledních zhruba 100 letech, kterého strom
   nezná, se vynechá); jméno pamětníka.
 - **Lidé posledních zhruba 100 let** jen jménem a rolí, bez let.
+- **Lidé mimo strom** (od aplikace 3.40.0): jméno kurzívou, bez štítku „mimo strom“. Nad tabulkami, které mají lidi
+  stromu i jiné, stojí jednou „Jména kurzívou: lidé z pramenů domu, kteří nejsou v rodokmenu.“ Možná rodina,
+  dovýzkum, **Zkoumáno od–do** a akce výstupy nikdy nemají ([S10.3.8](#S10.3.8)); čísla pramenů u řádků ano
+  ([S10.3.7](#S10.3.7)). Řádek, který člověk přidal do stromu, je ve výstupu osoba stromu.
 - **Události výzkumu z posledních zhruba 100 let a citlivé události** (konfiskace, odsun) se vynechají, dokud je
   člověk neodkryje (**Ukázat ve výstupech**).
 - **Poloha** jen bez ručního skrytí a se zapnutým **Poloha a mapa domu** ([S10.3.4](#S10.3.4)). Jméno po chalupě
@@ -421,8 +436,9 @@ stránka domu, kniha a stránky rodu chrání žijící a lidi posledních zhrub
   je skrytá ručně.“, nebo „Ve výstupech (HTML, kniha) je poloha domu skrytá ručně.“
 - **Ovládání:** aplikace: stránka domu → **Uložit HTML** → **Uložit stránku domu**; u události **Ukázat ve
   výstupech**.
-- **Platí od:** aplikace 3.33.0
+- **Platí od:** aplikace 3.33.0; aplikace 3.40.0: lidé mimo strom kurzívou
 
+<!-- zdroj 3.40.0: app:b3ad421c src/house-page.ts holderName (c.out: kurzíva bez štítku), peopleHtml (pp-legend jen s oběma druhy), strings.ts houses.page.outLegend · app:d70c18df, bca03c74 (výstupy bez podrobnosti, štítku, okna a akcí) · app:d27ebd82 houseRowPerson (přidaný řádek osobou i ve výstupu) · e2e/house-family-window.spec.ts (uložená stránka) -->
 <!-- zdroj: app:src/house-privacy.ts, src/privacy.ts RECENT_YEARS 100, buildHousePageDocument, housePageFileName · strings.ts houses.reveal, houses.hiddenSummary, houses.page.save · commit 6f8a9d88 · T3: app:438de916 src/house-privacy.ts houseOutputFilter (locationBy recent|manual), strings.ts houses.hiddenSummary · T4: app:3473602e src/house-privacy.ts houseStoryForOutput · T8: app:45d99711 src/house-privacy.ts houseStoryForOutput (draft s příznakem), src/house-page.ts storyHtml, pictureImg (webPhotos) · 1128: app:28099151 src/house-privacy.ts houseStoryForOutput (bez podmínky recent a skrytých položek), src/house-page.ts shownStory (storyLiving jen z hromadného výstupu), storyHtml (štítek jen c.app) · T10: app:51223455 src/ui/house-page-ui.ts showHouseSaveDialog (privacyBlockHtml mode SettingsManager.getOutputPrivacy origin settings, living named.size, strings.privacy.houseLine; outputSwitchHtml house-photos outputWebPhotos.bookSwitch/fileHint, house-location outputHouseLocation.switch/switchHint jen hasLocation, byHand → handHidden; HouseSaveChoice), src/house-page.ts houseFileNames (applyLivingPrivacy podle režimu, recent → privacy.namedAsLiving bez birthDate, label privacy.recentPerson, full beze změny), shownHouseName (recentHouse), src/house-privacy.ts houseOutputFilter (holderOf: neznámý z posledních ~100 let → null; locationBy manual|output), strings.ts houses.page.saveTitle, houses.hiddenSummary · app:4c403da2 · CHANGELOG.cs.md 3.33.0 -->
 
 <a id="S10.3.3"></a>
@@ -599,6 +615,126 @@ Dům bez portrétu může dostat od výzkumu úkol, který hledá jen obrázek d
 - **Platí od:** aplikace 3.39.0, výzkum 1.44.0
 
 <!-- zdroj: app:849ade8b src/ui/house-page-ui.ts housePageFindOffered (house.findPicture, upravitelný, bez portrétu, bez hledání), housePageManualOffered (house.manualTask), houseLookFind (stav z lookState.find, actionsHtml paste-panorama, manual-task) · src/house-page.ts portraitFindHtml (pictureSearch.found false a bez portrétu; notFoundWhy; Panorama u domu, data-pano), portraitFindSection (sekce look i bez jiných výsledků), housePanoramaLinks (streetview, mapy u bodu; bez bodu Mapa obce na Mapy.com; nic se nestahuje), houseShownPoint, housePortraitCredit (Pohled z mapy, licence neznámá · soukromé použití) · src/ui/house-portrait-ui.ts askHousePortraitFind (refs + points, findQueuedToast / findTownToast), askHouseManualTask (manualToast, manualNone), pasteHousePanorama (clipboardImage, pasteNone + výběr souboru, treeOnly, private, credit Google Street View / Mapy.com, manual done) · src/ui/houses-ui.ts houseTownMenuItems (most, ne housesReadOnly, ne prohlížení, domy bez portrétu všechny), askTownPortraitFind (findTownBody, odhad estimate.perPicture, findTownStart) · app:5b402529 (id výzkumu A… s body) · strings.ts houses.portrait.find* , notFound*, panorama*, mapyNote, paste*, manual*, mapView, privateUse · research:e859671f src/core/live.ts AGENT_FEATURES house.findPicture (ne house.manualTask) · strom help house picture, house manual · cs.json house.panorama.why · app:20d47d21 src/house-page.ts housePersonPoint · src/ui/house-portrait-ui.ts houseTaskRefs (jen bod člověka, pro askHousePortraitFind i askHouseManualTask) · dirigent:spec/145 T15, T17 -->
+
+<a id="S10.3.7"></a>
+### S10.3.7 Prameny u držitelů a obyvatel
+
+Řádek držitele nebo obyvatele s pramenem nese za jménem čísla svých pramenů. Číslo vede na pramen v oddílu
+**Prameny a materiály**; text pramene v tabulce není.
+
+- **Čísla:** prameny v **Prameny a materiály** mají čísla 1…n v pořadí seznamu. Jeden pramen má na celé stránce
+  jedno číslo, i když ho řádky citují s různými stranami. Výstup čísluje to, co ukazuje; řádek, který vynechá,
+  žádné číslo neposune.
+- **Proklik v aplikaci:** klik na číslo sjede na pramen, na 1,6 s ho zvýrazní a do pramene dá **↩ Zpět k řádku**,
+  které vrátí na řádek (na jeho číslo).
+- **Ve výstupech** (uložená stránka domu, dar, rodinné stránky) je číslo odkaz na pramen v téže stránce, který se
+  po prokliku zvýrazní.
+- **Hranice:**
+  - řádek bez pramene nemá žádné číslo ani značku;
+  - kniha čísla stránky domu nemá: prameny držitelů a obyvatel jsou dál číslované poznámky kapitoly **Domy**
+    ([S10.10](#S10.10)).
+- **Ovládání:** aplikace: stránka domu → **Držitelé a obyvatelé** → číslo u řádku; **↩ Zpět k řádku**.
+- **Platí od:** aplikace 3.40.0
+
+<!-- zdroj: app:b3ad421c src/house-page.ts sourceNumbers (1…n v pořadí seznamu, jeden pramen jedno číslo, po filtru výstupu), citeMarksHtml (odkaz #hp-src-N s názvem pramene, řádky hp-row-<id>), src/ui/house-page-ui.ts (posun, is-flash 1600 ms, citeBack, zpět na číslo; uložená stránka :target), src/book-houses.ts (kniha bez čísel stránky, notes.cite) · app:5e2eb47f strings.ts houses.page.citeBack (↩ U+FE0E) · e2e/house-family-window.spec.ts · dirigent:spec/145 T33 (rozhodnutí 20. 12.) -->
+
+<a id="S10.3.8"></a>
+### S10.3.8 Možná rodina mimo strom
+
+Držitel nebo obyvatel domu, který ve stromu není, může patřit do rodiny někoho ze stromu. Výzkum to zapíše jako
+hypotézu ([S10.6.6](#S10.6.6)) a aplikace ji ukáže u řádku jako **možná rodina**. Rozhoduje vždy člověk; výzkum ani
+agent do stromu nikoho nepřidá.
+
+- **Štítek u jména:** jméno mimo strom je tlačítko se štítkem **· možná rodina ›** (hypotéza otevřená, výzkum ji
+  nenavrhl zamítnout), jinak **· mimo strom ›**. Vedle nadpisu **Obyvatelé** stojí počet („2 možní příbuzní mimo
+  strom“). Klik otevře podrobnost pod řádkem, Esc ji zavře.
+- **Podrobnost řádku:**
+  - **Prameny** řádku s čísly ([S10.3.7](#S10.3.7));
+  - **Výzkum**: vztah slovem podle pohlaví řádku („sestra“, „bratr“; neznámé pohlaví obecně), jistota (**jistota
+    vysoká**, **jistota střední**, **odhad**), **k osobě** <osoba ze stromu>, **podle:** další prameny hypotézy
+    a zdůvodnění výzkumu. Pramen je číslem ze seznamu, jinak názvem, nikdy interním označením výzkumu. Když osoba
+    hypotézy ve stromu už není: „osoba, ke které se hypotéza váže, už ve stromu není“;
+  - **Dovýzkum**: **neproběhl**, **ve frontě**, **zkoumá se**, **čeká na odpověď** (s **Odpovědět**), nebo hotovo
+    s výsledkem **jistota zvýšena**, **jistota snížena**, **vyvráceno**; u vyvrácené „výzkum navrhuje zamítnout“;
+  - zamítnutá hypotéza je jeden tichý řádek „možná rodina zamítnuta“.
+- **Akce v podrobnosti:**
+  - **Dovyzkoumat** (značka AI): dovýzkum hypotézy jako úkol na vršku fronty výzkumu („Dovýzkum je ve frontě
+    výzkumu.“); jen dokud dovýzkum neproběhl, a s agentem výzkumu;
+  - **Přidat do stromu…**: dialog níže; i u řádku mimo strom bez hypotézy;
+  - **Zamítnout**: řádek hned ukáže „možná rodina zamítnuta“ a oznámení s **Vrátit**; výzkumu jde zamítnutí (výzkum
+    hypotézu opustí), až oznámení zmizí. Když ho výzkum odmítne, řádek se vrátí s důvodem;
+  - **Ukázat v Co ví výzkum ›**: hypotéza u osoby ve stromu ([S3.5](S3-what-the-research-knows.md#S3.5)).
+- **Zamítnout a spárování:** **Zamítnout** je jen u výzkumu, který rozhoduje v aplikaci ([R10.3.3](R10-people-and-hypotheses.md#R10.3.3)).
+  Stránka nespárovaná s výzkumem má místo něj pole na kód z okna **Strom** a **Spárovat a odeslat**, se stejnými
+  texty a kroky jako karta hypotézy ([R5.6.2](R5-conflicts.md#R5.6.2)). Když spárování při odeslání už neplatí,
+  řádek je zpět **možná rodina** a stránka řekne „Spárování s výzkumem už neplatí, rozhodnutí se neodeslalo.“
+- **Přidat do stromu** (dialog jako **Přidat příbuzného**): jméno a příjmení z řádku (právě dvě slova se rozdělí,
+  jinak je vše křestní jméno), „z výzkumu domu …“, pohlaví odhadnuté ze jména, **Bydliště v domě** **Od**–**Do**
+  z řádku; **Vztah k osobě ze stromu**: **Osoba ze stromu** (nejdřív osoba hypotézy, pak držitelé a obyvatelé ze
+  stromu) a **Vztah** (otec / matka jen na volné místo, syn / dcera, bratr / sestra, partner / partnerka, nebo „bez
+  vztahu, jen dům“), předvybraný podle hypotézy; „příbuzný“ nepředvybere nic. Sourozenec osoby bez rodičů: „… nemá ve
+  stromu rodiče: oba dostanou společné neznámé rodiče, jako u Přidat sourozence.“ **Připojí se** prameny řádku jako
+  citace bydliště (pramen, který strom nemá, jako kopie záznamu), prameny hypotézy a řádek bydliště.
+  - Kontrola duplicit jako u **Přidat příbuzného**. Osoba, vztah, bydliště v domě a propojení řádku jsou jeden krok
+    **Zpět**. Oznámení „Jan Horák je ve stromu.“ s **Otevřít osobu**.
+  - Řádek je hned osobou stromu na stránce i ve všech výstupech. Výzkumu jde propojení, až osoba dostane číslo
+    výzkumu (po poslání stromu); výzkum pak otevřenou hypotézu rozhodne jako slovo člověka: patří do rodiny, nebo
+    s „bez vztahu, jen dům“ nepatří.
+- **Najít rodinu mimo strom** v ⋯ domu (stránka domu i řádek okna **Domy**), značka AI, druhý řádek „z uložených
+  obyvatel a držitelů; nalezené dovyzkoumá v matrikách“: výzkum hned projde uložené držitele a obyvatele domu
+  ([S10.6.6](#S10.6.6)), založí hypotézy a dovýzkum. Oznámení „Možná rodina nalezena: 2 řádky.“, nebo „Rodina mimo
+  strom: nic nového.“ To druhé si aplikace pamatuje na tomto zařízení pro strom a dům: za stavem domu stojí „rodina
+  mimo strom: nic nového (<den>)“ a položka zmizí, dokud nepřibude nový řádek mimo strom. Do dat stromu ani do
+  výstupů to nejde.
+- **Najít rodinu mimo strom (N)…** v ⋯ obce a v ⋯ v liště ([S10.2.5](#S10.2.5)): dialog s náhledem „Výzkum projde
+  uložené obyvatele a držitele N domů v M obcích a u lidí mimo strom se stejným příjmením založí „možná rodina“.“,
+  zaškrtnuté **I dovýzkum v matrikách** („agent výzkumu ověří nalezenou možnou rodinu; bez něj jen hypotézy, bez
+  AI“), doba dovýzkumů a **Vynechané domy:** („nemá obyvatele mimo strom“, „dům ještě není prozkoumaný“). **Najít**;
+  oznámení „Možná rodina nalezena: 3 domy.“ Bez dovýzkumu se v archivech nic nehledá a žádné sezení nezačne.
+- **Hranice:**
+  - **Najít rodinu mimo strom** u domu jen u prozkoumaného domu s řádkem mimo strom bez hypotézy, který nesahá do
+    posledních zhruba 100 let;
+  - akce jen v upravitelném stromu mimo režim prohlížení a jen s výzkumem, který je umí; **Dovyzkoumat** a hledání
+    s dovýzkumem jen s agentem výzkumu, **Přidat do stromu…** i bez něj;
+  - řádek z posledních 100 let výzkum nedovyzkoumá: „Řádek je z posledních 100 let; jeho rodinu výzkum nezkoumá.“;
+    rozhodnutou hypotézu taky ne: „Výzkum už hypotézu rozhodl.“;
+  - výstupy (uložená stránka domu, dar, rodinné stránky, kniha) štítek, podrobnost ani hypotézy nemají; jméno mimo
+    strom je v nich kurzívou ([S10.3.2](#S10.3.2)).
+- **Ovládání:** aplikace: stránka domu → **Držitelé a obyvatelé** → jméno se štítkem → **Dovyzkoumat**, **Přidat do
+  stromu…**, **Zamítnout**; ⋯ domu → **Najít rodinu mimo strom**; ⋯ obce a ⋯ v liště okna **Domy** → **Najít rodinu
+  mimo strom (N)…**. Terminál: [S10.6.6](#S10.6.6).
+- **Platí od:** aplikace 3.40.0, výzkum 1.45.0
+
+<!-- zdroj: app:4090dfee src/house-bridge.ts houseFamily, houseFamilyCount, requestHouseFamilyCheck ({house, hypothesis, check: true}), requestHouseFamilyFind (check false), linkHouseResident (404 house.person.unknown), features house.family, house.familyCheck, house.familyFind, house.residentLink, značky RESEARCH_BRIDGE_MARKS · app:d70c18df src/house-page.ts personRow, houseRowDetailHtml, familyCheckHtml (houses.st.*), familyOpenCount, src/ui/house-page-ui.ts (canAct canEdit, agent, link, reject jen here|device|pair) · app:bc3c7cb8 familyRelWord (pohlaví řádku), familyTextHtml (číslo pramene, bez S…/P…), zamítnutá jedním řádkem · app:1481d7dd houseFamilyPairHtml, pairLost · app:d27ebd82 src/ui/house-add-ui.ts (Přidat do stromu, rozdělení jména, odhad pohlaví, links[rowId], applyRelation, jeden krok Zpět, odeslání po čísle výzkumu), app:391aecf4 toast · app:bca03c74 src/ui/house-page-ui.ts, src/ui/houses-ui.ts (Najít rodinu mimo strom: house.familyFind, agent, canEdit, ne prohlížení; strom.houseFamilyNothing.{treeId}; HouseManyAsk family, I dovýzkum v matrikách → check false) · strings.ts houses.page.maybeFamily, familySummary, dt.*, familyRel, certainty, toPerson, basedOn, check.*, rejected, personGone, act.*; houses.add.*, familyFind, familyFindNote, familyNothing, familyNothingToast, familyFound, familyCheckToast, errFamilyDone, errFamilyRecent; houses.many.familyN, body family, familyCheck, familyCheckHint, familyPlain, reason.house.family.* · research:6d9adcdb src/core/housefamily.ts familyOut, familyLink (rozhodnutí jako uživatel, none → B), src/core/live.ts POST /houses/family, /houses/resident · research:7770f13a (texty bez čísel výzkumu) · CHANGELOG.cs.md 3.40.0 „Kdo dům držel a kdo v něm žil“ · dirigent:spec/145 T34 -->
+
+<a id="S10.3.9"></a>
+### S10.3.9 Zkoumáno od–do: historie dál na vyžádání
+
+Výzkum domu prochází jen dobu rodiny v domě ([S10.6.5](#S10.6.5)). Pod tabulkou **Držitelé** stránka řekne, která
+léta prošel („Zkoumáno 1820–1910“), a nabídne jít dál.
+
+- **Věta pod Držiteli:** **Zkoumáno <od>–<do>**, případně s „dřív nic nenalezeno“, „později nic nenalezeno“ nebo „dřív
+  ani později nic nenalezeno“; během rozšíření „rozšiřuje se do minulosti“, „… do budoucnosti“, „… oběma směry“,
+  nebo **čeká na odpověď**.
+- **Dál do minulosti** / **Dál do budoucnosti** (značka AI) vedle věty: úkol, který historii posune o jednoho
+  držitele dál, jde na vršek fronty („Rozšíření historie domu 12, Lhota do minulosti je ve frontě výzkumu.“). Jen na
+  straně, kde může ještě něco být, a když se historie zrovna nerozšiřuje. Totéž je v ⋯ domu s druhým řádkem „o
+  jednoho držitele před rokem 1820“ / „o jednoho držitele po roce 1910“.
+- **Rozšířit historii domů (N)…** v ⋯ obce a v ⋯ v liště ([S10.2.5](#S10.2.5)): dialog s náhledem „Výzkum prodlouží
+  historii N domů v M obcích o jednoho držitele dál, než sahá zkoumané období; co už se prošlo, se znovu
+  neprochází.“, **Do minulosti** (zaškrtnuté, „před prvního zkoumaného držitele“) a **Do budoucnosti** („za
+  posledního zkoumaného držitele“); bez směru **Rozšířit** nejde stisknout. **Vynechané domy:** „dům ještě není
+  prozkoumaný“, „dál není co hledat“.
+- **Hranice:**
+  - věta je jen u domu s prozkoumanou historií a jen v aplikaci; výstupy ji ani akce nemají, ukazují jen nalezené;
+  - před prvním držitelem žádná mezera „nezjištěno“ není: dřív se nehledalo;
+  - akce jen v upravitelném stromu, s výzkumem, který je umí, a s jeho agentem. Odmítnutí výzkumu: „Historie domu
+    zatím není prozkoumaná.“, „Tím směrem už není co hledat.“
+- **Ovládání:** aplikace: stránka domu → **Držitelé** → **Dál do minulosti**, **Dál do budoucnosti**; ⋯ domu; ⋯ obce
+  a ⋯ v liště okna **Domy** → **Rozšířit historii domů (N)…**. Terminál: `strom house extend` ([S10.6.5](#S10.6.5)).
+- **Platí od:** aplikace 3.40.0, výzkum 1.45.0
+
+<!-- zdroj: app:4090dfee src/house-bridge.ts houseWindow (from, to, past|future more|none, extending dir, queued|running|waiting), requestHouseExtend · app:d70c18df src/house-page.ts houseWindowHtml (edgePast/Future/Both, extending, st.waiting, Dál jen more a bez extending; canExtend = canEdit && house.extend && agent), holdersTable (žádné nezjištěno před prvním) · app:bca03c74 ⋯ domu extend-past|extend-future (extendNotePast/Future), HouseManyAsk extend (past zaškrtnuté, both, bez směru disabled), extendToast · strings.ts houses.page.window, extendPast, extendFuture, edge*, extending.*; houses.extendToast, extendNote*, errUnresearched, errWindowNone; houses.many.extendN, body extend, past, pastHint, future, futureHint, reason.house.unresearched, house.window.none · research:e4bb1e2b src/core/housewindow.ts houseWindowView, src/core/live.ts POST /houses/extend (top výchozí true) · research:6350b5f1 status waiting · dirigent:spec/145 T35 -->
 
 <a id="S10.4"></a>
 ## S10.4 Prozkoumat dům
@@ -787,9 +923,12 @@ s pramenem a jedna řádka „prošlo se“ se seznamem.
 3. **Časová osa, držitelé, obyvatelé:** sčítání po číslech domů (kde je má povolený archiv), matriky po číslech,
    pozemkové knihy. Držitelé (od–do, jak dům nabyli) zvlášť od obyvatel (hospodář, výměnkář, podruh, čeledín,
    nájemník). Sčítání jmenuje držitele jen 1910 a 1921. Lidé mimo strom jsou obyvatelé, nikdy nové osoby stromu.
+   Od výzkumu 1.45.0 jen v době rodiny v domě ([S10.6.5](#S10.6.5)); koho záznam spojuje s rodinou (kmotr, svědek,
+   nevěsta z domu), zapíše agent jako možnou rodinu ([S10.6.6](#S10.6.6)).
 4. **Krátká podoba** vždy ([S10.7](#S10.7)); mapová vrstva jménem.
 5. **Konec:** co nevíme, co je jen v badatelně, co je k ručnímu projití, a kontrola podoby. Ruční kroky a badatelna
-   jsou seznam pro člověka, nikdy nový úkol. Znovu vyžádaný dům doplní jen chybějící.
+   jsou seznam pro člověka, nikdy nový úkol. Znovu vyžádaný dům doplní jen chybějící. Slepé uličky (kdy dům vznikl,
+   staré číslo před přečíslováním, doba před prvním číslováním) jen v úkolu, který historii rozšiřuje do minulosti.
 
 - **Hotový úkol:** agent úkol domu nebo kostry zavře, jen když je zapsané: řádka „prošlo se“ se seznamem; u domu
   krátká podoba, nebo že se o podobě nic neví; s Podobou domů kontrola podoby; žádný nepřečtený převzatý údaj
@@ -940,6 +1079,79 @@ Když výzkum polohu domu nenajde ([S10.6.3](#S10.6.3)), dostane dům jeden ruč
 - **Platí od:** výzkum 1.45.0, aplikace 3.40.0
 
 <!-- zdroj: research:d1cadd2e src/core/houseauto.ts locateHand (wait.human, poznámka = steps nebo house.locate.hand.note, jeden živý, uzavřený od posledního hledání znovu ne, archiv/dry run ne), raiseLocateHand (bez ohledu na nastavení houses), src/core/houses.ts LOCATE_HAND_PREFIX manual:locate:, ownPointOk (user, confirmed, high, medium), locateNotFound, closeLocateHand (house.locate.hand.done), HouseRow.locateTask · src/commands/house.ts add location --none --steps (max 1000) · cs.json house.locate.hand.what/why/why.none/note/done · app:406c7e7a src/ui/house-state-ui.ts (locate-none, locateHand, locateSteps, locateTaskWaits), src/ui/research-overview-ui.ts (Určit polohu ručně… u položky polohy domu), houses-ui.ts (Poloha nenalezena), fdff31f0 ⋯ (poloha ne při nenalezeno) · ověření test/vysledek-1220-145-t31-domy.md (9 úkolů na kopii, druhé volání 0) · dirigent:spec/145 T31 Z3 -->
+
+<a id="S10.6.5"></a>
+### S10.6.5 Okno doby rodiny
+
+Výzkum domu prochází dobu, kdy v domě žila rodina stromu, ne celou historii domu. Co dál, rozhoduje člověk.
+
+- **Doba rodiny** jsou roky od prvního do posledního faktu lidí stromu v domě. Agent v ní hledá držitele
+  a obyvatele té doby, jednoho držitele před ní (od koho rodina dům měla) a jednoho po ní (komu přešel); nic
+  dřívějšího ani pozdějšího. Zadání úkolu tu dobu uvádí.
+- **Zkoumané období** (okno) zapíše výzkum, když úkol historie domu skončí jako hotový: doba rodiny a roky držitelů
+  a obyvatel, které úkol zapsal. Okno se jen rozšiřuje, nikdy nezmenší.
+- **Do budoucnosti** se nehledá, jakmile okno sahá do posledních zhruba 100 let: dnešní držitelé a obyvatelé nikdy.
+- **Dům prozkoumaný starším výzkumem** má okno spočítané (rozsah faktů rodiny a všech držitelů a obyvatel), dál
+  žádným směrem; jeho výzkum nebyl ohraničený.
+- **Rozšíření** (jen na slovo člověka): úkol jde o jednoho držitele dál zvoleným směrem a k obyvatelům jeho doby;
+  nic uvnitř okna znovu nehledá. Oba směry se zúží na ten, kde ještě něco může být. Slepé uličky (kdy dům vznikl,
+  staré číslo, doba před prvním číslováním) hledá jen rozšíření do minulosti. Když agent tím směrem nic dalšího
+  nenajde (dosáhl vzniku domu nebo prvního číslování), zapíše konec okna a tím směrem se už nenabízí nic.
+- **Hranice:** rozšířit jde jen dům s prozkoumanou historií („Historie domu zatím není prozkoumaná.“) a jen tam, kde
+  ještě něco může být („Tím směrem už není co hledat.“). Živý úkol historie domu se vrátí a posune na začátek. Ne
+  v Archivu Stromu.
+- **Ovládání:** aplikace: [S10.3.9](#S10.3.9). Terminál: `strom house extend <dům…> --dir past|future|both`; jeden
+  dům jde na vršek fronty, s `--in-turn` v běžném pořadí; víc domů nebo `--town <obec>` (nejvýš 100) s `--next` na
+  vršek fronty. Napřed se zeptá; `--yes` otázku přeskočí. Agent: `strom house add window-end <dům> --dir past|future
+  --text "<co se prošlo>"`.
+- **Platí od:** výzkum 1.45.0
+- **Hlídá kód:** zápis okna, jen rozšíření, konec do budoucnosti u posledních 100 let, rozšíření jen na slovo člověka.
+  **Jen metodika:** jeden držitel před a po, slepé uličky jen při rozšíření do minulosti.
+
+<!-- zdroj: research:e4bb1e2b src/core/housewindow.ts houseWindowOf (spočítané okno: past/future none), extendWay (both zúžit), recordWindows (doba rodiny + roky zapsané v sezeních úkolu + dosavadní okno, jen rozšířit), futureClosed (HOUSE_AGE 100), endWindow; src/core/houseauto.ts houseTaskDone, askHouseExtend; src/commands/house.ts house extend (--dir, --town, --next, --in-turn, --many, house.unresearched, house.window.none; jeden dům na vršek, víc nejvýš 100), house add window-end · assets/method/house.md krok 3 „Its time“, krok 5 „Dead ends … only in a task that extends its time to the past“ · research:6350b5f1 (zadání rozšíření s vlastním koncem) · cs.json house.extend.* · strom help house extend · dirigent:spec/145 T35 -->
+
+<a id="S10.6.6"></a>
+### S10.6.6 Rodina domu mimo strom: hypotézy a dovýzkum
+
+Držitel nebo obyvatel domu, kterého strom nezná, může být příbuzný někoho ze stromu. Výzkum ho do stromu nikdy
+nepřidá: zapíše hypotézu, kterou rozhoduje jen člověk ([S10.3.8](#S10.3.8)).
+
+- **Podle příjmení (strom sám, bez agenta):** když úkol historie domu skončí jako hotový, výzkum projde jeho
+  držitele a obyvatele bez osoby a bez hypotézy. Vezme ty, kteří:
+  - mají roky a nesahají do posledních zhruba 100 let;
+  - spadají do doby rodiny v domě ±30 let ([S10.6.5](#S10.6.5));
+  - mají příjmení (slova jména domu se nepočítají) stejné jako někdo ze stromu v domě: rodné i po sňatku, mužský
+    i ženský tvar, bez ohledu na diakritiku.
+- **K osobě** nejbližší v čase. **Vztah:** držitel, který dům té osobě předal dědictvím nebo sňatkem (do 2 let), je
+  **rodič** s jistotou střední; držitel, který dům od ní převzal dědictvím (do 2 let), **dítě** s jistotou střední;
+  jinak **příbuzný** s odhadem.
+- **Podle záznamu (agent):** koho záznam s rodinou spojuje (kmotr, svědek, nevěsta z domu), zapíše agent jako
+  hypotézu s pramenem, vztahem a jistotou. Samotné stejné příjmení najde strom sám.
+- **Hypotéza** má dvě varianty: A patří do rodiny osoby, B je jen obyvatel nebo držitel domu. Rozhoduje ji jen
+  člověk; agent ne, ani když jinak hypotézy rozhodovat smí ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)).
+- **Dovýzkum:** dům s neověřenými hypotézami dostane hned jeden úkol ověření („Rodina domu <dům>: lidé z jeho
+  historie mimo strom“). Agent čte jen záznamy doby rodiny (křest nebo narození v domě, rodiče v zápisu, sňatek,
+  úmrtí) a každou hypotézu zavře výsledkem: **jistota zvýšena** (záznam je spojuje), **jistota snížena** (nic je
+  nespojuje), **vyvráceno** (záznam říká, že příbuzní nejsou). Bez výsledku u každé hypotézy úkol nezavře.
+  Vyvrácenou hypotézu výzkum nechá otevřenou a navrhne ji zamítnout.
+- **Slovo člověka:** propojení řádku s osobou stromu rozhodne hypotézu (vztah: A; „bez vztahu“: B). Dovýzkum jedné
+  hypotézy jde na vršek fronty. **Najít rodinu** udělá totéž co strom po výzkumu domu i pro domy prozkoumané dřív,
+  s dovýzkumem nebo bez něj; vynechá neprozkoumaný dům a dům, kde nic nenajde.
+- **Hranice:**
+  - nic nového do stromu: žádná osoba, rodina ani fakt; propojit řádek s osobou smí jen člověk;
+  - dovýzkum ne u rozhodnuté ani opuštěné hypotézy a ne u řádku z posledních 100 let;
+  - texty hypotéz jmenují osobu jménem a roky, nikdy číslem výzkumu; standardní GEDCOM hypotézy domu nenese;
+  - doba dovýzkumu se odhaduje na 15 minut na dům, dokud ji výzkum nezměří; cenu ukazuje, jen když je změřená.
+- **Ovládání:** aplikace: [S10.3.8](#S10.3.8). Terminál: `strom house family link <dům> --item <řádek> --person
+  <osoba> [--relation sibling|parent|child|partner|relative|none]`, `strom house family check <hypotéza>
+  [--in-turn]`, `strom house family find <dům…> [--without-check] [--preview] [--next]`. Agent: `strom house family
+  add <dům> --item <řádek> --to <osoba> --relation … --basis record --certainty … --text "…" --source …`, `strom
+  house family result <hypotéza> --outcome up|down|refuted --certainty … --text "…"`.
+- **Platí od:** výzkum 1.45.0
+- **Hlídá kód:** hledání podle příjmení, ±30 let, posledních 100 let bez hypotézy, úkol ověření na dům, výsledek
+  u každé hypotézy, rozhodnutí jen člověkem. **Jen metodika:** které záznamy agent čte.
+
+<!-- zdroj: research:6d9adcdb src/core/housefamily.ts findFamily (bez osoby a hypotézy, s roky, ne recentItem HOUSE_AGE 100, ± HOUSE_SPAN 30, surnameWords bez slov jména domu, surnamesOf rodné i po sňatku, sameFamilyName, foldText), relationOf (parent/child medium do 2 let, jinak relative guess), addFamilyHypothesis (varianty A/B), familyCheckTask (level verify), familyResult, familyLink, familyFind (house.family.unresearched, house.family.none), house.family.done, house.family.recent; src/core/houseauto.ts houseTaskDone → houseFamilyAfter; src/commands/house.ts house family add|result|link|check|find; houseEstimate perFamilyCheck · assets/method/house.md krok 3, „for house-family“ · research:7770f13a familyText, personLabel (bez P…) · research:6350b5f1 · cs.json house.family.* · strom help house family · dirigent:spec/145 T34 -->
 
 <a id="S10.7"></a>
 ## S10.7 Podoba domu
@@ -1221,7 +1433,11 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 - **Platí od:** aplikace 3.33.0
 - **Od aplikace 3.40.0:** rodinné stránky se stránkami domů mají pod **Rejstříkem domů** stránku **Galerie domů**
   s týmiž domy a obrázky ([S10.2.3](#S10.2.3)).
+- **Od aplikace 3.40.0:** držitelé a obyvatelé jdou v knize podle let ([S10.3](#S10.3)); jméno mimo strom je kurzívou
+  a u domu s takovým jménem stojí pod jeho první tabulkou lidí jednou „Jména kurzívou nejsou v rodokmenu.“ Možnou rodinu
+  ani okno zkoumaného období kniha nemá ([S10.3.2](#S10.3.2)).
 
+<!-- zdroj 3.40.0: app:b3ad421c src/book-houses.ts who (kurzíva bez osoby), outside (u každého domu: book.housesOutside pod tabulkou držitelů, jinak obyvatel) · app:e4345dcd houseHoldersChronological -->
 <!-- zdroj: app:src/book-options.ts (book.dlg.kind.house, kindHint.house, chooseHouse, housesHistory, housesOther, dlg.houseScope, houseRecent, bookHouseRecent, parts.houses, parts.houseIndex, bookHouseDefaults, unavailable.houses, unavailable.houseIndexChapter, unavailable.houseIndex), src/book-houses.ts, src/book.ts houseOutputFilter, book.houseIndexProtected, src/lineage.ts case 'house' · src/family-pages.ts 709 outputHouses (overThreshold), src/ui/book-ui.ts 521 familyPages.housesRow, housesOpt.pages/mention/none · page.openInBook · commity 26a28e96, ffc93153, a9f8f9cd, d7db62b4, 5b4d880a, 230afefd, f5b46c5b, 8d93f0d5 · dirigent:spec/145 T6 · T3 poloha v knize: app:438de916 (book.houseChapterProtected) · T4 vyprávění v knize: app:d7f65e13 src/book-houses.ts · T8 koncept a fotky: app:45d99711 src/book-houses.ts picturesHtml, src/book.ts webPhotos, src/family-pages.ts webPhotos · nález N10 (výstupy podle prahu × kniha i s hotovou historií) · 1128: app:28099151 src/book.ts houseStoryForOutput (houseStoriesLiving), src/family-pages-html.ts setStoryHouses, src/ui/book-ui.ts book-house-stories · T10: app:51223455 src/ui/book-ui.ts book-house-maps (outputHouseLocation.housesSwitch; kniha bookHouseMapsState, stránky housesWithLocation), src/house-privacy.ts houseOutputFilter (locationBy manual|output), book.houseChapterProtected · app:6ec8204e src/gift-package.ts (env.pages, env.book z paměti knihy, houseMaps: settings.houseLocations), src/ui/gift-tree-ui.ts giftHouseShots (houseResearch () => null) · 3.33.0: app:a2df1910 src/gift-package.ts houseResearch (most, loadBookHouseResearch), houseShots s výsledky výzkumu (houseOutputFilter: user.location, jinak research.location), webPhotos a embedWeb podle Nastavení, houseStoriesLiving false · 3.35.0: app:d51df223 src/gift-package.ts (settings.photos: bez webových obrázků a výřezů; houseStoriesLiving z GiftSettings; kniha bookHouseDefaults finishedHouses), src/ui/gift-tree-ui.ts gift-house-stories (treeHasHouses, pages nebo book), pagesSettings, src/gift-memory.ts, src/__tests__/gift-houses-outputs.test.ts · CHANGELOG.cs.md 3.35.0 · dirigent:spec/145 T8 -->
 
 <a id="S10.11"></a>
@@ -1277,6 +1493,9 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 | `strom house picture <dům>` | převzetí obrázků domu (od výzkumu 1.44.0, [S10.7.2](#S10.7.2)); `--find`: hledání obrázku domu ([S10.7.3](#S10.7.3)) |
 | `strom house candidates <dům>` | obrázky domu z otevřených služeb a zda jde pohled z mapy (od výzkumu 1.44.0, [S10.7.3](#S10.7.3)) |
 | `strom house manual <dům> --panorama` | ruční úkol: snímek z pouličního panoramatu (od výzkumu 1.44.0, [S10.3.6](#S10.3.6)) |
+| `strom house extend <dům…> --dir past\|future\|both` | historie domu o jednoho držitele dál, na slovo člověka (od výzkumu 1.45.0, [S10.6.5](#S10.6.5)); agent zapíše konec okna `strom house add window-end` |
+| `strom house family add\|result` | agent: možná rodina podle záznamu, výsledek dovýzkumu (od výzkumu 1.45.0, [S10.6.6](#S10.6.6)) |
+| `strom house family link\|check\|find` | člověk: propojit řádek s osobou stromu, dovýzkum hypotézy, najít rodinu v prozkoumaných domech (od výzkumu 1.45.0, [S10.6.6](#S10.6.6)) |
 | `strom fixes house-numbers` | domy zapsané dvojím způsobem |
 
 - **Odkaz na dům:** `A0001`, klíč (`lhota|16`), `L12 16` nebo `Lhota 16`. Nejednoznačný odkaz výzkum odmítne.

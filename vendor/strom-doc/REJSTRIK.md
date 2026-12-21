@@ -900,7 +900,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Hausgeschichte (Einstellung) · Haus erforschen… · Hausgeschichte (Aufgabe) | Die Aufgabe der Forschung, die zu einem Haus die Nummern im Lauf der Zeit, die Lage, was mit dem Haus geschah, Besitzer und Bewohner ermittelt, mit Quelle und Sicherheit. Ein einzelnes Haus lässt sich immer anfordern; mit eingeschalteter Hausgeschichte legt die Forschung die Aufgaben der Häuser der direkten Vorfahren selbst an. Standardmäßig ist sie aus; einschalten darf sie nur ein Mensch. |
 | pl | Historia domów (ustawienie) · Zbadaj dom… · Historia domu (zadanie) | Zadanie badania, które ustala dla domu numery w czasie, położenie, co się z domem działo, właścicieli i mieszkańców, ze źródłem i pewnością. Pojedynczy dom można zamówić zawsze; z włączoną Historią domów badanie samo zakłada zadania domów bezpośrednich przodków. Domyślnie jest wyłączona, włączyć ją może tylko człowiek. |
 
-- **Čísla:** [S10.4](cs/S10-houses.md#S10.4), S10.4.1, S10.4.2, S10.5, S10.5.1, S10.6
+- **Čísla:** [S10.4](cs/S10-houses.md#S10.4), S10.4.1, S10.4.2, S10.5, S10.5.1, S10.6, S10.6.5, S10.3.9
 
 <a id="main-citation"></a>
 ### Hlavní citace
@@ -936,7 +936,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Hypothesen · Hypothesen zu entscheiden (terminal) | Eine Frage, die die Forschung zu einer Person oder Verbindung führt, mit Versionen der Antwort; sie ist offen, für eine Version entschieden oder verworfen. Entscheiden darf sie nur der Mensch; der Agent schlägt die Entscheidung vor. |
 | pl | Hipotezy · Hipotezy do rozstrzygnięcia (terminal) | Pytanie, które badanie prowadzi o osobie lub powiązaniu, z wersjami odpowiedzi; jest otwarte, rozstrzygnięte na rzecz jednej wersji albo anulowane. Rozstrzyga je tylko człowiek; agent proponuje rozstrzygnięcie. |
 
-- **Čísla:** [R10.3](cs/R10-people-and-hypotheses.md#R10.3), R10.3.1, R10.3.3, R6.3.4, S3.5, S3.5.1, S3.5.2
+- **Čísla:** [R10.3](cs/R10-people-and-hypotheses.md#R10.3), R10.3.1, R10.3.3, R6.3.4, S3.5, S3.5.1, S3.5.2, S10.6.6, S10.3.8
 
 <a id="protected-file"></a>
 ### Chráněný soubor · chráněná kopie
