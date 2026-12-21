@@ -25,6 +25,7 @@ import { iconSvg } from '../icons.js';
 import { treeSampleKind } from '../tree-row.js';
 import { showToast, clearMessageToasts } from './toast.js';
 import { showSampleWhy, hideSampleWhy } from './sample-tag.js';
+import { browseIntroLabel } from './browse-start-ui.js';
 import { uiModule } from './module.js';
 import { updateToolbarFit } from './toolbar-fit.js';
 import { isPhoneBar } from '../breakpoints.js';
@@ -272,6 +273,11 @@ export const browseModeMethods = uiModule({
         const acts = document.createElement('span');
         acts.className = 'vw-why-acts';
         acts.appendChild(button('vw-why-edit', `${iconSvg('pencil')}<span>${v.edit}</span>`, () => { void this.leaveBrowse(); }));
+        // The start again (1221 §3): who does not know where to go clicks the eye; the keyboard back on it.
+        const intro = button('vw-why-row', '', () => this.showBrowseStart({ reopen: true, opener: anchor }));
+        intro.classList.add('vw-why-intro');
+        intro.textContent = browseIntroLabel();
+        acts.appendChild(intro);
         nodes.push(acts);
         if (fromFile) {
             const sep = document.createElement('span');

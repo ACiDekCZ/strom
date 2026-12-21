@@ -11,17 +11,19 @@ import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { Person, PersonId } from '../types.js';
 import { TreeRenderer } from '../renderer.js';
+import { TreeManager } from '../tree-manager.js';
 import { iconSvg, type IconName } from '../icons.js';
 import { shownName } from '../person-name.js';
 import { cardYears } from '../card-fields.js';
 import { hasHelpData } from '../help/help-data.js';
 import {
-    browseStartKey, browseStartModel as buildBrowseStartModel, readBrowseStartSeen, writeBrowseStartSeen,
+    browseStartKey, browseStartModel as buildBrowseStartModel, introHasMessage, readBrowseStartSeen, writeBrowseStartSeen,
     type BrowseStartActionId, type BrowseStartCan, type BrowseStartLook, type BrowseStartModel,
 } from '../browse-start.js';
 import { recommendBlock, recommendOverviewHtml, recommendStartHtml, recommendTourOf, type RecommendBlock } from './person-list-alert-ui.js';
 import { attachScrollHint } from './modal-skeleton.js';
 import { uiModule } from './module.js';
+import { MQ_PHONE_BAR } from '../breakpoints.js';
 
 const MODAL_ID = 'share-welcome-modal';
 
@@ -29,8 +31,46 @@ const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 
 const STORES = [() => localStorage, () => sessionStorage];
 
-/** The start open now: shown again from a menu (Close only), the person it shows, what Recommended offered. */
-let open: { reopen: boolean; focusId: PersonId | null; rec: RecommendBlock | null } | null = null;
+/**
+ * The start open now: shown again from a menu (Close only), the person it shows, what Recommended offered,
+ * what gets the keyboard back when it closes (shown again: the menu's button, the eye, More), and whether
+ * a phone's Back closes it (its own history entry).
+ */
+let open: { reopen: boolean; focusId: PersonId | null; rec: RecommendBlock | null; opener: HTMLElement | null; history: boolean } | null = null;
+
+/** history.back() calls of a closing start whose popstate is still to come, and what waits for it. */
+let pendingPops = 0;
+let afterPops: (() => void)[] = [];
+
+const HISTORY_KEY = 'stromBrowseStart';
+/** Back and a turned phone listened to once. */
+let windowBound = false;
+
+/** "Introduction and message" (a signature or a message in the file), else "Introduction" (1221 §3). */
+export function browseIntroLabel(): string {
+    const t = strings.browseStart;
+    return introHasMessage(DataManager.getEmbeddedEnvelope()) ? t.menuIntroMsg : t.menuIntro;
+}
+
+/** Who opened the start again when the caller does not say: the menu's button for a row of ⋯, else the focused element. */
+function openerOf(): HTMLElement | null {
+    const a = document.activeElement;
+    if (!(a instanceof HTMLElement) || a === document.body || a.closest(`#${MODAL_ID}`)) return null;
+    if (a.closest('#actions-menu-dropdown')) return document.querySelector<HTMLElement>('.actions-menu-btn');
+    return a;
+}
+
+const phoneBar = (): boolean => typeof matchMedia === 'function' && matchMedia(MQ_PHONE_BAR).matches;
+
+/** The help and the package's start page (a gift's app run from its unpacked folder, 1221 §3). */
+function linksHtml(): string {
+    const t = strings.browseStart;
+    const help = hasHelpData() ? `<button type="button" class="sw-go" data-sw="help">${esc(t.help(strings.help.title))}</button>` : '';
+    const start = DataManager.getEmbeddedEnvelope()?.giftStart;
+    const cover = start && location.protocol === 'file:'
+        ? `<a class="sw-go" href="${esc(encodeURI(start))}">${esc(t.coverHome)}</a>` : '';
+    return [help, cover].filter(Boolean).join(' · ');
+}
 
 const SEARCH_ICON = '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
 const icon = (name: IconName): string => iconSvg(name, { size: 18 });
@@ -125,7 +165,20 @@ function bodyHtml(m: BrowseStartModel, rec: RecommendBlock | null, touch: boolea
         ? `<section class="sw-sect"><h3 class="sw-sec">${esc(t.secRead)}</h3>${familyHtml(m)}<p class="sw-txt">${esc(readText)}</p></section>`
         : '';
     const can = `<section class="sw-sect"><h3 class="sw-sec">${esc(t.secCan)}</h3>${m.can.map(c => canRow(c, touch)).join('')}</section>`;
-    return `<div class="sw-col">${recHtml}${look}</div><div class="sw-col sw-col-side">${read}${can}</div>`;
+    // A phone (1221 §4): how the tree moves, that nothing changes by mistake and where Recommended and this start are,
+    // with the links, at the end of what scrolls (its foot keeps the buttons and where changes stay).
+    const links = linksHtml();
+    const phone = `<div class="sw-ph sw-ph-note"><p class="vw-quiet">${esc(`${touch ? t.move.touch : t.move.mouse} ${t.safeEnd} ${rec ? t.phoneWhere : t.phoneWhereNoRec}`)}</p>`
+        + (links ? `<p class="vw-quiet sw-links">${links}</p>` : '') + '</div>';
+    return `<div class="sw-col">${recHtml}${look}</div><div class="sw-col sw-col-side">${read}${can}</div>${phone}`;
+}
+
+/** Recommended in the left column of a phone held sideways: its lead and the tour (1221 §4). */
+function headRecHtml(rec: RecommendBlock | null): string {
+    if (!rec) return '';
+    const a = strings.lists.alert;
+    return `<h3 class="sw-sec">${esc(a.recommendTitle)}</h3><p class="sw-lead">${esc(a.recommendLead(rec.rec.n, rec.rec.lists.length))}</p>`
+        + `<div class="sw-rec-start">${recommendStartHtml(rec, false)}</div>`;
 }
 
 export const browseStartMethods = uiModule({
@@ -156,7 +209,7 @@ export const browseStartMethods = uiModule({
      * Fill and open the start. `reopen`: shown again from a menu or the tour's
      * end — Close alone and × (it was seen already).
      */
-    showBrowseStart(opts: { reopen?: boolean } = {}): void {
+    showBrowseStart(opts: { reopen?: boolean; opener?: HTMLElement | null } = {}): void {
         const modal = document.getElementById(MODAL_ID);
         const box = modal?.querySelector<HTMLElement>(':scope > .modal');
         const body = document.getElementById('share-welcome-body');
@@ -167,16 +220,21 @@ export const browseStartMethods = uiModule({
         const rec = recommendBlock();
         const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
         const t = strings.browseStart;
-        open = { reopen, focusId, rec };
+        const again = open;
+        const opener = !reopen ? null : opts.opener !== undefined ? opts.opener : again ? again.opener : openerOf();
+        // A phone's Back closes it (one entry, kept when it is filled again while open).
+        open = { reopen, focusId, rec, opener, history: again?.history ?? false };
 
         box.classList.add('sw-start');
         box.classList.remove('modal--sm');
         const title = document.getElementById('share-welcome-title');
-        if (title) title.textContent = m.withSender ? strings.share.welcomeTitle(m.sender || strings.share.unknownSender) : m.treeName;
+        // The own app's View mode (no file): its tree's name.
+        const treeName = m.treeName || TreeManager.getActiveTreeMetadata()?.name || '';
+        if (title) title.textContent = m.withSender ? strings.share.welcomeTitle(m.sender || strings.share.unknownSender) : treeName;
         const counts = document.getElementById('share-welcome-counts');
         if (counts) {
             counts.textContent = m.withSender
-                ? strings.share.welcomeCounts(m.treeName, m.persons)
+                ? strings.share.welcomeCounts(treeName, m.persons)
                 : t.countsNoSender(m.persons, m.generations, m.since);
         }
         const msg = document.getElementById('share-welcome-message');
@@ -184,6 +242,31 @@ export const browseStartMethods = uiModule({
             msg.style.display = m.message ? '' : 'none';
             // textContent (not innerHTML) — the message comes from the file.
             msg.textContent = m.message ?? '';
+            msg.classList.remove('is-full');
+        }
+        const more = document.getElementById('share-welcome-more');
+        if (more) {
+            more.textContent = t.fullMessage;
+            more.setAttribute('aria-expanded', 'false');
+            more.hidden = true;
+            if (!more.dataset.swBound) {
+                more.dataset.swBound = '1';
+                more.addEventListener('click', () => {
+                    document.getElementById('share-welcome-message')?.classList.add('is-full');
+                    more.setAttribute('aria-expanded', 'true');
+                    more.hidden = true;
+                    document.getElementById('share-welcome-close')?.focus({ preventScroll: true });
+                });
+            }
+        }
+        const headRec = document.getElementById('share-welcome-head-rec');
+        if (headRec) {
+            headRec.innerHTML = headRecHtml(rec);
+            headRec.hidden = !rec;
+            if (!headRec.dataset.swBound) {
+                headRec.dataset.swBound = '1';
+                headRec.addEventListener('click', (e) => this.browseStartClick(e.target as HTMLElement));
+            }
         }
         body.innerHTML = bodyHtml(m, rec, touch);
         body.hidden = false;
@@ -210,14 +293,16 @@ export const browseStartMethods = uiModule({
         }
         if (x) x.hidden = !reopen;
 
-        // Under the buttons: moving the tree, nothing changes by mistake, where changes stay, the help.
+        // Under the buttons: moving the tree, nothing changes by mistake, where changes stay, the help (and the package's
+        // start page); on a phone only where changes stay or where Edit is (the rest ends what scrolls, 1221 §4).
         const local = document.getElementById('share-welcome-local');
         if (local) {
             local.removeAttribute('data-i18n');
             const editable = !reopen && m.withSender;
-            const help = hasHelpData()
-                ? ` <button type="button" class="sw-go" data-sw="help">${esc(t.help(strings.help.title))}</button>` : '';
-            local.innerHTML = esc(`${touch ? t.move.touch : t.move.mouse} ${t.safe} ${editable ? t.safeLocal : t.safeEdit(strings.viewMode.edit)}`) + help;
+            const links = linksHtml();
+            local.innerHTML = `<span class="sw-wide">${esc(`${touch ? t.move.touch : t.move.mouse} ${t.safe} ${editable ? t.safeLocal : t.safeEdit(strings.viewMode.edit)}`)}`
+                + (links ? ` ${links}` : '') + '</span>'
+                + `<span class="sw-ph">${esc(editable ? strings.viewMode.localOnly : t.safeEditPhone)}</span>`;
             local.hidden = false;
             if (!local.dataset.swBound) {
                 local.dataset.swBound = '1';
@@ -230,10 +315,51 @@ export const browseStartMethods = uiModule({
         this.dialogStack = this.dialogStack.filter(id => id !== MODAL_ID);
         this.pushDialog(MODAL_ID);
         modal.classList.add('active');
+        box.scrollTop = 0;
         (close as HTMLElement | null)?.focus({ preventScroll: true });
+        this.browseStartFitMessage();
+        if (!windowBound) {
+            windowBound = true;
+            window.addEventListener('popstate', () => this.browseStartPopState());
+            window.addEventListener('resize', () => { if (open) this.browseStartFitMessage(); });
+        }
+        if (!open.history && phoneBar()) {
+            try {
+                history.pushState({ [HISTORY_KEY]: 1 }, '');
+                open.history = true;
+            } catch { /* Back leaves the page as before */ }
+        }
         // At a file's opening the start comes before the first drawing picks the person in focus:
         // its fan and "How the tree reads" are filled in once there is one.
         if (!focusId) this.browseStartAwaitFocus(touch);
+    },
+
+    /** "Whole message" only where the message is folded and longer than its lines (a phone, 1221 §4). */
+    browseStartFitMessage(): void {
+        const run = (): void => {
+            const msg = document.getElementById('share-welcome-message');
+            const more = document.getElementById('share-welcome-more');
+            if (!open || !msg || !more || msg.classList.contains('is-full')) return;
+            more.hidden = !(msg.style.display !== 'none' && msg.textContent && msg.scrollHeight > msg.clientHeight + 1);
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else run();
+    },
+
+    /** A phone's Back: the start closes as with Browse; a Back of the start's own closing is only counted. */
+    browseStartPopState(): void {
+        if (pendingPops > 0) {
+            pendingPops--;
+            if (pendingPops === 0) {
+                const next = afterPops;
+                afterPops = [];
+                for (const fn of next) fn();
+            }
+            return;
+        }
+        if (open?.history) {
+            open.history = false;
+            this.closeBrowseStart('browse');
+        }
     },
 
     /** Fill the start's body again when the tree has a person in focus (at most 5 s; only while it is open). */
@@ -273,6 +399,11 @@ export const browseStartMethods = uiModule({
         const modal = document.getElementById(MODAL_ID);
         const was = open;
         open = null;
+        // Its history entry goes with it (a phone's Back would else close nothing).
+        if (was?.history && (history.state as Record<string, unknown> | null)?.[HISTORY_KEY]) {
+            pendingPops++;
+            history.back();
+        }
         if (DataManager.isBrowseFromFile()) {
             writeBrowseStartSeen(browseStartKey(DataManager.getEmbeddedEnvelope(), location.pathname), STORES);
         }
@@ -280,10 +411,30 @@ export const browseStartMethods = uiModule({
         modal?.classList.remove('active');
         this.flashAlertRecommend();
         if (how === 'action' || !was) return;
+        // Shown again: the keyboard back on what opened it (the menu's button, the eye, More).
+        const opener = was.opener;
+        if (opener?.isConnected && opener.getClientRects().length > 0) {
+            opener.focus({ preventScroll: true });
+            return;
+        }
         const pid = TreeRenderer.getFocusPersonId();
         const card = pid ? document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(pid)}"]`) : null;
         const active = document.activeElement;
         if (card && (!active || active === document.body || modal?.contains(active))) card.focus({ preventScroll: true });
+    },
+
+    /** Run once the start's history entry is gone (at once when it had none; at the latest after 500 ms). */
+    afterBrowseStartHistory(fn: () => void): void {
+        if (pendingPops === 0) { fn(); return; }
+        let done = false;
+        const once = (): void => { if (!done) { done = true; fn(); } };
+        afterPops.push(once);
+        setTimeout(() => {
+            if (done) return;
+            pendingPops = 0;
+            afterPops = afterPops.filter(f => f !== once);
+            once();
+        }, 500);
     },
 
     /** "View ›": the start closes and the view or window opens, in the person in focus. */
@@ -302,7 +453,8 @@ export const browseStartMethods = uiModule({
             case 'overview': this.showActiveTreeOverview(); return;
             case 'person': if (focusId) this.showPersonReadDetail(focusId, null); return;
             case 'search': this.toolbarSearchPicker?.focusInput(); return;
-            case 'help': this.showHelp('A9.9'); return;
+            // The help keeps its own history: it opens once the start's entry is gone.
+            case 'help': this.afterBrowseStartHistory(() => this.showHelp('A9.9')); return;
         }
     },
 });

@@ -148,3 +148,39 @@ test('1220: the own app\'s View mode at 1440 — the Statistics and Houses… be
     await fromActions(page, 'actions-view-stats-row', '#tree-stats-modal');
     await fromActions(page, 'actions-view-houses-row', '#houses-modal');
 });
+
+test('1221 §3: the own app\'s View mode — "Introduction" under the switch opens the start (never by itself); in editing no row', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await seedTree(page, PEOPLE, 'Novak family');
+    await page.locator('.actions-menu-btn').click();
+    await expect(page.locator('#actions-intro-row')).toBeHidden();
+    await page.locator('#actions-browse-row').click();
+    await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+    // View mode alone does not show the start.
+    await expect(page.locator('#share-welcome-modal')).not.toHaveClass(/\bactive\b/);
+    await page.locator('.actions-menu-btn').click();
+    const row = page.locator('#actions-intro-row');
+    await expect(row).toHaveText('Introduction');
+    // Right under the View mode switch (its divider between).
+    const order = await page.locator('#actions-menu-dropdown').evaluate(el => [...el.children]
+        .filter(c => (c as HTMLElement).getClientRects().length > 0).map(c => c.id || c.className));
+    expect(order.indexOf('actions-intro-row')).toBe(order.indexOf('actions-browse-row') + 2);
+    await row.click();
+    const modal = page.locator('#share-welcome-modal');
+    await expect(modal).toHaveClass(/\bactive\b/);
+    await expect(page.locator('#share-welcome-close')).toHaveText('Close');
+    await expect(page.locator('#share-welcome-title')).toHaveText('Novak family');
+    await expect(page.locator('#share-welcome-edit')).toBeHidden();
+    await page.locator('#share-welcome-close').click();
+    await expect(modal).not.toHaveClass(/\bactive\b/);
+    await expect(page.locator('.actions-menu-btn')).toBeFocused();
+    // Back in editing: no row.
+    await page.locator('.actions-menu-btn').click();
+    await page.locator('#actions-browse-row').click();
+    await expect(page.locator('body')).not.toHaveClass(/\bbrowse-mode\b/);
+    await page.locator('.actions-menu-btn').click();
+    await expect(page.locator('#actions-menu-dropdown')).toHaveClass(/active/);
+    await expect(page.locator('#actions-intro-row')).toBeHidden();
+    await expect(page.locator('#actions-intro-divider')).toBeHidden();
+});

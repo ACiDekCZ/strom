@@ -149,7 +149,7 @@ test.describe('Highlights in a gift', () => {
  * A gift's app of the seeded tree with both lists chosen (in a gift every
  * carried list is for recipients) and the relations the package works out, saved as a file.
  */
-async function giftApp(page: Page, path: string, extra: { story?: boolean; longNote?: boolean } = {}): Promise<void> {
+async function giftApp(page: Page, path: string, extra: { story?: boolean; longNote?: boolean; sender?: string; message?: string; treeName?: string } = {}): Promise<void> {
     const html = await page.evaluate(async (extra) => {
         const data = structuredClone(window.Strom.DataManager.getData());
         for (const l of data.personLists ?? []) if (l.alert) l.alert.gift = true;
@@ -164,7 +164,9 @@ async function giftApp(page: Page, path: string, extra: { story?: boolean; longN
                 : n);
         }
         const blob = await window.Strom.AppExporter.buildFocusAppBlob(data, {
-            treeName: 'Varnholm family',
+            treeName: extra.treeName ?? 'Varnholm family',
+            ...(extra.sender ? { senderName: extra.sender } : {}),
+            ...(extra.message ? { senderMessage: extra.message } : {}),
             giftAlerts: { relations: [{ person: 'c' as never, text: 'grandfather (Quillon)' }] },
         });
         return blob.text();
@@ -550,8 +552,8 @@ test.describe('The tour\'s card (1221 §2–§4)', () => {
 });
 
 /** The gift's app opened as the recipient opens it: the start not seen yet in this browser. */
-async function openFresh(browser: Browser, url: string, size = { width: 1440, height: 900 }): Promise<Page> {
-    const ctx = await browser.newContext({ viewport: size });
+async function openFresh(browser: Browser, url: string, size = { width: 1440, height: 900 }, touch = false): Promise<Page> {
+    const ctx = await browser.newContext({ viewport: size, ...(touch ? { hasTouch: true, isMobile: false } : {}) });
     const page = await ctx.newPage();
     await seedResearchPromoSeen(page);
     await seedWhatsNewSeen(page);
@@ -601,6 +603,8 @@ test.describe('The recipient\'s start (1221 §1–§2)', () => {
         await expect(modal).not.toHaveClass(/\bactive\b/);
         await expect(app.locator('#ua-rec-btn')).toHaveClass(/\bis-hl\b/);
         expect((await startKeys(app)).length).toBe(1);
+        // On file:// Chromium keeps it in localStorage (not only for the session).
+        expect(await app.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('strom.browseStart.')).length)).toBe(1);
 
         await app.reload();
         await expect(app.locator('.person-card').first()).toBeVisible();
@@ -643,5 +647,187 @@ test.describe('The recipient\'s start (1221 §1–§2)', () => {
         await expect(other.locator('#share-welcome-modal')).toHaveClass(/\bactive\b/);
         await expect(other.locator('#ua-tour')).toHaveCount(0);
         await other.context().close();
+    });
+});
+
+const MESSAGE = 'Dear Quillon, here is the whole family as I put it together over the winters. The ferry at Olmbrook, '
+    + 'the soldiers of 1914 and the letters Yselda kept are all in it; the tour shows them one by one. '
+    + 'Grandfather Corvin would have liked to see it like this, with every name in its place.';
+
+/** Elements of the start wider than their box (a scrolling or clipping one is fine). */
+const overflowing = (box: import('@playwright/test').Locator): Promise<string[]> => box.evaluate(el => [el, ...el.querySelectorAll<HTMLElement>('*')]
+    .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'hidden' && e.clientWidth > 0 && e.getClientRects().length > 0)
+    .map(e => e.className || e.tagName));
+
+test.describe('The recipient\'s start from the menu, on a phone and a tablet (1221 §3–§4)', () => {
+    test('a gift: ⋯ "Introduction and message" first opens the start with Close and ×, Esc gives the keyboard back to ⋯; the eye\'s bubble too', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file, { sender: 'Aunt Mirel', message: MESSAGE });
+        const app = await openFile(browser, file, { width: 1440, height: 900 });
+        const modal = app.locator('#share-welcome-modal');
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+
+        await app.locator('.actions-menu-btn').click();
+        const menu = app.locator('#actions-menu-dropdown');
+        await expect(menu).toHaveClass(/\bactive\b/);
+        const row = app.locator('#actions-intro-row');
+        await expect(row).toHaveText('Introduction and message');
+        // The first row the menu shows (the storage row aside).
+        const first = await menu.evaluate(el => [...el.querySelectorAll<HTMLElement>(':scope > .tree-switcher-action')]
+            .filter(r => r.getClientRects().length > 0 && r.id !== 'actions-storage-row')[0]?.id);
+        expect(first).toBe('actions-intro-row');
+        await expect(app.locator('#actions-intro-divider')).toBeVisible();
+        await row.click();
+        await expect(modal).toHaveClass(/\bactive\b/);
+        const close = app.locator('#share-welcome-close');
+        await expect(close).toHaveText('Close');
+        await expect(close).toBeFocused();
+        await expect(app.locator('#share-welcome-x')).toBeVisible();
+        await expect(app.locator('#share-welcome-edit')).toBeHidden();
+        await expect(app.locator('#share-welcome-title')).toContainText('Aunt Mirel');
+        await expect(app.locator('#share-welcome-message')).toContainText('Dear Quillon');
+        // A desktop: the message whole, no "Whole message".
+        await expect(app.locator('#share-welcome-more')).toBeHidden();
+        await app.keyboard.press('Escape');
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await expect(app.locator('.actions-menu-btn')).toBeFocused();
+
+        // The eye's bubble: under Edit, the same start; × closes, the keyboard back on the eye.
+        await app.locator('#vw-state-btn').click();
+        const bubbleRow = app.locator('#sample-why .vw-why-intro');
+        await expect(bubbleRow).toHaveText('Introduction and message');
+        await bubbleRow.click();
+        await expect(modal).toHaveClass(/\bactive\b/);
+        await expect(close).toHaveText('Close');
+        await app.locator('#share-welcome-x').click();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await expect(app.locator('#vw-state-btn')).toBeFocused();
+        await app.context().close();
+    });
+
+    test('a phone 390×844: the start on the whole screen, the foot always seen, the message folded with "Whole message"; More has the row with Recommended', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file, { sender: 'Aunt Mirel', message: MESSAGE });
+        const app = await openFresh(browser, pathToFileURL(file).href, { width: 390, height: 844 });
+        const modal = app.locator('#share-welcome-modal');
+        await expect(modal).toHaveClass(/\bactive\b/);
+        const box = modal.locator('.modal.sw-start');
+        await expect(box.locator('.sw-body [data-sw="fan"]')).toBeVisible();
+        const b = (await box.boundingBox())!;
+        expect([Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]).toEqual([0, 0, 390, 844]);
+        // The buttons side by side at the bottom, 44 px; under them where changes stay.
+        const edit = app.locator('#share-welcome-edit');
+        const browse = app.locator('#share-welcome-close');
+        const eb = (await edit.boundingBox())!;
+        const bb = (await browse.boundingBox())!;
+        expect(Math.round(eb.y)).toBe(Math.round(bb.y));
+        expect(eb.height).toBeGreaterThanOrEqual(44);
+        expect(eb.x + eb.width).toBeLessThanOrEqual(bb.x);
+        await expect(app.locator('#share-welcome-local .sw-ph')).toHaveText('Changes stay in this browser only.');
+        await expect(app.locator('#share-welcome-local .sw-wide')).toBeHidden();
+        // The message folded, "Whole message" unfolds it in place.
+        const msg = app.locator('#share-welcome-message');
+        const folded = await msg.evaluate(el => el.clientHeight);
+        const more = app.locator('#share-welcome-more');
+        await expect(more).toBeVisible();
+        await expect(more).toHaveText('Whole message');
+        expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await more.click();
+        await expect(more).toBeHidden();
+        await expect(more).toHaveAttribute('aria-expanded', 'true');
+        expect(await msg.evaluate(el => el.clientHeight)).toBeGreaterThan(folded);
+        expect(await overflowing(box)).toEqual([]);
+        expect(await app.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        // The head scrolls with the body; at the end how the tree moves and where this start is; the foot stays.
+        await box.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        const note = box.locator('.sw-ph-note');
+        await expect(note).toBeVisible();
+        await expect(note).toContainText('this introduction is in More again');
+        expect((await app.locator('#share-welcome-title').boundingBox())!.y).toBeLessThan(0);
+        const after = (await browse.boundingBox())!;
+        expect(after.y + after.height).toBeLessThanOrEqual(844);
+        // Browse; then More: "Introduction and message" above "Recommended" in one block, it opens the start again.
+        await browse.click();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await app.locator('#bb-view-more').click();
+        const sheet = app.locator('.bottom-sheet-more');
+        await expect(sheet).toBeVisible();
+        const intro = sheet.locator('#sheet-intro');
+        await expect(intro).toHaveText('Introduction and message');
+        expect(await sheet.evaluate(el => {
+            const a = el.querySelector('#sheet-intro')!;
+            const r = el.querySelector('#sheet-ua-rec')!;
+            return !!r && a.parentElement === r.parentElement && a.nextElementSibling === r;
+        })).toBe(true);
+        await intro.click();
+        await expect(modal).toHaveClass(/\bactive\b/);
+        await expect(browse).toHaveText('Close');
+        await expect(edit).toBeHidden();
+        await expect(app.locator('#share-welcome-local .sw-ph')).toContainText('under the eye');
+        // Back closes it as Close does.
+        await app.goBack();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        await expect(app.locator('.person-card').first()).toBeVisible();
+        await app.context().close();
+    });
+
+    test('a phone held sideways 844×390: two columns scrolling on their own, the foot in one row', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file, { sender: 'Aunt Mirel', message: MESSAGE });
+        const app = await openFresh(browser, pathToFileURL(file).href, { width: 844, height: 390 });
+        const modal = app.locator('#share-welcome-modal');
+        await expect(modal).toHaveClass(/\bactive\b/);
+        const box = modal.locator('.modal.sw-start');
+        await expect(box.locator('.sw-body [data-sw="fan"]')).toBeVisible();
+        const head = (await box.locator('.sw-head').boundingBox())!;
+        const body = (await box.locator('.sw-body').boundingBox())!;
+        expect(Math.round(head.width)).toBe(360);
+        expect(head.x + head.width).toBeLessThanOrEqual(body.x + 1);
+        expect(Math.abs(head.y - body.y)).toBeLessThan(2);
+        // Recommended's tour on the left, its lists not repeated on the right.
+        await expect(box.locator('#share-welcome-head-rec .ua-rec-tour')).toBeVisible();
+        await expect(box.locator('.sw-body .sw-rec')).toBeHidden();
+        await expect(app.locator('#share-welcome-more')).toBeVisible();
+        // Each column scrolls on its own.
+        const scrolls = await box.evaluate(el => ['.sw-head', '.sw-body'].map(sel => {
+            const c = el.querySelector<HTMLElement>(sel)!;
+            return getComputedStyle(c).overflowY;
+        }));
+        expect(scrolls).toEqual(['auto', 'auto']);
+        await box.locator('.sw-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
+        expect((await box.locator('.sw-head').boundingBox())!.y).toBeLessThan(2);
+        // The foot: where changes stay on the left, the buttons on the right, one row.
+        const quiet = (await app.locator('#share-welcome-local').boundingBox())!;
+        const btn = (await app.locator('#share-welcome-close').boundingBox())!;
+        expect(quiet.x + quiet.width).toBeLessThanOrEqual(btn.x);
+        expect(btn.y + btn.height).toBeLessThanOrEqual(390);
+        expect(await overflowing(box)).toEqual([]);
+        await app.context().close();
+    });
+
+    test('a tablet 1024×768 with touch: the window as on a computer, the texts for a finger, 44 px targets', async ({ page, browser }, info) => {
+        await family(page);
+        const file = info.outputPath('gift-app.html');
+        await giftApp(page, file);
+        const app = await openFresh(browser, pathToFileURL(file).href, { width: 1024, height: 768 }, true);
+        const modal = app.locator('#share-welcome-modal');
+        await expect(modal).toHaveClass(/\bactive\b/);
+        const box = modal.locator('.modal.sw-start');
+        await expect(box.locator('.sw-body [data-sw="fan"]')).toBeVisible();
+        const b = (await box.boundingBox())!;
+        expect(b.width).toBeLessThanOrEqual(1024 * 0.94 + 1);
+        expect(b.width).toBeGreaterThan(760);
+        expect(b.y).toBeGreaterThan(0);
+        await expect(box.locator('.sw-body')).toContainText('A tap on a person');
+        await expect(app.locator('#share-welcome-local .sw-wide')).toContainText('with a finger');
+        for (const sel of ['.sw-body [data-sw="timeline"]', '#share-welcome-close']) {
+            expect((await box.locator(sel).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        }
+        expect(await box.locator('.sw-body').evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
+        expect(await overflowing(box)).toEqual([]);
+        await app.context().close();
     });
 });

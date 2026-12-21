@@ -33,6 +33,7 @@ import { formatRelativeDateTime, formatTreeSize } from '../format.js';
 import { pendingMergeHasTarget, pendingMergeSourceName, pendingMergeTreeId } from '../tree-row.js';
 import { treeOrigin } from './tree-origin.js';
 import { sampleTagHtml, sampleTagElement } from './sample-tag.js';
+import { browseIntroLabel } from './browse-start-ui.js';
 import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom, GedcomConversionResult } from '../ged-parser.js';
 import {
@@ -433,6 +434,22 @@ export const treeManagementMethods = uiModule({
         const browse = DataManager.isBrowse();
         const note = document.getElementById('actions-browse-follow');
         if (note) note.hidden = !(browse && DataManager.isLiveFollowing());
+        // The start again (1221 §3): "Introduction and message" when the file carries a signature or a message.
+        const intro = document.getElementById('actions-intro-row');
+        const introDivider = document.getElementById('actions-intro-divider');
+        if (intro) {
+            intro.hidden = !browse;
+            const label = intro.querySelector('span');
+            if (label) label.textContent = browseIntroLabel();
+        }
+        if (introDivider) introDivider.hidden = !browse;
+        // In a file the first row (View mode's switch under it); in the own app right under the switch.
+        const browseRow = document.getElementById('actions-browse-row');
+        const browseDivider = document.getElementById('actions-browse-divider');
+        if (intro && introDivider && browseRow && browseDivider) {
+            if (DataManager.isBrowseFromFile()) { browseRow.before(intro); intro.after(introDivider); }
+            else { browseDivider.after(intro); intro.after(introDivider); }
+        }
         const ann = document.getElementById('actions-ann-row');
         const sources = document.getElementById('actions-sources-row');
         const materials = document.getElementById('actions-materials-row');

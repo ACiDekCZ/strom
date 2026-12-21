@@ -48,7 +48,9 @@ test('own app: on from ⋯, the toolbar says so, Edit leaves in one click, the t
     const bubble = page.locator('#sample-why');
     await expect(bubble).toContainText('View mode');
     await expect(bubble.locator('.vw-why-edit')).toHaveText('Edit');
-    await expect(bubble.locator('.vw-why-row')).toHaveCount(0);
+    await expect(bubble.locator('.vw-why-row:not(.vw-why-intro)')).toHaveCount(0);
+    // Under Edit the start again (1221 §3).
+    await expect(bubble.locator('.vw-why-intro')).toHaveText('Introduction');
     await page.keyboard.press('Escape');
 
     // Undo, redo and delete keys change nothing; the notice offers Edit.

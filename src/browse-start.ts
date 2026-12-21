@@ -85,6 +85,11 @@ export function overviewNames(index: LineageIndex, max = 3): { names: string[]; 
     return { names: all.slice(0, max), more: all.length > max };
 }
 
+/** The file carries the sender's signature or message: "Introduction and message" in the menus (1221 §3). */
+export function introHasMessage(envelope: Pick<EmbeddedDataEnvelope, 'senderName' | 'senderMessage'> | null | undefined): boolean {
+    return !!(envelope?.senderName?.trim() || envelope?.senderMessage?.trim());
+}
+
 export function browseStartModel(input: BrowseStartInput): BrowseStartModel {
     const { data, index, envelope } = input;
     const kind: BrowseStartKind = !input.browseFromFile ? 'own' : envelope?.gift || envelope?.view ? 'gift' : 'file';

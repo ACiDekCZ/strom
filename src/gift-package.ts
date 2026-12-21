@@ -288,7 +288,7 @@ export interface GiftFanOptions {
 /** What the making needs from the window (all optional where tests can do without). */
 export interface GiftPackageEnv {
     /** The app with these data embedded, as a Blob (AppExporter.buildFocusAppBlob); required for the app part. `cards` the detail its cards open with (K5.7). */
-    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope; giftResearch?: GiftResearchEnvelope }) => Promise<Blob>;
+    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: GiftAlertsEnvelope; giftResearch?: GiftResearchEnvelope; giftStart?: string }) => Promise<Blob>;
     /** An SVG (as a Blob, its images whole) drawn to a PNG (svgBlobToPngBlob); none or null: the fan only as SVG. */
     png?: (svg: Blob, widthPx: number, heightPx: number) => Promise<Blob | null>;
     /** The cover page; default: buildGiftCover. */
@@ -702,6 +702,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(signature ? { senderName: signature } : {}),
                 ...(message ? { senderMessage: message } : {}),
                 ...(relations.length ? { giftAlerts: { relations } } : {}),
+                // The start page is written beside the app (its name in the package's language).
+                giftStart: names.start,
                 ...((r) => Object.keys(r).length ? { giftResearch: r } : {})(giftAppResearch(appRefs, houseResearch, houseStored, {
                     now, settings, webPhotos, history: history?.payload ?? null, whole,
                     shielded: giftProtectedLivingIds(input.data, settings.cut, settings.privacy, now.getFullYear()),

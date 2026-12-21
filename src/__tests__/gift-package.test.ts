@@ -367,7 +367,9 @@ describe('one package', () => {
         await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel'], 'en', { pages: false, book: false }), treeName: 'Berg', env: testEnv(c) });
         expect(c.appOpts[0]).toEqual({ treeName: 'Family tree – Daniel Berg', cards: 'detailed', senderName: 'Grandma', senderMessage: 'Dear Daniel, merry Christmas.',
             // The living the package protects carry no mark in the app (spec 167 §4).
-            reliability: { researchTree: false, shielded: ['demo_eva', 'demo_jonas', 'demo_sarah'] } });
+            reliability: { researchTree: false, shielded: ['demo_eva', 'demo_jonas', 'demo_sarah'] },
+            // The package's start page beside the app (1221 §3), linked from the recipient's start.
+            giftStart: 'Start here.html' });
     });
 
     it('K6.4: no hidden detail of a living person in any output; the deceased keep sources and photos; the household in full', async () => {

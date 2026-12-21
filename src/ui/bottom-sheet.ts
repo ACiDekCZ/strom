@@ -7,6 +7,7 @@
 
 import { researchOpenMark, setResearchOpenLabel } from './research-open-mark.js';
 import { iconSvg } from '../icons.js';
+import { browseIntroLabel } from './browse-start-ui.js';
 import { PersonId } from '../types.js';
 import { uiModule } from './module.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -445,9 +446,15 @@ export const bottomSheetMethods = uiModule({
             }
         }
 
-        // ...then "Recommended to look at (7)": the lists for recipients (spec 189 §11).
+        // ...then "Introduction and message" (1221 §3) and "Recommended to look at (7)": the lists for recipients
+        // (spec 189 §11), one block. The start's keyboard goes back to what opened this sheet.
         const recRow = browse ? this.alertRecommendSheetRow() : null;
-        if (recRow) blocks.push({ divider: blocks.length > 0, rows: [recRow] });
+        const sheetOpener = this.bottomSheetTrigger ?? document.getElementById('bb-view-more');
+        const introRow = browse
+            ? { label: browseIntroLabel(), id: 'sheet-intro', run: () => this.showBrowseStart({ reopen: true, opener: sheetOpener }) }
+            : null;
+        const viewRows = [introRow, recRow].filter((r): r is NonNullable<typeof r> => !!r);
+        if (viewRows.length) blocks.push({ divider: blocks.length > 0, rows: viewRows });
 
         // 1) Undo / Redo tiles — the mobile home for these beyond the toast.
         if (!isView) {
@@ -681,10 +688,13 @@ export const bottomSheetMethods = uiModule({
             void this.leaveBrowse();
         });
         wrap.appendChild(edit);
+        // Under Edit the start again (1221 §3), its keyboard back to the eye.
+        const sheetOpener = this.bottomSheetTrigger ?? document.getElementById('vw-state-btn');
         const blocks: MenuBlock[] = [
             { rows: [], quiet: v.browseDesc },
             ...(fromFile ? [{ rows: [], quiet: v.localOnly }] : []),
             { rows: [], content: wrap },
+            { rows: [{ label: browseIntroLabel(), id: 'sheet-browse-intro', run: () => this.showBrowseStart({ reopen: true, opener: sheetOpener }) }] },
         ];
         if (fromFile) {
             blocks.push({ divider: true, rows: [

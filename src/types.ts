@@ -2881,6 +2881,11 @@ export interface EmbeddedDataEnvelope {
      * Houses window, the house page, the map and the Timeline read them from here. Absent: none.
      */
     giftResearch?: GiftResearchEnvelope;
+    /**
+     * A gift's app (1221 §3): the file name of the package's start page beside it ("Start here.html" in the package's
+     * language), linked from the recipient's start while the app runs from a file. Absent: no link.
+     */
+    giftStart?: string;
 }
 
 /** The gift's highlights in the envelope (EmbeddedDataEnvelope.giftAlerts). */

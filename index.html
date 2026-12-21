@@ -11812,6 +11812,11 @@
            · Tree overview · Statistics · Houses… · help · Settings; no Tree ›, Research or the research tree's export reminder. */
         body.browse-mode .actions-menu-dropdown :is(#research-menu-row, #actions-tree-wrap, #actions-export-reminder) { display: none !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row { display: flex !important; }
+        /* 1221 §3: the start again ("Introduction", with a message "Introduction and message") only in view mode,
+           in a file the first row, in the own app under View mode (JS: hidden, its text). */
+        body:not(.browse-mode) :is(#actions-intro-row, #actions-intro-divider), :is(#actions-intro-row, #actions-intro-divider)[hidden] { display: none !important; }
+        body.browse-mode .actions-menu-dropdown #actions-intro-row:not([hidden]) { display: flex !important; }
+        body.browse-mode .actions-menu-dropdown #actions-intro-divider:not([hidden]) { display: block !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row + .tree-switcher-divider { display: none !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-health-row + .tree-switcher-divider { display: none !important; }
         /* Tree check (spec 184 §11): under the overview while a report is kept (JS: hidden), never outside view mode. */
@@ -18616,7 +18621,63 @@
         /* Touch: a 44 px target for each "View ›" (the row keeps its height, the target grows over it). */
         @media (pointer: coarse) {
             .modal .sw-row > button.sw-go, .sw-start button.ua-rec-go { min-height: 44px; margin-top: -13px; margin-bottom: -13px; display: inline-flex; align-items: center; }
-            .vw-quiet button.sw-go { min-height: 44px; display: inline-flex; align-items: center; }
+            .vw-quiet :is(button, a).sw-go { min-height: 44px; display: inline-flex; align-items: center; }
+            /* A tablet (1221 §4): the window's buttons, the tours and × as large targets too. */
+            .sw-start > .sw-foot > .buttons > button, .sw-start .sw-rec-start button { min-height: 44px; }
+            .sw-start > .sw-x { width: 44px; height: 44px; top: 4px; right: 6px; }
+        }
+        /* The package's start page (1221 §3): a link like "View ›"; the phone's parts (1221 §4) hidden elsewhere. */
+        .sw-start a.sw-go { font: 500 12.5px var(--font-sans); color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        .vw-quiet a.sw-go { font-size: inherit; }
+        @media (hover: hover) { .sw-start a.sw-go:hover { text-decoration-thickness: 2px; } }
+        .sw-start a.sw-go:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .sw-start .sw-ph, #share-welcome-more[hidden], #share-welcome-head-rec, #share-welcome-head-rec[hidden] { display: none !important; }
+        .share-welcome:not(.sw-start) :is(#share-welcome-more, #share-welcome-head-rec) { display: none !important; }
+        /* A phone, either way up (1221 §4): the whole screen; how the tree moves and the links end what scrolls,
+           the foot keeps the buttons in one row and where changes stay (or where Edit is). */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal.share-welcome.sw-start { width: 100vw; max-width: 100vw; min-width: 0; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; }
+            .sw-start .sw-wide { display: none; }
+            .sw-start .sw-ph { display: inline !important; }
+            .sw-start .sw-ph.sw-ph-note { display: flex !important; flex-direction: column; gap: 4px; grid-column: 1 / -1; }
+            .sw-ph-note > .vw-quiet { margin: 0; text-align: left; }
+            .sw-start > .sw-foot > .buttons { width: 100%; flex-direction: row; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+            .sw-start > .sw-foot > .buttons > button { flex: 1 1 0; width: auto; order: 0; min-width: 0; min-height: 44px; margin: 0; padding: 10px 8px; white-space: normal; }
+            .sw-start .sw-rec-start > button, .sw-start .sw-rec-start .ua-rec-resume-row { width: 100%; }
+            .sw-start .sw-rec-start button { min-height: 44px; }
+            .sw-start .ua-rec-ov-r { min-height: 48px; }
+            .modal .sw-start .sw-row > button.sw-go, .sw-start .sw-row > button.sw-go, .sw-start button.ua-rec-go { min-height: 44px; margin-top: -13px; margin-bottom: -13px; display: inline-flex; align-items: center; }
+            .sw-start :is(.sw-links, .sw-head) :is(button, a).sw-go { min-height: 44px; display: inline-flex; align-items: center; font-size: 13.5px; }
+            .sw-start > .sw-x { width: 44px; height: 44px; top: 4px; right: 4px; }
+            .sw-start .share-message:not(.is-full) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+            #share-welcome-more:not([hidden]) { display: inline-flex !important; margin: 2px auto 0; }
+            .sw-start > .sw-body.modal-content { -webkit-mask-image: none; mask-image: none; }
+        }
+        /* A phone upright: the head scrolls with the body, the foot stays at the bottom. */
+        @media (max-width: 640px) {
+            .modal.share-welcome.sw-start { overflow-y: auto; overscroll-behavior: contain; }
+            .sw-start > .sw-head { padding: 18px 48px 10px 16px; border-bottom: 0; }
+            .sw-start > .sw-body { flex: 1 0 auto; overflow: visible; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 6px 16px 20px; }
+            .sw-start > .sw-foot { position: sticky; bottom: 0; z-index: 1; padding: 10px 16px 14px; }
+            .sw-start > .sw-foot > .vw-quiet { margin: 0; }
+        }
+        /* A phone held sideways: who sends, the message and Recommended's tour on the left (360 px), the rest on the right;
+           each scrolls on its own, the foot in one row (where changes stay on the left, the buttons on the right). */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal.share-welcome.sw-start { display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
+            .sw-start > .sw-head { grid-column: 1; grid-row: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; text-align: left; padding: 12px 48px 12px 16px; border-bottom: 0; border-right: 1px solid var(--divider); }
+            .sw-start > .sw-head .share-welcome-icon { margin: 0; }
+            .sw-start .share-message { margin: 8px 0 0; max-width: none; }
+            .sw-start .share-message:not(.is-full) { -webkit-line-clamp: 3; line-clamp: 3; }
+            #share-welcome-more:not([hidden]) { margin: 2px 0 0; }
+            .sw-start > .sw-x { right: auto; left: 312px; }
+            #share-welcome-head-rec:not([hidden]) { display: block !important; margin-top: 14px; text-align: left; }
+            .sw-start > .sw-body { grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 20px 16px; }
+            .sw-start > .sw-body .sw-rec { display: none; }
+            .sw-start > .sw-foot { grid-column: 1 / -1; grid-row: 2; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 16px; }
+            .sw-start > .sw-foot > .buttons { width: auto; flex: 0 1 auto; }
+            .sw-start > .sw-foot > .buttons > button { flex: 0 1 auto; padding: 10px 18px; }
+            .sw-start > .sw-foot > .vw-quiet { flex: 1 1 auto; min-width: 0; text-align: left; margin: 0; }
         }
         /* The share dialog's named shares (spec 179 K3.1): the scope label's row with "Earlier shares", the muted
            sentences under the select and the recipient, the list of earlier shares. */
@@ -43408,6 +43469,9 @@
                 <!-- View mode on a tree following a live research (spec 153 §5): the note in place of the live panel. -->
                 <p id="actions-browse-follow" class="vw-follow" role="note" data-i18n="viewMode.follows" hidden></p>
                 <div id="actions-browse-divider" class="tree-switcher-divider" hidden></div>
+                <!-- The recipient's start again (1221 §3): in a file the first row, in the own app under View mode. -->
+                <div class="tree-switcher-action" id="actions-intro-row" role="menuitem" tabindex="0" hidden onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showBrowseStart({ reopen: true })"><span></span></div>
+                <div class="tree-switcher-divider" id="actions-intro-divider" hidden></div>
                 <!-- Ordered by how often each is used (menu 1020): the tree's
                      dates and sources, the outputs, the tree itself, Settings
                      last. Undo / Redo live in the toolbar (#toolbar-undo-group). -->
@@ -46893,6 +46957,10 @@
                 <h2 id="share-welcome-title"></h2>
                 <div id="share-welcome-counts" class="share-welcome-counts"></div>
                 <blockquote id="share-welcome-message" class="share-message"></blockquote>
+                <!-- The recipient's start on a phone (1221 §4): the message folded to its first lines, unfolded in place. -->
+                <button type="button" class="sw-go sw-more" id="share-welcome-more" aria-expanded="false" aria-controls="share-welcome-message" hidden></button>
+                <!-- A phone held sideways: Recommended's lead and its tour in the left column. -->
+                <div class="sw-head-rec" id="share-welcome-head-rec" hidden></div>
             </div>
             <!-- The recipient's start (1221 §1): what to look at and what works here; only this part scrolls. -->
             <div class="modal-content sw-body" id="share-welcome-body" hidden></div>
