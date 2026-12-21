@@ -169,6 +169,21 @@ export const houseMaterialMethods = uiModule({
             items.push({ key: 'take-picture', label: strings.houses.portrait.take, html: researchBridgeActionLabel(strings.houses.portrait.take, 'house-picture'),
                 run: () => { void this.askHousePicture(house.id, opener); } });
         }
+        // spec 145 T34 §4: the family of the house's people off the tree found, with its follow-up (the AI badge alone).
+        if (this.houseFamilyFindOffered(house)) {
+            items.push({ key: 'family-find', label: strings.houses.familyFind, html: researchBridgeActionLabel(strings.houses.familyFind, 'house-family-find'),
+                note: strings.houses.familyFindNote, run: () => { void this.askHouseFamilyFind(house, opener); } });
+        }
+        // spec 145 T35 §6: the house's research one holder further back or forward (the AI badge alone), no dialog.
+        for (const dir of ['past', 'future'] as const) {
+            const year = this.houseExtendOffered(house, dir) ? this.houseExtendYear(house, dir) : null;
+            if (year === null) continue;
+            const P = strings.houses.page;
+            const label = dir === 'past' ? P.extendPast : P.extendFuture;
+            items.push({ key: `extend-${dir}`, label, html: researchBridgeActionLabel(label, 'house-extend'),
+                note: dir === 'past' ? strings.houses.extendNotePast(year) : strings.houses.extendNoteFuture(year),
+                run: () => { void this.extendHouse(house, opener, dir); } });
+        }
         // spec 145 T4: the agent writes the house's story (the AI badge alone), once the house is researched.
         if (this.houseStoryPossible() && row?.state === 'done') {
             items.push({ key: 'story', label: strings.houses.writeStory, html: this.houseStoryLabel(this.housePageResearch(house)),

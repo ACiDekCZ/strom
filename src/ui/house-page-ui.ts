@@ -16,8 +16,8 @@ import { DataManager } from '../data.js';
 import type { HouseId, HouseUserData } from '../types.js';
 import { houseTitle, type TreeHouse } from '../houses.js';
 import {
-    confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, requestHouseExtend, requestHouseFamilyCheck, requestHouseStory,
-    type HouseExtendDir, type HouseHolder, type HouseListRow, type HouseResearch, type HouseResident, type HouseStoryWriteResult, type HouseWriteResult,
+    confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, houseWindow, requestHouseExtend, requestHouseFamilyCheck,
+    requestHouseFamilyFind, requestHouseStory, type HouseExtendDir, type HouseFamilyFindResult, type HouseHolder, type HouseListRow, type HouseResearch, type HouseResident, type HouseStoryWriteResult, type HouseWriteResult,
 } from '../house-bridge.js';
 import {
     houseImportLink, researchBridgeMark, researchDeviceState, researchHypothesisRef, researchLinkMark, type ResearchStoryDo,
@@ -60,6 +60,10 @@ import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-s
 import { houseOutputFilter, houseOutputPeople, housePrivacyContext } from '../house-privacy.js';
 import type { PrivacyMode } from '../privacy.js';
 import { PASTE_FIELDS, pastedImage } from './portrait-editor.js';
+import {
+    houseFamilyDay, houseFamilyFindRows, houseFamilyNothingHolds, loadHouseFamilyNothing, saveHouseFamilyNothing,
+} from '../house-family-find.js';
+import { formatPlaceDate } from '../place-identity.js';
 import { giftFileHasHousePictures, giftFileHousePicture, giftFileHouseResearch } from '../gift-file-research.js';
 import { houseViewerPictureCame } from './house-viewer-list.js';
 
@@ -128,6 +132,11 @@ let houseSaveOpener: HTMLElement | null = null;
 /** The research's results of houses read for the page: by key, with the list's rev they were read for. */
 const read = new Map<string, { rev: string; house: HouseResearch }>();
 const loading = new Set<string>();
+
+/** This device's storage for a house's "nothing new" of its family search (none where there is no window). */
+function familyNothingStorage(): Storage | null {
+    try { return window.localStorage; } catch { return null; }
+}
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -387,7 +396,8 @@ export const housePageMethods = uiModule({
                 ? `<button type="button" class="hp-mini house-import">${researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' }))}</button>` : '',
         ].join('') : '';
         if (b) this.houseRecheckKnown(house);
-        const stateHtml = b ? houseStateHtml(this.houseStateRow(house), { lang, answer: true, unknown: this.houseResearchUnknown(house) }) + this.houseActionHtml(house) : '';
+        const stateHtml = b ? houseStateHtml(this.houseStateRow(house), { lang, answer: true, unknown: this.houseResearchUnknown(house) })
+            + this.houseFamilyNothingHtml(house, research) + this.houseActionHtml(house) : '';
         const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
         // Attach material… under a look not known (spec 145 T1): the same action, only for a tree that can be changed.
         const lookAttach = b && canEdit && houseFeature(b.features, 'house.material')
@@ -868,21 +878,121 @@ export const housePageMethods = uiModule({
         if (overlayEl() && page?.id === house.id) this.renderHousePage();
     },
 
-    /** Further back / forward (spec 145 T35 §6): one holder further that way, the research's task in its queue. */
-    async extendHouse(house: TreeHouse, el: HTMLElement): Promise<void> {
-        const dir = el.dataset.dir as HouseExtendDir | undefined;
+    /**
+     * Further back / forward (spec 145 T35 §6): one holder further that way, the research's task in its queue. `el`: the
+     * page's link (its `data-dir`) or a ⋯'s opener (the way given, `dir`); busy while the bridge answers.
+     */
+    async extendHouse(house: TreeHouse, el: HTMLElement | null | undefined, given?: HouseExtendDir): Promise<void> {
+        const dir = given ?? el?.dataset.dir as HouseExtendDir | undefined;
         const b = this.houseResearchBridge();
-        if (!b || (dir !== 'past' && dir !== 'future') || DataManager.housesReadOnly()) return;
+        if (!b || (dir !== 'past' && dir !== 'future') || DataManager.housesReadOnly() || DataManager.isBrowse()) return;
         if (!houseFeature(b.features, 'house.extend') || researchBridgeMark('house-extend') === 'none') return;
         const ref = this.housePageResearch(house)?.id ?? this.houseResearchRow(house)?.key;
         if (!ref) return;
-        const r = await runBusy(el, () => requestHouseExtend(b.base, ref, dir, b.features), { label: strings.busy.sending, kind: 'write' });
+        const send = () => requestHouseExtend(b.base, ref, dir, b.features);
+        const r = el?.isConnected ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write' }) : await send();
         if (!r) return;
         if (!r.ok) { this.showToast(this.houseFamilyError(r), 6000); return; }
         this.showToast(strings.houses.extendToast(houseTitle(house), r.dir ?? dir), 5000);
         if (r.house) read.set(r.house.key, { rev: this.houseStatesRev(), house: r.house });
         void this.loadHouseStates();
         if (overlayEl()) this.renderHousePage();
+    },
+
+    /**
+     * "Further back" / "Further forward" in a house's ⋯ (spec 145 T35 §6): the research extends (`house.extend`, the
+     * gateway lets the agent work), the house's window says that way `more` and nothing is being extended, in a tree
+     * that can change and not in view mode.
+     */
+    houseExtendOffered(house: TreeHouse, dir: 'past' | 'future'): boolean {
+        const b = this.houseResearchBridge();
+        if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
+        if (!houseFeature(b.features, 'house.extend') || researchBridgeMark('house-extend') === 'none') return false;
+        const win = houseWindow(b.features, this.housePageResearch(house, false));
+        return !!win && !win.extending && win[dir] === 'more';
+    },
+
+    /** The house's window in time as its ⋯ needs it (the year of a "Further" item's second line), or null. */
+    houseExtendYear(house: TreeHouse, dir: 'past' | 'future'): number | null {
+        const b = this.houseResearchBridge();
+        const win = b ? houseWindow(b.features, this.housePageResearch(house, false)) : undefined;
+        return win ? (dir === 'past' ? win.from : win.to) : null;
+    },
+
+    /**
+     * The rows of a house its family search could take now (houseFamilyFindRows), null while its result is not read
+     * (the Houses window's row: nothing asked of the bridge for a menu).
+     */
+    houseFamilyFindRowsNow(house: TreeHouse): string[] | null {
+        const research = this.housePageResearch(house, false);
+        return research ? houseFamilyFindRows(DataManager.getData(), house.id, research, new Date()) : null;
+    },
+
+    /**
+     * "Find family outside the tree" in a house's ⋯ (spec 145 T34 §4): the research finds family (`house.familyFind`,
+     * the gateway lets the agent work: the search comes with its follow-up), in a tree that can change and not in view
+     * mode; the house researched (its research done, so not under way), with a row off the tree without a hypothesis
+     * and older than ~100 years (a row not known yet: the research answers), and not answered "nothing new" since the
+     * last such row came.
+     */
+    houseFamilyFindOffered(house: TreeHouse): boolean {
+        const b = this.houseResearchBridge();
+        if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
+        if (!houseFeature(b.features, 'house.familyFind') || researchBridgeMark('house-family-find') === 'none') return false;
+        if (this.houseResearchRow(house)?.state !== 'done') return false;
+        const rows = this.houseFamilyFindRowsNow(house);
+        if (rows && !rows.length) return false;
+        const nothing = loadHouseFamilyNothing(familyNothingStorage(), DataManager.getCurrentTreeId(), house.id);
+        return !houseFamilyNothingHolds(nothing, rows ? rows.length : null);
+    },
+
+    /** "family outside the tree: nothing new (date)" after the house's state, while that answer holds ('' none). */
+    houseFamilyNothingHtml(house: TreeHouse, research: HouseResearch | null): string {
+        const b = this.houseResearchBridge();
+        if (!b || !houseFeature(b.features, 'house.familyFind')) return '';
+        const nothing = loadHouseFamilyNothing(familyNothingStorage(), DataManager.getCurrentTreeId(), house.id);
+        const rows = research ? houseFamilyFindRows(DataManager.getData(), house.id, research, new Date()).length : null;
+        if (!nothing || !houseFamilyNothingHolds(nothing, rows)) return '';
+        return `<span class="hs-note hs-family-nothing">${esc(strings.houses.familyNothing(formatPlaceDate(nothing.at, getCurrentLanguage())))}</span>`;
+    },
+
+    /**
+     * Find family outside the tree of one house (spec 145 T34 §4): the research's search at once, with the follow-up of
+     * what it found in its queue (AI). Found: the house's page drawn from its new detail and a toast; nothing (or no
+     * row to search): "nothing new" remembered for the house, said after its state (a toast when its page is not open).
+     */
+    async askHouseFamilyFind(house: TreeHouse, opener?: HTMLElement | null): Promise<void> {
+        const b = this.houseResearchBridge();
+        if (!b || !this.houseFamilyFindOffered(house)) return;
+        const ref = this.housePageResearch(house, false)?.id ?? this.houseResearchRow(house)?.key;
+        if (!ref) return;
+        const send = (): Promise<HouseFamilyFindResult> => requestHouseFamilyFind(b.base, ref, b.features);
+        const r = opener?.isConnected ? await runBusy(opener, send, { label: strings.busy.sending, kind: 'write' }) : await send();
+        if (!r) return;
+        if (!r.ok) { this.showToast(this.houseFamilyError(r), 6000); return; }
+        const H = strings.houses;
+        const treeId = DataManager.getCurrentTreeId();
+        const shown = !!overlayEl() && page?.id === house.id;
+        const skipped = r.skipped.find(s => s.reasonCode && s.reasonCode !== 'house.family.none');
+        if (!r.hypotheses.length && skipped) {
+            this.showToast(H.familyFindNone(strings.houses.many.reason(skipped.reasonCode)), 6000);
+            return;
+        }
+        const key = this.houseResearchRow(house)?.key;
+        if (!r.hypotheses.length) {
+            const rows = this.houseFamilyFindRowsNow(house)?.length ?? 0;
+            saveHouseFamilyNothing(familyNothingStorage(), treeId, house.id, { at: houseFamilyDay(new Date()), rows });
+            if (shown) this.renderHousePage();
+            else this.showToast(H.familyNothingToast, 5000);
+            return;
+        }
+        saveHouseFamilyNothing(familyNothingStorage(), treeId, house.id, null);
+        const checks = r.tasks.length > 0;
+        this.showToast(checks ? `${H.familyFound(r.hypotheses.length)} ${H.familyCheckToast}` : H.familyFound(r.hypotheses.length), 5000);
+        // The house's detail read again (its rows have their hypotheses now).
+        if (key) read.delete(key);
+        void this.loadHouseStates();
+        if (shown) this.renderHousePage();
     },
 
     /** An action inside the page: the name after the farm, a reveal, Confirm / Not the same house. */

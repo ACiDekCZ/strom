@@ -300,6 +300,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             requestN: (n: number) => `Zbadaj domy miejscowości (${n})…`,
             locateN: (n: number) => `Wyszukaj położenie domów (${n})`,
             storyN: (n: number) => `Napisz opowieści o domach (${n})`,
+            familyN: (n: number) => `Znajdź rodzinę poza drzewem (${n})…`,
+            extendN: (n: number) => `Poszerz historię domów (${n})…`,
             townNote: (view: string) => `tylko ${view} w miejscowości`,
             shown: {
                 request: (n: number) => `Zbadaj wyświetlone domy (${n})…`,
@@ -309,7 +311,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 note: (view: string, m: number) => `${view} · ${nPl(m, 'miejscowość', 'miejscowości', 'miejscowości')}`,
                 noteSearch: (view: string) => `${view} · bez względu na wyszukiwanie`,
             },
-            verb: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Wyszukaj położenie domów'
+            verb: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend') => kind === 'family' ? 'Znajdź rodzinę poza drzewem' : kind === 'extend' ? 'Poszerz historię domów'
+                : kind === 'locate' ? 'Wyszukaj położenie domów'
                 : kind === 'request' ? 'Zbadaj domy' : 'Napisz opowieści o domach',
             title: (what: string, town: string) => `${what} · ${town}`,
             locateOne: 'Wyszukaj położenie domu',
@@ -317,7 +320,9 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             locateOneAlive: 'Dom ma już zadanie w kolejce.',
             locateOneToast: 'Wyszukanie położenia domu w kolejce.',
             locateOneNone: (reason: string) => reason ? `Położenie domu nie jest wyszukiwane: ${reason}.` : 'Położenie domu nie wymaga wyszukania.',
-            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+            body: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number, m = 1) => kind === 'family' ? `Badanie przejrzy zapisanych mieszkańców i właścicieli ${nPl(n, 'domu', 'domów', 'domów')} ${townsInPl(m)} i dla osób spoza drzewa o tym samym nazwisku założy „może rodzina”.`
+                : kind === 'extend' ? `Badanie poszerzy historię ${nPl(n, 'domu', 'domów', 'domów')} ${townsInPl(m)} o jednego właściciela poza zbadany okres; tego, co już przejrzano, nie przegląda ponownie.`
+                : kind === 'locate'
                 ? `Położenie zostanie wyszukane dla ${nPl(n, 'domu', 'domów', 'domów')} ${townsInPl(m)}, które go potrzebują.`
                 : kind === 'request' ? `Badanie zbada ${nPl(n, 'dom', 'domy', 'domów')} ${townsInPl(m)}: historię, położenie i wygląd; sąsiednie domy jednej rodziny zostaną opracowane razem.`
                     : `Opowieść zostanie napisana dla ${nPl(n, 'domu', 'domów', 'domów')} ${townsInPl(m)} z gotową historią i bez opowieści.`,
@@ -338,7 +343,16 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             queueTop: 'Zadania trafią przez most na początek kolejki badania, bez okna terminala.',
             top: 'Na początek kolejki',
             topHint: 'W przeciwnym razie w zwykłej kolejności.',
-            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Wyszukaj' : kind === 'request' ? 'Zbadaj' : 'Napisz',
+            familyCheckOn: 'Znalezione sprawdzi potem agent badania w księgach metrykalnych.',
+            familyPlain: 'W archiwach nie szuka się niczego nowego i nie zaczyna się żadna sesja badania.',
+            familyCheck: 'Także dalsze badanie w księgach metrykalnych',
+            familyCheckHint: 'agent badania sprawdzi znalezioną możliwą rodzinę; bez tego tylko hipotezy, bez AI',
+            familyNothing: 'Poza drzewem nie znaleziono nic nowego.',
+            past: 'W przeszłość',
+            pastHint: 'przed pierwszego zbadanego właściciela',
+            future: 'W przyszłość',
+            futureHint: 'po ostatnim zbadanym właścicielu',
+            go: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend') => kind === 'family' ? 'Znajdź' : kind === 'extend' ? 'Poszerz' : kind === 'locate' ? 'Wyszukaj' : kind === 'request' ? 'Zbadaj' : 'Napisz',
             skippedLead: 'Pominięte:',
             reason: (code: string) => ({
                 'house.located': 'położenie już znane',
@@ -350,17 +364,25 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 'house.story.none': 'brak zapisu o domu',
                 'house.unknown': 'nieznany badaniu',
                 'house.town': 'miejscowość, nie dom',
+                'house.family.none': 'brak mieszkańców spoza drzewa',
+                'house.family.unresearched': 'dom nie jest jeszcze zbadany',
+                'house.unresearched': 'dom nie jest jeszcze zbadany',
+                'house.window.none': 'dalej nie ma czego szukać',
             } as Record<string, string>)[code] ?? 'inny powód',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirstPl(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story', shown = false) => shown
+            none: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', shown = false) => kind === 'family' ? (shown ? 'Żaden z wyświetlonych domów nie ma kogo szukać.' : 'Żaden dom miejscowości nie ma kogo szukać.')
+                : kind === 'extend' ? (shown ? 'Żaden z wyświetlonych domów nie ma już czego szukać.' : 'Żaden dom miejscowości nie ma już czego szukać.')
+                : shown
                 ? (kind === 'locate' ? 'Żaden z wyświetlonych domów nie potrzebuje wyszukania położenia.'
                     : kind === 'request' ? 'Żaden z wyświetlonych domów nie potrzebuje zbadania.'
                         : 'Żaden z wyświetlonych domów nie jest gotowy na opowieść.')
                 : kind === 'locate' ? 'Żaden dom miejscowości nie potrzebuje wyszukania położenia.'
                     : kind === 'request' ? 'Żaden dom miejscowości nie potrzebuje ustalenia historii.'
                         : 'Żaden dom miejscowości nie jest gotowy na opowieść.',
-            toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
+            toast: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number) => kind === 'family' ? `Znaleziono „może rodzina”: ${nPl(n, 'dom', 'domy', 'domów')}.`
+                : kind === 'extend' ? `Poszerzenie historii w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`
+                : kind === 'locate'
                 ? `Wyszukanie położenia w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`
                 : kind === 'request' ? `Historia domów w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`
                     : `Opowieść w kolejce: ${nPl(n, 'dom', 'domy', 'domów')}.`,
@@ -456,6 +478,14 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             done: (name: string) => `${name} jest w drzewie.`,
             open: 'Otwórz osobę',
         },
+        familyFind: 'Znajdź rodzinę poza drzewem',
+        familyFindNote: 'z zapisanych mieszkańców i właścicieli; znalezione sprawdzi w księgach metrykalnych',
+        familyNothing: (d: string) => `rodzina poza drzewem: nic nowego (${d})`,
+        familyNothingToast: 'Rodzina poza drzewem: nic nowego.',
+        familyFound: (n: number) => `Znaleziono „może rodzina”: ${nPl(n, 'wiersz', 'wiersze', 'wierszy')}.`,
+        familyFindNone: (reason: string) => `Rodzina poza drzewem nie jest szukana: ${reason}.`,
+        extendNotePast: (y: number) => `o jednego właściciela przed ${y}`,
+        extendNoteFuture: (y: number) => `o jednego właściciela po ${y}`,
         extendToast: (house: string, dir: 'past' | 'future' | 'both') => `Poszerzenie historii domu ${house} ${dir === 'past' ? 'w przeszłość' : dir === 'future' ? 'w przyszłość' : 'w obie strony'} jest w kolejce badań.`,
         errFamilyDone: 'Badanie już rozstrzygnęło tę hipotezę.',
         errFamilyRecent: 'Wiersz pochodzi z ostatnich 100 lat; badanie nie bada jego rodziny.',

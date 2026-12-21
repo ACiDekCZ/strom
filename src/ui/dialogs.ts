@@ -98,6 +98,10 @@ export interface ConfirmCheckbox {
 export interface ConfirmCheckUpdate {
     message?: string;
     list?: ConfirmOptions['list'] | null;
+    /** The confirm button's label as markup (its mark changed by a checkbox, spec 145 T34 §4). */
+    confirmHtml?: string;
+    /** The confirm button not usable (nothing chosen to do, spec 145 T35 §6); false: usable again. */
+    disabled?: boolean;
 }
 
 export const dialogsMethods = uiModule({
@@ -239,6 +243,8 @@ export const dialogsMethods = uiModule({
                     const host = document.getElementById('confirm-list-host');
                     if (host) host.innerHTML = this.confirmListHtml(u.list ?? undefined);
                 }
+                if (u.confirmHtml !== undefined && okBtn) okBtn.innerHTML = u.confirmHtml;
+                if (u.disabled !== undefined && okBtn) (okBtn as HTMLButtonElement).disabled = u.disabled;
             };
             for (const c of options?.checkboxes ?? []) {
                 const box = document.getElementById(`confirm-check-${c.id}`) as HTMLInputElement | null;

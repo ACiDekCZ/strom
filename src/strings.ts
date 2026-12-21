@@ -16504,6 +16504,8 @@ const stringsEN = {
             requestN: (n: number) => `Research the town’s houses (${n})…`,
             locateN: (n: number) => `Look up house locations (${n})`,
             storyN: (n: number) => `Write stories about the houses (${n})`,
+            familyN: (n: number) => `Find family outside the tree (${n})…`,
+            extendN: (n: number) => `Extend the houses’ history (${n})…`,
             townNote: (view: string) => `only ${view} in the town`,
             // The bar's ⋯ over every house of the view (spec 145 T31 §2.2).
             shown: {
@@ -16515,7 +16517,8 @@ const stringsEN = {
                 noteSearch: (view: string) => `${view} · regardless of the search`,
             },
             /** The dialog's title before " · <town or view>". */
-            verb: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'Look up house locations'
+            verb: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend'): string => kind === 'family' ? 'Find family outside the tree' : kind === 'extend' ? 'Extend the houses’ history'
+                : kind === 'locate' ? 'Look up house locations'
                 : kind === 'request' ? 'Research the houses' : 'Write stories about the houses',
             title: (what: string, town: string) => `${what} · ${town}`,
             // One house's location (a house's ⋯ and its page's ⋯; drobnosti 18. 12.).
@@ -16524,7 +16527,9 @@ const stringsEN = {
             locateOneAlive: 'The house has a task in the queue already.',
             locateOneToast: 'House location lookup in the queue.',
             locateOneNone: (reason: string) => reason ? `The house location is not looked up: ${reason}.` : 'The house location needs no lookup.',
-            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+            body: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number, m = 1) => kind === 'family' ? `The research goes through the stored residents and holders of ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')} and makes a “maybe family” for people outside the tree with the same surname.`
+                : kind === 'extend' ? `The research extends the history of ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')} by one holder beyond the period researched; what was gone through is not gone through again.`
+                : kind === 'locate'
                 ? `The location is looked up for ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')} that need it.`
                 : kind === 'request' ? `The research will look into ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')}: their history, location and look; neighbouring houses of one family are processed together.`
                     : `A story is written for ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')} with a finished history and no story yet.`,
@@ -16546,7 +16551,17 @@ const stringsEN = {
             queueTop: 'The tasks go to the top of the research queue over the bridge, without a terminal window.',
             top: 'On top of the queue',
             topHint: 'Otherwise in the queue’s usual order.',
-            go: (kind: 'locate' | 'request' | 'story'): string => kind === 'locate' ? 'Look up' : kind === 'request' ? 'Research' : 'Write',
+            // spec 145 T34 §4, T35 §6: "Find family outside the tree" and "Extend the houses' history" over many houses.
+            familyCheckOn: 'What is found is then followed up in the registers by the research agent.',
+            familyPlain: 'Nothing new is searched for in the archives and no research session is started.',
+            familyCheck: 'Also a follow-up in the registers',
+            familyCheckHint: 'the research agent checks the maybe family found; without it only the hypotheses, no AI',
+            familyNothing: 'Nothing new found outside the tree.',
+            past: 'Into the past',
+            pastHint: 'before the first holder researched',
+            future: 'Into the future',
+            futureHint: 'after the last holder researched',
+            go: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend'): string => kind === 'family' ? 'Find' : kind === 'extend' ? 'Extend' : kind === 'locate' ? 'Look up' : kind === 'request' ? 'Research' : 'Write',
             skippedLead: 'Left out:',
             reason: (code: string) => ({
                 'house.located': 'location known already',
@@ -16558,17 +16573,25 @@ const stringsEN = {
                 'house.story.none': 'no record of the house',
                 'house.unknown': 'unknown to the research',
                 'house.town': 'a town, not a house',
+                'house.family.none': 'no residents outside the tree',
+                'house.family.unresearched': 'the house is not researched yet',
+                'house.unresearched': 'the house is not researched yet',
+                'house.window.none': 'nothing further to look for',
             } as Record<string, string>)[code] ?? 'another reason',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story', shown = false): string => shown
+            none: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', shown = false): string => kind === 'family' ? (shown ? 'None of the houses shown has anyone to look for.' : 'None of the town’s houses has anyone to look for.')
+                : kind === 'extend' ? (shown ? 'None of the houses shown has anything further to look for.' : 'None of the town’s houses has anything further to look for.')
+                : shown
                 ? (kind === 'locate' ? 'None of the houses shown needs its location looked up.'
                     : kind === 'request' ? 'None of the houses shown needs research.'
                         : 'None of the houses shown is ready for a story.')
                 : kind === 'locate' ? 'None of the town’s houses needs its location looked up.'
                     : kind === 'request' ? 'None of the town’s houses needs its history researched.'
                         : 'None of the town’s houses is ready for a story.',
-            toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
+            toast: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number) => kind === 'family' ? `Maybe family found: ${nEn(n, 'house', 'houses')}.`
+                : kind === 'extend' ? `History extension in the queue for ${nEn(n, 'house', 'houses')}.`
+                : kind === 'locate'
                 ? `Location lookup in the queue for ${nEn(n, 'house', 'houses')}.`
                 : kind === 'request' ? `House history in the queue for ${nEn(n, 'house', 'houses')}.`
                     : `Story in the queue for ${nEn(n, 'house', 'houses')}.`,
@@ -16669,6 +16692,15 @@ const stringsEN = {
             done: (name: string) => `${name} is in the tree.`,
             open: 'Open person',
         },
+        // spec 145 T34 §4, T35 §6: a house's ⋯ "Find family outside the tree" and "Further back / forward".
+        familyFind: 'Find family outside the tree',
+        familyFindNote: 'from the stored residents and holders; what is found is followed up in the registers',
+        familyNothing: (d: string) => `family outside the tree: nothing new (${d})`,
+        familyNothingToast: 'Family outside the tree: nothing new.',
+        familyFound: (n: number) => `Maybe family found: ${nEn(n, 'row', 'rows')}.`,
+        familyFindNone: (reason: string) => `Family outside the tree is not looked for: ${reason}.`,
+        extendNotePast: (y: number) => `one holder before ${y}`,
+        extendNoteFuture: (y: number) => `one holder after ${y}`,
         extendToast: (house: string, dir: 'past' | 'future' | 'both') => `Extending the history of ${house} ${dir === 'past' ? 'into the past' : dir === 'future' ? 'into the future' : 'both ways'} is in the research queue.`,
         errFamilyDone: 'The research has decided this hypothesis already.',
         errFamilyRecent: 'The row is from the last 100 years; the research does not look into its family.',
@@ -32660,6 +32692,8 @@ const stringsCZ: StringsType = {
             requestN: (n: number) => `Prozkoumat domy obce (${n})…`,
             locateN: (n: number) => `Dohledat polohu domů (${n})`,
             storyN: (n: number) => `Napsat vyprávění o domech (${n})`,
+            familyN: (n: number) => `Najít rodinu mimo strom (${n})…`,
+            extendN: (n: number) => `Rozšířit historii domů (${n})…`,
             townNote: (view: string) => `jen ${view} v obci`,
             shown: {
                 request: (n: number) => `Prozkoumat zobrazené domy (${n})…`,
@@ -32669,7 +32703,8 @@ const stringsCZ: StringsType = {
                 note: (view: string, m: number) => `${view} · ${nCs(m, 'obec', 'obce', 'obcí')}`,
                 noteSearch: (view: string) => `${view} · bez ohledu na hledání`,
             },
-            verb: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Dohledat polohu domů'
+            verb: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend') => kind === 'family' ? 'Najít rodinu mimo strom' : kind === 'extend' ? 'Rozšířit historii domů'
+                : kind === 'locate' ? 'Dohledat polohu domů'
                 : kind === 'request' ? 'Prozkoumat domy' : 'Napsat vyprávění o domech',
             title: (what: string, town: string) => `${what} · ${town}`,
             locateOne: 'Dohledat polohu domu',
@@ -32677,7 +32712,9 @@ const stringsCZ: StringsType = {
             locateOneAlive: 'Dům už má úkol ve frontě.',
             locateOneToast: 'Dohledání polohy domu je ve frontě.',
             locateOneNone: (reason: string) => reason ? `Poloha domu se nedohledává: ${reason}.` : 'Poloha domu dohledání nepotřebuje.',
-            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+            body: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number, m = 1) => kind === 'family' ? `Výzkum projde uložené obyvatele a držitele ${nCs(n, 'domu', 'domů', 'domů')} ${townsInCs(m)} a u lidí mimo strom se stejným příjmením založí „možná rodina“.`
+                : kind === 'extend' ? `Výzkum prodlouží historii ${nCs(n, 'domu', 'domů', 'domů')} ${townsInCs(m)} o jednoho držitele dál, než sahá zkoumané období; co už se prošlo, se znovu neprochází.`
+                : kind === 'locate'
                 ? `Poloha se dohledá u ${nCs(n, 'domu', 'domů', 'domů')} ${townsInCs(m)}, které ji potřebují.`
                 : kind === 'request' ? `Výzkum prozkoumá ${nCs(n, 'dům', 'domy', 'domů')} ${townsInCs(m)}: historii, polohu a podobu; sousední domy jedné rodiny se zpracují spolu.`
                     : `Vyprávění se napíše u ${nCs(n, 'domu', 'domů', 'domů')} ${townsInCs(m)} s hotovou historií a bez vyprávění.`,
@@ -32698,7 +32735,16 @@ const stringsCZ: StringsType = {
             queueTop: 'Úkoly půjdou přes most na vršek fronty výzkumu, bez okna terminálu.',
             top: 'Na vršek fronty',
             topHint: 'Jinak v běžném pořadí fronty.',
-            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Dohledat' : kind === 'request' ? 'Prozkoumat' : 'Napsat',
+            familyCheckOn: 'Nalezené pak dovyzkoumá agent výzkumu v matrikách.',
+            familyPlain: 'V archivech se nic nového nehledá a žádné sezení výzkumu nezačne.',
+            familyCheck: 'I dovýzkum v matrikách',
+            familyCheckHint: 'agent výzkumu ověří nalezenou možnou rodinu; bez něj jen hypotézy, bez AI',
+            familyNothing: 'Mimo strom se nic nového nenašlo.',
+            past: 'Do minulosti',
+            pastHint: 'před prvního zkoumaného držitele',
+            future: 'Do budoucnosti',
+            futureHint: 'za posledního zkoumaného držitele',
+            go: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend') => kind === 'family' ? 'Najít' : kind === 'extend' ? 'Rozšířit' : kind === 'locate' ? 'Dohledat' : kind === 'request' ? 'Prozkoumat' : 'Napsat',
             skippedLead: 'Vynechané domy:',
             reason: (code: string) => ({
                 'house.located': 'poloha už je známá',
@@ -32710,17 +32756,25 @@ const stringsCZ: StringsType = {
                 'house.story.none': 'dům bez záznamu',
                 'house.unknown': 'výzkum dům nezná',
                 'house.town': 'obec, ne dům',
+                'house.family.none': 'nemá obyvatele mimo strom',
+                'house.family.unresearched': 'dům ještě není prozkoumaný',
+                'house.unresearched': 'dům ještě není prozkoumaný',
+                'house.window.none': 'dál není co hledat',
             } as Record<string, string>)[code] ?? 'jiný důvod',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story', shown = false) => shown
+            none: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', shown = false) => kind === 'family' ? (shown ? 'Žádný ze zobrazených domů nemá koho hledat.' : 'Žádný z domů obce nemá koho hledat.')
+                : kind === 'extend' ? (shown ? 'Žádný ze zobrazených domů nemá dál co hledat.' : 'Žádný z domů obce nemá dál co hledat.')
+                : shown
                 ? (kind === 'locate' ? 'Žádný ze zobrazených domů nepotřebuje dohledat polohu.'
                     : kind === 'request' ? 'Žádný ze zobrazených domů nepotřebuje prozkoumat.'
                         : 'Žádný ze zobrazených domů není připravený na vyprávění.')
                 : kind === 'locate' ? 'Žádný z domů obce nepotřebuje dohledat polohu.'
                     : kind === 'request' ? 'Žádný z domů obce nepotřebuje zjistit historii.'
                         : 'Žádný z domů obce není připravený na vyprávění.',
-            toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
+            toast: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number) => kind === 'family' ? `Možná rodina nalezena: ${nCs(n, 'dům', 'domy', 'domů')}.`
+                : kind === 'extend' ? `Rozšíření historie ve frontě: ${nCs(n, 'dům', 'domy', 'domů')}.`
+                : kind === 'locate'
                 ? `Dohledání polohy ve frontě: ${nCs(n, 'dům', 'domy', 'domů')}.`
                 : kind === 'request' ? `Historie domů ve frontě: ${nCs(n, 'dům', 'domy', 'domů')}.`
                     : `Vyprávění ve frontě: ${nCs(n, 'dům', 'domy', 'domů')}.`,
@@ -32816,6 +32870,14 @@ const stringsCZ: StringsType = {
             done: (name: string) => `${name} je ve stromu.`,
             open: 'Otevřít osobu',
         },
+        familyFind: 'Najít rodinu mimo strom',
+        familyFindNote: 'z uložených obyvatel a držitelů; nalezené dovyzkoumá v matrikách',
+        familyNothing: (d: string) => `rodina mimo strom: nic nového (${d})`,
+        familyNothingToast: 'Rodina mimo strom: nic nového.',
+        familyFound: (n: number) => `Možná rodina nalezena: ${nCs(n, 'řádek', 'řádky', 'řádků')}.`,
+        familyFindNone: (reason: string) => `Rodina mimo strom se nehledá: ${reason}.`,
+        extendNotePast: (y: number) => `o jednoho držitele před rokem ${y}`,
+        extendNoteFuture: (y: number) => `o jednoho držitele po roce ${y}`,
         extendToast: (house: string, dir: 'past' | 'future' | 'both') => `Rozšíření historie domu ${house} ${dir === 'past' ? 'do minulosti' : dir === 'future' ? 'do budoucnosti' : 'oběma směry'} je ve frontě výzkumu.`,
         errFamilyDone: 'Výzkum už hypotézu rozhodl.',
         errFamilyRecent: 'Řádek je z posledních 100 let; jeho rodinu výzkum nezkoumá.',
@@ -48702,6 +48764,8 @@ const stringsDE: StringsType = {
             requestN: (n: number) => `Häuser des Ortes erforschen (${n})…`,
             locateN: (n: number) => `Lage der Häuser suchen (${n})`,
             storyN: (n: number) => `Erzählungen über die Häuser schreiben (${n})`,
+            familyN: (n: number) => `Familie außerhalb des Stammbaums finden (${n})…`,
+            extendN: (n: number) => `Geschichte der Häuser erweitern (${n})…`,
             townNote: (view: string) => `nur ${view} im Ort`,
             shown: {
                 request: (n: number) => `Angezeigte Häuser erforschen (${n})…`,
@@ -48711,7 +48775,8 @@ const stringsDE: StringsType = {
                 note: (view: string, m: number) => `${view} · ${nDe(m, 'Ort', 'Orte')}`,
                 noteSearch: (view: string) => `${view} · unabhängig von der Suche`,
             },
-            verb: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Lage der Häuser suchen'
+            verb: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend') => kind === 'family' ? 'Familie außerhalb des Stammbaums finden' : kind === 'extend' ? 'Geschichte der Häuser erweitern'
+                : kind === 'locate' ? 'Lage der Häuser suchen'
                 : kind === 'request' ? 'Häuser erforschen' : 'Erzählungen über die Häuser schreiben',
             title: (what: string, town: string) => `${what} · ${town}`,
             locateOne: 'Lage des Hauses suchen',
@@ -48719,7 +48784,9 @@ const stringsDE: StringsType = {
             locateOneAlive: 'Das Haus hat schon eine Aufgabe in der Warteschlange.',
             locateOneToast: 'Lagesuche des Hauses in der Warteschlange.',
             locateOneNone: (reason: string) => reason ? `Die Lage des Hauses wird nicht gesucht: ${reason}.` : 'Die Lage des Hauses braucht keine Suche.',
-            body: (kind: 'locate' | 'request' | 'story', n: number, m = 1) => kind === 'locate'
+            body: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number, m = 1) => kind === 'family' ? `Die Forschung geht die gespeicherten Bewohner und Besitzer von ${nDe(n, 'Haus', 'Häusern')} in ${nDe(m, 'Ort', 'Orten')} durch und legt für Personen außerhalb des Stammbaums mit gleichem Nachnamen „vielleicht verwandt“ an.`
+                : kind === 'extend' ? `Die Forschung verlängert die Geschichte von ${nDe(n, 'Haus', 'Häusern')} in ${nDe(m, 'Ort', 'Orten')} um einen Besitzer über den untersuchten Zeitraum hinaus; schon Durchgesehenes wird nicht erneut durchgesehen.`
+                : kind === 'locate'
                 ? `Die Lage wird für ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')} gesucht, die sie brauchen.`
                 : kind === 'request' ? `Die Forschung erforscht ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')}: Geschichte, Lage und Aussehen; benachbarte Häuser einer Familie werden zusammen bearbeitet.`
                     : `Eine Erzählung wird für ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')} mit fertiger Geschichte und ohne Erzählung geschrieben.`,
@@ -48740,7 +48807,16 @@ const stringsDE: StringsType = {
             queueTop: 'Die Aufgaben kommen über die Brücke an die Spitze der Warteschlange der Forschung, ohne Terminalfenster.',
             top: 'An die Spitze der Warteschlange',
             topHint: 'Sonst in der üblichen Reihenfolge der Warteschlange.',
-            go: (kind: 'locate' | 'request' | 'story') => kind === 'locate' ? 'Suchen' : kind === 'request' ? 'Erforschen' : 'Schreiben',
+            familyCheckOn: 'Gefundenes recherchiert der Agent der Forschung danach in den Kirchenbüchern nach.',
+            familyPlain: 'In den Archiven wird nichts Neues gesucht, und keine Forschungssitzung beginnt.',
+            familyCheck: 'Auch Nachrecherche in den Kirchenbüchern',
+            familyCheckHint: 'der Agent der Forschung prüft die gefundene mögliche Verwandtschaft; ohne sie nur die Hypothesen, ohne KI',
+            familyNothing: 'Außerhalb des Stammbaums nichts Neues gefunden.',
+            past: 'In die Vergangenheit',
+            pastHint: 'vor den ersten untersuchten Besitzer',
+            future: 'In die Zukunft',
+            futureHint: 'nach dem letzten untersuchten Besitzer',
+            go: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend') => kind === 'family' ? 'Finden' : kind === 'extend' ? 'Erweitern' : kind === 'locate' ? 'Suchen' : kind === 'request' ? 'Erforschen' : 'Schreiben',
             skippedLead: 'Ausgelassen:',
             reason: (code: string) => ({
                 'house.located': 'Lage schon bekannt',
@@ -48752,17 +48828,25 @@ const stringsDE: StringsType = {
                 'house.story.none': 'kein Eintrag zum Haus',
                 'house.unknown': 'der Forschung unbekannt',
                 'house.town': 'ein Ort, kein Haus',
+                'house.family.none': 'keine Bewohner außerhalb des Stammbaums',
+                'house.family.unresearched': 'das Haus ist noch nicht erforscht',
+                'house.unresearched': 'das Haus ist noch nicht erforscht',
+                'house.window.none': 'nichts weiter zu suchen',
             } as Record<string, string>)[code] ?? 'anderer Grund',
             reasonLine: (reason: string, n: number) => `${reason}: ${n}`,
             reasonSentence: (reason: string, n: number) => `${capFirst(reason)}: ${n}.`,
-            none: (kind: 'locate' | 'request' | 'story', shown = false) => shown
+            none: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', shown = false) => kind === 'family' ? (shown ? 'Bei keinem der angezeigten Häuser gibt es jemanden zu suchen.' : 'Bei keinem Haus des Ortes gibt es jemanden zu suchen.')
+                : kind === 'extend' ? (shown ? 'Bei keinem der angezeigten Häuser gibt es weiter etwas zu suchen.' : 'Bei keinem Haus des Ortes gibt es weiter etwas zu suchen.')
+                : shown
                 ? (kind === 'locate' ? 'Keines der angezeigten Häuser braucht eine Lagesuche.'
                     : kind === 'request' ? 'Keines der angezeigten Häuser braucht eine Erforschung.'
                         : 'Keines der angezeigten Häuser ist bereit für eine Erzählung.')
                 : kind === 'locate' ? 'Kein Haus des Ortes braucht eine Lagesuche.'
                     : kind === 'request' ? 'Kein Haus des Ortes braucht eine Geschichte.'
                         : 'Kein Haus des Ortes ist bereit für eine Erzählung.',
-            toast: (kind: 'locate' | 'request' | 'story', n: number) => kind === 'locate'
+            toast: (kind: 'locate' | 'request' | 'story' | 'family' | 'extend', n: number) => kind === 'family' ? `Vielleicht verwandt gefunden: ${nDe(n, 'Haus', 'Häuser')}.`
+                : kind === 'extend' ? `Erweiterung der Geschichte in der Warteschlange: ${nDe(n, 'Haus', 'Häuser')}.`
+                : kind === 'locate'
                 ? `Lagesuche in der Warteschlange: ${nDe(n, 'Haus', 'Häuser')}.`
                 : kind === 'request' ? `Hausgeschichte in der Warteschlange: ${nDe(n, 'Haus', 'Häuser')}.`
                     : `Erzählung in der Warteschlange: ${nDe(n, 'Haus', 'Häuser')}.`,
@@ -48860,7 +48944,15 @@ const stringsDE: StringsType = {
             done: (name: string) => `${name} ist im Stammbaum.`,
             open: 'Person öffnen',
         },
-        extendToast: (house: string, dir: 'past' | 'future' | 'both') => `Die Erweiterung der Geschichte von ${house} ${dir === 'past' ? 'in die Vergangenheit' : dir === 'future' ? 'in die Zukunft' : 'in beide Richtungen'} ist in der Warteschlange der Forschung.`,
+        familyFind: 'Familie außerhalb des Stammbaums finden',
+        familyFindNote: 'aus den gespeicherten Bewohnern und Besitzern; Gefundenes wird in den Kirchenbüchern nachrecherchiert',
+        familyNothing: (d: string) => `Familie außerhalb des Stammbaums: nichts Neues (${d})`,
+        familyNothingToast: 'Familie außerhalb des Stammbaums: nichts Neues.',
+        familyFound: (n: number) => `Vielleicht verwandt gefunden: ${nDe(n, 'Zeile', 'Zeilen')}.`,
+        familyFindNone: (reason: string) => `Familie außerhalb des Stammbaums wird nicht gesucht: ${reason}.`,
+        extendNotePast: (y: number) => `einen Besitzer vor ${y}`,
+        extendNoteFuture: (y: number) => `einen Besitzer nach ${y}`,
+        extendToast: (house: string, way: 'past' | 'future' | 'both') => `Die Erweiterung der Geschichte von ${house} ${way === 'past' ? 'in die Vergangenheit' : way === 'future' ? 'in die Zukunft' : 'in beide Richtungen'} ist in der Warteschlange der Forschung.`,
         errFamilyDone: 'Die Forschung hat diese Hypothese schon entschieden.',
         errFamilyRecent: 'Die Zeile stammt aus den letzten 100 Jahren; ihre Familie untersucht die Forschung nicht.',
         errUnresearched: 'Die Geschichte des Hauses ist noch nicht erforscht.',

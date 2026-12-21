@@ -32,8 +32,8 @@ import { directionGlyph } from './research-directions-ui.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
 import {
-    confirmHouse, fetchHouse, houseCache, houseFeature, houseLocateNotFound, houseLookLamp, houseManyFeature, housePicture, houseStatus, requestHousesMany,
-    type HouseManyKind, type HouseResearch, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
+    confirmHouse, fetchHouse, houseCache, houseFeature, houseLocateNotFound, houseLookLamp, houseManyFeature, housePicture, houseStatus, houseWindow, requestHousesMany,
+    type HouseExtendDir, type HouseManyKind, type HouseResearch, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
 } from '../house-bridge.js';
 import { runBusy } from './busy.js';
 import { requestHouseMapMove } from './house-map-ui.js';
@@ -46,7 +46,7 @@ import { createAutoPortraitQueue } from '../house-portrait-queue.js';
 import { fetchThumb, fileUrl } from '../materials.js';
 import { fetchPicture } from './house-portrait-ui.js';
 import { compressPhoto, defaultPortraitCrop } from '../photo.js';
-import { researchDeviceState } from '../research-link.js';
+import { researchBridgeMark, researchDeviceState } from '../research-link.js';
 import { houseWalkHouses, type HousePageSectionKey } from '../house-page.js';
 import { districtText } from '../places-dialog.js';
 import { shownName } from '../person-name.js';
@@ -77,14 +77,22 @@ export interface HouseResearchNumber extends ResearchHouseNumber {
     id?: string;
 }
 
-/** What the town's ⋯ and the view's ⋯ ask of many houses with this dialog (spec 145 T18). */
-export type HouseManyAsk = Extract<HouseManyKind, 'locate' | 'request' | 'story'>;
+/**
+ * What the town's ⋯ and the view's ⋯ ask of many houses with this dialog (spec 145 T18; T34 §4 the family outside the
+ * tree, T35 §6 the history one holder further).
+ */
+export type HouseManyAsk = Extract<HouseManyKind, 'locate' | 'request' | 'story' | 'family' | 'extend'>;
 
-/** The town's houses at once in the order of its ⋯ (spec 145 T18). */
-export const HOUSE_MANY_ORDER: readonly HouseManyAsk[] = ['locate', 'request', 'story'];
+/** The town's houses at once in the order of its ⋯ (spec 145 T18, T34, T35). */
+export const HOUSE_MANY_ORDER: readonly HouseManyAsk[] = ['locate', 'request', 'story', 'family', 'extend'];
 
-/** Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge. */
-export const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
+/**
+ * Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge (the family's search without
+ * its follow-up: `house-family-find-plain`, no mark).
+ */
+export const HOUSE_MANY_MARK = {
+    locate: 'house-locate', request: 'house-request-many', story: 'house-story', family: 'house-family-find', extend: 'house-extend',
+} as const;
 
 /** From so many new sessions of the research an action over many houses is a big job (spec 145 T31 §2.3). */
 export const HOUSES_BIG_TASKS = 20;
@@ -98,6 +106,10 @@ export interface HousesManyCounts {
     locate: number;
     story: number;
     find: number;
+    /** Researched houses with a row off the tree to search (spec 145 T34 §4). */
+    family: number;
+    /** Researched houses whose history can go one holder further (spec 145 T35 §6). */
+    extend: number;
 }
 
 /** A town's houses at once or one house (spec 145 T18): the research asked, the opener busy meanwhile. */
@@ -1277,7 +1289,7 @@ export const housesMethods = uiModule({
      * without one. Only what the research can do is counted.
      */
     housesManyCounts(main: readonly TreeHouse[]): HousesManyCounts {
-        const out: HousesManyCounts = { request: 0, locate: 0, story: 0, find: 0 };
+        const out: HousesManyCounts = { request: 0, locate: 0, story: 0, find: 0, family: 0, extend: 0 };
         const b = this.houseResearchBridge();
         if (!b) return out;
         const data = DataManager.getData();
@@ -1290,6 +1302,18 @@ export const housesMethods = uiModule({
             }).length;
         }
         if (houseFeature(b.features, 'house.findPicture')) out.find = main.filter(h => !data.houses?.[h.id]?.portrait).length;
+        // spec 145 T34 §4: as one house's ⋯ offers it (a house whose result is not read counts: the research answers).
+        if (houseManyFeature(b.features, 'family')) out.family = main.filter(h => this.houseFamilyFindOffered(h)).length;
+        // spec 145 T35 §6: researched houses, but not one whose window (when read) has nothing further or is being extended.
+        if (houseManyFeature(b.features, 'extend') && researchBridgeMark('house-extend') !== 'none') {
+            out.extend = main.filter(h => {
+                if (this.houseResearchRow(h)?.state !== 'done') return false;
+                const research = this.housePageResearch(h, false);
+                if (!research) return true;
+                const win = houseWindow(b.features, research);
+                return !!win && !win.extending && (win.past === 'more' || win.future === 'more');
+            }).length;
+        }
         return out;
     },
 
@@ -1336,10 +1360,10 @@ export const housesMethods = uiModule({
         const scope: HousesManyScope = { townKey };
         // "only the ancestors' houses in the town": the history's second line, not for "All houses".
         const names = state ? housesViewNames(state.view, this.housesHomeName(), state.lines) : null;
-        const label = { locate: M.locateN, request: M.requestN, story: M.storyN } as const;
+        const label = { locate: M.locateN, request: M.requestN, story: M.storyN, family: M.familyN, extend: M.extendN } as const;
         const items: HouseMenuItem[] = [...walk, ...many.filter(kind => counts[kind] > 0).map(kind => ({
             key: `many-${kind}`, label: '', html: researchBridgeActionLabel(label[kind](counts[kind]), HOUSE_MANY_MARK[kind]),
-            ...(kind === 'request' && names ? { note: M.townNote(names.note) } : {}),
+            ...((kind === 'request' || kind === 'family' || kind === 'extend') && names ? { note: M.townNote(names.note) } : {}),
             run: () => { void this.askHousesMany(scope, kind, opener); },
         }))];
         if (!find || !counts.find) return items;
@@ -1438,6 +1462,12 @@ export const housesMethods = uiModule({
             items.push({ key: 'many-story', label: '', html: researchBridgeActionLabel(M.shown.story, HOUSE_MANY_MARK.story),
                 run: () => { void this.askHousesMany(scope, 'story', opener); } });
         }
+        // spec 145 T34 §4, T35 §6: the family outside the tree and the history one holder further, with their counts.
+        for (const kind of ['family', 'extend'] as const) {
+            if (!counts[kind]) continue;
+            items.push({ key: `many-${kind}`, label: '', html: researchBridgeActionLabel((kind === 'family' ? M.familyN : M.extendN)(counts[kind]), HOUSE_MANY_MARK[kind]),
+                run: () => { void this.askHousesMany(scope, kind, opener); } });
+        }
         return items;
     },
 
@@ -1506,8 +1536,15 @@ export const housesMethods = uiModule({
         if (!refsMain.length) return;
         const M = strings.houses.many;
         const shown = 'shown' in scope;
+        // spec 145 T34 §4: the family's search with its follow-up (unticked: the hypotheses alone, no agent); T35 §6:
+        // the way the history goes one holder further (into the past ticked; both ticked: both ways).
+        let check = true;
+        let dir: HouseExtendDir = 'past';
         const send = (refs: readonly string[], preview: boolean, top?: boolean): Promise<HouseManyResult> =>
-            requestHousesMany(b.base, kind, refs, b.features, { preview, ...(top !== undefined ? { top } : {}) });
+            requestHousesMany(b.base, kind, refs, b.features, {
+                preview, ...(top !== undefined ? { top } : {}),
+                ...(kind === 'family' && !check ? { check: false } : {}), ...(kind === 'extend' ? { dir } : {}),
+            });
         // Both previews at once: the second one's numbers are the checkbox's hint as soon as the dialog opens.
         const both = (): Promise<[HouseManyResult, HouseManyResult | null]> =>
             Promise.all([send(refsMain, true), refsAll.length > refsMain.length ? send(refsAll, true) : Promise.resolve(null)]);
@@ -1515,10 +1552,11 @@ export const housesMethods = uiModule({
             ? await runBusy(opener, both, { label: strings.busy.generic, kind: 'write' })
             : await both();
         if (!got) return;
-        const [preview, previewAll] = got;
-        if (!preview.ok) { this.houseManyPreviewRefused(preview); return; }
-        const all = previewAll?.ok ? previewAll : null;
+        const [preview0, previewAll] = got;
+        if (!preview0.ok) { this.houseManyPreviewRefused(preview0); return; }
         type Ok = Extract<HouseManyResult, { ok: true }>;
+        let preview: Ok = preview0;
+        let all: Ok | null = previewAll?.ok ? previewAll : null;
         const count = (p: Ok): number => p.houses.length + p.alive.length;
         const n = count(preview);
         const nAll = all ? count(all) : 0;
@@ -1526,21 +1564,29 @@ export const housesMethods = uiModule({
             this.showToast(houseManyNoneText(kind, preview.skipped, shown), 6000);
             return;
         }
+        // The follow-ups' time: the preview's, else (not said) the research's measure of one follow-up each.
+        const perCheck = kind === 'family' ? houseStatus(this.researchStatusOf(b.researchId))?.estimate?.perFamilyCheck : undefined;
+        const minutesOf = (p: Ok): number => p.estimate.minutes || (perCheck ? perCheck.minutes * p.tasks : 0);
         const usdOf = (p: Ok): string | null => p.estimate.usd !== undefined ? houseUsd(p.estimate.usd) : null;
-        const big = (p: Ok): boolean => p.tasks >= HOUSES_BIG_TASKS;
+        // The agent works (and is paid for): every kind but the family's search without its follow-up.
+        const agent = (): boolean => kind !== 'family' || check;
+        const big = (p: Ok): boolean => agent() && p.tasks >= HOUSES_BIG_TASKS;
         const messageOf = (p: Ok): string => {
             const k = count(p);
             // A house the research names by its key: its town is the key's first part.
             const towns = new Set([...p.houses, ...p.alive].map(r => refTown.get(r) ?? (r.includes('|') ? houseTownKey(r as HouseId) : '')).filter(Boolean)).size || 1;
-            const dur = houseWorkDuration(p.estimate.minutes);
+            const dur = houseWorkDuration(minutesOf(p));
             return [big(p) ? M.big(k, towns, p.tasks, dur, usdOf(p)) : '', M.body(kind, k, towns), p.alive.length ? M.alive(p.alive.length) : '',
-                M.cost(p.tasks, dur, usdOf(p)), kind === 'request' ? '' : M.queueTop].filter(Boolean).join(' ');
+                kind === 'family' ? (check ? M.familyCheckOn : M.familyPlain) : '',
+                agent() ? M.cost(p.tasks, dur, usdOf(p)) : '', kind === 'request' || !agent() ? '' : M.queueTop].filter(Boolean).join(' ');
         };
         const listOf = (p: Ok): { lead: string; items: string[]; after?: string } | null => {
             const items = houseManySkippedLines(p.skipped);
             if (!items.length) return null;
             return { lead: M.skippedLead, items, ...(p.skipped.some(x => x.reasonCode === 'house.unknown') ? { after: M.unknownAfter } : {}) };
         };
+        // The confirm's label: with the AI badge while the agent works, plain for the family's hypotheses alone.
+        const goHtml = (): string => agent() ? researchBridgeAgentLabel(M.go(kind)) : researchBridgeActionLabel(M.go(kind), 'house-family-find-plain');
         // Nothing to do over the threshold, something below it: the dialog starts with the houses below it.
         const startAll = !n && !!all;
         const first = startAll ? all! : preview;
@@ -1550,22 +1596,44 @@ export const housesMethods = uiModule({
             const heavy = big(first);
             checkboxes.push({ id: 'top', label: M.top, hint: heavy ? M.topBigHint : M.topHint, checked: !heavy });
         }
+        if (kind === 'family') checkboxes.push({ id: 'check', label: M.familyCheck, hint: M.familyCheckHint, checked: true });
+        if (kind === 'extend') {
+            checkboxes.push({ id: 'past', label: M.past, hint: M.pastHint, checked: true },
+                { id: 'future', label: M.future, hint: M.futureHint, checked: false });
+        }
         if (all && extra.length) {
             checkboxes.push({
                 id: 'below', label: M.below(extra.length),
-                hint: M.belowHint(nAll, all.tasks, houseWorkDuration(all.estimate.minutes), usdOf(all)), checked: startAll,
+                hint: M.belowHint(nAll, all.tasks, houseWorkDuration(minutesOf(all)), usdOf(all)), checked: startAll,
             });
         }
+        // The way of an extension by its two checkboxes (none: nothing to send).
+        const dirOf = (c: Record<string, boolean>): HouseExtendDir | null =>
+            c.past && c.future ? 'both' : c.past ? 'past' : c.future ? 'future' : null;
+        const update = (below?: boolean) => {
+            const p = all && (below ?? !!this.confirmChecks?.below) ? all : preview;
+            return { message: messageOf(p), list: listOf(p), confirmHtml: goHtml(), disabled: count(p) === 0 };
+        };
         const ok = await this.showConfirm(messageOf(first), M.title(M.verb(kind), this.housesScopeName(scope)), {
             confirmLabel: M.go(kind),
-            confirmHtml: researchBridgeAgentLabel(M.go(kind)),
+            confirmHtml: goHtml(),
             ...(firstList ? { list: firstList } : {}),
             ...(checkboxes.length ? { checkboxes } : {}),
-            ...(all ? {
+            ...(all || kind === 'family' || kind === 'extend' ? {
                 onCheck: (id: string, checked: boolean) => {
-                    if (id !== 'below') return;
-                    const p = checked ? all : preview;
-                    return { message: messageOf(p), list: listOf(p) };
+                    if (id === 'check') { check = checked; return update(); }
+                    if (id === 'past' || id === 'future') {
+                        const d = dirOf(this.confirmChecks ?? {});
+                        if (!d) return { disabled: true };
+                        dir = d;
+                        // The previews again for the new way (their numbers differ).
+                        return both().then(([p, pa]) => {
+                            if (p.ok) { preview = p; all = pa?.ok ? pa : null; }
+                            return update();
+                        });
+                    }
+                    if (id === 'below') return update(checked);
+                    return;
                 },
             } : {}),
         });
@@ -1573,13 +1641,26 @@ export const housesMethods = uiModule({
         const checks = this.confirmChecks ?? {};
         const refs = all && checks.below ? refsAll : refsMain;
         const top = kind === 'request' ? !!checks.top : undefined;
+        if (kind === 'family') check = checks.check !== false;
+        if (kind === 'extend') {
+            const d = dirOf(checks);
+            if (!d) return;
+            dir = d;
+        }
         const r = opener?.isConnected
             ? await runBusy(opener, () => send(refs, false, top), { label: strings.busy.sending, kind: 'write' })
             : await send(refs, false, top);
         if (!r) return;
         if (!r.ok) { this.houseTasksRefused(r); return; }
-        const done = r.houses.length + r.alive.length;
-        this.showToast(done ? M.toast(kind, done) : M.none(kind, shown), 5000);
+        if (kind === 'family') {
+            // The search's result comes at once: the houses with a new "maybe family", their follow-ups in the queue.
+            const found = new Set([...(r.found ?? []).map(f => f.house), ...r.houses, ...r.alive]).size;
+            this.showToast(!r.found?.length ? M.familyNothing
+                : r.made > 0 ? `${M.toast(kind, found)} ${strings.houses.familyCheckToast}` : M.toast(kind, found), 5000);
+        } else {
+            const done = r.houses.length + r.alive.length;
+            this.showToast(done ? M.toast(kind, done) : M.none(kind, shown), 5000);
+        }
         void this.loadHouseStates();
     },
 

@@ -102,7 +102,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         (housesMethods.askHousesMany as (this: unknown, s: { townKey: string }, k: string) => Promise<void>).call(ui, { townKey: town }, kind);
 
     it('the ⋯ in the order locate, history, story, then the portraits; each only with its feature, with the AI badge', () => {
-        expect(HOUSE_MANY_ORDER).toEqual(['locate', 'request', 'story']);
+        expect(HOUSE_MANY_ORDER).toEqual(['locate', 'request', 'story', 'family', 'extend']);
         const all = items(fakeUi(ALL));
         // Manual tasks are gone (spec 145 T28 §5): the street view and its snapshot are on the house's page.
         expect(all.map(i => i.key)).toEqual(['many-locate', 'many-request', 'many-story', 'find']);
