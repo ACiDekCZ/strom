@@ -1,6 +1,6 @@
 {
   "name": "strom",
-  "version": "3.40.0-beta.4",
+  "version": "3.40.0-beta.5",
   "stromDoc": "6ea5563d1b93f0c8560aae044b92754892e52272",
   "description": "Family tree application",
   "main": "dist/bundle.js",
