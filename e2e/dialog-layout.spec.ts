@@ -85,7 +85,9 @@ async function dialogRuleProblems(page: import('@playwright/test').Page): Promis
             const prim = Array.from(modal.querySelectorAll('.buttons .primary, .buttons .btn-primary'));
             if (prim.length > 1) out.push(`${id}: ${prim.length} primaries`);
             if (kind === 'decision') {
-                if (hasX) out.push(`${id}: decision with ×`);
+                // A decision may carry a hidden × for another state of the same window (the recipient's start
+                // reopened from the menu shows ×, 1221); shown it must not be.
+                if (modal.querySelector('.close-btn:not([hidden])')) out.push(`${id}: decision with ×`);
                 return;
             }
             if (!['form', 'info', 'choice', 'picker'].includes(kind)) { out.push(`${id}: unknown kind ${kind}`); return; }
