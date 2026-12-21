@@ -515,6 +515,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             missing: (n: number) => `${nPl(n, 'dom', 'domy', 'domów')} bez zdjęcia`,
             restTowns: (n: number) => `Pozostałe miejscowości bez zdjęć domów: ${n}`,
             zoom: (h: string) => `Powiększ: ${h}`,
+            pageOf: (h: string) => `Strona domu: ${h}`,
             empty: 'Żaden dom nie ma jeszcze zdjęcia.',
             openList: 'Otwórz listę Domy',
             houseLink: 'Galeria domów ›',

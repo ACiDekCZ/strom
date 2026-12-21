@@ -61,6 +61,10 @@ interface GalleryState {
     items: GalleryItem[];
     /** The viewer is open over the gallery. */
     zoom: boolean;
+    /** The body's scroll when a house page opened over it: back at the same place (1221). */
+    pageScroll?: number;
+    /** That page was opened from the tile's name: the focus comes back to it. */
+    pageFromName?: boolean;
     userChange: () => void;
 }
 
@@ -255,7 +259,7 @@ export const housesGalleryMethods = uiModule({
     },
 
     /** The tile of a house selected (Linka) and focused, in view (§1): after the viewer and after its house page. */
-    housesGallerySelect(id: HouseId): void {
+    housesGallerySelect(id: HouseId, keepPlace = false): void {
         const overlay = overlayEl();
         if (!overlay || !gal) return;
         gal.selected = id;
@@ -264,14 +268,38 @@ export const housesGalleryMethods = uiModule({
         if (!tile) return;
         tile.closest('.pp-gal-item')?.classList.add('is-selected');
         tile.focus({ preventScroll: true });
+        // Back at the same place (1221): moved only when the tile is out of view (the viewer went on to another house).
+        if (keepPlace) {
+            const body = overlay.querySelector<HTMLElement>('.pp-body')?.getBoundingClientRect();
+            const r = tile.getBoundingClientRect();
+            if (body && r.bottom > body.top && r.top < body.bottom) return;
+        }
         tile.scrollIntoView({ block: 'nearest' });
     },
 
-    /** Back from a house page opened in the gallery (§6): the gallery as it was, the house's tile selected. */
+    /** A house's page over the gallery (its name under the tile, the viewer's "House page ›"); its scroll kept for the way back. */
+    housesGalleryOpenPage(id: HouseId, fromName = false): boolean {
+        const body = overlayEl()?.querySelector<HTMLElement>('.pp-body');
+        if (gal && body) {
+            gal.pageScroll = body.scrollTop;
+            gal.pageFromName = fromName;
+        }
+        return this.openHousePage(id, HOUSES_GALLERY_ID);
+    },
+
+    /** Back from a house page opened in the gallery (§6): the gallery as it was, at the same place, the house's tile selected. */
     housesGalleryReturn(id: HouseId): void {
-        if (!overlayEl()) return;
+        const overlay = overlayEl();
+        if (!overlay || !gal) return;
+        const top = gal.pageScroll;
+        const fromName = gal.pageFromName === true;
+        delete gal.pageScroll;
+        delete gal.pageFromName;
         this.housesGalleryRefresh();
-        this.housesGallerySelect(id);
+        const body = overlay.querySelector<HTMLElement>('.pp-body');
+        if (body && top !== undefined) body.scrollTop = top;
+        this.housesGallerySelect(id, top !== undefined);
+        if (fromName) overlay.querySelector<HTMLElement>(`.pp-gal-item[data-house="${CSS.escape(id)}"] .hg-page`)?.focus({ preventScroll: true });
     },
 
     /** A house's portrait changed (saved, removed, made by itself): the open gallery adds or drops its tile (§9). */
@@ -293,7 +321,7 @@ export const housesGalleryMethods = uiModule({
         if (itemsKey(before) === itemsKey(gal.items)) { houseViewerRedraw(); return; }
         if (!gal.items.length) { closeImageViewer(); return; }
         const at = shown ? gal.items.findIndex(i => i.id === shown) : -1;
-        houseViewerReset(this.housesGalleryViewerHouses(gal.items, id => this.openHousePage(id, HOUSES_GALLERY_ID)),
+        houseViewerReset(this.housesGalleryViewerHouses(gal.items, id => this.housesGalleryOpenPage(id)),
             at >= 0 ? at : Math.min(Math.max(was, 0), gal.items.length - 1));
     },
 
@@ -328,6 +356,13 @@ export const housesGalleryMethods = uiModule({
         }
         const thumb = target.closest<HTMLElement>('.pp-gal-thumb[data-hg-i]');
         if (thumb) { this.zoomHousesGallery(Number(thumb.dataset.hgI)); return; }
+        // A tile's name (1221): the house's page over the gallery; back comes to the same place.
+        const pageLink = target.closest<HTMLElement>('.hg-page[data-house]');
+        if (pageLink) {
+            e.preventDefault();
+            this.housesGalleryOpenPage(pageLink.dataset.house as HouseId, true);
+            return;
+        }
         const walk = target.closest<HTMLButtonElement>('.hg-walk');
         if (walk) { void this.housesGalleryWalk(walk.dataset.town ?? '', walk); return; }
         if (target.closest('.hg-open-list')) { this.housesGalleryOpenList(); return; }
@@ -386,7 +421,7 @@ export const housesGalleryMethods = uiModule({
         if (!gal || !gal.items.length) return;
         gal.zoom = true;
         const state = gal;
-        openHouseViewer(this.housesGalleryViewerHouses(gal.items, id => this.openHousePage(id, HOUSES_GALLERY_ID)), index, (at) => {
+        openHouseViewer(this.housesGalleryViewerHouses(gal.items, id => this.housesGalleryOpenPage(id)), index, (at) => {
             if (gal !== state) return;
             const shown = gal.items[at];
             gal.zoom = false;

@@ -63,7 +63,11 @@ function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
     const num = (o.mode === 'file' && o.houseLink?.(it, label)) || `<b>${label}</b>`;
     const name = it.name ? ` · <span class="hg-hn">${esc(it.name)}</span>` : '';
     const sub = it.view === 'map' ? `<span class="pp-gal-sub"><span class="house-tag">${esc(G.portrait.mapView)}</span></span>` : '';
-    return `<figcaption><span class="pp-gal-cap" title="${esc(title)}">${num}${name}</span>${sub}</figcaption>`;
+    // The app: the name is a link to the house's page (1221); the picture above it enlarges.
+    const cap = o.mode === 'app'
+        ? `<a class="hg-page" href="#" data-house="${esc(it.id)}" aria-label="${esc(G.gallery.pageOf(title))}">${num}${name}</a>`
+        : `${num}${name}`;
+    return `<figcaption><span class="pp-gal-cap" title="${esc(title)}">${cap}</span>${sub}</figcaption>`;
 }
 
 /**

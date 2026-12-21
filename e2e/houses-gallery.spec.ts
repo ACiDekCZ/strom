@@ -159,6 +159,55 @@ test('the Houses window opens the gallery: towns in order, a picture large, its 
     await expect(win(page)).toBeVisible();
 });
 
+test('a tile’s name opens its house page; back at the same scroll with the name focused; Enter on the name; the picture still enlarges; also in view mode (1221)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await seedVillage(page, { lang: 'en' });
+    await page.evaluate(async () => {
+        await window.Strom.UI.setBrowse(true);
+        document.querySelectorAll('.toast').forEach(t => t.remove());
+    });
+    expect(await page.evaluate(() => window.Strom.DataManager.isBrowse())).toBe(true);
+    await page.evaluate(() => window.Strom.UI.openHousesGallery());
+    await expect(gallery(page)).toBeVisible();
+    await expect(tiles(page)).toHaveCount(3);
+    const body = gallery(page).locator('.pp-body');
+    const farm = tiles(page).nth(2);
+    const name = farm.locator('.pp-gal-cap .hg-page');
+    await expect(name).toContainText(FARM);
+    await expect(name).toHaveAttribute('aria-label', new RegExp(`^House page: .*${FARM}`));
+    // Scrolled to the farm's tile: its name opens its page over the gallery.
+    await body.evaluate((b) => { b.scrollTop = b.scrollHeight; });
+    const top = await body.evaluate((b) => b.scrollTop);
+    expect(top).toBeGreaterThan(0);
+    await name.click();
+    const hp = page.locator('#house-page-modal');
+    await expect(hp).toBeVisible();
+    await expect(gallery(page)).toBeHidden();
+    await expect(hp.locator('#hp-title')).toContainText('214');
+    await expect(hp.locator('.pp-back-name')).toHaveText('House gallery');
+    await expect(page).not.toHaveURL(/#$/);
+    // "‹ House gallery": the same place, the tile selected, the focus on its name.
+    await hp.locator('.pp-back').click();
+    await expect(hp).toHaveCount(0);
+    await expect(gallery(page)).toBeVisible();
+    await expect.poll(() => body.evaluate((b) => b.scrollTop)).toBe(top);
+    await expect(farm).toHaveClass(/is-selected/);
+    await expect(name).toBeFocused();
+    // The keyboard: the first tile's name takes the focus, Enter opens its page.
+    const first = tiles(page).nth(0).locator('.hg-page');
+    const firstNo = (await tiles(page).nth(0).locator('.pp-gal-cap b').textContent())!;
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await expect(hp).toBeVisible();
+    await expect(hp.locator('#hp-title')).toContainText(firstNo);
+    await hp.locator('.pp-back').click();
+    await expect(first).toBeFocused();
+    // The picture above the name still enlarges.
+    await tiles(page).nth(1).locator('.pp-gal-thumb').click();
+    await expect(viewer(page)).toBeVisible();
+    await expect(viewer(page)).toContainText('2 / 3');
+});
+
 test('a house page links to its town’s gallery with its tile selected; "All towns" shows the whole tree', async ({ page }) => {
     await seedVillage(page, { lang: 'en' });
     await page.evaluate((k) => window.Strom.UI.openHousePage(k as never), `${LOMNAVA}|12`);
@@ -364,6 +413,11 @@ test('the family pages\' file: the gallery from the index of houses and a house 
     await page.keyboard.press('Escape');
     await expect(page.locator('.pp-lb.sp-lb-on')).toHaveCount(0);
     await expect(gal).toBeVisible();
+    // A tile's name leads to its house's page (1221).
+    const capLink = gal.locator('.pp-gal-cap a.pp-link').first();
+    const no = (await capLink.textContent())!;
+    await capLink.click();
+    await expect(page.locator('section.sp-page--house:visible h1.pp-name')).toContainText(no);
 });
 
 for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {

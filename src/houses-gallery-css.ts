@@ -14,6 +14,10 @@ export const HOUSES_GALLERY_CSS = `
 .pp-gal--houses .pp-gal-cap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .pp-gal--houses .pp-gal-cap b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pp-gal--houses .pp-gal-cap .hg-hn { font-family: var(--font-serif); color: var(--text-light); }
+.pp-gal--houses .pp-gal-cap .hg-page { color: inherit; text-decoration: none; border-radius: var(--r-sm); }
+.pp-gal--houses .pp-gal-cap .hg-page b { color: var(--primary); }
+.pp-gal--houses .pp-gal-cap .hg-page:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) { .pp-gal--houses .pp-gal-cap .hg-page:hover b, .pp-gal--houses .pp-gal-cap .hg-page:hover .hg-hn { text-decoration: underline; text-underline-offset: 2px; } }
 .pp-gal--houses .pp-gal-sub { margin-top: 3px; }
 .hg .house-tag { display: inline-flex; align-items: center; max-width: 100%; padding: 0 6px; border: 1px solid var(--border); white-space: nowrap;
   border-radius: var(--r-tag); background: var(--surface-2); font-size: 11.5px; line-height: 18px; color: var(--text-light); }

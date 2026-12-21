@@ -11,7 +11,7 @@ import { POOL_REF } from '../image-ref.js';
 import { galleryFileCount, galleryFileModel, galleryModel, galleryOutputModel, galleryZoomSource } from '../houses-gallery.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
-import { galleryArticleHtml } from '../houses-gallery-html.js';
+import { buildHousesGalleryDocument, galleryArticleHtml } from '../houses-gallery-html.js';
 import { buildLineages, rods } from '../lineage.js';
 import { HOUSE_ID, HOUSE_NOW, OLD_HOUSE_ID, houseTree } from './helpers/house-book-fixture.js';
 
@@ -254,6 +254,31 @@ describe('an output\'s gallery = its house pages (§7)', () => {
         expect(html).toContain("addEventListener('touchend'");
         // The tiles are the set's images (one copy in the file's styles).
         expect(html).toMatch(/<span class="pp-img pp-gal-img img-\d+" role="img"/);
+    });
+
+    it('a tile\'s name (1221): a link to the house\'s page in the app and the family pages, plain text in the saved gallery', () => {
+        const data = tree();
+        const app = galleryModel(data, collectHouses(data), { lang: 'cs' });
+        const ids = app.towns.flatMap(t => t.items).map(i => i.id);
+        // The app: each name is a link (with the house's id and "Stránka domu: …"); the picture still enlarges.
+        const html = galleryArticleHtml(app, { lang: 'cs', mode: 'app', name: 'Strom' });
+        expect(html.match(/<a class="hg-page" href="#" data-house="[^"]+" aria-label="Stránka domu: [^"]+">/g)?.length).toBe(ids.length);
+        for (const id of ids) expect(html).toContain(`data-house="${id}" aria-label="Stránka domu:`);
+        expect(html.match(/<button type="button" class="pp-gal-thumb" data-hg-i="\d+"/g)?.length).toBe(ids.length);
+        // Save HTML: one file without house pages, the names as text.
+        const file = buildHousesGalleryDocument(galleryFileModel(data, app, { privatePictures: true, now: HOUSE_NOW }),
+            { lang: 'cs', name: 'Strom', now: HOUSE_NOW });
+        expect(file).not.toContain('class="hg-page"');
+        expect(file).toMatch(/<span class="pp-gal-cap" title="[^"]+"><b>/);
+        expect(file).not.toMatch(/<span class="pp-gal-cap" title="[^"]+"><a /);
+        // The family pages (houses with pages): the name leads to the house's page.
+        const s = set(data, {});
+        const pages = buildPageSetHtml(s);
+        const items = galleryOutputModel(s).towns.flatMap(t => t.items);
+        expect(items.length).toBeGreaterThan(0);
+        for (const it of items) {
+            expect(pages).toMatch(new RegExp(`data-house="${it.id.replace(/[|]/g, '\\|')}">.*?<span class="pp-gal-cap" title="[^"]+"><a class="pp-link" href="#${s.houseSlug!.get(it.id)}">`));
+        }
     });
 
     it('no gallery page without house pictures in the output, and no link to one', () => {
