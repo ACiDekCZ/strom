@@ -190,6 +190,21 @@ describe('Add to the tree: the write', () => {
         expect(DataManager.getData()).toEqual(before);
     });
 
+    it('the Undo toast names the person added (made inside the write), with a relation and without one', () => {
+        for (const relation of ['sibling', 'none'] as const) {
+            load(treeWithSources());
+            const seen: (string | undefined)[] = [];
+            DataManager.onMutationCommitted = (_d, toast) => seen.push(toast?.text);
+            try {
+                const row = research().residents.find(x => x.id === 'r1')!;
+                expect(fakeUi().houseAddSave(houseOf(DataManager.getData()), row, input({ relation }))).toBeTruthy();
+            } finally {
+                DataManager.onMutationCommitted = null;
+            }
+            expect(seen).toEqual(['Zbyhněva Prouzalová is in the tree.']);
+        }
+    });
+
     it('a parent only into a free slot; no relation, only the house', () => {
         load(treeWithSources());
         const ui = fakeUi();

@@ -351,11 +351,14 @@ export const houseAddMethods = uiModule({
         let personId: PersonId | null = null;
         let name = '';
         const label = houseTitle(house);
+        // The Undo toast's sentence, read when the batch is committed (after the person and its name are made).
+        const toast = { text: '' };
         DataManager.runBatch(null, () => {
             AuditLogManager.beginBatch();
             const person = existing ?? DataManager.createPerson({ firstName: input.firstName, lastName: input.lastName, gender: input.gender }, false);
             personId = person.id;
             name = shownNameOrEmpty(person) || [input.firstName, input.lastName].filter(Boolean).join(' ');
+            toast.text = strings.houses.add.done(name || '?');
             const ids = sources.map(s => s.id ?? (s.make ? DataManager.addSource(s.make)?.id : undefined)).filter((x): x is string => !!x);
             DataManager.addLifeEvent(person.id, {
                 type: 'residence', place, ...(address ? { address } : {}), ...(date ? { date } : {}),
@@ -369,7 +372,7 @@ export const houseAddMethods = uiModule({
                 AuditLogManager.endBatch(treeId, existing ? 'house.edit' : 'person.create',
                     existing ? strings.auditLog.houseChanged(label) : strings.auditLog.createdPerson(name));
             }
-        }, { text: strings.houses.add.done(name || '?') });
+        }, toast);
         if (!personId) return null;
         const id: PersonId = personId;
         this.addUndoToastLead(strings.houses.add.open, () => this.houseAddOpenPerson(id));
