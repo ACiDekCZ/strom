@@ -12,7 +12,7 @@
 
 import type { HouseId } from './types.js';
 import {
-    cleanText, houseDeviceAllows, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
+    cleanText, houseDeviceAllows, researchHypothesisRef, researchPersonRef, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
     type HouseFeature, type LiveHouseEstimate, type LiveHouses,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
@@ -119,6 +119,8 @@ export interface HouseSummary {
     locate?: 'notFound';
     locateTask?: string;
     locateSteps?: string;
+    /** spec 145 T34 (`house.family`): how many open hypotheses of the family of those off the tree the house has. */
+    family?: number;
 }
 
 /**
@@ -233,6 +235,45 @@ export interface HouseEvent {
 
 export type HouseHolderHow = 'purchase' | 'inheritance' | 'marriage' | 'auction' | 'allotment' | 'other';
 
+/** How one off the tree may be related to the person of the tree a hypothesis of a house names (spec 145 T34). */
+export type HouseFamilyRelation = 'sibling' | 'parent' | 'child' | 'partner' | 'relative';
+/** What a hypothesis of a house rests on: the same surname in its time, or a record that names the tie. */
+export type HouseFamilyBasis = 'surname' | 'record';
+/** How sure the research is of a hypothesis of a house (the houses' own words: high, medium, guess). */
+export type HouseFamilyCertainty = 'high' | 'medium' | 'guess';
+/** The hypothesis' state (only a person decides one of a house). */
+export type HouseFamilyStatus = 'open' | 'decided' | 'abandoned';
+/** Its check (a task of the person `to`): `waiting` the task waits for a person's answer (its question in Awaiting action). */
+export type HouseFamilyCheckStatus = 'none' | 'queued' | 'running' | 'waiting' | 'done';
+/** What its check found: the tie more likely (`up`), less (`down`), or against it (`refuted`: the research proposes to abandon it). */
+export type HouseFamilyOutcome = 'up' | 'down' | 'refuted';
+
+/** The check of a hypothesis of a house: its state, its task (T…), when it was done, what it found. */
+export interface HouseFamilyCheck {
+    status: HouseFamilyCheckStatus;
+    task?: string;
+    at?: string;
+    outcome?: HouseFamilyOutcome;
+}
+
+/**
+ * spec 145 T34 (`house.family`): a holder or a resident off the tree may be family of a person of the tree — the
+ * research's hypothesis (H…) of a tie to `to` (P…). `text` is in the research's language, only the "why" beside the
+ * sentence the app makes of `relation`, `to` and `certainty`. Refuted: still open, `proposal: 'abandon'`.
+ */
+export interface HouseFamily {
+    hypothesis: string;
+    to: string;
+    relation: HouseFamilyRelation;
+    basis?: HouseFamilyBasis;
+    certainty?: HouseFamilyCertainty;
+    text?: string;
+    sources: HouseSource[];
+    status: HouseFamilyStatus;
+    proposal?: 'abandon';
+    check: HouseFamilyCheck;
+}
+
 export interface HouseHolder {
     id: string;
     name: string;
@@ -244,6 +285,8 @@ export interface HouseHolder {
     certainty?: HouseCertainty;
     sources: HouseSource[];
     origin?: HouseOrigin;
+    /** spec 145 T34: the hypothesis of the family of one off the tree (only without `person`). */
+    family?: HouseFamily;
 }
 
 export type HouseResidentRole = 'farmer' | 'retired' | 'lodger' | 'servant' | 'tenant' | 'other';
@@ -257,6 +300,8 @@ export interface HouseResident {
     to?: string;
     sources: HouseSource[];
     origin?: HouseOrigin;
+    /** spec 145 T34: the hypothesis of the family of one off the tree (only without `person`). */
+    family?: HouseFamily;
 }
 
 export interface HouseMap {
@@ -446,6 +491,25 @@ export type HouseStory =
     | (HouseStoryText & { status: 'draft' | 'final'; draft?: HouseStoryText; task?: HouseStoryTask })
     | { status: null; task: HouseStoryTask };
 
+/** Whether a house's research may go further one way: `more` one holder further, `none` nothing further that way. */
+export type HouseWindowEdge = 'more' | 'none';
+/** The way a house's research is extended: earlier, later, or both (narrowed by the research to the one still open). */
+export type HouseExtendDir = 'past' | 'future' | 'both';
+/** The state of the live task extending a house's research (`waiting`: it waits for a person's answer). */
+export type HouseExtendState = 'queued' | 'running' | 'waiting';
+
+/**
+ * spec 145 T35 (`house.window`): the years a house's research went through ("researched 1840–1955"), whether it may
+ * go further each way, and its live task extending it. Only a house whose history was researched has one.
+ */
+export interface HouseWindow {
+    from: number;
+    to: number;
+    past: HouseWindowEdge;
+    future: HouseWindowEdge;
+    extending?: { dir: HouseExtendDir; status: HouseExtendState; task: string };
+}
+
 /** One house's whole result (`GET /houses/<key|id>`, §2.4 with §4.2/§4.4). No `recent`: the app works it out. */
 export interface HouseResearch {
     /** The research's record (A…); none yet for a house known by a task or a material only. */
@@ -496,6 +560,10 @@ export interface HouseResearch {
     picture?: HousePicture;
     /** spec 145 T15: the last look-up of the house's portrait (`summary.pictureSearch` of the detail). */
     pictureSearch?: HousePictureSearch;
+    /** spec 145 T35 (`house.window`): what its research went through in time; read through `houseWindow`. */
+    window?: HouseWindow;
+    /** spec 145 T34 (`house.family`): its open hypotheses of the family (`summary.family` of the detail). */
+    family?: number;
     rev?: string;
 }
 
@@ -510,6 +578,14 @@ const EVENT_KINDS: readonly HouseEventKind[] = ['built', 'rebuilt', 'fire', 'flo
 const HOLDER_HOWS: readonly HouseHolderHow[] = ['purchase', 'inheritance', 'marriage', 'auction', 'allotment', 'other'];
 const ROLES: readonly HouseResidentRole[] = ['farmer', 'retired', 'lodger', 'servant', 'tenant', 'other'];
 const LOOK_NEXT: readonly HouseLookNext[] = ['material', 'picture', 'source', 'none'];
+const FAMILY_RELATIONS: readonly HouseFamilyRelation[] = ['sibling', 'parent', 'child', 'partner', 'relative'];
+const FAMILY_CERTAINTIES: readonly HouseFamilyCertainty[] = ['high', 'medium', 'guess'];
+const FAMILY_STATUSES: readonly HouseFamilyStatus[] = ['open', 'decided', 'abandoned'];
+const FAMILY_CHECKS: readonly HouseFamilyCheckStatus[] = ['none', 'queued', 'running', 'waiting', 'done'];
+const FAMILY_OUTCOMES: readonly HouseFamilyOutcome[] = ['up', 'down', 'refuted'];
+const EXTEND_DIRS: readonly HouseExtendDir[] = ['past', 'future', 'both'];
+const EXTEND_STATES: readonly HouseExtendState[] = ['queued', 'running', 'waiting'];
+const WINDOW_EDGES: readonly HouseWindowEdge[] = ['more', 'none'];
 
 const idOf = (v: unknown): string | undefined => (typeof v === 'string' && ID_RE.test(v) ? v : undefined);
 const text = (v: unknown, max = 2000): string | undefined => {
@@ -775,6 +851,53 @@ function town(v: unknown): HouseTown | undefined {
     };
 }
 
+/**
+ * A holder's or a resident's hypothesis of the family (spec 145 T34), checked: without its hypothesis (H…), its person
+ * (P…), a known relation or state none; an unknown basis, certainty, proposal or outcome left out, an unknown state
+ * of the check `none`.
+ */
+export function sanitizeHouseFamily(v: unknown): HouseFamily | undefined {
+    const r = asRecord(v);
+    const hypothesis = researchHypothesisRef(r?.hypothesis);
+    const to = researchPersonRef(r?.to);
+    const relation = oneOf(r?.relation, FAMILY_RELATIONS);
+    const status = oneOf(r?.status, FAMILY_STATUSES);
+    if (!r || !hypothesis || !to || !relation || !status) return undefined;
+    const c = asRecord(r.check);
+    const checkStatus = oneOf(c?.status, FAMILY_CHECKS) ?? 'none';
+    return {
+        hypothesis, to, relation, ...opt('basis', oneOf(r.basis, ['surname', 'record'] as const)),
+        ...opt('certainty', oneOf(r.certainty, FAMILY_CERTAINTIES)), ...opt('text', text(r.text, 2000)), sources: sources(r.sources),
+        status, ...opt('proposal', r.proposal === 'abandon' ? 'abandon' as const : undefined),
+        check: {
+            status: checkStatus, ...opt('task', idOf(c?.task)), ...opt('at', date(c?.at)),
+            ...opt('outcome', oneOf(c?.outcome, FAMILY_OUTCOMES)),
+        },
+    };
+}
+
+/**
+ * A house's window in time (spec 145 T35), checked: years from–to (from ≤ to) and each edge `more` or `none` (an
+ * unknown edge `none`: nothing offered that way); the extending task only with a known way, state and task.
+ */
+export function sanitizeHouseWindow(v: unknown): HouseWindow | undefined {
+    const r = asRecord(v);
+    const span = years(r);
+    if (!r || !span) return undefined;
+    const e = asRecord(r.extending);
+    const dir = oneOf(e?.dir, EXTEND_DIRS);
+    const status = oneOf(e?.status, EXTEND_STATES);
+    const task = idOf(e?.task);
+    return {
+        ...span, past: oneOf(r.past, WINDOW_EDGES) ?? 'none', future: oneOf(r.future, WINDOW_EDGES) ?? 'none',
+        ...opt('extending', dir && status && task ? { dir, status, task } : undefined),
+    };
+}
+
+/** A count of `summary.family`: a whole number, else none (an older research). */
+const familyCount = (v: unknown): number | undefined =>
+    (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : undefined);
+
 /** A number of a list row: an object as the research sends it (a bare text, as an older bridge did, is its number). */
 function rowNumber(v: unknown): HouseRowNumber | null {
     if (typeof v === 'string') {
@@ -830,6 +953,7 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             ...(s.locate === 'notFound' ? {
                 locate: 'notFound' as const, ...opt('locateTask', idOf(s.locateTask)), ...opt('locateSteps', text(s.locateSteps, 1000)),
             } : {}),
+            ...opt('family', familyCount(s.family)),
         },
         ...opt('storyState', rowWork(r.story, ['final', 'draft'] as const)),
         ...opt('lookState', rowWork(r.look, ['known', 'unknown'] as const)),
@@ -910,6 +1034,7 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
             id: hid, name, ...opt('person', idOf(h.person)), ...opt('from', date(h.from)), ...opt('to', date(h.to)),
             ...opt('how', oneOf(h.how, HOLDER_HOWS)), ...opt('certainty', oneOf(h.certainty, CERTAINTIES)),
             sources: sources(h.sources), ...opt('origin', origin(h.origin)),
+            ...opt('family', idOf(h.person) ? undefined : sanitizeHouseFamily(h.family)),
         } satisfies HouseHolder;
     });
     const residents = list(r.residents, h => {
@@ -919,6 +1044,7 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         return {
             id: hid, name, ...opt('person', idOf(h.person)), ...opt('role', oneOf(h.role, ROLES)),
             ...opt('from', date(h.from)), ...opt('to', date(h.to)), sources: sources(h.sources), ...opt('origin', origin(h.origin)),
+            ...opt('family', idOf(h.person) ? undefined : sanitizeHouseFamily(h.family)),
         } satisfies HouseResident;
     });
     const persons = Array.isArray(r.persons) ? r.persons.map(idOf).filter((x): x is string => !!x) : [];
@@ -944,6 +1070,8 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         ...opt('story', sanitizeHouseStory(r.story)),
         ...opt('picture', summaryPicture(asRecord(r.summary)?.picture)),
         ...opt('pictureSearch', pictureSearch(asRecord(r.summary)?.pictureSearch)),
+        ...opt('window', sanitizeHouseWindow(r.window)),
+        ...opt('family', familyCount(asRecord(r.summary)?.family)),
         ...opt('rev', typeof outer?.rev === 'string' && outer.rev.length <= 80 ? outer.rev : typeof r.rev === 'string' && r.rev.length <= 80 ? r.rev : undefined),
     };
 }
@@ -1121,8 +1249,21 @@ export async function fetchHouse(base: string, keyOrId: string, opts: { timeoutM
  * `network` no answer; `timeout` no answer in time (the write may have gone through); `unknown` anything else.
  * Taking over a house's picture (spec 145 T14 §9), 400 with reasonCode: `picture-none` house.picture.none (no address
  * of a picture to take over), `picture-has` house.picture.has (a picture is stored already).
+ * spec 145 T34, T35: `family-done` 409 house.family.done (the hypothesis decided or abandoned), `family-recent` 409
+ * house.family.recent (a row of the last 100 years), `person-unknown` 404 house.person.unknown (the person is not in
+ * the research yet: the tree sent first, then again), 400 with reasonCode `unresearched` house.unresearched (the
+ * house's history not researched yet), `window-none` house.window.none (nothing further that way), `row-unknown`
+ * house.row.unknown, `row-linked` house.row.linked (the row has its person already).
  */
-export type HouseWriteError = 'invalid' | 'town' | 'town-same' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown';
+export type HouseWriteError = 'invalid' | 'town' | 'town-same' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown'
+    | 'family-done' | 'family-recent' | 'person-unknown' | 'unresearched' | 'window-none' | 'row-unknown' | 'row-linked';
+
+/** A refusal's 400 reasonCode in the app's words (anything else: `invalid`). */
+const REASON_400: Readonly<Record<string, HouseWriteError>> = {
+    'house.town': 'town', 'house.town.same': 'town-same', 'house.story.none': 'none', 'house.picture.none': 'picture-none',
+    'house.picture.has': 'picture-has', 'house.unresearched': 'unresearched', 'house.window.none': 'window-none',
+    'house.row.unknown': 'row-unknown', 'house.row.linked': 'row-linked',
+};
 
 export type HouseWriteResult =
     | { ok: true; house: HouseResearch | null; materials: string[]; head: string; parent: string }
@@ -1143,11 +1284,10 @@ export function houseWriteReply(status: number, body: unknown, features: readonl
         ({ ok: false, code: c, status, reason, bridgeCode: code, ...extra });
     const held = writeHeldOfRefusal(code, r.error, features, r.params);
     if (held) return out('held', { held });
-    if (status === 400) {
-        return out(r.reasonCode === 'house.town' ? 'town' : r.reasonCode === 'house.town.same' ? 'town-same' : r.reasonCode === 'house.story.none' ? 'none'
-            : r.reasonCode === 'house.picture.none' ? 'picture-none' : r.reasonCode === 'house.picture.has' ? 'picture-has' : 'invalid');
-    }
-    if (status === 404) return out('unknown-house');
+    if (status === 400) return out(typeof r.reasonCode === 'string' && Object.prototype.hasOwnProperty.call(REASON_400, r.reasonCode) ? REASON_400[r.reasonCode]! : 'invalid');
+    if (status === 404) return out(code === 'house.person.unknown' ? 'person-unknown' : 'unknown-house');
+    if (status === 409 && code === 'house.family.done') return out('family-done');
+    if (status === 409 && code === 'house.family.recent') return out('family-recent');
     if (status === 409 && (code === 'house.archive' || !code)) return out('archive');
     if (status === 423 || code === 'locked') return out('locked');
     if (status === 503 || code === 'research.busy' || code === 'busy') return out('busy');
@@ -1574,19 +1714,208 @@ export async function requestHouseManual(base: string, houses: readonly string[]
         opts.done ? undefined : opts.points, features);
 }
 
+// ==================== A HOUSE'S FAMILY AND ITS WINDOW IN TIME (spec 145 T34, T35) ====================
+
+/** A house's window in time (spec 145 T35), only from a research that says it (`house.window`). */
+export function houseWindow(features: readonly string[] | null | undefined,
+    of: { window?: HouseWindow } | null | undefined): HouseWindow | undefined {
+    return of && houseFeature(features, 'house.window') ? of.window : undefined;
+}
+
+/** A holder's or a resident's hypothesis of the family (spec 145 T34), only from a research that says it (`house.family`). */
+export function houseFamily(features: readonly string[] | null | undefined,
+    item: { family?: HouseFamily; person?: string } | null | undefined): HouseFamily | undefined {
+    return item && !item.person && houseFeature(features, 'house.family') ? item.family : undefined;
+}
+
+/**
+ * A house's open hypotheses of the family as the research counts them (`summary.family` of a row, of a detail), only
+ * with `house.family`; undefined: not said.
+ */
+export function houseFamilyCount(features: readonly string[] | null | undefined,
+    of: HouseListRow | HouseResearch | null | undefined): number | undefined {
+    if (!of || !houseFeature(features, 'house.family')) return undefined;
+    return 'summary' in of ? of.summary.family : of.family;
+}
+
+/** A house's task written through the bridge whose reply is `{house: <detail>, task, made, head, parent}` (as a story's). */
+async function postHouseTask(base: string, path: string, body: Record<string, unknown>,
+    features: readonly string[] | null | undefined): Promise<HouseStoryWriteResult> {
+    const res = await request(`${base}${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
+    }, HOUSE_WRITE_TIMEOUT_MS);
+    if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+    if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
+    const reply = houseStoryReply(res.status, jsonOf(res.text), features);
+    if (reply.ok && reply.house) houseCache(base).put(reply.house);
+    return reply;
+}
+
+/**
+ * Ask the research's agent to check a hypothesis of a house's family (`POST <token>/houses/family {house, hypothesis,
+ * check: true}`, feature `house.familyCheck`): one task of the person `to` for the house's open hypotheses, in the
+ * queue through the bridge (`made: false`: it lives already, the hypothesis added to it). Refusals: `family-done`,
+ * `family-recent`, `unknown-house` and those of any house write. Never throws.
+ */
+export async function requestHouseFamilyCheck(base: string, house: string, hypothesis: string,
+    features: readonly string[] | null | undefined): Promise<HouseStoryWriteResult> {
+    const ref = houseRef(house);
+    const h = researchHypothesisRef(hypothesis);
+    if (!ref || !h || !houseFeature(features, 'house.familyCheck')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    return postHouseTask(base, '/houses/family', { house: ref, hypothesis: h, check: true }, features);
+}
+
+/** A hypothesis the search of a house's family made: its house, its id (H…), the holder's or resident's row (h…/r…). */
+export interface HouseFamilyFound {
+    house: string;
+    hypothesis: string;
+    item: string;
+}
+
+/**
+ * What the search of a house's family gave: the hypotheses made (none: nothing new), the checks' tasks
+ * (`made: false` one living already), the houses left out (`house.family.none`, `house.family.unresearched`,
+ * `house.unknown`), the estimate of the checks.
+ */
+export type HouseFamilyFindResult =
+    | { ok: true; hypotheses: HouseFamilyFound[]; tasks: HouseTaskMade[]; skipped: HouseTaskSkipped[]; estimate: HouseManyEstimate;
+        head: string; parent: string }
+    | Extract<HouseWriteResult, { ok: false }>;
+
+function familyFound(v: unknown): HouseFamilyFound[] {
+    return (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : []).map(x => {
+        const f = asRecord(x);
+        const house = typeof f?.house === 'string' ? houseRef(f.house) : undefined;
+        const hypothesis = researchHypothesisRef(f?.hypothesis);
+        const item = idOf(f?.item);
+        return house && hypothesis && item ? { house, hypothesis, item } : null;
+    }).filter((x): x is HouseFamilyFound => !!x);
+}
+
+function skippedOf(v: unknown): HouseTaskSkipped[] {
+    return (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : []).map(x => {
+        const k = asRecord(x);
+        const house = typeof k?.house === 'string' ? houseRef(k.house) : undefined;
+        const reasonCode = typeof k?.reasonCode === 'string' && /^[a-z0-9.-]{1,60}$/.test(k.reasonCode) ? k.reasonCode : '';
+        return house ? { house, reasonCode } : null;
+    }).filter((x): x is HouseTaskSkipped => !!x);
+}
+
+function manyEstimate(v: unknown): HouseManyEstimate {
+    const e = asRecord(v);
+    const minutes = typeof e?.minutes === 'number' && Number.isFinite(e.minutes) && e.minutes >= 0 ? e.minutes : 0;
+    const measured = e?.measured === true;
+    const usd = measured && typeof e?.usd === 'number' && Number.isFinite(e.usd) && e.usd >= 0 ? e.usd : undefined;
+    return { minutes, measured, ...(usd !== undefined ? { usd } : {}) };
+}
+
+/** The reply to the search of one house's family (`{hypotheses, tasks, skipped, estimate, head, parent}`), typed. */
+export function houseFamilyFindReply(status: number, body: unknown, features: readonly string[] | null | undefined): HouseFamilyFindResult {
+    const r = asRecord(body) ?? {};
+    if (status < 200 || status >= 300) {
+        const refused = houseWriteReply(status, body, features);
+        return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: '' } : refused;
+    }
+    const tasks = (Array.isArray(r.tasks) ? r.tasks.slice(0, MAX_ITEMS) : []).map(x => {
+        const t = asRecord(x);
+        const task = idOf(t?.task);
+        const house = typeof t?.house === 'string' ? houseRef(t.house) : undefined;
+        return task && house ? { house, task, made: t!.made === true } : null;
+    }).filter((x): x is HouseTaskMade => !!x);
+    return {
+        ok: true, hypotheses: familyFound(r.hypotheses), tasks, skipped: skippedOf(r.skipped), estimate: manyEstimate(r.estimate),
+        head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '',
+    };
+}
+
+/**
+ * Search the family of one house's people off the tree (`POST <token>/houses/family {house, find: true, check?}`,
+ * feature `house.familyFind`): the research's own search by surname and time (no agent), at once; by default with a
+ * check of the hypotheses found (one task, the agent's), `check: false` the hypotheses alone. A town's or the view's
+ * houses: `requestHousesMany(…, 'family', …)`. Never throws.
+ */
+export async function requestHouseFamilyFind(base: string, house: string, features: readonly string[] | null | undefined,
+    opts: { check?: boolean } = {}): Promise<HouseFamilyFindResult> {
+    const ref = houseRef(house);
+    if (!ref || !houseFeature(features, 'house.familyFind')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    const res = await request(`${base}/houses/family`, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        body: JSON.stringify({ house: ref, find: true, ...(opts.check === false ? { check: false } : {}) }),
+    }, HOUSE_WRITE_TIMEOUT_MS);
+    if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+    if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
+    return houseFamilyFindReply(res.status, jsonOf(res.text), features);
+}
+
+/** What extending a house's research gave: as a story's task, with the way the research took (`both` narrowed). */
+export type HouseExtendWriteResult =
+    | (Extract<HouseStoryWriteResult, { ok: true }> & { dir?: HouseExtendDir })
+    | Extract<HouseWriteResult, { ok: false }>;
+
+/**
+ * Ask the research's agent to take a house's research one holder further (`POST <token>/houses/extend {house, dir}`,
+ * feature `house.extend`): earlier, later or both, its task on top of the queue through the bridge (`made: false`: the
+ * house's history task lives already). Refusals: `unresearched`, `window-none`, `town`, `unknown-house` and those of
+ * any house write. Never throws.
+ */
+export async function requestHouseExtend(base: string, house: string, dir: HouseExtendDir,
+    features: readonly string[] | null | undefined): Promise<HouseExtendWriteResult> {
+    const ref = houseRef(house);
+    if (!ref || !EXTEND_DIRS.includes(dir) || !houseFeature(features, 'house.extend')) {
+        return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    }
+    const res = await request(`${base}/houses/extend`, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ house: ref, dir }),
+    }, HOUSE_WRITE_TIMEOUT_MS);
+    if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+    if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
+    const body = jsonOf(res.text);
+    const reply = houseStoryReply(res.status, body, features);
+    if (!reply.ok) return reply;
+    if (reply.house) houseCache(base).put(reply.house);
+    const took = oneOf(asRecord(body)?.dir, EXTEND_DIRS) ?? reply.house?.window?.extending?.dir;
+    return { ...reply, ...opt('dir', took) };
+}
+
+/** How a row linked to a person of the tree is related to the hypothesis' person (`none`: only lived in the house). */
+export type HouseResidentRelation = HouseFamilyRelation | 'none';
+
+/**
+ * A holder's or a resident's row linked to a person of the tree (`POST <token>/houses/resident {house, row, person,
+ * relation?}`, feature `house.residentLink`; spec 145 T34 V12): the research writes the person at the row and decides
+ * its open hypothesis as the person's word. Only once the tree is sent (the person has its P…): `person-unknown`
+ * (404 house.person.unknown) — send the tree, then again; `row-unknown`, `row-linked`, `unknown-house` and those of
+ * any house write. The reply's house is kept in the cache. Never throws.
+ */
+export async function linkHouseResident(base: string, house: string, row: string, person: string,
+    relation: HouseResidentRelation | undefined, features: readonly string[] | null | undefined): Promise<HouseWriteResult> {
+    const ref = houseRef(house);
+    const item = idOf(row);
+    const p = researchPersonRef(person);
+    const rel = relation === undefined ? undefined : oneOf(relation, [...FAMILY_RELATIONS, 'none'] as const);
+    if (!ref || !item || !p || (relation !== undefined && !rel) || !houseFeature(features, 'house.residentLink')) {
+        return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+    }
+    return postHouse(base, '/houses/resident', { house: ref, row: item, person: p, ...opt('relation', rel) }, features);
+}
+
 // ==================== A TOWN'S HOUSES AT ONCE (spec 145 T18) ====================
 
 /**
  * What is asked for a town's houses at once (the Houses window's town ⋯): their location looked up
  * (`POST /houses/locate`, `house.locate`), their histories (`POST /houses/request {houses, top?}`,
- * `house.requestMany`), their stories (`POST /houses/story {houses}`, `house.storyMany`).
+ * `house.requestMany`), their stories (`POST /houses/story {houses}`, `house.storyMany`); spec 145 T34, T35: the
+ * family of their people off the tree found (`POST /houses/family {houses, find: true, check?}`, `house.familyFind`),
+ * their research one holder further (`POST /houses/extend {houses, dir, top?}`, `house.extend`).
  */
-export type HouseManyKind = 'locate' | 'request' | 'story';
+export type HouseManyKind = 'locate' | 'request' | 'story' | 'family' | 'extend';
 
 const HOUSE_MANY: Readonly<Record<HouseManyKind, { path: string; feature: HouseFeature }>> = {
     locate: { path: '/houses/locate', feature: 'house.locate' },
     request: { path: '/houses/request', feature: 'house.requestMany' },
     story: { path: '/houses/story', feature: 'house.storyMany' },
+    family: { path: '/houses/family', feature: 'house.familyFind' },
+    extend: { path: '/houses/extend', feature: 'house.extend' },
 };
 
 /** Whether the research takes a town's houses at once for this (its feature, on a device what the gateway carries). */
@@ -1608,7 +1937,9 @@ export interface HouseManyEstimate {
  */
 export type HouseManyResult =
     | { ok: true; preview: boolean; houses: string[]; alive: string[]; skipped: HouseTaskSkipped[]; tasks: number; made: number;
-        estimate: HouseManyEstimate; head: string; parent: string }
+        estimate: HouseManyEstimate; head: string; parent: string;
+        /** `family` (spec 145 T34): the hypotheses made (a preview: would be made) and, written, each of them. */
+        hypotheses?: number; found?: HouseFamilyFound[] }
     | Extract<HouseWriteResult, { ok: false }>;
 
 const houseRefs = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : [])
@@ -1625,21 +1956,15 @@ export function houseManyReply(kind: HouseManyKind, status: number, body: unknow
         const refused = houseWriteReply(status, body, features);
         return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: '' } : refused;
     }
-    const skipped = (Array.isArray(r.skipped) ? r.skipped.slice(0, MAX_ITEMS) : []).map(x => {
-        const k = asRecord(x);
-        const house = typeof k?.house === 'string' ? houseRef(k.house) : undefined;
-        const reasonCode = typeof k?.reasonCode === 'string' && /^[a-z0-9.-]{1,60}$/.test(k.reasonCode) ? k.reasonCode : '';
-        return house ? { house, reasonCode } : null;
-    }).filter((x): x is HouseTaskSkipped => !!x);
-    const e = asRecord(r.estimate);
-    const minutes = typeof e?.minutes === 'number' && Number.isFinite(e.minutes) && e.minutes >= 0 ? e.minutes : 0;
-    const measured = e?.measured === true;
-    const usd = measured && typeof e?.usd === 'number' && Number.isFinite(e.usd) && e.usd >= 0 ? e.usd : undefined;
-    const estimate: HouseManyEstimate = { minutes, measured, ...(usd !== undefined ? { usd } : {}) };
+    const skipped = skippedOf(r.skipped);
+    const estimate = manyEstimate(r.estimate);
     const head = isResearchHead(r.head) ?? '', parent = isResearchHead(r.parent) ?? '';
+    const n = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
     if (r.preview === true) {
-        const tasks = typeof r.tasks === 'number' && Number.isInteger(r.tasks) && r.tasks >= 0 ? r.tasks : 0;
-        return { ok: true, preview: true, houses: houseRefs(r.houses), alive: houseRefs(r.alive), skipped, tasks, made: 0, estimate, head, parent };
+        return {
+            ok: true, preview: true, houses: houseRefs(r.houses), alive: houseRefs(r.alive), skipped, tasks: n(r.tasks), made: 0, estimate, head, parent,
+            ...(kind === 'family' ? { hypotheses: n(r.hypotheses) } : {}),
+        };
     }
     // A write: each task with the houses it took (`locate`, `tasks` of the history) or its house (`tasks` of the story).
     const list = (kind === 'locate' ? r.locate : r.tasks);
@@ -1651,7 +1976,8 @@ export function houseManyReply(kind: HouseManyKind, status: number, body: unknow
         const of = Array.isArray(t.houses) ? houseRefs(t.houses) : houseRefs([t.house]);
         if (t.made === true) { made++; houses.push(...of); } else alive.push(...of);
     }
-    return { ok: true, preview: false, houses, alive, skipped, tasks: made, made, estimate, head, parent };
+    const found = kind === 'family' ? familyFound(r.hypotheses) : undefined;
+    return { ok: true, preview: false, houses, alive, skipped, tasks: made, made, estimate, head, parent, ...(found ? { hypotheses: found.length, found } : {}) };
 }
 
 /** The most houses in one request for a town's houses at once (more: `400 house.many`): more go in parts. */
@@ -1659,23 +1985,29 @@ export const HOUSE_MANY_MAX = 100;
 
 /**
  * Ask for a town's houses at once (spec 145 T18): `preview` tells what would happen (nothing written), a write the
- * same body without it; `top` (the histories only) puts their tasks on top of the queue. The houses go in parts of
- * at most HOUSE_MANY_MAX, summed; the first refusal ends it (the parts before it stay made). Never throws.
+ * same body without it; `top` (the histories and the extensions) puts their tasks on top of the queue. `family`:
+ * `check: false` the hypotheses alone, without their checks; `extend`: its way `dir` (required). The houses go in parts
+ * of at most HOUSE_MANY_MAX, summed; the first refusal ends it (the parts before it stay made). Never throws.
  */
 export async function requestHousesMany(base: string, kind: HouseManyKind, houses: readonly string[],
-    features: readonly string[] | null | undefined, opts: { preview?: boolean; top?: boolean } = {}): Promise<HouseManyResult> {
+    features: readonly string[] | null | undefined,
+    opts: { preview?: boolean; top?: boolean; check?: boolean; dir?: HouseExtendDir } = {}): Promise<HouseManyResult> {
     const invalid: HouseManyResult = { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
     if (!houseManyFeature(features, kind)) return invalid;
+    if (kind === 'extend' && !(opts.dir && EXTEND_DIRS.includes(opts.dir))) return invalid;
     const refs = [...new Set(houses.map(houseRef).filter((h): h is string => !!h))];
     if (!refs.length) return invalid;
     const all: Extract<HouseManyResult, { ok: true }> = {
         ok: true, preview: !!opts.preview, houses: [], alive: [], skipped: [], tasks: 0, made: 0,
         estimate: { minutes: 0, measured: true, usd: 0 }, head: '', parent: '',
+        ...(kind === 'family' ? { hypotheses: 0, ...(opts.preview ? {} : { found: [] }) } : {}),
     };
     for (let i = 0; i < refs.length; i += HOUSE_MANY_MAX) {
         const body = {
             houses: refs.slice(i, i + HOUSE_MANY_MAX),
-            ...(kind === 'request' && opts.top !== undefined ? { top: opts.top } : {}),
+            ...(kind === 'family' ? { find: true, ...(opts.check === false ? { check: false } : {}) } : {}),
+            ...(kind === 'extend' ? { dir: opts.dir } : {}),
+            ...((kind === 'request' || kind === 'extend') && opts.top !== undefined ? { top: opts.top } : {}),
             ...(opts.preview ? { preview: true } : {}),
         };
         const res = await request(`${base}${HOUSE_MANY[kind].path}`, {
@@ -1690,6 +2022,8 @@ export async function requestHousesMany(base: string, kind: HouseManyKind, house
         all.skipped.push(...part.skipped);
         all.tasks += part.tasks;
         all.made += part.made;
+        if (all.hypotheses !== undefined) all.hypotheses += part.hypotheses ?? 0;
+        if (all.found && part.found) all.found.push(...part.found);
         all.estimate.minutes += part.estimate.minutes;
         all.estimate.measured &&= part.estimate.measured;
         all.estimate.usd = all.estimate.usd !== undefined && part.estimate.usd !== undefined ? all.estimate.usd + part.estimate.usd : undefined;

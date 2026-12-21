@@ -77,8 +77,11 @@ export interface HouseResearchNumber extends ResearchHouseNumber {
     id?: string;
 }
 
+/** What the town's ⋯ and the view's ⋯ ask of many houses with this dialog (spec 145 T18). */
+export type HouseManyAsk = Extract<HouseManyKind, 'locate' | 'request' | 'story'>;
+
 /** The town's houses at once in the order of its ⋯ (spec 145 T18). */
-export const HOUSE_MANY_ORDER: readonly HouseManyKind[] = ['locate', 'request', 'story'];
+export const HOUSE_MANY_ORDER: readonly HouseManyAsk[] = ['locate', 'request', 'story'];
 
 /** Each one's group of marks (RESEARCH_BRIDGE_MARKS): the agent's work through the bridge. */
 export const HOUSE_MANY_MARK = { locate: 'house-locate', request: 'house-request-many', story: 'house-story' } as const;
@@ -98,7 +101,7 @@ export interface HousesManyCounts {
 }
 
 /** A town's houses at once or one house (spec 145 T18): the research asked, the opener busy meanwhile. */
-function houseManyAsk(b: { base: string; features: readonly string[] }, kind: HouseManyKind, refs: readonly string[],
+function houseManyAsk(b: { base: string; features: readonly string[] }, kind: HouseManyAsk, refs: readonly string[],
     opener: HTMLElement | null | undefined, preview: boolean, top?: boolean): Promise<HouseManyResult | undefined> {
     const send = (): Promise<HouseManyResult> => requestHousesMany(b.base, kind, refs, b.features, { preview, ...(top !== undefined ? { top } : {}) });
     return opener?.isConnected
@@ -138,7 +141,7 @@ export function houseManySkippedLines(skipped: readonly HouseTaskSkipped[]): str
 }
 
 /** "Nothing to do" of a town's houses at once: its sentence, then each reason a sentence of its own ("History not researched yet: 2."). */
-export function houseManyNoneText(kind: HouseManyKind, skipped: readonly HouseTaskSkipped[], shown = false): string {
+export function houseManyNoneText(kind: HouseManyAsk, skipped: readonly HouseTaskSkipped[], shown = false): string {
     const M = strings.houses.many;
     return [M.none(kind, shown), ...houseManySkippedCounts(skipped).map(([reason, n]) => M.reasonSentence(reason, n))].join(' ');
 }
@@ -1479,7 +1482,7 @@ export const housesMethods = uiModule({
      * the message then says the second preview's numbers). Nothing to do: a sentence, not an error. On a yes the same
      * houses without the preview.
      */
-    async askHousesMany(scope: HousesManyScope, kind: HouseManyKind, opener?: HTMLElement | null): Promise<void> {
+    async askHousesMany(scope: HousesManyScope, kind: HouseManyAsk, opener?: HTMLElement | null): Promise<void> {
         const b = this.houseResearchBridge();
         if (!b || !houseManyFeature(b.features, kind) || DataManager.housesReadOnly() || DataManager.isBrowse()) return;
         const { main, extra } = housesByThreshold(this.housesOfScope(scope));

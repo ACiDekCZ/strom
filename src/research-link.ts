@@ -152,7 +152,8 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'house-request', 'house-next', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
+    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'house-request', 'house-next',
+    'house-family-check', 'house-family-find', 'house-family-find-plain', 'house-extend', 'house-family-reject', 'house-resident-link', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim', 'conflict-apply',
     'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe',
@@ -187,6 +188,12 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 145 T31 §3.1: one house's research asked over the bridge (the setting on) and "Research now" (its queued task
     // moved up) – the agent's work, no terminal: the AI badge.
     'house-request': 'bridgeAgent', 'house-next': 'bridgeAgent',
+    // spec 145 T34, T35: a house's family checked, its family found with their checks, its history one holder further
+    // (`POST /houses/family`, `/houses/extend`) – the agent's tasks in the queue, no terminal: the AI badge. The family
+    // found without checks (`check: false`, the research's own search), a hypothesis of a house rejected (the usual
+    // decision of a hypothesis) and a row linked to a person of the tree (`POST /houses/resident`) carry nothing.
+    'house-family-check': 'bridgeAgent', 'house-family-find': 'bridgeAgent', 'house-extend': 'bridgeAgent',
+    'house-family-find-plain': 'none', 'house-family-reject': 'none', 'house-resident-link': 'none',
     // spec 091 §2, Q2: the AI checks of the tree check, a task first in the queue (no terminal); stopping one and
     // the person's decision on a finding (accepted: a task in the queue, nothing done yet) carry nothing.
     'health-run': 'bridgeAgent', 'health-stop': 'none', 'audit-decide': 'none',
@@ -413,6 +420,10 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'house-locate': DEVICE_HOUSES_FEATURE, 'house-request-many': DEVICE_HOUSES_FEATURE,
     // spec 145 T31 §3.1: "Research now" is a request of the house alone (`POST /houses/request`), as `house-request`.
     'house-next': DEVICE_HOUSES_FEATURE,
+    // spec 145 T34, T35 (V20): `houses/family`, `houses/extend` and `houses/resident` go through the gateway as
+    // `houses/request`; a hypothesis of a house rejected is a hypothesis decided.
+    'house-family-check': DEVICE_HOUSES_FEATURE, 'house-family-find': DEVICE_HOUSES_FEATURE, 'house-family-find-plain': DEVICE_HOUSES_FEATURE,
+    'house-extend': DEVICE_HOUSES_FEATURE, 'house-resident-link': DEVICE_HOUSES_FEATURE, 'house-family-reject': 'hypothesis.decide',
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
@@ -595,6 +606,12 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'houses/picture') return 'house-picture';
     if (p === 'houses/manual') return 'house-manual';
     if (p === 'houses/locate') return 'house-locate';
+    if (p === 'houses/family') {
+        if (writeBodyField(body, 'find') !== true) return 'house-family-check';
+        return writeBodyField(body, 'check') === false ? 'house-family-find-plain' : 'house-family-find';
+    }
+    if (p === 'houses/extend') return 'house-extend';
+    if (p === 'houses/resident') return 'house-resident-link';
     if (p === 'settings/pictures') return 'settings-pictures';
     if (p === 'books/aside') return 'book-aside';
     if (p === 'offline') return 'offline-tree';
@@ -679,7 +696,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
@@ -4735,7 +4752,14 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // spec 145 T31 §3: one house asked for on top of the queue or in its order (`top` of `POST /houses/request`), with
     // its town added as a place (`town: "add"`), the row's `summary.locate = "notFound"` (+ `locateTask`,
     // `locateSteps`) with a person's task in Awaiting action, and the queued row's place in the queue (`queuePos`).
-    'house.request.top', 'house.request.town', 'house.locate.notFound', 'house.queuePos'] as const;
+    'house.request.top', 'house.request.town', 'house.locate.notFound', 'house.queuePos',
+    // spec 145 T35: what a house's research went through in time (`window` of `GET /houses/<ref>`) and one more holder
+    // further either way (`POST /houses/extend`, one house or many; a research with an agent).
+    'house.window', 'house.extend',
+    // spec 145 T34: the family of those off the tree (`family` of a holder or a resident, `summary.family`), its check
+    // (`POST /houses/family {check: true}`) and its search (`{find: true}`; both a research with an agent), a row linked
+    // to a person of the tree (`POST /houses/resident`).
+    'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
@@ -4756,6 +4780,10 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
         case 'house.locate': return researchDeviceAllows('house-locate');
         case 'house.requestMany': return researchDeviceAllows('house-request-many');
         case 'house.storyMany': return researchDeviceAllows('house-story');
+        case 'house.extend': return researchDeviceAllows('house-extend');
+        case 'house.familyCheck': return researchDeviceAllows('house-family-check');
+        case 'house.familyFind': return researchDeviceAllows('house-family-find');
+        case 'house.residentLink': return researchDeviceAllows('house-resident-link');
         case 'settings.privatePictures': return researchDeviceAllows('settings-pictures');
         case 'house.auto': return researchDeviceAllows('houses-auto');
         case 'house.import': return researchDeviceLinkAllows('house', { houseDo: 'import' });
@@ -4811,6 +4839,11 @@ export interface LiveHouseEstimate {
     perTown: LiveHouseCost;
     /** spec 145 T15 (V3): one house's portrait looked up; absent from an older research. */
     perPicture?: LiveHouseCost;
+    /**
+     * spec 145 T34 (V7): one check of a house's family, measured on its own (`measured`: its price kept only then);
+     * absent from an older research.
+     */
+    perFamilyCheck?: LiveHouseCost & { measured: boolean };
 }
 
 /**
@@ -4881,10 +4914,13 @@ export function sanitizeHouseEstimate(value: unknown): LiveHouseEstimate | null 
     if (minutes === undefined || !perHouse || !perTown) return null;
     const usd = measured ? houseNumberOrUndef(r.usd, 100_000_000) : undefined;
     const perPicture = houseCost(r.perPicture, measured);
+    const familyMeasured = asRecord(r.perFamilyCheck)?.measured === true;
+    const perFamily = houseCost(r.perFamilyCheck, familyMeasured);
     return {
         ...(r.houses !== undefined ? { houses: houseCount(r.houses) } : {}),
         ...(r.towns !== undefined ? { towns: houseCount(r.towns) } : {}),
         minutes, ...(usd !== undefined ? { usd } : {}), measured, perHouse, perTown, ...(perPicture ? { perPicture } : {}),
+        ...(perFamily ? { perFamilyCheck: { ...perFamily, measured: familyMeasured } } : {}),
     };
 }
 

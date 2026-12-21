@@ -11,8 +11,10 @@ import {
     houseLocateNotFound, houseQueuePos, houseRequestBody, houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
     HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
+    houseFamily, houseFamilyCount, houseFamilyFindReply, houseWindow, linkHouseResident, requestHouseExtend, requestHouseFamilyCheck,
+    requestHouseFamilyFind, sanitizeHouseFamily, sanitizeHouseWindow,
 } from '../house-bridge.js';
-import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
+import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeHouseEstimate, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
 
 const BASE = 'http://127.0.0.1:4711/t0k3n';
 const REV = 'f247ecdcdd1b5980';
@@ -688,5 +690,218 @@ describe('spec 145 T18: a town\'s houses at once (locate, histories, stories), e
         expect((body(1).houses as string[]).length).toBe(2);
         expect(r).toMatchObject({ ok: true, houses: ['belokamen|1', 'belokamen|101'], tasks: 2 });
         expect(r.ok && r.estimate).toEqual({ minutes: 60, measured: false });
+    });
+});
+
+describe('spec 145 T34, T35: a house\'s family off the tree and its window in time', () => {
+    const FT = ['house', 'house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink'];
+    const HEAD_ = 'b'.repeat(40);
+    const body = (i = 0): Record<string, unknown> => JSON.parse(calls[i]!.init!.body as string);
+    const FAMILY = {
+        hypothesis: 'H0012', to: 'P0002', relation: 'sibling', basis: 'surname', certainty: 'medium',
+        text: 'Stejné příjmení v době rodiny', sources: [{ source: 'S0002', page: 'fol. 12' }], status: 'open',
+        check: { status: 'running', task: 'T0030', at: '2026-12-20' },
+    };
+    const WINDOW = { from: 1840, to: 1955, past: 'more', future: 'none', extending: { dir: 'past', status: 'waiting', task: 'T0031' } };
+    const DETAIL = {
+        ...MILL, summary: { ...MILL_ROW.summary, family: 2 }, window: WINDOW,
+        holders: [...MILL.holders, { id: 'h2', name: 'Ctibor Prouzal', from: '1820', to: '1858', sources: ['S0001'], family: FAMILY }],
+        residents: [{ ...MILL.residents[0], family: { ...FAMILY, hypothesis: 'H0013', relation: 'relative', certainty: 'guess', proposal: 'abandon',
+            check: { status: 'done', at: '2026-12-19', outcome: 'refuted' } } }],
+    };
+
+    it('a holder\'s and a resident\'s family, the window and summary.family read from the detail', () => {
+        const h = sanitizeHouseResearch(DETAIL)!;
+        expect(h.holders[1]!.family).toEqual({ ...FAMILY, check: { status: 'running', task: 'T0030', at: '2026-12-20' } });
+        expect(h.residents[0]!.family).toMatchObject({ hypothesis: 'H0013', relation: 'relative', certainty: 'guess', proposal: 'abandon',
+            check: { status: 'done', outcome: 'refuted' } });
+        // A row of the tree's person has no hypothesis of the family (the research sends none; one sent is left out).
+        expect(sanitizeHouseResearch({ ...DETAIL, holders: [{ ...MILL.holders[0], family: FAMILY }] })!.holders[0]!.family).toBeUndefined();
+        expect(h.window).toEqual(WINDOW);
+        expect(h.family).toBe(2);
+        expect(sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, family: 3 } })!.summary.family).toBe(3);
+        // An older research: none of it.
+        const old = sanitizeHouseResearch(MILL)!;
+        expect(old.window).toBeUndefined();
+        expect(old.family).toBeUndefined();
+        expect(sanitizeHouseRow(MILL_ROW)!.summary.family).toBeUndefined();
+        expect(sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, family: -1 } })!.summary.family).toBeUndefined();
+    });
+
+    it('the family checked: the research\'s own words kept (certainty high|medium|guess, waiting, abandon), anything else left out', () => {
+        expect(sanitizeHouseFamily({ ...FAMILY, certainty: 'low' })).not.toHaveProperty('certainty');
+        expect(sanitizeHouseFamily({ ...FAMILY, certainty: 'high' })!.certainty).toBe('high');
+        expect(sanitizeHouseFamily({ ...FAMILY, basis: 'guess' })).not.toHaveProperty('basis');
+        expect(sanitizeHouseFamily({ ...FAMILY, basis: 'record' })!.basis).toBe('record');
+        expect(sanitizeHouseFamily({ ...FAMILY, proposal: 'keep' })).not.toHaveProperty('proposal');
+        expect(sanitizeHouseFamily({ ...FAMILY, check: { status: 'waiting', task: 'T0040' } })!.check).toEqual({ status: 'waiting', task: 'T0040' });
+        expect(sanitizeHouseFamily({ ...FAMILY, check: { status: 'paused', outcome: 'maybe' } })!.check).toEqual({ status: 'none' });
+        expect(sanitizeHouseFamily({ ...FAMILY, check: undefined })!.check).toEqual({ status: 'none' });
+        for (const status of ['open', 'decided', 'abandoned']) expect(sanitizeHouseFamily({ ...FAMILY, status })!.status).toBe(status);
+        // Without a known hypothesis, person, relation or state: none.
+        for (const bad of [{ hypothesis: 'X1' }, { to: 'I0001' }, { relation: 'cousin' }, { status: 'closed' }, { hypothesis: undefined }]) {
+            expect(sanitizeHouseFamily({ ...FAMILY, ...bad })).toBeUndefined();
+        }
+        expect(sanitizeHouseFamily('H0012')).toBeUndefined();
+    });
+
+    it('the window checked: both ways and waiting kept; a wrong span none, an unknown edge none, a wrong extending left out', () => {
+        expect(sanitizeHouseWindow({ ...WINDOW, extending: { dir: 'both', status: 'queued', task: 'T0050' } })!.extending)
+            .toEqual({ dir: 'both', status: 'queued', task: 'T0050' });
+        expect(sanitizeHouseWindow({ from: 1900, to: 1850, past: 'more', future: 'more' })).toBeUndefined();
+        expect(sanitizeHouseWindow({ from: '1840', to: 1955 })).toBeUndefined();
+        expect(sanitizeHouseWindow({ from: 1840, to: 1955, past: 'maybe' })).toEqual({ from: 1840, to: 1955, past: 'none', future: 'none' });
+        expect(sanitizeHouseWindow({ ...WINDOW, extending: { dir: 'sideways', status: 'queued', task: 'T0050' } })).not.toHaveProperty('extending');
+        expect(sanitizeHouseWindow({ ...WINDOW, extending: { dir: 'past', status: 'done', task: 'T0050' } })).not.toHaveProperty('extending');
+        expect(sanitizeHouseWindow({ ...WINDOW, extending: { dir: 'past', status: 'running' } })).not.toHaveProperty('extending');
+    });
+
+    it('read only with each feature', () => {
+        const h = sanitizeHouseResearch(DETAIL)!;
+        expect(houseWindow(FT, h)).toEqual(WINDOW);
+        expect(houseWindow(['house'], h)).toBeUndefined();
+        expect(houseFamily(FT, h.holders[1])).toMatchObject({ hypothesis: 'H0012' });
+        expect(houseFamily(['house', 'house.window'], h.holders[1])).toBeUndefined();
+        expect(houseFamilyCount(FT, h)).toBe(2);
+        expect(houseFamilyCount(['house'], h)).toBeUndefined();
+        expect(houseFamilyCount(FT, sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, family: 0 } }))).toBe(0);
+    });
+
+    it('/status.houses.estimate.perFamilyCheck: its minutes, its price only once measured', () => {
+        const est = { minutes: 60, measured: true, perHouse: { minutes: 30, usd: 1 }, perTown: { minutes: 20, usd: 0.5 } };
+        expect(sanitizeHouseEstimate({ ...est, perFamilyCheck: { minutes: 15, usd: 0.3, measured: false } })!.perFamilyCheck)
+            .toEqual({ minutes: 15, measured: false });
+        expect(sanitizeHouseEstimate({ ...est, perFamilyCheck: { minutes: 12, usd: 0.3, measured: true } })!.perFamilyCheck)
+            .toEqual({ minutes: 12, usd: 0.3, measured: true });
+        expect(sanitizeHouseEstimate(est)).not.toHaveProperty('perFamilyCheck');
+        expect(sanitizeHouseEstimate({ ...est, perFamilyCheck: { minutes: 'x' } })).not.toHaveProperty('perFamilyCheck');
+    });
+
+    it('a check of the family: {house, hypothesis, check: true}, the house kept; made false as made; refusals typed', async () => {
+        replies.push({ status: 200, body: { house: DETAIL, task: 'T0030', made: false, head: HEAD_, parent: HEAD_ } });
+        const r = await requestHouseFamilyCheck(BASE, 'belokamen|16', 'H0012', FT);
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/family`);
+        expect(body()).toEqual({ house: 'belokamen|16', hypothesis: 'H0012', check: true });
+        expect(r).toMatchObject({ ok: true, task: 'T0030', made: false, head: HEAD_ });
+        expect(houseCache(BASE).get('belokamen|16')?.family).toBe(2);
+        replies.push({ status: 409, body: { error: 'house.family.done', code: 'house.family.done' } });
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'H0012', FT)).toMatchObject({ ok: false, code: 'family-done', status: 409 });
+        replies.push({ status: 409, body: { error: 'house.family.recent', code: 'house.family.recent' } });
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'H0012', FT)).toMatchObject({ ok: false, code: 'family-recent' });
+        replies.push({ status: 404, body: { error: 'house.unknown', code: 'house.unknown' } });
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'H0012', FT)).toMatchObject({ ok: false, code: 'unknown-house' });
+        replies.push({ status: 409, body: { error: 'house.archive', code: 'house.archive' } });
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'H0012', FT)).toMatchObject({ ok: false, code: 'archive' });
+        replies.push({ status: 503, body: { error: 'research.busy', code: 'research.busy' } });
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'H0012', FT)).toMatchObject({ ok: false, code: 'busy' });
+        // Without the feature, a hypothesis or a house: nothing sent.
+        const n = calls.length;
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'H0012', ['house', 'house.family'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await requestHouseFamilyCheck(BASE, 'A0001', 'X12', FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await requestHouseFamilyCheck(BASE, 'nothing', 'H0012', FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(n);
+    });
+
+    it('the family of one house found: {house, find: true}, with check: false the hypotheses alone; the reply typed', async () => {
+        replies.push({ status: 200, body: {
+            hypotheses: [{ house: 'A0001', hypothesis: 'H0014', item: 'r2' }, { house: 'A0001', hypothesis: 'bad', item: 'r3' }],
+            tasks: [{ house: 'A0001', task: 'T0060', made: true }], skipped: [], estimate: { minutes: 15, measured: false }, head: HEAD_, parent: HEAD_,
+        } });
+        const r = await requestHouseFamilyFind(BASE, 'belokamen|16', FT);
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/family`);
+        expect(body()).toEqual({ house: 'belokamen|16', find: true });
+        expect(r).toEqual({ ok: true, hypotheses: [{ house: 'A0001', hypothesis: 'H0014', item: 'r2' }],
+            tasks: [{ house: 'A0001', task: 'T0060', made: true }], skipped: [], estimate: { minutes: 15, measured: false }, head: HEAD_, parent: HEAD_ });
+        replies.push({ status: 200, body: { hypotheses: [], tasks: [], skipped: [{ house: 'A0001', reasonCode: 'house.family.none' }], estimate: { minutes: 0, measured: true } } });
+        expect(await requestHouseFamilyFind(BASE, 'A0001', FT, { check: false })).toMatchObject({ ok: true, hypotheses: [],
+            skipped: [{ house: 'A0001', reasonCode: 'house.family.none' }] });
+        expect(body(1)).toEqual({ house: 'A0001', find: true, check: false });
+        expect(houseFamilyFindReply(404, { error: 'house.unknown', code: 'house.unknown' }, FT)).toMatchObject({ ok: false, code: 'unknown-house' });
+        expect(await requestHouseFamilyFind(BASE, 'A0001', ['house', 'house.familyCheck'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(2);
+    });
+
+    it('a house\'s research extended: {house, dir}, the way the research took (both narrowed); refusals by their reasonCode', async () => {
+        replies.push({ status: 200, body: { house: { ...DETAIL, window: { ...WINDOW, extending: { dir: 'past', status: 'queued', task: 'T0070' } } },
+            task: 'T0070', made: true, head: HEAD_, parent: HEAD_ } });
+        const r = await requestHouseExtend(BASE, 'belokamen|16', 'both', FT);
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/extend`);
+        expect(body()).toEqual({ house: 'belokamen|16', dir: 'both' });
+        expect(r).toMatchObject({ ok: true, task: 'T0070', made: true, dir: 'past' });
+        expect(houseCache(BASE).get('belokamen|16')?.window?.extending).toEqual({ dir: 'past', status: 'queued', task: 'T0070' });
+        replies.push({ status: 200, body: { house: DETAIL, task: 'T0070', made: false, dir: 'future', head: HEAD_, parent: HEAD_ } });
+        expect(await requestHouseExtend(BASE, 'A0001', 'future', FT)).toMatchObject({ ok: true, made: false, dir: 'future' });
+        for (const [reasonCode, code] of [['house.unresearched', 'unresearched'], ['house.window.none', 'window-none'], ['house.town', 'town'], ['house.many', 'invalid']]) {
+            replies.push({ status: 400, body: { error: 'house.body', code: 'house.body', reasonCode } });
+            expect(await requestHouseExtend(BASE, 'A0001', 'past', FT)).toMatchObject({ ok: false, code, status: 400 });
+        }
+        replies.push({ status: 404, body: { error: 'house.unknown', code: 'house.unknown' } });
+        expect(await requestHouseExtend(BASE, 'A0001', 'past', FT)).toMatchObject({ ok: false, code: 'unknown-house' });
+        const n = calls.length;
+        expect(await requestHouseExtend(BASE, 'A0001', 'sideways' as 'past', FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await requestHouseExtend(BASE, 'A0001', 'past', ['house', 'house.window'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(n);
+    });
+
+    it('a row linked to a person of the tree: {house, row, person, relation?}; 404 house.person.unknown apart from an unknown house', async () => {
+        replies.push({ status: 200, body: { house: DETAIL, head: HEAD_, parent: HEAD_ } });
+        const r = await linkHouseResident(BASE, 'belokamen|16', 'r1', 'P0009', 'sibling', FT);
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/resident`);
+        expect(body()).toEqual({ house: 'belokamen|16', row: 'r1', person: 'P0009', relation: 'sibling' });
+        expect(r).toMatchObject({ ok: true, head: HEAD_ });
+        expect(r.ok && r.house?.key).toBe('belokamen|16');
+        replies.push({ status: 200, body: { house: DETAIL, head: HEAD_, parent: HEAD_ } });
+        await linkHouseResident(BASE, 'A0001', 'h2', 'P0009', undefined, FT);
+        expect(body(1)).toEqual({ house: 'A0001', row: 'h2', person: 'P0009' });
+        replies.push({ status: 200, body: { house: DETAIL, head: HEAD_, parent: HEAD_ } });
+        await linkHouseResident(BASE, 'A0001', 'h2', 'P0009', 'none', FT);
+        expect(body(2)).toEqual({ house: 'A0001', row: 'h2', person: 'P0009', relation: 'none' });
+        replies.push({ status: 404, body: { error: 'house.person.unknown', code: 'house.person.unknown' } });
+        expect(await linkHouseResident(BASE, 'A0001', 'r1', 'P0009', 'sibling', FT)).toMatchObject({ ok: false, code: 'person-unknown', status: 404 });
+        replies.push({ status: 404, body: { error: 'house.unknown', code: 'house.unknown' } });
+        expect(await linkHouseResident(BASE, 'A0001', 'r1', 'P0009', 'sibling', FT)).toMatchObject({ ok: false, code: 'unknown-house' });
+        replies.push({ status: 400, body: { error: 'house.body', code: 'house.body', reasonCode: 'house.row.linked' } });
+        expect(await linkHouseResident(BASE, 'A0001', 'r1', 'P0009', 'sibling', FT)).toMatchObject({ ok: false, code: 'row-linked' });
+        replies.push({ status: 400, body: { error: 'house.body', code: 'house.body', reasonCode: 'house.row.unknown' } });
+        expect(await linkHouseResident(BASE, 'A0001', 'r9', 'P0009', 'sibling', FT)).toMatchObject({ ok: false, code: 'row-unknown' });
+        // Not a person of the research (no P… yet), a wrong relation, no feature: nothing sent.
+        const n = calls.length;
+        expect(await linkHouseResident(BASE, 'A0001', 'r1', 'I0009', 'sibling', FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await linkHouseResident(BASE, 'A0001', 'r1', 'P0009', 'cousin' as 'sibling', FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await linkHouseResident(BASE, 'A0001', 'r1', 'P0009', 'sibling', ['house', 'house.family'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(n);
+    });
+
+    it('many houses\' family: {houses, find: true, check?, preview?}; the preview\'s count and the write\'s hypotheses', async () => {
+        expect(houseManyFeature(FT, 'family')).toBe(true);
+        expect(houseManyFeature(['house', 'house.familyCheck'], 'family')).toBe(false);
+        replies.push({ status: 200, body: { preview: true, houses: ['A0001'], alive: [], skipped: [{ house: 'A0002', reasonCode: 'house.family.unresearched' }],
+            hypotheses: 3, tasks: 1, estimate: { minutes: 15, measured: false } } });
+        const p = await requestHousesMany(BASE, 'family', ['A0001', 'A0002'], FT, { preview: true, check: false, top: true });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/family`);
+        expect(body()).toEqual({ houses: ['A0001', 'A0002'], find: true, check: false, preview: true });
+        expect(p).toMatchObject({ ok: true, preview: true, hypotheses: 3, tasks: 1, skipped: [{ house: 'A0002', reasonCode: 'house.family.unresearched' }] });
+        replies.push({ status: 200, body: { hypotheses: [{ house: 'A0001', hypothesis: 'H0020', item: 'r1' }, { house: 'A0001', hypothesis: 'H0021', item: 'h2' }],
+            tasks: [{ house: 'A0001', task: 'T0080', made: true }], skipped: [], estimate: { minutes: 15, measured: false } } });
+        const w = await requestHousesMany(BASE, 'family', ['A0001'], FT);
+        expect(body(1)).toEqual({ houses: ['A0001'], find: true });
+        expect(w).toMatchObject({ ok: true, preview: false, houses: ['A0001'], made: 1, hypotheses: 2,
+            found: [{ house: 'A0001', hypothesis: 'H0020', item: 'r1' }, { house: 'A0001', hypothesis: 'H0021', item: 'h2' }] });
+        // The other kinds carry no count of hypotheses.
+        expect(houseManyReply('story', 200, { tasks: [], hypotheses: 4 }, FT)).not.toHaveProperty('hypotheses');
+    });
+
+    it('many houses extended: {houses, dir, top?}; without a way nothing sent', async () => {
+        expect(houseManyFeature(FT, 'extend')).toBe(true);
+        replies.push({ status: 200, body: { tasks: [{ house: 'A0001', task: 'T0090', dir: 'past', made: true }, { house: 'A0002', task: 'T0091', dir: 'past', made: false }],
+            skipped: [{ house: 'A0003', reasonCode: 'house.window.none' }], estimate: { minutes: 30, measured: false } } });
+        const r = await requestHousesMany(BASE, 'extend', ['A0001', 'A0002', 'A0003'], FT, { dir: 'past', top: false, check: false });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/extend`);
+        expect(body()).toEqual({ houses: ['A0001', 'A0002', 'A0003'], dir: 'past', top: false });
+        expect(r).toMatchObject({ ok: true, houses: ['A0001'], alive: ['A0002'], made: 1, skipped: [{ house: 'A0003', reasonCode: 'house.window.none' }] });
+        expect(r).not.toHaveProperty('hypotheses');
+        expect(await requestHousesMany(BASE, 'extend', ['A0001'], FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await requestHousesMany(BASE, 'extend', ['A0001'], ['house', 'house.window'], { dir: 'past' })).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(1);
     });
 });

@@ -206,6 +206,10 @@ describe('the map of research actions to their marks', () => {
             expect(html).toContain('research-ai-badge');
             expect(html).not.toContain('research-open-mark');
         }
+        // spec 145 T34, T35: a house's family checked, found with its checks, its research one holder further – the agent's
+        // tasks through the bridge, the AI badge alone; found without checks, a hypothesis rejected, a row linked: nothing.
+        for (const a of ['house-family-check', 'house-family-find', 'house-extend'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('bridgeAgent');
+        for (const a of ['house-family-find-plain', 'house-family-reject', 'house-resident-link'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('none');
         // Find people and houses on a photo (spec 188 §5): the agent's task through the bridge, the AI badge alone;
         // writing the photo's frames is the research's code: nothing.
         expect(RESEARCH_BRIDGE_MARKS['photo-regions-find']).toBe('bridgeAgent');
@@ -416,6 +420,29 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(houseFeature([...all], 'house.auto')).toBe(false);
         expect(houseFeature([...all], 'house.import')).toBe(false);
         expect(houseFeature(['house'], 'house.request')).toBe(false);
+    });
+
+    it('spec 145 T34, T35: a house\'s family and its window through the gateway as houses/request; the agent\'s marks only with agent.bridge', () => {
+        const all = ['house', 'house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink'] as const;
+        const w = (path: string, body: unknown) => deviceActionOfBridgeWrite('POST', path, false, body);
+        expect(w('houses/family', '{"house":"h","hypothesis":"H1","check":true}')).toBe('house-family-check');
+        expect(w('houses/family', '{"houses":["h"],"find":true}')).toBe('house-family-find');
+        expect(w('houses/family', '{"house":"h","find":true,"check":false}')).toBe('house-family-find-plain');
+        expect(w('houses/extend', '{"house":"h","dir":"past"}')).toBe('house-extend');
+        expect(w('houses/resident', '{"house":"h","row":"r1","person":"P1"}')).toBe('house-resident-link');
+        device([DEVICE_AGENT_START]);
+        for (const f of all) expect(houseFeature([...all], f), f).toBe(false);
+        noteResearchDeviceActions([], 0, [...all, 'device.houses']);
+        for (const f of all) expect(houseFeature([...all], f), f).toBe(true);
+        // Without agent.bridge the agent's ones carry no mark (the page leaves them out); the rest carry none anyway.
+        for (const a of ['house-family-check', 'house-family-find', 'house-extend', 'house-family-find-plain', 'house-family-reject', 'house-resident-link'] as const) {
+            expect(researchBridgeMark(a), a).toBe('none');
+        }
+        noteResearchDeviceActions([DEVICE_AGENT_BRIDGE], 0, [...all, 'device.houses']);
+        for (const a of ['house-family-check', 'house-family-find', 'house-extend'] as const) expect(researchBridgeMark(a), a).toBe('bridgeAgent');
+        // A hypothesis of a house rejected is a hypothesis decided: only where the gateway decides them.
+        expect(deviceAllows('house-family-reject', [], ['device.houses'])).toBe(false);
+        expect(deviceAllows('house-family-reject', ['hypothesis.decide'])).toBe(true);
     });
 
     it('with agent.start draws the agent\'s work with the same mark as the computer, and nothing else of the terminal (K3.15)', () => {
