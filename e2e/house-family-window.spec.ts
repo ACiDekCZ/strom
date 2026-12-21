@@ -1,0 +1,423 @@
+import { test, expect, Page, Route } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { fakeBridge, fakeHere, openResearch, pairHere, poll, researchGed, BRIDGE, HEAD, type FakeBridge, type HereAsk } from './research-bridge.js';
+
+/**
+ * A house's rows off the tree and its window in time (spec 145 T33–T35) with a fake bridge: a row's source numbers
+ * to the list and back, "maybe family" opening one detail (Follow up, Reject with its Undo, Add to the tree… and the
+ * row's link to the research), Find family outside the tree with nothing new, "Researched from–to" with Further
+ * back, the town's family search and extension for many houses, a saved page without any of it, and a research
+ * without the features. Invented data: the Fíšek family of Bělokamen čp. 16, the Melichárek rows off the tree.
+ */
+
+const LINKS = ['send', 'open', 'live', 'app', 'setup'];
+const BASE = ['house', 'house.material', 'house.request'];
+const T3435 = ['house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink'];
+/** Deciding a hypothesis sealed as the app paired here (the rejection's abandon). */
+const DECIDE = ['decide.here', 'decide.parents', 'decide.person', 'decide.note'];
+const FEATURES = [...BASE, ...T3435, ...DECIDE];
+const KEY = 'belokamen|16';
+const LONG = 'Kvido Bonifác Melichárek Zbořil';
+const WRITE_HEAD = { head: 'a1b2c3d4e5f6', parent: '9b8c7d6e5f40' };
+
+/** The tree's file with a second source the rows cite. */
+const GED = researchGed(HEAD, ['0 @S0002@ SOUR', '1 TITL Pozemková kniha Bělokamen', '1 REFN S0002']);
+
+type Rec = Record<string, unknown>;
+
+function family(hypothesis: string, relation: string, init: Rec = {}): Rec {
+    return { hypothesis, to: 'P0003', relation, basis: 'surname', certainty: 'medium', text: 'Stejné příjmení v sousední obci.',
+        sources: [{ source: 'S0002', page: 'fol. 7' }], status: 'open', check: { status: 'none' }, ...init };
+}
+
+/** The research's whole result of čp. 16: Josef of the tree, a holder and a resident off the tree that may be family. */
+function detail(opts: { family?: boolean; window?: Rec | null } = {}): Rec {
+    const fam = opts.family !== false;
+    return {
+        id: 'A0001', key: KEY, place: { key: 'belokamen', id: 'L0001', name: 'Bělokamen' }, house: '16', persons: 2,
+        years: { from: 1845, to: 1902 }, state: 'done', at: '2026-11-01T09:00:00Z',
+        summary: { events: 0, holders: 2, residents: 1, unknown: 0, materials: 0, passed: 0, ...(fam ? { family: 2 } : {}) },
+        numbers: [], timeline: [],
+        holders: [
+            { id: 'h1', name: 'Josef Fíšek', person: 'P0001', from: '1845', to: '1880', how: 'inheritance', sources: [{ source: 'S0001' }] },
+            { id: 'h2', name: LONG, from: '1884', to: '1902', how: 'purchase',
+                sources: [{ source: 'S0001', page: 'fol. 52' }, { source: 'S0002', page: 'fol. 9' }],
+                ...(fam ? { family: family('H0101', 'sibling') } : {}) },
+        ],
+        residents: [
+            { id: 'r1', name: 'Zoraida Melichárková', role: 'lodger', from: '1886', to: '1890', sources: [{ source: 'S0002' }],
+                ...(fam ? { family: family('H0102', 'sibling', { certainty: 'high' }) } : {}) },
+        ],
+        ...(opts.window === null ? {} : { window: opts.window ?? { from: 1845, to: 1902, past: 'more', future: 'more' } }),
+        unknown: [], passed: [], maps: [], manual: [], archiveOnly: [], sensitive: [], same: [], materials: [],
+    };
+}
+
+interface Fake {
+    bridge: FakeBridge;
+    /** What the house page reads (`GET /houses/<key|id>`), changed by the writes. */
+    detail: Rec;
+    /** Every POST under `/houses/`: its path and body. */
+    posts: { path: string; body: Rec }[];
+    /** The sealed decisions (the rejection's abandon). */
+    tunnelled: HereAsk[];
+    /** The answer to a POST by its path (family, extend, resident), from its body. */
+    reply: Record<string, (body: Rec) => { status: number; body: unknown }>;
+}
+
+async function setup(page: Page, opts: { features?: string[]; detail?: Rec; viewport?: { width: number; height: number } } = {}): Promise<Fake> {
+    if (opts.viewport) await page.setViewportSize(opts.viewport);
+    const features = opts.features ?? FEATURES;
+    const bridge = await fakeBridge(page, {
+        features, links: LINKS, treeGed: GED,
+        statusExtra: { houses: { on: false, rev: 'r1', counts: { done: 1, running: 0, queued: 0, waiting: 0, held: 0 },
+            estimate: { perFamilyCheck: { minutes: 12, measured: true } } } },
+    });
+    const fake: Fake = { bridge, detail: opts.detail ?? detail(), posts: [], tunnelled: [], reply: {} };
+    if (features.includes('decide.here')) {
+        bridge.here = fakeHere();
+        bridge.here.onTunnel = ask => {
+            fake.tunnelled.push(ask);
+            const m = /^device\/hypothesis\/([^/]+)$/.exec(ask.p);
+            return m ? { status: 200, body: { decided: m[1], state: 'abandoned' } } : null;
+        };
+    }
+    const listRow = (): Rec => {
+        const { numbers: _n, timeline: _t, holders: _h, residents: _r, window: _w, unknown: _u, passed: _p, maps: _m, manual: _ma,
+            archiveOnly: _a, sensitive: _s, same: _sa, materials: _mt, ...row } = fake.detail;
+        return row;
+    };
+    await page.route(u => `${u.origin}${u.pathname}` === `${BRIDGE}/houses`, async (route: Route) => {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rev: 'r1', houses: [listRow()] }) });
+    });
+    await page.route(u => `${u.origin}${u.pathname}`.startsWith(`${BRIDGE}/houses/`), async (route: Route) => {
+        const req = route.request();
+        const path = decodeURIComponent(new URL(req.url()).pathname.replace(/^.*\/houses\//, ''));
+        if (req.method() === 'POST') {
+            const body = JSON.parse(req.postData() ?? 'null') as Rec;
+            fake.posts.push({ path, body });
+            const r = fake.reply[path]?.(body) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+            await route.fulfill({ status: r.status, contentType: 'application/json', body: JSON.stringify(r.body) });
+            return;
+        }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fake.detail) });
+    });
+    await openResearch(page, { ged: GED });
+    await page.evaluate(() => {
+        const dm = window.Strom.DataManager;
+        for (const p of Object.values(dm.getData().persons) as { id: string; firstName: string }[]) {
+            if (p.firstName === 'Josef') {
+                dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1820',
+                    deathPlace: 'Bělokamen', deathAddress: 'čp. 16', deathDate: '1880' } as never);
+            }
+            if (p.firstName === 'Jan') dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1850' } as never);
+        }
+    });
+    await poll(page);
+    if (features.includes('decide.here')) await pairHere(page);
+    return fake;
+}
+
+const win = (page: Page) => page.locator('#house-page-modal');
+const people = (page: Page) => win(page).locator('#hp-sec-people');
+const nameBtn = (page: Page, row: string) => people(page).locator(`.hp-ext-btn[data-hp-row="${row}"]`);
+const toast = (page: Page, text: string | RegExp) => page.locator('.toast, .undo-toast').filter({ hasText: text });
+
+async function openPage(page: Page): Promise<void> {
+    await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+    await expect(win(page).locator('#hp-title')).toHaveText('Bělokamen čp.\u00a016');
+    await expect(people(page)).toBeVisible();
+}
+
+/** A set detail in the fake's own words: a holder's or a resident's family. */
+function rowOf(d: Rec, id: string): Rec {
+    return [...d.holders as Rec[], ...d.residents as Rec[]].find(r => r.id === id)!;
+}
+
+test.describe('A house\'s source numbers (spec 145 T33)', () => {
+    test('a number scrolls to its source, flashed with "Back to the row", which brings the focus back to the number', async ({ page }) => {
+        await setup(page);
+        await openPage(page);
+        const row = people(page).locator('tr#hp-row-h2');
+        // One source, one number, whatever its page: S0001 1, S0002 2.
+        await expect(row.locator('a.hp-cite')).toHaveText(['1', '2']);
+        await row.locator('a.hp-cite[href="#hp-src-2"]').click();
+        const src = win(page).locator('.hp-sr#hp-src-2');
+        await expect(src).toHaveClass(/is-flash/);
+        await expect(src.locator('.hp-sr-back')).toHaveText('↩ Back to the row');
+        await expect(src).toBeInViewport();
+        await src.locator('.hp-sr-back').click();
+        await expect(src.locator('.hp-sr-back')).toHaveCount(0);
+        await expect(row.locator('a.hp-cite[href="#hp-src-2"]')).toBeFocused();
+    });
+
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+        test(`a long name with two numbers and its label fits its table at ${vp.width}`, async ({ page }) => {
+            await setup(page, { viewport: vp });
+            await openPage(page);
+            // The wider fonts of CI's Linux runners (Verdana / DejaVu Sans) as here.
+            await page.addStyleTag({ content: '#house-page-modal * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+            await expect(nameBtn(page, 'h2')).toBeVisible();
+            const sizes = await people(page).locator('table.hp-table').evaluateAll(tables => tables.map(t => {
+                const box = t.getBoundingClientRect();
+                const sec = t.closest('section, .pp-sec, #hp-sec-people')!.getBoundingClientRect();
+                return { scroll: t.scrollWidth, client: t.clientWidth, right: box.right, secRight: sec.right };
+            }));
+            expect(sizes.length).toBe(2);
+            for (const s of sizes) {
+                expect(s.scroll).toBe(s.client);
+                expect(s.right).toBeLessThanOrEqual(s.secRight + 1);
+            }
+        });
+    }
+});
+
+test.describe('Maybe family (spec 145 T34 §2)', () => {
+    test('a name opens its detail under the row, one at a time, Escape closes it with the focus back on the name', async ({ page }) => {
+        await setup(page);
+        await openPage(page);
+        await expect(people(page).locator('tr#hp-row-h2 .hp-ext-rl--fam')).toHaveText('· maybe family ›');
+        await expect(people(page)).toContainText('2 possible relatives outside the tree');
+        await nameBtn(page, 'h2').click();
+        const dt = people(page).locator('tr.hp-dt');
+        await expect(dt).toHaveCount(1);
+        await expect(dt.locator('.hp-dt-box#hp-dt-h2')).toContainText('sibling · certainty medium');
+        await expect(nameBtn(page, 'h2')).toHaveAttribute('aria-expanded', 'true');
+        await nameBtn(page, 'r1').click();
+        await expect(dt).toHaveCount(1);
+        await expect(dt.locator('.hp-dt-box#hp-dt-r1')).toContainText('sibling · certainty high');
+        await expect(nameBtn(page, 'h2')).toHaveAttribute('aria-expanded', 'false');
+        await page.keyboard.press('Escape');
+        await expect(dt).toHaveCount(0);
+        await expect(win(page)).toBeVisible();
+        await expect(nameBtn(page, 'r1')).toBeFocused();
+    });
+
+    test('Follow up (AI) sends the hypothesis\' check and the follow-up is in the queue', async ({ page }) => {
+        const fake = await setup(page);
+        fake.reply.family = body => {
+            if (body.check !== true) return { status: 400, body: { error: 'no' } };
+            (rowOf(fake.detail, 'h2').family as Rec).check = { status: 'queued', task: 'T0301' };
+            return { status: 200, body: { house: fake.detail, task: 'T0301', made: true, ...WRITE_HEAD } };
+        };
+        await openPage(page);
+        await nameBtn(page, 'h2').click();
+        const box = people(page).locator('#hp-dt-h2');
+        await expect(box.locator('.hs[data-state="none"]')).toHaveText('not done');
+        const check = box.locator('[data-hp-act="family-check"]');
+        await expect(check).toContainText('Follow up');
+        await expect(check.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(check.locator('.research-open-mark')).toHaveCount(0);
+        await check.click();
+        await expect.poll(() => fake.posts).toEqual([{ path: 'family', body: { house: 'A0001', hypothesis: 'H0101', check: true } }]);
+        await expect(toast(page, 'The follow-up is in the research queue.')).toBeVisible();
+        await expect(box.locator('.hs[data-state="queued"]')).toBeVisible();
+        await expect(box.locator('.hs-code')).toHaveText('T0301');
+        await expect(box.locator('[data-hp-act="family-check"]')).toHaveCount(0);
+    });
+
+    test('Reject: hidden at once, Undo sends nothing; again, once its Undo is gone the research abandons it', async ({ page }) => {
+        const fake = await setup(page);
+        await openPage(page);
+        const label = people(page).locator('tr#hp-row-r1 .hp-ext-rl');
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]').click();
+        await expect(label).toHaveText('· outside the tree ›');
+        await expect(people(page).locator('#hp-dt-r1 .hp-dt-note')).toHaveText('maybe family rejected');
+        await expect(people(page)).toContainText('1 possible relative outside the tree');
+        const t = toast(page, 'Maybe family rejected.');
+        await t.locator('.toast-action').click();
+        await expect(label).toHaveText('· maybe family ›');
+        // Undone: nothing goes to the research, also after the Undo's time.
+        await page.waitForTimeout(6500);
+        expect(fake.tunnelled).toEqual([]);
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]').click();
+        await expect(label).toHaveText('· outside the tree ›');
+        // The Undo's 6 s run out (the page's own timer; no clock jump while the bridge is asked).
+        await expect.poll(() => fake.tunnelled.map(a => ({ m: a.m, p: a.p })), { timeout: 15_000 })
+            .toEqual([{ m: 'POST', p: 'device/hypothesis/H0102' }]);
+        expect(fake.tunnelled[0]!.b).toMatchObject({ abandon: true });
+        expect(fake.posts).toEqual([]);
+    });
+});
+
+test.describe('Add to the tree… (spec 145 T34 §3)', () => {
+    test('the dialog prefilled from the row and its hypothesis; saved, the row is a person of the tree and its link goes to the research', async ({ page }) => {
+        const fake = await setup(page);
+        fake.reply.resident = body => {
+            rowOf(fake.detail, String(body.row)).person = body.person;
+            delete rowOf(fake.detail, String(body.row)).family;
+            return { status: 200, body: { house: fake.detail, ...WRITE_HEAD } };
+        };
+        await openPage(page);
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-add"]').click();
+        const dlg = page.locator('#house-add-modal .house-add-modal[role=dialog]');
+        await expect(dlg).toBeVisible();
+        await expect(page.locator('#house-add-first')).toHaveValue('Zoraida');
+        await expect(page.locator('#house-add-last')).toHaveValue('Melichárková');
+        await expect(page.locator('#house-add-from')).toHaveValue('1886');
+        await expect(page.locator('#house-add-to')).toHaveValue('1890');
+        const jan = await page.evaluate(() =>
+            (window.Strom.DataManager.getAllPersons() as { id: string; refn?: string }[]).find(p => p.refn === 'P0003')!.id);
+        await expect(page.locator('select#house-add-person')).toHaveValue(jan);
+        await expect(page.locator('select#house-add-rel')).toHaveValue('sibling');
+        await page.locator('#house-add-gender-segment button[data-gender="female"]').click();
+        await dlg.locator('.house-add-go').click();
+        await expect(page.locator('#house-add-modal')).toHaveCount(0);
+        await expect(toast(page, 'Zoraida Melichárková is in the tree.')).toBeVisible();
+        // The row is the person of the tree at once: no label, no detail.
+        const row = people(page).locator('tr#hp-row-r1');
+        await expect(row.locator('.hp-ext')).toHaveCount(0);
+        await expect(row).toContainText('Zoraida Melichárková');
+        await expect(people(page).locator('tr.hp-dt')).toHaveCount(0);
+        const added = await page.evaluate(() =>
+            (window.Strom.DataManager.getAllPersons() as { id: string; firstName: string }[]).find(p => p.firstName === 'Zoraida')!.id);
+        // Not known to the research yet (no research id): nothing sent.
+        await poll(page);
+        expect(fake.posts).toEqual([]);
+        // Once the tree was sent the person has its research id: the link goes at the next status.
+        await page.evaluate(id => window.Strom.DataManager.updatePerson(id as never, { refn: 'P0009' } as never), added);
+        await poll(page);
+        await expect.poll(() => fake.posts).toEqual([{ path: 'resident', body: expect.objectContaining({ house: 'A0001', row: 'r1', person: 'P0009', relation: 'sibling' }) }]);
+        await poll(page);
+        expect(fake.posts).toHaveLength(1);
+    });
+});
+
+test.describe('Find family outside the tree (spec 145 T34 §4)', () => {
+    test('from the house page\'s ⋯: nothing found, "nothing new" after its state and the item gone', async ({ page }) => {
+        const fake = await setup(page, { detail: detail({ family: false }) });
+        fake.reply.family = () => ({ status: 200, body: { hypotheses: [], tasks: [], skipped: [{ house: 'A0001', reasonCode: 'house.family.none' }],
+            estimate: { minutes: 0, measured: true }, ...WRITE_HEAD } });
+        await openPage(page);
+        await win(page).locator('.pp-more').click();
+        const item = win(page).locator('.pp-menu [data-hp-menu="family-find"]');
+        await expect(item).toContainText('Find family outside the tree');
+        await expect(item.locator('.research-ai-badge')).toHaveCount(1);
+        await item.click();
+        await expect.poll(() => fake.posts).toEqual([{ path: 'family', body: { house: 'A0001', find: true } }]);
+        await expect(win(page).locator('.hs-family-nothing')).toHaveText(/^family outside the tree: nothing new \(.+\)$/);
+        await win(page).locator('.pp-more').click();
+        await expect(win(page).locator('.pp-menu .pp-menu-item:visible').first()).toBeVisible();
+        await expect(win(page).locator('.pp-menu [data-hp-menu="family-find"]')).toHaveCount(0);
+    });
+
+    test('a town\'s ⋯: "Find family outside the tree (n)…" asks the preview, unticked follow-up sends check false', async ({ page }) => {
+        const fake = await setup(page, { detail: detail({ family: false }) });
+        fake.reply.family = body => (body.preview
+            ? { status: 200, body: { preview: true, houses: ['A0001'], alive: [], skipped: [], hypotheses: 2, tasks: 2,
+                estimate: { minutes: 24, measured: true }, ...WRITE_HEAD } }
+            : { status: 200, body: { hypotheses: [{ house: 'A0001', hypothesis: 'H0201', item: 'h2' }], tasks: [], skipped: [],
+                estimate: { minutes: 0, measured: true }, ...WRITE_HEAD } });
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await page.locator('.house-town').filter({ hasText: 'Bělokamen' }).first().locator('.house-town-more').click();
+        const menu = page.locator('.context-menu').last();
+        const find = menu.locator('[role="menuitem"]', { hasText: 'Find family outside the tree (1)…' });
+        await expect(find.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(menu.locator('[role="menuitem"]', { hasText: 'Extend the houses’ history (1)…' })).toBeVisible();
+        await find.click();
+        await expect.poll(() => fake.posts.map(p => p.body)).toEqual([{ houses: ['A0001'], find: true, preview: true }]);
+        const box = page.locator('#confirm-check-check');
+        await expect(box).toBeChecked();
+        await expect(page.locator('#confirm-ok-btn .research-ai-badge')).toHaveCount(1);
+        await box.uncheck();
+        await expect(page.locator('#confirm-ok-btn .research-ai-badge')).toHaveCount(0);
+        await page.locator('#confirm-ok-btn').click();
+        await expect.poll(() => fake.posts.length).toBe(2);
+        expect(fake.posts[1]).toEqual({ path: 'family', body: { houses: ['A0001'], find: true, check: false } });
+    });
+});
+
+test.describe('Researched from–to (spec 145 T35 §6)', () => {
+    test('"Researched 1845–1902" under Holders, Further back sends dir past and the page says it is being extended', async ({ page }) => {
+        const fake = await setup(page);
+        fake.reply.extend = body => {
+            fake.detail.window = { from: 1845, to: 1902, past: 'more', future: 'more', extending: { dir: body.dir, status: 'queued', task: 'T0310' } };
+            return { status: 200, body: { house: fake.detail, task: 'T0310', made: true, ...WRITE_HEAD } };
+        };
+        await openPage(page);
+        const w = people(page).locator('.hp-win');
+        await expect(w).toContainText('Researched 1845–1902');
+        const back = w.locator('[data-hp-act="extend"][data-dir="past"]');
+        await expect(back).toContainText('Further back');
+        await expect(back.locator('.research-ai-badge')).toHaveCount(1);
+        await expect(w.locator('[data-hp-act="extend"][data-dir="future"]')).toContainText('Further forward');
+        await back.click();
+        await expect.poll(() => fake.posts).toEqual([{ path: 'extend', body: { house: 'A0001', dir: 'past' } }]);
+        await expect(w).toContainText('being extended into the past');
+        await expect(w.locator('[data-hp-act="extend"]')).toHaveCount(0);
+    });
+
+    test('an edge with nothing further: its note and only the other way offered', async ({ page }) => {
+        await setup(page, { detail: detail({ window: { from: 1845, to: 1902, past: 'none', future: 'more' } }) });
+        await openPage(page);
+        const w = people(page).locator('.hp-win');
+        await expect(w).toContainText('Researched 1845–1902 · nothing found earlier');
+        await expect(w.locator('[data-dir="past"]')).toHaveCount(0);
+        await expect(w.locator('[data-dir="future"]')).toBeVisible();
+    });
+
+    test('a town\'s "Extend the houses’ history (n)…" with both ways ticked sends dir both', async ({ page }) => {
+        const fake = await setup(page);
+        fake.reply.extend = body => ({ status: 200, body: body.preview
+            ? { preview: true, houses: ['A0001'], alive: [], skipped: [], tasks: 1, estimate: { minutes: 30, measured: false }, ...WRITE_HEAD }
+            : { tasks: [{ house: 'A0001', task: 'T0311', made: true }], skipped: [], estimate: { minutes: 30, measured: false }, ...WRITE_HEAD } });
+        await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+        await page.locator('.house-town').filter({ hasText: 'Bělokamen' }).first().locator('.house-town-more').click();
+        await page.locator('.context-menu').last().locator('[role="menuitem"]', { hasText: 'Extend the houses’ history (1)…' }).click();
+        await expect(page.locator('#confirm-check-past')).toBeChecked();
+        await expect(page.locator('#confirm-check-future')).not.toBeChecked();
+        expect(fake.posts.map(p => p.body)).toEqual([{ houses: ['A0001'], dir: 'past', preview: true }]);
+        await page.locator('#confirm-check-future').check();
+        // The preview asked again for the new way.
+        await expect.poll(() => fake.posts.map(p => p.body)).toContainEqual({ houses: ['A0001'], dir: 'both', preview: true });
+        // Neither way: the button not usable.
+        await page.locator('#confirm-check-past').uncheck();
+        await expect(page.locator('#confirm-ok-btn')).toBeDisabled();
+        await page.locator('#confirm-check-past').check();
+        await expect(page.locator('#confirm-ok-btn')).toBeEnabled();
+        await page.locator('#confirm-ok-btn').click();
+        await expect.poll(() => fake.posts.filter(p => !p.body.preview).map(p => p.body)).toEqual([{ houses: ['A0001'], dir: 'both' }]);
+    });
+});
+
+test.describe('Outputs and an older research (spec 145 T33–T35)', () => {
+    test('Save HTML: names off the tree in italics with the legend, no detail, label, window or action', async ({ page }, testInfo) => {
+        await setup(page);
+        await openPage(page);
+        await nameBtn(page, 'h2').click();
+        await expect(people(page).locator('tr.hp-dt')).toHaveCount(1);
+        await win(page).locator('.pp-save').click();
+        const dlg = page.locator('#house-save-modal');
+        const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('.house-save-go').click()]);
+        const file = testInfo.outputPath('house.html');
+        await download.saveAs(file);
+        // The page's markup (its stylesheet names every class of the app's page too).
+        const html = (await readFile(file, 'utf8')).replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
+        expect(html).toContain('class="hp-ext hp-ext--out"');
+        expect(html).toContain(LONG);
+        expect(html).toContain('class="pp-legend"');
+        expect(html).toContain('Names in italics');
+        expect(html).toContain('class="hp-cite"');
+        for (const no of ['hp-ext-btn', 'class="hp-dt', 'hp-win', 'maybe family', 'outside the tree ›', 'Researched 1845', 'data-hp-act', 'H0101']) {
+            expect(html, no).not.toContain(no);
+        }
+    });
+
+    test('without house.family and house.window: no label, detail, sentence or ⋯ items; the source numbers stay', async ({ page }) => {
+        await setup(page, { features: [...BASE, ...DECIDE] });
+        await openPage(page);
+        await expect(people(page).locator('a.hp-cite').first()).toBeVisible();
+        await expect(people(page).locator('tr#hp-row-h2 .hp-ext')).toContainText('outside the tree');
+        await expect(people(page).locator('.hp-ext-btn')).toHaveCount(0);
+        await expect(people(page)).not.toContainText('maybe family');
+        await expect(people(page)).not.toContainText('possible relative');
+        await expect(people(page).locator('.hp-win')).toHaveCount(0);
+        await expect(people(page).locator('tr.hp-dt')).toHaveCount(0);
+        await win(page).locator('.pp-more').click();
+        const menu = win(page).locator('.pp-menu');
+        await expect(menu).toBeVisible();
+        await expect(menu.locator('[data-hp-menu="family-find"], [data-hp-menu="extend-past"], [data-hp-menu="extend-future"]')).toHaveCount(0);
+    });
+});
