@@ -17,7 +17,8 @@ import {
 } from '../book-options.js';
 import { buildFamilyBook } from '../book.js';
 import { bookOptionsFromMemory, loadBookMemory, saveBookMemory } from '../book-memory.js';
-import { HOUSE_ID, HOUSE_NOW, LIVING_NAME, SENSITIVE_TEXT, houseResearch, houseTree } from './helpers/house-book-fixture.js';
+import type { HouseResearch } from '../house-bridge.js';
+import { HOUSE_ID, HOUSE_NOW, LIVING_NAME, OLD_HOUSE_ID, SENSITIVE_TEXT, houseResearch, houseTree } from './helpers/house-book-fixture.js';
 
 const HOUSE: BookSelectionSpec = { kind: 'house', place: 'Bělokamen', house: 'čp. 16' };
 
@@ -144,11 +145,61 @@ describe('the Houses chapter in the book: as outputs show a house', () => {
         expect(h16).toContain('<td><i>Radegunda Prouzalová</i>');
         expect(h16).not.toContain('<i>Svatobor');
         expect(h16.match(/Jména kurzívou nejsou v rodokmenu\./g)).toHaveLength(1);
-        expect(h16.indexOf('Jména kurzívou')).toBeGreaterThan(h16.indexOf('</table>'));
-        expect(h16.indexOf('Jména kurzívou')).toBeLessThan(h16.lastIndexOf('<table'));
+        // Under the residents' table, where the italics are (the holders' table above has none).
+        expect(h16.indexOf('Jména kurzívou')).toBeGreaterThan(h16.lastIndexOf('</table>'));
+        expect(h16.indexOf('Jména kurzívou')).toBeGreaterThan(h16.indexOf('<i>Radegunda'));
         expect(ch).not.toContain('mimo strom');
         // The book numbers its own notes: nothing of the house page's numbers.
         for (const cls of ['hp-cite', 'hp-src-', 'hp-sr-n', 'hp-row-']) expect(ch).not.toContain(cls);
+    });
+
+    it('the sentence on the italics once in the chapter, under the first table with a name off the tree (1221)', () => {
+        const SENT = /Jména kurzívou nejsou v rodokmenu\./g;
+        // Na Mlýnku čp. 3 with its own holder and resident off the tree.
+        const mill = (holderOff: boolean): HouseResearch => ({
+            ...houseResearch(), id: 'A0002', key: OLD_HOUSE_ID, place: { key: 'mlynkovice', id: 'L0002', name: 'Mlýnkovice' }, house: '3',
+            name: 'Na Mlýnku', persons: ['P0001'], years: { from: 1790, to: 1890 }, timeline: [], sensitive: [],
+            holders: [
+                ...(holderOff ? [{ id: 'm1', name: 'Drahobor Mlýnkovský', from: '1790', to: '1844', sources: [] }] : []),
+                { id: 'm2', name: 'Svatobor Prouzal', person: 'P0001', from: '1844', to: '1890', sources: [] },
+            ],
+            residents: [{ id: 'm3', name: 'Vlastislava Mlýnkovská', role: 'farmer', from: '1790', to: '1840', sources: [] }],
+        });
+        const run = (of: (id: string) => HouseResearch | null): { ch: string; h16: string; h3: string } => {
+            const ch = chapter(buildFamilyBook(withSources(houseTree()), {
+                ...defaultBookOptions('cs'), selection: { kind: 'tree' }, privacy: 'full',
+                parts: { ...defaultBookOptions('cs').parts, houses: true },
+            }, { dateLabel: 'x', now: HOUSE_NOW, houseResearch: h => of(h.id) }));
+            const at3 = ch.indexOf('Mlýnkovice čp.\u00a03');
+            expect(at3).toBeGreaterThan(0);
+            return { ch, h16: ch.slice(ch.indexOf('Bělokamen čp.\u00a016'), at3), h3: ch.slice(at3) };
+        };
+
+        // Two houses with names off the tree: once, in the first (under its residents' table), none in the second.
+        const both = run(id => (id === HOUSE_ID ? houseResearch() : id === OLD_HOUSE_ID ? mill(true) : null));
+        expect(both.h3).toContain('<i>Drahobor Mlýnkovský</i>');
+        expect(both.h3).toContain('<i>Vlastislava Mlýnkovská</i>');
+        expect(both.ch.match(SENT)).toHaveLength(1);
+        expect(both.h16.match(SENT)).toHaveLength(1);
+        expect(both.h3).not.toMatch(SENT);
+
+        // The first house without a name off the tree: the sentence goes to the second, under its holders' table.
+        const second = run(id => (id === OLD_HOUSE_ID ? mill(true) : null));
+        expect(second.h16).not.toContain('book-house-table');
+        expect(second.ch.match(SENT)).toHaveLength(1);
+        const at = second.h3.search(SENT);
+        expect(at).toBeGreaterThan(second.h3.indexOf('</table>'));
+        expect(at).toBeLessThan(second.h3.lastIndexOf('<table'));
+
+        // Only the residents' table has one: under it.
+        const residents = run(id => (id === OLD_HOUSE_ID ? mill(false) : null));
+        expect(residents.ch.match(SENT)).toHaveLength(1);
+        expect(residents.h3.search(SENT)).toBeGreaterThan(residents.h3.lastIndexOf('</table>'));
+
+        // No name off the tree anywhere: no sentence.
+        const none = run(id => (id === OLD_HOUSE_ID ? { ...mill(false), residents: [] } : null));
+        expect(none.h3).toContain('book-house-table');
+        expect(none.ch).not.toMatch(SENT);
     });
 
     it('nothing protected leaks: the living, the years of the last ~100 years, the sensitive event, the stranger, the location', () => {

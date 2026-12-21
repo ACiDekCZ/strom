@@ -184,6 +184,8 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
         return p && !p.isPlaceholder ? shownName(p) : '';
     };
     let shielded = false;
+    /** The sentence on the names in italics is said once, under the chapter's first table with one (1221). */
+    let outsideSaid = false;
     const houses: string[] = [];
     const seenPictures = new Set<string>();
     for (const e of entries) {
@@ -261,24 +263,27 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
         }
 
         // Holders and residents (the research's): the living as the privacy names them, of the last ~100 years without years.
-        // A name off the tree in italics, one sentence under the chapter's first table (spec 145 T34 §5).
+        // A name off the tree in italics, one sentence under the chapter's first table with one (spec 145 T34 §5, 1221).
         const who = (personId: PersonId | null, name: string, living: boolean): string =>
             personId ? esc(nameOf(personId) || (living ? '' : name)) || '?' : `<i>${esc(name) || '?'}</i>`;
-        const outside = [...out.holders, ...out.residents].some(x => !x.personId)
-            ? `<p class="book-house-note">${esc(B.housesOutside)}</p>` : '';
+        const outsideUnder = (rows: readonly { personId: PersonId | null }[]): string => {
+            if (outsideSaid || !rows.some(x => !x.personId)) return '';
+            outsideSaid = true;
+            return `<p class="book-house-note">${esc(B.housesOutside)}</p>`;
+        };
         if (out.holders.length) {
             const trs = out.holders.map(x => `<tr><td>${who(x.personId, x.item.name, x.living)}${notes.cite(x.item.sources)}</td>`
                 + `<td>${x.noYears ? '' : esc(span(x.item.from, x.item.to))}</td>`
                 + `<td>${x.owned && x.item.how ? esc(P.how[x.item.how]) : ''}</td></tr>`).join('');
             parts.push(`<div class="book-sub">${esc(P.holders)}</div><table class="book-house-table"><thead><tr><th>${esc(P.colHolder)}</th>`
-                + `<th>${esc(P.colWhen)}</th><th>${esc(P.colHow)}</th></tr></thead><tbody>${trs}</tbody></table>${outside}`);
+                + `<th>${esc(P.colWhen)}</th><th>${esc(P.colHow)}</th></tr></thead><tbody>${trs}</tbody></table>${outsideUnder(out.holders)}`);
         }
         if (out.residents.length) {
             const trs = out.residents.map(x => `<tr><td>${who(x.personId, x.item.name, x.living)}${notes.cite(x.item.sources)}</td>`
                 + `<td>${x.item.role ? esc(P.role[x.item.role]) : ''}</td>`
                 + `<td>${x.noYears ? '' : esc(span(x.item.from, x.item.to))}</td></tr>`).join('');
             parts.push(`<div class="book-sub">${esc(P.residents)}</div><table class="book-house-table"><thead><tr><th>${esc(P.colResident)}</th>`
-                + `<th>${esc(P.colRole)}</th><th>${esc(P.colWhen)}</th></tr></thead><tbody>${trs}</tbody></table>${out.holders.length ? '' : outside}`);
+                + `<th>${esc(P.colRole)}</th><th>${esc(P.colWhen)}</th></tr></thead><tbody>${trs}</tbody></table>${outsideUnder(out.residents)}`);
         }
 
         // Of note: one family N years, the numbers, the oldest record (one of the last ~100 years left out).
