@@ -329,6 +329,52 @@ test.describe('Find family outside the tree (spec 145 T34 §4)', () => {
     });
 });
 
+test.describe('German at its widths (spec 145 T33–T35)', () => {
+    test('the ⋯ of a house page and of a Houses window row keep their width with the long note of Find family outside the tree', async ({ page }) => {
+        await setup(page, { detail: detail({ family: false }), viewport: { width: 1440, height: 900 } });
+        await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        await openPage(page);
+        await win(page).locator('.pp-more').click();
+        const item = win(page).locator('.pp-menu [data-hp-menu="family-find"]');
+        await expect(item).toContainText('Familie außerhalb des Stammbaums finden');
+        // The note wraps (it made the menu over 600px wide).
+        expect(await win(page).locator('.pp-menu').evaluate(m => m.getBoundingClientRect().width)).toBeLessThan(420);
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => { window.Strom.UI.closeHousePage(); window.Strom.UI.showHousesWindow({}); });
+        await page.locator('.house-town').filter({ hasText: 'Bělokamen' }).first().locator('.house-more-btn:not(.house-town-more)').first().click();
+        const menu = page.locator('.context-menu').last();
+        await expect(menu.locator('[data-action="family-find"]')).toBeVisible();
+        expect(await menu.evaluate(m => m.getBoundingClientRect().width)).toBeLessThan(420);
+    });
+
+    test('Add to the tree… fits a phone in German: no field, button or line wider than the dialog', async ({ page }) => {
+        await setup(page, { viewport: { width: 390, height: 844 } });
+        await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        await openPage(page);
+        await nameBtn(page, 'r1').click();
+        await people(page).locator('#hp-dt-r1 [data-hp-act="family-add"]').click();
+        const dlg = page.locator('#house-add-modal .house-add-modal[role=dialog]');
+        await expect(dlg).toBeVisible();
+        const josef = await page.evaluate(() =>
+            (window.Strom.DataManager.getAllPersons() as { id: string; refn?: string }[]).find(p => p.refn === 'P0001')!.id);
+        await page.locator('select#house-add-person').selectOption(josef);
+        await page.locator('select#house-add-rel').selectOption('sibling');
+        await expect(page.locator('#house-add-sibling')).toContainText('keine Eltern');
+        const fit = await dlg.evaluate(d => {
+            const box = d.getBoundingClientRect();
+            const wide = Array.from(d.querySelectorAll('input, select, button, .pm-date-hint, .add-tree-srcs li'))
+                .filter(e => e.getBoundingClientRect().width > 0)
+                .filter(e => { const b = e.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; })
+                .map(e => e.id || e.className);
+            return { scroll: d.scrollWidth, client: d.clientWidth, right: box.right, doc: document.documentElement.scrollWidth, wide };
+        });
+        expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+        expect(fit.right).toBeLessThanOrEqual(390);
+        expect(fit.doc).toBeLessThanOrEqual(390);
+        expect(fit.wide).toEqual([]);
+    });
+});
+
 test.describe('Researched from–to (spec 145 T35 §6)', () => {
     test('"Researched 1845–1902" under Holders, Further back sends dir past and the page says it is being extended', async ({ page }) => {
         const fake = await setup(page);

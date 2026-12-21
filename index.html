@@ -36909,6 +36909,10 @@
         .pp-menu-pv-v { white-space: pre; color: var(--text-light); font-weight: 400; }
         /* The house page's ⋯ groups (spec 030 §3). */
         .pp-menu-sep { height: 1px; margin: 4px 6px; background: var(--divider); }
+        /* "Find family outside the tree" (spec 145 T34 §4): its long second line wraps, so the house page's ⋯ and
+           the Houses window row's ⋯ keep their width (in German it made them over 600px wide). */
+        .pp-menu [data-hp-menu="family-find"] .menu-item-note,
+        .context-menu-item[data-action="family-find"] .menu-item-note { max-width: 320px; text-wrap: pretty; }
         /* A page of the family pages (spec 026 §0.8): Save as file, Print and the Family book in the header, ⋯ only on a phone. */
         .pp-is-set .modal--page .pp-head .pp-more { display: none; }
         .modal--page .pp-head .pp-book { font-weight: 500; }
