@@ -4,7 +4,7 @@
  */
 
 import { setResearchOpenLabel } from './research-open-mark.js';
-import { runBusy } from './busy.js';
+import { isBusy, runBusy } from './busy.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { sharedEventTitle, sharedDeleteLines } from '../shared-event-editor.js';
 import { TreeManager } from '../tree-manager.js';
@@ -246,6 +246,8 @@ export const dialogsMethods = uiModule({
                 if (u.confirmHtml !== undefined && okBtn) okBtn.innerHTML = u.confirmHtml;
                 if (u.disabled !== undefined && okBtn) (okBtn as HTMLButtonElement).disabled = u.disabled;
             };
+            // Redraws still under way: OK stays locked until the last one is done (a change during an earlier one is never lost).
+            let redraws = 0;
             for (const c of options?.checkboxes ?? []) {
                 const box = document.getElementById(`confirm-check-${c.id}`) as HTMLInputElement | null;
                 if (!box) continue;
@@ -253,9 +255,11 @@ export const dialogsMethods = uiModule({
                     this.confirmChecks[c.id] = box.checked;
                     const got = options?.onCheck?.(c.id, box.checked);
                     if (!got || typeof (got as Promise<unknown>).then !== 'function') { apply(got as ConfirmCheckUpdate | void); return; }
+                    redraws++;
                     okBtn?.setAttribute('aria-disabled', 'true');
-                    const done = (): void => { okBtn?.removeAttribute('aria-disabled'); };
-                    const wait = okBtn
+                    const done = (): void => { if (--redraws === 0) okBtn?.removeAttribute('aria-disabled'); };
+                    // The busy state is shown once; a redraw that starts while it runs is waited for directly.
+                    const wait = okBtn && !isBusy(okBtn)
                         ? runBusy(okBtn, () => got as Promise<ConfirmCheckUpdate | void>, { label: strings.busy.generic, kind: 'bridge' })
                         : got as Promise<ConfirmCheckUpdate | void>;
                     void wait.then(u => { apply(u); done(); }, done);

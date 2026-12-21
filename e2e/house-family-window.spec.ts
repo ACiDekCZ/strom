@@ -487,10 +487,12 @@ test.describe('Researched from–to (spec 145 T35 §6)', () => {
         await page.locator('#confirm-check-future').check();
         // The preview asked again for the new way.
         await expect.poll(() => fake.posts.map(p => p.body)).toContainEqual({ houses: ['A0001'], dir: 'both', preview: true });
-        // Neither way: the button not usable.
+        // Neither way: the button not usable; both ways again: usable once the previews are in.
         await page.locator('#confirm-check-past').uncheck();
+        await page.locator('#confirm-check-future').uncheck();
         await expect(page.locator('#confirm-ok-btn')).toBeDisabled();
         await page.locator('#confirm-check-past').check();
+        await page.locator('#confirm-check-future').check();
         await expect(page.locator('#confirm-ok-btn')).toBeEnabled();
         await page.locator('#confirm-ok-btn').click();
         await expect.poll(() => fake.posts.filter(p => !p.body.preview).map(p => p.body)).toEqual([{ houses: ['A0001'], dir: 'both' }]);
