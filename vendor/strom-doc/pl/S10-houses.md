@@ -244,6 +244,10 @@ miejscowości według liczby domów, potem według nazwy; w miejscowości domy w
   palcem), z numerem domu, nazwą domu w cudzysłowie, autorem i źródłem oraz ze **Strona domu ›**; powrót z niej
   prowadzi na ten sam kafelek. Duże zdjęcie to własne zdjęcie (najwyżej 1600 px, całe), inaczej zdjęcie badania,
   z którego powstał portret (podgląd 512 px, gdy badanie działa), inaczej portret, najwyżej w podwójnej wielkości.
+- **Nazwa domu** pod kafelkiem otwiera stronę domu nad galerią (także klawiszem Enter). **‹ Galeria domów** przywraca
+  galerię w to samo miejsce z wybranym kafelkiem; **Strona domu ›** z powiększenia też. Kliknięcie zdjęcia dalej je
+  powiększa. Działa także w trybie przeglądania. Zapisana galeria ma nazwy jako tekst (stron domów w niej nie ma);
+  w galerii stron rodu do strony domu prowadzi jego numer.
 - **Drukuj** i **Zapisz HTML:** zapis daje jeden plik z galerią i powiększeniami, bez stron domów („Jeden plik:
   galeria i powiększenia. Stron domów w nim nie ma.”). W drzewie z obrazami tylko do użytku prywatnego okno **Zapisz
   galerię domów** ma przełącznik **Także obrazy prywatne** (domyślnie wyłączony, [S10.7.4](#S10.7.4)).
@@ -269,6 +273,7 @@ miejscowości według liczby domów, potem według nazwy; w miejscowości domy w
 - **Obowiązuje od:** aplikacja 3.40.0
 
 <!-- zdroj: app:6b7c7a19 src/houses-gallery.ts galleryModel (pořadí seznamu Domy, pod prahem za, pohled shora O1, restTowns), galleryZoomSource (vlastní 1600 px, náhled výzkumu 512 px, capTwice), galleryOutputModel (jen domy se stránkou ve výstupu, obrázek houseFilePortrait) · 72e6e9b7 src/ui/houses-gallery-ui.ts (Galerie v hlavičce a u obce, Galerie domů › na stránce domu, zvětšení ‹ › šipky přejetí, Stránka domu ›, walk jen editable, Tisk, Uložit HTML s gallery-private), houses-gallery-html.ts · 5f1cd82a src/family-pages*.ts (PageKind housesGallery, galerie-domu, řádek rejstříku, Galerie domů › na stránce domu, zvětšení v souboru, zoomFamilyPagesGallery) · e24983d1 (telefon: ⋯ obce) · e35425c3 galleryFileModel (outputHouses, protectedHouseIds; prázdná galerie bez restTowns) · 551d27a8 mapa: galleryItemOf, pruh v bublině domu · strings.ts houses.gallery.* (action, title, lede, ledeTown, missing, restTowns, empty, openList, houseLink, saveTitle, saveFile, indexLine), houses.street.walk, houses.portrait.privateOut, familyPages.galleryTitle, townAll · CHANGELOG.cs.md 3.40.0 „Galerie domů“, „Portrét domu na mapě“ · dirigent:spec/145 T29 -->
+<!-- zdroj jméno domu: app:cc1a7c21 src/ui/houses-gallery-ui.ts housesGalleryOpenPage (pageScroll, pageFromName), housesGalleryReturn (stejné místo, vybraná dlaždice, fokus na jméno), .hg-page; src/houses-gallery-html.ts (aplikace odkaz, uložený soubor text, rodinné stránky číslo) · strings.ts houses.gallery.pageOf · dirigent:prace/_drobnosti/app.md ř. 528 -->
 
 <a id="S10.2.4"></a>
 ### S10.2.4 Pokaż: domy przodków, linie, wszystkie domy

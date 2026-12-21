@@ -1704,7 +1704,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Ansichtsmodus · Ansichtsmodus für diesen Stammbaum | Ein Modus des Stammbaums nur zum Lesen: ohne Bearbeiten, Prüfungen und Forschungsaktionen, mit einem Lesedetail der Person statt des Personenmenüs. Die Daten ändern sich nicht; in der eigenen App merkt ihn sich der Stammbaum, die App im Geschenk und eine HTML-Datei mit dem Schalter öffnen sich darin. **Bearbeiten** führt zurück. |
 | pl | Tryb przeglądania · Tryb przeglądania dla tego drzewa | Tryb drzewa tylko do odczytu: bez edycji, kontroli i działań badawczych, ze szczegółem osoby do czytania zamiast menu osoby. Dane się nie zmieniają; we własnej aplikacji pamięta go drzewo, aplikacja w prezencie i plik HTML z przełącznikiem otwierają się w nim. Z powrotem prowadzi **Edytuj**. |
 
-- **Čísla:** [A9.9](cs/A9-using-the-app.md#A9.9), A9.9.1, A9.9.2, A9.9.3, A7.7, A7.9
+- **Čísla:** [A9.9](cs/A9-using-the-app.md#A9.9), A9.9.1, A9.9.2, A9.9.3, A9.9.4, A7.7, A7.9
 
 <a id="family-line"></a>
 ### Rod
@@ -1813,7 +1813,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Hinweisen · Hinweisen… · Für Beschenkte · Zum Ansehen empfohlen (App) | Eine Personenliste, deren Personen auf der Karte und in der Tabelle ein Zeichen mit dem Symbol der Liste tragen, mit einer Notiz der Liste und einer Notiz zur Person. Eine Liste für Beschenkte geht ins Geschenk, und der Ansichtsmodus zeigt sie im Feld Zum Ansehen empfohlen mit einer Führung. |
 | pl | Wyróżniaj · Wyróżnij… · Dla obdarowanych · Polecamy obejrzeć (aplikacja) | Lista osób, których osoby mają na karcie i w Tabeli znacznik z symbolem listy, z notatką listy i notatką do osoby. Lista dla obdarowanych trafia do Prezentu, a tryb przeglądania pokazuje ją w panelu Polecamy obejrzeć z oprowadzaniem. |
 
-- **Čísla:** [A11.11](cs/A11-lists-of-people.md#A11.11), A11.11.1, A11.11.2, A11.11.3, A11.11.4, A11.11.5, A7.9.3, A7.9.4, A9.9.3
+- **Čísla:** [A11.11](cs/A11-lists-of-people.md#A11.11), A11.11.1, A11.11.2, A11.11.3, A11.11.4, A11.11.5, A11.11.6, A7.9.3, A7.9.4, A9.9.3, A9.9.4
 
 <a id="archive-scans-family-photos"></a>
 ### Skeny z archivů, rodinné fotky a originály

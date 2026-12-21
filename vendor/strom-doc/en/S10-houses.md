@@ -254,6 +254,10 @@ towns by the number of houses, then by name; within a town the houses in the lis
   number, the house name in quotation marks, the author and source, and **House page ›**; going back from it leads to
   the same tile. The large picture is an own photo (at most 1600 px, whole), otherwise the research's picture the
   portrait was made from (a 512 px preview when the research runs), otherwise the portrait, at most at twice its size.
+- **House name** under a tile opens the house page over the gallery (also with the Enter key). **‹ House gallery**
+  returns the gallery to the same place with the tile selected; so does **House page ›** from the enlargement. A
+  click on the picture still enlarges it. This holds in view mode too. A saved gallery has the names as text (the
+  house pages are not in it); in the family pages' gallery the house number leads to the house page.
 - **Print** and **Save HTML:** saving gives one file with the gallery and the enlargements, without house pages (“One
   file: the gallery and its enlargements. The house pages are not in it.”). In a tree with pictures for private use
   only, the dialog **Save house gallery** has the switch **Also private pictures** (off by default,
@@ -281,6 +285,7 @@ towns by the number of houses, then by name; within a town the houses in the lis
 - **Since:** app 3.40.0
 
 <!-- zdroj: app:6b7c7a19 src/houses-gallery.ts galleryModel (pořadí seznamu Domy, pod prahem za, pohled shora O1, restTowns), galleryZoomSource (vlastní 1600 px, náhled výzkumu 512 px, capTwice), galleryOutputModel (jen domy se stránkou ve výstupu, obrázek houseFilePortrait) · 72e6e9b7 src/ui/houses-gallery-ui.ts (Galerie v hlavičce a u obce, Galerie domů › na stránce domu, zvětšení ‹ › šipky přejetí, Stránka domu ›, walk jen editable, Tisk, Uložit HTML s gallery-private), houses-gallery-html.ts · 5f1cd82a src/family-pages*.ts (PageKind housesGallery, galerie-domu, řádek rejstříku, Galerie domů › na stránce domu, zvětšení v souboru, zoomFamilyPagesGallery) · e24983d1 (telefon: ⋯ obce) · e35425c3 galleryFileModel (outputHouses, protectedHouseIds; prázdná galerie bez restTowns) · 551d27a8 mapa: galleryItemOf, pruh v bublině domu · strings.ts houses.gallery.* (action, title, lede, ledeTown, missing, restTowns, empty, openList, houseLink, saveTitle, saveFile, indexLine), houses.street.walk, houses.portrait.privateOut, familyPages.galleryTitle, townAll · CHANGELOG.cs.md 3.40.0 „Galerie domů“, „Portrét domu na mapě“ · dirigent:spec/145 T29 -->
+<!-- zdroj jméno domu: app:cc1a7c21 src/ui/houses-gallery-ui.ts housesGalleryOpenPage (pageScroll, pageFromName), housesGalleryReturn (stejné místo, vybraná dlaždice, fokus na jméno), .hg-page; src/houses-gallery-html.ts (aplikace odkaz, uložený soubor text, rodinné stránky číslo) · strings.ts houses.gallery.pageOf · dirigent:prace/_drobnosti/app.md ř. 528 -->
 
 <a id="S10.2.4"></a>
 ### S10.2.4 Show: ancestors' houses, lines, all houses

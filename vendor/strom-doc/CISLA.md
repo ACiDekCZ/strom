@@ -60,6 +60,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R3.4.4 | R3-verification-and-citation.md | výzkum 1.31.0 | platí | Rozdělení starých umístění: náhled, zapíše člověk | Splitting older locators: a preview, the person writes it | Ältere Fundstellen aufteilen: Vorschau, der Mensch schreibt | Podział starszych lokalizacji: podgląd, zapisuje człowiek |
 | R3.4.5 | R3-verification-and-citation.md | výzkum 1.34.0 | koncept | Pořadí citací údaje a hlavní citace | The order of a fact's citations and the main citation | Reihenfolge der Zitate einer Angabe und Hauptzitat | Kolejność cytatów faktu i cytat główny |
 | R3.4.6 | R3-verification-and-citation.md | výzkum 1.34.0 | koncept | Citace odebraná uživatelem | A citation the user removed | Vom Benutzer entferntes Zitat | Cytat usunięty przez użytkownika |
+| R3.4.7 | R3-verification-and-citation.md | výzkum 1.45.0 | platí | Pramen vede na snímek svého zápisu | A source leads to the image of its entry | Die Quelle führt zum Bild ihres Eintrags | Źródło prowadzi do skanu swojego wpisu |
 | R3.5 | R3-verification-and-citation.md | výzkum 1.0.0 | platí | Slepé druhé čtení | A blind second reading | Blinde zweite Lesung | Ślepy drugi odczyt |
 | R3.5.1 | R3-verification-and-citation.md | výzkum 1.12.0, aplikace 3.9.0 | platí | Přepisy a čtení z aplikace | Transcriptions and readings from the app | Abschriften und Lesungen aus der App | Transkrypcje i odczyty z aplikacji |
 | R3.5.2 | R3-verification-and-citation.md | výzkum 1.29.0, aplikace 3.25.0 | platí | Kdy pramen přečetl uživatel | When the user has read a source | Wann der Benutzer eine Quelle gelesen hat | Kiedy źródło przeczytał użytkownik |
@@ -560,6 +561,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A9.9.1 | A9-using-the-app.md | aplikace 3.33.0 | platí | Co zůstává ke čtení | What stays to read | Was zum Lesen bleibt | Co zostaje do czytania |
 | A9.9.2 | A9-using-the-app.md | aplikace 3.33.0 | platí | Zapnout a vypnout | Turning it on and off | Ein- und ausschalten | Włączanie i wyłączanie |
 | A9.9.3 | A9-using-the-app.md | aplikace 3.33.0 | platí | Dárek a soubor HTML v režimu prohlížení | A gift and an HTML file in view mode | Geschenk und HTML-Datei im Ansichtsmodus | Prezent i plik HTML w trybie przeglądania |
+| A9.9.4 | A9-using-the-app.md | aplikace 3.40.0 | platí | Úvod obdarovaného | The recipient's introduction | Einstieg der beschenkten Person | Wprowadzenie dla obdarowanego |
 | A9.10 | A9-using-the-app.md | aplikace 3.36.0 | platí | Hledání ve stromu | Search of the tree | Suche im Stammbaum | Wyszukiwanie w drzewie |
 | A9.10.1 | A9-using-the-app.md | aplikace 3.36.0 | platí | Panel Výsledky hledání | The panel Search results | Panel Suchergebnisse | Panel Wyniki wyszukiwania |
 | A9.10.2 | A9-using-the-app.md | aplikace 3.36.0 | platí | Kam vede výsledek | Where a result leads | Wohin ein Ergebnis führt | Dokąd prowadzi wynik |
@@ -607,6 +609,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A11.11.3 | A11-lists-of-people.md | aplikace 3.39.0 | platí | Značka na kartičce, bublina a panel | The mark on the card, the bubble and the panel | Das Zeichen auf der Karte, die Blase und das Panel | Znacznik na karcie, dymek i panel |
 | A11.11.4 | A11-lists-of-people.md | aplikace 3.39.0 | platí | Upozornění v Tabulce | Highlights in the Table | Hinweise in der Tabelle | Wyróżnienia w Tabeli |
 | A11.11.5 | A11-lists-of-people.md | aplikace 3.39.0 | platí | Doporučujeme prohlédnout: režim prohlížení a Dárek | Recommended to look at: view mode and the Gift | Zum Ansehen empfohlen: Ansichtsmodus und Geschenk | Polecamy obejrzeć: tryb przeglądania i Prezent |
+| A11.11.6 | A11-lists-of-people.md | aplikace 3.40.0 | platí | Prohlídka po seznamech a pokračování | The tour by list and continuing | Führung nach Listen und Fortsetzen | Oprowadzanie po listach i kontynuacja |
 | A11.12 | A11-lists-of-people.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Seznam od agenta | A list from the agent | Eine Liste vom Agenten | Lista od agenta |
 | A11.12.1 | A11-lists-of-people.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Zadání a úkol ve frontě výzkumu | The brief and the task in the research queue | Der Auftrag und die Aufgabe in der Warteschlange der Forschung | Zlecenie i zadanie w kolejce badania |
 | A11.12.2 | A11-lists-of-people.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Návrhy agenta: Ke kontrole a Potvrdit | The agent's proposals: To check and Confirm | Vorschläge des Agenten: Zu prüfen und Bestätigen | Propozycje agenta: Do sprawdzenia i Potwierdź |
@@ -646,6 +649,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S1.4.1 | S1-connecting-app-and-research.md | aplikace 3.31.0, výzkum 1.30.0 | platí | Strom hned, fotky přibývají | The tree at once, the photos follow | Der Stammbaum sofort, die Fotos folgen | Drzewo od razu, zdjęcia dochodzą |
 | S1.4.2 | S1-connecting-app-and-research.md | aplikace 3.31.0 | platí | Výstupy čekají na fotky | Outputs wait for the photos | Ausgaben warten auf die Fotos | Wydruki i pliki czekają na zdjęcia |
 | S1.5 | S1-connecting-app-and-research.md | aplikace 3.9.0 | platí | Když výzkum neběží nebo spojení nejde | When the research is not running or the connection fails | Wenn die Forschung nicht läuft oder die Verbindung nicht geht | Gdy badanie nie działa albo połączenie się nie udaje |
+| S1.5.1 | S1-connecting-app-and-research.md | výzkum 1.45.0 | platí | Zápis aplikace, když výzkum zapisuje jiný | A write of the app while the research writes another | Ein Schreiben der App, während die Forschung ein anderes schreibt | Zapis aplikacji, gdy badanie zapisuje inny |
 | S1.6 | S1-connecting-app-and-research.md | aplikace 3.9.0, výzkum 1.12.0 | platí | Starší a novější verze | Older and newer versions | Ältere und neuere Versionen | Starsze i nowsze wersje |
 | S1.7 | S1-connecting-app-and-research.md | aplikace 3.13.1 | platí | Více výzkumů na jednom počítači | Several researches on one computer | Mehrere Forschungen auf einem Computer | Kilka badań na jednym komputerze |
 | S1.8 | S1-connecting-app-and-research.md | aplikace 3.0.0 | platí | Data zůstávají na počítači | Data stay on the computer | Die Daten bleiben auf dem Computer | Dane zostają na komputerze |
