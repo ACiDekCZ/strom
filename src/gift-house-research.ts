@@ -12,10 +12,10 @@
  */
 
 import type { HouseId, PersonId, StromData } from './types.js';
-import type { HouseHolder, HouseLookImage, HouseResearch, HouseResident } from './house-bridge.js';
+import type { HouseEvent, HouseHolder, HouseLookImage, HouseResearch, HouseResident } from './house-bridge.js';
 import type { HistoryPayload } from './history.js';
 import { collectHouses } from './houses.js';
-import { houseOutputFilter, housePrivacyContext, houseStoryForOutput } from './house-privacy.js';
+import { houseOutputFilter, housePrivacyContext, houseRowPerson, houseStoryForOutput, houseStoryNamesLiving } from './house-privacy.js';
 import { isStoredHousePicture } from './house-stored-pictures.js';
 import type { GiftSettings } from './gift-tree.js';
 
@@ -43,7 +43,7 @@ export interface GiftHouseResearchOptions {
     privatePictures?: boolean;
     /** The pictures the research keeps, read from it: sha → data URL; one not here goes out as none. */
     stored?: ReadonlyMap<string, string> | null;
-    /** The living the package protects: never a holder or resident of a house in the file. */
+    /** The living of the whole tree the package does not show in full (giftShieldedLivingIds): never a holder or resident of a house in the file. */
     shielded?: ReadonlySet<PersonId> | null;
     /**
      * The sender's whole tree: who is living is judged by it (the package's protection may have taken a living
@@ -52,7 +52,42 @@ export interface GiftHouseResearchOptions {
     whole?: StromData;
 }
 
-const withoutYears = <T extends HouseHolder | HouseResident>(item: T): T => {
+type HouseRow = HouseHolder | HouseResident;
+
+/** What of a row a reader of an output sees; the rest is the research's work (hypotheses, candidates, who linked it). */
+const ROW_FIELDS = ['id', 'name', 'person', 'from', 'to', 'how', 'certainty', 'role', 'sources', 'origin'] as const;
+const EVENT_FIELDS = ['id', 'kind', 'date', 'text', 'certainty', 'sources', 'origin'] as const satisfies readonly (keyof HouseEvent)[];
+
+/** `item` with only the `fields` it has. */
+function picked<T extends object>(item: T, fields: readonly string[]): T {
+    const from = item as Record<string, unknown>;
+    return structuredClone(Object.fromEntries(fields.filter(f => from[f] !== undefined).map(f => [f, from[f]]))) as T;
+}
+
+/**
+ * The research's results of the houses as every part of a gift gets them (its app, pages and book; 1222): no holder
+ * or resident who is one of `shielded` – by the research's id or by the row taken into the tree, looked up in the
+ * sender's `whole` tree, as the package's own data have neither the ids nor the links of the people they protect –,
+ * no working fields of a row, and no story naming a living person of the tree unless the package says so.
+ */
+export function giftProtectedHouseResearch(research: ReadonlyMap<HouseId, HouseResearch>, opts: {
+    whole: StromData; shielded: ReadonlySet<PersonId>; now: Date; houseStoriesLiving?: boolean;
+}): Map<HouseId, HouseResearch> {
+    const ctx = housePrivacyContext(opts.whole, opts.now);
+    const out = new Map<HouseId, HouseResearch>();
+    for (const [id, r] of research) {
+        const rows = <T extends HouseRow>(list: readonly T[]): T[] => list.filter(item => {
+            const person = houseRowPerson(opts.whole, id, ctx, item);
+            return !person || !opts.shielded.has(person);
+        }).map(item => picked(item, ROW_FIELDS));
+        const { story, ...rest } = r;
+        const storyOut = story && (opts.houseStoriesLiving || !houseStoryNamesLiving(r, ctx)) ? { story } : {};
+        out.set(id, { ...rest, holders: rows(r.holders ?? []), residents: rows(r.residents ?? []), ...storyOut });
+    }
+    return out;
+}
+
+const withoutYears = <T extends HouseRow>(item: T): T => {
     const { from: _f, to: _t, ...rest } = item;
     return rest as T;
 };
@@ -65,18 +100,20 @@ const withoutYears = <T extends HouseHolder | HouseResident>(item: T): T => {
 export function giftHouseResearchSnapshot(data: StromData, research: ReadonlyMap<HouseId, HouseResearch> | null | undefined,
     opts: GiftHouseResearchOptions): Pick<GiftResearchEnvelope, 'houses' | 'pictures'> {
     if (!research?.size) return {};
-    const ctx = housePrivacyContext(opts.whole ?? data, opts.now);
+    const whole = opts.whole ?? data;
+    const ctx = housePrivacyContext(whole, opts.now);
+    const clean = giftProtectedHouseResearch(research, {
+        whole, shielded: opts.shielded ?? new Set(), now: opts.now, ...(opts.houseStoriesLiving ? { houseStoriesLiving: true } : {}),
+    });
     const houses: Record<string, HouseResearch> = {};
     const pictures: Record<string, string> = {};
     const stored = new Map([...(opts.stored ?? new Map<string, string>())].map(([k, v]) => [k.toLowerCase(), v]));
     for (const house of collectHouses(data)) {
-        const r = research.get(house.id);
+        const r = clean.get(house.id);
         if (!r) continue;
         const out = houseOutputFilter(house, r, data, opts.now, ctx, opts.houseLocations === false ? { location: false } : {});
-        const keep = <T extends HouseHolder | HouseResident>(list: { item: T; personId: PersonId | null; noYears: boolean }[]): T[] =>
-            list.filter(h => !(h.personId && opts.shielded?.has(h.personId)))
-                .map(h => h.noYears ? withoutYears(h.item) : structuredClone(h.item));
-        const story = houseStoryForOutput(r, opts.houseStoriesLiving ? null : ctx);
+        const keep = <T extends HouseRow>(list: { item: T; noYears: boolean }[]): T[] => list.map(h => h.noYears ? withoutYears(h.item) : h.item);
+        const story = houseStoryForOutput(r);
         const image = (im: HouseLookImage): HouseLookImage | null => {
             if (opts.pictures === false) return null;
             if (im.private && !opts.privatePictures) return null;
@@ -91,7 +128,7 @@ export function giftHouseResearchSnapshot(data: StromData, research: ReadonlyMap
         const look = r.look && (r.look.text || images.length) ? { ...r.look, images } : undefined;
         // The location only as the output shows it: the package's switch and the house's own hiding (privacy.ts).
         const location = out.location && r.location ? { ...r.location } : undefined;
-        const timeline = out.timeline.map(e => structuredClone(e));
+        const timeline = out.timeline.map(e => picked(e, EVENT_FIELDS));
         const holders = keep(out.holders);
         const residents = keep(out.residents);
         if (!location && !timeline.length && !holders.length && !residents.length && !look && !story) continue;
@@ -128,7 +165,7 @@ export interface GiftAppResearchOptions {
     webPhotos: boolean;
     /** The research's history layer read for the package; none: no history in the file. */
     history: HistoryPayload | null;
-    /** The living the package protects. */
+    /** The living of the whole tree the package does not show in full (giftShieldedLivingIds). */
     shielded: ReadonlySet<PersonId>;
     /** The sender's whole tree (who is living, GiftHouseResearchOptions.whole). */
     whole?: StromData;

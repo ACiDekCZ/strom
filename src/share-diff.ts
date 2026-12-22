@@ -1040,8 +1040,8 @@ export function shareReplySummary(tree: StromData, incoming: StromData, base: St
 const ID_LIST_FIELDS = new Set(['parentIds', 'childIds', 'partnerships', 'sourceIds', 'divorceSourceIds', 'nameVariants']);
 /** Fields holding lists of records with their own id: applied per record. */
 const RECORD_LIST_FIELDS = new Set(['events', 'attachments', 'participants']);
-/** Plain maps (parentRelTypes): applied per key. */
-const MAP_FIELDS = new Set(['parentRelTypes', 'nameFormKinds']);
+/** Plain maps (parentRelTypes; a house's `links`, which a share carries without the living it protects): applied per key. */
+const MAP_FIELDS = new Set(['parentRelTypes', 'nameFormKinds', 'links']);
 
 type Obj = Record<string, unknown>;
 

@@ -25,7 +25,7 @@ import {
 } from './lineage.js';
 import { extractSubtree } from './subtree.js';
 import {
-    applyHouseLocations, applyPrivatePictures, cutOutside, inferBirthUpperBounds, isLivingPerson,
+    applyHouseLocations, applyPrivatePictures, cutOutside, inferBirthUpperBounds, isLivingPerson, livingPersonIds,
     type DeceasedDetails, type LivingSensitive, type PrivacyMode,
 } from './privacy.js';
 import { stripMedia } from './attachments.js';
@@ -679,6 +679,22 @@ function protectedLivingIn(sub: StromData, cut: GiftCut, privacy: GiftPrivacy, c
     for (const p of Object.values(sub.persons)) {
         if (!p.isPlaceholder && !full.has(p.id) && isLivingPerson(p, currentYear, bounds)) out.add(p.id);
     }
+    return out;
+}
+
+/**
+ * The living the package names nowhere in the rows of its houses (spec 093 K6.2, 1222): every living person of the
+ * whole tree not in the gift in full, so also those outside the cut (whatever `others` is) – judged by the whole tree
+ * and, as the protection of the cut judges them, by the cut's own.
+ */
+export function giftShieldedLivingIds(
+    source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
+): Set<PersonId> {
+    const sub = giftCutData(source, cut);
+    const out = protectedLivingIn(sub, cut, privacy, currentYear);
+    const full = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
+    const shown = (id: PersonId): boolean => !!sub.persons[id] && (privacy.others === 'full' || full.has(id));
+    for (const id of livingPersonIds(dataOf(source), currentYear)) if (!shown(id)) out.add(id);
     return out;
 }
 

@@ -26,13 +26,13 @@
 
 import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, Source, SourceExcerpt, StromData } from './types.js';
 import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
-import { giftAppResearch, type GiftResearchEnvelope } from './gift-house-research.js';
+import { giftAppResearch, giftProtectedHouseResearch, type GiftResearchEnvelope } from './gift-house-research.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
+    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShieldedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
     type GiftCardLook, type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
@@ -708,13 +708,20 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 giftStart: names.start,
                 ...((r) => Object.keys(r).length ? { giftResearch: r } : {})(giftAppResearch(appRefs, houseResearch, houseStored, {
                     now, settings, webPhotos, history: history?.payload ?? null, whole,
-                    shielded: giftProtectedLivingIds(input.data, settings.cut, settings.privacy, now.getFullYear()),
+                    shielded: giftShieldedLivingIds(input.data, settings.cut, settings.privacy, now.getFullYear()),
                 })),
             });
             await put(names.app, blob, 'app');
             blob = null;
             end();
         }
+
+        // The pages and the book print the rows and the story from their own protected data, which know neither the ids
+        // nor the links of the people they protect: the living of the sender's whole tree go here (1222).
+        const pageResearch = houseResearch?.size && (parts.pages || parts.book) ? giftProtectedHouseResearch(houseResearch, {
+            whole, shielded: giftShieldedLivingIds(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
+            now, ...(settings.houseStoriesLiving ? { houseStoriesLiving: true } : {}),
+        }) : null;
 
         // The cuts of the map of the houses (spec 145 T10): pictures in the pages and the book, unless the package
         // leaves the locations out; none (offline, no consent to the map, an error): the locations in words.
@@ -738,7 +745,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(marks ? { marks } : {}),
                 ...(settings.houseLocations === false ? { houseLocations: false } : {}),
                 ...(houseShots?.size ? { houseMapShots: houseShots } : {}),
-                ...(houseResearch?.size ? { houseResearch } : {}),
+                ...(pageResearch?.size ? { houseResearch: pageResearch } : {}),
                 ...(webPhotos ? {} : { webPhotos: false }),
                 ...(houseStored?.size ? { houseStoredPictures: houseStored } : {}),
                 // A house's story naming a living person only when the package says so (spec 145 T8; off by default).
@@ -817,7 +824,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(marks ? { marks } : {}),
                 ...(history ? { hasHistory: true, personHistory } : {}),
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
-                ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
+                ...(pageResearch?.size ? { houseResearch: (house: { id: HouseId }) => pageResearch?.get(house.id) ?? null } : {}),
                 ...(webPhotos ? {} : { webPhotos: false }),
                 ...(houseStored?.size ? { houseStoredPicture: (sha: string) => houseStored?.get(sha.toLowerCase()) ?? null } : {}),
                 ...(env.bookFanLook ? { fanLook: env.bookFanLook } : {}),

@@ -878,7 +878,20 @@ export function housesFor(part: StromData, houses: Readonly<Record<HouseId, Hous
     const ids = houseIdsOf(part);
     const out: Record<HouseId, HouseUserData> = {};
     for (const [id, entry] of Object.entries(houses)) if (ids.has(id)) out[id] = structuredClone(entry);
+    // A row taken into the tree as a person left behind has no link here.
+    dropHouseLinks(out, person => !part.persons[person]);
     return Object.keys(out).length ? out : undefined;
+}
+
+/** The houses' links of rows (HouseUserData.links) to people `gone` says of; an entry with nothing left goes too. Mutates. */
+export function dropHouseLinks(houses: Record<HouseId, HouseUserData>, gone: (person: PersonId) => boolean): void {
+    for (const [id, entry] of Object.entries(houses)) {
+        if (!entry.links) continue;
+        for (const [row, link] of Object.entries(entry.links)) if (gone(link.person)) delete entry.links[row];
+        if (Object.keys(entry.links).length) continue;
+        delete entry.links;
+        if (!Object.keys(entry).length) delete houses[id];
+    }
 }
 
 /** A row of the research's houses as the moving of old keys reads it (`GET /houses`: id, key, other keys). */

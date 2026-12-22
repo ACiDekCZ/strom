@@ -39,6 +39,28 @@ export interface HousePrivacyContext {
     recent: (id: PersonId) => boolean;
     /** The tree's person of a research's person ref (P…), or null. */
     personOfRef: (ref: string | undefined) => PersonId | null;
+    /**
+     * The tree's person a row of a house was taken into the tree as (HouseUserData.links), in the data the context is
+     * built from: found also when the output's own data lost the link or the person with its protection.
+     */
+    linkedRow: (houseId: string, rowId: string) => PersonId | null;
+}
+
+/** The person a row of a house is linked to in `data`; the houses joined with it by hand (`merged`, either side) are it too. */
+function linkedRowPerson(data: StromData, houseId: string, rowId: string): PersonId | null {
+    const user = data.houses ?? {};
+    const own = user[houseId as HouseId]?.links?.[rowId];
+    if (own && data.persons[own.person]) return own.person;
+    const apart = (a: string, b: string): boolean => !!user[a as HouseId]?.split?.includes(b as HouseId) || !!user[b as HouseId]?.split?.includes(a as HouseId);
+    const seen = new Set<string>([houseId]);
+    for (const id of seen) {
+        const link = user[id as HouseId]?.links?.[rowId];
+        if (link && data.persons[link.person]) return link.person;
+        for (const [other, entry] of Object.entries(user)) {
+            if (!seen.has(other) && (entry.merged?.includes(id as HouseId) || user[id as HouseId]?.merged?.includes(other as HouseId)) && !apart(id, other)) seen.add(other);
+        }
+    }
+    return null;
 }
 
 export function housePrivacyContext(data: StromData, now: Date): HousePrivacyContext {
@@ -80,19 +102,22 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
             }
             return refs.get(ref) ?? null;
         },
+        linkedRow: (houseId, rowId) => linkedRowPerson(data, houseId, rowId),
     };
 }
 
 /**
  * The tree's person a holder's or a resident's row of a house is: the research's person (P…), else the person the
  * row was taken into the tree as ("Add to the tree…", HouseUserData.links, spec 145 T34 §3) while the tree has them.
+ * An output's `data` may have lost the link with its protection: then the link of the context's own data (`linkedRow`),
+ * the person not in `data` when the output leaves them out.
  */
-export function houseRowPerson(data: StromData, houseId: string, ctx: Pick<HousePrivacyContext, 'personOfRef'>,
+export function houseRowPerson(data: StromData, houseId: string, ctx: Pick<HousePrivacyContext, 'personOfRef'> & Partial<Pick<HousePrivacyContext, 'linkedRow'>>,
     item: Pick<HouseHolder | HouseResident, 'id' | 'person'>): PersonId | null {
     const own = ctx.personOfRef(item.person);
     if (own) return own;
     const link = data.houses?.[houseId as HouseId]?.links?.[item.id];
-    return link && data.persons[link.person] ? link.person : null;
+    return link && data.persons[link.person] ? link.person : ctx.linkedRow?.(houseId, item.id) ?? null;
 }
 
 /** One of the house's people as an output shows them. */

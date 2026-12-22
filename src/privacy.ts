@@ -13,7 +13,7 @@ import { StromData, Person, PersonId, Partnership, SourceExcerpt, type EventPart
 import { strings } from './strings.js';
 import { safeHttpUrl } from './validation.js';
 import { latestYearOf, yearOf } from './dates.js';
-import { collectHouses } from './houses.js';
+import { collectHouses, dropHouseLinks } from './houses.js';
 import { houseKey } from './places.js';
 import { forgetHiddenImports } from './import-origin.js';
 import { tidyShares } from './shared-events.js';
@@ -1132,6 +1132,11 @@ export function applyLivingPrivacy(
     const shown = new Set([...living].filter(id => (mode === 'full' || fullIds.has(id)) && !recent?.has(id)));
     const obscured = new Set([...living].filter(id => !shown.has(id)));
     for (const id of recent ?? []) obscured.add(id);
+    // A row of a house taken into the tree says who lived there: no link to someone the output protects.
+    if (copy.houses) {
+        dropHouseLinks(copy.houses, id => obscured.has(id));
+        if (!Object.keys(copy.houses).length) delete copy.houses;
+    }
     const sensitive = options.sensitive;
     const othersSensitive = mode === 'full' ? options.othersSensitive : undefined;
     const dead = options.dead;

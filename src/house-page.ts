@@ -969,6 +969,8 @@ function holderName(c: Ctx, item: HouseHolder | HouseResident, personId: PersonI
         // The file names the living as its privacy does (from the tree), never by the research's name.
         const html = personHtml(c, personId, living && c.out ? '' : item.name);
         if (html) return html + citeMarksHtml(c, item.sources) + linkedMarkHtml(c, item);
+        // A living person the file's tree does not name: nor by the research's name.
+        if (living && c.out) return `?${citeMarksHtml(c, item.sources)}`;
     }
     // An output in italics, one legend above the tables (spec 145 T34 §5); the app keeps the label.
     if (c.out) return `<span class="hp-ext hp-ext--out">${esc(item.name)}</span>${citeMarksHtml(c, item.sources)}`;
