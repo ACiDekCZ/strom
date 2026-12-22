@@ -19,7 +19,7 @@ import {
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { isMobile, MQ_PHONE_BAR, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
-import { coupleStories } from '../story-text.js';
+import { personHasStory } from '../story-text.js';
 import { closeStatusTip, openPanelTip, statusTipTrigger } from './status-tip.js';
 import { selectionGroup } from './view-selection-ui.js';
 import { shownName } from '../person-name.js';
@@ -810,7 +810,7 @@ export const personListAlertMethods = uiModule({
                 + (folded ? `<div class="ua-tour-notes">${folded}</div>` : '');
             // To read on: the person's detail, their story when they have one (no editing here).
             const acts = [`<button type="button" class="st-link" data-tour="person">${esc(a.openPerson)}</button>`];
-            if (p.story?.text?.trim() || coupleStories(DataManager.getData(), p).length) {
+            if (personHasStory(DataManager.getData(), p)) {
                 acts.push(`<button type="button" class="st-link" data-tour="story">${esc(strings.story.readerTitle)}</button>`);
             }
             // The last step of a file opened in view mode: "What else works here ›" back to the recipient's start (1221 §2).

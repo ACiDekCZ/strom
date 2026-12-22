@@ -78,6 +78,21 @@ export function coupleStories(data: StromData, person: Person): Partnership[] {
         .filter((u): u is Partnership => !!u?.story?.text?.trim()), person.id);
 }
 
+/**
+ * The texts told about the person: the own story and each story of the
+ * person's couples (Partnership.story), empty ones left out. The one answer to
+ * "has a story" for the lists of people: conditions, highlights, summary.
+ */
+export function personStoryTexts(data: StromData, person: Person): string[] {
+    return [person.story, ...person.partnerships.map(id => data.partnerships[id]?.story)]
+        .map(s => s?.text ?? '').filter(text => !!text.trim());
+}
+
+/** Whether the person has a story: an own one or one of any of the person's couples. */
+export function personHasStory(data: StromData, person: Person): boolean {
+    return personStoryTexts(data, person).length > 0;
+}
+
 /** How many story chapters the person has: the own story and one per couple's story. */
 export function personStoryChapterCount(data: StromData, person: Person): number {
     return (person.story?.text?.trim() ? 1 : 0) + coupleStories(data, person).length;

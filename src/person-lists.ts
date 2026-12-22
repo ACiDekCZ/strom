@@ -21,6 +21,7 @@ import { parseFlexDate } from './dates.js';
 import { imageLoads } from './image-loads.js';
 import { personEvidence, unionsByPerson } from './evidence-level.js';
 import { shownName } from './person-name.js';
+import { personHasStory } from './story-text.js';
 import { getCurrentLanguage, strings, type Language } from './strings.js';
 import { inLine, researchLinesOf } from './ui/table-view/table-research.js';
 import { buildTableModel, rowsOf, type TableModel } from './ui/table-view/table-model.js';
@@ -428,7 +429,7 @@ export function listSummary(index: LineageIndex, list: PersonList, env: ListEnv 
         // A portrait on its way is the person's photo (spec 116 §5).
         if (p.photo || imageLoads.onItsWay(`person:${p.id}:photo`)) s.withPhoto++;
         if ((personEvidence(p, data, unions)?.sources ?? 0) > 0) s.withCitation++; else s.noCite++;
-        if (p.story?.text?.trim()) s.withStory++;
+        if (personHasStory(data, p)) s.withStory++;
         if (!done.has(id)) left++;
     }
     if (list.checklist && !listIsAuto(list)) s.left = left;

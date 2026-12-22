@@ -25,6 +25,7 @@ import type {
 } from './types.js';
 import { FAMILY_PRESETS, familyPresetOf, familySet, partnersOf, rodLabels, type LineageIndex, type RodId } from './lineage.js';
 import { parseFlexDate, formatFlexDate } from './dates.js';
+import { personHasStory, personStoryTexts } from './story-text.js';
 import { placeKey, townOfPlace } from './places.js';
 import { collectHouses, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
 import { geoOfKey } from './live-follow-map.js';
@@ -527,7 +528,7 @@ function hasTest(index: LineageIndex, env: ListEnv, what: RuleHasWhat, have: boo
         case 'parents': return is(row => row.person.parentIds.some(id => !!realPerson(data, id)));
         case 'partner': return is(row => partnersOf(data, row.person.id).some(id => !!realPerson(data, id)));
         case 'children': return is(row => row.person.childIds.some(id => !!realPerson(data, id)));
-        case 'story': return is(row => !!row.person.story?.text?.trim());
+        case 'story': return is(row => personHasStory(data, row.person));
         case 'note': return is(row => !!row.person.notes?.trim());
         case 'material': {
             const media = memo(index, 'media', () => personMediaIndex(data));
@@ -653,7 +654,7 @@ function computeCond(index: LineageIndex, cond: RuleCond, env: ListEnv, st: Eval
         case 'text': {
             const q = foldText(cond.p.query.trim());
             const where = cond.p.where;
-            return byPerson(data, p => (where !== 'note' && foldText(p.story?.text ?? '').includes(q))
+            return byPerson(data, p => (where !== 'note' && personStoryTexts(data, p).some(text => foldText(text).includes(q)))
                 || (where !== 'story' && foldText(p.notes ?? '').includes(q)));
         }
         case 'added':
