@@ -29,12 +29,12 @@ import {
     housePortraitCandidates, type HousePortraitCandidate, type HousePortraitCandidates, type HousePortraitMaterialFile,
 } from '../house-portrait-candidates.js';
 import { cachedMaterialList, fileUrl } from '../materials.js';
-import { housePanoramaLinks, housePersonPoint, pictureSrc } from '../house-page.js';
+import { housePanoramaLinks, housePersonPoint, houseWantsPortrait, pictureSrc } from '../house-page.js';
 import type { TreeHouse } from '../houses.js';
 import { researchDeviceState } from '../research-link.js';
 import { WEB_PICTURE_TIMEOUT_MS } from '../web-pictures.js';
 import { houseAlsoResearchOffered } from '../portrait-editor-model.js';
-import { openPortraitEditor, type PortraitSnapshotInput, type PortraitSnapshotResult, type SnapshotPick } from './portrait-editor.js';
+import { openPortraitEditor, PASTE_FIELDS, pastedImage, type PortraitSnapshotInput, type PortraitSnapshotResult, type SnapshotPick } from './portrait-editor.js';
 import { pickImageFile } from './portrait-actions-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
 import { runBusy } from './busy.js';
@@ -178,6 +178,10 @@ export async function fetchPicture(url: string, web: boolean): Promise<Blob | nu
 
 /** The panorama link a person opened last at a house (spec 145 T15), the source of the snapshot pasted then. */
 const panoramaOpened = new Map<HouseId, { id: string; label: string; url: string }>();
+
+/** What lies over the enlargement, or over the map: a paste there is its own. */
+const OVER_VIEWER = '.crop-overlay, [data-over-viewer]';
+const OVER_MAP = '.crop-overlay, .mdlg-overlay, .modal-overlay.active, #research-changes-panel, .actions-menu-dropdown.active';
 
 function houseUser(id: HouseId): HouseUserData | undefined {
     return DataManager.getData().houses?.[id];
@@ -561,7 +565,40 @@ export const housePortraitMethods = uiModule({
         this.pickHouseSnapshot(picture => { void edit(picture, picture instanceof File ? picture.name : 'street.png'); });
     },
 
-    /** The house's portrait changed: its page and its row in the Houses list drawn again. */
+    /**
+     * "Paste snapshot…" beside the street view's links outside the house's page (its bubble on the map, its
+     * enlargement; 1222): in a tree that can be changed, while the house has no portrait or the view from above alone.
+     */
+    houseStreetPasteOffered(house: TreeHouse): boolean {
+        return this.housePortraitCanEdit(house.id) && !DataManager.isBrowse() && !DataManager.isViewMode()
+            && houseWantsPortrait(DataManager.getData(), house);
+    },
+
+    /**
+     * ⌘V / Ctrl+V of a picture with "Paste snapshot…" shown in a house's enlargement or its bubble on the map (1222).
+     * The button on top alone: never under an editor, a dialog, a menu or a panel, and never taken from a field.
+     */
+    onHouseStreetPaste(e: ClipboardEvent): void {
+        if (e.defaultPrevented) return;
+        const viewer = document.querySelector<HTMLElement>('#attachment-overlay.active');
+        const shown = [...(viewer ?? document).querySelectorAll<HTMLElement>(viewer ? '[data-street-paste]' : '.map-popup [data-street-paste]')]
+            .find(b => b.getClientRects().length > 0);
+        const id = shown?.dataset.streetPaste;
+        if (!shown || !id || document.querySelector(viewer ? OVER_VIEWER : OVER_MAP)) return;
+        if (!viewer && (this.dialogStack.length
+            || [...document.querySelectorAll('.context-menu')].some(m => m.getClientRects().length > 0))) return;
+        if (e.target instanceof Element) {
+            if (e.target.closest(PASTE_FIELDS)) return;
+            const own = e.target.closest('[role="dialog"]');
+            if (own && !own.contains(shown)) return;
+        }
+        const picture = pastedImage(e);
+        if (!picture) return;
+        e.preventDefault();
+        void this.pasteHouseStreet(id, picture);
+    },
+
+    /** The house's portrait changed: its page and its row in the Houses list drawn again (its bubble on the map: misc.ts). */
     housePortraitChanged(houseId: HouseId): void {
         this.refreshHousePage();
         this.housesListPortraitChanged(houseId);

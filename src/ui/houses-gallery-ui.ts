@@ -438,12 +438,24 @@ export const housesGalleryMethods = uiModule({
     /**
      * One house's picture large outside the gallery (the map's house bubble, 1219): the gallery's viewer with that
      * house alone (its source, what its enlargement adds and "House page ›"). False: the house has no portrait.
+     * The portrait changed meanwhile (a snapshot pasted, Undo): the picture drawn again, closed without one.
      */
     zoomHousePortraitAlone(house: TreeHouse): boolean {
         const it = galleryItemOf(DataManager.getData(), house);
         if (!it) return false;
         if (it.src.startsWith('\u0000')) startImageHydrator(document);
-        openHouseViewer(this.housesGalleryViewerHouses([it], id => this.openHouse(id)), 0, undefined, true);
+        const houses = (item: GalleryItem): HouseViewerHouse[] => this.housesGalleryViewerHouses([item], id => this.openHouse(id));
+        let shown = it;
+        const changed = (): void => {
+            const now = this.treeHouseOf(house.id);
+            const next = now ? galleryItemOf(DataManager.getData(), now) : null;
+            if (!next) { closeImageViewer(); return; }
+            if (itemsKey([next]) === itemsKey([shown])) return;
+            shown = next;
+            houseViewerReset(houses(next), 0);
+        };
+        openHouseViewer(houses(it), 0, () => window.removeEventListener('strom:user-change', changed), true);
+        window.addEventListener('strom:user-change', changed);
         return true;
     },
 
@@ -472,6 +484,11 @@ export const housesGalleryMethods = uiModule({
                     return this.housesGalleryExtras(it.id, z?.research?.sha ?? null);
                 },
                 openPage: () => openPage(it.id),
+                street: {
+                    offered: () => { const h = this.treeHouseOf(it.id); return !!h && this.houseStreetPasteOffered(h); },
+                    paste: () => { void this.pasteHouseStreet(it.id); },
+                    opened: (id, url, label) => this.housePanoramaOpened(it.id, id, url, label),
+                },
             };
         });
     },

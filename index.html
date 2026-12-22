@@ -16195,13 +16195,14 @@
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .map-popup-portrait { margin-top: 4px; } .map-popup-portrait img { height: 72px; } }
         .map-popup-foot.map-popup-hfoot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
-        .map-popup-foot .map-popup-house-page, .map-popup-foot .map-popup-house-move {
+        .map-popup-foot .map-popup-house-page, .map-popup-foot .map-popup-house-move, .map-popup-else .map-popup-street-paste {
             margin: 0; padding: 0; border: none; background: none; color: var(--primary-dark); font: inherit; font-size: 12.5px;
             text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
         }
         .map-popup-foot .map-popup-house-page { font-weight: 600; }
-        @media (hover: hover) { .map-popup-foot .map-popup-house-page:hover, .map-popup-foot .map-popup-house-move:hover { color: var(--primary); } }
-        @media (pointer: coarse) { .map-popup-hfoot > button { min-height: 44px; } }
+        .map-popup-else .map-popup-street-paste { display: block; margin-top: 4px; }
+        @media (hover: hover) { .map-popup-foot .map-popup-house-page:hover, .map-popup-foot .map-popup-house-move:hover, .map-popup-else .map-popup-street-paste:hover { color: var(--primary); } }
+        @media (pointer: coarse) { .map-popup-hfoot > button, .map-popup-else .map-popup-street-paste { min-height: 44px; } }
         .map-popup-none { margin: 0; padding: 14px 0; font-size: 13px; color: var(--text-light); }
         .map-popup-nohouse { display: flex; flex-direction: column; gap: 6px; padding: 10px 0 4px; }
         .map-popup-nohouse-title { font-size: 12px; font-weight: 600; color: var(--text-light); }
@@ -34570,6 +34571,8 @@
         .undo-toast.undo-toast-over-dialog { z-index: 1020; }
         /* Made in the image viewer or a materials dialog (spec 102 §3's "×"): over them, as the materials' toasts. */
         .undo-toast.undo-toast-over-viewer { z-index: 3200; }
+        /* "No picture on the clipboard" of Paste snapshot… in a house's enlargement: over the viewer. */
+        body:has(#attachment-overlay.active [data-street-paste]) > .toast { z-index: 3200; }
         /* "Show" before "Undo" after an addition (spec 178 §12): the same quiet button. */
         .undo-toast-btn, .undo-toast-show {
             flex-shrink: 0;
@@ -37147,6 +37150,7 @@
         /* What a house's enlargement adds (spec 145 T32): the street view's links and the pictures' links, as the house page's row. */
         .mv-body .hg-x { font-size: 13px; color: var(--text-light); }
         .mv-body .hg-x .hps-links, .mv-body .hg-x .hg-x-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+        .mv-body .hg-x .hg-x-paste { margin: 8px 0; }
         .mv-body .hg-x .hps-l { margin-right: 2px; }
         .mv-body .hg-x a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
         @media (hover: hover) { .mv-body .hg-x a:hover { color: var(--text); } }
@@ -38570,6 +38574,8 @@
             position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.6);
             display: flex; align-items: center; justify-content: center;
         }
+        /* Opened from the full-screen viewer (3000): over it. */
+        .crop-overlay[data-over-viewer] { z-index: 3100; }
         .crop-dialog {
             border: 1px solid var(--border);
             width: min(960px, 94vw); height: min(90vh, 760px); display: flex; flex-direction: column;

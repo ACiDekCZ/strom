@@ -152,7 +152,8 @@ export async function compressWholeImage(source: Blob | string):
 
 /**
  * The editors' overlay: a modal dialog over everything (`.crop-overlay`),
- * labelled by its title's id, holding `html`, appended to the body.
+ * labelled by its title's id, holding `html`, appended to the body. Opened from
+ * the full-screen viewer (a house's enlargement) it lies over it and has the keys.
  */
 export function createEditorOverlay(labelledBy: string, html: string, extraClass = ''): HTMLDivElement {
     const overlay = document.createElement('div');
@@ -160,6 +161,7 @@ export function createEditorOverlay(labelledBy: string, html: string, extraClass
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-labelledby', labelledBy);
+    if (document.querySelector('#attachment-overlay.active')) overlay.dataset.overViewer = '';
     overlay.innerHTML = html;
     document.body.appendChild(overlay);
     return overlay;

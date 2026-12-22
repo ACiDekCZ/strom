@@ -330,6 +330,9 @@ export const mapHousesMethods = uiModule({
         // The house's own point elsewhere (OpenStreetMap, Mapy.com, Google Maps, Street View; Milan 27 Nov 2026).
         const own = mapHouseLocation(house, data.houses, this.mapHouseResearch(house));
         const elsewhere = own ? houseElsewhereHtml({ lat: own.lat, lng: own.lon }, getCurrentLanguage()) : '';
+        // A snapshot of the street view beside its links while the house wants a portrait (1222).
+        const paste = this.houseStreetPasteOffered(house)
+            ? `<button type="button" class="map-popup-street-paste" data-street-paste="${esc(house.id)}">${esc(H.portrait.streetPaste)}</button>` : '';
         // The house's portrait (1219): a strip under the heading; a click opens it large in the gallery's viewer.
         const portrait = data.houses?.[house.id]?.portrait;
         const picture = portrait
@@ -347,7 +350,7 @@ export const mapHousesMethods = uiModule({
                 ${state ? `<div class="map-popup-hstate">${state}</div>` : ''}
             </div>
             <div class="map-popup-body"><div class="map-popup-people">${chips}</div></div>
-            ${elsewhere ? `<div class="map-popup-else">${elsewhere}</div>` : ''}
+            ${elsewhere ? `<div class="map-popup-else">${elsewhere}${paste}</div>` : ''}
             <div class="map-popup-foot map-popup-hfoot">
                 <button type="button" class="map-popup-house-page" data-house="${esc(house.id)}">${esc(H.page.open)}</button>
                 <button type="button" class="map-popup-town-houses" data-town="${esc(house.ref.town)}">${esc(H.townHouses)}</button>
@@ -372,10 +375,19 @@ export const mapHousesMethods = uiModule({
 
     /**
      * A click in the house bubble that is the house's own: its portrait (large in the gallery's viewer), House page ›, Move
-     * the point (the house page with the point being moved), the research's
+     * the point (the house page with the point being moved), Paste snapshot…, a street view opened (the source of a
+     * snapshot pasted afterwards; the link goes on), the research's
      * action and Answer. False: not one of them (the map's own handling).
      */
     mapHouseBubbleClick(target: HTMLElement): boolean {
+        const paste = target.closest<HTMLElement>('.map-popup-street-paste');
+        if (paste?.dataset.streetPaste) { void this.pasteHouseStreet(paste.dataset.streetPaste); return true; }
+        const link = target.closest<HTMLAnchorElement>('.map-popup-else a[data-else]');
+        if (link) {
+            const id = link.closest('.map-popup')?.querySelector<HTMLElement>('.map-popup-house-page')?.dataset.house;
+            if (id && link.dataset.else !== 'osm') this.housePanoramaOpened(id, link.dataset.else ?? '', link.href, link.textContent?.replace(/\s*\u2197$/, '') ?? '');
+            return true;
+        }
         const portrait = target.closest<HTMLElement>('.map-popup-portrait');
         if (portrait?.dataset.house) {
             const house = this.mapTreeHouse(portrait.dataset.house);

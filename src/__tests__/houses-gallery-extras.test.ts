@@ -10,9 +10,10 @@ import type { HouseLookImage, HouseResearch } from '../house-bridge.js';
 import { collectHouses, type TreeHouse } from '../houses.js';
 import { galleryExtrasEmpty, houseGalleryExtras, houseGalleryOutputExtras } from '../houses-gallery-extras.js';
 import { galleryFileModel, galleryModel, galleryOutputModel } from '../houses-gallery.js';
-import { buildHousesGalleryDocument, galleryLightboxesHtml } from '../houses-gallery-html.js';
+import { buildHousesGalleryDocument, galleryExtrasLinesHtml, galleryLightboxesHtml } from '../houses-gallery-html.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
+import { houseElsewhereHtml } from '../house-map.js';
 import { buildLineages, rods } from '../lineage.js';
 import { HOUSE_ID, HOUSE_NOW, OLD_HOUSE_ID, houseTree } from './helpers/house-book-fixture.js';
 
@@ -201,6 +202,21 @@ describe('the saved gallery and the family pages (K32.2, K32.3)', () => {
         // Without the research no additions but the street view.
         const bare = galleryFileModel(data, app, { privatePictures: true, now: HOUSE_NOW });
         expect(bare.towns.flatMap(t => t.items).every(i => !i.extras)).toBe(true);
+    });
+
+    it('no "Paste snapshot…" in a file, also for a house with the view from above alone: the links stay as they were (1222)', () => {
+        const data = houseTree();
+        data.houses = { ...data.houses, [OLD_HOUSE_ID]: { ...data.houses?.[OLD_HOUSE_ID], portrait: JPEG('top'), portraitSource: { ...OWN, view: 'map' },
+            location: { lat: 49.6118, lng: 15.2251, how: 'manual' } } };
+        const x = houseGalleryExtras(data, treeHouse(data, OLD_HOUSE_ID), null, { lang: 'de', mode: 'file' });
+        for (const html of [galleryExtrasLinesHtml(x, 'de', '#n'), galleryExtrasLinesHtml(x, 'de', null), houseElsewhereHtml({ lat: 49.6118, lng: 15.2251 }, 'de')]) {
+            expect(html).toContain('Mapy.com ↗');
+            expect(html).not.toMatch(/street-paste|Bild einfügen/);
+        }
+        const file = galleryFileModel(data, galleryModel(data, collectHouses(data), { lang: 'de' }), { privatePictures: true, now: HOUSE_NOW, lang: 'de', researchOf: () => null });
+        const html = buildHousesGalleryDocument(file, { lang: 'de', name: 'Familie Prouzal', now: HOUSE_NOW });
+        expect(html).toContain('Mapy.com ↗');
+        expect(html).not.toMatch(/data-street-paste|Bild einfügen/);
     });
 
     it('the family pages\' gallery: the old house\'s additions by the set\'s choices, none for a house of the living', () => {

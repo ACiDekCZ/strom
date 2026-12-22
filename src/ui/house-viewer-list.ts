@@ -23,6 +23,13 @@ export interface HouseViewerHouse {
     extras: () => GalleryExtras | null;
     /** "House page ›"; none: no such button. */
     openPage?: () => void;
+    /** "Paste snapshot…" by the street view's links (the app, 1222); none, or `offered` false: no button. */
+    street?: {
+        offered: () => boolean;
+        paste: () => void;
+        /** A street view's link opened: the source of the snapshot pasted afterwards. */
+        opened: (id: string, url: string, label: string) => void;
+    };
 }
 
 interface Entry { h: number; k: number }
@@ -134,6 +141,23 @@ function pageButton(state: HouseViewerState, house: HouseViewerHouse): HTMLButto
     return page;
 }
 
+/** "Paste snapshot…" under the street view's links, and which of them was opened. */
+function addStreetPaste(body: HTMLElement, id: string, street: NonNullable<HouseViewerHouse['street']>): void {
+    const row = body.querySelector<HTMLElement>('.hg-x-street');
+    if (!row || !street.offered()) return;
+    row.addEventListener('click', (e) => {
+        const a = (e.target as Element).closest<HTMLAnchorElement>('a[data-pano]');
+        if (a) street.opened(a.dataset.pano ?? '', a.href, a.textContent?.replace(/\s*\u2197$/, '') ?? '');
+    });
+    const btn = el('button', 'mv-act', strings.houses.portrait.streetPaste);
+    btn.type = 'button';
+    btn.dataset.streetPaste = id;
+    btn.addEventListener('click', () => street.paste());
+    const p = el('p', 'hg-x-paste');
+    p.appendChild(btn);
+    row.after(p);
+}
+
 function drawEntry(state: HouseViewerState, i: number, slots: ViewerSlots): void {
     const e = state.entries[i];
     const house = e ? state.houses[e.h] : undefined;
@@ -184,6 +208,7 @@ function drawEntry(state: HouseViewerState, i: number, slots: ViewerSlots): void
         if (x) {
             const lines = galleryExtrasLinesHtml({ ...x, pictures: [] }, lang, null);
             if (lines) body.insertAdjacentHTML('beforeend', lines);
+            if (house.street && x.street.length) addStreetPaste(body, house.item.id, house.street);
             const count = x.pictures.length;
             if (count) {
                 const more = el('button', 'mv-act hg-v-more', G.morePictures(count));

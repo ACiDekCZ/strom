@@ -883,6 +883,12 @@ export const miscMethods = uiModule({
         // Central dialog focus (open → into the dialog, Tab trapped, close →
         // back to the opener) and keyboard access for click-only controls.
         initDialogFocus();
+        // A snapshot pasted in a house's bubble on the map or its enlargement (1222).
+        document.addEventListener('paste', (e) => this.onHouseStreetPaste(e));
+        // The open bubble of a house shows what it is now, after Undo too.
+        window.addEventListener('strom:user-change', () => {
+            if ((document.querySelector('.map-popup .map-popup-hfoot')?.getClientRects().length ?? 0) > 0) this.refreshMapHouses();
+        });
         // Closed dialogs and menus out of the accessibility tree (after the focus
         // watcher: focus has returned before a closed dialog is hidden).
         initClosedPopups();
