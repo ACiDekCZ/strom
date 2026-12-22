@@ -16,7 +16,7 @@ import { collectHouses, houseOfId, houseTitle, type TreeHouse } from '../houses.
 import { HouseId, Person, PersonId, StromData, TreeId } from '../types.js';
 import { formatLiveClock } from '../live-time.js';
 import {
-    ChangeKind, PersonChange, diffByPerson, baseCopy, diffOther, otherRowCount, previewInexact, previewNothing, OtherChanges, SourceChange, CoupleChange,
+    ChangeKind, PersonChange, diffByPerson, baseCopy, diffOther, otherRowCount, previewInexact, previewNothing, stillNotWritten, OtherChanges, SourceChange, CoupleChange,
     SourceChangeKind, CoupleChangeKind, PlaceChange, VariantChange, SentOtherRow, sentOtherRows, sanitizeSentOtherRow, withRetractedRows,
     sourceAppOnly, coupleAppOnly, placesAppOnly, variantsAppOnly, lineageAppOnly, pairNotWritten, RESEARCH_UNREAD_KINDS,
     NotWrittenItem, PairedNotWritten, withWrittenMedia, MEDIA_APP_READ_KINDS, gateMediaChanges, docSentRows, type MediaWrites,
@@ -597,6 +597,44 @@ function nwCodedRow(row: Extract<PairedNotWritten, { type: 'coded' }>, data: Str
         + `${restoreTail(nwSourceRef(row.item), source?.title ?? '', restore)}</span></li>`;
 }
 
+/** A not-written row without a code: the person, source or place, what of it, and the reason. */
+function nwPlainRow(row: Exclude<PairedNotWritten, { type: 'coded' }>, data: StromData, sentOther: readonly SentOtherRow[]): string {
+    const c = strings.changes;
+    const n = row.item;
+    const why = nwReason(n, row.type === 'person' && !!row.deleted);
+    let name: string;
+    let what = '';
+    let type = '';
+    if (row.type === 'person') {
+        const id = row.personId;
+        const p = id ? data.persons[id] : undefined;
+        const who = p ? shownNameOrEmpty(p) : row.deleted?.name || n.name || n.person;
+        what = n.fact ? researchFactLabel(n.fact) : '';
+        name = id && p
+            ? `<button type="button" class="research-changes-name" data-person="${esc(id)}">${esc(who)}</button>`
+            : `<span class="research-changes-name">${esc(who || '?')}</span>`;
+    } else if (row.type === 'source') {
+        type = c.typeSource;
+        const sent = sentOther.find(r => r.type === 'source' && r.id === row.sourceId);
+        what = sent ? sourceKindsText(sent.kinds as SourceChangeKind[]) : '';
+        name = `<button type="button" class="research-changes-name" data-source="${esc(row.sourceId)}">${esc(row.title)}</button>`;
+    } else {
+        type = c.typePlaces;
+        name = `<span class="research-changes-name">${esc(row.place)}</span>`;
+    }
+    return `<li class="research-changes-row is-not-written" data-kind="${row.type}"><span class="research-changes-icon is-warn" aria-hidden="true">!</span>`
+        + `<span class="research-changes-text">${rowLine(name, type, false)}${what ? `<span class="research-changes-kinds">${esc(what)}</span>` : ''}`
+        + `<span class="research-changes-why">${esc(why)}</span></span></li>`;
+}
+
+/** The changes not written that the research did not name, in one row. */
+function nwUnnamedRow(n: number): string {
+    const c = strings.changes;
+    return `<li class="research-changes-row is-not-written"><span class="research-changes-icon is-warn" aria-hidden="true">!</span>`
+        + `<span class="research-changes-text"><span class="research-changes-name">${esc(c.unnamed(n))}</span>`
+        + `<span class="research-changes-why">${esc(c.noReason)}</span></span></li>`;
+}
+
 /** A row's name line: a grey type before it (rows of mixed kinds), the "app only" tag after it. */
 function rowLine(nameHtml: string, type: string, appOnly: boolean): string {
     if (!type && !appOnly) return nameHtml;
@@ -791,7 +829,27 @@ export const researchChangesMethods = uiModule({
         const w = treeId ? this.researchMediaWritesOf(treeId) : null;
         // Counted as the list shows them (spec 102 §10): what the research does not write is not promised.
         const g = w ? gateMediaChanges(list, other, w, { doc: true }) : { list, other };
-        return { persons: g.list.length, other: otherRowCount(g.other) + (treeId ? this.researchToldRows(treeId).length : 0) };
+        const held = treeId ? this.researchStillNotWritten(treeId, g.list, g.other) : null;
+        return { persons: g.list.length + (held?.persons ?? 0),
+            other: otherRowCount(g.other) + (treeId ? this.researchToldRows(treeId).length : 0) + (held?.rest ?? 0) };
+    },
+
+    /**
+     * What the last written send of the open tree did not write and the next one carries again (stillNotWritten);
+     * null: nothing. None of it when the tree is where the research's version was loaded, or loaded since.
+     */
+    researchStillNotWritten(treeId: TreeId, list: readonly PersonChange[], other: OtherChanges | null): ReturnType<typeof stillNotWritten> | null {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        const { notWritten: nw, lastWritten: lw } = researchAutoState(treeId);
+        if (!link || !nw) return null;
+        const ofSent = link.sent?.state === 'written' && link.sent.fingerprint === nw.fingerprint;
+        const ofLast = link.sent?.state !== 'undone' && lw?.fingerprint === nw.fingerprint && !(Date.parse(lw.at) <= Date.parse(link.syncedAt));
+        const fps = this.researchSyncFingerprints(treeId, link);
+        if ((!ofSent && !ofLast) || fps.matchesBase) return null;
+        // The research took nothing of it: the copy is still its version before, so the list has all of it already.
+        if (fps.current === nw.fingerprint && list.length + otherRowCount(other) > 0) return null;
+        const held = stillNotWritten(nw.items, nw.unexplained, DataManager.getData(), list, other, this.researchToldRows(treeId).map(d => d.key));
+        return held.rows.length + held.unnamed > 0 ? held : null;
     },
 
     /** The houses' data, lists and views added, changed or taken off that a send of the open tree would tell the research of. */
@@ -1151,39 +1209,12 @@ export const researchChangesMethods = uiModule({
                         if (isAppRecordNw(n)) return nwAppRecordRow(row, data);
                         return nwCodedRow(row, data, restoreOf(n));
                     }
-                    const why = nwReason(n, row.type === 'person' && !!row.deleted);
-                    let name: string;
-                    let what = '';
-                    let type = '';
-                    if (row.type === 'person') {
-                        const id = row.personId;
-                        if (id) named.add(id);
-                        const p = id ? data.persons[id] : undefined;
-                        const who = p ? shownNameOrEmpty(p) : row.deleted?.name || n.name || n.person;
-                        what = n.fact ? researchFactLabel(n.fact) : '';
-                        name = id && p
-                            ? `<button type="button" class="research-changes-name" data-person="${esc(id)}">${esc(who)}</button>`
-                            : `<span class="research-changes-name">${esc(who || '?')}</span>`;
-                    } else if (row.type === 'source') {
-                        named.add(`source:${row.sourceId}`);
-                        type = c.typeSource;
-                        const sent = sentOther.find(r => r.type === 'source' && r.id === row.sourceId);
-                        what = sent ? sourceKindsText(sent.kinds as SourceChangeKind[]) : '';
-                        name = `<button type="button" class="research-changes-name" data-source="${esc(row.sourceId)}">${esc(row.title)}</button>`;
-                    } else {
-                        type = c.typePlaces;
-                        name = `<span class="research-changes-name">${esc(row.place)}</span>`;
-                    }
-                    return `<li class="research-changes-row is-not-written" data-kind="${row.type}"><span class="research-changes-icon is-warn" aria-hidden="true">!</span>`
-                        + `<span class="research-changes-text">${rowLine(name, type, false)}${what ? `<span class="research-changes-kinds">${esc(what)}</span>` : ''}`
-                        + `<span class="research-changes-why">${esc(why)}</span></span></li>`;
+                    if (row.type === 'person' && row.personId) named.add(row.personId);
+                    if (row.type === 'source') named.add(`source:${row.sourceId}`);
+                    return nwPlainRow(row, data, sentOther);
                 });
                 const unnamed = nw.unexplained + paired.unnamed;
-                if (unnamed > 0) {
-                    items.push(`<li class="research-changes-row is-not-written"><span class="research-changes-icon is-warn" aria-hidden="true">!</span>`
-                        + `<span class="research-changes-text"><span class="research-changes-name">${esc(c.unnamed(unnamed))}</span>`
-                        + `<span class="research-changes-why">${esc(c.noReason)}</span></span></li>`);
-                }
+                if (unnamed > 0) items.push(nwUnnamedRow(unnamed));
                 const m = nw.items.length + nw.unexplained;
                 notWrittenHtml = `<div class="research-changes-section is-warn">${esc(c.notWrittenSection(m))}</div><ul class="research-changes-list">${items.join('')}</ul>`;
                 // A removal without a number left unpaired while the research kept a person the file lacks: never "written".
@@ -1255,7 +1286,18 @@ export const researchChangesMethods = uiModule({
             const since = [lastSent, researchAutoState(ctx.treeId).lastWritten?.at ?? '', ctx.link.syncedAt]
                 .filter(t => Number.isFinite(Date.parse(t))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
             const toldN = this.researchToldRows(ctx.treeId).length;
-            const o = otherRowCount(other) + toldN;
+            // What the last send left unwritten goes again with this one: rows of its own, never "in step".
+            const held = this.researchStillNotWritten(ctx.treeId, list, other);
+            const n = list.length + (held?.persons ?? 0);
+            const o = otherRowCount(other) + toldN + (held?.rest ?? 0);
+            if (held) {
+                const rows = held.rows.map(row => row.type !== 'coded' ? nwPlainRow(row, data, [])
+                    : SOURCE_NW_CODES.has(row.item.code ?? '') && !row.item.person && !row.item.fact && !row.item.family ? nwSourceRow(row, data, [], '')
+                    : isAppRecordNw(row.item) ? nwAppRecordRow(row, data) : nwCodedRow(row, data));
+                if (held.unnamed) rows.push(nwUnnamedRow(held.unnamed));
+                notWrittenHtml = `<div class="research-changes-section is-warn" data-section="again">${esc(c.againSection(held.rows.length + held.unnamed))}</div>`
+                    + `<ul class="research-changes-list" data-group="again">${rows.join('')}</ul>`;
+            }
             // In step with the research: its version just loaded, or the last send written (or waiting in its
             // inbox) and nothing edited since.
             const sent = ctx.link.sent;
@@ -1263,13 +1305,15 @@ export const researchChangesMethods = uiModule({
             const inStep = (fps.matchesBase || (!!sent && (sent.state === 'written' || sent.state === 'pending') && fps.current === sent.fingerprint))
                 && !this.researchUntold(ctx.treeId, ctx.link, data, true);
             told = this.researchToldRows(ctx.treeId);
+            // Nothing edited since: what was not written goes again by hand only, never by itself.
+            const autoSoon = auto && !(held && inStep);
             // No count when the exact list cannot be told: no base to compare with (a restore before loading, a send
             // taken back with no copy before it, the copy not read yet) — or nothing it could name although the
             // tree is not where the research's version is ("0 people" with Send would say nothing changed).
-            inexact = !toldN && previewInexact(now, other, { inexact: opts.inexact, inStep });
+            inexact = !toldN && previewInexact(now, other, { inexact: opts.inexact, inStep: inStep || !!held });
             // Nothing to send (a tree just taken from the research, unchanged): said so, and no Send.
-            const nothing = previewNothing(now, other, inStep, opts);
-            sub = nothing ? c.nothingToSend : inexact ? c.changedSince(clock(since)) : auto ? c.willSendAutoSub(list.length, o) : c.willSendSub(list.length, o, clock(since));
+            const nothing = !held && previewNothing(now, other, inStep, opts);
+            sub = nothing ? c.nothingToSend : inexact ? c.changedSince(clock(since)) : autoSoon ? c.willSendAutoSub(n, o) : c.willSendSub(n, o, inStep ? '' : clock(since));
             footPair = !nothing && !(auto && !opts.confirm);
             foot = nothing
                 ? `<button type="button" class="secondary btn-sm" data-act="close">${esc(strings.buttons.close)}</button>`
@@ -1381,7 +1425,8 @@ export const researchChangesMethods = uiModule({
             const others = sourceRows.length + coupleRows.length + placesRow.length + variantsRow.length + lineageRows.length + houseRows.length + listRows.length;
             const counts = sendCounts(list, other);
             bodyHtml = (inexact ? `<p class="research-changes-inexact">${esc(c.inexact)}</p>` : '')
-                + section('persons', others ? c.sectionPersons(counts.persons) : '', list.map(ch => () => personRow(ch)))
+                + notWrittenHtml
+                + section('persons', others || notWrittenHtml ? c.sectionPersons(counts.persons) : '', list.map(ch => () => personRow(ch)))
                 + section('sources', c.sectionSources(counts.sources), sourceRows)
                 + section('couples', c.sectionCouples(counts.couples), coupleRows)
                 + section('places', places ? c.sectionPlaces(places.count) : '', placesRow)

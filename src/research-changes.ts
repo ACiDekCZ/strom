@@ -15,6 +15,7 @@ import { factValueSignature, handedConfirmations } from './verify.js';
 import type { FactHolder } from './import-origin.js';
 import { getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
 import { composePage, sourcePlaceDiffers, sourcePlaceKey } from './source-location.js';
+import { gedcomTagEventType } from './ged-parser.js';
 import { imageLengthMark } from './image-meta.js';
 
 export type ChangeKind =
@@ -1114,6 +1115,63 @@ export function pairNotWritten(items: readonly NotWrittenItem[], data: StromData
         unnamed++;
     }
     return { rows, unnamed, unsure };
+}
+
+/** The kind of a person's change a fact's tag is told as in the list of changes ('' = any of them). */
+function factKind(item: NotWrittenItem): ChangeKind | '' {
+    if (/^cite\.|\.(un)?cite$/.test(item.code ?? '') || /\.(un)?cite$/.test(item.kind ?? '')) return 'citation';
+    switch (item.fact.toUpperCase()) {
+        case 'BIRT': return 'birth';
+        case 'DEAT': return 'death';
+        case 'NAME': return 'name';
+        case 'SEX': return 'gender';
+        case 'NOTE': return 'note';
+        case 'FAMC': return 'parents';
+        case 'MARR': case 'DIV': return 'marriage';
+        default: return gedcomTagEventType(item.fact) ? 'event' : '';
+    }
+}
+
+/**
+ * What the last written send did not write and the tree still holds: the kept
+ * copy is that send's state, so the changes since (`list`, `other`) say
+ * nothing of it, while the next send carries it again. A change made since to
+ * the same thing (the person's same kind, the couple, the source, the list)
+ * has its own row there — what stands now is known by it alone. A file's
+ * unreadable name or note was written as it came: nothing of it is left.
+ * `persons`: people `list` does not have; `rest`: what is about no person here.
+ */
+export function stillNotWritten(items: readonly NotWrittenItem[], unexplained: number, data: StromData,
+    list: readonly PersonChange[], other: OtherChanges | null, toldKeys: readonly string[] = []): { rows: PairedNotWritten[]; unnamed: number; persons: number; rest: number } {
+    const left = items.filter(n => !(n.code === 'media.unreadable' && n.params?.part === 'text'));
+    const paired = pairNotWritten(left, data, list);
+    const changed = new Map(list.map(ch => [ch.personId as string, ch]));
+    const couples = new Set((other?.couples ?? []).map(ch => ch.partnershipId as string));
+    const sources = new Set((other?.sources ?? []).map(ch => ch.sourceId as string));
+    const places = new Set((other?.places?.items ?? []).map(p => p.name));
+    const rows = paired.rows.filter(row => {
+        if (row.type === 'places') return !places.has(row.place);
+        if (row.type === 'source') return !sources.has(row.sourceId);
+        const ch = row.personId ? changed.get(row.personId) : undefined;
+        if (ch) {
+            const kind = factKind(row.item);
+            return !!kind && !ch.kinds.includes('deleted') && !ch.kinds.includes('added') && !ch.kinds.includes(kind)
+                && !(kind === 'citation' && ch.kinds.includes('source'));
+        }
+        if (row.type === 'person' || row.personId) return true;
+        if (row.couple) return !couples.has(row.couple);
+        const record = row.item.code?.startsWith('app.') ? row.item.params?.id : undefined;
+        if (record) return !toldKeys.some(k => k.endsWith(`|${record}`));
+        return !(row.sourceId && !row.item.person && sources.has(row.sourceId));
+    });
+    const people = new Set<string>();
+    let rest = paired.unnamed + unexplained;
+    for (const row of rows) {
+        const id = row.type === 'person' || row.type === 'coded' ? row.personId ?? row.item.person : '';
+        if (!id) rest++;
+        else if (!changed.has(id)) people.add(id);
+    }
+    return { rows, unnamed: paired.unnamed + unexplained, persons: people.size, rest };
 }
 
 // ==================== VALUES THE RESEARCH'S VERSION WOULD OVERWRITE ====================

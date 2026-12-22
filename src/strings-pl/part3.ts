@@ -41,6 +41,8 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         willSendAutoSub: (n: number, o = 0) => `${sendCountPl(n, o)} · wyśle się automatycznie za chwilę`,
         writtenTitle: (t: string) => `Co zostało zapisane${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Nie zapisano · ${n}`,
+        /** What the last send left unwritten, in the list of what will be sent. */
+        againSection: (n: number) => `Wcześniej niezapisane, zostanie wysłane ponownie · ${n}`,
         writtenSection: (n: number) => `Zapisano · ${n}`,
         asksSection: (n: number) => `Czeka na decyzję · ${n}`,
         mergedInto: (name: string) => `scalono z: ${name}`,

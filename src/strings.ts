@@ -3154,6 +3154,8 @@ const stringsEN = {
         willSendAutoSub: (n: number, o = 0) => `${sendCountEn(n, o)} · sent automatically shortly`,
         writtenTitle: (t: string) => `Written${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Not written · ${n}`,
+        /** What the last send left unwritten, in the list of what will be sent. */
+        againSection: (n: number) => `Not written before, sent again · ${n}`,
         writtenSection: (n: number) => `Written · ${n}`,
         asksSection: (n: number) => `Waiting for a decision · ${n}`,
         mergedInto: (name: string) => `merged with ${name}`,
@@ -19983,6 +19985,8 @@ const stringsCZ: StringsType = {
         willSendAutoSub: (n: number, o = 0) => `${sendCountCs(n, o)} · pošle se samo za chvíli`,
         writtenTitle: (t: string) => `Co se zapsalo${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Nezapsáno · ${n}`,
+        /** What the last send left unwritten, in the list of what will be sent. */
+        againSection: (n: number) => `Dříve nezapsané, pošle se znovu · ${n}`,
         writtenSection: (n: number) => `Zapsáno · ${n}`,
         asksSection: (n: number) => `Čeká na rozhodnutí · ${n}`,
         mergedInto: (name: string) => `sloučeno s: ${name}`,
@@ -36327,6 +36331,8 @@ const stringsDE: StringsType = {
         willSendAutoSub: (n: number, o = 0) => `${sendCountDe(n, o)} · wird gleich automatisch gesendet`,
         writtenTitle: (t: string) => `Geschrieben${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Nicht übernommen · ${n}`,
+        /** What the last send left unwritten, in the list of what will be sent. */
+        againSection: (n: number) => `Nicht übernommen, wird erneut gesendet · ${n}`,
         writtenSection: (n: number) => `Übernommen · ${n}`,
         asksSection: (n: number) => `Wartet auf Entscheidung · ${n}`,
         mergedInto: (name: string) => `zusammengeführt mit ${name}`,

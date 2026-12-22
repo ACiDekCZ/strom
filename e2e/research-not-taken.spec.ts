@@ -248,3 +248,75 @@ for (const v of [
         });
     }
 }
+
+/**
+ * A change the research refused goes again with the next send, so "What will be sent" lists it with its reason,
+ * never "in step with the research" (1222): after a send that counted it, by hand and in the count of the list.
+ */
+const REFUSED = {
+    ok: true, inbox: false, changes: 1, applied: 0, intake: 'R20261222101500123-e5f6', notWritten: [],
+    skipped: [{ n: 1, kind: 'fact.edit', why: 'shared number', code: 'event.shared-number', person: 'P0003', fact: 'BIRT', params: { person: 'P0003', fact: 'BIRT', event: 'E0001' } }],
+};
+const again = (page: Page) => panel(page).locator('ul[data-group="again"] .research-changes-row');
+const sendPanel = (page: Page) => page.evaluate(() => window.Strom.UI.showResearchChanges('send'));
+
+test.describe('a refused change in "What will be sent"', () => {
+    test.use({ viewport: DESKTOP });
+
+    test('listed as going again, sent from there; refused again it stays, written it is "nothing to send"', async ({ page }) => {
+        const b = await sendAnswered(page, REFUSED, [CODES]);
+        await sendPanel(page);
+        await expect(again(page)).toHaveCount(1);
+        await expect(again(page)).toContainText('Jan Fíšek');
+        await expect(panel(page).locator('[data-section="again"]')).toHaveText('Not written before, sent again · 1');
+        await expect(panel(page).locator('.research-changes-sub')).toHaveText('1 person');
+        await expect(panel(page)).not.toContainText('in step with the research');
+        // Still refused.
+        await panel(page).locator('[data-act="send"]').click();
+        await expect.poll(() => b.posts.length).toBe(2);
+        await page.clock.runFor(3000);
+        await sendPanel(page);
+        await expect(again(page)).toHaveCount(1);
+        // The cause is gone there: written, nothing left.
+        b.syncReply = { status: 200, body: { ok: true, inbox: false, changes: 1, applied: 1, intake: 'R20261222101600123-e5f7', notWritten: [] } };
+        await panel(page).locator('[data-act="send"]').click();
+        await expect.poll(() => b.posts.length).toBe(3);
+        await page.clock.runFor(3000);
+        await sendPanel(page);
+        await expect(again(page)).toHaveCount(0);
+        await expect(panel(page)).toContainText('Nothing to send: the tree is in step with the research.');
+        await expect(panel(page).locator('[data-act="send"]')).toHaveCount(0);
+    });
+
+    test('taken back here since: the change since is the row, not the refused one', async ({ page }) => {
+        await sendAnswered(page, REFUSED, [CODES]);
+        await editJan(page, 'Brno');
+        await sendPanel(page);
+        await expect(panel(page).locator('ul[data-group="persons"] .research-changes-row')).toHaveCount(1);
+        await expect(again(page)).toHaveCount(0);
+    });
+});
+
+for (const width of [390, 1024, 1440]) {
+    for (const dark of [false, true]) {
+        test(`German, ${width}${dark ? ', dark' : ''}: the refused change in the list to send fits`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height: 844 });
+            if (dark) await page.emulateMedia({ colorScheme: 'dark' });
+            await seedSetting(page, 'language', 'de');
+            await sendAnswered(page, REFUSED, [CODES]);
+            await page.evaluate(() => {
+                const dm = window.Strom.DataManager;
+                const jan = (Object.values(dm.getData().persons) as { id: string; firstName: string }[]).find(p => p.firstName === 'Jan')!;
+                dm.updatePerson(jan.id as never, { firstName: 'Johann Nepomuk Maximilian', lastName: 'Fíšek' } as never);
+            });
+            await sendPanel(page);
+            await expect(again(page)).toHaveCount(1);
+            expect(await panel(page).evaluate(el => [el, ...el.querySelectorAll<HTMLElement>('.research-changes-body, .research-changes-row, .research-changes-section, .research-changes-foot')]
+                .filter(x => x.scrollWidth > x.clientWidth + 1).length)).toBe(0);
+            const box = (await panel(page).boundingBox())!;
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(width);
+            await page.screenshot({ path: info.outputPath(`send-again-de-${width}${dark ? '-dark' : ''}.png`) });
+        });
+    }
+}

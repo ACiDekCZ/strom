@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { diffByPerson, diffOther, baseCopy, markOlderCopy, otherRowCount, previewInexact, previewNothing, OtherChanges, sendCounts } from '../research-changes.js';
+import { diffByPerson, diffOther, baseCopy, markOlderCopy, otherRowCount, previewInexact, previewNothing, stillNotWritten, NotWrittenItem, OtherChanges, sendCounts } from '../research-changes.js';
 import { researchAutoState } from '../research-device.js';
 import { getStringsForLang } from '../strings.js';
 import { normalizeSingleParents } from '../single-parent.js';
@@ -320,5 +320,35 @@ describe('the numbers of What will be sent after a merge (134 V-N5)', () => {
             .toContain('Dvořákovi: 3 new people, 1 other person changed, 1 couple.');
         expect(ch.sectionPersons(c.persons)).toBe(`People · ${c.added + c.changed}`);
         expect(ch.sectionCouples(c.couples)).toBe('Couples · 1');
+    });
+});
+
+describe('what the last send left unwritten goes again with the next one (stillNotWritten)', () => {
+    const data = {
+        persons: { p1: { id: 'p1', firstName: 'Karel', lastName: 'Vzorný', refn: 'P0001' }, p2: { id: 'p2', firstName: 'Eva', lastName: 'Vzorná', refn: 'P0002' } },
+        partnerships: {}, sources: { s1: { id: 's1', title: 'Matrika', refn: 'S0001' } },
+    } as unknown as Parameters<typeof stillNotWritten>[2];
+    const none: OtherChanges = { sources: [], couples: [] };
+    const item = (x: Partial<NotWrittenItem>): NotWrittenItem => ({ person: '', fact: '', why: '', ...x });
+    const birth = item({ person: 'P0001', fact: 'BIRT', code: 'event.shared-number', skipped: true });
+    const row = (kinds: string[]) => [{ personId: 'p1', name: 'Karel Vzorný', kinds }] as unknown as Parameters<typeof stillNotWritten>[3];
+
+    it('nothing changed since: each is listed, a person once in the count', () => {
+        const r = stillNotWritten([birth, { ...birth, fact: 'DEAT' }, item({ person: 'P0002', fact: 'BAPM', why: 'pick' }), item({ source: 'S0001' })], 2, data, [], none);
+        expect(r).toMatchObject({ unnamed: 2, persons: 2, rest: 3 });
+        expect(r.rows).toHaveLength(4);
+    });
+
+    it('the same thing changed since has its own row; another thing of the person leaves it, the person not counted twice', () => {
+        expect(stillNotWritten([birth], 0, data, row(['birth']), none).rows).toHaveLength(0);
+        expect(stillNotWritten([birth], 0, data, row(['deleted']), none).rows).toHaveLength(0);
+        expect(stillNotWritten([birth], 0, data, row(['note']), none)).toMatchObject({ rows: [{ personId: 'p1' }], persons: 0, rest: 0 });
+        const src = { ...none, sources: [{ sourceId: 's1', title: 'Matrika', kinds: [] }] } as unknown as OtherChanges;
+        expect(stillNotWritten([item({ source: 'S0001' })], 0, data, [], src).rows).toHaveLength(0);
+    });
+
+    it('nothing left unwritten, or only a file name written as it came: nothing', () => {
+        expect(stillNotWritten([], 0, data, [], none)).toEqual({ rows: [], unnamed: 0, persons: 0, rest: 0 });
+        expect(stillNotWritten([item({ person: 'P0001', code: 'media.unreadable', params: { part: 'text' } })], 0, data, [], none).rows).toHaveLength(0);
     });
 });

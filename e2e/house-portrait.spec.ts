@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { seedSetting } from './helpers.js';
 import {
     fakeBridge, fakeHousePictureFile, fakeHousePictureRoutes, fakeMaterial, openResearch, poll, researchGed, BRIDGE, UUID,
     type FakeBridge, type FakeHousePictures, type FakeHousePicturesHouse,
@@ -325,3 +326,45 @@ test.describe('the house\'s portrait in the saved page (spec 145 T14 §8, D6)', 
         expect(off).toContain('<a class="pp-portrait" href="#obr-hp"');
     });
 });
+
+/** The number in the editor's row of the Houses list is never cut inside ("čp. 1 / 09"), beside a long line of surnames. */
+for (const width of [390, 1024, 1440]) {
+    for (const dark of [false, true]) {
+        test(`German, ${width}${dark ? ', dark' : ''}: the house number of the editor's list row stays whole`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height: 844 });
+            if (dark) await page.emulateMedia({ colorScheme: 'dark' });
+            await seedSetting(page, 'language', 'de');
+            await setup(page);
+            await openPage(page);
+            await hero(page).locator('.hp-portrait-add').click();
+            await popover(page).or(sheet(page)).locator('.portrait-pick-tile').click();
+            const row = editor(page).locator('.pe-house-row');
+            await expect(row).toBeVisible();
+            for (const number of ['čp. 109', 'Nr. 1234/56a', 'Nr. 109 Oberkokrhatschau am Walde']) {
+                const r = await row.evaluate((el, text) => {
+                    const b = el.querySelector<HTMLElement>('.pe-house-n')!;
+                    b.textContent = text;
+                    el.querySelector('.seq')!.textContent = 'Fíšek → Svobodová → Kokrháčovský → Novopacký → Dolnobřežanský';
+                    // The lines each word with a number stands on: one each (a word longer than the number's room may break).
+                    const node = b.firstChild!;
+                    const lines = [...text.matchAll(/\S*\d\S*/g)].map(m => {
+                        const range = document.createRange();
+                        range.setStart(node, m.index!);
+                        range.setEnd(node, m.index! + m[0].length);
+                        return new Set([...range.getClientRects()].map(x => Math.round(x.top))).size;
+                    });
+                    const all = document.createRange();
+                    all.selectNodeContents(b);
+                    const main = el.querySelector('.house-main')!.getBoundingClientRect();
+                    return { lines, rows: new Set([...all.getClientRects()].map(x => Math.round(x.top))).size,
+                        spill: el.scrollWidth - el.clientWidth, gap: main.left - b.getBoundingClientRect().right };
+                }, number);
+                expect(r.lines.every(n => n === 1), number).toBe(true);
+                if (number.length < 15) expect(r.rows, number).toBe(1);
+                expect(r.spill, number).toBeLessThanOrEqual(0);
+                expect(r.gap, number).toBeGreaterThanOrEqual(0);
+                if (number === 'čp. 109') await editor(page).screenshot({ path: info.outputPath(`house-row-de-${width}${dark ? '-dark' : ''}.png`) });
+            }
+        });
+    }
+}
