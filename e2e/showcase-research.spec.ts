@@ -62,8 +62,19 @@ async function expectOff(page: Page, el: ReturnType<Page['locator']>, mark: stri
     await expect(el).toHaveAttribute('aria-describedby', 'sample-why');
 }
 
+/**
+ * The control in view and its scroll over: a scroll closes the bubble, and the page hears of one only with
+ * the next frame. A click that scrolls first (a wider font puts a control under the panel's edge) would
+ * have its bubble closed by its own late `scroll` event.
+ */
+async function scrolledTo(el: ReturnType<Page['locator']>): Promise<void> {
+    await el.scrollIntoViewIfNeeded();
+    await el.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
 /** A click on a greyed action: the bubble says why, nothing runs. */
 async function clickSaysWhy(page: Page, el: ReturnType<Page['locator']>, what: string): Promise<void> {
+    await scrolledTo(el);
     // aria-disabled: an action Playwright would wait for; a person can still click it.
     await el.click({ force: true });
     await expect(why(page)).toBeVisible();

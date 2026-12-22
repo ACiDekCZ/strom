@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
-    fakeBridge, fakeHistoryR1, fakeAlign, historyGed, openResearch, poll, links,
+    fakeBridge, fakeHistoryR1, fakeAlign, historyGed, openResearch, poll, links, handedOff,
     HISTORY_R1_FEATURES, FAKE_KINDS, UUID, FakeBridge, FakeHistory,
 } from './research-bridge.js';
 
@@ -195,7 +195,7 @@ test.describe('Kinds of history: Settings', () => {
     });
 
     test('§2: a kind switched on waits with the estimate, continues in the terminal and comes back by the status', async ({ page }) => {
-        const { history } = await setup(page, { kinds: FAKE_KINDS.filter(k => k !== 'law' && k !== 'economy'), own: true });
+        const { bridge, history } = await setup(page, { kinds: FAKE_KINDS.filter(k => k !== 'law' && k !== 'economy'), own: true, features: [...KINDS_FEATURES, 'handoffs'] });
         await openSettings(page);
         await openKinds(page);
         await expect(page.locator('.history-kinds-seg [data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
@@ -230,6 +230,12 @@ test.describe('Kinds of history: Settings', () => {
         expect(launched.at(-1)).toMatch(new RegExp(`^strom-research://history-kinds\\?tree=${UUID}&scope=tree&kinds=`));
         // Locked while waiting.
         await expect(kindSwitch(page, 'economy')).toHaveAttribute('aria-disabled', 'true');
+        // The research took the link (its handoff in the status): the button is at rest before the terminal confirms.
+        // Still "Opening the research…" when its row goes, it would say so in a progress toast over the message.
+        await expect(again).toHaveAttribute('data-busy', 'busy');
+        bridge.handoffs = await handedOff(page);
+        expect(bridge.handoffs).toHaveLength(1);
+        await expect(again).not.toHaveAttribute('data-busy');
         // The terminal confirms: the status brings it.
         history.kinds!.kinds = FAKE_KINDS.filter(k => k !== 'economy');
         await poll(page);
