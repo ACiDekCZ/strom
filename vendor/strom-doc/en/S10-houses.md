@@ -15,6 +15,7 @@ pages. The chapter describes the Strom app 3.33.0 and the research 1.38.0.
 | research of one house | **Research the house…** ([S10.4](#S10.4)) | `strom house request` ([S10.4.1](#S10.4.1)) |
 | research of the houses shown | **⋯** in the bar and at a town ([S10.2.5](#S10.2.5)) | `strom house request --town` |
 | people of the house outside the tree who may be family | **· maybe family ›**, **Find family outside the tree** ([S10.3.8](#S10.3.8)) | `strom house family find` ([S10.6.6](#S10.6.6)) |
+| a holder or resident who is in the tree already | **It is a person of the tree…**, **Unlink** ([S10.3.10](#S10.3.10)) | `strom house family link --same`, `--unlink` ([S10.6.7](#S10.6.7)) |
 | the house's history beyond the family's time | **Further back**, **Further forward** ([S10.3.9](#S10.3.9)) | `strom house extend` ([S10.6.5](#S10.6.5)) |
 | houses on their own | **Research for this tree › House history** ([S10.5.1](#S10.5.1)) | **Settings › History of the houses in this research** |
 | own research of a house | **Take over research from a file…** ([S10.8](#S10.8)) | `strom house import` |
@@ -172,6 +173,13 @@ House numbers changed in the past; records from before a confirmed renumbering a
   research does not know, why), a location not found with **Set the location by hand…** ([S10.6.4](#S10.6.4)) and
   further research actions as links. A simple row below the threshold shows the house's state when the research is
   researching it or has it done.
+- **Maybe family in the list** (from app 3.40.0, with research 1.45.0): a house with maybe family outside the tree
+  ([S10.3.8](#S10.3.8)) carries the label **maybe family N**, in its row (also a simple one below the threshold) and on
+  its gallery tile. Only open hypotheses count, not rejected or decided ones. The filter **With maybe family** in the
+  bar leaves only such houses, also those below the threshold; without any, “No house has possible relatives outside
+  the tree.” A saved gallery does not have the label.
+
+<!-- zdroj možná rodina N: app:0acb4ae3 src/houses-view.ts HouseFamilyOf (summary.family), housesActionScope, src/ui/houses-ui.ts renderHousesFamilyChip, houseFamilyTagHtml, src/houses-gallery-html.ts (jen mode app) · strings.ts houses.familyOnly, familyTag, emptyFamily · dirigent:spec/145 T34 -->
 
 <!-- zdroj: 3.40.0: app:fdff31f0 src/ui/houses-ui.ts openHouseRowMenu (skupiny: hlavní akce, další akce výzkumu, materiál a rešerše, změny stromu; poloha ne při queued/running/nenalezeno), app:406c7e7a src/ui/house-state-ui.ts (výzkum v rozbaleném řádku: stav, hlavní akce, tichá věta, nenalezená poloha, odkazy; jednoduchý řádek pod prahem se stavem running/done) · CHANGELOG.cs.md 3.40.0 -->
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
@@ -293,19 +301,23 @@ towns by the number of houses, then by name; within a town the houses in the lis
 The menu **Show** in the bar of the **Houses** window chooses which houses the window shows. The default is the
 ancestors' houses of the person in the tree's centre.
 
-- **Ancestors’ houses: <person>** (default): houses where the home person (the person in the tree's centre) or a
-  direct ancestor of theirs lived, on both parents' sides and in all generations. The husband or wife of an ancestor
+- **Ancestors’ houses: <person>** (default): houses where the person in the tree's centre or a direct
+  ancestor of theirs lived, on both parents' sides and in all generations. The husband or wife of an ancestor
   who is not an ancestor themselves does not count. A house belongs to the view when at least one of these people has
   a record in it.
+- **Ancestors’ houses: <the tree's default person>:** a second option when someone other than the tree's default person
+  (whom ⌂ focuses, [A6.1.6](A6-views.md#A6.1.6)) is in the centre. The rules are the same, only for the default
+  person's ancestors. When the default person is in the centre, the menu has one option of ancestors' houses.
 - **Research lines › Houses of line <mark> <name>:** the houses of the people of one research line, also side branches
   added to the line; who stands in the line only as a partner does not count. Only in a tree with a research; without
   one the menu has only the ancestors' houses and all houses.
 - **All houses:** every house of the tree, as up to app 3.39.0.
 - **Memory:** the choice is remembered for each tree on this device; it does not go into the tree's data, JSON,
-  GEDCOM or outputs. A remembered line that is no longer in the menu starts on the ancestors' houses.
-- **With the other filters:** the search, the town chip, **With history only** and **Researched** combine with the
-  view. The towns and the group **More houses** count only the view's houses; the summary has beside the count
-  “· of <N>” (all houses of the tree).
+  GEDCOM or outputs. A remembered line that is no longer in the menu starts on the ancestors' houses; so do the
+  ancestors' houses of the default person while they are in the centre themselves.
+- **With the other filters:** the search, the town chip, **With history only**, **Researched** and **With maybe family**
+  combine with the view. The towns and the group **More houses** count only the view's houses; the summary has beside
+  the count “· of <N>” (all houses of the tree).
 - **A house or town from elsewhere:** a house or town opened from the house page, from the map or from the **Places**
   window that is not in the view is shown by the window among all houses with a sentence (“House čp. 12 is not among
   the houses of the ancestors of Jan Horák; all houses are shown.”) and **Back to ancestors’ houses**. It applies only
@@ -317,6 +329,7 @@ ancestors' houses of the person in the tree's centre.
 - **Controls:** app: **Actions › Tree › Houses…** › **Show**.
 - **Since:** app 3.40.0
 
+<!-- zdroj výchozí osoba: app:317803c1 src/ui/houses-ui.ts housesMainNow (resolveDefaultTarget, jiná než osoba ve středu), src/houses-view-memory.ts home (nenabízená → ancestors, hodnota zůstává) -->
 <!-- zdroj: app:7fe7a729 src/houses-view.ts HousesView, ancestorsViewSet (domovská osoba + ancestorGenerations both/all, bez partnera), lineViewSet (role line|branch, partner ne), houseInView (personIds), src/houses-view-memory.ts (localStorage strom.housesView.{treeId}, výchozí ancestors, neplatná linie → ancestors), src/ui/houses-ui.ts (Zobrazit, bez výzkumu jen předci a všechny, mimo pohled jen pro otevření, prázdné stavy) · strings.ts houses.view.* (aria, ancestors, linesGroup, line, all, countOf, outside, outsideTown, back, emptyAncestors, emptyLine, emptyNoHome, emptyQuery, showAll, searchAll, termAncestors, termLine) · CHANGELOG.cs.md 3.40.0 „Co okno Domy ukazuje a zkoumá“ · ověření test/vysledek-1220-145-t31-domy.md · dirigent:spec/145 T31 rozhodnutí 1–4 -->
 
 <a id="S10.2.5"></a>
@@ -336,8 +349,9 @@ houses shown**), over the houses of one town in the **⋯** at the town's name (
 - **Family and time of the houses** (with research 1.45.0): ⋯ in the bar and at a town also have **Find family
   outside the tree (N)…** ([S10.3.8](#S10.3.8)) and **Extend the houses’ history (N)…** ([S10.3.9](#S10.3.9)), with
   the same dialog with a preview.
-- **Which houses:** the view's houses that pass the chips **With history only** and **Researched**; never the search.
-  First the houses above the threshold ([S10.1](#S10.1)); when the view has none, the houses below the threshold.
+- **Which houses:** the view's houses that pass the chips **With history only**, **Researched** and **With maybe
+  family**; never the search. First the houses above the threshold ([S10.1](#S10.1)); when the view has none, the houses
+  below the threshold.
 - **Houses below the threshold too (N):** at **Research … (N)…** a checkbox for the houses below the threshold,
   which the research does not take by itself ([S10.5](#S10.5)). Its line says how many houses, sessions, how much
   time and cost it will be with them. The app loads both previews at once; ticking switches the dialog's message to the second.
@@ -718,6 +732,7 @@ decides; neither the research nor the agent adds anyone to the tree.
   - **Follow up** (AI mark): the follow-up of the hypothesis as a task on top of the research queue (“The follow-up
     is in the research queue.”); only while the follow-up has not been done, and with the research's agent;
   - **Add to the tree…**: the dialog below; also at a row outside the tree without a hypothesis;
+  - **It is a person of the tree…**: the row is someone who is in the tree already ([S10.3.10](#S10.3.10));
   - **Reject**: the row shows “maybe family rejected” at once and a notice with **Undo**; the rejection goes to the
     research (the research abandons the hypothesis) once the notice disappears. When the research refuses it, the
     row comes back with the reason;
@@ -802,6 +817,42 @@ The research of a house goes only through the family's time in the house ([S10.6
 - **Since:** app 3.40.0, research 1.45.0
 
 <!-- zdroj: app:4090dfee src/house-bridge.ts houseWindow (from, to, past|future more|none, extending dir, queued|running|waiting), requestHouseExtend · app:d70c18df src/house-page.ts houseWindowHtml (edgePast/Future/Both, extending, st.waiting, Dál jen more a bez extending; canExtend = canEdit && house.extend && agent), holdersTable (žádné nezjištěno před prvním) · app:bca03c74 ⋯ domu extend-past|extend-future (extendNotePast/Future), HouseManyAsk extend (past zaškrtnuté, both, bez směru disabled), extendToast · strings.ts houses.page.window, extendPast, extendFuture, edge*, extending.*; houses.extendToast, extendNote*, errUnresearched, errWindowNone; houses.many.extendN, body extend, past, pastHint, future, futureHint, reason.house.unresearched, house.window.none · research:e4bb1e2b src/core/housewindow.ts houseWindowView, src/core/live.ts POST /houses/extend (top výchozí true) · research:6350b5f1 status waiting · dirigent:spec/145 T35 -->
+
+<a id="S10.3.10"></a>
+### S10.3.10 A row of the house is a person of the tree
+
+A holder or resident who is in the tree already is linked to that person and is not maybe family. A certain match the
+research links by itself ([S10.6.7](#S10.6.7)), the others a person; the research never overwrites a person's decision.
+Whoever matches only by name, town and years is just suggested.
+
+- **It is a person of the tree…** in the detail of a row outside the tree ([S10.3.8](#S10.3.8)), with or without maybe
+  family. The dialog **Link to a person of the tree**:
+  - **Suggested by the research**: at most 5 people of the same given name and surname, the likeliest first, each with
+    the reason “match:” (name, spouse, a record in this house, a record in the town, years of life). Nobody is chosen
+    in advance. Without a suggestion the section is not there;
+  - **Another person of the tree**: a search among the people the research knows; “People the research does not have
+    yet can be chosen once the tree is sent to it.”;
+  - **Link**: the link goes to the research at once. “Only the row of the house is linked; nothing is written to the
+    person.”, so no residence either.
+- **A linked row:** the name is the name of the person of the tree and a link to them, with **· linked ›** beside it.
+  Maybe family and its actions disappear and the hypothesis is put aside, not decided. A click on the label opens the
+  detail: **Sources** and **Link**, that is who linked it (**linked by the research**, **linked by hand**) and when,
+  for the research the match, and the name “in the record”.
+- **Unlink** in the same detail works at every linked row, also one linked by the research, by the agent or through
+  **Add to the tree…**. The row is outside the tree again and the maybe family put aside opens again. The person,
+  their residence and sources stay in the tree.
+- **Find family outside the tree** ([S10.3.8](#S10.3.8)) links certain matches too: “Linked to people of the tree:
+  2 rows.”; the preview for several houses says “Rows the research links to people of the tree by itself: 2.”
+- **Limits:**
+  - only with a research that can link, and linking and unlinking only in an editable tree outside view mode; no agent
+    is needed;
+  - a row the agent or a person linked to another person has to be unlinked first;
+  - the outputs have neither the label **linked** nor the detail; a linked row is a person of the tree in them.
+- **Controls:** app: house page → **Holders and residents** → a name outside the tree → **It is a person of the
+  tree…**; **linked ›** → **Unlink**. Terminal: [S10.6.7](#S10.6.7).
+- **Since:** app 3.40.0, research 1.45.0
+
+<!-- zdroj: app:626f5407 src/house-page.ts linkedMarkHtml (ne ve výstupu), linkedRowDetailHtml (dt.link, linkBy, linkMatch, linkRecord), houseRowDetailHtml (family-same), src/ui/house-same-ui.ts showHouseSameDialog (candidates, nikdo předem, PersonPicker jen personResearchRef), linkHouseRowSame, unlinkHouseRow (i links[řádek] stromu; osoba, bydliště a prameny zůstanou), src/ui/house-page-ui.ts familyLinked, src/ui/houses-ui.ts familyLinks · strings.ts houses.same.*, houses.page.act.same, unlink, linked, linkBy, linkWhy · research:176cc69d src/core/housepeople.ts CANDIDATES_MAX 5, sameLink (house.row.linked), unlinkItem; feature house.residentSame · dirigent:spec/145 T36 -->
 
 <a id="S10.4"></a>
 ## S10.4 Researching a house
@@ -1222,6 +1273,7 @@ house. A person decides what comes further.
 A holder or resident of a house whom the tree does not know may be a relative of someone in the tree. The research
 never adds them to the tree: it writes a hypothesis that only a person decides ([S10.3.8](#S10.3.8)).
 
+- **Who is in the tree already** gets no hypothesis: a certain match the research links first ([S10.6.7](#S10.6.7)).
 - **By surname (Strom itself, without an agent):** when the house's history task ends as done, the research goes
   through its holders and residents without a person and without a hypothesis. It takes those who:
   - have years and do not reach into the last roughly 100 years;
@@ -1242,12 +1294,13 @@ never adds them to the tree: it writes a hypothesis that only a person decides (
   record connects them), **certainty lowered** (nothing connects them), **refuted** (a record says they are not
   related). Without a result at each hypothesis it does not close the task. A refuted hypothesis the research leaves
   open and proposes to reject it.
-- **A person's word:** linking the row with a person of the tree decides the hypothesis (a relation: A; “no
-  relation”: B). The follow-up of one hypothesis goes on top of the queue. **Find family** does the same as Strom
-  after a house's research, also for houses researched earlier, with the follow-up or without it; it leaves out a
-  house not researched and a house where it finds nothing.
+- **A person's word:** linking the row with a person of the tree decides the hypothesis (a relation: A; “no relation”:
+  B); a link as the very same person only puts it aside ([S10.6.7](#S10.6.7)). The follow-up of one hypothesis goes on
+  top of the queue. **Find family** does the same as Strom after a house's research, also for houses researched earlier,
+  with the follow-up or without it; it leaves out a house not researched and a house where it finds nothing.
 - **Limits:**
-  - nothing new goes into the tree: no person, family or fact; only a person may link a row with a person;
+  - nothing new goes into the tree: no person, family or fact; a row is linked with a person only by a person, or by
+    the research at a certain match ([S10.6.7](#S10.6.7));
   - no follow-up at a decided or abandoned hypothesis nor at a row from the last 100 years;
   - the texts of hypotheses name a person by name and years, never by a research number; standard GEDCOM does not
     carry the house's hypotheses;
@@ -1264,6 +1317,47 @@ never adds them to the tree: it writes a hypothesis that only a person decides (
   reads.
 
 <!-- zdroj: research:6d9adcdb src/core/housefamily.ts findFamily (bez osoby a hypotézy, s roky, ne recentItem HOUSE_AGE 100, ± HOUSE_SPAN 30, surnameWords bez slov jména domu, surnamesOf rodné i po sňatku, sameFamilyName, foldText), relationOf (parent/child medium do 2 let, jinak relative guess), addFamilyHypothesis (varianty A/B), familyCheckTask (level verify), familyResult, familyLink, familyFind (house.family.unresearched, house.family.none), house.family.done, house.family.recent; src/core/houseauto.ts houseTaskDone → houseFamilyAfter; src/commands/house.ts house family add|result|link|check|find; houseEstimate perFamilyCheck · assets/method/house.md krok 3, „for house-family“ · research:7770f13a familyText, personLabel (bez P…) · research:6350b5f1 · cs.json house.family.* · strom help house family · dirigent:spec/145 T34 -->
+
+<a id="S10.6.7"></a>
+### S10.6.7 People of the house who are in the tree already
+
+Before the research looks for maybe family in a house ([S10.6.6](#S10.6.6)), it links the holders and residents who are
+a person of the tree for certain. It does so by itself, without an agent: when the house's history task ends and at
+**Find family outside the tree**.
+
+- **A certain match** is the given name and surname, and with them one of these:
+  - the husband or wife the record names at the row;
+  - the row's years within the person's life (a tolerance of 2 years) and also a record of theirs in this house, at most
+    30 years from the row's years. The person must have a known birth and the surname as their own, not only by
+    marriage.
+- **Only the name, the town and the years** are not enough, a namesake would fit just as well. The research does not
+  link such a row and only suggests the person in **It is a person of the tree…** ([S10.3.10](#S10.3.10)).
+- **Only one possible:** when two people fit the row, the research links nobody; only a spouse with both the given name
+  and the birth surname matching may decide between them.
+- **Another spouse rules the link out:** a person whose known spouses do not match the one the record names is not
+  linked, not even with a record in this house.
+- **Without a spouse the research does not link** a row that speaks of a son or daughter or gives another year of death
+  (a difference over 2 years), nor the elder and the younger (“st.”, “ml.”) of one house to one person. “st.” and
+  “ml.” themselves do not stand in the way of a match of the name.
+- **Never linked:** a row from the last roughly 100 years, a row of several people or with an uncertain reading of the
+  name, and a row whose record itself leaves a person of the tree open.
+- **A match of the surname alone** is no link; the row stays maybe family.
+- **What the link changes:** the row has a person, its open hypothesis is put aside without a decision. A follow-up not
+  begun yet with nothing else to check is dropped. Nothing is written to the person.
+- **A person's word comes first:** the research does not change a link made by hand; a row whose link a person removed,
+  or whose maybe family they decided, it never links by itself again. The research's own link a person may confirm or
+  give to someone else.
+- **House histories from before** are set right by `house-people`: it links only certain matches by the same rules, free
+  and on a person's word. `strom fixes show house-people` lists every row with the reason, `run` links them after a
+  confirmation, `undo` removes the fix's links and opens the hypotheses; what has changed since stays. In an archive it
+  is not offered.
+- **Controls:** app: [S10.3.10](#S10.3.10). Terminal: `strom house family link <house> --item <row> --person <person>
+  --same` (the row is this person), `strom house family link <house> --item <row> --unlink` (remove the link),
+  `strom fixes show|run|undo house-people`.
+- **Since:** research 1.45.0
+- **Enforced by the code:** the whole rule.
+
+<!-- zdroj: research:7b24b313, 176cc69d, 33b5e001 src/core/housepeople.ts saidName (několik lidí, nejisté čtení → nic; open P…; st./ml.), judge (±2 roky, narození, own, child, died, near HOUSE_SPAN 30), sureOf (manžel/ka, nebo told + years + near; spouse „no“ vyloučen; jediný kandidát nebo jediný manžel/ka s rodným příjmením; jen obec → personCandidates), sureLinks (ne recentItem, ne unlinked, ne rozhodnutá hypotéza, st. × ml.), link (aside, úkol dropped), unlinkItem, applyHousePeople, undoHousePeople; src/core/houseauto.ts houseTaskDone → linkSure; src/core/housefamily.ts familyFind → linkSure; src/commands/house.ts link --same|--unlink; src/commands/fixchecks.ts HOUSE_PEOPLE (agentWork); src/commands/fixes.ts whole (show vypíše vše) · assets/terms/spouses.json · cs.json ui.fixes.house-people.* · CHANGELOG.cs.md 1.45.0 „Domy“ · dirigent:spec/145 T36 -->
 
 <a id="S10.7"></a>
 ## S10.7 The look of the house
@@ -1646,7 +1740,8 @@ follow-up task only when a person asks for one.
 | `strom house manual <house> --panorama` | a manual task: a snapshot of a street panorama (from research 1.44.0, [S10.3.6](#S10.3.6)) |
 | `strom house extend <house…> --dir past\|future\|both` | the house's history one holder further, on a person's word (from research 1.45.0, [S10.6.5](#S10.6.5)); the agent writes the end of the window with `strom house add window-end` |
 | `strom house family add\|result` | agent: maybe family by a record, the result of a follow-up (from research 1.45.0, [S10.6.6](#S10.6.6)) |
-| `strom house family link\|check\|find` | a person: link a row with a person of the tree, the follow-up of a hypothesis, find family in researched houses (from research 1.45.0, [S10.6.6](#S10.6.6)) |
+| `strom house family link\|check\|find` | a person: link a row with a person of the tree (`--same` it is them, `--unlink` remove, [S10.6.7](#S10.6.7)), the follow-up of a hypothesis, find family in researched houses (from research 1.45.0, [S10.6.6](#S10.6.6)) |
+| `strom fixes show\|run\|undo house-people` | people of houses written earlier who are in the tree already (from research 1.45.0, [S10.6.7](#S10.6.7)) |
 | `strom fixes house-numbers` | houses written in two ways |
 
 - **Reference to a house:** `A0001`, the key (`lhota|16`), `L12 16` or `Lhota 16`. The research refuses an ambiguous

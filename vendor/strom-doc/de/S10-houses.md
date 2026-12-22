@@ -16,6 +16,7 @@ die Forschung 1.38.0.
 | Erforschung eines Hauses | **Haus erforschen…** ([S10.4](#S10.4)) | `strom house request` ([S10.4.1](#S10.4.1)) |
 | Erforschung der angezeigten Häuser | **⋯** in der Leiste und beim Ort ([S10.2.5](#S10.2.5)) | `strom house request --town` |
 | Personen des Hauses außerhalb des Stammbaums, die verwandt sein können | **· vielleicht verwandt ›**, **Familie außerhalb des Stammbaums finden** ([S10.3.8](#S10.3.8)) | `strom house family find` ([S10.6.6](#S10.6.6)) |
+| ein Besitzer oder Bewohner, der schon im Stammbaum ist | **Ist eine Person des Stammbaums…**, **Verknüpfung aufheben** ([S10.3.10](#S10.3.10)) | `strom house family link --same`, `--unlink` ([S10.6.7](#S10.6.7)) |
 | Geschichte des Hauses über die Zeit der Familie hinaus | **Weiter zurück**, **Weiter nach vorn** ([S10.3.9](#S10.3.9)) | `strom house extend` ([S10.6.5](#S10.6.5)) |
 | Häuser von selbst | **Forschung für diesen Stammbaum › Hausgeschichte** ([S10.5.1](#S10.5.1)) | **Einstellungen › Hausgeschichte in dieser Forschung** |
 | eigene Recherche zu einem Haus | **Recherche aus Datei übernehmen…** ([S10.8](#S10.8)) | `strom house import` |
@@ -184,6 +185,14 @@ Hausnummer).
   Forschung es nicht von selbst nimmt; bei einem Haus, das die Forschung nicht kennt, warum), eine nicht gefundene
   Lage mit **Lage von Hand bestimmen…** ([S10.6.4](#S10.6.4)) und weitere Aktionen der Forschung als Links. Eine
   einfache Zeile unter der Schwelle zeigt den Stand des Hauses, wenn die Forschung es erforscht oder fertig hat.
+- **Vielleicht verwandt in der Liste** (ab App 3.40.0, mit Forschung 1.45.0): ein Haus mit möglichen Verwandten
+  außerhalb des Stammbaums ([S10.3.8](#S10.3.8)) trägt das Etikett **vielleicht verwandt N**, in der Zeile (auch in
+  einer einfachen unter der Schwelle) und auf der Kachel der Galerie. Es zählen nur offene Hypothesen, nicht verworfene
+  oder entschiedene. Der Filter **Mit möglichen Verwandten** in der Leiste lässt nur solche Häuser, auch die unter der
+  Schwelle; gibt es keine: „Kein Haus hat mögliche Verwandte außerhalb des Stammbaums.“ Eine gespeicherte Galerie hat
+  das Etikett nicht.
+
+<!-- zdroj možná rodina N: app:0acb4ae3 src/houses-view.ts HouseFamilyOf (summary.family), housesActionScope, src/ui/houses-ui.ts renderHousesFamilyChip, houseFamilyTagHtml, src/houses-gallery-html.ts (jen mode app) · strings.ts houses.familyOnly, familyTag, emptyFamily · dirigent:spec/145 T34 -->
 
 <!-- zdroj: 3.40.0: app:fdff31f0 src/ui/houses-ui.ts openHouseRowMenu (skupiny: hlavní akce, další akce výzkumu, materiál a rešerše, změny stromu; poloha ne při queued/running/nenalezeno), app:406c7e7a src/ui/house-state-ui.ts (výzkum v rozbaleném řádku: stav, hlavní akce, tichá věta, nenalezená poloha, odkazy; jednoduchý řádek pod prahem se stavem running/done) · CHANGELOG.cs.md 3.40.0 -->
 <!-- zdroj: app:b9a5ad6c src/ui/houses-ui.ts (summary.lookImage, house.lookImage; plný i jednoduchý řádek), strings.ts houses.lookImage · app:b8cfeb67 src/houses-view.ts (hledání podle id záznamu domu z GET /houses) -->
@@ -312,20 +321,24 @@ oben hat, zeigt diese.
 Das Menü **Anzeigen** in der Leiste des Fensters **Häuser** wählt, welche Häuser das Fenster zeigt. Voreingestellt
 sind die Häuser der Vorfahren der Person in der Mitte des Stammbaums.
 
-- **Häuser der Vorfahren: <Person>** (voreingestellt): Häuser, in denen die Ausgangsperson (die Person in der Mitte
-  des Stammbaums) oder ein direkter Vorfahre von ihr lebte, auf beiden Elternseiten und in allen Generationen.
+- **Häuser der Vorfahren: <Person>** (voreingestellt): Häuser, in denen die Person in der Mitte
+  des Stammbaums oder ein direkter Vorfahre von ihr lebte, auf beiden Elternseiten und in allen Generationen.
   Ehemann oder Ehefrau eines Vorfahren, die selbst keine Vorfahren sind, zählen nicht. Ein Haus gehört zur Ansicht,
   wenn mindestens eine dieser Personen darin einen Eintrag hat.
+- **Häuser der Vorfahren: <Standardperson des Stammbaums>:** eine zweite Wahl, wenn jemand anderes als die
+  Standardperson des Stammbaums (die ⌂ fokussiert, [A6.1.6](A6-views.md#A6.1.6)) in der Mitte steht. Die Regeln sind
+  dieselben, nur für die Vorfahren der Standardperson. Steht sie selbst in der Mitte, hat das Menü nur eine Wahl der
+  Häuser der Vorfahren.
 - **Forschungslinien › Häuser der Linie <Zeichen> <Name>:** Häuser der Personen einer Forschungslinie, auch der
   Nebenzweige, die der Linie hinzugefügt sind; wer in der Linie nur als Partner steht, zählt nicht. Nur bei einem
   Stammbaum mit Forschung; ohne sie hat das Menü nur die Häuser der Vorfahren und alle Häuser.
 - **Alle Häuser:** jedes Haus des Stammbaums, wie bis App 3.39.0.
 - **Gedächtnis:** die Wahl wird für jeden Stammbaum auf diesem Gerät gemerkt; sie geht nicht in die Daten des
   Stammbaums, in JSON, GEDCOM oder Ausgaben. Eine gemerkte Linie, die nicht mehr im Menü ist, beginnt bei den Häusern
-  der Vorfahren.
-- **Mit den übrigen Filtern:** Suche, Ortschip, **Nur mit Geschichte** und **Erforscht** lassen sich mit der Ansicht
-  kombinieren. Die Orte und die Gruppe **Weitere Häuser** zählen nur Häuser der Ansicht; die Zusammenfassung hat neben
-  der Anzahl „· von <N>“ (alle Häuser des Stammbaums).
+  der Vorfahren; ebenso die Häuser der Vorfahren der Standardperson, solange sie selbst in der Mitte steht.
+- **Mit den übrigen Filtern:** Suche, Ortschip, **Nur mit Geschichte**, **Erforscht** und **Mit möglichen Verwandten**
+  lassen sich mit der Ansicht kombinieren. Die Orte und die Gruppe **Weitere Häuser** zählen nur Häuser der Ansicht; die
+  Zusammenfassung hat neben der Anzahl „· von <N>“ (alle Häuser des Stammbaums).
 - **Haus oder Ort von anderswo:** ein Haus oder Ort, geöffnet von der Hausseite, von der Karte oder aus dem Fenster
   **Orte**, das nicht in der Ansicht ist, zeigt das Fenster unter allen Häusern mit einem Satz („Das Haus čp. 12 ist
   nicht unter den Häusern der Vorfahren von Jan Horák; alle Häuser werden angezeigt.“) und **Zurück zu den Häusern der
@@ -338,6 +351,7 @@ sind die Häuser der Vorfahren der Person in der Mitte des Stammbaums.
 - **Bedienung:** App: **Aktionen › Stammbaum › Häuser…** › **Anzeigen**.
 - **Gilt seit:** App 3.40.0
 
+<!-- zdroj výchozí osoba: app:317803c1 src/ui/houses-ui.ts housesMainNow (resolveDefaultTarget, jiná než osoba ve středu), src/houses-view-memory.ts home (nenabízená → ancestors, hodnota zůstává) -->
 <!-- zdroj: app:7fe7a729 src/houses-view.ts HousesView, ancestorsViewSet (domovská osoba + ancestorGenerations both/all, bez partnera), lineViewSet (role line|branch, partner ne), houseInView (personIds), src/houses-view-memory.ts (localStorage strom.housesView.{treeId}, výchozí ancestors, neplatná linie → ancestors), src/ui/houses-ui.ts (Zobrazit, bez výzkumu jen předci a všechny, mimo pohled jen pro otevření, prázdné stavy) · strings.ts houses.view.* (aria, ancestors, linesGroup, line, all, countOf, outside, outsideTown, back, emptyAncestors, emptyLine, emptyNoHome, emptyQuery, showAll, searchAll, termAncestors, termLine) · CHANGELOG.cs.md 3.40.0 „Co okno Domy ukazuje a zkoumá“ · ověření test/vysledek-1220-145-t31-domy.md · dirigent:spec/145 T31 rozhodnutí 1–4 -->
 
 <a id="S10.2.5"></a>
@@ -358,7 +372,8 @@ Fensters (**Aktionen: angezeigte Häuser**), für die Häuser eines Ortes im **�
 - **Familie und Zeit der Häuser** (mit Forschung 1.45.0): ⋯ in der Leiste und beim Ort haben zusätzlich **Familie
   außerhalb des Stammbaums finden (N)…** ([S10.3.8](#S10.3.8)) und **Geschichte der Häuser erweitern (N)…**
   ([S10.3.9](#S10.3.9)), mit demselben Dialog mit Vorschau.
-- **Welche Häuser:** die Häuser der Ansicht, die die Chips **Nur mit Geschichte** und **Erforscht** durchlassen; die
+- **Welche Häuser:** die Häuser der Ansicht, die die Chips **Nur mit Geschichte**, **Erforscht** und **Mit
+  möglichen Verwandten** durchlassen; die
   Suche nie. Zuerst die Häuser über der Schwelle ([S10.1](#S10.1)); hat die Ansicht keines, die Häuser unter der
   Schwelle.
 - **Auch Häuser unter der Schwelle (N):** bei **… erforschen (N)…** ein Kästchen für die Häuser unter der Schwelle,
@@ -775,6 +790,7 @@ Stammbaum auf.
     Forschung („Die Nachrecherche ist in der Warteschlange der Forschung.“); nur solange die Nachrecherche nicht
     erfolgt ist, und mit dem Agenten der Forschung;
   - **In den Stammbaum aufnehmen…**: der Dialog unten; auch bei einer Zeile außerhalb des Stammbaums ohne Hypothese;
+  - **Ist eine Person des Stammbaums…**: die Zeile ist jemand, der schon im Stammbaum ist ([S10.3.10](#S10.3.10));
   - **Verwerfen**: die Zeile zeigt sofort „vielleicht verwandt“ verworfen und eine Meldung mit **Rückgängig**; an die
     Forschung geht das Verwerfen (die Forschung gibt die Hypothese auf), sobald die Meldung verschwindet. Lehnt die
     Forschung es ab, kehrt die Zeile mit dem Grund zurück;
@@ -871,6 +887,47 @@ gehen.
 - **Gilt seit:** App 3.40.0, Forschung 1.45.0
 
 <!-- zdroj: app:4090dfee src/house-bridge.ts houseWindow (from, to, past|future more|none, extending dir, queued|running|waiting), requestHouseExtend · app:d70c18df src/house-page.ts houseWindowHtml (edgePast/Future/Both, extending, st.waiting, Dál jen more a bez extending; canExtend = canEdit && house.extend && agent), holdersTable (žádné nezjištěno před prvním) · app:bca03c74 ⋯ domu extend-past|extend-future (extendNotePast/Future), HouseManyAsk extend (past zaškrtnuté, both, bez směru disabled), extendToast · strings.ts houses.page.window, extendPast, extendFuture, edge*, extending.*; houses.extendToast, extendNote*, errUnresearched, errWindowNone; houses.many.extendN, body extend, past, pastHint, future, futureHint, reason.house.unresearched, house.window.none · research:e4bb1e2b src/core/housewindow.ts houseWindowView, src/core/live.ts POST /houses/extend (top výchozí true) · research:6350b5f1 status waiting · dirigent:spec/145 T35 -->
+
+<a id="S10.3.10"></a>
+### S10.3.10 Eine Zeile des Hauses ist eine Person des Stammbaums
+
+Ein Besitzer oder Bewohner, der schon im Stammbaum ist, wird mit dieser Person verknüpft und ist nicht vielleicht
+verwandt. Eine sichere Übereinstimmung verknüpft die Forschung selbst ([S10.6.7](#S10.6.7)), die übrigen ein Mensch;
+seine Entscheidung überschreibt die Forschung nie. Wer nur nach Name, Ort und Jahren passt, wird bloß vorgeschlagen.
+
+- **Ist eine Person des Stammbaums…** in den Einzelheiten einer Zeile außerhalb des Stammbaums
+  ([S10.3.8](#S10.3.8)), mit „vielleicht verwandt“ und ohne. Der Dialog **Mit einer Person des Stammbaums verknüpfen**:
+  - **Vorschläge der Forschung**: höchstens 5 Personen mit gleichem Vor- und Nachnamen, die wahrscheinlichste zuerst,
+    jede mit dem Grund „Übereinstimmung:“ (Name, Ehepartner, Angabe in diesem Haus, Angabe im selben Ort, Lebenszeit).
+    Vorausgewählt ist niemand. Ohne Vorschlag fehlt der Abschnitt;
+  - **Andere Person des Stammbaums**: Suche unter den Personen, die die Forschung kennt; „Personen, die die Forschung
+    noch nicht hat, sind nach dem Senden des Stammbaums wählbar.“;
+  - **Verknüpfen**: die Verknüpfung geht sofort an die Forschung. „Nur die Zeile des Hauses wird verknüpft; bei der
+    Person wird nichts eingetragen.“, also auch kein Wohnort.
+- **Verknüpfte Zeile:** der Name ist der Name der Person im Stammbaum und ein Link zu ihr, daneben steht
+  **· verknüpft ›**. „Vielleicht verwandt“ und die Aktionen dazu verschwinden, und die Hypothese wird zurückgestellt,
+  nicht entschieden. Ein Klick auf das Etikett öffnet die Einzelheiten: **Quellen** und **Verknüpfung**, also wer
+  verknüpft hat (**von der Forschung verknüpft**, **von Hand verknüpft**) und wann, bei der Forschung die
+  Übereinstimmung, und der Name „im Eintrag“.
+- **Verknüpfung aufheben** in denselben Einzelheiten geht bei jeder verknüpften Zeile, auch bei einer von der
+  Forschung, vom Agenten oder über **In den Stammbaum aufnehmen…** verknüpften. Die Zeile ist wieder außerhalb des
+  Stammbaums, und die zurückgestellte Hypothese öffnet sich wieder. Die Person, ihr Wohnort und ihre Quellen bleiben im
+  Stammbaum.
+- **Familie außerhalb des Stammbaums finden** ([S10.3.8](#S10.3.8)) verknüpft sichere Übereinstimmungen ebenfalls: „Mit
+  Personen des Stammbaums verknüpft: 2 Zeilen.“; die Vorschau für mehrere Häuser sagt „Zeilen, die die Forschung selbst
+  mit Personen des Stammbaums verknüpft: 2.“
+- **Grenzen:**
+  - nur mit einer Forschung, die verknüpfen kann; verknüpfen und aufheben nur in einem bearbeitbaren Stammbaum
+    außerhalb des Ansichtsmodus; ein Agent ist dafür nicht nötig;
+  - bei einer Zeile, die der Agent oder ein Mensch mit einer anderen Person verknüpft hat, muss diese Verknüpfung zuerst
+    aufgehoben werden;
+  - die Ausgaben haben weder das Etikett **verknüpft** noch die Einzelheiten; eine verknüpfte Zeile ist in ihnen eine
+    Person des Stammbaums.
+- **Bedienung:** App: Hausseite → **Besitzer und Bewohner** → Name außerhalb des Stammbaums → **Ist eine Person des
+  Stammbaums…**; **verknüpft ›** → **Verknüpfung aufheben**. Terminal: [S10.6.7](#S10.6.7).
+- **Gilt seit:** App 3.40.0, Forschung 1.45.0
+
+<!-- zdroj: app:626f5407 src/house-page.ts linkedMarkHtml (ne ve výstupu), linkedRowDetailHtml (dt.link, linkBy, linkMatch, linkRecord), houseRowDetailHtml (family-same), src/ui/house-same-ui.ts showHouseSameDialog (candidates, nikdo předem, PersonPicker jen personResearchRef), linkHouseRowSame, unlinkHouseRow (i links[řádek] stromu; osoba, bydliště a prameny zůstanou), src/ui/house-page-ui.ts familyLinked, src/ui/houses-ui.ts familyLinks · strings.ts houses.same.*, houses.page.act.same, unlink, linked, linkBy, linkWhy · research:176cc69d src/core/housepeople.ts CANDIDATES_MAX 5, sameLink (house.row.linked), unlinkItem; feature house.residentSame · dirigent:spec/145 T36 -->
 
 <a id="S10.4"></a>
 ## S10.4 Ein Haus erforschen
@@ -1312,6 +1369,8 @@ Ein Besitzer oder Bewohner des Hauses, den der Stammbaum nicht kennt, kann mit j
 sein. Die Forschung nimmt ihn nie in den Stammbaum auf: sie schreibt eine Hypothese, die nur ein Mensch entscheidet
 ([S10.3.8](#S10.3.8)).
 
+- **Wer schon im Stammbaum ist,** bekommt keine Hypothese: eine sichere Übereinstimmung verknüpft die Forschung zuerst
+  ([S10.6.7](#S10.6.7)).
 - **Nach Nachnamen (Strom selbst, ohne Agent):** endet die Aufgabe der Hausgeschichte als fertig, geht die Forschung
   ihre Besitzer und Bewohner ohne Person und ohne Hypothese durch. Sie nimmt die, die:
   - Jahre haben und nicht in die letzten rund 100 Jahre reichen;
@@ -1335,12 +1394,13 @@ sein. Die Forschung nimmt ihn nie in den Stammbaum auf: sie schreibt eine Hypoth
   (ein Eintrag sagt, dass sie nicht verwandt sind). Ohne Ergebnis bei jeder Hypothese schließt er die Aufgabe nicht.
   Eine widerlegte Hypothese lässt die Forschung offen und schlägt vor, sie zu verwerfen.
 - **Wort eines Menschen:** die Verknüpfung der Zeile mit einer Person des Stammbaums entscheidet die Hypothese
-  (Beziehung: A; „ohne Beziehung“: B). Die Nachrecherche einer Hypothese kommt an die Spitze der Warteschlange.
-  **Familie finden** tut dasselbe wie Strom nach der Forschung eines Hauses, auch für früher erforschte Häuser, mit
-  Nachrecherche oder ohne; es lässt ein nicht erforschtes Haus aus und ein Haus, in dem es nichts findet.
+  (Beziehung: A; „ohne Beziehung“: B); eine Verknüpfung als dieselbe Person stellt sie nur zurück ([S10.6.7](#S10.6.7)).
+  Die Nachrecherche einer Hypothese kommt an die Spitze der Warteschlange. **Familie finden** tut dasselbe wie Strom
+  nach der Forschung eines Hauses, auch für früher erforschte Häuser, mit Nachrecherche oder ohne; es lässt ein nicht
+  erforschtes Haus aus und ein Haus, in dem es nichts findet.
 - **Grenzen:**
-  - nichts Neues in den Stammbaum: keine Person, keine Familie, kein Fakt; eine Zeile mit einer Person verknüpfen
-    darf nur ein Mensch;
+  - nichts Neues in den Stammbaum: keine Person, keine Familie, kein Fakt; eine Zeile mit einer Person verknüpft
+    nur ein Mensch, oder die Forschung bei sicherer Übereinstimmung ([S10.6.7](#S10.6.7));
   - keine Nachrecherche bei einer entschiedenen oder aufgegebenen Hypothese und nicht bei einer Zeile aus den letzten
     100 Jahren;
   - die Texte der Hypothesen nennen eine Person mit Namen und Jahren, nie mit einer Nummer der Forschung;
@@ -1358,6 +1418,48 @@ sein. Die Forschung nimmt ihn nie in den Stammbaum auf: sie schreibt eine Hypoth
   liest.
 
 <!-- zdroj: research:6d9adcdb src/core/housefamily.ts findFamily (bez osoby a hypotézy, s roky, ne recentItem HOUSE_AGE 100, ± HOUSE_SPAN 30, surnameWords bez slov jména domu, surnamesOf rodné i po sňatku, sameFamilyName, foldText), relationOf (parent/child medium do 2 let, jinak relative guess), addFamilyHypothesis (varianty A/B), familyCheckTask (level verify), familyResult, familyLink, familyFind (house.family.unresearched, house.family.none), house.family.done, house.family.recent; src/core/houseauto.ts houseTaskDone → houseFamilyAfter; src/commands/house.ts house family add|result|link|check|find; houseEstimate perFamilyCheck · assets/method/house.md krok 3, „for house-family“ · research:7770f13a familyText, personLabel (bez P…) · research:6350b5f1 · cs.json house.family.* · strom help house family · dirigent:spec/145 T34 -->
+
+<a id="S10.6.7"></a>
+### S10.6.7 Personen des Hauses, die schon im Stammbaum sind
+
+Bevor die Forschung in einem Haus nach möglichen Verwandten sucht ([S10.6.6](#S10.6.6)), verknüpft sie die Besitzer und
+Bewohner, die sicher eine Person des Stammbaums sind. Sie tut das selbst, ohne Agent: wenn die Aufgabe der
+Hausgeschichte endet und bei **Familie außerhalb des Stammbaums finden**.
+
+- **Sichere Übereinstimmung** sind Vor- und Nachname und dazu eines davon:
+  - der Ehemann oder die Ehefrau, die der Eintrag bei der Zeile nennt;
+  - die Jahre der Zeile innerhalb des Lebens der Person (Toleranz 2 Jahre) und zugleich eine Angabe zu ihr in diesem
+    Haus, höchstens 30 Jahre von den Jahren der Zeile entfernt. Die Geburt der Person muss bekannt sein und der Nachname
+    ihr eigener, nicht nur der angeheiratete.
+- **Nur Name, Ort und Jahre** reichen nicht, ein Namensvetter würde ebenso passen. Die Forschung verknüpft eine solche
+  Zeile nicht und schlägt die Person nur unter **Ist eine Person des Stammbaums…** vor ([S10.3.10](#S10.3.10)).
+- **Nur eine mögliche Person:** passen zwei Menschen zur Zeile, verknüpft die Forschung niemanden; zwischen ihnen
+  entscheiden darf nur ein Ehepartner mit übereinstimmendem Vornamen und Geburtsnamen.
+- **Ein anderer Ehepartner schließt die Verknüpfung aus:** eine Person, deren bekannte Ehepartner nicht zu dem im
+  Eintrag genannten passen, verknüpft die Forschung nicht, auch nicht bei einer Angabe in diesem Haus.
+- **Ohne Ehepartner verknüpft die Forschung nicht** eine Zeile, die von einem Sohn oder einer Tochter spricht oder ein
+  anderes Todesjahr angibt (Unterschied über 2 Jahre), und auch nicht den Älteren und den Jüngeren („st.“, „ml.“) eines
+  Hauses mit einer Person. „st.“ und „ml.“ selbst stehen einer Übereinstimmung des Namens nicht im Weg.
+- **Nie verknüpft:** eine Zeile aus den letzten rund 100 Jahren, eine Zeile mehrerer Menschen oder mit unsicherer Lesung
+  des Namens und eine Zeile, deren Eintrag selbst eine Person des Stammbaums offenlässt.
+- **Nur der gleiche Nachname** ist keine Verknüpfung; die Zeile bleibt vielleicht verwandt.
+- **Was die Verknüpfung ändert:** die Zeile hat eine Person, ihre offene Hypothese wird ohne Entscheidung
+  zurückgestellt. Eine noch nicht begonnene Nachrecherche, die nichts anderes zu prüfen hat, entfällt. Bei der Person
+  wird nichts eingetragen.
+- **Das Wort eines Menschen hat Vorrang:** eine Verknüpfung von Hand ändert die Forschung nicht; eine Zeile, deren
+  Verknüpfung ein Mensch aufgehoben oder deren mögliche Verwandtschaft er entschieden hat, verknüpft sie nie mehr
+  selbst. Die eigene Verknüpfung der Forschung darf ein Mensch bestätigen oder einer anderen Person geben.
+- **Hausgeschichten von früher** berichtigt `house-people`: es verknüpft nur sichere Übereinstimmungen nach denselben
+  Regeln, kostenlos und auf das Wort eines Menschen. `strom fixes show house-people` listet alle Zeilen mit dem Grund
+  auf, `run` verknüpft sie nach Bestätigung, `undo` hebt die Verknüpfungen der Berichtigung auf und öffnet die
+  Hypothesen; was sich inzwischen geändert hat, bleibt. In einem Archiv wird es nicht angeboten.
+- **Bedienung:** App: [S10.3.10](#S10.3.10). Terminal: `strom house family link <Haus> --item <Zeile> --person <Person>
+  --same` (die Zeile ist diese Person), `strom house family link <Haus> --item <Zeile> --unlink` (aufheben), `strom
+  fixes show|run|undo house-people`.
+- **Gilt seit:** Forschung 1.45.0
+- **Prüft der Code:** die ganze Regel.
+
+<!-- zdroj: research:7b24b313, 176cc69d, 33b5e001 src/core/housepeople.ts saidName (několik lidí, nejisté čtení → nic; open P…; st./ml.), judge (±2 roky, narození, own, child, died, near HOUSE_SPAN 30), sureOf (manžel/ka, nebo told + years + near; spouse „no“ vyloučen; jediný kandidát nebo jediný manžel/ka s rodným příjmením; jen obec → personCandidates), sureLinks (ne recentItem, ne unlinked, ne rozhodnutá hypotéza, st. × ml.), link (aside, úkol dropped), unlinkItem, applyHousePeople, undoHousePeople; src/core/houseauto.ts houseTaskDone → linkSure; src/core/housefamily.ts familyFind → linkSure; src/commands/house.ts link --same|--unlink; src/commands/fixchecks.ts HOUSE_PEOPLE (agentWork); src/commands/fixes.ts whole (show vypíše vše) · assets/terms/spouses.json · cs.json ui.fixes.house-people.* · CHANGELOG.cs.md 1.45.0 „Domy“ · dirigent:spec/145 T36 -->
 
 <a id="S10.7"></a>
 ## S10.7 Das Aussehen des Hauses
@@ -1749,7 +1851,8 @@ legt eine Folgeaufgabe nur an, wenn ein Mensch darum bittet.
 | `strom house manual <Haus> --panorama` | manuelle Aufgabe: Schnappschuss aus einem Straßenpanorama (ab Forschung 1.44.0, [S10.3.6](#S10.3.6)) |
 | `strom house extend <Haus…> --dir past\|future\|both` | Geschichte des Hauses um einen Besitzer weiter, auf das Wort eines Menschen (ab Forschung 1.45.0, [S10.6.5](#S10.6.5)); der Agent schreibt das Ende des Fensters mit `strom house add window-end` |
 | `strom house family add\|result` | Agent: vielleicht verwandt nach einem Eintrag, Ergebnis der Nachrecherche (ab Forschung 1.45.0, [S10.6.6](#S10.6.6)) |
-| `strom house family link\|check\|find` | Mensch: eine Zeile mit einer Person des Stammbaums verknüpfen, Nachrecherche einer Hypothese, Familie in erforschten Häusern finden (ab Forschung 1.45.0, [S10.6.6](#S10.6.6)) |
+| `strom house family link\|check\|find` | Mensch: eine Zeile mit einer Person des Stammbaums verknüpfen (`--same` sie ist es, `--unlink` aufheben, [S10.6.7](#S10.6.7)), Nachrecherche einer Hypothese, Familie in erforschten Häusern finden (ab Forschung 1.45.0, [S10.6.6](#S10.6.6)) |
+| `strom fixes show\|run\|undo house-people` | früher eingetragene Personen der Häuser, die schon im Stammbaum sind (ab Forschung 1.45.0, [S10.6.7](#S10.6.7)) |
 | `strom fixes house-numbers` | auf zwei Arten geschriebene Häuser |
 
 - **Verweis auf ein Haus:** `A0001`, der Schlüssel (`lhota|16`), `L12 16` oder `Lhota 16`. Einen mehrdeutigen Verweis

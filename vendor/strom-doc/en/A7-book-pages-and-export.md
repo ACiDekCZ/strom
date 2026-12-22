@@ -689,19 +689,23 @@ The ZIP `Family tree – <name> – <year>.zip` holds the folder `Family tree �
     ticked list goes to the end; on a phone the buttons are under the list's detail): “The app and the cover page
     show the lists in this order.” The package and the summary in step 6 carry them in this order, and the app in
     the package shows them so ([A11.11.5](A11-lists-of-people.md#A11.11.5));
-  - **Card detail** for the app in the package: **Compact**, **Normal**, **Detailed**, **Register**, **As in the
-    tree** and **Custom…** (“A card type already chosen in the recipient’s browser stays.”). **Custom…** opens in
-    the step a screen of its own, **Cards in the app**, with the same settings as **Settings** → **Person card**:
-    card types, the photo on the card (display, size, shape, position), the preview, the fields of the custom card,
-    the length of dates and the look of the card. It starts from the gift's last custom setting for this tree,
-    otherwise from the app's settings. **Done**, ‹ in the header or Esc return to the step; **Card settings…** opens
-    the screen again;
+  - **Card detail** for the app in the package: **Compact**, **Normal**, **Detailed**, **Register**, **As in the tree**
+    and **Custom…** (“A card type already chosen in the recipient’s browser stays.”). **Custom…** opens in the step a
+    screen of its own, **Cards in the app**, with the same settings as **Settings** → **Person card**: card types, the
+    photo on the card (display, size, shape, position), the preview, the fields of the custom card, the length of dates
+    and the look of the card, and with them the **Spacing** of the diagram (**Normal**, **Dense**; “The app in the
+    package opens with it; a spacing already chosen in the recipient’s browser stays.”). It starts from the gift's last
+    custom setting for this tree, otherwise from the app's settings. **Done**, ‹ in the header, **Back** in the footer
+    or Esc return to the step; **Card settings…** opens the screen again;
   - the giver's app card settings do not change (“Only for this package: the app’s own card settings stay as they
-    are.”). The app in the package opens the cards with their own setting; the recipient can switch them. The choice
-    is remembered for the person and the tree; a recipient of a gift in bulk ([A7.9.5](#A7.9.5)) can have their own;
+    are.”). The app in the package opens the cards with their own setting; the recipient can switch them. The choice is
+    remembered for the person and the tree; the gift for the next recipient of the same tree starts on **Custom…** with
+    the last setting when the last package had it, otherwise on **Detailed**; a recipient of a gift in bulk
+    ([A7.9.5](#A7.9.5)) can have their own;
   - the cut and the protection of the living hold regardless of the cards: a protected living person shows only what
     the protection from step 3 leaves ([A7.9.2](#A7.9.2)).
 
+<!-- zdroj rozestupy a předvolba: app:b7fdb71e src/ui/gift-tree-ui.ts giftCardSpacingRow, gift-prev (Zpět zavře vlastní obrazovku), src/gift-memory.ts loadGiftLastCustom (@lastCards), src/gift-tree.ts view.treeSpacing · strings.ts spacing.*, giftTree.pkg.customSpacingScope -->
 <!-- zdroj 3.40.0: app:dfa25986 src/ui/gift-tree-ui.ts (Výš/Níž v kroku 4, nově zaškrtnutý na konec, telefon pod detailem), src/gift-alerts.ts (pořadí výběru do balíčku a souhrnu), src/person-list-alerts.ts (prohlížení drží pořadí dat) · strings.ts giftTree.alert.moveUp, moveDown, orderNote · app:4832e491 src/gift-tree.ts GIFT_CARDS (compact, normal, detailed, register, tree, custom), src/ui/gift-tree-ui.ts giftCardsSub, giftCardsScreen, src/gift-memory.ts @cardLook (staré a vadné → Podrobná), giftCardView · test gift-package.test.ts (chráněný žijící s Vlastní… = Podrobná) · strings.ts giftTree.pkg.cardsH, cardsNote, asTree, custom, customEdit, customH, customNote, customDone, cardDensity.* · CHANGELOG.cs.md 3.40.0 „Darování rodokmenu“ · dirigent:prace/_drobnosti/app.md ř. 551 -->
 <!-- zdroj 3.39.0: app:3b635a9e src/gift-alerts.ts (výběr: gift předvybrané, nepamatuje se; packageLists jen vybrané jako pevné, automatický ve stavu při vytvoření; bez chráněných; poznámka jmenující chráněnou jménem nebo P-číslem vynechána; souhrn osoba jednou), src/ui/gift-tree-ui.ts (oddíl Upozornění v kroku 4, souhrn v kroku 6, Opravit v seznamu) · src/person-lists-data.ts withoutAgentWork · strings.ts giftTree.alert.head, kindGift, kindWork, count, omitted, autoSaved, note, none, noneLink, review, leftOut, noteHidden, personNotesHidden, fix · ZADANI_DEV_seznam-upozornit.md §13, §16 · dirigent:spec/189 K1.6, K1.7 -->
 <!-- zdroj 3.37.0: app:001ec1a6 src/ui/gift-tree-ui.ts (krok 4 reliability), src/gift-memory.ts reliability, src/gift-package.ts · app:c87c1c87, b13eda85 src/gift-tree.ts giftSourcesTakenIds · strings.ts giftTree.pkg.reliability, reliabilityHint · dirigent:spec/167 §4 -->

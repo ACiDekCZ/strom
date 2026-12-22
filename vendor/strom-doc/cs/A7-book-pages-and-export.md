@@ -639,18 +639,22 @@ ZIP `Rodokmen – <jméno> – <rok>.zip` má uvnitř složku `Rodokmen – <jm�
     na konec; na telefonu jsou tlačítka pod detailem seznamu): „V tomto pořadí se seznamy ukážou v aplikaci i na
     úvodní stránce.“ V tomto pořadí je nese balíček i souhrn v kroku 6 a ukáže je aplikace v balíčku
     ([A11.11.5](A11-lists-of-people.md#A11.11.5));
-  - **Detail karet** pro aplikaci v balíčku: **Kompaktní**, **Normální**, **Podrobná**, **Matriční**, **Jako ve
-    stromu** a **Vlastní…** („Typ karet už zvolený v prohlížeči obdarovaného zůstane.“). **Vlastní…** otevře
-    v kroku vlastní obrazovku **Karty v aplikaci** se stejným nastavením jako **Nastavení** → **Karta osoby**: typy
-    karet, fotka na kartě (zobrazení, velikost, tvar, umístění), náhled, údaje vlastní karty, délka data a vzhled
-    karty. Začne od posledního vlastního nastavení Dárku tohoto stromu, jinak od nastavení aplikace. **Hotovo**, ‹
-    v hlavičce nebo Esc vrátí do kroku; **Nastavení karet…** obrazovku otevře znovu;
+  - **Detail karet** pro aplikaci v balíčku: **Kompaktní**, **Normální**, **Podrobná**, **Matriční**, **Jako ve stromu**
+    a **Vlastní…** („Typ karet už zvolený v prohlížeči obdarovaného zůstane.“). **Vlastní…** otevře v kroku vlastní
+    obrazovku **Karty v aplikaci** se stejným nastavením jako **Nastavení** → **Karta osoby**: typy karet, fotka na
+    kartě (zobrazení, velikost, tvar, umístění), náhled, údaje vlastní karty, délka data a vzhled karty, a k tomu
+    **Rozestupy** diagramu (**Normální**, **Husté**; „Aplikace v balíčku se s nimi otevře; rozestupy už zvolené v
+    prohlížeči obdarovaného zůstanou.“). Začne od posledního vlastního nastavení Dárku tohoto stromu, jinak od nastavení
+    aplikace. **Hotovo**, ‹ v hlavičce, **Zpět** v patičce nebo Esc vrátí do kroku; **Nastavení karet…** obrazovku
+    otevře znovu;
   - nastavení karet aplikace dárce se nezmění („Jen pro tento balíček: nastavení karet aplikace zůstane beze změny.“).
     Aplikace v balíčku otevře karty s vlastním nastavením; obdarovaný je může přepnout. Volba se pamatuje pro osobu
-    a strom; řádek hromadného Dárku ([A7.9.5](#A7.9.5)) může mít vlastní;
+    a strom; Dárek pro dalšího obdarovaného téhož stromu začne na **Vlastní…** s posledním nastavením, když je měl
+    poslední balíček, jinak na **Podrobná**; řádek hromadného Dárku ([A7.9.5](#A7.9.5)) může mít vlastní;
   - výřez a ochrana žijících platí bez ohledu na karty: chráněný žijící ukáže jen to, co mu ponechá ochrana z kroku 3
     ([A7.9.2](#A7.9.2)).
 
+<!-- zdroj rozestupy a předvolba: app:b7fdb71e src/ui/gift-tree-ui.ts giftCardSpacingRow, gift-prev (Zpět zavře vlastní obrazovku), src/gift-memory.ts loadGiftLastCustom (@lastCards), src/gift-tree.ts view.treeSpacing · strings.ts spacing.*, giftTree.pkg.customSpacingScope -->
 <!-- zdroj 3.40.0: app:dfa25986 src/ui/gift-tree-ui.ts (Výš/Níž v kroku 4, nově zaškrtnutý na konec, telefon pod detailem), src/gift-alerts.ts (pořadí výběru do balíčku a souhrnu), src/person-list-alerts.ts (prohlížení drží pořadí dat) · strings.ts giftTree.alert.moveUp, moveDown, orderNote · app:4832e491 src/gift-tree.ts GIFT_CARDS (compact, normal, detailed, register, tree, custom), src/ui/gift-tree-ui.ts giftCardsSub, giftCardsScreen, src/gift-memory.ts @cardLook (staré a vadné → Podrobná), giftCardView · test gift-package.test.ts (chráněný žijící s Vlastní… = Podrobná) · strings.ts giftTree.pkg.cardsH, cardsNote, asTree, custom, customEdit, customH, customNote, customDone, cardDensity.* · CHANGELOG.cs.md 3.40.0 „Darování rodokmenu“ · dirigent:prace/_drobnosti/app.md ř. 551 -->
 <!-- zdroj 3.39.0: app:3b635a9e src/gift-alerts.ts (výběr: gift předvybrané, nepamatuje se; packageLists jen vybrané jako pevné, automatický ve stavu při vytvoření; bez chráněných; poznámka jmenující chráněnou jménem nebo P-číslem vynechána; souhrn osoba jednou), src/ui/gift-tree-ui.ts (oddíl Upozornění v kroku 4, souhrn v kroku 6, Opravit v seznamu) · src/person-lists-data.ts withoutAgentWork · strings.ts giftTree.alert.head, kindGift, kindWork, count, omitted, autoSaved, note, none, noneLink, review, leftOut, noteHidden, personNotesHidden, fix · ZADANI_DEV_seznam-upozornit.md §13, §16 · dirigent:spec/189 K1.6, K1.7 -->
 <!-- zdroj 3.37.0: app:001ec1a6 src/ui/gift-tree-ui.ts (krok 4 reliability), src/gift-memory.ts reliability, src/gift-package.ts · app:c87c1c87, b13eda85 src/gift-tree.ts giftSourcesTakenIds · strings.ts giftTree.pkg.reliability, reliabilityHint · dirigent:spec/167 §4 -->
