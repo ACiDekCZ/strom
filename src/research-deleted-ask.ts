@@ -34,6 +34,8 @@ export interface DeletedAskItem {
 export interface DeletedAskPreview {
     count: number;
     items: DeletedAskItem[];
+    /** So many changes more the same sends did not write that nothing tells any more (left out: none, or an older research). */
+    more?: number;
 }
 
 export type DeletedAskAnswer = { do: 'take'; items: string[] } | { do: 'keep' } | { do: 'undo' };
@@ -74,7 +76,8 @@ export function sanitizeDeletedAskPreview(value: unknown): DeletedAskPreview | n
             ...(x.backed === true ? { backed: true as const } : {}),
         });
     }
-    return { count: Math.max(count(r.count) ?? 0, items.length), items };
+    const more = count(r.more);
+    return { count: Math.max(count(r.count) ?? 0, items.length), items, ...(more ? { more } : {}) };
 }
 
 /** The research's answer to a decision, checked; null when it is not one. `missing`: a list, or its count (between windows). */

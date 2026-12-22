@@ -7,7 +7,8 @@ import { BRIDGE, HEAD, fakeBridge, moveHead, openResearch, poll, researchGed, ty
  * is not picked stays for good, said before the choice; "Retract selected"
  * sends the picked keys and loads the research's version, "Keep all" sends no
  * key, Undo in the toast brings the item back; decided elsewhere (404) says
- * so; without the feature nothing. German at 1440/1024/390, light and dark,
+ * so; changes nothing tells any more are counted under the list (`more`);
+ * without the feature nothing. German at 1440/1024/390, light and dark,
  * long names: nothing spills. A fake bridge, a fixed clock, invented people.
  */
 
@@ -30,19 +31,19 @@ const items = (n: number, long = false): Item[] => ([
 const waitingItem = (count: number) => ({ id: 'W-D', order: 0, kind: 'deleted', section: 'decide', phase: 'todo', actions: ['answer'], at: '2026-12-01T10:00:00.000Z', count,
     group: { key: 'app', name: 'Strom', kind: 'other' }, what: 'Smazáno v aplikaci, ve výzkumu zůstává' });
 
-interface Bridge { gets: number; posts: Record<string, unknown>[]; list: Item[]; reply: { status: number; body: unknown } | null }
+interface Bridge { more?: number; gets: number; posts: Record<string, unknown>[]; list: Item[]; reply: { status: number; body: unknown } | null }
 
-async function setup(page: Page, o: { n?: number; long?: boolean; width?: number; lang?: string; features?: string[] } = {}): Promise<{ fb: FakeBridge; del: Bridge }> {
+async function setup(page: Page, o: { n?: number; more?: number; long?: boolean; width?: number; lang?: string; features?: string[] } = {}): Promise<{ fb: FakeBridge; del: Bridge }> {
     const width = o.width ?? 1440;
     await page.clock.setFixedTime(NOW);
     await page.setViewportSize({ width, height: width > 640 ? 900 : 844 });
     await openResearch(page);
-    const del: Bridge = { gets: 0, posts: [], list: items(o.n ?? 3, o.long), reply: null };
+    const del: Bridge = { more: o.more, gets: 0, posts: [], list: items(o.n ?? 3, o.long), reply: null };
     const fb = await fakeBridge(page, { accepts: ACCEPTS, links: LINKS, features: o.features ?? FEATURES, treeGed: researchGed(), waiting: [waitingItem(del.list.length)] });
     await page.route(`${BRIDGE}/waiting/W-D**`, async (route: Route) => {
         const json = (status: number, body: unknown) => route.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const req = route.request();
-        if (req.method() === 'GET') { del.gets++; return json(200, { count: del.list.length, items: del.list }); }
+        if (req.method() === 'GET') { del.gets++; return json(200, { count: del.list.length, items: del.list, ...(del.more === undefined ? {} : { more: del.more }) }); }
         if (req.method() !== 'POST') return route.fallback();
         const body = JSON.parse(req.postData() ?? '{}') as { do: string; items?: string[] };
         del.posts.push(body);
@@ -159,6 +160,25 @@ test('a long list: 50 rows first, Select all shows and picks every one', async (
     await expect.poll(() => (del.posts[0]?.items as string[] | undefined)?.length).toBe(73);
 });
 
+test('60 listed and 12 changes nothing tells any more: Show all gives every row, the count stands under the list', async ({ page }) => {
+    await setup(page, { n: 60, more: 12 });
+    const it = await open(page);
+    const untold = it.locator('.research-overview__deleted-untold');
+    await expect(it.locator('.research-overview__deleted-list li')).toHaveCount(50);
+    await expect(untold).toHaveText('12 more changes of the same sends were not written, maybe deletions too – what they were is no longer known.');
+    await it.getByRole('button', { name: 'Show all 60' }).click();
+    await expect(it.locator('.research-overview__deleted-list li')).toHaveCount(60);
+    await expect(untold).toHaveCount(1);
+});
+
+for (const more of [undefined, 0]) {
+    test(`nothing untold (more: ${more}): no sentence under the list`, async ({ page }) => {
+        await setup(page, { more });
+        const it = await open(page);
+        await expect(it.locator('.research-overview__deleted-untold')).toHaveCount(0);
+    });
+}
+
 test('without waiting.deleted: no item, nothing asked', async ({ page }) => {
     const { del } = await setup(page, { features: ['waiting.groups'] });
     await expect(item(page)).toHaveCount(0);
@@ -167,8 +187,9 @@ test('without waiting.deleted: no item, nothing asked', async ({ page }) => {
 
 for (const width of [1440, 1024, 390]) {
     test(`German at ${width}, light and dark, long names: nothing spills`, async ({ page }) => {
-        await setup(page, { width, long: true, lang: 'de', n: 6 });
+        await setup(page, { width, long: true, lang: 'de', n: 6, more: 1234 });
         const it = await open(page);
+        await expect(it.locator('.research-overview__deleted-untold')).toBeVisible();
         await it.locator('.research-overview__deleted-list input').first().check();
         for (const scheme of ['light', 'dark'] as const) {
             await page.emulateMedia({ colorScheme: scheme });

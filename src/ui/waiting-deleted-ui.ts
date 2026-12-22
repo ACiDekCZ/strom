@@ -223,6 +223,7 @@ export const waitingDeletedMethods = {
         }
         const unseen = state.preview.count - items.length;
         if (unseen > 0) wrap.appendChild(el('p', 'research-overview__muted', T.unseen(unseen)));
+        if (state.preview.more) wrap.appendChild(el('p', 'research-overview__muted research-overview__deleted-untold', T.untold(state.preview.more)));
         settle();
         return wrap;
     },

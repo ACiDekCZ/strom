@@ -12,7 +12,7 @@ import {
 import { waitingSection } from '../research-waiting.js';
 import { readOverviewAction } from '../windows/overview-window.js';
 import { conflictSidesSaid } from '../conflict-devices.js';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
 
 const BASE = 'http://127.0.0.1:4568/tok';
 const ITEM = { id: 'W-D', kind: 'deleted', section: 'decide', group: { key: 'app', name: 'Strom', kind: 'other' }, phase: 'todo', actions: ['answer'],
@@ -48,6 +48,23 @@ describe('the list', () => {
         expect(sanitizeDeletedAskPreview({ count: 0, items: [{ key: key(1) }] })!.count).toBe(1);
         expect(sanitizeDeletedAskPreview({ count: 3 })).toBeNull();
         expect(sanitizeDeletedAskPreview(null)).toBeNull();
+    });
+
+    it('how many changes nothing tells any more (`more`): only a whole number above 0; the same between windows', () => {
+        const items = [{ key: key(1), what: 'fact' }];
+        const p = sanitizeDeletedAskPreview({ count: 1, items, more: 7 })!;
+        expect(p.more).toBe(7);
+        expect(sanitizeDeletedAskPreview(JSON.parse(JSON.stringify(p)))).toEqual(p);
+        for (const more of [undefined, 0, -1, 1.5, '7', null]) expect(sanitizeDeletedAskPreview({ count: 1, items, more })).not.toHaveProperty('more');
+    });
+
+    it('said with the right forms of the number in every language', () => {
+        const said = (lang: string, n: number): string => { setLanguage(lang as never); return strings.live.deletedAsk.untold(n); };
+        expect([1, 3, 5].map(n => said('cs', n).split(' ze ')[0])).toEqual(['Nezapsaná zůstala ještě 1 změna', 'Nezapsané zůstaly ještě 3 změny', 'Nezapsaných zůstalo ještě 5 změn']);
+        expect([1, 3].map(n => said('en', n).split(',')[0])).toEqual(['1 more change of the same sends was not written', '3 more changes of the same sends were not written']);
+        expect([1, 3].map(n => said('de', n).split(',')[0])).toEqual(['1 weitere Änderung derselben Sendungen wurde nicht geschrieben', '3 weitere Änderungen derselben Sendungen wurden nicht geschrieben']);
+        expect([1, 3, 5, 22].map(n => said('pl', n).split(' z ')[0])).toEqual(['Nie zapisano jeszcze 1 zmiany', 'Nie zapisano jeszcze 3 zmian', 'Nie zapisano jeszcze 5 zmian', 'Nie zapisano jeszcze 22 zmian']);
+        setLanguage('en' as never);
     });
 });
 

@@ -2673,6 +2673,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             selectAll: 'Zaznacz wszystko',
             showAll: (n: number) => `Pokaż wszystkie (${numPl(n)})`,
             unseen: (n: number) => `Na liście brakuje jeszcze: ${numPl(n)}; w badaniu to pozostanie.`,
+            untold: (n: number) => `Nie zapisano jeszcze ${numPl(n)} ${plPl(n, 'zmiany', 'zmian', 'zmian')} z tych samych wysyłek, może także usunięć – nie da się już ustalić, czego dotyczyły.`,
             what: { person: 'osoba', fact: 'informacja', child: 'dziecko w rodzinie', partner: 'partner w związku', name: 'imię i nazwisko', note: 'notatka', story: 'opowieść', other: 'inne' } as Record<string, string>,
             sent: (day: string) => `wysłano ${day}`,
             backed: 'potwierdza to zapis',
