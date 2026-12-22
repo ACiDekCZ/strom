@@ -746,6 +746,15 @@ export function deletedSaidOf(said: SyncDeletedSaid, at: string, fingerprint: st
 }
 
 /**
+ * What is kept after an answer that said `now`: an answer that wrote nothing
+ * leaves the questions of the last write as they are ("What was written" is
+ * still that write's); they go as they are decided (openDeletedAsks).
+ */
+export function deletedSaidKept(before: ResearchDeletedSaid | undefined, now: ResearchDeletedSaid | null, nothing: boolean): ResearchDeletedSaid | undefined {
+    return nothing && before?.asks.length && !now?.asks.length ? before : now ?? undefined;
+}
+
+/**
  * The questions about deleted things of the write `said` is of, still open:
  * none decided here since (`settled`), nor there by the write's record
  * (`open`: the conflicts it names open; null: it does not say).

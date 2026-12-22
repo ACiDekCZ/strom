@@ -42,7 +42,7 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         notWrittenSection: (n: number) => `Nie zapisano · ${n}`,
         writtenSection: (n: number) => `Zapisano · ${n}`,
         asksSection: (n: number) => `Czeka na decyzję · ${n}`,
-        goneWhat: { detail: 'uściślenie', part: 'osoba przy wydarzeniu', child: 'dziecko', relation: 'relacja z rodzicem', partner: 'partner', couple: 'związek', name: 'imię i nazwisko', note: 'notatka', story: 'opowieść', person: 'osoba', other: 'inna dana' } as Record<string, string>,
+        goneWhat: { detail: 'uściślenie', part: 'osoba przy wydarzeniu', child: 'dziecko', relation: 'relacja z rodzicem', partner: 'partner', couple: 'związek', name: 'imię i nazwisko', note: 'notatka', story: 'opowieść', person: 'osoba', contact: 'kontakt (e-mail)', main: 'główny cytat', source: 'miejsce lub transkrypcja źródła', mediaDate: 'data pliku', place: 'położenie na mapie', house: 'dom', cite: 'źródło przy osobie lub parze', other: 'inna dana' } as Record<string, string>,
         noReason: 'Badanie nie podało powodu.',
         unnamed: (n: number) => `${nPl(n, 'zmiana', 'zmiany', 'zmian')}, ${n === 1 ? 'której' : 'których'} badanie nie wymieniło`,
         unnamedOne: 'Zmiana',

@@ -40,7 +40,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
 import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
 import { toldDifferences } from '../files-told.js';
-import { withoutSharedNumber, withoutAsked, ofOneFact } from '../shared-number.js';
+import { withoutSharedNumber, withoutAsked, withoutAskedSources, ofOneFact } from '../shared-number.js';
 import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-things-ui.js';
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
@@ -1157,6 +1157,7 @@ export const researchChangesMethods = uiModule({
                 const asks = this.researchDeletedAsks(ctx.treeId);
                 if (asks.length) {
                     list = withoutAsked(list, asks, data);
+                    written = withoutAskedSources(written, asks, data);
                     notWrittenHtml += `<div class="research-changes-section is-warn" data-section="asks">${esc(c.asksSection(asks.length))}</div>`
                         + `<ul class="research-changes-list" data-group="asks">${asks.map(a => askRow(a, data)).join('')}</ul>`;
                     foot += `<button type="button" class="research-sync-link" data-act="waiting">${esc(s.showInWaiting)}</button>`;

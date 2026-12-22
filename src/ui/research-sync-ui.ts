@@ -63,7 +63,7 @@ import {
     noteResearchLinks, noteResearchWaiting, noteResearchBridgeStatus, researchTreeOfStatus, storedResearchBridge, storedResearchDemo, researchLinksEnabled,
     researchAutoState, patchResearchAutoState, researchWriteKey, researchWriteIsNews, researchAutoIntroSeen, noteResearchAutoIntroSeen, forgetResearchWaitingItems, anyResearchBridgeKnown,
     researchSendPreviewSkipped, announcedResearchScheme, RESEARCH_BRIDGE_MOVED_EVENT,
-    ResearchAutoState, ResearchHeldConflicts, StoredResearchTree, rememberConflictSent, forgetConflictSent, researchConflictSides, deletedSaidOf, openDeletedAsks,
+    ResearchAutoState, ResearchHeldConflicts, StoredResearchTree, rememberConflictSent, forgetConflictSent, researchConflictSides, deletedSaidOf, deletedSaidKept, openDeletedAsks,
 } from '../research-device.js';
 import { deviceClient } from '../device-client.js';
 import { conflictDeviceWords, conflictDevicePair, conflictDevicePairLine, otherDeviceWords, sharedConflictWords, type ConflictDeviceWords } from '../conflict-devices.js';
@@ -1827,13 +1827,13 @@ export const researchSyncMethods = uiModule({
         const deletedOn = !!status.features?.includes(SYNC_DELETED_FEATURE);
         const deletedRec = deletedOn && !fate.inherited ? status.sends?.find(r => r.intake === sent.intake && (r.state === 'written' || r.state === 'nothing')) : undefined;
         const deletedSaid = deletedRec ? deletedSaidOf(deletedRec, closed.closedAt!, sent.fingerprint) : null;
-        if (deletedRec) patchResearchAutoState(treeId, { deletedSaid: deletedSaid ?? undefined });
+        if (deletedRec) patchResearchAutoState(treeId, { deletedSaid: deletedSaidKept(researchAutoState(treeId).deletedSaid, deletedSaid, deletedRec.state === 'nothing') });
         const askedN = deletedSaid?.asks.length ?? 0;
         if (recNw) {
             this.researchKeepNotWritten(treeId, { at: closed.closedAt!, fingerprint: sent.fingerprint,
                 written: fate.nothing ? 0 : Math.max(0, (rec!.changes ?? closed.changes ?? 0) - askedN), items: recNw.items, unexplained: recNw.unexplained, codes: true },
             DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : null);
-        } else if (deletedRec && rec) {
+        } else if (deletedRec && rec && (rec.state !== 'nothing' || researchAutoState(treeId).notWritten?.fingerprint !== sent.fingerprint)) {
             patchResearchAutoState(treeId, { notWritten: undefined });
         }
         if (!fate.nothing) {
@@ -2832,7 +2832,7 @@ export const researchSyncMethods = uiModule({
         const deletedOn = !!replyFeatures?.includes(SYNC_DELETED_FEATURE);
         const deletedSaid = written && deletedOn ? deletedSaidOf(reply, now, sentFp) : null;
         const askedN = deletedSaid?.asks.length ?? 0;
-        if (written && deletedOn) patchResearchAutoState(treeId, { deletedSaid: deletedSaid ?? undefined });
+        if (written && deletedOn) patchResearchAutoState(treeId, { deletedSaid: deletedSaidKept(researchAutoState(treeId).deletedSaid, deletedSaid, reply.changes === 0) });
         const wrote = Math.max(0, writtenOf(changes, askedN) ?? 0);
         const nwReply = replyNotWritten(reply, { written, codes, removedOn, asks: askedN,
             // A source by the sent file's xref: the app's own id is known from that file.
@@ -2858,8 +2858,9 @@ export const researchSyncMethods = uiModule({
                     closable: true, action: show,
                 });
             }
-        } else if (written && (reply.changes !== 0 || deletedOn)) {
-            // (A research that takes deletions names what it still does not write at every answer, also at one of 0 changes.)
+        } else if (written && (reply.changes !== 0 || (deletedOn && researchAutoState(treeId).notWritten?.fingerprint !== sentFp))) {
+            // Nothing new to write of a tree changed since: what was not written is taken back here. The same tree sent
+            // again changes nothing about it (the research does not name everything a second time).
             patchResearchAutoState(treeId, { notWritten: undefined });
         }
         // Whether a person comes back or goes (`sync.removed`): asked on its own, one question per person with

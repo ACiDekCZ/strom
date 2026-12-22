@@ -5,6 +5,7 @@
  * the two it changed; where it does not, both are named. Pure.
  */
 
+import { partnershipSourceIds, personSourceIds } from './model-values.js';
 import type { ChangeKind, NotWrittenItem, PersonChange } from './research-changes.js';
 import type { SyncAsk } from './research-link.js';
 import type { Partnership, Person, StromData } from './types.js';
@@ -84,15 +85,19 @@ export function withoutSharedNumber(list: readonly PersonChange[], items: readon
             const ch = list.find(c => c.personId === id);
             if (!ch) continue;
             const main = kindOfFact(f.fact);
-            const kinds = n.code !== SHARED_NUMBER_CODE ? kindsOfAsk({ id: '', fact: f.fact }).filter(k => ch.kinds.includes(k)) : ch.kinds.includes(main) ? [main] : AT_FACT.filter(k => ch.kinds.includes(k));
+            const kinds = n.code === NO_WEDDING_CODE ? ch.kinds.filter(k => k === 'witness')
+                : n.code !== SHARED_NUMBER_CODE ? kindsOfAsk({ id: '', fact: f.fact }).filter(k => ch.kinds.includes(k)) : ch.kinds.includes(main) ? [main] : AT_FACT.filter(k => ch.kinds.includes(k));
             drop.set(id, new Set([...(drop.get(id) ?? []), ...kinds]));
         }
     }
     return withoutKinds(list, drop);
 }
 
+/** Witnesses of a couple the research has no wedding of: only they were not written, the couple's own change was. */
+const NO_WEDDING_CODE = 'witness.noMarriage';
+
 /** A change not written of one fact only: the rest of the person's row was written. */
-export const ofOneFact = (n: NotWrittenItem): boolean => n.code === SHARED_NUMBER_CODE || (n.code === 'gone' && !!n.fact);
+export const ofOneFact = (n: NotWrittenItem): boolean => n.code === SHARED_NUMBER_CODE || n.code === NO_WEDDING_CODE || (n.code === 'gone' && !!n.fact);
 
 /** The kinds a person's row tells something deleted by (`gone`, the fact's tag). */
 function kindsOfAsk(a: SyncAsk): readonly ChangeKind[] {
@@ -101,6 +106,11 @@ function kindsOfAsk(a: SyncAsk): readonly ChangeKind[] {
     if (a.gone === 'part') return ['godparent', 'witness'];
     if (a.gone === 'child' || a.gone === 'relation' || tag === 'FAMC') return ['parents'];
     if (a.gone === 'partner' || a.gone === 'couple') return ['marriage'];
+    if (a.gone === 'cite' || a.gone === 'main') return ['citation'];
+    if (a.gone === 'source') return ['source'];
+    if (a.gone === 'mediaDate') return ['attachmentTitle', 'attachmentEdited'];
+    if (a.gone === 'contact') return ['other'];
+    if (a.gone === 'place' || a.gone === 'house') return [];
     if (a.gone === 'name' || tag === 'NAME' || tag === 'NPFX' || tag === 'NSFX') return ['name'];
     return /^[A-Z]{2,8}$/.test(tag) ? [kindOfFact(tag)] : [];
 }
@@ -125,6 +135,26 @@ export function withoutAsked(list: readonly PersonChange[], asks: readonly SyncA
         }
     }
     return withoutKinds(list, drop);
+}
+
+/**
+ * The written source rows without a transcript or a place in the source the
+ * research asks about: the question names who cites the source, not the
+ * source, so it is any source of theirs.
+ */
+export function withoutAskedSources<T extends { type: string; id: string; kinds: readonly string[] }>(rows: readonly T[], asks: readonly SyncAsk[], data: StromData): T[] {
+    const cited = new Set<string>();
+    for (const a of asks) {
+        if (a.gone !== 'source') continue;
+        const p = a.person ? personOf(data, a.person) : undefined, u = a.family ? coupleOf(data, a.family) : undefined;
+        for (const id of [...(p ? personSourceIds(p) : []), ...(u ? partnershipSourceIds(u) : [])]) cited.add(id);
+    }
+    if (!cited.size) return [...rows];
+    return rows.flatMap(r => {
+        if (r.type !== 'source' || !cited.has(r.id)) return [r];
+        const kinds = r.kinds.filter(k => k !== 'transcript' && k !== 'page');
+        return kinds.length ? [kinds.length === r.kinds.length ? r : { ...r, kinds }] : [];
+    });
 }
 
 function withoutKinds(list: readonly PersonChange[], drop: ReadonlyMap<string, ReadonlySet<ChangeKind>>): PersonChange[] {

@@ -8,13 +8,13 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { AuditLogManager } from '../audit-log.js';
 import { DataManager } from '../data.js';
 import { exportToGedcom } from '../ged-exporter.js';
-import { strings } from '../strings.js';
+import { getStringsForLang, setLanguage, strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import { sanitizeDeletedSaid, sentFieldGroups, waitingConflictFields, researchHeaderLines, type SyncAsk } from '../research-link.js';
 import { sameNotWritten, withAsksApart, writtenOf } from '../research-sync.js';
-import { openDeletedAsks, deletedSaidOf } from '../research-device.js';
+import { openDeletedAsks, deletedSaidKept, deletedSaidOf } from '../research-device.js';
 import { filesToldAfterSend, noteFilesTakenOff, toldDifferences } from '../files-told.js';
-import { sharedFactsOf, tellSharedNumber, withoutAsked, withoutSharedNumber } from '../shared-number.js';
+import { sharedFactsOf, tellSharedNumber, withoutAsked, withoutAskedSources, withoutSharedNumber } from '../shared-number.js';
 import { addDeletedSent, deletedThings, deletedThingsFrom, returningThings } from '../deleted-things.js';
 import { returningText } from '../ui/research-load-ui.js';
 import { canDecideInApp } from '../research-decide.js';
@@ -24,6 +24,54 @@ import type { PersonId, ResearchLink, StromData, TreeId } from '../types.js';
 
 const person = (id: string, more: object = {}) => ({ id, firstName: 'Kryšpín', lastName: 'Brambůrka', gender: 'male', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [], refn: `P000${id.slice(1)}`, ...more });
 const tree = (persons: object[], more: object = {}): StromData => ({ persons: Object.fromEntries(persons.map(p => [(p as { id: string }).id, p])), partnerships: {}, ...more }) as unknown as StromData;
+
+describe('fields the file says it speaks of, taken off in the research (_STROM_FIELDS)', () => {
+    const WHATS = ['contact', 'main', 'source', 'mediaDate', 'place', 'house', 'cite'] as const;
+    afterEach(() => setLanguage('en'));
+    it('each is read by its own word and named in four languages, never as another detail', () => {
+        for (const gone of WHATS) {
+            expect(sanitizeDeletedSaid({ conflicts: [{ id: 'X0001', person: 'P0001', gone }] }).asks).toEqual([{ id: 'X0001', person: 'P0001', gone }]);
+            for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+                const words = getStringsForLang(lang).changes.goneWhat;
+                expect(words[gone], `${lang} ${gone}`).toBeTruthy();
+                expect(words[gone]).not.toBe(words.other);
+            }
+        }
+    });
+    it('a place and a house keep which one it was', () => {
+        expect(sanitizeDeletedSaid({ removed: [{ what: 'place', place: 'Lhota' }, { what: 'house', house: 'Lhota|12' }] }).removed)
+            .toEqual([{ what: 'place', place: 'Lhota' }, { what: 'house', house: 'Lhota|12' }]);
+    });
+    it('a send that wrote nothing leaves the last write\'s questions; the next write has its own', () => {
+        const before = deletedSaidOf({ asks: [{ id: 'X0001', person: 'P0001', gone: 'source' }] }, '2026-12-22T14:00:00Z', 'a')!;
+        const waiting = deletedSaidOf({ waiting: ['X0001'] }, '2026-12-22T14:05:00Z', 'b');
+        expect(deletedSaidKept(before, null, true)).toBe(before);
+        expect(deletedSaidKept(before, waiting, true)).toBe(before);
+        expect(deletedSaidKept(before, null, false)).toBeUndefined();
+        expect(deletedSaidKept(before, waiting, false)).toBe(waiting);
+        expect(deletedSaidKept(undefined, waiting, true)).toBe(waiting);
+    });
+    it('a transcript asked about is not said written at its source; another source and the title are', () => {
+        const data = tree([person('p1', { birthSourceIds: ['s1'] })]);
+        const rows = [{ type: 'source', id: 's1', kinds: ['title', 'transcript'] }, { type: 'source', id: 's2', kinds: ['transcript'] }];
+        expect(withoutAskedSources(rows, [{ id: 'X1', person: 'P0001', fact: 'SOUR', gone: 'source' }], data))
+            .toEqual([{ type: 'source', id: 's1', kinds: ['title'] }, rows[1]]);
+        expect(withoutAskedSources(rows.slice(0, 1).map(r => ({ ...r, kinds: ['page'] })), [{ id: 'X1', person: 'P0001', gone: 'source' }], data)).toEqual([]);
+        expect(withoutAskedSources(rows, [{ id: 'X1', person: 'P0001', fact: 'BIRT' }], data)).toEqual(rows);
+    });
+    it('witnesses without a wedding in the research are not said written at either partner; the couple\'s change is', () => {
+        const data = tree([person('p1'), person('p2')], { partnerships: { u1: { id: 'u1', person1Id: 'p1', person2Id: 'p2', childIds: [], status: 'partners', researchId: 'F0002' } } });
+        const list = [{ personId: 'p1', kinds: ['marriage', 'witness'] }, { personId: 'p2', kinds: ['witness'] }] as unknown as PersonChange[];
+        const item = { person: '', family: 'F0002', fact: 'MARR', why: 'report', code: 'witness.noMarriage' } as NotWrittenItem;
+        expect(withoutSharedNumber(list, [item], data)).toEqual([{ personId: 'p1', kinds: ['marriage'] }]);
+    });
+    it('a citation asked about is not said written; the rest of the row is', () => {
+        const data = tree([person('p1')]);
+        const list = [{ personId: 'p1', kinds: ['name', 'citation'] }] as unknown as PersonChange[];
+        expect(withoutAsked(list, [{ id: 'X1', person: 'P0001', fact: 'SOUR', gone: 'cite' }], data)[0].kinds).toEqual(['name']);
+        expect(withoutAsked(list, [{ id: 'X1', person: 'P0001', fact: 'PLAC', gone: 'place' }], data)).toEqual(list);
+    });
+});
 
 describe('the answer of a research that takes deletions over', () => {
     const said = sanitizeDeletedSaid({

@@ -3975,7 +3975,9 @@ export const SYNC_DELETED_FEATURE = 'sync.deleted';
 export const CONFLICT_GONE_FEATURE = 'conflict.gone';
 
 /** What was deleted in the app, as the research names it. */
-export const GONE_WHATS = ['fact', 'detail', 'part', 'child', 'relation', 'partner', 'couple', 'name', 'note', 'story', 'person'] as const;
+export const GONE_WHATS = ['fact', 'detail', 'part', 'child', 'relation', 'partner', 'couple', 'name', 'note', 'story', 'person',
+    // Fields the file says it speaks of (_STROM_FIELDS); 'cite' only in a question.
+    'contact', 'main', 'source', 'mediaDate', 'place', 'house', 'cite'] as const;
 export type GoneWhat = typeof GONE_WHATS[number];
 
 /** What a deletion is of; a kind not known: 'other' (counted, never dropped); not said: undefined. */
@@ -3993,6 +3995,9 @@ export interface SyncRemovedItem {
     fact?: string;
     child?: string;
     name?: string;
+    /** A place's point: the place's name; a word about a house: the house's key. */
+    place?: string;
+    house?: string;
 }
 
 /** A question a send left to decide (`conflicts[]`), as the answer names it. */
@@ -4033,8 +4038,9 @@ export function sanitizeDeletedSaid(r: Record<string, unknown>): SyncDeletedSaid
         .map(x => asRecord(x)).filter((x): x is Record<string, unknown> => !!x);
     const removed = items(r.removed).map((x): SyncRemovedItem => {
         const child = ref(x.child, /^P\d{1,9}$/);
-        const name = cleanText(x.name, 120);
-        return { what: goneWhatOf(x.what) ?? 'other', ...about(x), ...(child ? { child } : {}), ...(name ? { name } : {}) };
+        const name = cleanText(x.name, 120), place = cleanText(x.place, 120), house = cleanText(x.house, 120);
+        return { what: goneWhatOf(x.what) ?? 'other', ...about(x), ...(child ? { child } : {}), ...(name ? { name } : {}),
+            ...(place ? { place } : {}), ...(house ? { house } : {}) };
     });
     const removedCount = Math.max(Array.isArray(r.removed) ? r.removed.length : 0, asCount(r.removedCount) ?? 0);
     const asks: SyncAsk[] = [];

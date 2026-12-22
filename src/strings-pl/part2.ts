@@ -585,6 +585,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'sync.origin': 'wartość z importu lub od użytkownika: badanie ją tylko proponuje',
             'person.no-match': 'badanie nie dopasowało osoby',
             'person.merged': 'osoba jest tutaj połączona z inną; w badaniu są jeszcze dwie',
+            'witness.noMarriage': 'świadkowie niezapisani: badanie nie ma ślubu tej pary',
             'write.failed': 'zapis w badaniu się nie powiódł',
             'event.shared-number': 'dwa fakty mają w badaniu ten sam numer, dlatego zmiana nie została zapisana; można to naprawić w badaniu (Poprawki drzewa)',
             'media.eventMissing': 'badanie nie zna tego wydarzenia: plik pozostał przy osobie lub parze',
