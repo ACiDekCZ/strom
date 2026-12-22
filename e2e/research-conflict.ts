@@ -194,6 +194,8 @@ export interface SetupOpts {
     bridge?: boolean;
     /** Its `accepts` (default: a research with an agent; `{ mode: 'archive', … }`: an archive). */
     accepts?: Record<string, unknown>;
+    /** What the research says waits for a decision from its first answer on (`/status.waiting`). */
+    waiting?: unknown[];
     /** The page's clock installed (the decided card's 6 s, the light's 1.5 s). */
     clock?: boolean;
 }
@@ -230,7 +232,7 @@ export async function setupConflict(page: Page, opts: SetupOpts = {}): Promise<{
     const bridge = await fakeBridge(page, {
         treeGed: conflictGed({ ...serving, links: serving.links ?? opened.links, archive: serving.archive ?? opened.archive }),
         head: serving.head ?? opened.head ?? HEAD, links: opened.links ?? LINKS, features: opts.features ?? DECIDE_FEATURES,
-        ...(opts.accepts ? { accepts: opts.accepts } : {}),
+        ...(opts.accepts ? { accepts: opts.accepts } : {}), ...(opts.waiting ? { waiting: opts.waiting } : {}),
     });
     await poll(page);
     const decide = await decideRoute(page, bridge);

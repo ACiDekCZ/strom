@@ -714,7 +714,7 @@ export interface ResearchAutoState {
     /** What was deleted here and sent since the research's version was loaded: the next load names those it brings back. */
     deletedSent?: DeletedThing[];
     /** Conflicts decided in the research since the tree's version was loaded (its head `base`): no badge for them here (V-E). */
-    settledConflicts?: { base: string; ids: string[] };
+    settledConflicts?: { base: string; ids: string[]; gone?: string[] };
     /** Whether a person comes back or goes, asked by a written send (`sync.removed`): until the research has it decided. */
     removedAsk?: ResearchRemovedAsk[];
     /**
@@ -1125,7 +1125,9 @@ export function researchAutoState(treeId: string): ResearchAutoState {
         if (cs.length) out.conflictSent = cs;
         const sc = p.settledConflicts as Record<string, unknown> | undefined;
         if (sc && typeof sc.base === 'string' && Array.isArray(sc.ids)) {
-            out.settledConflicts = { base: sc.base, ids: sc.ids.filter((x): x is string => typeof x === 'string' && /^X\d{1,9}$/.test(x)).slice(0, 50) };
+            const refs = (v: unknown[]): string[] => v.filter((x): x is string => typeof x === 'string' && /^X\d{1,9}$/.test(x)).slice(-200);
+            const gone = Array.isArray(sc.gone) ? refs(sc.gone) : [];
+            out.settledConflicts = { base: sc.base, ids: refs(sc.ids), ...(gone.length ? { gone } : {}) };
         }
         const sort = sortRememberedFrom(p.materialSort);
         if (sort) out.materialSort = sort;

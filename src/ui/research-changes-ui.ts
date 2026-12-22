@@ -302,9 +302,16 @@ export function isRemovedNw(item: NotWrittenItem): boolean {
     return (item.code ? NW_TODAY_WHY[item.code] : item.why) === 'removed';
 }
 
-/** By whose earlier send: this browser's or another's, as the research keeps that send; not known: by an earlier send (1222). */
+/**
+ * Whether this window knew of the removal, as the research says it (`params.window`): `other` = it did not, the
+ * person was removed elsewhere meanwhile; `unknown` = the window did not say what it has loaded, so never that it
+ * was elsewhere. An older research says neither: by whose earlier send, this browser's or another's, as it keeps
+ * that send; not known: by an earlier send (1222).
+ */
 function removedReason(item: NotWrittenItem): string {
     const s = strings.sync;
+    if (item.params?.window === 'other') return s.notWrittenRemovedMeanwhile;
+    if (item.params?.window === 'unknown') return s.notWrittenRemovedThere;
     const id = TreeManager.getActiveTreeMetadata()?.research?.id;
     const sends = id && item.removedBy ? (researchStatusNow(id) ?? lastBridgeStatus(id))?.sends : null;
     const client = sends?.find(r => r.input === item.removedBy)?.client;

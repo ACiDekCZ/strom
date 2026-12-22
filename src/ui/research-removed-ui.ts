@@ -20,7 +20,7 @@ import { TreeManager } from '../tree-manager.js';
 import { LiveStatus, SyncPersonConflict, ResearchSendRecord, researchLinkMark } from '../research-link.js';
 import { loadResearchCopy } from '../research-copy.js';
 import { ResearchRemovedAsk, researchAutoState, patchResearchAutoState } from '../research-device.js';
-import { conflictTakeovers, removedAskOpen, withoutAskedConflicts } from '../research-sync.js';
+import { conflictTakeovers, conflictsGoneThere, removedAskOpen, withoutAskedConflicts } from '../research-sync.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { uiModule } from './module.js';
 
@@ -34,7 +34,8 @@ export const researchRemovedMethods = uiModule({
      * Take in the "comes back or goes" a written send asked (`data`: the state
      * sent): which way by whether the person is in that state, named from it
      * or from the research's version kept here (a person removed here). The
-     * same conflict or person asked before is replaced, never listed twice.
+     * same question asked before (its id) is replaced, never listed twice; another
+     * window's question about the same person stays a question of its own.
      */
     async researchTakeRemovedAsks(treeId: TreeId, asks: readonly SyncPersonConflict[], data: StromData, intake: string, at: string): Promise<void> {
         if (!asks.length) return;
@@ -43,7 +44,7 @@ export const researchRemovedMethods = uiModule({
             try { copy = await loadResearchCopy(treeId); } catch { /* named by its number then */ }
         }
         const kept = researchAutoState(treeId).removedAsk ?? [];
-        const next = kept.filter(k => !asks.some(a => a.id === k.id || a.person === k.person));
+        const next = kept.filter(k => !asks.some(a => a.id === k.id));
         for (const a of asks) {
             const here = personByRef(data, a.person);
             const known = here ?? personByRef(copy, a.person);
@@ -132,7 +133,9 @@ export const researchRemovedMethods = uiModule({
     researchNoteRemovedSettled(treeId: TreeId, status: LiveStatus): void {
         const asks = this.researchRemovedAsks(treeId);
         if (!asks.length || !status.sends) return;
-        const done = asks.filter(a => removedAskOpen(a, status.sends) === false);
+        // The person back by Undo and sent: the research closes the question by itself and lists it nowhere.
+        const gone = new Set(conflictsGoneThere(asks.map(a => a.id), status));
+        const done = asks.filter(a => removedAskOpen(a, status.sends) === false || gone.has(a.id));
         if (!done.length) return;
         const left = asks.filter(a => !done.includes(a));
         patchResearchAutoState(treeId, { removedAsk: left.length ? left : undefined });

@@ -515,6 +515,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         notWrittenRemoved: 'usunięte wcześniejszą wysyłką: nie zapisano',
         notWrittenRemovedHere: 'usunięte wcześniejszą wysyłką z tej przeglądarki: nie zapisano',
         notWrittenRemovedElsewhere: 'usunięte wcześniejszą wysyłką z innej przeglądarki: nie zapisano',
+        notWrittenRemovedMeanwhile: 'osoba została w międzyczasie usunięta gdzie indziej; po wczytaniu badania zniknie także tutaj',
+        notWrittenRemovedThere: 'osoba jest usunięta w badaniu: nie zapisano',
         notWrittenUnknown: 'nie zapisano',
         notWrittenToast: (n: number) => `${notWrittenPl(n)} w badaniu, a badanie nie podało przyczyny. ${n === 1 ? 'Zostaje' : 'Zostają'} tutaj w aplikacji. Warto sprawdzić osobę w badaniu albo wysłać ponownie po kolejnej zmianie.`,
         stateAddressRefused: 'Badanie odrzuciło połączenie',

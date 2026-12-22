@@ -4597,6 +4597,8 @@ export interface LiveStatus {
     families: number | null;
     working: LiveWorker[];
     waiting: LiveWaiting[];
+    /** The research listed more in `waiting` than is read here: a question missing in it may still be open. */
+    waitingCut?: true;
     /** strom-research:// actions this computer handles (empty: none announced). */
     links: ResearchLinkAction[];
     /** The agent's queue, in its order (at most 20). */
@@ -7701,6 +7703,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],
+        ...(Array.isArray(r.waiting) && r.waiting.length > MAX_WAITING ? { waitingCut: true as const } : {}),
         links: sanitizeResearchLinks(r.links),
         queue: sanitizeQueue(r.queue, !!features?.includes(TASKS_OFF_LINE_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE), undefined,
             !!features?.includes(OFF_LINE_BRANCHES_FEATURE) || !!features?.includes(QUEUE_NEXT_FEATURE), holdsSaid(features)),
@@ -8765,7 +8768,10 @@ export interface SyncPersonConflict {
     facts: string[];
 }
 
-/** The PERSON conflicts of a list of conflicts (at most 20), each person once, with that person's fact conflicts. */
+/**
+ * The PERSON conflicts of a list of conflicts (at most 20), each id once, with that person's fact conflicts. Two
+ * windows' questions about one person are two: told apart by their ids only.
+ */
 export function personConflictsOf(value: unknown): SyncPersonConflict[] {
     if (!Array.isArray(value)) return [];
     const items = value.slice(0, MAX_ITEMS).map(x => asRecord(x)).filter((x): x is Record<string, unknown> => !!x);
@@ -8775,14 +8781,15 @@ export function personConflictsOf(value: unknown): SyncPersonConflict[] {
         const id = researchConflictRef(r.id ?? r.conflict);
         const person = researchPersonRef(r.person);
         const sides = asRecord(r.sides);
-        if (!id || !person || !sides || out.some(p => p.id === id || p.person === person)) continue;
+        if (!id || !person || !sides || out.some(p => p.id === id)) continue;
         out.push({ id, person, user: cleanText(sides.user, 300), research: cleanText(sides.research, 300), facts: [] });
     }
     for (const r of items) {
         if (r.fact === 'PERSON') continue;
         const id = researchConflictRef(r.id ?? r.conflict);
-        const ask = id ? out.find(p => p.person === researchPersonRef(r.person)) : undefined;
-        if (ask && id && !ask.facts.includes(id) && ask.facts.length < 20) ask.facts.push(id);
+        if (!id) continue;
+        const person = researchPersonRef(r.person);
+        for (const ask of out) if (ask.person === person && !ask.facts.includes(id) && ask.facts.length < 20) ask.facts.push(id);
     }
     return out.slice(0, 20);
 }

@@ -746,6 +746,11 @@ export const personPageMethods = uiModule({
                 const mode = this.researchClaimsDecideMode();
                 return !!c && c.status === 'open' && (mode === 'here' || mode === 'pair' || mode === 'device') && this.researchClaimsDecidable(c, person);
             },
+            // Settled in the research since (decided, or what was deleted came back): no longer open here either.
+            conflictSettled: (conflictId: string) => {
+                const treeId = DataManager.getCurrentTreeId();
+                return !!treeId && !!this.researchSettledConflicts(treeId)?.has(conflictId);
+            },
             // A decided conflict whose decision differs from the person's fact (spec 196 K1.2 §6): "Correct the fact".
             fixOffer: (conflictId: string) => {
                 const c = DataManager.getPerson(personId)?.research?.conflicts?.find(k => k.id === conflictId);
@@ -757,6 +762,7 @@ export const personPageMethods = uiModule({
         };
         if (opts.mode !== 'app') {
             delete opts.claimsDecidable;
+            delete opts.conflictSettled;
             delete opts.fixOffer;
         }
         // The window's link to the ancestors' path on the map (a saved page has none).

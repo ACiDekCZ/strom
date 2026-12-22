@@ -95,6 +95,22 @@ test.describe('removed by an earlier send of another window', () => {
         await expect(card(page, 'Jan')).toHaveCount(0);
     });
 
+    test('the research says whether this window knew (`params.window`): removed elsewhere meanwhile, or only removed there', async ({ page }) => {
+        const bridge = await archiveTree(page, { features: [...REMOVED, 'sync.notWritten.codes'] });
+        const row = page.locator('#research-changes-panel .research-changes-row.is-not-written');
+        for (const [window, birthPlace, said] of [['other', 'Kolín', 'removed elsewhere meanwhile; once the research is loaded, the person goes here too'],
+            ['unknown', 'Tábor', 'removed in the research: not written']]) {
+            writes(bridge, { applied: 0, notWritten: [{ kind: 'person.removed', code: 'person.removed', params: { person: 'P0003', sync: 'I0042', window } }] });
+            await editJan(page, birthPlace);
+            await send(page);
+            await openResearchMenu(page);
+            await block(page).getByRole('menuitem', { name: 'Show' }).click();
+            await expect(row).toContainText('Jan Fíšek');
+            await expect(row).toContainText(said);
+            await page.evaluate(() => window.Strom.UI.closeResearchChanges());
+        }
+    });
+
     test('a research without sync.removed: no reason of its own, nothing offered (as before)', async ({ page }) => {
         const bridge = await archiveTree(page, { features: [] });
         writes(bridge, { applied: 0, notWritten: [{ kind: 'person.removed', person: 'P0003', why: 'removed', removedBy: 'I0042' }] });

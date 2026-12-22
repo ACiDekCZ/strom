@@ -6,7 +6,8 @@
  */
 
 import { ResearchLink, ResearchSend, ResearchSendMode, Source, StromData, Person, PersonId, ResearchConflict, ResearchWriteHeld } from './types.js';
-import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten, isDeletedAsk } from './research-link.js';
+import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten, isDeletedAsk, LiveStatus, SYNC_BASE_FEATURE, WAITING_GROUPS_FEATURE } from './research-link.js';
+import { DECIDE_HERE_FEATURE } from './research-decide.js';
 import type { NotWrittenItem } from './research-changes.js';
 import { SHARED_NUMBER_CODE, sharedFactsOf } from './shared-number.js';
 import { ResearchHeldConflicts, trimHeldConflicts } from './research-device.js';
@@ -811,6 +812,21 @@ export function removedAskOpen(ask: { id: string; intake: string }, records: rea
     if (!own || own.conflicts === null) return null;
     if (own.conflicts === 0 || own.conflictIds?.length) return false;
     return null;
+}
+
+/**
+ * The questions held here (`held`, research ids "X0007") that the research no longer has: it lists every
+ * question decided by a side in `waiting` and names those a send left in `sends[].conflictIds`, so one in
+ * neither is settled there — decided, or what was deleted came back by Undo and was sent. Only from a research
+ * that says all of it (`waiting.groups`, `sync.base`, `decide.here`), and only when nothing was cut: a list
+ * longer than read here, or a send counting more than it names, settles none.
+ */
+export function conflictsGoneThere(held: readonly string[], status: Pick<LiveStatus, 'features' | 'waiting' | 'waitingCut' | 'sends'>): string[] {
+    if (!held.length || !status.sends || status.waitingCut) return [];
+    if (![WAITING_GROUPS_FEATURE, SYNC_BASE_FEATURE, DECIDE_HERE_FEATURE].every(f => status.features?.includes(f))) return [];
+    if (status.sends.some(r => (r.conflicts ?? 0) > (r.conflictIds?.length ?? 0))) return [];
+    const there = new Set([...status.waiting.flatMap(w => w.kind === 'conflict' ? [w.id] : []), ...status.sends.flatMap(r => r.conflictIds ?? [])]);
+    return [...new Set(held)].filter(id => !there.has(id));
 }
 
 /** Sends' records without the conflicts asked as "comes back or goes" (counted there, never among the conflicts to decide). */

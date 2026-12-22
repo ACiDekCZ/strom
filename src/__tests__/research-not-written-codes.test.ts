@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { sanitizeSyncReply, sanitizeLiveStatus, SYNC_NW_CODES_FEATURE } from '../research-link.js';
+import { sanitizeNotWritten, sanitizeSyncReply, sanitizeLiveStatus, SYNC_NW_CODES_FEATURE } from '../research-link.js';
 import { replyNotWritten, sendRecordNotWritten, researchSyncState, ResearchSyncInput } from '../research-sync.js';
 import { pairNotWritten, NotWrittenItem, PairedNotWritten } from '../research-changes.js';
 import { researchAutoState, patchResearchAutoState } from '../research-device.js';
@@ -217,6 +217,21 @@ describe('the reason and the row of an item with a code', () => {
             setLanguage(lang);
             expect(ui.nwReason(item('some.futureCode'))).toBe(word);
         }
+    });
+
+    it('a person removed there: elsewhere meanwhile only when the research says so (`params.window`), in four languages', () => {
+        const read = (window?: string) => sanitizeNotWritten([{ code: 'person.removed', params: { person: 'P0003', sync: 'I0042', ...(window ? { window } : {}) } }], true)[0];
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const s = getStringsForLang(lang).sync;
+            const said = (window?: string) => ui.nwReason(item('person.removed', { params: read(window).params }));
+            expect(said('other'), lang).toBe(s.notWrittenRemovedMeanwhile);
+            expect(said('unknown'), lang).toBe(s.notWrittenRemovedThere);
+            expect(said('unknown'), lang).not.toMatch(/elsewhere|another|jinde|jiné|ander|gdzie|inne/);
+            // An older research says neither: never that it was elsewhere.
+            expect(said(), lang).toBe(s.notWrittenRemoved);
+        }
+        setLanguage('en');
     });
 
     it('two facts of one number (K079): its own reason, never the failed write', async () => {

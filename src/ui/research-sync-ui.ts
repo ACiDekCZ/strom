@@ -68,6 +68,7 @@ import {
 import { deviceClient } from '../device-client.js';
 import { conflictDeviceWords, conflictDevicePair, conflictDevicePairLine, otherDeviceWords, sharedConflictWords, type ConflictDeviceWords } from '../conflict-devices.js';
 import {
+    conflictsGoneThere,
     ResearchSyncState, ResearchSyncKind, researchSyncState, researchSyncWantsAttention, researchSyncUnsent,
     pendingSendFate, sourceReadings, THEN_LOAD_MAX_AGE_MS, conflictTakeovers, heldConflicts,
     researchKeepsTakenBack, latestUndone, nextUndone, openUndone, undoneLeftBehind, syncRefusalReason, unloadedWrittenSends, writtenConflictCount,
@@ -1598,6 +1599,7 @@ export const researchSyncMethods = uiModule({
             this.researchNoteUndone(ctx.treeId, status);
             this.researchNoteWrittenAgain(ctx.treeId, status);
             this.researchNoteConflictsSettled(ctx.treeId, status);
+            await this.researchNoteConflictsGone(ctx.treeId, status, askedAt);
             this.researchNoteRemovedSettled(ctx.treeId, status);
             // Its version moved on since its conflicts were read (a send taken back closed them, or one
             // was decided there): read again, never counted from the old one (B1 of beta.56).
@@ -1984,12 +1986,46 @@ export const researchSyncMethods = uiModule({
         const ids = [...new Set([...(st.lastWritten?.conflictIds ?? []), ...(st.deletedSaid?.asks ?? []).map(a => a.id), ...(st.settledConflicts?.base === (link.head ?? '') ? st.settledConflicts.ids : [])])];
         patchResearchAutoState(treeId, {
             held: undefined,
-            ...(ids.length ? { settledConflicts: { base: link.head ?? '', ids } } : {}),
+            ...(ids.length ? { settledConflicts: { ...(st.settledConflicts?.base === (link.head ?? '') ? st.settledConflicts : {}), base: link.head ?? '', ids } } : {}),
             ...(st.lastWritten ? { lastWritten: { ...st.lastWritten, conflicts: 0, persons: undefined, conflictIds: undefined } } : {}),
         });
         fpCache = null;
         // The cards' conflict badges follow.
         if (DataManager.getCurrentTreeId() === treeId) TreeRenderer.render();
+    },
+
+    /**
+     * The questions held here — the last write's, those about what was deleted, those of the version loaded or
+     * read — that the research no longer lists (conflictsGoneThere): off the list, the counts and the persons'
+     * cards. Only by an answer newer than all of them (`askedAt`: when the research was asked).
+     */
+    async researchNoteConflictsGone(treeId: TreeId, status: LiveStatus, askedAt: number): Promise<void> {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link || DataManager.getCurrentTreeId() !== treeId || (runtime.get(link.id)?.checkedAt ?? 0) < askedAt) return;
+        const st = researchAutoState(treeId);
+        if ([link.syncedAt, st.lastWritten?.at, st.deletedSaid?.at].some(at => !!at && Date.parse(at) > askedAt)) return;
+        // A version read and not loaded says its own questions, when it is the one the research has now.
+        const held = this.researchHeld(treeId);
+        if (held && status.head && held.head !== status.head) return;
+        const settled = this.researchSettledConflicts(treeId);
+        const ids = [...(st.lastWritten?.conflictIds ?? []), ...(st.deletedSaid?.asks ?? []).map(a => a.id)];
+        for (const id of Object.keys(DataManager.getData().persons)) {
+            for (const c of this.researchConflictsOf(id as PersonId)) if (c.status === 'open' && c.take) ids.push(c.id);
+        }
+        const gone = conflictsGoneThere(ids.filter(id => !settled?.has(id)), status);
+        // One missing in an answer before and listed again: open, as it was.
+        const known = settled ? st.settledConflicts! : null;
+        const back = (known?.gone ?? []).filter(id => status.waiting.some(w => w.kind === 'conflict' && w.id === id));
+        if (!gone.length && !back.length) return;
+        if (known && back.length) {
+            const left = (list: readonly string[]): string[] => list.filter(id => !back.includes(id));
+            patchResearchAutoState(treeId, { settledConflicts: { base: known.base, ids: left(known.ids), gone: left(known.gone!) } });
+        }
+        await this.researchConflictSettle(treeId, ...gone);
+        const now = researchAutoState(treeId).settledConflicts;
+        if (now && gone.length) patchResearchAutoState(treeId, { settledConflicts: { ...now, gone: [...new Set([...(now.gone ?? []), ...gone])] } });
+        // "What the research knows" open: their cards go too.
+        this.refreshResearchConflictCards();
     },
 
     // ==================== SENDING BY ITSELF ====================
@@ -4362,28 +4398,28 @@ export const researchSyncMethods = uiModule({
     },
 
     /**
-     * A conflict decided from this page (or found gone there): no badge, no
-     * count for it from now on — the cards' ≠, the Research menu — until the
+     * Conflicts decided from this page (or found gone there): no badge, no
+     * count for them from now on — the cards' ≠, the Research menu — until the
      * research's version is loaded; the conflicts read
      * from a version not loaded are read again (the research moved on).
      */
-    async researchConflictSettle(treeId: TreeId, conflictId: string): Promise<void> {
+    async researchConflictSettle(treeId: TreeId, ...conflictIds: string[]): Promise<void> {
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         if (!link || DataManager.getCurrentTreeId() !== treeId) return;
         const st = researchAutoState(treeId);
         const base = link.head ?? '';
-        const ids = [...new Set([...(st.settledConflicts?.base === base ? st.settledConflicts.ids : []), conflictId])];
+        const ids = [...new Set([...(st.settledConflicts?.base === base ? st.settledConflicts.ids : []), ...conflictIds])];
         // The last write's own count: this one off it (its record there follows at the next ask).
         const lw = st.lastWritten;
-        const asked = !!st.deletedSaid?.asks.some(a => a.id === conflictId);
-        const named = !!lw?.conflictIds?.includes(conflictId);
-        forgetConflictSent(treeId, conflictId);
+        const named = conflictIds.filter(id => lw?.conflictIds?.includes(id));
+        const counted = conflictIds.filter(id => named.includes(id) || st.deletedSaid?.asks.some(a => a.id === id));
+        for (const id of conflictIds) forgetConflictSent(treeId, id);
         patchResearchAutoState(treeId, {
-            settledConflicts: { base, ids },
-            ...(lw && named ? { lastWritten: { ...lw, conflicts: Math.max(0, (lw.conflicts ?? 0) - 1), conflictIds: lw.conflictIds!.filter(x => x !== conflictId) } } : {}),
+            settledConflicts: { ...(st.settledConflicts?.base === base ? st.settledConflicts : {}), base, ids },
+            ...(lw && named.length ? { lastWritten: { ...lw, conflicts: Math.max(0, (lw.conflicts ?? 0) - named.length), conflictIds: lw.conflictIds!.filter(x => !named.includes(x)) } } : {}),
         });
-        if ((named || asked) && link.sent?.state === 'written' && (link.sent.conflicts ?? 0) > 0) {
-            TreeManager.patchResearchLink(treeId, { sent: { ...link.sent, conflicts: link.sent.conflicts! - 1 || undefined } });
+        if (counted.length && link.sent?.state === 'written' && (link.sent.conflicts ?? 0) > 0) {
+            TreeManager.patchResearchLink(treeId, { sent: { ...link.sent, conflicts: Math.max(0, link.sent.conflicts! - counted.length) || undefined } });
         }
         // None open known here any more: nothing left of the write's count either.
         if (this.researchOpenConflictTotal(treeId) === 0) {

@@ -197,6 +197,8 @@ export interface PersonPageOptions {
      * (no mark), opening the dialog What the research knows at its card. None, or false: "Open in research" (terminal).
      */
     claimsDecidable?: (conflictId: string) => boolean;
+    /** The window: an open conflict settled in the research since this version was loaded (not shown as open). */
+    conflictSettled?: (conflictId: string) => boolean;
     /**
      * A decided conflict whose decision differs from the person's fact and the app offers to correct it (spec 196
      * K1.2 §6, the window only): the decision's value and the fact now ('' missing), as people read them; null none.
@@ -1479,7 +1481,7 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
                 + '</button>'
             : '';
     for (const k of person.research?.conflicts ?? []) {
-        if (k.status !== 'open') continue;
+        if (k.status !== 'open' || c?.opts.conflictSettled?.(k.id)) continue;
         if (BIRTH_FACTS.has(k.fact)) out.differsBirth = true;
         if (DEATH_FACTS.has(k.fact)) out.differsDeath = true;
         const values = k.values.map(v => {
