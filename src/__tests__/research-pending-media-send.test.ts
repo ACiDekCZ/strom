@@ -176,6 +176,7 @@ function page(features: string[] | null): Page {
         refreshResearchSyncUi: () => undefined,
         showToast: vi.fn(),
         tellResearchAutoStopped: vi.fn(),
+        researchRepairFiles: async () => false,
     }) as Page;
 }
 
@@ -236,6 +237,7 @@ beforeEach(() => {
 
 afterEach(async () => {
     await settle();
+    resetImageLoads();
     forgetResearchChanges(LINKED);
     forgetMediaRefMemory();
     vi.restoreAllMocks();
@@ -379,6 +381,63 @@ describe('files not loaded yet are never sent as taken away (1222)', () => {
         for (const n of Object.values(notes)) delete n.media;
         const [p] = await send(edited(data), notes, ALL);
         expect(declared(p)).toBe(false);
+    });
+
+    describe('the page ends while an image that came is being stored', () => {
+        /** The bridge gives the image `n` of the noted ones; the others it does not have now. */
+        const loadOnly = (data: StromData, notes: PendingImageNotes, n: number) => startImageLoad({
+            treeId: LINKED, url: 'http://127.0.0.1:47321/t0k3n/images', pending: pendingFromNotes(data, notes),
+            deps: {
+                fetch: {
+                    fetch: async (_url: string, init: { body: string }) => {
+                        const asked: string[] = JSON.parse(init.body).images;
+                        return json(200, { images: asked.filter(s => s === sha(n)).map(s => ({ sha: s, mime: 'image/jpeg', data: bytesOf(n).toString('base64') })),
+                            missing: asked.filter(s => s !== sha(n)), more: [] });
+                    },
+                    sha256Hex: async (b: Uint8Array) => createHash('sha256').update(b).digest('hex'), sleep: async () => undefined,
+                } as never,
+                currentTreeId: () => LINKED, write: (id, fills) => DataManager.writeArrivedImages(id as TreeId, fills) ?? [],
+                store: id => DataManager.storeArrivedImages(id as TreeId), emit: () => undefined,
+            },
+        });
+
+        for (const [name, n, inPage] of [
+            ['a file', 15, () => !!DataManager.getData().media?.['m5']],
+            ['a portrait', 2, () => DataManager.getData().persons['r2' as PersonId].photo === jpeg(2)],
+        ] as const) {
+            for (const old of [false, true]) {
+                it(`${name}${old ? ' (older images there meanwhile)' : ''}: read again without it, it still waits and is never sent as taken away`, async () => {
+                    const { data, notes } = unloaded(tree(), { old });
+                    await start(edited(data), tree(), notes);
+                    // The tree's record never lands; the index beside it does.
+                    const { StorageManager } = await import('../storage.js');
+                    const set = StorageManager.set.bind(StorageManager), together = StorageManager.setTogether.bind(StorageManager);
+                    let held = 0;
+                    const never = () => { held++; return new Promise<void>(() => undefined); };
+                    const spies = [
+                        vi.spyOn(StorageManager, 'set').mockImplementation((s: string, k: string, v: unknown) => (s === 'trees' && k === LINKED ? never() : set(s as never, k, v))),
+                        vi.spyOn(StorageManager, 'setTogether').mockImplementation(items => (items.some(i => i.key === LINKED) ? never() : together(items))),
+                    ];
+                    loadOnly(DataManager.getData(), notes, n);
+                    await settle();
+                    expect(inPage()).toBe(true);
+                    expect(held).toBeGreaterThan(0);
+                    // The page ends here, and is read again from what was stored.
+                    resetImageLoads();
+                    for (const x of spies) x.mockRestore();
+                    const stored = structuredClone(st('trees').get('_index') ?? (TreeManager as unknown as { index: unknown }).index) as { trees: TreeMetadata[] };
+                    Object.assign(TreeManager as object, { index: stored, saveQueues: new Map(), pendingSaves: new Map(), unsettledSaves: new Map() });
+                    await (DataManager as unknown as { loadStartupTree: () => Promise<void> }).loadStartupTree();
+                    expect(inPage()).toBe(false);
+                    posts = []; syncCount = 0; syncAnswers = [OK];
+                    await page(ALL).postResearchSendNow(LINKED, { auto: true });
+                    await settle();
+                    const [p] = syncPosts();
+                    expect(declared(p)).toBe(true);
+                    for (const k of [1, 2, 3, 11, 12, 13, 14, 15, 16]) expect(p.body).toContain(sha(k));
+                });
+            }
+        }
     });
 
     // Notes left beside images that had come (following ended before the next save): what is taken off still goes.

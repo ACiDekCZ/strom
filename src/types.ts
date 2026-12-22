@@ -3258,6 +3258,12 @@ export interface TreeMetadata {
      */
     pendingImages?: import('./image-loads.js').PendingImageNotes;
     /**
+     * The files the tree has from its research or gave to it (research-files.ts):
+     * one missing in the tree without a step that took it off was never stored
+     * here, and is never sent as taken away. Undefined: not known (an older app).
+     */
+    researchFiles?: import('./research-files.js').ResearchFiles;
+    /**
      * The tree was downloaded to move to another browser for the research
      * (research-transfer.ts), or from a phone to a computer (`mobile`). The
      * copy left here says so (banner, then a question at every opening) until

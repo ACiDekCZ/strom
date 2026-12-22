@@ -23,6 +23,7 @@ import {
 } from './media-pool.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
 import { partsHeadKey } from './tree-parts.js';
+import { missingFiles } from './research-files.js';
 
 /** `other-window`: this window's state when another window (an older app too) saved over its tree. */
 /** `pre-research-load` / `pre-first-send`: before the research's version replaced the tree, before its first send. */
@@ -69,6 +70,8 @@ export interface SnapshotResearchBase {
     head: string;
     fingerprint: string;
     since?: string;
+    /** The files the tree was to have then (TreeMetadata.researchFiles) and its data lack: they were still on their way. */
+    files?: import('./research-files.js').ResearchFiles;
 }
 
 /** IndexedDB record: meta + exactly one payload encoding. */
@@ -196,7 +199,7 @@ export function createSnapshot(
         const id = `snap_${now}_${uniqueIdSuffix()}`;
         const meta = await writeSnapshot(data, {
             id, treeId, createdAt: now, personCount, sizeBytes: 0, reason,
-            ...(research ? { research } : {}), ...(opts.keepFor ? { keepFor: opts.keepFor } : {}),
+            ...(research ? { research: research.files ? { ...research, files: missingFiles(research.files, data) } : research } : {}), ...(opts.keepFor ? { keepFor: opts.keepFor } : {}),
         });
         if (opts.retention !== 'skip') await enforceRetention(treeId);
         await collectPoolGarbageLocked();

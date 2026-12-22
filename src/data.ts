@@ -71,6 +71,7 @@ import { sanitizeGedcomDates } from './gedcom-date-form.js';
 import { strings, getCurrentLanguage, getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
 import { TreeManager } from './tree-manager.js';
 import type { FilesTold } from './files-told.js';
+import type { ResearchFiles } from './research-files.js';
 import { withMerged, withoutMerged, type MergedPerson } from './merged-persons.js';
 import { SettingsManager } from './settings.js';
 import { embeddedCardView, embeddedCardPhoto, embeddedTreeSpacing } from './card-fields.js';
@@ -656,6 +657,8 @@ class DataManagerClass {
     private pendingBase: ResearchBase | null = null;
     /** The mutation puts a version of the research in place, or the state before one: what is not told there then ('kept' = as it is). */
     private pendingTold: FilesTold | null | 'kept' | undefined;
+    /** The mutation restores a backup: the files the tree was to have then (null = the backup does not say). */
+    private pendingFiles: ResearchFiles | null | undefined;
     /** The mutation being committed changes only lists of people (an undo step allowed while following a research). */
     private pendingListsOnly = false;
     /**
@@ -2161,17 +2164,22 @@ class DataManagerClass {
         UndoManager.setActiveTree(this.currentTreeId);
         const toldAfter = this.pendingTold;
         this.pendingTold = undefined;
+        const backupFiles = this.pendingFiles;
+        this.pendingFiles = undefined;
         if (this.pendingBefore) {
             // The people this step changed get the time of their last change (spec 136 D4).
             if (!keepChangedAt) stampChangedAt(this.pendingBefore, this.data, new Date().toISOString());
             // Auto-backup the FIRST mutation of the day (state before it).
             this.maybeAutoSnapshot(this.pendingBefore, this.pendingBase);
             UndoManager.push({ data: this.pendingBefore, description, base: this.pendingBase, ...(mark ? { mark } : {}), ...(listsOnly ? { listsOnly } : {}),
-                ...(toldAfter !== undefined && this.currentTreeId ? { told: TreeManager.filesToldOf(this.currentTreeId) } : {}) });
+                ...(toldAfter !== undefined && this.currentTreeId ? { told: TreeManager.filesToldOf(this.currentTreeId), files: TreeManager.researchFilesHeld(this.currentTreeId) } : {}) });
             if (this.currentTreeId) {
                 // A version of the research put in place is no change of the user's: nothing of it is noted.
-                if (toldAfter === undefined) TreeManager.noteFilesStep(this.currentTreeId, this.pendingBefore, this.data);
-                else if (toldAfter !== 'kept') TreeManager.restoreFilesTold(this.currentTreeId, toldAfter);
+                if (toldAfter === undefined) TreeManager.noteFilesStep(this.currentTreeId, this.pendingBefore, this.data, backupFiles);
+                else if (toldAfter !== 'kept') {
+                    TreeManager.restoreFilesTold(this.currentTreeId, toldAfter);
+                    TreeManager.restoreResearchFiles(this.currentTreeId, this.data, backupFiles ?? null);
+                }
             }
             this.pendingBefore = null;
         }
@@ -2500,6 +2508,7 @@ class DataManagerClass {
         this.data = migrated;
         this.pendingKeepChangedAt = true;
         this.pendingTold = told;
+        this.pendingFiles = TreeManager.backupFilesOf(this.currentTreeId, payload.research);
         this.commitMutation(strings.undo.restoreBackup, true);
         AuditLogManager.log(this.currentTreeId, 'data.load', strings.auditLog.restoredBackup);
         if (this.currentTreeId) CrossTree.invalidateCacheForTree(this.currentTreeId);
@@ -2545,12 +2554,13 @@ class DataManagerClass {
         // A locked tree is read-only — undo would rewrite it (review S21).
         if (this.undoLocked('undo')) return null;
         UndoManager.setActiveTree(this.currentTreeId);
-        const restored = UndoManager.undo(cloneTreeData(this.data), TreeManager.researchBaseOf(this.currentTreeId), TreeManager.filesToldOf(this.currentTreeId));
+        const restored = UndoManager.undo(cloneTreeData(this.data), TreeManager.researchBaseOf(this.currentTreeId), TreeManager.filesToldOf(this.currentTreeId),
+            TreeManager.researchFilesHeld(this.currentTreeId));
         if (!restored) return null;
         // Back to before the research's version whose images still come: they go nowhere now.
         const h = this.imageHistory;
         if (h && h.treeId === this.currentTreeId && (restored.seq ?? 0) <= h.since) this.imagesReplaced(this.currentTreeId);
-        this.applyRestoredData(restored.data, restored.base, restored.told);
+        this.applyRestoredData(restored.data, restored.base, restored.told, restored.files);
         AuditLogManager.log(this.currentTreeId, 'undo', strings.auditLog.undoAction(restored.description));
         return { description: restored.description };
     }
@@ -2566,9 +2576,10 @@ class DataManagerClass {
         if (this.editSession) return null;
         if (this.undoLocked('redo')) return null;
         UndoManager.setActiveTree(this.currentTreeId);
-        const restored = UndoManager.redo(cloneTreeData(this.data), TreeManager.researchBaseOf(this.currentTreeId), TreeManager.filesToldOf(this.currentTreeId));
+        const restored = UndoManager.redo(cloneTreeData(this.data), TreeManager.researchBaseOf(this.currentTreeId), TreeManager.filesToldOf(this.currentTreeId),
+            TreeManager.researchFilesHeld(this.currentTreeId));
         if (!restored) return null;
-        this.applyRestoredData(restored.data, restored.base, restored.told);
+        this.applyRestoredData(restored.data, restored.base, restored.told, restored.files);
         AuditLogManager.log(this.currentTreeId, 'redo', strings.auditLog.redoAction(restored.description));
         return { description: restored.description };
     }
@@ -2588,7 +2599,7 @@ class DataManagerClass {
     }
 
     /** Swap in restored data and persist it, without recording a new undo step. */
-    private applyRestoredData(data: StromData, base?: ResearchBase | null, told?: FilesTold | null): void {
+    private applyRestoredData(data: StromData, base?: ResearchBase | null, told?: FilesTold | null, files?: ResearchFiles | null): void {
         // The research base first: the data saved next go with the base they build on.
         if (base !== undefined && this.currentTreeId) TreeManager.restoreResearchBase(this.currentTreeId, base);
         const before = this.data;
@@ -2596,8 +2607,10 @@ class DataManagerClass {
         this.pendingBefore = null;
         if (!this.viewMode && this.currentTreeId) {
             // Back or forth over a load of the research's version: what was not told there comes with the state.
-            if (told !== undefined) TreeManager.restoreFilesTold(this.currentTreeId, told);
-            else TreeManager.noteFilesStep(this.currentTreeId, before, this.data);
+            if (told !== undefined) {
+                TreeManager.restoreFilesTold(this.currentTreeId, told);
+                TreeManager.restoreResearchFiles(this.currentTreeId, this.data, files ?? null);
+            } else TreeManager.noteFilesStep(this.currentTreeId, before, this.data);
             TreeManager.saveTreeData(this.currentTreeId, this.data);
             CrossTree.invalidateCacheForTree(this.currentTreeId);
             this.noteUserChange();

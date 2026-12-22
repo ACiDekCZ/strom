@@ -159,6 +159,8 @@ import { shownName, shownNameOrEmpty, fitNameHtml } from '../person-name.js';
 import { researchPersonRef } from '../verify.js';
 import { bindSectionMenu, keepSectionControlFocus, sectionClickSwallowed, sectionMovedNow } from './live-section-edit-ui.js';
 import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askWhileBusy, statusBusyOf } from '../bridge-ask.js';
+import { findLostFiles, researchVersionStandIns } from '../research-files.js';
+import { treeImageShas } from '../research-media-ref.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, type TreeReplyHeads } from '../research-tree-file.js';
 import { gedStateUrlOf, readGedState, waitForTree, TreeSilentError, TREE_GED_SILENCE_MS, type GedStateRead } from '../research-tree-wait.js';
 import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
@@ -264,6 +266,14 @@ export function noteResearchMediaMissed(treeId: TreeId, researchId: string): voi
 export const MEDIA_RETRY_MS: readonly number[] = [5_000, 30_000];
 /** Trees whose files are being tried again (attempts planned or running): one round each. */
 const mediaRetrying = new Set<TreeId>();
+/** Trees whose missing files are being compared with their research now (researchRepairFiles). */
+const repairing = new Map<TreeId, Promise<boolean>>();
+
+/** Images of the tree are being downloaded now. */
+function imagesComing(treeId: TreeId): boolean {
+    const load = imageLoads.current();
+    return load?.treeId === treeId && load.snapshot().phase === 'running';
+}
 /** Trees told this session that the research's photos could not be loaded (said once, unless asked again). */
 const mediaTold = new Set<TreeId>();
 /** The notice's kind (its toast is taken away once the photos come). */
@@ -3656,6 +3666,11 @@ export const researchUiMethods = uiModule({
             this.researchLoadImagesLater(treeId, source.treeId, waiting, opts.pendingImages, source.appMedia && includeImages && source.treeId
                 ? { researchId: source.treeId, research: data, carried } : null);
         }
+        // What the tree is to have from now on: its files, and those still on their way (1222).
+        if (source.treeId) {
+            const here = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : null;
+            TreeManager.setResearchFiles(treeId, source.appMedia && includeImages ? here : null, waiting);
+        }
 
         const switched = previousTreeId !== treeId;
         this.updateTreeSwitcher();
@@ -4690,6 +4705,56 @@ export const researchUiMethods = uiModule({
         this.researchLoadImagesLater(treeId, researchId, waiting, { url: imagesUrl, history: 'all' }, null);
     },
 
+    /**
+     * Files the open tree is to have from its research and lacks though nobody
+     * took them off (TreeManager.researchFilesLost: the page ended before they
+     * were stored, 1222): found in the research's version as it is there and
+     * asked for as any still on their way. True: the tree now has or waits for
+     * every file; false: not known (no answer, another version there) — its
+     * sends only add meanwhile.
+     */
+    async researchRepairFiles(treeId: TreeId): Promise<boolean> {
+        const running = repairing.get(treeId);
+        if (running) return running;
+        const run = this.researchRepairFilesNow(treeId).catch(err => {
+            console.warn('Files missing in the tree could not be compared with its research', err);
+            return false;
+        }).finally(() => repairing.delete(treeId));
+        repairing.set(treeId, run);
+        return run;
+    },
+
+    async researchRepairFilesNow(treeId: TreeId): Promise<boolean> {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        const data = DataManager.getDataFor(treeId);
+        const bridge = link && parseLiveBridge(storedResearchBridge(link.id)?.base);
+        if (!link || link.copy || !data || !bridge || imagesComing(treeId)) return false;
+        const waits = () => pendingFromNotes(DataManager.getData(), TreeManager.getTreeMetadata(treeId)?.pendingImages);
+        const before = TreeManager.researchFilesLost(treeId, data, waits());
+        if (!before.length) return true;
+        const status = this.researchStatusOf(link.id);
+        if (!bridgeGivesImagesByHash(status?.features) || !treeAsksAppMedia(status?.features, SettingsManager.isImportImages())) return false;
+        // A tree of an older app says nothing of what it had: only the very version it holds tells what is missing.
+        const sameVersion = (head: string | null | undefined) => before !== 'unknown' || (!!head && head === link.head);
+        if (!sameVersion(status?.head)) return false;
+        const got = await fetchResearchTree(bridge.ged, { byHash: true, media: true, images: false });
+        const header = readResearchHeader(got.text);
+        if (got.variant !== 'ref' || !got.media || header.treeId !== link.id || !sameVersion(got.head ?? header.head)) return false;
+        const shas = await treeImageShas(DataManager.getData());
+        // Everything below in one go, over the tree as it is now.
+        const now = DataManager.getDataFor(treeId);
+        if (!now || DataManager.getCurrentTreeId() !== treeId || imagesComing(treeId) || TreeManager.getTreeMetadata(treeId)?.research?.id !== link.id) return false;
+        const pending = waits();
+        const lost = TreeManager.researchFilesLost(treeId, now, pending);
+        const found = lost.length ? findLostFiles({ research: researchVersionStandIns(got.text, now), data: now, files: TreeManager.researchFilesHeld(treeId), lost,
+            told: researchAutoState(treeId).filesTold, waiting: pending, shas }) : { pending: [], kept: {} };
+        const all = [...pending, ...found.pending];
+        TreeManager.setResearchFiles(treeId, now, all, found.kept);
+        console.info('Files missing in the tree compared with its research', { found: found.pending.length, kept: Object.keys(found.kept).length, waiting: pending.length });
+        if (found.pending.length) this.researchLoadImagesLater(treeId, link.id, all, { url: imagesUrlOf(bridge.ged), history: 'all' }, null);
+        return true;
+    },
+
     researchKeepTreeEtag(treeId: TreeId, researchId: string, tag: string, images: boolean, variant: TreeImagesVariant = 'data', media = false): void {
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         if (!link || link.copy || link.id !== researchId.toLowerCase() || !link.fingerprint) return;
@@ -5719,6 +5784,7 @@ export const researchUiMethods = uiModule({
         if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carry?.carried ?? 0, toldAfterVersion(s.treeId, data, previous, loaded, ['file', 'text']) ?? {});
         // Asked with them and they did not come (the file with its images in it): its writes only add.
         else if (treeAsksAppMedia(s.features, takeImages)) this.researchMediaMissed(s.treeId, s.researchId);
+        TreeManager.setResearchFiles(s.treeId, appMedia ? loaded : null);
         // The file's tag (one sent with it): a reload while the research stays here keeps this tree (a 304).
         if (etag) this.researchKeepTreeEtag(s.treeId, s.researchId, etag, takeImages, variant, appMedia);
         return loaded;

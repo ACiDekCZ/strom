@@ -38,7 +38,7 @@ import { deleteHistoryStore } from './history-store.js';
 import { deleteQualityBridgeRecord } from './quality-bridge.js';
 import { deleteSurnamesBridgeRecord } from './surname-suggest-bridge.js';
 import { VIEW_LINK_KEY_PREFIXES, forgetViewLinks } from './view-links.js';
-import { unknownSexFromTie, fingerprintLike, normalizeResearchId } from './research-link.js';
+import { unknownSexFromTie, fingerprintLike, normalizeResearchId, researchMediaKeys } from './research-link.js';
 import { unknownSexInResearchCopies, loadResearchCopy, rebaseResearchCopies } from './research-copy.js';
 import { joinQualityOnlySources, qualityOnlySources } from './citation-quality.js';
 import { cleanEventShares } from './shared-events.js';
@@ -53,7 +53,8 @@ import { browserMediaFingerprint } from './browser-media.js';
 import { looksLikeSampleTree } from './demo-sample.js';
 import { announceTreeSaved, clearTreeStale, isTreeStale } from './tab-sync.js';
 import { cloneTreeDataAsJson, estimateJsonBytes } from './clone.js';
-import { imageLoads, notesInPlace, type PendingImageNotes } from './image-loads.js';
+import { imageLoads, notesInPlace, pendingFromNotes, type FieldKey, type PendingImage, type PendingImageNotes } from './image-loads.js';
+import { lostFiles, missingFiles, researchFilesAfterStep, researchFilesOf, withResearchFilesOf, withoutFiles, type ResearchFiles } from './research-files.js';
 import {
     withPoolLock, poolImages, stringifyPooled, replacePooled,
     unpoolJson, registerPoolReferences, forgetPoolScope, notePoolSizes,
@@ -1549,7 +1550,18 @@ class TreeManagerClass {
         // connect to the research asks for them (spec 116, I1).
         const load = imageLoads.current();
         const loading = !!load && load.treeId === id && !load.isAborted();
-        if (load && loading) this.setPendingImages(id, load.notes(!SettingsManager.isEncryptionEnabled()));
+        // An image in the data by now keeps its note until this write lands: a page that ends before it reads the tree
+        // without the image again, and with no note left it would go to the research as taken away (1222).
+        const landing = new Map<string, string>();
+        if (load && loading) {
+            const notes = load.notes(!SettingsManager.isEncryptionEnabled());
+            for (const [key, note] of Object.entries(this.index.trees.find(t => t.id === id)?.pendingImages ?? {})) {
+                if (notes[key] || load.stateOf(key) !== 'loaded') continue;
+                notes[key] = note;
+                landing.set(key, note.ref?.sha ?? '');
+            }
+            this.storePendingImages(id, notes);
+        }
         // The counts follow the data at once: the write lands later, and a
         // dialog opened meanwhile (deleting the tree) said "0 people".
         // Stored with the index when the write lands (updateMetadata).
@@ -1559,8 +1571,9 @@ class TreeManagerClass {
             tree.partnershipCount = Object.keys(snapshot.partnerships ?? {}).length;
         }
         // The research base as this window has it NOW, with this very data.
-        const inPlace = loading ? undefined : this.imagesInPlace(id, data);
-        this.queueWrite(id, { data: snapshot, base: this.researchBaseOf(id), ...(inPlace?.size ? { inPlace } : {}) });
+        const inPlace = loading ? landing : this.imagesInPlace(id, data);
+        this.noteResearchFilesHere(id, data);
+        this.queueWrite(id, { data: snapshot, base: this.researchBaseOf(id), ...(inPlace.size ? { inPlace } : {}) });
     }
 
     /**
@@ -1976,7 +1989,8 @@ class TreeManagerClass {
         if (!link || !base) return null;
         const lastCopy = researchAutoState(id).lastCopy;
         const since = lastCopy && lastCopy.base === base.head ? lastCopy.intake : undefined;
-        return { id: link.id, head: base.head, fingerprint: base.fingerprint, ...(since ? { since } : {}) };
+        const files = this.researchFilesHeld(id);
+        return { id: link.id, head: base.head, fingerprint: base.fingerprint, ...(since ? { since } : {}), ...(files ? { files } : {}) };
     }
 
     /**
@@ -2392,13 +2406,85 @@ class TreeManagerClass {
      * A step of the user (or its Undo) took the tree from `before` to `after`: what it added, changed or took off of
      * what the fingerprint does not count — files and their texts, houses, lists — is noted (files-told.ts), so it goes
      * to the research also with nothing else changed. A file taken off only when the tree's research has its files.
+     * `backup`: the step restored a backup that was to have these files (null: it does not say): one it lacks was
+     * still on its way then, nobody took it off (1222).
      */
-    noteFilesStep(treeId: TreeId, before: StromData, after: StromData): void {
-        const research = this.index.trees.find(t => t.id === treeId)?.research?.id;
-        if (!research) return;
+    noteFilesStep(treeId: TreeId, before: StromData, after: StromData, backup?: ResearchFiles | null): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        const research = tree?.research?.id;
+        if (!tree || !research) return;
         const st = researchAutoState(treeId);
+        if (backup !== undefined) {
+            const unsaid = missingFiles(backup ?? researchFilesOf(before), after);
+            before = withoutFiles(before, Object.keys(unsaid));
+            if (backup || tree.researchFiles) tree.researchFiles = { ...unsaid, ...researchFilesOf(after) };
+        } else if (tree.researchFiles) {
+            const files = researchFilesAfterStep(tree.researchFiles, before, after, pendingFromNotes(before, tree.pendingImages));
+            if (files !== tree.researchFiles) {
+                // Stored before the tree is: a page that ends between the two reads the file as the tree's again, never as lost.
+                tree.researchFiles = files;
+                this.saveIndex();
+            }
+        }
         const told = noteFilesChanged(st.filesTold, before, after, st.appMediaSent === research || st.mediaBase?.research === research);
         if (told !== st.filesTold) patchResearchAutoState(treeId, { filesTold: told });
+    }
+
+    // ==================== FILES OF THE RESEARCH (src/research-files.ts) ====================
+
+    /** The files the tree is to have (TreeMetadata.researchFiles); null = not known. */
+    researchFilesHeld(treeId: TreeId): ResearchFiles | null {
+        return this.index.trees.find(t => t.id === treeId)?.researchFiles ?? null;
+    }
+
+    /** The tree has the files of `data` and waits for those of `pending`: nothing else is expected in it, but `kept`. `null`: not known. */
+    setResearchFiles(treeId: TreeId, data: StromData | null, pending: readonly PendingImage[] = [], kept: ResearchFiles = {}): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree) return;
+        if (data && tree.research) tree.researchFiles = { ...kept, ...researchFilesOf(data, pending) };
+        else if (tree.researchFiles) delete tree.researchFiles;
+        else return;
+        this.saveIndex();
+    }
+
+    /** The tree went back (or forth) to `data`, a state that was to have `files` (null = not known). */
+    restoreResearchFiles(treeId: TreeId, data: StromData, files: ResearchFiles | null): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree?.research) return;
+        if (files) tree.researchFiles = { ...files, ...researchFilesOf(data) };
+        else delete tree.researchFiles;
+        this.saveIndex();
+    }
+
+    /** The files a backup of the tree was to have, by what it kept; null = it does not say. */
+    backupFilesOf(treeId: TreeId, kept: SnapshotResearchBase | undefined): ResearchFiles | null {
+        const link = this.index.trees.find(t => t.id === treeId)?.research;
+        return link && kept?.id === link.id ? kept.files ?? null : null;
+    }
+
+    /** The files in `data` are the tree's (added, or come from its research): kept with the index the write stores. */
+    private noteResearchFilesHere(treeId: TreeId, data: StromData): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (tree?.researchFiles) tree.researchFiles = withResearchFilesOf(tree.researchFiles, data);
+    }
+
+    /**
+     * Files missing in the tree that nobody took off (`pending`: those it waits
+     * for): never stored here though the research gave them (1222). 'unknown':
+     * a tree of an older app lacks some of what the research gave, and nothing
+     * says why. Empty: the tree has every file it is to have.
+     */
+    researchFilesLost(treeId: TreeId, data: StromData, pending: readonly PendingImage[]): FieldKey[] | 'unknown' {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree?.research) return [];
+        const st = researchAutoState(treeId);
+        if (tree.researchFiles) {
+            // One a step took off, the page left before the tree was stored without the note: the step is known by filesTold.
+            return lostFiles(tree.researchFiles, data, pending).filter(key => !key.startsWith('media:') || st.filesTold?.[`${key.slice('media:'.length)}|`] !== true);
+        }
+        if (st.mediaBase?.research !== tree.research.id) return [];
+        const here = new Set(researchMediaKeys(data));
+        return st.mediaBase.keys.every(k => here.has(k)) ? [] : 'unknown';
     }
 
     /** What the tree's research was not told yet (files-told.ts); null = nothing noted. */
@@ -2654,6 +2740,7 @@ class TreeManagerClass {
             const prev = tree.research?.id === id ? tree.research : undefined;
             // Tied to another research: what the one before was not told says nothing of this one.
             if (tree.research && !prev && researchAutoState(treeId).filesTold) patchResearchAutoState(treeId, { filesTold: undefined });
+            if (!prev) delete tree.researchFiles;
             const kept: Partial<ResearchLink> = {};
             if (prev?.transcripts && link.transcripts === undefined) kept.transcripts = prev.transcripts;
             if (prev?.transcriptsAt && link.transcriptsAt === undefined) kept.transcriptsAt = prev.transcriptsAt;
@@ -2671,7 +2758,10 @@ class TreeManagerClass {
             if (prev?.deletedSources?.length && link.deletedSources === undefined) kept.deletedSources = prev.deletedSources;
             if (prev?.mergedPersons?.length && link.mergedPersons === undefined) kept.mergedPersons = prev.mergedPersons;
             tree.research = { ...kept, ...link, id };
-        } else delete tree.research;
+        } else {
+            delete tree.research;
+            delete tree.researchFiles;
+        }
         this.saveIndex();
         this.noteBaseChange(treeId, before);
     }
@@ -2691,6 +2781,7 @@ class TreeManagerClass {
         if (!tree) return;
         const before = this.researchBaseOf(treeId);
         delete tree.research;
+        delete tree.researchFiles;
         tree.copyOf = { treeId: of.treeId, name: of.name };
         this.saveIndex();
         this.noteBaseChange(treeId, before);
@@ -2849,6 +2940,10 @@ class TreeManagerClass {
         delete this.unsettledSaves.get(treeId)?.inPlace;
         this.dropPendingImages(treeId, this.notedImages(treeId, notesInPlace(data, this.index.trees.find(t => t.id === treeId)?.pendingImages)));
         const tree = this.index.trees.find(t => t.id === treeId);
+        this.noteResearchFilesHere(treeId, data);
+        // A tree of an older app that has all its research gave it: known from now on.
+        if (tree?.research && !tree.researchFiles && researchAutoState(treeId).mediaBase?.research === tree.research.id
+            && !this.researchFilesLost(treeId, data, []).length) this.setResearchFiles(treeId, data, pendingFromNotes(data, tree.pendingImages));
         if (tree && this.noteContents(tree, data)) this.saveIndex();
     }
 

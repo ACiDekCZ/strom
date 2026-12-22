@@ -96,7 +96,7 @@ import type { RunChoices } from '../run-choices.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
-import { waitingToSend, withoutOutdatedToSend, withWaitingToSend } from '../image-loads.js';
+import { waitingToSend, withoutOutdatedToSend, withWaitingToSend, type WaitingToSend } from '../image-loads.js';
 import { tellSharedNumber } from '../shared-number.js';
 import { filesToldAfterSend, toldDifferences, toldKind, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
@@ -331,6 +331,16 @@ let autoTimerTree: TreeId | null = null;
 let autoDueAt = 0;
 /** Trees whose quiet time ran out while the bridge was not there: sent when it comes back. */
 const autoDue = new Set<TreeId>();
+/** When the open tree's missing files were last looked for in its research by themselves, and how often at most. */
+const filesCheckedAt = new Map<TreeId, number>();
+const FILES_CHECK_MS = 5 * 60_000;
+/** How long a send waits for them. */
+const FILES_CHECK_WAIT_MS = 15_000;
+
+/** The missing files may be looked for at once again (tests). */
+export function forgetFilesChecked(): void {
+    filesCheckedAt.clear();
+}
 /** Trees whose first write with their files (spec 108 K2.7) went by itself on this page: not again after every answer. */
 const mediaFirstTried = new Set<TreeId>();
 
@@ -1612,6 +1622,8 @@ export const researchSyncMethods = uiModule({
         // Updated since: it takes sends now — what waits starts its quiet time.
         if (status && !capable && this.researchSyncCapable(researchId)) this.researchAutoArm();
         if (status && opts.reschedule !== false) void this.researchAutoCheck();
+        // Files the tree lacks though nobody took them off are had again (1222).
+        if (status) void this.researchCheckFiles(ctx.treeId, ctx.link);
         // Originals waiting for it go while it answers.
         if (status) void this.researchOriginalsKick();
         // A device: photos handed over whose batch a reload or the computer away cut go again by themselves.
@@ -2295,13 +2307,31 @@ export const researchSyncMethods = uiModule({
         });
     },
 
+    /**
+     * What the tree still waits for of its files (waitingToSend); one missing that nobody took off (never stored here,
+     * 1222) counts as one that cannot be named: such a send only adds, until researchRepairFiles has it.
+     */
+    researchFilesWaiting(treeId: TreeId, data: StromData): WaitingToSend {
+        const w = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
+        return !w.unknown && TreeManager.researchFilesLost(treeId, data, w.pending).length ? { ...w, unknown: true } : w;
+    },
+
+    /** Files of the open tree missing though nobody took them off: found in the research again, while it answers (not at every look). */
+    async researchCheckFiles(treeId: TreeId, link: ResearchLink): Promise<void> {
+        const data = DataManager.getDataFor(treeId);
+        if (!data || !this.researchSendDeclaresMediaFor(treeId, link) || !this.researchFilesWaiting(treeId, data).unknown) return;
+        if (Date.now() - (filesCheckedAt.get(treeId) ?? -Infinity) < FILES_CHECK_MS) return;
+        filesCheckedAt.set(treeId, Date.now());
+        if (await this.researchRepairFiles(treeId)) this.refreshResearchSyncUi();
+    },
+
     /** The tree's files have not reached its research's archive yet, or one added, changed or taken off was not told there (spec 108 K2.7, researchMediaFirstSendDue). */
     researchMediaFirstDue(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined, byHand = false): boolean {
         if (!data) return false;
         if (this.researchUntold(treeId, link, data, byHand)) return true;
         const st = researchAutoState(treeId);
         // Files of it still on their way (or not loaded): once they are here.
-        const waiting = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
+        const waiting = this.researchFilesWaiting(treeId, data);
         if (waiting.unknown || waiting.pending.length) return false;
         return researchMediaFirstSendDue({ declares: this.researchSendDeclaresMediaFor(treeId, link), hasMedia: treeHasAppMedia(data),
             researchId: link.id, sentTo: st.appMediaSent });
@@ -2337,7 +2367,7 @@ export const researchSyncMethods = uiModule({
         const off = toldDifferences(told, data, this.researchToldKinds(treeId, link)).map(d => toldKind(d.key));
         if (!off.length) return false;
         if (off.some(k => k === 'house' || k === 'list')) return true;
-        const waiting = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
+        const waiting = this.researchFilesWaiting(treeId, data);
         if (waiting.unknown) return false;
         return !waiting.pending.length || (byHand && !!this.researchStatusOf(link.id)?.features?.includes(SYNC_MEDIA_REF_FEATURE));
     },
@@ -2551,9 +2581,19 @@ export const researchSyncMethods = uiModule({
             return;
         }
         const active = DataManager.getCurrentTreeId() === treeId;
-        const data = active ? DataManager.getDataFor(treeId) : await readTree(treeId);
+        let data = active ? DataManager.getDataFor(treeId) : await readTree(treeId);
         const bridge = parseLiveBridge(storedResearchBridge(link.id)?.base);
         if (!data || !bridge) return;
+        // Files missing here that nobody took off (1222): waited for first, so this send names them as those still on their way.
+        if (active && !opts.keepalive && this.researchSendDeclaresMediaFor(treeId, link) && this.researchFilesWaiting(treeId, data).unknown
+            && !(opts.auto && Date.now() - (filesCheckedAt.get(treeId) ?? -Infinity) < FILES_CHECK_MS)) {
+            filesCheckedAt.set(treeId, Date.now());
+            // Not answered in time: this send only adds, the files come when it is.
+            await waitAtMost(this.researchRepairFiles(treeId), FILES_CHECK_WAIT_MS);
+            if (sendingTree) return;
+            if (DataManager.getCurrentTreeId() !== treeId) return this.postResearchSendNow(treeId, opts);
+            data = DataManager.getData();
+        }
         const fps = active ? this.researchSyncFingerprints(treeId, link) : fingerprintsOf(data, link);
         // The tree's files not in the research's archive yet (spec 108 K2.7): the tree goes even as its version.
         if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data, !opts.auto)) {
@@ -2654,7 +2694,7 @@ export const researchSyncMethods = uiModule({
         const own = again ? null : poolRefSnapshot(data);
         // Its files not loaded here yet (on their way, or left when the page was closed or following ended): the tree
         // does not lack them. They go by their hash, in their place; the research reads none as taken away (1222).
-        const waiting = own ? waitingToSend(treeId, own, TreeManager.getTreeMetadata(treeId)?.pendingImages) : null;
+        const waiting = own ? this.researchFilesWaiting(treeId, own) : null;
         const named = own && waiting?.pending.length ? withWaitingToSend(own, waiting.pending) : null;
         let whole = named?.data ?? own;
         // The pictures the research holds go by reference (spec 133): never in a send written again (nothing is
@@ -2794,7 +2834,12 @@ export const researchSyncMethods = uiModule({
             patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole, now, { put: kinds.put, off }) });
         }
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
-        if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, { appMediaSent: link.id });
+        if (res.ok && reply.ok && declaresMedia) {
+            patchResearchAutoState(treeId, { appMediaSent: link.id });
+            // What the tree has is known from now on (a tree of an older app).
+            const here = DataManager.getDataFor(treeId);
+            if (here && !TreeManager.researchFilesHeld(treeId)) TreeManager.setResearchFiles(treeId, here, waitingToSend(treeId, here, TreeManager.getTreeMetadata(treeId)?.pendingImages).pending);
+        }
         // One that could not say so for files not loaded here: such a send is due once they are.
         else if (res.ok && reply.ok && canDeclare) {
             patchResearchAutoState(treeId, { appMediaSent: undefined });

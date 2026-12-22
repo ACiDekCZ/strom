@@ -121,10 +121,26 @@ export function catalogSha(ref: string): string | undefined {
 }
 
 /** The hash of a value: a stand-in's own (an image still on its way), a pooled image's by the catalog, a data URL's as hashed before. */
-function knownSha(value: string): string | undefined {
+export function knownSha(value: string): string | undefined {
     const waiting = pendingImageOf(value);
     if (waiting) return normalizeSha256(waiting.sha) ?? undefined;
     return isPoolRef(value) ? catalogSha(value) : cachedDataUrlSha(value);
+}
+
+/** The hashes of the tree's portraits, couples' photos and attachments, by their value there. */
+export async function treeImageShas(data: StromData): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const refs: string[] = [];
+    for (const value of treeImageValues(data)) {
+        if (isPoolRef(value)) {
+            refs.push(value);
+            continue;
+        }
+        const sha = isPendingImageUrl(value) ? knownSha(value) : await dataUrlSha(value);
+        if (sha) out.set(value, sha);
+    }
+    await pooledShas(refs, out);
+    return out;
 }
 
 /**
