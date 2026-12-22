@@ -530,6 +530,85 @@ export function pendingFromNotes(data: StromData, notes: PendingImageNotes | und
     return out;
 }
 
+/** Images a tree still waits for, as a send of it to its research takes them (waitingToSend). */
+export interface WaitingToSend {
+    pending: PendingImage[];
+    /** Some files wait whose records are not known here (noted without them, an encrypted tree): the tree cannot name them. */
+    unknown: boolean;
+}
+
+/**
+ * What tree `treeId` still waits for: its load running now, else what was
+ * noted with it (`notes`: a page closed, a bridge gone while they came).
+ * A tree that waits for a file does not lack it: a send never lets the
+ * research read it as taken away (withWaitingToSend).
+ */
+export function waitingToSend(treeId: string, data: StromData, notes: PendingImageNotes | undefined): WaitingToSend {
+    const load = currentLoad;
+    // The crops of the sources are the research's own: it never reads one as taken away.
+    const files = (all: PendingImage[]) => all.filter(p => !p.key.startsWith('excerpt:'));
+    if (load && load.treeId === treeId && !load.isAborted()) return { pending: files(load.notIn()), unknown: false };
+    return { pending: files(pendingFromNotes(data, notes)), unknown: notesWithoutRecord(data, notes) };
+}
+
+/** Does a note name a file the tree lacks without its record (noted while the tree was encrypted)? */
+export function notesWithoutRecord(data: StromData, notes: PendingImageNotes | undefined): boolean {
+    return Object.entries(notes ?? {}).some(([key, n]) => key.startsWith('media:') && !!n?.ref?.sha && !n.media && !data.media?.[key.slice('media:'.length)]);
+}
+
+/** A copy of the data whose people, couples and files may be changed: the records themselves are copied, the rest is shared. */
+function sendCopy(data: StromData): StromData {
+    const each = <T extends object>(recs: T | undefined): T =>
+        Object.fromEntries(Object.entries(recs ?? {}).map(([id, r]) => [id, r && typeof r === 'object' ? { ...r } : r])) as T;
+    return { ...data, persons: each(data.persons), partnerships: each(data.partnerships), ...(data.media ? { media: { ...data.media } } : {}) };
+}
+
+/**
+ * The data of a send with the waiting portraits, couples' photos and files
+ * in their place as stand-ins, for a send that names them by their hash
+ * (prepareMediaRef); `standIns` those put in. `data` is not changed.
+ */
+export function withWaitingToSend(data: StromData, pending: readonly PendingImage[]): { data: StromData; standIns: string[] } {
+    const out = sendCopy(data);
+    const fills = pending.map(entry => ({ entry, url: pendingImageUrl(entry.ref) }));
+    const written = new Set(applyImageFills(out, fills));
+    // applyImageFills puts a crop back only on an image that is here: here a portrait may be a stand-in too.
+    for (const { portraits } of pending) {
+        for (const { personId, source, held } of portraits ?? []) {
+            const p = out.persons[personId];
+            if (!p?.photo || p.photoSource || p.photoCropHeld) continue;
+            if (source) {
+                p.photoSource = source;
+                if (!portraitSourceHolds(out, p)) delete p.photoSource;
+            } else if (held) {
+                p.photoCropHeld = held;
+                if (!heldPortraitCropHolds(out, p)) delete p.photoCropHeld;
+            }
+        }
+    }
+    return { data: out, standIns: [...new Set(fills.filter(f => written.has(f.entry.key)).map(f => f.url))] };
+}
+
+/**
+ * The data of a send that cannot name the waiting images and so only adds:
+ * without the older image a newer one is awaited for, and without a portrait
+ * whose crop waits aside — sent, they would put the older image back there
+ * or take the crop off. `data` is not changed.
+ */
+export function withoutOutdatedToSend(data: StromData, pending: readonly PendingImage[]): StromData {
+    const out = sendCopy(data);
+    for (const { key, expect, portraits } of pending) {
+        const [kind, id] = key.split(':');
+        const rec = kind === 'person' ? out.persons[id as PersonId] : kind === 'union' ? out.partnerships[id as PartnershipId] : undefined;
+        if (rec && expect !== undefined && rec.photo === expect) delete rec.photo;
+        for (const { personId } of portraits ?? []) {
+            const p = out.persons[personId];
+            if (p && !p.photoSource && !p.photoCropHeld) delete p.photo;
+        }
+    }
+    return out;
+}
+
 // ==================== PRIORITY ====================
 
 /**

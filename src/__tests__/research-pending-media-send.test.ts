@@ -1,0 +1,380 @@
+/**
+ * A tree whose files were not loaded yet (following ended while they came, the
+ * page read again: TreeMetadata.pendingImages, no load running) never sends
+ * them as taken away (1222): the send names them by their hash and equals the
+ * send of the tree with every file; what the user took off goes. A research
+ * that cannot be told by a hash gets a send that only adds (no `?media=app`),
+ * and the send that says every file is due once they are here.
+ *
+ * StorageManager is an in-memory Map; fetch is a stub for the bridge. All data is invented.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+
+const stores = new Map<string, Map<string, unknown>>();
+function st(name: string): Map<string, unknown> {
+    let m = stores.get(name);
+    if (!m) { m = new Map(); stores.set(name, m); }
+    return m;
+}
+
+vi.mock('../storage.js', () => ({
+    StorageManager: {
+        async init() {},
+        async get<T>(store: string, key: string): Promise<T | null> {
+            const v = st(store).get(key);
+            return v === undefined ? null : structuredClone(v) as T;
+        },
+        async set(store: string, key: string, value: unknown): Promise<void> {
+            st(store).set(key, structuredClone(value));
+        },
+        async setTogether(items: Array<{ store: string; key: string; value: unknown }>): Promise<void> {
+            for (const i of items) st(i.store).set(i.key, structuredClone(i.value));
+        },
+        async delete(store: string, key: string): Promise<void> {
+            st(store).delete(key);
+        },
+        async keys(store: string): Promise<string[]> {
+            return [...st(store).keys()];
+        },
+        async getAll<T>(store: string): Promise<T[]> {
+            return [...st(store).values()].map(v => structuredClone(v)) as T[];
+        },
+        async getMany<T>(store: string, keys: string[]): Promise<Map<string, T | null>> {
+            return new Map(keys.map(k => [k, (structuredClone(st(store).get(k)) as T) ?? null]));
+        },
+        async flush(): Promise<void> {},
+    },
+}));
+
+vi.mock('../snapshots.js', async (orig) => ({
+    ...await orig<typeof import('../snapshots.js')>(),
+    createSnapshot: vi.fn(async () => ({ id: 'b1' })),
+}));
+
+import { TreeManager } from '../tree-manager.js';
+import { DataManager } from '../data.js';
+import { SettingsManager } from '../settings.js';
+import { researchSyncMethods } from '../ui/research-sync-ui.js';
+import { researchChangesMethods, forgetResearchChanges } from '../ui/research-changes-ui.js';
+import { saveResearchCopy } from '../research-copy.js';
+import { RESEARCH_COPY_FP_KEY } from '../storage-keys.js';
+import { contentFingerprint } from '../research-link.js';
+import { forgetMediaRefMemory } from '../research-media-ref.js';
+import { imageTag, pendingFromNotes, resetImageLoads, startImageLoad, type PendingImageNotes } from '../image-loads.js';
+import { patchResearchAutoState, researchAutoState } from '../research-device.js';
+import { STROM_DATA_VERSION } from '../version.js';
+import { StromData, TreeId, TreeMetadata, ResearchLink, PersonId } from '../types.js';
+
+const LINKED = 'linked-tree' as TreeId;
+const RESEARCH = '7e2b5c10-3a4d-4c8e-9f61-2d0a8b4e6c17';
+
+const bytesOf = (n: number): Buffer => Buffer.from(Array.from({ length: 600 }, (_, i) => (i * 31 + n * 97) % 256));
+const jpeg = (n: number): string => `data:image/jpeg;base64,${bytesOf(n).toString('base64')}`;
+const sha = (n: number): string => createHash('sha256').update(bytesOf(n)).digest('hex');
+
+function person(id: string, firstName: string, refn?: string, extra: Record<string, unknown> = {}): StromData['persons'][PersonId] {
+    return {
+        id, firstName, lastName: 'Kallstrom', gender: 'male', partnerships: [], parentIds: [], childIds: [], isPlaceholder: false,
+        ...(refn ? { refn } : {}), ...extra,
+    } as unknown as StromData['persons'][PersonId];
+}
+
+const FILE_NOTE = 'Behind the mill, about 1931';
+const region = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 };
+
+/** 12 people, each of the first six with a file; a portrait cut from the first file, a second one, a couple's photo. */
+function tree(): StromData {
+    const persons: StromData['persons'] = {};
+    for (let i = 1; i <= 12; i++) persons[`r${i}` as PersonId] = person(`r${i}`, `Edvin${i}`, `P${String(i).padStart(4, '0')}`);
+    persons['r1' as PersonId].photo = jpeg(1);
+    persons['r1' as PersonId].photoSource = { attachmentId: 'm1', region } as never;
+    persons['r2' as PersonId].photo = jpeg(2);
+    Object.assign(persons['r3' as PersonId], { partnerships: ['u1'] });
+    Object.assign(persons['r4' as PersonId], { partnerships: ['u1'], gender: 'female' });
+    const media = Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [`m${i}`, {
+        id: `m${i}`, name: `scan-${i}.jpg`, mimeType: 'image/jpeg', dataUrl: jpeg(10 + i), sizeBytes: 600,
+        places: [{ personId: `r${i}` }], ...(i === 2 ? { note: FILE_NOTE } : {}),
+    }]));
+    return {
+        version: STROM_DATA_VERSION, persons, media,
+        partnerships: { u1: { id: 'u1', person1Id: 'r3', person2Id: 'r4', childIds: [], status: 'married', photo: jpeg(3) } },
+        sources: {},
+    } as unknown as StromData;
+}
+
+const refOf = (n: number) => ({ sha: sha(n), mime: 'image/jpeg', bytes: 600 });
+
+/** The tree with nothing but its records here: what waits is noted (`old`: r2's portrait still the older one). */
+function unloaded(full: StromData, opts: { old?: boolean } = {}): { data: StromData; notes: PendingImageNotes } {
+    const data = structuredClone(full);
+    const notes: PendingImageNotes = {};
+    const ids = Object.keys(full.media ?? {});
+    ids.forEach((id, i) => {
+        const { dataUrl: _, ...media } = full.media![id];
+        notes[`media:${id}`] = { ref: refOf(10 + Number(id.slice(1))), owner: { personIds: [] }, media, mediaAfter: ids.slice(0, i) } as never;
+        delete data.media![id];
+    });
+    notes['person:r1:photo'] = { ref: refOf(1), owner: { personIds: ['r1'] }, portraits: [{ personId: 'r1', source: full.persons['r1' as PersonId].photoSource }] } as never;
+    notes['person:r2:photo'] = { ref: refOf(2), owner: { personIds: ['r2'] }, ...(opts.old ? { expectTag: imageTag(jpeg(99)) } : {}) } as never;
+    notes['union:u1:photo'] = { ref: refOf(3), owner: { personIds: [] } } as never;
+    delete data.persons['r1' as PersonId].photo;
+    delete data.persons['r1' as PersonId].photoSource;
+    if (opts.old) data.persons['r2' as PersonId].photo = jpeg(99);
+    else delete data.persons['r2' as PersonId].photo;
+    delete data.partnerships['u1' as never as keyof typeof data.partnerships].photo;
+    return { data, notes };
+}
+
+function meta(id: TreeId, name: string, research?: ResearchLink): TreeMetadata {
+    return {
+        id, name, createdAt: '2026-01-01', lastModifiedAt: '2026-01-01',
+        personCount: 3, partnershipCount: 0, sizeBytes: 0, dataVersion: STROM_DATA_VERSION, ...(research ? { research } : {}),
+    } as TreeMetadata;
+}
+
+function memoryStorage(): Storage {
+    const m = new Map<string, string>();
+    return {
+        get length() { return m.size; },
+        clear: () => m.clear(),
+        getItem: (k: string) => m.get(k) ?? null,
+        key: (i: number) => [...m.keys()][i] ?? null,
+        removeItem: (k: string) => { m.delete(k); },
+        setItem: (k: string, v: string) => { m.set(k, String(v)); },
+    };
+}
+
+let posts: Array<{ url: string; body: string }> = [];
+/** The bridge's answers to the sends, in turn (the last one repeats). */
+let syncAnswers: Array<{ status: number; body: unknown }> = [];
+let syncCount = 0;
+/** The hashes the research holds. */
+let holds = new Set<string>();
+
+type Page = typeof researchSyncMethods & typeof researchChangesMethods;
+
+function page(features: string[] | null): Page {
+    return Object.assign(Object.create(null), researchChangesMethods, researchSyncMethods, {
+        researchSyncCapable: () => true,
+        researchBridgeFresh: () => true,
+        researchBridgeKnownDown: () => false,
+        researchWriteHeldNow: () => null,
+        askResearchBridge: async () => ({ head: 'h-2' }),
+        researchBridgeVersion: () => '1.37.0',
+        researchStatusOf: () => (features ? { features } : null),
+        researchHeld: () => null,
+        researchNoteSending: () => undefined,
+        researchConnectionNote: () => null,
+        researchUndoneConflicts: () => 0,
+        maybeAskResearchSendMode: () => undefined,
+        scheduleResearchAutoSend: () => undefined,
+        refreshResearchSyncUi: () => undefined,
+        showToast: vi.fn(),
+        tellResearchAutoStopped: vi.fn(),
+    }) as Page;
+}
+
+async function start(open: StromData, base: StromData, notes?: PendingImageNotes): Promise<void> {
+    const baseFp = contentFingerprint(base);
+    const link = { id: RESEARCH, head: 'h-1', fingerprint: baseFp, syncedAt: '2026-11-15T13:00:00Z', sendMode: 'manual' } as ResearchLink;
+    const tm = TreeManager as unknown as {
+        index: { version: number; activeTreeId: TreeId | null; trees: TreeMetadata[] };
+        initialized: boolean; saveQueues: Map<TreeId, Promise<void>>; unreadableTrees: Set<TreeId>;
+        unsettledSaves: Map<TreeId, unknown>; storedBases: Map<TreeId, unknown>;
+    };
+    tm.index = { version: 1, activeTreeId: LINKED, trees: [{ ...meta(LINKED, 'Kallstrom', link), ...(notes ? { pendingImages: notes } : {}) }] };
+    tm.initialized = true;
+    tm.saveQueues = new Map();
+    tm.unreadableTrees = new Set();
+    tm.unsettledSaves = new Map();
+    tm.storedBases = new Map();
+    st('trees').set(LINKED, open);
+    await saveResearchCopy(LINKED, base, baseFp);
+    localStorage.setItem(RESEARCH_COPY_FP_KEY + LINKED, baseFp);
+    localStorage.setItem('strom-research-bridge:' + RESEARCH, JSON.stringify({ base: 'http://127.0.0.1:47321/t0k3n' }));
+    vi.spyOn(TreeManager, 'getStartupTreeId').mockReturnValue(LINKED);
+    await (DataManager as unknown as { loadStartupTree: () => Promise<void> }).loadStartupTree();
+    expect(DataManager.getCurrentTreeId()).toBe(LINKED);
+}
+
+async function settle(): Promise<void> {
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 2));
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const syncPosts = () => posts.filter(p => new URL(p.url).pathname.endsWith('/sync'));
+const knownPosts = () => posts.filter(p => new URL(p.url).pathname.endsWith('/media/known'));
+beforeEach(() => {
+    stores.clear();
+    posts = [];
+    syncAnswers = [];
+    syncCount = 0;
+    holds = new Set([1, 2, 3, 11, 12, 13, 14, 15, 16].map(sha));
+    forgetMediaRefMemory();
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+        if (init?.method !== 'POST') throw new TypeError('not here');
+        posts.push({ url: String(url), body: String(init.body ?? '') });
+        if (new URL(String(url)).pathname.endsWith('/media/known')) {
+            const asked: string[] = JSON.parse(String(init.body)).shas;
+            return json(200, { known: Object.fromEntries(asked.map(s => [s, holds.has(s) ? { id: 'I0001', kind: 'image', mime: 'image/jpeg', bytes: 600, here: true } : null])) });
+        }
+        const a = syncAnswers[Math.min(syncCount++, syncAnswers.length - 1)];
+        return json(a.status, a.body);
+    }));
+    vi.spyOn(SettingsManager, 'isEncryptionEnabled').mockReturnValue(false);
+    vi.spyOn(SettingsManager, 'isAuditLogEnabled').mockReturnValue(false);
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    forgetResearchChanges(LINKED);
+});
+
+afterEach(async () => {
+    await settle();
+    forgetResearchChanges(LINKED);
+    forgetMediaRefMemory();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+const ALL = ['media.app', 'app.records', 'sync.mediaRef', 'media.known'];
+const OK = { status: 200, body: { ok: true, intake: 'R0001', state: 'written', head: 'h-3' } };
+const declared = (p: { url: string }) => new URL(p.url).searchParams.get('media') === 'app';
+/** The lines that differ from send to send by the time and the fingerprint. */
+const records = (body: string) => body.slice(body.indexOf('\n0 @'));
+/** The records of `b` not in `a`, by their REFN (else their first line). */
+const changedRecords = (a: string, b: string): string[] => {
+    const had = new Set(records(a).split('\n0 '));
+    return records(b).split('\n0 ').filter(r => !had.has(r)).map(r => /REFN \S+/.exec(r)?.[0] ?? r.split('\n')[0]);
+};
+const edited = (data: StromData): StromData => {
+    const d = structuredClone(data);
+    d.persons['r7' as PersonId].birthPlace = 'Vallby';
+    return d;
+};
+
+/** One send of `open`; the posts it made to /sync. */
+async function send(open: StromData, notes: PendingImageNotes | undefined, features: string[], answers = [OK]): Promise<typeof posts> {
+    posts = [];
+    syncCount = 0;
+    syncAnswers = answers;
+    await start(open, tree(), notes);
+    await page(features).postResearchSendNow(LINKED, { auto: true });
+    await settle();
+    return syncPosts();
+}
+
+describe('files not loaded yet are never sent as taken away (1222)', () => {
+    it('one edit is one change: the send equals that of the tree with every file, and says it carries every file', async () => {
+        const [whole] = await send(edited(tree()), undefined, ALL);
+        const { data, notes } = unloaded(tree());
+        const sent = await send(edited(data), notes, ALL);
+        expect(sent).toHaveLength(1);
+        expect(declared(sent[0])).toBe(true);
+        expect(records(sent[0].body)).toBe(records(whole.body));
+        // One record differs from the research's version: the edited person's.
+        patchResearchAutoState(LINKED, { appMediaSent: undefined });
+        const [base] = await send(tree(), undefined, ALL);
+        expect(changedRecords(base.body, sent[0].body)).toEqual(['REFN P0007']);
+        await send(edited(data), notes, ALL);
+        // The portraits, the couple's photo, the files with the note of one, the portrait's crop.
+        for (const n of [1, 2, 3, 11, 12, 13, 14, 15, 16]) expect(sent[0].body).toContain(`_STROM_DATA ${sha(n)}`);
+        expect(sent[0].body).toContain(FILE_NOTE);
+        expect(sent[0].body).toContain('2 _STROM_CROP');
+        expect(sent[0].body).not.toContain('STROMPENDING');
+        // Nothing of it stays in the tree.
+        expect(JSON.stringify(DataManager.getData())).not.toContain('STROMPENDING');
+        expect(DataManager.getData().persons['r2' as PersonId].photo).toBeUndefined();
+        expect(researchAutoState(LINKED).appMediaSent).toBe(RESEARCH);
+    });
+
+    it('a newer portrait awaited over an older one: the newer goes, not the older back', async () => {
+        const { data, notes } = unloaded(tree(), { old: true });
+        const [p] = await send(edited(data), notes, ALL);
+        expect(p.body).toContain(`_STROM_DATA ${sha(2)}`);
+        expect(p.body).not.toContain(jpeg(99).slice(23, 80));
+        expect(DataManager.getData().persons['r2' as PersonId].photo).toBeDefined();
+    });
+
+    it('what the user took off goes: a file loaded here and deleted is not in a send that says every file', async () => {
+        const { data, notes } = unloaded(tree());
+        // m5 had come and was deleted: neither in the tree nor awaited.
+        delete notes['media:m5'];
+        const [p] = await send(data, notes, ALL);
+        expect(declared(p)).toBe(true);
+        expect(p.body).not.toContain(sha(15));
+        expect(p.body.match(/^2 _STROM_DATA/gm)).toHaveLength(8);
+        // Only the person it was of differs, with an edit of someone else those two.
+        const [base] = await send(edited(tree()), undefined, ALL);
+        const [both] = await send(edited(data), notes, ALL);
+        expect(changedRecords(base.body, both.body)).toEqual(['REFN P0005']);
+    });
+
+    for (const [name, features, prepare] of [
+        ['a research without sync.mediaRef', ['media.app'], () => undefined],
+        ['a file the research does not hold', ALL, () => { holds.delete(sha(14)); }],
+    ] as const) {
+        it(`${name}: the send only adds, no stand-in in it; the one with every file is due once they are here`, async () => {
+            prepare();
+            const { data, notes } = unloaded(tree(), { old: true });
+            patchResearchAutoState(LINKED, { appMediaSent: RESEARCH });
+            const [p] = await send(edited(data), notes, [...features]);
+            expect(declared(p)).toBe(false);
+            expect(p.body).toContain('Vallby');
+            expect(p.body).not.toContain('STROMPENDING');
+            expect(p.body).not.toContain(jpeg(99).slice(23, 80));
+            expect(researchAutoState(LINKED).appMediaSent).toBeUndefined();
+            const ui = page([...features]);
+            const link = TreeManager.getTreeMetadata(LINKED)!.research!;
+            expect(ui.researchMediaFirstDue(LINKED, link, data)).toBe(false);
+            TreeManager.setPendingImages(LINKED, undefined as never);
+            expect(ui.researchMediaFirstDue(LINKED, link, tree())).toBe(true);
+        });
+    }
+
+    it('a hash refused after all: the second send has no stand-in and only adds', async () => {
+        const { data, notes } = unloaded(tree());
+        const sent = await send(edited(data), notes, ALL, [{ status: 409, body: { ok: false, code: 'sync.media-ref-unknown', error: 'x', shas: [sha(14)] } } as never, OK]);
+        expect(sent.map(declared)).toEqual([true, false]);
+        expect(sent[1].body).not.toContain('STROMPENDING');
+    });
+
+    it('while they are coming (the load running, nothing noted yet): as after the page is read again', async () => {
+        const { data, notes } = unloaded(tree());
+        await start(edited(data), tree());
+        startImageLoad({
+            treeId: LINKED, url: 'http://127.0.0.1:47321/t0k3n/images', pending: pendingFromNotes(data, notes),
+            deps: {
+                fetch: { fetchFn: () => new Promise(() => undefined), aborted: () => false } as never,
+                currentTreeId: () => LINKED, write: () => [], store: async () => undefined as never, emit: () => undefined,
+            },
+        });
+        syncAnswers = [OK];
+        await page(ALL).postResearchSendNow(LINKED, { auto: true });
+        await settle();
+        resetImageLoads();
+        expect(syncPosts()).toHaveLength(1);
+        expect(declared(syncPosts()[0])).toBe(true);
+        expect(syncPosts()[0].body.match(/^2 _STROM_DATA/gm)).toHaveLength(9);
+    });
+
+    it('leaving the page (nothing can be asked): only adds', async () => {
+        const { data, notes } = unloaded(tree());
+        syncAnswers = [OK];
+        await start(edited(data), tree(), notes);
+        await page(ALL).postResearchSendNow(LINKED, { auto: true, keepalive: true });
+        await settle();
+        expect(syncPosts()).toHaveLength(1);
+        expect(declared(syncPosts()[0])).toBe(false);
+        expect(syncPosts()[0].body).not.toContain('STROMPENDING');
+    });
+
+    it('files noted without their records (an encrypted tree): only adds', async () => {
+        const { data, notes } = unloaded(tree());
+        for (const n of Object.values(notes)) delete n.media;
+        const [p] = await send(edited(data), notes, ALL);
+        expect(declared(p)).toBe(false);
+    });
+});

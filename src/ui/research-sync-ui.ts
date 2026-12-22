@@ -94,6 +94,7 @@ import type { RunChoices } from '../run-choices.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
+import { waitingToSend, withoutOutdatedToSend, withWaitingToSend } from '../image-loads.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -2260,6 +2261,9 @@ export const researchSyncMethods = uiModule({
     /** The tree's files have not reached its research's archive yet (spec 108 K2.7, researchMediaFirstSendDue). */
     researchMediaFirstDue(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined): boolean {
         if (!data) return false;
+        // Files of it still on their way (or not loaded): once they are here.
+        const waiting = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
+        if (waiting.pending.length || waiting.unknown) return false;
         return researchMediaFirstSendDue({ declares: this.researchSendDeclaresMediaFor(treeId, link), hasMedia: treeHasAppMedia(data),
             researchId: link.id, sentTo: researchAutoState(treeId).appMediaSent });
     },
@@ -2561,18 +2565,30 @@ export const researchSyncMethods = uiModule({
         // Every file of the tree goes (portraits, couples' photos, attachments; an attachment only its original
         // by name and hash): said so (`?media=app`), the archive takes off what the tree no longer has (spec 108 P4).
         // A send taken back, written again, is as it was said then (the research keeps that).
-        const declaresMedia = !again && this.researchSendDeclaresMediaFor(treeId, link);
+        const canDeclare = !again && this.researchSendDeclaresMediaFor(treeId, link);
+        let declaresMedia = canDeclare;
         // The sources deleted here in edit mode (spec 117 §4): one back in the tree (Undo) forgotten, the rest said deleted.
         if (!again) forgetDeletedSourcesBack(treeId, data);
         const deletedSources = again ? [] : deletedSourcesToSend(TreeManager.getTreeMetadata(treeId)?.research);
         // The tree as it is now, its pooled images as references: each is read as the GEDCOM is written
         // (ged-export-images.ts), the tree is never expanded whole.
-        const whole = again ? null : poolRefSnapshot(data);
+        const own = again ? null : poolRefSnapshot(data);
+        // Its files not loaded here yet (on their way, or left when the page was closed or following ended): the tree
+        // does not lack them. They go by their hash, in their place; the research reads none as taken away (1222).
+        const waiting = own ? waitingToSend(treeId, own, TreeManager.getTreeMetadata(treeId)?.pendingImages) : null;
+        const named = own && waiting?.pending.length ? withWaitingToSend(own, waiting.pending) : null;
+        let whole = named?.data ?? own;
         // The pictures the research holds go by reference (spec 133): never in a send written again (nothing is
         // exported), nor in the one send with every picture's data after a reference it did not find.
         const mediaFeatures = this.researchStatusOf(link.id)?.features;
         const mediaRef = !whole || opts.mediaRefRetried ? undefined
             : await prepareMediaRef({ researchId: link.id, base: bridge.base, features: mediaFeatures, data: whole, keepalive: !!opts.keepalive });
+        if (own && waiting && (waiting.unknown || named?.standIns.some(url => !mediaRef?.dataSha(url)))) {
+            // Some cannot be named (an older research, one it does not hold, no time to ask): this send only adds, and
+            // what the user took off goes with the send that says every file, once they are here (researchMediaFirstDue).
+            whole = withoutOutdatedToSend(own, waiting.pending);
+            declaresMedia = false;
+        }
         // Another send started while it was asked: one at a time.
         if (sendingTree) return;
         const exported = !whole ? null : await researchGedcomWithImages(whole, meta?.name ?? '', {
@@ -2686,6 +2702,11 @@ export const researchSyncMethods = uiModule({
         if (res.ok && reply.conflictSent.length) rememberConflictSent(treeId, reply.conflictSent);
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
         if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, { appMediaSent: link.id });
+        // One that could not say so for files not loaded here: such a send is due once they are.
+        else if (res.ok && reply.ok && canDeclare) {
+            patchResearchAutoState(treeId, { appMediaSent: undefined });
+            mediaFirstTried.delete(treeId);
+        }
         // The first send out of "only load" went (through the preview): sending by itself may go on.
         if (res.ok && reply.ok && link.previewDue) TreeManager.patchResearchLink(treeId, { previewDue: undefined });
         // A merge waiting for a send went with it (spec 134 §11): marked sent, sending by itself goes on.

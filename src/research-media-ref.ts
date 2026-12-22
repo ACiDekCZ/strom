@@ -19,6 +19,7 @@ import { treeMedia } from './media.js';
 import { withAppVersion } from './research-link.js';
 import type { GedcomMediaRef } from './ged-exporter.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
+import { isPendingImageUrl, pendingImageOf } from './research-image-refs.js';
 import { imageMetaOf } from './image-meta.js';
 import type { StromData } from './types.js';
 
@@ -119,8 +120,10 @@ export function catalogSha(ref: string): string | undefined {
     return meta && meta.bytes > 0 ? normalizeSha256(meta.sha) ?? undefined : undefined;
 }
 
-/** The hash of a value: a pooled image's by the catalog, a data URL's as hashed before. */
+/** The hash of a value: a stand-in's own (an image still on its way), a pooled image's by the catalog, a data URL's as hashed before. */
 function knownSha(value: string): string | undefined {
+    const waiting = pendingImageOf(value);
+    if (waiting) return normalizeSha256(waiting.sha) ?? undefined;
     return isPoolRef(value) ? catalogSha(value) : cachedDataUrlSha(value);
 }
 
@@ -272,7 +275,8 @@ export async function prepareMediaRef(args: {
             else refs.push(value);
             continue;
         }
-        const sha = await dataUrlSha(value);
+        // An image still on its way: its stand-in names it, the stand-in's own bytes are none.
+        const sha = isPendingImageUrl(value) ? knownSha(value) : await dataUrlSha(value);
         if (sha) shaOf.set(value, sha);
     }
     await pooledShas(refs, shaOf);
