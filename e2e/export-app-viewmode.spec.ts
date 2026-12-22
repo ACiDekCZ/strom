@@ -73,8 +73,11 @@ test('every stromapp.info link of the exported file carries the exported tree, n
 
     // The view mode button, the top banner link and the info dialog link alike.
     for (const id of ['view-mode-go-online', 'go-online-link', 'embedded-info-go-online']) {
-        await expect(page.locator(`#${id}`)).toHaveAttribute('href', /[?&]import=from-file&name=Sledovany$/);
+        await expect(page.locator(`#${id}`)).toHaveAttribute('href', 'https://stromapp.info/run/?import=from-file&name=Sledovany');
     }
+    // A file is for other people: no link of it leads to the test build, whichever build made it (1222).
+    const beta = await page.locator('a[href]').evaluateAll(as => as.map(a => a.getAttribute('href')!).filter(h => /beta\.stromapp|\/blob\/beta\//.test(h)));
+    expect(beta).toEqual([]);
 });
 
 test('encrypted exported HTML requires the correct password to reveal the tree', async ({ page }, testInfo) => {

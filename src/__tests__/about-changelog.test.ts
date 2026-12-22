@@ -62,10 +62,16 @@ describe('About: which branch the changelog link reads', () => {
         expect(changelogIsBeta('stromapp.info', '3.12.0-beta.5')).toBe(false);
     });
 
-    it('goes by the version elsewhere (dev server, exported or embedded file)', () => {
+    it('goes by the version on a dev server; a file never reads beta, whichever build made it (1222)', () => {
         expect(changelogIsBeta('localhost', '3.12.0-beta.5')).toBe(true);
-        expect(changelogIsBeta('', '3.12.0-beta.5')).toBe(true);
+        expect(changelogIsBeta('', '3.12.0-beta.5')).toBe(false);
+        expect(changelogIsBeta('example.org', '3.12.0-beta.5')).toBe(false);
         expect(changelogIsBeta('localhost', '3.12.0')).toBe(false);
         expect(changelogIsBeta('', '3.11.0')).toBe(false);
+    });
+
+    it('a file a beta made points at the public changelog with no anchor of a version not released', () => {
+        expect(aboutChangelogLink('de', '3.12.0-beta.5', changelogIsBeta('', '3.12.0-beta.5')).href)
+            .toBe('https://github.com/ACiDekCZ/strom/blob/main/CHANGELOG.de.md');
     });
 });

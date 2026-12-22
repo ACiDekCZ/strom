@@ -105,6 +105,8 @@ function checkPackage(download: Download, buf: Buffer): string[] {
         const text = b.toString('utf8');
         expect(text.includes(EMAIL), `${path} holds the e-mail`).toBe(false);
         expect(text.includes(ADDRESS), `${path} holds the address`).toBe(false);
+        // Nothing the recipient reads names the test build (1222); the app's own code knows its address.
+        if (!path.endsWith('(app).html')) expect(text.includes('beta.stromapp'), `${path} leads to the beta`).toBe(false);
     }
     return paths;
 }

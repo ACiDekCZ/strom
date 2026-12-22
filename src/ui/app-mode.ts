@@ -495,7 +495,7 @@ export const appModeMethods = uiModule({
         const treeName = DataManager.getCurrentEmbeddedTreeName() || TreeManager.getActiveTreeMetadata()?.name;
         if (!treeName) return;
 
-        const url = importFromFileUrl(treeName, location.hostname, APP_VERSION);
+        const url = importFromFileUrl(treeName, location.hostname);
         for (const id of GO_ONLINE_LINK_IDS) {
             document.getElementById(id)?.setAttribute('href', url);
         }
