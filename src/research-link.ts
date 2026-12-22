@@ -2223,9 +2223,10 @@ export function researchSyncUrl(base: string, declaresMedia: boolean): string {
  * keeps them, that has not gone there in a write that said it carries them.
  * Then one write goes by itself even with nothing else to send — once, the
  * mark kept by the research it went to (`sentTo`, ResearchAutoState.appMediaSent).
+ * Likewise while files taken off (or put back) were not told there (`differ`, files-told.ts).
  */
-export function researchMediaFirstSendDue(o: { declares: boolean; hasMedia: boolean; researchId: string; sentTo: string | undefined }): boolean {
-    return o.declares && o.hasMedia && o.sentTo !== o.researchId;
+export function researchMediaFirstSendDue(o: { declares: boolean; hasMedia: boolean; researchId: string; sentTo: string | undefined; differ?: boolean }): boolean {
+    return o.declares && (!!o.differ || (o.hasMedia && o.sentTo !== o.researchId));
 }
 
 /**

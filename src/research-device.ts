@@ -17,6 +17,7 @@ import {
 import { ResearchConflict, ResearchSend } from './types.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 import type { NotWrittenItem } from './research-changes.js';
+import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, type FilesTold } from './files-told.js';
 
 const LINKS_KEY = 'strom-research-links';
 const OFF_KEY = 'strom-research-links-off';
@@ -670,6 +671,8 @@ export interface ResearchAutoState {
      * Until then one write goes by itself, even with nothing else to send.
      */
     appMediaSent?: string;
+    /** Files taken off the tree since a research that has its files was told of them (files-told.ts): a send is due. */
+    filesTold?: FilesTold;
     /**
      * The places of the tree's own files in the last version of the research
      * (its id) that came with them (`tree.ged?…&media=app`, researchMediaKeys):
@@ -1035,6 +1038,11 @@ export function researchAutoState(treeId: string): ResearchAutoState {
         }
         if (p.firstSendBackup === true) out.firstSendBackup = true;
         if (typeof p.appMediaSent === 'string' && p.appMediaSent && p.appMediaSent.length <= 80) out.appMediaSent = p.appMediaSent;
+        if (p.filesTold && typeof p.filesTold === 'object' && !Array.isArray(p.filesTold)) {
+            const told = Object.entries(p.filesTold as Record<string, unknown>)
+                .filter((e): e is [string, boolean] => typeof e[1] === 'boolean' && e[0].length <= FILES_TOLD_KEY_MAX).slice(-FILES_TOLD_MAX);
+            if (told.length) out.filesTold = Object.fromEntries(told);
+        }
         const mb = p.mediaBase as Record<string, unknown> | undefined;
         if (mb && typeof mb.research === 'string' && mb.research && mb.research.length <= 80 && Array.isArray(mb.keys)) {
             out.mediaBase = { research: mb.research, keys: mb.keys.filter((k): k is string => typeof k === 'string' && /^[0-9a-z]{1,8}\.[0-9a-z]{1,8}$/.test(k)).slice(0, 20000) };

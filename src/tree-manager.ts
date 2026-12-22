@@ -31,6 +31,7 @@ import { peekReloadPoint, forgetLastView } from './resume-view.js';
 import { AuditLogManager } from './audit-log.js';
 import { StorageManager } from './storage.js';
 import { createSnapshot, listSnapshots, SnapshotResearchBase } from './snapshots.js';
+import { noteFilesTakenOff } from './files-told.js';
 import { researchAutoState, patchResearchAutoState, type ResearchAutoState } from './research-device.js';
 import { researchBaseKey, isHistoryKey } from './storage-keys.js';
 import { deleteHistoryStore } from './history-store.js';
@@ -2341,6 +2342,19 @@ class TreeManagerClass {
     }
 
     // ==================== FILE COPIES (src/file-copy.ts) ====================
+
+    /**
+     * A step of the user (or its Undo) took the tree from `before` to `after`: the files it took off are noted when the
+     * tree's research has its files (files-told.ts), so the removal goes there also with nothing else changed.
+     */
+    noteFilesStep(treeId: TreeId, before: StromData, after: StromData): void {
+        const research = this.index.trees.find(t => t.id === treeId)?.research?.id;
+        if (!research || !before.media) return;
+        const st = researchAutoState(treeId);
+        if (st.appMediaSent !== research && st.mediaBase?.research !== research) return;
+        const told = noteFilesTakenOff(st.filesTold, before, after);
+        if (told !== st.filesTold) patchResearchAutoState(treeId, { filesTold: told });
+    }
 
     /**
      * The user edited the tree. Kept in memory until the save that follows

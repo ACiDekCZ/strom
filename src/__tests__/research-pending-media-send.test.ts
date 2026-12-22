@@ -55,6 +55,7 @@ vi.mock('../snapshots.js', async (orig) => ({
 
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
+import { strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
 import { researchSyncMethods } from '../ui/research-sync-ui.js';
 import { researchChangesMethods, forgetResearchChanges } from '../ui/research-changes-ui.js';
@@ -165,6 +166,7 @@ function page(features: string[] | null): Page {
         researchBridgeVersion: () => '1.37.0',
         researchStatusOf: () => (features ? { features } : null),
         researchHeld: () => null,
+        researchLinkAvailable: () => false,
         researchNoteSending: () => undefined,
         researchConnectionNote: () => null,
         researchUndoneConflicts: () => 0,
@@ -488,6 +490,80 @@ describe('files not loaded yet are never sent as taken away (1222)', () => {
                 expect(changedRecords(whole.body, p.body)).toEqual([]);
                 expect(records(p.body)).toBe(records(whole.body));
             }
+        });
+    });
+
+    describe('a file taken off with nothing else changed goes (1222 N2)', () => {
+        /** By hand, as Send does; `toast`: what was said. */
+        const byHand = async (features = ALL) => {
+            posts = []; syncCount = 0; syncAnswers = [OK];
+            const ui = page(features);
+            await ui.postResearchSendNow(LINKED, { auto: false });
+            await settle();
+            return { sent: syncPosts(), toasts: ((ui as unknown as { showToast: unknown }).showToast as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0]) };
+        };
+        const due = (features = ALL) => page(features).researchMediaFirstDue(LINKED, TreeManager.getTreeMetadata(LINKED)!.research!, DataManager.getData());
+        const open = async (media: string | undefined = RESEARCH) => {
+            await start(tree(), tree());
+            patchResearchAutoState(LINKED, { appMediaSent: media });
+        };
+
+        it('goes once, never "nothing to send"; then nothing is due', async () => {
+            await open();
+            const none = await byHand();
+            expect(none.sent).toHaveLength(0);
+            expect(none.toasts).toContain(strings.sync.nothingToast);
+            DataManager.removeMedia('m5' as never);
+            expect(due()).toBe(true);
+            const { sent: [p], toasts } = await byHand();
+            expect(declared(p)).toBe(true);
+            expect(p.body).not.toContain(sha(15));
+            expect(p.body).toContain(sha(16));
+            expect(toasts).not.toContain(strings.sync.nothingToast);
+            expect(due()).toBe(false);
+            expect(researchAutoState(LINKED).filesTold).toEqual({ 'm5|': false, 'm5|p:r5': false });
+        });
+
+        it('by itself too, and the last file of the tree', async () => {
+            await open();
+            for (const m of [1, 2, 3, 4, 5, 6]) DataManager.removeMedia(`m${m}` as never);
+            posts = []; syncCount = 0; syncAnswers = [OK];
+            await page(ALL).postResearchSendNow(LINKED, { auto: true });
+            await settle();
+            expect(syncPosts()).toHaveLength(1);
+            expect(syncPosts()[0].body).not.toContain(sha(15));
+        });
+
+        it('put back before a send: nothing is due; put back after it: it goes again', async () => {
+            await open();
+            DataManager.removeMedia('m5' as never);
+            DataManager.undo();
+            expect(DataManager.getData().media?.['m5']).toBeDefined();
+            expect(due()).toBe(false);
+            DataManager.removeMedia('m5' as never);
+            await byHand();
+            DataManager.undo();
+            expect(due()).toBe(true);
+            expect((await byHand()).sent[0].body).toContain(sha(15));
+            expect(due()).toBe(false);
+        });
+
+        it('a send that failed leaves it due; kept over a reading of the page', async () => {
+            await open();
+            DataManager.removeMedia('m5' as never);
+            posts = []; syncCount = 0; syncAnswers = [{ status: 503, body: { ok: false } } as never];
+            await page(ALL).postResearchSendNow(LINKED, { auto: true });
+            await settle();
+            expect(syncPosts()).toHaveLength(1);
+            expect(due()).toBe(true);
+            expect(researchAutoState(LINKED).filesTold).toEqual({ 'm5|': true, 'm5|p:r5': true });
+        });
+
+        it('an older research (no media.app) gets nothing it did not before', async () => {
+            await open(undefined);
+            DataManager.removeMedia('m5' as never);
+            expect(due([])).toBe(false);
+            expect((await byHand([])).sent).toHaveLength(0);
         });
     });
 });

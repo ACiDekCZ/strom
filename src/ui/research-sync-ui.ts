@@ -56,7 +56,7 @@ import { isDeviceReplay } from '../device/gateway-client.js';
 import { SettingsManager } from '../settings.js';
 import { loadResearchCopy } from '../research-copy.js';
 import { foreignSendCheck } from '../research-foreign-send.js';
-import { isMediaRefUnknown, mediaRefGate, mediaRefUnknownShas, noteMediaRefRefused, prepareMediaRef, utf8Length } from '../research-media-ref.js';
+import { SYNC_MEDIA_REF_FEATURE, isMediaRefUnknown, mediaRefGate, mediaRefUnknownShas, noteMediaRefRefused, prepareMediaRef, utf8Length } from '../research-media-ref.js';
 import { ResearchWriteHeld, joinSaid, writeHeldOfRefusal, writeHeldOfStatus, writeHeldSettled } from '../research-write-held.js';
 import { forgetOriginalsHeld } from './originals-ui.js';
 import {
@@ -95,6 +95,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend } from '../image-loads.js';
+import { filesDifferFromTold, filesToldAfterSend } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -2258,14 +2259,18 @@ export const researchSyncMethods = uiModule({
         });
     },
 
-    /** The tree's files have not reached its research's archive yet (spec 108 K2.7, researchMediaFirstSendDue). */
-    researchMediaFirstDue(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined): boolean {
+    /** The tree's files have not reached its research's archive yet, or one taken off was not told there (spec 108 K2.7, researchMediaFirstSendDue). */
+    researchMediaFirstDue(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined, byHand = false): boolean {
         if (!data) return false;
-        // Files of it still on their way (or not loaded): once they are here.
+        const st = researchAutoState(treeId);
+        const differ = filesDifferFromTold(st.filesTold, data);
+        // Files of it still on their way (or not loaded): once they are here — or, sent by hand to a research that
+        // takes them by their hash, what was taken off goes now.
         const waiting = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
-        if (waiting.pending.length || waiting.unknown) return false;
+        if (waiting.unknown) return false;
+        if (waiting.pending.length && !(byHand && differ && this.researchStatusOf(link.id)?.features?.includes(SYNC_MEDIA_REF_FEATURE))) return false;
         return researchMediaFirstSendDue({ declares: this.researchSendDeclaresMediaFor(treeId, link), hasMedia: treeHasAppMedia(data),
-            researchId: link.id, sentTo: researchAutoState(treeId).appMediaSent });
+            researchId: link.id, sentTo: st.appMediaSent, differ });
     },
 
     // ==================== SENDING ====================
@@ -2481,7 +2486,7 @@ export const researchSyncMethods = uiModule({
         if (!data || !bridge) return;
         const fps = active ? this.researchSyncFingerprints(treeId, link) : fingerprintsOf(data, link);
         // The tree's files not in the research's archive yet (spec 108 K2.7): the tree goes even as its version.
-        if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data)) {
+        if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data, !opts.auto)) {
             TreeManager.patchResearchLink(treeId, { refused: undefined });
             if (!opts.auto) {
                 // "Send, then load": nothing to send, its version loads (asked as any load) — never "the same tree".
@@ -2701,7 +2706,9 @@ export const researchSyncMethods = uiModule({
         // shown later too. An older research says none: nothing is kept.
         if (res.ok && reply.conflictSent.length) rememberConflictSent(treeId, reply.conflictSent);
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
-        if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, { appMediaSent: link.id });
+        if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, {
+            appMediaSent: link.id, ...(whole ? { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole) } : {}),
+        });
         // One that could not say so for files not loaded here: such a send is due once they are.
         else if (res.ok && reply.ok && canDeclare) {
             patchResearchAutoState(treeId, { appMediaSent: undefined });

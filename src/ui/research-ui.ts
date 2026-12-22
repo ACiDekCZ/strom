@@ -220,6 +220,7 @@ export function noteResearchMediaReturn(treeId: TreeId, researchId: string, rese
     patchResearchAutoState(treeId, {
         mediaBase: { research: researchId, keys: researchMediaKeys(research).slice(0, MEDIA_BASE_MAX) },
         appMediaSent: sent,
+        filesTold: undefined,
         mediaMissed: undefined,
     });
     if (!sent) researchMediaFirstAgain(treeId);

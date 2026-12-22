@@ -2153,6 +2153,7 @@ class DataManagerClass {
             // Auto-backup the FIRST mutation of the day (state before it).
             this.maybeAutoSnapshot(this.pendingBefore, this.pendingBase);
             UndoManager.push({ data: this.pendingBefore, description, base: this.pendingBase, ...(mark ? { mark } : {}), ...(listsOnly ? { listsOnly } : {}) });
+            if (this.currentTreeId) TreeManager.noteFilesStep(this.currentTreeId, this.pendingBefore, this.data);
             this.pendingBefore = null;
         }
         this.save();
@@ -2569,9 +2570,11 @@ class DataManagerClass {
     private applyRestoredData(data: StromData, base?: ResearchBase | null): void {
         // The research base first: the data saved next go with the base they build on.
         if (base !== undefined && this.currentTreeId) TreeManager.restoreResearchBase(this.currentTreeId, base);
+        const before = this.data;
         this.data = cloneTreeData(data);
         this.pendingBefore = null;
         if (!this.viewMode && this.currentTreeId) {
+            TreeManager.noteFilesStep(this.currentTreeId, before, this.data);
             TreeManager.saveTreeData(this.currentTreeId, this.data);
             CrossTree.invalidateCacheForTree(this.currentTreeId);
             this.noteUserChange();
