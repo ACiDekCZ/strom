@@ -288,6 +288,43 @@ test.describe('a refused change in "What will be sent"', () => {
         await expect(panel(page).locator('[data-act="send"]')).toHaveCount(0);
     });
 
+    test('Send opens the list for it once; then it goes at once, until another change or another refusal', async ({ page }) => {
+        const b = await sendAnswered(page, REFUSED, [CODES]);
+        // (The tests' bridge sends without the preview; here it is on, as in the app.)
+        await page.evaluate(() => {
+            const key = Object.keys(localStorage).find(k => k.startsWith('strom-research-auto:'))!;
+            localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), skipPreview: undefined }));
+        });
+        const send = (): Promise<void> => page.evaluate(() => window.Strom.UI.researchActionSend());
+        await send();
+        await expect(again(page)).toHaveCount(1);
+        await expect(panel(page).locator('[data-note="again"]')).toContainText('until it is fixed in the research');
+        await panel(page).locator('[data-act="send"]').click();
+        await expect.poll(() => b.posts.length).toBe(2);
+        await page.clock.runFor(3000);
+        // The same refusal, listed already: sent with no preview; the list stays within reach.
+        await send();
+        await expect.poll(() => b.posts.length).toBe(3);
+        await expect(panel(page)).toHaveCount(0);
+        await page.clock.runFor(3000);
+        await openResearchMenu(page);
+        await expect(page.locator('#research-item-send')).not.toContainText('…');
+        await expect(page.locator('#research-item-changes')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        // A change of one's own: previewed as always; another thing refused with it: the list once more.
+        await editJan(page, 'Brno');
+        await send();
+        await expect(panel(page).locator('ul[data-group="persons"] .research-changes-row')).toHaveCount(1);
+        b.syncReply = { status: 200, body: { ...REFUSED, intake: 'R20261222101700123-e5f8',
+            skipped: [{ ...REFUSED.skipped[0], fact: 'DEAT', params: { person: 'P0003', fact: 'DEAT', event: 'E0002' } }] } };
+        await panel(page).locator('[data-act="send"]').click();
+        await expect.poll(() => b.posts.length).toBe(4);
+        await page.clock.runFor(3000);
+        await send();
+        await expect(again(page)).toHaveCount(1);
+        expect(b.posts.length).toBe(4);
+    });
+
     test('taken back here since: the change since is the row, not the refused one', async ({ page }) => {
         await sendAnswered(page, REFUSED, [CODES]);
         await editJan(page, 'Brno');
@@ -316,7 +353,7 @@ for (const width of [390, 1024, 1440]) {
             const box = (await panel(page).boundingBox())!;
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(width);
-            await page.screenshot({ path: info.outputPath(`send-again-de-${width}${dark ? '-dark' : ''}.png`) });
+            await page.screenshot({ path: process.env.STROM_SHOTS_DIR ? `${process.env.STROM_SHOTS_DIR}/send-again-de-${width}${dark ? '-dark' : ''}.png` : info.outputPath(`send-again-de-${width}${dark ? '-dark' : ''}.png`) });
         });
     }
 }

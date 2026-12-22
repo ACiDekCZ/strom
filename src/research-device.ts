@@ -923,6 +923,8 @@ export interface ResearchNotWritten {
     /** Changes it counted but neither wrote nor named. */
     unexplained: number;
     seen?: true;
+    /** "What will be sent" listed them: Send does not open it again for them alone until the list is another (1222). */
+    previewed?: true;
     /** Told by a research with `sync.notWritten.codes`: its items carry codes (a send that wrote nothing is "not taken"). */
     codes?: true;
 }
@@ -1169,6 +1171,7 @@ export function researchAutoState(treeId: string): ResearchAutoState {
                         ...storedEither(i.either) })),
                 unexplained: typeof nw.unexplained === 'number' && nw.unexplained > 0 ? Math.floor(nw.unexplained) : 0,
                 ...(nw.seen === true ? { seen: true as const } : {}),
+                ...(nw.previewed === true ? { previewed: true as const } : {}),
                 ...(nw.codes === true ? { codes: true as const } : {}),
             };
         }

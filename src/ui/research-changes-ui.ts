@@ -820,8 +820,11 @@ export const researchChangesMethods = uiModule({
         return other;
     },
 
-    /** Rows "What will be sent" lists (people, and the rest: places and surname variants one each); null: not known. */
-    researchChangesCount(): { persons: number; other: number } | null {
+    /**
+     * Rows "What will be sent" lists (people, and the rest: places and surname variants one each); null: not known.
+     * `held`: how many of them are there only for what the last send left unwritten.
+     */
+    researchChangesCount(): { persons: number; other: number; held: number } | null {
         const list = this.researchChangesNow();
         if (!list) return null;
         const other = this.researchOtherNow();
@@ -831,7 +834,8 @@ export const researchChangesMethods = uiModule({
         const g = w ? gateMediaChanges(list, other, w, { doc: true }) : { list, other };
         const held = treeId ? this.researchStillNotWritten(treeId, g.list, g.other) : null;
         return { persons: g.list.length + (held?.persons ?? 0),
-            other: otherRowCount(g.other) + (treeId ? this.researchToldRows(treeId).length : 0) + (held?.rest ?? 0) };
+            other: otherRowCount(g.other) + (treeId ? this.researchToldRows(treeId).length : 0) + (held?.rest ?? 0),
+            held: (held?.persons ?? 0) + (held?.rest ?? 0) };
     },
 
     /**
@@ -1296,7 +1300,10 @@ export const researchChangesMethods = uiModule({
                     : isAppRecordNw(row.item) ? nwAppRecordRow(row, data) : nwCodedRow(row, data));
                 if (held.unnamed) rows.push(nwUnnamedRow(held.unnamed));
                 notWrittenHtml = `<div class="research-changes-section is-warn" data-section="again">${esc(c.againSection(held.rows.length + held.unnamed))}</div>`
-                    + `<ul class="research-changes-list" data-group="again">${rows.join('')}</ul>`;
+                    + `<ul class="research-changes-list" data-group="again">${rows.join('')}</ul>`
+                    + `<p class="research-changes-inexact" data-note="again">${esc(c.againNote)}</p>`;
+                const nw = researchAutoState(ctx.treeId).notWritten;
+                if (nw && !nw.previewed) patchResearchAutoState(ctx.treeId, { notWritten: { ...nw, previewed: true } });
             }
             // In step with the research: its version just loaded, or the last send written (or waiting in its
             // inbox) and nothing edited since.

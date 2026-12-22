@@ -43,6 +43,7 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         notWrittenSection: (n: number) => `Nie zapisano · ${n}`,
         /** What the last send left unwritten, in the list of what will be sent. */
         againSection: (n: number) => `Wcześniej niezapisane, zostanie wysłane ponownie · ${n}`,
+        againNote: 'Taka zmiana pozostaje tutaj i jest wysyłana za każdym razem, dopóki nie zostanie naprawiona w badaniu albo zastąpiona tutaj wczytaną wersją badania.',
         writtenSection: (n: number) => `Zapisano · ${n}`,
         asksSection: (n: number) => `Czeka na decyzję · ${n}`,
         mergedInto: (name: string) => `scalono z: ${name}`,

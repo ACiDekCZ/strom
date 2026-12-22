@@ -27,7 +27,7 @@ import { PersonMenuAction } from './context-menu.js';
 import { personSubtitle } from './person-sources-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { researchSendMode, isBlockSendAction } from './research-sync-ui.js';
-import { researchSendPreviewSkipped, exportReminderDue, lastExportAll, noteExportReminderShown } from '../research-device.js';
+import { exportReminderDue, lastExportAll, noteExportReminderShown } from '../research-device.js';
 import { exportDate } from './snapshots-ui.js';
 import { waitingTodoCount } from '../research-waiting.js';
 import { researchOpenMark, researchActionLabel, researchActionMark, researchMarkFlags } from './research-open-mark.js';
@@ -416,7 +416,7 @@ export const researchActionsMethods = uiModule({
         // Only loading from the research: nothing to send, no row for it.
         const sendOff = capable && !!ctx && researchSendMode(ctx.link) === 'off';
         // "Send changes…" opens "What will be sent" first; without the preview it sends at once (no dots).
-        const previewFirst = capable && !!ctx && (!!ctx.link.previewDue || !researchSendPreviewSkipped(ctx.treeId));
+        const previewFirst = capable && this.researchSendPreviews();
         // Following live the tree is locked and is the research's own: nothing of it to send (menu 1020 §2.7, 2d).
         const following = DataManager.isLiveFollowing();
         const sendRow: SubmenuItem[] = autoSend || sendOff || blockSends || following ? [] : [
@@ -424,7 +424,7 @@ export const researchActionsMethods = uiModule({
             { id: 'research-item-send', label: previewFirst ? `${r.sendChanges}…` : r.sendChanges, method: 'researchActionSend', ...opens(!bridgeUp && this.researchLinkAvailable('send') ? researchLinkMark('send') : 'none') },
         ];
         // "What will be sent" where the state block's one button does not lead there (Send sends at once, Start).
-        const changesRow: SubmenuItem[] = this.researchBlockChangesElsewhere(block)
+        const changesRow: SubmenuItem[] = this.researchBlockChangesElsewhere(block) || (sendRow.length > 0 && capable && this.researchOnlyHeldPreviewed())
             ? [{ id: 'research-item-changes', label: r.whatWillBeSentRow, method: 'researchSyncAction', args: ['showChanges'] }] : [];
         const hasTreeSettings = this.researchTranscriptsCapable(researchId ?? undefined);
         const treeSettings: SubmenuItem[] = hasTreeSettings

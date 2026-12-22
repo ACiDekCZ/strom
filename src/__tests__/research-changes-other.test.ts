@@ -347,6 +347,23 @@ describe('what the last send left unwritten goes again with the next one (stillN
         expect(stillNotWritten([item({ source: 'S0001' })], 0, data, [], src).rows).toHaveLength(0);
     });
 
+    it('a couple\'s wedding changed since is told at both partners, the refused one not again (1222)', () => {
+        const wed = item({ family: 'F0001', fact: 'MARR', code: 'event.shared-number', skipped: true });
+        const both = (kinds: string[]) => ['p1', 'p2'].map(personId => ({ personId, name: '', kinds })) as unknown as Parameters<typeof stillNotWritten>[3];
+        for (const researchId of ['F0001', undefined]) {
+            const d = { ...data, partnerships: { u1: { id: 'u1', person1Id: 'p1', person2Id: 'p2', childIds: [], ...(researchId ? { researchId } : {}) } } } as unknown as typeof data;
+            expect(stillNotWritten([wed], 0, d, [], none)).toMatchObject({ persons: 0, rest: 1 });
+            expect(stillNotWritten([wed], 0, d, both(['marriage']), none)).toMatchObject({ rows: [], persons: 0, rest: 0 });
+            // Another thing of theirs, or another wedding of one of them, is not this one.
+            expect(stillNotWritten([wed], 0, d, both(['birth']), none).rows).toHaveLength(1);
+            expect(stillNotWritten([wed], 0, d, row(['marriage']), none).rows).toHaveLength(1);
+        }
+        const d = { ...data, partnerships: { u1: { id: 'u1', person1Id: 'p1', person2Id: 'p2', childIds: [], researchId: 'F0001' } } } as unknown as typeof data;
+        const either = item({ code: 'event.shared-number', skipped: true, either: [{ ref: 'P0001', fact: 'DEAT' }, { ref: 'F0001', fact: 'MARR' }] });
+        expect(stillNotWritten([either], 0, d, [], none).rows).toHaveLength(1);
+        expect(stillNotWritten([either], 0, d, both(['marriage']), none).rows).toHaveLength(0);
+    });
+
     it('nothing left unwritten, or only a file name written as it came: nothing', () => {
         expect(stillNotWritten([], 0, data, [], none)).toEqual({ rows: [], unnamed: 0, persons: 0, rest: 0 });
         expect(stillNotWritten([item({ person: 'P0001', code: 'media.unreadable', params: { part: 'text' } })], 0, data, [], none).rows).toHaveLength(0);

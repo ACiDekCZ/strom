@@ -2464,7 +2464,8 @@ export const researchSyncMethods = uiModule({
             const fps = this.researchSyncFingerprints(treeId, link);
             const waiting = (!fps.matchesBase && fps.current !== link.sent?.fingerprint) || this.researchUntold(treeId, link, DataManager.getData(), true);
             const n = list ? this.researchChangesCount() : null;
-            if ((n && n.persons + n.other > 0) || waiting) {
+            // Only what the research did not write before, listed once already: sent at once, its answer says it again.
+            if (((n && n.persons + n.other > 0) || waiting) && !this.researchOnlyHeldPreviewed()) {
                 // "Cannot be told exactly" only without a base to compare with; rows of sources, couples,
                 // places or surname variants are rows too.
                 this.showResearchChanges('send', { confirm: true, inexact: list === null });
@@ -4207,7 +4208,21 @@ export const researchSyncMethods = uiModule({
     /** Send by hand shows "What will be sent" first (not skipped for this tree, or due after "only load"). */
     researchSendPreviews(): boolean {
         const ctx = this.researchSyncLink();
-        return !!ctx && researchSendMode(ctx.link) !== 'off' && (!!ctx.link.previewDue || !researchSendPreviewSkipped(ctx.treeId));
+        return !!ctx && researchSendMode(ctx.link) !== 'off' && (!!ctx.link.previewDue || !researchSendPreviewSkipped(ctx.treeId))
+            && !this.researchOnlyHeldPreviewed();
+    },
+
+    /**
+     * Nothing changed since the last send but what the research did not write then, and "What will be sent" listed
+     * that already: a change refused for good never opens the preview at every Send (1222).
+     */
+    researchOnlyHeldPreviewed(): boolean {
+        const ctx = this.researchSyncLink();
+        if (!ctx || ctx.link.previewDue || !researchAutoState(ctx.treeId).notWritten?.previewed) return false;
+        const n = this.researchChangesCount();
+        if (!n || !n.held || n.persons + n.other > n.held) return false;
+        const fps = this.researchSyncFingerprints(ctx.treeId, ctx.link);
+        return fps.current === researchAutoState(ctx.treeId).notWritten?.fingerprint && !this.researchUntold(ctx.treeId, ctx.link, DataManager.getData(), true);
     },
 
     /**
@@ -4457,7 +4472,8 @@ export const researchSyncMethods = uiModule({
         const sent = this.researchSentRows(treeId, nw.fingerprint);
         const items = data ? nw.items.map(i => tellSharedNumber(i, sent, data, before?.items)) : nw.items;
         const again = !!nw.codes && nw.unexplained === 0 && sameNotWritten(before?.items, items);
-        patchResearchAutoState(treeId, { notWritten: { ...nw, items, ...(again && before?.seen ? { seen: true as const } : {}) } });
+        patchResearchAutoState(treeId, { notWritten: { ...nw, items, ...(again && before?.seen ? { seen: true as const } : {}),
+            ...(before?.previewed && before.unexplained === nw.unexplained && (sameNotWritten(before.items, items) || (!before.items.length && !items.length)) ? { previewed: true as const } : {}) } });
         return again;
     },
 

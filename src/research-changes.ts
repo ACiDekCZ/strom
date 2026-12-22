@@ -1136,8 +1136,8 @@ function factKind(item: NotWrittenItem): ChangeKind | '' {
  * What the last written send did not write and the tree still holds: the kept
  * copy is that send's state, so the changes since (`list`, `other`) say
  * nothing of it, while the next send carries it again. A change made since to
- * the same thing (the person's same kind, the couple, the source, the list)
- * has its own row there — what stands now is known by it alone. A file's
+ * the same thing (the person's same kind, the couple — its wedding is told at
+ * both partners —, the source, the list) has its own row there — what stands now is known by it alone. A file's
  * unreadable name or note was written as it came: nothing of it is left.
  * `persons`: people `list` does not have; `rest`: what is about no person here.
  */
@@ -1149,17 +1149,36 @@ export function stillNotWritten(items: readonly NotWrittenItem[], unexplained: n
     const couples = new Set((other?.couples ?? []).map(ch => ch.partnershipId as string));
     const sources = new Set((other?.sources ?? []).map(ch => ch.sourceId as string));
     const places = new Set((other?.places?.items ?? []).map(p => p.name));
+    const told = (ch: PersonChange, kind: ChangeKind | ''): boolean => !kind || ch.kinds.includes('deleted') || ch.kinds.includes('added') || ch.kinds.includes(kind)
+        || (kind === 'citation' && ch.kinds.includes('source'));
+    // A couple's change is a row of each partner (a "?" has none).
+    const toldAtPartners = (u: Partnership, kind: ChangeKind | ''): boolean => {
+        const partners = [u.person1Id, u.person2Id].filter(id => data.persons[id] && !data.persons[id].isPlaceholder);
+        return !!kind && partners.length > 0 && partners.every(id => { const ch = changed.get(id); return !!ch && told(ch, kind); });
+    };
+    const unions = Object.values(data.partnerships ?? {}) as Partnership[];
+    const toldOfFamily = (family: string, item: NotWrittenItem): boolean => {
+        const own = unions.find(u => u.researchId === family);
+        const kind = factKind(item);
+        // A family of the research the tree has no number of: a wedding changed since at a couple without one.
+        return own ? toldAtPartners(own, kind) : kind === 'marriage' && unions.some(u => !u.researchId && toldAtPartners(u, kind));
+    };
     const rows = paired.rows.filter(row => {
         if (row.type === 'places') return !places.has(row.place);
         if (row.type === 'source') return !sources.has(row.sourceId);
         const ch = row.personId ? changed.get(row.personId) : undefined;
         if (ch) {
-            const kind = factKind(row.item);
-            return !!kind && !ch.kinds.includes('deleted') && !ch.kinds.includes('added') && !ch.kinds.includes(kind)
-                && !(kind === 'citation' && ch.kinds.includes('source'));
+            return !told(ch, factKind(row.item));
         }
         if (row.type === 'person' || row.personId) return true;
-        if (row.couple) return !couples.has(row.couple);
+        if (row.item.family) return !(row.couple && couples.has(row.couple)) && !toldOfFamily(row.item.family, row.item);
+        // Which of two facts it was is not known: the one changed since tells it.
+        if (row.item.either?.some(f => {
+            const of = { ...row.item, fact: f.fact };
+            if (f.ref.startsWith('F')) return toldOfFamily(f.ref, of);
+            const ch = list.find(c => data.persons[c.personId]?.refn?.trim() === f.ref);
+            return !!ch && told(ch, factKind(of));
+        })) return false;
         const record = row.item.code?.startsWith('app.') ? row.item.params?.id : undefined;
         if (record) return !toldKeys.some(k => k.endsWith(`|${record}`));
         return !(row.sourceId && !row.item.person && sources.has(row.sourceId));

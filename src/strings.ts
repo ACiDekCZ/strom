@@ -3156,6 +3156,7 @@ const stringsEN = {
         notWrittenSection: (n: number) => `Not written · ${n}`,
         /** What the last send left unwritten, in the list of what will be sent. */
         againSection: (n: number) => `Not written before, sent again · ${n}`,
+        againNote: "Such a change stays here and goes with every send until it is fixed in the research, or until the research's version is loaded and replaces it here.",
         writtenSection: (n: number) => `Written · ${n}`,
         asksSection: (n: number) => `Waiting for a decision · ${n}`,
         mergedInto: (name: string) => `merged with ${name}`,
@@ -19990,6 +19991,7 @@ const stringsCZ: StringsType = {
         notWrittenSection: (n: number) => `Nezapsáno · ${n}`,
         /** What the last send left unwritten, in the list of what will be sent. */
         againSection: (n: number) => `Dříve nezapsané, pošle se znovu · ${n}`,
+        againNote: 'Taková změna tu zůstává a posílá se pokaždé znovu, dokud se neopraví ve výzkumu, nebo dokud ji tady nenahradí načtená verze výzkumu.',
         writtenSection: (n: number) => `Zapsáno · ${n}`,
         asksSection: (n: number) => `Čeká na rozhodnutí · ${n}`,
         mergedInto: (name: string) => `sloučeno s: ${name}`,
@@ -36339,6 +36341,7 @@ const stringsDE: StringsType = {
         notWrittenSection: (n: number) => `Nicht übernommen · ${n}`,
         /** What the last send left unwritten, in the list of what will be sent. */
         againSection: (n: number) => `Nicht übernommen, wird erneut gesendet · ${n}`,
+        againNote: 'Eine solche Änderung bleibt hier und wird jedes Mal erneut gesendet, bis sie in der Forschung behoben ist oder die geladene Version der Forschung sie hier ersetzt.',
         writtenSection: (n: number) => `Übernommen · ${n}`,
         asksSection: (n: number) => `Wartet auf Entscheidung · ${n}`,
         mergedInto: (name: string) => `zusammengeführt mit ${name}`,
