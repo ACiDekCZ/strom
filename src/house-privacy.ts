@@ -29,7 +29,8 @@ import type { HouseFact, TreeHouse } from './houses.js';
 import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, recentFrom } from './privacy.js';
 import { personResearchRef } from './verify.js';
 import { yearOf } from './dates.js';
-import { wholeNameFinder } from './gift-research-trace.js';
+import { shortNameFinder, wholeNameFinder } from './gift-research-trace.js';
+import { storyPlainText } from './story-text.js';
 
 /** What one output knows of the tree's people, built once for all its houses. */
 export interface HousePrivacyContext {
@@ -108,8 +109,15 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
         },
         linkedRow: (houseId, rowId) => linkedRowPerson(data, houseId, rowId),
         namesLiving: text => {
-            finder ??= wholeNameFinder(Object.values(data.persons).filter(p => ctx.living(p.id)));
-            return finder(text);
+            if (!finder) {
+                const people = Object.values(data.persons).filter(p => !p.isPlaceholder);
+                const living = people.filter(p => ctx.living(p.id));
+                const whole = wholeNameFinder(living);
+                const short = shortNameFinder(living, people.filter(p => !ctx.living(p.id)));
+                finder = t => whole(t) || short(t);
+            }
+            // As it reads: a name with an emphasis inside (`**Eva** *Berg*`) is one name.
+            return finder(storyPlainText(text));
         },
     };
     return ctx;
@@ -314,7 +322,8 @@ export function houseStoryForOutput(research: HouseResearch | null, leaveOutLivi
 
 /**
  * Whether a living person of the tree appears in the house's story (the bulk outputs' option, spec 145 T8): among the
- * people the research says it names, or by their whole name in its title or text (a namesake too: rather left out, 1222).
+ * people the research says it names, or by their name in its title or text: whole (a namesake too: rather left out), with a
+ * middle name the tree lacks, or by the initial and the surname unless a deceased is so named as well (1222).
  */
 export function houseStoryNamesLiving(research: HouseResearch | null | undefined, ctx: HousePrivacyContext): boolean {
     const story = research?.story;

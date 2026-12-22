@@ -261,6 +261,99 @@ export function wholeNameFinder(people: Iterable<Person>): (text: string) => boo
     };
 }
 
+/** At most so many given names (words or initials) before a surname are read as one name. */
+const GIVENS_MAX = 3;
+
+/** One name of a person as its given words and its surname words. */
+function givenAndSurname(p: Person): { given: string[]; surname: string[] }[] {
+    const out: { given: string[]; surname: string[] }[] = [];
+    for (const given of [wordsOf(p.firstName), wordsOf(p.marriedFirstName)]) {
+        for (const surname of [wordsOf(p.lastName), wordsOf(p.marriedSurname)]) if (given.length && surname.length) out.push({ given, surname });
+    }
+    for (const v of p.nameVariants ?? []) {
+        const words = wordsOf(v);
+        if (words.length > 1) out.push({ given: words.slice(0, -1), surname: words.slice(-1) });
+    }
+    return out;
+}
+
+/**
+ * Whether a text names one of `people` less than by the whole name `wholeNameFinder` reads: by the initial and the
+ * surname ("K. Novotná", "Novotná K."), or with a middle name or initial the tree does not have ("Kateřina Marie
+ * Novotná"). Not when the name written is one of `others` (the deceased) just as well: "K. Novotná" of a deceased
+ * Karla stays hers. An initial needs its full stop ("K Novotné" is a preposition).
+ */
+export function shortNameFinder(people: Iterable<Person>, others: Iterable<Person>): (text: string) => boolean {
+    interface Named { given: Set<string>[]; initials: string[]; surname: Set<string>[] }
+    interface Token { start: number; end: number; key: string; cap: boolean; initial: boolean }
+    let indexes: { people: Map<string, Named[]>; others: Map<string, Named[]> } | null = null;
+    const cache = new Map<string, Set<string>>();
+    const formsOf = (w: string): Set<string> => {
+        let f = cache.get(w);
+        if (!f) cache.set(w, f = nameForms(w));
+        return f;
+    };
+    const bySurname = (list: Iterable<Person>): Map<string, Named[]> => {
+        const out = new Map<string, Named[]>();
+        for (const p of list) {
+            for (const { given, surname } of givenAndSurname(p)) {
+                const named: Named = { given: given.map(formsOf), initials: given.map(foldWord), surname: surname.map(formsOf) };
+                for (const f of named.surname[0]!) {
+                    const had = out.get(f);
+                    if (had) had.push(named); else out.set(f, [named]);
+                }
+            }
+        }
+        return out;
+    };
+    return text => {
+        indexes ??= { people: bySurname(people), others: bySurname(others) };
+        const { people: living, others: rest } = indexes;
+        if (!living.size) return false;
+        const tokens: Token[] = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map(m => {
+            const key = foldWord(m[0]);
+            const end = m.index! + m[0].length;
+            return { start: m.index!, end, key, cap: capitalized(m[0]), initial: text[end] === '.' && (key.length === 1 || key === 'ch') };
+        });
+        const gap = (i: number): string => text.slice(tokens[i]!.end, tokens[i + 1]!.start);
+        const surnameAt = (n: Named, at: number): boolean => n.surname.every((forms, k) => {
+            const w = tokens[at + k];
+            return !!w && w.cap && forms.has(w.key) && (k === 0 || NAME_GAP.test(gap(at + k - 1)));
+        });
+        const givenIs = (n: Named, k: number, t: Token): boolean =>
+            k < n.given.length && (t.initial ? n.initials[k]!.startsWith(t.key) : n.given[k]!.has(t.key));
+        const named = (given: Token[], at: number): boolean => {
+            const key = tokens[at]!.key;
+            return (living.get(key) ?? []).some(n => givenIs(n, 0, given[0]!) && surnameAt(n, at))
+                && !(rest.get(key) ?? []).some(n => surnameAt(n, at) && given.every((t, k) => givenIs(n, k, t)));
+        };
+        /** The given names written from `i` on may go on with the next word: after a space, an initial's full stop before it. */
+        const goesOn = (i: number): boolean => i + 1 < tokens.length && tokens[i + 1]!.cap
+            && (tokens[i]!.initial ? /^\.\s*$/ : /^\s+$/).test(gap(i));
+        return tokens.some((t, i) => {
+            if (!t.cap) return false;
+            const given: Token[] = [];
+            for (let k = i; given.length < GIVENS_MAX && k < tokens.length; k++) {
+                given.push(tokens[k]!);
+                if (!goesOn(k)) break;
+                // One given name in full is the whole name (wholeNameFinder).
+                if ((given.length > 1 || t.initial) && named(given, k + 1)) return true;
+            }
+            // The surname first: "Novotná K.", "Novotná, K. M." — not in a list ("Karel Novotný, K. Veselý").
+            for (const n of living.get(t.key) ?? []) {
+                const last = i + n.surname.length - 1;
+                const first = tokens[last + 1];
+                if (!first?.cap || !first.initial || !NAME_GAP.test(gap(last)) || !surnameAt(n, i)) continue;
+                if (gap(last).includes(',') && i > 0 && tokens[i - 1]!.cap && /^\.?\s+$/.test(gap(i - 1))) continue;
+                const after = [first];
+                for (let k = last + 1; after.length < GIVENS_MAX && goesOn(k) && tokens[k + 1]!.initial; k++) after.push(tokens[k + 1]!);
+                if (named(after, i)) return true;
+            }
+            return false;
+        });
+    };
+}
+
 /**
  * The people of the whole tree outside a cut (spec 163 K1.4): a cut's
  * protected output names a living person of the tree no more than the whole

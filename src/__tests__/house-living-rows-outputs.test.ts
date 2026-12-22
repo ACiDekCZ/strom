@@ -236,6 +236,32 @@ describe('other outputs with houses', () => {
         for (const t of ['u Zbyhněva', 'rod Lipnohrádků', 'Zbyhněv a Lipnohrádek', 'Radomil Prouzal', '']) expect(ctx.namesLiving(t), t).toBe(false);
     });
 
+    it('a story\'s words: an initial, a middle name the tree lacks, an emphasis inside the name; the deceased\'s and common words stay', () => {
+        const d = tree();
+        const add = (pid: string, firstName: string, o: Partial<Person>): void => {
+            d.persons[id(pid)] = { ...d.persons[id('radomil')]!, id: id(pid), firstName, parentIds: [], childIds: [], refn: undefined, ...o };
+        };
+        add('radslava', 'Radslava Bohumira', { gender: 'female', lastName: 'Lipnohrádek' });
+        add('zbyhnev0', 'Zbyhněv Radomil', { lastName: 'Lipnohrádek' });
+        add('ruta', 'Ruta', { gender: 'female', lastName: 'Lipnohrádek', birthDate: '1990', deathDate: undefined });
+        const ctx = housePrivacyContext(d, HOUSE_NOW);
+        const plain = housePrivacyContext(tree(), HOUSE_NOW);
+        for (const t of [
+            'Z. Lipnohrádek', 'u Z. Lipnohrádka', 'Z.Lipnohrádek', 'Lipnohrádek Z.', 'Lipnohrádek, Z. M.', 'Z. M. Lipnohrádek',
+            'Zbyhněv Oldřich Lipnohrádek', 'Zbyhněva O. Lipnohrádka', 'Zorislava Oldřiška Marie Lipnohrádková',
+            '**Zbyhněv** *Lipnohrádek*', '__Zbyhněv__ _Lipnohrádek_', '**Z.** Lipnohrádek', '*Zbyhněv* Oldřich **Lipnohrádek**',
+        ]) expect(plain.namesLiving(t), t).toBe(true);
+        for (const t of [
+            // A deceased Radslava beside a living Ruta; the whole name with the middle one of a deceased.
+            'R. Lipnohrádková', 'R. B. Lipnohrádková', 'Lipnohrádková R.',
+        ]) expect(ctx.namesLiving(t), t).toBe(false);
+        expect(ctx.namesLiving('R. K. Lipnohrádková')).toBe(true);
+        for (const t of [
+            'R. Prouzal', 'Radomil Karel Prouzal', 'K. Lipnohrádek', 'Z Lipnohrádku', 'Zbyhněv. Oldřich Lipnohrádek', 'Zbyhněv, Oldřich Lipnohrádek',
+            'Oldřich Lipnohrádek, Z. Hrbek', '**Zbyhněv** a *Lipnohrádek*', 'Zbyhněv koupil Lipnohrádek', 'z. lipnohrádek',
+        ]) expect(plain.namesLiving(t), t).toBe(false);
+    });
+
     it('the links on the living the output protects stay home (HTML, a share, the change packet), the others go', () => {
         for (const step of ['html', 'share', 'sharePacket'] as const) {
             for (const mode of ['initials', 'omit'] as const) {
