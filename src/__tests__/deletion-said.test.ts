@@ -13,7 +13,7 @@ import { TreeManager } from '../tree-manager.js';
 import { sanitizeDeletedSaid, sentFieldGroups, waitingConflictFields, researchHeaderLines, type SyncAsk } from '../research-link.js';
 import { sameNotWritten, withAsksApart, writtenOf } from '../research-sync.js';
 import { openDeletedAsks, deletedSaidKept, deletedSaidOf } from '../research-device.js';
-import { filesToldAfterSend, noteFilesTakenOff, toldDifferences } from '../files-told.js';
+import { filesToldAfterSend, noteFilesChanged, toldDifferences } from '../files-told.js';
 import { sharedFactsOf, tellSharedNumber, withoutAsked, withoutAskedSources, withoutSharedNumber } from '../shared-number.js';
 import { addDeletedSent, deletedThings, deletedThingsFrom, returningThings } from '../deleted-things.js';
 import { returningText } from '../ui/research-load-ui.js';
@@ -180,16 +180,17 @@ describe('a change not written since two facts share a number (N5)', () => {
 });
 
 describe('what was taken off beside the fingerprint', () => {
+    const HOUSE = { put: ['house'], off: ['house'] } as const;
     const a = tree([], { houses: { h: { name: 'U Mlýna' } } });
     const b = tree([], { houses: {} });
     it('is due until sent, and due again when put back after that; back before a send, nothing', () => {
-        const told = noteFilesTakenOff(undefined, a, b);
-        expect(toldDifferences(told, b, ['house'])).toEqual([{ key: '~h|h|name', off: true }]);
-        expect(toldDifferences(told, a, ['house'])).toEqual([]);
-        expect(toldDifferences(told, b, ['file', 'text'])).toEqual([]);
-        const after = filesToldAfterSend(told, b, ['house']);
-        expect(toldDifferences(after, b, ['house'])).toEqual([]);
-        expect(toldDifferences(after, a, ['house'])).toEqual([{ key: '~h|h|name', off: false }]);
+        const told = noteFilesChanged(undefined, a, b);
+        expect(toldDifferences(told, b, HOUSE)).toEqual([{ key: '~h|h|name', how: 'off' }]);
+        expect(toldDifferences(told, a, HOUSE)).toEqual([]);
+        expect(toldDifferences(told, b, { put: ['file', 'text'], off: ['file', 'text'] })).toEqual([]);
+        const after = filesToldAfterSend(told, b, b, HOUSE);
+        expect(toldDifferences(after, b, HOUSE)).toEqual([]);
+        expect(toldDifferences(after, a, HOUSE)).toEqual([{ key: '~h|h|name', how: 'add' }]);
     });
 });
 

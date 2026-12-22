@@ -91,7 +91,7 @@ for (const width of [1440, 1024, 390]) {
                 const strip = popup(page).locator('.map-popup-portrait');
                 await expect(strip).toBeVisible();
                 await expect(strip).toHaveAttribute('aria-label', `Vergrößern: ${TOWN} Nr.\u00a01`);
-                // The strip fills the bubble's width, under the heading, nothing overflowing the bubble or the page.
+                // Under the heading, nothing overflowing the bubble or the page.
                 const box = (await strip.boundingBox())!;
                 const head = (await popup(page).locator('.map-popup-head').boundingBox())!;
                 expect(box.y).toBeGreaterThanOrEqual(head.y + head.height - 0.5);
@@ -101,6 +101,15 @@ for (const width of [1440, 1024, 390]) {
                 expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
                 await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.map-popup-portrait img')]
                     .every(i => i.complete && i.naturalWidth > 0));
+                // The whole house (1222): the square picture drawn square, nothing of it cut, all of it in the bubble's view.
+                const drawn = await strip.locator('img').evaluate((i: HTMLImageElement) => {
+                    const r = i.getBoundingClientRect(), p = i.closest('.map-popup')!.getBoundingClientRect();
+                    return { w: r.width, h: r.height, fit: getComputedStyle(i).objectFit, inside: r.top >= p.top && r.bottom <= p.bottom };
+                });
+                expect(drawn.fit).toBe('contain');
+                expect(Math.abs(drawn.w - drawn.h)).toBeLessThanOrEqual(1);
+                expect(drawn.h).toBeGreaterThanOrEqual(120);
+                expect(drawn.inside).toBe(true);
                 await snap(page, `bublina-portret-${width}-${scheme}`);
 
                 await strip.click();
@@ -135,6 +144,22 @@ for (const width of [1440, 1024, 390]) {
         });
     });
 }
+
+test.describe('the house\'s portrait in its bubble on a phone held sideways', () => {
+    test.use({ viewport: { width: 844, height: 390 } });
+
+    test('the whole house, small, inside the bubble (1222)', async ({ page }) => {
+        await seedVillage(page);
+        await openBubble(page, '1');
+        const img = popup(page).locator('.map-popup-portrait img');
+        await expect(img).toBeVisible();
+        await expect.poll(() => img.evaluate((i: HTMLImageElement) => {
+            const r = i.getBoundingClientRect(), p = i.closest('.map-popup')!.getBoundingClientRect();
+            return r.height > 60 && Math.abs(r.width - r.height) <= 1 && r.top >= p.top && r.bottom <= Math.min(p.bottom, innerHeight);
+        })).toBe(true);
+        await snap(page, 'bublina-portret-844x390-light');
+    });
+});
 
 /**
  * A phone (drobnosti 20 Dec 2026): ↩ floated over the sheet's foot ("Street View ↗" beside it) of a house with a

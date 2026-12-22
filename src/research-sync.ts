@@ -77,7 +77,7 @@ export interface ResearchSyncInput {
     shown: boolean;
     /** The tree equals what the research last gave it (fingerprint like link.fingerprint). */
     matchesBase: boolean;
-    /** Something was taken off the tree that its fingerprint does not count (a file, a list …) and the research was not told (files-told.ts). */
+    /** Something was added, changed or taken off that the fingerprint does not count (a file, a house's name, a list …) and the research was not told (files-told.ts). */
     untold?: boolean;
     /** The tree's content fingerprint now (format of a send). */
     current: string;

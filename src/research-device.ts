@@ -19,7 +19,7 @@ import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from '.
 import type { NotWrittenItem } from './research-changes.js';
 import { isDeletedAsk, sanitizeDeletedSaid, type SyncAsk, type SyncDeletedSaid, type SyncRemovedItem } from './research-link.js';
 import { deletedThingsFrom, type DeletedThing } from './deleted-things.js';
-import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, type FilesTold } from './files-told.js';
+import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, FILES_TOLD_VALUE_MAX, type FilesTold } from './files-told.js';
 
 const LINKS_KEY = 'strom-research-links';
 const OFF_KEY = 'strom-research-links-off';
@@ -663,7 +663,8 @@ export interface ResearchAutoState {
      * tree's fingerprint right after that load: "Restore the state before
      * loading" is offered while the tree is still just that (no edit since).
      */
-    loadBackup?: { id: string; at: string; fingerprint: string; before?: ResearchLinkBefore };
+    /** `told`: what the research was not told yet before that load (filesTold then). */
+    loadBackup?: { id: string; at: string; fingerprint: string; before?: ResearchLinkBefore; told?: FilesTold };
     /** A backup was taken before this tree's first send from this browser. */
     firstSendBackup?: true;
     /**
@@ -673,7 +674,7 @@ export interface ResearchAutoState {
      * Until then one write goes by itself, even with nothing else to send.
      */
     appMediaSent?: string;
-    /** Files taken off the tree since a research that has its files was told of them (files-told.ts): a send is due. */
+    /** What was added, changed or taken off of the things the fingerprint does not count (files, houses, lists) and the research was not told (files-told.ts): a send is due. */
     filesTold?: FilesTold;
     /**
      * The places of the tree's own files in the last version of the research
@@ -1098,15 +1099,13 @@ export function researchAutoState(treeId: string): ResearchAutoState {
                 ? { head: b.head, fingerprint: b.fingerprint, syncedAt: b.syncedAt,
                     ...(sent && typeof sent === 'object' && typeof sent.fingerprint === 'string' && typeof sent.at === 'string' && typeof sent.state === 'string' ? { sent } : {}) }
                 : undefined;
-            out.loadBackup = { id: lb.id, at: lb.at, fingerprint: lb.fingerprint, ...(before ? { before } : {}) };
+            const told = filesToldFrom(lb.told);
+            out.loadBackup = { id: lb.id, at: lb.at, fingerprint: lb.fingerprint, ...(before ? { before } : {}), ...(told ? { told } : {}) };
         }
         if (p.firstSendBackup === true) out.firstSendBackup = true;
         if (typeof p.appMediaSent === 'string' && p.appMediaSent && p.appMediaSent.length <= 80) out.appMediaSent = p.appMediaSent;
-        if (p.filesTold && typeof p.filesTold === 'object' && !Array.isArray(p.filesTold)) {
-            const told = Object.entries(p.filesTold as Record<string, unknown>)
-                .filter((e): e is [string, boolean] => typeof e[1] === 'boolean' && e[0].length <= FILES_TOLD_KEY_MAX).slice(-FILES_TOLD_MAX);
-            if (told.length) out.filesTold = Object.fromEntries(told);
-        }
+        const filesTold = filesToldFrom(p.filesTold);
+        if (filesTold) out.filesTold = filesTold;
         const mb = p.mediaBase as Record<string, unknown> | undefined;
         if (mb && typeof mb.research === 'string' && mb.research && mb.research.length <= 80 && Array.isArray(mb.keys)) {
             out.mediaBase = { research: mb.research, keys: mb.keys.filter((k): k is string => typeof k === 'string' && /^[0-9a-z]{1,8}\.[0-9a-z]{1,8}$/.test(k)).slice(0, 20000) };
@@ -1173,6 +1172,15 @@ export function researchAutoState(treeId: string): ResearchAutoState {
     } catch {
         return {};
     }
+}
+
+/** filesTold as stored, checked; none = undefined. */
+function filesToldFrom(value: unknown): FilesTold | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const told = Object.entries(value as Record<string, unknown>)
+        .filter((e): e is [string, boolean | string] => e[0].length <= FILES_TOLD_KEY_MAX
+            && (typeof e[1] === 'boolean' || (typeof e[1] === 'string' && !!e[1] && e[1].length <= FILES_TOLD_VALUE_MAX))).slice(-FILES_TOLD_MAX);
+    return told.length ? Object.fromEntries(told) : undefined;
 }
 
 /** Change part of it (undefined removes a field). */

@@ -68,7 +68,7 @@ import {
     ResearchLinkAction, ResearchLinkParams, LiveBridgeUrls, LiveStatus, LiveChange, LiveWorker, LiveWaiting,
     LiveQueueItem, LiveSpend, LiveIntake, LiveDirection, LiveBusy, LiveRunWire, LiveRunEnded, LiveRunLimits, LiveAgent, LiveWork, ResearchCaps, BrowserInfo, LiveOffLine, LiveBooks, ResearchHeaderInfo, ExportXrefs, ResearchAccepts, statusAgentless,
     LiveQueueCounts, QUEUE_PAGE_FEATURE, QUEUE_SEARCH_FEATURE, type QueueTaskKind,
-    researchLinkMark, researchMarkNone, researchUrlMark, researchMediaKeys, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
+    researchLinkMark, researchMarkNone, researchUrlMark, researchMediaKeys, researchFilesChanged, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
 import { keepTreeOwn } from '../research-keep.js';
@@ -85,7 +85,7 @@ import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, s
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
-import { filesToldWithout } from '../files-told.js';
+import { filesToldAfterSend, filesToldWithout, toldKind, type FilesTold, type ToldKind } from '../files-told.js';
 import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
 import { logPeriod, periodSpan } from '../research-period-log.js';
 import { overviewChanged, overviewInWindow } from '../windows/overview-window.js';
@@ -215,18 +215,32 @@ export function researchMediaBaseOf(treeId: TreeId | null | undefined, source: R
  * when nothing of the app's own had to be kept (`carried`), the archive
  * holds them all — no first write with them is due (K2.7, spec 108); when
  * some were, one write with them is due (researchMediaSentAfterReturn).
+ * `told`: what the research was still not told of the files (toldAfterVersion).
  */
-export function noteResearchMediaReturn(treeId: TreeId, researchId: string, research: StromData, carried: number): void {
+export function noteResearchMediaReturn(treeId: TreeId, researchId: string, research: StromData, carried: number, told?: FilesTold): void {
     // Files kept here that the archive lacks: the mark goes, and one write with them goes by itself (once more on this page).
     const sent = researchMediaSentAfterReturn(researchId, carried);
     patchResearchAutoState(treeId, {
         mediaBase: { research: researchId, keys: researchMediaKeys(research).slice(0, MEDIA_BASE_MAX) },
         appMediaSent: sent,
-        filesTold: filesToldWithout(researchAutoState(treeId).filesTold, ['file', 'text']),
+        filesTold: told ?? filesToldWithout(researchAutoState(treeId).filesTold, ['file', 'text']),
         mediaMissed: undefined,
     });
     if (!sent) researchMediaFirstAgain(treeId);
     mediaRetryDone(treeId);
+}
+
+/**
+ * What the research was not told yet of `kinds`, once its version `research`
+ * (as it came) is in place as `loaded` over `previous`: a thing of the tree's
+ * own kept over it that it lacks stays due, all it has is told. Other kinds as
+ * they were.
+ */
+export function toldAfterVersion(treeId: TreeId, research: StromData, previous: StromData | null, loaded: StromData, kinds: readonly ToldKind[]): FilesTold | undefined {
+    const told = researchAutoState(treeId).filesTold;
+    if (!told || !Object.keys(told).some(k => kinds.includes(toldKind(k)))) return told;
+    if (!previous) return filesToldWithout(told, kinds);
+    return filesToldAfterSend(told, stabilizeIds(research, previous), loaded, { put: kinds, off: kinds });
 }
 
 /**
@@ -3332,13 +3346,16 @@ export const researchUiMethods = uiModule({
         if (contentFingerprint(stable) !== contentFingerprint(previous)) return false;
         // Lists or saved views of its own (an agent's list, spec 190 §4): a version to load.
         if (appItemsChanged(stable, previous)) return false;
+        // A file added or taken off there (or a house named) with nothing else changed: a version to load too.
+        if (source.appMedia && includeImages && researchFilesChanged(stabilizeIds(data, previous), previous, researchMediaBaseOf(treeId, source), researchAutoState(treeId).filesTold)) return false;
         const { base, titlesIn } = researchTitlesBase(stable, research, knowsTitles, link.titlesIn);
         if (fingerprintLike(base, link.fingerprint) !== link.fingerprint) return false;
         TreeManager.patchResearchLink(treeId, {
             head, syncedAt: new Date().toISOString(), titlesIn,
             ...(source.mode === 'archive' ? { mode: 'archive' as const } : {}),
         });
-        if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carry.carried);
+        // The tree stays as it is: what of its files the research was not told yet is still due.
+        if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carry.carried, researchAutoState(treeId).filesTold ?? {});
         else if (treeAsksAppMedia(this.researchStatusOf(source.treeId)?.features, includeImages)) this.researchMediaMissed(treeId, source.treeId);
         this.refreshResearchSyncUi();
         this.showToast(strings.sync.stateInSync, 4000);
@@ -3550,6 +3567,8 @@ export const researchUiMethods = uiModule({
         /** The backup of the tree as it was before the research's version replaced it, and the tie it built on. */
         let backupId: string | null = null;
         let tieBefore: ResearchLinkBefore | undefined;
+        /** What the research was not told yet before it (files-told.ts). */
+        let toldBefore: FilesTold | undefined;
         /** The images of the file still to come, by their place in the tree as loaded. */
         let waiting: PendingImage[] = [];
         /** The tree kept as it was ("Open as a new copy"): a copy of the new tree, without research. */
@@ -3588,7 +3607,8 @@ export const researchUiMethods = uiModule({
             // Images still on their way: a field keeps the image it had until the new one comes (spec 116).
             const out = takePendingImages(stable, previous, opts.pendingImages?.refs);
             waiting = out.pending;
-            DataManager.loadStromData(out.data);
+            toldBefore = researchAutoState(treeId).filesTold;
+            DataManager.loadStromData(out.data, { researchVersion: true });
         }
 
         if (source.treeId) {
@@ -3605,11 +3625,11 @@ export const researchUiMethods = uiModule({
             }, { agentless: this.researchAgentlessFor(source.treeId, source.mode === 'archive' ? { mode: 'archive' } : undefined) });
             if (!titlesIn) TreeManager.patchResearchLink(treeId, { titlesIn: undefined });
             // The load itself counted as an edit (it went through the edit path before the tie moved on): nothing waits now.
-            // Its houses and lists are the research's now, and what it kept of the things deleted here was named in the question.
+            // What it kept of the things deleted here was named in the question; a house's name or a list kept over it is still due.
             patchResearchAutoState(treeId, { edits: undefined, unsentSince: undefined, deletedSaid: undefined, deletedSent: undefined,
-                filesTold: filesToldWithout(researchAutoState(treeId).filesTold, ['house', 'list']) });
+                filesTold: toldAfterVersion(treeId, research, previous, loaded, ['house', 'list']) });
             // With the tree's own files and its images taken: the base of the next return (spec 108 §5).
-            if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carried);
+            if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carried, toldAfterVersion(treeId, research, previous, loaded, ['file', 'text']) ?? {});
             // Asked with them and they did not come (the file with its images in it): its writes only add.
             else if (treeAsksAppMedia(this.researchStatusOf(source.treeId)?.features, includeImages)) this.researchMediaMissed(treeId, source.treeId);
             this.researchKeepCopy(treeId, base);
@@ -3620,7 +3640,7 @@ export const researchUiMethods = uiModule({
         // "Restore the state before loading", offered while the tree is just what was loaded.
         if (backupId && DataManager.getCurrentTreeId() === treeId) {
             patchResearchAutoState(treeId, { loadBackup: { id: backupId, at: new Date().toISOString(), fingerprint: contentFingerprint(DataManager.getData()),
-                ...(tieBefore ? { before: tieBefore } : {}) } });
+                ...(tieBefore ? { before: tieBefore } : {}), ...(toldBefore ? { told: toldBefore } : {}) } });
         }
         const loadedAfterSend = !created && (holdsSent || (!!opts.afterSend && opts.afterSend === treeId));
         if (waiting.length && opts.pendingImages && DataManager.getCurrentTreeId() === treeId) {
@@ -5692,7 +5712,8 @@ export const researchUiMethods = uiModule({
         // The merges the load replaced wait for no send any more (K077, keepTreeRecords): their hold goes.
         syncMergeHold(s.treeId, loaded);
         // With the tree's own files (asked only while images are taken): the base of the next return (spec 108 §5).
-        if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carry?.carried ?? 0);
+        patchResearchAutoState(s.treeId, { filesTold: toldAfterVersion(s.treeId, data, previous, loaded, ['house', 'list']) });
+        if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carry?.carried ?? 0, toldAfterVersion(s.treeId, data, previous, loaded, ['file', 'text']) ?? {});
         // Asked with them and they did not come (the file with its images in it): its writes only add.
         else if (treeAsksAppMedia(s.features, takeImages)) this.researchMediaMissed(s.treeId, s.researchId);
         // The file's tag (one sent with it): a reload while the research stays here keeps this tree (a 304).

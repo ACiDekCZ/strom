@@ -65,6 +65,7 @@ import { contentFingerprint } from '../research-link.js';
 import { forgetMediaRefMemory } from '../research-media-ref.js';
 import { imageTag, pendingFromNotes, resetImageLoads, startImageLoad, type PendingImageNotes } from '../image-loads.js';
 import { patchResearchAutoState, researchAutoState } from '../research-device.js';
+import { toldAfterVersion } from '../ui/research-ui.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { StromData, TreeId, TreeMetadata, ResearchLink, PersonId } from '../types.js';
 
@@ -564,6 +565,96 @@ describe('files not loaded yet are never sent as taken away (1222)', () => {
             DataManager.removeMedia('m5' as never);
             expect(due([])).toBe(false);
             expect((await byHand([])).sent).toHaveLength(0);
+        });
+    });
+
+    describe('a file or a house\'s name added or changed with nothing else goes (1222)', () => {
+        const FEATURES = [...ALL, 'sync.deleted'];
+        const HOUSE = 'dolni lhotka|12';
+        const link = () => TreeManager.getTreeMetadata(LINKED)!.research!;
+        const due = (features = FEATURES) => page(features).researchMediaFirstDue(LINKED, link(), DataManager.getData());
+        const go = async (features = FEATURES, answer: { status: number; body: unknown } = OK) => {
+            posts = []; syncCount = 0; syncAnswers = [answer as never];
+            await page(features).postResearchSendNow(LINKED, { auto: true });
+            await settle();
+            return syncPosts();
+        };
+        const open = async () => {
+            await start(tree(), tree());
+            patchResearchAutoState(LINKED, { appMediaSent: RESEARCH });
+        };
+        const addFile = () => DataManager.addAttachment('r7' as PersonId, { name: 'nova.jpg', mimeType: 'image/jpeg', dataUrl: jpeg(20), sizeBytes: 600 } as never)!;
+
+        it('a tree linked by 3.40.0 has nothing to send after the update', async () => {
+            await open();
+            expect(due()).toBe(false);
+            expect(await go()).toHaveLength(0);
+            expect(page(FEATURES).researchToldRows(LINKED)).toEqual([]);
+            expect(researchAutoState(LINKED).filesTold).toBeUndefined();
+        });
+
+        it('a new file goes by itself, once', async () => {
+            await open();
+            addFile();
+            expect(due()).toBe(true);
+            const [p] = await go();
+            expect(p.body).toContain('nova.jpg');
+            expect(due()).toBe(false);
+            DataManager.undo();
+            expect(due()).toBe(true);
+            expect((await go())[0].body).not.toContain('nova.jpg');
+        });
+
+        it('a title of a file changed goes', async () => {
+            await open();
+            DataManager.setMediaTitle('m3', 'U studny');
+            expect((await go())[0].body).toContain('U studny');
+            expect(due()).toBe(false);
+        });
+
+        it('a house\'s name goes, named in the preview; a send that failed leaves it due', async () => {
+            await open();
+            DataManager.setHouseUserData(HOUSE as never, { name: 'Na Kopci' }, 'x');
+            expect(page(FEATURES).researchToldRows(LINKED)).toEqual([{ key: `~h|${HOUSE}|name`, how: 'add' }]);
+            expect(await go(FEATURES, { status: 503, body: { ok: false } })).toHaveLength(1);
+            expect(due()).toBe(true);
+            expect((await go())[0].body).toContain('Na Kopci');
+            expect(due()).toBe(false);
+        });
+
+        it('what the app itself keeps with a house is no change of a person\'s', async () => {
+            await open();
+            DataManager.setHouseUserDataQuiet(HOUSE as never, { name: 'Na Kopci' }, 'x');
+            expect(due()).toBe(false);
+        });
+
+        it('a version of the research loaded is nothing to send, nor is going back over it and forth; what was not sent before it is due again', async () => {
+            await open();
+            const mine = addFile();
+            const before = researchAutoState(LINKED).filesTold;
+            const theirs = tree();
+            theirs.media!['m8'] = { ...theirs.media!['m1'], id: 'm8', dataUrl: jpeg(21), title: 'Z archivu' };
+            theirs.houses = { [HOUSE]: { name: 'Z archivu' } } as never;
+            DataManager.loadStromData(structuredClone(theirs), { researchVersion: true });
+            expect(researchAutoState(LINKED).filesTold).toEqual(before);
+            patchResearchAutoState(LINKED, { filesTold: toldAfterVersion(LINKED, theirs, tree(), DataManager.getData(), ['file', 'text', 'house', 'list']) });
+            expect(due()).toBe(false);
+            DataManager.undo();
+            expect(DataManager.getData().media?.[mine.id]).toBeDefined();
+            expect(researchAutoState(LINKED).filesTold).toEqual(before);
+            DataManager.redo();
+            expect(due()).toBe(false);
+        });
+
+        it('a file and a house\'s name kept over the version loaded are still due, what the research has is not', async () => {
+            await open();
+            const mine = addFile();
+            DataManager.setHouseUserData(HOUSE as never, { name: 'Na Kopci' }, 'x');
+            DataManager.setMediaTitle('m3', 'U studny');
+            const theirs = tree();
+            theirs.media!['m3'].title = 'U studny';
+            const loaded = structuredClone(DataManager.getData());
+            expect(toldAfterVersion(LINKED, theirs, tree(), loaded, ['file', 'text', 'house', 'list'])).toEqual({ [`${mine.id}|`]: false, [`~h|${HOUSE}|name`]: false });
         });
     });
 });

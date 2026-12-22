@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { contentFingerprint } from '../research-link.js';
 import { exportToGedcom } from '../ged-exporter.js';
-import { noteFilesTakenOff, toldDifferences } from '../files-told.js';
+import { noteFilesChanged, toldDifferences } from '../files-told.js';
 import { deletedThings } from '../deleted-things.js';
 import type { StromData, Person, Partnership, Source } from '../types.js';
 
@@ -129,7 +129,7 @@ describe('every deletion in the app reaches the research', () => {
 
     it('a tree unchanged has nothing to send, and its file is the same', () => {
         expect(contentFingerprint(tree())).toBe(contentFingerprint(tree()));
-        expect(noteFilesTakenOff(undefined, tree(), tree())).toBeUndefined();
+        expect(noteFilesChanged(undefined, tree(), tree())).toBeUndefined();
         expect(file(tree())).toBe(file(tree()));
         expect(deletedThings(tree(), tree())).toEqual([]);
     });
@@ -138,7 +138,7 @@ describe('every deletion in the app reaches the research', () => {
         const before = tree();
         const after = tree();
         c.off(after as unknown as Any);
-        const told = toldDifferences(noteFilesTakenOff(undefined, before, after), after, ['file', 'text', 'house', 'list']);
+        const told = toldDifferences(noteFilesChanged(undefined, before, after), after, { put: [], off: ['file', 'text', 'house', 'list'] });
         expect({
             due: contentFingerprint(before) !== contentFingerprint(after) || told.length > 0,
             sent: file(before) !== file(after),

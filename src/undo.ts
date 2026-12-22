@@ -11,6 +11,7 @@
  */
 
 import { StromData, TreeId, ResearchBase } from './types.js';
+import type { FilesTold } from './files-told.js';
 
 export interface UndoSnapshot {
     /** Deep copy of the tree data at this point. */
@@ -27,6 +28,13 @@ export interface UndoSnapshot {
      * research (its other steps wait until following ends).
      */
     listsOnly?: true;
+    /**
+     * The step loaded a version of the research (or took such a load back): what
+     * the research was not told yet in this state (files-told.ts; null = nothing).
+     * Going back over it puts that back, never notes the version's own differences
+     * as a person's. Missing: any other step.
+     */
+    told?: FilesTold | null;
     /**
      * When the state was recorded (UndoManager sets it, rising): a load
      * of images goes only into the states after its start (spec 116, I3).
@@ -79,18 +87,18 @@ class UndoManagerClass {
      * Pop the previous state. `currentData` (the present state) is stashed on the
      * redo stack tagged with the undone action's description.
      */
-    undo(currentData: StromData, currentBase?: ResearchBase | null): UndoSnapshot | null {
+    undo(currentData: StromData, currentBase?: ResearchBase | null, currentTold?: FilesTold | null): UndoSnapshot | null {
         const snapshot = this.undoStack.pop();
         if (!snapshot) return null;
-        this.redoStack.push(stepLike(snapshot, currentData, currentBase));
+        this.redoStack.push(stepLike(snapshot, currentData, currentBase, currentTold));
         return snapshot;
     }
 
     /** Symmetric to undo(): replay the last undone state. */
-    redo(currentData: StromData, currentBase?: ResearchBase | null): UndoSnapshot | null {
+    redo(currentData: StromData, currentBase?: ResearchBase | null, currentTold?: FilesTold | null): UndoSnapshot | null {
         const snapshot = this.redoStack.pop();
         if (!snapshot) return null;
-        this.undoStack.push(stepLike(snapshot, currentData, currentBase));
+        this.undoStack.push(stepLike(snapshot, currentData, currentBase, currentTold));
         return snapshot;
     }
 
@@ -167,12 +175,13 @@ class UndoManagerClass {
 }
 
 /** The state `data` stashed on the other stack as the same step as `snapshot` (its description and kind). */
-function stepLike(snapshot: UndoSnapshot, data: StromData, base: ResearchBase | null | undefined): UndoSnapshot {
+function stepLike(snapshot: UndoSnapshot, data: StromData, base: ResearchBase | null | undefined, told: FilesTold | null | undefined): UndoSnapshot {
     return {
         data, description: snapshot.description,
         ...(base !== undefined ? { base } : {}),
         ...(snapshot.mark ? { mark: snapshot.mark } : {}),
         ...(snapshot.listsOnly ? { listsOnly: true as const } : {}),
+        ...(snapshot.told !== undefined ? { told: told ?? null } : {}),
         // The same step, seen from its other side: recorded when the step was.
         ...(snapshot.seq !== undefined ? { seq: snapshot.seq } : {}),
     };

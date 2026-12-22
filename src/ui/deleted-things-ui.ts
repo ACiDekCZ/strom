@@ -10,6 +10,7 @@ import { TreeManager } from '../tree-manager.js';
 import { formatFlexDate } from '../dates.js';
 import type { StromData, TreeId } from '../types.js';
 import type { DeletedField, DeletedThing } from '../deleted-things.js';
+import type { ToldDifference } from '../files-told.js';
 import { listDisplayName } from '../person-lists.js';
 import { SYNC_DELETED_FEATURE } from '../research-link.js';
 import { featuresOf } from './surname-suggest-ui.js';
@@ -57,19 +58,23 @@ export function deletedLine(things: readonly DeletedThing[], all = false): strin
     return strings.deletedThings.line([...shown.map(deletedThingText), ...(rest ? [strings.changes.more(rest)] : [])].join(' · '));
 }
 
-/** What was taken off (or put back) of a house, a list or a view (files-told.ts), as a row: its type, its name, what. */
-export function toldRowText(d: { key: string; off: boolean }, data: StromData, base: StromData | null): { type: string; name: string; what: string } | null {
+/** What was added, changed or taken off of a house, a list or a view (files-told.ts), as a row: its type, its name, what. `houseOf`: the title of a house without a name. */
+export function toldRowText(d: ToldDifference, data: StromData, base: StromData | null, houseOf?: (id: string) => string): { type: string; name: string; what: string } | null {
     const s = strings.deletedThings;
-    const [kind, id, what = ''] = d.key.split('|');
-    const state = d.off ? s.off : s.back;
+    const [kind, id] = d.key.split('|');
+    const state = s[d.how];
     if (kind === '~h') {
-        const h = data.houses?.[id], was = base?.houses?.[id];
-        return { type: s.house, name: h?.name?.trim() || was?.name?.trim() || '', what: `${own(s.houseWhat, what.split(' ')[0]) || what}: ${state}` };
+        // A house's id has a "|" of its own (the place and the number), and so has the house joined to it.
+        const [, house = '', what = ''] = /^~h\|(.*?)\|(name|location|hide|merged|split|reveal)(?: |$)/.exec(d.key) ?? [];
+        const h = data.houses?.[house], was = base?.houses?.[house];
+        const [place = '', nr = ''] = house.split('|');
+        return { type: s.house, name: h?.name?.trim() || was?.name?.trim() || houseOf?.(house) || [place, nr].filter(Boolean).join(' '), what: `${own(s.houseWhat, what) || what}: ${state}` };
     }
     if (kind === '~l') {
         const l = [...(data.personLists ?? []), ...(base?.personLists ?? [])].find(x => x.id === id);
         return { type: s.list, name: l ? listDisplayName(l).trim() : '', what: state };
     }
+    if (kind === '~d') return { type: s.list, name: strings.lists.builtin.added30, what: d.how === 'off' ? s.add : s.off };
     if (kind === '~v') {
         const v = [...(data.tableViews ?? []), ...(base?.tableViews ?? [])].find(x => x.id === id);
         return { type: s.view, name: v?.name?.trim() ?? '', what: state };

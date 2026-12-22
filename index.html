@@ -16174,15 +16174,15 @@
         @media (pointer: coarse) { .map-popup-house-meta .map-popup-house-page { min-height: 36px; } }
         .map-popup-hname { display: inline-block; margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--text-light); }
         .map-popup-hstate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; }
-        /* The house's portrait in its bubble (1219): a strip, the picture cut to fill it; a click opens it large. */
+        /* The house's portrait in its bubble (1219): the whole picture, never cut (1222); a click opens it large. */
         .map-popup-portrait {
-            display: block; width: 100%; height: 96px; margin: 6px 0 2px; padding: 0; border: 1px solid var(--divider);
+            display: block; width: fit-content; max-width: 100%; margin: 6px 0 2px; padding: 0; border: 1px solid var(--divider);
             border-radius: var(--r-md); overflow: hidden; background: var(--divider); cursor: zoom-in;
         }
-        .map-popup-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .map-popup-portrait img { display: block; width: auto; height: 144px; max-width: 100%; object-fit: contain; }
         .map-popup-portrait:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         @media (hover: hover) { .map-popup-portrait:hover { border-color: var(--primary); } }
-        @media (max-width: 640px) { .map-popup-portrait { height: 88px; } }
+        @media (max-width: 640px) { .map-popup-portrait img { height: 128px; } }
         /* A house's portrait on a mouse's hover over its pill (drobnosti 505): only a mouse, never over a panel. */
         .map-house-preview { display: none; }
         @media (hover: hover) {
@@ -16193,7 +16193,7 @@
             }
             .map-house-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
         }
-        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .map-popup-portrait { height: 56px; margin-top: 4px; } }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .map-popup-portrait { margin-top: 4px; } .map-popup-portrait img { height: 72px; } }
         .map-popup-foot.map-popup-hfoot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
         .map-popup-foot .map-popup-house-page, .map-popup-foot .map-popup-house-move {
             margin: 0; padding: 0; border: none; background: none; color: var(--primary-dark); font: inherit; font-size: 12.5px;

@@ -31,7 +31,7 @@ import { peekReloadPoint, forgetLastView } from './resume-view.js';
 import { AuditLogManager } from './audit-log.js';
 import { StorageManager } from './storage.js';
 import { createSnapshot, listSnapshots, SnapshotResearchBase } from './snapshots.js';
-import { noteFilesTakenOff } from './files-told.js';
+import { noteFilesChanged, type FilesTold } from './files-told.js';
 import { researchAutoState, patchResearchAutoState, type ResearchAutoState } from './research-device.js';
 import { researchBaseKey, isHistoryKey } from './storage-keys.js';
 import { deleteHistoryStore } from './history-store.js';
@@ -2345,16 +2345,26 @@ class TreeManagerClass {
     // ==================== FILE COPIES (src/file-copy.ts) ====================
 
     /**
-     * A step of the user (or its Undo) took the tree from `before` to `after`: what it took off of what the fingerprint
-     * does not count — houses, lists, and when the tree's research has its files, those and their texts — is noted
-     * (files-told.ts), so the removal goes there also with nothing else changed.
+     * A step of the user (or its Undo) took the tree from `before` to `after`: what it added, changed or took off of
+     * what the fingerprint does not count — files and their texts, houses, lists — is noted (files-told.ts), so it goes
+     * to the research also with nothing else changed. A file taken off only when the tree's research has its files.
      */
     noteFilesStep(treeId: TreeId, before: StromData, after: StromData): void {
         const research = this.index.trees.find(t => t.id === treeId)?.research?.id;
         if (!research) return;
         const st = researchAutoState(treeId);
-        const told = noteFilesTakenOff(st.filesTold, before, after, st.appMediaSent === research || st.mediaBase?.research === research);
+        const told = noteFilesChanged(st.filesTold, before, after, st.appMediaSent === research || st.mediaBase?.research === research);
         if (told !== st.filesTold) patchResearchAutoState(treeId, { filesTold: told });
+    }
+
+    /** What the tree's research was not told yet (files-told.ts); null = nothing noted. */
+    filesToldOf(treeId: TreeId): FilesTold | null {
+        return this.index.trees.some(t => t.id === treeId && t.research) ? researchAutoState(treeId).filesTold ?? null : null;
+    }
+
+    /** Puts back what filesToldOf gave (the tree went back to a state from before a version of the research, or forth to it). */
+    restoreFilesTold(treeId: TreeId, told: FilesTold | null): void {
+        if (this.index.trees.some(t => t.id === treeId && t.research)) patchResearchAutoState(treeId, { filesTold: told ?? undefined });
     }
 
     /**
@@ -2598,6 +2608,8 @@ class TreeManagerClass {
         if (link) {
             const id = link.id.toLowerCase();
             const prev = tree.research?.id === id ? tree.research : undefined;
+            // Tied to another research: what the one before was not told says nothing of this one.
+            if (tree.research && !prev && researchAutoState(treeId).filesTold) patchResearchAutoState(treeId, { filesTold: undefined });
             const kept: Partial<ResearchLink> = {};
             if (prev?.transcripts && link.transcripts === undefined) kept.transcripts = prev.transcripts;
             if (prev?.transcriptsAt && link.transcriptsAt === undefined) kept.transcriptsAt = prev.transcriptsAt;

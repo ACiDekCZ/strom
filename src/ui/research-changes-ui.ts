@@ -12,7 +12,8 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { Person, PersonId, StromData, TreeId } from '../types.js';
+import { collectHouses, houseOfId, houseTitle, type TreeHouse } from '../houses.js';
+import { HouseId, Person, PersonId, StromData, TreeId } from '../types.js';
 import { formatLiveClock } from '../live-time.js';
 import {
     ChangeKind, PersonChange, diffByPerson, baseCopy, diffOther, otherRowCount, previewInexact, previewNothing, OtherChanges, SourceChange, CoupleChange,
@@ -39,7 +40,7 @@ import { returnFocusAfterViewer } from './sources.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
 import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
-import { toldDifferences } from '../files-told.js';
+import { toldDifferences, type ToldDifference, type ToldKind } from '../files-told.js';
 import { withoutSharedNumber, withoutAsked, withoutAskedSources, ofOneFact } from '../shared-number.js';
 import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-things-ui.js';
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
@@ -751,11 +752,15 @@ export const researchChangesMethods = uiModule({
         return { persons: g.list.length, other: otherRowCount(g.other) + (treeId ? this.researchToldRows(treeId).length : 0) };
     },
 
-    /** The houses' data, lists and views taken off (or put back) that a send of the open tree would tell the research of. */
-    researchToldRows(treeId: TreeId): { key: string; off: boolean }[] {
+    /** The houses' data, lists and views added, changed or taken off that a send of the open tree would tell the research of. */
+    researchToldRows(treeId: TreeId): ToldDifference[] {
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         if (!link) return [];
-        return toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), this.researchToldKinds(treeId, link).filter(k => k === 'house' || k === 'list'));
+        const kinds = this.researchToldKinds(treeId, link);
+        const own = (k: ToldKind) => k === 'house' || k === 'list';
+        return toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), { put: kinds.put.filter(own), off: kinds.off.filter(own) })
+            // The ready-made list deleted, told as the list taken off already.
+            .filter((d, _i, all) => d.key !== '~d|added30' || !all.some(o => o.key === '~l|added30'));
     },
 
     /** The people "What will be sent" lists: the changes per person as the research writes them (spec 102 §10); null: not known. */
@@ -799,9 +804,9 @@ export const researchChangesMethods = uiModule({
             return null;
         }
         const fps = this.researchSyncFingerprints(treeId, link);
-        // A file, a house's data or a list taken off (or put back): the fingerprint does not count it, a send is due.
+        // A file, a house's data or a list added, changed or taken off: the fingerprint does not count it, a send is due.
         const told = this.researchUntold(treeId, link, DataManager.getData(), true)
-            ? toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), this.researchToldKinds(treeId, link)).map(d => `${d.off ? '-' : '+'}${d.key}`).join('\n') : '';
+            ? toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), this.researchToldKinds(treeId, link)).map(d => `${d.how} ${d.key} ${researchAutoState(treeId).filesTold?.[d.key] ?? ''}`).join('\n') : '';
         // In step with the research: nothing to tell; a tree without a copy gets one now.
         if (fps.matchesBase && !told) {
             if (!copy.base || copy.fp !== link.fingerprint) this.researchKeepCopy(treeId, DataManager.getData(), link.fingerprint);
@@ -1047,7 +1052,7 @@ export const researchChangesMethods = uiModule({
         let inexact = false;
         let olderMedia = false;
         let deletedNote = '';
-        let told: { key: string; off: boolean }[] = [];
+        let told: ToldDifference[] = [];
         if (mode === 'written') {
             this.researchNoteWrittenSeen(ctx.treeId);
             const w = researchWrittenList(ctx.treeId);
@@ -1314,9 +1319,14 @@ export const researchChangesMethods = uiModule({
                     + `<span class="research-changes-text">${rowLine(name, '', lineageAppOnly(researchUnread(surnamesReadByResearch(), lineageReadByResearch())))}`
                     + `<span class="research-changes-kinds">${esc(kind)}</span></span></li>`;
             });
-            // What was said of a house, a list or a view taken off (or put back since): the fingerprint does not count them.
+            // What was said of a house, a list or a view, added, changed or taken off: the fingerprint does not count them.
+            let houses: TreeHouse[] | null = null;
+            const houseOf = (id: string): string => {
+                const h = houseOfId(houses ??= collectHouses(data), id as HouseId);
+                return h ? houseTitle(h) : '';
+            };
             const toldRows = (house: boolean): (() => string)[] => told.filter(d => d.key.startsWith('~h|') === house).map(d => (): string => {
-                const t = toldRowText(d, data, baseData)!;
+                const t = toldRowText(d, data, baseData, houseOf)!;
                 return `<li class="research-changes-row" data-kind="${house ? 'house' : 'list'}"><span class="research-changes-icon is-ring" aria-hidden="true"></span>`
                     + `<span class="research-changes-text">${rowLine(`<span class="research-changes-name">${esc(t.name || c.unnamedOne)}</span>`, t.type, false)}`
                     + `<span class="research-changes-kinds">${esc(t.what)}</span></span></li>`;

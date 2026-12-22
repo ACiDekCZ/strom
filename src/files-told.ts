@@ -1,86 +1,176 @@
 /**
- * What was taken off a tree since its research was last told of it, of what
- * the tree's fingerprint (contentFingerprint) does not count: its files, their
- * titles, notes and dates, what was said about its houses, its lists and saved
- * views. Taken off with nothing else changed, it read as nothing to send. Kept
- * per thing touched (ResearchAutoState.filesTold): whether the research has it
- * as last told. A send is due while the tree differs from that — a thing taken
- * off, or put back (Undo) after its removal went; taken off and put back
- * before any send, nothing is due.
+ * What of a tree its research was not told yet, of what the tree's
+ * fingerprint (contentFingerprint) does not count: its files, their titles,
+ * notes, kinds and dates, what was said about its houses, its lists and saved
+ * views. Added, changed or taken off with nothing else changed, it read as
+ * nothing to send. Kept per thing touched (ResearchAutoState.filesTold): what
+ * the research has of it as last told. A send is due while the tree differs
+ * from that — a thing added, changed or taken off, or put back (Undo) after
+ * its removal went; changed and put back before any send, nothing is due.
+ *
+ * Only what a person's step touched is ever noted, so a tree linked by an
+ * older app has nothing noted and nothing due (the fingerprint stays as it
+ * was: no link is converted).
  */
 
 import { placeKey } from './media.js';
-import type { StromData } from './types.js';
+import { fnvHash, imageToken } from './image-meta.js';
+import { isPendingImageUrl } from './research-image-refs.js';
+import type { Attachment, HouseUserData, StromData } from './types.js';
 
 /**
- * `<file id>|<place>` (a file of no place: `<file id>|`), `<file id>|~title` (~note, ~date), `~h|<house>|<what>`,
- * `~l|<list>`, `~v|<view>` → the research has it there as last told.
+ * `<file id>|<place>` (the file itself: `<file id>|`), `<file id>|~title` (~note, ~date, ~kind, ~name, ~data),
+ * `~h|<house>|<what>`, `~l|<list>`, `~v|<view>`, `~d|<ready-made list deleted>` → what the research has of it as last
+ * told: `false` nothing, `true` it has it, a string the token of the value it has.
  */
-export type FilesTold = Record<string, boolean>;
+export type FilesTold = Record<string, boolean | string>;
 
 /** At most so many are kept: one that differs is enough for a send, and a send carries them all. */
 export const FILES_TOLD_MAX = 500;
 export const FILES_TOLD_KEY_MAX = 300;
+/** The longest token kept (valueToken). */
+export const FILES_TOLD_VALUE_MAX = 40;
 
-type Told = Pick<StromData, 'media' | 'houses' | 'personLists' | 'tableViews'>;
+type Told = Pick<StromData, 'media' | 'houses' | 'personLists' | 'personListsDropped' | 'tableViews'>;
 
-/** `file`: where a file is; `text`: its title, note or date; `house`: what was said of a house; `list`: a list or a saved view. */
+/** `file`: where a file is and what is in it; `text`: its title, name, note, kind or date; `house`: what was said of a house; `list`: a list or a saved view. */
 export type ToldKind = 'file' | 'text' | 'house' | 'list';
 export function toldKind(key: string): ToldKind {
     if (key.startsWith('~h|')) return 'house';
-    if (key.startsWith('~l|') || key.startsWith('~v|')) return 'list';
-    return /\|~(title|note|date)$/.test(key) ? 'text' : 'file';
+    if (/^~[lvd]\|/.test(key)) return 'list';
+    return /\|~(title|note|date|kind|name)$/.test(key) ? 'text' : 'file';
 }
 
-function thingsOf(data: Told): Set<string> {
-    const out = new Set<string>();
+/** How the tree differs from what its research was told: a thing the research lacks, one it has otherwise, one taken off here. */
+export type ToldHow = 'add' | 'edit' | 'off';
+export interface ToldDifference { key: string; how: ToldHow }
+
+/** The kinds a send tells the research of: `put` what is added or changed, `off` what is taken off (what is missing in a send reads so). */
+export interface ToldKinds { put: readonly ToldKind[]; off: readonly ToldKind[] }
+
+/** What the tree has under a key: nothing more than that it is there (null), or its value, tokened only when it is compared with one noted. */
+type Value = null | { raw: readonly unknown[]; token: () => string };
+
+/** A short stand-in of a value: its length and two hashes. */
+function valueToken(text: string): string {
+    return `${text.length.toString(36)}.${fnvHash(text, 0, 1, 0x811c9dc5).toString(36)}.${fnvHash(text, 0, 1, 0x1000193).toString(36)}`;
+}
+const text = (raw: string): Value => ({ raw: [raw], token: () => valueToken(raw) });
+
+const FILE_TEXTS = ['title', 'name', 'note', 'date', 'kind'] as const;
+
+/** A file's picture and its original: the picture's own token (never the whole picture read when it did not change). '' while it is on its way. */
+function fileData(a: Attachment): Value {
+    const sha = a.original?.sha256?.toLowerCase() ?? '';
+    return { raw: [a.dataUrl, sha, a.original?.orientation], token: () => !a.originalOnly && (!a.dataUrl || isPendingImageUrl(a.dataUrl)) ? ''
+        : valueToken(`${sha}|${a.original?.orientation ?? ''}|${a.originalOnly || !a.dataUrl ? '' : imageToken(a.dataUrl)}`) };
+}
+
+/** A list or a view as it goes to the research, without the time of its change. */
+function item(o: { updated?: string }): Value {
+    const { updated: _at, ...rest } = o;
+    return text(JSON.stringify(rest));
+}
+
+function houseThings(out: Map<string, Value>, id: string, h: HouseUserData): void {
+    if (h.name?.trim()) out.set(`~h|${id}|name`, text(h.name.trim()));
+    if (h.location) out.set(`~h|${id}|location`, text(`${h.location.lat},${h.location.lng},${h.location.how}`));
+    if (h.hideLocation) out.set(`~h|${id}|hide`, null);
+    for (const m of h.merged ?? []) out.set(`~h|${id}|merged ${m}`, null);
+    for (const s of h.split ?? []) out.set(`~h|${id}|split ${s}`, null);
+    for (const e of h.revealInOutputs ?? []) out.set(`~h|${id}|reveal ${e}`, null);
+}
+
+function thingsOf(data: Told): Map<string, Value> {
+    const out = new Map<string, Value>();
     for (const [id, a] of Object.entries(data.media ?? {})) {
-        out.add(`${id}|`);
-        for (const p of a?.places ?? []) out.add(`${id}|${placeKey(p)}`);
-        for (const f of ['title', 'note', 'date'] as const) if (a?.[f]?.trim()) out.add(`${id}|~${f}`);
+        if (!a) continue;
+        out.set(`${id}|`, null);
+        for (const p of a.places ?? []) out.set(`${id}|${placeKey(p)}`, null);
+        for (const f of FILE_TEXTS) if (a[f]?.trim()) out.set(`${id}|~${f}`, text(a[f]!));
+        out.set(`${id}|~data`, fileData(a));
     }
-    for (const [id, h] of Object.entries(data.houses ?? {})) {
-        if (h.name?.trim()) out.add(`~h|${id}|name`);
-        if (h.location) out.add(`~h|${id}|location`);
-        if (h.hideLocation) out.add(`~h|${id}|hide`);
-        for (const m of h.merged ?? []) out.add(`~h|${id}|merged ${m}`);
-        for (const s of h.split ?? []) out.add(`~h|${id}|split ${s}`);
-        for (const e of h.revealInOutputs ?? []) out.add(`~h|${id}|reveal ${e}`);
-    }
-    for (const l of data.personLists ?? []) out.add(`~l|${l.id}`);
-    for (const v of data.tableViews ?? []) out.add(`~v|${v.id}`);
+    for (const [id, h] of Object.entries(data.houses ?? {})) houseThings(out, id, h);
+    for (const l of data.personLists ?? []) out.set(`~l|${l.id}`, item(l));
+    for (const d of data.personListsDropped ?? []) out.set(`~d|${d}`, null);
+    for (const v of data.tableViews ?? []) out.set(`~v|${v.id}`, item(v));
     return out;
 }
 
-/** `told` with what `before` had and `after` has not; the same object when nothing was taken off. `files`: the research has the tree's files. */
-export function noteFilesTakenOff(told: FilesTold | undefined, before: Told, after: Told, files = true): FilesTold | undefined {
-    if (before.media === after.media && before.houses === after.houses && before.personLists === after.personLists && before.tableViews === after.tableViews) return told;
-    const now = thingsOf(after);
-    const all = thingsOf(before);
-    const off = [...all].filter(k => {
-        if (now.has(k) || told?.[k] !== undefined || k.length > FILES_TOLD_KEY_MAX) return false;
-        const kind = toldKind(k);
-        // A file gone whole is told as that, never also its title.
-        if (kind === 'text' && !after.media?.[k.slice(0, k.lastIndexOf('|'))]) return false;
-        return files || kind === 'house' || kind === 'list';
-    });
-    if (!off.length) return told;
-    return Object.fromEntries([...Object.entries(told ?? {}), ...off.map(k => [k, true] as const)].slice(-FILES_TOLD_MAX));
+/** The value as noted: its token, or only that it is there. */
+const noted = (v: Value): boolean | string => (v ? v.token() || true : true);
+
+/** The same value? A picture on its way is no other one (it stands for the file as it was). */
+function same(a: Value, b: Value): boolean {
+    if (!a || !b || a.raw.every((x, i) => x === b.raw[i])) return true;
+    const x = a.token(), y = b.token();
+    return !x || !y || x === y;
 }
 
-/** What of `kinds` the tree has otherwise than its research was last told: taken off (`off`), or put back since. */
-export function toldDifferences(told: FilesTold | undefined, data: Told, kinds: readonly ToldKind[]): { key: string; off: boolean }[] {
-    const keys = Object.entries(told ?? {}).filter(([k]) => kinds.includes(toldKind(k)));
+/** The key of the file `key` is a part of; '' for the file itself and everything that is no file. */
+const fileOf = (key: string): string => (key.startsWith('~') || key.endsWith('|') ? '' : key.slice(0, key.indexOf('|') + 1));
+
+/** `told` with what a person's step from `before` to `after` changed; the same object when nothing. `files`: the research has the tree's files. */
+export function noteFilesChanged(told: FilesTold | undefined, before: Told, after: Told, files = true): FilesTold | undefined {
+    if (before.media === after.media && before.houses === after.houses && before.personLists === after.personLists
+        && before.personListsDropped === after.personListsDropped && before.tableViews === after.tableViews) return told;
+    const was = thingsOf(before);
+    const now = thingsOf(after);
+    const add: [string, boolean | string][] = [];
+    for (const k of new Set([...was.keys(), ...now.keys()])) {
+        if (told?.[k] !== undefined || k.length > FILES_TOLD_KEY_MAX) continue;
+        const a = was.get(k), b = now.get(k);
+        if (a !== undefined && b !== undefined && same(a, b)) continue;
+        const kind = toldKind(k), file = fileOf(k);
+        // A file new here is told as that, its places and texts with it; one gone whole never also its texts.
+        if (file && (!was.has(file) || (!now.has(file) && k.includes('|~')))) continue;
+        if (a === undefined) add.push([k, false]);
+        else if (files || kind === 'house' || kind === 'list') add.push([k, noted(a)]);
+    }
+    if (!add.length) return told;
+    return Object.fromEntries([...Object.entries(told ?? {}), ...add].slice(-FILES_TOLD_MAX));
+}
+
+/** What of `kinds` the tree has otherwise than its research was last told. */
+export function toldDifferences(told: FilesTold | undefined, data: Told, kinds: ToldKinds): ToldDifference[] {
+    const keys = Object.entries(told ?? {}).filter(([k]) => kinds.put.includes(toldKind(k)) || kinds.off.includes(toldKind(k)));
     if (!keys.length) return [];
     const now = thingsOf(data);
-    return keys.filter(([k, has]) => now.has(k) !== has).map(([key, has]) => ({ key, off: has }));
+    const out: ToldDifference[] = [];
+    for (const [key, has] of keys) {
+        const v = now.get(key);
+        const file = fileOf(key);
+        // The file itself is not here: told as that; one the research never had, nothing of it is.
+        if (file && !now.has(file) && (key.includes('|~') || told![file] === false)) continue;
+        let how: ToldHow | null = null;
+        if (v === undefined) how = has === false ? null : 'off';
+        else if (has === false) how = 'add';
+        else if (typeof has === 'string' && v) {
+            const t = v.token();
+            how = t && t !== has ? 'edit' : null;
+        }
+        if (how && (how === 'off' ? kinds.off : kinds.put).includes(toldKind(key))) out.push({ key, how });
+    }
+    return out;
 }
 
-/** After a send of `sent` that carried all of `kinds`: what it left out stays noted (put back later, it is due); other kinds as they were. */
-export function filesToldAfterSend(told: FilesTold | undefined, sent: Told, kinds: readonly ToldKind[] = ['file', 'text']): FilesTold | undefined {
-    const now = thingsOf(sent);
-    const left = Object.entries(told ?? {}).filter(([k]) => !kinds.includes(toldKind(k)) || !now.has(k))
-        .map(([k, has]): [string, boolean] => [k, kinds.includes(toldKind(k)) ? false : has]);
+/**
+ * After the research has the copy `sent` (a send of it, or its own version), of `kinds`: what that copy left out stays
+ * noted (put back later, it is due), and so does what the tree (`now`) has otherwise since — a step made while the
+ * send was on its way. Other kinds as they were.
+ */
+export function filesToldAfterSend(told: FilesTold | undefined, sent: Told, now: Told, kinds: ToldKinds): FilesTold | undefined {
+    if (!told) return undefined;
+    const there = thingsOf(sent);
+    const here = sent === now ? there : thingsOf(now);
+    const left: [string, boolean | string][] = [];
+    for (const [k, has] of Object.entries(told)) {
+        const kind = toldKind(k);
+        const v = there.get(k), h = here.get(k);
+        if (v === undefined) left.push([k, kinds.off.includes(kind) ? false : has]);
+        else if (!kinds.put.includes(kind)) left.push([k, has]);
+        else if (h === undefined || !same(v, h)) left.push([k, noted(v)]);
+    }
     return left.length ? Object.fromEntries(left) : undefined;
 }
 

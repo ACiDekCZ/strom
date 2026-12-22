@@ -11,7 +11,7 @@
 import { MERGED_MOST, type MergedPerson } from './merged-persons.js';
 import { keepPersonListData } from './person-lists-data.js';
 import { keepTreeRecords, keepTreeState } from './tree-state.js';
-import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace } from './types.js';
+import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace, HouseId } from './types.js';
 import { isPrimaryName } from './model-values.js';
 import { APP_VERSION } from './version.js';
 import { allMedia, isPersonPlace, personMedia, personMediaIndex, placePersonId, samePlace } from './media.js';
@@ -34,6 +34,8 @@ import { sourcePlaceKey } from './source-location.js';
 import { isImageValue, isPoolRef } from './image-ref.js';
 import { pooledImageToken } from './image-meta.js';
 import { sameImageSync, imageFinder } from './image-equal.js';
+import { isPendingImageUrl } from './research-image-refs.js';
+import { toldKind, type FilesTold } from './files-told.js';
 import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 import { tidyNameFormKinds } from './name-forms.js';
@@ -3263,6 +3265,48 @@ export function researchMediaKeys(data: StromData): string[] {
         if (u?.photo) add(mediaPlaceKey(researchFamilyRef(u.researchId), 'c', u.photo));
     }
     return [...out];
+}
+
+/**
+ * The research's version `next` (as it came with the tree's own files, through
+ * stabilizeIds) changes the tree's files or what was said about its houses,
+ * which the fingerprint does not count: a file added or taken off there since
+ * its last version (`base`: the keys that one gave), a title, note or date, a
+ * house's name or point written otherwise. What the tree changed itself and
+ * the research was not told yet (`told`, files-told.ts) is no such change.
+ * Such a version is one to load, never only its head taken: under the new head
+ * the tree's older state would read as the user's own change, and go back there.
+ */
+export function researchFilesChanged(next: StromData, previous: StromData, base: ReadonlySet<string> | null | undefined, told: FilesTold | undefined): boolean {
+    const due = (key: string): boolean => told?.[key] !== undefined;
+    for (const [id, h] of Object.entries(next.houses ?? {})) {
+        const was = previous.houses?.[id as HouseId];
+        if (h.name && h.name !== was?.name && !due(`~h|${id}|name`)) return true;
+        if (h.location && (h.location.lat !== was?.location?.lat || h.location.lng !== was?.location?.lng) && !due(`~h|${id}|location`)) return true;
+    }
+    if (!base) return false;
+    const there = researchMediaKeys(next);
+    const here = new Set(researchMediaKeys(previous));
+    const filesWait = Object.keys(told ?? {}).some(k => toldKind(k) === 'file');
+    // An image still on its way cannot be compared: the files are counted then (when nothing of them waits here).
+    if (Object.values(next.media ?? {}).some(a => isPendingImageUrl(a.dataUrl))) {
+        return !filesWait && there.length !== here.size;
+    }
+    const has = new Set(there);
+    if (there.some(k => !base.has(k) && !here.has(k)) || [...here].some(k => base.has(k) && !has.has(k))) return true;
+    // Two files of one image: the version's is as here when it is as one of them.
+    const own = new Map<string, Attachment[]>();
+    for (const a of Object.values(previous.media ?? {})) {
+        if (a.dataUrl) own.set(imageToken(a.dataUrl), [...own.get(imageToken(a.dataUrl)) ?? [], a]);
+    }
+    return Object.values(next.media ?? {}).some(a => {
+        const alike = a.dataUrl ? own.get(imageToken(a.dataUrl)) ?? [] : [];
+        // Under another name it may be a second copy of one taken off here (not told yet): not judged then.
+        const named = alike.filter(m => m.name === a.name);
+        const mine = named.length || filesWait ? named : alike;
+        return mine.length > 0 && mine.every(m => (['title', 'note', 'date'] as const).some(f => !!a[f]?.trim() && a[f]!.trim() !== m[f]?.trim()
+            && !(f === 'title' && a.title === m.name) && !due(`${m.id}|~${f}`)));
+    });
 }
 
 /**

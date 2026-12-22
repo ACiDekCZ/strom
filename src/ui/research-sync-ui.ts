@@ -46,7 +46,7 @@ import {
     LiveStatus, contentFingerprint, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
     researchIdsByContent, holdsResearchIds, ResearchSendRecord, AdoptIds, ExportXrefs, applySyncIds, sourceIdOfXref, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, SyncReading,
-    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
+    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, MEDIA_APP_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
     SYNC_NW_CODES_FEATURE, researchLinkMark, researchUrlMark, type ResearchActionMark,
     researchMediaOut, researchSendDeclaresMedia, researchSyncUrl, researchMediaFirstSendDue, researchKeepsAppMedia,
     noteResearchDeviceActions, researchDeviceAllows,
@@ -96,7 +96,7 @@ import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHold
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend } from '../image-loads.js';
 import { tellSharedNumber } from '../shared-number.js';
-import { filesToldAfterSend, toldDifferences, toldKind, type ToldKind } from '../files-told.js';
+import { filesToldAfterSend, toldDifferences, toldKind, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -2262,7 +2262,7 @@ export const researchSyncMethods = uiModule({
         });
     },
 
-    /** The tree's files have not reached its research's archive yet, or one taken off was not told there (spec 108 K2.7, researchMediaFirstSendDue). */
+    /** The tree's files have not reached its research's archive yet, or one added, changed or taken off was not told there (spec 108 K2.7, researchMediaFirstSendDue). */
     researchMediaFirstDue(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined, byHand = false): boolean {
         if (!data) return false;
         if (this.researchUntold(treeId, link, data, byHand)) return true;
@@ -2274,21 +2274,29 @@ export const researchSyncMethods = uiModule({
             researchId: link.id, sentTo: st.appMediaSent });
     },
 
-    /** What of the things the fingerprint does not count a send of this tree says whole, so what is missing reads as taken off (files-told.ts). */
-    researchToldKinds(treeId: TreeId, link: ResearchLink): ToldKind[] {
+    /**
+     * What of the things the fingerprint does not count a send of this tree tells its research (files-told.ts): `put`
+     * what is added or changed (what every send carries and the research takes in), `off` what is missing in it, once
+     * the send says that kind whole.
+     */
+    researchToldKinds(treeId: TreeId, link: ResearchLink): ToldKinds {
         const features = this.researchStatusOf(link.id)?.features ?? [];
+        const files = features.includes(MEDIA_APP_FEATURE);
+        const lists = features.includes(APP_RECORDS_FEATURE);
         const media = this.researchSendDeclaresMediaFor(treeId, link);
         // An older research only reports what is gone: beyond the files (as before) nothing is due there.
         const deleted = features.includes(SYNC_DELETED_FEATURE);
-        return [...(media ? ['file' as const] : []), ...(media && deleted ? ['text' as const] : []),
-            ...(deleted ? ['house' as const] : []), ...(deleted && features.includes(APP_RECORDS_FEATURE) ? ['list' as const] : [])];
+        const put: ToldKind[] = [...(files ? ['file' as const, 'text' as const] : []), 'house', ...(lists ? ['list' as const] : [])];
+        const off: ToldKind[] = [...(media ? ['file' as const] : []), ...(media && deleted ? ['text' as const] : []),
+            ...(deleted ? ['house' as const] : []), ...(deleted && lists ? ['list' as const] : [])];
+        return { put, off };
     },
 
     /**
-     * Something was taken off the tree (or put back since it was told) that its fingerprint does not count — a file, its
-     * title, what was said of a house, a list — and its research was not told: a send is due with nothing else changed.
-     * A file while others are on their way (or not loaded): once they are here — or, sent by hand to a research that
-     * takes them by their hash, now.
+     * Something the tree's fingerprint does not count was added, changed or taken off — a file, its title, what was said
+     * of a house, a list — and its research was not told: a send is due with nothing else changed. A file while others
+     * are on their way (or not loaded): once they are here — or, sent by hand to a research that takes them by their
+     * hash, now.
      */
     researchUntold(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined, byHand = false): boolean {
         const told = data ? researchAutoState(treeId).filesTold : undefined;
@@ -2433,13 +2441,13 @@ export const researchSyncMethods = uiModule({
         // "Send again" writes what was taken back; the edits made since go after it like any send, never
         // left waiting behind the taken-back bar (beta.59 round, 1).
         const editsSince = !!opts.undoAgain && link.sent?.state === 'undone'
-            && this.researchSyncFingerprints(treeId, link).current !== link.sent.fingerprint;
+            && (this.researchSyncFingerprints(treeId, link).current !== link.sent.fingerprint || this.researchUntold(treeId, link, DataManager.getData(), true));
         await this.postResearchSend(treeId, { auto: false, thenLoad: opts.thenLoad, undoAgain: opts.undoAgain });
         if (!editsSince || DataManager.getCurrentTreeId() !== treeId) return;
         const after = TreeManager.getTreeMetadata(treeId)?.research;
         if (!after || after.refused) return;
         const fps = this.researchSyncFingerprints(treeId, after);
-        if (fps.matchesBase || fps.current === after.sent?.fingerprint) return;
+        if ((fps.matchesBase || fps.current === after.sent?.fingerprint) && !this.researchUntold(treeId, after, DataManager.getData(), true)) return;
         await this.researchSendNowRun({ treeId });
     },
 
@@ -2734,11 +2742,13 @@ export const researchSyncMethods = uiModule({
         // Conflicts between this send and an earlier one (another device's, spec 094 K2.4): said only in this answer,
         // shown later too. An older research says none: nothing is kept.
         if (res.ok && reply.conflictSent.length) rememberConflictSent(treeId, reply.conflictSent);
-        // What was taken off beyond the fingerprint went as this send said it whole (the files only when it said so).
+        // What changed beyond the fingerprint went with it; what is missing, as this send said it whole (the files only
+        // when it said so). A step made since it left stays due.
         if (res.ok && reply.ok && whole && researchAutoState(treeId).filesTold) {
-            const kinds = this.researchToldKinds(treeId, link).filter(k => k === 'house' || k === 'list');
-            patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole,
-                [...(declaresMedia ? ['file' as const, 'text' as const] : []), ...kinds]) });
+            const kinds = this.researchToldKinds(treeId, link);
+            const now = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : whole;
+            const off: ToldKind[] = [...(declaresMedia ? ['file' as const, 'text' as const] : []), ...kinds.off.filter(k => k === 'house' || k === 'list')];
+            patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole, now, { put: kinds.put, off }) });
         }
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
         if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, { appMediaSent: link.id });
@@ -3233,7 +3243,7 @@ export const researchSyncMethods = uiModule({
         // The tree as it was, built on the tie it had then: the next send names that head (and the copy since),
         // the research's version is "newer" again, to load when asked (V-B).
         const before = lb.before;
-        const restored = await DataManager.restoreSnapshot(lb.id, before ? { head: before.head, fingerprint: before.fingerprint } : null).catch(() => null);
+        const restored = await DataManager.restoreSnapshot(lb.id, before ? { head: before.head, fingerprint: before.fingerprint } : null, lb.told ?? null).catch(() => null);
         if (!restored) {
             if (opts.inToast) return { ok: false, text: strings.storageSafety.snapshotFailed, whole: true, retry: false };
             this.showToast(strings.storageSafety.snapshotFailed, 5000);
