@@ -469,6 +469,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         resSendGo: 'Wyślij do badań',
         resSent: (d: string) => `Scalenie wysłano do badań ${d}, więc badania mają już jego osoby. Cofnięcie w aplikacji nie usunie ich stamtąd.`,
         resUndoStep: 'W aplikacji cofnięcie nastąpi od razu. W badaniach potrzebny jest jeden krok w terminalu badań:',
+        resSentGoes: (d: string) => `Scalenie wysłano do badań ${d}, więc badania mają już jego osoby. To, co cofnięcie usunie w aplikacji, trafi do badań z następnym wysłaniem: badania też to usuną albo najpierw zapytają – gdy potwierdza to zapis, gdy w międzyczasie zmieniło się to w badaniach albo gdy naraz brakuje wielu osób.`,
+        resUndoStepChoice: 'W aplikacji cofnięcie nastąpi od razu. Całe wysłanie można też cofnąć jednym krokiem w terminalu badań:',
         resUndoHelpLink: 'Osoba usunięta w aplikacji',
         resComesBack: (n: number) => `Do tego czasu następna wersja badań przywróci ${nPl(n, 'osobę', 'osoby', 'osób')} – aplikacja zaproponuje wtedy ${n === 1 ? 'jej' : 'ich'} usunięcie.`,
         resAgent: (l: string, eta: string) => `Agent badań pracuje nad linią ${l}: wysłanie poczeka, aż skończy krok${eta ? ` (ok. ${eta})` : ''}. Nic nie przepadnie.`,

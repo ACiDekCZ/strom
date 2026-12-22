@@ -295,6 +295,29 @@ describe('the research in the undo dialog (11c, K9.3)', () => {
         expect(v.comesBack).toBe('Until then the research’s next version brings 143 people back – the app then offers to remove them.');
     });
 
+    it('a research that takes over deletions: they go with the next send, the step is only a choice, nothing comes back', async () => {
+        const { record } = await richMerge();
+        expect(undoResearchView(record, 5, true)).toBeNull();
+        const sent = { ...record, sentAt: LATER, sentIntake: 'R0007', sentToResearch: 'I0412' };
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            try {
+                const v = undoResearchView(sent, 143, true)!;
+                const old = undoResearchView(sent, 143)!;
+                expect(v.sent).toContain(dayText(LATER));
+                expect(v.sent).not.toBe(old.sent);
+                expect(v.step).not.toBe(old.step);
+                expect(v.input).toBe('I0412');
+                expect(v.comesBack).toBe('');
+            } finally {
+                setLanguage('en');
+            }
+        }
+        const en = undoResearchView(sent, 143, true)!;
+        expect(en.sent).toContain('goes to the research with the next send: the research removes it too, or asks first');
+        expect(en.step).toContain('can also be taken back');
+    });
+
     it('sent without a known input: the same step (its command says I…); no one to remove, nothing comes back', async () => {
         const { record } = await richMerge();
         const v = undoResearchView({ ...record, sentAt: LATER, sentIntake: 'R0007' }, 0)!;

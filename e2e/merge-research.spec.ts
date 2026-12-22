@@ -129,6 +129,20 @@ test('Send to the research… of step 6 closes the guide and sends the merge; it
     await expect(undo.locator('.merge-undo-research')).toContainText('so the research has its people');
     // The step is the research terminal's: its mark beside the words.
     await expect(undo.locator('.merge-undo-research .research-undo-lead .research-open-mark')).toBeVisible();
+    await expect(undo.locator('.merge-undo-research')).toContainText('An undo in the app does not remove them there.');
+    // A research that takes over what is deleted in the app (1222): no step is needed, its own is a choice.
+    bridge.features = [...bridge.features ?? [], 'sync.deleted'];
+    await poll(page);
+    await page.evaluate(() => {
+        const D = window.Strom.DataManager;
+        window.Strom.UI.showUndoMerge(D.getCurrentTreeId(), D.getData().merges[0].id);
+    });
+    const said = undo.locator('.merge-undo-research');
+    await expect(said).toContainText('goes to the research with the next send');
+    await expect(said).not.toContainText('does not remove them there');
+    await expect(said).not.toContainText('Until then');
+    await expect(said.locator('.research-undo-lead')).toContainText('can also be taken back in one step');
+    await expect(said.locator('.merge-undo-cmd')).toHaveText('strom sync undo I0042');
     // The number the send gave him is no edit: he goes, nothing is kept as changed since.
     await expect(undo.locator('.merge-undo-keep')).toHaveCount(0);
     await undo.locator('[data-act="undo"]').click();
@@ -140,6 +154,10 @@ test('Send to the research… of step 6 closes the guide and sends the merge; it
     await expect(take.locator('.research-open-mark')).toHaveCount(1);
     await take.click();
     await expect.poll(async () => (await links(page)).filter(l => l.includes('://sync-undo?'))).toEqual([expect.stringMatching(/^strom-research:\/\/sync-undo\?tree=[^&]+&intake=I0042$/)]);
+    // What the dialog said: the next send (after the quiet time) lacks him.
+    await page.clock.runFor(125_000);
+    await expect.poll(() => bridge.posts.length).toBeGreaterThan(1);
+    expect(bridge.posts.at(-1)).not.toContain('Bedřich');
 });
 
 /** An older tree of the app (data version 14, no import record): the same family with Bedřich. */

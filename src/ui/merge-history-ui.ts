@@ -9,6 +9,7 @@
 import type { MergeRecord, StromData, TreeId, TreeMetadata } from '../types.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
+import { deletionsTakenByResearch } from './deleted-things-ui.js';
 import { researchMarkFlags } from './research-open-mark.js';
 import { researchLinkMark } from '../research-link.js';
 import { TreeRenderer } from '../renderer.js';
@@ -309,7 +310,8 @@ export const mergeHistoryMethods = uiModule({
         }
         // The research's part (11c): only for a merge already sent there.
         // Its step is the research terminal's (134 V-N3): the command with the send's input, "I…" while not known.
-        const res = model.empty ? null : undoResearchView(record, now.people);
+        // A research that takes over deletions needs no step: they go with this tree's next send (a copy never sends).
+        const res = model.empty ? null : undoResearchView(record, now.people, TreeManager.canSendToResearch(st.treeId) && deletionsTakenByResearch(st.treeId));
         let step: ResearchUndoStep | null = null;
         if (res) {
             const researchId = TreeManager.getTreeMetadata(st.treeId)?.research?.id ?? '';

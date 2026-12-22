@@ -410,6 +410,11 @@ export function undoShown(model: UndoModel, record: MergeRecord, data: StromData
  * undo <input>`: `input` the send's input there, null while not known — the
  * step then says "I…", research-undo-step.ts) and what the research's next
  * version brings back until then (`people`: the people the undo removes).
+ *
+ * A research that takes over what is deleted in the app (`deletionsGo`,
+ * bridge feature `sync.deleted`) needs no step: the next send lacks the
+ * people, and the research removes them or asks first (1222). Its step
+ * stays as a choice: the whole send taken back at once.
  */
 export interface UndoResearchView {
     sent: string;
@@ -418,13 +423,16 @@ export interface UndoResearchView {
     comesBack: string;
 }
 
-export function undoResearchView(record: MergeRecord, people: number): UndoResearchView | null {
+export function undoResearchView(record: MergeRecord, people: number, deletionsGo = false): UndoResearchView | null {
     if (!record.sentAt && !record.sentToResearch) return null;
     const W = strings.mergeWizard;
     const command = undoResearchStep(record)?.command ?? null;
+    const day = dayText(record.sentAt ?? record.at);
+    const input = command ? record.sentToResearch!.trim() : null;
+    if (deletionsGo) return { sent: W.resSentGoes(day), input, step: W.resUndoStepChoice, comesBack: '' };
     return {
-        sent: W.resSent(dayText(record.sentAt ?? record.at)),
-        input: command ? record.sentToResearch!.trim() : null,
+        sent: W.resSent(day),
+        input,
         step: W.resUndoStep,
         comesBack: people > 0 ? W.resComesBack(people) : '',
     };
