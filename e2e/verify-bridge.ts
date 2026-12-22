@@ -23,7 +23,7 @@ export interface FakeVerify {
      * The facts a person's /verify leaves out, proven or seen already (`verify.seen`, 066 K7.5); with `again: true`
      * they are read too (in `facts`), and a request that leaves out every fact makes no task.
      */
-    left?: { fact: string; kind: string; why: 'proven' | 'seen'; seen?: Record<string, unknown>; record?: Record<string, unknown> }[];
+    left?: { fact: string; kind: string; why: 'proven' | 'seen' | 'shared-number'; seen?: Record<string, unknown>; record?: Record<string, unknown> }[];
     /**
      * When the research answers 503 `research.busy` as the real one does:
      * 'overlap' a request that comes while another is being answered, a

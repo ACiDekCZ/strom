@@ -36,6 +36,7 @@ import { sampleNoteEl, showcaseOffAttrs } from './sample-why.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
 import { canDecideInApp, conflictFromEdit } from '../research-decide.js';
 import { ConflictScope } from '../research-conflict-card.js';
+import { openConflictRefs } from './conflict-decide-ui.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { PersonMenuAction } from './context-menu.js';
@@ -402,6 +403,7 @@ export const personResearchMethods = uiModule({
         overlay.className = 'modal-overlay active';
         overlay.id = DIALOG_ID;
         overlay.dataset.person = personId;
+        overlay.dataset.openConflicts = openConflictRefs(conflicts);
         overlay.innerHTML = `
             <div class="modal modal--md person-research-modal${openHtml.includes('data-conflict-card=') || openHtml.includes('prc prs" data-claims-card=') ? ' person-research-modal--sides' : ''}" role="dialog" data-dialog-kind="info" aria-modal="true" aria-labelledby="person-research-title"${opts.hypo ? ` data-open-hypo="${esc(opts.hypo.id)}"${opts.hypo.variant ? ` data-open-variant="${esc(opts.hypo.variant)}"` : ''}` : ''}>
                 <div class="modal-header">
@@ -1416,7 +1418,7 @@ export const personResearchMethods = uiModule({
             if (!label) continue;
             const fact = conflicts[0].fact.toUpperCase();
             // One conflict there, decidable here: the panel by the field.
-            const panelId = conflicts.length === 1 && canDecideInApp(conflicts[0], person, [], this.researchConflictGone(conflicts[0])) ? researchConflictRef(conflicts[0].id) : null;
+            const panelId = conflicts.length === 1 && canDecideInApp(conflicts[0], person, [], this.researchConflictAsk(conflicts[0]) !== null) ? researchConflictRef(conflicts[0].id) : null;
             const tag = document.createElement('button');
             tag.type = 'button';
             tag.className = 'pm-conflict-tag';

@@ -69,7 +69,7 @@ import {
 } from './research-directions-ui.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { conflictValueSaid, researchValueText } from './person-research-ui.js';
-import { waitingConflictPersonName } from '../conflict-devices.js';
+import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis, researchHypotheses } from '../view-links.js';
 import { waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
@@ -2017,7 +2017,8 @@ export const researchOverviewMethods = uiModule({
     /** An item's heading as its row says it, where that is not its `what`. */
     waitingRowTitle(s: LiveSession, w: LiveWaiting): string | null {
         return w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s)
-            : w.kind === 'aside' ? this.asideText(w, s) : w.kind === 'import' ? strings.live.importAsk.question : null;
+            : w.kind === 'aside' ? this.asideText(w, s) : w.kind === 'import' ? strings.live.importAsk.question
+                : w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count) : null;
     },
 
     /**
@@ -2449,7 +2450,8 @@ export const researchOverviewMethods = uiModule({
         const task = researchTaskRef(w.id);
         const hypo = w.kind === 'hypothesis' ? w.id : /\bH\d+\b/.exec(w.on)?.[0];
         const what = w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s) : w.kind === 'aside' ? this.asideText(w, s)
-            : w.kind === 'import' ? `${strings.live.importAsk.question} ${w.what}` : w.what;
+            : w.kind === 'import' ? `${strings.live.importAsk.question} ${w.what}`
+                : w.deletedAsk ? `${strings.live.deletedAsk.title(w.deletedAsk.count)} ${w.what}` : w.what;
         const place = w.kind === 'place' ? strings.places.waiting.group : w.group?.name;
         // Its book's title and archive (spec 105 §1), as its book's heading says them.
         const book = booksOn(s) ? bookById(s, w.book) : null;
@@ -2926,7 +2928,7 @@ export const researchOverviewMethods = uiModule({
         else if (w.kind === 'branch') head.appendChild(el('span', 'live-kind live-kind--decide', L.waitBranchKind));
         else if (w.section || w.kind) head.appendChild(this.waitingKindTag(w));
         // A question of a house (spec 030 §14): the kind "Houses" with it.
-        const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' ? null : this.houseOfWaiting(w.id);
+        const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' || w.kind === 'deleted' ? null : this.houseOfWaiting(w.id);
         if (houseQ) {
             const tag = el('span', 'live-kind live-kind--house', strings.live.taskKinds.house ?? '');
             tag.dataset.house = houseQ.key;
@@ -2953,7 +2955,7 @@ export const researchOverviewMethods = uiModule({
         }
         // A conflict's sides as the research says them (spec 175): "From the app: … · In the research: …".
         if (w.kind === 'conflict' && w.conflict?.values) {
-            meta.appendChild(el('span', 'research-overview__waiting-sides', w.conflict.gone ? strings.conflict.waitingGone(w.conflict.values.research) : strings.conflict.waitingSides(w.conflict.values.user, w.conflict.values.research)));
+            meta.appendChild(el('span', 'research-overview__waiting-sides', conflictSidesSaid(w.conflict, w.conflict.values)));
         }
         // A conflict of the sources (spec 177 §8): its claims as the tree has them, else how many.
         const claimsOf = w.kind === 'conflict' && w.claims ? sourcesConflictOf(w) : null;
@@ -3176,6 +3178,11 @@ export const researchOverviewMethods = uiModule({
         if (w.kind === 'import') {
             // A question about a send of the app (1127): the send, what Yes would change, the answers through the bridge.
             this.appendImportAskDetail(detail, w, s);
+            return detail;
+        }
+        if (w.kind === 'deleted') {
+            // Things deleted here earlier (1222): their list to pick from, the decision through the bridge.
+            this.appendDeletedAskDetail(detail, w, s);
             return detail;
         }
         // A house's location the research did not find (spec 145 T31 §3.5): "Set the location by hand…" on the house's

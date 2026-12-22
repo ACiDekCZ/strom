@@ -534,6 +534,12 @@ export const overviewWindowMethods = uiModule({
                 if (!s || !w?.importAsk) return { ok: false, gone: true };
                 return a.args.do === 'preview' ? this.readImportAskItem(s, w) : this.writeImportAskAnswer(s, w, a.args.do);
             }
+            case 'waiting-deleted': {
+                const w = item(a.args.itemId);
+                if (!s || !w?.deletedAsk) return { ok: false, gone: true };
+                return a.args.do === 'preview' ? this.readDeletedAskItem(s, w)
+                    : this.writeDeletedAskAnswer(s, w, a.args.do === 'take' ? { do: 'take', items: a.args.items } : { do: 'keep' });
+            }
             case 'hypothesis-ask': {
                 const h = researchHypotheses(DataManager.getData()).get(a.args.hypothesisId);
                 if (!h) return false;

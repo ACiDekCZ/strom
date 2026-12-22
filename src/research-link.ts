@@ -587,7 +587,8 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p.startsWith('device/sync/')) return 'sync-undo-this';
     if (p.startsWith('waiting/')) {
         const what = writeBodyField(body, 'do');
-        if (what === 'import' || what === 'own') return 'waiting-import';
+        // Things deleted in the app earlier (`waiting.deleted`): like the question about a send, the computer's.
+        if (what === 'import' || what === 'own' || p === `waiting/${WAITING_DELETED_ID}`) return 'waiting-import';
         // A finding of the tree check fixed, its fix undone, or its keeping undone (the gateway's: the computer's).
         if (what === 'fix' || what === 'unfix' || what === 'unkeep') return 'waiting-fix';
         return 'waiting-answer';
@@ -3882,9 +3883,11 @@ export interface LiveWaiting {
      * without a person, its id the house's record (A…), the house's key in `house`; never a person's story.
      * 'import' (`waiting.import`, 1127): one send of the app added many people the research holds as written by a
      * person; it asks whether they came from a family tree (import, merge). Its id `W-S-I…`, its send in `importAsk`.
+     * 'deleted' (`waiting.deleted`, 1222): things deleted in the app earlier that the research only noted and still
+     * has; one item for the whole research (`W-D`), how many in `deletedAsk`.
      * The rest only from a research with `waiting.groups` in its features (see below).
      */
-    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'conflict' | 'move' | 'moved' | WaitingTaskKind;
+    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'deleted' | 'conflict' | 'move' | 'moved' | WaitingTaskKind;
     /**
      * 'move' (spec 194 U4 V6, a research with `hypothesis.move`): a hypothesis decided for a version that puts a
      * person (`person`) under other parents than the tree has; the research asks whether to move them. Its id
@@ -3908,6 +3911,8 @@ export interface LiveWaiting {
     claims?: number;
     /** 'import': the send it asks about (its input, day, how many people it added, up to 3 of them). */
     importAsk?: WaitingImportAsk;
+    /** 'deleted': how many things deleted in the app the research still has. */
+    deletedAsk?: { count: number };
     /**
      * 'aside' (`inbox.aside`): a file of a book's inbox folder the research set aside (`/status.books.aside`), made
      * an item here (asideWaiting): its id `aside:<book>/<file>`, its book in `book`, a decision (section 'decide').
@@ -4015,6 +4020,9 @@ export interface LiveWaiting {
  */
 export const SYNC_DELETED_FEATURE = 'sync.deleted';
 
+/** `/status.features`: the research reads which send a window's data hold (`_STROM_BASE`) and asks about an old value sent over a newer one (`older`). */
+export const SYNC_BASE_FEATURE = 'sync.base';
+
 /** `/status.features`: what waits says which conflict is about something deleted in the app (`gone`), with its sides. */
 export const CONFLICT_GONE_FEATURE = 'conflict.gone';
 
@@ -4116,6 +4124,8 @@ export interface WaitingConflict {
      * side takes it away in the research, the research's keeps it. A kind this app does not know: 'other'.
      */
     gone?: GoneWhat | 'other';
+    /** The app's side is the value of a window that had not loaded the newer one (`conflict.older`, `sync.base`). */
+    older?: true;
     /** PERSON or `gone`: what each side does to the person, or to what was deleted. */
     sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
     /** PERSON (spec 175): the person's name as the research shows it (none for a shielded living person), the year born, the send (I…) that deleted them. */
@@ -4230,6 +4240,13 @@ export function sanitizeWaitingTakeBack(value: unknown): WaitingTakeBack | null 
  * `{do: import | own}`). Without it no such item is taken.
  */
 export const WAITING_IMPORT_FEATURE = 'waiting.import';
+/**
+ * `/status.features` (1222): what was deleted in the app earlier and the research only noted waits as one item
+ * (`kind: deleted`, `W-D`): its list (`GET waiting/W-D/preview`) and the decision (`POST waiting/W-D`
+ * `{do: take | keep | undo}`). Without it no such item is taken.
+ */
+export const WAITING_DELETED_FEATURE = 'waiting.deleted';
+export const WAITING_DELETED_ID = 'W-D';
 
 /** One person of an import question: the research's REFN and name. */
 export interface WaitingImportSample {
@@ -6975,7 +6992,7 @@ function waitingPersonIds(value: unknown): string[] | null {
 }
 
 export function sanitizeWaiting(value: unknown, groups = false, branches = false, audit = false, gain = false, retry = false,
-    imports = false, takeBack = false, moves = false): LiveWaiting[] {
+    imports = false, takeBack = false, moves = false, deleted = false): LiveWaiting[] {
     if (!Array.isArray(value)) return [];
     const out: LiveWaiting[] = [];
     for (const item of value.slice(0, MAX_WAITING)) {
@@ -6984,6 +7001,12 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         // A question about a send (`waiting.import`): only from a research that announces it, only a well-formed one.
         if (r.kind === 'import') {
             const ask = imports ? waitingImportItem(r) : null;
+            if (ask) out.push(ask);
+            continue;
+        }
+        // Things deleted here earlier (`waiting.deleted`): the same, one for the whole research.
+        if (r.kind === 'deleted') {
+            const ask = deleted && !out.some(w => w.kind === 'deleted') ? waitingDeletedItem(r) : null;
             if (ask) out.push(ask);
             continue;
         }
@@ -7103,6 +7126,26 @@ function waitingImportItem(r: Record<string, unknown>): LiveWaiting | null {
     };
 }
 
+/**
+ * Things deleted in the app earlier that the research still has (`kind: deleted`), or null when it is not a valid item
+ * (its one id, its count). Always a decision, never sent; its sentence is said by the app, the research's searched.
+ */
+function waitingDeletedItem(r: Record<string, unknown>): LiveWaiting | null {
+    const count = asCount(r.count);
+    if (r.id !== WAITING_DELETED_ID || count === null || count < 1) return null;
+    const at = cleanText(r.at, 40);
+    const group = asRecord(r.group);
+    const key = group ? cleanText(group.key, 200) : '';
+    const name = group ? cleanText(group.name, MAX_NAME) : '';
+    const order = asCount(r.order);
+    return {
+        id: WAITING_DELETED_ID, what: cleanText(r.what), on: '', at: Number.isFinite(Date.parse(at)) ? at : '', kind: 'deleted', section: 'decide',
+        deletedAsk: { count },
+        ...(key && name ? { group: { key, name, kind: 'other' as const } } : {}),
+        ...(order !== null ? { order } : {}),
+    };
+}
+
 /** An item's gain (`waiting.gain`, spec 105 K4.1): only a well-formed one with a positive score. */
 function waitingGainField(r: Record<string, unknown>): Partial<LiveWaiting> {
     const gain = sanitizeWaitingGain(r.gain);
@@ -7161,7 +7204,7 @@ export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveW
     const v = asRecord(r.values);
     const vu = cleanText(v?.user, 200);
     const vr = cleanText(v?.research, 200);
-    return { conflict: { take: true, fact: r.fact, ...(gone ? { gone } : {}), ...(sides ? { sides } : {}), ...person, ...((gone ? vu || vr : vu && vr) ? { values: { user: vu, research: vr } } : {}) } };
+    return { conflict: { take: true, fact: r.fact, ...(gone ? { gone } : {}), ...(r.older === true ? { older: true as const } : {}), ...(sides ? { sides } : {}), ...person, ...((gone || r.older === true ? vu || vr : vu && vr) ? { values: { user: vu, research: vr } } : {}) } };
 }
 
 /** A PERSON conflict's person as the research says them (spec 175): name, year born, the deleting send. */
@@ -7653,7 +7696,8 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         waiting: [
             ...sanitizeWaiting(r.waiting, !!features?.includes(WAITING_GROUPS_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE),
                 !!features?.includes(TASKS_AUDIT_FEATURE), !!features?.includes(WAITING_GAIN_FEATURE), !!features?.includes(WAITING_RETRY_FEATURE),
-                !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE), !!features?.includes(HYPOTHESIS_MOVE_FEATURE)),
+                !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE), !!features?.includes(HYPOTHESIS_MOVE_FEATURE),
+                !!features?.includes(WAITING_DELETED_FEATURE)),
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],
@@ -8221,6 +8265,12 @@ export interface ResearchHeaderInfo {
      */
     since?: string;
     /**
+     * The send this window's data surely hold (`_STROM_BASE R…`), 'unsure' when not known; written beside
+     * `since` only, to a research with `sync.base` (SYNC_BASE_FEATURE). Older than `since`: what only puts an old
+     * value back over another window's newer one is asked about there, never written.
+     */
+    standsOn?: string;
+    /**
      * The research's sources deleted here in edit mode (`_STROM_SOURCE_DELETED S…`,
      * spec 117 §4): only to a research with `source.retract`, only those the
      * file really lacks (the exporter leaves out any still in the tree).
@@ -8290,6 +8340,7 @@ export function researchHeaderLines(link: ResearchHeaderInfo | null | undefined)
     // The sending browser: only on a send to the bridge (the caller gives it then), never in a file.
     const client = link?.client ? sanitizeResearchClient(link.client) : null;
     const since = headerToken(link?.since);
+    const standsOn = headerToken(link?.standsOn);
     const deleted = [...new Set((link?.deletedSources ?? []).filter(s => typeof s === 'string' && /^S\d{1,9}$/.test(s)))].slice(0, SOURCE_DELETED_MOST);
     return [
         `1 ${STROM_TREE_TAG} ${id}`,
@@ -8301,6 +8352,7 @@ export function researchHeaderLines(link: ResearchHeaderInfo | null | undefined)
         ...(sent ? [`1 _STROM_SENT ${sent}`] : []),
         ...(client ? [`1 _STROM_CLIENT ${client.id}`, ...(client.name ? [`2 NAME ${client.name}`] : [])] : []),
         ...(since ? [`1 _STROM_SINCE ${since}`] : []),
+        ...(since && standsOn ? [`1 _STROM_BASE ${standsOn}`] : []),
         // `1 _STROM_SEX_U Y` follows in every file the app writes (src/ged-exporter.ts STROM_SEX_U_LINE).
     ];
 }

@@ -97,7 +97,7 @@ export const decideBulkMethods = uiModule({
         const group = decideGroupOf(w);
         if (group === 'conflicts' && w.conflict) {
             const p = personByRefn(w.person);
-            return { kind: 'conflict', id: w.id, fact: w.conflict.fact, ...(w.conflict.sides ? { sides: w.conflict.sides } : {}), ...(w.conflict.gone ? { gone: true as const } : {}),
+            return { kind: 'conflict', id: w.id, fact: w.conflict.fact, ...(w.conflict.sides ? { sides: w.conflict.sides } : {}), ...(w.conflict.gone ? { gone: true as const } : {}), ...(w.conflict.older ? { older: true as const } : {}),
                 name: p ? shieldedName(p, conflictShield()) : waitingConflictPersonName(w.conflict) ?? w.person ?? '' };
         }
         if (group === 'hypotheses') {
@@ -462,9 +462,9 @@ export const decideBulkMethods = uiModule({
         this.renderResearchOverview();
         refocus(`dbk:run:${group}`);
         // The tree's data stay as they are only when every one keeps the app's side and none of it is a child's
-        // parents (the research writes them anew) nor a person deleted: then the research's head is the tree's own.
+        // parents (the research writes them anew), a person deleted, nor an older window's value (the tree may have the newer one): then the research's head is the tree's own.
         const ownHead = group === 'conflicts' && bar.choice === 'keep' && removed.length === 0
-            && entries.every(e => e.kind === 'conflict' && e.fact.trim().toUpperCase() !== 'FAMC');
+            && entries.every(e => e.kind === 'conflict' && !e.older && e.fact.trim().toUpperCase() !== 'FAMC');
         const result: DecideBulkResult = await this.postDecideBulk(group === 'conflicts' ? 'conflict' : 'hypothesis', items, bar.note, { ownHead });
         try {
             await this.decideBatchAnswered(rid, group, treeId, entries, bar, ownHead, result);
@@ -515,9 +515,9 @@ export const decideBulkMethods = uiModule({
             if (!version || DataManager.getCurrentTreeId() !== treeId) return false;
             const here = DataManager.getData();
             const there = this.researchVersionAsLoaded(version.data);
-            // The facts the conflicts decided for the research's side bring: not counted as other changes.
-            const decided = group === 'conflicts' && choice === 'take' ? entries.flatMap(e => {
-                if (e.kind !== 'conflict') return [];
+            // The facts the conflicts decided for the research's side (an older window's value: either side) bring: not counted as other changes.
+            const decided = group === 'conflicts' ? entries.flatMap(e => {
+                if (e.kind !== 'conflict' || (choice !== 'take' && !e.older)) return [];
                 const c = conflictById(e.id);
                 return c ? this.researchConflictsTakenFacts(e.id, c) : [];
             }) : [];

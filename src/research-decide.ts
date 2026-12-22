@@ -104,19 +104,20 @@ export function conflictFactDecidable(fact: string, features: readonly string[] 
  * the choice needs: a value on either side (one may be empty: deleted there);
  * a child's parents: each side's parents (their family or the pair named by
  * the research, the value's words only a fallback for the text); a person
- * removed on one side: one side keeps them, the other removes them. `gone`: the
- * research asks about something deleted in the app (its waiting item says so):
- * decided by side whatever fact it is of.
+ * removed on one side: one side keeps them, the other removes them. `asked`: the
+ * research asks about something deleted in the app, or about a value an older
+ * window of it sent (its waiting item says so): decided by side whatever fact
+ * it is of.
  */
 export function canDecideInApp(conflict: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined,
-    features: readonly string[] | null | undefined = [], gone = false): boolean {
+    features: readonly string[] | null | undefined = [], asked = false): boolean {
     if (!conflict || conflict.status !== 'open' || conflict.take !== true) return false;
-    if (!gone && !conflictFactDecidable(conflict.fact, features)) return false;
+    if (!asked && !conflictFactDecidable(conflict.fact, features)) return false;
     if (!researchConflictRef(conflict.id)) return false;
     const sides = conflictSides(conflict);
     if (!sides || conflict.values.length !== 2) return false;
     if (researchPersonRef(person?.refn) === null) return false;
-    const fact = gone ? '' : conflict.fact.trim().toUpperCase();
+    const fact = asked ? '' : conflict.fact.trim().toUpperCase();
     if (fact === 'FAMC') {
         const said = (p: ResearchConflict['values'][number]['parents']) => !!p && (!!p.family || p.persons.length > 0);
         return said(sides.user.parents) && said(sides.research.parents);

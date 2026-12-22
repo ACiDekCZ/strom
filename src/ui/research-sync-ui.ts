@@ -46,7 +46,7 @@ import {
     LiveStatus, contentFingerprint, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
     researchIdsByContent, holdsResearchIds, ResearchSendRecord, AdoptIds, ExportXrefs, applySyncIds, sourceIdOfXref, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, SyncReading,
-    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, MEDIA_APP_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
+    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, SYNC_BASE_FEATURE, MEDIA_APP_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
     SYNC_NW_CODES_FEATURE, researchLinkMark, researchUrlMark, type ResearchActionMark,
     researchMediaOut, researchSendDeclaresMedia, researchSyncUrl, researchMediaFirstSendDue, researchKeepsAppMedia,
     noteResearchDeviceActions, researchDeviceAllows,
@@ -800,7 +800,7 @@ export const researchSyncMethods = uiModule({
     researchConflictDecidable(c: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined): boolean {
         const id = this.activeResearchId();
         const features = id ? (this.researchStatusOf(id) ?? lastBridgeStatus(id))?.features : null;
-        return canDecideInApp(c, person, features, this.researchConflictGone(c));
+        return canDecideInApp(c, person, features, this.researchConflictAsk(c) !== null);
     },
 
     /**
@@ -1748,6 +1748,8 @@ export const researchSyncMethods = uiModule({
         if (DataManager.getCurrentTreeId() === treeId && this.researchSyncFingerprints(treeId, link).current === left.fingerprint) {
             TreeManager.patchResearchLink(treeId, { sentSources: sourceReadings(DataManager.getData()) });
             patchResearchAutoState(treeId, { edits: undefined, unsentSince: undefined, toldRefused: undefined });
+            // What is open here is that very copy.
+            void TreeManager.noteDataCopy(treeId, rec.intake);
         }
         autoDue.delete(treeId);
     },
@@ -2600,6 +2602,10 @@ export const researchSyncMethods = uiModule({
         const lastCopy = researchAutoState(treeId).lastCopy;
         const version = this.researchBridgeVersion(link.id);
         const since = lastCopy && lastCopy.base === (link.head ?? '') && researchSameVersion(lastCopy.version, version) ? lastCopy.intake : undefined;
+        // `since` is the tree's, whichever window sent it; which send this window's own data hold is said beside it.
+        const standsOn = since && this.researchStatusOf(link.id)?.features?.includes(SYNC_BASE_FEATURE)
+            ? await TreeManager.dataCopyOf(treeId, active) || 'unsure' : undefined;
+        if (sendingTree) return;
         // The titles as the research takes them (B-1); a send that carries them, once written, leaves them there (B18-1).
         const titles = researchGedcomTitles(this.researchStatusOf(link.id));
         const carriesTitles = again ? !!again.titles : titles === 'line';
@@ -2634,7 +2640,7 @@ export const researchSyncMethods = uiModule({
         if (sendingTree) return;
         const exported = !whole ? null : await researchGedcomWithImages(whole, meta?.name ?? '', {
             id: link.id, head: link.head, appTree: treeId, transcripts: this.researchTranscriptsLink(link).transcripts, sent: fps.current,
-            client: deviceClient(), ...(since ? { since } : {}), ...(deletedSources.length ? { deletedSources } : {}),
+            client: deviceClient(), ...(since ? { since } : {}), ...(standsOn ? { standsOn } : {}), ...(deletedSources.length ? { deletedSources } : {}),
             ...(link.mergedPersons?.length ? { merged: link.mergedPersons } : {}),
         }, titles, researchSendsReadings(this.researchStatusOf(link.id)), researchSendsSourceFields(this.researchStatusOf(link.id)), researchCitationsOut(this.researchStatusOf(link.id)),
         researchMediaOut(this.researchStatusOf(link.id)), mediaRef);
@@ -2738,6 +2744,7 @@ export const researchSyncMethods = uiModule({
         // The research has this copy now (any answer with its mark; a send written again is the old copy, not this one).
         if (res.ok && reply.ok && reply.intake && !again) {
             patchResearchAutoState(treeId, { lastCopy: { intake: reply.intake, base: link.head ?? '', ...(version ? { version } : {}) } });
+            void TreeManager.noteDataCopy(treeId, reply.intake);
         }
         // Conflicts between this send and an earlier one (another device's, spec 094 K2.4): said only in this answer,
         // shown later too. An older research says none: nothing is kept.
@@ -3328,7 +3335,8 @@ export const researchSyncMethods = uiModule({
         const load = async (ged: string): Promise<void> => {
             if (!opts.afterSend && this.researchAutoOn(link) && !this.researchReviewOn(link.id) && !link.refused) {
                 const fps = this.researchSyncFingerprints(treeId, link);
-                if (!fps.matchesBase && fps.current !== link.sent?.fingerprint) {
+                // (What the fingerprint does not count — a file's title, a house's name, a list — goes first too.)
+                if ((!fps.matchesBase && fps.current !== link.sent?.fingerprint) || this.researchUntold(treeId, link, DataManager.getData(), true)) {
                     // The send said first (on the element, or its toast), the load after it under the same state.
                     const ask = loadAsk;
                     if (ask) { ask.sending = true; ask.saySend(); }

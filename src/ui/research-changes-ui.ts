@@ -23,7 +23,7 @@ import {
     splitPersonAppOnly, personAppOnly, sendCounts, type SendCounts,
 } from '../research-changes.js';
 import { lifeEventLabel } from '../person-sources.js';
-import { researchKeepsAppMedia, researchMarkNone, MATERIAL_LINKS_FEATURE, applySyncIds, type SyncAsk, type SyncMediaWritten, type ExportXrefs, type AdoptIds } from '../research-link.js';
+import { researchKeepsAppMedia, researchMarkNone, MATERIAL_LINKS_FEATURE, applySyncIds, type SyncAsk, type SyncRemovedItem, type SyncMediaWritten, type ExportXrefs, type AdoptIds } from '../research-link.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { deletedSourcesToSend, sourceRestoreOffered } from '../source-retract.js';
 import { gedcomTagEventType } from '../ged-parser.js';
@@ -39,6 +39,7 @@ import { surnamesReadByResearch, lineageReadByResearch } from './surname-suggest
 import { returnFocusAfterViewer } from './sources.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
+import { mergedInFile, type MergedPerson } from '../merged-persons.js';
 import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
 import { toldDifferences, type ToldDifference, type ToldKind } from '../files-told.js';
 import { withoutSharedNumber, withoutAsked, withoutAskedSources, ofOneFact } from '../shared-number.js';
@@ -582,14 +583,32 @@ function rowLine(nameHtml: string, type: string, appOnly: boolean): string {
 }
 
 /** A person's row: a ring before a send, a tick once written. `appOnly`: the research does not write any of it (its tag). */
-function personRowOf(ch: PersonChange, mode: 'send' | 'written', appOnly = false, gone: readonly DeletedThing[] = []): string {
+function personRowOf(ch: PersonChange, mode: 'send' | 'written', appOnly = false, gone: readonly DeletedThing[] = [], merged = ''): string {
     const name = ch.deleted || !DataManager.getPerson(ch.personId)
         ? `<span class="research-changes-name is-deleted">${esc(ch.name)}</span>`
         : `<button type="button" class="research-changes-name" data-person="${esc(ch.personId)}">${esc(ch.name)}</button>`;
     return `<li class="research-changes-row" data-kind="person">`
         + `<span class="research-changes-icon ${mode === 'written' ? 'is-check' : 'is-ring'}" aria-hidden="true">${mode === 'written' ? '✓' : ''}</span>`
-        + `<span class="research-changes-text">${rowLine(name, '', appOnly)}<span class="research-changes-kinds">${esc(changeKindsText(ch.kinds, ch))}</span>${goneHtml(gone)}</span>`
+        + `<span class="research-changes-text">${rowLine(name, '', appOnly)}<span class="research-changes-kinds">${esc(merged ? strings.changes.mergedInto(merged) : changeKindsText(ch.kinds, ch))}</span>${goneHtml(gone)}</span>`
         + photoPic(ch) + '</li>';
+}
+
+/** The name of the person `ch`'s was merged into here ('' when it was not): the research takes it as that person, not as deleted. */
+function mergedNameIn(merges: readonly MergedPerson[], ch: PersonChange, data: StromData): string {
+    const num = (ref: string | undefined): number => Number(/^P(\d{1,9})$/.exec(ref?.trim() ?? '')?.[1] ?? NaN);
+    const m = ch.deleted ? merges.find(x => num(x.from) === num(ch.refn)) : undefined;
+    const into = m && Object.values(data.persons).find(p => num(p.refn) === num(m.into));
+    return into ? rowPersonName(into.id, data) : '';
+}
+
+/** A place's point or a word about a house the research took away, by its name ('' for anything else). */
+function removedSpotText(r: SyncRemovedItem, data: StromData): string {
+    const what = strings.changes.goneWhat[r.what] ?? strings.changes.goneWhat.other;
+    if (r.house) {
+        const h = houseOfId(collectHouses(data), r.house as HouseId);
+        return `${what} ${data.houses?.[r.house]?.name?.trim() || (h ? houseTitle(h) : '') || r.house.split('|').filter(Boolean).join(' ')}`;
+    }
+    return r.place ? `${what} ${r.place}` : '';
 }
 
 /** What a row's change takes off, thing by thing (it goes to the research and is taken away there, or asked about). */
@@ -1037,6 +1056,8 @@ export const researchChangesMethods = uiModule({
         };
         const auto = researchSendMode(ctx.link) === 'auto';
         const data = DataManager.getData();
+        const merges = mergedInFile(ctx.link.mergedPersons ?? [], data);
+        const mergedName = (ch: PersonChange): string => mergedNameIn(merges, ch, data);
         let list: PersonChange[];
         let title: string;
         let sub: string;
@@ -1169,10 +1190,12 @@ export const researchChangesMethods = uiModule({
                     writtenHead ||= c.writtenSection(k);
                     sub += ` · ${s.asksToDecide(asks.length)}`;
                 }
-                deletedNote = [deletedSaid.removedCount ? s.goneRemovedN(deletedSaid.removedCount) : '', deletedSaid.kept.length ? s.goneKeptN(deletedSaid.kept.length) : '']
+                // (A place's point and a word about a house have no row of a person: named here.)
+                const spots = deletedSaid.removed.map(r => removedSpotText(r, data)).filter(Boolean);
+                deletedNote = [deletedSaid.removedCount ? [s.goneRemovedN(deletedSaid.removedCount), spots.join(' · ')].filter(Boolean).join(' · ') : '', deletedSaid.kept.length ? s.goneKeptN(deletedSaid.kept.length) : '']
                     .filter(Boolean).map(t => `<p class="research-changes-note">${esc(t)}</p>`).join('');
             }
-            writtenRows = [...list.map(ch => personRowOf(ch, 'written')), ...written.map(r => otherRowOf(r, 'written', data))];
+            writtenRows = [...list.map(ch => personRowOf(ch, 'written', false, [], mergedName(ch))), ...written.map(r => otherRowOf(r, 'written', data))];
             // Quiet rows after what was not written: the first three, then "and N more".
             if (quiet) {
                 moreWritten = Math.max(0, writtenRows.length - 3);
@@ -1253,7 +1276,7 @@ export const researchChangesMethods = uiModule({
             (this.researchChangesBase() as { base?: StromData } | null)?.base ?? data) : new Map<string, DeletedThing[]>();
         const personRow = (ch: PersonChange): string => personRowOf(ch, mode, personAppOnly(ch.kinds, writes),
             // (A person deleted is said by the row's kind.)
-            (goneAt.get(ch.personId) ?? []).filter(t => t.field !== 'person'));
+            (goneAt.get(ch.personId) ?? []).filter(t => t.field !== 'person'), mergedName(ch));
         // The sections of "What will be sent": the rows of each kind, a long one grouped ("+ N more" adds GROUP_STEP).
         const groups = new Map<string, { rows: (() => string)[]; shown: number }>();
         const section = (key: string, head: string, rows: (() => string)[]): string => {

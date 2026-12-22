@@ -516,6 +516,7 @@ export const verifyPersonMethods = uiModule({
         if (p.state === 'name') return { ...base, title: v.nameRow, sub: local ? factValueText(local.holder, local.fact) : '' };
         const title = local ? factTitle(p.kind, local.holder, local.fact) : verifyKindName(p.kind);
         if (p.state === 'proven') return { ...base, title, sub: v.provenAgain };
+        if (p.state === 'shared') return { ...base, title, sub: v.sharedNumber };
         const step = local?.step ? reliabilityLabel(local.step) : '';
         if (p.state === 'seen') {
             const seen = p.seen ? v.seenAt(formatFlexDate(p.seen.at), p.seen.result === 'kept') : step;
@@ -541,7 +542,10 @@ export const verifyPersonMethods = uiModule({
             body = `<ul class="vfy-rows">${st.rows.map((r, i) => r.state === 'name' ? `
                 <li><button type="button" class="vfy-row vfy-row--link" data-vfy="name"${st.busy ? ' disabled' : ''}>
                     <span class="vfy-row-main"><span class="vfy-row-title">${esc(r.title)}</span>${r.sub ? `<span class="vfy-row-sub">${esc(r.sub)}</span>` : ''}</span>
-                </button></li>` : `
+                </button></li>` : r.state === 'shared' ? `
+                <li><div class="vfy-row vfy-row--said" data-state="shared">
+                    <span class="vfy-row-main"><span class="vfy-row-title">${esc(r.title)}</span><span class="vfy-row-sub">${esc(r.sub)}</span></span>
+                </div></li>` : `
                 <li><label class="vfy-row" data-state="${r.state}">
                     <input type="checkbox" class="vfy-check" data-row="${i}"${r.on ? ' checked' : ''}${st.busy ? ' disabled' : ''}>
                     <span class="vfy-row-main"><span class="vfy-row-title">${esc(r.title)}</span>${r.sub ? `<span class="vfy-row-sub">${esc(r.sub)}</span>` : ''}</span>
@@ -549,7 +553,7 @@ export const verifyPersonMethods = uiModule({
                 </label></li>`).join('')}</ul>`;
             const split = verifyCostSplit(checked);
             // Nothing left unverified to read: no session unless a row is checked to be read again (066 K7.5).
-            const done = !st.rows.some(r => r.state === 'ask') ? `<p class="vfy-est-left vfy-all-done">${esc(v.allDone)}</p>` : '';
+            const done = !st.rows.some(r => r.state === 'ask' || r.state === 'shared') ? `<p class="vfy-est-left vfy-all-done">${esc(v.allDone)}</p>` : '';
             body += `<div class="vfy-est"><p class="vfy-est-head">${esc(v.estimate(split.low, split.high))}</p>${done}<p class="vfy-est-note">${esc(v.estimateNote)}</p></div>`;
         }
         const n = checked.length;

@@ -126,6 +126,20 @@ export function sharedConflictWords(all: readonly (ConflictDeviceWords | null)[]
     return all.every(w => w!.user === first.user && w!.research === first.research) ? first : null;
 }
 
+/** What was deleted in the app, in words, by the research's kind of it ('' for a whole fact: its title names it). */
+export function goneWhatWord(gone: string | undefined): string {
+    const words = strings.changes.goneWhat;
+    return gone && gone !== 'fact' ? words[gone] ?? words.other : '';
+}
+
+/** A waiting conflict's two sides in one line: a deletion (what of it), an older window's value beside the newer one, or both values. */
+export function conflictSidesSaid(c: Pick<WaitingConflict, 'gone' | 'older'>, values: { user: string; research: string }): string {
+    const k = strings.conflict;
+    if (c.gone) return k.waitingGone(values.research, goneWhatWord(c.gone));
+    const said = (v: string): string => v.trim() ? v : k.empty;
+    return c.older ? k.waitingOlder(said(values.user), said(values.research)) : k.waitingSides(said(values.user), said(values.research));
+}
+
 /** A PERSON conflict's person by the research's name and year born (spec 175); undefined without a name. */
 export function waitingConflictPersonName(c: Pick<WaitingConflict, 'name' | 'born'>): string | undefined {
     if (!c.name) return undefined;

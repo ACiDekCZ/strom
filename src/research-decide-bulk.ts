@@ -122,6 +122,8 @@ export interface DecideConflictEntry {
     sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
     /** Something deleted in the app (not a person): the app's side takes it off the research too, the research's keeps it. */
     gone?: true;
+    /** A value an older window sent over a newer one here: the app's side is that older value. */
+    older?: true;
     /** The person's name as shown here (a living one shielded). */
     name: string;
 }

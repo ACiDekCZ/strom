@@ -48,11 +48,11 @@ export interface AgentTextContext {
 /**
  * Kinds an agent leaves to a person: consent to an archive's terms (`permission`), a site only a person may look
  * at (`check`; the research takes its answer from a person only), the person's own research taken over
- * (`takeover`), where the app's people came from (`import`), the person's own edit against the research's
+ * (`takeover`), where the app's people came from (`import`), what the person deleted in the app (`deleted`), the person's own edit against the research's
  * (`conflict`), an approved story's new text (`story`, `houseStory`). A task asking to take back facts
  * (`takeBack`) as well.
  */
-const PERSON_DECIDES: ReadonlySet<string> = new Set(['permission', 'check', 'takeover', 'import', 'conflict', 'story', 'houseStory']);
+const PERSON_DECIDES: ReadonlySet<string> = new Set(['permission', 'check', 'takeover', 'import', 'deleted', 'conflict', 'story', 'houseStory']);
 
 export function decidedByPerson(w: LiveWaiting): boolean {
     return (!!w.kind && PERSON_DECIDES.has(w.kind)) || !!w.takeBack;

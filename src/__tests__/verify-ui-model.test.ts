@@ -402,6 +402,12 @@ describe('K062: the person\'s preview counts as the card does (066 K7.3, K7.5)',
         expect(plan.count).toBe(3);
     });
 
+    it('a fact whose number another one has too (`shared-number`): said, never checked, not counted', () => {
+        const plan = personPreviewPlan({ facts: [NAME, DEAT], left: [{ fact: 'E0004', kind: 'BURI', why: 'shared-number' }] }, local, ask);
+        expect(shape(plan)).toEqual(['NAME:ask:on', 'DEAT:ask:on', 'BURI:shared:off']);
+        expect(plan.count).toBe(2);
+    });
+
     it('everything left out: no row checked (nothing starts by itself)', () => {
         const plan = personPreviewPlan({
             facts: [],

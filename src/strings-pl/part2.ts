@@ -571,7 +571,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'cite.olderApp': 'cytat zostaje w badaniu: ta wersja aplikacji nie wysyła jeszcze usunięć',
             'note.shorter': 'krótsze bliższe określenie chrzestnego lub świadka nieprzyjęte: badanie pyta w „Czeka na załatwienie”, czy je przyjąć',
             'cite.sourceRemoved': 'źródło zostaje w badaniu z cytatami; źródło usuwa się w badaniu',
-            'cite.notCarried': 'cytaty osoby, imienia lub rodziny nie są usuwane z aplikacji',
+            'cite.notCarried': 'cytat pozostaje w badaniu; można go tam usunąć',
             'main.notCarried': 'cytat główny nie ustawiony: badanie nie przyjęło tego cytatu',
             'fact.noMatch': 'badanie nie znalazło tego faktu (zmieniła się data lub rodzaj)',
             'event.retracted': 'badanie w międzyczasie wycofało ten fakt; nie wróci już do aplikacji',

@@ -50,6 +50,7 @@ import {
     readImportAskOutcome, readImportAskWritten, sanitizeImportAskPreview,
     type ImportAskDo, type ImportAskOutcome, type ImportAskPreview, type ImportAskWritten,
 } from '../research-import-ask.js';
+import { readDeletedAskWritten, sanitizeDeletedAskPreview, type DeletedAskAnswer, type DeletedAskPreview, type DeletedAskWritten } from '../research-deleted-ask.js';
 import type { GroupRetryResult, WaitingAuditPreviewResult, WaitingAuditResult, WaitingFileResult, WaitingRetryResult } from '../research-waiting-write.js';
 import { itemKey } from './waiting-images-ui.js';
 import { SECTION_PREFS_EVENT, prefKeyOfOverview, sectionPrefs, watchSectionPrefsStorage } from './live-section-prefs.js';
@@ -521,6 +522,18 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         async writeImportAskAnswer(this: UIClass, s: LiveSession, w: LiveWaiting, what: ImportAskDo): Promise<ImportAskOutcome<ImportAskWritten>> {
             const r = await port.ask('waiting-import', { itemId: w.id, do: what }, OVERVIEW_ANSWER_WAIT_MS);
             const out = readImportAskOutcome(r, readImportAskWritten) ?? { ok: false, text: strings.busy.mainWindowSilent, retry: true, tone: 'danger' };
+            if (out.ok || out.gone) s.waiting = s.waiting.filter(x => x.id !== w.id);
+            return out;
+        },
+        // Things deleted in the app earlier (`waiting.deleted`): the same way (its toast with Undo is the main window's).
+        async readDeletedAskItem(_s: LiveSession, w: LiveWaiting): Promise<ImportAskOutcome<DeletedAskPreview>> {
+            const r = await port.ask('waiting-deleted', { itemId: w.id, do: 'preview' }, OVERVIEW_ANSWER_WAIT_MS);
+            return readImportAskOutcome(r, sanitizeDeletedAskPreview) ?? { ok: false, text: strings.busy.mainWindowSilent, retry: true, tone: 'danger' };
+        },
+        async writeDeletedAskAnswer(this: UIClass, s: LiveSession, w: LiveWaiting, answer: DeletedAskAnswer): Promise<ImportAskOutcome<DeletedAskWritten>> {
+            const args = answer.do === 'take' ? { itemId: w.id, do: 'take' as const, items: answer.items } : { itemId: w.id, do: 'keep' as const };
+            const r = await port.ask('waiting-deleted', args, OVERVIEW_ANSWER_WAIT_MS);
+            const out = readImportAskOutcome(r, readDeletedAskWritten) ?? { ok: false, text: strings.busy.mainWindowSilent, retry: true, tone: 'danger' };
             if (out.ok || out.gone) s.waiting = s.waiting.filter(x => x.id !== w.id);
             return out;
         },

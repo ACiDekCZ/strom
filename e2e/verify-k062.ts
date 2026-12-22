@@ -104,6 +104,20 @@ export function k062Tests(test: Test): void {
             expect(verify.posts.filter(p => !p.body.dry)).toEqual([{ route: 'verify', body: { person: 'P0003', again: true } }]);
         });
 
+        test('a fact whose number another fact has too (`shared-number`): said so, without a box, not in what is verified', async ({ page }) => {
+            await setup(page, {
+                seen: true,
+                facts: [{ fact: 'P0003.N', kind: 'NAME', how: 'read', record: RECORD }, { fact: 'E0014', kind: 'BURI', how: 'search' }],
+                left: [{ fact: 'E0013', kind: 'DEAT', why: 'shared-number' as never }],
+            });
+            await card(page, 'Jan').locator('.name').click();
+            const dialog = await openPreview(page);
+            const death = row(dialog, 'Death');
+            await expect(death.locator('.vfy-row-sub')).toHaveText('not verified: another fact has the same number in the research');
+            await expect(death.locator('.vfy-check')).toHaveCount(0);
+            await expect(dialog.locator('[data-vfy="start"]')).toContainText('Verify (2)');
+        });
+
         test('the default start asks for the person without `again`: the research leaves the proven and seen ones out', async ({ page }) => {
             const verify = await setup(page, {
                 seen: true,

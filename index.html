@@ -28703,6 +28703,18 @@
         .research-overview__import-meaning { color: var(--text-light); font-size: 12.5px; }
         .research-overview__import-help { font-size: inherit; white-space: nowrap; }
         .research-overview__import-actions .live-waiting-answer { max-width: 100%; white-space: normal; text-align: center; }
+        /* "Deleted in the app, still in the research" (1222): a box at each, the list scrolling on its own; long names wrap. */
+        .research-overview__deleted-ask, .research-overview__deleted-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13.5px; }
+        .research-overview__deleted-ask p, .research-overview__deleted-rest { margin: 0; overflow-wrap: anywhere; }
+        .research-overview__deleted-list { list-style: none; margin: 0; padding: 0 10px; max-height: 340px; overflow-y: auto; border-radius: var(--r-sm); background: var(--surface-2); }
+        .research-overview__deleted-list li + li { border-top: 1px solid var(--border); }
+        .research-overview__deleted-item, .research-overview__deleted-all { display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
+        .research-overview__deleted-item { padding: 8px 0; }
+        .research-overview__deleted-all { padding: 2px 10px; align-self: flex-start; }
+        .research-overview__deleted-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+        .research-overview__deleted-meta { color: var(--text-light); font-size: 12px; }
+        .research-overview__deleted-rest { font-size: 12.5px; line-height: 1.5; }
+        .research-overview__deleted-more { align-self: flex-start; }
         /* An open item (spec 105 U4 §3): its text whole in the row (no clamp, not even sideways), not again in the body. */
         .research-overview__waiting-item.is-open .research-overview__waiting-what { display: block; -webkit-line-clamp: unset; overflow: visible; }
         /* "Waiting on": the research's whole instruction in a framed block, clamped at 10 lines with "more" (3 sideways). */
@@ -42104,6 +42116,7 @@
             display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; margin: 0; box-sizing: border-box;
             cursor: pointer; color: var(--text); font-size: inherit; font-weight: inherit;
         }
+        .vfy-modal .vfy-row--said { cursor: default; }
         .vfy-row input, .vfy-opt input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
         .vfy-row-main, .vfy-opt-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
         .vfy-row-title, .vfy-opt-title { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -42195,7 +42208,7 @@
             .vfy-modal .vfy-foot { padding: 8px 16px 10px; }
         }
         @media (hover: hover) {
-            .vfy-row:hover .vfy-row-title, .vfy-opt:hover .vfy-opt-title { color: var(--primary); }
+            .vfy-row:not(.vfy-row--said):hover .vfy-row-title, .vfy-opt:hover .vfy-opt-title { color: var(--primary); }
             button.vfy-sec-row:hover { background: var(--surface-2); }
         }
         /* Lists of people (spec 084 §2, §15, §16; src/ui/person-lists-ui.ts): the overview on the left,

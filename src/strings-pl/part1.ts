@@ -1134,6 +1134,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         kindOther: 'Inna dana',
         nameAtPerson: 'Imię w karcie osoby ›',
         provenAgain: 'już udokumentowane · przeczytać ponownie',
+        sharedNumber: 'nie do sprawdzenia: ten sam numer ma w badaniu także inna informacja',
         seenAt: (d: string, kept: boolean) => (kept ? `sprawdzono ${d}: pozostaje` : `sprawdzono ${d}: udokumentowane`),
         readAgain: 'przeczytać ponownie',
         nameRow: 'Imię: zweryfikować przy imieniu ›',

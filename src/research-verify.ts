@@ -174,11 +174,14 @@ export interface VerifySeen {
     reason?: string;
 }
 
-/** A fact /verify {person|family} left out (`verify.seen`): proven, or verified already over the same records. */
+/**
+ * A fact /verify {person|family} left out (`verify.seen`): proven, or verified already over the same records; or its
+ * number is another fact's too (`shared-number`): left out always, `again` or not, until each has a number of its own.
+ */
 export interface VerifyLeft {
     fact: string;
     kind: string;
-    why: 'proven' | 'seen';
+    why: 'proven' | 'seen' | 'shared-number';
     /** Its last verification by the research (absent: proven otherwise). */
     seen?: VerifySeen;
     record?: VerifyRecord;
@@ -367,7 +370,7 @@ export function verifyReply(status: number, body: unknown): VerifyResult {
             const o = asRecord(f);
             const fact = researchBridgeFactRef(o?.fact);
             const kind = typeof o?.kind === 'string' && /^[A-Z_][A-Z0-9_]{0,30}$/.test(o.kind) ? o.kind : '';
-            if (!fact || !kind || (o?.why !== 'proven' && o?.why !== 'seen')) continue;
+            if (!fact || !kind || (o?.why !== 'proven' && o?.why !== 'seen' && o?.why !== 'shared-number')) continue;
             if (facts.some(x => x.fact === fact) || left.some(x => x.fact === fact)) continue;
             const seen = seenOf(o.seen);
             const record = recordOf(o.record);

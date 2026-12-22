@@ -234,9 +234,10 @@ export interface PersonPreviewPlanRow {
      * `ask`: unverified, checked; `proven`: proven already ("already proven · read
      * again"), not checked; `seen`: verified already over the same records, its
      * last result and day, not checked; `name`: a name the research left out of
-     * the answer (an older one): a link to the name's own "Verify", no checkbox.
+     * the answer (an older one): a link to the name's own "Verify", no checkbox;
+     * `shared`: its number is another fact's too: only said, it cannot be verified.
      */
-    state: 'ask' | 'proven' | 'seen' | 'name';
+    state: 'ask' | 'proven' | 'seen' | 'name' | 'shared';
     how: VerifyFact['how'];
     record?: VerifyFact['record'];
     /** The research's last verification (`seen` rows, and `proven` ones it said it for). */
@@ -262,7 +263,7 @@ export interface PersonPreviewPlan {
  * out (`left`, research 1.40.0) unchecked, proven ones and seen ones with
  * their last result; a name the tree counts (`ask`, personVerifyAskFacts)
  * that the answer has nowhere gets the row of a link to the name. `count`
- * holds every row but the proven ones.
+ * holds every row but the proven ones and those of a shared number.
  */
 export function personPreviewPlan(answer: { facts: readonly VerifyFact[]; left?: readonly VerifyLeft[] },
     local: { eid: string | null; step: ReliabilityStepName | null }[], ask: readonly { eid: string | null; kind: string | null }[]): PersonPreviewPlan {
@@ -279,6 +280,10 @@ export function personPreviewPlan(answer: { facts: readonly VerifyFact[]; left?:
     }
     for (const f of answer.left ?? []) {
         if (!PERSON_VERIFY_KINDS.has(f.kind) || rows.some(r => r.eid === f.fact)) continue;
+        if (f.why === 'shared-number') {
+            rows.push({ eid: f.fact, kind: f.kind, state: 'shared', how: 'read', on: false, left: true });
+            continue;
+        }
         const proven = f.why === 'proven' || stepOf.get(f.fact) === 'proven';
         rows.push({
             eid: f.fact, kind: f.kind, state: proven ? 'proven' : 'seen', how: f.record ? 'read' : 'search',
@@ -291,7 +296,7 @@ export function personPreviewPlan(answer: { facts: readonly VerifyFact[]; left?:
     }
     // The name first, as the research says it (its rows in the order of the person card).
     rows.sort((a, b) => Number(b.kind === 'NAME') - Number(a.kind === 'NAME'));
-    return { rows, count: rows.filter(r => r.state !== 'proven').length, others: facts.length < answer.facts.length };
+    return { rows, count: rows.filter(r => r.state !== 'proven' && r.state !== 'shared').length, others: facts.length < answer.facts.length };
 }
 
 /** A person's count for "Verify facts (N)" and "Verifying · N" from the offers of their facts. */

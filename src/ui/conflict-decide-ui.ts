@@ -26,7 +26,7 @@ import {
 } from '../research-link.js';
 import { keepTreeOwn } from '../research-keep.js';
 import { storedResearchBridge, researchAutoState, researchConflictSides } from '../research-device.js';
-import { conflictDeviceWords, conflictKeepWords, type ConflictDeviceWords } from '../conflict-devices.js';
+import { conflictDeviceWords, conflictKeepWords, goneWhatWord, type ConflictDeviceWords } from '../conflict-devices.js';
 import { diffValues } from '../research-changes.js';
 import { conflictSides, DecideResult, DECIDE_HERE_FEATURE } from '../research-decide.js';
 import { herePairingFor } from '../research-here.js';
@@ -111,7 +111,9 @@ let versionFailed = '';
 /** "N more changes" per conflict, with what it was counted from. */
 const takeCounts = new Map<string, { key: string; n: number }>();
 /** Conflicts known to ask about something deleted here (stateKey): a decided one waits no more, its card says it still. */
-const goneAsks = new Set<string>();
+const goneAsks = new Map<string, string>();
+/** Conflicts known to be of a value an older window of the app sent over a newer one (stateKey), kept the same way. */
+const olderAsks = new Set<string>();
 
 function esc(text: string): string {
     return text
@@ -190,21 +192,48 @@ function parentsHtml(names: readonly string[]): string {
         ? esc(n) : `<span class="prc-name">${esc(n)}</span>`).join(' + ');
 }
 
+/** The open conflicts among `conflicts` by their numbers: what the open dialog was drawn with (a new one: drawn again). */
+export function openConflictRefs(conflicts: readonly ResearchConflict[]): string {
+    return conflicts.filter(c => c.status === 'open').map(c => researchConflictRef(c.id) ?? '').filter(Boolean).join(' ');
+}
+
 export const conflictDecideMethods = uiModule({
     /**
      * This conflict asks about something deleted in the app (not a person): the tree file does not say so, the
      * research's waiting item of the same number does (`gone`).
      */
     researchConflictGone(c: Pick<ResearchConflict, 'id'> | null | undefined): boolean {
+        return this.researchConflictAsk(c) === 'gone';
+    },
+
+    /** This conflict is of a value an older window of the app sent over a newer one (its waiting item's `older`). */
+    researchConflictOlder(c: Pick<ResearchConflict, 'id'> | null | undefined): boolean {
+        return this.researchConflictAsk(c) === 'older';
+    },
+
+    /** What the conflict's waiting item says of it, remembered once said: a deletion, an older window's value, or neither. */
+    researchConflictAsk(c: Pick<ResearchConflict, 'id'> | null | undefined): 'gone' | 'older' | null {
         const id = c ? researchConflictRef(c.id) : null;
-        if (!id) return false;
+        if (!id) return null;
         const key = stateKey(id);
-        if (goneAsks.has(key)) return true;
+        if (goneAsks.has(key)) return 'gone';
+        if (olderAsks.has(key)) return 'older';
         const rid = this.activeResearchId();
         const waiting = rid ? (this.researchStatusOf(rid) ?? lastBridgeStatus(rid))?.waiting : undefined;
-        if (!waiting?.some(w => w.conflict?.gone && researchConflictRef(w.id) === id)) return false;
-        goneAsks.add(key);
-        return true;
+        const said = waiting?.find(w => w.conflict && researchConflictRef(w.id) === id)?.conflict;
+        if (said?.gone) {
+            goneAsks.set(key, said.gone);
+            return 'gone';
+        }
+        if (!said?.older) return null;
+        olderAsks.add(key);
+        return 'older';
+    },
+
+    /** What was deleted here, in words ("Deleted in the app: main citation; …"). */
+    researchConflictGoneLead(c: Pick<ResearchConflict, 'id'>): string {
+        const id = researchConflictRef(c.id);
+        return strings.conflict.goneLead(goneWhatWord(this.researchConflictGone(c) && id ? goneAsks.get(stateKey(id)) : undefined));
     },
 
     /**
@@ -216,6 +245,8 @@ export const conflictDecideMethods = uiModule({
         if (!own.some(x => x.id === c.id && x.status === 'open')) return false;
         if (this.researchConflictGone(c)) return true;
         const sides = conflictSides(c);
+        // An older window's value taken: a tree with the newer one takes it over from the research's version.
+        if (sides && this.researchConflictOlder(c)) return sideText(c, sides.user) !== this.researchConflictValueNow(personId, c);
         return !!sides && !sides.user.value.trim() && !!this.researchConflictValueNow(personId, c);
     },
 
@@ -565,7 +596,7 @@ export const conflictDecideMethods = uiModule({
     researchConflictDevices(c: ResearchConflict): ConflictDeviceWords | null {
         const id = researchConflictRef(c.id);
         const treeId = this.researchSyncLink()?.treeId ?? DataManager.getCurrentTreeId();
-        if (!id || !treeId || c.kind === 'import' || c.kind === 'user') return null;
+        if (!id || !treeId || c.kind === 'import' || c.kind === 'user' || this.researchConflictOlder(c)) return null;
         return conflictDeviceWords(researchConflictSides(treeId, id), undefined, inDeviceMode() ? deviceComputerName() : '');
     },
 
@@ -1049,6 +1080,8 @@ export const conflictDecideMethods = uiModule({
         const sideTimes = this.researchConflictSideTimes(c, devices);
         // A child's parents (FAMC) and a person removed on one side (PERSON): their own words (spec 174 U4 §1, §2).
         const shape = conflictShape(c, this.researchConflictGone(c));
+        // A value an older window sent over a newer one: the window's and the newer one, by their own words.
+        const older = shape === 'value' && !kind && this.researchConflictOlder(c);
         const shield = shape === 'value' || shape === 'gone' ? null : conflictShield();
         const data = DataManager.getData();
         const child = shape === 'parents' ? personByRef(c.child) : null;
@@ -1059,7 +1092,7 @@ export const conflictDecideMethods = uiModule({
             : shape === 'person' ? k.personHead : researchConflictTitle(c);
         const pickName = `prc-pick-${id}`;
         const kindLine = view.body !== 'sides' ? '' : kind ? `<p class="prc-kind">${esc(kind === 'import' ? o.proposeImport : o.proposeUser)}.</p>`
-            : shape === 'gone' ? `<p class="prc-kind">${esc(k.goneLead)}</p>` : '';
+            : shape === 'gone' ? `<p class="prc-kind">${esc(this.researchConflictGoneLead(c))}</p>` : older ? `<p class="prc-kind">${esc(k.olderLead)}</p>` : '';
 
         const tag = view.tag === 'busy'
             ? `<span class="person-research-open-tag prc-tag prc-tag--busy"><i class="busy-spin s12" aria-hidden="true"></i>${esc(k.busyTag)}</span>`
@@ -1132,6 +1165,7 @@ export const conflictDecideMethods = uiModule({
                 const pickWords = shape === 'parents' ? (which === 'user' ? k.keepParents : k.takeParents)
                     : shape === 'person' ? (keepTake === which ? k.keepPerson : k.deletePerson)
                     : shape === 'gone' ? (which === 'user' ? k.goneRemove : k.goneKeep)
+                    : older ? (which === 'user' ? k.olderTake : k.olderKeep)
                     : keepWords ?? (which === 'user' ? k.keep : k.take);
                 let choice = '';
                 if (kind) {
@@ -1147,7 +1181,7 @@ export const conflictDecideMethods = uiModule({
                         ? `<i class="busy-spin" aria-hidden="true"></i>${esc(k.busy)}`
                         : esc(pickWords)}</button>`;
                 } else if (view.choices === 'links') {
-                    const label = shape === 'gone' ? pickWords : keepWords ?? (which === 'user' ? k.keepLink : k.takeLink);
+                    const label = shape === 'gone' || older ? pickWords : keepWords ?? (which === 'user' ? k.keepLink : k.takeLink);
                     // The showcase (spec 143 K4.1): greyed with its mark, a click says why.
                     const sc = showcaseOffAttrs('conflict', label, view.notes ? noteId : '');
                     choice = `<button type="button" class="prc-choice" data-conflict="${esc(id)}" data-do="decide" data-take="${which}" data-focus="choice-${which}"${sc || `${off ? ' disabled' : ''}${view.notes ? ` aria-describedby="${noteId}"` : ''}`}>${researchActionLabel(label, researchLinkMark('conflict', { conflictDo: 'decide' }))}</button>`;
@@ -1157,10 +1191,12 @@ export const conflictDecideMethods = uiModule({
                     : shape === 'person'
                         ? (keepTake === which ? (which === 'user' ? k.keepPersonNote : k.keepPersonBackNote) : this.researchPersonDeleteNote(personId))
                     : shape === 'gone' ? (which === 'user' ? k.goneRemoveNote : k.goneKeepNote)
+                    : older && which === 'user' ? k.olderTakeNote
                     : which === 'user' ? (devices ? k.keepNoteFrom(devices.user, devices.research) : k.keepNote) : this.researchConflictTakeNote(c, devices);
                 const note = !kind && view.notes && view.choices !== 'none' ? `<p class="prc-note" id="${noteId}">${esc(noteText)}</p>` : '';
                 const sideLabel = shape === 'person' && v.effect
                     ? (v.effect === 'remove' ? k.sideDeleted : k.sideEdited)
+                    : older ? (which === 'user' ? k.sideOlder : k.sideNewer)
                     : devices ? k.sideFrom(devices[which])
                     : which === 'research' ? (kind ? o.sideProposal : k.sideResearch)
                     : kind === 'import' ? o.sideImport : kind === 'user' ? o.sideUser : k.sideApp;
@@ -1245,6 +1281,24 @@ export const conflictDecideMethods = uiModule({
             && this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === row.dataset.decided)?.status === 'open');
         if (reopened) {
             this.showPersonResearchDialog(personId, { conflict: reopened.dataset.decided });
+            return;
+        }
+        // A conflict that came while the dialog is open (just sent, or its version just read) has no card yet: the
+        // dialog is drawn again with it, the reader's place, the keyboard and what was typed staying.
+        const had = new Set((dialog.dataset.openConflicts ?? '').split(' '));
+        if (openConflictRefs(this.researchConflictsShown(personId)).split(' ').some(id => id && !had.has(id))) {
+            const top = dialog.querySelector<HTMLElement>('.modal-content')?.scrollTop ?? 0;
+            const at = dialog.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+            const card = at?.closest<HTMLElement>('[data-conflict-card]')?.dataset.conflictCard;
+            const key = at?.dataset.focus;
+            const caret = at instanceof HTMLTextAreaElement ? [at.selectionStart, at.selectionEnd] as const : null;
+            this.showPersonResearchDialog(personId);
+            const next = document.getElementById(DIALOG_ID);
+            const back = card && key ? next?.querySelector<HTMLElement>(`[data-conflict-card="${CSS.escape(card)}"] [data-focus="${key}"]:not(:disabled)`) : null;
+            back?.focus({ preventScroll: true });
+            if (caret && back instanceof HTMLTextAreaElement) back.setSelectionRange(caret[0], caret[1]);
+            const scroller = next?.querySelector<HTMLElement>('.modal-content');
+            if (scroller) scroller.scrollTop = top;
             return;
         }
         const sel = conflictId

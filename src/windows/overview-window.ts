@@ -28,6 +28,7 @@ import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
 import type { LiveSession, OverviewViewing } from '../ui/research-ui.js';
 import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, type QueueTaskKind, type ResearchLinkAction } from '../research-link.js';
 import type { AsideDo } from '../research-aside.js';
+import { deletedAskAnswer } from '../research-deleted-ask.js';
 import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-write.js';
 import { queueQuery, type QueueFilter } from '../research-queue-pages.js';
 import { sanitizeQueueBulkRequest, type QueueBulkRequest } from '../research-queue-bulk.js';
@@ -511,6 +512,11 @@ export type OverviewAction =
      * through its bridge (answered: ImportAskOutcome; the main window says the answer in its toast).
      */
     | { action: 'waiting-import'; args: { itemId: string; do: 'preview' | 'import' | 'own' } }
+    /**
+     * Things deleted in the app earlier (`waiting.deleted`): their list read, or the decision written, by the main
+     * window through its bridge (answered: ImportAskOutcome; the main window's toast says it, with Undo).
+     */
+    | { action: 'waiting-deleted'; args: { itemId: string; do: 'preview' | 'keep' } | { itemId: string; do: 'take'; items: string[] } }
     /** Ask the research (its terminal) to decide a hypothesis of "Awaiting action". */
     | { action: 'hypothesis-ask'; args: { hypothesisId: string; do: 'decide' | 'abandon' | 'keep-open'; variant?: string } }
     /** "Accept proposals (n)". */
@@ -574,7 +580,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'suggest-create', 'suggest-close', 'suggest-reopen', 'suggest-edit', 'suggest-all', 'suggest-toggle', 'suggest-closed-toggle',
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
-    'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
+    'waiting-import', 'waiting-deleted', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
     'review',
 ] as const satisfies readonly OverviewActionId[];
@@ -811,6 +817,13 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         }
         case 'waiting-import':
             return str(a.itemId) && (a.do === 'preview' || a.do === 'import' || a.do === 'own') ? { action, args: { itemId: a.itemId, do: a.do } } : null;
+        case 'waiting-deleted': {
+            if (!str(a.itemId)) return null;
+            if (a.do === 'preview') return { action, args: { itemId: a.itemId, do: 'preview' } };
+            const answer = a.do === 'undo' ? null : deletedAskAnswer(a.do, a.items);
+            if (!answer || answer.do === 'undo') return null;
+            return { action, args: answer.do === 'take' ? { itemId: a.itemId, do: 'take', items: answer.items } : { itemId: a.itemId, do: 'keep' } };
+        }
         case 'waiting-file':
             return str(a.itemId) && isFile(a.file) ? { action, args: { itemId: a.itemId, file: a.file } } : null;
         case 'hypothesis-ask': {

@@ -3525,6 +3525,8 @@ export interface ResearchSend {
 export interface ResearchBase {
     head: string;
     fingerprint: string;
+    /** The last send the data surely hold (`_STROM_BASE R…`, TreeManager.dataCopyOf); absent: not known. Never compared. */
+    copy?: string;
 }
 
 /** Index of all trees */

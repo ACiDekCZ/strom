@@ -183,6 +183,11 @@ interface StoredResearchBase extends ResearchBase {
     at: number;
 }
 
+/** A tree's base as it is stored with the data. */
+function storedBaseOf(researchId: string, base: ResearchBase): StoredResearchBase {
+    return { researchId, head: base.head, fingerprint: base.fingerprint, ...(base.copy ? { copy: base.copy } : {}), at: Date.now() };
+}
+
 function sameBase(a: ResearchBase | null, b: ResearchBase | null): boolean {
     return (a?.head ?? null) === (b?.head ?? null) && (a?.fingerprint ?? null) === (b?.fingerprint ?? null);
 }
@@ -1696,7 +1701,7 @@ class TreeManagerClass {
             // parts and view state go in the same transaction.
             const writes: { store: 'trees'; key: string; value: unknown }[] = [{ store: 'trees', key: id, value: record }];
             if (base && link) {
-                writes.push({ store: 'trees', key: researchBaseKey(id), value: { researchId: link.id, head: base.head, fingerprint: base.fingerprint, at: Date.now() } satisfies StoredResearchBase });
+                writes.push({ store: 'trees', key: researchBaseKey(id), value: storedBaseOf(link.id, base) });
             }
             await StorageManager.setTogether(writes, [{ store: 'trees', key: treeSideRange(id) }]);
             this.partsTrees.delete(id);
@@ -1708,7 +1713,7 @@ class TreeManagerClass {
             await StorageManager.set('trees', id, record);
             return;
         }
-        const stored: StoredResearchBase = { researchId: link.id, head: base.head, fingerprint: base.fingerprint, at: Date.now() };
+        const stored = storedBaseOf(link.id, base);
         if (typeof StorageManager.setTogether === 'function') {
             await StorageManager.setTogether([
                 { store: 'trees', key: id, value: record },
@@ -1819,7 +1824,7 @@ class TreeManagerClass {
             writes.push({ store: 'trees', key: partsHeadKey(id), value: head });
             const link = this.index.trees.find(t => t.id === id)?.research;
             if (base && link) {
-                writes.push({ store: 'trees', key: researchBaseKey(id), value: { researchId: link.id, head: base.head, fingerprint: base.fingerprint, at: Date.now() } satisfies StoredResearchBase });
+                writes.push({ store: 'trees', key: researchBaseKey(id), value: storedBaseOf(link.id, base) });
             }
             const deletes: { store: 'trees'; key: string }[] = [{ store: 'trees', key: id }, { store: 'trees', key: viewStateKey(id) }];
             for (let k = split.parts.length; k < (storedHead?.parts ?? 0); k++) deletes.push({ store: 'trees', key: partKey(id, k) });
@@ -1925,7 +1930,40 @@ class TreeManagerClass {
     /** The research base of a tree as this window's link has it, or null (no link). */
     researchBaseOf(id: TreeId): ResearchBase | null {
         const link = this.index.trees.find(t => t.id === id)?.research;
-        return link ? { head: link.head ?? '', fingerprint: link.fingerprint ?? '' } : null;
+        const copy = this.dataCopies.get(id);
+        return link ? { head: link.head ?? '', fingerprint: link.fingerprint ?? '', ...(copy ? { copy } : {}) } : null;
+    }
+
+    /**
+     * The last send of each tree that the data in this window surely hold: sent from here, or read with the data
+     * stored after it. The mark kept with the tree (ResearchAutoState.lastCopy) is every window's; one that did not
+     * read the data again after another window's send still has the values from before it, and says so (`_STROM_BASE`).
+     */
+    private dataCopies = new Map<TreeId, string>();
+
+    /**
+     * The send a tree's data hold: this window's for the tree open here, for any other the one stored with its data
+     * (what goes of such a tree is read from the storage). '' = not known.
+     */
+    async dataCopyOf(id: TreeId, open: boolean): Promise<string> {
+        if (open) return this.dataCopies.get(id) ?? '';
+        const link = this.index.trees.find(t => t.id === id)?.research;
+        const stored = await StorageManager.get<StoredResearchBase>('trees', researchBaseKey(id)).catch(() => null);
+        return link && stored?.researchId === link.id && typeof stored.copy === 'string' ? stored.copy : '';
+    }
+
+    /** The research took in this window's copy of the tree as `intake`: noted here and with the stored data (those were stored before it went). */
+    async noteDataCopy(id: TreeId, intake: string): Promise<void> {
+        if (!intake) return;
+        this.dataCopies.set(id, intake);
+        if (isTreeStale(id)) return;
+        await this.flush(id);
+        const link = this.index.trees.find(t => t.id === id)?.research;
+        const stored = await StorageManager.get<StoredResearchBase>('trees', researchBaseKey(id)).catch(() => null);
+        // Another window stored the tree meanwhile: what lies there is that one's.
+        if (!link || !stored || stored.researchId !== link.id || stored.copy === intake || isTreeStale(id)) return;
+        await StorageManager.set('trees', researchBaseKey(id), { ...stored, copy: intake })
+            .catch(err => console.warn('The send the tree holds could not be stored with it', id, err));
     }
 
     /**
@@ -1950,7 +1988,11 @@ class TreeManagerClass {
         const link = this.index.trees.find(t => t.id === id)?.research;
         if (!link || !kept || kept.id !== link.id || !kept.head) return null;
         const lastCopy = researchAutoState(id).lastCopy;
-        if (kept.since) patchResearchAutoState(id, { lastCopy: { intake: kept.since, base: kept.head } });
+        if (kept.since) {
+            patchResearchAutoState(id, { lastCopy: { intake: kept.since, base: kept.head } });
+            // The data put back hold that copy, on purpose: no older window.
+            this.dataCopies.set(id, kept.since);
+        }
         else if (lastCopy?.base === kept.head) patchResearchAutoState(id, { lastCopy: undefined });
         return { head: kept.head, fingerprint: kept.fingerprint };
     }
@@ -1986,12 +2028,14 @@ class TreeManagerClass {
         // to, and the base stored before it must not take that back.
         await this.flush(id);
         const link = this.index.trees.find(t => t.id === id)?.research;
+        this.dataCopies.delete(id);
         if (!link) return;
         let stored: StoredResearchBase | null = null;
         try {
             stored = await StorageManager.get<StoredResearchBase>('trees', researchBaseKey(id));
         } catch { return; }
         if (!stored || stored.researchId !== link.id) return;
+        if (typeof stored.copy === 'string' && stored.copy) this.dataCopies.set(id, stored.copy);
         const base = { head: stored.head ?? '', fingerprint: stored.fingerprint ?? '' };
         this.storedBases.set(id, { researchId: stored.researchId, ...base });
         if (sameBase(this.researchBaseOf(id), base)) return;

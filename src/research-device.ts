@@ -134,7 +134,12 @@ export function noteResearchWaiting(
             id: w.id, what: w.what, at: w.at, kind: w.kind, section: w.section, ...(w.group ? { group: w.group } : {}),
             ...(w.order !== undefined ? { order: w.order } : {}), ...w.importAsk,
         }] : []));
-        const kept = items.filter(w => w.kind !== 'aside' && w.kind !== 'import').map(w => ({
+        // Things deleted here earlier (`waiting.deleted`): the same.
+        const deleted = items.flatMap(w => (w.kind === 'deleted' && w.deletedAsk ? [{
+            id: w.id, what: w.what, at: w.at, kind: w.kind, section: w.section, ...(w.group ? { group: w.group } : {}),
+            ...(w.order !== undefined ? { order: w.order } : {}), count: w.deletedAsk.count,
+        }] : []));
+        const kept = items.filter(w => w.kind !== 'aside' && w.kind !== 'import' && w.kind !== 'deleted').map(w => ({
             id: w.id, what: w.what, at: w.at, ...(w.person ? { person: w.person } : {}),
             // Everyone the task is about (spec 150 K2.2): the card's ! lights them without following too (1209 N1).
             ...(w.personIds?.length ? { personIds: w.personIds } : {}),
@@ -152,9 +157,10 @@ export function noteResearchWaiting(
             } : {}),
         }));
         localStorage.setItem(WAITING_KEY + researchId, JSON.stringify({
-            items: [...kept, ...imports],
+            items: [...kept, ...imports, ...deleted],
             ...(aside.length > 0 ? { aside } : {}),
             ...(imports.length > 0 ? { imports: true } : {}),
+            ...(deleted.length > 0 ? { deleted: true } : {}),
             ...(groups ? { groups: true } : {}),
             at: new Date().toISOString(),
             ...(extra.update ? { update: extra.update } : {}),
@@ -181,11 +187,11 @@ export function storedResearchWaiting(researchId: string, now = Date.now()): Sto
     try {
         const raw = localStorage.getItem(WAITING_KEY + researchId);
         if (!raw) return null;
-        const parsed = JSON.parse(raw) as { items?: unknown; aside?: unknown; groups?: unknown; imports?: unknown; at?: unknown; update?: unknown; busy?: unknown; lastIntake?: unknown; suggest?: unknown };
+        const parsed = JSON.parse(raw) as { items?: unknown; aside?: unknown; groups?: unknown; imports?: unknown; deleted?: unknown; at?: unknown; update?: unknown; busy?: unknown; lastIntake?: unknown; suggest?: unknown };
         const at = typeof parsed.at === 'string' ? Date.parse(parsed.at) : NaN;
         if (!Number.isFinite(at) || now - at > WAITING_MAX_AGE_MS) return null;
         return {
-            items: [...sanitizeWaiting(parsed.items, parsed.groups === true, false, false, false, false, parsed.imports === true), ...asideWaiting({ aside: sanitizeBooksAside(parsed.aside) })],
+            items: [...sanitizeWaiting(parsed.items, parsed.groups === true, false, false, false, false, parsed.imports === true, false, false, parsed.deleted === true), ...asideWaiting({ aside: sanitizeBooksAside(parsed.aside) })],
             at,
             update: sanitizeUpdate(parsed.update),
             ...(sanitizeBusy(parsed.busy) ? { busy: sanitizeBusy(parsed.busy)! } : {}),
