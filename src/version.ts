@@ -261,15 +261,18 @@
  *   HouseUserData.topView / topViewSource, portraitSource.view 'street' and
  *   .taken. The betas of 3.39.0 up to beta.16 drop them on a re-save; no
  *   release of the app ever did.
- *   Within v32 (spec 196 K5.1, 3.40.0, no bump): LifeEventType 'exhumation'.
- *   An older app (checked on 3.39.0) keeps such events whole on a re-save:
- *   migrateData and cleanEventShares never filter events by type; it only
- *   shows the event without a type name, and its GEDCOM export writes it as
- *   `1 EVEN` without `2 TYPE` (the kind is lost there, the date and place
- *   stay). This app writes `1 EVEN` + `2 TYPE Exhumation` (any UI language),
+ * - v33: the exhumation as a kind of a life event (spec 196 K5.1,
+ *   LifeEventType 'exhumation') and the rows of the research's holders and
+ *   residents taken into the tree (spec 145 T34 §3, HouseUserData.links).
+ *   Additive: a tree of v32 reads unchanged, nothing is rewritten. 3.39.0
+ *   (data v32) cannot open the page nor the edit dialog of a person with an
+ *   exhumation (an unknown kind of an event ends in an error) and drops the
+ *   links on its next save, so the bump makes it warn first and open such a
+ *   tree read-only. The betas of 3.40.0 up to beta.8 wrote both under v32.
+ *   In GEDCOM the event is `1 EVEN` + `2 TYPE Exhumation` (any UI language),
  *   which an older app and the research read as a custom event.
  */
-export const STROM_DATA_VERSION = 32;
+export const STROM_DATA_VERSION = 33;
 
 /**
  * Current app version, shown in the About dialog and stamped into exports.

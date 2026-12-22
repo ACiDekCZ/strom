@@ -2362,7 +2362,7 @@ export interface HouseUserData {
      * Rows of the research's holders and residents taken into the tree (spec 145 T34 §3, "Add to the tree…"): by the
      * row's id, the person of the tree it is and the relation chosen to the hypothesis' person (`none`: only lived in
      * the house). The row is that person in the app and in outputs at once; the research hears of it once the person
-     * has its research id (`POST /houses/resident`). Optional, no data version.
+     * has its research id (`POST /houses/resident`). Optional, since data version 33 (3.39 would drop it on a save).
      */
     links?: Record<string, HouseRowLink>;
 }

@@ -360,6 +360,22 @@ describe('back to one record', () => {
         expect(rec.personLists?.[0].alert?.on).toBe(true);
     });
 
+    it('the way back keeps v33 with an exhumation or a row of a house linked to a person: 3.39 opens it read-only instead of failing on it or dropping it (1222)', async () => {
+        for (const kind of ['exhumation', 'links'] as const) {
+            limits(100, 60, 20);
+            const data = bigTree(150);
+            const pid = Object.keys(data.persons)[0] as PersonId;
+            if (kind === 'exhumation') data.persons[pid].events = [{ id: 'ev1', type: 'exhumation', date: '1951' }];
+            else data.houses = { 'bělokamen|16': { links: { r1: { person: pid, relation: 'none' } } } };
+            await save(data);
+            expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+            const rec = st('trees').get('t1') as StromData;
+            expect(rec.version, kind).toBe(33);
+            if (kind === 'exhumation') expect(rec.persons[pid].events).toEqual([{ id: 'ev1', type: 'exhumation', date: '1951' }]);
+            else expect(rec.houses?.['bělokamen|16']?.links).toEqual({ r1: { person: pid, relation: 'none' } });
+        }
+    });
+
     it('without its backup the tree stays in parts, nothing written', async () => {
         limits(100, 60, 20);
         await save(bigTree(150));

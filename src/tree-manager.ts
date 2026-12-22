@@ -1796,8 +1796,9 @@ class TreeManagerClass {
      * record again, whatever its size, so an older app on this device reads
      * it. The data are those of the version before parts, and the record is
      * stamped so (an older app opens and edits it), also data of v30 that keep
-     * no kind of a form of the name, of v31 without a house's portrait and of
-     * v32 without a list's highlight (then as v31 or older); data using what a newer version brought
+     * no kind of a form of the name, of v31 without a house's portrait, of
+     * v32 without a list's highlight and of v33 without an exhumation and a row of a house linked to a person
+     * (then as v32 or older); data using what a newer version brought
      * keep their version (the older app opens the tree read-only instead of
      * dropping it on its next save). Its next save here
      * splits a big tree again, with its backup. A backup of the tree as
@@ -1822,6 +1823,10 @@ class TreeManagerClass {
             || h.portraitSource !== undefined || h.portraitOff !== undefined || h.topView !== undefined));
         // A list's highlight or its people's notes (v32, spec 189): an older app would drop them on a change of the list.
         const highlights = (data.personLists ?? []).some(l => !!l && (l.alert !== undefined || l.personNotes !== undefined));
+        // An exhumation (3.39 fails on it) or a row of a house linked to a person (3.39 would drop it): v33.
+        const exhumed = Object.values(data.persons ?? {}).some(p => p?.events?.some(e => e?.type === 'exhumation'));
+        const linked = Object.values(data.houses ?? {}).some(h => !!h?.links && Object.keys(h.links).length > 0);
+        if (data.version === 33 && !exhumed && !linked) data.version = 32;
         if (data.version === 32 && !highlights) data.version = 31;
         if (data.version === 31 && !portraits) data.version = 30;
         if (data.version === PARTS_DATA_VERSION || (data.version === 30 && !kinds)) data.version = PARTS_DATA_VERSION - 1;

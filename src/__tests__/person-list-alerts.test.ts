@@ -51,8 +51,8 @@ function family(lists: PersonList[]): StromData {
 }
 
 describe('the highlight as stored (data version 32)', () => {
-    it('is version 32', () => {
-        expect(STROM_DATA_VERSION).toBe(32);
+    it('is in version 32', () => {
+        expect(STROM_DATA_VERSION).toBeGreaterThanOrEqual(32);
     });
 
     it('a load keeps the highlight, the notes of the list\'s people and a newer app\'s fields', () => {
