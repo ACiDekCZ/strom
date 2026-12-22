@@ -627,7 +627,7 @@ export function initWindowControls(reg: WindowRegistry): void {
         void watchScreens();
         restore.start();
     }
-    // A switch from the tree switcher says data-changed, a new or imported tree tree-switched: the tree's id decides.
+    // Every other tree says both data-changed and tree-switched, the open one read again only the first: the tree's id decides.
     const treeMaybeSwitched = (): void => {
         const now = currentTreeId();
         if (now === restoreTree) return;

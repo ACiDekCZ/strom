@@ -1292,12 +1292,11 @@ class DataManagerClass {
         const target = lastImportedId && TreeManager.getTreeMetadata(lastImportedId)
             ? lastImportedId
             : trees.length > 0 ? trees[trees.length - 1].id : null;
-        if (target) {
-            await this.switchTree(target);
+        // The switch says data-changed and tree-switched itself; no tree to open: said here.
+        if (!target || !await this.switchTree(target)) {
+            window.dispatchEvent(new CustomEvent('strom:data-changed'));
+            window.dispatchEvent(new CustomEvent('strom:tree-switched'));
         }
-
-        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('strom:data-changed'));
-        window.dispatchEvent(new CustomEvent('strom:tree-switched'));
         window.dispatchEvent(new CustomEvent('strom:view-mode-exit'));
 
         return { imported, skipped };
@@ -1332,8 +1331,9 @@ class DataManagerClass {
         CrossTree.invalidateCache();
         // Land on a visible imported tree (never activate a hidden one).
         const target = [...ids].reverse().find(id => !TreeManager.getTreeMetadata(id)?.isHidden) ?? null;
-        if (target) await this.switchTree(target);
-        if (typeof window !== 'undefined') {
+        // The switch says data-changed and tree-switched itself; all of them hidden: said here.
+        const opened = target ? await this.switchTree(target) : false;
+        if (!opened && typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('strom:data-changed'));
             window.dispatchEvent(new CustomEvent('strom:tree-switched'));
         }
@@ -1565,6 +1565,7 @@ class DataManagerClass {
         const seq = ++this.switchSeq;
         this.switchingTo = treeId;
         let treeData: StromData | null;
+        let another = false;
         try {
             // Flush pending writes (including the per-tree save queues) before
             // switching (ensure current tree data is persisted)
@@ -1576,6 +1577,7 @@ class DataManagerClass {
             if (seq !== this.switchSeq) return false;
             if (!TreeManager.setActiveTree(treeId)) return false;
             this.rollbackEditSession();   // a dialog staged on the previous tree meanwhile
+            another = this.currentTreeId !== treeId;
             this.currentTreeId = treeId;
             this.data = treeData ? migrateData(treeData) : this.createEmptyData();
             // An older sample tree is known by its content (never sent to a research).
@@ -1599,7 +1601,13 @@ class DataManagerClass {
         // Save last tree if setting is LAST_FOCUSED
         TreeManager.saveLastTree(treeId);
 
-        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('strom:data-changed'));
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('strom:data-changed'));
+            // Another tree than before (not the open one read again): said here, once, for every
+            // way of switching, so what belongs to the tree left goes with it. Callers never add
+            // it. A later switch that already took over says its own.
+            if (another && this.currentTreeId === treeId) window.dispatchEvent(new CustomEvent('strom:tree-switched'));
+        }
         return true;
     }
 

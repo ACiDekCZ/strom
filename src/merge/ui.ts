@@ -1948,7 +1948,6 @@ class MergerUIClass {
             await TreeRenderer.renderAsync();
             getUI().refreshSearch();
             ZoomPan.centerOnFocusWithContext();
-            window.dispatchEvent(new CustomEvent('strom:tree-switched'));
             getUI().closeTreeManagerDialog();
         }
         // An import alone as a new tree: everyone in it is new, nothing to pick out.

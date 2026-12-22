@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { openApp, createFirstPerson, waitForPersist } from './helpers.js';
+import { test, expect, Page } from '@playwright/test';
+import { openApp, createFirstPerson, seedTree, waitForPersist } from './helpers.js';
 
 /**
  * Anniversaries + "on this day": a person whose birthday is today triggers the
@@ -54,16 +54,100 @@ test('the on-this-day card belongs to the open tree and goes when switching tree
     await expect(card).toContainText('Vera');
 
     // Another tree without an anniversary today: the card is not left behind.
-    await page.evaluate(() => {
-        window.Strom.DataManager.createNewTree('Other');
-        window.dispatchEvent(new CustomEvent('strom:tree-switched'));
-    });
+    await page.evaluate(() => { window.Strom.DataManager.createNewTree('Other'); });
     await expect(card).toBeHidden();
 
     // Back in the first tree: already shown today, so it stays away.
     await page.evaluate((id) => window.Strom.UI.switchToTree(id), first);
     await expect(page.locator('.person-card', { hasText: 'Vera' })).toBeVisible();
     await expect(card).toBeHidden();
+});
+
+/**
+ * 1222: whichever way another tree opens, what stood there for the tree left goes with it: the card, the count in
+ * the ⋯ menu, "Undo" of its last change, the offer to add its person's family. Fixed clock, invented data.
+ */
+test.describe('another tree opened leaves nothing of the one before', () => {
+    const UUID = '3f0c9b52-7d1e-4a86-b7c4-52e1a90d6f38';
+    const BRIDGE = 'http://127.0.0.1:5993/0123456789abcdef0123456789abcdef';
+    const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'ETag, X-Strom-Head' };
+    const GED = ['0 HEAD', '1 SOUR STROM_RESEARCH', '1 DATE 9 JUN 2026', `1 _STROM_TREE ${UUID}`, '1 _STROM_HEAD 5e2a9d1c7b30', '1 CHAR UTF-8', '1 NOTE Ostružníkovi',
+        '0 @P0001@ INDI', '1 NAME Bolemír /Ostružník/', '1 SEX M', '1 BIRT', '2 DATE 1836', '1 REFN P0001', '0 TRLR'].join('\n');
+
+    /** Two trees; Vera's (born on this day) open with the card shown. Returns both ids. */
+    async function start(page: Page): Promise<{ first: string; other: string }> {
+        await page.clock.setFixedTime(new Date('2026-06-15T10:00:00Z'));
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openApp(page, { onThisDay: true });
+        await seedTree(page, { q1: { firstName: 'Quido', lastName: 'Other' } }, 'Other family');
+        const other = await page.evaluate(() => window.Strom.DataManager.getCurrentTreeId() as string);
+        await seedTree(page, { v1: { firstName: 'Vera', lastName: 'Old', gender: 'female', birthDate: '1950-06-15' } }, 'Old family');
+        const first = await page.evaluate(() => window.Strom.DataManager.getCurrentTreeId() as string);
+        await page.evaluate(() => window.Strom.UI.maybeShowOnThisDay());
+        await expect(page.locator('#otd-card')).toContainText('Vera');
+        await expect(page.locator('#actions-ann-badge')).toHaveText('1');
+        return { first, other };
+    }
+
+    test('chosen in the tree switcher: the card, the count, Undo and the family offer go', async ({ page }) => {
+        const { first, other } = await start(page);
+        await page.evaluate(() => {
+            window.Strom.DataManager.createPerson({ firstName: 'Zoe', lastName: 'Old', gender: 'female' });
+            window.Strom.UI.showFamilyOffer('v1' as never);
+        });
+        await expect(page.locator('body > .undo-toast')).toBeVisible();
+        await page.locator('.tree-switcher-btn').click();
+        await page.locator(`.tree-switcher-item[data-tree-id="${other}"]`).click();
+        await expect(page.locator('.person-card', { hasText: 'Quido' })).toBeVisible();
+        await expect(page.locator('#otd-card')).toBeHidden();
+        await expect(page.locator('body > .undo-toast')).toHaveCount(0);
+        await expect(page.locator('.family-offer')).toHaveCount(0);
+        await expect(page.locator('#actions-ann-badge')).toHaveText('');
+        await expect(page.locator('#actions-menu-dot')).toBeHidden();
+
+        // Back again: Vera's day was already told today; the count is hers again.
+        await page.evaluate((id) => window.Strom.UI.switchToTree(id), first);
+        await expect(page.locator('.person-card', { hasText: 'Vera' })).toBeVisible();
+        await expect(page.locator('#actions-ann-badge')).toHaveText('1');
+        await expect(page.locator('#otd-card')).toBeHidden();
+    });
+
+    test('a person of another tree opened (the cross-tree badge): the card goes', async ({ page }) => {
+        const { other } = await start(page);
+        await page.evaluate((id) => window.Strom.UI.switchToTreeAndFocus(id as never, 'q1' as never), other);
+        await expect(page.locator('.person-card.focused', { hasText: 'Quido' })).toBeVisible();
+        await expect(page.locator('#otd-card')).toBeHidden();
+    });
+
+    test('a research opened in the running app, as a new tree and then as the tree it has', async ({ page }) => {
+        await page.route(`${BRIDGE}/**`, async (route) => {
+            const path = new URL(route.request().url()).pathname;
+            if (path.endsWith('/tree.ged')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8', 'x-strom-head': '5e2a9d1c7b30' }, body: GED });
+            if (path.endsWith('/status')) {
+                return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' },
+                    body: JSON.stringify({ tree: { id: UUID, name: 'Ostružníkovi' }, head: '5e2a9d1c7b30', persons: 1, working: [], waiting: [], queue: [], features: [] }) });
+            }
+            return route.fulfill({ status: 404, headers: cors, body: '' });
+        });
+        const { first } = await start(page);
+        const card = page.locator('#otd-card');
+        const openLive = () => page.evaluate(async (b) => { await window.Strom.UI.runExternalRequest(new URLSearchParams({ live: b })); }, BRIDGE);
+        await openLive();
+        await expect(page.locator('.person-card', { hasText: 'Bolemír' })).toBeVisible();
+        await expect(card).toBeHidden();
+
+        // The research's tree is here now: opening it again switches to it.
+        await page.evaluate((id) => window.Strom.UI.switchToTree(id, { follow: false }), first);
+        await expect(page.locator('.person-card', { hasText: 'Vera' })).toBeVisible();
+        await page.evaluate((id) => {
+            localStorage.removeItem(`strom-otd-${id}-2026-06-15`);
+            return window.Strom.UI.maybeShowOnThisDay();
+        }, first);
+        await expect(card).toBeVisible();
+        await openLive();
+        await expect(page.locator('.person-card', { hasText: 'Bolemír' })).toBeVisible();
+        await expect(card).toBeHidden();
+    });
 });
 
 test('"also from my other visible trees": off by default; on, it names the tree and a click opens it', async ({ page }) => {

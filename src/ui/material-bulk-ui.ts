@@ -234,6 +234,7 @@ export const materialBulkMethods = uiModule({
     async runBulkEdit(changes: BulkChange[], opts: { done?: (changed: MaterialItem[]) => void; refused?: (items: MaterialItem[]) => void; of?: number } = {}): Promise<void> {
         const m = strings.materials;
         const mc = this.materialsContext();
+        const treeId = DataManager.getCurrentTreeId();
         const total = changes.length;
         const tree = changes.filter(c => treeFileOf(c.item));
         const archive = changes.filter(c => !treeFileOf(c.item) && c.item.file);
@@ -291,7 +292,8 @@ export const materialBulkMethods = uiModule({
                     action: {
                         label: strings.undo.undo,
                         run: () => void (async () => {
-                            if (treeChanged) DataManager.undo();
+                            // Another tree open by now: its last change is not this one.
+                            if (treeChanged && DataManager.getCurrentTreeId() === treeId) DataManager.undo();
                             if (mc) for (const req of undo) await this.undoMaterialEdit(mc, req);
                             this.afterMediaChange();
                             this.refreshMaterialsWindow();

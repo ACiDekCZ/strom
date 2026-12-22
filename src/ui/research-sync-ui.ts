@@ -3314,7 +3314,8 @@ export const researchSyncMethods = uiModule({
         await canvasBusy(() => TreeRenderer.renderAsync());
         this.refreshSearch();
         this.refreshResearchSyncUi();
-        const undo = { label: strings.undo.undo, run: () => this.performUndo() };
+        // (another tree open by now: its last change is not this one)
+        const undo = { label: strings.undo.undo, run: () => { if (DataManager.getCurrentTreeId() === treeId) this.performUndo(); } };
         if (opts.inToast) return { ok: true, text: strings.sync.restoredBeforeLoad, action: undo };
         this.showToast(strings.sync.restoredBeforeLoad, 8000, { action: undo });
         return undefined;

@@ -238,6 +238,10 @@ function registerAppListeners(): void {
         // So does "on this day": the new tree gets its own (once a day).
         UI.dismissOnThisDay();
         void UI.maybeShowOnThisDay();
+        // And the notes at its place: "Undo" of a change made in the tree left (it would take back
+        // the next change of this one), the offer to add that tree's person's family.
+        UI.dismissUndoToast();
+        document.querySelector('.family-offer')?.remove();
     });
 
     // Persistence failures (quota, locked session) must reach the user —
@@ -436,6 +440,8 @@ function startSatelliteWindow(params: SatelliteParams, debugOptions: DebugOption
     wireAgentFollow(client, agentFollow, () => states.update());
     // A refused edit was not applied: its Undo pill (standing or waiting) goes before the toast says so.
     client.on('conflict', () => UI.dismissUndoToast());
+    // The main window opened another tree: the pill of a change in the one before would undo in the new one.
+    client.on('tree', (m) => { if (m.switchedFrom) UI.dismissUndoToast(); });
     // The fan starts from the main window's colours of the family lines (spec 114 §3).
     client.on('fan-rod-colors', (m) => {
         if (m.treeId === client.treeId) TreeRenderer.getFanView()?.adoptRodColors(m.memory);

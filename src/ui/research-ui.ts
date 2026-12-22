@@ -3459,7 +3459,6 @@ export const researchUiMethods = uiModule({
                 if (existing.isHidden) TreeManager.setTreeVisibility(existing.id, false);
                 await this.switchToTree(existing.id, { follow: false });
                 if (DataManager.getCurrentTreeId() !== existing.id) return null;
-                window.dispatchEvent(new CustomEvent('strom:tree-switched'));
             }
             if (unreadable || !previous) {
                 // Cannot be read with this session's key: never overwrite it.
@@ -3663,10 +3662,7 @@ export const researchUiMethods = uiModule({
         this.updateTreeManagerList();
         if (created) TreeRenderer.resetFocusHistory();
         await TreeRenderer.renderAsync();
-        if (switched) {
-            ZoomPan.centerOnFocusWithContext();
-            if (!created) window.dispatchEvent(new CustomEvent('strom:tree-switched'));
-        }
+        if (switched) ZoomPan.centerOnFocusWithContext();
         this.refreshSearch();
         this.updateUrlTreeParam(treeId);
 
@@ -4735,10 +4731,7 @@ export const researchUiMethods = uiModule({
         this.updateTreeSwitcher();
         this.updateTreeManagerList();
         await TreeRenderer.renderAsync();
-        if (switched) {
-            ZoomPan.centerOnFocusWithContext();
-            window.dispatchEvent(new CustomEvent('strom:tree-switched'));
-        }
+        if (switched) ZoomPan.centerOnFocusWithContext();
         this.refreshSearch();
         this.updateUrlTreeParam(treeId);
         // Nothing loaded: the tree is the research's version as it is.

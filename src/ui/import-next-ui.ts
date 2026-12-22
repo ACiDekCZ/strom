@@ -128,7 +128,7 @@ export const importNextMethods = uiModule({
         placesUsed = false;
         if (!switchListener) {
             switchListener = true;
-            // A switch from the tree switcher says data-changed, a new or imported tree tree-switched.
+            // Another tree: tree-switched; its data read again (the import taken back): data-changed.
             const follow = (): void => this.followImportNextTree();
             window.addEventListener('strom:tree-switched', follow);
             window.addEventListener('strom:data-changed', follow);
