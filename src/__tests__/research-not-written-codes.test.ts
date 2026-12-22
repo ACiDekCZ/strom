@@ -217,6 +217,17 @@ describe('the reason and the row of an item with a code', () => {
         }
     });
 
+    it('two facts of one number (K079): its own reason, never the failed write', async () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const said = ui.nwReason(item('event.shared-number', { skipped: true, why: 'x', params: { event: 'E0012', facts: 'BIRT, DEAT' } }));
+            expect(said, lang).toBe(getStringsForLang(lang).sync.nw['event.shared-number']);
+            expect(said, lang).toContain(getStringsForLang(lang).research.fixes.title);
+            expect(getStringsForLang(lang).origin.shared, lang).toContain(getStringsForLang(lang).research.fixes.title);
+        }
+        setLanguage('en');
+    });
+
     it('an app\'s own record the research did not keep (app.record, spec 168): its reason and what it is, never "removed here only"', () => {
         // As the research sends it: kind app.record, why report, the code, params {kind: list|view, id}.
         const r = sanitizeSyncReply({ ok: true, changes: 0, applied: 0, notWritten: [

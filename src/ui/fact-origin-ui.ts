@@ -177,6 +177,7 @@ export const factOriginMethods = uiModule({
                     : n.kind === 'gone' ? o.gone
                     : n.kind === 'noBridge' ? o.noBridge
                     : n.kind === 'phone' ? o.phone
+                    : n.kind === 'shared' ? o.shared
                     : o.error;
                 const faint = n.kind === 'noBridge' || n.kind === 'phone';
                 html += `

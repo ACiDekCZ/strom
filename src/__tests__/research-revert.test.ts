@@ -76,6 +76,12 @@ describe('the bridge\'s answer', () => {
         expect(revertReply(403, { code: 'app.only' }).kind).toBe('error');
     });
 
+    it('two facts of one number (K079): the reason of a failed revert is kept as the code', () => {
+        expect(revertReply(500, { error: 'E0012', code: 'revert.failed', reasonCode: 'event.shared-number' }, HELD_FEATURES))
+            .toEqual({ kind: 'error', status: 500, code: 'event.shared-number', reason: 'E0012' });
+        expect(revertReply(500, { error: 'x', code: 'revert.failed', reasonCode: 'other' })).toMatchObject({ kind: 'error', code: 'revert.failed' });
+    });
+
     it('anything else is an error, no answer is no bridge', () => {
         expect(revertReply(400, { code: 'revert.invalid', error: 'the body' })).toEqual({ kind: 'error', status: 400, code: 'revert.invalid', reason: 'the body' });
         expect(revertReply(404, null)).toEqual({ kind: 'error', status: 404, code: '', reason: '' });

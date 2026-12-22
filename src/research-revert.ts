@@ -16,6 +16,9 @@ import { writeHeldOfRefusal } from './research-write-held.js';
 /** The bridge's /status feature: it shows the origin of values (the tree's `_STROM_ORIGIN` / `_STROM_WAS`) and takes /facts/revert. */
 export const ORIGIN_FEATURE = 'origin';
 
+/** Two facts of the research have one number (E…): it writes nothing to either until its fix gives one a new number (K079). */
+export const SHARED_NUMBER = 'event.shared-number';
+
 /** The research shows where its values came from and can put back a family tree's value. */
 export function researchShowsOrigin(features: readonly string[] | null | undefined): boolean {
     return !!features?.includes(ORIGIN_FEATURE);
@@ -37,7 +40,7 @@ export interface RevertRequest {
  * - `unknown` (404 `revert.unknown`): no such value (any more), or not that person's;
  * - `nothing` (409 `revert.nothing`): nothing changed to put back (put back meanwhile);
  * - `noBridge`: no answer (the research not running) or no bridge known;
- * - `error`: anything else (an invalid request, an older bridge without the route, a failure there).
+ * - `error`: anything else, `code` the bridge's (SHARED_NUMBER when its `reasonCode` says so) (an invalid request, an older bridge without the route, a failure there).
  */
 export type RevertResult =
     | { kind: 'ok'; head: string; parent: string }
@@ -97,7 +100,7 @@ export function revertReply(status: number, body: unknown, features?: readonly s
     }
     if (status === 404 && code === 'revert.unknown') return { kind: 'unknown', reason };
     if (status === 409 && code === 'revert.nothing') return { kind: 'nothing', reason };
-    return { kind: 'error', status, code, reason };
+    return { kind: 'error', status, code: reasonCode === SHARED_NUMBER ? reasonCode : code, reason };
 }
 
 /** Reverts on their way, one per bridge and value: a second ask while it runs gets the same answer. */

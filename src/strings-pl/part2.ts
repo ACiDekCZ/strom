@@ -580,6 +580,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'sync.origin': 'wartość z importu lub od użytkownika: badanie ją tylko proponuje',
             'person.no-match': 'badanie nie dopasowało osoby',
             'write.failed': 'zapis w badaniu się nie powiódł',
+            'event.shared-number': 'dwa fakty mają w badaniu ten sam numer, dlatego zmiana nie została zapisana; można to naprawić w badaniu (Poprawki drzewa)',
             'media.eventMissing': 'badanie nie zna tego wydarzenia: plik pozostał przy osobie lub parze',
             'media.unreadable.text': 'znaku w nazwie, tytule lub notatce pliku nie da się odczytać; plik zapisano tak, jak przyszedł',
             'media.unreadable.data': 'danych pliku nie da się odczytać; pliku nie zapisano',

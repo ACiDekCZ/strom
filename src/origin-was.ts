@@ -9,7 +9,7 @@
 
 import type { FactPart, Person, ResearchConflict, ResearchConflictValue, ResearchFactOrigin } from './types.js';
 import type { ConflictScope } from './research-conflict-card.js';
-import type { RevertResult } from './research-revert.js';
+import { SHARED_NUMBER, type RevertResult } from './research-revert.js';
 import { wasAccepted } from './reliability.js';
 
 /** The order the parts of one fact are said in: a value, the name, the date, the place. */
@@ -93,6 +93,8 @@ export type RevertUiState =
     | { kind: 'gone' }
     | { kind: 'noBridge' }
     | { kind: 'error' }
+    /** Two facts of the research have one number: nothing reverted until its fix. */
+    | { kind: 'shared' }
     /** Written (or nothing left to put back): the row goes once the research's new version loads. */
     | { kind: 'done' };
 
@@ -105,14 +107,14 @@ export function revertOutcome(result: RevertResult): { state: RevertUiState; toa
         case 'busy': return { state: { kind: 'busy' }, toast: null };
         case 'unknown': return { state: { kind: 'gone' }, toast: null };
         case 'noBridge': return { state: { kind: 'noBridge' }, toast: null };
-        default: return { state: { kind: 'error' }, toast: null };
+        default: return { state: { kind: result.code === SHARED_NUMBER ? 'shared' : 'error' }, toast: null };
     }
 }
 
 /** The row's end: Revert as a button, off, the "Reverting…" dot or nothing; the sentence under the row; Try again. */
 export interface RevertControls {
     revert: 'button' | 'disabled' | 'live' | 'none';
-    note: { kind: 'held'; computer?: string } | { kind: 'busy' | 'gone' | 'noBridge' | 'phone' | 'error' } | null;
+    note: { kind: 'held'; computer?: string } | { kind: 'busy' | 'gone' | 'noBridge' | 'phone' | 'error' | 'shared' } | null;
     retry: boolean;
 }
 
@@ -126,7 +128,7 @@ export function revertControls(available: RevertAvailability | null, state: Reve
         case 'held': return { revert: 'button', note: { kind: 'held', ...(state.computer ? { computer: state.computer } : {}) }, retry: false };
         case 'busy': return { revert: 'none', note: { kind: 'busy' }, retry: true };
         case 'gone': return { revert: 'none', note: { kind: 'gone' }, retry: false };
-        case 'error': return { revert: 'button', note: { kind: 'error' }, retry: false };
+        case 'error': case 'shared': return { revert: 'button', note: { kind: state.kind }, retry: false };
         default: return { revert: 'button', note: null, retry: false };
     }
 }

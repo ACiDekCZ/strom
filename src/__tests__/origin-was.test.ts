@@ -79,6 +79,9 @@ describe('revertOutcome', () => {
         expect(revertOutcome({ kind: 'unknown', reason: '' }).state).toEqual({ kind: 'gone' });
         expect(revertOutcome({ kind: 'noBridge' }).state).toEqual({ kind: 'noBridge' });
         expect(revertOutcome({ kind: 'error', status: 500, code: 'x', reason: '' })).toEqual({ state: { kind: 'error' }, toast: null });
+        const shared = revertOutcome({ kind: 'error', status: 500, code: 'event.shared-number', reason: '' });
+        expect(shared).toEqual({ state: { kind: 'shared' }, toast: null });
+        expect(revertControls('revert', shared.state)).toEqual({ revert: 'button', note: { kind: 'shared' }, retry: false });
     });
 });
 

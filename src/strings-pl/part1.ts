@@ -1160,6 +1160,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         noBridge: 'Przywrócić można, gdy badania działają na tym komputerze.',
         phone: 'Przywrócić można w aplikacji na komputerze z badaniami.',
         error: 'Przywrócenie się nie udało; nic się nie zmieniło.',
+        shared: 'Dwa fakty mają w badaniach ten sam numer, dlatego nic nie przywrócono. Można to naprawić w badaniach (Poprawki drzewa).',
         proposeImport: 'Badania proponują zmienić dane z drzewa',
         proposeImportPart: (p: string) => `Badania proponują zmienić ${p} z drzewa`,
         proposeUser: 'Badania proponują zmienić dane wpisane przez człowieka',
