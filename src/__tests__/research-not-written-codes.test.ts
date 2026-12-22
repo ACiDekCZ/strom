@@ -204,7 +204,9 @@ describe('the reason and the row of an item with a code', () => {
         expect(ui.nwReason(item('kept'), true)).toBe(s.notWrittenKeptUndone);
         expect(ui.nwReason(item('pick'))).toBe(s.notWrittenPick);
         expect(ui.nwReason(item('report'))).toBe(s.notWrittenReport);
+        // Whose send is not known here: never "another window" (1222).
         expect(ui.nwReason(item('person.removed'))).toBe(s.notWrittenRemoved);
+        expect(s.notWrittenRemoved).not.toMatch(/window|browser/);
         expect(ui.nwReason(item('some.futureCode'))).toBe('not taken');
         expect(ui.nwReason(item('record.none', { skipped: true }))).toBe('writing in the research failed');
         expect(ui.nwReason(item('constructor'))).toBe('not taken');

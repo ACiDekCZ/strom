@@ -72,6 +72,7 @@ import {
     pendingSendFate, sourceReadings, THEN_LOAD_MAX_AGE_MS, conflictTakeovers, heldConflicts,
     researchKeepsTakenBack, latestUndone, nextUndone, openUndone, undoneLeftBehind, syncRefusalReason, unloadedWrittenSends, writtenConflictCount,
     ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten, writtenOf, withAsksApart, sameNotWritten, type KnownConflicts,
+    researchBaseStands, researchSendAfter,
 } from '../research-sync.js';
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
@@ -83,11 +84,11 @@ import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } fr
 import { researchConflictTitle } from './person-research-ui.js';
 import { uiModule } from './module.js';
 import { computeUnder } from './canvas-busy.js';
-import { showProgressToast, type ProgressToastHandle, type ToastAction, type ToastWorkEnd } from './toast.js';
+import { showProgressToast, type ProgressToastHandle, type ToastAction, type ToastHandle, type ToastWorkEnd } from './toast.js';
 import { runBusy, isBusy, activatedElement, busyToast, BUSY_MIN_MS, BUSY_SHOW_MS, BUSY_TIMEOUTS, type BusyCtl, type BusyEnd } from './busy.js';
 import { holdLeave, takeLeftPending } from './busy-leave.js';
 import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
-import { researchWrittenList } from './research-changes-ui.js';
+import { researchWrittenList, isRemovedNw } from './research-changes-ui.js';
 import { liveSession, fetchWithTimeout, readStatusPart, readResearchTreeFile, postSync, readTree, researchGedcom, researchGedcomWithImages, researchReachable, researchDevice } from './research-ui.js';
 import { overviewChanged } from '../windows/overview-window.js';
 import type { RunChoices } from '../run-choices.js';
@@ -338,6 +339,13 @@ export function researchMediaFirstAgain(treeId: TreeId): void {
 }
 /** The send whose "Written N, not written M" was told (its plain "Written" toast is then not shown too). */
 let toldNotWritten = '';
+/** The toast that says what a send did not write, by its tree: it goes once a later write leaves nothing unwritten (1222). */
+let notWrittenToast: { treeId: TreeId; toast: ToastHandle } | null = null;
+function closeNotWrittenToast(treeId: TreeId): void {
+    if (notWrittenToast?.treeId !== treeId) return;
+    notWrittenToast.toast.close();
+    notWrittenToast = null;
+}
 /** Sends by hand the research wrote before sending by itself is offered. */
 const OFFER_AFTER_WRITES = 5;
 /** "Restore the state before loading" is offered this long after a load (and only while the tree is unchanged). */
@@ -444,21 +452,6 @@ function fingerprintsOf(data: StromData, link: ResearchLink): { current: string;
         current: contentFingerprint(data),
         matchesBase: researchBaseStands(link) && !!link.fingerprint && fingerprintLike(data, link.fingerprint) === link.fingerprint,
     };
-}
-
-/**
- * The research's version loaded here is still what the research holds of this
- * tree: no send written (or waiting to be) since it was loaded. Its version
- * is no longer loaded after a write (only when asked), so once a send changed
- * something there, the tree going back to the old values is a change to send —
- * compared with the copy sent, never with the version before it (V-A).
- */
-function researchBaseStands(link: ResearchLink): boolean {
-    const sent = link.sent;
-    if (!sent || sent.changes === 0 || (sent.state !== 'written' && sent.state !== 'pending')) return true;
-    const sentAt = Date.parse(sent.at);
-    const loadedAt = Date.parse(link.syncedAt);
-    return Number.isFinite(sentAt) && Number.isFinite(loadedAt) && sentAt < loadedAt;
 }
 
 /** Told of every status a research's bridge gives in this page (e.g. the research's "What's new"). */
@@ -1743,6 +1736,7 @@ export const researchSyncMethods = uiModule({
         if (!rec) return;
         TreeManager.patchResearchLink(treeId, { refused: undefined,
             sent: { fingerprint: left.fingerprint, at: left.at, changes: rec.changes, head: left.head, intake: rec.intake, state: 'pending',
+                ...researchSendAfter(link, left.fingerprint),
                 ...(left.ownBase ? { ownBase: true } : {}), ...(left.titles ? { titles: true as const } : {}) } });
         patchResearchAutoState(treeId, { lastCopy: { intake: rec.intake, base: link.head ?? '', ...(left.version ? { version: left.version } : {}) } });
         if (DataManager.getCurrentTreeId() === treeId && this.researchSyncFingerprints(treeId, link).current === left.fingerprint) {
@@ -1837,6 +1831,7 @@ export const researchSyncMethods = uiModule({
             DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : null);
         } else if (deletedRec && rec && (rec.state !== 'nothing' || researchAutoState(treeId).notWritten?.fingerprint !== sent.fingerprint)) {
             patchResearchAutoState(treeId, { notWritten: undefined });
+            closeNotWrittenToast(treeId);
         }
         if (!fate.nothing) {
             patchResearchAutoState(treeId, { lastWritten: { at: closed.closedAt!, changes: writtenOf(closed.changes, askedN), conflicts: 0,
@@ -2751,10 +2746,14 @@ export const researchSyncMethods = uiModule({
         if (res.ok && reply.conflictSent.length) rememberConflictSent(treeId, reply.conflictSent);
         // What changed beyond the fingerprint went with it; what is missing, as this send said it whole (the files only
         // when it said so). A step made since it left stays due.
+        /** The lists and saved views it told: the research keeps them beside its changes and never counts them. */
+        let listsTold = 0;
         if (res.ok && reply.ok && whole && researchAutoState(treeId).filesTold) {
             const kinds = this.researchToldKinds(treeId, link);
             const now = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : whole;
             const off: ToldKind[] = [...(declaresMedia ? ['file' as const, 'text' as const] : []), ...kinds.off.filter(k => k === 'house' || k === 'list')];
+            const lists = (of: readonly ToldKind[]) => of.filter(k => k === 'list');
+            listsTold = toldDifferences(researchAutoState(treeId).filesTold, whole, { put: lists(kinds.put), off: lists(off) }).length;
             patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole, now, { put: kinds.put, off }) });
         }
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
@@ -2865,20 +2864,29 @@ export const researchSyncMethods = uiModule({
             const show = { label: s.showConflicts, run: () => this.showResearchChanges('written') };
             // Still the same ones, after a send by itself: they stay listed, told once.
             if (again && opts.auto) toldNotWritten = '';
-            else if (nwReply.notTaken) {
+            // A person an earlier send removed, still here: named at every send, nothing more to do about it. By hand
+            // too it is told once; later sends say what they wrote, or in passing that nothing was taken.
+            else if (again && nwReply.items.length > 0 && nwReply.items.every(isRemovedNw)) {
+                if (wrote > 0) toldNotWritten = '';
+                else this.showToast(nwReply.notTaken ? s.notTakenToast(notWrittenCount) : s.writtenCount(wrote, notWrittenCount), 6000, { action: show });
+            } else if (nwReply.notTaken) {
                 // Nothing taken, the changes named: never "nothing new" (by hand and by itself alike).
-                this.showToast(s.notTakenToast(notWrittenCount), Infinity, { closable: true, action: show });
+                closeNotWrittenToast(treeId);
+                notWrittenToast = { treeId, toast: this.showToast(s.notTakenToast(notWrittenCount), Infinity, { closable: true, action: show }) };
             } else {
+                closeNotWrittenToast(treeId);
                 // "Written N, not written M · Show": by hand and by itself alike (the written count is in it).
                 const listed = nwReply.items.length > 0;
-                this.showToast(`${s.writtenCount(wrote, notWrittenCount)} ${listed ? s.notWrittenListed(notWrittenCount) : s.notWrittenToast(notWrittenCount)}`, Infinity, {
+                const toast = this.showToast(`${s.writtenCount(wrote, notWrittenCount)} ${listed ? s.notWrittenListed(notWrittenCount) : s.notWrittenToast(notWrittenCount)}`, Infinity, {
                     closable: true, action: show,
                 });
+                notWrittenToast = { treeId, toast };
             }
         } else if (written && (reply.changes !== 0 || (deletedOn && researchAutoState(treeId).notWritten?.fingerprint !== sentFp))) {
             // Nothing new to write of a tree changed since: what was not written is taken back here. The same tree sent
             // again changes nothing about it (the research does not name everything a second time).
             patchResearchAutoState(treeId, { notWritten: undefined });
+            closeNotWrittenToast(treeId);
         }
         // Whether a person comes back or goes (`sync.removed`): asked on its own, one question per person with
         // that person's fact conflicts, never also among the conflicts to decide (nor a second time).
@@ -2900,6 +2908,7 @@ export const researchSyncMethods = uiModule({
             ...(opts.auto ? {} : { manual: true }),
             ...(written && reply.head ? { replyHead: reply.head } : {}),
             ...(ownBase ? { ownBase: true } : {}),
+            ...researchSendAfter(TreeManager.getTreeMetadata(treeId)?.research ?? link, sentFp),
             ...(carriesTitles ? { titles: true as const } : {}),
         };
         // The copy still carries sends the research took back since its base (`undoneSince`, 1.12): what
@@ -2973,11 +2982,15 @@ export const researchSyncMethods = uiModule({
             // Nothing new, since what is deleted here waits there for a decision, or was decided to stay: that said.
             const why = [deletedSaid?.waiting.length ? `${s.asksToDecide(deletedSaid.waiting.length)}.` : '',
                 deletedSaid?.kept.length ? `${s.goneKeptN(deletedSaid.kept.length)}.` : ''].filter(Boolean).join(' ');
+            // A list or a saved view it keeps is written, though not among the changes it counts (1222).
+            const lists = notWrittenCount === 0 && listsTold > 0 ? s.writtenToast(listsTold) : '';
             if (!opts.auto && !nwReply.notTaken) {
-                this.showToast(why || s.nothingTakenToast, why ? 8000 : 6000, deletedSaid?.waiting.length
+                this.showToast([lists, why].filter(Boolean).join(' ') || s.nothingTakenToast, why ? 8000 : 6000, deletedSaid?.waiting.length
                     ? { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } } : {});
             }
-            if (!opts.auto && opts.thenLoad && active) await this.researchLoadNewer();
+            // The research holds all of the tree (its lists taken, the rest there from before): loaded without a second question.
+            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && (fps.matchesBase || !!sent.repeat);
+            if (opts.thenLoad && active && (holdsAll || !opts.auto)) await this.researchLoadNewer(holdsAll ? { afterSend: true } : {});
         } else if (written) {
             // A write that left conflicts never loads after itself: told as any write (the note, the
             // conflicts), its version waits for the user — it holds the research's values in place of theirs.

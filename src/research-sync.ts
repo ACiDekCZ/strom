@@ -22,7 +22,39 @@ import { hasEntryFields } from './source-location.js';
  * would drop the user's values without a word.
  */
 export function researchSendVouches(sent: ResearchSend | undefined): boolean {
-    return !!sent && sent.state === 'written' && sent.changes !== 0 && !((sent.conflicts ?? 0) > 0);
+    return !!sent && sent.state === 'written' && (sent.changes !== 0 || !!sent.repeat) && !((sent.conflicts ?? 0) > 0);
+}
+
+/** Did `sent` go (written, or waiting to be) after the research's version was loaded here, with something to write (or over one that had)? */
+function changedSinceLoad(sent: ResearchSend, syncedAt: string): boolean {
+    if ((sent.changes === 0 && !sent.over) || (sent.state !== 'written' && sent.state !== 'pending')) return false;
+    const sentAt = Date.parse(sent.at);
+    const loadedAt = Date.parse(syncedAt);
+    return !(Number.isFinite(sentAt) && Number.isFinite(loadedAt) && sentAt < loadedAt);
+}
+
+/**
+ * The research's version loaded here is still what the research holds of this
+ * tree: no send written (or waiting to be) since it was loaded. Its version
+ * is no longer loaded after a write (only when asked), so once a send changed
+ * something there, the tree going back to the old values is a change to send —
+ * compared with the copy sent, never with the version before it (V-A). A later
+ * send that wrote nothing changes nothing about it (`over`, 1222): something
+ * added, sent, sent again and then deleted is a deletion to send.
+ */
+export function researchBaseStands(link: Pick<ResearchLink, 'sent' | 'syncedAt'>): boolean {
+    const sent = link.sent;
+    if (!sent || sent.state === 'undone') return true;
+    return !changedSinceLoad(sent, link.syncedAt);
+}
+
+/** What a new send of the state `fingerprint` keeps of the tree's sends before it (ResearchSend.over, repeat). */
+export function researchSendAfter(link: Pick<ResearchLink, 'sent' | 'syncedAt' | 'fingerprint'>, fingerprint: string): Pick<ResearchSend, 'over' | 'repeat'> {
+    const before = link.sent;
+    if (!before) return {};
+    const over = !researchBaseStands(link) && (!!before.over || before.fingerprint !== link.fingerprint);
+    const repeat = researchSendVouches(before) && before.fingerprint === fingerprint;
+    return { ...(over ? { over: true as const } : {}), ...(repeat ? { repeat: true as const } : {}) };
 }
 
 /**
@@ -227,7 +259,7 @@ function sendsState(input: ResearchSyncInput): ResearchSyncState {
     // The research took nothing of the last send and the tree is still that state, apart from its version:
     // what it lacks is still here, never "in sync" (N38). Not sent again by itself — the same copy would
     // bring the same answer; an edit makes it a new send, Send tries it again.
-    if (!input.sendOff && sent?.state === 'written' && sent.changes === 0 && !input.matchesBase && input.current === sent.fingerprint) {
+    if (!input.sendOff && sent?.state === 'written' && sent.changes === 0 && !sent.repeat && !input.matchesBase && input.current === sent.fingerprint) {
         return st('notTaken', { sent });
     }
     const quiet: ResearchSyncState = !input.bridgeUp

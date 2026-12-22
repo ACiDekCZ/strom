@@ -32,7 +32,8 @@ import { yearOf } from '../dates.js';
 import { saveResearchCopy, loadResearchCopy, saveResearchPrevCopy, loadResearchPrevCopy } from '../research-copy.js';
 import { RESEARCH_COPY_FP_KEY, RESEARCH_PREV_COPY_FP_KEY } from '../storage-keys.js';
 import { researchAutoState, patchResearchAutoState, noteResearchSendPreviewSkipped, isBridgelessWindow } from '../research-device.js';
-import { researchSendMode, personsByResearchRefs } from './research-sync-ui.js';
+import { researchSendMode, personsByResearchRefs, lastBridgeStatus, researchStatusNow } from './research-sync-ui.js';
+import { isThisDevice } from '../device-client.js';
 import { researchFactLabel } from './person-research-ui.js';
 import { uiModule } from './module.js';
 import { surnamesReadByResearch, lineageReadByResearch } from './surname-suggest-ui.js';
@@ -296,6 +297,21 @@ export function reportReason(kind: string | undefined): string {
     return s.notWrittenReportNoted;
 }
 
+/** Is it about a person an earlier send removed there (`why: removed`)? The research names it at every send that still has them. */
+export function isRemovedNw(item: NotWrittenItem): boolean {
+    return (item.code ? NW_TODAY_WHY[item.code] : item.why) === 'removed';
+}
+
+/** By whose earlier send: this browser's or another's, as the research keeps that send; not known: by an earlier send (1222). */
+function removedReason(item: NotWrittenItem): string {
+    const s = strings.sync;
+    const id = TreeManager.getActiveTreeMetadata()?.research?.id;
+    const sends = id && item.removedBy ? (researchStatusNow(id) ?? lastBridgeStatus(id))?.sends : null;
+    const client = sends?.find(r => r.input === item.removedBy)?.client;
+    if (!client?.id) return s.notWrittenRemoved;
+    return isThisDevice(client.id) ? s.notWrittenRemovedHere : s.notWrittenRemovedElsewhere;
+}
+
 /**
  * Why the research did not write a change, in the app's words: by its code
  * (`sync.notWritten.codes`; a code with today's reason — kept, pick, report,
@@ -311,7 +327,7 @@ export function nwReason(item: NotWrittenItem, removedHere = false): string {
     if (why === 'kept') return removedHere ? s.notWrittenKeptUndone : s.notWrittenKept;
     if (why === 'report') return reportReason(item.kind);
     if (why === 'pick') return s.notWrittenPick;
-    if (why === 'removed') return s.notWrittenRemoved;
+    if (why === 'removed') return removedReason(item);
     if (code === 'gone' && deletionsTakenByResearch()) return s.notWrittenGone;
     if (!code) return strings.changes.noReason;
     // A file that could not be read (spec 108): its name or note (written as it came), or its data (not written).

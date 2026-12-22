@@ -72,7 +72,7 @@ async function decidedThere(page: Page, bridge: FakeBridge, ged: (head: string) 
 }
 
 test.describe('removed by an earlier send of another window', () => {
-    test('not edited here: "removed by an earlier send from another window: not written", the research\'s version offered and loaded without the person', async ({ page }) => {
+    test('not edited here: "removed by an earlier send: not written", the research\'s version offered and loaded without the person', async ({ page }) => {
         const bridge = await archiveTree(page);
         writes(bridge, { applied: 0, notWritten: [{ kind: 'person.removed', person: 'P0003', why: 'removed', removedBy: 'I0042' }] });
         await editJan(page, 'Kolín');
@@ -88,7 +88,7 @@ test.describe('removed by an earlier send of another window', () => {
         const row = panel.locator('.research-changes-row.is-not-written');
         await expect(row).toHaveCount(1);
         await expect(row).toContainText('Jan Fíšek');
-        await expect(row).toContainText('removed by an earlier send from another window: not written');
+        await expect(row).toContainText('removed by an earlier send: not written');
         await panel.locator('[data-act="loadNewer"]').click();
         await page.locator('.dialog-confirm', { hasText: 'Changed in the app' }).getByRole('button', { name: 'Update' }).click();
         await expect.poll(() => head(page)).toBe('d1d1d1d1d1d1');
@@ -107,7 +107,7 @@ test.describe('removed by an earlier send of another window', () => {
         await block(page).getByRole('menuitem', { name: 'Show' }).click();
         const row = page.locator('#research-changes-panel .research-changes-row.is-not-written');
         await expect(row).toContainText('Jan Fíšek');
-        await expect(row).not.toContainText('another window');
+        await expect(row).not.toContainText('earlier send');
     });
 });
 

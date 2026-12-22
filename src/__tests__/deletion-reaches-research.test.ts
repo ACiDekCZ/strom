@@ -10,7 +10,8 @@ import { contentFingerprint } from '../research-link.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { noteFilesChanged, toldDifferences } from '../files-told.js';
 import { deletedThings } from '../deleted-things.js';
-import type { StromData, Person, Partnership, Source } from '../types.js';
+import { researchBaseStands, researchSendAfter } from '../research-sync.js';
+import type { ResearchLink, ResearchSend, StromData, Person, Partnership, Source } from '../types.js';
 
 const IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
@@ -144,6 +145,44 @@ describe('every deletion in the app reaches the research', () => {
             sent: file(before) !== file(after),
             named: c.field === null || deletedThings(before, after).some(t => t.field === c.field) || deletedThings(before, after).map(t => t.field),
         }).toEqual({ due: true, sent: true, named: true });
+    });
+
+    /**
+     * Something added after the research's version was loaded, sent, sent again (the research wrote nothing the second
+     * time), then deleted: the tree is as the version loaded was, never "in step" with it (A3 of 3.41).
+     */
+    it.each(CASES.map(c => [c.name, c] as const))('added, sent twice, then taken off: %s', (_name, c) => {
+        const loaded = tree();
+        c.off(loaded as unknown as Any);
+        const added = tree();
+        const base = contentFingerprint(loaded), sentFp = contentFingerprint(added);
+        const link: ResearchLink = { id: 'r', fingerprint: base, syncedAt: '2026-12-22T09:00:00.000Z' } as ResearchLink;
+        const send = (fingerprint: string, at: string, changes: number): void => {
+            link.sent = { fingerprint, at, changes, head: '', state: 'written', ...researchSendAfter(link, fingerprint) } as ResearchSend;
+        };
+        send(sentFp, '2026-12-22T09:10:00.000Z', 1);
+        send(sentFp, '2026-12-22T09:20:00.000Z', 0);
+        // Only what the fingerprint counts goes by it; a file, a house or a list by what was told.
+        if (base !== sentFp) expect(researchBaseStands(link)).toBe(false);
+        send(sentFp, '2026-12-22T09:30:00.000Z', 0);
+        if (base !== sentFp) expect(researchBaseStands(link)).toBe(false);
+        else expect(researchBaseStands(link)).toBe(true);
+        // The deletion sent too, then a version loaded: it stands again.
+        send(base, '2026-12-22T09:40:00.000Z', 1);
+        link.syncedAt = '2026-12-22T09:50:00.000Z';
+        expect(researchBaseStands(link)).toBe(true);
+    });
+
+    it('a tree only loaded, or sent once with nothing taken (an older app\'s send too), stands on the version loaded', () => {
+        const link = { fingerprint: 'a', syncedAt: '2026-12-22T09:00:00.000Z' } as ResearchLink;
+        expect(researchBaseStands(link)).toBe(true);
+        expect(researchSendAfter(link, 'a')).toEqual({});
+        link.sent = { fingerprint: 'a', at: '2026-12-22T09:10:00.000Z', changes: 0, head: '', state: 'written' };
+        expect(researchBaseStands(link)).toBe(true);
+        expect(researchSendAfter(link, 'a')).toEqual({});
+        // A send the research took back: as before.
+        link.sent = { ...link.sent, changes: 2, state: 'undone' };
+        expect(researchBaseStands(link)).toBe(true);
     });
 
     it('the head says what the file speaks of, and nothing in a file not for a research', () => {

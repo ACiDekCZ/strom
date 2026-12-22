@@ -3512,6 +3512,13 @@ export interface ResearchSend {
      * window's state, so the research's version is not loaded quietly.
      */
     inherited?: boolean;
+    /**
+     * A send before it, since the research's version was loaded here, left another state there than that version
+     * (researchSendAfter): the tree back at the loaded version is a change to send, also when this send wrote nothing.
+     */
+    over?: true;
+    /** The very state an earlier send wrote there, sent again: nothing new to take is no "not taken". */
+    repeat?: true;
     /** It carried the titles (a NAME line with NPFX / NSFX to a research that keeps them): written, the research has them (ResearchLink.titlesIn). */
     titles?: true;
 }

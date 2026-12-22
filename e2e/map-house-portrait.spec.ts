@@ -55,7 +55,12 @@ async function seedVillage(page: Page): Promise<void> {
         S.UI.dismissUndoToast();
         document.querySelectorAll('.toast, .family-offer').forEach(t => t.remove());
     }, { key: KEY, credit: CREDIT, source: SOURCE, name: NAME });
-    await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+    await page.evaluate(() => {
+        window.Strom.UI.setLanguage('de' as never);
+        // The seed's own "Undo" pill: on a phone it lies over the bubble's sheet for its 10 s.
+        window.Strom.UI.dismissUndoToast();
+    });
+    await expect(page.locator('.undo-toast')).toHaveCount(0);
 }
 
 /** A house's bubble on the map: from its page's ⋯ "Auf der Karte" (the house selected beside its open bubble). */
