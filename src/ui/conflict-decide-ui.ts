@@ -207,6 +207,18 @@ export const conflictDecideMethods = uiModule({
         return true;
     },
 
+    /**
+     * What was deleted here is back: the research's version was loaded with the question still open. Taking it off
+     * the research then changes the tree here too — by its version, never only its head taken as the tree's own.
+     */
+    researchConflictBackHere(personId: PersonId, c: ResearchConflict): boolean {
+        const own = DataManager.getPerson(personId)?.research?.conflicts ?? [];
+        if (!own.some(x => x.id === c.id && x.status === 'open')) return false;
+        if (this.researchConflictGone(c)) return true;
+        const sides = conflictSides(c);
+        return !!sides && !sides.user.value.trim() && !!this.researchConflictValueNow(personId, c);
+    },
+
     /** The card's state in this page (undefined: as the data say). */
     researchConflictCardState(conflictId: string): ConflictCardState | undefined {
         const state = cardStates.get(stateKey(conflictId));
@@ -1314,18 +1326,19 @@ export const conflictDecideMethods = uiModule({
             if (!ok || this.researchConflictCardState(conflictId)?.kind === 'busy') return;
         }
         const values = this.researchConflictDecidedValues(c);
+        const back = take === 'user' && this.researchConflictBackHere(personId, c);
         const treeId = DataManager.getCurrentTreeId();
         const reasoning = note.trim();
         this.setResearchConflictCardState(conflictId, { kind: 'busy', take, ...(reasoning ? { note } : {}) });
         const result = await this.postDecide('conflict', conflictId, { take, ...(reasoning ? { reasoning } : {}), ...(removes ? { confirm: 'remove' as const } : {}) },
-            { ownHead: decisionKeepsTree(c, take, this.researchConflictGone(c)) });
+            { ownHead: !back && decisionKeepsTree(c, take, this.researchConflictGone(c)) });
         try {
             // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
             if (DataManager.getCurrentTreeId() !== treeId) {
                 cardStates.delete(`${treeId ?? ''}|${conflictId}`);
                 return;
             }
-            await this.researchConflictDecideAnswered(personId, c, take, values, result);
+            await this.researchConflictDecideAnswered(personId, c, take, values, result, back);
         } finally {
             // Its version loaded or left for later: from now on said as any (K1.5: never "newer" while it loads).
             if (result.ok) this.researchDecideLoadEnd(result.head);
@@ -1340,7 +1353,7 @@ export const conflictDecideMethods = uiModule({
      * (researchConflictAfterAnswer).
      */
     async researchConflictDecideAnswered(personId: PersonId, c: ResearchConflict, take: ResearchConflictTake,
-        values: ConflictDecidedValues, result: DecideResult): Promise<void> {
+        values: ConflictDecidedValues, result: DecideResult, back = false): Promise<void> {
         const id = researchConflictRef(c.id) ?? '';
         // The reason asked with it (kept for "Try again" and for a decision made meanwhile elsewhere).
         const asked = conflictDraftOf(cardStates.get(stateKey(id)));
@@ -1379,7 +1392,7 @@ export const conflictDecideMethods = uiModule({
         if (treeId && (result.ok || result.code === 'conflict.decided' || result.code === 'conflict.none')) {
             await this.researchConflictSettle(treeId, id);
         }
-        await this.researchConflictAfterAnswer(personId, c, take, result);
+        await this.researchConflictAfterAnswer(personId, c, take, result, back);
     },
 
     /**
@@ -1487,8 +1500,10 @@ export const conflictDecideMethods = uiModule({
      * nothing here: that version is taken quietly, as after a written send
      * (a backup first). Else nothing loads — it waits as any newer version
      * (or, its head taken as the tree's own, nothing newer is said).
+     * `back`: whose deleted value a load brought back here before it was decided — in the tree just as loaded it
+     * goes with that version, when nothing but that person's values changes.
      */
-    async researchConflictKeptLoad(head: string, taken = false): Promise<void> {
+    async researchConflictKeptLoad(head: string, taken = false, back: PersonId | null = null): Promise<void> {
         const ctx = this.researchSyncLink();
         // `taken`: the decision's head is the tree's own already (postDecide): its version still brings the record decided.
         if (!ctx || !head || (!taken && head === (ctx.link.head ?? ''))) return;
@@ -1499,7 +1514,9 @@ export const conflictDecideMethods = uiModule({
         if (!version || DataManager.getCurrentTreeId() !== treeId) return;
         const there = this.researchVersionAsLoaded(version.data);
         // Something deleted here it still has (another question open) comes back only when asked for.
-        if (diffValues(DataManager.getData(), there).rows.length > 0 || this.researchReturning(there).length) return;
+        const { rows } = diffValues(DataManager.getData(), there);
+        if (rows.length > 0 && !(back && fps.matchesBase && rows.every(r => r.personId === back))) return;
+        if (this.researchReturning(there).length) return;
         if (!await this.ensureLocalUnlocked()) return;
         await this.applyResearch(version.data, version.header, { force: true, quiet: true, head: version.header.head || head });
     },
@@ -1511,13 +1528,13 @@ export const conflictDecideMethods = uiModule({
      * or, when the card is not in sight, that it could not be decided with
      * "Show"), and the decided card folding into the decided row later.
      */
-    async researchConflictAfterAnswer(personId: PersonId, c: ResearchConflict, take: ResearchConflictTake, result: DecideResult): Promise<void> {
+    async researchConflictAfterAnswer(personId: PersonId, c: ResearchConflict, take: ResearchConflictTake, result: DecideResult, back = false): Promise<void> {
         const id = researchConflictRef(c.id) ?? '';
         const k = strings.conflict;
         const state = this.researchConflictCardState(id);
         const values = state && 'values' in state ? state.values : this.researchConflictDecidedValues(c);
         if (state?.kind === 'kept') {
-            await this.researchConflictKeptLoad(result.ok ? result.head : '', result.ok && decisionKeepsTree(c, take, this.researchConflictGone(c)));
+            await this.researchConflictKeptLoad(result.ok ? result.head : '', result.ok && !back && decisionKeepsTree(c, take, this.researchConflictGone(c)), back ? personId : null);
             this.showToast(k.decidedToast(said(values.user)), 6000);
         } else if (state?.kind === 'taken') {
             if (await this.researchConflictTaken(personId, c, values) === 'quiet') this.showToast(k.decidedToast(said(values.research)), 6000);

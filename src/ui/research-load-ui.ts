@@ -97,9 +97,8 @@ function valueText(row: ValueChange, value: string): string {
 /** At most this many of the things coming back are listed, then "+ N more". */
 const RETURNING_SHOWN = 12;
 
-/** "Deleted here, kept by the research: …": whose, and what of it comes back. */
-function returningHtml(things: readonly DeletedThing[], there: StromData): string {
-    if (!things.length) return '';
+/** Whose, and what of it comes back, a line each (at most RETURNING_SHOWN, then "+ N more"). */
+function returningLines(things: readonly DeletedThing[], there: StromData): string[] {
     const whose = (t: DeletedThing): string => {
         const u = t.coupleId ? there.partnerships[t.coupleId] : undefined;
         const people = (u ? [u.person1Id, u.person2Id] : t.personId ? [t.personId] : []).map(id => there.persons[id]).filter(p => p && !p.isPlaceholder);
@@ -109,9 +108,19 @@ function returningHtml(things: readonly DeletedThing[], there: StromData): strin
     // Someone or a source back whole: its name is the value.
     const line = (t: DeletedThing): string => t.field === 'person' || t.field === 'source' ? deletedThingText(t) : [whose(t), deletedThingText(t)].filter(Boolean).join(' · ');
     const rest = things.length - RETURNING_SHOWN;
+    return [...things.slice(0, RETURNING_SHOWN).map(line), ...(rest > 0 ? [strings.changes.more(rest)] : [])];
+}
+
+/** "Deleted here, kept by the research: …" as the load's dialog lists it. */
+function returningHtml(things: readonly DeletedThing[], there: StromData): string {
+    if (!things.length) return '';
     return `<div class="research-load-returning"><p>${esc(strings.deletedThings.returning)}</p><ul>`
-        + things.slice(0, RETURNING_SHOWN).map(t => `<li>${esc(line(t))}</li>`).join('')
-        + (rest > 0 ? `<li>${esc(strings.changes.more(rest))}</li>` : '') + '</ul></div>';
+        + returningLines(things, there).map(l => `<li>${esc(l)}</li>`).join('') + '</ul></div>';
+}
+
+/** The same as text, for the plain question before the load ("": nothing comes back). */
+export function returningText(things: readonly DeletedThing[], there: StromData): string {
+    return things.length ? [strings.deletedThings.returning, ...returningLines(things, there).map(l => `– ${l}`)].join('\n') : '';
 }
 
 export const researchLoadMethods = uiModule({

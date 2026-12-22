@@ -17,7 +17,7 @@ import {
 import { ResearchConflict, ResearchSend } from './types.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 import type { NotWrittenItem } from './research-changes.js';
-import { sanitizeDeletedSaid, type SyncAsk, type SyncDeletedSaid, type SyncRemovedItem } from './research-link.js';
+import { isDeletedAsk, sanitizeDeletedSaid, type SyncAsk, type SyncDeletedSaid, type SyncRemovedItem } from './research-link.js';
 import { deletedThingsFrom, type DeletedThing } from './deleted-things.js';
 import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, type FilesTold } from './files-told.js';
 
@@ -730,7 +730,7 @@ export interface ResearchDeletedSaid {
     /** Taken away in the research (at most 50), and how many in all. */
     removed: SyncRemovedItem[];
     removedCount: number;
-    /** Asked before it is taken away there (`gone`): each waits for a decision. */
+    /** Asked before it is taken away there (`gone`, or a value emptied): each waits for a decision. */
     asks: SyncAsk[];
     /** Asked by an earlier send, still open. */
     waiting: string[];
@@ -740,7 +740,7 @@ export interface ResearchDeletedSaid {
 
 /** What a send's answer said, as it is kept (null: nothing of deletions). */
 export function deletedSaidOf(said: SyncDeletedSaid, at: string, fingerprint: string): ResearchDeletedSaid | null {
-    const asks = (said.asks ?? []).filter(a => a.gone);
+    const asks = (said.asks ?? []).filter(isDeletedAsk);
     const out = { at, fingerprint, removed: said.removed ?? [], removedCount: said.removedCount ?? 0, asks, waiting: said.waiting ?? [], kept: said.keptByDecision ?? [] };
     return out.removedCount || asks.length || out.waiting.length || out.kept.length ? out : null;
 }

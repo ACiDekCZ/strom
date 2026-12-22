@@ -57,6 +57,7 @@ import { runOnceTitleText, runWithLabel } from '../research-runs-text.js';
 import type { RunChoices } from '../run-choices.js';
 import { generalQueueCount, lineRunGroups, lineRunOf, linesWithRun, liveRuns, queueTaskTakenByLine, runLinesOn } from '../research-runs.js';
 import { isDesktop, isMobile } from '../breakpoints.js';
+import { returningText } from './research-load-ui.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
 import {
     readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, fingerprintLike, isCurrentFingerprint,
@@ -3476,6 +3477,8 @@ export const researchUiMethods = uiModule({
             } else if (action === 'ask') {
                 const backup = TreeManager.isAutoBackupEnabled(existing.id);
                 const ownMedia = countImages(previous);
+                // What was deleted here and the research keeps or still asks about: named, it comes back with the load.
+                const kept = edited && DataManager.getCurrentTreeId() === existing.id ? stabilizeIds(data, previous) : null;
                 const message = edited
                     ? [strings.research.editedMessage(existing.name, backup),
                         // Values the user has where a conflict is open there: said, by name (finding 37).
@@ -3485,6 +3488,7 @@ export const researchUiMethods = uiModule({
                         }).filter(Boolean).slice(0, 5).join(', ')) : '',
                         lost > 0 ? strings.research.mediaLost(lost)
                             : ownMedia.photos + ownMedia.attachments + ownMedia.excerpts > 0 ? strings.research.mediaKept : '',
+                        kept ? returningText(this.researchReturning(kept, previous), kept) : '',
                     ].filter(Boolean).join('\n\n')
                     : strings.research.mediaLostMessage(existing.name, lost, backup);
                 const choice = await this.showChoice(

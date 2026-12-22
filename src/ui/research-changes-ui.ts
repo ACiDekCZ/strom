@@ -40,7 +40,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
 import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
 import { toldDifferences } from '../files-told.js';
-import { withoutSharedNumber, SHARED_NUMBER_CODE } from '../shared-number.js';
+import { withoutSharedNumber, withoutAsked, ofOneFact } from '../shared-number.js';
 import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-things-ui.js';
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
@@ -535,7 +535,7 @@ function whoFact(of: { person?: string; family?: string }, fact: string, name: s
 function askRow(a: SyncAsk, data: StromData): string {
     const c = strings.changes;
     const [who, fact] = whoFact(a, a.fact ?? '', '', data);
-    const what = [a.gone && a.gone !== 'fact' ? c.goneWhat[a.gone] ?? c.goneWhat.other : '', fact].filter(Boolean).join(' · ');
+    const what = [a.gone && a.gone !== 'fact' ? c.goneWhat[a.gone] ?? c.goneWhat.other : '', fact === a.fact ? '' : fact].filter(Boolean).join(' · ');
     const hit = a.person ? Object.values(data.persons).find(p => p.refn?.trim() === a.person) : undefined;
     const name = hit ? `<button type="button" class="research-changes-name" data-person="${esc(hit.id)}">${esc(who)}</button>`
         : `<span class="research-changes-name">${esc(who || '?')}</span>`;
@@ -592,7 +592,7 @@ function personRowOf(ch: PersonChange, mode: 'send' | 'written', appOnly = false
 }
 
 /** What a row's change takes off, thing by thing (it goes to the research and is taken away there, or asked about). */
-const goneHtml = (things: readonly DeletedThing[]): string => things.length ? `<span class="research-changes-gone">${esc(deletedLine(things))}</span>` : '';
+const goneHtml = (things: readonly DeletedThing[]): string => things.length ? `<span class="research-changes-gone">${esc(deletedLine(things, true))}</span>` : '';
 
 /**
  * A changed portrait's 30 px preview at the row's end (spec 102 §10; a
@@ -1095,7 +1095,7 @@ export const researchChangesMethods = uiModule({
                         // A file's word (`media.*`: kept at the person, its name unreadable) leaves the rest written.
                         const ofFile = (n.code ?? '').startsWith('media.');
                         // One fact not written since its number is another's too: the rest of the person's row is (withoutSharedNumber).
-                        if (row.personId && !ofFile && n.code !== SHARED_NUMBER_CODE) named.add(row.personId);
+                        if (row.personId && !ofFile && !ofOneFact(n)) named.add(row.personId);
                         if (row.sourceId && !ofFile) named.add(`source:${row.sourceId}`);
                         if (SOURCE_NW_CODES.has(n.code ?? '') && nwSourceRef(n)) named.add(`ref:${refNum(nwSourceRef(n))}`);
                         if (SOURCE_NW_CODES.has(n.code ?? '') && !n.person && !n.fact && !n.family) return nwSourceRow(row, data, sentOther, restoreOf(n));
@@ -1156,10 +1156,10 @@ export const researchChangesMethods = uiModule({
                 // Taken away there, asked about first, or left as decided before: what became of the things deleted here.
                 const asks = this.researchDeletedAsks(ctx.treeId);
                 if (asks.length) {
+                    list = withoutAsked(list, asks, data);
                     notWrittenHtml += `<div class="research-changes-section is-warn" data-section="asks">${esc(c.asksSection(asks.length))}</div>`
                         + `<ul class="research-changes-list" data-group="asks">${asks.map(a => askRow(a, data)).join('')}</ul>`;
                     foot += `<button type="button" class="research-sync-link" data-act="waiting">${esc(s.showInWaiting)}</button>`;
-                    // Nothing asked about is said as written: a row whose only change it was goes.
                     writtenHead ||= c.writtenSection(k);
                     sub += ` · ${s.asksToDecide(asks.length)}`;
                 }

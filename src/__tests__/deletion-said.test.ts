@@ -8,13 +8,15 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { AuditLogManager } from '../audit-log.js';
 import { DataManager } from '../data.js';
 import { exportToGedcom } from '../ged-exporter.js';
+import { strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import { sanitizeDeletedSaid, sentFieldGroups, waitingConflictFields, researchHeaderLines, type SyncAsk } from '../research-link.js';
 import { sameNotWritten, withAsksApart, writtenOf } from '../research-sync.js';
 import { openDeletedAsks, deletedSaidOf } from '../research-device.js';
 import { filesToldAfterSend, noteFilesTakenOff, toldDifferences } from '../files-told.js';
-import { sharedFactsOf, tellSharedNumber, withoutSharedNumber } from '../shared-number.js';
+import { sharedFactsOf, tellSharedNumber, withoutAsked, withoutSharedNumber } from '../shared-number.js';
 import { addDeletedSent, deletedThings, deletedThingsFrom, returningThings } from '../deleted-things.js';
+import { returningText } from '../ui/research-load-ui.js';
 import { canDecideInApp } from '../research-decide.js';
 import { MERGED_MOST, mergedInFile, withMerged, withoutMerged } from '../merged-persons.js';
 import type { NotWrittenItem, PersonChange } from '../research-changes.js';
@@ -61,6 +63,36 @@ describe('the answer of a research that takes deletions over', () => {
         const read = waitingConflictFields({ ...item, fact: 'OCCU' }).conflict ?? waitingConflictFields(item).conflict;
         expect(read).toMatchObject({ gone: 'part', sides: { user: 'remove', research: 'keep' }, values: { user: '', research: 'Matouš Kvítek' } });
         expect(waitingConflictFields({ ...item, sides: undefined })).toEqual({});
+    });
+});
+
+describe('a value emptied here, asked as two values (no `gone`)', () => {
+    const answer = { conflicts: [
+        { id: 'X0001', person: 'P0001', fact: 'BIRT', sides: { user: '', research: '1812, Lhotka' } },
+        { id: 'X0002', person: 'P0001', fact: 'DEAT', sides: { user: '1870', research: '1871' } },
+        { id: 'X0003', person: 'P0002', fact: 'PERSON', sides: { user: '', research: 'x' } },
+        { id: 'X0004', person: 'P0002', fact: 'BIRT', sides: { user: '', research: '' } }] };
+    it('waits for a decision like any deletion, also read back from storage; two values stay a conflict', () => {
+        const kept = deletedSaidOf(sanitizeDeletedSaid(answer), '2026-12-22T10:00:00Z', 'f')!;
+        expect(kept.asks).toEqual([{ id: 'X0001', person: 'P0001', fact: 'BIRT', emptied: true }]);
+        expect(sanitizeDeletedSaid({ conflicts: JSON.parse(JSON.stringify(kept.asks)) }).asks).toEqual(kept.asks);
+        expect(withAsksApart({ conflicts: 4, refs: ['P0001', 'P0002'], ids: ['X0001', 'X0002', 'X0003', 'X0004'] }, sanitizeDeletedSaid(answer).asks))
+            .toEqual({ conflicts: 3, asks: 1, refs: ['P0001', 'P0002'], ids: ['X0002', 'X0003', 'X0004'] });
+    });
+});
+
+describe('what is only asked about is not said written', () => {
+    const data = tree([person('p1'), person('p2')], { partnerships: { u1: { id: 'u1', person1Id: 'p1', person2Id: 'p2', childIds: [], researchId: 'F0001' } } });
+    const row = (id: string, ...kinds: string[]): PersonChange => ({ personId: id, name: 'x', kinds }) as never;
+    it('its kind goes from the row, the row when nothing else is in it', () => {
+        const list = [row('p1', 'birth', 'name'), row('p2', 'godparent')];
+        expect(withoutAsked(list, [{ id: 'X1', person: 'P0001', fact: 'BIRT', emptied: true }, { id: 'X2', person: 'P0002', fact: 'CHR', gone: 'part' }], data)).toEqual([row('p1', 'name')]);
+        expect(withoutAsked(list, [{ id: 'X3', person: 'P0001', fact: 'NOTE', gone: 'note' }], data)).toEqual(list);
+        expect(withoutAsked([row('p1', 'marriage'), row('p2', 'marriage', 'note')], [{ id: 'X4', family: 'F0001', fact: 'MARR', gone: 'fact' }], data)).toEqual([row('p2', 'note')]);
+    });
+    it('a fact the research did not take leaves the rest of the person written', () => {
+        const item = { why: 'report', code: 'gone', person: 'P0001', fact: 'RESI' } as never;
+        expect(withoutSharedNumber([row('p1', 'event', 'name')], [item], data)).toEqual([row('p1', 'name')]);
     });
 });
 
@@ -122,6 +154,14 @@ describe('loading brings back what the research kept', () => {
         expect(returningThings(here, there, here, undefined)).toEqual([]);
         expect(returningThings(here, there, here, addDeletedSent(undefined, deletedThings(base, here))).map(t => t.field)).toEqual(['notes']);
         expect(returningThings(here, here, base, undefined)).toEqual([]);
+    });
+    it('the plain question before the load names them, a line each; nothing coming back, no line', () => {
+        const there = tree([person('p1', { notes: 'Mlynář.', birthDate: '1812' })]);
+        const text = returningText(deletedThings(there, tree([person('p1')])), there).split('\n');
+        expect(text[0]).toBe(strings.deletedThings.returning);
+        expect(text).toHaveLength(3);
+        expect(text.slice(1).every(l => l.startsWith('– ') && l.includes('Brambůrka'))).toBe(true);
+        expect(returningText([], there)).toBe('');
     });
     it('what is kept of a send survives storage; a broken record is dropped', () => {
         const kept = addDeletedSent(undefined, deletedThings(base, here))!;

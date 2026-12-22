@@ -4002,7 +4002,12 @@ export interface SyncAsk {
     family?: string;
     fact?: string;
     gone?: GoneWhat | 'other';
+    /** A value emptied here (a birth's date and place) against the one there: asked as two values, without `gone`. */
+    emptied?: true;
 }
+
+/** A question about something deleted here: a thing (`gone`), or a value emptied. */
+export const isDeletedAsk = (a: SyncAsk): boolean => !!a.gone || !!a.emptied;
 
 /** What a research with `sync.deleted` says of deletions and questions; a list is there only when it has something. */
 export interface SyncDeletedSaid {
@@ -4037,7 +4042,11 @@ export function sanitizeDeletedSaid(r: Record<string, unknown>): SyncDeletedSaid
         const id = researchConflictRef(x.id ?? x.conflict);
         if (!id || asks.some(a => a.id === id)) continue;
         const gone = goneWhatOf(x.gone);
-        asks.push({ id, ...about(x), ...(gone ? { gone } : {}) });
+        const sides = asRecord(x.sides);
+        const at = about(x);
+        const emptied = !gone && !!at.fact && at.fact !== 'PERSON'
+            && (x.emptied === true || (sides?.user === '' && typeof sides.research === 'string' && sides.research.trim() !== ''));
+        asks.push({ id, ...at, ...(gone ? { gone } : {}), ...(emptied ? { emptied: true as const } : {}) });
     }
     const waiting = conflictIds(r.waiting);
     const kept = conflictIds(r.keptByDecision);

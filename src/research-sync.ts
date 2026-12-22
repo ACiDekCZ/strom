@@ -6,7 +6,7 @@
  */
 
 import { ResearchLink, ResearchSend, ResearchSendMode, Source, StromData, Person, PersonId, ResearchConflict, ResearchWriteHeld } from './types.js';
-import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten } from './research-link.js';
+import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten, isDeletedAsk } from './research-link.js';
 import type { NotWrittenItem } from './research-changes.js';
 import { SHARED_NUMBER_CODE, sharedFactsOf } from './shared-number.js';
 import { ResearchHeldConflicts, trimHeldConflicts } from './research-device.js';
@@ -474,10 +474,10 @@ export interface KnownConflicts {
 
 /** `known` with the questions about deleted things (`all`: what the write left to decide) counted apart. */
 export function withAsksApart(known: KnownConflicts | undefined, all: readonly SyncAsk[] | undefined): KnownConflicts | undefined {
-    const gone = (all ?? []).filter(a => a.gone);
+    const gone = (all ?? []).filter(isDeletedAsk);
     if (!known || known.conflicts === null || !gone.length) return known;
     const ids = new Set(gone.map(a => a.id));
-    const others = new Set((all ?? []).filter(a => !a.gone).map(a => a.person));
+    const others = new Set((all ?? []).filter(a => !isDeletedAsk(a)).map(a => a.person));
     const people = new Set(gone.map(a => a.person).filter(p => !!p && !others.has(p)));
     return {
         conflicts: Math.max(0, known.conflicts - gone.length), asks: gone.length,

@@ -50,9 +50,9 @@ export function deletedThingText(t: DeletedThing): string {
 }
 
 /** "Deleted: birth date 12 Mar 1850 · note · + 2 more"; '' for nothing. */
-export function deletedLine(things: readonly DeletedThing[]): string {
+export function deletedLine(things: readonly DeletedThing[], all = false): string {
     if (!things.length) return '';
-    const shown = things.length > THINGS_SHOWN ? things.slice(0, THINGS_SHOWN - 1) : things;
+    const shown = !all && things.length > THINGS_SHOWN ? things.slice(0, THINGS_SHOWN - 1) : things;
     const rest = things.length - shown.length;
     return strings.deletedThings.line([...shown.map(deletedThingText), ...(rest ? [strings.changes.more(rest)] : [])].join(' · '));
 }

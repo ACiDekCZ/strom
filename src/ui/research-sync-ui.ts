@@ -2870,7 +2870,7 @@ export const researchSyncMethods = uiModule({
             conflicts: Math.max(0, reply.conflicts - reply.conflictIds.filter(id => askedIds.has(id)).length),
             refs: reply.conflictPersons.filter(p => !personAsks.some(a => a.person === p)),
             ids: reply.conflictIds.filter(id => !askedIds.has(id)),
-        } : undefined, reply.asks?.filter(a => !askedIds.has(a.id)));
+        } : undefined, deletedOn ? reply.asks?.filter(a => !askedIds.has(a.id)) : undefined);
         if (personAsks.length) await this.researchTakeRemovedAsks(treeId, personAsks, data, reply.intake, now);
         const sent: ResearchSend = {
             fingerprint: sentFp, at: now, changes, head,
@@ -3020,7 +3020,7 @@ export const researchSyncMethods = uiModule({
         const data = active ? DataManager.getData() : null;
         const persons = known && known.conflicts !== null && data ? personsByResearchRefs(data, known.refs) : [];
         const conflicts = known && known.conflicts !== null ? known.conflicts : 0;
-        if (conflicts > 0 || this.researchHeld(treeId)) await this.researchReadHeld(treeId);
+        if (conflicts + asks > 0 || this.researchHeld(treeId)) await this.researchReadHeld(treeId);
         if (conflicts > 0) {
             patchResearchAutoState(treeId, { lastWritten: { ...base, conflicts, persons: persons.slice(0, 20),
                 ...(known?.ids?.length ? { conflictIds: known.ids.slice(0, 20) } : {}) } });
@@ -3037,7 +3037,10 @@ export const researchSyncMethods = uiModule({
                     { action: { label: s.showConflicts, run: () => this.researchShowConflicts(persons) } });
             } else if (asks > 0) {
                 const told = toldNotWritten === sent.fingerprint || !((changes ?? 0) > 0);
-                this.showToast([told ? '' : s.writtenToast(changes!), asked].filter(Boolean).join(' '), 8000,
+                // Its toast takes the place of "Written N, not written M": that count said here with it.
+                const nw = toldNotWritten === sent.fingerprint ? researchAutoState(treeId).notWritten : undefined;
+                const nwText = nw ? s.writtenCount(nw.written, nw.items.length + nw.unexplained) : '';
+                this.showToast([told ? nwText : s.writtenToast(changes!), asked].filter(Boolean).join(' '), 8000,
                     { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } });
             } else if (sent.changes !== 0 && toldNotWritten !== sent.fingerprint) {
                 // (0 written: nothing to say here — what was left out or skipped is told on its own;

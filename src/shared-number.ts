@@ -6,6 +6,7 @@
  */
 
 import type { ChangeKind, NotWrittenItem, PersonChange } from './research-changes.js';
+import type { SyncAsk } from './research-link.js';
 import type { Partnership, Person, StromData } from './types.js';
 
 export const SHARED_NUMBER_CODE = 'event.shared-number';
@@ -77,16 +78,56 @@ export function tellSharedNumber(item: NotWrittenItem, sent: readonly PersonChan
 export function withoutSharedNumber(list: readonly PersonChange[], items: readonly NotWrittenItem[], data: StromData): PersonChange[] {
     const drop = new Map<string, Set<ChangeKind>>();
     for (const n of items) {
-        if (n.code !== SHARED_NUMBER_CODE) continue;
+        if (!ofOneFact(n)) continue;
         const facts: SharedFact[] = n.either ?? (n.fact && (n.person || n.family) ? [{ ref: n.person || n.family!, fact: n.fact }] : []);
         for (const f of facts) for (const id of ownersOf(f, data)) {
             const ch = list.find(c => c.personId === id);
             if (!ch) continue;
             const main = kindOfFact(f.fact);
-            const kinds = ch.kinds.includes(main) ? [main] : AT_FACT.filter(k => ch.kinds.includes(k));
+            const kinds = n.code !== SHARED_NUMBER_CODE ? kindsOfAsk({ id: '', fact: f.fact }).filter(k => ch.kinds.includes(k)) : ch.kinds.includes(main) ? [main] : AT_FACT.filter(k => ch.kinds.includes(k));
             drop.set(id, new Set([...(drop.get(id) ?? []), ...kinds]));
         }
     }
+    return withoutKinds(list, drop);
+}
+
+/** A change not written of one fact only: the rest of the person's row was written. */
+export const ofOneFact = (n: NotWrittenItem): boolean => n.code === SHARED_NUMBER_CODE || (n.code === 'gone' && !!n.fact);
+
+/** The kinds a person's row tells something deleted by (`gone`, the fact's tag). */
+function kindsOfAsk(a: SyncAsk): readonly ChangeKind[] {
+    const tag = a.fact ?? '';
+    if (a.gone === 'note' || tag === 'NOTE') return ['note'];
+    if (a.gone === 'part') return ['godparent', 'witness'];
+    if (a.gone === 'child' || a.gone === 'relation' || tag === 'FAMC') return ['parents'];
+    if (a.gone === 'partner' || a.gone === 'couple') return ['marriage'];
+    if (a.gone === 'name' || tag === 'NAME' || tag === 'NPFX' || tag === 'NSFX') return ['name'];
+    return /^[A-Z]{2,8}$/.test(tag) ? [kindOfFact(tag)] : [];
+}
+
+/**
+ * The written rows without what the research only asks about: nothing deleted
+ * that waits for a decision is said written, the row goes when nothing else is
+ * left in it.
+ */
+export function withoutAsked(list: readonly PersonChange[], asks: readonly SyncAsk[], data: StromData): PersonChange[] {
+    const drop = new Map<string, Set<ChangeKind>>();
+    for (const a of asks) {
+        const ref = a.person || a.family;
+        if (!ref) continue;
+        for (const id of ownersOf({ ref, fact: a.fact ?? '' }, data)) {
+            const ch = list.find(c => c.personId === id);
+            if (!ch) continue;
+            let kinds = kindsOfAsk(a).filter(k => ch.kinds.includes(k));
+            // A person at an event is told as the event's own change where the row has no word for them.
+            if (!kinds.length && a.gone === 'part') kinds = ch.kinds.filter(k => k === 'event');
+            drop.set(id, new Set([...(drop.get(id) ?? []), ...kinds]));
+        }
+    }
+    return withoutKinds(list, drop);
+}
+
+function withoutKinds(list: readonly PersonChange[], drop: ReadonlyMap<string, ReadonlySet<ChangeKind>>): PersonChange[] {
     if (!drop.size) return [...list];
     return list.flatMap(ch => {
         const gone = drop.get(ch.personId);
