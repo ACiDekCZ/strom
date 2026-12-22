@@ -41151,7 +41151,7 @@ const stringsDE: StringsType = {
         resSendGo: 'An die Forschung senden',
         resSent: (d: string) => `Die Zusammenführung wurde am ${d} an die Forschung gesendet, die Forschung hat ihre Personen also schon. Das Zurücknehmen in der App entfernt sie dort nicht.`,
         resUndoStep: 'In der App erfolgt das Zurücknehmen sofort. In der Forschung ist ein Schritt im Terminal der Forschung nötig:',
-        resSentGoes: (d: string) => `Die Zusammenführung wurde am ${d} an die Forschung gesendet, die Forschung hat ihre Personen also schon. Was das Zurücknehmen in der App entfernt, geht mit dem nächsten Senden an die Forschung: Sie entfernt es ebenfalls oder fragt zuerst – wenn ein Eintrag es belegt, wenn es dort inzwischen geändert wurde oder wenn viele Personen auf einmal fehlen.`,
+        resSentGoes: (d: string) => `Die Zusammenführung wurde am ${d} an die Forschung gesendet, die Forschung hat ihre Personen also schon. Was das Zurücknehmen in der App entfernt, geht mit dem nächsten Senden an die Forschung; diese entfernt es ebenfalls oder fragt zuerst – wenn ein Eintrag es belegt, wenn es dort inzwischen geändert wurde oder wenn viele Personen auf einmal fehlen.`,
         resUndoStepChoice: 'In der App erfolgt das Zurücknehmen sofort. Das ganze Senden lässt sich auch mit einem Schritt im Terminal der Forschung zurücknehmen:',
         resUndoHelpLink: 'In der App entfernte Person',
         resComesBack: (n: number) => `Bis dahin bringt die nächste Version der Forschung ${nDe(n, 'Person', 'Personen')} zurück – die App bietet dann das Entfernen an.`,
