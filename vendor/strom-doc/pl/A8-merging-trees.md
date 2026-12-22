@@ -636,14 +636,15 @@ rozstrzyga człowiek w kroku 6.
 - **Co zostanie wysłane:** zdanie wstępne ma te same liczby co lista pod nim: „Do badań Horákovi: 5 nowych osób,
   2 inne zmienione osoby, 3 pary, 4 źródła.” Łączący „?” nie jest nową osobą; nowa para liczy się przy swoich
   partnerach, a **Pary** to tylko własne zmiany pary. Bez dokładnej listy zostaje zdanie z tym, co scalenie wniosło.
-- **Cofnięcie przed wysłaniem:** badanie nic nie dostaje. **Po wysłaniu:** badanie samo osób nie usuwa. Cofnięcie
-  w aplikacji usuwa także osoby, którym wysłanie nadało numer badania (numer nie jest edycją). Okno mówi „Scalenie
-  wysłano do badań {data}, więc badania mają już jego osoby. Cofnięcie w aplikacji nie usunie ich stamtąd.” oraz
-  „W aplikacji cofnięcie nastąpi od razu. W badaniach potrzebny jest jeden krok w terminalu badań:” z poleceniem
+- **Cofnięcie przed wysłaniem:** badanie nic nie dostaje. **Po wysłaniu:** cofa się tylko w aplikacji; osoby, których
+  potem brakuje w następnym wysłaniu, badanie ocenia jak każde inne usunięcie ([S2.6](S2-edits-from-the-app.md#S2.6)).
+  Cofnięcie w aplikacji usuwa także osoby, którym wysłanie nadało numer badania (numer nie jest edycją). Okno mówi
+  „Scalenie wysłano do badań {data}, więc badania mają już jego osoby. Cofnięcie w aplikacji nie usunie ich stamtąd.”
+  oraz „W aplikacji cofnięcie nastąpi od razu. W badaniach potrzebny jest jeden krok w terminalu badań:” z poleceniem
   `strom sync undo I0042` i **Kopiuj**; przy znanym numerze materiału także **Cofnij w badaniu**, w przeciwnym razie
   `I…` i gdzie numer znaleźć (`strom input list`). Komunikat „Scalenie cofnięte…” proponuje **Cofnij w badaniu**.
-  W przeciwnym razie okno odsyła do pomocy **Osoba usunięta w aplikacji** ([S2.6](S2-edits-from-the-app.md#S2.6)).
-  Do tego czasu badanie przy następnej wersji przywróci osoby, a aplikacja zaproponuje ich usunięcie.
+  W przeciwnym razie okno odsyła do pomocy **Osoba usunięta w aplikacji** ([S2.6](S2-edits-from-the-app.md#S2.6)). Do
+  tego czasu badanie przy następnej wersji przywróci osoby, a aplikacja zaproponuje ich usunięcie.
 - **Granice:**
   - **Nowe drzewo** z importu nie będzie połączone z badaniem; zapis do nowego drzewa (kopia celu z importem) to
     kopia bez badania ([S1.10](S1-connecting-app-and-research.md#S1.10));

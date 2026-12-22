@@ -633,15 +633,16 @@ decides about sending in step 6.
   5 new people, 2 other people changed, 3 couples, 4 sources.” A linking “?” is not a new person; a new couple is
   counted with its partners, and **Couples** are only the couple's own changes. Without an exact list the sentence
   stays with what the merge brought.
-- **Undo before sending:** the research gets nothing. **After sending:** the research does not delete people by
-  itself. The undo in the app also removes the people to whom the sending gave a research number (the number is not
-  an edit). The dialog says “The merge was sent to the research on {date}, so the research has its people. An undo in
-  the app does not remove them there.” and “In the app the undo happens at once. In the research one step in the
-  research’s terminal is needed:” with the command `strom sync undo I0042` and **Copy**; with a known input number
-  also **Take back in the research**, otherwise `I…` and where to find the number (`strom input list`). The notice
-  “Merge undone…” offers **Take back in the research**. Otherwise the dialog points to the help **A person removed in
-  the app** ([S2.6](S2-edits-from-the-app.md#S2.6)). Until then the research brings the people back with its next
-  version and the app offers them for removal.
+- **Undo before sending:** the research gets nothing. **After sending:** it is undone only in the app; people then
+  missing in the next send the research judges as any other deletion ([S2.6](S2-edits-from-the-app.md#S2.6)). The undo
+  in the app also removes the people to whom the sending gave a research number (the number is not an edit). The
+  dialog says “The merge was sent to the research on {date}, so the research has its people. An undo in the app does
+  not remove them there.” and “In the app the undo happens at once. In the research one step in the research’s
+  terminal is needed:” with the command `strom sync undo I0042` and **Copy**; with a known input number also **Take
+  back in the research**, otherwise `I…` and where to find the number (`strom input list`). The notice “Merge undone…”
+  offers **Take back in the research**. Otherwise the dialog points to the help **A person removed in the app**
+  ([S2.6](S2-edits-from-the-app.md#S2.6)). Until then the research brings the people back with its next version and
+  the app offers them for removal.
 - **Limits:**
   - a **New tree** from an import will not be linked to a research; writing into a new tree (a copy of the target with
     the import) is a copy without a research ([S1.10](S1-connecting-app-and-research.md#S1.10));

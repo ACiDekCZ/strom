@@ -597,14 +597,15 @@ v kroku 6.
 - **Co se pošle:** úvodní věta má stejná čísla jako seznam pod ní: „Do výzkumu Horákovi: 5 nových osob, 2 další
   změněné osoby, 3 páry, 4 prameny.“ Spojovací „?“ není nová osoba; nový pár se počítá u svých partnerů a **Páry**
   jsou jen vlastní změny páru. Bez přesného seznamu zůstane věta s tím, co sloučení přineslo.
-- **Odvolání před odesláním:** výzkum nedostane nic. **Po odeslání:** výzkum osoby sám nesmaže. Odvolání v aplikaci
-  odebere i osoby, kterým odeslání dalo číslo výzkumu (číslo není úprava). Dialog řekne „Sloučení bylo {datum}
-  odesláno do výzkumu, takže výzkum jeho osoby už má. Odvolání v aplikaci je odtamtud neodebere.“ a „V aplikaci se
-  odvolání provede hned. Ve výzkumu je potřeba jeden krok v terminálu výzkumu:“ s příkazem `strom sync undo I0042`
-  a **Kopírovat**; se známým číslem vstupu i **Vzít zpět ve výzkumu**, jinak `I…` a kde číslo najít (`strom input
-  list`). Hlášení „Sloučení odvoláno…“ nabídne **Vzít zpět ve výzkumu**. Jinak dialog odkáže na nápovědu **Osoba odebraná v aplikaci**
-  ([S2.6](S2-edits-from-the-app.md#S2.6)). Do té doby výzkum při příští verzi osoby vrátí a aplikace je nabídne
-  k odebrání.
+- **Odvolání před odesláním:** výzkum nedostane nic. **Po odeslání:** odvolá se jen v aplikaci; osoby, které pak
+  v dalším odeslání chybí, výzkum posoudí jako jiné smazání ([S2.6](S2-edits-from-the-app.md#S2.6)). Odvolání
+  v aplikaci odebere i osoby, kterým odeslání dalo číslo výzkumu (číslo není úprava). Dialog řekne „Sloučení bylo
+  {datum} odesláno do výzkumu, takže výzkum jeho osoby už má. Odvolání v aplikaci je odtamtud neodebere.“
+  a „V aplikaci se odvolání provede hned. Ve výzkumu je potřeba jeden krok v terminálu výzkumu:“ s příkazem
+  `strom sync undo I0042` a **Kopírovat**; se známým číslem vstupu i **Vzít zpět ve výzkumu**, jinak `I…` a kde číslo
+  najít (`strom input list`). Hlášení „Sloučení odvoláno…“ nabídne **Vzít zpět ve výzkumu**. Jinak dialog odkáže na
+  nápovědu **Osoba odebraná v aplikaci** ([S2.6](S2-edits-from-the-app.md#S2.6)). Do té doby výzkum při příští verzi
+  osoby vrátí a aplikace je nabídne k odebrání.
 - **Hranice:**
   - **Nový strom** z importu na výzkum napojený nebude; zápis do nového stromu (kopie cíle s importem) je kopie bez
     výzkumu ([S1.10](S1-connecting-app-and-research.md#S1.10));

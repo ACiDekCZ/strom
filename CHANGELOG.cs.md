@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.41.0
+
+- **Co se smaže v aplikaci, přenese se do výzkumu**: osoba, údaj, poznámka, pramen i cokoli dalšího, co se tady smaže nebo odebere, se odebere i ve výzkumu, nebo se výzkum nejdřív zeptá – co dokládá záznam, zůstává do rozhodnutí. *Co se pošle* předem vyjmenuje každé smazání; po odeslání je vidět, co se zapsalo, co čeká na rozhodnutí a co zůstalo a proč. O otázce se rozhoduje přímo v aplikaci a před načtením verze z výzkumu aplikace řekne, co by se vrátilo. Co bylo v aplikaci smazáno dřív a výzkum to jen poznamenal, je v jednom seznamu v *Čeká na vyřízení* (*Smazáno v aplikaci, ve výzkumu zůstává*): vybrané jde odvolat, nebo vše ponechat, s možností Zpět. Vyžaduje Strom Research 1.46 nebo novější.
+- **Dvě okna a starší hodnoty**: okno se staršími daty už tiše nepřepíše novější hodnotu ve výzkumu: ukážou se obě a jde vybrat, a různé hodnoty ze dvou oken jsou dvě otázky. Otázka, kterou výzkum mezitím uzavřel, zmizí i z aplikace. Vyžaduje Strom Research 1.46 nebo novější.
+- ***Co se pošle* ukazuje i dříve nezapsané**: změna, kterou výzkum minule nepřevzal, je v oddílu *Dříve nezapsané, pošle se znovu* s důvodem a s tím, jak ji vyřešit, a počítá se u tlačítka *Odeslat*. Když mají ve výzkumu dva údaje stejné číslo, aplikace to řekne i s tím, kde to jde opravit.
+- **Soubory a jména domů se pošlou samy**: přidaná, změněná nebo odebraná příloha, její titulek i jméno domu odejdou do výzkumu, i když se nic jiného nezměnilo, a *Co se pošle* je jmenuje.
+- **Opraveno: přílohy odeslané jako odebrané**: po zavření nebo novém načtení stránky během stahování obrázků z výzkumu mohlo další odeslání výzkumu ohlásit některé přílohy nebo fotky jako odebrané. Jako odebrané teď odchází jen to, co bylo v aplikaci opravdu odebráno, a chybějící obrázky se stáhnou znovu. Příloha nebo fotka odebraná ve starší verzi a dosud neodeslaná se po načtení z výzkumu vrátí a je potřeba ji odebrat znovu.
+- **Vyprávění u páru platí pro oba partnery**: v *Seznamech osob* berou podmínky *má vyprávění* a *bez vyprávění*, text ve vyprávění, souhrn seznamu i upozornění na kartičce také vyprávění zapsané u páru.
+- **Snímek ulice přímo u domu na mapě**: *Vložit snímek…* nebo ⌘V / Ctrl+V vloží snímek pohledu z ulice i v bublině domu na mapě a ve zvětšeném obrázku, když dům portrét nemá nebo má jen pohled shora. Bublina ukazuje portrét celý.
+- Menší opravy: po přepnutí na jiný strom už nezůstává upozornění *V tento den*, Zpět ani nabídka rodiny z předchozího stromu. Vyprávění domu, které žijícího jmenuje iniciálou nebo s prostředním jménem, se v chráněných výstupech také vynechá.
+
 ## 3.40.0
 
 *Vydáno 22. prosince 2026.*

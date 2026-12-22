@@ -709,16 +709,17 @@ Forschung geht nichts von selbst. Über das Senden entscheidet der Mensch in Sch
   Horákovi: 5 neue Personen, 2 weitere geänderte Personen, 3 Paare, 4 Quellen.“ Ein verbindendes „?“ ist keine neue
   Person; ein neues Paar wird bei seinen Partnern gezählt, und **Paare** sind nur die eigenen Änderungen des Paars.
   Ohne genaue Liste bleibt der Satz mit dem, was die Zusammenführung brachte.
-- **Zurücknehmen vor dem Senden:** die Forschung bekommt nichts. **Nach dem Senden:** die Forschung löscht Personen
-  nicht von selbst. Das Zurücknehmen in der App entfernt auch die Personen, denen das Senden eine Nummer der Forschung
-  gab (die Nummer ist keine Bearbeitung). Der Dialog sagt „Die Zusammenführung wurde am {Datum} an die Forschung
-  gesendet, die Forschung hat ihre Personen also schon. Das Zurücknehmen in der App entfernt sie dort nicht.“ und „In
-  der App erfolgt das Zurücknehmen sofort. In der Forschung ist ein Schritt im Terminal der Forschung nötig:“ mit dem
-  Befehl `strom sync undo I0042` und **Kopieren**; mit bekannter Nummer der Unterlage auch **In der Forschung
-  zurücknehmen**, sonst `I…` und wo die Nummer zu finden ist (`strom input list`). Die Meldung „Zusammenführung
-  zurückgenommen…“ bietet **In der Forschung zurücknehmen** an. Sonst verweist der Dialog auf die Hilfe **In der App
-  entfernte Person** ([S2.6](S2-edits-from-the-app.md#S2.6)). Bis dahin bringt die Forschung mit ihrer nächsten
-  Version die Personen zurück, und die App bietet sie zum Entfernen an.
+- **Zurücknehmen vor dem Senden:** die Forschung bekommt nichts. **Nach dem Senden:** zurückgenommen wird nur in der
+  App; Personen, die dann in der nächsten Sendung fehlen, beurteilt die Forschung wie jedes andere Löschen
+  ([S2.6](S2-edits-from-the-app.md#S2.6)). Das Zurücknehmen in der App entfernt auch die Personen, denen das Senden
+  eine Nummer der Forschung gab (die Nummer ist keine Bearbeitung). Der Dialog sagt „Die Zusammenführung wurde am
+  {Datum} an die Forschung gesendet, die Forschung hat ihre Personen also schon. Das Zurücknehmen in der App entfernt
+  sie dort nicht.“ und „In der App erfolgt das Zurücknehmen sofort. In der Forschung ist ein Schritt im Terminal der
+  Forschung nötig:“ mit dem Befehl `strom sync undo I0042` und **Kopieren**; mit bekannter Nummer der Unterlage auch
+  **In der Forschung zurücknehmen**, sonst `I…` und wo die Nummer zu finden ist (`strom input list`). Die Meldung
+  „Zusammenführung zurückgenommen…“ bietet **In der Forschung zurücknehmen** an. Sonst verweist der Dialog auf die
+  Hilfe **In der App entfernte Person** ([S2.6](S2-edits-from-the-app.md#S2.6)). Bis dahin bringt die Forschung mit
+  ihrer nächsten Version die Personen zurück, und die App bietet sie zum Entfernen an.
 - **Grenzen:**
   - ein **Neuer Stammbaum** aus einem Import wird nicht mit einer Forschung verbunden; das Schreiben in einen neuen
     Stammbaum (Kopie des Ziels mit dem Import) ist eine Kopie ohne Forschung
