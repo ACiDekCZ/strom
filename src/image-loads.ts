@@ -530,6 +530,21 @@ export function pendingFromNotes(data: StromData, notes: PendingImageNotes | und
     return out;
 }
 
+/**
+ * The notes whose image is in `data` already: it came, though the note stayed (the load stopped before the next
+ * save noted what is left). Kept, such a note would read the image as still to come once the user takes it off.
+ * A field that held an older image (`expectTag`) is not here: empty, it waits for nothing (pendingFromNotes).
+ */
+export function notesInPlace(data: StromData, notes: PendingImageNotes | undefined): FieldKey[] {
+    return Object.entries(notes ?? {}).filter(([key, n]) => {
+        const [kind, id, sub] = key.split(':');
+        if (kind === 'media') return !!data.media?.[id];
+        if (kind === 'excerpt') return !!data.sources?.[id]?.excerpts?.some(e => e?.id === sub);
+        if (n?.expectTag) return false;
+        return realImage(kind === 'person' ? data.persons?.[id as PersonId]?.photo : data.partnerships?.[id as PartnershipId]?.photo);
+    }).map(([key]) => key);
+}
+
 /** Images a tree still waits for, as a send of it to its research takes them (waitingToSend). */
 export interface WaitingToSend {
     pending: PendingImage[];

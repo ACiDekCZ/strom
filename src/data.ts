@@ -1625,6 +1625,7 @@ class DataManagerClass {
             await TreeManager.adoptStoredData(treeId);
             this.announceNewerData(treeId, treeData);
             this.data = migrateData(treeData);
+            TreeManager.noteTreeContents(treeId, this.data);
         } else {
             this.data = this.createEmptyData();
             // Unlocked, but this tree carries another key (e.g. the startup

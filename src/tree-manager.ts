@@ -52,7 +52,7 @@ import { browserMediaFingerprint } from './browser-media.js';
 import { looksLikeSampleTree } from './demo-sample.js';
 import { announceTreeSaved, clearTreeStale, isTreeStale } from './tab-sync.js';
 import { cloneTreeDataAsJson, estimateJsonBytes } from './clone.js';
-import { imageLoads, type PendingImageNotes } from './image-loads.js';
+import { imageLoads, notesInPlace, type PendingImageNotes } from './image-loads.js';
 import {
     withPoolLock, poolImages, stringifyPooled, replacePooled,
     unpoolJson, registerPoolReferences, forgetPoolScope, notePoolSizes,
@@ -265,6 +265,15 @@ function needsDataUpdate(data: StromData, version: number): boolean {
     return version < 20 && Object.keys(data.persons ?? {}).length > 0;
 }
 
+/** A state of a tree on its write queue. */
+interface QueuedWrite {
+    data: StromData;
+    base: ResearchBase | null;
+    single?: boolean;
+    /** Noted images (TreeMetadata.pendingImages) it has, by their hash: their notes go once it lands. */
+    inPlace?: Map<string, string>;
+}
+
 class TreeManagerClass {
     private index: TreeIndex = {
         version: TREE_INDEX_VERSION,
@@ -381,6 +390,11 @@ class TreeManagerClass {
      * when the note changed.
      */
     setPendingImages(id: TreeId, notes: PendingImageNotes | null): void {
+        delete this.unsettledSaves.get(id)?.inPlace;
+        this.storePendingImages(id, notes);
+    }
+
+    private storePendingImages(id: TreeId, notes: PendingImageNotes | null): void {
         const tree = this.index.trees.find(t => t.id === id);
         if (!tree) return;
         const next = notes && Object.keys(notes).length ? notes : undefined;
@@ -388,6 +402,23 @@ class TreeManagerClass {
         if (next) tree.pendingImages = next;
         else delete tree.pendingImages;
         this.saveIndex();
+    }
+
+    /** The notes of images the tree has (`keys`), with the image each waits for. */
+    private notedImages(id: TreeId, keys: Iterable<string>): Map<string, string> {
+        const notes = this.index.trees.find(t => t.id === id)?.pendingImages ?? {};
+        return new Map([...keys].filter(key => notes[key]).map(key => [key, notes[key].ref?.sha ?? '']));
+    }
+
+    /**
+     * Let go the notes of images the stored tree has (or had, and the user took them off since). A note left beside its
+     * image would read the image as still to come once the user takes it off, and the removal never went.
+     */
+    private dropPendingImages(id: TreeId, gone: ReadonlyMap<string, string>): void {
+        const notes = this.index.trees.find(t => t.id === id)?.pendingImages;
+        if (!notes || !gone.size) return;
+        const left = Object.entries(notes).filter(([key, n]) => gone.get(key) !== (n.ref?.sha ?? ''));
+        if (left.length < Object.keys(notes).length) this.storePendingImages(id, Object.fromEntries(left));
     }
 
     /**
@@ -1312,10 +1343,10 @@ class TreeManagerClass {
     /** Per-tree write queue: keeps saves ordered (see saveTreeData). */
     private saveQueues = new Map<TreeId, Promise<void>>();
     /** The newest state waiting to be written per tree (coalesced saves), with the research base it builds on. */
-    private pendingSaves = new Map<TreeId, { data: StromData; base: ResearchBase | null; single?: boolean }>();
+    private pendingSaves = new Map<TreeId, QueuedWrite>();
 
     /** The newest state handed to the queue per tree until its write lands (see rescueUnsettledSaves). */
-    private unsettledSaves = new Map<TreeId, { data: StromData; base: ResearchBase | null; single?: boolean }>();
+    private unsettledSaves = new Map<TreeId, QueuedWrite>();
     /** The research base this window last read or wrote with each tree (researchBaseKnownMatches). */
     private storedBases = new Map<TreeId, ResearchBase & { researchId: string }>();
 
@@ -1510,7 +1541,8 @@ class TreeManagerClass {
         // keeps its older image, or has none): noted with the tree, the next
         // connect to the research asks for them (spec 116, I1).
         const load = imageLoads.current();
-        if (load && load.treeId === id && !load.isAborted()) this.setPendingImages(id, load.notes(!SettingsManager.isEncryptionEnabled()));
+        const loading = !!load && load.treeId === id && !load.isAborted();
+        if (load && loading) this.setPendingImages(id, load.notes(!SettingsManager.isEncryptionEnabled()));
         // The counts follow the data at once: the write lands later, and a
         // dialog opened meanwhile (deleting the tree) said "0 people".
         // Stored with the index when the write lands (updateMetadata).
@@ -1520,7 +1552,18 @@ class TreeManagerClass {
             tree.partnershipCount = Object.keys(snapshot.partnerships ?? {}).length;
         }
         // The research base as this window has it NOW, with this very data.
-        this.queueWrite(id, { data: snapshot, base: this.researchBaseOf(id) });
+        const inPlace = loading ? undefined : this.imagesInPlace(id, data);
+        this.queueWrite(id, { data: snapshot, base: this.researchBaseOf(id), ...(inPlace?.size ? { inPlace } : {}) });
+    }
+
+    /**
+     * No load of the tree runs: the noted images its data have by now, with those a write not landed yet had. Their
+     * notes go once this write lands, never before: a tree whose write failed still waits for them.
+     */
+    private imagesInPlace(id: TreeId, data: StromData): Map<string, string> {
+        const notes = this.index.trees.find(t => t.id === id)?.pendingImages;
+        if (!notes) return new Map();
+        return new Map([...this.unsettledSaves.get(id)?.inPlace ?? [], ...this.notedImages(id, notesInPlace(data, notes))]);
     }
 
     /**
@@ -1551,7 +1594,7 @@ class TreeManagerClass {
     }
 
     /** Put a state on the tree's write queue (see saveTreeData); `single`: stored as one record whatever its size (joinTreeParts). */
-    private queueWrite(id: TreeId, entry: { data: StromData; base: ResearchBase | null; single?: boolean }): void {
+    private queueWrite(id: TreeId, entry: QueuedWrite): void {
         this.queuedWrites.set(id, (this.queuedWrites.get(id) ?? 0) + 1);
         // Not stored until its write lands: a page left before that keeps it in a rescue copy (rescueUnsettledSaves).
         this.unsettledSaves.set(id, entry);
@@ -1593,6 +1636,7 @@ class TreeManagerClass {
                 this.updateMetadata(id, latest, sizeBytes);
             }
             this.settle(id, pending);
+            if (pending.inPlace) this.dropPendingImages(id, pending.inPlace);
             // Other tabs with this tree open must learn their copy is stale.
             announceTreeSaved(id);
         }).catch((err) => {
@@ -2726,9 +2770,12 @@ class TreeManagerClass {
      * What the Manage trees row tells of a tree's data without reading it
      * (spec 139 §7.2, §9.2): the number of its merges, and the file it was
      * imported from when that is not known yet (an older tree, at its
-     * opening). Saves the index only when something changed.
+     * opening). Saves the index only when something changed. Called as the
+     * tree opens, with its stored data: notes of images it has go too.
      */
     noteTreeContents(treeId: TreeId, data: StromData): void {
+        delete this.unsettledSaves.get(treeId)?.inPlace;
+        this.dropPendingImages(treeId, this.notedImages(treeId, notesInPlace(data, this.index.trees.find(t => t.id === treeId)?.pendingImages)));
         const tree = this.index.trees.find(t => t.id === treeId);
         if (tree && this.noteContents(tree, data)) this.saveIndex();
     }

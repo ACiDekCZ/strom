@@ -377,4 +377,117 @@ describe('files not loaded yet are never sent as taken away (1222)', () => {
         const [p] = await send(edited(data), notes, ALL);
         expect(declared(p)).toBe(false);
     });
+
+    // Notes left beside images that had come (following ended before the next save): what is taken off still goes.
+    describe('notes left of images that are here', () => {
+        const noteKeys = () => Object.keys(TreeManager.getTreeMetadata(LINKED)?.pendingImages ?? {}).sort();
+        const store = async () => { await TreeManager.saveTreeData(LINKED, DataManager.getData()); await settle(); };
+        /** m5, m6 and r1's portrait came, their notes stayed; the rest still waits. */
+        const partly = () => {
+            const { data, notes } = unloaded(tree());
+            for (const id of ['m5', 'm6']) data.media![id] = structuredClone(tree().media![id]);
+            // Its crop waits aside for the file it was cut from (portraitsAside).
+            data.persons['r1' as PersonId].photo = jpeg(1);
+            (notes['media:m1'] as { portraits?: unknown }).portraits = notes['person:r1:photo'].portraits;
+            return { data, notes };
+        };
+        const sendNow = async () => {
+            posts = []; syncCount = 0; syncAnswers = [OK];
+            await page(ALL).postResearchSendNow(LINKED, { auto: true });
+            await settle();
+            return syncPosts();
+        };
+
+        it('the page read again: a file and a portrait taken off go, those still to come are named', async () => {
+            const { data, notes } = partly();
+            await start(data, tree(), notes);
+            expect(noteKeys()).toEqual(['media:m1', 'media:m2', 'media:m3', 'media:m4', 'person:r2:photo', 'union:u1:photo']);
+            DataManager.removeMedia('m5' as never);
+            const now = DataManager.getData();
+            delete now.persons['r1' as PersonId].photo;
+            delete now.persons['r1' as PersonId].photoSource;
+            now.persons['r7' as PersonId].birthPlace = 'Vallby';
+            await store();
+            const [p] = await sendNow();
+            expect(declared(p)).toBe(true);
+            expect(p.body).not.toContain(sha(15));
+            expect(p.body).not.toContain(sha(1));
+            for (const n of [2, 3, 11, 12, 13, 14, 16]) expect(p.body).toContain(sha(n));
+        });
+
+        it('in the same session, no reading again: an image seen by a stored save loses its note', async () => {
+            const { data, notes } = unloaded(tree());
+            await start(data, tree(), notes);
+            expect(noteKeys()).toHaveLength(9);
+            (DataManager.getData().media ??= {})['m5'] = structuredClone(tree().media!['m5']);
+            await store();
+            expect(noteKeys()).not.toContain('media:m5');
+            expect(noteKeys()).toHaveLength(8);
+            DataManager.removeMedia('m5' as never);
+            DataManager.getData().persons['r7' as PersonId].birthPlace = 'Vallby';
+            await store();
+            const [p] = await sendNow();
+            expect(p.body).not.toContain(sha(15));
+            for (const n of [1, 2, 3, 11, 12, 13, 14, 16]) expect(p.body).toContain(sha(n));
+        });
+
+        it('a save that did not land keeps the notes', async () => {
+            const { data, notes } = unloaded(tree());
+            await start(data, tree(), notes);
+            (DataManager.getData().media ??= {})['m5'] = structuredClone(tree().media!['m5']);
+            const { StorageManager } = await import('../storage.js');
+            const full = async () => { throw new Error('full'); };
+            const spies = [vi.spyOn(StorageManager, 'set').mockImplementation(full), vi.spyOn(StorageManager, 'setTogether').mockImplementation(full)];
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            TreeManager.saveTreeData(LINKED, DataManager.getData());
+            await settle();
+            expect(noteKeys()).toHaveLength(9);
+            for (const x of spies) x.mockRestore();
+            // Opened again as stored, without the image: it still waits, and later saves keep it so.
+            await (DataManager as unknown as { loadStartupTree: () => Promise<void> }).loadStartupTree();
+            expect(DataManager.getData().media?.['m5']).toBeUndefined();
+            await store();
+            expect(noteKeys()).toHaveLength(9);
+        });
+
+        it('an older save landing first does not take the note of an image a later one brings', async () => {
+            const { data, notes } = unloaded(tree());
+            await start(data, tree(), notes);
+            const { StorageManager } = await import('../storage.js');
+            const real = StorageManager.setTogether.bind(StorageManager);
+            let writes = 0;
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const spy = vi.spyOn(StorageManager, 'setTogether').mockImplementation(async (items) => {
+                if (++writes > 1) throw new Error('full');
+                return real(items);
+            });
+            TreeManager.saveTreeData(LINKED, DataManager.getData());
+            await Promise.resolve(); await Promise.resolve();
+            (DataManager.getData().media ??= {})['m5'] = structuredClone(tree().media!['m5']);
+            TreeManager.saveTreeData(LINKED, DataManager.getData());
+            await settle();
+            expect(writes).toBeGreaterThan(1);
+            expect(noteKeys()).toHaveLength(9);
+            spy.mockRestore();
+        });
+
+        it('a newer portrait awaited over an older one keeps its note', async () => {
+            const { data, notes } = unloaded(tree(), { old: true });
+            await start(data, tree(), notes);
+            await store();
+            expect(noteKeys()).toHaveLength(9);
+        });
+
+        it('nothing changed: what goes is the tree as it is there, no change in it', async () => {
+            const [whole] = await send(tree(), undefined, ALL);
+            for (const { data, notes } of [partly(), unloaded(tree())]) {
+                await start(data, tree(), notes);
+                await store();
+                const [p] = await sendNow();
+                expect(declared(p)).toBe(true);
+                expect(changedRecords(whole.body, p.body)).toEqual([]);
+                expect(records(p.body)).toBe(records(whole.body));
+            }
+        });
+    });
 });
