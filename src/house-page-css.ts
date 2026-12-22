@@ -321,7 +321,7 @@ export const HOUSE_PAGE_CSS = `
 @media (max-width: 640px) {
     .hp .pp-hero--photo > .pp-portrait-col { max-width: 100%; }
     .hp .pp-portrait-col--pick { align-items: flex-start; }
-    .hp .pp-portrait-col--pick .pp-portrait-link { text-align: left; }
+    .hp .pp-portrait-col .pp-portrait-link { text-align: left; }
     .hp .hp-nums { grid-template-columns: auto minmax(0, 1fr); }
     .hp .hp-story-nv > span { flex-basis: 100%; }
     .hp .hp-num-w { grid-column: 1 / -1; }

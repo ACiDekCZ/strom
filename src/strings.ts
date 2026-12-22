@@ -49089,7 +49089,7 @@ const stringsDE: StringsType = {
                 `Viel Arbeit: ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')}, ${nDe(t, 'neue Forschungssitzung', 'neue Forschungssitzungen')}, etwa ${dur} Arbeit des Agenten${usd ? ` (≈ ${usd} USD)` : ''}.`,
             below: (n: number) => `Auch Häuser unter der Schwelle (${n})`,
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
-                `Die Forschung nimmt sie nicht von selbst. Mit ihnen ${nDe(n, 'Haus', 'Häuser')}, ${nDe(t, 'Sitzung', 'Sitzungen')}, etwa ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
+                `Die Forschung nimmt sie nicht von selbst. Mit ihnen ${nDe(n, 'Haus', 'Häuser')}, ${nDe(t, 'Sitzung', 'Sitzungen')}, etwa ${usd ? `${dur} (≈ ${usd} USD)` : dur.replace(/\.$/, '')}.`,
             topBigHint: 'So viel Arbeit an der Spitze der Warteschlange würde die anderen Aufgaben der Forschung zurückdrängen.',
             previewFailed: 'Die Vorschau ließ sich nicht laden: Die Forschung hat nicht geantwortet.',
             previewBusy: 'Die Forschung ist beschäftigt, die Vorschau wurde nicht geladen. Gleich geht es wieder.',

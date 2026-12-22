@@ -228,6 +228,24 @@ test('a house page links to its town’s gallery with its tile selected; "All to
     await expect(hp).toBeVisible();
 });
 
+test('at 390 the ⋯ of a town stands in the middle of its button, the link to the gallery at the left under the portrait', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedVillage(page, { lang: 'de' });
+    /** How far the text's middle and start stand from its box's. */
+    const offset = (l: Locator) => l.evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
+        return { middle: Math.abs((t.left + t.right) / 2 - (b.left + b.right) / 2), left: t.left };
+    });
+    await page.evaluate(() => window.Strom.UI.showHousesWindow());
+    for (const more of await win(page).locator('.house-town-more:visible').all()) expect((await offset(more)).middle).toBeLessThan(1);
+    await page.evaluate((k) => window.Strom.UI.openHousePage(k as never), `${LOMNAVA}|12`);
+    const col = page.locator('#house-page-modal .pp-portrait-col');
+    const start = await col.locator('.pp-portrait').evaluate(el => el.getBoundingClientRect().left);
+    expect(Math.abs((await offset(col.locator('.hp-gal-link'))).left - start)).toBeLessThan(1.5);
+});
+
 test('an empty gallery says so and offers the Houses list; a locked tree offers neither the list nor the walk', async ({ page }) => {
     await seedVillage(page, { portraits: false, lang: 'en' });
     await page.evaluate(() => window.Strom.UI.showHousesWindow());
