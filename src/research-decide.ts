@@ -104,17 +104,19 @@ export function conflictFactDecidable(fact: string, features: readonly string[] 
  * the choice needs: a value on either side (one may be empty: deleted there);
  * a child's parents: each side's parents (their family or the pair named by
  * the research, the value's words only a fallback for the text); a person
- * removed on one side: one side keeps them, the other removes them.
+ * removed on one side: one side keeps them, the other removes them. `gone`: the
+ * research asks about something deleted in the app (its waiting item says so):
+ * decided by side whatever fact it is of.
  */
 export function canDecideInApp(conflict: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined,
-    features: readonly string[] | null | undefined = []): boolean {
+    features: readonly string[] | null | undefined = [], gone = false): boolean {
     if (!conflict || conflict.status !== 'open' || conflict.take !== true) return false;
-    if (!conflictFactDecidable(conflict.fact, features)) return false;
+    if (!gone && !conflictFactDecidable(conflict.fact, features)) return false;
     if (!researchConflictRef(conflict.id)) return false;
     const sides = conflictSides(conflict);
     if (!sides || conflict.values.length !== 2) return false;
     if (researchPersonRef(person?.refn) === null) return false;
-    const fact = conflict.fact.trim().toUpperCase();
+    const fact = gone ? '' : conflict.fact.trim().toUpperCase();
     if (fact === 'FAMC') {
         const said = (p: ResearchConflict['values'][number]['parents']) => !!p && (!!p.family || p.persons.length > 0);
         return said(sides.user.parents) && said(sides.research.parents);
@@ -512,7 +514,7 @@ export const DECIDE_TIMEOUT_MS = 30_000;
 /** How long it has for a bulk (a commit each). */
 export const DECIDE_BULK_TIMEOUT_MS = 180_000;
 
-const REASON_CODES: readonly string[] = ['parents.moved', 'family.own-ancestor', 'parents.person-gone'];
+const REASON_CODES: readonly string[] = ['parents.moved', 'family.own-ancestor', 'parents.person-gone', 'gone.changed'];
 
 function linkItems(v: unknown): DecideLinkItem[] {
     if (!Array.isArray(v)) return [];
@@ -597,6 +599,8 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
             ...(notWritten ? { notWritten } : {}),
         };
     }
+    // What was deleted here changed in the research since it asked: nothing taken away there.
+    if (kind === 'conflict' && code === 'gone.changed') return refused('conflict.refused', { reasonCode: code });
     if (status === 404) {
         // The research says record.none; an older one `<kind>.none`. Without a code: an older bridge without the route.
         return code === 'record.none' || code === `${kind}.none` ? refused(`${kind}.none`) : refused('unknown');

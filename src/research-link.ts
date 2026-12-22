@@ -8,6 +8,7 @@
  * in src/ui/research-ui.ts. Nothing here touches the DOM or storage.
  */
 
+import { MERGED_MOST, type MergedPerson } from './merged-persons.js';
 import { keepPersonListData } from './person-lists-data.js';
 import { keepTreeRecords, keepTreeState } from './tree-state.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace } from './types.js';
@@ -2223,10 +2224,9 @@ export function researchSyncUrl(base: string, declaresMedia: boolean): string {
  * keeps them, that has not gone there in a write that said it carries them.
  * Then one write goes by itself even with nothing else to send — once, the
  * mark kept by the research it went to (`sentTo`, ResearchAutoState.appMediaSent).
- * Likewise while files taken off (or put back) were not told there (`differ`, files-told.ts).
  */
-export function researchMediaFirstSendDue(o: { declares: boolean; hasMedia: boolean; researchId: string; sentTo: string | undefined; differ?: boolean }): boolean {
-    return o.declares && (!!o.differ || (o.hasMedia && o.sentTo !== o.researchId));
+export function researchMediaFirstSendDue(o: { declares: boolean; hasMedia: boolean; researchId: string; sentTo: string | undefined }): boolean {
+    return o.declares && o.hasMedia && o.sentTo !== o.researchId;
 }
 
 /**
@@ -3965,12 +3965,99 @@ export interface LiveWaiting {
     takeBack?: WaitingTakeBack;
 }
 
+/**
+ * `/status.features`: the research takes away what was deleted in the app (or asks), and says so in a send's answer
+ * and in `/status.sends` (`removed`, `waiting`, `keptByDecision`). Without it a research only reports deletions.
+ */
+export const SYNC_DELETED_FEATURE = 'sync.deleted';
+
+/** `/status.features`: what waits says which conflict is about something deleted in the app (`gone`), with its sides. */
+export const CONFLICT_GONE_FEATURE = 'conflict.gone';
+
+/** What was deleted in the app, as the research names it. */
+export const GONE_WHATS = ['fact', 'detail', 'part', 'child', 'relation', 'partner', 'couple', 'name', 'note', 'story', 'person'] as const;
+export type GoneWhat = typeof GONE_WHATS[number];
+
+/** What a deletion is of; a kind not known: 'other' (counted, never dropped); not said: undefined. */
+function goneWhatOf(value: unknown): GoneWhat | 'other' | undefined {
+    if (typeof value !== 'string' || !value.trim()) return undefined;
+    return (GONE_WHATS as readonly string[]).includes(value) ? value as GoneWhat : 'other';
+}
+
+/** Something deleted in the app that a send took away from the research (`removed`). */
+export interface SyncRemovedItem {
+    what: GoneWhat | 'other';
+    person?: string;
+    family?: string;
+    /** The fact's tag ("BIRT"). */
+    fact?: string;
+    child?: string;
+    name?: string;
+}
+
+/** A question a send left to decide (`conflicts[]`), as the answer names it. */
+export interface SyncAsk {
+    id: string;
+    person?: string;
+    family?: string;
+    fact?: string;
+    gone?: GoneWhat | 'other';
+}
+
+/** What a research with `sync.deleted` says of deletions and questions; a list is there only when it has something. */
+export interface SyncDeletedSaid {
+    /** What was deleted in the app and is taken away in the research now (at most 50), and how many in all. */
+    removed?: SyncRemovedItem[];
+    removedCount?: number;
+    /** The questions this send left to decide (at most 50). */
+    asks?: SyncAsk[];
+    /** Questions of earlier sends about the same things, still open ("X0002"). */
+    waiting?: string[];
+    /** Decided to stay in the research ("X0002"): the same deletion sent again changes nothing. */
+    keptByDecision?: string[];
+}
+
+/** `removed`, `waiting`, `keptByDecision` and the questions of a send's answer or record, checked. */
+export function sanitizeDeletedSaid(r: Record<string, unknown>): SyncDeletedSaid {
+    const ref = (v: unknown, shape: RegExp): string | undefined => typeof v === 'string' && shape.test(v.trim()) ? v.trim() : undefined;
+    const about = (x: Record<string, unknown>): { person?: string; family?: string; fact?: string } => {
+        const person = ref(x.person, /^P\d{1,9}$/), family = ref(x.family, /^F\d{1,9}$/), fact = ref(x.fact, /^[A-Z_]{2,8}$/);
+        return { ...(person ? { person } : {}), ...(family ? { family } : {}), ...(fact ? { fact } : {}) };
+    };
+    const items = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, 50) : [])
+        .map(x => asRecord(x)).filter((x): x is Record<string, unknown> => !!x);
+    const removed = items(r.removed).map((x): SyncRemovedItem => {
+        const child = ref(x.child, /^P\d{1,9}$/);
+        const name = cleanText(x.name, 120);
+        return { what: goneWhatOf(x.what) ?? 'other', ...about(x), ...(child ? { child } : {}), ...(name ? { name } : {}) };
+    });
+    const removedCount = Math.max(Array.isArray(r.removed) ? r.removed.length : 0, asCount(r.removedCount) ?? 0);
+    const asks: SyncAsk[] = [];
+    for (const x of items(r.conflicts)) {
+        const id = researchConflictRef(x.id ?? x.conflict);
+        if (!id || asks.some(a => a.id === id)) continue;
+        const gone = goneWhatOf(x.gone);
+        asks.push({ id, ...about(x), ...(gone ? { gone } : {}) });
+    }
+    const waiting = conflictIds(r.waiting);
+    const kept = conflictIds(r.keptByDecision);
+    return {
+        ...(removed.length ? { removed } : {}), ...(removedCount ? { removedCount } : {}), ...(asks.length ? { asks } : {}),
+        ...(waiting.length ? { waiting } : {}), ...(kept.length ? { keptByDecision: kept } : {}),
+    };
+}
+
 /** What a waiting conflict says of itself (`kind: conflict`, spec 174 U4). */
 export interface WaitingConflict {
     take: true;
     /** NAME, SEX, NPFX, NSFX, FAMC, PERSON, or "value" (a fact's value). */
     fact: string;
-    /** PERSON: what each side does to the person. */
+    /**
+     * Something deleted in the app that the research asks about before it goes (`conflict.gone`): what of it. The app's
+     * side takes it away in the research, the research's keeps it. A kind this app does not know: 'other'.
+     */
+    gone?: GoneWhat | 'other';
+    /** PERSON or `gone`: what each side does to the person, or to what was deleted. */
     sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
     /** PERSON (spec 175): the person's name as the research shows it (none for a shielded living person), the year born, the send (I…) that deleted them. */
     name?: string;
@@ -5175,7 +5262,7 @@ export function sanitizeBatches(value: unknown): LiveBatch[] | null {
 }
 
 /** One send of the app as the research keeps it (`/status.sends`). */
-export interface ResearchSendRecord {
+export interface ResearchSendRecord extends SyncDeletedSaid {
     /** The mark the `/sync` reply gave it. */
     intake: string;
     /** The research's input written from it (`I0412`, what `strom sync undo` takes); absent = not said. */
@@ -5231,8 +5318,9 @@ const SEND_STATES = new Set(['pending', 'written', 'discarded', 'replaced', 'not
 /**
  * `/status.sends`, or null when the research does not say. Untrusted. `codes`: a research with
  * `sync.notWritten.codes` — a written send's `notWritten` / `notWrittenCount` / `skipped` are read too.
+ * `deleted`: one with `sync.deleted` — what it took away and what it asks.
  */
-export function sanitizeSends(value: unknown, codes = false): ResearchSendRecord[] | null {
+export function sanitizeSends(value: unknown, codes = false, deleted = false): ResearchSendRecord[] | null {
     if (!Array.isArray(value)) return null;
     const out: ResearchSendRecord[] = [];
     for (const item of value.slice(0, MAX_ITEMS)) {
@@ -5262,6 +5350,7 @@ export function sanitizeSends(value: unknown, codes = false): ResearchSendRecord
             ...(typeof r.input === 'string' && /^I\d+$/.test(r.input) ? { input: r.input } : {}),
             ...(r.resent === true || r.again === true ? { again: 'yes' } : headerToken(r.again) ? { again: headerToken(r.again)! } : {}),
             ...(codes && (r.state === 'written' || r.state === 'nothing') ? sendNotWritten(r) : {}),
+            ...(deleted && (r.state === 'written' || r.state === 'nothing') ? sanitizeDeletedSaid(r) : {}),
             ...(r.state === 'written' ? sendMedia(r) : {}),
             ...(r.state === 'written' && retractedSources(r.retracted).length ? { retracted: retractedSources(r.retracted) } : {}),
             ...(client ? { client } : {}),
@@ -6995,7 +7084,8 @@ const sideEffectOf = (v: unknown): 'keep' | 'remove' | null => v === 'keep' || v
 
 /**
  * A conflict item's own fields (spec 174 U4): decidable by side (`take: true`) with a fact the app knows; for PERSON
- * the sides' effects, only when one keeps and the other removes. Anything else: none (decided in the terminal).
+ * and for something deleted in the app (`gone`) the sides' effects, only when one keeps and the other removes.
+ * Anything else: none (decided in the terminal).
  */
 export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveWaiting> {
     // A conflict of the sources (spec 177 V6): its number of claims, never a side to take.
@@ -7004,14 +7094,15 @@ export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveW
     const s = asRecord(r.sides);
     const user = sideEffectOf(s?.user);
     const research = sideEffectOf(s?.research);
-    const sides = r.fact === 'PERSON' && user && research && user !== research ? { user, research } : null;
+    const gone = goneWhatOf(r.gone);
+    const sides = (r.fact === 'PERSON' || gone) && user && research && user !== research ? { user, research } : null;
     // A person removed on one side is told only with what each side does to them.
-    if (r.fact === 'PERSON' && !sides) return {};
+    if ((r.fact === 'PERSON' || gone) && !sides) return {};
     const person = r.fact === 'PERSON' ? waitingConflictPerson(r) : {};
     const v = asRecord(r.values);
     const vu = cleanText(v?.user, 200);
     const vr = cleanText(v?.research, 200);
-    return { conflict: { take: true, fact: r.fact, ...(sides ? { sides } : {}), ...person, ...(vu && vr ? { values: { user: vu, research: vr } } : {}) } };
+    return { conflict: { take: true, fact: r.fact, ...(gone ? { gone } : {}), ...(sides ? { sides } : {}), ...person, ...((gone ? vu || vr : vu && vr) ? { values: { user: vu, research: vr } } : {}) } };
 }
 
 /** A PERSON conflict's person as the research says them (spec 175): name, year born, the deleting send. */
@@ -7517,7 +7608,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         researches: sanitizeDirections(r.researches, !!features?.includes(RUN_LINES_FEATURE)),
         accepts: readAcceptsGated(sanitizeAccepts(r.accepts), !!features?.includes(READ_FEATURE), !!features?.includes(READ_CHOOSE_FEATURE), !!features?.includes(READ_CHOICES_NOW_FEATURE)),
         inbox: sanitizeInbox(r.inbox),
-        sends: sanitizeSends(r.sends, !!features?.includes(SYNC_NW_CODES_FEATURE)),
+        sends: sanitizeSends(r.sends, !!features?.includes(SYNC_NW_CODES_FEATURE), !!features?.includes(SYNC_DELETED_FEATURE)),
         version: researchVersion(r.strom),
         features,
         // The bridge's own count of the last 24 hours, read only when it says it sends one.
@@ -8076,6 +8167,20 @@ export interface ResearchHeaderInfo {
      * file really lacks (the exporter leaves out any still in the tree).
      */
     deletedSources?: readonly string[];
+    /** People merged here into another person (`_STROM_MERGED P…` / `2 _INTO P…`), as remembered; the exporter keeps those that hold in the file. */
+    merged?: readonly MergedPerson[];
+}
+
+/** What a file for the research can speak of only at times: each word is written when this file carries it (`_STROM_FIELDS`). */
+export const SENT_FIELD_GROUPS = ['contact', 'titles', 'source.fields', 'citation.main', 'media.date', 'houses', 'place.map'] as const;
+
+/**
+ * `1 _STROM_FIELDS contact,titles,…`: a value of these missing from the file
+ * was taken off; of a group not named the file says nothing. '' when none.
+ */
+export function sentFieldGroups(carried: Record<typeof SENT_FIELD_GROUPS[number], boolean>): string {
+    const said = SENT_FIELD_GROUPS.filter(g => carried[g]);
+    return said.length ? `1 _STROM_FIELDS ${said.join(',')}` : '';
 }
 
 /** At most this many `_STROM_SOURCE_DELETED` lines in one file (the research reads no more). */
@@ -8131,6 +8236,7 @@ export function researchHeaderLines(link: ResearchHeaderInfo | null | undefined)
         `1 ${STROM_TREE_TAG} ${id}`,
         ...(head ? [`1 ${STROM_HEAD_TAG} ${head}`] : []),
         ...deleted.map(s => `1 _STROM_SOURCE_DELETED ${s}`),
+        ...(link?.merged ?? []).slice(-MERGED_MOST).flatMap(m => [`1 _STROM_MERGED ${m.from}`, `2 _INTO ${m.into}`]),
         ...(appTree ? [`1 _STROM_APP_TREE ${appTree}`] : []),
         ...(link?.transcripts === 'evidence' || link?.transcripts === 'lead' ? [`1 _STROM_TRANSCRIPTS ${link.transcripts}`] : []),
         ...(sent ? [`1 _STROM_SENT ${sent}`] : []),
@@ -8150,7 +8256,7 @@ export function sanitizeResearchField(value: unknown): { id: string; head?: stri
 }
 
 /** The bridge's answer to a sync: `{ ok, input, changes }` or `{ error }`. Untrusted. */
-export interface SyncReply {
+export interface SyncReply extends SyncDeletedSaid {
     ok: boolean;
     changes: number | null;
     error: string;
@@ -8180,7 +8286,7 @@ export interface SyncReply {
      * Changes the research could not write and skipped, the rest written (`skipped: [{n, kind, why}]`, 1.12);
      * with `sync.notWritten.codes` each with its stable `code` and `params` (else '' and {}).
      */
-    skipped: { kind: string; why: string; code: string; params: Record<string, string> }[];
+    skipped: { kind: string; why: string; code: string; params: Record<string, string>; names?: Record<string, string>; person?: string; family?: string; fact?: string }[];
     /** The refusal's stable code (`code`, 1.12: `tree.no-ids` …; '' = not said). */
     code: string;
     /** Sends the research took back after the state this copy was made from (`undoneSince`, their marks; 1.12). */
@@ -8457,12 +8563,21 @@ export function sanitizeNotWritten(value: unknown, codes: boolean, max = 200): S
         });
 }
 
+/** Whom and what a skipped change is of, when the research says: the names of the numbers in its params, the person or family, the fact. */
+function skippedAbout(x: Record<string, unknown>): { names?: Record<string, string>; person?: string; family?: string; fact?: string } {
+    const names = Object.entries(asRecord(x.names) ?? {}).slice(0, 10)
+        .flatMap(([ref, name]): [string, string][] => /^[PF]\d{1,9}$/.test(ref) && cleanText(name, 120) ? [[ref, cleanText(name, 120)]] : []);
+    const of = (v: unknown, shape: RegExp): string => typeof v === 'string' && shape.test(v) ? v : '';
+    const person = of(x.person, /^P\d{1,9}$/), family = of(x.family, /^F\d{1,9}$/), fact = of(x.fact, /^[A-Z_]{2,8}$/);
+    return { ...(names.length ? { names: Object.fromEntries(names) } : {}), ...(person ? { person } : {}), ...(family ? { family } : {}), ...(fact ? { fact } : {}) };
+}
+
 /** The `skipped[]` of a send's answer or of `/status.sends`, checked (at most 50); `code` + `params` only with `codes`. */
 export function sanitizeSkipped(value: unknown, codes: boolean): SyncReply['skipped'] {
     return (Array.isArray(value) ? value.slice(0, 50) : [])
         .map(x => asRecord(x)).filter((x): x is Record<string, unknown> => !!x)
         .map(x => ({ kind: cleanText(x.kind, 40), why: cleanText(x.why, 300),
-            code: codes ? nwCode(x.code) : '', params: codes ? nwParams(x.params) : {} }));
+            code: codes ? nwCode(x.code) : '', params: codes ? nwParams(x.params) : {}, ...(codes ? skippedAbout(x) : {}) }));
 }
 
 /**
@@ -8506,6 +8621,7 @@ export function sanitizeSyncReply(value: unknown, features?: readonly string[] |
         mediaCount: mediaCountOf(r.mediaCount, r.media, media.length),
         retracted: retractedSources(r.retracted),
         conflictSent: conflictSentOf(r.conflicts),
+        ...(features?.includes(SYNC_DELETED_FEATURE) ? sanitizeDeletedSaid(r) : {}),
     };
 }
 

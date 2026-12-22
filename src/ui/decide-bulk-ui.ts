@@ -97,7 +97,7 @@ export const decideBulkMethods = uiModule({
         const group = decideGroupOf(w);
         if (group === 'conflicts' && w.conflict) {
             const p = personByRefn(w.person);
-            return { kind: 'conflict', id: w.id, fact: w.conflict.fact, ...(w.conflict.sides ? { sides: w.conflict.sides } : {}),
+            return { kind: 'conflict', id: w.id, fact: w.conflict.fact, ...(w.conflict.sides ? { sides: w.conflict.sides } : {}), ...(w.conflict.gone ? { gone: true as const } : {}),
                 name: p ? shieldedName(p, conflictShield()) : waitingConflictPersonName(w.conflict) ?? w.person ?? '' };
         }
         if (group === 'hypotheses') {
@@ -521,7 +521,8 @@ export const decideBulkMethods = uiModule({
                 const c = conflictById(e.id);
                 return c ? this.researchConflictsTakenFacts(e.id, c) : [];
             }) : [];
-            const quiet = otherLoadChanges(diffValues(here, there), decided) === 0;
+            const quiet = otherLoadChanges(diffValues(here, there), decided) === 0
+                && this.researchReturning(there).length <= (group === 'conflicts' && choice === 'take' ? entries.filter(e => e.kind === 'conflict' && e.gone).length : 0);
             if (!quiet) {
                 const st = researchAutoState(treeId);
                 const nw = st.notWritten && link.sent?.state === 'written' && st.notWritten.fingerprint === link.sent.fingerprint

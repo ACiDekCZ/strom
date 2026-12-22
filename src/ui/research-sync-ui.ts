@@ -46,7 +46,7 @@ import {
     LiveStatus, contentFingerprint, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
     researchIdsByContent, holdsResearchIds, ResearchSendRecord, AdoptIds, ExportXrefs, applySyncIds, sourceIdOfXref, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, SyncReading,
-    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SyncPersonConflict,
+    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
     SYNC_NW_CODES_FEATURE, researchLinkMark, researchUrlMark, type ResearchActionMark,
     researchMediaOut, researchSendDeclaresMedia, researchSyncUrl, researchMediaFirstSendDue, researchKeepsAppMedia,
     noteResearchDeviceActions, researchDeviceAllows,
@@ -63,7 +63,7 @@ import {
     noteResearchLinks, noteResearchWaiting, noteResearchBridgeStatus, researchTreeOfStatus, storedResearchBridge, storedResearchDemo, researchLinksEnabled,
     researchAutoState, patchResearchAutoState, researchWriteKey, researchWriteIsNews, researchAutoIntroSeen, noteResearchAutoIntroSeen, forgetResearchWaitingItems, anyResearchBridgeKnown,
     researchSendPreviewSkipped, announcedResearchScheme, RESEARCH_BRIDGE_MOVED_EVENT,
-    ResearchAutoState, ResearchHeldConflicts, StoredResearchTree, rememberConflictSent, forgetConflictSent, researchConflictSides,
+    ResearchAutoState, ResearchHeldConflicts, StoredResearchTree, rememberConflictSent, forgetConflictSent, researchConflictSides, deletedSaidOf, openDeletedAsks,
 } from '../research-device.js';
 import { deviceClient } from '../device-client.js';
 import { conflictDeviceWords, conflictDevicePair, conflictDevicePairLine, otherDeviceWords, sharedConflictWords, type ConflictDeviceWords } from '../conflict-devices.js';
@@ -71,7 +71,7 @@ import {
     ResearchSyncState, ResearchSyncKind, researchSyncState, researchSyncWantsAttention, researchSyncUnsent,
     pendingSendFate, sourceReadings, THEN_LOAD_MAX_AGE_MS, conflictTakeovers, heldConflicts,
     researchKeepsTakenBack, latestUndone, nextUndone, openUndone, undoneLeftBehind, syncRefusalReason, unloadedWrittenSends, writtenConflictCount,
-    ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten,
+    ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten, writtenOf, withAsksApart, sameNotWritten, type KnownConflicts,
 } from '../research-sync.js';
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
@@ -95,7 +95,8 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend } from '../image-loads.js';
-import { filesDifferFromTold, filesToldAfterSend } from '../files-told.js';
+import { tellSharedNumber } from '../shared-number.js';
+import { filesToldAfterSend, toldDifferences, toldKind, type ToldKind } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -435,14 +436,6 @@ export function personsByResearchRefs(data: StromData, refs: readonly string[]):
         if (hit && !out.includes(hit[0] as PersonId)) out.push(hit[0] as PersonId);
     }
     return out;
-}
-
-/** What the research said about a write's conflicts (null count: it did not say). */
-interface KnownConflicts {
-    conflicts: number | null;
-    refs: string[];
-    /** The conflicts' own ids, when the reply names them. */
-    ids?: string[];
 }
 
 /** The fingerprints of a tree's data against its research link. */
@@ -807,7 +800,7 @@ export const researchSyncMethods = uiModule({
     researchConflictDecidable(c: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined): boolean {
         const id = this.activeResearchId();
         const features = id ? (this.researchStatusOf(id) ?? lastBridgeStatus(id))?.features : null;
-        return canDecideInApp(c, person, features);
+        return canDecideInApp(c, person, features, this.researchConflictGone(c));
     },
 
     /**
@@ -1422,6 +1415,7 @@ export const researchSyncMethods = uiModule({
         return researchSyncState({
             link, capable, shown,
             matchesBase: fps.matchesBase,
+            untold: this.researchUntold(treeId, link, DataManager.getData()),
             current: fps.current,
             bridgeUp: !!rt?.up,
             // Asked in this page and not running (or not answering), not merely busy: a send left unfinished waits (1216).
@@ -1694,7 +1688,7 @@ export const researchSyncMethods = uiModule({
         const downWithChanges = !!ctx && !!rt && !rt.up && this.researchSyncCapable(ctx.link.id)
             && (() => {
                 const fps = this.researchSyncFingerprints(ctx.treeId, ctx.link);
-                return !fps.matchesBase && fps.current !== ctx.link.sent?.fingerprint;
+                return (!fps.matchesBase && fps.current !== ctx.link.sent?.fingerprint) || this.researchUntold(ctx.treeId, ctx.link, DataManager.getData());
             })();
         const busy = rt?.busyUntil && rt.busyUntil > Date.now() ? Math.max(1000, rt.busyUntil - Date.now()) : 0;
         const delay = busy || (downWithChanges ? POLL_DOWN_MS : waiting ? POLL_PENDING_MS : POLL_MS);
@@ -1829,12 +1823,21 @@ export const researchSyncMethods = uiModule({
         const rec = status.features?.includes(SYNC_NW_CODES_FEATURE) && !fate.inherited
             ? status.sends?.find(r => r.intake === sent.intake && (r.state === 'written' || r.state === 'nothing')) : undefined;
         const recNw = rec ? sendRecordNotWritten(rec, !!status.features?.includes(SYNC_REMOVED_FEATURE)) : null;
+        // What went away there as deleted here, and what the research asks about before it does (`sync.deleted`).
+        const deletedOn = !!status.features?.includes(SYNC_DELETED_FEATURE);
+        const deletedRec = deletedOn && !fate.inherited ? status.sends?.find(r => r.intake === sent.intake && (r.state === 'written' || r.state === 'nothing')) : undefined;
+        const deletedSaid = deletedRec ? deletedSaidOf(deletedRec, closed.closedAt!, sent.fingerprint) : null;
+        if (deletedRec) patchResearchAutoState(treeId, { deletedSaid: deletedSaid ?? undefined });
+        const askedN = deletedSaid?.asks.length ?? 0;
         if (recNw) {
-            patchResearchAutoState(treeId, { notWritten: { at: closed.closedAt!, fingerprint: sent.fingerprint,
-                written: fate.nothing ? 0 : Math.max(0, rec!.changes ?? closed.changes ?? 0), items: recNw.items, unexplained: recNw.unexplained, codes: true } });
+            this.researchKeepNotWritten(treeId, { at: closed.closedAt!, fingerprint: sent.fingerprint,
+                written: fate.nothing ? 0 : Math.max(0, (rec!.changes ?? closed.changes ?? 0) - askedN), items: recNw.items, unexplained: recNw.unexplained, codes: true },
+            DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : null);
+        } else if (deletedRec && rec) {
+            patchResearchAutoState(treeId, { notWritten: undefined });
         }
         if (!fate.nothing) {
-            patchResearchAutoState(treeId, { lastWritten: { at: closed.closedAt!, changes: closed.changes, conflicts: 0,
+            patchResearchAutoState(treeId, { lastWritten: { at: closed.closedAt!, changes: writtenOf(closed.changes, askedN), conflicts: 0,
                 ...(closed.intake ? { intake: closed.intake } : {}), fingerprint: closed.fingerprint } });
             // What it wrote of the tree's own files, as its record says (spec 108 K2.6, a research with `media.app`).
             const mediaRec = fate.inherited ? undefined : status.sends?.find(r => r.intake === sent.intake && r.state === 'written');
@@ -1855,8 +1858,8 @@ export const researchSyncMethods = uiModule({
         }
         // A write that took longer (202), or one that left conflicts: its result now, as the reply would have said it.
         if (sent.writing || leftConflicts) {
-            await this.researchAfterWrite(treeId, closed,
-                fate.conflicts !== undefined ? { conflicts: fate.conflicts ?? null, refs: fate.conflictPersons ?? [] } : undefined);
+            await this.researchAfterWrite(treeId, closed, withAsksApart(
+                fate.conflicts !== undefined ? { conflicts: fate.conflicts ?? null, refs: fate.conflictPersons ?? [] } : undefined, deletedRec?.asks));
         }
     },
 
@@ -1981,7 +1984,7 @@ export const researchSyncMethods = uiModule({
         if (this.researchUnloadedSends(treeId, link).some(r => (r.conflicts ?? 0) > 0)) return;
         TreeManager.patchResearchLink(treeId, { sent: { ...sent, conflicts: undefined } });
         // The conflicts it named are decided there: the cards stop showing them until its version is loaded.
-        const ids = [...new Set([...(st.lastWritten?.conflictIds ?? []), ...(st.settledConflicts?.base === (link.head ?? '') ? st.settledConflicts.ids : [])])];
+        const ids = [...new Set([...(st.lastWritten?.conflictIds ?? []), ...(st.deletedSaid?.asks ?? []).map(a => a.id), ...(st.settledConflicts?.base === (link.head ?? '') ? st.settledConflicts.ids : [])])];
         patchResearchAutoState(treeId, {
             held: undefined,
             ...(ids.length ? { settledConflicts: { base: link.head ?? '', ids } } : {}),
@@ -2051,7 +2054,7 @@ export const researchSyncMethods = uiModule({
         }
         if (DataManager.getCurrentTreeId() !== treeId) return waited ? 'sent' : 'none';
         const fps = this.researchSyncFingerprints(treeId, link);
-        if (fps.matchesBase || fps.current === link.sent?.fingerprint) return waited ? 'sent' : 'none';
+        if ((fps.matchesBase || fps.current === link.sent?.fingerprint) && !this.researchUntold(treeId, link, DataManager.getData())) return waited ? 'sent' : 'none';
         if (autoTimerTree === treeId) this.clearResearchAutoTimer();
         if (!waited) opts.onWait?.();
         const left = Math.max(0, until - Date.now());
@@ -2085,7 +2088,7 @@ export const researchSyncMethods = uiModule({
         if (!ctx || !this.researchAutoOn(ctx.link) || autoTimerTree === ctx.treeId || autoDue.has(ctx.treeId)) return;
         if (this.researchHoldsForUndo(ctx.link)) return;
         const fps = this.researchSyncFingerprints(ctx.treeId, ctx.link);
-        if (fps.matchesBase || fps.current === ctx.link.sent?.fingerprint) return;
+        if ((fps.matchesBase || fps.current === ctx.link.sent?.fingerprint) && !this.researchUntold(ctx.treeId, ctx.link, DataManager.getData())) return;
         this.scheduleResearchAutoSend(ctx.treeId);
     },
 
@@ -2262,15 +2265,40 @@ export const researchSyncMethods = uiModule({
     /** The tree's files have not reached its research's archive yet, or one taken off was not told there (spec 108 K2.7, researchMediaFirstSendDue). */
     researchMediaFirstDue(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined, byHand = false): boolean {
         if (!data) return false;
+        if (this.researchUntold(treeId, link, data, byHand)) return true;
         const st = researchAutoState(treeId);
-        const differ = filesDifferFromTold(st.filesTold, data);
-        // Files of it still on their way (or not loaded): once they are here — or, sent by hand to a research that
-        // takes them by their hash, what was taken off goes now.
+        // Files of it still on their way (or not loaded): once they are here.
+        const waiting = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
+        if (waiting.unknown || waiting.pending.length) return false;
+        return researchMediaFirstSendDue({ declares: this.researchSendDeclaresMediaFor(treeId, link), hasMedia: treeHasAppMedia(data),
+            researchId: link.id, sentTo: st.appMediaSent });
+    },
+
+    /** What of the things the fingerprint does not count a send of this tree says whole, so what is missing reads as taken off (files-told.ts). */
+    researchToldKinds(treeId: TreeId, link: ResearchLink): ToldKind[] {
+        const features = this.researchStatusOf(link.id)?.features ?? [];
+        const media = this.researchSendDeclaresMediaFor(treeId, link);
+        // An older research only reports what is gone: beyond the files (as before) nothing is due there.
+        const deleted = features.includes(SYNC_DELETED_FEATURE);
+        return [...(media ? ['file' as const] : []), ...(media && deleted ? ['text' as const] : []),
+            ...(deleted ? ['house' as const] : []), ...(deleted && features.includes(APP_RECORDS_FEATURE) ? ['list' as const] : [])];
+    },
+
+    /**
+     * Something was taken off the tree (or put back since it was told) that its fingerprint does not count — a file, its
+     * title, what was said of a house, a list — and its research was not told: a send is due with nothing else changed.
+     * A file while others are on their way (or not loaded): once they are here — or, sent by hand to a research that
+     * takes them by their hash, now.
+     */
+    researchUntold(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined, byHand = false): boolean {
+        const told = data ? researchAutoState(treeId).filesTold : undefined;
+        if (!data || !told) return false;
+        const off = toldDifferences(told, data, this.researchToldKinds(treeId, link)).map(d => toldKind(d.key));
+        if (!off.length) return false;
+        if (off.some(k => k === 'house' || k === 'list')) return true;
         const waiting = waitingToSend(treeId, data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
         if (waiting.unknown) return false;
-        if (waiting.pending.length && !(byHand && differ && this.researchStatusOf(link.id)?.features?.includes(SYNC_MEDIA_REF_FEATURE))) return false;
-        return researchMediaFirstSendDue({ declares: this.researchSendDeclaresMediaFor(treeId, link), hasMedia: treeHasAppMedia(data),
-            researchId: link.id, sentTo: st.appMediaSent, differ });
+        return !waiting.pending.length || (byHand && !!this.researchStatusOf(link.id)?.features?.includes(SYNC_MEDIA_REF_FEATURE));
     },
 
     // ==================== SENDING ====================
@@ -2393,7 +2421,7 @@ export const researchSyncMethods = uiModule({
             hand?.ctl.step(strings.busy.sendList);
             const list = await this.researchChangesReady();
             const fps = this.researchSyncFingerprints(treeId, link);
-            const waiting = !fps.matchesBase && fps.current !== link.sent?.fingerprint;
+            const waiting = (!fps.matchesBase && fps.current !== link.sent?.fingerprint) || this.researchUntold(treeId, link, DataManager.getData(), true);
             const n = list ? this.researchChangesCount() : null;
             if ((n && n.persons + n.other > 0) || waiting) {
                 // "Cannot be told exactly" only without a base to compare with; rows of sources, couples,
@@ -2599,6 +2627,7 @@ export const researchSyncMethods = uiModule({
         const exported = !whole ? null : await researchGedcomWithImages(whole, meta?.name ?? '', {
             id: link.id, head: link.head, appTree: treeId, transcripts: this.researchTranscriptsLink(link).transcripts, sent: fps.current,
             client: deviceClient(), ...(since ? { since } : {}), ...(deletedSources.length ? { deletedSources } : {}),
+            ...(link.mergedPersons?.length ? { merged: link.mergedPersons } : {}),
         }, titles, researchSendsReadings(this.researchStatusOf(link.id)), researchSendsSourceFields(this.researchStatusOf(link.id)), researchCitationsOut(this.researchStatusOf(link.id)),
         researchMediaOut(this.researchStatusOf(link.id)), mediaRef);
         // The images were read before this send counts as going: another send asked meanwhile is stopped here, not posted beside it.
@@ -2705,10 +2734,14 @@ export const researchSyncMethods = uiModule({
         // Conflicts between this send and an earlier one (another device's, spec 094 K2.4): said only in this answer,
         // shown later too. An older research says none: nothing is kept.
         if (res.ok && reply.conflictSent.length) rememberConflictSent(treeId, reply.conflictSent);
+        // What was taken off beyond the fingerprint went as this send said it whole (the files only when it said so).
+        if (res.ok && reply.ok && whole && researchAutoState(treeId).filesTold) {
+            const kinds = this.researchToldKinds(treeId, link).filter(k => k === 'house' || k === 'list');
+            patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole,
+                [...(declaresMedia ? ['file' as const, 'text' as const] : []), ...kinds]) });
+        }
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
-        if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, {
-            appMediaSent: link.id, ...(whole ? { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole) } : {}),
-        });
+        if (res.ok && reply.ok && declaresMedia) patchResearchAutoState(treeId, { appMediaSent: link.id });
         // One that could not say so for files not loaded here: such a send is due once they are.
         else if (res.ok && reply.ok && canDeclare) {
             patchResearchAutoState(treeId, { appMediaSent: undefined });
@@ -2795,7 +2828,13 @@ export const researchSyncMethods = uiModule({
         // (`sync.notWritten.codes`) what it skipped too, in the same list.
         const removedOn = !!this.researchStatusOf(link.id)?.features?.includes(SYNC_REMOVED_FEATURE);
         const codes = !!replyFeatures?.includes(SYNC_NW_CODES_FEATURE);
-        const nwReply = replyNotWritten(reply, { written, codes, removedOn,
+        // What went away there as deleted here, what it asks about first, and what stays by an earlier decision (`sync.deleted`).
+        const deletedOn = !!replyFeatures?.includes(SYNC_DELETED_FEATURE);
+        const deletedSaid = written && deletedOn ? deletedSaidOf(reply, now, sentFp) : null;
+        const askedN = deletedSaid?.asks.length ?? 0;
+        if (written && deletedOn) patchResearchAutoState(treeId, { deletedSaid: deletedSaid ?? undefined });
+        const wrote = Math.max(0, writtenOf(changes, askedN) ?? 0);
+        const nwReply = replyNotWritten(reply, { written, codes, removedOn, asks: askedN,
             // A source by the sent file's xref: the app's own id is known from that file.
             sourceIdOf: xref => exported ? sourceIdOfXref(exported.xrefs, xref) : '' });
         const notWrittenCount = nwReply.count;
@@ -2803,32 +2842,35 @@ export const researchSyncMethods = uiModule({
             if (nwReply.unexplained > 0) console.warn('The research wrote fewer changes than it counted, without saying why', reply);
             // What it wrote is its `applied`, never what this app sent: the rest is kept as not written (the
             // state, "What was written") until the next send is written (V-J).
-            patchResearchAutoState(treeId, { notWritten: { at: now, fingerprint: sentFp, written: Math.max(0, changes ?? 0),
-                items: nwReply.items, unexplained: nwReply.unexplained, ...(codes ? { codes: true as const } : {}) } });
+            const again = this.researchKeepNotWritten(treeId, { at: now, fingerprint: sentFp, written: wrote,
+                items: nwReply.items, unexplained: nwReply.unexplained, ...(codes ? { codes: true as const } : {}) }, data);
             toldNotWritten = sentFp;
             const show = { label: s.showConflicts, run: () => this.showResearchChanges('written') };
-            if (nwReply.notTaken) {
+            // Still the same ones, after a send by itself: they stay listed, told once.
+            if (again && opts.auto) toldNotWritten = '';
+            else if (nwReply.notTaken) {
                 // Nothing taken, the changes named: never "nothing new" (by hand and by itself alike).
                 this.showToast(s.notTakenToast(notWrittenCount), Infinity, { closable: true, action: show });
             } else {
                 // "Written N, not written M · Show": by hand and by itself alike (the written count is in it).
                 const listed = nwReply.items.length > 0;
-                this.showToast(`${s.writtenCount(Math.max(0, changes ?? 0), notWrittenCount)} ${listed ? s.notWrittenListed(notWrittenCount) : s.notWrittenToast(notWrittenCount)}`, Infinity, {
+                this.showToast(`${s.writtenCount(wrote, notWrittenCount)} ${listed ? s.notWrittenListed(notWrittenCount) : s.notWrittenToast(notWrittenCount)}`, Infinity, {
                     closable: true, action: show,
                 });
             }
-        } else if (written && reply.changes !== 0) {
+        } else if (written && (reply.changes !== 0 || deletedOn)) {
+            // (A research that takes deletions names what it still does not write at every answer, also at one of 0 changes.)
             patchResearchAutoState(treeId, { notWritten: undefined });
         }
         // Whether a person comes back or goes (`sync.removed`): asked on its own, one question per person with
         // that person's fact conflicts, never also among the conflicts to decide (nor a second time).
         const personAsks: SyncPersonConflict[] = written && removedOn ? reply.personConflicts : [];
         const askedIds = new Set(personAsks.flatMap(a => [a.id, ...a.facts]));
-        const known = reply.conflicts !== null ? {
+        const known = withAsksApart(reply.conflicts !== null ? {
             conflicts: Math.max(0, reply.conflicts - reply.conflictIds.filter(id => askedIds.has(id)).length),
             refs: reply.conflictPersons.filter(p => !personAsks.some(a => a.person === p)),
             ids: reply.conflictIds.filter(id => !askedIds.has(id)),
-        } : undefined;
+        } : undefined, reply.asks?.filter(a => !askedIds.has(a.id)));
         if (personAsks.length) await this.researchTakeRemovedAsks(treeId, personAsks, data, reply.intake, now);
         const sent: ResearchSend = {
             fingerprint: sentFp, at: now, changes, head,
@@ -2910,7 +2952,13 @@ export const researchSyncMethods = uiModule({
             // Edits went, the research took none of them: said so (its tree may be ahead, never "the same").
             // "Send, then load" loads its version all the same — asked first, what it replaces shown (N60-4).
             // What it named as not taken was told above ("The research did not take N changes"), never "nothing new".
-            if (!opts.auto && !nwReply.notTaken) this.showToast(s.nothingTakenToast, 6000);
+            // Nothing new, since what is deleted here waits there for a decision, or was decided to stay: that said.
+            const why = [deletedSaid?.waiting.length ? `${s.asksToDecide(deletedSaid.waiting.length)}.` : '',
+                deletedSaid?.kept.length ? `${s.goneKeptN(deletedSaid.kept.length)}.` : ''].filter(Boolean).join(' ');
+            if (!opts.auto && !nwReply.notTaken) {
+                this.showToast(why || s.nothingTakenToast, why ? 8000 : 6000, deletedSaid?.waiting.length
+                    ? { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } } : {});
+            }
             if (!opts.auto && opts.thenLoad && active) await this.researchLoadNewer();
         } else if (written) {
             // A write that left conflicts never loads after itself: told as any write (the note, the
@@ -2918,7 +2966,7 @@ export const researchSyncMethods = uiModule({
             // Nor one that left changes unwritten: loading would drop them here without a word (V-J).
             // Nor one that asks whether a person comes back or goes: its version would decide it here unasked.
             if (opts.thenLoad && active && !((reply.conflicts ?? 0) > 0) && notWrittenCount === 0 && !personAsks.length) {
-                patchResearchAutoState(treeId, { lastWritten: { at: now, changes, conflicts: 0, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sentFp } });
+                patchResearchAutoState(treeId, { lastWritten: { at: now, changes: writtenOf(changes, askedN), conflicts: 0, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sentFp } });
                 if (!opts.auto) this.showToast(s.writtenToast(changes ?? 0), 6000);
                 await this.researchLoadNewer({ afterSend: true });
             } else {
@@ -2950,7 +2998,10 @@ export const researchSyncMethods = uiModule({
      */
     async researchAfterWrite(treeId: TreeId, sent: ResearchSend, known?: KnownConflicts): Promise<void> {
         const at = sent.closedAt ?? new Date().toISOString();
-        const base = { at, changes: sent.changes, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sent.fingerprint };
+        // A question about something deleted is counted in the research's changes; nothing of it is written yet.
+        const asks = known?.asks ?? 0;
+        const changes = writtenOf(sent.changes, asks);
+        const base = { at, changes, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sent.fingerprint };
         patchResearchAutoState(treeId, { lastWritten: { ...base, conflicts: 0 } });
         justWritten = { treeId, until: Date.now() + WRITTEN_MARK_MS };
         setTimeout(() => { justWritten = null; this.renderResearchSyncPill(); }, WRITTEN_MARK_MS + 50);
@@ -2959,9 +3010,9 @@ export const researchSyncMethods = uiModule({
         this.refreshResearchSyncUi();
         // Conflicts the research names in its reply: known before anything loads — the version keeps
         // the research's values in their place, so it is not loaded over the user's quietly.
-        if (known && (known.conflicts ?? 0) > 0) {
+        if (known && (known.conflicts ?? 0) + asks > 0) {
             const now = TreeManager.getTreeMetadata(treeId)?.research;
-            if (now?.sent && now.sent.at === sent.at) TreeManager.patchResearchLink(treeId, { sent: { ...now.sent, conflicts: known.conflicts! } });
+            if (now?.sent && now.sent.at === sent.at) TreeManager.patchResearchLink(treeId, { sent: { ...now.sent, conflicts: (known.conflicts ?? 0) + asks } });
         }
         // The research's version is loaded only when the user asks (all modes): the research's word on the
         // conflicts, and what its conflicts say now, read from that version without loading it (finding 40).
@@ -2974,15 +3025,20 @@ export const researchSyncMethods = uiModule({
             patchResearchAutoState(treeId, { lastWritten: { ...base, conflicts, persons: persons.slice(0, 20),
                 ...(known?.ids?.length ? { conflictIds: known.ids.slice(0, 20) } : {}) } });
             const link = TreeManager.getTreeMetadata(treeId)?.research;
-            if (link?.sent && link.sent.at === sent.at) TreeManager.patchResearchLink(treeId, { sent: { ...link.sent, conflicts } });
+            if (link?.sent && link.sent.at === sent.at) TreeManager.patchResearchLink(treeId, { sent: { ...link.sent, conflicts: conflicts + asks } });
         }
         const s = strings.sync;
         if (sent.manual && sent.changes !== 0) patchResearchAutoState(treeId, { manualWrites: (researchAutoState(treeId).manualWrites ?? 0) + 1 });
+        const asked = asks > 0 ? `${s.asksToDecide(asks)}.` : '';
         if (sent.manual) {
             if (conflicts > 0) {
                 const devices = this.researchConflictsDevices(treeId, known?.ids ?? []);
-                this.showToast([s.writtenConflictToast(sent.changes ?? 0, conflicts), devices ? conflictDevicePairLine(devices) : ''].filter(Boolean).join(' '), 8000,
+                this.showToast([s.writtenConflictToast(changes ?? 0, conflicts), devices ? conflictDevicePairLine(devices) : '', asked].filter(Boolean).join(' '), 8000,
                     { action: { label: s.showConflicts, run: () => this.researchShowConflicts(persons) } });
+            } else if (asks > 0) {
+                const told = toldNotWritten === sent.fingerprint || !((changes ?? 0) > 0);
+                this.showToast([told ? '' : s.writtenToast(changes!), asked].filter(Boolean).join(' '), 8000,
+                    { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } });
             } else if (sent.changes !== 0 && toldNotWritten !== sent.fingerprint) {
                 // (0 written: nothing to say here — what was left out or skipped is told on its own;
                 // "Written N, not written M" said it already.)
@@ -2990,6 +3046,8 @@ export const researchSyncMethods = uiModule({
             }
         } else if (conflicts > 0) {
             this.showResearchConflictNote(conflicts, persons, this.researchConflictsDevices(treeId, known?.ids ?? []));
+        } else if (asks > 0) {
+            this.showResearchAsksNote(asks);
         }
         this.refreshResearchSyncUi();
     },
@@ -3496,6 +3554,7 @@ export const researchSyncMethods = uiModule({
             case 'downloadGedcom': void this.downloadResearchGedcom(ctx.treeId); break;
             case 'restoreBeforeLoad': void this.researchRestoreBeforeLoad(ctx.treeId); break;
             case 'changeSendMode': this.closeActionsMenu(); void this.showResearchTreeSettings(ctx.treeId); break;
+            case 'showWaiting': this.showResearchWaiting(); break;
             case 'showConflicts': this.researchShowConflicts(this.researchWrittenConflictPersons(ctx.treeId)); break;
             case 'showConflict': this.researchShowOneConflict(ctx.treeId); break;
             case 'removedAsk': void this.showResearchRemovedAsk(ctx.treeId); break;
@@ -3851,8 +3910,9 @@ export const researchSyncMethods = uiModule({
                 const persons = treeId ? this.researchWrittenConflictPersons(treeId) : [];
                 // Known persons: while one of them still has an open conflict; unknown ones: the research's count.
                 const conflicts = persons.length > 0 || !lw?.persons?.length ? lw?.conflicts ?? 0 : 0;
-                const parts = [shownArchive ? '' : lw?.changes ? s.changesN(lw.changes) : '', conflicts > 0 ? s.conflictsN(conflicts) : ''].filter(Boolean);
-                const actions: Action[] = [];
+                const asks = treeId ? this.researchDeletedAsks(treeId).length : 0;
+                const parts = [shownArchive ? '' : lw?.changes ? s.changesN(lw.changes) : '', conflicts > 0 ? s.conflictsN(conflicts) : '', asks > 0 ? s.asksToDecide(asks) : ''].filter(Boolean);
+                const actions: Action[] = asks > 0 && !(conflicts > 0) ? [{ action: 'showWaiting', label: s.showConflicts, asLink: true }] : [];
                 // The one conflict decidable here: "Show" at its card, whom and what said above it (DEV §6.2).
                 const show = conflicts > 0 && treeId ? this.researchShowConflictTarget(treeId) : null;
                 if (show) {
@@ -3883,6 +3943,8 @@ export const researchSyncMethods = uiModule({
                     if (treeId && this.researchDecideUrl(treeId)) actions.push({ action: 'decideInResearch', label: s.decideInResearch, asLink: true });
                     if (persons.length) actions.push({ action: 'showConflicts', label: name ? `${name} ›` : `${s.showConflicts} ›`, asLink: true });
                 }
+                const asks = treeId ? this.researchDeletedAsks(treeId).length : 0;
+                if (asks > 0 && conflicts === 0) actions.push({ action: 'showWaiting', label: s.showConflicts, asLink: true });
                 actions.push({ action: 'loadNewer', label: s.loadVersion, asLink: true });
                 // How the research is reached, said beside the conflict (it outranks the connection as the state).
                 const conn = link ? this.researchConnectionNote(link.id) : null;
@@ -3893,7 +3955,7 @@ export const researchSyncMethods = uiModule({
                 const devices = conflicts > 0 && treeId ? (show ? show.devices : this.researchConflictsDevices(treeId, lw?.conflictIds ?? [])) : null;
                 const held = devices ? strings.conflict.heldFrom(devices.user, devices.research) : s.writtenConflictsSub;
                 return { tone: conn && conn.warn ? 'warn' : 'neutral', title: conflicts > 0 ? s.flyConflict(conflicts) : at,
-                    sub: [conn ? `${conn.title}.` : '', conn?.sub ?? '', conflicts > 0 ? at : '', conflicts > 0 ? held : ''].filter(Boolean).join(' '), actions, lead: show?.lead };
+                    sub: [conn ? `${conn.title}.` : '', conn?.sub ?? '', conflicts > 0 ? at : '', asks > 0 ? `${s.asksToDecide(asks)}.` : '', conflicts > 0 ? held : ''].filter(Boolean).join(' '), actions, lead: show?.lead };
             },
             unsent: () => ({ tone: 'warn', title: s.stateUnsentShort, sub: changed ? s.changedAt(changed) : undefined, actions: [{ action: 'send', label: s.send }] }),
             notTaken: () => ({ tone: 'neutral', title: s.stateUnsentShort, sub: s.notTakenSub, actions: [{ action: 'send', label: s.send }] }),
@@ -4278,13 +4340,14 @@ export const researchSyncMethods = uiModule({
         const ids = [...new Set([...(st.settledConflicts?.base === base ? st.settledConflicts.ids : []), conflictId])];
         // The last write's own count: this one off it (its record there follows at the next ask).
         const lw = st.lastWritten;
+        const asked = !!st.deletedSaid?.asks.some(a => a.id === conflictId);
         const named = !!lw?.conflictIds?.includes(conflictId);
         forgetConflictSent(treeId, conflictId);
         patchResearchAutoState(treeId, {
             settledConflicts: { base, ids },
             ...(lw && named ? { lastWritten: { ...lw, conflicts: Math.max(0, (lw.conflicts ?? 0) - 1), conflictIds: lw.conflictIds!.filter(x => x !== conflictId) } } : {}),
         });
-        if (named && link.sent?.state === 'written' && (link.sent.conflicts ?? 0) > 0) {
+        if ((named || asked) && link.sent?.state === 'written' && (link.sent.conflicts ?? 0) > 0) {
             TreeManager.patchResearchLink(treeId, { sent: { ...link.sent, conflicts: link.sent.conflicts! - 1 || undefined } });
         }
         // None open known here any more: nothing left of the write's count either.
@@ -4301,6 +4364,29 @@ export const researchSyncMethods = uiModule({
         this.refreshPersonFormConflicts();
         if (this.isResearchOverviewOpen()) this.renderResearchOverview();
         if (this.researchHeld(treeId)) await this.researchReadHeld(treeId);
+    },
+
+    /** The questions the last write left about what was deleted here, still open (`sync.deleted`): they wait in Awaiting action. */
+    researchDeletedAsks(treeId: TreeId): SyncAsk[] {
+        const st = researchAutoState(treeId);
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!st.deletedSaid?.asks.length || !link) return [];
+        const intake = st.lastWritten?.fingerprint === st.deletedSaid.fingerprint ? st.lastWritten.intake : link.sent?.fingerprint === st.deletedSaid.fingerprint ? link.sent.intake : '';
+        const rec = intake ? this.researchStatusOf(link.id)?.sends?.find(r => r.intake === intake) : undefined;
+        return openDeletedAsks(st.deletedSaid, this.researchSettledConflicts(treeId), rec ? { count: rec.conflicts, ids: rec.conflictIds } : null);
+    },
+
+    /**
+     * What a write left unwritten, kept until the next one says otherwise (the state, "What was written"): each named as
+     * far as the send tells (tellSharedNumber). True: the very changes the last answer named, told already.
+     */
+    researchKeepNotWritten(treeId: TreeId, nw: NonNullable<ResearchAutoState['notWritten']>, data: StromData | null): boolean {
+        const before = researchAutoState(treeId).notWritten;
+        const sent = this.researchSentRows(treeId, nw.fingerprint);
+        const items = data ? nw.items.map(i => tellSharedNumber(i, sent, data, before?.items)) : nw.items;
+        const again = !!nw.codes && nw.unexplained === 0 && sameNotWritten(before?.items, items);
+        patchResearchAutoState(treeId, { notWritten: { ...nw, items, ...(again && before?.seen ? { seen: true as const } : {}) } });
+        return again;
     },
 
     /** Conflicts decided in the research since the tree's version was loaded (null: none known). */
@@ -4325,8 +4411,11 @@ export const researchSyncMethods = uiModule({
         const lw = researchAutoState(treeId).lastWritten;
         // The last write's own count, while its version is not loaded here (it outlives loading).
         const lwSaid = lw && !listed(lw.intake) && !(Date.parse(lw.at) <= Date.parse(link.syncedAt)) ? lw.conflicts ?? 0 : 0;
-        const sentSaid = sent && !listed(sent.intake) ? sent.conflicts ?? 0 : 0;
-        const n = Math.max(writtenConflictCount(records, this.researchSettledConflicts(treeId)), sentSaid, lwSaid);
+        // The questions about what was deleted here are no conflict of two values: counted apart (researchDeletedAsks).
+        const asks = this.researchDeletedAsks(treeId);
+        const sentSaid = sent && !listed(sent.intake) ? Math.max(0, (sent.conflicts ?? 0) - asks.length) : 0;
+        const apart = asks.length ? new Set([...(this.researchSettledConflicts(treeId) ?? []), ...asks.map(a => a.id)]) : this.researchSettledConflicts(treeId);
+        const n = Math.max(writtenConflictCount(records, apart), sentSaid, lwSaid);
         if (n > 0) return n;
         const held = this.researchHeld(treeId);
         return (held?.takeovers ?? []).reduce((k, id) => k + this.researchConflictsOf(id as PersonId).filter(c => c.status === 'open').length, 0);
@@ -4736,6 +4825,19 @@ export const researchSyncMethods = uiModule({
         const ids = JSON.stringify(persons).replace(/"/g, '&quot;');
         this.setResearchSyncNote('conflict', `<span class="research-sync-note-text">${esc(said.join('. '))}</span>`
             + `<button type="button" class="research-sync-note-link" onclick="${call('researchShowConflicts', ids)}">${esc(name || s.showConflicts)} ›</button>`
+            + `<button type="button" class="research-sync-note-x" aria-label="${esc(strings.buttons.close)}" onclick="${call('closeResearchSyncNote')}">&times;</button>`,
+        CONFLICT_NOTE_MS);
+    },
+
+    /** The note under the mark: a send by itself left questions about what was deleted here. */
+    showResearchAsksNote(n: number): void {
+        const s = strings.sync;
+        if (!toolbarWide()) {
+            this.showToast(`${s.asksToDecide(n)}.`, CONFLICT_NOTE_MS, { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } });
+            return;
+        }
+        this.setResearchSyncNote('conflict', `<span class="research-sync-note-text">${esc(s.asksToDecide(n))}</span>`
+            + `<button type="button" class="research-sync-note-link" onclick="${call('showResearchWaiting')}">${esc(s.showConflicts)} ›</button>`
             + `<button type="button" class="research-sync-note-x" aria-label="${esc(strings.buttons.close)}" onclick="${call('closeResearchSyncNote')}">&times;</button>`,
         CONFLICT_NOTE_MS);
     },

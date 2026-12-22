@@ -347,7 +347,7 @@ describe('a send settled later from /status keeps what it did not take (R15)', (
         vi.restoreAllMocks();
     });
 
-    const ui = () => ({ ...methods, refreshResearchSyncUi: () => undefined, researchNoteWritten: () => undefined, researchNoteTookNothing: () => undefined,
+    const ui = () => ({ ...methods, refreshResearchSyncUi: () => undefined, researchSentRows: () => [], researchNoteWritten: () => undefined, researchNoteTookNothing: () => undefined,
         showToast: vi.fn() }) as unknown as { settleResearchSend(t: TreeId, s: unknown): Promise<void>; showToast: ReturnType<typeof vi.fn> };
     const status = (features: string[]) => sanitizeLiveStatus({
         tree: { id: RID, name: 'Brambůrkovi' }, head: 'h1', features,

@@ -190,6 +190,7 @@ beforeEach(() => {
     Object.assign(ui, {
         researchSyncLink: () => ({ treeId: TREE, link: linkNow() }),
         researchSyncFingerprints: researchSyncMethods.researchSyncFingerprints,
+        researchUntold: researchSyncMethods.researchUntold,
         refreshResearchSyncUi: () => undefined,
     });
     (DataManager as unknown as { currentTreeId: TreeId | null }).currentTreeId = TREE;

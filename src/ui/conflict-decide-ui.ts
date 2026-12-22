@@ -110,6 +110,8 @@ let versionAsk: { key: string; job: Promise<ResearchVersion | null> } | null = n
 let versionFailed = '';
 /** "N more changes" per conflict, with what it was counted from. */
 const takeCounts = new Map<string, { key: string; n: number }>();
+/** Conflicts known to ask about something deleted here (stateKey): a decided one waits no more, its card says it still. */
+const goneAsks = new Set<string>();
 
 function esc(text: string): string {
     return text
@@ -120,10 +122,11 @@ function esc(text: string): string {
 /**
  * A decision that leaves the tree's data as they are: the app's value kept (spec 174 U4 §9, K1.5) — the research's
  * commit of it is the tree's own. A child's parents (FAMC) are the tree's only after its version loads (the child in
- * its family as the research wrote it); the research's value comes only with its version too.
+ * its family as the research wrote it); the research's value comes only with its version too. Something deleted here
+ * (`gone`) and taken off the research too: gone here already.
  */
-function decisionKeepsTree(c: Pick<ResearchConflict, 'fact'>, take: ResearchConflictTake): boolean {
-    return take === 'user' && c.fact !== 'FAMC';
+function decisionKeepsTree(c: Pick<ResearchConflict, 'fact'>, take: ResearchConflictTake, gone: boolean): boolean {
+    return take === 'user' && (gone || c.fact !== 'FAMC');
 }
 
 function stateKey(conflictId: string): string {
@@ -155,8 +158,9 @@ function dayAndTime(ts: number): string {
     return `${formatFlexDate(iso)}, ${time}`;
 }
 
-/** The fact of a conflict as the card treats it: a value, a child's parents, a person removed on one side. */
-function conflictShape(c: Pick<ResearchConflict, 'fact'>): 'value' | 'parents' | 'person' {
+/** The fact of a conflict as the card treats it: a value, a child's parents, a person removed on one side, something deleted here (`gone`). */
+function conflictShape(c: Pick<ResearchConflict, 'fact'>, gone: boolean): 'value' | 'parents' | 'person' | 'gone' {
+    if (gone) return 'gone';
     const f = c.fact.trim().toUpperCase();
     return f === 'FAMC' ? 'parents' : f === 'PERSON' ? 'person' : 'value';
 }
@@ -187,6 +191,22 @@ function parentsHtml(names: readonly string[]): string {
 }
 
 export const conflictDecideMethods = uiModule({
+    /**
+     * This conflict asks about something deleted in the app (not a person): the tree file does not say so, the
+     * research's waiting item of the same number does (`gone`).
+     */
+    researchConflictGone(c: Pick<ResearchConflict, 'id'> | null | undefined): boolean {
+        const id = c ? researchConflictRef(c.id) : null;
+        if (!id) return false;
+        const key = stateKey(id);
+        if (goneAsks.has(key)) return true;
+        const rid = this.activeResearchId();
+        const waiting = rid ? (this.researchStatusOf(rid) ?? lastBridgeStatus(rid))?.waiting : undefined;
+        if (!waiting?.some(w => w.conflict?.gone && researchConflictRef(w.id) === id)) return false;
+        goneAsks.add(key);
+        return true;
+    },
+
     /** The card's state in this page (undefined: as the data say). */
     researchConflictCardState(conflictId: string): ConflictCardState | undefined {
         const state = cardStates.get(stateKey(conflictId));
@@ -254,6 +274,8 @@ export const conflictDecideMethods = uiModule({
      * are drawn again once it is (refreshResearchSyncUi).
      */
     researchConflictSendFirst(personId: PersonId, c: ResearchConflict): boolean {
+        // Something deleted here is no value edited since.
+        if (this.researchConflictGone(c)) return false;
         const base = this.researchChangesBase();
         if (!base || base === 'same') return false;
         return conflictSentChanged(c.fact, personId, DataManager.getData(), base.base);
@@ -573,7 +595,7 @@ export const conflictDecideMethods = uiModule({
         const sources = DataManager.getData().sources ?? {};
         const sid = sides?.research.sourceIds?.find(s => sources[s]);
         // A child's parents: each side as the parents by name.
-        const text = (v: ResearchConflictValue): string => conflictShape(c) === 'parents'
+        const text = (v: ResearchConflictValue): string => conflictShape(c, this.researchConflictGone(c)) === 'parents'
             ? conflictParentsText(v, DataManager.getData(), conflictShield()).text : sideText(c, v);
         return {
             user: sides ? text(sides.user) : '',
@@ -1013,10 +1035,9 @@ export const conflictDecideMethods = uiModule({
         const sentDay = dayOf(ctx?.link.sent?.at);
         // Two devices (spec 094 §9): each side's own send time, when the research's record of the sends has it.
         const sideTimes = this.researchConflictSideTimes(c, devices);
-        const kindLine = kind && view.body === 'sides' ? `<p class="prc-kind">${esc(kind === 'import' ? o.proposeImport : o.proposeUser)}.</p>` : '';
         // A child's parents (FAMC) and a person removed on one side (PERSON): their own words (spec 174 U4 §1, §2).
-        const shape = conflictShape(c);
-        const shield = shape === 'value' ? null : conflictShield();
+        const shape = conflictShape(c, this.researchConflictGone(c));
+        const shield = shape === 'value' || shape === 'gone' ? null : conflictShield();
         const data = DataManager.getData();
         const child = shape === 'parents' ? personByRef(c.child) : null;
         const personSides = shape === 'person' ? personConflictSides(c) : null;
@@ -1025,6 +1046,8 @@ export const conflictDecideMethods = uiModule({
             ? (child && child.id !== personId ? k.parentsChildHead(shieldedName(child, shield!), child.birthDate?.match(/\d{4}/)?.[0] ?? '') : k.parentsHead)
             : shape === 'person' ? k.personHead : researchConflictTitle(c);
         const pickName = `prc-pick-${id}`;
+        const kindLine = view.body !== 'sides' ? '' : kind ? `<p class="prc-kind">${esc(kind === 'import' ? o.proposeImport : o.proposeUser)}.</p>`
+            : shape === 'gone' ? `<p class="prc-kind">${esc(k.goneLead)}</p>` : '';
 
         const tag = view.tag === 'busy'
             ? `<span class="person-research-open-tag prc-tag prc-tag--busy"><i class="busy-spin s12" aria-hidden="true"></i>${esc(k.busyTag)}</span>`
@@ -1038,7 +1061,7 @@ export const conflictDecideMethods = uiModule({
             const text = n.text === 'sendFirst' ? k.sendFirst
                 : n.text === 'remote' ? k.remote
                 : n.text === 'alreadyDecided' ? this.researchConflictElsewhereText(state, decidedValues)
-                : n.text === 'takenPending' ? k.takenPending(said(decidedValues.research))
+                : n.text === 'takenPending' ? (shape === 'gone' ? k.goneKeepPending : k.takenPending(said(decidedValues.research)))
                 : n.text === 'decideDown' ? k.decideDown
                 : n.text === 'decideAway' ? k.decideAway
                 : n.text === 'errBusy' ? k.errBusy
@@ -1096,6 +1119,7 @@ export const conflictDecideMethods = uiModule({
                 // Its choice in words: a child's parents, a person kept or deleted, else the value (by its device).
                 const pickWords = shape === 'parents' ? (which === 'user' ? k.keepParents : k.takeParents)
                     : shape === 'person' ? (keepTake === which ? k.keepPerson : k.deletePerson)
+                    : shape === 'gone' ? (which === 'user' ? k.goneRemove : k.goneKeep)
                     : keepWords ?? (which === 'user' ? k.keep : k.take);
                 let choice = '';
                 if (kind) {
@@ -1111,7 +1135,7 @@ export const conflictDecideMethods = uiModule({
                         ? `<i class="busy-spin" aria-hidden="true"></i>${esc(k.busy)}`
                         : esc(pickWords)}</button>`;
                 } else if (view.choices === 'links') {
-                    const label = keepWords ?? (which === 'user' ? k.keepLink : k.takeLink);
+                    const label = shape === 'gone' ? pickWords : keepWords ?? (which === 'user' ? k.keepLink : k.takeLink);
                     // The showcase (spec 143 K4.1): greyed with its mark, a click says why.
                     const sc = showcaseOffAttrs('conflict', label, view.notes ? noteId : '');
                     choice = `<button type="button" class="prc-choice" data-conflict="${esc(id)}" data-do="decide" data-take="${which}" data-focus="choice-${which}"${sc || `${off ? ' disabled' : ''}${view.notes ? ` aria-describedby="${noteId}"` : ''}`}>${researchActionLabel(label, researchLinkMark('conflict', { conflictDo: 'decide' }))}</button>`;
@@ -1120,6 +1144,7 @@ export const conflictDecideMethods = uiModule({
                     ? (which === 'user' ? k.keepParentsNote : k.takeParentsNote(child ? shieldedName(child, shield!) : ''))
                     : shape === 'person'
                         ? (keepTake === which ? (which === 'user' ? k.keepPersonNote : k.keepPersonBackNote) : this.researchPersonDeleteNote(personId))
+                    : shape === 'gone' ? (which === 'user' ? k.goneRemoveNote : k.goneKeepNote)
                     : which === 'user' ? (devices ? k.keepNoteFrom(devices.user, devices.research) : k.keepNote) : this.researchConflictTakeNote(c, devices);
                 const note = !kind && view.notes && view.choices !== 'none' ? `<p class="prc-note" id="${noteId}">${esc(noteText)}</p>` : '';
                 const sideLabel = shape === 'person' && v.effect
@@ -1152,8 +1177,8 @@ export const conflictDecideMethods = uiModule({
                 ? [k.decidedFrom(devices[take]), take === 'research' ? decidedValues.source : ''].filter(Boolean).join(' · ')
                 : take === 'user' ? k.fromApp : take === 'research' ? k.fromResearch(decidedValues.source) : '';
             const loaded = (state.kind === 'taken' || state.kind === 'elsewhere') ? state.loaded : undefined;
-            const line = state.kind === 'kept' ? k.keptLine(dayAndTime(state.at), said(decidedValues.research))
-                : loaded ? k.takenLine(said(loaded.from)) : '';
+            const line = state.kind === 'kept' ? (shape === 'gone' ? k.goneRemovedLine(dayAndTime(state.at)) : k.keptLine(dayAndTime(state.at), said(decidedValues.research)))
+                : loaded ? (shape === 'gone' ? k.goneKeptLine : k.takenLine(said(loaded.from))) : '';
             // A side's value even when empty ("(empty)"); the research's own words only when said.
             body = take || value ? `
                 <div class="prc-decided">
@@ -1280,7 +1305,7 @@ export const conflictDecideMethods = uiModule({
         const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === conflictId);
         if (!c) return;
         // Deleting a person (spec 174 U4 §2): only once confirmed here — the research is told so (confirm: remove).
-        const removes = conflictShape(c) === 'person' && personConflictTake('remove', personConflictSides(c)) === take;
+        const removes = conflictShape(c, this.researchConflictGone(c)) === 'person' && personConflictTake('remove', personConflictSides(c)) === take;
         if (removes) {
             const k = strings.conflict;
             const p = DataManager.getPerson(personId);
@@ -1293,7 +1318,7 @@ export const conflictDecideMethods = uiModule({
         const reasoning = note.trim();
         this.setResearchConflictCardState(conflictId, { kind: 'busy', take, ...(reasoning ? { note } : {}) });
         const result = await this.postDecide('conflict', conflictId, { take, ...(reasoning ? { reasoning } : {}), ...(removes ? { confirm: 'remove' as const } : {}) },
-            { ownHead: decisionKeepsTree(c, take) });
+            { ownHead: decisionKeepsTree(c, take, this.researchConflictGone(c)) });
         try {
             // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
             if (DataManager.getCurrentTreeId() !== treeId) {
@@ -1397,7 +1422,8 @@ export const conflictDecideMethods = uiModule({
         const here = DataManager.getData();
         const there = this.researchVersionAsLoaded(version.data);
         const decided = this.researchConflictsTakenFacts(id, c);
-        const quiet = otherLoadChanges(diffValues(here, there), decided) === 0;
+        const quiet = otherLoadChanges(diffValues(here, there), decided) === 0
+            && this.researchReturning(there).length <= (this.researchConflictGone(c) ? 1 : 0);
         if (!quiet) {
             const st = researchAutoState(treeId);
             const nw = st.notWritten && link.sent?.state === 'written' && st.notWritten.fingerprint === link.sent.fingerprint
@@ -1471,7 +1497,9 @@ export const conflictDecideMethods = uiModule({
         if (!fps.matchesBase && fps.current !== link.sent?.fingerprint) return;
         const version = await this.researchVersionRead(true);
         if (!version || DataManager.getCurrentTreeId() !== treeId) return;
-        if (diffValues(DataManager.getData(), this.researchVersionAsLoaded(version.data)).rows.length > 0) return;
+        const there = this.researchVersionAsLoaded(version.data);
+        // Something deleted here it still has (another question open) comes back only when asked for.
+        if (diffValues(DataManager.getData(), there).rows.length > 0 || this.researchReturning(there).length) return;
         if (!await this.ensureLocalUnlocked()) return;
         await this.applyResearch(version.data, version.header, { force: true, quiet: true, head: version.header.head || head });
     },
@@ -1489,7 +1517,7 @@ export const conflictDecideMethods = uiModule({
         const state = this.researchConflictCardState(id);
         const values = state && 'values' in state ? state.values : this.researchConflictDecidedValues(c);
         if (state?.kind === 'kept') {
-            await this.researchConflictKeptLoad(result.ok ? result.head : '', result.ok && decisionKeepsTree(c, take));
+            await this.researchConflictKeptLoad(result.ok ? result.head : '', result.ok && decisionKeepsTree(c, take, this.researchConflictGone(c)));
             this.showToast(k.decidedToast(said(values.user)), 6000);
         } else if (state?.kind === 'taken') {
             if (await this.researchConflictTaken(personId, c, values) === 'quiet') this.showToast(k.decidedToast(said(values.research)), 6000);

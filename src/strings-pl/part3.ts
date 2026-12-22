@@ -1,7 +1,31 @@
 import type { StringsType } from '../strings.js';
 import { nPl, plPl, numPl, joinAndPl, sendCountPl } from './helpers.js';
 
-export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material' | 'materials' | 'mediaRefusal' | 'connect' | 'install' | 'research' | 'conflict'> = {
+export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchOlder' | 'material' | 'materials' | 'mediaRefusal' | 'connect' | 'install' | 'research' | 'conflict'> = {
+    deletedThings: {
+        line: (what: string) => `Usunięto: ${what}`,
+        returning: 'Usunięte tutaj, pozostawione w badaniu: wczytanie je przywróci.',
+        sectionHouses: (n: number) => `Domy · ${n}`,
+        sectionLists: (n: number) => `Listy i widoki · ${n}`,
+        house: 'Dom',
+        off: 'usunięto',
+        back: 'przywrócono',
+        list: 'lista',
+        view: 'zapisany widok',
+        houseWhat: { name: 'nazwa', location: 'położenie', hide: 'ukryte położenie', merged: 'połączony dom', split: 'rozdzielony dom', reveal: 'pokazywanie w wynikach' },
+        field: {
+            person: 'osoba', name: 'imię i nazwisko', titleBefore: 'tytuł przed nazwiskiem', titleAfter: 'tytuł po nazwisku', marriedSurname: 'nazwisko po ślubie', marriedFirstName: 'imię po ślubie',
+            nameVariant: 'wariant nazwiska', primaryName: 'wybór głównego nazwiska', birthDate: 'data urodzenia', birthPlace: 'miejsce urodzenia', birthAddress: 'adres urodzenia', birthAge: 'wiek przy urodzeniu',
+            deathDate: 'data śmierci', deathPlace: 'miejsce śmierci', deathAddress: 'adres śmierci', deathAge: 'wiek w chwili śmierci', deathCause: 'przyczyna śmierci', deceased: 'oznaczenie osoby zmarłej',
+            notes: 'notatka', question: 'pytanie do wyjaśnienia', email: 'e-mail', story: 'opowieść', photo: 'zdjęcie', relation: 'relacja z rodzicem',
+            parent: 'rodzic', partner: 'partner', event: 'wydarzenie', eventDate: 'data wydarzenia', eventPlace: 'miejsce wydarzenia', eventAddress: 'adres wydarzenia',
+            eventAge: 'wiek podczas wydarzenia', eventCause: 'przyczyna', eventNote: 'notatka wydarzenia', participant: 'osoba przy wydarzeniu', participantNote: 'uściślenie osoby', citation: 'cytowanie', mainCitation: 'główne cytowanie',
+            marriageDate: 'data ślubu', marriagePlace: 'miejsce ślubu', marriageAddress: 'adres ślubu', marriageAge: 'wiek przy ślubie', divorceDate: 'data rozwodu', divorcePlace: 'miejsce rozwodu',
+            coupleNote: 'notatka związku', attachment: 'załącznik', attachmentTitle: 'tytuł załącznika', attachmentNote: 'notatka załącznika', attachmentDate: 'data załącznika', attachmentPlace: 'załącznik w jednym z miejsc',
+            sourceArchive: 'archiwum', sourceCallNumber: 'sygnatura', sourceFolio: 'folio', sourceImage: 'skan', sourceReference: 'odsyłacz do zapisu', sourceUrl: 'odnośnik',
+            sourceNote: 'notatka źródła', sourceTranscript: 'transkrypcja', sourceDate: 'data zapisu', sourceExcerpt: 'wycinek', source: 'źródło',
+        },
+    },
     changes: {
         personsChanged: (n: number) => `${nPl(n,'osoba zmieniona','osoby zmienione','osób zmienionych')}`,
         whatWillBeSent: 'Co zostanie wysłane ›',
@@ -17,6 +41,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         writtenTitle: (t: string) => `Co zostało zapisane${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Nie zapisano · ${n}`,
         writtenSection: (n: number) => `Zapisano · ${n}`,
+        asksSection: (n: number) => `Czeka na decyzję · ${n}`,
+        goneWhat: { detail: 'uściślenie', part: 'osoba przy wydarzeniu', child: 'dziecko', relation: 'relacja z rodzicem', partner: 'partner', couple: 'związek', name: 'imię i nazwisko', note: 'notatka', story: 'opowieść', person: 'osoba', other: 'inna dana' } as Record<string, string>,
         noReason: 'Badanie nie podało powodu.',
         unnamed: (n: number) => `${nPl(n, 'zmiana', 'zmiany', 'zmian')}, ${n === 1 ? 'której' : 'których'} badanie nie wymieniło`,
         unnamedOne: 'Zmiana',
@@ -1797,6 +1823,18 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         loadLater: (v: string) => `Później: tutaj na razie pozostaje ${v}.`,
         later: 'Później',
         keepShort: 'Zachowaj',
+        // Something deleted in the app the research asks about before it goes there too (its waiting item's `gone`).
+        goneLead: "Usunięte w aplikacji; badanie jeszcze to ma.",
+        goneRemove: "Usuń także z badania",
+        goneKeep: "Zostaw w badaniu",
+        goneRemoveNote: "W historii badania pozostanie to z podaniem powodu.",
+        goneKeepNote: "Wróci tutaj z wersją badania. Wcześniej zostanie zapisana kopia zapasowa.",
+        goneKeepPending: "Rozstrzygnięto: w badaniu to zostaje. Tutaj wróci po wczytaniu wersji badania.",
+        goneRemovedLine: (t: string) => `Rozstrzygnięto w aplikacji ${t}. Usunięto także z badania; w jego historii pozostało z podaniem powodu.`,
+        goneKeptLine: "W badaniu to zostało, a tutaj znów jest. Wcześniej zapisano kopię zapasową (Badanie → Więcej → Przywróć stan sprzed wczytania).",
+        waitingGone: (v: string) => v ? `Usunięte w aplikacji, badanie jeszcze ma: ${v}` : 'Usunięte w aplikacji, badanie jeszcze to ma',
+        bulkGoneRemoved: (n: number) => `${nPl(n, 'usunięta rzecz', 'usunięte rzeczy', 'usuniętych rzeczy')} ${plPl(n, 'zniknie', 'znikną', 'zniknie')} także z badania`,
+        bulkGoneKept: (n: number) => `${nPl(n, 'usunięta rzecz', 'usunięte rzeczy', 'usuniętych rzeczy')} ${plPl(n, 'zostanie w badaniu i wróci tutaj', 'zostaną w badaniu i wrócą tutaj', 'zostanie w badaniu i wróci tutaj')}`,
         takeShort: 'Przyjmij',
         // A conflict decided in two steps (spec 174 U4 §1, §2, §4): a choice, an optional reason, Send.
         send: 'Wyślij',
@@ -1875,6 +1913,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         refused: {
             'parents.moved': 'rodzice dziecka zmienili się w międzyczasie w badaniu.',
             'family.own-ancestor': 'dziecko byłoby własnym przodkiem.',
+            'gone.changed': "w badaniu zmieniło się to od zadania pytania; nic nie usunięto.",
             'parents.person-gone': 'jednego z rodziców nie ma już w badaniu.',
         } as Record<string, string>,
         refusedPlain: 'badanie nie przyjęło rozstrzygnięcia.',

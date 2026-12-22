@@ -3,6 +3,7 @@
  */
 
 import { stringsPL } from './strings-pl/index.js';
+import type { DeletedField } from './deleted-things.js';
 import type { Gender, TableGroupKey } from './types.js';
 
 export type Language = 'en' | 'cs' | 'de' | 'pl';
@@ -2396,6 +2397,8 @@ const stringsEN = {
         notWrittenKept: 'the Strom archive still keeps it: this window never had these details',
         notWrittenKeptUndone: 'the Strom archive still keeps it: the deletion was undone there',
         notWrittenReport: 'removed here only: the research noted the removal but deletes nothing by itself; it can be deleted in the research',
+        /** A research that takes deletions over (`sync.deleted`) and did not take this one. */
+        notWrittenGone: 'removed here; the research keeps it: this window never had it, or the research does not remove this kind',
         notWrittenPick: 'no common ground: choose in the research',
         notWrittenReportRelation: "child's relationship only here: the research keeps its own; it can be changed in the research",
         notWrittenReportNoted: 'only noted: the research did not write it by itself; it can be changed in the research',
@@ -2442,6 +2445,10 @@ const stringsEN = {
         nothingToast: 'Nothing to send. The research has the same tree.',
         /** A send the research took nothing from (its tree may be ahead): never "the same tree". */
         nothingTakenToast: 'The research took nothing new from this send.',
+        asksToDecide: (n: number) => `Waiting for a decision: ${n}`,
+        goneRemovedN: (n: number) => `Removed in the research: ${n}`,
+        goneKeptN: (n: number) => `Kept in the research by an earlier decision: ${n}`,
+        showInWaiting: 'Decide in Waiting ›',
         /** A send the research took nothing of, its changes named (`sync.notWritten.codes`): never "nothing new". */
         notTakenToast: (n: number) => `The research did not take ${nEn(n, 'change', 'changes')}. ${n === 1 ? 'It stays' : 'They stay'} here in the app.`,
         notTakenTitle: (n: number) => `The research did not take ${nEn(n, 'change', 'changes')}`,
@@ -2474,6 +2481,7 @@ const stringsEN = {
             'surname.warning': 'surname group: only with a warning in the research',
             'sync.origin': 'a value from an import or the user: the research only proposes it',
             'person.no-match': 'the research did not match the person',
+            'person.merged': 'the person was joined with another one here; in the research the two are still apart',
             'write.failed': 'writing in the research failed',
             // Two facts of one number in the research (K079): which one the change means is not sure.
             'event.shared-number': 'two facts have the same number in the research, so the change was not written; the research can repair it (Tree fixes)',
@@ -3100,6 +3108,31 @@ const stringsEN = {
     },
 
     // Changes per person since the research's version (A2)
+    /** Things deleted in the tree, as "What will be sent" and loading the research's version name them (src/deleted-things.ts). */
+    deletedThings: {
+        line: (what: string) => `Deleted: ${what}`,
+        returning: 'Deleted here, kept by the research: loading brings it back.',
+        sectionHouses: (n: number) => `Houses · ${n}`,
+        sectionLists: (n: number) => `Lists and views · ${n}`,
+        house: 'House',
+        off: 'removed',
+        back: 'returned',
+        list: 'list',
+        view: 'saved view',
+        houseWhat: { name: 'name', location: 'position', hide: 'hidden position', merged: 'joined house', split: 'split house', reveal: 'shown in outputs' },
+        field: {
+            person: 'person', name: 'name', titleBefore: 'title before the name', titleAfter: 'title after the name', marriedSurname: 'married surname', marriedFirstName: 'married first name',
+            nameVariant: 'name variant', primaryName: 'main surname choice', birthDate: 'birth date', birthPlace: 'birthplace', birthAddress: 'birth address', birthAge: 'age at birth',
+            deathDate: 'death date', deathPlace: 'place of death', deathAddress: 'address of death', deathAge: 'age at death', deathCause: 'cause of death', deceased: 'deceased mark',
+            notes: 'note', question: 'question to resolve', email: 'email', story: 'story', photo: 'photo', relation: 'relationship to the parent',
+            parent: 'parent', partner: 'partner', event: 'event', eventDate: 'event date', eventPlace: 'event place', eventAddress: 'event address',
+            eventAge: 'age at the event', eventCause: 'cause', eventNote: 'event note', participant: 'person at the event', participantNote: 'detail of a person', citation: 'citation', mainCitation: 'main citation',
+            marriageDate: 'marriage date', marriagePlace: 'marriage place', marriageAddress: 'marriage address', marriageAge: 'age at marriage', divorceDate: 'divorce date', divorcePlace: 'divorce place',
+            coupleNote: 'note of the couple', attachment: 'attachment', attachmentTitle: 'attachment title', attachmentNote: 'attachment note', attachmentDate: 'attachment date', attachmentPlace: 'attachment at one of its places',
+            sourceArchive: 'archive', sourceCallNumber: 'call number', sourceFolio: 'folio', sourceImage: 'image', sourceReference: 'reference', sourceUrl: 'link',
+            sourceNote: 'source note', sourceTranscript: 'transcript', sourceDate: 'record date', sourceExcerpt: 'excerpt', source: 'source',
+        } as Record<DeletedField, string>,
+    },
     changes: {
         personsChanged: (n: number) => `${nEn(n,'person','people')} changed`,
         whatWillBeSent: 'What will be sent ›',
@@ -3115,6 +3148,8 @@ const stringsEN = {
         writtenTitle: (t: string) => `Written${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Not written · ${n}`,
         writtenSection: (n: number) => `Written · ${n}`,
+        asksSection: (n: number) => `Waiting for a decision · ${n}`,
+        goneWhat: { detail: 'detail', part: 'person at the event', child: 'child', relation: 'relationship to the parent', partner: 'partner', couple: 'couple', name: 'name', note: 'note', story: 'story', person: 'person', other: 'other detail' } as Record<string, string>,
         noReason: 'The research gave no reason.',
         unnamed: (n: number) => `${nEn(n, 'change', 'changes')} the research did not name`,
         /** A change the research named neither a person nor a source of (a row of its own). */
@@ -4925,6 +4960,18 @@ const stringsEN = {
         loadLater: (v: string) => `Later: ${v} stays here for now.`,
         later: 'Later',
         keepShort: 'Keep',
+        // Something deleted in the app the research asks about before it goes there too (its waiting item's `gone`).
+        goneLead: "Deleted in the app; the research still has it.",
+        goneRemove: "Remove from the research too",
+        goneKeep: "Keep in the research",
+        goneRemoveNote: "It stays in the research's history with the reason.",
+        goneKeepNote: "It comes back here with the research's version. A backup is saved first.",
+        goneKeepPending: "Decided: it stays in the research. It comes back here once the research's version is loaded.",
+        goneRemovedLine: (t: string) => `Decided in the app ${t}. Removed from the research too; it stays in its history with the reason.`,
+        goneKeptLine: "It stays in the research and is back here. A backup was saved first (Research → Other actions → Restore the state before loading).",
+        waitingGone: (v: string) => v ? `Deleted in the app, the research still has: ${v}` : 'Deleted in the app, the research still has it',
+        bulkGoneRemoved: (n: number) => n === 1 ? '1 deleted item is removed from the research too' : `${n} deleted items are removed from the research too`,
+        bulkGoneKept: (n: number) => n === 1 ? '1 deleted item stays in the research and comes back here' : `${n} deleted items stay in the research and come back here`,
         takeShort: 'Take',
         // A conflict decided in two steps (spec 174 U4 §1, §2, §4): a choice, an optional reason, Send.
         send: 'Send',
@@ -5003,6 +5050,7 @@ const stringsEN = {
         refused: {
             'parents.moved': "the child's parents changed in the research meanwhile.",
             'family.own-ancestor': 'the child would be its own ancestor.',
+            'gone.changed': "this changed in the research since it asked; nothing was removed.",
             'parents.person-gone': 'one of the parents is no longer in the research.',
         } as Record<string, string>,
         refusedPlain: 'the research did not take the decision.',
@@ -19163,6 +19211,7 @@ const stringsCZ: StringsType = {
         notWrittenKept: 'Archiv Stromu ji pořád drží: toto okno tyto údaje nikdy nemělo',
         notWrittenKeptUndone: 'Archiv Stromu ji pořád drží, smazání tam bylo vráceno',
         notWrittenReport: 'odstraněno jen tady: výzkum si odstranění poznamenal, ale sám nic nemaže; smazat se dá ve výzkumu',
+        notWrittenGone: 'odebráno tady, ve výzkumu zůstává: toto okno údaj nemělo, nebo výzkum tento druh neodebírá',
         notWrittenPick: 'nemá společný základ: je potřeba vybrat ve výzkumu',
         notWrittenReportRelation: 'vztah dítěte jen tady: výzkum si ponechal svůj; změnit se dá ve výzkumu',
         notWrittenReportNoted: 'jen poznamenáno: výzkum to sám nezapsal; změnit se dá ve výzkumu',
@@ -19207,6 +19256,10 @@ const stringsCZ: StringsType = {
         writtenToast: (n: number) => `Zapsáno ve výzkumu, ${syncChangesCs(n)}.`,
         nothingToast: 'Není co poslat. Výzkum má stejný strom.',
         nothingTakenToast: 'Výzkum z tohoto poslání nic nového nepřevzal.',
+        asksToDecide: (n: number) => `Čeká na rozhodnutí: ${n}`,
+        goneRemovedN: (n: number) => `Odvoláno ve výzkumu: ${n}`,
+        goneKeptN: (n: number) => `Ponecháno ve výzkumu podle dřívějšího rozhodnutí: ${n}`,
+        showInWaiting: 'Rozhodnout v Čeká ›',
         notTakenToast: (n: number) => `Výzkum nepřevzal ${nCs(n, 'změnu', 'změny', 'změn')}. ${n === 1 ? 'Zůstává' : 'Zůstávají'} tady v aplikaci.`,
         notTakenTitle: (n: number) => `Výzkum nepřevzal ${nCs(n, 'změnu', 'změny', 'změn')}`,
         nwWhat: {
@@ -19233,6 +19286,7 @@ const stringsCZ: StringsType = {
             'surname.warning': 'skupina tvarů příjmení: ve výzkumu jen s varováním',
             'sync.origin': 'hodnota z importu nebo od uživatele: výzkum ji jen navrhne',
             'person.no-match': 'výzkum osobu nespároval',
+            'person.merged': 'osoba je tady sloučená s jinou; ve výzkumu jsou zatím dvě',
             'write.failed': 'zápis ve výzkumu se nepovedl',
             'event.shared-number': 've výzkumu mají dva údaje stejné číslo, změna se proto nezapsala; opravit to jde ve výzkumu (Opravy stromu)',
             'media.eventMissing': 'tuto událost výzkum nezná: soubor zůstal u osoby nebo páru',
@@ -19845,6 +19899,30 @@ const stringsCZ: StringsType = {
         discardDeviceOk: 'Zahodit',
     },
 
+    deletedThings: {
+        line: (what: string) => `Odebráno: ${what}`,
+        returning: 'Smazáno tady, výzkum to ponechal: načtením se vrátí.',
+        sectionHouses: (n: number) => `Domy · ${n}`,
+        sectionLists: (n: number) => `Seznamy a pohledy · ${n}`,
+        house: 'Dům',
+        off: 'odebráno',
+        back: 'vráceno',
+        list: 'seznam',
+        view: 'uložený pohled',
+        houseWhat: { name: 'název', location: 'poloha', hide: 'skrytá poloha', merged: 'spojený dům', split: 'rozdělený dům', reveal: 'zobrazení ve výstupech' },
+        field: {
+            person: 'osoba', name: 'jméno', titleBefore: 'titul před jménem', titleAfter: 'titul za jménem', marriedSurname: 'příjmení po sňatku', marriedFirstName: 'jméno po sňatku',
+            nameVariant: 'varianta jména', primaryName: 'volba hlavního příjmení', birthDate: 'datum narození', birthPlace: 'místo narození', birthAddress: 'adresa narození', birthAge: 'věk při narození',
+            deathDate: 'datum úmrtí', deathPlace: 'místo úmrtí', deathAddress: 'adresa úmrtí', deathAge: 'věk při úmrtí', deathCause: 'příčina úmrtí', deceased: 'označení zesnulé osoby',
+            notes: 'poznámka', question: 'otázka k dořešení', email: 'e-mail', story: 'vyprávění', photo: 'fotka', relation: 'vztah k rodiči',
+            parent: 'rodič', partner: 'partner', event: 'událost', eventDate: 'datum události', eventPlace: 'místo události', eventAddress: 'adresa události',
+            eventAge: 'věk při události', eventCause: 'příčina', eventNote: 'poznámka události', participant: 'osoba u události', participantNote: 'upřesnění osoby', citation: 'citace', mainCitation: 'hlavní citace',
+            marriageDate: 'datum sňatku', marriagePlace: 'místo sňatku', marriageAddress: 'adresa sňatku', marriageAge: 'věk při sňatku', divorceDate: 'datum rozvodu', divorcePlace: 'místo rozvodu',
+            coupleNote: 'poznámka svazku', attachment: 'příloha', attachmentTitle: 'titulek přílohy', attachmentNote: 'poznámka přílohy', attachmentDate: 'datum přílohy', attachmentPlace: 'příloha na jednom z míst',
+            sourceArchive: 'archiv', sourceCallNumber: 'signatura', sourceFolio: 'folio', sourceImage: 'snímek', sourceReference: 'odkaz na záznam', sourceUrl: 'webový odkaz',
+            sourceNote: 'poznámka pramene', sourceTranscript: 'přepis', sourceDate: 'datum záznamu', sourceExcerpt: 'výřez', source: 'pramen',
+        } as Record<DeletedField, string>,
+    },
     changes: {
         personsChanged: (n: number) => `${nCs(n,'osoba změněna','osoby změněny','osob změněno')}`,
         whatWillBeSent: 'Co se pošle ›',
@@ -19860,6 +19938,8 @@ const stringsCZ: StringsType = {
         writtenTitle: (t: string) => `Co se zapsalo${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Nezapsáno · ${n}`,
         writtenSection: (n: number) => `Zapsáno · ${n}`,
+        asksSection: (n: number) => `Čeká na rozhodnutí · ${n}`,
+        goneWhat: { detail: 'upřesnění', part: 'osoba u události', child: 'dítě', relation: 'vztah k rodiči', partner: 'partner', couple: 'svazek', name: 'jméno', note: 'poznámka', story: 'vyprávění', person: 'osoba', other: 'jiný údaj' } as Record<string, string>,
         noReason: 'Výzkum neuvedl proč.',
         unnamed: (n: number) => `${nCs(n, 'úprava', 'úpravy', 'úprav')}, ${n === 1 ? 'kterou' : 'které'} výzkum nejmenoval`,
         unnamedOne: 'Změna',
@@ -21629,6 +21709,18 @@ const stringsCZ: StringsType = {
         loadLater: (v: string) => `Později: tady zatím zůstává ${v}.`,
         later: 'Později',
         keepShort: 'Ponechat',
+        // Something deleted in the app the research asks about before it goes there too (its waiting item's `gone`).
+        goneLead: "Smazáno v aplikaci; výzkum to ještě má.",
+        goneRemove: "Odebrat i z výzkumu",
+        goneKeep: "Ponechat ve výzkumu",
+        goneRemoveNote: "V historii výzkumu to zůstane i s důvodem.",
+        goneKeepNote: "Vrátí se sem s verzí výzkumu. Předtím se uloží záloha.",
+        goneKeepPending: "Rozhodnuto: ve výzkumu to zůstává. Sem se to vrátí, až se načte verze výzkumu.",
+        goneRemovedLine: (t: string) => `Rozhodnuto v aplikaci ${t}. Odebráno i z výzkumu; v jeho historii to zůstalo s důvodem.`,
+        goneKeptLine: "Ve výzkumu to zůstalo a tady je to zpět. Předtím se uložila záloha (Výzkum → Další → Vrátit stav před načtením).",
+        waitingGone: (v: string) => v ? `Smazáno v aplikaci, výzkum ještě má: ${v}` : 'Smazáno v aplikaci, výzkum to ještě má',
+        bulkGoneRemoved: (n: number) => `${nCs(n, 'smazaná věc', 'smazané věci', 'smazaných věcí')} ${plural('cs', n, 'se odebere', 'se odeberou', 'se odebere')} i z výzkumu`,
+        bulkGoneKept: (n: number) => `${nCs(n, 'smazaná věc', 'smazané věci', 'smazaných věcí')} ${plural('cs', n, 'zůstane ve výzkumu a vrátí se sem', 'zůstanou ve výzkumu a vrátí se sem', 'zůstane ve výzkumu a vrátí se sem')}`,
         takeShort: 'Převzít',
         // A conflict decided in two steps (spec 174 U4 §1, §2, §4): a choice, an optional reason, Send.
         send: 'Odeslat',
@@ -21706,6 +21798,7 @@ const stringsCZ: StringsType = {
         refused: {
             'parents.moved': 'rodiče dítěte se ve výzkumu mezitím změnili.',
             'family.own-ancestor': 'dítě by bylo samo sobě předkem.',
+            'gone.changed': "ve výzkumu se to od položení otázky změnilo; nic se neodebralo.",
             'parents.person-gone': 'jeden z rodičů ve výzkumu už není.',
         } as Record<string, string>,
         refusedPlain: 'výzkum rozhodnutí nepřijal.',
@@ -35424,6 +35517,7 @@ const stringsDE: StringsType = {
         notWrittenKept: 'das Strom-Archiv behält sie weiterhin: dieses Fenster hatte diese Angaben nie',
         notWrittenKeptUndone: 'das Strom-Archiv behält sie weiterhin, das Löschen wurde dort rückgängig gemacht',
         notWrittenReport: 'nur hier entfernt: die Forschung hat das Entfernen vermerkt, löscht aber nichts von selbst; löschen lässt es sich in der Forschung',
+        notWrittenGone: 'hier entfernt, in der Forschung geblieben: Dieses Fenster hatte die Angabe nie, oder die Forschung entfernt diese Art nicht',
         notWrittenPick: 'keine gemeinsame Grundlage: in der Forschung wählen',
         notWrittenReportRelation: 'Beziehung des Kindes nur hier: die Forschung behält ihre eigene; ändern lässt sie sich in der Forschung',
         notWrittenReportNoted: 'nur vermerkt: die Forschung hat es nicht von selbst übernommen; ändern lässt es sich in der Forschung',
@@ -35468,6 +35562,10 @@ const stringsDE: StringsType = {
         writtenToast: (n: number) => `In die Forschung geschrieben, ${syncChangesDe(n)}.`,
         nothingToast: 'Nichts zu senden. Die Forschung hat denselben Stammbaum.',
         nothingTakenToast: 'Die Forschung hat aus dieser Sendung nichts Neues übernommen.',
+        asksToDecide: (n: number) => `Wartet auf Entscheidung: ${n}`,
+        goneRemovedN: (n: number) => `In der Forschung entfernt: ${n}`,
+        goneKeptN: (n: number) => `Nach früherer Entscheidung in der Forschung geblieben: ${n}`,
+        showInWaiting: 'In Offen entscheiden ›',
         notTakenToast: (n: number) => `Die Forschung hat ${nDe(n, 'Änderung', 'Änderungen')} nicht übernommen. ${n === 1 ? 'Die Änderung bleibt' : 'Die Änderungen bleiben'} hier in der App.`,
         notTakenTitle: (n: number) => `${nDe(n, 'Änderung', 'Änderungen')} nicht übernommen`,
         nwWhat: {
@@ -35494,6 +35592,7 @@ const stringsDE: StringsType = {
             'surname.warning': 'Namensgruppe: in der Forschung nur mit Warnung',
             'sync.origin': 'ein Wert aus einem Import oder vom Nutzer: die Forschung schlägt ihn nur vor',
             'person.no-match': 'die Forschung hat die Person nicht zugeordnet',
+            'person.merged': 'die Person ist hier mit einer anderen zusammengeführt; in der Forschung sind es noch zwei',
             'write.failed': 'das Schreiben in der Forschung ist fehlgeschlagen',
             'event.shared-number': 'zwei Angaben haben in der Forschung dieselbe Nummer, daher wurde die Änderung nicht geschrieben; beheben lässt es sich in der Forschung (Baumkorrekturen)',
             'media.eventMissing': 'diese Begebenheit kennt die Forschung nicht: die Datei bleibt bei der Person oder dem Paar',
@@ -36106,6 +36205,30 @@ const stringsDE: StringsType = {
         discardDeviceOk: 'Verwerfen',
     },
 
+    deletedThings: {
+        line: (what: string) => `Entfernt: ${what}`,
+        returning: 'Hier gelöscht, in der Forschung geblieben: Das Laden bringt es zurück.',
+        sectionHouses: (n: number) => `Häuser · ${n}`,
+        sectionLists: (n: number) => `Listen und Ansichten · ${n}`,
+        house: 'Haus',
+        off: 'entfernt',
+        back: 'wieder da',
+        list: 'Liste',
+        view: 'gespeicherte Ansicht',
+        houseWhat: { name: 'Name', location: 'Lage', hide: 'verborgene Lage', merged: 'verbundenes Haus', split: 'getrenntes Haus', reveal: 'Anzeige in Ausgaben' },
+        field: {
+            person: 'Person', name: 'Name', titleBefore: 'Titel vor dem Namen', titleAfter: 'Titel nach dem Namen', marriedSurname: 'Ehename', marriedFirstName: 'Vorname nach der Heirat',
+            nameVariant: 'Namensvariante', primaryName: 'Wahl des Hauptnamens', birthDate: 'Geburtsdatum', birthPlace: 'Geburtsort', birthAddress: 'Adresse der Geburt', birthAge: 'Alter bei der Geburt',
+            deathDate: 'Sterbedatum', deathPlace: 'Sterbeort', deathAddress: 'Adresse des Todes', deathAge: 'Alter beim Tod', deathCause: 'Todesursache', deceased: 'Kennzeichen „verstorben“',
+            notes: 'Notiz', question: 'offene Frage', email: 'E-Mail', story: 'Erzählung', photo: 'Foto', relation: 'Beziehung zum Elternteil',
+            parent: 'Elternteil', partner: 'Partner', event: 'Ereignis', eventDate: 'Datum des Ereignisses', eventPlace: 'Ort des Ereignisses', eventAddress: 'Adresse des Ereignisses',
+            eventAge: 'Alter beim Ereignis', eventCause: 'Ursache', eventNote: 'Notiz zum Ereignis', participant: 'Person beim Ereignis', participantNote: 'Angabe zur Person', citation: 'Beleg', mainCitation: 'Hauptbeleg',
+            marriageDate: 'Heiratsdatum', marriagePlace: 'Heiratsort', marriageAddress: 'Adresse der Heirat', marriageAge: 'Alter bei der Heirat', divorceDate: 'Scheidungsdatum', divorcePlace: 'Scheidungsort',
+            coupleNote: 'Notiz des Paares', attachment: 'Anhang', attachmentTitle: 'Titel des Anhangs', attachmentNote: 'Notiz zum Anhang', attachmentDate: 'Datum des Anhangs', attachmentPlace: 'Anhang an einer seiner Stellen',
+            sourceArchive: 'Archiv', sourceCallNumber: 'Signatur', sourceFolio: 'Folio', sourceImage: 'Bild', sourceReference: 'Aktenzeichen', sourceUrl: 'Weblink',
+            sourceNote: 'Notiz zur Quelle', sourceTranscript: 'Abschrift', sourceDate: 'Datum des Eintrags', sourceExcerpt: 'Ausschnitt', source: 'Quelle',
+        } as Record<DeletedField, string>,
+    },
     changes: {
         personsChanged: (n: number) => `${nDe(n,'Person','Personen')} geändert`,
         whatWillBeSent: 'Was gesendet wird ›',
@@ -36121,6 +36244,8 @@ const stringsDE: StringsType = {
         writtenTitle: (t: string) => `Geschrieben${t ? ` ${t}` : ''}`,
         notWrittenSection: (n: number) => `Nicht übernommen · ${n}`,
         writtenSection: (n: number) => `Übernommen · ${n}`,
+        asksSection: (n: number) => `Wartet auf Entscheidung · ${n}`,
+        goneWhat: { detail: 'Angabe', part: 'Person beim Ereignis', child: 'Kind', relation: 'Beziehung zum Elternteil', partner: 'Partner', couple: 'Paar', name: 'Name', note: 'Notiz', story: 'Erzählung', person: 'Person', other: 'andere Angabe' } as Record<string, string>,
         noReason: 'Die Forschung hat keinen Grund genannt.',
         unnamed: (n: number) => `${nDe(n, 'Änderung', 'Änderungen')}, die die Forschung nicht genannt hat`,
         unnamedOne: 'Änderung',
@@ -37890,6 +38015,18 @@ const stringsDE: StringsType = {
         loadLater: (v: string) => `Später: hier bleibt vorerst ${v}.`,
         later: 'Später',
         keepShort: 'Behalten',
+        // Something deleted in the app the research asks about before it goes there too (its waiting item's `gone`).
+        goneLead: "In der App gelöscht; die Forschung hat es noch.",
+        goneRemove: "Auch aus der Forschung entfernen",
+        goneKeep: "In der Forschung behalten",
+        goneRemoveNote: "Im Verlauf der Forschung bleibt es mit Begründung.",
+        goneKeepNote: "Es kommt mit der Version der Forschung hierher zurück. Vorher wird eine Sicherung angelegt.",
+        goneKeepPending: "Entschieden: In der Forschung bleibt es. Hierher kommt es zurück, sobald die Version der Forschung geladen ist.",
+        goneRemovedLine: (t: string) => `In der App entschieden ${t}. Auch aus der Forschung entfernt; in ihrem Verlauf bleibt es mit Begründung.`,
+        goneKeptLine: "In der Forschung ist es geblieben und hier ist es wieder da. Vorher wurde eine Sicherung angelegt (Forschung → Weitere Aktionen → Laden rückgängig machen).",
+        waitingGone: (v: string) => v ? `In der App gelöscht, die Forschung hat noch: ${v}` : 'In der App gelöscht, die Forschung hat es noch',
+        bulkGoneRemoved: (n: number) => n === 1 ? '1 gelöschter Eintrag wird auch aus der Forschung entfernt' : `${n} gelöschte Einträge werden auch aus der Forschung entfernt`,
+        bulkGoneKept: (n: number) => n === 1 ? '1 gelöschter Eintrag bleibt in der Forschung und kommt hierher zurück' : `${n} gelöschte Einträge bleiben in der Forschung und kommen hierher zurück`,
         takeShort: 'Übernehmen',
         // A conflict decided in two steps (spec 174 U4 §1, §2, §4): a choice, an optional reason, Send.
         send: 'Senden',
@@ -37967,6 +38104,7 @@ const stringsDE: StringsType = {
         refused: {
             'parents.moved': 'die Eltern des Kindes haben sich in der Forschung inzwischen geändert.',
             'family.own-ancestor': 'das Kind wäre sein eigener Vorfahr.',
+            'gone.changed': "in der Forschung hat es sich seit der Frage geändert; nichts wurde entfernt.",
             'parents.person-gone': 'ein Elternteil ist nicht mehr in der Forschung.',
         } as Record<string, string>,
         refusedPlain: 'die Forschung hat die Entscheidung nicht angenommen.',

@@ -23,7 +23,8 @@
  */
 
 import { allMedia, mediaSourceIds, personMediaIndex, placeKey as mediaPlaceKey, placePartnershipId, treeMedia } from './media.js';
-import { researchHeaderLines, ResearchHeaderInfo, TitlesInGedcom } from './research-link.js';
+import { researchHeaderLines, ResearchHeaderInfo, sentFieldGroups, TitlesInGedcom } from './research-link.js';
+import { mergedInFile } from './merged-persons.js';
 import { isPurePlaceholder } from './single-parent.js';
 import { StromData, Person, Partnership, PortraitSource, CoupleEvent, EventParticipant, Source, PersonId, OriginalIds, PartnershipId, LifeEventType, LifeEvent, ParticipantRole, PlaceGeo, Story, ParentChildRelType, MediaOriginal, Attachment, MaterialKind, MediaPlace, AlsoChildOf, FactStatus, ResearchFactOrigin, ResearchFactWas } from './types.js';
 import { bothSurnames, coupleSides } from './model-values.js';
@@ -34,7 +35,7 @@ import { regionHeader, regionToStored } from './originals.js';
 import { strings } from './strings.js';
 import { COUPLE_EVENT_TAG, LIFE_EVENT_TAG, censusTypeText, eventIsShareable, eventValueIsOnTag, isCoupleEventType, sortCoupleEvents } from './events.js';
 import { allShareCopies, isValidShareId } from './shared-events.js';
-import { LINK_REJECTED_TAG } from './ged-shares.js';
+import { LINK_REJECTED_TAG, WITNESSES_TAG } from './ged-shares.js';
 import { placeKey } from './places.js';
 import { GedcomNameParts, noName, PRIMARY_NAME_TAG, NAME_KIND_TAG, nameKindToGedcom, readGedcomName } from './gedcom-names.js';
 import { nameFormsOf } from './name-forms.js';
@@ -1302,9 +1303,12 @@ export function backSourceRecordCount(data: StromData, backTo: string | undefine
 /**
  * The research header with only the deleted sources the file really lacks
  * (spec 117 §4): one still in the tree under its research id (S42 = S0042),
- * e.g. brought back by Undo or by a merge, is not said deleted.
+ * e.g. brought back by Undo or by a merge, is not said deleted. Likewise the
+ * people merged into another one (mergedInFile).
  */
-function withDeletedSourcesMissing(research: ResearchHeaderInfo | undefined, data: StromData): ResearchHeaderInfo | undefined {
+function researchHeaderIn(research: ResearchHeaderInfo | undefined, data: StromData): ResearchHeaderInfo | undefined {
+    const merged = research?.merged?.length ? mergedInFile(research.merged, data) : undefined;
+    if (research && merged) research = { ...research, merged };
     if (!research?.deletedSources?.length) return research;
     const num = (ref: unknown) => typeof ref === 'string' && /^S\d{1,9}$/i.test(ref.trim()) ? String(Number(ref.trim().slice(1))) : '';
     const present = new Set(Object.values(data.sources ?? {}).map(s => num(s.refn)).filter(Boolean));
@@ -1641,7 +1645,16 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     lines.push('2 FORM LINEAGE-LINKED');
     lines.push('1 CHAR UTF-8');
     if (options.privacy) lines.push(...privacyHeaderLines(options.privacy));
-    else lines.push(...researchHeaderLines(withDeletedSourcesMissing(options.research, data)));
+    else {
+        const research = researchHeaderIn(options.research, data);
+        lines.push(...researchHeaderLines(research));
+        // What the file speaks of, for the research to tell "taken off" from "never sent" (never of a shortened file).
+        if (research && !options.content && !options.backTo) {
+            const said = sentFieldGroups({ contact: writeContacts, titles: options.titles !== 'none', 'source.fields': options.sourceFields !== false,
+                'citation.main': options.citationMain !== false, 'media.date': !!options.mediaDates, houses: true, 'place.map': true });
+            if (said) lines.push(said);
+        }
+    }
     lines.push(STROM_SEX_U_LINE);
     // The app's own records the file carries whole (spec 168 U3): a reader merges them item by item.
     if (appRecords) {
@@ -2490,6 +2503,13 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             sayOccurred(at);
             if (citesOnRecord) pushFamilyCitations(1);
         } else {
+            // No wedding to be a witness at (partners without its data): on a line of their own, since a bare
+            // `1 MARR` would make the partners married wherever it is read. "Back to {prog}" leaves it out.
+            if (ownWitnesses.length && !options.backTo) {
+                const at = lines.length;
+                for (const part of ownWitnesses) pushWitness(part);
+                if (lines.length > at) lines.splice(at, 0, `1 ${WITNESSES_TAG} Y`);
+            }
             pushNoted(notedMarriage, false);
         }
 

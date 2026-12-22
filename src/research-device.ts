@@ -17,6 +17,8 @@ import {
 import { ResearchConflict, ResearchSend } from './types.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 import type { NotWrittenItem } from './research-changes.js';
+import { sanitizeDeletedSaid, type SyncAsk, type SyncDeletedSaid, type SyncRemovedItem } from './research-link.js';
+import { deletedThingsFrom, type DeletedThing } from './deleted-things.js';
 import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, type FilesTold } from './files-told.js';
 
 const LINKS_KEY = 'strom-research-links';
@@ -700,6 +702,10 @@ export interface ResearchAutoState {
      * `seen` once the list was shown (no dot then).
      */
     notWritten?: ResearchNotWritten;
+    /** What the last written send took away in the research, what it asks before it does and what stays there as decided (`sync.deleted`). */
+    deletedSaid?: ResearchDeletedSaid;
+    /** What was deleted here and sent since the research's version was loaded: the next load names those it brings back. */
+    deletedSent?: DeletedThing[];
     /** Conflicts decided in the research since the tree's version was loaded (its head `base`): no badge for them here (V-E). */
     settledConflicts?: { base: string; ids: string[] };
     /** Whether a person comes back or goes, asked by a written send (`sync.removed`): until the research has it decided. */
@@ -715,6 +721,55 @@ export interface ResearchAutoState {
      * shown later too; newest last, at most {@link CONFLICT_SENT_MOST}, forgotten as the conflict is decided here.
      */
     conflictSent?: StoredConflictSent[];
+}
+
+/** What a send's answer (or its record in `/status.sends`) said of deletions, kept by the send's fingerprint. */
+export interface ResearchDeletedSaid {
+    at: string;
+    fingerprint: string;
+    /** Taken away in the research (at most 50), and how many in all. */
+    removed: SyncRemovedItem[];
+    removedCount: number;
+    /** Asked before it is taken away there (`gone`): each waits for a decision. */
+    asks: SyncAsk[];
+    /** Asked by an earlier send, still open. */
+    waiting: string[];
+    /** Decided to stay in the research. */
+    kept: string[];
+}
+
+/** What a send's answer said, as it is kept (null: nothing of deletions). */
+export function deletedSaidOf(said: SyncDeletedSaid, at: string, fingerprint: string): ResearchDeletedSaid | null {
+    const asks = (said.asks ?? []).filter(a => a.gone);
+    const out = { at, fingerprint, removed: said.removed ?? [], removedCount: said.removedCount ?? 0, asks, waiting: said.waiting ?? [], kept: said.keptByDecision ?? [] };
+    return out.removedCount || asks.length || out.waiting.length || out.kept.length ? out : null;
+}
+
+/**
+ * The questions about deleted things of the write `said` is of, still open:
+ * none decided here since (`settled`), nor there by the write's record
+ * (`open`: the conflicts it names open; null: it does not say).
+ */
+export function openDeletedAsks(said: ResearchDeletedSaid | undefined, settled: ReadonlySet<string> | null, open: { count: number | null; ids?: readonly string[] } | null = null): SyncAsk[] {
+    if (!said || open?.count === 0) return [];
+    return said.asks.filter(a => !settled?.has(a.id) && (!open?.ids?.length || open.ids.includes(a.id)));
+}
+
+/** The facts of one number a not-written change names (`either`), from storage (untrusted). */
+function storedEither(value: unknown): { either?: NonNullable<NotWrittenItem['either']> } {
+    const out = (Array.isArray(value) ? value.slice(0, 6) : []).flatMap(v => {
+        const r = v && typeof v === 'object' ? v as Record<string, unknown> : {};
+        if (typeof r.ref !== 'string' || !/^[PF]\d{1,9}$/.test(r.ref) || typeof r.fact !== 'string' || !/^[A-Z_]{2,8}$/.test(r.fact)) return [];
+        return [{ ref: r.ref, fact: r.fact, ...(typeof r.name === 'string' && r.name ? { name: r.name.slice(0, 120) } : {}) }];
+    });
+    return out.length ? { either: out } : {};
+}
+
+/** The same from storage (untrusted): read as the answer itself. */
+function deletedSaidFrom(value: unknown): ResearchDeletedSaid | null {
+    const r = value && typeof value === 'object' ? value as Record<string, unknown> : null;
+    if (!r || typeof r.at !== 'string' || !Number.isFinite(Date.parse(r.at)) || typeof r.fingerprint !== 'string') return null;
+    return deletedSaidOf(sanitizeDeletedSaid({ removed: r.removed, removedCount: r.removedCount, conflicts: r.asks, waiting: r.waiting, keptByDecision: r.kept }), r.at, r.fingerprint);
 }
 
 /** A device as remembered for a side of a conflict (none said: neither). */
@@ -1094,12 +1149,17 @@ export function researchAutoState(treeId: string): ResearchAutoState {
                         ...(typeof i.code === 'string' && /^[A-Za-z][A-Za-z0-9.-]{0,47}$/.test(i.code) ? { code: i.code } : {}),
                         ...(storedParams(i.params) ? { params: storedParams(i.params)! } : {}),
                         ...storedCites(i.cites, i.citeIds),
-                        ...(i.skipped === true ? { skipped: true as const } : {}) })),
+                        ...(i.skipped === true ? { skipped: true as const } : {}),
+                        ...storedEither(i.either) })),
                 unexplained: typeof nw.unexplained === 'number' && nw.unexplained > 0 ? Math.floor(nw.unexplained) : 0,
                 ...(nw.seen === true ? { seen: true as const } : {}),
                 ...(nw.codes === true ? { codes: true as const } : {}),
             };
         }
+        const said = deletedSaidFrom(p.deletedSaid);
+        if (said) out.deletedSaid = said;
+        const deleted = deletedThingsFrom(p.deletedSent);
+        if (deleted) out.deletedSent = deleted;
         return out;
     } catch {
         return {};

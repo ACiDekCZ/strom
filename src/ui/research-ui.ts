@@ -84,6 +84,7 @@ import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, s
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
+import { filesToldWithout } from '../files-told.js';
 import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
 import { logPeriod, periodSpan } from '../research-period-log.js';
 import { overviewChanged, overviewInWindow } from '../windows/overview-window.js';
@@ -220,7 +221,7 @@ export function noteResearchMediaReturn(treeId: TreeId, researchId: string, rese
     patchResearchAutoState(treeId, {
         mediaBase: { research: researchId, keys: researchMediaKeys(research).slice(0, MEDIA_BASE_MAX) },
         appMediaSent: sent,
-        filesTold: undefined,
+        filesTold: filesToldWithout(researchAutoState(treeId).filesTold, ['file', 'text']),
         mediaMissed: undefined,
     });
     if (!sent) researchMediaFirstAgain(treeId);
@@ -3524,7 +3525,8 @@ export const researchUiMethods = uiModule({
                 const nw = st.notWritten && sent?.state === 'written' && st.notWritten.fingerprint === sent.fingerprint
                     ? st.notWritten.items.length + st.notWritten.unexplained : 0;
                 const bytes = incomingImageBytes(data);
-                const answer = await this.askResearchLoad(existing.name, dateLabel, previous, stabilizeIds(data, previous), {
+                const there = stabilizeIds(data, previous);
+                const answer = await this.askResearchLoad(existing.name, dateLabel, previous, there, {
                     off: researchSendMode(existing.research) === 'off', notWritten: nw,
                     hypotheses: this.researchHypothesisRowsFor(previous, data),
                     ...(bytes > 0 ? { images: { label: strings.importImages.label, checked: includeImages, detail: strings.importImages.size((bytes / (1024 * 1024)).toFixed(1)) } } : {}),
@@ -3599,7 +3601,9 @@ export const researchUiMethods = uiModule({
             }, { agentless: this.researchAgentlessFor(source.treeId, source.mode === 'archive' ? { mode: 'archive' } : undefined) });
             if (!titlesIn) TreeManager.patchResearchLink(treeId, { titlesIn: undefined });
             // The load itself counted as an edit (it went through the edit path before the tie moved on): nothing waits now.
-            patchResearchAutoState(treeId, { edits: undefined, unsentSince: undefined });
+            // Its houses and lists are the research's now, and what it kept of the things deleted here was named in the question.
+            patchResearchAutoState(treeId, { edits: undefined, unsentSince: undefined, deletedSaid: undefined, deletedSent: undefined,
+                filesTold: filesToldWithout(researchAutoState(treeId).filesTold, ['house', 'list']) });
             // With the tree's own files and its images taken: the base of the next return (spec 108 §5).
             if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carried);
             // Asked with them and they did not come (the file with its images in it): its writes only add.
@@ -4526,7 +4530,7 @@ export const researchUiMethods = uiModule({
             await this.showAlert(strings.storageSafety.treeLocked, 'warning');
             return;
         }
-        const research = { id: meta.research.id, head: meta.research.head, appTree: treeId, transcripts: this.researchTranscriptsLink(meta.research).transcripts, deletedSources: deletedSourcesToSend(meta.research) };
+        const research = { id: meta.research.id, head: meta.research.head, appTree: treeId, transcripts: this.researchTranscriptsLink(meta.research).transcripts, deletedSources: deletedSourcesToSend(meta.research), merged: meta.research.mergedPersons };
         const blob = new Blob((await researchGedcomWithImages(data, meta.name, research, researchGedcomTitles(this.researchStatusOf(meta.research.id)), researchSendsReadings(this.researchStatusOf(meta.research.id)), researchSendsSourceFields(this.researchStatusOf(meta.research.id)), researchCitationsOut(this.researchStatusOf(meta.research.id)), researchMediaOut(this.researchStatusOf(meta.research.id)))).parts, { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

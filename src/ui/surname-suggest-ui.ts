@@ -102,7 +102,7 @@ async function recordOf(rid: string): Promise<SurnamesBridgeRecord> {
 }
 
 /** The features of a research: its last status in this page, else what the device kept. */
-function featuresOf(rid: string): readonly string[] {
+export function featuresOf(rid: string): readonly string[] {
     const said = lastFeatures.get(rid);
     if (said) return said;
     const r = records.get(rid);

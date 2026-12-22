@@ -70,6 +70,7 @@ import { convertLegacyCensusEvents, isCoupleEventType } from './events.js';
 import { sanitizeGedcomDates } from './gedcom-date-form.js';
 import { strings, getCurrentLanguage, getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
 import { TreeManager } from './tree-manager.js';
+import { withMerged, withoutMerged, type MergedPerson } from './merged-persons.js';
 import { SettingsManager } from './settings.js';
 import { embeddedCardView, embeddedCardPhoto, embeddedTreeSpacing } from './card-fields.js';
 import { isEncrypted, EncryptedData, decrypt, classifyCryptoError, CryptoFailure } from './crypto.js';
@@ -5560,6 +5561,14 @@ class DataManagerClass {
         return true;
     }
 
+    /** The merges the tree's research is told of (ResearchLink.mergedPersons), changed; nothing without a research. */
+    private noteResearchMerges(change: (list: readonly MergedPerson[] | undefined) => MergedPerson[]): void {
+        const link = this.currentTreeId ? TreeManager.getTreeMetadata(this.currentTreeId)?.research : undefined;
+        if (!this.currentTreeId || !link) return;
+        const next = change(link.mergedPersons);
+        if (JSON.stringify(next) !== JSON.stringify(link.mergedPersons ?? [])) TreeManager.patchResearchLink(this.currentTreeId, { mergedPersons: next.length ? next : undefined });
+    }
+
     deletePerson(id: PersonId): boolean {
         const person = this.data.persons[id];
         if (!person) return false;
@@ -5631,6 +5640,8 @@ class DataManagerClass {
         // is an ordinary event again (spec 085 §3).
         const shareIds = (person.events ?? []).flatMap(e => e.shareId ? [e.shareId] : []);
         delete this.data.persons[id];
+        // Merged once and back by Undo, now deleted for itself: no merge to tell.
+        this.noteResearchMerges(list => withoutMerged(list, person.refn));
         // A stand-in left with nothing to stand for goes; a child left with one real parent gets its "?" family.
         tidyPlaceholders(this.data, others);
         // …and the own records of a part at another's event lose the link to it.
@@ -7059,6 +7070,8 @@ class DataManagerClass {
 
         // 7. Delete the removed person
         delete this.data.persons[removeId];
+        // The research is told the number it knew is the kept person's now, not one deleted.
+        this.noteResearchMerges(list => withMerged(list, removePerson.refn, keepPerson.refn));
         // The order of marriages (spec 152 §6): the kept person keeps its own,
         // the removed one's unions after it (never its order set by hand); a
         // partner left with one marriage has no order set by hand.

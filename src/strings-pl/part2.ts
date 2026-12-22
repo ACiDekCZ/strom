@@ -508,6 +508,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         notWrittenKept: 'Archiwum Strom wciąż ją przechowuje: to okno nigdy nie miało tych danych',
         notWrittenKeptUndone: 'Archiwum Strom wciąż ją przechowuje, usunięcie zostało tam cofnięte',
         notWrittenReport: 'usunięto tylko tutaj: badanie odnotowało usunięcie, ale samo niczego nie usuwa; usunąć można w badaniu',
+        notWrittenGone: 'usunięto tutaj, w badaniu zostaje: to okno nie miało tej danej albo badanie nie usuwa tego rodzaju',
         notWrittenPick: 'brak wspólnej podstawy: wybór należy do badania',
         notWrittenReportRelation: 'relacja dziecka tylko tutaj: badanie zachowało własną; zmienić można w badaniu',
         notWrittenReportNoted: 'tylko odnotowano: badanie samo tego nie zapisało; zmienić można w badaniu',
@@ -553,6 +554,10 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         nothingToast: 'Nie ma czego wysłać. Badanie ma to samo drzewo.',
         /** A send the research took nothing from (its tree may be ahead): never "the same tree". */
         nothingTakenToast: 'Badanie nie przejęło z tej wysyłki niczego nowego.',
+        asksToDecide: (n: number) => `Czeka na decyzję: ${n}`,
+        goneRemovedN: (n: number) => `Usunięto w badaniu: ${n}`,
+        goneKeptN: (n: number) => `Pozostawiono w badaniu według wcześniejszej decyzji: ${n}`,
+        showInWaiting: 'Rozstrzygnij w Czeka ›',
         notTakenToast: (n: number) => `Badanie nie przyjęło ${nPl(n, 'zmiany', 'zmian', 'zmian')}. ${n === 1 ? 'Zostaje' : 'Zostają'} tu w aplikacji.`,
         notTakenTitle: (n: number) => `Badanie nie przyjęło ${nPl(n, 'zmiany', 'zmian', 'zmian')}`,
         nwWhat: {
@@ -579,6 +584,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'surname.warning': 'grupa form nazwiska: w badaniu tylko z ostrzeżeniem',
             'sync.origin': 'wartość z importu lub od użytkownika: badanie ją tylko proponuje',
             'person.no-match': 'badanie nie dopasowało osoby',
+            'person.merged': 'osoba jest tutaj połączona z inną; w badaniu są jeszcze dwie',
             'write.failed': 'zapis w badaniu się nie powiódł',
             'event.shared-number': 'dwa fakty mają w badaniu ten sam numer, dlatego zmiana nie została zapisana; można to naprawić w badaniu (Poprawki drzewa)',
             'media.eventMissing': 'badanie nie zna tego wydarzenia: plik pozostał przy osobie lub parze',

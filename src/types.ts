@@ -3335,6 +3335,13 @@ export interface ResearchLink {
      */
     deletedSources?: string[];
     /**
+     * People merged here into another one, by their research ids (P0002 into
+     * P0001): told to the research (`_STROM_MERGED`), so the number missing
+     * from the file is no deletion. Survives updates from the research; one
+     * that is a person of the tree again (Undo) is not told (src/merged-persons.ts).
+     */
+    mergedPersons?: { from: string; into: string }[];
+    /**
      * The bridge refused the last send at once, with its reason (cleared by the next good send or an update).
      * `held`: refused for what the research itself has to settle first (sealed elsewhere, files not downloaded,
      * a full disk), with its own sentence; nothing goes again until the user sends.

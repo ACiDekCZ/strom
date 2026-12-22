@@ -1416,7 +1416,7 @@ export const personResearchMethods = uiModule({
             if (!label) continue;
             const fact = conflicts[0].fact.toUpperCase();
             // One conflict there, decidable here: the panel by the field.
-            const panelId = conflicts.length === 1 && canDecideInApp(conflicts[0], person) ? researchConflictRef(conflicts[0].id) : null;
+            const panelId = conflicts.length === 1 && canDecideInApp(conflicts[0], person, [], this.researchConflictGone(conflicts[0])) ? researchConflictRef(conflicts[0].id) : null;
             const tag = document.createElement('button');
             tag.type = 'button';
             tag.className = 'pm-conflict-tag';

@@ -114,6 +114,7 @@ import { isConfirmDay, isTranscriptMark } from './source-confirm';
 import { ORIGINAL_ONLY_DATA_URL } from './validation';
 import { samePlace, givePortraitsRecords } from './media';
 import { parseRegion, regionFromStored } from './originals';
+import { WITNESSES_TAG } from './ged-shares';
 import { parseName, readGedcomName, PRIMARY_NAME_TAG, NAME_KIND_TAG, nameKindFromGedcom, type GedcomNameParts } from './gedcom-names';
 import { nameFormKey, nicknamesOfNick, setNameForms, type NameForm } from './name-forms.js';
 import { appUnknownIsNoSurname } from './app-version';
@@ -4866,6 +4867,9 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         case '_STROM_NO_COUPLE':
                             fam.noCouple = value !== 'N';
                             break;
+                        case WITNESSES_TAG:
+                            // The witnesses of a couple with no MARR to carry them (below it, as under a MARR).
+                            break;
                         case IMPORT_TAG:
                             readRecordImport(fam, value);
                             break;
@@ -5437,6 +5441,10 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         } else if ((tag === '_WITN' || tag === 'WITN') && value) {
                             (ev.participants ??= []).push({ name: value, rela: WITNESS_RELA });
                         }
+                    } else if (currentSubTag === WITNESSES_TAG) {
+                        currentFactSubTag = tag;
+                        if (tag === 'ASSO' && value) fam.marriageParticipants.push({ ref: value });
+                        else if (tag === '_WITN' && value) fam.marriageParticipants.push({ name: value, rela: WITNESS_RELA });
                     } else if (currentSubTag === 'NOTE') {
                         if (tag === 'CONT') fam.note += '\n' + value;
                         else if (tag === 'CONC') fam.note += value;
@@ -5452,7 +5460,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                     }
                 }
             } else if (level === 3 && currentFactSubTag
-                && (currentSubTag === 'BIRT' || currentSubTag === 'DEAT' || currentSubTag === 'MARR'
+                && (currentSubTag === 'BIRT' || currentSubTag === 'DEAT' || currentSubTag === 'MARR' || currentSubTag === WITNESSES_TAG
                     || ((currentSubTag === 'NAME' || currentSubTag === 'DIV') && currentFactSubTag === 'SOUR'))) {
                 // Level-3 lines under the field-backed facts: the citation's
                 // PAGE/QUAY, a witness's RELA/NOTE, a note's continuation.

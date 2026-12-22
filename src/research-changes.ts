@@ -101,7 +101,10 @@ export function baseCopy(data: StromData): StromData {
             ...(data.media ? { media: data.media } : {}),
             places: data.places ?? {}, surnameVariants: data.surnameVariants ?? [],
             // The rejected spelling suggestions: what the research holds of them (its "not sent yet").
-            surnameRejections: data.surnameRejections ?? [] };
+            surnameRejections: data.surnameRejections ?? [],
+            // What it holds of the houses, lists and views: one taken off here is named by it.
+            ...(data.houses ? { houses: data.houses } : {}), ...(data.personLists ? { personLists: data.personLists } : {}),
+            ...(data.tableViews ? { tableViews: data.tableViews } : {}) };
     return JSON.parse(JSON.stringify(kept,
         (_k, v) => typeof v === 'string' ? imageLengthMark(v, 256) ?? v : v)) as StromData;
 }
@@ -1001,6 +1004,8 @@ export interface NotWrittenItem {
     citeIds?: string[];
     /** A change the research wanted to write and could not (`skipped[]` of the answer), listed with the rest. */
     skipped?: true;
+    /** `event.shared-number`: the facts of one number in the research, when the send does not tell which it changed. */
+    either?: { ref: string; fact: string; name?: string }[];
 }
 
 /** A not-written item put to what it is about here. */
@@ -1182,7 +1187,7 @@ function sourceLabel(id: string, sources: Record<string, Source>): string {
 }
 
 /** The labels of sources, sorted. */
-function sourceTitles(ids: readonly string[], sources: Record<string, Source>): string {
+export function sourceTitles(ids: readonly string[], sources: Record<string, Source>): string {
     return ids.map(id => sourceLabel(id, sources)).sort((a, b) => a.localeCompare(b)).join(', ');
 }
 
@@ -1239,7 +1244,7 @@ function pageMoved(id: string, as: Record<string, Source>, bs: Record<string, So
  * nor the same id (unless that record names another page there: `moved`; the page's change is a row, never an
  * added citation).
  */
-function citedOnlyIn(a: readonly string[], as: Record<string, Source>, b: readonly string[], bs: Record<string, Source>,
+export function citedOnlyIn(a: readonly string[], as: Record<string, Source>, b: readonly string[], bs: Record<string, Source>,
     moved = true): string[] {
     const ids = new Set(b);
     const keys = new Set(b.map(id => citedKey(id, bs)));

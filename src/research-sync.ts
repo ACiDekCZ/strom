@@ -6,8 +6,9 @@
  */
 
 import { ResearchLink, ResearchSend, ResearchSendMode, Source, StromData, Person, PersonId, ResearchConflict, ResearchWriteHeld } from './types.js';
-import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncReply, SyncNotWritten } from './research-link.js';
+import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten } from './research-link.js';
 import type { NotWrittenItem } from './research-changes.js';
+import { SHARED_NUMBER_CODE, sharedFactsOf } from './shared-number.js';
 import { ResearchHeldConflicts, trimHeldConflicts } from './research-device.js';
 import { hasEntryFields } from './source-location.js';
 
@@ -76,6 +77,8 @@ export interface ResearchSyncInput {
     shown: boolean;
     /** The tree equals what the research last gave it (fingerprint like link.fingerprint). */
     matchesBase: boolean;
+    /** Something was taken off the tree that its fingerprint does not count (a file, a list …) and the research was not told (files-told.ts). */
+    untold?: boolean;
     /** The tree's content fingerprint now (format of a send). */
     current: string;
     /** The bridge answered lately. */
@@ -186,7 +189,7 @@ function sendsState(input: ResearchSyncInput): ResearchSyncState {
     const st = (kind: ResearchSyncKind, extra: Partial<ResearchSyncState> = {}): ResearchSyncState =>
         notice({ kind, core: kind, ...extra });
     // What the research does not have: changed since its version and not the state sent.
-    const unsent = !input.sendOff && !input.matchesBase && input.current !== sent?.fingerprint;
+    const unsent = !input.sendOff && (!!input.untold || (!input.matchesBase && input.current !== sent?.fingerprint));
     // Moved on since the version loaded here; "newer" (to load) only past the research's own write of
     // this tree's send — that one is nothing new (its version loads only when the user asks).
     const moved = !!input.remoteHead && !!link.head && input.remoteHead !== link.head;
@@ -407,11 +410,18 @@ const keptItem = (n: SyncNotWritten, why: string, sourceId: string, sourceIdOf?:
 /** A skipped change with a code, kept as a not-written item (what it is about from its params). */
 const skippedItem = (x: SyncReply['skipped'][number]): NotWrittenItem => {
     const p = x.params;
-    return {
-        person: p.person ?? '', fact: p.fact ?? '', why: '',
-        ...(p.family ? { family: p.family } : {}), ...(p.source ? { source: p.source } : {}), ...(p.place ? { place: p.place } : {}),
+    const family = x.family ?? p.family;
+    const names = x.names ?? {};
+    const item: NotWrittenItem = {
+        person: x.person ?? p.person ?? '', fact: x.fact ?? p.fact ?? '', why: '',
+        ...(family ? { family } : {}), ...(p.source ? { source: p.source } : {}), ...(p.place ? { place: p.place } : {}),
         code: x.code, ...(Object.keys(p).length ? { params: p } : {}), skipped: true,
     };
+    const name = names[item.person] ?? '';
+    if (name) item.name = name;
+    if (x.code !== SHARED_NUMBER_CODE || item.person || item.family) return item;
+    const facts = sharedFactsOf(p.facts, names);
+    return facts.length ? { ...item, either: facts } : item;
 };
 
 /**
@@ -421,9 +431,10 @@ const skippedItem = (x: SyncReply['skipped'][number]): NotWrittenItem => {
  * name. `written`: the send was written (or took nothing); `codes`: a research
  * with `sync.notWritten.codes`; `removedOn`: one with `sync.removed` (a
  * `removed` from any other is no reason); `sourceIdOf`: the app's source of a
- * sent file's xref.
+ * sent file's xref; `asks`: the questions about deleted things counted in
+ * `applied` (nothing of them is written yet).
  */
-export function replyNotWritten(reply: SyncReply, o: { written: boolean; codes: boolean; removedOn: boolean; sourceIdOf?: (xref: string) => string }): ReplyNotWritten {
+export function replyNotWritten(reply: SyncReply, o: { written: boolean; codes: boolean; removedOn: boolean; asks?: number; sourceIdOf?: (xref: string) => string }): ReplyNotWritten {
     const explained = reply.skipped.length + (reply.conflicts ?? 0)
         + (reply.notWritten.length ? reply.notWritten.length : reply.takenBack ?? 0);
     const unexplained = o.written && reply.applied !== null && reply.changes !== null ? reply.changes - reply.applied - explained : 0;
@@ -437,12 +448,49 @@ export function replyNotWritten(reply: SyncReply, o: { written: boolean; codes: 
         }),
         ...skippedCoded.map(skippedItem),
     ].slice(0, 50);
-    const wrote = reply.applied ?? reply.changes;
+    const wrote = (reply.applied ?? reply.changes ?? 0) - (o.asks ?? 0);
     return {
         items, count, unexplained: Math.max(0, unexplained),
-        notTaken: o.codes && count > 0 && (wrote ?? 0) === 0,
+        notTaken: o.codes && count > 0 && wrote <= 0,
         skippedApart: o.codes ? reply.skipped.filter(x => !x.code).length : reply.skipped.length,
     };
+}
+
+/** The changes a write wrote: a question about something deleted here (`asks`) is counted in its `applied`, nothing of it is written yet. */
+export function writtenOf(changes: number | null, asks: number): number | null {
+    return changes === null ? null : Math.max(0, changes - asks);
+}
+
+/** What the research said about a write's conflicts (null count: it did not say). */
+export interface KnownConflicts {
+    /** Those between two values: the questions about deleted things are apart (`asks`). */
+    conflicts: number | null;
+    refs: string[];
+    /** The conflicts' own ids, when the reply names them. */
+    ids?: string[];
+    /** How many questions about deleted things the write left (`gone`), beside them. */
+    asks?: number;
+}
+
+/** `known` with the questions about deleted things (`all`: what the write left to decide) counted apart. */
+export function withAsksApart(known: KnownConflicts | undefined, all: readonly SyncAsk[] | undefined): KnownConflicts | undefined {
+    const gone = (all ?? []).filter(a => a.gone);
+    if (!known || known.conflicts === null || !gone.length) return known;
+    const ids = new Set(gone.map(a => a.id));
+    const others = new Set((all ?? []).filter(a => !a.gone).map(a => a.person));
+    const people = new Set(gone.map(a => a.person).filter(p => !!p && !others.has(p)));
+    return {
+        conflicts: Math.max(0, known.conflicts - gone.length), asks: gone.length,
+        refs: known.refs.filter(r => !people.has(r)), ...(known.ids ? { ids: known.ids.filter(id => !ids.has(id)) } : {}),
+    };
+}
+
+/** The same changes not written as said last time (nothing new to tell): each by its code, kind and what it names. */
+export function sameNotWritten(before: readonly NotWrittenItem[] | undefined, now: readonly NotWrittenItem[]): boolean {
+    if (!before || !now.length || before.length !== now.length) return false;
+    const key = (n: NotWrittenItem): string => JSON.stringify([n.code ?? n.why, n.kind ?? '', n.params?.facts ? [n.params.facts, n.params.event ?? ''] : [n.person, n.family ?? '', n.fact, n.source ?? '', n.place ?? '']]);
+    const keys = new Set(before.map(key));
+    return now.every(n => keys.has(key(n)));
 }
 
 /**

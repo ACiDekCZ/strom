@@ -2953,7 +2953,7 @@ export const researchOverviewMethods = uiModule({
         }
         // A conflict's sides as the research says them (spec 175): "From the app: … · In the research: …".
         if (w.kind === 'conflict' && w.conflict?.values) {
-            meta.appendChild(el('span', 'research-overview__waiting-sides', strings.conflict.waitingSides(w.conflict.values.user, w.conflict.values.research)));
+            meta.appendChild(el('span', 'research-overview__waiting-sides', w.conflict.gone ? strings.conflict.waitingGone(w.conflict.values.research) : strings.conflict.waitingSides(w.conflict.values.user, w.conflict.values.research)));
         }
         // A conflict of the sources (spec 177 §8): its claims as the tree has them, else how many.
         const claimsOf = w.kind === 'conflict' && w.claims ? sourcesConflictOf(w) : null;

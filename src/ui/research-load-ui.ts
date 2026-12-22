@@ -16,8 +16,13 @@ import { isGender } from '../model-values.js';
 import { diffValues, ValueChange } from '../research-changes.js';
 import { formatFlexDate } from '../dates.js';
 import { diffLines } from '../line-diff.js';
+import { DataManager } from '../data.js';
+import { researchAutoState } from '../research-device.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
+import { returningThings, type DeletedThing } from '../deleted-things.js';
+import { deletedThingText, deletionsTakenByResearch } from './deleted-things-ui.js';
+import { shownNameOrEmpty } from '../person-name.js';
 import { currentTreeLoad } from './tree-load-progress.js';
 
 const LOAD_ID = 'research-load-modal';
@@ -89,7 +94,38 @@ function valueText(row: ValueChange, value: string): string {
     return row.date ? formatFlexDate(value) || value : value;
 }
 
+/** At most this many of the things coming back are listed, then "+ N more". */
+const RETURNING_SHOWN = 12;
+
+/** "Deleted here, kept by the research: …": whose, and what of it comes back. */
+function returningHtml(things: readonly DeletedThing[], there: StromData): string {
+    if (!things.length) return '';
+    const whose = (t: DeletedThing): string => {
+        const u = t.coupleId ? there.partnerships[t.coupleId] : undefined;
+        const people = (u ? [u.person1Id, u.person2Id] : t.personId ? [t.personId] : []).map(id => there.persons[id]).filter(p => p && !p.isPlaceholder);
+        if (people.length) return people.map(p => shownNameOrEmpty(p)).filter(Boolean).join(' & ');
+        return t.sourceId ? there.sources?.[t.sourceId]?.title?.trim() ?? '' : '';
+    };
+    // Someone or a source back whole: its name is the value.
+    const line = (t: DeletedThing): string => t.field === 'person' || t.field === 'source' ? deletedThingText(t) : [whose(t), deletedThingText(t)].filter(Boolean).join(' · ');
+    const rest = things.length - RETURNING_SHOWN;
+    return `<div class="research-load-returning"><p>${esc(strings.deletedThings.returning)}</p><ul>`
+        + things.slice(0, RETURNING_SHOWN).map(t => `<li>${esc(line(t))}</li>`).join('')
+        + (rest > 0 ? `<li>${esc(strings.changes.more(rest))}</li>` : '') + '</ul></div>';
+}
+
 export const researchLoadMethods = uiModule({
+    /**
+     * What the research's version (`there`, with this tree's ids) brings back of what was deleted here (nothing with
+     * a research that takes no deletions over): listed before it loads, and never loaded quietly.
+     */
+    researchReturning(there: StromData, here: StromData = DataManager.getData()): DeletedThing[] {
+        const treeId = DataManager.getCurrentTreeId();
+        if (!treeId || !deletionsTakenByResearch(treeId)) return [];
+        const base = this.researchChangesBase();
+        return returningThings(here, there, base && base !== 'same' ? base.base : null, researchAutoState(treeId).deletedSent);
+    },
+
     /**
      * Ask before the research's version (`there`, stabilized to this tree's
      * ids) replaces `here`. `off`: the tree only loads from the research;
@@ -162,6 +198,7 @@ export const researchLoadMethods = uiModule({
                     </div>
                     ${more ? `<button type="button" class="link-button research-load-more" id="research-load-more" aria-expanded="false" data-more-label="${esc(s.loadMore(more))}">${esc(s.loadMore(more))}</button>` : ''}`
                     : `<p class="research-load-nothing">${esc(s.nothingOverwritten)}</p>`}
+                    ${returningHtml(this.researchReturning(there, here), there)}
                     ${numbers.map(n => `<p class="research-load-numbers">${esc(n)}</p>`).join('')}
                     ${added ? `<p class="research-load-added">${esc(added)}</p>` : ''}
                     ${opts.images ? `

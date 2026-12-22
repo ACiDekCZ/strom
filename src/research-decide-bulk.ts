@@ -120,6 +120,8 @@ export interface DecideConflictEntry {
     fact: string;
     /** PERSON: what each side does to the person. */
     sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
+    /** Something deleted in the app (not a person): the app's side takes it off the research too, the research's keeps it. */
+    gone?: true;
     /** The person's name as shown here (a living one shielded). */
     name: string;
 }
@@ -178,6 +180,8 @@ export interface DecideBatchSummary {
     /** People deleted (by name) and people staying in the tree (PERSON). */
     removed: string[];
     kept: string[];
+    /** Things deleted here taken off the research too, or kept there (they come back here). */
+    gone?: number;
     /** Values written from the app, or changed here. */
     values: number;
     /** The tree changes once the research's version is loaded: a backup is saved first. */
@@ -209,7 +213,8 @@ export function decideBatchSummary(entries: readonly DecideEntry[], choice: Deci
             continue;
         }
         const fact = e.fact.trim().toUpperCase();
-        if (fact === 'FAMC') sum.children++;
+        if (e.gone) sum.gone = (sum.gone ?? 0) + 1;
+        else if (fact === 'FAMC') sum.children++;
         else if (fact === 'PERSON') (entryRemoves(e, choice) ? sum.removed : sum.kept).push(e.name);
         else sum.values++;
     }
@@ -244,6 +249,7 @@ export function decideBatchSummaryText(sum: DecideBatchSummary): string {
     if (sum.children) parts.push(take ? k.bulkChildrenTake(sum.children) : k.bulkChildrenKeep(sum.children));
     if (sum.removed.length) parts.push(k.bulkRemoved(sum.removed.length, sum.removed));
     if (sum.kept.length) parts.push(k.bulkKept(sum.kept.length, sum.kept));
+    if (sum.gone) parts.push(take ? k.bulkGoneKept(sum.gone) : k.bulkGoneRemoved(sum.gone));
     if (sum.values) parts.push(take ? k.bulkValuesTake(sum.values) : k.bulkValuesKeep(sum.values));
     const text = parts.length ? `${k.bulkJoin(parts)}.` : '';
     return sum.backup ? [text, k.bulkBackup].filter(Boolean).join(' ') : text;

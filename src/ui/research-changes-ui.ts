@@ -22,7 +22,7 @@ import {
     splitPersonAppOnly, personAppOnly, sendCounts, type SendCounts,
 } from '../research-changes.js';
 import { lifeEventLabel } from '../person-sources.js';
-import { researchKeepsAppMedia, researchMarkNone, MATERIAL_LINKS_FEATURE, applySyncIds, type SyncMediaWritten, type ExportXrefs, type AdoptIds } from '../research-link.js';
+import { researchKeepsAppMedia, researchMarkNone, MATERIAL_LINKS_FEATURE, applySyncIds, type SyncAsk, type SyncMediaWritten, type ExportXrefs, type AdoptIds } from '../research-link.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { deletedSourcesToSend, sourceRestoreOffered } from '../source-retract.js';
 import { gedcomTagEventType } from '../ged-parser.js';
@@ -38,6 +38,10 @@ import { surnamesReadByResearch, lineageReadByResearch } from './surname-suggest
 import { returnFocusAfterViewer } from './sources.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
+import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
+import { toldDifferences } from '../files-told.js';
+import { withoutSharedNumber, SHARED_NUMBER_CODE } from '../shared-number.js';
+import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-things-ui.js';
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { personInitials } from '../initials.js';
@@ -68,7 +72,7 @@ let copy: { treeId: string; base: StromData | null; fp: string } | null = null;
 let prevCopy: { treeId: string; base: StromData | null; fp: string } | null = null;
 let loading: string | null = null;
 let loadingDone: Promise<void> | null = null;
-let memo: { treeId: string; key: string; list: PersonChange[] } | null = null;
+let memo: { treeId: string; key: string; list: PersonChange[]; gone: DeletedThing[] } | null = null;
 /** The research's numbers researchBaseRefs last found, for a tree (read again at its next call). */
 let baseRefsRead: { treeId: string; refs: Set<string> } | null = null;
 /** Counts the panel's closes: an open waiting for the copy goes on only while nothing closed or opened it meanwhile. */
@@ -86,7 +90,9 @@ const pendingSent = new Map<string, { fingerprint: string; data: StromData; list
     /** It went to a research that keeps the tree's own files (`media.app`): what it wrote of them is its answer's word. */
     keepsMedia?: true;
     /** Something of the tree's files was not told as it is (the research does not write it, spec 102 §10). */
-    older?: true }>();
+    older?: true;
+    /** What it takes off, thing by thing (deletedThings). */
+    gone?: DeletedThing[] }>();
 
 function esc(text: string): string {
     return text
@@ -283,7 +289,7 @@ const REMOVAL_KINDS = /(\.gone|\.uncite|\.removed|^fact\.part|^source\.retract|^
  */
 export function reportReason(kind: string | undefined): string {
     const s = strings.sync;
-    if (!kind || REMOVAL_KINDS.test(kind)) return s.notWrittenReport;
+    if (!kind || REMOVAL_KINDS.test(kind)) return deletionsTakenByResearch() ? s.notWrittenGone : s.notWrittenReport;
     if (kind === 'child.relation') return s.notWrittenReportRelation;
     return s.notWrittenReportNoted;
 }
@@ -304,6 +310,7 @@ export function nwReason(item: NotWrittenItem, removedHere = false): string {
     if (why === 'report') return reportReason(item.kind);
     if (why === 'pick') return s.notWrittenPick;
     if (why === 'removed') return s.notWrittenRemoved;
+    if (code === 'gone' && deletionsTakenByResearch()) return s.notWrittenGone;
     if (!code) return strings.changes.noReason;
     // A file that could not be read (spec 108): its name or note (written as it came), or its data (not written).
     // A source deleted here and not retracted (spec 117 §4): by the research's `why`.
@@ -510,6 +517,32 @@ function nwAppRecordRow(row: Extract<PairedNotWritten, { type: 'coded' }>, data:
         + `<span class="research-changes-why">${esc(nwReason(row.item))}</span></span></li>`;
 }
 
+/** One of the facts a shared number stands for: whose and which ("Jan Novák, Birth 1850"). */
+function eitherText(f: NonNullable<NotWrittenItem['either']>[number], data: StromData): string {
+    return whoFact(f.ref.startsWith('P') ? { person: f.ref } : { family: f.ref }, f.fact, f.name ?? '', data).filter(Boolean).join(', ');
+}
+
+/** A person or a couple of the research by its number and one of its facts, in the tree's words: [who, fact]. */
+function whoFact(of: { person?: string; family?: string }, fact: string, name: string, data: StromData): [string, string] {
+    const item: NotWrittenItem = { person: of.person ?? '', name, fact, why: '', code: 'gone', ...(of.family ? { family: of.family } : {}) };
+    const row = pairNotWritten([item], data, []).rows[0];
+    if (row?.type !== 'coded') return [name, fact ? researchFactLabel(fact) : ''];
+    const parts = nwRowParts(row, data);
+    return [parts.who?.name || name || of.person || of.family || '', fact ? nwFactText(fact, data, row.personId, row.couple) : ''];
+}
+
+/** A question the last write left about something deleted here: whose, what, and where it is decided. */
+function askRow(a: SyncAsk, data: StromData): string {
+    const c = strings.changes;
+    const [who, fact] = whoFact(a, a.fact ?? '', '', data);
+    const what = [a.gone && a.gone !== 'fact' ? c.goneWhat[a.gone] ?? c.goneWhat.other : '', fact].filter(Boolean).join(' · ');
+    const hit = a.person ? Object.values(data.persons).find(p => p.refn?.trim() === a.person) : undefined;
+    const name = hit ? `<button type="button" class="research-changes-name" data-person="${esc(hit.id)}">${esc(who)}</button>`
+        : `<span class="research-changes-name">${esc(who || '?')}</span>`;
+    return `<li class="research-changes-row is-ask" data-kind="ask" data-ask="${esc(a.id)}"><span class="research-changes-icon is-warn" aria-hidden="true">?</span>`
+        + `<span class="research-changes-text">${name}${what ? `<span class="research-changes-kinds">${esc(what)}</span>` : ''}</span></li>`;
+}
+
 /** A not-written row with a code: "person · fact · source" and its reason below (`restore`: a retracted source's, §4). */
 function nwCodedRow(row: Extract<PairedNotWritten, { type: 'coded' }>, data: StromData, restore: RestoreOffer = ''): string {
     const { who, fact, source, more } = nwRowParts(row, data);
@@ -518,6 +551,10 @@ function nwCodedRow(row: Extract<PairedNotWritten, { type: 'coded' }>, data: Str
         parts.push(who.personId
             ? `<button type="button" class="research-changes-name" data-person="${esc(who.personId)}">${esc(who.name)}</button>`
             : `<span class="research-changes-name${who.deleted ? ' is-deleted' : ''}">${esc(who.name)}</span>`);
+    } else if (row.item.either?.length) {
+        // Which of the two facts of one number it was is not known: both named.
+        parts.push(`<span class="research-changes-name">${esc(strings.changes.unnamedOne)}</span>`,
+            `<span class="research-changes-fact">${row.item.either.map(f => esc(eitherText(f, data))).join(' / ')}</span>`);
     } else if (!source) {
         parts.push(`<span class="research-changes-name">${esc(strings.changes.unnamedOne)}</span>`);
     }
@@ -544,15 +581,18 @@ function rowLine(nameHtml: string, type: string, appOnly: boolean): string {
 }
 
 /** A person's row: a ring before a send, a tick once written. `appOnly`: the research does not write any of it (its tag). */
-function personRowOf(ch: PersonChange, mode: 'send' | 'written', appOnly = false): string {
+function personRowOf(ch: PersonChange, mode: 'send' | 'written', appOnly = false, gone: readonly DeletedThing[] = []): string {
     const name = ch.deleted || !DataManager.getPerson(ch.personId)
         ? `<span class="research-changes-name is-deleted">${esc(ch.name)}</span>`
         : `<button type="button" class="research-changes-name" data-person="${esc(ch.personId)}">${esc(ch.name)}</button>`;
     return `<li class="research-changes-row" data-kind="person">`
         + `<span class="research-changes-icon ${mode === 'written' ? 'is-check' : 'is-ring'}" aria-hidden="true">${mode === 'written' ? '✓' : ''}</span>`
-        + `<span class="research-changes-text">${rowLine(name, '', appOnly)}<span class="research-changes-kinds">${esc(changeKindsText(ch.kinds, ch))}</span></span>`
+        + `<span class="research-changes-text">${rowLine(name, '', appOnly)}<span class="research-changes-kinds">${esc(changeKindsText(ch.kinds, ch))}</span>${goneHtml(gone)}</span>`
         + photoPic(ch) + '</li>';
 }
+
+/** What a row's change takes off, thing by thing (it goes to the research and is taken away there, or asked about). */
+const goneHtml = (things: readonly DeletedThing[]): string => things.length ? `<span class="research-changes-gone">${esc(deletedLine(things))}</span>` : '';
 
 /**
  * A changed portrait's 30 px preview at the row's end (spec 102 §10; a
@@ -669,8 +709,18 @@ export const researchChangesMethods = uiModule({
         if (b === 'same') return [];
         const { treeId, base, key } = b;
         if (memo && memo.treeId === treeId && memo.key === key) return memo.list;
-        const list = diffByPerson(base, DataManager.getData());
-        memo = { treeId, key, list };
+        const data = DataManager.getData();
+        const list = diffByPerson(base, data);
+        const gone = deletedThings(base, data);
+        // A thing deleted at a person nothing else tells of has a row all the same.
+        const rows = new Set<string>(list.map(ch => ch.personId));
+        const couples = new Set((diffOther(base, data)?.couples ?? []).map(ch => ch.partnershipId as string));
+        for (const id of deletedByRow(gone.filter(t => !t.coupleId || !couples.has(t.coupleId)), rows, data, base).keys()) {
+            const p = rows.has(id) ? undefined : data.persons[id as PersonId];
+            if (p) list.push({ personId: p.id, name: shownNameOrEmpty(p) || rowPersonName(p.id, data), kinds: ['other'] });
+        }
+        if (list.length > rows.size) list.sort((x, y) => x.name.localeCompare(y.name));
+        memo = { treeId, key, list, gone };
         return list;
     },
 
@@ -698,7 +748,14 @@ export const researchChangesMethods = uiModule({
         const w = treeId ? this.researchMediaWritesOf(treeId) : null;
         // Counted as the list shows them (spec 102 §10): what the research does not write is not promised.
         const g = w ? gateMediaChanges(list, other, w, { doc: true }) : { list, other };
-        return { persons: g.list.length, other: otherRowCount(g.other) };
+        return { persons: g.list.length, other: otherRowCount(g.other) + (treeId ? this.researchToldRows(treeId).length : 0) };
+    },
+
+    /** The houses' data, lists and views taken off (or put back) that a send of the open tree would tell the research of. */
+    researchToldRows(treeId: TreeId): { key: string; off: boolean }[] {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link) return [];
+        return toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), this.researchToldKinds(treeId, link).filter(k => k === 'house' || k === 'list'));
     },
 
     /** The people "What will be sent" lists: the changes per person as the research writes them (spec 102 §10); null: not known. */
@@ -742,8 +799,11 @@ export const researchChangesMethods = uiModule({
             return null;
         }
         const fps = this.researchSyncFingerprints(treeId, link);
+        // A file, a house's data or a list taken off (or put back): the fingerprint does not count it, a send is due.
+        const told = this.researchUntold(treeId, link, DataManager.getData(), true)
+            ? toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), this.researchToldKinds(treeId, link)).map(d => `${d.off ? '-' : '+'}${d.key}`).join('\n') : '';
         // In step with the research: nothing to tell; a tree without a copy gets one now.
-        if (fps.matchesBase) {
+        if (fps.matchesBase && !told) {
             if (!copy.base || copy.fp !== link.fingerprint) this.researchKeepCopy(treeId, DataManager.getData(), link.fingerprint);
             return 'same';
         }
@@ -753,7 +813,7 @@ export const researchChangesMethods = uiModule({
         const base = undone ? prevCopy!.base : copy.base;
         if (!undone && (!copy.base || !copy.fp || (copy.fp !== link.fingerprint && copy.fp !== written))) return null;
         if (!base) return null;
-        return { treeId, base, key: `${undone ? 'u' : 'c'}:${fps.current}` };
+        return { treeId, base, key: `${undone ? 'u' : 'c'}:${fps.current}${told ? `:${told}` : ''}` };
     },
 
     /** As researchChangesNow, waiting for the copy to load when it is not yet. */
@@ -805,10 +865,17 @@ export const researchChangesMethods = uiModule({
         const list = split ? split.list : now;
         const other = list ? [...(split?.appOnly ?? []),
             ...sentOtherRows(gated ? gated.other : this.researchOtherNow(), researchUnread(surnamesReadByResearch(treeId), lineageReadByResearch(treeId), keepsMedia))] : [];
+        const gone = now && memo?.treeId === treeId && memo.list === now ? memo.gone : [];
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         const stands = [link?.fingerprint ?? '', link?.sent?.state === 'written' ? link.sent.fingerprint : ''].filter(Boolean);
         pendingSent.set(treeId, { fingerprint, data: baseCopy(data), list, other, stands, ...(keepsMedia ? { keepsMedia: true as const } : {}),
-            ...(gated?.older ? { older: true as const } : {}) });
+            ...(gated?.older ? { older: true as const } : {}), ...(gone.length ? { gone } : {}) });
+    },
+
+    /** The people's rows of the send with this fingerprint: the one on its way, else the last one written; none known: []. */
+    researchSentRows(treeId: TreeId, fingerprint: string): PersonChange[] {
+        const p = pendingSent.get(treeId);
+        return (p?.fingerprint === fingerprint ? p.list : null) ?? [];
     },
 
     /**
@@ -863,6 +930,8 @@ export const researchChangesMethods = uiModule({
         const sent = pendingSent.get(treeId);
         if (!sent || sent.fingerprint !== fingerprint) return;
         pendingSent.delete(treeId);
+        // What this write took off: loading the research's version later names what of it comes back (returningThings).
+        if (sent.gone) patchResearchAutoState(treeId, { deletedSent: addDeletedSent(researchAutoState(treeId).deletedSent, sent.gone) });
         // The deleted sources the write retracted in the research (spec 117 §4): their rows say so.
         const p = retracted.length ? { ...sent, other: withRetractedRows(sent.other, retracted) } : sent;
         // The copy it replaces: the research's version again if this send is taken back.
@@ -977,6 +1046,8 @@ export const researchChangesMethods = uiModule({
         let other: OtherChanges | null = null;
         let inexact = false;
         let olderMedia = false;
+        let deletedNote = '';
+        let told: { key: string; off: boolean }[] = [];
         if (mode === 'written') {
             this.researchNoteWrittenSeen(ctx.treeId);
             const w = researchWrittenList(ctx.treeId);
@@ -1000,6 +1071,7 @@ export const researchChangesMethods = uiModule({
             let quiet = false;
             // The archive still holds what this send did not write: its version can be loaded at once.
             let keptHere = false;
+            const deletedSaid = st.deletedSaid && [ctx.link.sent?.fingerprint, lw?.fingerprint].includes(st.deletedSaid.fingerprint) ? st.deletedSaid : null;
             if (nw) {
                 if (!nw.seen) patchResearchAutoState(ctx.treeId, { notWritten: { ...nw, seen: true } });
                 // A person this send removed here is paired by its number there: the window had it.
@@ -1022,7 +1094,8 @@ export const researchChangesMethods = uiModule({
                         // Named by its code (`sync.notWritten.codes`): "person · fact · source", the reason by the code.
                         // A file's word (`media.*`: kept at the person, its name unreadable) leaves the rest written.
                         const ofFile = (n.code ?? '').startsWith('media.');
-                        if (row.personId && !ofFile) named.add(row.personId);
+                        // One fact not written since its number is another's too: the rest of the person's row is (withoutSharedNumber).
+                        if (row.personId && !ofFile && n.code !== SHARED_NUMBER_CODE) named.add(row.personId);
                         if (row.sourceId && !ofFile) named.add(`source:${row.sourceId}`);
                         if (SOURCE_NW_CODES.has(n.code ?? '') && nwSourceRef(n)) named.add(`ref:${refNum(nwSourceRef(n))}`);
                         if (SOURCE_NW_CODES.has(n.code ?? '') && !n.person && !n.fact && !n.family) return nwSourceRow(row, data, sentOther, restoreOf(n));
@@ -1066,7 +1139,7 @@ export const researchChangesMethods = uiModule({
                 notWrittenHtml = `<div class="research-changes-section is-warn">${esc(c.notWrittenSection(m))}</div><ul class="research-changes-list">${items.join('')}</ul>`;
                 // A removal without a number left unpaired while the research kept a person the file lacks: never "written".
                 const unsure = new Set<string>(paired.unsure);
-                list = list.filter(ch => !named.has(ch.personId) && !unsure.has(ch.personId));
+                list = withoutSharedNumber(list, nw.items, data).filter(ch => !named.has(ch.personId) && !unsure.has(ch.personId));
                 written = written.filter(r => !(r.type === 'source' && (named.has(`source:${r.id}`) || (r.deleted && named.has(`ref:${refNum(r.refn)}`)))));
                 // Places named as not written leave the written summary (its count less those).
                 const placesNot = paired.rows.filter(row => row.type === 'places').length;
@@ -1078,6 +1151,20 @@ export const researchChangesMethods = uiModule({
                 sub = s.writtenCount(nw.written, m);
                 quiet = true;
                 this.refreshResearchSyncUi();
+            }
+            if (deletedSaid) {
+                // Taken away there, asked about first, or left as decided before: what became of the things deleted here.
+                const asks = this.researchDeletedAsks(ctx.treeId);
+                if (asks.length) {
+                    notWrittenHtml += `<div class="research-changes-section is-warn" data-section="asks">${esc(c.asksSection(asks.length))}</div>`
+                        + `<ul class="research-changes-list" data-group="asks">${asks.map(a => askRow(a, data)).join('')}</ul>`;
+                    foot += `<button type="button" class="research-sync-link" data-act="waiting">${esc(s.showInWaiting)}</button>`;
+                    // Nothing asked about is said as written: a row whose only change it was goes.
+                    writtenHead ||= c.writtenSection(k);
+                    sub += ` · ${s.asksToDecide(asks.length)}`;
+                }
+                deletedNote = [deletedSaid.removedCount ? s.goneRemovedN(deletedSaid.removedCount) : '', deletedSaid.kept.length ? s.goneKeptN(deletedSaid.kept.length) : '']
+                    .filter(Boolean).map(t => `<p class="research-changes-note">${esc(t)}</p>`).join('');
             }
             writtenRows = [...list.map(ch => personRowOf(ch, 'written')), ...written.map(r => otherRowOf(r, 'written', data))];
             // Quiet rows after what was not written: the first three, then "and N more".
@@ -1094,7 +1181,7 @@ export const researchChangesMethods = uiModule({
             appOnlyRows = appOnly.map(r => otherRowOf(r, 'appOnly', data));
             // Conflicts the same in an archive as in a research: a fact changed in both copies is one (F40).
             if (conflicts && this.researchDecideUrl(ctx.treeId)) {
-                foot = `<button type="button" class="research-sync-link" data-act="decide">${this.researchSyncActionLabel('decideInResearch', s.decideInResearch)}</button>`;
+                foot += `<button type="button" class="research-sync-link" data-act="decide">${this.researchSyncActionLabel('decideInResearch', s.decideInResearch)}</button>`;
             }
             if (keptHere) foot += `<button type="button" class="research-sync-link" data-act="loadNewer">${esc(s.loadVersion)}</button>`;
         } else {
@@ -1115,16 +1202,19 @@ export const researchChangesMethods = uiModule({
             const lastSent = ctx.link.sent?.state === 'written' ? ctx.link.sent.closedAt ?? ctx.link.sent.at : '';
             const since = [lastSent, researchAutoState(ctx.treeId).lastWritten?.at ?? '', ctx.link.syncedAt]
                 .filter(t => Number.isFinite(Date.parse(t))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-            const o = otherRowCount(other);
+            const toldN = this.researchToldRows(ctx.treeId).length;
+            const o = otherRowCount(other) + toldN;
             // In step with the research: its version just loaded, or the last send written (or waiting in its
             // inbox) and nothing edited since.
             const sent = ctx.link.sent;
             const fps = this.researchSyncFingerprints(ctx.treeId, ctx.link);
-            const inStep = fps.matchesBase || (!!sent && (sent.state === 'written' || sent.state === 'pending') && fps.current === sent.fingerprint);
+            const inStep = (fps.matchesBase || (!!sent && (sent.state === 'written' || sent.state === 'pending') && fps.current === sent.fingerprint))
+                && !this.researchUntold(ctx.treeId, ctx.link, data, true);
+            told = this.researchToldRows(ctx.treeId);
             // No count when the exact list cannot be told: no base to compare with (a restore before loading, a send
             // taken back with no copy before it, the copy not read yet) — or nothing it could name although the
             // tree is not where the research's version is ("0 people" with Send would say nothing changed).
-            inexact = previewInexact(now, other, { inexact: opts.inexact, inStep });
+            inexact = !toldN && previewInexact(now, other, { inexact: opts.inexact, inStep });
             // Nothing to send (a tree just taken from the research, unchanged): said so, and no Send.
             const nothing = previewNothing(now, other, inStep, opts);
             sub = nothing ? c.nothingToSend : inexact ? c.changedSince(clock(since)) : auto ? c.willSendAutoSub(list.length, o) : c.willSendSub(list.length, o, clock(since));
@@ -1149,7 +1239,15 @@ export const researchChangesMethods = uiModule({
         }
         // About to send to a research without `media.app`: a person with only files is tagged "app only" (as a source is).
         const writes = mode === 'send' ? this.researchMediaWritesOf(ctx.treeId) : null;
-        const personRow = (ch: PersonChange): string => personRowOf(ch, mode, personAppOnly(ch.kinds, writes));
+        // Every deletion a send takes with it, under the row it is of (a couple's things under its own row when it has one).
+        const goneAll = mode === 'send' && list.length + otherRowCount(other) > 0 && memo?.treeId === ctx.treeId
+            ? memo.gone.filter(t => !writes || writes.photos || !(t.field === 'photo' || t.field.startsWith('attachment'))) : [];
+        const coupleRowIds = new Set((other?.couples ?? []).map(ch => ch.partnershipId as string));
+        const goneAt = goneAll.length ? deletedByRow(goneAll.filter(t => !t.coupleId || !coupleRowIds.has(t.coupleId)), new Set(list.map(ch => ch.personId)), data,
+            (this.researchChangesBase() as { base?: StromData } | null)?.base ?? data) : new Map<string, DeletedThing[]>();
+        const personRow = (ch: PersonChange): string => personRowOf(ch, mode, personAppOnly(ch.kinds, writes),
+            // (A person deleted is said by the row's kind.)
+            (goneAt.get(ch.personId) ?? []).filter(t => t.field !== 'person'));
         // The sections of "What will be sent": the rows of each kind, a long one grouped ("+ N more" adds GROUP_STEP).
         const groups = new Map<string, { rows: (() => string)[]; shown: number }>();
         const section = (key: string, head: string, rows: (() => string)[]): string => {
@@ -1182,7 +1280,7 @@ export const researchChangesMethods = uiModule({
                     : `<span class="research-changes-name${ch.deleted ? ' is-deleted' : ''}">${esc(ch.title)}</span>`;
                 const context = sourceContext(ch, data);
                 return `<li class="research-changes-row" data-kind="source"><span class="research-changes-icon is-ring" aria-hidden="true"></span>`
-                    + `<span class="research-changes-text">${rowLine(name, '', sourceAppOnly(ch.kinds, unreadNow))}<span class="research-changes-kinds">${esc(sourceKindsText(ch.kinds))}</span>`
+                    + `<span class="research-changes-text">${rowLine(name, '', sourceAppOnly(ch.kinds, unreadNow))}<span class="research-changes-kinds">${esc(sourceKindsText(ch.kinds))}</span>${goneHtml(ch.deleted ? [] : goneAll.filter(t => t.sourceId === ch.sourceId))}`
                     + (context ? `<span class="research-changes-ctx">${esc(context)}</span>` : '') + '</span></li>';
             });
             const coupleRows = (other?.couples ?? []).map(ch => (): string => {
@@ -1192,7 +1290,7 @@ export const researchChangesMethods = uiModule({
                     ? `<button type="button" class="research-changes-name" data-couple="${esc(focus)}">${esc(label)}</button>`
                     : `<span class="research-changes-name${ch.deleted ? ' is-deleted' : ''}">${esc(label)}</span>`;
                 return `<li class="research-changes-row" data-kind="couple"><span class="research-changes-icon is-ring" aria-hidden="true"></span>`
-                    + `<span class="research-changes-text">${rowLine(name, '', coupleAppOnly(ch.kinds, unreadNow))}<span class="research-changes-kinds">${esc(coupleKindsText(ch.kinds))}</span></span></li>`;
+                    + `<span class="research-changes-text">${rowLine(name, '', coupleAppOnly(ch.kinds, unreadNow))}<span class="research-changes-kinds">${esc(coupleKindsText(ch.kinds))}</span>${goneHtml(goneAll.filter(t => t.coupleId === ch.partnershipId))}</span></li>`;
             });
             const places = other?.places?.count ? other.places : null;
             const variants = other?.surnameVariants?.count ? other.surnameVariants : null;
@@ -1215,7 +1313,15 @@ export const researchChangesMethods = uiModule({
                     + `<span class="research-changes-text">${rowLine(name, '', lineageAppOnly(researchUnread(surnamesReadByResearch(), lineageReadByResearch())))}`
                     + `<span class="research-changes-kinds">${esc(kind)}</span></span></li>`;
             });
-            const others = sourceRows.length + coupleRows.length + placesRow.length + variantsRow.length + lineageRows.length;
+            // What was said of a house, a list or a view taken off (or put back since): the fingerprint does not count them.
+            const toldRows = (house: boolean): (() => string)[] => told.filter(d => d.key.startsWith('~h|') === house).map(d => (): string => {
+                const t = toldRowText(d, data, baseData)!;
+                return `<li class="research-changes-row" data-kind="${house ? 'house' : 'list'}"><span class="research-changes-icon is-ring" aria-hidden="true"></span>`
+                    + `<span class="research-changes-text">${rowLine(`<span class="research-changes-name">${esc(t.name || c.unnamedOne)}</span>`, t.type, false)}`
+                    + `<span class="research-changes-kinds">${esc(t.what)}</span></span></li>`;
+            });
+            const houseRows = toldRows(true), listRows = toldRows(false);
+            const others = sourceRows.length + coupleRows.length + placesRow.length + variantsRow.length + lineageRows.length + houseRows.length + listRows.length;
             const counts = sendCounts(list, other);
             bodyHtml = (inexact ? `<p class="research-changes-inexact">${esc(c.inexact)}</p>` : '')
                 + section('persons', others ? c.sectionPersons(counts.persons) : '', list.map(ch => () => personRow(ch)))
@@ -1224,6 +1330,8 @@ export const researchChangesMethods = uiModule({
                 + section('places', places ? c.sectionPlaces(places.count) : '', placesRow)
                 + section('variants', variants ? c.sectionVariants(variants.count) : '', variantsRow)
                 + section('lineage', lineageRows.length ? c.sectionLineage(lineageRows.length) : '', lineageRows)
+                + section('houses', strings.deletedThings.sectionHouses(houseRows.length), houseRows)
+                + section('lists', strings.deletedThings.sectionLists(listRows.length), listRows)
                 + (olderMedia ? `<p class="research-changes-note">${esc(c.olderMedia)}</p>` : '');
         } else {
             const rows = writtenRows.join('');
@@ -1234,6 +1342,7 @@ export const researchChangesMethods = uiModule({
                 // What the research does not read: quiet, under what was written.
                 + (appOnlyRows.length ? `<div class="research-changes-section" data-section="appOnly">${esc(c.appOnlySection(appOnlyRows.length))}</div>`
                     + `<ul class="research-changes-list is-quiet" data-group="appOnly">${appOnlyRows.join('')}</ul>` : '')
+                + deletedNote
                 + (olderMedia ? `<p class="research-changes-note">${esc(c.olderMedia)}</p>` : '');
         }
         const panel = document.createElement('div');
@@ -1314,6 +1423,7 @@ export const researchChangesMethods = uiModule({
         panel.querySelectorAll<HTMLButtonElement>('[data-restore-source]').forEach(btn => btn.addEventListener('click', () => {
             void this.sourceRestoreFromChanges(btn);
         }));
+        panel.querySelector('[data-act="waiting"]')?.addEventListener('click', () => { this.closeResearchChanges(); this.showResearchWaiting(); });
         panel.querySelector('[data-act="close"]')?.addEventListener('click', () => this.closeResearchChanges());
         panel.querySelector<HTMLButtonElement>('[data-act="send"]')?.addEventListener('click', (e) => {
             const btn = e.currentTarget as HTMLButtonElement;

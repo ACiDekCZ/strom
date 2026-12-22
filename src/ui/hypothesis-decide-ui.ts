@@ -209,7 +209,7 @@ export const hypothesisDecideMethods = uiModule({
             if (!version || DataManager.getCurrentTreeId() !== treeId) return false;
             const here = DataManager.getData();
             const there = this.researchVersionAsLoaded(version.data);
-            const quiet = otherLoadChanges(diffValues(here, there), []) === 0;
+            const quiet = otherLoadChanges(diffValues(here, there), []) === 0 && !this.researchReturning(there).length;
             if (!quiet) {
                 const rows = this.researchHypothesisRowsFor(here, version.data, new Set([id]));
                 const st = researchAutoState(treeId);

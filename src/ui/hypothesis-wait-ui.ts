@@ -101,7 +101,7 @@ export const hypothesisWaitMethods = uiModule({
             }
             const here = DataManager.getData();
             const loaded = this.researchVersionAsLoaded(version.data);
-            const quiet = otherLoadChanges(diffValues(here, loaded), []) === 0;
+            const quiet = otherLoadChanges(diffValues(here, loaded), []) === 0 && !this.researchReturning(loaded).length;
             if (!quiet) {
                 const asked = new Set([...outcomes].filter(([, o]) => decides(o)).map(([id]) => id));
                 const rows = this.researchHypothesisRowsFor(here, version.data, asked);

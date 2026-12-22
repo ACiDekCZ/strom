@@ -32,6 +32,8 @@ import { PARTICIPANT_ROLES } from './model-values.js';
  * dropped. Written by every GEDCOM export; another program drops the line.
  */
 export const LINK_REJECTED_TAG = '_STROM_NOT_LINK';
+/** A couple's witnesses when the family has no `1 MARR` to carry them (partners without a wedding's data). */
+export const WITNESSES_TAG = '_STROM_WITNESSES';
 
 /** `_STROM_SHARE` as read: the id and the person's role in it. */
 export interface RawShareMark {

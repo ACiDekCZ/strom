@@ -1003,6 +1003,7 @@ class TreeManagerClass {
         const patch: Partial<ResearchAutoState> = {};
         if (st.lastWritten?.fingerprint && moved.has(st.lastWritten.fingerprint)) patch.lastWritten = { ...st.lastWritten, fingerprint: moved.get(st.lastWritten.fingerprint)! };
         if (st.notWritten && moved.has(st.notWritten.fingerprint)) patch.notWritten = { ...st.notWritten, fingerprint: moved.get(st.notWritten.fingerprint)! };
+        if (st.deletedSaid && moved.has(st.deletedSaid.fingerprint)) patch.deletedSaid = { ...st.deletedSaid, fingerprint: moved.get(st.deletedSaid.fingerprint)! };
         if (Object.keys(patch).length > 0) patchResearchAutoState(id, patch);
         return moved;
     }
@@ -2344,15 +2345,15 @@ class TreeManagerClass {
     // ==================== FILE COPIES (src/file-copy.ts) ====================
 
     /**
-     * A step of the user (or its Undo) took the tree from `before` to `after`: the files it took off are noted when the
-     * tree's research has its files (files-told.ts), so the removal goes there also with nothing else changed.
+     * A step of the user (or its Undo) took the tree from `before` to `after`: what it took off of what the fingerprint
+     * does not count — houses, lists, and when the tree's research has its files, those and their texts — is noted
+     * (files-told.ts), so the removal goes there also with nothing else changed.
      */
     noteFilesStep(treeId: TreeId, before: StromData, after: StromData): void {
         const research = this.index.trees.find(t => t.id === treeId)?.research?.id;
-        if (!research || !before.media) return;
+        if (!research) return;
         const st = researchAutoState(treeId);
-        if (st.appMediaSent !== research && st.mediaBase?.research !== research) return;
-        const told = noteFilesTakenOff(st.filesTold, before, after);
+        const told = noteFilesTakenOff(st.filesTold, before, after, st.appMediaSent === research || st.mediaBase?.research === research);
         if (told !== st.filesTold) patchResearchAutoState(treeId, { filesTold: told });
     }
 
@@ -2612,6 +2613,7 @@ class TreeManagerClass {
             if (prev?.autoLoadImages === false && link.autoLoadImages === undefined) kept.autoLoadImages = false;
             if (prev?.titlesIn && link.titlesIn === undefined) kept.titlesIn = prev.titlesIn;
             if (prev?.deletedSources?.length && link.deletedSources === undefined) kept.deletedSources = prev.deletedSources;
+            if (prev?.mergedPersons?.length && link.mergedPersons === undefined) kept.mergedPersons = prev.mergedPersons;
             tree.research = { ...kept, ...link, id };
         } else delete tree.research;
         this.saveIndex();

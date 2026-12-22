@@ -285,7 +285,7 @@ export const sourceSplitMethods = uiModule({
         if (!version || DataManager.getCurrentTreeId() !== treeId) return;
         if (version.header.head && version.header.head !== head) return;
         const there = this.researchVersionAsLoaded(version.data);
-        if (diffValues(withSourcePlaces(DataManager.getData(), there), there).rows.length > 0) return;
+        if (diffValues(withSourcePlaces(DataManager.getData(), there), there).rows.length > 0 || this.researchReturning(there).length) return;
         if (!await this.ensureLocalUnlocked()) return;
         await this.applyResearch(version.data, version.header, { force: true, quiet: true, head });
         this.sourceSplitLinesAgain();
