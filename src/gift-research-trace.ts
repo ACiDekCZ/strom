@@ -223,6 +223,45 @@ export function livingNames(data: StromData, source: StromData, omittedLabel: st
 }
 
 /**
+ * Whether a text names one of `people` by a whole name (a given name with a surname in either order, or another form
+ * of several words), in any case form and without regard to diacritics, as `livingNames` reads them. Someone else of
+ * the same name counts too: a text cannot tell them apart. A name word alone does not.
+ */
+export function wholeNameFinder(people: Iterable<Person>): (text: string) => boolean {
+    let byFirst: Map<string, Set<string>[][]> | null = null;
+    const index = (): Map<string, Set<string>[][]> => {
+        const out = new Map<string, Set<string>[][]>();
+        const cache = new Map<string, Set<string>>();
+        const formsOf = (w: string): Set<string> => {
+            let f = cache.get(w);
+            if (!f) cache.set(w, f = nameForms(w));
+            return f;
+        };
+        for (const p of people) {
+            for (const order of [...wholeNameOrders(p), ...variantOrders(p)]) {
+                if (order.length < 2) continue;
+                const words = order.map(formsOf);
+                for (const f of words[0]!) {
+                    const list = out.get(f);
+                    if (list) list.push(words); else out.set(f, [words]);
+                }
+            }
+        }
+        return out;
+    };
+    return text => {
+        byFirst ??= index();
+        if (!byFirst.size) return false;
+        const tokens = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)]
+            .map(m => ({ start: m.index!, end: m.index! + m[0].length, key: foldWord(m[0]), cap: capitalized(m[0]) }));
+        return tokens.some((t, i) => t.cap && (byFirst!.get(t.key) ?? []).some(words => words.every((forms, k) => {
+            const w = tokens[i + k];
+            return !!w && w.cap && forms.has(w.key) && (k === 0 || NAME_GAP.test(text.slice(tokens[i + k - 1]!.end, w.start)));
+        })));
+    };
+}
+
+/**
  * The people of the whole tree outside a cut (spec 163 K1.4): a cut's
  * protected output names a living person of the tree no more than the whole
  * tree's output with the same protection does, so its research texts know

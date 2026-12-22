@@ -50,7 +50,7 @@ function tree(): StromData {
     return d;
 }
 
-function research(): HouseResearch {
+function research(story: 'people' | 'text' | 'title' | 'deceased' = 'people'): HouseResearch {
     const r = houseResearch();
     r.state = 'done';
     r.holders.push(
@@ -71,13 +71,21 @@ function research(): HouseResearch {
         },
     ];
     r.story = { status: 'final', text: 'Zpověď domu na návsi.', facts: [], sources: [], people: [{ id: 'P0001', died: true }, { id: 'P0050', died: false }] };
+    // The research says only the deceased are in it; the living one is named by the words alone.
+    if (story !== 'people') {
+        r.story = {
+            ...r.story, people: [{ id: 'P0001', died: true }],
+            ...(story === 'title' ? { title: 'Lipnohrádek Zbyhněv a jeho dům' } : {}),
+            text: story === 'text' ? 'Zpověď domu na návsi. Klíče má dnes u Zlatoslava Lipnohrádka.' : 'Zpověď domu na návsi, kde žil Radomil Prouzal.',
+        };
+    }
     return r;
 }
 
 interface Gift { files: { path: string; text: string }[]; app: { data: StromData; research?: GiftResearchEnvelope } }
 
 /** A gift with every part, read back from its ZIP. */
-async function gift(depth: 0 | 'all', privacy: Partial<GiftPrivacy>, extra: Partial<GiftSettings> = {}): Promise<Gift> {
+async function gift(depth: 0 | 'all', privacy: Partial<GiftPrivacy>, extra: Partial<GiftSettings> = {}, story?: Parameters<typeof research>[0]): Promise<Gift> {
     let app: Gift['app'] | null = null;
     const result = await buildGiftPackage({
         data: tree(), treeName: 'Prouzal',
@@ -94,7 +102,7 @@ async function gift(depth: 0 | 'all', privacy: Partial<GiftPrivacy>, extra: Part
                 app = { data, ...(o.giftResearch ? { research: o.giftResearch } : {}) };
                 return new Blob([JSON.stringify(app)], { type: 'text/html' });
             },
-            houseResearch: async () => new Map([[HID, research()]]),
+            houseResearch: async () => new Map([[HID, research(story)]]),
         },
     });
     const files = readZipEntries(await blobBytes(result.blob)).map(e => ({ path: e.path, text: new TextDecoder().decode(e.data) }));
@@ -127,6 +135,26 @@ describe('a gift: the living of the whole tree in the rows of a house', () => {
             });
         }
     }
+
+    for (const others of ['initials', 'omit'] as const) {
+        for (const depth of [0, 'all'] as const) {
+            it(`${others}, the living ${depth === 0 ? 'outside' : 'inside'} the cut: a story whose words alone name one is in no file of the ZIP`, async () => {
+                for (const story of ['text', 'title'] as const) {
+                    const g = await gift(depth, { others }, {}, story);
+                    for (const f of g.files) expect(leaks(f.text), `${story} ${f.path}`).toEqual([]);
+                    expect(g.app.research!.houses![HOUSE_ID]!.story).toBeUndefined();
+                }
+            });
+        }
+    }
+
+    it('a story naming only the deceased stays in every part', async () => {
+        const g = await gift('all', { others: 'omit' }, {}, 'deceased');
+        for (const mark of ['book-house-ch', 'hp-row-h1']) {
+            expect(g.files.filter(x => x.text.includes(mark)).some(x => x.text.includes('Zpověď')), mark).toBe(true);
+        }
+        expect(g.app.research!.houses![HOUSE_ID]!.story).toMatchObject({ text: expect.stringContaining('Radomil Prouzal') });
+    });
 
     it('the others in full: the living of the cut named, those outside it not', async () => {
         const inside = await gift('all', { others: 'full' });
@@ -179,12 +207,12 @@ describe('other outputs with houses', () => {
         expect(viaJoin.residents.map(x => x.item.id)).toEqual(['r1', 'r7']);
     });
 
-    for (const mode of ['initials', 'omit'] as const) {
-        it(`the family pages, the book and a saved house page (${mode}): no living person of a row by name`, () => {
+    for (const mode of ['initials', 'omit'] as const) for (const story of ['people', 'text', 'title'] as const) {
+        it(`the family pages, the book and a saved house page (${mode}, a living person in the story's ${story}): none by name`, () => {
             const names = ['Zorislava', 'Zbyhněv', 'Zlatoslav', 'P0050', 'P0051', 'T0777', 'H0042'];
             const set = buildPageSet(tree(), { kind: 'tree' }, {
                 lang: 'en', privacy: mode, now: HOUSE_NOW, houses: 'pages',
-                houseResearch: new Map([[HID, research()]]), houseStoriesLiving: false,
+                houseResearch: new Map([[HID, research(story)]]), houseStoriesLiving: false,
             }, { treeName: 'Prouzal' });
             const pages = buildPageSetHtml(set);
             expect(/hp-row-h1/.test(pages)).toBe(true);
@@ -193,14 +221,20 @@ describe('other outputs with houses', () => {
             const book = buildFamilyBook(tree(), {
                 ...base, selection: { kind: 'tree' }, privacy: mode, lang: 'en', houseStoriesLiving: false,
                 parts: { ...defaultBookParts(), ...base.parts, houses: true, houseIndex: true },
-            }, { treeName: 'Prouzal', dateLabel: '', now: HOUSE_NOW, houseResearch: h => h.id === HID ? research() : null });
+            }, { treeName: 'Prouzal', dateLabel: '', now: HOUSE_NOW, houseResearch: h => h.id === HID ? research(story) : null });
             expect(book).toContain('book-house-ch');
             expect(book).not.toContain('Zpověď');
             const d = tree();
-            const page = buildHousePageDocument(d, house(d), research(), { lang: 'en', now: HOUSE_NOW, privacyMode: mode, storyLiving: false } as never);
+            const page = buildHousePageDocument(d, house(d), research(story), { lang: 'en', now: HOUSE_NOW, privacyMode: mode, storyLiving: false } as never);
             for (const [what, text] of Object.entries({ pages, book, page })) expect(names.filter(n => text.includes(n)), what).toEqual([]);
         });
     }
+
+    it('a story\'s words: whole names in any case form and order, a namesake too; a name word alone or a longer other name not', () => {
+        const ctx = housePrivacyContext(tree(), HOUSE_NOW);
+        for (const t of ['u Zbyhněva Lipnohrádka', 'LIPNOHRÁDEK, ZBYHNĚV', 'Zlatoslav Lipnohradek', 'o Zorislavě\nLipnohrádkové']) expect(ctx.namesLiving(t), t).toBe(true);
+        for (const t of ['u Zbyhněva', 'rod Lipnohrádků', 'Zbyhněv a Lipnohrádek', 'Radomil Prouzal', '']) expect(ctx.namesLiving(t), t).toBe(false);
+    });
 
     it('the links on the living the output protects stay home (HTML, a share, the change packet), the others go', () => {
         for (const step of ['html', 'share', 'sharePacket'] as const) {

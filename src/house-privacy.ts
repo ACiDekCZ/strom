@@ -29,6 +29,7 @@ import type { HouseFact, TreeHouse } from './houses.js';
 import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, recentFrom } from './privacy.js';
 import { personResearchRef } from './verify.js';
 import { yearOf } from './dates.js';
+import { wholeNameFinder } from './gift-research-trace.js';
 
 /** What one output knows of the tree's people, built once for all its houses. */
 export interface HousePrivacyContext {
@@ -44,6 +45,8 @@ export interface HousePrivacyContext {
      * built from: found also when the output's own data lost the link or the person with its protection.
      */
     linkedRow: (houseId: string, rowId: string) => PersonId | null;
+    /** Whether a text names a living person of the tree by their whole name (or a namesake of one). */
+    namesLiving: (text: string) => boolean;
 }
 
 /** The person a row of a house is linked to in `data`; the houses joined with it by hand (`merged`, either side) are it too. */
@@ -70,7 +73,8 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
     const recent = new Map<PersonId, boolean>();
     let refs: Map<string, PersonId> | null = null;
     const person = (id: PersonId): Person | undefined => data.persons[id];
-    return {
+    let finder: ((text: string) => boolean) | null = null;
+    const ctx: HousePrivacyContext = {
         currentYear,
         from: recentFrom(currentYear),
         living: id => {
@@ -103,7 +107,12 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
             return refs.get(ref) ?? null;
         },
         linkedRow: (houseId, rowId) => linkedRowPerson(data, houseId, rowId),
+        namesLiving: text => {
+            finder ??= wholeNameFinder(Object.values(data.persons).filter(p => ctx.living(p.id)));
+            return finder(text);
+        },
     };
+    return ctx;
 }
 
 /**
@@ -303,12 +312,15 @@ export function houseStoryForOutput(research: HouseResearch | null, leaveOutLivi
     };
 }
 
-/** Whether a living person of the tree appears in the house's story (the bulk outputs' option, spec 145 T8). */
+/**
+ * Whether a living person of the tree appears in the house's story (the bulk outputs' option, spec 145 T8): among the
+ * people the research says it names, or by their whole name in its title or text (a namesake too: rather left out, 1222).
+ */
 export function houseStoryNamesLiving(research: HouseResearch | null | undefined, ctx: HousePrivacyContext): boolean {
     const story = research?.story;
     if (!story || story.status === null) return false;
     return story.people.some(p => {
         const id = ctx.personOfRef(p.id);
         return !!id && ctx.living(id);
-    });
+    }) || ctx.namesLiving(`${story.title ?? ''}\n${story.text}`);
 }
