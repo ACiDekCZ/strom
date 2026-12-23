@@ -112,7 +112,7 @@ export interface ResearchSyncInput {
     matchesBase: boolean;
     /** Something was added, changed or taken off that the fingerprint does not count (a file, a house's name, a list …) and the research was not told (files-told.ts). */
     untold?: boolean;
-    /** File changes sent that the research took nothing of, without a reason (ResearchAutoState.filesLeft): never in step. */
+    /** Files taken off here that the research still holds, no reason said (filesNotTaken): never in step. */
     filesLeft?: boolean;
     /** The tree's content fingerprint now (format of a send). */
     current: string;

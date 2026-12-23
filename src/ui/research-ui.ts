@@ -68,7 +68,7 @@ import {
     ResearchLinkAction, ResearchLinkParams, LiveBridgeUrls, LiveStatus, LiveChange, LiveWorker, LiveWaiting,
     LiveQueueItem, LiveSpend, LiveIntake, LiveDirection, LiveBusy, LiveRunWire, LiveRunEnded, LiveRunLimits, LiveAgent, LiveWork, ResearchCaps, BrowserInfo, LiveOffLine, LiveBooks, ResearchHeaderInfo, ExportXrefs, ResearchAccepts, statusAgentless,
     LiveQueueCounts, QUEUE_PAGE_FEATURE, QUEUE_SEARCH_FEATURE, type QueueTaskKind,
-    researchLinkMark, researchMarkNone, researchUrlMark, researchMediaKeys, researchFilesChanged, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
+    researchLinkMark, researchMarkNone, researchUrlMark, researchMediaKeys, researchFilesChanged, researchHoldsMoreFiles, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
 import { keepTreeOwn } from '../research-keep.js';
@@ -85,7 +85,7 @@ import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, s
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
-import { filesToldAfterSend, filesToldWithout, toldKind, type FilesTold, type ToldKind } from '../files-told.js';
+import { filesNotTaken, filesToldAfterSend, filesToldWithout, toldKind, type FilesTold, type ToldKind } from '../files-told.js';
 import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
 import { logPeriod, periodSpan } from '../research-period-log.js';
 import { overviewChanged, overviewInWindow } from '../windows/overview-window.js';
@@ -3359,6 +3359,8 @@ export const researchUiMethods = uiModule({
         if (appItemsChanged(stable, previous)) return false;
         // A file added or taken off there (or a house named) with nothing else changed: a version to load too.
         if (source.appMedia && includeImages && researchFilesChanged(stabilizeIds(data, previous), previous, researchMediaBaseOf(treeId, source), researchAutoState(treeId).filesTold)) return false;
+        // One taken off here that the research still holds, told as not taken: its version brings it back (1223).
+        if (source.appMedia && includeImages && filesNotTaken(researchAutoState(treeId).filesLeft) && researchHoldsMoreFiles(stabilizeIds(data, previous), previous)) return false;
         const { base, titlesIn } = researchTitlesBase(stable, research, knowsTitles, link.titlesIn);
         if (fingerprintLike(base, link.fingerprint) !== link.fingerprint) return false;
         TreeManager.patchResearchLink(treeId, {

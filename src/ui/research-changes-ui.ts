@@ -43,7 +43,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
 import { mergedInFile, type MergedPerson } from '../merged-persons.js';
 import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
-import { toldDifferences, type ToldDifference, type ToldKind } from '../files-told.js';
+import { filesNotTaken, toldDifferences, type ToldDifference, type ToldKind } from '../files-told.js';
 import { withoutSharedNumber, withoutAsked, withoutAskedSources, ofOneFact } from '../shared-number.js';
 import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-things-ui.js';
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
@@ -1050,8 +1050,8 @@ export const researchChangesMethods = uiModule({
         const sent = link?.sent;
         if (!link || !sent || sent.state !== 'written' || sent.changes !== 0 || (sent.conflicts ?? 0) > 0) return false;
         if (DataManager.getCurrentTreeId() !== treeId || copy?.treeId !== treeId || !copy.base || copy.fp !== sent.fingerprint) return false;
-        // It carried a file added, changed or taken off that the research took nothing of: the copy does not count files.
-        if (researchAutoState(treeId).filesLeft) return false;
+        // A file taken off here that the research still holds: the copy does not count files.
+        if (filesNotTaken(researchAutoState(treeId).filesLeft)) return false;
         if (sent.repeat) return true;
         const data = DataManager.getData();
         if (this.researchSyncFingerprints(treeId, link).current !== sent.fingerprint) return false;
@@ -1357,7 +1357,7 @@ export const researchChangesMethods = uiModule({
             const sent = ctx.link.sent;
             const fps = this.researchSyncFingerprints(ctx.treeId, ctx.link);
             const inStep = (fps.matchesBase || (!!sent && (sent.state === 'written' || sent.state === 'pending') && fps.current === sent.fingerprint))
-                && !this.researchUntold(ctx.treeId, ctx.link, data, true) && !researchAutoState(ctx.treeId).filesLeft;
+                && !this.researchUntold(ctx.treeId, ctx.link, data, true) && !filesNotTaken(researchAutoState(ctx.treeId).filesLeft);
             told = this.researchToldRows(ctx.treeId);
             // Nothing edited since: what was not written goes again by hand only, never by itself.
             const autoSoon = auto && !(held && inStep);

@@ -98,7 +98,7 @@ import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHold
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend, type WaitingToSend } from '../image-loads.js';
 import { tellSharedNumber } from '../shared-number.js';
-import { filesLeftAfterSend, filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldDifference, type ToldKind, type ToldKinds } from '../files-told.js';
+import { filesCarried, filesLeftAfterSend, filesNotTaken, filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldDifference, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -1420,7 +1420,7 @@ export const researchSyncMethods = uiModule({
             link, capable, shown,
             matchesBase: fps.matchesBase,
             untold: this.researchUntold(treeId, link, DataManager.getData()),
-            filesLeft: !!st.filesLeft,
+            filesLeft: filesNotTaken(st.filesLeft),
             current: fps.current,
             bridgeUp: !!rt?.up,
             // Asked in this page and not running (or not answering), not merely busy: a send left unfinished waits (1216).
@@ -2628,7 +2628,7 @@ export const researchSyncMethods = uiModule({
         }
         const fps = active ? this.researchSyncFingerprints(treeId, link) : fingerprintsOf(data, link);
         // The tree's files not in the research's archive yet (spec 108 K2.7): the tree goes even as its version.
-        if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data, !opts.auto) && (opts.auto || !researchAutoState(treeId).filesLeft)) {
+        if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data, !opts.auto) && (opts.auto || !filesNotTaken(researchAutoState(treeId).filesLeft))) {
             TreeManager.patchResearchLink(treeId, { refused: undefined });
             if (!opts.auto) {
                 // "Send, then load": nothing to send, its version loads (asked as any load) — never "the same tree".
@@ -2867,8 +2867,7 @@ export const researchSyncMethods = uiModule({
             const off: ToldKind[] = [...(declaresMedia ? ['file' as const, 'text' as const] : []), ...kinds.off.filter(k => k === 'house' || k === 'list')];
             const lists = (of: readonly ToldKind[]) => of.filter(k => k === 'list');
             listsTold = toldDifferences(researchAutoState(treeId).filesTold, whole, { put: lists(kinds.put), off: lists(off) }).length;
-            const files = (of: readonly ToldKind[]) => of.filter(k => k === 'file' || k === 'text');
-            filesSent = toldDifferences(researchAutoState(treeId).filesTold, whole, { put: files(kinds.put), off: files(off) });
+            filesSent = filesCarried(researchAutoState(treeId).filesTold, whole, { put: kinds.put, off });
             patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole, now, { put: kinds.put, off }) });
             if (!declaresMedia && this.researchStatusOf(link.id)?.features?.includes(MEDIA_APP_FEATURE)) filesWait = filesTakenOff(researchAutoState(treeId).filesTold, whole);
         }
@@ -3118,7 +3117,7 @@ export const researchSyncMethods = uiModule({
                     ? { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } } : {});
             }
             // The research holds all of the tree (its lists taken, the rest there from before): loaded without a second question.
-            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && !researchAutoState(treeId).filesLeft && (fps.matchesBase || !!sent.repeat || same);
+            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && !filesNotTaken(researchAutoState(treeId).filesLeft) && (fps.matchesBase || !!sent.repeat || same);
             if (opts.thenLoad && active && (holdsAll || !opts.auto)) await this.researchLoadNewer(holdsAll ? { afterSend: true } : {});
         } else if (written) {
             // A write that left conflicts never loads after itself: told as any write (the note, the
@@ -4126,7 +4125,9 @@ export const researchSyncMethods = uiModule({
                     sub: [conn ? `${conn.title}.` : '', conn?.sub ?? '', conflicts > 0 ? at : '', asks > 0 ? `${s.asksToDecide(asks)}.` : '', conflicts > 0 ? held : ''].filter(Boolean).join(' '), actions, lead: show?.lead };
             },
             unsent: () => ({ tone: 'warn', title: s.stateUnsentShort, sub: changed ? s.changedAt(changed) : undefined, actions: [{ action: 'send', label: s.send }] }),
-            notTaken: () => ({ tone: 'neutral', title: s.stateUnsentShort, ...(state.sent?.changes === 0 ? { sub: s.notTakenSub } : {}), actions: [{ action: 'send', label: s.send }] }),
+            notTaken: () => ({ tone: 'neutral', title: s.stateUnsentShort, ...(state.sent?.changes === 0 ? { sub: s.notTakenSub } : {}),
+                // The way out when a send brings the same answer again: its version.
+                actions: [{ action: 'send', label: s.send }, { action: 'loadNewer', label: s.loadVersion, asLink: true }] }),
             sentPending: () => ({ tone: 'neutral', title: s.stateSent(when(state.sent?.at), state.sent?.changes ?? null),
                 sub: s.statePendingSub, actions: this.researchLinkAvailable('open') ? [{ action: 'openResearch', label: s.openResearch, asLink: true }] : [] }),
             newer: () => {

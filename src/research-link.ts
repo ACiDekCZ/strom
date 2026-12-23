@@ -3272,6 +3272,16 @@ export function researchMediaKeys(data: StromData): string[] {
 }
 
 /**
+ * The research's version `next` holds a file the tree lacks, whatever is known of its earlier ones: one taken off here
+ * that it did not take (filesNotTaken). An image still on its way cannot be compared: the files are counted then.
+ */
+export function researchHoldsMoreFiles(next: StromData, previous: StromData): boolean {
+    const there = researchMediaKeys(next);
+    const here = new Set(researchMediaKeys(previous));
+    return Object.values(next.media ?? {}).some(a => isPendingImageUrl(a.dataUrl)) ? there.length > here.size : there.some(k => !here.has(k));
+}
+
+/**
  * The research's version `next` (as it came with the tree's own files, through
  * stabilizeIds) changes the tree's files or what was said about its houses,
  * which the fingerprint does not count: a file added or taken off there since

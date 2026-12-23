@@ -682,7 +682,7 @@ export interface ResearchAutoState {
     appMediaSent?: string;
     /** What was added, changed or taken off of the things the fingerprint does not count (files, houses, lists) and the research was not told (files-told.ts): a send is due. */
     filesTold?: FilesTold;
-    /** File changes sent that the research took nothing of, no reason said (files-told.ts, 1223): until its version is loaded with its files or it takes them. */
+    /** File changes sent that the research wrote nothing of, no reason said (files-told.ts, 1223; filesNotTaken says whether that is to be told): until its version is loaded with its files or it takes them. */
     filesLeft?: FilesLeft;
     /**
      * The places of the tree's own files in the last version of the research

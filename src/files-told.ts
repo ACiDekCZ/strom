@@ -21,7 +21,7 @@ import type { Attachment, HouseUserData, PartnershipId, PersonId, PersonList, St
 /**
  * `<file id>|<place>` (the file itself: `<file id>|`), `<file id>|~title` (~note, ~date, ~kind, ~name, ~data),
  * `~p|<person>` a portrait, `~u|<couple>` a couple's photo (once a step put it on or took it off), `~h|<house>|<what>`, `~l|<list>`, `~v|<view>`, `~d|<ready-made list deleted>` → what the research has of it as last
- * told: `false` nothing, `true` it has it, a string the token of the value it has.
+ * told: `false` nothing, `true` it has it, a string the token of the value it has (TWIN: it has it, and the same content stays there here).
  */
 export type FilesTold = Record<string, boolean | string>;
 
@@ -43,7 +43,11 @@ export function toldKind(key: string): ToldKind {
 
 /** How the tree differs from what its research was told: a thing the research lacks, one it has otherwise, one taken off here. */
 export type ToldHow = 'add' | 'edit' | 'off';
-export interface ToldDifference { key: string; how: ToldHow }
+/** `twin`: taken off, but the same content stays with that person or couple (it was there twice). */
+export interface ToldDifference { key: string; how: ToldHow; twin?: true }
+
+/** Noted of a file at a place taken off while the same content stays there. */
+const TWIN = '=';
 
 /** The kinds a send tells the research of: `put` what is added or changed, `off` what is taken off (what is missing in a send reads so). */
 export interface ToldKinds { put: readonly ToldKind[]; off: readonly ToldKind[] }
@@ -151,7 +155,10 @@ export function noteFilesChanged(told: FilesTold | undefined, before: Told, afte
         // A file new here is told as that, its places and texts with it; one gone whole never also its texts.
         if (file && (!was.has(file) || (!now.has(file) && k.includes('|~')))) continue;
         if (a === undefined) add.push([k, false]);
-        else if (files || kind === 'house' || kind === 'list') add.push([k, noted(a)]);
+        else if (files || kind === 'house' || kind === 'list') {
+            const at = b === undefined && file ? placeIn(k) : '';
+            add.push([k, at && twinAt(after, before.media?.[file.slice(0, -1)], at) ? TWIN : noted(a)]);
+        }
     }
     if (!add.length) return told;
     return Object.fromEntries([...Object.entries(told ?? {}), ...add].slice(-FILES_TOLD_MAX));
@@ -175,7 +182,7 @@ export function toldDifferences(told: FilesTold | undefined, data: Told, kinds: 
             const t = v.token();
             how = t && t !== has && v.was?.() !== has ? 'edit' : null;
         }
-        if (how && (how === 'off' ? kinds.off : kinds.put).includes(toldKind(key))) out.push({ key, how });
+        if (how && (how === 'off' ? kinds.off : kinds.put).includes(toldKind(key))) out.push({ key, how, ...(how === 'off' && has === TWIN ? { twin: true as const } : {}) });
     }
     return out;
 }
@@ -212,29 +219,88 @@ export function filesToldWithout(told: FilesTold | undefined, kinds: readonly To
     return left.length ? Object.fromEntries(left) : undefined;
 }
 
+/** Whose a place is, by its key (placeKey): the person or the couple, whichever fact or event of theirs. '' = a source, or no place. */
+const ownerOf = (place: string): string => /^[pu]:/.test(place) ? place.split(':', 2).join(':') : '';
+/** The place in the key of a file at a place; '' for the file itself, its texts and everything that is no file. */
+const placeIn = (key: string): string => { const i = key.indexOf('|'); return key.startsWith('~') || key[i + 1] === '~' ? '' : key.slice(i + 1); };
+
+/** The person or the couple of `place` has the content of `was` in `data` too: the same original, or the same picture. */
+function twinAt(data: Told, was: Attachment | undefined, place: string): boolean {
+    const owner = ownerOf(place);
+    if (!owner || !was) return false;
+    const sha = was.original?.sha256?.toLowerCase();
+    return Object.values(data.media ?? {}).some(a => {
+        if (!a?.places?.some(p => ownerOf(placeKey(p)) === owner)) return false;
+        if (a.id === was.id || (sha && a.original?.sha256?.toLowerCase() === sha)) return true;
+        const url = was.dataUrl, other = a.dataUrl;
+        return !!url && !!other && !isPendingImageUrl(url) && !isPendingImageUrl(other) && (url === other || imageToken(url) === imageToken(other));
+    });
+}
+
 /**
- * Changes of files the research was sent and took nothing of, without a word why (0 changes): what they are, by the
- * keys of FilesTold. Not due by themselves (the same send would bring the same answer), yet never "the same tree".
+ * The changes of files (their titles, notes…) a send of `sent` carries. A file new there is told with its places (whose
+ * it is); one that went with its person or couple is not told: that is their removal.
+ */
+export function filesCarried(told: FilesTold | undefined, sent: Told, kinds: ToldKinds): ToldDifference[] {
+    const files = (of: readonly ToldKind[]) => of.filter(k => k === 'file' || k === 'text');
+    const out = new Map<string, ToldDifference>();
+    for (const d of toldDifferences(told, sent, { put: files(kinds.put), off: files(kinds.off) })) {
+        const owner = ownerOf(placeIn(d.key)), id = owner.slice(2);
+        if (d.how === 'off' && owner && !(owner[0] === 'p' ? sent.persons?.[id as PersonId] : sent.partnerships?.[id as PartnershipId])) continue;
+        out.set(d.key, d);
+        if (d.how !== 'add' || !d.key.endsWith('|')) continue;
+        for (const p of sent.media?.[d.key.slice(0, -1)]?.places ?? []) out.set(d.key + placeKey(p), { key: d.key + placeKey(p), how: 'add' });
+    }
+    return [...out.values()];
+}
+
+/**
+ * Changes of files the research was sent and wrote nothing of, without a word why, by the keys of FilesTold. One taken
+ * off: it may hold it still. One added: it has that content there already (it would have written it, or said why not) —
+ * kept only to pair it with one taken off, never told as not taken.
  */
 export type FilesLeft = Record<string, ToldHow>;
 
 /**
- * `left` after a send that carried `carried`. `nothing`: the research took nothing and said no reason — they stay
- * here as not taken; one put back to what it was before (taken off, then added again) is as the research has it.
- * Written: what it carried is told, and all of it once the answer names files it wrote (`files`).
+ * Files taken off here that the research still holds, as far as is known (1223)? Only one of a person or a couple who
+ * got no file in its place that the research said it has. In doubt no: a tree told as not taken with nothing missing
+ * in the research has no way out by sending.
+ */
+export function filesNotTaken(left: FilesLeft | undefined): boolean {
+    const all = Object.entries(left ?? {});
+    const adds = all.filter(([k, how]) => how === 'add' && !k.startsWith('~') && toldKind(k) === 'file').map(([k]) => k);
+    const has = new Set(adds.map(k => ownerOf(placeIn(k))));
+    // One added without a word where: it may be in the place of any.
+    const anywhere = adds.some(k => k.endsWith('|') && !adds.some(o => o !== k && o.startsWith(k)));
+    return all.some(([k, how]) => {
+        if (how !== 'off' || toldKind(k) !== 'file') return false;
+        if (k.startsWith('~')) return true;
+        const owner = ownerOf(placeIn(k));
+        return !!owner && !anywhere && !has.has(owner);
+    });
+}
+
+/**
+ * `left` after a send that carried `carried`. `nothing`: the research took nothing and said no reason. One put back to
+ * what it was before (taken off, then added again) is as the research has it. Written: what was taken off is told, all
+ * of it once the answer names files it wrote (`files`); it names none = what was added was there.
  */
 export function filesLeftAfterSend(left: FilesLeft | undefined, carried: readonly ToldDifference[], answer: { nothing: boolean; files?: boolean }): FilesLeft | undefined {
     if (!answer.nothing && answer.files) return undefined;
     const out = new Map(Object.entries(left ?? {}));
-    if (!answer.nothing) for (const { key } of carried) out.delete(key);
-    else {
-        const back = new Set(carried.filter(({ key, how }) => {
-            const was = out.get(key);
-            return !!was && was !== how && (was === 'off' || how === 'off');
-        }).map(d => d.key));
-        const isBack = (key: string) => back.has(key) || back.has(fileOf(key));
-        for (const key of [...out.keys()]) if (isBack(key)) out.delete(key);
-        for (const { key, how } of carried) if (!isBack(key)) out.set(key, how);
+    const back = new Set(carried.filter(({ key, how }) => {
+        const was = out.get(key);
+        return !!was && was !== how && (was === 'off' || how === 'off');
+    }).map(d => d.key));
+    const isBack = (key: string) => back.has(key) || back.has(fileOf(key));
+    for (const key of [...out.keys()]) if (isBack(key)) out.delete(key);
+    for (const { key, how, twin } of carried) {
+        if (isBack(key)) continue;
+        if (how === 'add' || (how === 'off' && answer.nothing && !twin)) { out.set(key, how); continue; }
+        out.delete(key);
+        // Written with it: nothing taken off of the same person or couple is known to be there still.
+        const owner = how === 'off' && !answer.nothing ? ownerOf(placeIn(key)) : '';
+        if (owner) for (const [k, was] of [...out]) if (was === 'off' && ownerOf(placeIn(k)) === owner) out.delete(k);
     }
     return out.size ? Object.fromEntries([...out].slice(-FILES_TOLD_MAX)) : undefined;
 }

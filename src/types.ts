@@ -3528,7 +3528,7 @@ export interface ResearchSend {
     /** It carried the titles (a NAME line with NPFX / NSFX to a research that keeps them): written, the research has them (ResearchLink.titlesIn). */
     titles?: true;
     /** Not answered yet: the changes of files it carried (files-told.ts), told as not taken should the research write nothing of it. */
-    files?: { key: string; how: 'add' | 'edit' | 'off' }[];
+    files?: { key: string; how: 'add' | 'edit' | 'off'; twin?: true }[];
 }
 
 /**

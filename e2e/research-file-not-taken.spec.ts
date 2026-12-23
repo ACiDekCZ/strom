@@ -2,10 +2,11 @@ import { test, expect, Page } from '@playwright/test';
 import { HEAD, fakeBridge, openResearch, openResearchMenu, poll, block, researchGed, FakeBridge } from './research-bridge.js';
 
 /**
- * A file added or taken off that the research took nothing of, no reason said
+ * A file taken off that the research took nothing of, no reason said
  * (0 changes): never "the research has the same tree". It took nothing new,
  * the tree stays unsent, also after a reload, and Send sends again (1223).
- * A tree unchanged since is the same tree as before. Invented data.
+ * A tree unchanged since is the same tree as before, and so is one where the same
+ * file is there as another record. Its version is the way out. Invented data.
  */
 
 const PICTURE = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAHgAoADASIAAhEBAxEB/9k=';
@@ -14,9 +15,11 @@ const SAME = 'Nothing to send. The research has the same tree.';
 const reply = (changes: number) => ({ status: 200, body: { ok: true, inbox: false, changes, applied: changes, head: HEAD } });
 
 async function linked(page: Page): Promise<FakeBridge> {
-    await openResearch(page, { ged: researchGed(HEAD, ['1 OBJE', '2 FORM jpeg', '2 TITL jan.jpg', `2 FILE ${PICTURE}`]) });
-    const bridge = await fakeBridge(page, { features: ['media.app', 'sync.deleted'], syncReply: reply(1),
+    const ged = researchGed(HEAD, ['1 OBJE', '2 FORM jpeg', '2 TITL jan.jpg', `2 FILE ${PICTURE}`]);
+    await openResearch(page, { ged });
+    const bridge = await fakeBridge(page, { features: ['media.app', 'sync.deleted', 'ged.imagesByHash'], syncReply: reply(1),
         accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
+    bridge.treeGed = ged;
     // The one write a research newly keeping the files gets is behind.
     await poll(page);
     await send(page, bridge, 1);
@@ -33,6 +36,14 @@ const takeOff = (page: Page) => page.evaluate(() => {
     const D = window.Strom.DataManager;
     D.removeMedia((Object.values(D.getData().media ?? {})[0] as { id: string }).id as never);
 });
+
+/** The person's file once more, as a new one (its picture as it is). */
+const addAgain = (page: Page, off: boolean) => page.evaluate(gone => {
+    const D = window.Strom.DataManager;
+    const { id, places, ...rest } = Object.values(D.getData().media ?? {})[0] as { id: string; places: { personId: string }[] };
+    if (gone) D.removeMedia(id as never);
+    D.addAttachment(places[0].personId as never, rest as never);
+}, off);
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -68,4 +79,38 @@ test('nothing changed since the last send: the same tree', async ({ page }) => {
     await page.evaluate(() => window.Strom.UI.researchSendTree(window.Strom.TreeManager.getActiveTreeId() as never));
     await expect(page.locator('.toast', { hasText: SAME })).toHaveCount(1);
     await expect(page.locator('.toast', { hasText: NOTHING })).toHaveCount(0);
+});
+
+for (const [name, off] of [['taken off and added again', true], ['added a second time', false]] as const) {
+    test(`the same file ${name}: the research has the same tree, also after a reload`, async ({ page }) => {
+        const bridge = await linked(page);
+        await addAgain(page, off);
+        bridge.syncReply = reply(0);
+        await send(page, bridge, 2);
+        await expect(page.locator('.toast', { hasText: SAME })).toHaveCount(1);
+        await expect(page.locator('.toast', { hasText: NOTHING })).toHaveCount(0);
+        await openResearchMenu(page);
+        await expect(block(page)).not.toHaveAttribute('data-state', 'notTaken');
+        await page.reload();
+        await poll(page);
+        await openResearchMenu(page);
+        await expect(block(page)).not.toHaveAttribute('data-state', 'notTaken');
+    });
+}
+
+test('not taken: the way out is the version of the research', async ({ page }) => {
+    const bridge = await linked(page);
+    await takeOff(page);
+    bridge.syncReply = reply(0);
+    await send(page, bridge, 2);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'notTaken');
+    const asked = bridge.treeGets ?? 0;
+    await block(page).getByRole('menuitem', { name: "Load the research's version" }).click();
+    await expect.poll(() => bridge.treeGets ?? 0).toBeGreaterThan(asked);
+    // The very version the tree builds on, still with the file taken off: asked and loaded, never only "in step".
+    await page.locator('#research-load-ok').click();
+    await expect.poll(() => page.evaluate(() => Object.keys(window.Strom.DataManager.getData().media ?? {}).length)).toBe(1);
+    await openResearchMenu(page);
+    await expect(block(page)).not.toHaveAttribute('data-state', 'notTaken');
 });

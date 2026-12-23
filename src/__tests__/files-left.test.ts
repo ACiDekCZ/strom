@@ -1,28 +1,98 @@
 import { describe, it, expect } from 'vitest';
-import { filesLeftAfterSend, FILES_TOLD_MAX } from '../files-told.js';
-import { researchSyncState } from '../research-sync.js';
-import type { ResearchLink } from '../types.js';
+import { filesCarried, filesLeftAfterSend, filesNotTaken, filesToldAfterSend, noteFilesChanged, FILES_TOLD_MAX, type FilesLeft, type FilesTold, type ToldKinds } from '../files-told.js';
+import type { Attachment, MediaPlace, StromData } from '../types.js';
 
-/** Changes of files the research was sent and took nothing of (0 changes, no reason, 1223). */
-describe('filesLeftAfterSend', () => {
-    const K = 'm1|', T = 'm1|title';
-    it('nothing taken: kept; a send without files changes nothing', () => {
-        const left = filesLeftAfterSend(undefined, [{ key: K, how: 'off' }], { nothing: true });
-        expect(left).toEqual({ [K]: 'off' });
-        expect(filesLeftAfterSend(left, [], { nothing: true })).toEqual(left);
-        expect(filesLeftAfterSend(undefined, [], { nothing: true })).toBeUndefined();
+/** Files the research was sent and wrote nothing of (0 changes, no reason, 1223): told only when it really holds one taken off here. */
+
+const KINDS: ToldKinds = { put: ['file', 'text'], off: ['file', 'text'] };
+const P1 = { personId: 'p1' } as MediaPlace, P2 = { personId: 'p2' } as MediaPlace;
+const PIC = 'data:image/jpeg;base64,AAAA', OTHER = 'data:image/jpeg;base64,BBBB';
+const file = (id: string, dataUrl = PIC, places = [P1], extra: Partial<Attachment> = {}): Attachment =>
+    ({ id, name: `${id}.jpg`, mimeType: 'image/jpeg', dataUrl, sizeBytes: 4, places, ...extra }) as Attachment;
+const treeOf = (files: Attachment[], people = ['p1', 'p2']): StromData =>
+    ({ persons: Object.fromEntries(people.map(id => [id, { id }])), partnerships: {}, media: Object.fromEntries(files.map(f => [f.id, f])) }) as unknown as StromData;
+
+/** The tree and its sends, as the app keeps them; the answer is the test's. */
+class Sends {
+    told: FilesTold | undefined;
+    left: FilesLeft | undefined;
+    constructor(public data: StromData) {}
+    step(files: Attachment[], people?: string[]): this {
+        const next = treeOf(files, people);
+        this.told = noteFilesChanged(this.told, this.data, next);
+        this.data = next;
+        return this;
+    }
+    /** `other`: a change of something else went with it and was written. */
+    send(answer: { files?: boolean; other?: boolean } = {}): boolean {
+        const carried = filesCarried(this.told, this.data, KINDS);
+        this.told = filesToldAfterSend(this.told, this.data, this.data, KINDS);
+        // As stored between the pages.
+        this.left = JSON.parse(JSON.stringify(filesLeftAfterSend(this.left, carried, { nothing: !answer.files && !answer.other, files: answer.files }) ?? null)) ?? undefined;
+        return filesNotTaken(this.left);
+    }
+}
+
+describe('files not taken', () => {
+    const held = () => new Sends(treeOf([file('m1')]));
+
+    it.each([[false], [true]])('the same file put back as a new one, with another change %s', other => {
+        const s = held().step([]).step([file('m2')]);
+        expect(s.send({ other })).toBe(false);
+        expect(s.send({ other: true })).toBe(false);
+        expect(s.send()).toBe(false);
     });
-    it('put back as it was: as the research has it, its title with it', () => {
-        expect(filesLeftAfterSend({ [K]: 'off' }, [{ key: K, how: 'add' }, { key: T, how: 'add' }], { nothing: true })).toBeUndefined();
-        expect(filesLeftAfterSend({ [K]: 'add', [T]: 'add' }, [{ key: K, how: 'off' }], { nothing: true })).toBeUndefined();
+    it.each([[false], [true]])('taken off and not taken, then the same file added again, with another change %s', other => {
+        const s = held().step([]);
+        expect(s.send()).toBe(true);
+        expect(s.step([file('m2')]).send({ other })).toBe(false);
+        // That one taken off too: the research holds the file, the tree has none.
+        expect(s.step([]).send()).toBe(true);
     });
-    it('a send that wrote: what it carried is told, files named clear all, other changes leave it', () => {
-        expect(filesLeftAfterSend({ [K]: 'off' }, [], { nothing: false })).toEqual({ [K]: 'off' });
-        expect(filesLeftAfterSend({ [K]: 'off' }, [], { nothing: false, files: true })).toBeUndefined();
-        expect(filesLeftAfterSend({ [K]: 'add' }, [{ key: K, how: 'edit' }], { nothing: false })).toBeUndefined();
+    it.each([[false], [true]])('the same file a second time and one of the two off again, with another change %s', other => {
+        for (const stays of ['m1', 'm2']) {
+            const s = held().step([file('m1'), file('m2')]);
+            expect(s.send({ other })).toBe(false);
+            expect(s.step([file(stays)]).send()).toBe(false);
+        }
+        const s = held().step([file('m1'), file('m2')]);
+        s.send({ other });
+        expect(s.step([]).send()).toBe(true);
+    });
+    it('the second one with another picture of the same original', () => {
+        const original = { sha256: 'a'.repeat(64) } as Attachment['original'];
+        const s = new Sends(treeOf([file('m1', PIC, [P1], { original }), file('m2', OTHER, [P1], { original })])).step([file('m1', PIC, [P1], { original })]);
+        expect(s.send()).toBe(false);
+    });
+    it('only a name, or a file added: the research has it', () => {
+        expect(held().step([file('m1', PIC, [P1], { title: 'Wedding' })]).send()).toBe(false);
+        expect(new Sends(treeOf([])).step([file('m1')]).send()).toBe(false);
+    });
+    it('taken off and not taken: told, over sends of other things, until written, put back or its person is gone', () => {
+        const s = held().step([]);
+        expect(s.send()).toBe(true);
+        expect(s.send()).toBe(true);
+        expect(s.send({ other: true })).toBe(true);
+        expect(s.step([file('m1')]).send()).toBe(false);
+        expect(s.step([]).send()).toBe(true);
+        expect(s.send({ files: true })).toBe(false);
+        expect(held().step([], ['p2']).send()).toBe(false);
+    });
+    it('another picture of the person, or the same one of somebody else, is not in its place', () => {
+        const s = new Sends(treeOf([file('m1'), file('m2', OTHER), file('m3', PIC, [P2])]));
+        expect(s.step([file('m2', OTHER), file('m3', PIC, [P2])]).send()).toBe(true);
+    });
+    it('added and written, then taken off and not taken', () => {
+        const s = new Sends(treeOf([])).step([file('m1')]);
+        expect(s.send({ files: true })).toBe(false);
+        expect(s.step([]).send()).toBe(true);
+    });
+    it('kept by the build before: an exchange or a second one settles by itself', () => {
+        expect(filesNotTaken({ 'm1|': 'off', 'm1|p:p1': 'off', 'm2|': 'add' })).toBe(false);
+        expect(filesNotTaken({ 'm2|': 'add' })).toBe(false);
     });
     it('never above the limit', () => {
-        const many = Array.from({ length: FILES_TOLD_MAX + 5 }, (_, i) => ({ key: `p${i}|m|`, how: 'add' as const }));
+        const many = Array.from({ length: FILES_TOLD_MAX + 5 }, (_, i) => ({ key: `m${i}|`, how: 'add' as const }));
         expect(Object.keys(filesLeftAfterSend(undefined, many, { nothing: true })!)).toHaveLength(FILES_TOLD_MAX);
     });
 });
