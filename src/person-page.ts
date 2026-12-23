@@ -547,7 +547,7 @@ type S = ReturnType<typeof getStringsForLang>;
 type PP = S['personPage'];
 
 /** Research ids in texts: "[S0042]", "[M-12]", "[G0001]", "[D-…]". */
-const ID_IN_TEXT = /\s*\[(S\d{4}|M-\d+|G\d{4}|D[\w-]+)\]/g;
+const ID_IN_TEXT = /\s*\[(S\d{4,}|M-\d+|G\d{4,}|D[\w-]+)\]/g;
 
 /** A waiting task's number, quiet after its text, in the app only (Milan 16 Dec 2026: tasks known by their number). */
 function ppTaskCode(id: unknown, app: boolean, title: string): string {

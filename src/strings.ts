@@ -2446,6 +2446,8 @@ const stringsEN = {
         openResearch: 'Open the research',
         sentToast: (n: number | null) => n === null ? 'Sent to the research. Confirm the changes in the research.'
             : `Sent to the research, ${nEn(n, 'change', 'changes')}. Confirm them in the research.`,
+        /** Files taken off here that the research still has: its sends only add for now. */
+        removalsWait: (n: number) => `Removal of ${n} ${n === 1 ? 'file' : 'files'} is waiting: some files of the tree are not loaded here. It is sent once they are.`,
         writtenToast: (n: number) => `Written to the research, ${syncChangesEn(n)}.`,
         nothingToast: 'Nothing to send. The research has the same tree.',
         /** A send the research took nothing from (its tree may be ahead): never "the same tree". */
@@ -19303,6 +19305,8 @@ const stringsCZ: StringsType = {
         openResearch: 'Otevřít výzkum',
         sentToast: (n: number | null) => n === null ? 'Odesláno do výzkumu. Úpravy je potřeba potvrdit ve výzkumu.'
             : `Odesláno do výzkumu, ${nCs(n, 'změna', 'změny', 'změn')}. Ve výzkumu je potřeba je potvrdit.`,
+        /** Files taken off here that the research still has: its sends only add for now. */
+        removalsWait: (n: number) => `Odebrání ${n} ${n === 1 ? 'souboru' : 'souborů'} zatím čeká: některé soubory stromu tu nejsou načtené. Odešle se, až tu budou.`,
         writtenToast: (n: number) => `Zapsáno ve výzkumu, ${syncChangesCs(n)}.`,
         nothingToast: 'Není co poslat. Výzkum má stejný strom.',
         nothingTakenToast: 'Výzkum z tohoto poslání nic nového nepřevzal.',
@@ -35653,6 +35657,8 @@ const stringsDE: StringsType = {
         openResearch: 'Forschung öffnen',
         sentToast: (n: number | null) => n === null ? 'An die Forschung gesendet. Die Änderungen in der Forschung bestätigen.'
             : `An die Forschung gesendet, ${nDe(n, 'Änderung', 'Änderungen')}. In der Forschung bestätigen.`,
+        /** Files taken off here that the research still has: its sends only add for now. */
+        removalsWait: (n: number) => `Das Entfernen von ${n} ${n === 1 ? 'Datei' : 'Dateien'} wartet: Einige Dateien des Stammbaums sind hier nicht geladen. Es wird gesendet, sobald sie da sind.`,
         writtenToast: (n: number) => `In die Forschung geschrieben, ${syncChangesDe(n)}.`,
         nothingToast: 'Nichts zu senden. Die Forschung hat denselben Stammbaum.',
         nothingTakenToast: 'Die Forschung hat aus dieser Sendung nichts Neues übernommen.',

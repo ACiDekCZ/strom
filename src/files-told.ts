@@ -16,11 +16,11 @@
 import { placeKey } from './media.js';
 import { fnvHash, imageToken } from './image-meta.js';
 import { isPendingImageUrl } from './research-image-refs.js';
-import type { Attachment, HouseUserData, StromData } from './types.js';
+import type { Attachment, HouseUserData, PartnershipId, PersonId, StromData } from './types.js';
 
 /**
  * `<file id>|<place>` (the file itself: `<file id>|`), `<file id>|~title` (~note, ~date, ~kind, ~name, ~data),
- * `~h|<house>|<what>`, `~l|<list>`, `~v|<view>`, `~d|<ready-made list deleted>` → what the research has of it as last
+ * `~p|<person>` a portrait, `~u|<couple>` a couple's photo (once a step put it on or took it off), `~h|<house>|<what>`, `~l|<list>`, `~v|<view>`, `~d|<ready-made list deleted>` → what the research has of it as last
  * told: `false` nothing, `true` it has it, a string the token of the value it has.
  */
 export type FilesTold = Record<string, boolean | string>;
@@ -31,7 +31,7 @@ export const FILES_TOLD_KEY_MAX = 300;
 /** The longest token kept (valueToken). */
 export const FILES_TOLD_VALUE_MAX = 40;
 
-type Told = Pick<StromData, 'media' | 'houses' | 'personLists' | 'personListsDropped' | 'tableViews'>;
+type Told = Pick<StromData, 'media' | 'houses' | 'personLists' | 'personListsDropped' | 'tableViews'> & Partial<Pick<StromData, 'persons' | 'partnerships'>>;
 
 /** `file`: where a file is and what is in it; `text`: its title, name, note, kind or date; `house`: what was said of a house; `list`: a list or a saved view. */
 export type ToldKind = 'file' | 'text' | 'house' | 'list';
@@ -81,8 +81,26 @@ function houseThings(out: Map<string, Value>, id: string, h: HouseUserData): voi
     for (const e of h.revealInOutputs ?? []) out.set(`~h|${id}|reveal ${e}`, null);
 }
 
+/** The portraits and couples' photos of the tree: only that one is there (which picture, the fingerprint tells). */
+function photosOf(data: Told): string[] {
+    return [...Object.entries(data.persons ?? {}).filter(([, p]) => p?.photo).map(([id]) => `~p|${id}`),
+        ...Object.entries(data.partnerships ?? {}).filter(([, u]) => u?.photo).map(([id]) => `~u|${id}`)];
+}
+
+/**
+ * Those a step put on or took off a person or a couple. The fingerprint tells it too, but after a send that only adds it
+ * is the sent one, though the research still has the photo taken off (1223). One gone with its person is told by that.
+ */
+function photosChanged(before: Told, after: Told): [string, boolean][] {
+    if (before.persons === after.persons && before.partnerships === after.partnerships) return [];
+    const was = new Set(photosOf(before)), now = new Set(photosOf(after));
+    const there = (k: string) => !!(k.startsWith('~p|') ? after.persons?.[k.slice(3) as PersonId] : after.partnerships?.[k.slice(3) as PartnershipId]);
+    return [...[...now].filter(k => !was.has(k)).map((k): [string, boolean] => [k, false]),
+        ...[...was].filter(k => !now.has(k) && there(k)).map((k): [string, boolean] => [k, true])];
+}
+
 function thingsOf(data: Told): Map<string, Value> {
-    const out = new Map<string, Value>();
+    const out = new Map<string, Value>(photosOf(data).map(k => [k, null]));
     for (const [id, a] of Object.entries(data.media ?? {})) {
         if (!a) continue;
         out.set(`${id}|`, null);
@@ -112,13 +130,14 @@ const fileOf = (key: string): string => (key.startsWith('~') || key.endsWith('|'
 
 /** `told` with what a person's step from `before` to `after` changed; the same object when nothing. `files`: the research has the tree's files. */
 export function noteFilesChanged(told: FilesTold | undefined, before: Told, after: Told, files = true): FilesTold | undefined {
-    if (before.media === after.media && before.houses === after.houses && before.personLists === after.personLists
+    const photos = photosChanged(before, after).filter(([k, had]) => told?.[k] === undefined && (files || !had));
+    if (!photos.length && before.media === after.media && before.houses === after.houses && before.personLists === after.personLists
         && before.personListsDropped === after.personListsDropped && before.tableViews === after.tableViews) return told;
     const was = thingsOf(before);
     const now = thingsOf(after);
-    const add: [string, boolean | string][] = [];
+    const add: [string, boolean | string][] = [...photos];
     for (const k of new Set([...was.keys(), ...now.keys()])) {
-        if (told?.[k] !== undefined || k.length > FILES_TOLD_KEY_MAX) continue;
+        if (told?.[k] !== undefined || k.length > FILES_TOLD_KEY_MAX || /^~[pu]\|/.test(k)) continue;
         const a = was.get(k), b = now.get(k);
         if (a !== undefined && b !== undefined && same(a, b)) continue;
         const kind = toldKind(k), file = fileOf(k);
@@ -152,6 +171,12 @@ export function toldDifferences(told: FilesTold | undefined, data: Told, kinds: 
         if (how && (how === 'off' ? kinds.off : kinds.put).includes(toldKind(key))) out.push({ key, how });
     }
     return out;
+}
+
+/** How many files (attachments, portraits, couples' photos) were taken off here, whole or off one of their places, and the research was not told. */
+export function filesTakenOff(told: FilesTold | undefined, data: Told): number {
+    const off = toldDifferences(told, data, { put: [], off: ['file'] });
+    return new Set(off.map(d => (d.key.startsWith('~') ? d.key : d.key.slice(0, d.key.indexOf('|'))))).size;
 }
 
 /**

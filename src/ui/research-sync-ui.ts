@@ -98,7 +98,7 @@ import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHold
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend, type WaitingToSend } from '../image-loads.js';
 import { tellSharedNumber } from '../shared-number.js';
-import { filesToldAfterSend, toldDifferences, toldKind, type ToldKind, type ToldKinds } from '../files-told.js';
+import { filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -2316,6 +2316,22 @@ export const researchSyncMethods = uiModule({
         return !w.unknown && TreeManager.researchFilesLost(treeId, data, w.pending).length ? { ...w, unknown: true } : w;
     },
 
+    /**
+     * How many files taken off here the next send leaves in the research: it only adds while others of the tree are not
+     * loaded here (or cannot be named), and takes the removal once they are (1223). 0: nothing waits so.
+     */
+    researchRemovalsWaiting(treeId: TreeId, link: ResearchLink, data: StromData | null | undefined): number {
+        const told = data ? researchAutoState(treeId).filesTold : undefined;
+        const features = this.researchStatusOf(link.id)?.features;
+        // A research that does not keep the tree's files is said on its own (olderMedia).
+        if (!data || !told || !features?.includes(MEDIA_APP_FEATURE)) return 0;
+        if (this.researchSendDeclaresMediaFor(treeId, link)) {
+            const waiting = this.researchFilesWaiting(treeId, data);
+            if (!waiting.unknown && (!waiting.pending.length || features.includes(SYNC_MEDIA_REF_FEATURE))) return 0;
+        }
+        return filesTakenOff(told, data);
+    },
+
     /** Files of the open tree missing though nobody took them off: found in the research again, while it answers (not at every look). */
     async researchCheckFiles(treeId: TreeId, link: ResearchLink): Promise<void> {
         const data = DataManager.getDataFor(treeId);
@@ -2323,6 +2339,16 @@ export const researchSyncMethods = uiModule({
         if (Date.now() - (filesCheckedAt.get(treeId) ?? -Infinity) < FILES_CHECK_MS) return;
         filesCheckedAt.set(treeId, Date.now());
         if (await this.researchRepairFiles(treeId)) this.refreshResearchSyncUi();
+    },
+
+    /** Before a send: files missing here that nobody took off, looked for in the research. True when it was asked (not answered in time: the send only adds). */
+    async researchFilesFirst(treeId: TreeId, link: ResearchLink, byHand: boolean): Promise<boolean> {
+        const data = DataManager.getDataFor(treeId);
+        if (!data || !this.researchSendDeclaresMediaFor(treeId, link) || !this.researchFilesWaiting(treeId, data).unknown
+            || (!byHand && Date.now() - (filesCheckedAt.get(treeId) ?? -Infinity) < FILES_CHECK_MS)) return false;
+        filesCheckedAt.set(treeId, Date.now());
+        await waitAtMost(this.researchRepairFiles(treeId), FILES_CHECK_WAIT_MS);
+        return true;
     },
 
     /** The tree's files have not reached its research's archive yet, or one added, changed or taken off was not told there (spec 108 K2.7, researchMediaFirstSendDue). */
@@ -2490,6 +2516,9 @@ export const researchSyncMethods = uiModule({
         if (!opts.previewed && !opts.undoAgain && !opts.thenLoad && researchSendMode(link) !== 'off'
             && (link.previewDue || !researchSendPreviewSkipped(treeId))) {
             hand?.ctl.step(strings.busy.sendList);
+            // Files missing here that nobody took off: looked for first, so the list says what really goes (1223).
+            await this.researchFilesFirst(treeId, link, true);
+            if (DataManager.getCurrentTreeId() !== treeId) return;
             const list = await this.researchChangesReady();
             const fps = this.researchSyncFingerprints(treeId, link);
             const waiting = (!fps.matchesBase && fps.current !== link.sent?.fingerprint) || this.researchUntold(treeId, link, DataManager.getData(), true);
@@ -2585,11 +2614,7 @@ export const researchSyncMethods = uiModule({
         const bridge = parseLiveBridge(storedResearchBridge(link.id)?.base);
         if (!data || !bridge) return;
         // Files missing here that nobody took off (1222): waited for first, so this send names them as those still on their way.
-        if (active && !opts.keepalive && this.researchSendDeclaresMediaFor(treeId, link) && this.researchFilesWaiting(treeId, data).unknown
-            && !(opts.auto && Date.now() - (filesCheckedAt.get(treeId) ?? -Infinity) < FILES_CHECK_MS)) {
-            filesCheckedAt.set(treeId, Date.now());
-            // Not answered in time: this send only adds, the files come when it is.
-            await waitAtMost(this.researchRepairFiles(treeId), FILES_CHECK_WAIT_MS);
+        if (active && !opts.keepalive && await this.researchFilesFirst(treeId, link, !opts.auto)) {
             if (sendingTree) return;
             if (DataManager.getCurrentTreeId() !== treeId) return this.postResearchSendNow(treeId, opts);
             data = DataManager.getData();
@@ -2825,6 +2850,8 @@ export const researchSyncMethods = uiModule({
         // when it said so). A step made since it left stays due.
         /** The lists and saved views it told: the research keeps them beside its changes and never counts them. */
         let listsTold = 0;
+        /** Files taken off here that stay in the research after this send (it only added, 1223). */
+        let filesWait = 0;
         if (res.ok && reply.ok && whole && researchAutoState(treeId).filesTold) {
             const kinds = this.researchToldKinds(treeId, link);
             const now = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : whole;
@@ -2832,6 +2859,7 @@ export const researchSyncMethods = uiModule({
             const lists = (of: readonly ToldKind[]) => of.filter(k => k === 'list');
             listsTold = toldDifferences(researchAutoState(treeId).filesTold, whole, { put: lists(kinds.put), off: lists(off) }).length;
             patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole, now, { put: kinds.put, off }) });
+            if (!declaresMedia && this.researchStatusOf(link.id)?.features?.includes(MEDIA_APP_FEATURE)) filesWait = filesTakenOff(researchAutoState(treeId).filesTold, whole);
         }
         // The tree's files went with it, said so: its research's archive has them (spec 108 K2.7).
         if (res.ok && reply.ok && declaresMedia) {
@@ -3043,7 +3071,7 @@ export const researchSyncMethods = uiModule({
             }
             // This send itself was written: remembered and its conflicts told like any write (nothing loads —
             // the copy and the research differ by the send taken back).
-            if (written && reply.changes !== 0) await this.researchAfterWrite(treeId, sent, known);
+            if (written && reply.changes !== 0) await this.researchAfterWrite(treeId, sent, known, filesWait);
             settleHandSend(treeId);
             await this.tellResearchRemovedAsks(treeId, !!opts.auto);
             return;
@@ -3063,7 +3091,7 @@ export const researchSyncMethods = uiModule({
             // What it named as not taken was told above ("The research did not take N changes"), never "nothing new".
             // Nothing new, since what is deleted here waits there for a decision, or was decided to stay: that said.
             const why = [deletedSaid?.waiting.length ? `${s.asksToDecide(deletedSaid.waiting.length)}.` : '',
-                deletedSaid?.kept.length ? `${s.goneKeptN(deletedSaid.kept.length)}.` : ''].filter(Boolean).join(' ');
+                deletedSaid?.kept.length ? `${s.goneKeptN(deletedSaid.kept.length)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
             // A list or a saved view it keeps is written, though not among the changes it counts (1222).
             const lists = notWrittenCount === 0 && listsTold > 0 ? s.writtenToast(listsTold) : '';
             if (!opts.auto && !nwReply.notTaken) {
@@ -3077,13 +3105,14 @@ export const researchSyncMethods = uiModule({
             // A write that left conflicts never loads after itself: told as any write (the note, the
             // conflicts), its version waits for the user — it holds the research's values in place of theirs.
             // Nor one that left changes unwritten: loading would drop them here without a word (V-J).
+            // Nor one that left files taken off here in the research: they would come back (1223).
             // Nor one that asks whether a person comes back or goes: its version would decide it here unasked.
-            if (opts.thenLoad && active && !((reply.conflicts ?? 0) > 0) && notWrittenCount === 0 && !personAsks.length) {
+            if (opts.thenLoad && active && !((reply.conflicts ?? 0) > 0) && notWrittenCount === 0 && !personAsks.length && !filesWait) {
                 patchResearchAutoState(treeId, { lastWritten: { at: now, changes: writtenOf(changes, askedN), conflicts: 0, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sentFp } });
                 if (!opts.auto) this.showToast(s.writtenToast(changes ?? 0), 6000);
                 await this.researchLoadNewer({ afterSend: true });
             } else {
-                await this.researchAfterWrite(treeId, sent, known);
+                await this.researchAfterWrite(treeId, sent, known, filesWait);
             }
             settleHandSend(treeId);
             await this.tellResearchRemovedAsks(treeId, !!opts.auto);
@@ -3091,7 +3120,7 @@ export const researchSyncMethods = uiModule({
             if (!opts.auto) this.showToast(strings.sync.markWriting, 4000);
         } else if (!opts.auto) {
             const open = this.researchLinkAvailable('open') ? researchSchemeUrl('open', { tree: link.id }, announcedResearchScheme()) : null;
-            this.showToast(s.sentToast(reply.changes), 6000, open
+            this.showToast([s.sentToast(reply.changes), filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' '), filesWait ? 10000 : 6000, open
                 ? { action: { label: s.openResearch, run: () => this.launchResearchLink(open), ...researchLinkFlags(open) } } : {});
         }
         // Written, but some changes it could not write and skipped (1.12): said in this app's words
@@ -3109,7 +3138,7 @@ export const researchSyncMethods = uiModule({
      * it left (by hand: a toast; by itself: the note under the mark, for new
      * ones only). Its new version is not loaded: only when the user asks.
      */
-    async researchAfterWrite(treeId: TreeId, sent: ResearchSend, known?: KnownConflicts): Promise<void> {
+    async researchAfterWrite(treeId: TreeId, sent: ResearchSend, known?: KnownConflicts, filesWait = 0): Promise<void> {
         const at = sent.closedAt ?? new Date().toISOString();
         // A question about something deleted is counted in the research's changes; nothing of it is written yet.
         const asks = known?.asks ?? 0;
@@ -3142,7 +3171,7 @@ export const researchSyncMethods = uiModule({
         }
         const s = strings.sync;
         if (sent.manual && sent.changes !== 0) patchResearchAutoState(treeId, { manualWrites: (researchAutoState(treeId).manualWrites ?? 0) + 1 });
-        const asked = asks > 0 ? `${s.asksToDecide(asks)}.` : '';
+        const asked = [asks > 0 ? `${s.asksToDecide(asks)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
         if (sent.manual) {
             if (conflicts > 0) {
                 const devices = this.researchConflictsDevices(treeId, known?.ids ?? []);
@@ -3158,7 +3187,9 @@ export const researchSyncMethods = uiModule({
             } else if (sent.changes !== 0 && toldNotWritten !== sent.fingerprint) {
                 // (0 written: nothing to say here — what was left out or skipped is told on its own;
                 // "Written N, not written M" said it already.)
-                this.showToast(s.writtenToast(sent.changes ?? 0), 6000);
+                this.showToast([s.writtenToast(sent.changes ?? 0), asked].filter(Boolean).join(' '), filesWait ? 10000 : 6000);
+            } else if (filesWait) {
+                this.showToast(asked, 10000);
             }
         } else if (conflicts > 0) {
             this.showResearchConflictNote(conflicts, persons, this.researchConflictsDevices(treeId, known?.ids ?? []));

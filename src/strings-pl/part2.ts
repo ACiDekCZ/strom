@@ -554,6 +554,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         openResearch: 'Otwórz badanie',
         sentToast: (n: number | null) => n === null ? 'Wysłano do badania. Zmiany wymagają potwierdzenia w badaniu.'
             : `Wysłano do badania, ${syncChangesPl(n)}. Wymagają potwierdzenia w badaniu.`,
+        removalsWait: (n: number) => `Usunięcie ${n} ${n === 1 ? 'pliku' : 'plików'} czeka: niektóre pliki drzewa nie są tu wczytane. Zostanie wysłane, gdy się pojawią.`,
         writtenToast: (n: number) => `Zapisano w badaniu, ${syncChangesPl(n)}.`,
         nothingToast: 'Nie ma czego wysłać. Badanie ma to samo drzewo.',
         /** A send the research took nothing from (its tree may be ahead): never "the same tree". */

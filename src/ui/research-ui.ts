@@ -3436,7 +3436,7 @@ export const researchUiMethods = uiModule({
             // same tree under a new head is only taken: nothing here goes.)
             const untold = !changed && !!previous && !!existing.research && !opts.force && opts.afterSend !== existing.id
                 && researchSendMode(existing.research) !== 'off' && this.researchSyncCapable(existing.research.id)
-                && this.researchUntold(existing.id, existing.research, previous, true);
+                && (this.researchUntold(existing.id, existing.research, previous, true) || this.researchRemovalsWaiting(existing.id, existing.research, previous) > 0);
             if (untold && lost === 0 && opts.takeSame && !opts.quiet && source.treeId
                 && this.researchTakeSameVersion(existing.id, previous!, data, research, source, opts.head || source.head || '', includeImages, knowsTitles)) return existing.id;
             const edited = changed || untold;
@@ -4747,10 +4747,18 @@ export const researchUiMethods = uiModule({
         const pending = waits();
         const lost = TreeManager.researchFilesLost(treeId, now, pending);
         const found = lost.length ? findLostFiles({ research: researchVersionStandIns(got.text, now), data: now, files: TreeManager.researchFilesHeld(treeId), lost,
-            told: researchAutoState(treeId).filesTold, waiting: pending, shas }) : { pending: [], kept: {} };
+            told: researchAutoState(treeId).filesTold, waiting: pending, shas, names: sha => got.text.toLowerCase().includes(sha) }) : { pending: [], named: [], kept: {} };
         const all = [...pending, ...found.pending];
+        // Those it gives no copy of are the tree's again by their name, as a load would have them: no step of the user's,
+        // and the sends say every file again (a file taken off beside them goes, 1223).
+        if (found.named.length) {
+            DataManager.noteImageLoadStart(treeId, 'all');
+            const back = new Set(DataManager.writeArrivedImages(treeId, found.named) ?? []);
+            for (const { entry } of found.named) if (!back.has(entry.key)) found.kept[entry.key] = entry.ref.sha;
+            if (back.size) void DataManager.storeArrivedImages(treeId);
+        }
         TreeManager.setResearchFiles(treeId, now, all, found.kept);
-        console.info('Files missing in the tree compared with its research', { found: found.pending.length, kept: Object.keys(found.kept).length, waiting: pending.length });
+        console.info('Files missing in the tree compared with its research', { found: found.pending.length, named: found.named.length, kept: Object.keys(found.kept).length, waiting: pending.length });
         if (found.pending.length) this.researchLoadImagesLater(treeId, link.id, all, { url: imagesUrlOf(bridge.ged), history: 'all' }, null);
         return true;
     },

@@ -9,12 +9,13 @@
  */
 
 import { convertToStrom, parseGedcom } from './ged-parser.js';
-import { takePendingImages, type FieldKey, type PendingImage } from './image-loads.js';
+import { takePendingImages, type FieldKey, type ImageFill, type PendingImage } from './image-loads.js';
 import { placeKey, treeMedia } from './media.js';
 import { knownSha } from './research-media-ref.js';
 import { findImageRefs } from './research-image-refs.js';
 import { stabilizeIds } from './research-link.js';
 import type { FilesTold } from './files-told.js';
+import { ORIGINAL_ONLY_DATA_URL } from './validation.js';
 import type { Attachment, MediaPlace, PartnershipId, PersonId, PortraitSource, StromData } from './types.js';
 
 /** A file's place in the tree (image-loads.ts FieldKey, never a source's crop) → the hash of its image, '' when not known. */
@@ -43,7 +44,7 @@ export function researchFilesOf(data: StromData, pending: readonly PendingImage[
     const out: ResearchFiles = {};
     for (const p of Object.values(data.persons ?? {})) if (p?.photo) out[`person:${p.id}:photo`] = knownSha(p.photo) ?? '';
     for (const u of Object.values(data.partnerships ?? {})) if (u?.photo) out[`union:${u.id}:photo`] = knownSha(u.photo) ?? '';
-    for (const a of treeMedia(data)) out[`media:${a.id}`] = (!a.originalOnly && a.dataUrl ? knownSha(a.dataUrl) : undefined) ?? '';
+    for (const a of treeMedia(data)) out[`media:${a.id}`] = (a.originalOnly ? a.original?.sha256?.toLowerCase() : a.dataUrl ? knownSha(a.dataUrl) : undefined) ?? '';
     for (const p of pending) if (isFile(p.key)) out[p.key] = p.ref.sha.toLowerCase();
     return out;
 }
@@ -59,10 +60,18 @@ export function missingFiles(files: ResearchFiles, data: StromData): ResearchFil
     return Object.fromEntries(Object.entries(files).filter(([key]) => !valueAt(data, key) && !ownerGone(data, key)));
 }
 
-/** `data` without the attachments of `keys`: a comparison with it says nothing of them. */
+/** `data` without the files of `keys` (attachments, portraits, couples' photos): a comparison with it says nothing of them. */
 export function withoutFiles(data: StromData, keys: readonly string[]): StromData {
-    const ids = new Set(keys.filter(k => k.startsWith('media:')).map(k => k.slice('media:'.length)));
-    return ids.size && data.media ? { ...data, media: Object.fromEntries(Object.entries(data.media).filter(([id]) => !ids.has(id))) } : data;
+    const of = (kind: string, end = ''): Set<string> => new Set(keys.filter(k => k.startsWith(`${kind}:`) && k.endsWith(end)).map(k => k.slice(kind.length + 1, k.length - end.length)));
+    const ids = of('media'), persons = of('person', ':photo'), couples = of('union', ':photo');
+    const bare = <T extends { photo?: string }>(all: Record<string, T>, off: Set<string>): Record<string, T> =>
+        Object.fromEntries(Object.entries(all).map(([id, x]) => [id, off.has(id) ? { ...x, photo: undefined } : x]));
+    return {
+        ...data,
+        ...(ids.size && data.media ? { media: Object.fromEntries(Object.entries(data.media).filter(([id]) => !ids.has(id))) } : {}),
+        ...(persons.size ? { persons: bare(data.persons, persons) } : {}),
+        ...(couples.size ? { partnerships: bare(data.partnerships, couples) } : {}),
+    };
 }
 
 /** The files of `files` that `data` neither has nor waits for: nobody took them off, they are lost. */
@@ -94,7 +103,9 @@ const ownerOf = (place: string): string => place.split(':').slice(0, 2).join(':'
 export interface FoundFiles {
     /** Those the research gives: to be asked for as any image still on its way, in their old place. */
     pending: PendingImage[];
-    /** Those it has but gives no copy of (a PDF named alone), or has in another form: expected on, the tree's sends only add. */
+    /** Those it has but gives no copy of (a PDF named alone): put back as a load of the version has them, named by their original (1223). */
+    named: ImageFill[];
+    /** Those it has in another form, or a portrait it only names: expected on, the tree's sends only add. */
     kept: ResearchFiles;
 }
 
@@ -105,10 +116,11 @@ export interface FoundFiles {
  * — only those come back, in their old place; 'unknown' for a tree of an older
  * app: what a step here is known to have taken off (`told`) stays off, the
  * rest counts as lost. `shas`: the hashes of the tree's images. One in
- * neither list the research does not have.
+ * neither list the research does not have. `names`: does the version's file say this hash anywhere.
  */
 export function findLostFiles(o: { research: StromData; data: StromData; files: ResearchFiles | null; lost: readonly FieldKey[] | 'unknown';
-    told: FilesTold | undefined; waiting: readonly PendingImage[]; shas: ReadonlyMap<string, string> }): FoundFiles {
+    told: FilesTold | undefined; waiting: readonly PendingImage[]; shas: ReadonlyMap<string, string>;
+    names?: (sha: string) => boolean }): FoundFiles {
     const { data, lost } = o;
     const files = o.files ?? {};
     const shaOf = (p: PendingImage): string => p.ref.sha.toLowerCase();
@@ -125,8 +137,10 @@ export function findLostFiles(o: { research: StromData; data: StromData; files: 
     const ids = new Map<string, string>();
     /** The version's files the tree has not; `alone`: one the research gives no copy of. */
     let missing: Array<{ p: PendingImage; media: Attachment; alone: boolean }> = [];
+    const order = Object.keys(o.research.media ?? {});
     const alone = treeMedia(o.research).filter(a => a.originalOnly && originalOf(a))
-        .map((a): PendingImage => ({ key: `media:${a.id}`, ref: { sha: originalOf(a) } as PendingImage['ref'], owner: { personIds: [], mediaId: a.id }, media: a }));
+        .map((a): PendingImage => ({ key: `media:${a.id}`, ref: { sha: originalOf(a) } as PendingImage['ref'], owner: { personIds: [], mediaId: a.id }, media: a,
+            mediaAfter: order.slice(0, order.indexOf(a.id!)) }));
     for (const p of [...version, ...alone]) {
         if (!p.media?.id) continue;
         const id = here.get(shaOf(p)) ?? here.get(originalOf(p.media));
@@ -135,12 +149,14 @@ export function findLostFiles(o: { research: StromData; data: StromData; files: 
         else if (places.length) missing.push({ p, media: { ...p.media, places }, alone: alone.includes(p) });
     }
     const out: PendingImage[] = [];
+    const named: ImageFill[] = [];
     const kept: ResearchFiles = {};
     const take = (m: (typeof missing)[number], key: string): void => {
         const id = key.slice('media:'.length);
         ids.set(m.media.id!, id);
-        if (m.alone) kept[key] = shaOf(m.p);
-        else out.push({ ...m.p, key, media: { ...m.media, id }, owner: { ...m.p.owner, mediaId: id } });
+        const entry: PendingImage = { ...m.p, key, media: { ...m.media, id }, owner: { ...m.p.owner, mediaId: id } };
+        if (m.alone) named.push({ entry, url: ORIGINAL_ONLY_DATA_URL });
+        else out.push(entry);
         missing = missing.filter(x => x !== m);
     };
     const gone = new Set(lost === 'unknown' ? [] : lost.filter(k => k.startsWith('media:')));
@@ -149,6 +165,10 @@ export function findLostFiles(o: { research: StromData; data: StromData; files: 
         if (!m) continue;
         gone.delete(key);
         take(m, key);
+    }
+    // A portrait or a couple's photo the version only names (nothing to ask for): never lost for good, never sent as taken away.
+    if (lost !== 'unknown') for (const key of lost) {
+        if (!key.startsWith('media:') && files[key] && !photos.some(p => p.key === key) && o.names?.(files[key])) kept[key] = files[key];
     }
     // The files steps here took off, by whose they were (their ids name nothing in the version): as many taken off
     // there as are missing are those. Some of them lost too: not known which, none is taken off.
@@ -175,6 +195,7 @@ export function findLostFiles(o: { research: StromData; data: StromData; files: 
     };
     return {
         pending: [...photos, ...out].map(p => (p.portraits ? { ...p, portraits: p.portraits.map(a => (a.source ? { ...a, source: source(a.source) } : a)) } : p)),
+        named,
         kept,
     };
 }

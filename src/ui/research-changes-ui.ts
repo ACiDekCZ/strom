@@ -48,7 +48,8 @@ import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-th
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { personInitials } from '../initials.js';
-import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT } from '../image-loads.js';
+import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, pendingFromNotes } from '../image-loads.js';
+import { withoutFiles } from '../research-files.js';
 
 const PANEL_ID = 'research-changes-panel';
 /** The fingerprint the kept copy stands for (the tie's base, or the written send's). */
@@ -80,6 +81,8 @@ let memo: { treeId: string; key: string; list: PersonChange[]; gone: DeletedThin
 let baseRefsRead: { treeId: string; refs: Set<string> } | null = null;
 /** Counts the panel's closes: an open waiting for the copy goes on only while nothing closed or opened it meanwhile. */
 let panelSeq = 0;
+/** The research's version `of` without the files missing here that nobody took off (`keys`). */
+let lostMemo: { of: StromData; keys: string; base: StromData } | null = null;
 /** The changes beyond the people, against the base they were told from. */
 let otherMemo: { base: StromData; key: string; other: OtherChanges } | null = null;
 /** The changes beyond the people when the open tree is in step with the research: none. */
@@ -922,7 +925,21 @@ export const researchChangesMethods = uiModule({
         const base = undone ? prevCopy!.base : copy.base;
         if (!undone && (!copy.base || !copy.fp || (copy.fp !== link.fingerprint && copy.fp !== written))) return null;
         if (!base) return null;
-        return { treeId, base, key: `${undone ? 'u' : 'c'}:${fps.current}${told ? `:${told}` : ''}` };
+        // Files missing here that nobody took off stay in the research: never told as taken away (1223).
+        const lost = this.researchLostOf(treeId, base);
+        if (lost.length && (lostMemo?.of !== base || lostMemo.keys !== lost.join('\n'))) lostMemo = { of: base, keys: lost.join('\n'), base: withoutFiles(base, lost) };
+        return { treeId, base: lost.length ? lostMemo!.base : base,
+            key: `${undone ? 'u' : 'c'}:${fps.current}${told ? `:${told}` : ''}${lost.length ? `:lost ${lostMemo!.keys}` : ''}` };
+    },
+
+    /** The files of the research's version `base` that the open tree lacks though nobody took them off. */
+    researchLostOf(treeId: TreeId, base: StromData): string[] {
+        const data = DataManager.getData();
+        const lost = TreeManager.researchFilesLost(treeId, data, pendingFromNotes(data, TreeManager.getTreeMetadata(treeId)?.pendingImages));
+        if (lost !== 'unknown') return lost;
+        // A tree of an older app: nothing says which, so all but those a step is known to have taken off.
+        const told = researchAutoState(treeId).filesTold;
+        return Object.keys(base.media ?? {}).filter(id => !data.media?.[id] && told?.[`${id}|`] !== true).map(id => `media:${id}`);
     },
 
     /** As researchChangesNow, waiting for the copy to load when it is not yet. */
@@ -1149,6 +1166,7 @@ export const researchChangesMethods = uiModule({
         let foot = '';
         let footPair = false;
         let notWrittenHtml = '';
+        let filesWaitHtml = '';
         let writtenHead = '';
         let moreWritten = 0;
         let moreWrittenPeople = true;
@@ -1320,7 +1338,10 @@ export const researchChangesMethods = uiModule({
             inexact = !toldN && previewInexact(now, other, { inexact: opts.inexact, inStep: inStep || !!held });
             // Nothing to send (a tree just taken from the research, unchanged): said so, and no Send.
             const nothing = !held && previewNothing(now, other, inStep, opts);
-            sub = nothing ? c.nothingToSend : inexact ? c.changedSince(clock(since)) : autoSoon ? c.willSendAutoSub(n, o) : c.willSendSub(n, o, inStep ? '' : clock(since));
+            // Files taken off here that a send leaves in the research for now: said, never "in step" (1223).
+            const filesWait = this.researchRemovalsWaiting(ctx.treeId, ctx.link, data);
+            if (filesWait && !nothing) filesWaitHtml = `<p class="research-changes-inexact" data-note="files">${esc(strings.sync.removalsWait(filesWait))}</p>`;
+            sub = nothing ? (filesWait ? strings.sync.removalsWait(filesWait) : c.nothingToSend) : inexact ? c.changedSince(clock(since)) : autoSoon ? c.willSendAutoSub(n, o) : c.willSendSub(n, o, inStep ? '' : clock(since));
             footPair = !nothing && !(auto && !opts.confirm);
             foot = nothing
                 ? `<button type="button" class="secondary btn-sm" data-act="close">${esc(strings.buttons.close)}</button>`
@@ -1432,6 +1453,7 @@ export const researchChangesMethods = uiModule({
             const others = sourceRows.length + coupleRows.length + placesRow.length + variantsRow.length + lineageRows.length + houseRows.length + listRows.length;
             const counts = sendCounts(list, other);
             bodyHtml = (inexact ? `<p class="research-changes-inexact">${esc(c.inexact)}</p>` : '')
+                + filesWaitHtml
                 + notWrittenHtml
                 + section('persons', others || notWrittenHtml ? c.sectionPersons(counts.persons) : '', list.map(ch => () => personRow(ch)))
                 + section('sources', c.sectionSources(counts.sources), sourceRows)

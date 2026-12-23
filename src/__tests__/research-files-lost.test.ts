@@ -57,10 +57,12 @@ import { saveResearchCopy } from '../research-copy.js';
 import { RESEARCH_COPY_FP_KEY } from '../storage-keys.js';
 import { contentFingerprint, researchMediaKeys } from '../research-link.js';
 import { forgetMediaRefMemory } from '../research-media-ref.js';
-import { missingFiles } from '../research-files.js';
+import { missingFiles, withoutFiles } from '../research-files.js';
+import { diffByPerson, diffOther } from '../research-changes.js';
 import { TreeRenderer } from '../renderer.js';
 import { imageLoads, resetImageLoads } from '../image-loads.js';
 import { patchResearchAutoState, researchAutoState } from '../research-device.js';
+import { strings } from '../strings.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import type { SnapshotResearchBase } from '../snapshots.js';
 import type { StromData, TreeId, TreeMetadata, ResearchLink, PersonId } from '../types.js';
@@ -113,6 +115,7 @@ let gets = 0;
 
 const FEATURES = ['media.app', 'app.records', 'sync.mediaRef', 'media.known', 'ged.imagesByHash'];
 let head = 'aaaa1111';
+const toast = vi.fn((_text: string) => undefined);
 type Page = typeof researchSyncMethods & typeof researchUiMethods;
 function page(): Page {
     return Object.assign(Object.create(null), researchChangesMethods, researchSyncMethods, {
@@ -122,7 +125,7 @@ function page(): Page {
         askResearchBridge: async () => ({ head }), researchBridgeVersion: () => '1.45.0', researchStatusOf: () => ({ features: FEATURES, head }),
         researchHeld: () => null, researchLinkAvailable: () => false, researchNoteSending: () => undefined, researchConnectionNote: () => null,
         researchUndoneConflicts: () => 0, maybeAskResearchSendMode: () => undefined, scheduleResearchAutoSend: () => undefined,
-        refreshResearchSyncUi: () => undefined, showToast: vi.fn(), tellResearchAutoStopped: vi.fn(),
+        refreshResearchSyncUi: () => undefined, showToast: toast, tellResearchAutoStopped: vi.fn(),
     }) as unknown as Page;
 }
 
@@ -200,6 +203,7 @@ function gedOf(data: StromData, alone: number[] = []): string {
 beforeEach(() => {
     stores.clear();
     posts = [];
+    toast.mockClear();
     gets = 0;
     head = 'aaaa1111';
     backup = null;
@@ -298,17 +302,105 @@ describe('a file nobody took off is never sent as taken away (1222)', () => {
     });
 });
 
-describe('a file the research has and gives no copy of (1222)', () => {
+describe('a file the research has and gives no copy of (1222, 1223)', () => {
+    const named = () => Object.values(DataManager.getData().media ?? {}).filter(a => a.originalOnly);
+
     for (const known of [true, false]) {
-        it(`${known ? 'lost here' : 'missing in a tree of an older app'}: never sent as taken away, the send only adds`, async () => {
+        it(`${known ? 'lost here' : 'missing in a tree of an older app'}: it is the tree's again by its name, never sent as taken away`, async () => {
             ged = gedOf(tree(), [15]);
             await start(without(noM5), known ? tree() : null);
+            const fp = contentFingerprint(DataManager.getData());
             for (let i = 0; i < 2; i++) {
                 edit();
-                expect(declared(await send())).toBe(false);
+                const p = await send();
+                expect(declared(p)).toBe(true);
+                expect(carried(p)).toEqual(EVERY);
             }
+            expect(named().map(a => [a.name, a.original?.sha256, a.places])).toEqual([['scan-5.jpg', sha(15), [{ personId: 'r5' }]]]);
+            // No change of the user's: nothing to tell the research of it.
+            DataManager.updatePerson('r7' as PersonId, { birthPlace: '' } as never);
+            expect(contentFingerprint(DataManager.getData())).toBe(fp);
+            expect(researchAutoState(LINKED).filesTold).toBeUndefined();
+            await reload();
+            expect(named()).toHaveLength(1);
         });
     }
+
+    it('another file, a portrait and a couple\'s photo taken off beside it, and an edit: all of it goes, the named one stays', async () => {
+        ged = gedOf(tree(), [15]);
+        await start(without(noM5), tree());
+        DataManager.removeMedia('m6' as never);
+        takeOffPortrait();
+        DataManager.updatePartnership('u1' as never, { photo: null } as never);
+        DataManager.updatePerson('r7' as PersonId, { notes: 'Skrev till Vallby' } as never);
+        const p = await send();
+        expect(declared(p)).toBe(true);
+        expect(p.body).toContain('Skrev till Vallby');
+        expect(carried(p)).toEqual([1, 11, 12, 13, 14, 15]);
+        expect(held()).toEqual({ media: ['m1', 'm2', 'm3', 'm4', 'm5'], portrait: false, couple: false });
+        // Undo brings back what was taken off, never a tree without the named file.
+        for (let i = 0; i < 4; i++) DataManager.undo();
+        expect(held()).toEqual(ALL_HELD);
+    });
+
+    it('nothing changed here: nothing is due after it is back', async () => {
+        ged = gedOf(tree(), [15]);
+        await start(without(noM5), tree());
+        const ui = page();
+        expect(await ui.researchRepairFiles(LINKED)).toBe(true);
+        const link = TreeManager.getTreeMetadata(LINKED)!.research!;
+        expect(ui.researchSyncFingerprints(LINKED, link).matchesBase).toBe(true);
+        expect(ui.researchMediaFirstDue(LINKED, link, DataManager.getData(), true)).toBe(false);
+        await ui.postResearchSendNow(LINKED, { auto: true });
+        expect(posts.filter(x => new URL(x.url).pathname.endsWith('/sync'))).toHaveLength(0);
+    });
+});
+
+describe('what is taken off while the missing files cannot be found (1223)', () => {
+    it('stays due and is said to wait; it goes once they are found', async () => {
+        ged = null;
+        await start(without(noM5), tree());
+        DataManager.removeMedia('m6' as never);
+        takeOffPortrait();
+        const ui = page();
+        const link = () => TreeManager.getTreeMetadata(LINKED)!.research!;
+        expect(ui.researchRemovalsWaiting(LINKED, link(), DataManager.getData())).toBe(2);
+        posts = [];
+        await ui.postResearchSendNow(LINKED, { auto: false });
+        await settle();
+        expect(declared(posts.find(x => new URL(x.url).pathname.endsWith('/sync'))!)).toBe(false);
+        const said = toast.mock.calls.map(c => c[0]).join('\n');
+        expect(said).toContain(strings.sync.removalsWait(2));
+        expect(ui.researchRemovalsWaiting(LINKED, link(), DataManager.getData())).toBe(2);
+        ged = gedOf(tree(), [15]);
+        const p = await (async () => { forgetFilesChecked(); return send(ui); })();
+        expect(declared(p)).toBe(true);
+        expect(carried(p)).toEqual([1, 3, 11, 12, 13, 14, 15]);
+        expect(ui.researchRemovalsWaiting(LINKED, link(), DataManager.getData())).toBe(0);
+        expect(ui.researchUntold(LINKED, link(), DataManager.getData(), true)).toBe(false);
+    });
+
+    it('"What will be sent" names what was taken off, never what is only missing', async () => {
+        ged = null;
+        await start(without(noM5, noPortrait, d => { delete Object.values(d.partnerships)[0].photo; }), tree());
+        DataManager.removeMedia('m6' as never);
+        const now = DataManager.getData();
+        const lost = TreeManager.researchFilesLost(LINKED, now, []) as string[];
+        expect([...lost].sort()).toEqual(['media:m5', 'person:r2:photo', 'union:u1:photo']);
+        const base = withoutFiles(tree(), lost);
+        expect(diffByPerson(base, now).map(ch => ch.kinds)).toEqual([['attachmentRemoved']]);
+        expect(diffOther(base, now)?.couples ?? []).toEqual([]);
+        expect(diffByPerson(base, without(noM5, noPortrait))).toEqual([]);
+    });
+
+    it('a portrait the research only names: expected on, never sent as taken away', async () => {
+        ged = gedOf(tree()).replace(`2 FILE strom-image:${sha(2)}\n3 _MIME image/jpeg\n3 _BYTES 600`, `2 FILE portrait.jpg\n2 _STROM_SHA ${sha(2)}`);
+        await start(without(noPortrait), tree());
+        TreeManager.getTreeMetadata(LINKED)!.researchFiles!['person:r2:photo'] = sha(2);
+        expect(TreeManager.researchFilesHeld(LINKED)!['person:r2:photo']).toBe(sha(2));
+        edit();
+        expect(declared(await send())).toBe(false);
+    });
 });
 
 describe('what was taken off goes (1222)', () => {

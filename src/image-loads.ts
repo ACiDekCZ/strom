@@ -399,7 +399,7 @@ export function applyImageFills(data: StromData, fills: readonly ImageFill[]): F
                     : 'sourceId' in pl ? !!data.sources?.[pl.sourceId]
                         : !!data.partnerships?.[pl.partnershipId]);
             if (!places.length) continue;
-            const record: Attachment = { ...entry.media, places, dataUrl: url, sizeBytes: dataUrlByteSize(url) };
+            const record: Attachment = { ...entry.media, places, dataUrl: url, sizeBytes: entry.media.originalOnly ? 0 : dataUrlByteSize(url) };
             // Back in its place among the tree's files (their order is the galleries').
             const ids = Object.keys(data.media ?? {});
             let at = 0;

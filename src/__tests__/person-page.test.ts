@@ -1243,6 +1243,7 @@ describe('the file holds only the page', () => {
     it('research ids are stripped from texts', () => {
         expect(html).not.toContain('[S0042]');
         expect(html).toContain('<code>S0042</code>');
+        expect(stripResearchIds('A [S10000] b [G12345].')).toEqual({ text: 'A b.', ids: ['S10000', 'G12345'] });
         expect(stripResearchIds('A [M-12] b [G0001] c [D-x1]')).toEqual({ text: 'A b c', ids: ['M-12', 'G0001', 'D-x1'] });
     });
     it('the font CSS is embedded when given, with no way out of the style element', () => {
