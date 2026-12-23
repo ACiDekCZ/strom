@@ -4,6 +4,8 @@
 
 ## 3.41.0
 
+*Veröffentlicht am 23. Dezember 2026.*
+
 - **In der App Gelöschtes geht an die Forschung**: eine Person, eine Angabe, eine Notiz, eine Quelle oder anderes, das hier gelöscht oder entfernt wird, wird auch in der Forschung entfernt, oder die Forschung fragt zuerst – was ein Eintrag belegt, bleibt bis zur Entscheidung. *Was gesendet wird* nennt jede Löschung vorab; nach dem Senden ist zu sehen, was geschrieben wurde, was auf eine Entscheidung wartet und was geblieben ist und warum. Die Frage lässt sich direkt in der App entscheiden, und vor dem Laden der Version aus der Forschung sagt die App, was zurückkäme. Was früher in der App gelöscht und von der Forschung nur vermerkt wurde, steht in einer Liste in *Wartet auf Bearbeitung* (*In der App gelöscht, in der Forschung noch vorhanden*): Ausgewähltes lässt sich widerrufen oder alles behalten, mit Rückgängig. Erfordert Strom Research 1.46 oder neuer.
 - **Zwei Fenster und ältere Werte**: ein Fenster mit älteren Daten überschreibt einen neueren Wert in der Forschung nicht mehr stillschweigend: beide Werte stehen zur Auswahl, und verschiedene Werte aus zwei Fenstern sind zwei Fragen. Eine Frage, die die Forschung inzwischen geschlossen hat, verschwindet auch aus der App. Erfordert Strom Research 1.46 oder neuer.
 - **Früher nicht geschriebene Änderungen**: *Was gesendet wird* zeigt auch eine Änderung, die die Forschung zuletzt nicht übernommen hat. Sie steht unter *Nicht übernommen, wird erneut gesendet*, mit dem Grund und dem Weg zur Lösung, und zählt an der Schaltfläche *Senden* mit. Haben zwei Angaben in der Forschung dieselbe Nummer, sagt die App das und wo es sich beheben lässt.

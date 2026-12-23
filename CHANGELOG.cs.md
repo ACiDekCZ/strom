@@ -4,6 +4,8 @@
 
 ## 3.41.0
 
+*Vydáno 23. prosince 2026.*
+
 - **Co se smaže v aplikaci, přenese se do výzkumu**: osoba, údaj, poznámka, pramen i cokoli dalšího, co se tady smaže nebo odebere, se odebere i ve výzkumu, nebo se výzkum nejdřív zeptá – co dokládá záznam, zůstává do rozhodnutí. *Co se pošle* předem vyjmenuje každé smazání; po odeslání je vidět, co se zapsalo, co čeká na rozhodnutí a co zůstalo a proč. O otázce se rozhoduje přímo v aplikaci a před načtením verze z výzkumu aplikace řekne, co by se vrátilo. Co bylo v aplikaci smazáno dřív a výzkum to jen poznamenal, je v jednom seznamu v *Čeká na vyřízení* (*Smazáno v aplikaci, ve výzkumu zůstává*): vybrané jde odvolat, nebo vše ponechat, s možností Zpět. Vyžaduje Strom Research 1.46 nebo novější.
 - **Dvě okna a starší hodnoty**: okno se staršími daty už tiše nepřepíše novější hodnotu ve výzkumu: ukážou se obě a jde vybrat, a různé hodnoty ze dvou oken jsou dvě otázky. Otázka, kterou výzkum mezitím uzavřel, zmizí i z aplikace. Vyžaduje Strom Research 1.46 nebo novější.
 - **Dříve nezapsané změny**: *Co se pošle* ukazuje i změnu, kterou výzkum minule nepřevzal. Je v oddílu *Dříve nezapsané, pošle se znovu* s důvodem a s tím, jak ji vyřešit, a počítá se u tlačítka *Odeslat*. Když mají ve výzkumu dva údaje stejné číslo, aplikace to řekne i s tím, kde to jde opravit.

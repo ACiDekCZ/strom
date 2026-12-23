@@ -6,6 +6,8 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 ## 3.41.0
 
+*Wydano 23 grudnia 2026.*
+
 - **To, co usunięto w aplikacji, trafia do badania**: osoba, dana, notatka, źródło i wszystko inne, co zostaje tu usunięte lub odłączone, znika też z badania albo badanie najpierw pyta – to, co potwierdza zapis, zostaje do czasu decyzji. *Co zostanie wysłane* wymienia wcześniej każde usunięcie; po wysłaniu widać, co zapisano, co czeka na decyzję, a co zostało i dlaczego. O pytaniu można zdecydować bezpośrednio w aplikacji, a przed wczytaniem wersji z badania aplikacja mówi, co by wróciło. To, co usunięto w aplikacji wcześniej, a badanie tylko odnotowało, jest na jednej liście w *Czeka na załatwienie* (*Usunięte w aplikacji, w badaniu pozostaje*): wybrane pozycje można odwołać albo zachować wszystko, z możliwością cofnięcia. Wymaga Strom Research 1.46 lub nowszego.
 - **Dwa okna i starsze wartości**: okno ze starszymi danymi nie zastępuje już po cichu nowszej wartości w badaniu: widać obie i można wybrać, a różne wartości z dwóch okien to dwa pytania. Pytanie, które badanie w międzyczasie zamknęło, znika też z aplikacji. Wymaga Strom Research 1.46 lub nowszego.
 - **Zmiany wcześniej niezapisane**: *Co zostanie wysłane* pokazuje też zmianę, której badanie ostatnio nie przyjęło. Jest ona w części *Wcześniej niezapisane, zostanie wysłane ponownie*, z powodem i sposobem rozwiązania, i liczy się przy przycisku *Wyślij*. Gdy dwie dane mają w badaniu ten sam numer, aplikacja o tym mówi i wskazuje, gdzie można to naprawić.

@@ -4,6 +4,8 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 
 ## 3.41.0
 
+*Released 23 December 2026.*
+
 - **What is deleted in the app goes to the research**: a person, a fact, a note, a source or anything else deleted or taken off here is taken away in the research too, or the research asks first – what a record supports stays until it is decided. *What will be sent* names each deletion beforehand; after sending it is clear what was written, what waits for a decision and what stayed, and why. The question is decided right in the app, and before the research's version is loaded, the app says what would come back. What was deleted in the app earlier and the research only noted is one list in *Awaiting action* (*Deleted in the app, still in the research*): the selected items can be retracted or everything kept, with Undo. Requires Strom Research 1.46 or newer.
 - **Two windows and older values**: a window with older data no longer silently replaces a newer value in the research: both values are shown to choose from, and different values from two windows are two questions. A question the research has closed meanwhile goes from the app too. Requires Strom Research 1.46 or newer.
 - **Changes not written before**: *What will be sent* also shows a change the research did not take last time, under *Not written before, sent again*, with the reason and how to settle it, and it counts at the *Send* button. When two facts have the same number in the research, the app says so and where it can be repaired.
