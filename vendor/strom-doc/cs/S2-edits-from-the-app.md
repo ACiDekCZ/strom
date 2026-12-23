@@ -511,9 +511,10 @@ zeptá. Co neodvolal, aplikace jmenuje s důvodem ([S2.5.1](#S2.5.1)). Archiv St
   1.44.0 ([S2.3.4](#S2.3.4)). Otázka odebrané osoby od aplikace 3.16.0 (výzkum 1.20.0)
 - **Od aplikace 3.32.0:** totéž platí pro osoby z odvolaného sloučení stromů ([A8.12](A8-merging-trees.md#A8.12)).
   Sloučení, které do výzkumu ještě neodešlo, se odvolá jen v aplikaci a výzkum nedostane nic. Sloučení už odeslané
-  aplikace odvolá hned a řekne, že je to z výzkumu neodebere; když zná zápis výzkumu, který sloučení přinesl, dá krok
-  v terminálu výzkumu `strom sync undo I…` s **Kopírovat**, jinak odkáže sem. Do té doby výzkum při příští verzi osoby
-  vrátí a aplikace je nabídne k odebrání ([A8.13](A8-merging-trees.md#A8.13)).
+  aplikace odvolá hned a co odebrala, přejde do výzkumu s dalším odesláním podle pravidel výše. Celé odeslání jde vzít
+  zpět i krokem v terminálu výzkumu `strom sync undo I…` s **Kopírovat**; když aplikace číslo toho odeslání nezná,
+  odkáže sem. U výzkumu 1.45.0 a staršího je ten krok potřeba: do té doby výzkum při příští verzi osoby vrátí
+  a aplikace je nabídne k odebrání ([A8.13](A8-merging-trees.md#A8.13)).
 - **Od výzkumu 1.39.0:** chybějící údaj se hlásí („… už v něm není — …“) jen tam, kde ho aplikace mohla poslat:
   - narození a bydliště osoby, které nemají datum, místo, hodnotu, příčinu, věk, dům, účastníky ani pramen
     (poznámka nanejvýš se stavem údaje), aplikace neposílá; jejich chybění se už nehlásí. Smrt bez ničeho a každý
@@ -522,7 +523,7 @@ zeptá. Co neodvolal, aplikace jmenuje s důvodem ([S2.5.1](#S2.5.1)). Archiv St
     smazané absolvování;
   - hodnota bydliště páru, kterou aplikace drží v poznámce, se nepočítá za poznámku upravenou v aplikaci.
 
-<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ -->
+<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ · app:7508fd23 src/merge/undo-view.ts undoResearchView (deletionsGo: resSentGoes, resUndoStepChoice; jinak resSent, resUndoStep, resComesBack), src/ui/deleted-things-ui.ts deletionsTakenByResearch (sync.deleted) -->
 <!-- zdroj: research:src/core/sync.ts (v1.25.2) :1-19 „What the app no longer has is only reported“, gone :2355 · app:src/ui/research-removed-ui.ts :1-14 · strings.ts sync.notWrittenReport, conflict.person.* · CHANGELOG.cs.md 3.16.0 · 3.32.0: app:debf50cc src/ui/merge-history-ui.ts (resSent, resUndoStep / resUndoHelp), undoResearchStep (jen záznam I\d+), src/help/topics.ts:38 HELP_LINKS.mergeUndoResearch = 'S2.6' · strings.ts mergeWizard.resSent, resUndoStep, resUndoHelp, resUndoHelpLink, resComesBack, copy · research:src/commands/sync.ts:627 sync undo · spec 134 K9.3 -->
 
 <a id="S2.6.1"></a>

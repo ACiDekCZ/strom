@@ -543,10 +543,10 @@ jest pewne, że usunięcie obowiązuje, badanie pyta. Czego nie wycofało, aplik
   (badanie 1.20.0)
 - **Od aplikacji 3.32.0:** to samo dotyczy osób z cofniętego scalenia drzew ([A8.12](A8-merging-trees.md#A8.12)).
   Scalenie, które jeszcze nie trafiło do badania, cofa się tylko w aplikacji, a badanie nie dostaje niczego. Scalenie
-  już wysłane aplikacja cofa od razu i mówi, że to nie usunie osób z badania; gdy zna wpis badania, który scalenie
-  przyniosło, podaje krok w terminalu badania `strom sync undo I…` z **Kopiuj**, inaczej odsyła tutaj. Do tego czasu
-  badanie przy następnej wersji osoby przywróci, a aplikacja zaproponuje ich usunięcie
-  ([A8.13](A8-merging-trees.md#A8.13)).
+  już wysłane aplikacja cofa od razu, a to, co usunęła, trafia do badania z następnym wysłaniem według reguł powyżej.
+  Całe wysłanie można też cofnąć krokiem w terminalu badania `strom sync undo I…` z **Kopiuj**; gdy aplikacja nie zna
+  numeru tego wysłania, odsyła tutaj. Przy badaniu 1.45.0 i starszym ten krok jest potrzebny: do tego czasu badanie przy
+  następnej wersji osoby przywróci, a aplikacja zaproponuje ich usunięcie ([A8.13](A8-merging-trees.md#A8.13)).
 - **Od badania 1.39.0:** brakujący fakt jest zgłaszany („… już tego w nim nie ma – …“) tylko tam, gdzie aplikacja mogła go wysłać:
   - narodzin i miejsca zamieszkania osoby bez daty, miejsca, wartości, przyczyny, wieku, domu, uczestników i źródła
     (notatka najwyżej ze stanem faktu) aplikacja nie wysyła; ich brak nie jest już zgłaszany. Zgon bez niczego i każdy
@@ -555,7 +555,7 @@ jest pewne, że usunięcie obowiązuje, badanie pyta. Czego nie wycofało, aplik
     wykształcenie, ani jako usunięte ukończenie;
   - wartość miejsca zamieszkania pary, którą aplikacja trzyma w notatce, nie liczy się jako notatka zmieniona w aplikacji.
 
-<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ -->
+<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ · app:7508fd23 src/merge/undo-view.ts undoResearchView (deletionsGo: resSentGoes, resUndoStepChoice; jinak resSent, resUndoStep, resComesBack), src/ui/deleted-things-ui.ts deletionsTakenByResearch (sync.deleted) -->
 <!-- zdroj: research:src/core/sync.ts (v1.25.2) :1-19 „What the app no longer has is only reported“, gone :2355 · app:src/ui/research-removed-ui.ts :1-14 · strings.ts sync.notWrittenReport, conflict.person.* · CHANGELOG.cs.md 3.16.0 · 3.32.0: app:debf50cc src/ui/merge-history-ui.ts (resSent, resUndoStep / resUndoHelp), undoResearchStep (jen záznam I\d+), src/help/topics.ts:38 HELP_LINKS.mergeUndoResearch = 'S2.6' · strings.ts mergeWizard.resSent, resUndoStep, resUndoHelp, resUndoHelpLink, resComesBack, copy · research:src/commands/sync.ts:627 sync undo · spec 134 K9.3 -->
 
 <a id="S2.6.1"></a>

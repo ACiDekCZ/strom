@@ -558,10 +558,11 @@ reason ([S2.5.1](#S2.5.1)). A Strom archive mirrors the removal ([S2.4](#S2.4)).
   app 3.16.0 (research 1.20.0)
 - **From app 3.32.0:** the same holds for the people of an undone merge of trees ([A8.12](A8-merging-trees.md#A8.12)).
   A merge not yet sent to the research is undone only in the app, and the research gets nothing. A merge already sent
-  the app undoes at once and says that this does not remove the people from the research; when it knows the research's
-  entry the merge brought, it gives a step in the research's terminal `strom sync undo I…` with **Copy**, otherwise it
-  points here. Until then the research brings the people back with its next version and the app offers them for
-  removal ([A8.13](A8-merging-trees.md#A8.13)).
+  the app undoes at once, and what it removed goes to the research with the next send by the rules above. The whole send
+  can also be taken back with a step in the research's terminal, `strom sync undo I…` with **Copy**; when the app does
+  not know the number of that send, it points here. With a research 1.45.0 or older that step is needed: until then the
+  research brings the people back with its next version and the app offers them for removal
+  ([A8.13](A8-merging-trees.md#A8.13)).
 - **From research 1.39.0:** a missing fact is reported („… no longer in it — …“) only where the app could have sent it:
   - a birth and a person's residence with no date, place, value, cause, age, house, participants or source (a note
     at most with the fact's status) the app does not send; their missing is no longer reported. A death of nothing
@@ -570,7 +571,7 @@ reason ([S2.5.1](#S2.5.1)). A Strom archive mirrors the removal ([S2.4](#S2.4)).
     deleted graduation;
   - the value of a couple's residence, which the app keeps in the note, does not count as a note edited in the app.
 
-<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ -->
+<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ · app:7508fd23 src/merge/undo-view.ts undoResearchView (deletionsGo: resSentGoes, resUndoStepChoice; jinak resSent, resUndoStep, resComesBack), src/ui/deleted-things-ui.ts deletionsTakenByResearch (sync.deleted) -->
 <!-- zdroj: research:src/core/sync.ts (v1.25.2) :1-19 „What the app no longer has is only reported“, gone :2355 · app:src/ui/research-removed-ui.ts :1-14 · strings.ts sync.notWrittenReport, conflict.person.* · CHANGELOG.cs.md 3.16.0 · 3.32.0: app:debf50cc src/ui/merge-history-ui.ts (resSent, resUndoStep / resUndoHelp), undoResearchStep (jen záznam I\d+), src/help/topics.ts:38 HELP_LINKS.mergeUndoResearch = 'S2.6' · strings.ts mergeWizard.resSent, resUndoStep, resUndoHelp, resUndoHelpLink, resComesBack, copy · research:src/commands/sync.ts:627 sync undo · spec 134 K9.3 -->
 
 <a id="S2.6.1"></a>

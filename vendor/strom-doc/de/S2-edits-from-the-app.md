@@ -597,10 +597,11 @@ spiegelt das Entfernen ([S2.4](#S2.4)).
 - **Ab App 3.32.0:** dasselbe gilt für die Personen einer zurückgenommenen Zusammenführung von Stammbäumen
   ([A8.12](A8-merging-trees.md#A8.12)). Eine Zusammenführung, die noch nicht an die Forschung gegangen ist, wird nur
   in der App zurückgenommen, und die Forschung bekommt nichts. Eine schon gesendete Zusammenführung nimmt die App
-  sofort zurück und sagt, dass dies die Personen nicht aus der Forschung entfernt; kennt sie den Eintrag der
-  Forschung, den die Zusammenführung brachte, gibt sie einen Schritt im Terminal der Forschung `strom sync undo I…`
-  mit **Kopieren**, sonst verweist sie hierher. Bis dahin bringt die Forschung die Personen mit der nächsten Version
-  zurück, und die App bietet sie zum Entfernen an ([A8.13](A8-merging-trees.md#A8.13)).
+  sofort zurück, und was sie entfernt hat, geht mit dem nächsten Senden nach den Regeln oben an die Forschung. Das ganze
+  Senden lässt sich auch mit einem Schritt im Terminal der Forschung zurücknehmen, `strom sync undo I…` mit
+  **Kopieren**; kennt die App die Nummer dieser Sendung nicht, verweist sie hierher. Bei einer Forschung 1.45.0 oder
+  älter ist dieser Schritt nötig: bis dahin bringt die Forschung die Personen mit der nächsten Version zurück, und die
+  App bietet sie zum Entfernen an ([A8.13](A8-merging-trees.md#A8.13)).
 - **Ab Forschung 1.39.0:** eine fehlende Angabe wird („… nicht mehr darin — …“) nur gemeldet, wo die App sie senden konnte:
   - Geburt und Wohnort einer Person ohne Datum, Ort, Wert, Ursache, Alter, Haus, Beteiligte und Quelle (eine Notiz
     höchstens mit dem Status der Angabe) sendet die App nicht; ihr Fehlen wird nicht mehr gemeldet. Einen Tod ohne
@@ -609,7 +610,7 @@ spiegelt das Entfernen ([S2.4](#S2.4)).
     gelöschter Abschluss;
   - der Wert des Wohnorts eines Paares, den die App in der Notiz hält, zählt nicht als in der App geänderte Notiz.
 
-<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ -->
+<!-- zdroj: research:3adc67c5, 8e4dce94, 0ed4359b, e04f4a89, 2fc267b1 src/core/sync.ts deletedHere, backedDeletion, src/core/deletions.ts · app:649036d0, da6facd5, b11e8a01, 6c6b1651, 51ae307f, 33791ed8, 3b6d04f1 src/deleted-things.ts · research:a164e67c, ca288746 src/core/sync.ts bareFact (BARE_DROPPED BIRT, RESI; ne rodina; STATUS_WORDS lead/possible), planned fact.gone !bareFact, kindOf GRAD → EDUC, snapshotOfTree coupleResi · assets/lang/cs.json ui.sync.fact.gone · test/cli/sync-bare-facts.test.ts · CHANGELOG.md 1.39.0 „Sending the tree from the Strom app“ · app:7508fd23 src/merge/undo-view.ts undoResearchView (deletionsGo: resSentGoes, resUndoStepChoice; jinak resSent, resUndoStep, resComesBack), src/ui/deleted-things-ui.ts deletionsTakenByResearch (sync.deleted) -->
 <!-- zdroj: research:src/core/sync.ts (v1.25.2) :1-19 „What the app no longer has is only reported“, gone :2355 · app:src/ui/research-removed-ui.ts :1-14 · strings.ts sync.notWrittenReport, conflict.person.* · CHANGELOG.cs.md 3.16.0 · 3.32.0: app:debf50cc src/ui/merge-history-ui.ts (resSent, resUndoStep / resUndoHelp), undoResearchStep (jen záznam I\d+), src/help/topics.ts:38 HELP_LINKS.mergeUndoResearch = 'S2.6' · strings.ts mergeWizard.resSent, resUndoStep, resUndoHelp, resUndoHelpLink, resComesBack, copy · research:src/commands/sync.ts:627 sync undo · spec 134 K9.3 -->
 
 <a id="S2.6.1"></a>
