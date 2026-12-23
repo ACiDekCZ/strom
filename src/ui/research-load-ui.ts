@@ -24,6 +24,8 @@ import { returningThings, type DeletedThing } from '../deleted-things.js';
 import { deletedThingText, deletionsTakenByResearch } from './deleted-things-ui.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { currentTreeLoad } from './tree-load-progress.js';
+import { filesNotTaken } from '../files-told.js';
+import { researchHoldsMoreFiles } from '../research-link.js';
 
 const LOAD_ID = 'research-load-modal';
 /** Rows shown before "and N more". */
@@ -184,6 +186,10 @@ export const researchLoadMethods = uiModule({
         // A number only added to sources' places: a sentence each, not a row at every citation (not counted as changes).
         const numbers = [diff.numbersAdded.image ? s.loadImageNumbers(diff.numbersAdded.image) : '',
             diff.numbersAdded.folio ? s.loadFolioNumbers(diff.numbersAdded.folio) : ''].filter(Boolean);
+        // A file taken off here that the research did not take: the kept copy of its version has no files to tell it by (1223).
+        const returning = returningHtml(this.researchReturning(there, here), there)
+            || (filesNotTaken(researchAutoState(DataManager.getCurrentTreeId() ?? '').filesLeft) && researchHoldsMoreFiles(there, here)
+                ? `<p class="research-load-returning">${esc(strings.deletedThings.returning)}</p>` : '');
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
         overlay.id = LOAD_ID;
@@ -207,7 +213,7 @@ export const researchLoadMethods = uiModule({
                     </div>
                     ${more ? `<button type="button" class="link-button research-load-more" id="research-load-more" aria-expanded="false" data-more-label="${esc(s.loadMore(more))}">${esc(s.loadMore(more))}</button>` : ''}`
                     : `<p class="research-load-nothing">${esc(s.nothingOverwritten)}</p>`}
-                    ${returningHtml(this.researchReturning(there, here), there)}
+                    ${returning}
                     ${numbers.map(n => `<p class="research-load-numbers">${esc(n)}</p>`).join('')}
                     ${added ? `<p class="research-load-added">${esc(added)}</p>` : ''}
                     ${opts.images ? `

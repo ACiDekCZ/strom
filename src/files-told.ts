@@ -263,8 +263,9 @@ export type FilesLeft = Record<string, ToldHow>;
 
 /**
  * Files taken off here that the research still holds, as far as is known (1223)? Only one of a person or a couple who
- * got no file in its place that the research said it has. In doubt no: a tree told as not taken with nothing missing
- * in the research has no way out by sending.
+ * got no file in its place that the research said it has; a place left by a file that is new itself (added there,
+ * moved before any send) the research never had. In doubt no: a tree told as not taken with nothing missing in the
+ * research has no way out by sending.
  */
 export function filesNotTaken(left: FilesLeft | undefined): boolean {
     const all = Object.entries(left ?? {});
@@ -275,6 +276,7 @@ export function filesNotTaken(left: FilesLeft | undefined): boolean {
     return all.some(([k, how]) => {
         if (how !== 'off' || toldKind(k) !== 'file') return false;
         if (k.startsWith('~')) return true;
+        if (left![fileOf(k)] === 'add') return false;
         const owner = ownerOf(placeIn(k));
         return !!owner && !anywhere && !has.has(owner);
     });

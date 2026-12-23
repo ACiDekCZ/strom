@@ -10,7 +10,7 @@ const PIC = 'data:image/jpeg;base64,AAAA', OTHER = 'data:image/jpeg;base64,BBBB'
 const file = (id: string, dataUrl = PIC, places = [P1], extra: Partial<Attachment> = {}): Attachment =>
     ({ id, name: `${id}.jpg`, mimeType: 'image/jpeg', dataUrl, sizeBytes: 4, places, ...extra }) as Attachment;
 const treeOf = (files: Attachment[], people = ['p1', 'p2']): StromData =>
-    ({ persons: Object.fromEntries(people.map(id => [id, { id }])), partnerships: {}, media: Object.fromEntries(files.map(f => [f.id, f])) }) as unknown as StromData;
+    ({ persons: Object.fromEntries(people.map(id => [id, { id }])), partnerships: { u1: { id: 'u1' } }, media: Object.fromEntries(files.map(f => [f.id, f])) }) as unknown as StromData;
 
 /** The tree and its sends, as the app keeps them; the answer is the test's. */
 class Sends {
@@ -90,6 +90,23 @@ describe('files not taken', () => {
     it('kept by the build before: an exchange or a second one settles by itself', () => {
         expect(filesNotTaken({ 'm1|': 'off', 'm1|p:p1': 'off', 'm2|': 'add' })).toBe(false);
         expect(filesNotTaken({ 'm2|': 'add' })).toBe(false);
+    });
+    it.each([
+        ['a person', { personId: 'p2' }], ['a couple', { partnershipId: 'u1' }], ['a source', { sourceId: 's1' }],
+    ] as [string, MediaPlace][])('added to %s and moved before the send to where the same file is: nothing taken off', (_, first) => {
+        for (const [from, to] of [[first, P1], [P2, first]]) {
+            const there = file('m1', PIC, [to]);
+            const s = new Sends(treeOf([there]));
+            s.step([there, file('m2', PIC, [from])]).step([there, file('m2', PIC, [from, to])]).step([there, file('m2', PIC, [to])]);
+            expect(s.send()).toBe(false);
+            expect(s.send()).toBe(false);
+            // The one the research has taken off there is still told.
+            if (!('sourceId' in to)) expect(s.step([]).send()).toBe(true);
+        }
+    });
+    it('moved and kept by the build before: settles by itself; a file the research has, off one of its places, is told', () => {
+        expect(filesNotTaken({ 'm2|p:p2': 'off', 'm2|': 'add', 'm2|p:p1': 'add' })).toBe(false);
+        expect(filesNotTaken({ 'm1|p:p2': 'off', 'm2|': 'add', 'm2|p:p1': 'add' })).toBe(true);
     });
     it('never above the limit', () => {
         const many = Array.from({ length: FILES_TOLD_MAX + 5 }, (_, i) => ({ key: `m${i}|`, how: 'add' as const }));

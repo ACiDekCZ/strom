@@ -109,6 +109,7 @@ test('not taken: the way out is the version of the research', async ({ page }) =
     await block(page).getByRole('menuitem', { name: "Load the research's version" }).click();
     await expect.poll(() => bridge.treeGets ?? 0).toBeGreaterThan(asked);
     // The very version the tree builds on, still with the file taken off: asked and loaded, never only "in step".
+    await expect(page.locator('.research-load-returning')).toHaveText(/Deleted here, kept by the research: loading brings it back\./);
     await page.locator('#research-load-ok').click();
     await expect.poll(() => page.evaluate(() => Object.keys(window.Strom.DataManager.getData().media ?? {}).length)).toBe(1);
     await openResearchMenu(page);
