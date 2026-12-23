@@ -2739,7 +2739,9 @@ class TreeManagerClass {
             const id = link.id.toLowerCase();
             const prev = tree.research?.id === id ? tree.research : undefined;
             // Tied to another research: what the one before was not told says nothing of this one.
-            if (tree.research && !prev && researchAutoState(treeId).filesTold) patchResearchAutoState(treeId, { filesTold: undefined });
+            if (tree.research && !prev && (researchAutoState(treeId).filesTold || researchAutoState(treeId).filesLeft)) {
+                patchResearchAutoState(treeId, { filesTold: undefined, filesLeft: undefined });
+            }
             if (!prev) delete tree.researchFiles;
             const kept: Partial<ResearchLink> = {};
             if (prev?.transcripts && link.transcripts === undefined) kept.transcripts = prev.transcripts;

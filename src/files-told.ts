@@ -211,3 +211,30 @@ export function filesToldWithout(told: FilesTold | undefined, kinds: readonly To
     const left = Object.entries(told ?? {}).filter(([k]) => !kinds.includes(toldKind(k)));
     return left.length ? Object.fromEntries(left) : undefined;
 }
+
+/**
+ * Changes of files the research was sent and took nothing of, without a word why (0 changes): what they are, by the
+ * keys of FilesTold. Not due by themselves (the same send would bring the same answer), yet never "the same tree".
+ */
+export type FilesLeft = Record<string, ToldHow>;
+
+/**
+ * `left` after a send that carried `carried`. `nothing`: the research took nothing and said no reason — they stay
+ * here as not taken; one put back to what it was before (taken off, then added again) is as the research has it.
+ * Written: what it carried is told, and all of it once the answer names files it wrote (`files`).
+ */
+export function filesLeftAfterSend(left: FilesLeft | undefined, carried: readonly ToldDifference[], answer: { nothing: boolean; files?: boolean }): FilesLeft | undefined {
+    if (!answer.nothing && answer.files) return undefined;
+    const out = new Map(Object.entries(left ?? {}));
+    if (!answer.nothing) for (const { key } of carried) out.delete(key);
+    else {
+        const back = new Set(carried.filter(({ key, how }) => {
+            const was = out.get(key);
+            return !!was && was !== how && (was === 'off' || how === 'off');
+        }).map(d => d.key));
+        const isBack = (key: string) => back.has(key) || back.has(fileOf(key));
+        for (const key of [...out.keys()]) if (isBack(key)) out.delete(key);
+        for (const { key, how } of carried) if (!isBack(key)) out.set(key, how);
+    }
+    return out.size ? Object.fromEntries([...out].slice(-FILES_TOLD_MAX)) : undefined;
+}

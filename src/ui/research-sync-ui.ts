@@ -98,7 +98,7 @@ import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHold
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend, type WaitingToSend } from '../image-loads.js';
 import { tellSharedNumber } from '../shared-number.js';
-import { filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldKind, type ToldKinds } from '../files-told.js';
+import { filesLeftAfterSend, filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldDifference, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -1420,6 +1420,7 @@ export const researchSyncMethods = uiModule({
             link, capable, shown,
             matchesBase: fps.matchesBase,
             untold: this.researchUntold(treeId, link, DataManager.getData()),
+            filesLeft: !!st.filesLeft,
             current: fps.current,
             bridgeUp: !!rt?.up,
             // Asked in this page and not running (or not answering), not merely busy: a send left unfinished waits (1216).
@@ -1812,6 +1813,7 @@ export const researchSyncMethods = uiModule({
             ...(fate.state === 'written' && sent.ownBase && status.head && status.head !== sent.head ? { replyHead: status.head } : {}),
         };
         delete closed.writing;
+        delete closed.files;
         TreeManager.patchResearchLink(treeId, { sent: closed,
             // Written with the titles: the research has them now (B18-1).
             ...(fate.state === 'written' && sent.titles ? { titlesIn: sent.intake || sent.at } : {}) });
@@ -1846,6 +1848,11 @@ export const researchSyncMethods = uiModule({
         } else if (deletedRec && rec && (rec.state !== 'nothing' || researchAutoState(treeId).notWritten?.fingerprint !== sent.fingerprint)) {
             patchResearchAutoState(treeId, { notWritten: undefined });
             closeNotWrittenToast(treeId);
+        }
+        // The files it carried: told, or not taken without a reason (1223).
+        const saidWhy = !!recNw?.items.length || !!deletedSaid?.waiting.length || !!deletedSaid?.kept.length;
+        if (!fate.inherited && (!fate.nothing || !saidWhy)) {
+            patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, sent.files ?? [], { nothing: !!fate.nothing, files: (rec?.mediaCount ?? deletedRec?.mediaCount ?? 0) > 0 }) });
         }
         if (!fate.nothing) {
             patchResearchAutoState(treeId, { lastWritten: { at: closed.closedAt!, changes: writtenOf(closed.changes, askedN), conflicts: 0,
@@ -2621,7 +2628,7 @@ export const researchSyncMethods = uiModule({
         }
         const fps = active ? this.researchSyncFingerprints(treeId, link) : fingerprintsOf(data, link);
         // The tree's files not in the research's archive yet (spec 108 K2.7): the tree goes even as its version.
-        if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data, !opts.auto)) {
+        if (fps.matchesBase && !this.researchMediaFirstDue(treeId, link, data, !opts.auto) && (opts.auto || !researchAutoState(treeId).filesLeft)) {
             TreeManager.patchResearchLink(treeId, { refused: undefined });
             if (!opts.auto) {
                 // "Send, then load": nothing to send, its version loads (asked as any load) — never "the same tree".
@@ -2852,12 +2859,16 @@ export const researchSyncMethods = uiModule({
         let listsTold = 0;
         /** Files taken off here that stay in the research after this send (it only added, 1223). */
         let filesWait = 0;
+        /** Files (their titles, notes…) added, changed or taken off that went with it. */
+        let filesSent: ToldDifference[] = [];
         if (res.ok && reply.ok && whole && researchAutoState(treeId).filesTold) {
             const kinds = this.researchToldKinds(treeId, link);
             const now = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : whole;
             const off: ToldKind[] = [...(declaresMedia ? ['file' as const, 'text' as const] : []), ...kinds.off.filter(k => k === 'house' || k === 'list')];
             const lists = (of: readonly ToldKind[]) => of.filter(k => k === 'list');
             listsTold = toldDifferences(researchAutoState(treeId).filesTold, whole, { put: lists(kinds.put), off: lists(off) }).length;
+            const files = (of: readonly ToldKind[]) => of.filter(k => k === 'file' || k === 'text');
+            filesSent = toldDifferences(researchAutoState(treeId).filesTold, whole, { put: files(kinds.put), off: files(off) });
             patchResearchAutoState(treeId, { filesTold: filesToldAfterSend(researchAutoState(treeId).filesTold, whole, now, { put: kinds.put, off }) });
             if (!declaresMedia && this.researchStatusOf(link.id)?.features?.includes(MEDIA_APP_FEATURE)) filesWait = filesTakenOff(researchAutoState(treeId).filesTold, whole);
         }
@@ -3008,8 +3019,14 @@ export const researchSyncMethods = uiModule({
             ids: reply.conflictIds.filter(id => !askedIds.has(id)),
         } : undefined, deletedOn ? reply.asks?.filter(a => !askedIds.has(a.id)) : undefined);
         if (personAsks.length) await this.researchTakeRemovedAsks(treeId, personAsks, data, reply.intake, now);
+        // Nothing written and nothing said of why: files it carried are not known to be there (1223).
+        const unsaid = notWrittenCount === 0 && !deletedSaid?.waiting.length && !deletedSaid?.kept.length;
+        if (written && !again && (reply.changes !== 0 || unsaid)) {
+            patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, filesSent, { nothing: reply.changes === 0, files: reply.mediaCount > 0 }) });
+        }
         const sent: ResearchSend = {
             fingerprint: sentFp, at: now, changes, head,
+            ...(!written && filesSent.length ? { files: filesSent } : {}),
             ...(reply.intake ? { intake: reply.intake } : {}),
             state: written ? 'written' : 'pending',
             ...(written ? { closedAt: now } : {}),
@@ -3101,7 +3118,7 @@ export const researchSyncMethods = uiModule({
                     ? { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } } : {});
             }
             // The research holds all of the tree (its lists taken, the rest there from before): loaded without a second question.
-            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && (fps.matchesBase || !!sent.repeat || same);
+            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && !researchAutoState(treeId).filesLeft && (fps.matchesBase || !!sent.repeat || same);
             if (opts.thenLoad && active && (holdsAll || !opts.auto)) await this.researchLoadNewer(holdsAll ? { afterSend: true } : {});
         } else if (written) {
             // A write that left conflicts never loads after itself: told as any write (the note, the
@@ -4109,7 +4126,7 @@ export const researchSyncMethods = uiModule({
                     sub: [conn ? `${conn.title}.` : '', conn?.sub ?? '', conflicts > 0 ? at : '', asks > 0 ? `${s.asksToDecide(asks)}.` : '', conflicts > 0 ? held : ''].filter(Boolean).join(' '), actions, lead: show?.lead };
             },
             unsent: () => ({ tone: 'warn', title: s.stateUnsentShort, sub: changed ? s.changedAt(changed) : undefined, actions: [{ action: 'send', label: s.send }] }),
-            notTaken: () => ({ tone: 'neutral', title: s.stateUnsentShort, sub: s.notTakenSub, actions: [{ action: 'send', label: s.send }] }),
+            notTaken: () => ({ tone: 'neutral', title: s.stateUnsentShort, ...(state.sent?.changes === 0 ? { sub: s.notTakenSub } : {}), actions: [{ action: 'send', label: s.send }] }),
             sentPending: () => ({ tone: 'neutral', title: s.stateSent(when(state.sent?.at), state.sent?.changes ?? null),
                 sub: s.statePendingSub, actions: this.researchLinkAvailable('open') ? [{ action: 'openResearch', label: s.openResearch, asLink: true }] : [] }),
             newer: () => {

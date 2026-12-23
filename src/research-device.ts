@@ -19,7 +19,7 @@ import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from '.
 import type { NotWrittenItem } from './research-changes.js';
 import { isDeletedAsk, sanitizeDeletedSaid, type SyncAsk, type SyncDeletedSaid, type SyncRemovedItem } from './research-link.js';
 import { deletedThingsFrom, type DeletedThing } from './deleted-things.js';
-import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, FILES_TOLD_VALUE_MAX, type FilesTold } from './files-told.js';
+import { FILES_TOLD_KEY_MAX, FILES_TOLD_MAX, FILES_TOLD_VALUE_MAX, type FilesLeft, type FilesTold, type ToldHow } from './files-told.js';
 
 const LINKS_KEY = 'strom-research-links';
 const OFF_KEY = 'strom-research-links-off';
@@ -682,6 +682,8 @@ export interface ResearchAutoState {
     appMediaSent?: string;
     /** What was added, changed or taken off of the things the fingerprint does not count (files, houses, lists) and the research was not told (files-told.ts): a send is due. */
     filesTold?: FilesTold;
+    /** File changes sent that the research took nothing of, no reason said (files-told.ts, 1223): until its version is loaded with its files or it takes them. */
+    filesLeft?: FilesLeft;
     /**
      * The places of the tree's own files in the last version of the research
      * (its id) that came with them (`tree.ged?…&media=app`, researchMediaKeys):
@@ -1114,6 +1116,8 @@ export function researchAutoState(treeId: string): ResearchAutoState {
         if (typeof p.appMediaSent === 'string' && p.appMediaSent && p.appMediaSent.length <= 80) out.appMediaSent = p.appMediaSent;
         const filesTold = filesToldFrom(p.filesTold);
         if (filesTold) out.filesTold = filesTold;
+        const filesLeft = filesLeftFrom(p.filesLeft);
+        if (filesLeft) out.filesLeft = filesLeft;
         const mb = p.mediaBase as Record<string, unknown> | undefined;
         if (mb && typeof mb.research === 'string' && mb.research && mb.research.length <= 80 && Array.isArray(mb.keys)) {
             out.mediaBase = { research: mb.research, keys: mb.keys.filter((k): k is string => typeof k === 'string' && /^[0-9a-z]{1,8}\.[0-9a-z]{1,8}$/.test(k)).slice(0, 20000) };
@@ -1192,6 +1196,14 @@ function filesToldFrom(value: unknown): FilesTold | undefined {
         .filter((e): e is [string, boolean | string] => e[0].length <= FILES_TOLD_KEY_MAX
             && (typeof e[1] === 'boolean' || (typeof e[1] === 'string' && !!e[1] && e[1].length <= FILES_TOLD_VALUE_MAX))).slice(-FILES_TOLD_MAX);
     return told.length ? Object.fromEntries(told) : undefined;
+}
+
+/** filesLeft as stored, checked; none = undefined. */
+function filesLeftFrom(value: unknown): FilesLeft | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const left = Object.entries(value as Record<string, unknown>)
+        .filter((e): e is [string, ToldHow] => e[0].length <= FILES_TOLD_KEY_MAX && (e[1] === 'add' || e[1] === 'edit' || e[1] === 'off')).slice(-FILES_TOLD_MAX);
+    return left.length ? Object.fromEntries(left) : undefined;
 }
 
 /** Change part of it (undefined removes a field). */

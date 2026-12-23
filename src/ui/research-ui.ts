@@ -227,6 +227,7 @@ export function noteResearchMediaReturn(treeId: TreeId, researchId: string, rese
         appMediaSent: sent,
         filesTold: told ?? filesToldWithout(researchAutoState(treeId).filesTold, ['file', 'text']),
         mediaMissed: undefined,
+        filesLeft: undefined,
     });
     if (!sent) researchMediaFirstAgain(treeId);
     mediaRetryDone(treeId);

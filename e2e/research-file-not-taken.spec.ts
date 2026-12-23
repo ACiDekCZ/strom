@@ -1,0 +1,71 @@
+import { test, expect, Page } from '@playwright/test';
+import { HEAD, fakeBridge, openResearch, openResearchMenu, poll, block, researchGed, FakeBridge } from './research-bridge.js';
+
+/**
+ * A file added or taken off that the research took nothing of, no reason said
+ * (0 changes): never "the research has the same tree". It took nothing new,
+ * the tree stays unsent, also after a reload, and Send sends again (1223).
+ * A tree unchanged since is the same tree as before. Invented data.
+ */
+
+const PICTURE = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAHgAoADASIAAhEBAxEB/9k=';
+const NOTHING = 'The research took nothing new from this send.';
+const SAME = 'Nothing to send. The research has the same tree.';
+const reply = (changes: number) => ({ status: 200, body: { ok: true, inbox: false, changes, applied: changes, head: HEAD } });
+
+async function linked(page: Page): Promise<FakeBridge> {
+    await openResearch(page, { ged: researchGed(HEAD, ['1 OBJE', '2 FORM jpeg', '2 TITL jan.jpg', `2 FILE ${PICTURE}`]) });
+    const bridge = await fakeBridge(page, { features: ['media.app', 'sync.deleted'], syncReply: reply(1),
+        accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
+    // The one write a research newly keeping the files gets is behind.
+    await poll(page);
+    await send(page, bridge, 1);
+    return bridge;
+}
+
+async function send(page: Page, bridge: FakeBridge, posts: number): Promise<void> {
+    await page.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); });
+    await page.evaluate(() => window.Strom.UI.researchSendTree(window.Strom.TreeManager.getActiveTreeId() as never));
+    await expect.poll(() => bridge.posts.length).toBe(posts);
+}
+
+const takeOff = (page: Page) => page.evaluate(() => {
+    const D = window.Strom.DataManager;
+    D.removeMedia((Object.values(D.getData().media ?? {})[0] as { id: string }).id as never);
+});
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test('a file taken off, 0 changes: nothing new, unsent also after a reload, sent again', async ({ page }) => {
+    const bridge = await linked(page);
+    await takeOff(page);
+    bridge.syncReply = reply(0);
+    await send(page, bridge, 2);
+    await expect(page.locator('.toast', { hasText: NOTHING })).toHaveCount(1);
+    await expect(page.locator('.toast', { hasText: SAME })).toHaveCount(0);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'notTaken');
+
+    await page.reload();
+    await poll(page);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'notTaken');
+    await send(page, bridge, 3);
+    await expect(page.locator('.toast', { hasText: NOTHING })).toHaveCount(1);
+    await expect(page.locator('.toast', { hasText: SAME })).toHaveCount(0);
+
+    // Its answer names a change: taken.
+    bridge.syncReply = { status: 200, body: { ...reply(1).body, media: [{ kind: 'media.attachment.removed', person: 'P0001' }] } };
+    await send(page, bridge, 4);
+    await openResearchMenu(page);
+    await expect(block(page)).not.toHaveAttribute('data-state', 'notTaken');
+});
+
+test('nothing changed since the last send: the same tree', async ({ page }) => {
+    const bridge = await linked(page);
+    bridge.syncReply = reply(0);
+    await page.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); });
+    await page.evaluate(() => window.Strom.UI.researchSendTree(window.Strom.TreeManager.getActiveTreeId() as never));
+    await expect(page.locator('.toast', { hasText: SAME })).toHaveCount(1);
+    await expect(page.locator('.toast', { hasText: NOTHING })).toHaveCount(0);
+});

@@ -112,6 +112,8 @@ export interface ResearchSyncInput {
     matchesBase: boolean;
     /** Something was added, changed or taken off that the fingerprint does not count (a file, a house's name, a list …) and the research was not told (files-told.ts). */
     untold?: boolean;
+    /** File changes sent that the research took nothing of, without a reason (ResearchAutoState.filesLeft): never in step. */
+    filesLeft?: boolean;
     /** The tree's content fingerprint now (format of a send). */
     current: string;
     /** The bridge answered lately. */
@@ -260,7 +262,8 @@ function sendsState(input: ResearchSyncInput): ResearchSyncState {
     // The research took nothing of the last send and the tree is still that state, apart from its version:
     // what it lacks is still here, never "in sync" (N38). Not sent again by itself — the same copy would
     // bring the same answer; an edit makes it a new send, Send tries it again.
-    if (!input.sendOff && sent?.state === 'written' && sent.changes === 0 && !sent.repeat && !input.matchesBase && input.current === sent.fingerprint) {
+    if (!input.sendOff && sent?.state === 'written' && input.current === sent.fingerprint
+        && (input.filesLeft || (sent.changes === 0 && !sent.repeat && !input.matchesBase))) {
         return st('notTaken', { sent });
     }
     const quiet: ResearchSyncState = !input.bridgeUp
