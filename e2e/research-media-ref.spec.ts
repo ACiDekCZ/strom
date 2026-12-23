@@ -152,7 +152,8 @@ for (const way of ['by reference', 'with its data'] as const) {
             expect(body).not.toContain('_STROM_DATA');
             expect(body).toContain(payload(before.media[0].dataUrl));
         }
-        await expect(page.locator('.toast')).toContainText('The research took nothing new from this send.');
+        // The research's version has all of this tree: nothing was left out, so no "took nothing new" (1223).
+        await expect(page.locator('.toast')).toContainText('Nothing to send. The research has the same tree.');
         await poll(page);
         expect((await jan(page)).media.map(m => m.note)).toEqual([LETTER_NOTE]);
         expect(bridge.posts).toHaveLength(1);
