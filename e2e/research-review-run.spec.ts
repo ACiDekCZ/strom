@@ -50,13 +50,14 @@ async function setup(page: Page, opts: {
     return { bridge, review };
 }
 
-/** The status read again until it shows (a read after the write may still be on its way with the state before). */
-async function pollUntil(page: Page, where: Locator, text: string): Promise<void> {
+/** The status read again until it shows: while an ask is on its way (after a Stop, the app's own), `poll` asks nothing and that one brings the state before. */
+async function pollFor(page: Page, shown: () => Promise<void>): Promise<void> {
     await expect(async () => {
         await poll(page);
-        await expect(where).toHaveText(text, { timeout: 1000 });
+        await shown();
     }).toPass({ timeout: 15_000 });
 }
+const pollUntil = (page: Page, where: Locator, text: string) => pollFor(page, () => expect(where).toHaveText(text, { timeout: 1000 }));
 
 async function openGroup(page: Page): Promise<void> {
     const head = band(page).locator('button.research-overview__waiting-group');
@@ -96,8 +97,7 @@ test.describe('reconsider with the agent', () => {
 
         // Done: one toast, not again with the next status.
         setReviewRun(review, 'done', { done: 2, total: 2 });
-        await poll(page);
-        await expect(toasts(page, 'Proposals for 2 tasks are ready.')).toHaveCount(1);
+        await pollFor(page, () => expect(toasts(page, 'Proposals for 2 tasks are ready.')).toHaveCount(1, { timeout: 1000 }));
         await poll(page);
         await expect(toasts(page, 'Proposals for 2 tasks are ready.')).toHaveCount(1);
         await expect(runLine(page)).toHaveCount(0);
@@ -113,8 +113,7 @@ test.describe('reconsider with the agent', () => {
         await expect.poll(() => review.stops).toBe(1);
         await expect(runLine(page)).toHaveText('Stopping – the task in progress is finished…');
         setReviewRun(review, 'stopped', { reason: 'Stopped from the app.' });
-        await poll(page);
-        await expect(runLine(page)).toHaveClass(/rvw-line--warn/);
+        await pollFor(page, () => expect(runLine(page)).toHaveClass(/rvw-line--warn/, { timeout: 1000 }));
         await expect(runLine(page)).toContainText('Review not finished:');
         await expect(runLine(page)).toContainText('Stopped from the app.');
         await expect(runBtn(page)).toBeEnabled();
