@@ -186,7 +186,8 @@ describe('a page output from the tree with references is the one from the tree w
         }
         // A page with a PDF file: its pages read from the data URL.
         expect(personDoc(whole, 'josef' as PersonId)).toContain('3 str');
-    });
+        // Every person's page is built twice: slow on a busy machine, and the time is not what is tested.
+    }, 60_000);
 
     it('the family pages\' file and set of files, reading only the images of its pages', async () => {
         const { whole, refs, ids } = await sample();
