@@ -397,6 +397,15 @@ function cleanMap<T>(holder: FactHolder, field: 'confirmed' | 'researchVerify', 
     else delete h[field];
 }
 
+/** The holder with only the confirmations and verification states of the facts it has, as the next load leaves it (cleanFactVerify). */
+export function withVerifyAsLoaded<T extends FactHolder>(holder: T): T {
+    if (holder.confirmed === undefined && holder.researchVerify === undefined) return holder;
+    const copy = { ...holder };
+    cleanMap(copy, 'confirmed', cleanConfirmation);
+    cleanMap(copy, 'researchVerify', sanitizeResearchVerify);
+    return copy;
+}
+
 type VerifyTree = Pick<StromData, 'persons' | 'partnerships'>;
 
 /** Whether some confirmation of the research in the tree has no value of its own (stored before it was kept). */

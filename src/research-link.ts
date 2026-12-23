@@ -27,7 +27,8 @@ import { READ_CHOICES_NOW_FEATURE, READ_CHOOSE_FEATURE, effortId, modelId } from
 import { RUN_CHOOSE_FEATURE, sanitizeRunChoices, type RunChoices } from './run-choices.js';
 import { verifyStatusSaid, type LiveVerifyStatus } from './research-verify.js';
 import { parseHealthStatus, type HealthStatus } from './research-health-ai.js';
-import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits } from './verify.js';
+import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits, withVerifyAsLoaded } from './verify.js';
+import { withOriginsAsLoaded } from './import-origin.js';
 import { TASKS_AUDIT_FEATURE, sanitizeWaitingAudit, type WaitingAudit } from './research-audit.js';
 import { HISTORY_KINDS, isHistoryKind, parseHistoryKindList, parseHistoryTaskLink, type HistoryKind, type HistoryTaskLink } from './history.js';
 import { sourcePlaceKey } from './source-location.js';
@@ -1943,7 +1944,7 @@ function withoutAppLocal(persons: StromData['persons'], settings = false): Strom
         // The lock where it stood in the person (the older fingerprints' text).
         const { isLocked: _locked, ...unlocked } = all;
         const rest = settings ? all : unlocked;
-        const edits = confirmationEdits(p);
+        const edits = confirmationEdits(withVerifyAsLoaded(p));
         out[id as PersonId] = (Object.keys(edits).length ? { ...rest, confirmed: edits } : rest) as Person;
     }
     return out ?? persons;
@@ -1962,7 +1963,7 @@ function couplesWithoutAppLocal(partnerships: StromData['partnerships'], setting
         const { confirmed: _confirmed, researchVerify: _verify, researchId: _id, ...all } = ps;
         const { isPrimary: _primary, ...notPrimary } = all;
         const rest = settings ? all : notPrimary;
-        const edits = confirmationEdits(ps);
+        const edits = confirmationEdits(withVerifyAsLoaded(ps));
         out[id as PartnershipId] = (Object.keys(edits).length ? { ...rest, confirmed: edits } : rest) as Partnership;
     }
     return out ?? partnerships;
@@ -1981,7 +1982,9 @@ function hasSettings(data: StromData): boolean {
 function fingerprintParts(raw: StromData, settings = false): unknown[] {
     // The "?" families the conversion made count as the parent links they were (src/single-parent.ts):
     // a tree in step with the research before the conversion stays in step after it.
-    const data = withoutConvertedStandIns(raw);
+    // The origins as the next load leaves them (1223): the marks of an event deleted here are gone after it,
+    // so a tree sent and opened again would read as changed. A tree as loaded keeps the fingerprint it had.
+    const data = withOriginsAsLoaded(withoutConvertedStandIns(raw));
     return [
         withoutAppLocal(data.persons ?? {}, settings),
         couplesWithoutAppLocal(data.partnerships ?? {}, settings),

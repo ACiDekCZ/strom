@@ -103,6 +103,8 @@ export function baseCopy(data: StromData): StromData {
             places: data.places ?? {}, surnameVariants: data.surnameVariants ?? [],
             // The rejected spelling suggestions: what the research holds of them (its "not sent yet").
             surnameRejections: data.surnameRejections ?? [],
+            // The lineage corrections it holds: a copy without the field was kept before they were (not known in it).
+            lineageOverrides: data.lineageOverrides ?? {},
             // What it holds of the houses, lists and views: one taken off here is named by it.
             ...(data.houses ? { houses: data.houses } : {}), ...(data.personLists ? { personLists: data.personLists } : {}),
             ...(data.tableViews ? { tableViews: data.tableViews } : {}) };

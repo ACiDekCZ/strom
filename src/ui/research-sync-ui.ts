@@ -3094,12 +3094,14 @@ export const researchSyncMethods = uiModule({
                 deletedSaid?.kept.length ? `${s.goneKeptN(deletedSaid.kept.length)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
             // A list or a saved view it keeps is written, though not among the changes it counts (1222).
             const lists = notWrittenCount === 0 && listsTold > 0 ? s.writtenToast(listsTold) : '';
+            // Its version had all of it already (the copy kept of it says so): that said, nothing was left out.
+            const same = notWrittenCount === 0 && !why && this.researchSettleSame(treeId);
             if (!opts.auto && !nwReply.notTaken) {
-                this.showToast([lists, why].filter(Boolean).join(' ') || s.nothingTakenToast, why ? 8000 : 6000, deletedSaid?.waiting.length
+                this.showToast([lists, why].filter(Boolean).join(' ') || (same ? s.nothingToast : s.nothingTakenToast), why ? 8000 : 6000, deletedSaid?.waiting.length
                     ? { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } } : {});
             }
             // The research holds all of the tree (its lists taken, the rest there from before): loaded without a second question.
-            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && (fps.matchesBase || !!sent.repeat);
+            const holdsAll = notWrittenCount === 0 && !why && !researchAutoState(treeId).notWritten && (fps.matchesBase || !!sent.repeat || same);
             if (opts.thenLoad && active && (holdsAll || !opts.auto)) await this.researchLoadNewer(holdsAll ? { afterSend: true } : {});
         } else if (written) {
             // A write that left conflicts never loads after itself: told as any write (the note, the

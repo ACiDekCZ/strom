@@ -16,7 +16,7 @@
 import { placeKey } from './media.js';
 import { fnvHash, imageToken } from './image-meta.js';
 import { isPendingImageUrl } from './research-image-refs.js';
-import type { Attachment, HouseUserData, PartnershipId, PersonId, StromData } from './types.js';
+import type { Attachment, HouseUserData, PartnershipId, PersonId, PersonList, StromData } from './types.js';
 
 /**
  * `<file id>|<place>` (the file itself: `<file id>|`), `<file id>|~title` (~note, ~date, ~kind, ~name, ~data),
@@ -49,7 +49,7 @@ export interface ToldDifference { key: string; how: ToldHow }
 export interface ToldKinds { put: readonly ToldKind[]; off: readonly ToldKind[] }
 
 /** What the tree has under a key: nothing more than that it is there (null), or its value, tokened only when it is compared with one noted. */
-type Value = null | { raw: readonly unknown[]; token: () => string };
+type Value = null | { raw: readonly unknown[]; token: () => string; /** The token as noted before 3.41.0-beta.2. */ was?: () => string };
 
 /** A short stand-in of a value: its length and two hashes. */
 function valueToken(text: string): string {
@@ -70,6 +70,13 @@ function fileData(a: Attachment): Value {
 function item(o: { updated?: string }): Value {
     const { updated: _at, ...rest } = o;
     return text(JSON.stringify(rest));
+}
+
+/** A list kept up to date by its rule is the rule: its people now (added in the last 24 hours…) change by themselves (1223). */
+function listItem(l: PersonList): Value {
+    if (!l.custom?.auto) return item(l);
+    const { personIds: _now, dynamic: _dynamic, ...rule } = l;
+    return { ...item(rule)!, was: item(l)!.token };
 }
 
 function houseThings(out: Map<string, Value>, id: string, h: HouseUserData): void {
@@ -109,7 +116,7 @@ function thingsOf(data: Told): Map<string, Value> {
         out.set(`${id}|~data`, fileData(a));
     }
     for (const [id, h] of Object.entries(data.houses ?? {})) houseThings(out, id, h);
-    for (const l of data.personLists ?? []) out.set(`~l|${l.id}`, item(l));
+    for (const l of data.personLists ?? []) out.set(`~l|${l.id}`, listItem(l));
     for (const d of data.personListsDropped ?? []) out.set(`~d|${d}`, null);
     for (const v of data.tableViews ?? []) out.set(`~v|${v.id}`, item(v));
     return out;
@@ -166,7 +173,7 @@ export function toldDifferences(told: FilesTold | undefined, data: Told, kinds: 
         else if (has === false) how = 'add';
         else if (typeof has === 'string' && v) {
             const t = v.token();
-            how = t && t !== has ? 'edit' : null;
+            how = t && t !== has && v.was?.() !== has ? 'edit' : null;
         }
         if (how && (how === 'off' ? kinds.off : kinds.put).includes(toldKind(key))) out.push({ key, how });
     }

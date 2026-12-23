@@ -54,7 +54,8 @@ async function freshUi(): Promise<Ui> {
     vi.resetModules();
     const { researchChangesMethods } = await import('../ui/research-changes-ui.js');
     const { researchSyncMethods } = await import('../ui/research-sync-ui.js');
-    return { ...researchSyncMethods, ...researchChangesMethods, refreshResearchSyncUi() {} } as unknown as Ui;
+    const { researchRemovedMethods } = await import('../ui/research-removed-ui.js');
+    return { ...researchSyncMethods, ...researchRemovedMethods, ...researchChangesMethods, refreshResearchSyncUi() {} } as unknown as Ui;
 }
 
 const rows = (list: { name: string; kinds: string[] }[] | null) => list?.map(c => `${c.name}: ${c.kinds.join(',')}`) ?? null;
@@ -136,5 +137,60 @@ describe('N40: changes per person after a send the research took nothing from', 
         // Back to what the research has: nothing listed.
         data = tree('Kolín');
         expect(rows(await ui.researchChangesReady())).toEqual([]);
+    });
+
+    describe('a send that brought nothing because the research has all of it (1223)', () => {
+        const ID = '3f2c9a10-7b1e-4c55-9d2a-0e8f6b4a1c77';
+        /** Jan with an event deleted whose origin the tree still has (`left`), or as the page opened again has him. */
+        const deleted = (left: boolean): StromData => {
+            const d = tree('Kolín') as unknown as { persons: Record<string, object> };
+            if (left) Object.assign(d.persons.p2, { researchOrigins: { 'event:e1': { kind: 'research' } } });
+            return d as unknown as StromData;
+        };
+        type Sync = Ui & { researchSyncFingerprints(id: TreeId, l: ResearchLink): { current: string; matchesBase: boolean }; researchSettleSame(id: TreeId): boolean };
+        const patched = async () => {
+            const tm = (await import('../tree-manager.js')).TreeManager as typeof TreeManager;
+            vi.spyOn(tm, 'patchResearchLink').mockImplementation((_id, patch) => { link = { ...link, ...patch } as ResearchLink; });
+        };
+        const sentOf = (fingerprint: string, changes: number): ResearchSend => ({ fingerprint, at: '2026-10-08T10:05:00.000Z', changes, state: 'written', over: true } as ResearchSend);
+
+        it('an event deleted, sent, the page opened again: nothing to send', async () => {
+            link = { id: ID, fingerprint: contentFingerprint(tree()), syncedAt: '2026-10-01T10:00:00.000Z', sent: sentOf(contentFingerprint(deleted(true)), 1) };
+            data = deleted(false);
+            const ui = await freshUi() as Sync;
+            await stubs();
+            expect(ui.researchSyncFingerprints(TREE, link).current).toBe(link.sent!.fingerprint);
+        });
+
+        it('a tree already said "not taken": in step once its copy is read', async () => {
+            data = deleted(false);
+            const fp = contentFingerprint(data);
+            link = { id: ID, fingerprint: contentFingerprint(tree()), syncedAt: '2026-10-01T10:00:00.000Z', sent: sentOf(fp, 0) };
+            const { baseCopy } = await import('../research-changes.js');
+            const kept = baseCopy(deleted(true)) as unknown as Record<string, unknown>;
+            // As kept by the app before this version.
+            delete kept.lineageOverrides;
+            store.copies.set(`c:${TREE}`, { data: kept, fp });
+            store.local.set((await import('../storage-keys.js')).RESEARCH_COPY_FP_KEY + TREE, fp);
+            const ui = await freshUi() as Sync;
+            await stubs();
+            await patched();
+            await ui.researchChangesReady();
+            expect(link.sent!.repeat).toBe(true);
+        });
+
+        it('one the research really left out stays told (N38), a lineage correction it cannot be known to have too', async () => {
+            for (const now of [tree('Brno'), { ...deleted(false), lineageOverrides: { founders: ['p1'], notCarriers: [] } } as unknown as StromData]) {
+                data = now;
+                const fp = contentFingerprint(data);
+                link = { id: ID, fingerprint: contentFingerprint(tree()), syncedAt: '2026-10-01T10:00:00.000Z', sent: sentOf(fp, 0) };
+                const ui = await freshUi() as Sync;
+                await stubs();
+                await patched();
+                ui.researchKeepCopy(TREE, deleted(false), fp);
+                expect(ui.researchSettleSame(TREE)).toBe(false);
+                expect(link.sent!.repeat).toBeUndefined();
+            }
+        });
     });
 });

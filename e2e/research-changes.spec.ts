@@ -303,6 +303,45 @@ test.describe('changes per person', () => {
 test.describe('changes per person after a send the research took nothing from', () => {
     test.use({ viewport: DESKTOP });
 
+    test('1223: an event with its origin deleted and sent, the page opened again: nothing to send; a tree left "not taken" by it is in step again', async ({ page }) => {
+        await openResearch(page, { ged: researchGed(undefined, ['1 OCCU mlynář', '2 DATE 1890', '2 _STROM_ORIGIN research']) });
+        const b = await fakeBridge(page, { syncReply: { status: 200, body: { ok: true, inbox: false, changes: 1, applied: 1, input: 'I0042' } } });
+        await poll(page);
+        const origins = await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            const jan = Object.values(dm.getData().persons).find((p: any) => p.firstName === 'Jan') as any;
+            const had = Object.keys(jan.researchOrigins ?? {});
+            dm.removeLifeEvent(jan.id, jan.events[0].id);
+            return had;
+        });
+        expect(origins.some(o => o.startsWith('event:'))).toBe(true);
+        await page.evaluate(() => window.Strom.UI.researchSyncAction('send'));
+        await expect.poll(() => b.posts.length).toBe(1);
+        const state = () => page.evaluate(() => (window.Strom.UI as any).currentResearchSyncState().kind as string);
+        await expect.poll(state).toBe('written');
+
+        await reloadApp(page);
+        await expect(card(page, 'Jan')).toBeVisible();
+        await poll(page);
+        expect(['written', 'inSync']).toContain(await state());
+        await expect(page.locator('#research-sync-send')).toHaveCount(0);
+
+        // As the app before left it: sent again with nothing to take, the send not known as the same state.
+        await page.evaluate(() => {
+            const tm = window.Strom.TreeManager as any;
+            const id = tm.getActiveTreeId();
+            const { repeat: _r, ...sent } = tm.getTreeMetadata(id).research.sent;
+            tm.patchResearchLink(id, { sent: { ...sent, changes: 0, over: true } });
+            return tm.flush();
+        });
+        expect(await state()).toBe('notTaken');
+        await reloadApp(page);
+        await expect(card(page, 'Jan')).toBeVisible();
+        await poll(page);
+        await expect.poll(state).not.toBe('notTaken');
+        expect(b.posts).toHaveLength(1);
+    });
+
     test('N40: a written send, then one the research took nothing from: the block counts the people, What will be sent lists them, after a reload and another edit too', async ({ page }) => {
         await openResearch(page);
         const b = await fakeBridge(page, { syncReply: { status: 200, body: { ok: true, inbox: false, changes: 1, applied: 1, input: 'I0042' } } });

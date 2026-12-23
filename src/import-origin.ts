@@ -1088,32 +1088,67 @@ export function cleanImportOrigin(data: StromData, rawImports: unknown): void {
     else delete data.imports;
     const known = new Set((imports ?? []).map(r => r.id));
     for (const person of Object.values(data.persons ?? {})) {
-        if (!person || typeof person !== 'object') continue;
-        cleanHolder(person, known, data.sources);
-        if ('importedParents' in person) {
-            const raw = person.importedParents as unknown;
-            const out: Record<string, string> = {};
-            if (raw && typeof raw === 'object') {
-                const parents = new Set(Array.isArray(person.parentIds) ? person.parentIds : []);
-                for (const [pid, from] of Object.entries(raw as Record<string, unknown>)) {
-                    if (parents.has(pid as PersonId) && typeof from === 'string' && known.has(from)) out[pid] = from;
-                }
-            }
-            if (Object.keys(out).length > 0) person.importedParents = out;
-            else delete person.importedParents;
-        }
+        if (person && typeof person === 'object') cleanPersonOrigin(person, known, data.sources);
     }
     for (const ps of Object.values(data.partnerships ?? {})) {
         if (ps && typeof ps === 'object') cleanHolder(ps, known, data.sources);
     }
     for (const src of Object.values(data.sources ?? {})) {
-        if (!src || typeof src !== 'object') continue;
-        if ('importId' in src && (typeof src.importId !== 'string' || !known.has(src.importId))) delete src.importId;
-        cleanHolderExtra(src, known);
-        cleanSourceXrefs(src, known);
-        if ('gedcomAuthor' in src && (typeof src.gedcomAuthor !== 'string' || !src.gedcomAuthor)) delete src.gedcomAuthor;
-        if ('gedcomText' in src && (typeof src.gedcomText !== 'string' || !src.gedcomText)) delete src.gedcomText;
+        if (src && typeof src === 'object') cleanSourceOrigin(src, known);
     }
+}
+
+function cleanPersonOrigin(person: Person, known: Set<string>, sources: StromData['sources']): void {
+    cleanHolder(person, known, sources);
+    if (!('importedParents' in person)) return;
+    const raw = person.importedParents as unknown;
+    const out: Record<string, string> = {};
+    if (raw && typeof raw === 'object') {
+        const parents = new Set(Array.isArray(person.parentIds) ? person.parentIds : []);
+        for (const [pid, from] of Object.entries(raw as Record<string, unknown>)) {
+            if (parents.has(pid as PersonId) && typeof from === 'string' && known.has(from)) out[pid] = from;
+        }
+    }
+    if (Object.keys(out).length > 0) person.importedParents = out;
+    else delete person.importedParents;
+}
+
+function cleanSourceOrigin(src: Source, known: Set<string>): void {
+    if ('importId' in src && (typeof src.importId !== 'string' || !known.has(src.importId))) delete src.importId;
+    cleanHolderExtra(src, known);
+    cleanSourceXrefs(src, known);
+    if ('gedcomAuthor' in src && (typeof src.gedcomAuthor !== 'string' || !src.gedcomAuthor)) delete src.gedcomAuthor;
+    if ('gedcomText' in src && (typeof src.gedcomText !== 'string' || !src.gedcomText)) delete src.gedcomText;
+}
+
+const ORIGIN_FIELDS = ['importId', 'importedValues', 'researchOrigins', 'originalIds', 'gedcomExtra', 'importedParents', 'gedcomAuthor', 'gedcomText'] as const;
+
+/**
+ * The tree with its origin data as the next load leaves it (cleanImportOrigin),
+ * the tree itself untouched: an event deleted, a source removed or a parent
+ * unlinked leaves marks behind until then, and the load puts the ids and the
+ * kept tags last in their record. What is counted over the tree (its
+ * fingerprint) so stays the same when the page is opened again.
+ */
+export function withOriginsAsLoaded(data: StromData): StromData {
+    const known = new Set((sanitizeImports(data.imports) ?? []).map(r => r.id));
+    const each = <T extends object>(all: Record<string, T> | undefined, clean: (copy: T) => void): Record<string, T> | undefined => {
+        let out: Record<string, T> | undefined;
+        for (const [id, h] of Object.entries(all ?? {})) {
+            if (!h || typeof h !== 'object' || !ORIGIN_FIELDS.some(f => f in h)) continue;
+            // The cleaning replaces the fields and never changes what is in them.
+            const copy = { ...h };
+            clean(copy);
+            (out ??= { ...all })[id] = copy;
+        }
+        return out ?? all;
+    };
+    return {
+        ...data,
+        persons: each(data.persons, p => cleanPersonOrigin(p, known, data.sources)) as StromData['persons'],
+        partnerships: each(data.partnerships, u => cleanHolder(u, known, data.sources)) as StromData['partnerships'],
+        ...(data.sources ? { sources: each(data.sources, s => cleanSourceOrigin(s, known)) as StromData['sources'] } : {}),
+    };
 }
 
 /** A source's xref in the loaded files (Source.originalIds) with its ids there (`RIN MH:S1`), of known imports. */

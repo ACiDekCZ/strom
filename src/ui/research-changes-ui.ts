@@ -7,6 +7,7 @@
  * matches the tree's tie (another path moved the base) is not used.
  */
 
+import { contentFingerprint } from '../research-link.js';
 import { canvasBusy } from './canvas-busy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -16,7 +17,7 @@ import { collectHouses, houseOfId, houseTitle, type TreeHouse } from '../houses.
 import { HouseId, Person, PersonId, StromData, TreeId } from '../types.js';
 import { formatLiveClock } from '../live-time.js';
 import {
-    ChangeKind, PersonChange, diffByPerson, baseCopy, diffOther, otherRowCount, previewInexact, previewNothing, stillNotWritten, OtherChanges, SourceChange, CoupleChange,
+    ChangeKind, PersonChange, diffByPerson, baseCopy, type BaseCopy, diffOther, otherRowCount, previewInexact, previewNothing, stillNotWritten, OtherChanges, SourceChange, CoupleChange,
     SourceChangeKind, CoupleChangeKind, PlaceChange, VariantChange, SentOtherRow, sentOtherRows, sanitizeSentOtherRow, withRetractedRows,
     sourceAppOnly, coupleAppOnly, placesAppOnly, variantsAppOnly, lineageAppOnly, pairNotWritten, RESEARCH_UNREAD_KINDS,
     NotWrittenItem, PairedNotWritten, withWrittenMedia, MEDIA_APP_READ_KINDS, gateMediaChanges, docSentRows, type MediaWrites,
@@ -905,6 +906,7 @@ export const researchChangesMethods = uiModule({
                     copy = { treeId, base, fp };
                     prevCopy = prev && prevFp ? { treeId, base: prev, fp: prevFp } : null;
                     memo = null;
+                    this.researchSettleSame(treeId);
                     this.refreshResearchSyncUi();
                 });
             }
@@ -1031,10 +1033,35 @@ export const researchChangesMethods = uiModule({
         // The copy not read yet: read now, retagged once it is.
         if (copy?.treeId !== treeId && DataManager.getCurrentTreeId() === treeId) this.researchChangesNow();
         if (loading === treeId && loadingDone) {
-            void loadingDone.then(() => { retag(); this.refreshResearchSyncUi(); });
+            void loadingDone.then(() => { retag(); this.researchSettleSame(treeId); this.refreshResearchSyncUi(); });
         } else {
             retag();
         }
+    },
+
+    /**
+     * The research took nothing of the last send because the version it holds (the kept copy) has all of it already:
+     * the fingerprint had changed with no edit (1223, the marks of a deleted event gone once the page was opened
+     * again). Noted as the same state sent again (ResearchSend.repeat), so it is no "not taken"; one the research
+     * really left out differs from the copy and stays told (N38). True when it is so.
+     */
+    researchSettleSame(treeId: TreeId): boolean {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        const sent = link?.sent;
+        if (!link || !sent || sent.state !== 'written' || sent.changes !== 0 || (sent.conflicts ?? 0) > 0) return false;
+        if (DataManager.getCurrentTreeId() !== treeId || copy?.treeId !== treeId || !copy.base || copy.fp !== sent.fingerprint) return false;
+        if (sent.repeat) return true;
+        const data = DataManager.getData();
+        if (this.researchSyncFingerprints(treeId, link).current !== sent.fingerprint) return false;
+        // A copy of an older app that does not say what this tree has: not known.
+        const base = copy.base as BaseCopy;
+        const lineage = data.lineageOverrides;
+        if (base.olderCopy || (!base.lineageOverrides && (lineage?.founders?.length || lineage?.notCarriers?.length))) return false;
+        if (contentFingerprint(baseCopy(data)) !== contentFingerprint(base)) return false;
+        // Something of it is known not to be written, or is to be decided there: the copy is not what the research holds.
+        if (researchAutoState(treeId).notWritten || this.researchSendsOpenConflicts(treeId, link) > 0 || (this.researchHeld(treeId)?.takeovers.length ?? 0) > 0) return false;
+        TreeManager.patchResearchLink(treeId, { sent: { ...sent, repeat: true } });
+        return true;
     },
 
     /**
