@@ -7,7 +7,7 @@ import { openApp, seedTree, card, cardAction, seedResearchPromoSeen, seedWhatsNe
 /**
  * View mode (spec 153 §7, §9, §11) in a gift's app and an HTML export: the
  * file opens for reading, Edit saves it in this browser in one click, the
- * export's switch is off at every opening, keys and dropped files change
+ * export's switch is on at every opening, keys and dropped files change
  * nothing, and a phone has the state sheet and the More sheet's set.
  */
 
@@ -127,7 +127,7 @@ test('a gift opens in View mode: the recipient\'s start offers Browse, drops and
     await gift.context().close();
 });
 
-test('Export → HTML: the View mode switch is off at every opening; a file written with it opens in View mode', async ({ page, browser }, testInfo) => {
+test('Export → HTML: the View mode switch is on at every opening; a file written with it opens in View mode', async ({ page, browser }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openApp(page);
     await seedTree(page, PEOPLE, 'Novak family');
@@ -140,10 +140,10 @@ test('Export → HTML: the View mode switch is off at every opening; a file writ
         await expect(dialog).toHaveClass(/\bactive\b/);
         await expect(row).toBeVisible();
         await expect(row).toContainText('Open in view mode');
-        await expect(sw).toHaveAttribute('aria-checked', 'false');
-        if (on) {
+        await expect(sw).toHaveAttribute('aria-checked', 'true');
+        if (!on) {
             await sw.click();
-            await expect(sw).toHaveAttribute('aria-checked', 'true');
+            await expect(sw).toHaveAttribute('aria-checked', 'false');
         }
         const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-submit-btn').click()]);
         const out = testInfo.outputPath(name);
@@ -151,21 +151,21 @@ test('Export → HTML: the View mode switch is off at every opening; a file writ
         return out;
     };
 
-    // Switched on, then cancelled: the next opening has it off again.
+    // Switched off, then cancelled: the next opening has it on again.
     await page.evaluate(() => { void window.Strom.UI.exportTargetTreeApp(); });
     await expect(dialog).toHaveClass(/\bactive\b/);
     await sw.click();
-    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
     await expect(dialog).not.toHaveClass(/\bactive\b/);
 
     const plain = await exportHtml(false, 'plain.html');
-    expect(readFileSync(plain, 'utf8')).not.toContain('"viewMode":true');
+    expect(readFileSync(plain, 'utf8')).toContain('"viewMode":false');
     const viewing = await exportHtml(true, 'view-mode.html');
     expect(readFileSync(viewing, 'utf8')).toContain('"viewMode":true');
-    // Not remembered: off again at the next opening.
+    // Not remembered: on again at the next opening.
     await page.evaluate(() => { void window.Strom.UI.exportTargetTreeApp(); });
-    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
 
     const file = await openFile(browser, viewing, { width: 1280, height: 800 });
@@ -290,7 +290,7 @@ test('a gift with a source: ⋯ offers Sources to read (§6), in its place after
     await gift.context().close();
 });
 
-test('an HTML file without View mode keeps ⋯ without Sources', async ({ page, browser }, testInfo) => {
+test('an HTML file with the switch off opens ready to edit: ⋯ has Sources', async ({ page, browser }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openApp(page);
     await seedTree(page, PEOPLE, 'Novak family');
@@ -306,7 +306,7 @@ test('an HTML file without View mode keeps ⋯ without Sources', async ({ page, 
     await file.locator('.actions-menu-btn').click();
     await expect(file.locator('#actions-menu-dropdown')).toHaveClass(/active/);
     await expect(file.locator('#actions-lists-row')).toBeVisible();
-    await expect(file.locator('#actions-sources-row')).toBeHidden();
+    await expect(file.locator('#actions-sources-row')).toBeVisible();
     await file.context().close();
 });
 
@@ -325,10 +325,10 @@ const TALL: Record<string, { firstName: string; lastName: string; gender: 'male'
     return out;
 })();
 
-/** No card under the bars fixed over the tree (the file's banner, the focus bar), after Fit to screen. */
+/** No card under the bar fixed over the tree (the focus bar), after Fit to screen. */
 async function cardsUnderBars(page: Page): Promise<string[]> {
     return page.evaluate(() => {
-        const bars = ['#embedded-mode-banner', '#focus-controls'].map(sel => document.querySelector<HTMLElement>(sel))
+        const bars = ['#focus-controls'].map(sel => document.querySelector<HTMLElement>(sel))
             .filter((el): el is HTMLElement => !!el && el.getBoundingClientRect().height > 0).map(el => el.getBoundingClientRect());
         return [...document.querySelectorAll<HTMLElement>('#tree-canvas .person-card')].filter(card => {
             const r = card.getBoundingClientRect();
@@ -337,7 +337,7 @@ async function cardsUnderBars(page: Page): Promise<string[]> {
     });
 }
 
-test('a gift: Fit to screen keeps the top cards out from under the file\'s banner and the focus bar', async ({ page, browser }, testInfo) => {
+test('a gift: Fit to screen keeps the top cards out from under the focus bar', async ({ page, browser }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openApp(page);
     await seedTree(page, TALL, 'Novak family');
@@ -346,21 +346,16 @@ test('a gift: Fit to screen keeps the top cards out from under the file\'s banne
     const gift = await openFile(browser, path, { width: 1440, height: 900 });
     const welcome = gift.locator('#share-welcome-modal');
     if (await welcome.evaluate(el => el.classList.contains('active'))) await welcome.locator('.share-welcome-buttons > button').nth(1).click();
-    // The file's banner only while it can be edited (1220): Edit brings it.
-    await expect(gift.locator('#embedded-mode-banner')).toBeHidden();
+    // Edit brings no banner (K082).
     await gift.locator('#vw-edit-btn').click();
-    await expect(gift.locator('#embedded-mode-banner')).toBeVisible();
+    await expect(gift.locator('body')).not.toHaveClass(/\bbrowse-mode\b/);
+    await expect(gift.locator('.embedded-mode-banner')).toHaveCount(0);
     // All six generations: the fit set by the height, the top row at the band's top edge.
     await gift.evaluate(async () => {
         await window.Strom.TreeRenderer.setFocus('jan' as never);
         window.Strom.TreeRenderer.setFocusDepth(0, 6);
     });
     await expect.poll(() => gift.locator('#tree-canvas .person-card').count()).toBe(12);
-    await gift.evaluate(() => window.Strom.ZoomPan.fitToScreen());
-    expect(await cardsUnderBars(gift)).toEqual([]);
-    // The banner closed: the focus bar alone.
-    await gift.locator('.embedded-mode-close').click();
-    await expect(gift.locator('#embedded-mode-banner')).toBeHidden();
     await gift.evaluate(() => window.Strom.ZoomPan.fitToScreen());
     expect(await cardsUnderBars(gift)).toEqual([]);
     await gift.context().close();
@@ -381,22 +376,7 @@ const DEEP: Record<string, { firstName: string; lastName: string; gender: 'male'
     return out;
 })();
 
-/** The depth steppers on screen (panel, toolbar, phone chips, the Descendants badge) the file's banner covers. */
-async function steppersUnderBanner(page: Page): Promise<string[]> {
-    return page.evaluate(() => {
-        const banner = document.getElementById('embedded-mode-banner');
-        const b = banner?.getBoundingClientRect();
-        if (!b || !b.height) return [];
-        return [...document.querySelectorAll<HTMLElement>('.depth-stepper, .focus-chip')].filter(el => {
-            const r = el.getBoundingClientRect();
-            if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return false;
-            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-            return (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) || !hit || !el.contains(hit);
-        }).map(el => el.className);
-    });
-}
-
-test('1220: a gift opens with every ancestor in the Family and the Fan view; the file\'s banner only after Edit, clear of the depth steppers; About tells the storage', async ({ page, browser }, testInfo) => {
+test('1220: a gift opens with every ancestor in the Family and the Fan view; no banner of the file, after Edit neither; About tells the storage', async ({ page, browser }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openApp(page);
     await seedTree(page, DEEP, 'Novak family');
@@ -418,7 +398,7 @@ test('1220: a gift opens with every ancestor in the Family and the Fan view; the
             window.Strom.TreeRenderer.getFanGenerations()]);
         expect(await depths()).toEqual(['c7', 7, 7]);
         // View mode: no banner; About tells the separate storage and leads to stromapp.info.
-        await expect(gift.locator('#embedded-mode-banner')).toBeHidden();
+        await expect(gift.locator('.embedded-mode-banner')).toHaveCount(0);
         await gift.evaluate(() => window.Strom.UI.showAboutDialog());
         const about = gift.locator('#about-file');
         await expect(about).toBeVisible();
@@ -441,7 +421,7 @@ test('1220: a gift opens with every ancestor in the Family and the Fan view; the
             await again.close();
         }
 
-        // Edit: the banner shows, every depth stepper stays clear of it (Family and Descendants view).
+        // Edit: no banner either (K082).
         if (width <= 640) {
             await gift.locator('#vw-state-btn').click();
             await gift.locator('#sheet-browse-edit').click();
@@ -449,11 +429,8 @@ test('1220: a gift opens with every ancestor in the Family and the Fan view; the
             await gift.locator('#vw-edit-btn').click();
         }
         await expect(gift.locator('body')).not.toHaveClass(/\bbrowse-mode\b/);
-        await expect(gift.locator('#embedded-mode-banner')).toBeVisible();
-        await expect.poll(() => steppersUnderBanner(gift)).toEqual([]);
-        await gift.evaluate(() => window.Strom.TreeRenderer.setViewMode('descendants'));
-        await expect(gift.locator('.descendants-badge')).toBeVisible();
-        await expect.poll(() => steppersUnderBanner(gift)).toEqual([]);
+        await expect(gift.locator('.embedded-mode-banner')).toHaveCount(0);
+        await expect(gift.locator('#view-mode-banner')).toBeHidden();
         await gift.context().close();
     }
     // The own app: its depths as before.

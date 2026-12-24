@@ -1,6 +1,6 @@
 import { test, expect, Page, Download } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, asWindowlessTab, createFirstPerson, card, addRelation, waitForPersist, chooseExportPrivacy } from './helpers.js';
+import { openApp, asWindowlessTab, createFirstPerson, card, addRelation, waitForPersist, chooseExportPrivacy, seedBrowseStartSeen } from './helpers.js';
 
 /**
  * Data-safety paths: local encryption across reloads (unlock, cancel, wrong
@@ -370,15 +370,17 @@ test('reopening an exported HTML file offers the stored tree instead of adding a
     const file = testInfo.outputPath('family.html');
     await download.saveAs(file);
     const fileUrl = pathToFileURL(file).href;
+    // The recipient's start (1221) has its own spec.
+    await seedBrowseStartSeen(page);
 
     const storedTrees = () => page.evaluate(() => window.Strom.TreeManager.getTrees().length);
 
-    // First open: view mode; "Stay with this file" keeps it in this browser.
+    // First open: view mode; Edit keeps it in this browser.
     await page.goto(fileUrl);
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     await expect(page.locator('#existing-export-modal')).toBeHidden();
-    await page.locator('#view-mode-banner').getByText('Stay with this file').click();
-    await expect(page.locator('body')).not.toHaveClass(/view-mode/);
+    await page.locator('#vw-edit-btn').click();
+    await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Jan')).toBeVisible();
     await expect.poll(storedTrees).toBe(1);
     await waitForPersist(page, 'Marie');
@@ -390,19 +392,19 @@ test('reopening an exported HTML file offers the stored tree instead of adding a
     await expect(existing.locator('#existing-export-tree-name')).not.toBeEmpty();
     expect(await storedTrees()).toBe(1);
 
-    // Staying in the file's view and clicking "Stay with this file" again
+    // Staying in the file's view and clicking Edit again
     // re-offers the stored tree instead of importing a second copy.
     await existing.getByRole('button', { name: 'View embedded version' }).click();
     await expect(existing).toBeHidden();
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
-    await page.locator('#view-mode-banner').getByText('Stay with this file').click();
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
+    await page.locator('#vw-edit-btn').click();
     await expect(existing).toBeVisible();
     expect(await storedTrees()).toBe(1);
 
     // Keep working with the stored version: no second copy appears.
     await existing.getByRole('button', { name: 'View stored version' }).click();
     await expect(existing).toBeHidden();
-    await expect(page.locator('body')).not.toHaveClass(/view-mode/);
+    await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Jan')).toBeVisible();
     expect(await storedTrees()).toBe(1);
 
@@ -411,7 +413,7 @@ test('reopening an exported HTML file offers the stored tree instead of adding a
     await expect(existing).toBeVisible();
     await existing.getByRole('button', { name: 'Update storage' }).click();
     await expect(existing).toBeHidden();
-    await expect(page.locator('body')).not.toHaveClass(/view-mode/);
+    await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Marie')).toBeVisible();
     expect(await storedTrees()).toBe(1);
 });
@@ -427,9 +429,11 @@ test('reopening an exported HTML file after editing the stored tree: Update stor
     const file = testInfo.outputPath('family.html');
     await download.saveAs(file);
     const fileUrl = pathToFileURL(file).href;
+    // The recipient's start (1221) has its own spec.
+    await seedBrowseStartSeen(page);
 
     await page.goto(fileUrl);
-    await page.locator('#view-mode-banner').getByText('Stay with this file').click();
+    await page.locator('#vw-edit-btn').click();
     await expect(card(page, 'Jan')).toBeVisible();
     // The stored copy must reach IndexedDB before the file is opened again.
     await waitForPersist(page, 'Jan');
@@ -461,7 +465,7 @@ test('reopening an exported HTML file after editing the stored tree: Update stor
     await page.goto(fileUrl);
     await existing.getByRole('button', { name: 'Update storage' }).click();
     await confirm.locator('#confirm-ok-btn').click();
-    await expect(page.locator('body')).not.toHaveClass(/view-mode/);
+    await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Jan')).toBeVisible();
     await expect(card(page, 'Marie')).toHaveCount(0);
     await page.evaluate(() => window.Strom.UI.showSnapshotsDialog());

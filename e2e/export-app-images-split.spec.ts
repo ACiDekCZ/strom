@@ -46,7 +46,7 @@ test('a saved app with its images in scripts of their own opens with the tree an
     expect(scripts).toBeGreaterThan(1);
 
     await page.goto(pathToFileURL(out).href);
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     await expect(card(page, 'David')).toBeVisible();
     const photo = card(page, 'David').locator('img').first();
     await expect(photo).toBeVisible();

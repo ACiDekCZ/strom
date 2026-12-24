@@ -39,12 +39,8 @@ import {
 } from '../merge/index.js';
 import { PersonPicker } from '../person-picker.js';
 
-/** The links to the hosted app that carry the tree name (exported file: view mode, banner, info dialog). */
-const GO_ONLINE_LINK_IDS = ['view-mode-go-online', 'go-online-link', 'embedded-info-go-online', 'about-file-go-online'];
-/** The "Standalone file" banner closed with its × (stays closed until the page is left). */
-let embeddedBannerClosed = false;
-/** Keeps --embedded-banner-h in step with the banner's height (it wraps on narrow widths). */
-let embeddedBannerWatch: ResizeObserver | null = null;
+/** The links to the hosted app that carry the tree name (exported file: view mode, info dialog, About). */
+const GO_ONLINE_LINK_IDS = ['view-mode-go-online', 'embedded-info-go-online', 'about-file-go-online'];
 
 /** "4. 10. 2026 8:12": a moment in the app's language. */
 function formatDateTime(iso: string): string {
@@ -118,27 +114,6 @@ export const appModeMethods = uiModule({
      */
     isViewMode(): boolean {
         return DataManager.isViewMode();
-    },
-
-    /**
-     * Show the view mode banner
-     */
-    showViewModeBanner(): void {
-        const banner = document.getElementById('view-mode-banner');
-        if (banner) {
-            banner.classList.add('visible');
-        }
-        document.body.classList.add('view-mode');
-
-        // Update go-online link with tree name
-        this.updateViewModeGoOnlineLink();
-    },
-
-    /**
-     * Update view mode go-online link with tree name
-     */
-    updateViewModeGoOnlineLink(): void {
-        this.updateGoOnlineLinks();
     },
 
     /**
@@ -248,10 +223,9 @@ export const appModeMethods = uiModule({
     },
 
     /**
-     * View-mode banner "Stay with this file": keep the file in this browser.
-     * When a tree from this very export is already stored, offer that tree
-     * again (view / update) instead of silently adding another copy (V7) —
-     * closing the offer and clicking the banner used to duplicate the tree.
+     * Edit in a file: keep the file in this browser. When a tree from this
+     * very export is already stored, offer that tree again (view / update)
+     * instead of silently adding another copy (V7).
      */
     async stayWithFile(): Promise<void> {
         if (DataManager.getExistingTreeFromExport()) {
@@ -263,9 +237,10 @@ export const appModeMethods = uiModule({
 
     /**
      * Import embedded trees to storage (handles both single and multiple trees)
-     * Always creates new trees, adds date suffix if name already exists
+     * Always creates new trees, adds date suffix if name already exists.
+     * `atStart`: at the file's opening — the start draws the tree itself and says where the changes stay.
      */
-    async importAsNew(opts: { keepBrowse?: boolean } = {}): Promise<void> {
+    async importAsNew(opts: { keepBrowse?: boolean; atStart?: boolean } = {}): Promise<void> {
         this.closeImportViewModeDialog();
         this.closeExistingExportDialog();
         // New trees are written encrypted when local encryption is on — the
@@ -275,6 +250,10 @@ export const appModeMethods = uiModule({
         // Import all embedded trees (works for single tree too); the dialog is gone: a progress toast past 120 ms (§1).
         const result = await busyToast(strings.busy.importing, () => DataManager.importAllEmbeddedTrees(opts));
         this.hideViewModeBanner();
+        if (opts.atStart) {
+            this.updateTreeSwitcher();
+            return;
+        }
 
         if (result.imported > 1) {
             this.showToast(strings.viewMode.importAllSuccess(result.imported));
@@ -302,17 +281,19 @@ export const appModeMethods = uiModule({
     },
 
     /**
-     * Initialize view mode UI based on DataManager state
-     * Called after init to set up view mode banner if needed
+     * Initialize view mode UI based on DataManager state (called after init).
+     * Returns true when the file was opened ready for editing (K082): the
+     * caller then says where the changes stay, once the tree is drawn.
      */
-    initViewMode(): void {
+    async initViewMode(): Promise<boolean> {
+        let editing = false;
         // First check for newer version data (embedded)
         if (DataManager.hasNewerVersionData()) {
             const source = DataManager.getNewerVersionSource();
             if (source === 'embedded') {
                 this.showNewerVersionViewModeDialog();
             }
-            return;
+            return false;
         }
 
         if (DataManager.isViewMode()) {
@@ -320,13 +301,10 @@ export const appModeMethods = uiModule({
             if (DataManager.isImportBlocked()) {
                 this.showViewModeBannerNoImport();
             } else {
-                // A gift's app or an export with the switch (spec 153 §7):
-                // view mode instead of the file's read-only bar.
-                if (DataManager.isBrowseFromFile()) {
-                    this.syncBrowseState();
-                    // The state bubble's "Go to stromapp.info" carries the tree's name.
-                    this.updateViewModeGoOnlineLink();
-                } else this.showViewModeBanner();
+                // A file is read in view mode (spec 153 §7), without any bar (K082).
+                this.syncBrowseState();
+                // The state bubble's "Go to stromapp.info" carries the tree's name.
+                this.updateGoOnlineLinks();
                 // Update tree switcher to show embedded trees
                 this.updateTreeSwitcher();
                 // Reopening a file already saved locally offers that tree
@@ -336,16 +314,37 @@ export const appModeMethods = uiModule({
                 const isReply = !!envelope?.replyToExportId
                     && !!TreeManager.findTreeBySharedExportId(envelope.replyToExportId);
                 if (!isReply && DataManager.getExistingTreeFromExport()) {
-                    this.showExistingExportDialog();
+                    void this.showExistingExportDialog();
                 } else {
-                    // Collaboration surfaces (reply-merge offer / welcome screen)
-                    // sit on top of the regular view-mode banner.
-                    this.maybeShowShareSurface();
+                    if (!isReply && DataManager.opensForEdit()) editing = await this.openFileForEdit();
+                    // The reply-merge offer or the recipient's start.
+                    if (!editing) this.maybeShowShareSurface();
                 }
             }
         }
         // Local trees saved from a shared file show the collaboration bar.
         this.updateCollabBar();
+        return editing;
+    },
+
+    /**
+     * A file written to open ready for editing (K082): saved in this browser as
+     * with Edit. Not saved (the local password refused, a failed write): it
+     * stays in view mode, where Edit tries again.
+     */
+    async openFileForEdit(): Promise<boolean> {
+        try {
+            await this.importAsNew({ atStart: true });
+        } catch (error) {
+            console.error('Opening the file for editing failed:', error);
+        }
+        this.syncBrowseState();
+        return !DataManager.isViewMode();
+    },
+
+    /** The file is open ready for editing: one short message where the changes stay (K082). */
+    tellChangesStayHere(): void {
+        this.showToast(strings.viewMode.localOnly);
     },
 
     // ---- VERSION COMPATIBILITY ----
@@ -469,25 +468,15 @@ export const appModeMethods = uiModule({
 
         // A device of the home network (spec 094 P3): the app at the research's gateway is no standalone file.
         if (mode === 'embedded' && !deviceModeCandidate()) {
-            this.showEmbeddedBanner();
+            document.body.classList.add('embedded-mode');
+            this.updateGoOnlineLinks();
             this.updateExportButtonForEmbedded();
             this.setupBeforeUnloadWarning();
         }
     },
 
     /**
-     * Show the embedded mode banner
-     */
-    showEmbeddedBanner(): void {
-        document.body.classList.add('embedded-mode');
-        this.syncEmbeddedBanner();
-
-        // Update go-online links with tree name parameter
-        this.updateGoOnlineLinks();
-    },
-
-    /**
-     * Update every go-online link (view mode button, banner, info dialog) with
+     * Update every go-online link (view mode, info dialog, About) with
      * the tree name in the URL: the tree shown from the file while viewing it,
      * else the active tree of the file's own storage.
      */
@@ -505,35 +494,6 @@ export const appModeMethods = uiModule({
     refreshGoOnlineLinksOnClick(): void {
         for (const id of GO_ONLINE_LINK_IDS) {
             document.getElementById(id)?.addEventListener('click', () => this.updateGoOnlineLinks());
-        }
-    },
-
-    /**
-     * Hide the embedded mode banner
-     */
-    hideEmbeddedBanner(): void {
-        embeddedBannerClosed = true;
-        this.syncEmbeddedBanner();
-        // Keep embedded-mode class on body for potential other UI adjustments
-    },
-
-    /**
-     * The "Standalone file" banner shows in a standalone file while it can be edited, unless closed (1220):
-     * never in View mode (a gift opens in it; the separate storage is told in About), shown after Edit.
-     */
-    syncEmbeddedBanner(): void {
-        const banner = document.getElementById('embedded-mode-banner');
-        if (!banner) return;
-        const show = document.body.classList.contains('embedded-mode') && !embeddedBannerClosed && !DataManager.isBrowse();
-        banner.classList.toggle('visible', show);
-        // Its height for the bars that go under it (the depth steppers' panel and badge, index.html).
-        const measure = (): void => {
-            if (banner.offsetHeight) document.documentElement.style.setProperty('--embedded-banner-h', `${banner.offsetHeight}px`);
-        };
-        measure();
-        if (show && !embeddedBannerWatch && typeof ResizeObserver !== 'undefined') {
-            embeddedBannerWatch = new ResizeObserver(measure);
-            embeddedBannerWatch.observe(banner);
         }
     },
 

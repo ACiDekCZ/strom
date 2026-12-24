@@ -540,18 +540,16 @@ test.describe('live panel layout', () => {
     const apart = (a: { top: number; bottom: number; left: number; right: number }, b: typeof a) =>
         a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left;
 
-    test('the head stays visible below the standalone-file banner and the collaboration badge', async ({ page }) => {
+    test('the head stays visible below the collaboration badge', async ({ page }) => {
         await page.setViewportSize({ width: 924, height: 700 });
         await followQuietBridge(page);
         // Other "waiting on" text than "user" is kept.
         await expect(page.locator('#live-panel .live-waiting')).toContainText('waiting on: archive answer');
         await page.evaluate(() => {
-            document.getElementById('embedded-mode-banner')!.classList.add('visible');
             (document.getElementById('collab-badge') as HTMLElement).style.display = '';
             window.Strom.UI.placeLivePanel();
         });
         const head = await rect(page, '#live-panel .live-panel-head');
-        expect(apart(head, await rect(page, '#embedded-mode-banner'))).toBe(true);
         expect(apart(head, await rect(page, '#collab-badge'))).toBe(true);
         await page.locator('#live-panel').getByRole('button', { name: 'End following' }).click();
         await expect(page.locator('#live-panel')).toHaveCount(0);

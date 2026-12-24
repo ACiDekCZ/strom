@@ -2,7 +2,7 @@ import { test, expect, Page, BrowserContext, TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
 import * as fs from 'fs';
 import * as path from 'path';
-import { openApp, createFirstPerson, card, waitForPersist, exportTreeJson, openTreeActions, chooseExportPrivacy } from './helpers.js';
+import { openApp, createFirstPerson, card, waitForPersist, exportTreeJson, openTreeActions, chooseExportPrivacy, seedBrowseStartSeen } from './helpers.js';
 
 /**
  * Strom Research in the app (3.0): the welcome-screen offer, the permanent
@@ -569,10 +569,11 @@ test.describe('hidden', () => {
             pwd.locator('#export-submit-btn').click(),
         ]);
         const out = testInfo.outputPath('exported.html');
+        await seedBrowseStartSeen(page);
         await download.saveAs(out);
         await page.goto(pathToFileURL(out).href);
         await expect(card(page, 'Jan')).toBeVisible();
-        await expect(page.locator('body')).toHaveClass(/view-mode/);
+        await expect(page.locator('body')).toHaveClass(/browse-mode/);
         await page.clock.fastForward(PAST_CARD_DELAY_MS);
         await expect(whatsNew(page)).toHaveCount(0);
         await expect(page.locator('body')).not.toHaveClass(/research-promo/);

@@ -96,7 +96,7 @@ test.describe('Export › HTML: fact reliability (spec 167 §4)', () => {
             localStorage.setItem('strom-settings', JSON.stringify({ reliabilityCard: false }));
         });
         await page.goto(pathToFileURL(out).href);
-        await expect(page.locator('body')).toHaveClass(/view-mode/);
+        await expect(page.locator('body')).toHaveClass(/browse-mode/);
         await expect(card(page, 'Josef')).toBeVisible();
         expect(await page.evaluate(() => window.Strom.DataManager.fileReliability())).toEqual({ on: true, researchTree: false });
         await expect(card(page, 'Josef').locator(':scope > .card-status-mark')).toHaveCount(1);
@@ -145,7 +145,7 @@ test.describe('Export › HTML: fact reliability (spec 167 §4)', () => {
         // The deceased keep theirs.
         expect(env.data.persons.josef.birthStatus).toBe('probable');
         await page.goto(pathToFileURL(out).href);
-        await expect(page.locator('body')).toHaveClass(/view-mode/);
+        await expect(page.locator('body')).toHaveClass(/browse-mode/);
         await expect(card(page, 'Ž.')).toBeVisible();
         await expect(card(page, 'Josef').locator(':scope > .card-status-mark')).toHaveCount(1);
         await expect(card(page, 'Ž.').locator('.card-status-mark')).toHaveCount(0);

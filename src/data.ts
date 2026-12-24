@@ -703,8 +703,8 @@ class DataManagerClass {
     // View mode state
     private viewMode = false;
     /**
-     * The embedded file asks for view mode (spec 153 §7, envelope `viewMode`):
-     * a gift's app or an HTML export with the switch on. Read with `viewMode`.
+     * The embedded file is shown in view mode (spec 153 §7): every file until it is saved in this
+     * browser (K082; not a newer app's, which has its own bar). Read with `viewMode`.
      */
     private browseFromFile = false;
     /**
@@ -810,8 +810,8 @@ class DataManagerClass {
             return;
         }
 
-        // A gift's app or an export with the switch on opens in view mode (spec 153 §7).
-        this.browseFromFile = this.embeddedEnvelope.viewMode === true;
+        // Any file is read in view mode (spec 153 §7, K082); one that asks for editing is saved here right after (opensForEdit).
+        this.browseFromFile = true;
 
         // Check if same export already exists in localStorage
         const existingTree = TreeManager.findTreeByExportId(this.embeddedEnvelope.exportId);
@@ -1090,9 +1090,14 @@ class DataManagerClass {
         return this.currentTreeId !== null && TreeManager.isViewModeTree(this.currentTreeId);
     }
 
-    /** View mode of an embedded file (a gift or an export with the switch on), not of a stored tree. */
+    /** View mode of an embedded file, not of a stored tree. */
     isBrowseFromFile(): boolean {
         return this.viewMode && this.browseFromFile;
+    }
+
+    /** The open file was written to open ready for editing (Export → HTML's "Open in view mode" off, K082). */
+    opensForEdit(): boolean {
+        return this.isBrowseFromFile() && this.embeddedEnvelope?.viewMode === false;
     }
 
     /**
@@ -1242,6 +1247,8 @@ class DataManagerClass {
         const existingNames = new Set(TreeManager.getTrees().map(t => t.name.toLowerCase()));
         const exportId = this.embeddedEnvelope?.exportId;
         let lastImportedId: TreeId | null = null;
+        // The tree the file shows stays open after it is saved here, whichever comes last in the file.
+        let shownId: TreeId | null = null;
 
         // If we have all trees (from "Export All")
         if (this.embeddedAllTrees) {
@@ -1254,8 +1261,9 @@ class DataManagerClass {
                 }
                 // The envelope's tree carries the export id, so reopening the
                 // same file offers this tree instead of another copy (V7).
-                if (exportId && embeddedId === this.activeEmbeddedTreeId) {
-                    TreeManager.setSourceExportId(newTreeId, exportId);
+                if (embeddedId === this.activeEmbeddedTreeId) {
+                    shownId = newTreeId;
+                    if (exportId) TreeManager.setSourceExportId(newTreeId, exportId);
                 }
                 // Its names show as the author's app showed them (spec 166 C23).
                 if (this.fileNames) TreeManager.setAuthorNames(newTreeId, this.fileNames);
@@ -1290,10 +1298,11 @@ class DataManagerClass {
         this.embeddedAllTrees = null;
         this.activeEmbeddedTreeId = null;
 
-        // Switch to last imported tree
+        // Switch to the tree shown, else the last imported one
         const trees = TreeManager.getTrees();
-        const target = lastImportedId && TreeManager.getTreeMetadata(lastImportedId)
-            ? lastImportedId
+        const opened = shownId ?? lastImportedId;
+        const target = opened && TreeManager.getTreeMetadata(opened)
+            ? opened
             : trees.length > 0 ? trees[trees.length - 1].id : null;
         // The switch says data-changed and tree-switched itself; no tree to open: said here.
         if (!target || !await this.switchTree(target)) {

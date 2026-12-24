@@ -71,7 +71,7 @@ async function openAsRecipient(browser: Browser, sharedPath: string): Promise<Pa
     // The bar appears once the baseline of the received state is saved.
     await expect(uncle.locator('#collab-bar')).toBeVisible();
     await expect(uncle.locator('#collab-bar-text')).toHaveText('Filling in a tree for: Milan.');
-    await expect(uncle.locator('body')).not.toHaveClass(/view-mode/);
+    await expect(uncle.locator('body')).not.toHaveClass(/browse-mode/);
     return uncle;
 }
 
@@ -248,7 +248,7 @@ test('a returned file opened as the app offers the merge and leaves view mode in
 
     // The owner opens the reply file itself (same browser storage).
     await openFileAsApp(page, replyPath);
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     const reply = page.locator('#share-reply-modal');
     await expect(reply).toBeVisible();
     await expect(page.locator('#share-reply-title')).toHaveText('Strejda returned the tree');
@@ -264,7 +264,7 @@ test('a returned file opened as the app offers the merge and leaves view mode in
     await mergeGroup(merge, 'new');
     await expect(merge.locator('#merge-match-list')).toContainText('Strycek');
     // Out of view mode, onto my own stored tree, no extra tree created.
-    await expect(page.locator('body')).not.toHaveClass(/view-mode/);
+    await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     expect(await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId())).toBe(ownTreeId);
     expect(await page.evaluate(() => window.Strom.TreeManager.getTrees().length)).toBe(1);
 });

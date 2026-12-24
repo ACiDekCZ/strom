@@ -1,7 +1,7 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'url';
-import { openApp, seedTree, createFirstPerson, card, addRelation, fillPerson, waitForPersist, focusViaSearch, openTreeActions, runStructure, type StructureRun, chooseExportPrivacy } from './helpers.js';
+import { openApp, seedTree, createFirstPerson, card, addRelation, fillPerson, waitForPersist, focusViaSearch, openTreeActions, runStructure, type StructureRun, chooseExportPrivacy, seedBrowseStartSeen } from './helpers.js';
 
 /**
  * Tree manager flows beyond create / rename / delete: duplicating a tree (an
@@ -508,8 +508,9 @@ test('an "Export all" HTML file switches between its trees in the tree switcher'
     const file = testInfo.outputPath('all-trees.html');
     await download.saveAs(file);
 
+    await seedBrowseStartSeen(page);
     await page.goto(pathToFileURL(file).href);
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     // The file opens on the tree that was active at export.
     await expect(page.locator('#current-tree-name')).toHaveText('Second');
     await expect(card(page, 'Karel')).toBeVisible();
@@ -525,7 +526,7 @@ test('an "Export all" HTML file switches between its trees in the tree switcher'
     await expect(card(page, 'Jan')).toBeVisible();
     await expect(card(page, 'Karel')).toHaveCount(0);
     // Still a read-only view: nothing was written into this browser's storage.
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     await page.locator('.tree-switcher-btn').click();
     await expect(items.filter({ hasText: first })).toHaveClass(/active/);
 });

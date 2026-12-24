@@ -22,12 +22,11 @@ function treePillRects(): ClearRect[] {
 }
 
 /**
- * The bars fixed over the tree's edge: a file's banner ("Standalone file")
- * and the focus bar ("Focused on"), above the tree in a gift's or an HTML
- * file's app. Fitting the tree keeps its cards out from under them, as from
+ * The bar fixed over the tree's edge: the focus bar ("Focused on"), above
+ * the tree in a gift's or an HTML file's app. Fitting the tree keeps its cards out from under them, as from
  * under the pills.
  */
-const TREE_EDGE_BARS = '#embedded-mode-banner, #focus-controls';
+const TREE_EDGE_BARS = '#focus-controls';
 
 /** The pills' and the edge bars' boxes on screen (a hidden one has none). */
 function treeCoverRects(): ClearRect[] {

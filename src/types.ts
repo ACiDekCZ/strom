@@ -2851,10 +2851,10 @@ export interface EmbeddedDataEnvelope {
      */
     cardPhoto?: { size?: CardPhotoSize; shape?: CardPhotoShape; show?: boolean; place?: CardPhotoPlace };
     /**
-     * The file opens in view mode (spec 153 §7): always in a gift's app,
-     * by choice in an HTML export. Absent (older files): as before.
+     * How the file opens (spec 153 §7, K082): in view mode, or with false (Export → HTML's switch
+     * off) saved in the browser and ready to edit. Absent (older files): in view mode.
      */
-    viewMode?: true;
+    viewMode?: boolean;
     /** A gift package's app (1220): it opens with every ancestor shown, in the Family and the Fan view. */
     gift?: true;
     /**

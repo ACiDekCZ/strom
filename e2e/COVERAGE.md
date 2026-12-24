@@ -62,7 +62,7 @@ the table honest.
 | Two tabs on the same tree | `data-safety.spec.ts` | covered | save in tab B → tab A shows the other-tab notice; its Reload brings in B's change; B does not warn itself |
 | "Export all" JSON → import | `data-safety.spec.ts` | covered | via `#file-input`; confirm "Import all trees" restores both trees with 2/3 persons |
 | "Export all" HTML → import | `data-safety.spec.ts` | covered | via `#html-input`; same checks as JSON |
-| Reopen exported HTML (`file://`) | `data-safety.spec.ts` | covered | 2nd/3rd open offers the stored tree (existing-export dialog); view stored / view embedded + "Stay with this file" / update storage never duplicate it (bug fixed: the banner link used to import a second copy) |
+| Reopen exported HTML (`file://`) | `data-safety.spec.ts` | covered | 2nd/3rd open offers the stored tree (existing-export dialog); view stored / view embedded + Edit / update storage never duplicate it (K082: `file-no-bars.spec.ts` also with "Open in view mode" off) |
 | Deleting a tree deletes its backups | `data-safety.spec.ts` | covered | manual backups for 2 trees; after deleting one, the IndexedDB `snapshots` store holds only the other tree's backup |
 
 ## Functional sweep

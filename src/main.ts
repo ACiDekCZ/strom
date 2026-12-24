@@ -1095,8 +1095,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!hasEmbeddedData) UI.syncBrowseState();
 
         // Initialize view mode UI if we have embedded data
+        let fileForEdit = false;
         if (hasEmbeddedData) {
-            UI.initViewMode();
+            fileForEdit = await UI.initViewMode();
             // If newer version dialog is shown, stop here
             if (DataManager.hasNewerVersionData()) {
                 return;
@@ -1119,6 +1120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ZoomPan.centerOnFocusWithContext();
 
         afterFirstRender();
+        if (fileForEdit) UI.tellChangesStayHere();
 
         // A tree merge interrupted mid-review (reload, crash) is offered back.
         if (!DataManager.isViewMode()) void UI.checkPendingMerges();
@@ -1166,13 +1168,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         UI.showEmbeddedPasswordPrompt(async () => {
             dataInitDone = true;
             // Initialize view mode UI if needed
-            UI.initViewMode();
+            const fileForEdit = await UI.initViewMode();
 
             // Restore focus and render
             TreeRenderer.restoreFromSession();
             await TreeRenderer.renderAsync();
             ZoomPan.centerOnFocusWithContext();
             afterFirstRender();
+            if (fileForEdit) UI.tellChangesStayHere();
         });
         console.log(`Strom v${APP_VERSION} initialized (awaiting file password)`);
         return;

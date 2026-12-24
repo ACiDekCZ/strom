@@ -950,13 +950,13 @@ export const encryptionUiMethods = uiModule({
 
     /**
      * Export → HTML's switch "Open in View mode" (spec 153 §7, K2.3): for the HTML only (not a quick save),
-     * off at every opening — a choice of this one file, never remembered.
+     * on at every opening (K082) — a choice of this one file, never remembered.
      */
     setupExportViewMode(format: ExportFormat, quick: boolean): void {
         const row = document.getElementById('export-view-mode');
         if (!row) return;
         row.hidden = quick || format !== 'html';
-        row.querySelector('.osw')?.setAttribute('aria-checked', 'false');
+        row.querySelector('.osw')?.setAttribute('aria-checked', 'true');
     },
 
     /** Flip the export's switch "Open in View mode". */
@@ -965,11 +965,11 @@ export const encryptionUiMethods = uiModule({
         if (b) b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'));
     },
 
-    /** The HTML file opens in View mode: the switch shown and on. */
+    /** The HTML file opens in View mode: unless the switch is shown and off (a quick save has none). */
     readExportViewMode(): boolean {
-        if (exportFormat !== 'html' || exportQuick) return false;
+        if (exportFormat !== 'html' || exportQuick) return true;
         const row = document.getElementById('export-view-mode');
-        return !!row && !row.hidden && row.querySelector('.osw')?.getAttribute('aria-checked') === 'true';
+        return !row || row.hidden || row.querySelector('.osw')?.getAttribute('aria-checked') !== 'false';
     },
 
     /** UTF-8 byte length of a string (data URLs are ASCII, notes may not be). */

@@ -6,7 +6,7 @@
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, card, chooseExportPrivacy } from './helpers.js';
+import { openApp, card, chooseExportPrivacy, seedBrowseStartSeen } from './helpers.js';
 import { rodsTree } from './rods-fixture.js';
 
 async function exportAndOpen(page: Page, testInfo: TestInfo): Promise<void> {
@@ -18,8 +18,9 @@ async function exportAndOpen(page: Page, testInfo: TestInfo): Promise<void> {
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const out = testInfo.outputPath('exported.html');
     await download.saveAs(out);
+    await seedBrowseStartSeen(page);
     await page.goto(pathToFileURL(out).href);
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
 }
 
 const host = (page: Page) => page.locator('#view-rod-picker');

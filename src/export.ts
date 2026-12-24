@@ -242,7 +242,7 @@ export interface ShareOptions {
     senderMessage?: string;
     senderName?: string;
     replyToExportId?: string;
-    /** The file opens in View mode (spec 153 §7): Export → HTML's switch. */
+    /** The file opens in View mode (spec 153 §7) unless Export → HTML's switch is off (false): then ready to edit. */
     viewMode?: boolean;
     /** A share with a relative (the Share dialog): a house's location hidden by hand stays home (applyOutputPrivacy `shared`). */
     shared?: boolean;
@@ -361,7 +361,7 @@ class AppExporterClass {
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
                 ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
-                ...(share?.viewMode ? { viewMode: true as const } : {}),
+                viewMode: share?.viewMode !== false,
                 ...(share?.heldBack?.length ? { heldBack: share.heldBack } : {}),
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
@@ -397,8 +397,9 @@ class AppExporterClass {
      * Export all trees as a single standalone HTML app
      * @param password Optional password to encrypt the exported data
      * @param includeAuditLog Whether to include audit logs for all trees
+     * @param viewMode The file opens in View mode; false: ready to edit
      */
-    async exportAllAsApp(password?: string | null, includeAuditLog = false, privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false, viewMode = false): Promise<void> {
+    async exportAllAsApp(password?: string | null, includeAuditLog = false, privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false, viewMode = true): Promise<void> {
         // Export only works from built version (strom.html)
         if (!this.isBuiltVersion()) {
             getUI().showAlert(strings.export.devModeNotSupported, 'warning');
@@ -456,7 +457,7 @@ class AppExporterClass {
                 appVersion: APP_VERSION,
                 treeName: activeTreeMeta?.name || 'All Trees',
                 data: embedActiveDataContent!,
-                ...(viewMode ? { viewMode: true as const } : {}),
+                viewMode,
                 names: nameDisplayOfTree(activeTreeId),
                 ...reliabilityPart(content, activeTreeId),
                 ...cardPhotoPart(),
@@ -528,7 +529,7 @@ class AppExporterClass {
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
                 ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
-                ...(share?.viewMode ? { viewMode: true as const } : {}),
+                viewMode: share?.viewMode !== false,
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
                 ...reliabilityPart(content, share?.trackTreeId ?? DataManager.getCurrentTreeId()),

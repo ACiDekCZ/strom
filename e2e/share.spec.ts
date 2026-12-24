@@ -77,7 +77,7 @@ test('share round-trip: welcome, collaboration bar, reply merge offer', { tag: '
     await expect(merge.locator('#merge-match-list')).toContainText('Strycek');
 });
 
-test('a plain (non-shared) export shows no welcome screen', async ({ page, browser }, testInfo) => {
+test('a plain (non-shared) export opens with the recipient\'s start by the tree\'s name, no sender (K082)', async ({ page, browser }, testInfo) => {
     await openApp(page);
     await createFirstPerson(page, 'Jan', 'Novak');
     await page.evaluate(() => window.Strom.UI.showExportDialog());
@@ -95,7 +95,9 @@ test('a plain (non-shared) export shows no welcome screen', async ({ page, brows
     const viewer = await ctx.newPage();
     await viewer.goto(pathToFileURL(out).href);
     await expect(viewer.locator('.toolbar')).toBeVisible();
-    await expect(viewer.locator('#share-welcome-modal')).toBeHidden();
+    await expect(viewer.locator('#share-welcome-modal')).toBeVisible();
+    await expect(viewer.locator('#share-welcome-title')).not.toContainText('sent');
+    await expect(viewer.locator('#share-welcome-edit')).toBeHidden();
     await ctx.close();
 });
 

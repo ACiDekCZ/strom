@@ -1351,7 +1351,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         settingHint: 'Drzewo otwiera się bez edycji, kontroli i działań badawczych. Dane zostają; edycję można w każdej chwili włączyć przyciskiem Edytuj.',
         settingTree: (name: string) => `Dotyczy drzewa „${name}”.`,
         exportSwitch: 'Otwórz w trybie przeglądania',
-        exportHint: 'Plik otwiera się bez edycji i kontroli; edycję można włączyć przyciskiem Edytuj.',
+        exportHint: 'Plik otwiera się bez edycji i kontroli; edycję można włączyć przyciskiem Edytuj. Po wyłączeniu tej opcji otwiera się od razu do edycji.',
         empty: 'Drzewo jest puste.',
         follows: 'Drzewo śledzi badania.',
         saveHere: 'Zapisz w tej przeglądarce',

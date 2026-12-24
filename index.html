@@ -5153,7 +5153,7 @@
             .search-filter-toggle { min-width: 44px; }
             /* Dismiss crosses on toasts/banners (were ~20px) */
             .otd-close, .family-offer-close, .tour-offer-close,
-            .pwa-update-close, .embedded-mode-close,
+            .pwa-update-close,
             .storage-notice button { min-width: 44px; min-height: 44px; }
         }
         @media (hover: hover) { .close-btn:hover {
@@ -11459,6 +11459,7 @@
         }
 
         /* ==================== EMBEDDED MODE ==================== */
+        /* The bar under the header; its only user is a tree moving to another browser (research-install-ui.ts, K082). */
         .embedded-mode-banner {
             position: fixed;
             top: 56px;
@@ -11501,27 +11502,9 @@
             flex-direction: column;
             gap: 2px;
         }
-        .embedded-mode-text strong {
-            font-size: 14px;
-            color: var(--text);
-        }
         .embedded-mode-detail {
             font-size: 12px;
         }
-        .embedded-mode-info {
-            background: none;
-            border: none;
-            cursor: pointer;
-            padding: 4px;
-            line-height: 1;
-            display: inline-flex;
-            color: var(--text-light);
-            border-radius: var(--r-sm);
-        }
-        @media (hover: hover) { .embedded-mode-info:hover {
-            color: var(--text);
-            background: var(--hover-bg);
-        } }
         .embedded-mode-link {
             color: var(--primary);
             text-decoration: none;
@@ -11533,18 +11516,6 @@
             color: var(--primary-dark);
             text-decoration: underline;
         } }
-        .embedded-mode-close {
-            background: none;
-            border: none;
-            font-size: 20px;
-            cursor: pointer;
-            color: var(--text-light);
-            padding: 0 4px;
-            line-height: 1;
-        }
-        @media (hover: hover) { .embedded-mode-close:hover {
-            color: var(--text);
-        } }
         /* Mobile: stack vertically */
         @media (max-width: 640px) {
             .embedded-mode-banner {
@@ -11554,9 +11525,6 @@
             }
             .embedded-mode-text {
                 flex-basis: calc(100% - 60px);
-            }
-            .embedded-mode-info {
-                order: -1;
             }
             .embedded-mode-btn,
             .embedded-mode-link {
@@ -11614,11 +11582,6 @@
         @media (hover: hover) { #embedded-info-modal .btn-primary:hover {
             background: var(--primary-dark);
         } }
-        /* Offset content when embedded banner is visible */
-        body.embedded-mode .focus-bar {
-            top: 90px;
-        }
-
         /* View mode restrictions */
         body.view-mode .edit-only { display: none !important; }
         body.view-mode .person-card { cursor: default; }
@@ -18504,24 +18467,9 @@
         .collab-bar {
             position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 95;
         }
-        /* Below the standalone-file banner when it is shown (embedded copies). */
-        body:has(#embedded-mode-banner.visible) .collab-bar,
+        /* Below the bar of a tree moving to another browser. */
         body:has(#research-transfer-banner) .collab-bar { top: 124px; }
-        body:has(#embedded-mode-banner.visible) .collab-badge,
         body:has(#research-transfer-banner) .collab-badge { top: 124px; }
-        /* The depth steppers stay clear of the standalone-file banner (1220; --embedded-banner-h: its height,
-           app-mode.ts): on a computer the person panel goes under it (the narrower widths move the banner
-           under the person row instead); the Descendants badge goes under it at every width. */
-        @media (min-width: 1025px) {
-            body:has(#embedded-mode-banner.visible) .focus-controls { top: calc(64px + var(--embedded-banner-h, 56px)); }
-        }
-        body:has(#embedded-mode-banner.visible) .descendants-badge { top: calc(64px + var(--embedded-banner-h, 56px)); }
-        @media (max-width: 640px) {
-            body:has(#embedded-mode-banner.visible) .descendants-badge { top: calc(var(--toolbar-h) + var(--embedded-banner-h, 56px)); }
-        }
-        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            body:has(#embedded-mode-banner.visible) .descendants-badge { top: calc(var(--toolbar-h) + var(--embedded-banner-h, 56px) + 6px); }
-        }
         .collab-bar {
             display: flex; align-items: center; gap: 10px;
             background: var(--primary); color: var(--on-primary);
@@ -32563,11 +32511,6 @@
             body.descendants-view .evidence-pill ~ .live-follow-pill { top: 172px; }
             body[data-view-mode="fan"] .evidence-pill ~ .live-follow-pill { top: max(172px, calc(var(--fan-toolbar-bottom, 0px) + 68px)); }
         }
-        /* A standalone file's banner stands where the pill would at these widths: the pills go under it. */
-        @media (min-width: 641px) and (max-width: 1024px) {
-            body:has(#embedded-mode-banner.visible) .evidence-pill { top: calc(var(--toolbar-h, 56px) + 72px); }
-            body:has(#embedded-mode-banner.visible) .evidence-pill ~ .live-follow-pill { top: calc(var(--toolbar-h, 56px) + 132px); }
-        }
         @media (min-width: 641px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             body.descendants-view .evidence-pill { top: 96px; }
             body[data-view-mode="fan"] .evidence-pill { top: max(96px, calc(var(--fan-toolbar-bottom, 0px) + 8px)); }
@@ -44932,8 +44875,7 @@
                     <a id="about-changelog" href="https://github.com/ACiDekCZ/strom/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-i18n="about.whatsNew"></a>
                 </div>
             </div>
-            <!-- A standalone file (1220): its separate storage is told here, in View mode too
-                 (the "Standalone file" banner shows only while the file can be edited). -->
+            <!-- A standalone file (1220): its separate storage and the way to stromapp.info are told here only (K082). -->
             <div class="about-file" id="about-file" hidden>
                 <p class="about-file-text"><strong data-i18n="embeddedMode.banner">Standalone file</strong>
                     <span data-i18n="embeddedMode.bannerDetail">This file has its own separate data storage.</span></p>
@@ -46911,9 +46853,9 @@
                 <button type="button" class="osw" role="switch" aria-checked="true" aria-labelledby="osw-export-house-location" onclick="window.Strom.UI.toggleExportHouseLocation()"><span class="osw-track" aria-hidden="true"></span></button>
                 <div class="osw-text"><span class="osw-t" id="osw-export-house-location" data-i18n="outputHouseLocation.housesSwitch">House locations and maps</span><span class="osw-hint" data-i18n="outputHouseLocation.dataSwitchHint"></span></div>
             </div>
-            <!-- The HTML opens in View mode (spec 153 §7): off at every opening, never remembered. -->
+            <!-- The HTML opens in View mode (spec 153 §7): on at every opening, never remembered. -->
             <div class="form-group osw-row export-view-mode" id="export-view-mode" hidden>
-                <button type="button" class="osw" role="switch" aria-checked="false" aria-labelledby="osw-export-view-mode" onclick="window.Strom.UI.toggleExportViewMode()"><span class="osw-track" aria-hidden="true"></span></button>
+                <button type="button" class="osw" role="switch" aria-checked="true" aria-labelledby="osw-export-view-mode" onclick="window.Strom.UI.toggleExportViewMode()"><span class="osw-track" aria-hidden="true"></span></button>
                 <div class="osw-text"><span class="osw-t" id="osw-export-view-mode" data-i18n="viewMode.exportSwitch">Open in view mode</span><span class="osw-hint" data-i18n="viewMode.exportHint"></span></div>
             </div>
             <div id="export-encrypt-block" class="export-encrypt-block">
@@ -46978,18 +46920,6 @@
                 <a href="#" class="view-mode-link" onclick="window.Strom.UI.stayWithFile(); return false;" data-i18n="viewMode.stayOffline">Stay with this file</a>
             </div>
         </div>
-    </div>
-
-    <!-- Embedded Mode Banner -->
-    <div id="embedded-mode-banner" class="embedded-mode-banner">
-        <span class="embedded-mode-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg></span>
-        <span class="embedded-mode-text">
-            <strong data-i18n="embeddedMode.banner">Standalone file</strong>
-            <span class="embedded-mode-detail" data-i18n="embeddedMode.bannerDetail">This file has its own separate data storage.</span>
-        </span>
-        <button class="embedded-mode-info" onclick="window.Strom.UI.showEmbeddedInfoDialog()" data-i18n-title="uiTips.embeddedInfo" aria-label="About standalone files" data-i18n-aria-label="uiTips.embeddedInfo"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
-        <a id="go-online-link" href="https://stromapp.info?import=from-file" target="_blank" class="embedded-mode-link" data-i18n="embeddedMode.goOnline">stromapp.info</a>
-        <button class="embedded-mode-close" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.hideEmbeddedBanner()">&times;</button>
     </div>
 
     <!-- Embedded Mode Info Dialog -->

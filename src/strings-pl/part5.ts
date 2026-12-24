@@ -945,7 +945,6 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
     // Small UI tooltips wired via data-i18n-title
     uiTips: {
         centerOnFocus: 'Wyśrodkuj na osobie w centrum',
-        embeddedInfo: 'Informacje',
     },
 
     // About dialog

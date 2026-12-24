@@ -3,8 +3,8 @@
  * without editing, checks or research actions. One rule for the whole app:
  *
  * - the state: the open tree's metadata (`TreeMetadata.viewMode`, kept per
- *   tree) or the open file's envelope (`EmbeddedDataEnvelope.viewMode`: a
- *   gift's app, an HTML export with the switch on), read by
+ *   tree) or a file that is open (a gift's app, an HTML export, a shared
+ *   file; `EmbeddedDataEnvelope.viewMode` false: saved here at once), read by
  *   `DataManager.isBrowse()`; `DataManager.isReadOnly()` includes it, so every
  *   read-only gate of the app applies by itself;
  * - one class on the root, `body.browse-mode`, set only by `syncBrowseState`;
@@ -134,8 +134,6 @@ export const browseModeMethods = uiModule({
         document.body.classList.toggle('browse-mode', on);
         const fromFile = DataManager.isBrowseFromFile();
         document.body.classList.toggle('browse-file', on && fromFile);
-        // The "Standalone file" banner only while the file can be edited (1220).
-        this.syncEmbeddedBanner();
         const group = el('vw-mode-group');
         if (group && group.hidden === on) {
             group.hidden = !on;
@@ -223,7 +221,7 @@ export const browseModeMethods = uiModule({
 
     /**
      * Edit (K2.3): one click, no password, no confirmation. In the own app
-     * the tree's view mode goes off. In a gift or a file with the switch the
+     * the tree's view mode goes off. In a gift or another file the
      * file is saved in this browser first, as a new tree without view mode
      * (the stored-tree dialog of a file saved before stays as it is).
      */
@@ -246,7 +244,7 @@ export const browseModeMethods = uiModule({
         showToast(strings.viewMode.offToast, 4000, { notice: true });
     },
 
-    /** "Save in this browser" in a gift or a file with the switch: saved with view mode kept (spec 153 rozhodnutí). */
+    /** "Save in this browser" in a file: saved with view mode kept (spec 153 rozhodnutí). */
     async saveBrowseFileHere(): Promise<void> {
         hideSampleWhy();
         if (!DataManager.isBrowseFromFile()) return;

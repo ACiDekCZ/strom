@@ -7503,7 +7503,6 @@ const stringsEN = {
     // Small UI tooltips wired via data-i18n-title
     uiTips: {
         centerOnFocus: 'Center on the focused person',
-        embeddedInfo: 'Info',
     },
 
     about: {
@@ -9148,7 +9147,7 @@ const stringsEN = {
         settingHint: 'The tree opens without editing, checks or research actions. The data stay; editing can be turned on at any time with Edit.',
         settingTree: (name: string) => `Applies to the tree “${name}”.`,
         exportSwitch: 'Open in view mode',
-        exportHint: 'The file opens without editing and checks; editing can be turned on with Edit.',
+        exportHint: 'The file opens without editing and checks; editing can be turned on with Edit. When off, it opens ready for editing.',
         empty: 'The tree is empty.',
         follows: 'The tree follows the research.',
         saveHere: 'Save in this browser',
@@ -24309,7 +24308,6 @@ const stringsCZ: StringsType = {
     // Small UI tooltips wired via data-i18n-title
     uiTips: {
         centerOnFocus: 'Vycentrovat na zaměřenou osobu',
-        embeddedInfo: 'Informace',
     },
 
     about: {
@@ -25923,7 +25921,7 @@ const stringsCZ: StringsType = {
         settingHint: 'Strom se otevře bez úprav, kontrol a akcí výzkumu. Data zůstanou, úpravy jdou kdykoli zapnout tlačítkem Upravovat.',
         settingTree: (name: string) => `Platí pro strom „${name}“.`,
         exportSwitch: 'Otevřít v režimu prohlížení',
-        exportHint: 'Soubor se otevře bez úprav a kontrol; úpravy jdou zapnout tlačítkem Upravovat.',
+        exportHint: 'Soubor se otevře bez úprav a kontrol; úpravy jdou zapnout tlačítkem Upravovat. Při vypnuté volbě se otevře rovnou k úpravám.',
         empty: 'Strom je prázdný.',
         follows: 'Strom sleduje výzkum.',
         saveHere: 'Uložit do tohoto prohlížeče',
@@ -40770,7 +40768,6 @@ const stringsDE: StringsType = {
     // Small UI tooltips wired via data-i18n-title
     uiTips: {
         centerOnFocus: 'Auf die fokussierte Person zentrieren',
-        embeddedInfo: 'Info',
     },
 
     about: {
@@ -42338,7 +42335,7 @@ const stringsDE: StringsType = {
         settingHint: 'Der Stammbaum öffnet sich ohne Bearbeiten, Prüfungen und Forschungsaktionen. Die Daten bleiben; Bearbeiten lässt sich jederzeit einschalten.',
         settingTree: (name: string) => `Gilt für den Stammbaum „${name}“.`,
         exportSwitch: 'Im Ansichtsmodus öffnen',
-        exportHint: 'Die Datei öffnet sich ohne Bearbeiten und Prüfungen; Bearbeiten lässt sich mit „Bearbeiten“ einschalten.',
+        exportHint: 'Die Datei öffnet sich ohne Bearbeiten und Prüfungen; Bearbeiten lässt sich mit „Bearbeiten“ einschalten. Ausgeschaltet öffnet sie sich direkt zum Bearbeiten.',
         empty: 'Der Stammbaum ist leer.',
         follows: 'Der Stammbaum folgt der Forschung.',
         saveHere: 'In diesem Browser speichern',

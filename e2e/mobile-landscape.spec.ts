@@ -95,13 +95,12 @@ test('search opens over the whole header; only ⛶ bottom right; sheets stay ins
     expect(s.height).toBeLessThanOrEqual(390 - 16 + 1);
 });
 
-test('a standalone file: its banner starts under the header and beside the side bar', async ({ page }) => {
+test('a tree moving to another browser: its bar starts under the header and beside the side bar', async ({ page }) => {
     await sample(page);
     await page.evaluate(() => {
-        document.body.classList.add('embedded-mode');
-        document.getElementById('embedded-mode-banner')!.classList.add('visible');
+        document.body.insertAdjacentHTML('beforeend', '<div id="research-transfer-banner" class="embedded-mode-banner research-transfer-banner visible">Moving</div>');
     });
-    const b = (await page.locator('#embedded-mode-banner').boundingBox())!;
+    const b = (await page.locator('#research-transfer-banner').boundingBox())!;
     expect(Math.round(b.y)).toBe(44);
     expect(Math.round(b.x)).toBe(76);
 });

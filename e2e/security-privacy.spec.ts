@@ -386,7 +386,7 @@ test('HTML export: a </script> note cannot break out of the embedded data', asyn
 
     const fired = trackDialogs(page);
     await page.goto(pathToFileURL(out).href);
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     await expect(card(page, 'Wilhelmina')).toBeVisible();
     for (const n of TREE_A) await expect(card(page, n)).toHaveCount(0);
     await expectNoXss(page, fired);

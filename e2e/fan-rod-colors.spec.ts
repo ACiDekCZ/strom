@@ -524,11 +524,6 @@ for (const vp of [
 
         test(`fan family lines: the highlight's pill covers none of the line's sectors; the whole fan keeps clear of it (spec 114 §6, ${vp.name})`, async ({ page }) => {
             await openRodFanTouch(page);
-            // The standalone file's banner (as in the finding): the pill stands lower, over the fan's top ring.
-            await page.evaluate(() => {
-                document.body.classList.add('embedded-mode');
-                document.getElementById('embedded-mode-banner')!.classList.add('visible');
-            });
             await page.evaluate(() => { window.Strom.TreeRenderer.setFanShape('half'); window.Strom.TreeRenderer.setFanGenerations(4); });
             await expect(page.locator('#fan-chart svg.fan-svg')).toHaveAttribute('data-fan-shape', 'half');
             const before = await page.locator('#fan-chart svg.fan-svg').getAttribute('viewBox');

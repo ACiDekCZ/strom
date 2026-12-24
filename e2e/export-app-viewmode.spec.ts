@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, createFirstPerson, card, addRelation, chooseExportPrivacy } from './helpers.js';
+import { openApp, createFirstPerson, card, addRelation, chooseExportPrivacy, seedBrowseStartSeen } from './helpers.js';
 
 /**
  * Start the standalone-HTML app export from the export dialog. Optionally set an
@@ -18,6 +18,12 @@ async function openAppExportDialog(page: Page, password?: string): Promise<void>
         await pwd.locator('#export-password-input').fill(password);
         await pwd.locator('#export-password-confirm').fill(password);
     }
+}
+
+/** No bar of a file over the tree or under it (K082). */
+async function expectNoBars(page: Page): Promise<void> {
+    await expect(page.locator('#view-mode-banner')).toBeHidden();
+    await expect(page.locator('.embedded-mode-banner')).toHaveCount(0);
 }
 
 /** Save the just-triggered download as an .html file and open it via file://. */
@@ -42,15 +48,14 @@ test('exported standalone HTML opens in read-only view mode', async ({ page }, t
         return d;
     })());
 
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
-    await expect(page.locator('#view-mode-banner')).toBeVisible();
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
+    await expectNoBars(page);
     await expect(card(page, 'Jan')).toBeVisible();
     await expect(card(page, 'Marie')).toBeVisible();
 
-    // Editing affordances are hidden in view mode (CSS driven by body.view-mode).
+    // Editing affordances are hidden in view mode (CSS driven by body.browse-mode).
     await expect(page.locator('#add-person-btn')).toBeHidden();
     await expect(page.locator('.add-person-round')).toBeHidden();
-    await expect(page.locator('.toolbar-buttons')).toBeHidden();
 });
 
 test('every stromapp.info link of the exported file carries the exported tree, not the file\'s own default tree', async ({ page }, testInfo) => {
@@ -69,10 +74,10 @@ test('every stromapp.info link of the exported file carries the exported tree, n
         ]);
         return d;
     })());
-    await expect(page.locator('#view-mode-banner')).toBeVisible();
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
 
-    // The view mode button, the top banner link and the info dialog link alike.
-    for (const id of ['view-mode-go-online', 'go-online-link', 'embedded-info-go-online']) {
+    // The state bubble's link, the info dialog's and the one in About alike.
+    for (const id of ['view-mode-go-online', 'embedded-info-go-online', 'about-file-go-online']) {
         await expect(page.locator(`#${id}`)).toHaveAttribute('href', 'https://stromapp.info/run/?import=from-file&name=Sledovany');
     }
     // A file is for other people: no link of it leads to the test build, whichever build made it (1222).
@@ -97,7 +102,7 @@ test('encrypted exported HTML requires the correct password to reveal the tree',
     // The opened file withholds view mode behind a password prompt.
     const prompt = page.locator('#password-prompt-modal');
     await expect(prompt).toBeVisible();
-    await expect(page.locator('body')).not.toHaveClass(/view-mode/);
+    await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
 
     // Wrong password: error shown, prompt stays, still locked.
     await prompt.locator('#password-prompt-input').fill('nope');
@@ -109,19 +114,20 @@ test('encrypted exported HTML requires the correct password to reveal the tree',
     await prompt.locator('#password-prompt-input').fill('correct-horse');
     await prompt.locator('#password-prompt-input').press('Enter');
     await expect(prompt).toBeHidden();
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
     await expect(card(page, 'Jan')).toBeVisible();
     await expect(card(page, 'Marie')).toBeVisible();
 });
 
 /**
  * Menu 1020 §10: an exported page (view mode) has an Actions menu (P) and a
- * More sheet (T) with what works there — Anniversaries, Family book, Poster,
- * the fly-through, Tree overview, Settings (language, theme) and About; no
- * Export, nothing that edits. Before, Actions opened empty.
+ * More sheet (T) with what works there, as a gift's (K082) — Anniversaries,
+ * Family book, Poster, the fly-through, Tree overview, Statistics, Settings
+ * (language, theme) and About; nothing that edits. Before, Actions opened empty.
  */
 test.describe('view mode: Actions and More carry what an exported page can do', () => {
     async function exportedTree(page: Page, testInfo: TestInfo): Promise<void> {
+        await seedBrowseStartSeen(page);
         await openApp(page);
         await createFirstPerson(page, 'Jan', 'Novak');
         await addRelation(page, 'Jan', 'partner', 'Marie', 'Novak', 'female');
@@ -133,7 +139,7 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
             ]);
             return d;
         })());
-        await expect(page.locator('body')).toHaveClass(/view-mode/);
+        await expect(page.locator('body')).toHaveClass(/browse-mode/);
         await expect(card(page, 'Jan')).toBeVisible();
     }
 
@@ -149,7 +155,8 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
         // The same "For the family ›" as in editing; About is reached through Settings (menu 1020 D1, D18).
         const rows = (await dropdown.locator(':scope > .tree-switcher-action:visible, :scope > .actions-submenu-wrap:visible > .actions-submenu-row')
             .allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
-        expect(rows.map(r => r.replace(/\s*\d+$/, ''))).toEqual(['Anniversaries', 'Lists of people…', 'For the family ›', 'Tree overview', 'How Strom works', 'Settings']);
+        expect(rows.map(r => r.replace(/\s*\d+$/, ''))).toEqual(['Introduction', 'View mode The tree read-only: no editing, checks or research actions.',
+            'Anniversaries', 'Lists of people…', 'Export…', 'For the family ›', 'Tree overview', 'Statistics', 'How Strom works', 'Settings']);
         await expect(page.locator('#actions-view-about-row')).toHaveCount(0);
         // Lists of people read only (spec 084 §2): the badge, no way to change a list.
         await page.locator('#actions-lists-row').click();
@@ -186,10 +193,7 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
     test('a phone: More has no Undo / Redo, For the family ›, Tree overview, View, Settings | How Strom works | About', async ({ page }, testInfo) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await exportedTree(page, testInfo);
-        // The view-mode banner sits above the bottom bar, More is not under it.
-        const banner = (await page.locator('#view-mode-banner').boundingBox())!;
-        const moreTab = (await page.locator('#bb-view-more').boundingBox())!;
-        expect(banner.y + banner.height).toBeLessThanOrEqual(moreTab.y + 1);
+        await expectNoBars(page);
         await page.locator('#bb-view-more').click();
         const sheet = page.locator('.bottom-sheet-menu');
         await expect(sheet).toBeVisible();
@@ -197,7 +201,8 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
         const rows = (await sheet.locator('.bottom-sheet-items > .bottom-sheet-item').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
         // "For the family ›" as in editing (menu 1020 D18); Full screen where the browser offers it (spec 082 K1.3).
         // The window's selection (spec 098 §10, §12: it works in an exported page too).
-        expect(rows.map(r => r.replace(/\s*\d+$/, ''))).toEqual(['Anniversaries', 'Lists of people', 'For the family ›', 'Tree overview', 'Selection No selection ›', 'Full screen']);
+        expect(rows.map(r => r.replace(/\s*\d+$/, ''))).toEqual(['View mode The tree read-only: no editing, checks or research actions.', 'Introduction',
+            'Anniversaries', 'Lists of people', 'For the family ›', 'Tree overview', 'Statistics', 'Selection No selection ›', 'Full screen']);
         await expect(sheet.locator('.bottom-sheet-pair').last().locator('.bottom-sheet-item')).toHaveText(['Settings', 'How Strom works', 'About Strom']);
         await page.locator('#sheet-family').click();
         await page.locator('#sheet-book').click();
@@ -233,7 +238,7 @@ test('lists of people in the exported HTML: shown, opened in the Table and as it
         ]);
         return d;
     })());
-    await expect(page.locator('body')).toHaveClass(/view-mode/);
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
 
     await page.evaluate(() => window.Strom.UI.showPersonLists());
     const d = page.locator('#person-lists-modal');
@@ -275,7 +280,7 @@ test('the file shows names as its author\'s app did; a later choice of the reade
         ]);
         return d;
     })());
-    await expect(page.locator('#view-mode-banner')).toBeVisible();
+    await expect(page.locator('body')).toHaveClass(/browse-mode/);
 
     // The reader's Settings are the defaults (both surnames, titles on); the file's tree shows the author's.
     await expect(card(page, 'Marie')).toContainText('Jitrocelova');
