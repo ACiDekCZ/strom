@@ -24,6 +24,9 @@ import { conflictTakeovers, conflictsGoneThere, removedAskOpen, withoutAskedConf
 import { shownNameOrEmpty } from '../person-name.js';
 import { uiModule } from './module.js';
 
+/** The longest a question waits for a name read from the research (ms). */
+const NAME_WAIT_MS = 5000;
+
 /** The tree's person a research ref names. */
 function personByRef(data: StromData | null | undefined, ref: string): Person | undefined {
     return data ? Object.values(data.persons ?? {}).find(p => !!p && p.refn?.trim() === ref) : undefined;
@@ -58,6 +61,25 @@ export const researchRemovedMethods = uiModule({
         patchResearchAutoState(treeId, { removedAsk: next.slice(-20) });
     },
 
+    /**
+     * Someone removed here whom neither the tree nor the kept copy of the research's version has (a copy not kept,
+     * a person of another window): named from the version the research has now, which still holds them (1224).
+     */
+    async researchNameRemovedAsks(treeId: TreeId): Promise<void> {
+        const nameless = (): ResearchRemovedAsk[] => this.researchRemovedAsks(treeId).filter(a => !a.name && !a.taken);
+        if (!nameless().length || DataManager.getCurrentTreeId() !== treeId) return;
+        const named = this.researchVersionRead(false).then(version => {
+            if (!version || TreeManager.getTreeMetadata(treeId)?.research?.id !== version.header.treeId) return;
+            const names = new Map(nameless().map(a => [a.id, personByRef(version.data, a.person)] as const));
+            patchResearchAutoState(treeId, { removedAsk: this.researchRemovedAsks(treeId).map(a => {
+                const p = names.get(a.id);
+                return p ? { ...a, name: shownNameOrEmpty(p) } : a;
+            }) });
+        }).catch(() => { /* named by its number then */ });
+        // The question never waits long for it.
+        await Promise.race([named, new Promise(done => setTimeout(done, NAME_WAIT_MS))]);
+    },
+
     /** The "comes back or goes" still open for a tree. */
     researchRemovedAsks(treeId: TreeId): ResearchRemovedAsk[] {
         return researchAutoState(treeId).removedAsk ?? [];
@@ -79,6 +101,7 @@ export const researchRemovedMethods = uiModule({
      * toast that stays, with Decide.
      */
     async tellResearchRemovedAsks(treeId: TreeId, auto: boolean): Promise<void> {
+        await this.researchNameRemovedAsks(treeId);
         const asks = this.researchRemovedAsks(treeId).filter(a => !a.taken);
         if (!asks.length || DataManager.getCurrentTreeId() !== treeId) return;
         const k = strings.conflict.person;
@@ -99,6 +122,7 @@ export const researchRemovedMethods = uiModule({
      * research — or, with no such link here, where it is decided.
      */
     async showResearchRemovedAsk(treeId: TreeId, id?: string): Promise<void> {
+        await this.researchNameRemovedAsks(treeId);
         const asks = this.researchRemovedAsks(treeId);
         const a = (id ? asks.find(x => x.id === id) : undefined) ?? asks.find(x => !x.taken) ?? asks[0];
         if (!a || DataManager.getCurrentTreeId() !== treeId) return;

@@ -14,8 +14,10 @@ const NOTHING = 'The research took nothing new from this send.';
 const SAME = 'Nothing to send. The research has the same tree.';
 const reply = (changes: number) => ({ status: 200, body: { ok: true, inbox: false, changes, applied: changes, head: HEAD } });
 
-async function linked(page: Page): Promise<FakeBridge> {
-    const ged = researchGed(HEAD, ['1 OBJE', '2 FORM jpeg', '2 TITL jan.jpg', `2 FILE ${PICTURE}`]);
+async function linked(page: Page, couple = false): Promise<FakeBridge> {
+    const obje = ['1 OBJE', '2 FORM jpeg', '2 TITL jan.jpg', `2 FILE ${PICTURE}`, '2 _PRIM N'];
+    const ged = couple ? researchGed().replace('0 @F0001@ FAM', ['0 @F0001@ FAM', '1 REFN F0001', '2 TYPE strom-research', ...obje].join('\n'))
+        : researchGed(HEAD, obje.slice(0, 4));
     await openResearch(page, { ged });
     const bridge = await fakeBridge(page, { features: ['media.app', 'sync.deleted', 'ged.imagesByHash'], syncReply: reply(1),
         accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
@@ -98,8 +100,9 @@ for (const [name, off] of [['taken off and added again', true], ['added a second
     });
 }
 
-test('not taken: the way out is the version of the research', async ({ page }) => {
-    const bridge = await linked(page);
+for (const whose of ['a person', 'a couple']) test(`not taken of ${whose}: the way out is the version of the research`, async ({ page }) => {
+    const bridge = await linked(page, whose === 'a couple');
+    expect(await page.evaluate(() => Object.keys(window.Strom.DataManager.getData().media ?? {}).length)).toBe(1);
     await takeOff(page);
     bridge.syncReply = reply(0);
     await send(page, bridge, 2);
@@ -110,6 +113,11 @@ test('not taken: the way out is the version of the research', async ({ page }) =
     await expect.poll(() => bridge.treeGets ?? 0).toBeGreaterThan(asked);
     // The very version the tree builds on, still with the file taken off: asked and loaded, never only "in step".
     await expect(page.locator('.research-load-returning')).toHaveText(/Deleted here, kept by the research: loading brings it back\./);
+    // Without the images it stays away: nothing promised (1224).
+    await page.locator('#research-load-images').uncheck();
+    await expect(page.locator('.research-load-returning')).toHaveCount(0);
+    await page.locator('#research-load-images').check();
+    await expect(page.locator('.research-load-returning')).toBeVisible();
     await page.locator('#research-load-ok').click();
     await expect.poll(() => page.evaluate(() => Object.keys(window.Strom.DataManager.getData().media ?? {}).length)).toBe(1);
     await openResearchMenu(page);

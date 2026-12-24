@@ -11,7 +11,7 @@ import { exportToGedcom } from '../ged-exporter.js';
 import { getStringsForLang, setLanguage, strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import { sanitizeDeletedSaid, sentFieldGroups, waitingConflictFields, researchHeaderLines, type SyncAsk } from '../research-link.js';
-import { sameNotWritten, withAsksApart, writtenOf } from '../research-sync.js';
+import { personAskChanges, sameNotWritten, withAsksApart, writtenOf } from '../research-sync.js';
 import { openDeletedAsks, deletedSaidKept, deletedSaidOf } from '../research-device.js';
 import { filesToldAfterSend, noteFilesChanged, toldDifferences } from '../files-told.js';
 import { sharedFactsOf, tellSharedNumber, withoutAsked, withoutAskedSources, withoutSharedNumber } from '../shared-number.js';
@@ -272,5 +272,22 @@ describe('merging two people of a tree with a research', () => {
         DataManager.deletePerson('p1' as PersonId);
         expect(exportToGedcom(dm.data, 'x', { research: { id: link.id, merged: link.mergedPersons } } as never).content).not.toContain('_STROM_MERGED');
         dm.currentTreeId = null;
+    });
+});
+
+describe('questions whether a person comes back or goes (1224)', () => {
+    const ask = (id: string, person: string, facts: string[] = []) => ({ id, person, user: '', research: '', facts });
+    it('the changes they are: each with its own facts, those the answer names', () => {
+        const got = personAskChanges([ask('X1', 'P1', ['X3']), ask('X2', 'P2')], ['X1', 'X2', 'X3', 'X4']);
+        expect(got.changes).toBe(3);
+        expect([...got.ids]).toEqual(['X1', 'X3', 'X2']);
+        // The answer lists no ids: one each.
+        expect(personAskChanges([ask('X1', 'P1')], []).changes).toBe(1);
+        expect(personAskChanges([], ['X4']).changes).toBe(0);
+    });
+    it('five changes, three questions about deleted things and two about people: nothing written, five to decide', () => {
+        const people = [ask('X1', 'P1'), ask('X2', 'P2')];
+        const { changes } = personAskChanges(people, ['X1', 'X2', 'X3', 'X4', 'X5']);
+        expect(writtenOf(5, 3 + changes)).toBe(0);
     });
 });

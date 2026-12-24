@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { filesCarried, filesLeftAfterSend, filesNotTaken, filesToldAfterSend, noteFilesChanged, FILES_TOLD_MAX, type FilesLeft, type FilesTold, type ToldKinds } from '../files-told.js';
+import { filesCarried, filesLeftAfterSend, filesNotTaken, filesToldAfterSend, noFileTakenOff, noteFilesChanged, FILES_TOLD_MAX, type FilesLeft, type FilesTold, type ToldKinds } from '../files-told.js';
+import { researchHoldsMoreFiles } from '../research-link.js';
 import type { Attachment, MediaPlace, StromData } from '../types.js';
 
 /** Files the research was sent and wrote nothing of (0 changes, no reason, 1223): told only when it really holds one taken off here. */
@@ -24,11 +25,11 @@ class Sends {
         return this;
     }
     /** `other`: a change of something else went with it and was written. */
-    send(answer: { files?: boolean; other?: boolean } = {}): boolean {
+    send(answer: { files?: boolean; other?: boolean; offUnsaid?: boolean } = {}): boolean {
         const carried = filesCarried(this.told, this.data, KINDS);
         this.told = filesToldAfterSend(this.told, this.data, this.data, KINDS);
         // As stored between the pages.
-        this.left = JSON.parse(JSON.stringify(filesLeftAfterSend(this.left, carried, { nothing: !answer.files && !answer.other, files: answer.files }) ?? null)) ?? undefined;
+        this.left = JSON.parse(JSON.stringify(filesLeftAfterSend(this.left, carried, { nothing: !answer.files && !answer.other, files: answer.files, offUnsaid: answer.offUnsaid }) ?? null)) ?? undefined;
         return filesNotTaken(this.left);
     }
 }
@@ -108,8 +109,46 @@ describe('files not taken', () => {
         expect(filesNotTaken({ 'm2|p:p2': 'off', 'm2|': 'add', 'm2|p:p1': 'add' })).toBe(false);
         expect(filesNotTaken({ 'm1|p:p2': 'off', 'm2|': 'add', 'm2|p:p1': 'add' })).toBe(true);
     });
+    it('taken off and the same file added to another in one send, the answer naming only the one added: told (1224)', () => {
+        const s = held().step([file('m2', PIC, [P2])]);
+        expect(s.send({ files: true, offUnsaid: true })).toBe(true);
+        expect(s.send()).toBe(true);
+        // The added one is written: off again and not taken, it is told of its own.
+        expect(s.step([file('m1')]).send()).toBe(false);
+        // An answer that does not say what it wrote, or names one taken off: as written.
+        expect(held().step([file('m2', PIC, [P2])]).send({ files: true })).toBe(false);
+        // Another file in its place: not known.
+        expect(held().step([file('m2', OTHER)]).send({ files: true, offUnsaid: true })).toBe(false);
+        // Added and written so, then off and not taken.
+        const t = new Sends(treeOf([])).step([file('m1')]);
+        expect(t.send({ files: true, offUnsaid: true })).toBe(false);
+        expect(t.step([]).send()).toBe(true);
+    });
+    it('no file taken off: only of an answer that names every one', () => {
+        const add = { kind: 'media.attachment' };
+        expect(noFileTakenOff([add], 1)).toBe(true);
+        expect(noFileTakenOff([add], 2)).toBe(false);
+        expect(noFileTakenOff([], 0)).toBe(false);
+        for (const kind of ['media.attachment.removed', 'media.unlink', 'media.photo.removed']) expect(noFileTakenOff([add, { kind }], 2)).toBe(false);
+    });
     it('never above the limit', () => {
         const many = Array.from({ length: FILES_TOLD_MAX + 5 }, (_, i) => ({ key: `m${i}|`, how: 'add' as const }));
         expect(Object.keys(filesLeftAfterSend(undefined, many, { nothing: true })!)).toHaveLength(FILES_TOLD_MAX);
+    });
+});
+
+describe('the research holds more files than the tree', () => {
+    const tree = (files: Attachment[]) => {
+        const d = treeOf(files) as unknown as { persons: Record<string, object>; partnerships: Record<string, object> };
+        d.persons = { p1: { id: 'p1', refn: 'P0001' } };
+        d.partnerships = { u1: { id: 'u1', researchId: 'F0001' } };
+        return d as unknown as StromData;
+    };
+    it.each([['a person', P1], ['a couple', { partnershipId: 'u1' } as MediaPlace]])('one taken off of %s (1224)', (_, at) => {
+        const with1 = tree([file('m1', PIC, [at])]);
+        expect(researchHoldsMoreFiles(with1, tree([]))).toBe(true);
+        expect(researchHoldsMoreFiles(with1, with1)).toBe(false);
+        expect(researchHoldsMoreFiles(tree([]), with1)).toBe(false);
+        expect(researchHoldsMoreFiles(tree([file('m1', 'data:image/pending', [at])]), tree([file('m1', 'data:image/pending', [at])]))).toBe(false);
     });
 });

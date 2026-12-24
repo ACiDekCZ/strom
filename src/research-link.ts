@@ -3272,12 +3272,26 @@ export function researchMediaKeys(data: StromData): string[] {
 }
 
 /**
+ * The files at couples, as researchMediaKeys has those of people. Apart from them: the base a later version is read
+ * against never had them (carryOverMedia brings them along by themselves).
+ */
+function coupleFileKeys(data: StromData): string[] {
+    const out = new Set<string>();
+    for (const a of allMedia(data)) for (const pl of a.places) {
+        if (!('partnershipId' in pl)) continue;
+        const key = mediaPlaceKey(researchFamilyRef(data.partnerships?.[pl.partnershipId]?.researchId), 'a', attachmentContent(a));
+        if (key) out.add(key);
+    }
+    return [...out];
+}
+
+/**
  * The research's version `next` holds a file the tree lacks, whatever is known of its earlier ones: one taken off here
  * that it did not take (filesNotTaken). An image still on its way cannot be compared: the files are counted then.
  */
 export function researchHoldsMoreFiles(next: StromData, previous: StromData): boolean {
-    const there = researchMediaKeys(next);
-    const here = new Set(researchMediaKeys(previous));
+    const there = [...researchMediaKeys(next), ...coupleFileKeys(next)];
+    const here = new Set([...researchMediaKeys(previous), ...coupleFileKeys(previous)]);
     return Object.values(next.media ?? {}).some(a => isPendingImageUrl(a.dataUrl)) ? there.length > here.size : there.some(k => !here.has(k));
 }
 

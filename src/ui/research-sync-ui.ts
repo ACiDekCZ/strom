@@ -72,7 +72,7 @@ import {
     ResearchSyncState, ResearchSyncKind, researchSyncState, researchSyncWantsAttention, researchSyncUnsent,
     pendingSendFate, sourceReadings, THEN_LOAD_MAX_AGE_MS, conflictTakeovers, heldConflicts,
     researchKeepsTakenBack, latestUndone, nextUndone, openUndone, undoneLeftBehind, syncRefusalReason, unloadedWrittenSends, writtenConflictCount,
-    ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten, writtenOf, withAsksApart, sameNotWritten, type KnownConflicts,
+    ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten, writtenOf, withAsksApart, personAskChanges, sameNotWritten, type KnownConflicts,
     researchBaseStands, researchSendAfter,
 } from '../research-sync.js';
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
@@ -98,7 +98,7 @@ import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHold
 import { poolRefSnapshot } from '../image-expand.js';
 import { waitingToSend, withoutOutdatedToSend, withWaitingToSend, type WaitingToSend } from '../image-loads.js';
 import { tellSharedNumber } from '../shared-number.js';
-import { filesCarried, filesLeftAfterSend, filesNotTaken, filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldDifference, type ToldKind, type ToldKinds } from '../files-told.js';
+import { filesCarried, filesLeftAfterSend, filesNotTaken, noFileTakenOff, filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldDifference, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
 
@@ -1852,7 +1852,9 @@ export const researchSyncMethods = uiModule({
         // The files it carried: told, or not taken without a reason (1223).
         const saidWhy = !!recNw?.items.length || !!deletedSaid?.waiting.length || !!deletedSaid?.kept.length;
         if (!fate.inherited && (!fate.nothing || !saidWhy)) {
-            patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, sent.files ?? [], { nothing: !!fate.nothing, files: (rec?.mediaCount ?? deletedRec?.mediaCount ?? 0) > 0 }) });
+            const filesRec = rec ?? deletedRec;
+            patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, sent.files ?? [], { nothing: !!fate.nothing, files: (filesRec?.mediaCount ?? 0) > 0,
+                offUnsaid: !saidWhy && noFileTakenOff(filesRec?.media ?? [], filesRec?.mediaCount ?? 0) }) });
         }
         if (!fate.nothing) {
             patchResearchAutoState(treeId, { lastWritten: { at: closed.closedAt!, changes: writtenOf(closed.changes, askedN), conflicts: 0,
@@ -2967,7 +2969,11 @@ export const researchSyncMethods = uiModule({
         // What went away there as deleted here, what it asks about first, and what stays by an earlier decision (`sync.deleted`).
         const deletedOn = !!replyFeatures?.includes(SYNC_DELETED_FEATURE);
         const deletedSaid = written && deletedOn ? deletedSaidOf(reply, now, sentFp) : null;
-        const askedN = deletedSaid?.asks.length ?? 0;
+        // Whether a person comes back or goes (`sync.removed`): asked on its own, one question per person with
+        // that person's fact conflicts, never also among the conflicts to decide (nor a second time).
+        const personAsks: SyncPersonConflict[] = written && removedOn ? reply.personConflicts : [];
+        const { ids: askedIds, changes: personAskedN } = personAskChanges(personAsks, reply.conflictIds);
+        const askedN = (deletedSaid?.asks.filter(a => !askedIds.has(a.id)).length ?? 0) + personAskedN;
         if (written && deletedOn) patchResearchAutoState(treeId, { deletedSaid: deletedSaidKept(researchAutoState(treeId).deletedSaid, deletedSaid, reply.changes === 0) });
         const wrote = Math.max(0, writtenOf(changes, askedN) ?? 0);
         const nwReply = replyNotWritten(reply, { written, codes, removedOn, asks: askedN,
@@ -3008,20 +3014,18 @@ export const researchSyncMethods = uiModule({
             patchResearchAutoState(treeId, { notWritten: undefined });
             closeNotWrittenToast(treeId);
         }
-        // Whether a person comes back or goes (`sync.removed`): asked on its own, one question per person with
-        // that person's fact conflicts, never also among the conflicts to decide (nor a second time).
-        const personAsks: SyncPersonConflict[] = written && removedOn ? reply.personConflicts : [];
-        const askedIds = new Set(personAsks.flatMap(a => [a.id, ...a.facts]));
         const known = withAsksApart(reply.conflicts !== null ? {
             conflicts: Math.max(0, reply.conflicts - reply.conflictIds.filter(id => askedIds.has(id)).length),
             refs: reply.conflictPersons.filter(p => !personAsks.some(a => a.person === p)),
             ids: reply.conflictIds.filter(id => !askedIds.has(id)),
+            ...(personAsks.length ? { people: { asks: personAsks.length, changes: personAskedN } } : {}),
         } : undefined, deletedOn ? reply.asks?.filter(a => !askedIds.has(a.id)) : undefined);
         if (personAsks.length) await this.researchTakeRemovedAsks(treeId, personAsks, data, reply.intake, now);
         // Nothing written and nothing said of why: files it carried are not known to be there (1223).
         const unsaid = notWrittenCount === 0 && !deletedSaid?.waiting.length && !deletedSaid?.kept.length;
         if (written && !again && (reply.changes !== 0 || unsaid)) {
-            patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, filesSent, { nothing: reply.changes === 0, files: reply.mediaCount > 0 }) });
+            patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, filesSent, { nothing: reply.changes === 0, files: reply.mediaCount > 0,
+                offUnsaid: unsaid && noFileTakenOff(reply.media, reply.mediaCount) }) });
         }
         const sent: ResearchSend = {
             fingerprint: sentFp, at: now, changes, head,
@@ -3160,7 +3164,8 @@ export const researchSyncMethods = uiModule({
         const at = sent.closedAt ?? new Date().toISOString();
         // A question about something deleted is counted in the research's changes; nothing of it is written yet.
         const asks = known?.asks ?? 0;
-        const changes = writtenOf(sent.changes, asks);
+        const people = known?.people ?? { asks: 0, changes: 0 };
+        const changes = writtenOf(sent.changes, asks + people.changes);
         const base = { at, changes, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sent.fingerprint };
         patchResearchAutoState(treeId, { lastWritten: { ...base, conflicts: 0 } });
         justWritten = { treeId, until: Date.now() + WRITTEN_MARK_MS };
@@ -3189,13 +3194,14 @@ export const researchSyncMethods = uiModule({
         }
         const s = strings.sync;
         if (sent.manual && sent.changes !== 0) patchResearchAutoState(treeId, { manualWrites: (researchAutoState(treeId).manualWrites ?? 0) + 1 });
-        const asked = [asks > 0 ? `${s.asksToDecide(asks)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
+        const questions = asks + people.asks;
+        const asked = [questions > 0 ? `${s.asksToDecide(questions)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
         if (sent.manual) {
             if (conflicts > 0) {
                 const devices = this.researchConflictsDevices(treeId, known?.ids ?? []);
                 this.showToast([s.writtenConflictToast(changes ?? 0, conflicts), devices ? conflictDevicePairLine(devices) : '', asked].filter(Boolean).join(' '), 8000,
                     { action: { label: s.showConflicts, run: () => this.researchShowConflicts(persons) } });
-            } else if (asks > 0) {
+            } else if (questions > 0) {
                 const told = toldNotWritten === sent.fingerprint || !((changes ?? 0) > 0);
                 // Its toast takes the place of "Written N, not written M": that count said here with it.
                 const nw = toldNotWritten === sent.fingerprint ? researchAutoState(treeId).notWritten : undefined;

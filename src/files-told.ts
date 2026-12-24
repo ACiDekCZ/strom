@@ -282,13 +282,25 @@ export function filesNotTaken(left: FilesLeft | undefined): boolean {
     });
 }
 
+/** The files a write names (`media[]`, `count` in all) are all known and none of them was taken off: neither a file nor its place. */
+export function noFileTakenOff(items: readonly { kind: string }[], count: number): boolean {
+    return items.length > 0 && items.length >= count && !items.some(i => i.kind.endsWith('.removed') || i.kind === 'media.unlink');
+}
+
 /**
  * `left` after a send that carried `carried`. `nothing`: the research took nothing and said no reason. One put back to
  * what it was before (taken off, then added again) is as the research has it. Written: what was taken off is told, all
- * of it once the answer names files it wrote (`files`); it names none = what was added was there.
+ * of it once the answer names files it wrote (`files`); it names none = what was added was there. It named every one
+ * it wrote and none of them taken off (`offUnsaid`): what was taken off stays not taken, what was added is told.
  */
-export function filesLeftAfterSend(left: FilesLeft | undefined, carried: readonly ToldDifference[], answer: { nothing: boolean; files?: boolean }): FilesLeft | undefined {
-    if (!answer.nothing && answer.files) return undefined;
+export function filesLeftAfterSend(left: FilesLeft | undefined, carried: readonly ToldDifference[],
+    answer: { nothing: boolean; files?: boolean; offUnsaid?: boolean }): FilesLeft | undefined {
+    if (!answer.nothing && answer.files) {
+        const all = answer.offUnsaid ? filesLeftAfterSend(left, carried, { nothing: true }) : undefined;
+        const off = Object.entries(all ?? {}).filter(([k, how]) => how === 'off'
+            && filesNotTaken({ ...Object.fromEntries(Object.entries(all!).filter(([, h]) => h === 'add')), [k]: how }));
+        return off.length ? Object.fromEntries(off) : undefined;
+    }
     const out = new Map(Object.entries(left ?? {}));
     const back = new Set(carried.filter(({ key, how }) => {
         const was = out.get(key);

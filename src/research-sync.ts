@@ -6,7 +6,7 @@
  */
 
 import { ResearchLink, ResearchSend, ResearchSendMode, Source, StromData, Person, PersonId, ResearchConflict, ResearchWriteHeld } from './types.js';
-import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten, isDeletedAsk, LiveStatus, SYNC_BASE_FEATURE, WAITING_GROUPS_FEATURE } from './research-link.js';
+import { ResearchInbox, LiveIntake, ResearchSendRecord, SyncAsk, SyncReply, SyncNotWritten, SyncPersonConflict, isDeletedAsk, LiveStatus, SYNC_BASE_FEATURE, WAITING_GROUPS_FEATURE } from './research-link.js';
 import { DECIDE_HERE_FEATURE } from './research-decide.js';
 import type { NotWrittenItem } from './research-changes.js';
 import { SHARED_NUMBER_CODE, sharedFactsOf } from './shared-number.js';
@@ -506,6 +506,14 @@ export interface KnownConflicts {
     ids?: string[];
     /** How many questions about deleted things the write left (`gone`), beside them. */
     asks?: number;
+    /** Whether people come back or go (asked on its own, one per person), and how many of the write's changes those questions are. */
+    people?: { asks: number; changes: number };
+}
+
+/** The changes of a write's answer that are only questions about a person coming back or going, with that person's facts. */
+export function personAskChanges(asks: readonly SyncPersonConflict[], conflictIds: readonly string[]): { ids: Set<string>; changes: number } {
+    const ids = new Set(asks.flatMap(a => [a.id, ...a.facts]));
+    return { ids, changes: Math.max(asks.length, conflictIds.filter(id => ids.has(id)).length) };
 }
 
 /** `known` with the questions about deleted things (`all`: what the write left to decide) counted apart. */
@@ -516,6 +524,7 @@ export function withAsksApart(known: KnownConflicts | undefined, all: readonly S
     const others = new Set((all ?? []).filter(a => !isDeletedAsk(a)).map(a => a.person));
     const people = new Set(gone.map(a => a.person).filter(p => !!p && !others.has(p)));
     return {
+        ...(known.people ? { people: known.people } : {}),
         conflicts: Math.max(0, known.conflicts - gone.length), asks: gone.length,
         refs: known.refs.filter(r => !people.has(r)), ...(known.ids ? { ids: known.ids.filter(id => !ids.has(id)) } : {}),
     };

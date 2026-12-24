@@ -230,6 +230,21 @@ test.describe('whether a person comes back or goes (PERSON)', () => {
         await expect.poll(() => head(page)).toBe('e5e5e5e5e5e5');
     });
 
+    test('questions about people are no written change; one the kept copy has not is named from the research (1224)', async ({ page }) => {
+        const bridge = await archiveTree(page, { features: [...REMOVED, 'sync.deleted'] });
+        const sides = { user: 'removed in the app', research: 'edited since in another copy' };
+        const people = ['P0005', 'P0003'].map((person, i) => ({ id: `X000${i + 1}`, person, fact: 'PERSON', take: true, sides }));
+        writes(bridge, { changes: 3, applied: 3, conflicts: people }, (h) => researchGed(h, [
+            '0 @P0005@ INDI', '1 NAME Karel /Fíšek/', '1 SEX M', '1 REFN P0005', '2 TYPE strom-research', '1 FAMC @F0001@']));
+        await deleteJan(page);
+        send(page);
+        await expect(page.locator('.toast', { hasText: 'Waiting for a decision: 2.' })).toContainText('1 change');
+        const d = dialog(page);
+        await expect(d.locator('#confirm-title')).toHaveText('Edited elsewhere');
+        await expect(d).toContainText('Karel Fíšek');
+        await expect(d).not.toContainText('P0005');
+    });
+
     test('no conflict link here: the sides and where it is decided (strom → What waits), no choices', async ({ page }) => {
         const bridge = await archiveTree(page, { links: ['send', 'open', 'live', 'app', 'setup'] });
         writes(bridge, { conflicts: [BACK] });

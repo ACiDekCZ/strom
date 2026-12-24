@@ -20,7 +20,7 @@ import { DataManager } from '../data.js';
 import { researchAutoState } from '../research-device.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
-import { returningThings, type DeletedThing } from '../deleted-things.js';
+import { returningThings, type DeletedField, type DeletedThing } from '../deleted-things.js';
 import { deletedThingText, deletionsTakenByResearch } from './deleted-things-ui.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { currentTreeLoad } from './tree-load-progress.js';
@@ -95,6 +95,9 @@ function valueText(row: ValueChange, value: string): string {
     if (row.field === 'primaryName') return value === 'birth' ? strings.auditLog.primaryBirth : value === 'married' ? strings.auditLog.primaryMarried : value === 'both' ? strings.auditLog.primaryBoth : value;
     return row.date ? formatFlexDate(value) || value : value;
 }
+
+/** What comes back only with the images (stripMedia leaves it out). */
+const OF_IMAGES: ReadonlySet<DeletedField> = new Set<DeletedField>(['photo', 'attachment', 'attachmentTitle', 'attachmentNote', 'attachmentDate', 'attachmentPlace', 'sourceExcerpt']);
 
 /** At most this many of the things coming back are listed, then "+ N more". */
 const RETURNING_SHOWN = 12;
@@ -187,9 +190,11 @@ export const researchLoadMethods = uiModule({
         const numbers = [diff.numbersAdded.image ? s.loadImageNumbers(diff.numbersAdded.image) : '',
             diff.numbersAdded.folio ? s.loadFolioNumbers(diff.numbersAdded.folio) : ''].filter(Boolean);
         // A file taken off here that the research did not take: the kept copy of its version has no files to tell it by (1223).
-        const returning = returningHtml(this.researchReturning(there, here), there)
-            || (filesNotTaken(researchAutoState(DataManager.getCurrentTreeId() ?? '').filesLeft) && researchHoldsMoreFiles(there, here)
-                ? `<p class="research-load-returning">${esc(strings.deletedThings.returning)}</p>` : '');
+        // Without the images it does not come back: said only while they are to be loaded (1224).
+        const things = this.researchReturning(there, here);
+        const fileReturns = !things.length && filesNotTaken(researchAutoState(DataManager.getCurrentTreeId() ?? '').filesLeft) && researchHoldsMoreFiles(there, here);
+        const returning = (images: boolean): string => returningHtml(images ? things : things.filter(t => !OF_IMAGES.has(t.field)), there)
+            || (fileReturns && images ? `<p class="research-load-returning">${esc(strings.deletedThings.returning)}</p>` : '');
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
         overlay.id = LOAD_ID;
@@ -213,7 +218,7 @@ export const researchLoadMethods = uiModule({
                     </div>
                     ${more ? `<button type="button" class="link-button research-load-more" id="research-load-more" aria-expanded="false" data-more-label="${esc(s.loadMore(more))}">${esc(s.loadMore(more))}</button>` : ''}`
                     : `<p class="research-load-nothing">${esc(s.nothingOverwritten)}</p>`}
-                    ${returning}
+                    <div id="research-load-returns">${returning(opts.images?.checked ?? true)}</div>
                     ${numbers.map(n => `<p class="research-load-numbers">${esc(n)}</p>`).join('')}
                     ${added ? `<p class="research-load-added">${esc(added)}</p>` : ''}
                     ${opts.images ? `
@@ -231,6 +236,10 @@ export const researchLoadMethods = uiModule({
         document.body.appendChild(overlay);
         this.pushDialog(LOAD_ID);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
+        const imagesBox = overlay.querySelector<HTMLInputElement>('#research-load-images');
+        imagesBox?.addEventListener('change', () => {
+            overlay.querySelector('#research-load-returns')!.innerHTML = returning(imagesBox.checked);
+        });
         const moreBtn = overlay.querySelector<HTMLButtonElement>('#research-load-more');
         moreBtn?.addEventListener('click', () => {
             const open = moreBtn.getAttribute('aria-expanded') !== 'true';
