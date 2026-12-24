@@ -5270,6 +5270,8 @@ export const researchUiMethods = uiModule({
         es.addEventListener('read', (e) => {
             this.liveBridgeBack(s);
             this.noteReadEvent(s.researchId, payload(e));
+            // Images read (spec 193): who read them is asked again where it is shown.
+            this.noteReadersEvent(s.researchId, payload(e));
             this.liveStatusSoon(s);
         });
         // The research's events of the time changed without a commit (spec 020): read them by their rev.

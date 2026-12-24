@@ -149,6 +149,7 @@ import { readDocumentMethods } from './read-document-ui.js';
 import { readProposeMethods } from './read-propose-ui.js';
 import { researchImagesMethods } from './research-images-ui.js';
 import { sourceConfirmMethods } from './source-confirm-ui.js';
+import { sourceReadersMethods } from './source-readers-ui.js';
 import { readSourceMethods } from './read-source-ui.js';
 import { readHistoryMethods } from './read-history-ui.js';
 import { evidenceUiMethods } from './evidence-ui.js';
@@ -1117,8 +1118,11 @@ export interface UIClass extends ResearchImagesMethods {}
 Object.assign(UIClass.prototype, researchImagesMethods);
 
 type SourceConfirmMethods = typeof sourceConfirmMethods;
+type SourceReadersMethods = typeof sourceReadersMethods;
 export interface UIClass extends SourceConfirmMethods {}
+export interface UIClass extends SourceReadersMethods {}
 Object.assign(UIClass.prototype, sourceConfirmMethods);
+Object.assign(UIClass.prototype, sourceReadersMethods);
 
 type ReadSourceMethods = typeof readSourceMethods;
 export interface UIClass extends ReadSourceMethods {}

@@ -122,10 +122,12 @@ export const sourceConfirmMethods = uiModule({
             note = offer.action === 'unconfirm' ? c.restUndo : c.restConfirm;
         }
         this.sourceConfirmListen();
-        if (!text && !button && !note) return lastRowHtml = '';
+        // Who read the image (spec 193): its slot, filled in place (source-readers-ui.ts).
+        const who = this.readersResearch() ? '<div class="viewer-read-who-host" id="source-viewer-read-who"></div>' : '';
+        if (!text && !button && !note && !who) return lastRowHtml = '';
         return lastRowHtml = `<div class="viewer-read-by-row" id="source-viewer-read-by">${text || button
             ? `<p class="viewer-read-by-line">${text ? `<span class="viewer-read-by">${esc(text)}</span>` : ''}${button}</p>` : ''}${note
-            ? `<p class="viewer-confirm-note" id="source-viewer-confirm-note" role="status">${esc(note)}</p>` : ''}</div>`;
+            ? `<p class="viewer-confirm-note" id="source-viewer-confirm-note" role="status">${esc(note)}</p>` : ''}${who}</div>`;
     },
 
     /** The button's click (after the viewer's body is drawn). */
@@ -152,8 +154,13 @@ export const sourceConfirmMethods = uiModule({
         const tmp = document.createElement('div');
         tmp.innerHTML = html;
         const next = tmp.firstElementChild;
+        // The slot of who read it goes over as it is (its open details, its focus).
+        const slot = host.querySelector('#source-viewer-read-who');
+        const place = next?.querySelector('#source-viewer-read-who');
         if (next) host.replaceWith(next);
         else host.remove();
+        if (slot && place) place.replaceWith(slot);
+        else if (place) this.drawSourceReaders(src);
         const body = document.getElementById('source-viewer-body');
         if (body) this.wireSourceConfirm(body, src);
         if (focused) document.getElementById('source-viewer-confirm')?.focus({ preventScroll: true });

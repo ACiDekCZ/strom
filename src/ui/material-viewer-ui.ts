@@ -827,6 +827,7 @@ export const materialViewerMethods = uiModule({
             const from = materialFromKey(item.file?.from);
             field(m.f.received, [receivedTime(item.at), from ? m.from[from] : ''].filter(Boolean).join(' · '));
         }
+        const afterReceived = fields.childElementCount;
         if (item.bytes) {
             const type = (fileExt(name) || '').toUpperCase();
             const att = item.attachment;
@@ -849,6 +850,13 @@ export const materialViewerMethods = uiModule({
         // Its tasks for the agent (spec 173 U4 §5): state · time, the instruction, its actions; also read on a device.
         const tasks = this.agentTaskMaterialList(item);
         if (tasks) field(strings.agentTask.tasksRow, tasks);
+        // Who read it (spec 193 §5): an image of the research, asked of its bridge, after when it came.
+        const media = item.file?.id ?? '';
+        if (/^M\d{1,9}$/.test(media)) {
+            fields.dataset.readers = media;
+            fields.children[afterReceived]?.setAttribute('data-readers-before', '');
+            this.drawMaterialReaders(fields, media);
+        }
         if (fields.childElementCount) body.appendChild(fields);
 
         // Where it is kept (§2.4), and an older research.

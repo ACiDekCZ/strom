@@ -811,6 +811,8 @@ export const sourcesMethods = uiModule({
                 <ul class="viewer-cites">${cites.map(c => `<li>${esc(c.text)}${c.main ? `&nbsp;${star}` : ''}</li>`).join('')}</ul></section>`);
         }
         body.innerHTML = chunks.join('');
+        // Who read its images (spec 193), asked of the research; nothing where it does not say.
+        this.drawSourceReaders(src);
 
         body.querySelectorAll<HTMLElement>('[data-excerpt-index]').forEach(el => {
             el.addEventListener('click', () => {
