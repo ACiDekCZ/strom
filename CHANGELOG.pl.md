@@ -4,6 +4,15 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.42.0
+
+- **Zadania do ponownej oceny może załatwić agent**: *Badanie dla tego drzewa* określa teraz także, kto rozstrzyga zadania do ponownej oceny po zmianie w drzewie: agent albo tylko proponuje, albo rozstrzyga sam z uzasadnieniem, tak jak przy hipotezach. To, co rozstrzygnął, jest na liście *Rozstrzygnął agent* w części *Czeka na załatwienie*: co stało się z każdym zadaniem i dlaczego, z możliwością cofnięcia, dopóki zadanie się od tego czasu nie zmieniło. Liczone jest tylko to, co czeka na człowieka, także na telefonie. Wymaga Strom Research 1.47 lub nowszego.
+- **Domy o położeniu znanym tylko w przybliżeniu**: dom umieszczony na mapie tylko według gminy ma etykietę *Położenie tylko według gminy*, a kliknięcie jej otwiera ręczne określenie położenia. Lista domów, strona domu i liczba domów do zlokalizowania kierują się teraz tą samą regułą. Wymaga Strom Research 1.47 lub nowszego.
+- **Nowa linia**: o pytanie formularz prosi tylko przy rodzaju *Pytanie*; *Przodkowie* i *Potomkowie* mają zamiast niego *Co wiadomo o osobie (dla agenta)*, a wpisany tekst zostaje po zmianie rodzaju. Gdy badanie odrzuci linię, aplikacja mówi dlaczego w swoim języku.
+- **Szybsze Co zostanie wysłane**: w drzewie z tysiącami osób okno po zmianie otwiera się o około jedną trzecią szybciej niż w wersji 3.41.0.
+- **Porządkowanie materiałów**: przy przyjęciu kilku propozycji naraz przycisk pokazuje, ile już zapisano, a drugie kliknięcie w tym czasie nic nie robi.
+- Mniejsze poprawki: plik pary odłączony w aplikacji, którego odłączenia badanie nie przyjęło, wraca we właściwej wersji, a pytanie przed tym o tym mówi. Komunikat po wysłaniu liczy pytania o osoby wśród tych do rozstrzygnięcia, a nie wśród zapisanych zmian. Pomoc otwarta znakiem zapytania wraca na swoje miejsce także wtedy, gdy przegląd zostanie w międzyczasie narysowany od nowa. *Co nowego* poprawnie pokazuje kursywę w pogrubionym tekście.
+
 ## 3.41.0
 
 *Wydano 23 grudnia 2026.*

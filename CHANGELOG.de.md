@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.42.0
+
+- **Der Agent kann Aufgaben zur Überprüfung erledigen**: *Forschung für diesen Stammbaum* legt nun auch fest, wer über Aufgaben zur Überprüfung nach einer Änderung im Stammbaum entscheidet: der Agent schlägt entweder nur vor oder entscheidet selbst mit Begründung, wie bei Hypothesen. Was er entschieden hat, steht unter *Vom Agenten entschieden* in *Wartet auf Bearbeitung*: was aus jeder Aufgabe wurde und warum, und mit Rückgängig, solange sich die Aufgabe seitdem nicht geändert hat. Gezählt wird nur, was auf einen Menschen wartet, auch auf dem Handy. Erfordert Strom Research 1.47 oder neuer.
+- **Häuser mit nur ungefähr bekannter Lage**: ein Haus, das nur nach der Gemeinde auf der Karte liegt, trägt die Marke *Lage nur nach Gemeinde*, und ein Klick darauf öffnet das Bestimmen der Lage von Hand. Die Häuserliste, die Hausseite und die Zahl der Häuser ohne bestimmte Lage folgen nun derselben Regel. Erfordert Strom Research 1.47 oder neuer.
+- **Neue Richtung**: nur die Art *Frage* verlangt eine Frage; *Vorfahren* und *Nachkommen* haben an ihrer Stelle *Was über die Person bekannt ist (für den Agenten)*, und der geschriebene Text bleibt beim Wechsel der Art erhalten. Lehnt die Forschung eine Richtung ab, sagt die App in ihrer Sprache, warum.
+- **Schnelleres Was gesendet wird**: in einem Stammbaum mit Tausenden von Personen öffnet sich das Fenster nach einer Änderung etwa um ein Drittel schneller als in 3.41.0.
+- **Sortieren von Materialien**: werden mehrere Vorschläge auf einmal angenommen, zeigt die Schaltfläche, wie viele schon gespeichert sind, und ein zweiter Klick bewirkt währenddessen nichts.
+- Kleinere Korrekturen: eine in der App entfernte Datei eines Paares, deren Entfernen die Forschung nicht übernommen hat, kommt in der richtigen Version zurück, und die Frage davor sagt es. Die Meldung nach dem Senden zählt Fragen zu Personen zu den noch zu entscheidenden, nicht zu den geschriebenen Änderungen. Die mit dem Fragezeichen geöffnete Hilfe kehrt an ihre Stelle zurück, auch wenn die Übersicht inzwischen neu gezeichnet wird. *Was ist neu* zeigt Kursives in fettem Text richtig an.
+
 ## 3.41.0
 
 *Veröffentlicht am 23. Dezember 2026.*

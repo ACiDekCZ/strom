@@ -2,6 +2,15 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.42.0
+
+- **The agent can settle tasks to reconsider**: *Research for this tree* now also says who decides the tasks to reconsider after a change in the tree: the agent either only proposes, or decides by itself with a reason, as with hypotheses. What it decided is listed under *Decided by the agent* in *Awaiting action*, with what became of each task and why, and with Undo while the task has not changed since. Only what waits for a person is counted, on the phone too. Requires Strom Research 1.47 or newer.
+- **Houses with a location known only roughly**: a house placed on the map only by its municipality has the tag *Location only by municipality*, and a click on it opens setting the location by hand. The list of houses, the house's page and the number of houses to locate now follow the same rule. Requires Strom Research 1.47 or newer.
+- **New direction**: only the kind *Question* asks for a question; *Ancestors* and *Descendants* have *What is known about the person (for the agent)* in its place, and the text written is kept when the kind is switched. When the research refuses a direction, the app says why in its own language.
+- **Faster What will be sent**: in a tree of thousands of people the window opens after an edit about a third faster than in 3.41.0.
+- **Sorting of materials**: when several proposals are accepted at once, the button shows how many are saved so far, and a second click does nothing meanwhile.
+- Smaller fixes: a couple's file taken off in the app and not taken off by the research comes back in its right version, and the question before it says so. The message after a send counts questions about people among those to decide, not among the written changes. Help opened with the question mark returns to its place also when the overview is redrawn meanwhile. *What's new* shows italics inside bold text properly.
+
 ## 3.41.0
 
 *Released 23 December 2026.*

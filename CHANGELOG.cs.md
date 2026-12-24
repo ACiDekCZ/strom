@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.42.0
+
+- **Úkoly k přehodnocení může vyřídit agent**: *Výzkum u tohoto stromu* nově určuje i to, kdo rozhoduje úkoly k přehodnocení po změně ve stromu: agent buď jen navrhuje, nebo rozhoduje sám s důvodem, stejně jako u hypotéz. Co rozhodl, je v seznamu *Rozhodl agent* v části *Čeká na vyřízení*: jak úkol dopadl a proč, a dokud se úkol od té doby nezměnil, i se Zpět. Počítá se jen to, co čeká na člověka, také na telefonu. Vyžaduje Strom Research 1.47 nebo novější.
+- **Domy s polohou známou jen přibližně**: dům umístěný na mapě jen podle obce má štítek *Poloha jen podle obce* a klepnutí na něj otevře ruční určení polohy. Seznam domů, stránka domu i počet domů k určení polohy se teď řídí stejným pravidlem. Vyžaduje Strom Research 1.47 nebo novější.
+- **Nová linie**: na otázku se formulář ptá jen u druhu *Otázka*; *Předci* a *Potomci* mají místo ní *Co je o osobě známo (pro agenta)* a napsaný text při přepnutí druhu zůstane. Když výzkum linii odmítne, aplikace řekne proč ve svém jazyce.
+- **Rychlejší Co se pošle**: ve stromu s tisíci osobami se okno po úpravě otevře asi o třetinu rychleji než ve verzi 3.41.0.
+- **Třídění materiálů**: při přijetí více návrhů najednou tlačítko ukazuje, kolik už je uloženo, a druhé klepnutí mezitím nic neudělá.
+- Menší opravy: soubor páru, který byl v aplikaci odebrán a výzkum odebrání nepřevzal, se vrátí ve správné verzi a otázka předtím to řekne. Zpráva po odeslání počítá otázky k osobám mezi ty k rozhodnutí, ne mezi zapsané změny. Nápověda otevřená otazníkem se vrátí na své místo, i když se přehled mezitím překreslí. *Co je nového* správně ukazuje kurzívu v tučném textu.
+
 ## 3.41.0
 
 *Vydáno 23. prosince 2026.*
