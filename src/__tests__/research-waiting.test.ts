@@ -408,7 +408,7 @@ describe('the counts go by what is to do', () => {
             ...actions,
             researchMenuShown: () => true, researchAnyAnnounced: () => true, activeResearchModeKnown: () => true,
             researchWaiting: () => ({ items: mixed, at: 0, live: true, update: null, lastIntake: null }),
-            researchLinkAvailable: (_a: ResearchLinkAction) => true,
+            researchLinkAvailable: (_a: ResearchLinkAction) => true, activeResearchId: () => null,
         } as unknown as CountUi;
         expect(ctx.researchWaitingCount()).toBe(1);
     });

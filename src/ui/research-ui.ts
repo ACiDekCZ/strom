@@ -81,6 +81,7 @@ import { showcaseQueueActions } from './sample-why.js';
 import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, reviewPersonCount, type LiveReview, type ReviewDecidedItem, type ReviewItem } from '../research-link.js';
 import { noteReviewEvent, syncReview } from '../research-review-write.js';
 import { appItemsChanged } from '../ged-lists.js';
+import { type LiveWaitingCounts } from '../research-link.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
@@ -98,13 +99,14 @@ import { iconSvg } from '../icons.js';
 import { queueHoldText, waitsText, workingHoldText } from '../research-holds.js';
 import {
     branchName, focusQueueMoved, personByRefn, queueBranchFilter, queueNextFor, queueNextOffered, queueRowFlash, queueWhyText, setQueueBranchFilter, taskMenuOrders, taskOrderOffered, taskStateOffered,
-    taskProblemBox, waitBranchText, workingWhyText,
+    taskProblemBox, waitBranchText, waitingLineText, workingWhyText,
 } from './research-offline-ui.js';
 import { drawRowMoreBusy } from './row-busy.js';
 import { directionPlacesKept, type TaskOrderDo, type DirectionPlaces } from '../research-directions-write.js';
 import { ownWriteRunning, ownWritesSettled } from '../research-own-writes.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { type WaitingScope } from '../research-waiting.js';
+import { isOffLine, waitingItemOpenKeys, waitingLineTodoCount, waitingOffLineCount, waitingOffLineOn } from '../research-waiting.js';
 import { FLAT_GROUP, OTHER_GROUP, listedBook, panelWaiting, panelWaitingGroups, textWithLinks, todoWaiting, waitingSection, waitingTodoCount, type WaitingGroupOpts } from '../research-waiting.js';
 import { bookHeadTitle, bookTitle, urgentBooks } from '../research-books.js';
 import { agoShort } from '../research-others.js';
@@ -395,6 +397,8 @@ export interface LiveSession {
     queueMore: number;
     /** The queue's counts for the filters (its last status's `queueCounts`, `queue.page`; absent: not said). */
     queueCounts?: LiveQueueCounts;
+    /** The items to do by the directions and outside them (its last status's `waitingCounts`, spec 050; absent: not said). */
+    waitingCounts?: LiveWaitingCounts;
     /**
      * Tasks to look at again (spec 194 U4, `task.review`): `/status.review`, the marked tasks read by its print
      * (`GET /review`; null: not read yet), the print read and whether there are more (research-review-write).
@@ -460,6 +464,8 @@ export interface LiveSession {
      * with one snapshot only; the window opens it there.
      */
     waitingReveal?: { id: string } | null;
+    /** A branch outside the directions to show in Directions there ("Show the branch ›", spec 050): with one snapshot only. */
+    branchReveal?: { id: string } | null;
     /** Changes seen with the Changes section open (for "N new"). */
     seenInSection: number;
     /** A backup of the tree was taken before following first replaced it. */
@@ -617,16 +623,18 @@ export function livePanelSectionState(key: LiveSectionKey): { current: SectionPr
  * to do, those not seen yet, and whether any (of all to do / of the new) is
  * important. The first look at a tree notes what is there as seen.
  */
-export function waitingHeadInfo(s: LiveSession): { todo: number; fresh: number; important: boolean; freshImportant: boolean } {
-    const todo = todoWaiting(s.waiting);
+export function waitingHeadInfo(s: LiveSession): { todo: number; off: number; fresh: number; important: boolean; freshImportant: boolean } {
+    const all = todoWaiting(s.waiting);
     let seen = waitingSeen(s.treeId);
     if (!seen) {
-        noteWaitingSeen(s.treeId, todo.map(w => w.id));
-        seen = new Set(todo.map(w => w.id));
+        noteWaitingSeen(s.treeId, all.map(w => w.id));
+        seen = new Set(all.map(w => w.id));
     }
+    // The work outside the directions is said apart (spec 050): it neither counts nor alerts as the rest does.
+    const todo = waitingOffLineOn(s) ? all.filter(w => !isOffLine(w)) : all;
     const fresh = newWaiting(todo, seen);
     // The tasks to reconsider (spec 194 U4 §1) count as tasks to do, each that waits for a person (K6.6).
-    return { todo: todo.length + reviewPersonCount(s.review), fresh: fresh.length, important: todo.some(isImportantWaiting), freshImportant: fresh.some(isImportantWaiting) };
+    return { todo: waitingLineTodoCount(s) + reviewPersonCount(s.review), off: waitingOffLineCount(s), fresh: fresh.length, important: todo.some(isImportantWaiting), freshImportant: fresh.some(isImportantWaiting) };
 }
 
 /** "Awaiting action" is expanded and in view: what is to do now is seen. */
@@ -646,14 +654,17 @@ export function waitingNewChip(s: LiveSession): HTMLElement | null {
 /**
  * The "Waiting N" chip that keeps a collapsed or hidden "Awaiting action"
  * in sight (amber; solid with a dot while a decision or a permission waits).
+ * With nothing but work outside the directions (spec 050): "+ N outside the directions", quiet.
  */
 export function waitingChip(s: LiveSession, onClick: () => void, cls = ''): HTMLButtonElement | null {
     const info = waitingHeadInfo(s);
-    if (info.todo === 0 || s.ended) return null;
+    if ((info.todo === 0 && info.off === 0) || s.ended) return null;
     const L = strings.live;
-    const chip = el('button', `live-panel-chip live-panel-chip--warn live-panel-waitchip${cls ? ` ${cls}` : ''}${info.important ? ' is-important' : ''}`, L.waitingShort(info.todo));
+    const chip = info.todo === 0
+        ? el('button', `live-panel-chip live-panel-waitchip${cls ? ` ${cls}` : ''}`, L.waitingOffLineMore(info.off))
+        : el('button', `live-panel-chip live-panel-chip--warn live-panel-waitchip${cls ? ` ${cls}` : ''}${info.important ? ' is-important' : ''}`, L.waitingShort(info.todo));
     chip.type = 'button';
-    chip.setAttribute('aria-label', L.waitingChipAria(info.todo));
+    chip.setAttribute('aria-label', info.todo === 0 ? `${strings.research.waiting}: ${L.waitingOffLineMore(info.off)}` : L.waitingChipAria(info.todo));
     if (info.important) chip.title = L.importantHint;
     chip.onclick = (e) => {
         e.stopPropagation();
@@ -752,6 +763,8 @@ export function liveSection(host: HTMLElement, o: {
     rowCls?: string;
     /** The help mark "?" of this place: the last item of the heading row, after `aside`. */
     help?: HelpTopic;
+    /** Right after the title, before `extra` ("+ 12 outside the directions", spec 050). */
+    after?: HTMLElement;
     extra?: HTMLElement[];
     locked?: boolean;
     note?: HTMLElement;
@@ -762,7 +775,7 @@ export function liveSection(host: HTMLElement, o: {
     if (o.alone) {
         // Alone in its window (spec 161 §2): the heading's parts go to the window's head; the body never folds.
         const summary = o.summaryEl ?? (o.summary ? el('span', `live-section__sum${o.summaryCls ? ` ${o.summaryCls}` : ''}`, o.summary) : null);
-        o.alone({ title: o.title, extra: o.extra ?? [], summary, help: o.help ?? null });
+        o.alone({ title: o.title, extra: [...(o.after ? [o.after] : []), ...(o.extra ?? [])], summary, help: o.help ?? null });
         if (o.aside) {
             const row = el('div', 'live-section__headrow live-section__headrow--aside');
             row.append(o.aside);
@@ -782,7 +795,7 @@ export function liveSection(host: HTMLElement, o: {
     chevron.setAttribute('aria-hidden', 'true');
     head.append(chevron, el('span', 'live-section__title', o.title));
     // A pause between the title and each chip for a screen reader (the spans would run together).
-    for (const x of o.extra ?? []) head.append(el('span', 'live-section__sep', ', '), x);
+    for (const x of [...(o.after ? [o.after] : []), ...(o.extra ?? [])]) head.append(el('span', 'live-section__sep', ', '), x);
     if (o.summaryEl) head.appendChild(o.summaryEl);
     else if (o.summary) head.appendChild(el('span', `live-section__sum${o.summaryCls ? ` ${o.summaryCls}` : ''}`, o.summary));
     if (o.locked) {
@@ -2316,7 +2329,7 @@ export function liveState(s: LiveSession): { label: string; cls: 'is-working' | 
     const L = strings.live;
     if (s.lostSince !== null && !s.ended) return { label: L.stateLost, cls: 'is-lost' };
     if (s.working.some(w => !w.paused)) return { label: L.stateWorking, cls: 'is-working' };
-    if (waitingTodoCount(s.waiting) > 0) return { label: L.stateWaiting, cls: 'is-waiting' };
+    if (waitingLineTodoCount(s) > 0) return { label: L.stateWaiting, cls: 'is-waiting' };
     if (s.working.length > 0) return { label: L.statePaused, cls: 'is-paused' };
     return { label: L.stateIdle, cls: 'is-idle' };
 }
@@ -4092,6 +4105,8 @@ export const researchUiMethods = uiModule({
         const phone = window.matchMedia?.('(max-width: 640px)').matches === true;
         if (s && (phone || s.overview || panelSectionHidden('waiting') || panelSectionCollapsed(s, 'waiting'))) {
             this.openWaitingItems(s, items);
+            // Asked for by the person: also what stands folded outside the directions (spec 050).
+            for (const w of items) if (isOffLine(w)) for (const key of waitingItemOpenKeys(w)) s.waitingView.open.set(key, true);
             this.openResearchOverview({ showWaiting: true });
             const row = document.querySelector<HTMLElement>('#research-overview .research-overview__waiting-item.is-person-focus');
             row?.scrollIntoView({ block: 'nearest' });
@@ -4411,6 +4426,7 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        s.waitingCounts = status.waitingCounts;
         // Tasks to look at again (spec 194 U4): the list read again when its print changes.
         syncReview(s, s.bridge.base, status.review, () => this.renderResearchOverview());
         // A task for the agent seen in the queue and gone from it (spec 173 U4 §3 N3), the overview without following too.
@@ -5131,6 +5147,7 @@ export const researchUiMethods = uiModule({
                 queue: status.queue,
                 queueMore: status.queueMore,
                 ...(status.queueCounts ? { queueCounts: status.queueCounts } : {}),
+                ...(status.waitingCounts ? { waitingCounts: status.waitingCounts } : {}),
                 ...(status.health ? { health: status.health } : {}),
                 update: status.update,
                 ...(status.busy ? { busy: status.busy } : {}),
@@ -5574,6 +5591,7 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        s.waitingCounts = status.waitingCounts;
         // Tasks to look at again (spec 194 U4): the list read again when its print changes.
         syncReview(s, s.bridge.base, status.review, () => this.reviewListChanged());
         // A task for the agent seen in the queue and gone from it: done, its toast once (spec 173 U4 §3 N3).
@@ -6022,8 +6040,17 @@ export const researchUiMethods = uiModule({
         fold?: LiveFold): HTMLElement {
         const r = strings.research;
         const L = strings.live;
-        const todo = waitingTodoCount(items);
-        const sent = items.length - todo;
+        // The work outside the directions (spec 050) is not listed here, only how much of it there is; one person's
+        // items, asked for by their card, are.
+        const followed = liveSession();
+        const rid = this.activeResearchId();
+        const said = followed && followed.waiting === items ? followed : rid ? this.researchStatusOf(rid) : null;
+        const lines = said && waitingOffLineOn(said) ? { features: said.features, researches: said.researches, waitingCounts: said.waitingCounts, waiting: items } : null;
+        const focused = waitingFocusIds();
+        const listed = lines ? items.filter(w => !isOffLine(w) || focused.has(w.id)) : items;
+        const all = waitingTodoCount(items);
+        const todo = lines ? waitingLineTodoCount(lines) : all;
+        const sent = items.length - all;
         const title = `${r.waiting} · ${todo}`;
         const replies = sent > 0 ? L.waitingReplyCount(sent) : undefined;
         let host: HTMLElement;
@@ -6091,6 +6118,9 @@ export const researchUiMethods = uiModule({
             // A hypothesis (spec 074 §9): its id before its question.
             if (w.kind === 'hypothesis') what.append(el('strong', 'hwr-id', w.id), ' · ');
             what.append(w.kind === 'branch' ? waitBranchText(w, liveSession()) : w.kind === 'aside' ? this.asideText(w, researchSession()) : w.what);
+            // Where its task stands beside the directions, one line (spec 050).
+            const lineText = waitingLineText(lines, w);
+            if (lineText) text.appendChild(el('small', 'live-time live-waiting-line', lineText)).title = lineText;
             // "on" is the agent's free text; "user" only repeats the heading.
             // A compact row: a long instruction is clamped to two lines here, whole in the overview.
             if (!waitsOnUser(w.on)) {
@@ -6142,11 +6172,11 @@ export const researchUiMethods = uiModule({
         };
         let more: number;
         if (books && ls) {
-            more = this.appendPanelWaitingBooks(host, ls, items, rowOf);
+            more = this.appendPanelWaitingBooks(host, ls, listed, rowOf);
         } else {
             const list = el('ul', 'live-panel-list live-waiting');
             host.appendChild(list);
-            const panel = panelWaiting(items, undefined, waitingFocusIds());
+            const panel = panelWaiting(listed, undefined, focused);
             for (const w of panel.shown) list.appendChild(rowOf(w));
             more = panel.more;
         }
@@ -6159,6 +6189,18 @@ export const researchUiMethods = uiModule({
                 host.appendChild(btn);
             } else {
                 host.appendChild(el('p', 'live-waiting-more', L.waitingMore(more).replace(/\s*⤢$/, '')));
+            }
+        }
+        const off = lines ? waitingOffLineCount(lines) - todoWaiting(listed).filter(isOffLine).length : 0;
+        if (off > 0) {
+            const text = L.waitingOffLineMore(off);
+            if (this.canExpandLivePanel()) {
+                const btn = el('button', 'link-button live-waiting-more live-waiting-offmore', text);
+                btn.type = 'button';
+                btn.onclick = () => this.openResearchOverview({ showWaiting: true });
+                host.appendChild(btn);
+            } else {
+                host.appendChild(el('p', 'live-waiting-more', text));
             }
         }
         // The books offered to download (spec 105 §5, Q2): one line, never counted; the overview opens with them.
@@ -6558,10 +6600,13 @@ export const researchUiMethods = uiModule({
             const summary = el('div', 'live-panel-summary');
             if (phone && !s.ended) {
                 summary.appendChild(el('span', 'live-panel-chip', liveState(s).label));
-                const todo = waitingTodoCount(s.waiting);
+                const todo = waitingLineTodoCount(s);
+                const off = waitingOffLineCount(s);
+                // Only work outside the directions (spec 050): how much, quiet.
+                if (todo === 0 && off > 0) summary.appendChild(el('span', 'live-panel-chip', L.waitingOffLineMore(off)));
                 if (todo > 0) {
                     // A decision or a permission among them: solid amber with a dot.
-                    const important = todoWaiting(s.waiting).some(isImportantWaiting);
+                    const important = todoWaiting(s.waiting).some(w => isImportantWaiting(w) && !(off > 0 && isOffLine(w)));
                     const chip = summary.appendChild(el('span', `live-panel-chip live-panel-chip--warn${important ? ' is-important' : ''}`, `${r.waiting} ${todo}`));
                     if (important) chip.title = L.importantHint;
                 }

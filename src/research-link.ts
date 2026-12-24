@@ -3981,6 +3981,14 @@ export interface LiveWaiting {
     branch?: string;
     tasks?: number;
     persons?: number;
+    /**
+     * Where the item's task stands beside the directions (`waiting.offLine`, spec 050), as a queued task says it: outside
+     * them and how it is taken ('never': its branch, `branch`, is not researched), or what it helps (`helps`) and the
+     * whole reason (`why`). Never with `kind: 'branch'` (its own question); absent: not said (no task, an older research).
+     */
+    offLine?: 'occasional' | 'last' | 'never';
+    helps?: QueueHelpsBy;
+    why?: QueueWhy;
     /** A place question (1219): the years of its facts, first and last (the same when one). */
     years?: [number, number];
     /**
@@ -4658,6 +4666,9 @@ export interface ResearchCaps {
     offLineBranches: boolean;
 }
 
+/** `/status.waitingCounts`: items to do by the directions (`todo`, those of no task too) and outside them (`offLine`). */
+export interface LiveWaitingCounts { todo: number; offLine: number }
+
 /** The bridge's /status (and the `hello` event), checked and cleaned. */
 export interface LiveStatus {
     treeId: string | null;
@@ -4669,6 +4680,8 @@ export interface LiveStatus {
     families: number | null;
     working: LiveWorker[];
     waiting: LiveWaiting[];
+    /** `waitingCounts` (with `waiting.offLine`): what is to do, of the directions and outside them; absent: not said (one direction at most). */
+    waitingCounts?: LiveWaitingCounts;
     /** The research listed more in `waiting` than is read here: a question missing in it may still be open. */
     waitingCut?: true;
     /** strom-research:// actions this computer handles (empty: none announced). */
@@ -5879,6 +5892,8 @@ export const DIRECTIONS_PEOPLE_FEATURE = 'directions.people';
 export const DIRECTIONS_PLACES_FEATURE = 'directions.places';
 /** `/status.features`: branches outside the directions (`offLine.branches`, `GET|POST /offline…`). */
 export const OFF_LINE_BRANCHES_FEATURE = 'offLine.branches';
+/** `/status.features`: items of Awaiting action say whether their task is outside the directions (`offLine`, `helps`, `why`, `waitingCounts`; spec 050). */
+export const WAITING_OFF_LINE_FEATURE = 'waiting.offLine';
 
 // ==================== BOOKS OF THE TASKS (spec 105) ====================
 
@@ -7176,7 +7191,7 @@ function waitingPersonIds(value: unknown): string[] | null {
 }
 
 export function sanitizeWaiting(value: unknown, groups = false, branches = false, audit = false, gain = false, retry = false,
-    imports = false, takeBack = false, moves = false, deleted = false, missing = false): LiveWaiting[] {
+    imports = false, takeBack = false, moves = false, deleted = false, missing = false, offLine = false): LiveWaiting[] {
     if (!Array.isArray(value)) return [];
     const out: LiveWaiting[] = [];
     for (const item of value.slice(0, MAX_WAITING)) {
@@ -7254,9 +7269,31 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
             ...(retry ? waitingRetryField(r) : {}),
             ...(takeBack ? waitingTakeBackField(r) : {}),
             ...(r.kind === 'transcript' ? waitingProposalSource(r) : {}),
+            // A growing branch's question names its branch in its own sense; a decision of no task has nothing to say here.
+            ...(offLine && r.kind !== 'branch' && !story && !houseStory && !host && !placeQ && !hypo && !conflict && !move ? waitingLineFields(r) : {}),
         });
     }
     return out;
+}
+
+/** Where a waiting item's task stands beside the directions (`waiting.offLine`); a hand-set place ("own") says nothing here. */
+function waitingLineFields(r: Record<string, unknown>): Pick<LiveWaiting, 'offLine' | 'helps' | 'branch' | 'why'> {
+    const off = r.offLine === 'occasional' || r.offLine === 'last' || r.offLine === 'never' ? r.offLine : null;
+    const helps = typeof r.helps === 'string' && HELPS_BY.includes(r.helps) ? r.helps as QueueHelpsBy : null;
+    const branch = researchBranchRef(r.branch);
+    const why = sanitizeQueueWhy(r.why);
+    return {
+        ...(off ? { offLine: off } : {}), ...(helps ? { helps } : {}), ...(branch ? { branch } : {}),
+        ...(why && why.kind !== 'own' ? { why } : {}),
+    };
+}
+
+/** `/status.waitingCounts`, or null when it is not two counts. */
+function sanitizeWaitingCounts(value: unknown): LiveWaitingCounts | null {
+    const r = asRecord(value);
+    const todo = asCount(r?.todo);
+    const offLine = asCount(r?.offLine);
+    return todo !== null && offLine !== null ? { todo, offLine } : null;
 }
 
 /** A transcript proposal's source (S…) of a waiting item (spec 175 K2.1); nothing when it names none. */
@@ -7915,10 +7952,11 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
             ...sanitizeWaiting(r.waiting, !!features?.includes(WAITING_GROUPS_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE),
                 !!features?.includes(TASKS_AUDIT_FEATURE), !!features?.includes(WAITING_GAIN_FEATURE), !!features?.includes(WAITING_RETRY_FEATURE),
                 !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE), !!features?.includes(HYPOTHESIS_MOVE_FEATURE),
-                !!features?.includes(WAITING_DELETED_FEATURE), !!features?.includes(WAITING_MISSING_FEATURE)),
+                !!features?.includes(WAITING_DELETED_FEATURE), !!features?.includes(WAITING_MISSING_FEATURE), !!features?.includes(WAITING_OFF_LINE_FEATURE)),
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],
+        ...(features?.includes(WAITING_OFF_LINE_FEATURE) && sanitizeWaitingCounts(r.waitingCounts) ? { waitingCounts: sanitizeWaitingCounts(r.waitingCounts)! } : {}),
         ...(Array.isArray(r.waiting) && r.waiting.length > MAX_WAITING ? { waitingCut: true as const } : {}),
         links: sanitizeResearchLinks(r.links),
         queue: sanitizeQueue(r.queue, !!features?.includes(TASKS_OFF_LINE_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE), undefined,

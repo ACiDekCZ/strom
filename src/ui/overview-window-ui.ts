@@ -142,6 +142,18 @@ export const overviewWindowMethods = uiModule({
     },
 
     /**
+     * A branch outside the directions shown in the window that has Directions (their own, spec 161, else the
+     * overview's): the next snapshot carries it once (`branchReveal`), the window comes forward (spec 050).
+     */
+    revealBranchInWindows(id: string): void {
+        const w = windowSession();
+        if (w) w.s.branchReveal = { id };
+        overviewChanged();
+        if (sectionWindowsOpen().has('directions')) focusSectionWindow('directions');
+        else focusOverviewWindow();
+    },
+
+    /**
      * The overview window's state now (`research-state`): the session it
      * draws, where it comes from, and what only this window knows. Without a
      * session of the open tree's research (not followed), its overview
@@ -241,6 +253,7 @@ export const overviewWindowMethods = uiModule({
         if (researchId && status) state.status = overviewStatusData(status, this.researchBridgeUp(researchId), secrets);
         // An item to show (revealWaitingInWindows) goes with this snapshot only.
         if (w?.s.waitingReveal) w.s.waitingReveal = null;
+        if (w?.s.branchReveal) w.s.branchReveal = null;
         return cloneSafe(state, secrets) as OverviewResearchState;
     },
 
@@ -259,6 +272,10 @@ export const overviewWindowMethods = uiModule({
             case 'section-focus':
                 // A section's row in the overview's window (spec 161 §3): its own window to the front.
                 focusSectionWindow(a.args.section);
+                return true;
+            case 'show-branch':
+                // "Show the branch ›" in a window without Directions (spec 050): here, or in the window that has them.
+                this.showOffLineBranch(a.args.branch);
                 return true;
             case 'agent-task':
                 // The queue's heading in the overview's window (spec 173 U4 §9): the dialog here, the queue its place.

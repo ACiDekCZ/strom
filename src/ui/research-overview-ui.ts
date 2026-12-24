@@ -44,6 +44,7 @@ import {
     WaitActionView, imagesState, splitWaitingActions, waitingActions, waitingAllImagesOffered, waitingForImages, waitingGroupBandLines, waitingGroupMissing, waitingPhaseLines, textWithLinks,
     waitingRetryCount, waitingRetryLimitText, waitingRetryMain, waitingRetryReason,
     WaitingGroupRetry, groupRetryAria, groupRetryConfirmText, groupRetryCountText, groupRetryLaterText, waitingGroupRetry, waitingGroupRetryReason,
+    isOffLine, waitingLineTodoCount, waitingOffLineCount, waitingOffLineKey, waitingOffLineOn,
     scopedWaiting, waitingItemOpenKeys, waitingLetterKind, type WaitingScope,
 } from '../research-waiting.js';
 import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
@@ -74,7 +75,7 @@ import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis, researchHypotheses } from '../view-links.js';
 import { waitingAgentText, type AgentTextContext } from '../waiting-agent-text.js';
 import { fillWaitingAgentLinks, waitingAgentLinksSlot } from './waiting-agent-ui.js';
-import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
+import { focusQueueMoved, setQueueBranchFilter, waitBranchText, waitingLineText, workingWhyText } from './research-offline-ui.js';
 import { endQueuePick } from './queue-pick-ui.js';
 import { clearQueueFilter, queueFilterEmptyRow, queueFilterRow, resetQueueFilter, setQueueKindFilter, settleQueueFilter, type QueueFilterChip, type QueueFilterGroup } from './queue-filter-ui.js';
 import {
@@ -401,9 +402,37 @@ function keepKeyFocus(): () => void {
     return () => {
         const now = document.activeElement;
         if (now && now !== document.body && now.isConnected) return;
-        const target = document.querySelector<HTMLElement>(`#research-overview [data-focus-key="${CSS.escape(key)}"]`);
+        const find = (k: string): HTMLElement | null => document.querySelector<HTMLElement>(`#research-overview [data-focus-key="${CSS.escape(k)}"]`);
+        // The last item outside the directions went, its fold with it (spec 050): the group's heading.
+        const target = find(key) ?? (key.startsWith('waiting-offline:') ? find(key.replace('waiting-offline:', 'waiting-group:')) : null);
         if (target && !(target as HTMLButtonElement).disabled) target.focus({ preventScroll: true });
     };
+}
+
+/** The work outside the directions at a group's end, folded under one row (spec 050 U2). */
+interface OffLineFold {
+    /** The phase and the group it closes: "todo:other". */
+    key: string;
+    items: readonly LiveWaiting[];
+    open: boolean;
+    toggle: () => void;
+}
+
+/** The row "Outside the directions (N)" of a group's list; `first`: nothing stands over it. */
+function offLineFoldRow(f: OffLineFold, first: boolean): HTMLLIElement {
+    const L = strings.live;
+    const li = el('li', 'research-overview__waiting-offline');
+    const btn = li.appendChild(el('button', `research-overview__offline-fold${first ? ' is-first' : ''}`));
+    btn.type = 'button';
+    btn.setAttribute('aria-expanded', String(f.open));
+    btn.setAttribute('aria-label', L.waitingOffLineFoldAria(f.items.length));
+    btn.dataset.focusKey = `waiting-offline:${f.key}`;
+    btn.dataset.row = '';
+    const chevron = el('span', 'live-section__chevron', f.open ? '▾' : '▸');
+    chevron.setAttribute('aria-hidden', 'true');
+    btn.append(chevron, el('span', undefined, L.waitingOffLineFold(f.items.length)));
+    btn.onclick = f.toggle;
+    return li;
 }
 
 /** The open answer form closes (its draft stays). */
@@ -1719,8 +1748,11 @@ export const researchOverviewMethods = uiModule({
         // Narrowed to a direction or a person (spec 150 K1.2, K2.3): before the kinds, phases and places.
         const scope = s.waitingScope ?? null;
         const waiting = scopedWaiting(s.waiting, scope);
-        const todo = waitingTodoCount(s.waiting);
-        const replies = s.waiting.length - todo;
+        // The work of the directions counted, that outside them said apart (spec 050).
+        const offLine = waitingOffLineOn(s);
+        const todo = waitingLineTodoCount(s);
+        const offN = waitingOffLineCount(s);
+        const replies = s.waiting.length - waitingTodoCount(s.waiting);
         // The tasks to reconsider (spec 194 U4 §1): a group of their own under Decide, counted as tasks; not narrowed to a scope.
         const reviewG = scope ? null : reviewGroupOf(s);
         // Only those that wait for a person count (K6.6); what the agent decided stands after them and counts nowhere.
@@ -1743,6 +1775,7 @@ export const researchOverviewMethods = uiModule({
         const host = liveSection(body, {
             ...fold, title: `${r.waiting} · ${todo + reviewTodoCount(s)}`, summary: replies > 0 ? L.waitingReplyCount(replies) : undefined, headCls: 'live-panel-heading-waiting',
             help: 'waiting',
+            ...(offN > 0 ? { after: el('span', 'live-section__off', L.waitingOffLineMore(offN)) } : {}),
             ...(agentLinks ? { aside: agentLinks, rowCls: 'live-section__headrow--agent' } : {}),
             ...(fold.collapsed && typed.trim() ? { summaryEl: searchSummaryEl(typed) } : {}),
         });
@@ -1761,7 +1794,9 @@ export const researchOverviewMethods = uiModule({
         const groupsShown = shownWaitingGroups(storedWaitingGroupMode(), order, books);
         const flat = isSortedOrder(order) && grouped && groupsShown === 'none';
         // The research's books also by place: a file of a book's inbox set aside stands under its book there too.
-        const groupOpts: WaitingGroupOpts = books ? { ...(groupsShown === 'book' ? { by: 'book' as const } : {}), books: s.books } : {};
+        const groupOpts: WaitingGroupOpts = {
+            ...(books ? { ...(groupsShown === 'book' ? { by: 'book' as const } : {}), books: s.books } : {}), ...(offLine ? { offLine } : {}),
+        };
         setWaitingDrawn(order, flat);
         const orderRow = total >= 2 ? this.overviewWaitingOrderEl(order, grouped, mode, books, { gain }) : null;
         const chips = grouped ? waitingChips(waiting, reviewN) : [];
@@ -1777,7 +1812,7 @@ export const researchOverviewMethods = uiModule({
         const placePhase = pp.places.length > 0 || pp.phases.length > 0;
         const narrowed = filter.length > 0 || placePhase;
         // The index is built when the items change (or the people's names, the language), not at each key.
-        waitingIndex = searchIndex(waitingIndex, waiting, [DataManager.getData().persons, getCurrentLanguage(), books ? s.books : null], w => this.waitingSearchDoc(s, w));
+        waitingIndex = searchIndex(waitingIndex, waiting, [DataManager.getData().persons, getCurrentLanguage(), books ? s.books : null, offLine ? s.researches.map(d => `${d.id} ${d.name}`).join('\n') : null], w => this.waitingSearchDoc(s, w));
         const res = searchSection(waitingIndex, toks, waitingSection, chips.length > 0 ? filter : 'all');
         const searching = res.searching;
         // The tasks to reconsider under Decide in To do: not under a place, another section or Sent; searched by their words.
@@ -1809,7 +1844,7 @@ export const researchOverviewMethods = uiModule({
             },
         } : null;
         let listed = false;
-        const rows = (items: readonly LiveWaiting[], grouped = false): HTMLElement => {
+        const rows = (items: readonly LiveWaiting[], grouped = false, offFold: OffLineFold | null = null): HTMLElement => {
             // A group's items hang on its line under its band (spec 105 U4 §2); a list without groups has none.
             const list = el('ul', `research-overview__waiting-rows${grouped ? ' is-grouped' : ''}`);
             // A hypothesis (spec 074 §9): its choices in the row, not behind a detail.
@@ -1817,6 +1852,12 @@ export const researchOverviewMethods = uiModule({
                 const hit = searching ? res.hits.get(w) : undefined;
                 list.appendChild(w.kind === 'hypothesis' ? this.hypothesisWaitingRow(w, mode, null, hit)
                     : w.kind === 'move' || w.kind === 'moved' ? this.moveWaitingRow(w, mode, hit) : this.overviewWaitingRow(s, w, mode, hit));
+            }
+            // The work outside the directions at the group's end, folded under one row (spec 050 U2); in the same list,
+            // so the arrows and the boxes go on through it.
+            if (offFold) {
+                list.appendChild(offLineFoldRow(offFold, items.length === 0));
+                if (offFold.open) for (const w of offFold.items) list.appendChild(this.overviewWaitingRow(s, w, mode));
             }
             // Its proposals accepted at once (§10), where the research takes that (an older research: by its link).
             let out: HTMLElement = list;
@@ -1912,12 +1953,17 @@ export const researchOverviewMethods = uiModule({
         const phases = waitingPhases(narrowWaiting(res.matched, pp), filter, order, !flat, groupOpts);
         const searchOpen = search?.searchOpen;
         browserNotedInHead.clear();
+        // Folded only in the research's own order with its groups (spec 050 U2): sorted, searched or one person's, each stands in its place.
+        const offFolded = offLine && order === 'recommended' && !flat && !searching && scope?.kind !== 'person';
         for (const phase of ['todo', 'sent'] as WaitingPhase[]) {
             const groups = phases[phase];
             const rv = phase === 'todo' && reviewG ? reviewDrawn : null;
             const byAgent = phase === 'todo' ? decidedDrawn : [];
             if (groups.length === 0 && !rv && byAgent.length === 0) continue;
-            const count = groups.reduce((n, g) => n + g.items.length, 0) + (rv ? (searching ? rv.shown.length : reviewN) : 0);
+            const phaseItems = groups.reduce((n, g) => n + g.items.length, 0);
+            // As the section's heading (spec 050): what is outside the directions apart, in To do.
+            const phaseOff = phase === 'todo' ? groups.reduce((n, g) => n + (g.off ?? (offLine ? g.items.filter(isOffLine).length : 0)), 0) : 0;
+            const count = phaseItems - phaseOff + (rv ? (searching ? rv.shown.length : reviewN) : 0);
             const phaseKey = `phase:${phase}`;
             // Narrowed to one person: what awaits a reply too (all of theirs was asked for; 1209).
             const open = sectionPartOpen(phaseKey, phase === 'todo' || scope?.kind === 'person' || pp.phases.includes(phase), searching, view.open, searchOpen);
@@ -1928,12 +1974,13 @@ export const researchOverviewMethods = uiModule({
             const chevron = el('span', 'live-section__chevron', open ? '▾' : '▸');
             chevron.setAttribute('aria-hidden', 'true');
             ph.append(chevron, el('span', 'research-overview__phase-title', `${phase === 'todo' ? L.waitingPhaseTodo : L.waitingPhaseSent} · ${count}`));
+            if (phaseOff > 0) ph.append(el('span', 'live-section__sep', ', '), el('span', 'research-overview__phase-off', L.waitingOffLineMore(phaseOff)));
             ph.onclick = () => {
                 toggleSectionPart(phaseKey, open, searching, view.open, searchOpen);
                 this.renderResearchOverview();
             };
             // Nothing to do, only what the agent takes or decided itself: its bands without "To do · 0" over them.
-            const bare = count === 0;
+            const bare = count === 0 && phaseOff === 0;
             if (!bare) host.appendChild(ph);
             if (!open && !bare) continue;
             const wrap = el('div', 'research-overview__phase');
@@ -1970,7 +2017,20 @@ export const researchOverviewMethods = uiModule({
                     toggleSectionPart(key, gOpen, searching, view.open, searchOpen);
                     this.renderResearchOverview();
                 }, mode));
-                if (gOpen) wrap.appendChild(rows(g.items, true));
+                if (!gOpen) continue;
+                const off = offFolded ? g.items.filter(isOffLine) : [];
+                if (off.length === 0) {
+                    wrap.appendChild(rows(g.items, true));
+                    continue;
+                }
+                const offKey = waitingOffLineKey(phase, g.key);
+                const offOpen = sectionPartOpen(offKey, false, searching, view.open, searchOpen);
+                wrap.appendChild(rows(g.items.filter(w => !isOffLine(w)), true, {
+                    key: `${phase}:${g.key}`, items: off, open: offOpen, toggle: () => {
+                        toggleSectionPart(offKey, offOpen, searching, view.open, searchOpen);
+                        this.renderResearchOverview();
+                    },
+                }));
             }
             if (reviewAt >= groups.length) appendReview();
             // What the agent decided itself (K6.6): right after the tasks to reconsider, else last; folded at first.
@@ -2030,6 +2090,7 @@ export const researchOverviewMethods = uiModule({
                     return p ? fullName(p) : null;
                 },
                 directionName: (id) => taskDirectionName(live, id),
+                lineText: (w) => waitingLineText(live, w),
                 hypotheses: researchHypotheses(DataManager.getData()),
                 title: (w) => this.waitingRowTitle(live, w),
             }, only);
@@ -2479,7 +2540,7 @@ export const researchOverviewMethods = uiModule({
         // Its book's title and archive (spec 105 §1), as its book's heading says them.
         const book = booksOn(s) ? bookById(s, w.book) : null;
         const bookText = book ? [bookTitle(book), book.archive?.name] : [];
-        const hay = [what, w.on, ...people, w.person, w.partner, task, hypo, place, w.host, w.to, ...bookText].filter(Boolean).join(' ');
+        const hay = [what, w.on, ...people, w.person, w.partner, task, hypo, place, w.host, w.to, ...bookText, waitingLineText(s, w)].filter(Boolean).join(' ');
         return { hay: foldSearch2(hay), pn: idNumber(w.person), tn: idNumber(task), hn: idNumber(hypo) };
     },
 
@@ -2519,6 +2580,8 @@ export const researchOverviewMethods = uiModule({
         side.push(el('span', 'research-overview__group-span', String(g.items.length)));
         const band = this.groupBandButton({ cls: h.cls, name: h.name, titleAttr: h.titleAttr, side, label: h.label, open, toggle });
         band.button.dataset.group = g.key;
+        // Beside a fold of work outside the directions (spec 050) it takes over the focus of a fold that went.
+        if (g.off !== undefined && g.items.length > 0) band.button.dataset.focusKey = `waiting-group:${waitingPhase(g.items[0])}:${g.key}`;
         return band;
     },
 
@@ -3011,6 +3074,9 @@ export const researchOverviewMethods = uiModule({
         const code = open || hit?.t ? null : taskCodeEl(w.id, 'research-overview__waiting-task-no');
         if (code) meta.appendChild(code);
         row.appendChild(meta);
+        // Where its task stands beside the directions (spec 050): one line, whole in its title and in the open detail.
+        const lineText = open ? '' : waitingLineText(s, w, s.waitingScope);
+        if (lineText) row.appendChild(el('span', 'research-overview__waiting-line', lineText)).title = lineText;
         // "Most helpful" (spec 105 K4.1): why it helps, quiet under the row.
         const gainWhy = waitingGainEl(w, drawnAs.order, 'span', 'research-overview__muted');
         if (gainWhy) row.appendChild(gainWhy);
@@ -3297,8 +3363,22 @@ export const researchOverviewMethods = uiModule({
             link.onclick = () => this.openHouse(house.id);
             meta.appendChild(link);
         }
+        const lineText = waitingLineText(s, w, s.waitingScope);
         const dir = taskDirectionName(s, w.research);
-        if (dir) meta.appendChild(el('span', 'research-overview__dir', `· ${dir}`));
+        if (lineText) meta.appendChild(el('span', 'research-overview__waiting-line is-full', lineText));
+        else if (dir) meta.appendChild(el('span', 'research-overview__dir', `· ${dir}`));
+        // Where its branch is decided (spec 050 U4): on a computer, in Directions; its choices are not repeated here.
+        if (lineText && isOffLine(w) && w.branch && mode !== 'sheet' && !inDeviceMode()) {
+            const branch = w.branch;
+            const show = el('button', 'link-button research-overview__show-branch', `${L.waitingShowBranch} ›`);
+            show.type = 'button';
+            show.dataset.branch = branch;
+            show.onclick = (e) => {
+                e.stopPropagation();
+                this.showOffLineBranch(branch);
+            };
+            meta.appendChild(show);
+        }
         if (!img && w.inbox?.want !== undefined) meta.appendChild(el('span', 'research-overview__waiting-inbox', L.waitingInbox(w.inbox.have, w.inbox.want)));
         // The task's number, quiet at the line's end (what the research and its agent call it).
         const taskNo = researchTaskRef(w.id);

@@ -24829,6 +24829,8 @@
         .live-panel-list .live-waiting-on {
             display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
         }
+        /* Where its task stands beside the directions (spec 050): one line, whole in its title. */
+        .live-panel-list .live-waiting-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-light); font-size: 11.5px; }
         .live-panel-list .live-task, .live-panel-list .live-saving { color: var(--text-light); }
         /* Every change row looks the same; one that shows a person is a
            button with a hover background, not an underlined link. */
@@ -27742,6 +27744,10 @@
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .live-section__sum--new { color: var(--primary); font-weight: 600; }
+        /* "+ 12 outside the directions" after a heading's count (spec 050): quiet, whole; without room on the line under it. */
+        .live-section__off, .research-overview__phase-off {
+            flex: none; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-light); white-space: nowrap;
+        }
         /* "Awaiting action · N": the title and its count are one line beside "?" in every
            language; a chip ("N new", "hidden") or the summary that has no room beside them goes
            to a second line under the title (the chevron hangs in the padding, so that line
@@ -28634,6 +28640,19 @@
         .research-overview__waiting-rows.is-grouped { margin: 2px 0 0 13px; padding-left: 12px; border-left: 2px solid var(--border); }
         .research-overview__waiting-rows.is-grouped > .research-overview__waiting-item:last-child { border-bottom: 0; }
         .research-overview__waiting-rows.is-grouped > .research-overview__waiting-item.is-open { margin: 2px 0; }
+        /* "Outside the directions (N)" at the group's end (spec 050), as "Not researched · N branches" of Directions. */
+        .research-overview__offline-fold {
+            display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; margin: 0; padding: 7px 4px;
+            border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: none; box-shadow: none;
+            font: inherit; font-size: 13px; color: var(--text-light); text-align: left; cursor: pointer;
+        }
+        .research-overview__offline-fold.is-first,
+        .research-overview__waiting-item + .research-overview__waiting-offline > .research-overview__offline-fold { border-top: 0; }
+        .research-overview__waiting-offline + .research-overview__waiting-item { border-top: 1px solid var(--divider); }
+        .research-overview__offline-fold:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-sm); }
+        @media (hover: hover) { .research-overview__offline-fold:hover { background: var(--hover-bg); } }
+        .research-overview--sheet .research-overview__offline-fold { min-height: 44px; }
+        @media (max-width: 640px) { .research-overview__offline-fold { min-height: 44px; } }
         /* A phone, the small panel and a narrow column (D1): the line at the edge, the text 8 px from it; a title of 4 lines. */
         @container rov-phase (max-width: 379px) {
             .research-overview__waiting-grouphead { padding: 8px 8px 8px 6px; }
@@ -28674,6 +28693,13 @@
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
         }
         .research-overview__waiting-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-light); }
+        /* Where its task stands beside the directions (spec 050): one line in the row, whole in the open detail. */
+        .research-overview__waiting-line {
+            display: block; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--text-light);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .research-overview__waiting-line.is-full { flex: 1 1 220px; white-space: normal; overflow-wrap: anywhere; }
+        .research-overview__waiting-meta .research-overview__show-branch { padding: 0; font-size: 12px; }
         /* A conflict's sides as the research says them (spec 175): a long value wraps, never widens the row. */
         .research-overview__waiting-sides { min-width: 0; overflow-wrap: anywhere; }
         .research-overview__waiting-meta .live-time { color: var(--text-faint); font-size: 11px; }
@@ -29002,7 +29028,7 @@
         }
         /* Touch: rows, headings and actions at least 44px. */
         @media (pointer: coarse) {
-            .research-overview__waiting-row, .research-overview__phase-head, .research-overview__waiting-group { min-height: 44px; }
+            .research-overview__waiting-row, .research-overview__phase-head, .research-overview__waiting-group, .research-overview__offline-fold { min-height: 44px; }
             .research-overview__waiting-row { justify-content: center; }
             .research-overview__waiting-action, a.research-overview__waiting-web, .research-overview__waiting-groupchat { display: inline-flex; align-items: center; min-height: 44px; }
         }
@@ -30256,6 +30282,8 @@
         .live-queue-row.research-queue__row--flash { background: var(--primary-soft); }
         /* "Queue ›" of an answer's toast (spec 185 §3): the task's row with the "Line" selection for 4 s. */
         .live-queue-row.is-lit { background: var(--sel-fill); box-shadow: inset 2px 0 0 var(--sel-line); }
+        /* The branch's text starts at its edge: the line stands in the list's indent, not over the letters. */
+        .research-offline__branch.is-lit { background: var(--sel-fill); box-shadow: -6px 0 0 var(--sel-fill), -8px 0 0 var(--sel-line); }
         .live-queue-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 6px; }
         @media (prefers-reduced-motion: reduce) { .live-queue-row { transition: none; } }
         /* Its toast over the overview it was done in (a panel beside the tree, or over it). */

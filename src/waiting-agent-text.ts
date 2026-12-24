@@ -39,6 +39,8 @@ export interface AgentTextContext {
     personName?: (refn: string) => string | null;
     /** A direction's name by its id ('' = none shown). */
     directionName?: (id: string) => string;
+    /** Where the item's task stands beside the directions, as its row says it (spec 050; '' = the direction's name only). */
+    lineText?: (w: LiveWaiting) => string;
     /** The research's hypotheses (from its tree) by id. */
     hypotheses?: ReadonlyMap<string, ResearchHypothesis>;
     /** The item's heading as its row says it, where it is not `what` (a story, a branch, a file set aside…). */
@@ -144,7 +146,9 @@ export function agentTaskBlock(w: LiveWaiting, n: number, ctx: AgentTextContext)
         return name ? `${id} ${name}` : id;
     });
     line(who.length > 1 ? A.people : A.person, who.join(', '));
-    if (w.research) line(A.direction, ctx.directionName?.(w.research) ?? '');
+    const lineText = ctx.lineText?.(w) ?? '';
+    if (lineText) line(A.direction, lineText);
+    else if (w.research) line(A.direction, ctx.directionName?.(w.research) ?? '');
     // The book and its images, where they go and from which website.
     const bookId = w.book && w.kind !== 'place' ? w.book : w.inbox?.recordset;
     const book = bookId ? ctx.books?.list.find(b => b.id === bookId) ?? null : null;

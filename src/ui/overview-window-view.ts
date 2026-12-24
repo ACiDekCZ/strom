@@ -802,6 +802,18 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             spawn: (key) => spawnSection(key, null),
         });
     }
+    /** Directions are drawn in this window: their own, or the whole overview with them in it. */
+    const directionsHere = (st: OverviewResearchState | null): boolean =>
+        ownSection ? ownSection === 'directions' : !sectionWindowsOf(st).includes('directions');
+    // "Show the branch ›" (spec 050): here, else the main window shows it (in the overview there, or the window with Directions).
+    ui.showOffLineBranch = (id: string): void => {
+        if (directionsHere(state)) {
+            ui.revealOffLineBranch(id);
+            return;
+        }
+        port.send('show-branch', { branch: id });
+        if (!sectionWindowsOf(state).includes('directions')) port.focusMain();
+    };
     // The queue's pages and its search (spec 052 §1 here): this window's own lists, each page asked of the main window.
     setQueueRemote({
         page: async (filter, from, count) => readQueuePage(await port.ask('queue-list', { filter, from, count }, OVERVIEW_PAGE_WAIT_MS)),
@@ -907,6 +919,11 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             if (s && reveal && screen().content === 'overview') {
                 s.waitingReveal = null;
                 ui.revealOverviewWaitingItem(reveal);
+            }
+            const branch = s?.branchReveal?.id;
+            if (s && branch) {
+                s.branchReveal = null;
+                if (directionsHere(next) && screen().content === 'overview') ui.revealOffLineBranch(branch);
             }
             return true;
         },

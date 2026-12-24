@@ -7,7 +7,7 @@
  */
 
 import {
-    LiveBook, LiveBooks, LiveWaiting, WAITING_SECTIONS, WaitingGroup, WaitingInbox, WaitingLinkAction, WaitingRetry, WaitingSection, imageNumber, researchTaskRef,
+    LiveBook, LiveBooks, LiveWaiting, LiveWaitingCounts, WAITING_OFF_LINE_FEATURE, WAITING_SECTIONS, WaitingGroup, WaitingInbox, WaitingLinkAction, WaitingRetry, WaitingSection, imageNumber, researchTaskRef,
 } from './research-link.js';
 import { bookTitle, bookWebUrl, bookWholeOnDisk, sortBooksMost } from './research-books.js';
 import { getStringsForLang, type strings, type Language } from './strings.js';
@@ -48,6 +48,40 @@ export function waitingTodoCount(items: readonly LiveWaiting[]): number {
     return todoWaiting(items).length;
 }
 
+/** What of a session the work outside the directions is told from (spec 050). */
+export interface WaitingOffLineSource {
+    features?: readonly string[] | null;
+    researches: readonly unknown[];
+    waiting: readonly LiveWaiting[];
+    waitingCounts?: LiveWaitingCounts;
+}
+
+/**
+ * Whether Awaiting action tells the work of the directions from that outside them (spec 050): the research says it
+ * (`waiting.offLine`) and has two directions or more. Otherwise nothing is marked, moved, folded or counted apart.
+ */
+export function waitingOffLineOn(s: Pick<WaitingOffLineSource, 'features' | 'researches'> | null | undefined): boolean {
+    return !!s && !!s.features?.includes(WAITING_OFF_LINE_FEATURE) && s.researches.length >= 2;
+}
+
+/** An item whose task is outside the directions; a growing branch's question is a decision of its own, never one. */
+export function isOffLine(w: LiveWaiting): boolean {
+    return !!w.offLine && w.kind !== 'branch';
+}
+
+/** How many of the items to do are outside the directions: as the research counts them when that fits its list, else counted here. */
+export function waitingOffLineCount(s: WaitingOffLineSource): number {
+    if (!waitingOffLineOn(s)) return 0;
+    const said = s.waitingCounts;
+    if (said && said.todo + said.offLine === waitingTodoCount(s.waiting)) return said.offLine;
+    return todoWaiting(s.waiting).filter(isOffLine).length;
+}
+
+/** The items to do without those outside the directions (all of them where the two are not told apart). */
+export function waitingLineTodoCount(s: WaitingOffLineSource): number {
+    return waitingTodoCount(s.waiting) - waitingOffLineCount(s);
+}
+
 /** The virtual group of the tasks to reconsider (spec 194 U4 §1): under Decide, after Hypotheses and Conflicts. */
 export const REVIEW_GROUP = 'review';
 
@@ -57,7 +91,10 @@ export const REVIEW_GROUP = 'review';
  */
 export function reviewGroupIndex(groups: readonly WaitingGroupRows[]): number {
     let at = 0;
-    groups.forEach((g, i) => { if (g.items.some(w => waitingSection(w) === 'decide')) at = i + 1; });
+    groups.forEach((g, i) => {
+        // A place only outside the directions stands last whatever it holds (spec 050): it does not take the group with it.
+        if (g.off !== g.items.length && g.items.some(w => waitingSection(w) === 'decide')) at = i + 1;
+    });
     return at;
 }
 
@@ -180,6 +217,8 @@ export interface WaitingGroupRows<T extends LiveWaiting = LiveWaiting> {
      * when the phase has books of both parts ("To download · N books" before it).
      */
     part?: { kind: BookPart; count: number };
+    /** How many of its items are outside the directions (spec 050); only when the groups are made with `offLine`. */
+    off?: number;
 }
 
 /** A part of the books in "Most tasks": to download (images missing or not known), whole on disk. */
@@ -197,6 +236,8 @@ export type WaitingGroupBy = 'archive' | 'book';
 export interface WaitingGroupOpts {
     by?: WaitingGroupBy;
     books?: LiveBooks | null;
+    /** The work outside the directions told apart (`waitingOffLineOn`): places with nothing else after the rest. */
+    offLine?: boolean;
 }
 
 /** The key of a book's group. */
@@ -212,6 +253,11 @@ function itemBook(w: LiveWaiting): string | null {
     return w.book && w.kind !== 'place' ? w.book : null;
 }
 
+/** The key of a group's fold "Outside the directions" in `waitingView.open` (spec 050; closed unless opened). */
+export function waitingOffLineKey(phase: WaitingPhase, group: string): string {
+    return `offline:${phase}:${group}`;
+}
+
 /**
  * The keys of the overview's `waitingView.open` that unfold an item: its phase, its place's group and, when
  * it has a book, its book's group (whichever way the groups are made, the item stands under one of them).
@@ -221,6 +267,10 @@ export function waitingItemOpenKeys(w: LiveWaiting): string[] {
     const keys = [`phase:${phase}`, `group:${phase}:${waitingGroupKey(w)}`];
     const book = itemBook(w);
     if (book) keys.push(`group:${phase}:${BOOK_GROUP_PREFIX}${book}`);
+    if (isOffLine(w)) {
+        keys.push(waitingOffLineKey(phase, waitingGroupKey(w)));
+        if (book) keys.push(waitingOffLineKey(phase, BOOK_GROUP_PREFIX + book));
+    }
     return keys;
 }
 
@@ -290,9 +340,13 @@ function booksFirst<T extends LiveWaiting>(books: WaitingGroupRows<T>[], rest: W
  */
 export function groupWaiting<T extends LiveWaiting>(items: readonly T[], opts: WaitingGroupOpts = {}, most = false): WaitingGroupRows<T>[] {
     const list = groupInOrder(orderWaiting(items), opts);
+    if (opts.offLine) for (const g of list) g.off = g.items.filter(isOffLine).length;
     const books = list.filter(g => g.book);
     const places = list.filter(g => !g.book);
-    const rest = [...places.filter(g => g.key !== OTHER_GROUP), ...places.filter(g => g.key === OTHER_GROUP)];
+    const otherLast = [...places.filter(g => g.key !== OTHER_GROUP), ...places.filter(g => g.key === OTHER_GROUP)];
+    // Places with nothing but work outside the directions after the rest, "Other" included (spec 050).
+    const offOnly = (g: WaitingGroupRows<T>): boolean => !!opts.offLine && g.off === g.items.length;
+    const rest = [...otherLast.filter(g => !offOnly(g)), ...otherLast.filter(offOnly)];
     if (most) {
         const known = books.filter(listed).sort((a, b) => sortBooksMost(a.book as LiveBook, b.book as LiveBook));
         // A book outside the research's list: its images not known, so the last of the books to download.

@@ -14,7 +14,7 @@ export const STATUS_PARTS_FEATURE = 'status.parts';
 
 /** The heavy parts and the fields of the full `/status` each one carries. */
 export const STATUS_PARTS: Readonly<Record<string, readonly string[]>> = {
-    waiting: ['waiting'],
+    waiting: ['waiting', 'waitingCounts'],
     queue: ['queue', 'queueMore', 'queueCounts'],
     offLine: ['offLine'],
     books: ['books'],

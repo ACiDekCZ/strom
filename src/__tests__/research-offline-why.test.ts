@@ -6,17 +6,20 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { strings } from '../strings.js';
-import type { LiveQueueItem } from '../research-link.js';
+import { WAITING_OFF_LINE_FEATURE, type LiveQueueItem, type LiveWaiting } from '../research-link.js';
 
 type Why = (q: LiveQueueItem, s: unknown) => string;
+type LineText = (s: unknown, w: LiveWaiting, scope?: unknown) => string;
 
 describe('the reason of a task in the queue', () => {
     let queueWhyText: Why;
+    let waitingLineText: LineText;
     let taskOrderOffered: (s: unknown) => boolean;
 
     beforeAll(async () => {
-        const m = await import('../ui/research-offline-ui.js') as unknown as { queueWhyText: Why; taskOrderOffered: (s: unknown) => boolean };
+        const m = await import('../ui/research-offline-ui.js') as unknown as { queueWhyText: Why; waitingLineText: LineText; taskOrderOffered: (s: unknown) => boolean };
         queueWhyText = m.queueWhyText;
+        waitingLineText = m.waitingLineText;
         taskOrderOffered = m.taskOrderOffered;
     }, 60000);
 
@@ -70,5 +73,37 @@ describe('the reason of a task in the queue', () => {
         expect(taskOrderOffered({ ...base, caps: {} })).toBe(false);
         expect(taskOrderOffered({ ...base, lostSince: 1 })).toBe(false);
         expect(taskOrderOffered({ ...base, ended: true })).toBe(false);
+    });
+
+    describe('an item of Awaiting action (spec 050)', () => {
+        const two = { ...session, features: [WAITING_OFF_LINE_FEATURE] };
+        const w = (o: Partial<LiveWaiting>): LiveWaiting => ({ id: 'T0412', what: 'Sňatek Aloise Fíška', on: '', at: '2026-12-01T08:00:00Z', ...o }) as LiveWaiting;
+
+        it('its direction, how it helps one, or outside them with its branch', () => {
+            expect(waitingLineText(two, w({ research: 'G0003', why: { kind: 'line', research: 'G0003' } }))).toBe(L.qWhyLine('Předci: Eva Lhotáková'));
+            expect(waitingLineText(two, w({ research: 'G0003', helps: 'question' }))).toBe(L.qWhyHelps('Předci: Eva Lhotáková', L.qWhyHow.question));
+            expect(waitingLineText(two, w({ offLine: 'occasional', branch: 'B-P0031', why: { kind: 'off', mode: 'occasional', branch: 'B-P0031' } })))
+                .toBe(L.qWhyOut(L.offMode.occasional, 'P0031'));
+        });
+
+        it('a branch that is not researched says so; a task about nobody names no branch', () => {
+            expect(waitingLineText(two, w({ offLine: 'never', branch: 'B-P0045' }))).toBe(L.qWhyOut(L.offNotResearched, 'P0045'));
+            expect(waitingLineText(two, w({ offLine: 'last' }))).toBe(L.qWhyOutNoBranch(L.offMode.last));
+        });
+
+        it('nothing for an item of no task, a growing branch, one direction, an older research', () => {
+            const off = w({ offLine: 'occasional', branch: 'B-P0031' });
+            expect(waitingLineText(two, w({}))).toBe('');
+            expect(waitingLineText(two, { ...off, kind: 'branch' })).toBe('');
+            expect(waitingLineText({ ...two, researches: two.researches.slice(0, 1) }, off)).toBe('');
+            expect(waitingLineText(session, off)).toBe('');
+            expect(waitingLineText(null, off)).toBe('');
+        });
+
+        it('narrowed to a direction its own work says nothing, what helps it does', () => {
+            const scope = { kind: 'line', id: 'G0003' };
+            expect(waitingLineText(two, w({ research: 'G0003', why: { kind: 'line', research: 'G0003' } }), scope)).toBe('');
+            expect(waitingLineText(two, w({ research: 'G0003', why: { kind: 'helps', research: 'G0003', by: 'question' } }), scope)).not.toBe('');
+        });
     });
 });

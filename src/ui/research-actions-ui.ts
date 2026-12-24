@@ -22,14 +22,14 @@ import {
 } from '../research-link.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { uiModule } from './module.js';
-import { updateBusyText, researchHere, researchReachable, researchDevice } from './research-ui.js';
+import { updateBusyText, researchHere, researchReachable, researchDevice, liveSession } from './research-ui.js';
 import { PersonMenuAction } from './context-menu.js';
 import { personSubtitle } from './person-sources-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { researchSendMode, isBlockSendAction } from './research-sync-ui.js';
 import { exportReminderDue, lastExportAll, noteExportReminderShown } from '../research-device.js';
 import { exportDate } from './snapshots-ui.js';
-import { waitingTodoCount } from '../research-waiting.js';
+import { waitingLineTodoCount, waitingTodoCount } from '../research-waiting.js';
 import { researchOpenMark, researchActionLabel, researchActionMark, researchMarkFlags } from './research-open-mark.js';
 import { researchOpenSvg } from '../history-symbols.js';
 import { overviewInWindow } from '../windows/overview-window.js';
@@ -382,7 +382,13 @@ export const researchActionsMethods = uiModule({
         // Its bridge not known here: what it once said is waiting is not shown as now.
         if (!this.activeResearchModeKnown()) return 0;
         // What was sent and waits for a reply asks nothing of the user now.
-        return waitingTodoCount(this.researchWaiting()?.items ?? []);
+        const items = this.researchWaiting()?.items ?? [];
+        // Nor the work outside the directions (spec 050): the overview says how much of it there is.
+        const live = liveSession();
+        const rid = this.activeResearchId();
+        const said = live && live.waiting === items ? live : rid ? this.researchStatusOf(rid) : null;
+        return said ? waitingLineTodoCount({ features: said.features, researches: said.researches, waitingCounts: said.waitingCounts, waiting: items })
+            : waitingTodoCount(items);
     },
 
     /** What the research menu holds now (the conditions of every item). */

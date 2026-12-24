@@ -19,8 +19,11 @@ import { RowBusy, drawRowMoreBusy, rowBusyStatusEl, type RowBusyMirror, type Row
 import { Person } from '../types.js';
 import {
     LiveDirection, LiveOffLine, LiveQueueItem, LiveWaiting, LiveWorker, OFF_LINE_BRANCHES_FEATURE, OFF_LINE_MODES, OffLineBranch, OffLineMode, QUEUE_NEXT_FEATURE,
-    QUEUE_OWN_FEATURE, researchDeviceAllows, sanitizeQueue,
+    QUEUE_OWN_FEATURE, QueueWhy, researchDeviceAllows, sanitizeQueue,
 } from '../research-link.js';
+import { waitingOffLineOn, type WaitingScope } from '../research-waiting.js';
+import { overviewInWindow, sectionWindowsOpen } from '../windows/overview-window.js';
+import { BRANCH_ROW_LIT_MS, branchRowLit, lightBranchRow } from './queue-row-lit.js';
 import { uiModule } from './module.js';
 import { forgetQueueBulkUndo } from './queue-pick-ui.js';
 import { LiveSession, el, taskCodeEl, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, healthCheckTask, queuePaged, queueNoteText, researchSession } from './research-ui.js';
@@ -38,6 +41,8 @@ import { undoInToast, type ToastWorkEnd } from './toast.js';
 import { startPend, endPend, dropPend, applyPend, pendStatusEl } from './switch-pend.js';
 
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
+/** What a task's place among the directions is named from: a session, or a status read without following. */
+type LineSource = Pick<LiveSession, 'features' | 'researches'>;
 
 /** "Outside the directions" unfolded (null: as the research suggests – open while a growing branch waits for an answer). */
 let outOpen: boolean | null = null;
@@ -130,7 +135,7 @@ export function branchViaText(b: OffLineBranch): string {
 }
 
 /** A direction's name ('' when the research does not list it). */
-function directionName(s: LiveSession, id: string | undefined): string {
+function directionName(s: LineSource, id: string | undefined): string {
     return id ? s.researches.find(d => d.id === id)?.name ?? '' : '';
 }
 
@@ -207,14 +212,19 @@ export function branchUpNext(s: LiveSession, b: OffLineBranch): number {
     return s.queueCounts ? s.queueCounts.branch[b.id] ?? 0 : branchQueueView(s.queue, s.queueMore, b).total;
 }
 
+/** How work outside the directions is taken, in words; a branch that is not researched says so, as its row does (spec 050). */
+function offModeWord(mode: OffLineMode): string {
+    return mode === 'never' ? strings.live.offNotResearched : strings.live.offMode[mode];
+}
+
 /** Why a task stands where it stands, in words ('' when the research does not say). */
-export function queueWhyText(q: LiveQueueItem, s: LiveSession | null): string {
+export function queueWhyText(q: Pick<LiveQueueItem, 'why' | 'branch'> & Pick<LiveWaiting, 'offLine'>, s: LineSource | null): string {
     const why = q.why;
     const L = strings.live;
     // A research with branches says no reason for a task about nobody: its way outside the directions in the
     // branches' words (now and then / at the end / never), never the older research's "waits until the directions' work is done".
     if (!why && s && q.offLine && s.features?.includes(OFF_LINE_BRANCHES_FEATURE)) {
-        const mode = L.offMode[q.offLine];
+        const mode = offModeWord(q.offLine);
         return q.branch ? L.qWhyOut(mode, branchName(q.branch)) : L.qWhyOutNoBranch(mode);
     }
     if (!why || !s) return '';
@@ -228,10 +238,27 @@ export function queueWhyText(q: LiveQueueItem, s: LiveSession | null): string {
         }
         case 'off': {
             const branch = why.branch ?? q.branch;
-            const mode = L.offMode[why.mode];
+            const mode = offModeWord(why.mode);
             return branch ? L.qWhyOut(mode, branchName(branch)) : L.qWhyOutNoBranch(mode);
         }
     }
+}
+
+/**
+ * Where the task of an item of Awaiting action stands beside the directions, in the queue's words (spec 050): its
+ * direction, how it helps one, or outside them with its branch. '' when the research does not say, for an item of no
+ * task, and for a direction's own work under Awaiting action narrowed to that direction (its chip says it).
+ */
+export function waitingLineText(s: LineSource | null, w: LiveWaiting, scope?: WaitingScope | null): string {
+    if (!s || !waitingOffLineOn(s) || w.kind === 'branch') return '';
+    // Outside the directions without a reason said: a branch that is not researched, or one of a task about nobody.
+    if (!w.why && w.offLine) {
+        const mode = offModeWord(w.offLine);
+        return w.branch ? strings.live.qWhyOut(mode, branchName(w.branch)) : strings.live.qWhyOutNoBranch(mode);
+    }
+    const why: QueueWhy | undefined = w.why ?? (w.helps && w.research ? { kind: 'helps', research: w.research, by: w.helps } : undefined);
+    if (!why || (why.kind === 'line' && scope?.kind === 'line' && scope.id === why.research)) return '';
+    return queueWhyText({ why, ...(w.branch ? { branch: w.branch } : {}) }, s);
 }
 
 /**
@@ -680,6 +707,11 @@ export const researchOffLineMethods = uiModule({
         const open = !never && branchOpen === b.id;
         const row = el('div', `research-offline__branch${never ? ' is-never' : ''}${open ? ' is-open' : ''}`);
         row.dataset.branch = b.id;
+        // Shown from an item of Awaiting action (spec 050): lit for a while, over a redraw too.
+        if (branchRowLit(b.id)) {
+            row.classList.add('is-lit');
+            row.tabIndex = -1;
+        }
         const main = el('div', 'research-offline__main');
         // The whole head (person's line, meta with the count, samples) unfolds the branch; the person link shows them in the tree.
         const top = el('div', `research-offline__top${never ? '' : ' is-toggle'}`);
@@ -966,6 +998,60 @@ export const researchOffLineMethods = uiModule({
             scroller.scrollTop += heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 6;
         }
         document.querySelector<HTMLElement>('#research-overview .research-offline__chip')?.focus({ preventScroll: true });
+    },
+
+    /**
+     * "Show the branch ›" of an item outside the directions (spec 050 U4): the branch in Directions, where it is
+     * decided. Directions in a window of its own, or the overview in one: that window shows it and comes forward.
+     */
+    showOffLineBranch(id: string): void {
+        if (overviewInWindow() || sectionWindowsOpen().has('directions')) {
+            this.revealBranchInWindows(id);
+            return;
+        }
+        if (!this.isResearchOverviewOpen()) this.openResearchOverview();
+        this.revealOffLineBranch(id);
+    },
+
+    /**
+     * The drawn Directions at a branch outside them: "Outside the directions" unfolded, the branch with its choices
+     * (one not researched: its folded group), its row in view, lit and focused. False: the branch is gone (said).
+     */
+    revealOffLineBranch(id: string): boolean {
+        const s = researchSession();
+        const b = s && offLineShown(s) ? s.offLine!.branches.find(x => x.id === id && x.mode !== 'line') : undefined;
+        if (!b) {
+            this.showToast(strings.live.branchGone);
+            return false;
+        }
+        outOpen = true;
+        if (b.mode === 'never') neverOpen = true;
+        else branchOpen = id;
+        lightBranchRow(id);
+        this.unfoldOverviewSection('directions');
+        this.renderResearchOverview();
+        const sel = `#research-overview .research-offline__branch[data-branch="${CSS.escape(id)}"]`;
+        const row = document.querySelector<HTMLElement>(sel);
+        if (row) {
+            row.scrollIntoView?.({ block: 'nearest' });
+            (row.querySelector<HTMLElement>('.research-offline__expand') ?? row).focus({ preventScroll: true });
+        }
+        // Lit until the next click in the overview, else for a while.
+        const dim = (): void => {
+            clearTimeout(timer);
+            document.removeEventListener('click', onClick, true);
+            if (!branchRowLit(id)) lightBranchRow(null);
+            document.querySelectorAll(`${sel}.is-lit`).forEach(e => e.classList.remove('is-lit'));
+        };
+        const onClick = (e: MouseEvent): void => {
+            if (!(e.target as Element | null)?.closest?.('#research-overview')) return;
+            lightBranchRow(null);
+            dim();
+        };
+        const timer = setTimeout(dim, BRANCH_ROW_LIT_MS);
+        // The click that brought it here is over before the next one counts.
+        setTimeout(() => { if (branchRowLit(id)) document.addEventListener('click', onClick, true); }, 0);
+        return true;
     },
 
     /** The chip of a narrowed queue: "Branch {name} {n} ×". */

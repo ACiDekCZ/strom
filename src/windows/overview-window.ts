@@ -26,7 +26,7 @@ import type { WaitingScope } from '../research-waiting.js';
 import type { TreeId } from '../types.js';
 import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
 import type { LiveSession, OverviewViewing } from '../ui/research-ui.js';
-import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, type QueueTaskKind, type ResearchLinkAction } from '../research-link.js';
+import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, researchBranchRef, type QueueTaskKind, type ResearchLinkAction } from '../research-link.js';
 import type { AsideDo } from '../research-aside.js';
 import { deletedAskAnswer } from '../research-deleted-ask.js';
 import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-write.js';
@@ -565,6 +565,8 @@ export type OverviewAction =
     | { action: 'diary-search'; args: { way: 'diary' | 'people'; q: string; lang: string } }
     /** A section's row in the overview's window (spec 161 §3): that section's own window to the front. */
     | { action: 'section-focus'; args: { section: OverviewSectionKey } }
+    /** "Show the branch ›" of an item outside the directions, in a window without Directions (spec 050): shown where they are. */
+    | { action: 'show-branch'; args: { branch: string } }
     /** "Task for the agent…" in the queue's heading (spec 173 U4 §9): the dialog opened in the main window. */
     | { action: 'agent-task'; args: Record<string, never> }
     /** "Show changes" of a task for the agent (spec 173 U4 §6): its overview opened in the main window. */
@@ -586,7 +588,7 @@ export const OVERVIEW_ACTION_IDS = [
     'suggest-create', 'suggest-close', 'suggest-reopen', 'suggest-edit', 'suggest-all', 'suggest-toggle', 'suggest-closed-toggle',
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
-    'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
+    'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'show-branch', 'agent-task', 'agent-task-changes',
     'review',
 ] as const satisfies readonly OverviewActionId[];
 
@@ -674,6 +676,8 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             const section = overviewSectionKey(a.section);
             return section ? { action, args: { section } } : null;
         }
+        case 'show-branch':
+            return researchBranchRef(a.branch) ? { action, args: { branch: a.branch as string } } : null;
         case 'agent-task':
             return { action, args: {} };
         case 'review': {
