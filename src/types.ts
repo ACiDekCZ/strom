@@ -1668,6 +1668,15 @@ export interface Partnership {
      * an export writes the mark back, so the family goes out as it came.
      */
     noCouple?: boolean;
+    /**
+     * Whether the couple was made only by adding a parent: `true` when the app
+     * made it for a child with two parents, `false` once a person said the
+     * couple themselves (its status set, the partner added). Unset, a family the
+     * conversion made (`u_single_…`) counts as made by the app. Such a couple
+     * with nothing of its own goes with its last child (isParentsOnlyCouple).
+     * The app's own mark: no change of the tree for the research, optional.
+     */
+    forChild?: boolean;
     /** Each fact's value as it came from a loaded file (`startDate`, `startPlace`, `endDate`, `endPlace`, `event:<id>.date|place|value`). */
     importedValues?: Record<string, ImportedValue>;
     /** The family record's ids in the loaded GEDCOM files (xref, `_UID`…), see Person.originalIds. */

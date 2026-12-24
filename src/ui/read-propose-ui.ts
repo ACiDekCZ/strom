@@ -680,7 +680,7 @@ export const readProposeMethods = uiModule({
         }
         const lang = getCurrentLanguage();
         const partnershipOf = (a: PersonId, b: PersonId): PartnershipId | null => {
-            const u = DataManager.getPartnershipBetween(a, b) ?? DataManager.createPartnership(a, b, 'married');
+            const u = DataManager.createPartnership(a, b, 'married') ?? DataManager.getPartnershipBetween(a, b);
             return u?.id ?? null;
         };
         // Events first (a marriage makes the couple), then the relationships.

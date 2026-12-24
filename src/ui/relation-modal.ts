@@ -1151,7 +1151,7 @@ export const relationModalMethods = uiModule({
                     if (otherParentId) {
                         const existingPartnership = DataManager.getPartnerships(newPersonId)
                             .find(p => p.person1Id === otherParentId || p.person2Id === otherParentId);
-                        const partnership = existingPartnership || DataManager.createPartnership(newPersonId, otherParentId);
+                        const partnership = existingPartnership || DataManager.createPartnership(newPersonId, otherParentId, undefined, true);
                         if (partnership) {
                             DataManager.addParentChild(newPersonId, personId, partnership.id);
                         }

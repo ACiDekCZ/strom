@@ -29,6 +29,7 @@ import {
 import { generateLifeEventId, generatePersonId, generatePartnershipId, generateSourceId } from '../ids.js';
 import { partnershipParticipants, PERSON_CITATION_FIELDS, PARTNERSHIP_CITATION_FIELDS, isGender, gendersCompatible, mergedPrimaryName } from '../model-values.js';
 import { allMedia, findMedia, personMedia, putMedia, samePlace } from '../media.js';
+import { keepSaidCouple } from '../single-parent.js';
 import { dropDanglingPortraitSources } from '../photo.js';
 import { sameImageSync, sameWithImages } from '../image-equal.js';
 import { importProgramName } from '../import-next.js';
@@ -749,6 +750,7 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
 
             if (existingPartnership) {
                 unionTarget.set(pshipId, existingPartnership.id);
+                keepSaidCouple(existingPartnership, partnership);
                 // Merge partnership data (none of it when the tree's details stay
                 // as they are, the couple's children from the import all the same)
                 if (takeDetails) mergePartnershipData(existingPartnership, partnership, mapping.persons, state.incomingData.persons);

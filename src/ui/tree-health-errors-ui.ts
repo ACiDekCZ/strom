@@ -577,7 +577,7 @@ export const healthErrorsMethods = uiModule({
      */
     validationRowExtra(issue: ValidationIssue, treeId: string, data: StromData): ValidationRowExtra | null {
         if (issue.type === 'sharedCopiesDiffer') return this.sharedDiffRowExtra(issue, treeId, data);
-        if (issue.type === 'marriageOrderClash') return this.marriageOrderRowExtra(issue);
+        if (issue.type === 'marriageOrderClash' || issue.type === 'leftoverCouple') return this.marriageOrderRowExtra(issue);
         if (issue.type === 'houseNumbersOverlap' || issue.type === 'houseNoLocation' || issue.type === 'houseNumberNoTown') {
             return this.houseCheckRowExtra(issue, treeId);
         }
@@ -662,7 +662,8 @@ export const healthErrorsMethods = uiModule({
     /**
      * An order of marriages set by hand that goes against the dates (spec 152
      * §4): "Relationships…" opens the person's Relationships, where the order
-     * is moved or put back by dates; nothing to fix here.
+     * is moved or put back by dates; nothing to fix here. A couple left without
+     * children (leftoverCouple) likewise: it is removed there, if it is no couple.
      */
     marriageOrderRowExtra(issue: ValidationIssue): ValidationRowExtra | null {
         const id = issue.personIds?.[0];

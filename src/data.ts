@@ -9,7 +9,7 @@ import { CitationRef, citationFact, cleanTreeSourceEvents } from './citation-ord
 import {
     CitationHolder, citationMainOf, cleanCitationMain, cleanCitationQuay, cleanTreeCitationQuay, joinQualityOnlySources, putCitationMain, setCitationQuality, unionCitations,
 } from './citation-quality.js';
-import { normalizeSingleParents, looseSingleParents, isPurePlaceholder, fillPlaceholder, tidyPlaceholders } from './single-parent.js';
+import { normalizeSingleParents, looseSingleParents, isPurePlaceholder, fillPlaceholder, tidyPlaceholders, isParentsOnlyCouple, keepSaidCouple } from './single-parent.js';
 import {
     Person,
     PersonId,
@@ -5706,7 +5706,13 @@ class DataManagerClass {
 
     // ==================== PARTNERSHIP OPERATIONS ====================
 
-    createPartnership(person1Id: PersonId, person2Id: PersonId, status: PartnershipStatus = 'married'): Partnership | null {
+    /**
+     * The couple of two people (the one they have, never a second).
+     * `forChild`: made only because a child has them both as parents
+     * (Partnership.forChild); without it a person says the couple, also one the
+     * app made before.
+     */
+    createPartnership(person1Id: PersonId, person2Id: PersonId, status: PartnershipStatus = 'married', forChild = false): Partnership | null {
         const p1 = this.data.persons[person1Id];
         const p2 = this.data.persons[person2Id];
         if (!p1 || !p2) return null;
@@ -5716,7 +5722,14 @@ class DataManagerClass {
 
         // Check if partnership already exists
         const existing = this.findPartnership(person1Id, person2Id);
-        if (existing) return existing;
+        if (existing) {
+            if (!forChild && isParentsOnlyCouple(existing)) {
+                this.beginMutation();
+                existing.forChild = false;
+                this.commitMutation(strings.undo.addPartnership(auditPersonName(p1), auditPersonName(p2)));
+            }
+            return existing;
+        }
 
         this.beginMutation();
 
@@ -5725,7 +5738,8 @@ class DataManagerClass {
             person1Id,
             person2Id,
             childIds: [],
-            status
+            status,
+            ...(forChild ? { forChild: true } : {}),
         };
 
         this.data.partnerships[partnership.id] = partnership;
@@ -5750,6 +5764,7 @@ class DataManagerClass {
         partnership.status = status;
         // A status set here is said, not the file's default: it is written (spec 066).
         delete partnership.marriageUnrecorded;
+        if (isParentsOnlyCouple({ ...partnership, status: 'married' })) partnership.forChild = false;
         const sp1 = this.data.persons[partnership.person1Id];
         const sp2 = this.data.persons[partnership.person2Id];
         this.commitMutation(strings.undo.editPartnership(auditPersonName(sp1), auditPersonName(sp2)));
@@ -5764,7 +5779,13 @@ class DataManagerClass {
 
         // Track actual changes
         let changed = false;
-        if (updates.status !== undefined && updates.status !== partnership.status) { partnership.status = updates.status; delete partnership.marriageUnrecorded; changed = true; }
+        if (updates.status !== undefined && updates.status !== partnership.status) {
+            partnership.status = updates.status;
+            delete partnership.marriageUnrecorded;
+            // The couple's status said by a person: the couple is theirs from now on.
+            if (isParentsOnlyCouple({ ...partnership, status: 'married' })) partnership.forChild = false;
+            changed = true;
+        }
         if (updates.startDate !== undefined && (updates.startDate || undefined) !== partnership.startDate) { partnership.startDate = updates.startDate || undefined; changed = true; }
         if (updates.startPlace !== undefined && (updates.startPlace || undefined) !== partnership.startPlace) { partnership.startPlace = updates.startPlace || undefined; changed = true; }
         if (updates.endDate !== undefined && (updates.endDate || undefined) !== partnership.endDate) { partnership.endDate = updates.endDate || undefined; changed = true; }
@@ -6090,7 +6111,14 @@ class DataManagerClass {
             (u.person2Id === newParentId && u.person1Id === otherParentId)) : undefined;
 
         if (!this.addParentChild(newParentId, childId, newUnion?.id)) {
-            // Restore what removeParentChild took apart, union attachment included.
+            // Restore what removeParentChild took apart, union attachment included (a couple that went with the child too).
+            if (oldUnion && !this.data.partnerships[oldUnion.id]) {
+                this.data.partnerships[oldUnion.id] = oldUnion;
+                for (const id of [oldUnion.person1Id, oldUnion.person2Id]) {
+                    const p = this.data.persons[id];
+                    if (p && !p.partnerships.includes(oldUnion.id)) p.partnerships.push(oldUnion.id);
+                }
+            }
             this.addParentChild(oldParentId, childId, oldUnion?.id);
             if (keptType && keptType !== 'biological') this.setParentRelType(childId, oldParentId, keptType);
             return false;
@@ -6137,8 +6165,12 @@ class DataManagerClass {
             dropImportedParent(child, pid);
         }
         // Under the couple only: out of every other union's children.
+        const left: Partnership[] = [];
         for (const u of Object.values(this.data.partnerships)) {
-            if (u.id !== unionId && u.childIds.includes(childId)) u.childIds = u.childIds.filter(id => id !== childId);
+            if (u.id !== unionId && u.childIds.includes(childId)) {
+                u.childIds = u.childIds.filter(id => id !== childId);
+                left.push(u);
+            }
         }
         for (const pid of pair) {
             const parent = this.data.persons[pid];
@@ -6152,6 +6184,7 @@ class DataManagerClass {
         if (!union.childIds.includes(childId)) union.childIds.push(childId);
         // A "?" family left without the child goes; the stand-ins keep only what they stand for.
         tidyPlaceholders(this.data, leaving);
+        this.dropEmptyParentCouples(left);
         this.commitMutation(step);
         for (const pid of leaving.filter(id => this.data.persons[id])) {
             AuditLogManager.log(this.currentTreeId, 'parentChild.remove',
@@ -6192,14 +6225,17 @@ class DataManagerClass {
         dropImportedParent(child, parentId);
 
         // Also remove from any partnership's childIds
+        const left: Partnership[] = [];
         for (const partnership of Object.values(this.data.partnerships)) {
             if ((partnership.person1Id === parentId || partnership.person2Id === parentId) &&
                 partnership.childIds.includes(childId)) {
                 partnership.childIds = partnership.childIds.filter(id => id !== childId);
+                left.push(partnership);
             }
         }
         // A "?" stand-in of that family keeps only what it stands for; the child with one real parent left gets its "?" family.
         tidyPlaceholders(this.data, [parentId, ...child.parentIds]);
+        this.dropEmptyParentCouples(left);
 
         this.commitMutation(strings.undo.removeRelation(parentName, childName));
         // Audit log
@@ -6208,6 +6244,26 @@ class DataManagerClass {
             strings.auditLog.removedParentChild(parentName, childName)
         );
         return true;
+    }
+
+    /**
+     * Of the couples a child just left: one the app made only for that child
+     * (isParentsOnlyCouple), now without children, goes in the same step. One a
+     * person entered or a file brought stays, and so does a locked person's.
+     * Called inside a mutation.
+     */
+    private dropEmptyParentCouples(couples: readonly Partnership[]): void {
+        for (const u of couples) {
+            if (this.data.partnerships[u.id] !== u || u.childIds.length > 0 || !isParentsOnlyCouple(u)) continue;
+            const ids = [u.person1Id, u.person2Id];
+            if (ids.some(id => this.isPersonLocked(id))) continue;
+            for (const id of ids) {
+                const p = this.data.persons[id];
+                if (p) p.partnerships = p.partnerships.filter(x => x !== u.id);
+            }
+            delete this.data.partnerships[u.id];
+            this.tidyMarriageOrderMarks(ids);
+        }
     }
 
     removePartnership(person1Id: PersonId, person2Id: PersonId): boolean {
@@ -6922,6 +6978,7 @@ class DataManagerClass {
                     // Merge partnerships - transfer children and data
                     const existingPartnership = this.data.partnerships[existingPartnershipId];
                     if (existingPartnership) {
+                        keepSaidCouple(existingPartnership, removePartnership);
                         // Transfer children from remove partnership
                         for (const childId of removePartnership.childIds) {
                             if (!existingPartnership.childIds.includes(childId)) {
@@ -7418,6 +7475,7 @@ class DataManagerClass {
                 const duplicate = this.data.partnerships[duplicateId];
                 const kept = this.data.partnerships[keptId];
                 if (!duplicate || !kept) break;
+                keepSaidCouple(kept, duplicate);
                 // Move children from duplicate to kept
                 for (const childId of duplicate.childIds) {
                     if (!kept.childIds.includes(childId)) {

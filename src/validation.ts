@@ -24,6 +24,7 @@ import { marriageOrder, marriageOrderClash } from './marriage-order.js';
 import { marriageClashText } from './marriage-order-text.js';
 import { collectHouses, houseNumberWithoutTown, houseTitle, withResearchNumbers, type HouseNumber, type ResearchHouseNumber, type TreeHouse } from './houses.js';
 import { forEachPlaceFact } from './places.js';
+import { leftoverParentCouples } from './single-parent.js';
 
 // ==================== ISSUE TYPES ====================
 
@@ -200,6 +201,7 @@ export function validateTreeData(data: StromData, opts: ValidationOptions = {}):
     }
     checkImportMerges(data, addIssue);
     checkMarriageOrders(data, addIssue);
+    if (!opts.summary) checkLeftoverCouples(data, addIssue);
     checkHouses(data, addIssue, () => opts.houseResearch !== undefined ? opts.houseResearch : houseResearchSource(data));
 
     const stats = {
@@ -1955,6 +1957,20 @@ function checkSurnameAsHusband(data: StromData, addIssue: AddIssue): void {
 }
 
 /**
+ * A lead: a couple the app made only as a child's two parents, left without a
+ * child when both parents were replaced one by one. It
+ * may be a real couple all the same, so it is only shown: nothing removes it
+ * but a person, in Relationships.
+ */
+function checkLeftoverCouples(data: StromData, addIssue: AddIssue): void {
+    for (const u of leftoverParentCouples(data)) {
+        addIssue('info', 'leftoverCouple',
+            `${getPersonName(data.persons[u.person1Id])} and ${getPersonName(data.persons[u.person2Id])}: a couple made only by adding a parent, without children`,
+            [u.person1Id, u.person2Id], [u.id]);
+    }
+}
+
+/**
  * Strom 3.8.1 and older could give two people of a large GEDCOM import the
  * same id: the later one replaced the earlier, and the one left holds both
  * people's relations (more than two parents, two fathers or two mothers, a
@@ -2127,6 +2143,7 @@ const VALIDATION_TYPE_KEYS: Record<string, string> = {
     'houseNumbersOverlap': 'valHouseNumbersOverlap',
     'houseNumberNoTown': 'valHouseNumberNoTown',
     'houseNoLocation': 'valHouseNoLocation',
+    'leftoverCouple': 'valLeftoverCouple',
 };
 
 /** Localized message for a validation issue type (falls back to the raw type). */

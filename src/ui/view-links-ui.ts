@@ -442,7 +442,7 @@ export const viewLinksUiMethods = uiModule({
             for (const parentId of parents) DataManager.addParentChild(parentId, personId);
             if (parents.length === 2) {
                 const union = DataManager.getPartnerships(parents[0]).find(u => u.person1Id === parents[1] || u.person2Id === parents[1])
-                    ?? DataManager.createPartnership(parents[0], parents[1]);
+                    ?? DataManager.createPartnership(parents[0], parents[1], undefined, true);
                 if (union) DataManager.addParentChild(parents[0], personId, union.id);
             }
             DataManager.ensureSingleParentFamilies();

@@ -1031,6 +1031,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         valHouseNumbersOverlap: 'Numery domu nakładają się w czasie',
         valHouseNumberNoTown: 'Numer domu bez miejscowości',
         valHouseNoLocation: 'Dom z historią bez położenia',
+        valLeftoverCouple: 'Para powstała tylko przez dodanie rodzica, bez dzieci',
         openRelationships: 'Relacje…',
         editHouseFact: 'Edytuj…',
         valImportMerge: 'Prawdopodobnie dwie osoby scalone w jedną podczas importu pliku GEDCOM (Strom 3.8.1 i starsze). Rozwiązanie: ponowny import oryginalnego pliku GEDCOM jako nowego drzewa.',

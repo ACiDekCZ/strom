@@ -31,6 +31,41 @@ export function isPurePlaceholder(data: StromData, id: PersonId): boolean {
     return true;
 }
 
+/** The keys of a couple that say nothing of its own. */
+const BARE_COUPLE_KEYS: ReadonlySet<string> = new Set(['id', 'person1Id', 'person2Id', 'childIds', 'status', 'forChild'] satisfies (keyof Partnership)[]);
+
+/** A couple with nothing but its two people, its children and the default status. */
+function isBareCouple(u: Partnership): boolean {
+    return u.status === 'married' && Object.entries(u).every(([k, v]) => BARE_COUPLE_KEYS.has(k)
+        || v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && v.length === 0));
+}
+
+/**
+ * A couple the app made only because a child got its second parent
+ * (Partnership.forChild), with nothing of its own: no date, note, source,
+ * event or status set, and not read from a file or a research (its record's
+ * ids are its own data). Said nowhere by a person, so it stands only for its children.
+ */
+export function isParentsOnlyCouple(u: Partnership): boolean {
+    return (u.forChild ?? u.id.startsWith('u_single_')) && isBareCouple(u);
+}
+
+/** Two records of one couple become `kept`: when either was said by a person or a file, the couple is no longer only its children's. */
+export function keepSaidCouple(kept: Partnership, other: Partnership): void {
+    if (isParentsOnlyCouple(kept) && !isParentsOnlyCouple(other)) kept.forChild = false;
+}
+
+/**
+ * Couples left behind when the parents of their last child were replaced one
+ * by one (before such a couple went by itself): made by the app, no child, both
+ * people real. Only what the couple itself proves; one made another way looks
+ * like any couple without children and is not listed.
+ */
+export function leftoverParentCouples(data: StromData): Partnership[] {
+    return Object.values(data.partnerships).filter(u => !!u && u.childIds.length === 0 && isParentsOnlyCouple(u)
+        && [u.person1Id, u.person2Id].every(id => !!data.persons[id] && !data.persons[id].isPlaceholder));
+}
+
 /** Child → parent links a family of the parent with that child does not cover. */
 function looseParents(data: StromData, child: Person): PersonId[] {
     return child.parentIds.filter(pid =>
@@ -120,10 +155,12 @@ export function fillPlaceholder(data: StromData, placeholderId: PersonId, parent
             else u.person2Id = parentId;
             // (No more one parent alone, see Partnership.noCouple.)
             delete u.noCouple;
+            // The couple exists only by the child's two parents.
+            if (isBareCouple(u)) u.forChild = true;
             if (!parent.partnerships.includes(uid)) parent.partnerships.push(uid);
             stand.partnerships = stand.partnerships.filter(x => x !== uid);
         } else {
-            const nu: Partnership = { id: `${uid}_${parentId}` as PartnershipId, person1Id: otherId, person2Id: parentId, childIds: moving, status: 'married' };
+            const nu: Partnership = { id: `${uid}_${parentId}` as PartnershipId, person1Id: otherId, person2Id: parentId, childIds: moving, status: 'married', forChild: true };
             data.partnerships[nu.id] = nu;
             parent.partnerships.push(nu.id);
             if (other) other.partnerships.push(nu.id);

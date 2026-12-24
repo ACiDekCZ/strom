@@ -2035,16 +2035,16 @@ function withoutAppLocal(persons: StromData['persons'], settings = false): Strom
 }
 
 /**
- * Couples without the research's verification and their id there, with their confirmation edits (see withoutAppLocal),
+ * Couples without the research's verification, their id there and the mark of who made them (forChild), with their confirmation edits (see withoutAppLocal),
  * and without the main relationship (K077, PARTNERSHIP_STATE_KEYS: the app's setting; `settings` keeps it).
  */
 function couplesWithoutAppLocal(partnerships: StromData['partnerships'], settings = false): StromData['partnerships'] {
     let out: StromData['partnerships'] | null = null;
     for (const [id, ps] of Object.entries(partnerships)) {
         if (ps?.confirmed === undefined && ps?.researchVerify === undefined && ps?.researchId === undefined
-            && (settings || ps?.isPrimary === undefined)) continue;
+            && ps?.forChild === undefined && (settings || ps?.isPrimary === undefined)) continue;
         out ??= { ...partnerships };
-        const { confirmed: _confirmed, researchVerify: _verify, researchId: _id, ...all } = ps;
+        const { confirmed: _confirmed, researchVerify: _verify, researchId: _id, forChild: _made, ...all } = ps;
         const { isPrimary: _primary, ...notPrimary } = all;
         const rest = settings ? all : notPrimary;
         const edits = confirmationEdits(withVerifyAsLoaded(ps));
