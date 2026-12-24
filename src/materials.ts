@@ -1738,11 +1738,25 @@ export interface SaveItem {
     date?: string;
     add?: string[];
     remove?: string[];
+    /** Houses (A…) the file becomes, or stops being, material of (`material.save.regions`, 199, as all below). */
+    addHouses?: string[];
+    removeHouses?: string[];
+    /** The photo's whole list of frames after the write, made of the version `regionsBase` ('' = none). */
+    regions?: Record<string, unknown>[];
+    regionsBase?: string;
+    /** The sorting whose proposal is taken (sort-…): a frame of it missing in `regions` is turned down. Alone it says nothing. */
+    sort?: string;
 }
 
-/** What came of one file: written whole (`was`, `added`, `removed` undo it), or nothing of it and why. */
+/** What a file had before a write, its frames exactly as the research keeps them. */
+export type SaveWas = EditWas[string] & { regions?: Record<string, unknown>[]; regionsVersion?: string };
+
+/** What came of one file: written whole (`was`, `added`, `removed`… undo it), or nothing of it and why. */
 export type SaveResult =
-    | { id: string; ok: true; changed: boolean; was: EditWas[string]; added: string[]; removed: string[] }
+    | { id: string; ok: true; changed: boolean; was: SaveWas; added: string[]; removed: string[];
+        addedHouses?: string[]; removedHouses?: string[];
+        /** The version of the photo's frames after the write: what its undo is made on. */
+        regionsVersion?: string }
     | { id: string; ok: false; code: string; said?: string; params?: Record<string, unknown> };
 
 /** The answer to `POST /material/save`: a result for every file sent, in the order sent. */
@@ -1756,24 +1770,55 @@ export interface SaveAnswer {
 
 /** Whether a file's part says anything to write. */
 export function saveItemSays(item: SaveItem): boolean {
-    return item.title !== undefined || item.kind !== undefined || item.date !== undefined || !!item.add?.length || !!item.remove?.length;
+    return item.title !== undefined || item.kind !== undefined || item.date !== undefined || !!item.add?.length || !!item.remove?.length
+        || !!item.addHouses?.length || !!item.removeHouses?.length || item.regions !== undefined;
 }
 
-/** The files cut into writes: at most MATERIAL_SAVE_MAX each, a file at most once in one. */
+/** Of one write with frames: at most this many photos and this much of frames (the bridge takes 4 MB). */
+export const MATERIAL_SAVE_PHOTOS_MAX = 100;
+export const MATERIAL_SAVE_FRAMES_BYTES = 3 * 1024 * 1024;
+
+/** The files cut into writes: at most MATERIAL_SAVE_MAX each, a file at most once in one, frames within their limits. */
 export function saveChunks(items: readonly SaveItem[], max: number = MATERIAL_SAVE_MAX): SaveItem[][] {
-    const out: SaveItem[][] = [];
+    const out: { items: SaveItem[]; photos: number; bytes: number }[] = [];
     for (const item of items) {
-        const to = out.find(c => c.length < max && !c.some(x => x.id === item.id));
-        if (to) to.push(item); else out.push([item]);
+        const photo = item.regions?.length ? 1 : 0;
+        const bytes = photo ? JSON.stringify(item.regions).length : 0;
+        const to = out.find(c => c.items.length < max && !c.items.some(x => x.id === item.id)
+            && (!photo || (c.photos < MATERIAL_SAVE_PHOTOS_MAX && c.bytes + bytes <= MATERIAL_SAVE_FRAMES_BYTES)));
+        if (to) { to.items.push(item); to.photos += photo; to.bytes += bytes; } else out.push({ items: [item], photos: photo, bytes });
     }
-    return out;
+    return out.map(c => c.items);
+}
+
+const HOUSE_REF = /^A\d{1,9}$/;
+const houseRefs = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && HOUSE_REF.test(x)) : [];
+
+/** The part of an item an older research does not know (199) is as its interface asks for it. */
+function saveExtrasValid(i: SaveItem): boolean {
+    const houses = [...(i.addHouses ?? []), ...(i.removeHouses ?? [])];
+    return houses.every(a => HOUSE_REF.test(a)) && (i.addHouses?.length ?? 0) <= 50 && (i.removeHouses?.length ?? 0) <= 50
+        && (i.regions === undefined || (i.regions.length <= REGIONS_MAX && typeof i.regionsBase === 'string'))
+        && (i.sort === undefined || isSortId(i.sort));
 }
 
 function parseSaveResult(raw: unknown, id: string): SaveResult {
     const o = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
     const refs = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(p => { const r = researchPersonRef(p); return r ? [r] : []; }) : [];
     if (o.ok === true) {
-        return { id, ok: true, changed: o.changed !== false, was: parseWas({ [id]: o.was })[id] ?? {}, added: refs(o.added), removed: refs(o.removed) };
+        const was: SaveWas = parseWas({ [id]: o.was })[id] ?? {};
+        const w = o.was && typeof o.was === 'object' ? o.was as Record<string, unknown> : {};
+        // Kept as they came: what undoes the write sends them back to the letter.
+        if (Array.isArray(w.regions) && w.regions.every(r => !!r && typeof r === 'object')) {
+            was.regions = w.regions as Record<string, unknown>[];
+            was.regionsVersion = regionsVersionOf(w.regionsVersion) ?? '';
+        }
+        const addedHouses = houseRefs(o.addedHouses);
+        const removedHouses = houseRefs(o.removedHouses);
+        const version = o.regionsVersion === '' ? '' : regionsVersionOf(o.regionsVersion);
+        return { id, ok: true, changed: o.changed !== false, was, added: refs(o.added), removed: refs(o.removed),
+            ...(addedHouses.length ? { addedHouses } : {}), ...(removedHouses.length ? { removedHouses } : {}),
+            ...(version !== undefined ? { regionsVersion: version } : {}) };
     }
     const said = cleanText(o.error, 400);
     const code = typeof o.code === 'string' ? o.code.slice(0, 80) : '';
@@ -1788,11 +1833,13 @@ function parseSaveResult(raw: unknown, id: string): SaveResult {
  */
 export async function saveMaterials(base: string, op: string, items: readonly SaveItem[], opts: BridgeOptions = {}): Promise<MaterialResult<SaveAnswer>> {
     if (!op || !items.length || items.length > MATERIAL_SAVE_MAX || new Set(items.map(i => i.id)).size !== items.length) return bodyError();
-    if (!items.every(i => FILE_ID.test(i.id) && saveItemSays(i) && [...(i.add ?? []), ...(i.remove ?? [])].every(p => researchPersonRef(p) === p))) return bodyError();
+    if (!items.every(i => FILE_ID.test(i.id) && saveItemSays(i) && saveExtrasValid(i) && [...(i.add ?? []), ...(i.remove ?? [])].every(p => researchPersonRef(p) === p))) return bodyError();
     const init = postInit({ op, items: items.map(i => ({
         id: i.id,
         ...(i.title !== undefined ? { title: i.title } : {}), ...(i.kind !== undefined ? { kind: i.kind } : {}), ...(i.date !== undefined ? { date: i.date } : {}),
         ...(i.add?.length ? { add: i.add } : {}), ...(i.remove?.length ? { remove: i.remove } : {}),
+        ...(i.addHouses?.length ? { addHouses: i.addHouses } : {}), ...(i.removeHouses?.length ? { removeHouses: i.removeHouses } : {}),
+        ...(i.regions !== undefined ? { regions: i.regions, regionsBase: i.regionsBase } : {}), ...(i.sort ? { sort: i.sort } : {}),
     })) });
     const sleep = opts.sleep ?? ((ms: number) => defaultSleep(ms, opts.signal));
     // Hundreds of files take longer than one.
@@ -2360,11 +2407,28 @@ export function sortWhatField(what: readonly SortWhat[] | undefined): { what?: S
     return known && known.includes('regions') ? { what: known } : {};
 }
 
-/** A link the agent proposes (research refs: P…, F…, S…; `event` a GEDCOM tag of a person's or a couple's event). */
+/** A link the agent proposes (research refs: P…, F…, S…, A…; `event` a GEDCOM tag of a person's or a couple's event). */
 export interface SortLink {
-    type: 'person' | 'family' | 'event' | 'source';
+    /** `house` (199): a house the research has; only with frames asked for. */
+    type: 'person' | 'family' | 'event' | 'source' | 'house';
     ref: string;
     event?: string;
+}
+
+/** A frame the agent proposes on a photo of a sorting (199, `material.save.regions`). */
+export interface SortRegion {
+    id: string;
+    x: number; y: number; w: number; h: number;
+    kind: 'person' | 'house';
+    part?: 'head' | 'figure';
+    /** 'low' = unsure: it is never confirmed by an acceptance. */
+    confidence: SortSure;
+    suggestPersonId?: string;
+    suggestHouseId?: string;
+    /** How sure the suggested name is (only beside one). */
+    suggestSure?: SortSure;
+    /** The frame exactly as the research gave it: one that stays a proposal goes back so. */
+    raw: Record<string, unknown>;
 }
 
 /** The agent's proposal for one file (`id` = the file's I…). */
@@ -2393,6 +2457,14 @@ export interface SortProposal {
      * ref: 'P…'}`, spec 102 §10): offered as a chip when the person has none.
      */
     portrait?: string;
+    /** Frames of people and houses (199), made on the photo's frames of the version `regionsBase` ('' = none). */
+    regions?: SortRegion[];
+    regionsBase?: string;
+    /** A part of the photo could not be examined: frames may be missing. */
+    regionsPartial?: true;
+    /** The sorting it is of (sort-…), and the one its back side was sent with: set where sortings are merged (sortJobsMerged). */
+    sort?: string;
+    backSort?: string;
 }
 
 /** A sorting as the research tells it (`GET /material/sort/<id>`). */
@@ -2443,7 +2515,7 @@ export function parseSortUnproposed(raw: unknown): SortUnproposed | null {
 
 const SORT_ID = /^sort-[0-9A-Za-z-]{1,60}$/;
 const SORT_STATES: readonly SortState[] = ['queued', 'working', 'done', 'failed', 'cancelled'];
-const LINK_REF = /^[PFS]\d{1,9}$/;
+const LINK_REF = /^[PFSA]\d{1,9}$/;
 
 export function isSortId(id: unknown): id is string {
     return typeof id === 'string' && SORT_ID.test(id);
@@ -2453,16 +2525,41 @@ function parseSortLink(raw: unknown): SortLink | null {
     if (!raw || typeof raw !== 'object') return null;
     const o = raw as Record<string, unknown>;
     const type = o.type;
-    if (type !== 'person' && type !== 'family' && type !== 'event' && type !== 'source') return null;
+    if (type !== 'person' && type !== 'family' && type !== 'event' && type !== 'source' && type !== 'house') return null;
     const ref = typeof o.ref === 'string' ? o.ref.trim() : '';
     if (!LINK_REF.test(ref)) return null;
     if (type === 'person' && ref[0] !== 'P') return null;
     if (type === 'family' && ref[0] !== 'F') return null;
     if (type === 'source' && ref[0] !== 'S') return null;
-    if (type === 'event' && ref[0] === 'S') return null;
+    if (type === 'house' && ref[0] !== 'A') return null;
+    if (type === 'event' && ref[0] !== 'P' && ref[0] !== 'F') return null;
     const event = typeof o.event === 'string' && /^[A-Z_][A-Z0-9_]{1,15}$/.test(o.event) ? o.event : undefined;
     if (type === 'event' && !event) return null;
     return { type, ref, ...(event ? { event } : {}) };
+}
+
+/**
+ * The frames of a proposal. One of them off, or no version they were made of: none of them, since a frame left out
+ * of an acceptance is turned down for good.
+ */
+function parseSortRegions(raw: unknown, base: unknown): { regions: SortRegion[]; regionsBase: string } | null {
+    const regionsBase = base === '' ? '' : regionsVersionOf(base);
+    if (!Array.isArray(raw) || !raw.length || regionsBase === undefined) return null;
+    const plain = sanitizePhotoRegions(raw, ref => researchPersonRef(ref), ref => (/^A\d{1,9}$/.test(ref) ? ref : null));
+    if (plain.length !== raw.length || plain.some(r => r.state !== 'proposal')) return null;
+    const sureOf = (v: unknown): SortSure | undefined => v === 'high' || v === 'medium' || v === 'low' ? v : undefined;
+    const regions = plain.map((r, i): SortRegion => {
+        const o = raw[i] as Record<string, unknown>;
+        const named = r.suggestPersonId ?? r.suggestHouseId;
+        const sure = named ? sureOf(o.suggestSure) : undefined;
+        return {
+            id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, kind: r.kind, ...(r.part ? { part: r.part } : {}),
+            confidence: sureOf(o.confidence) ?? 'high',
+            ...(r.suggestPersonId ? { suggestPersonId: r.suggestPersonId } : {}), ...(r.suggestHouseId ? { suggestHouseId: r.suggestHouseId } : {}),
+            ...(sure ? { suggestSure: sure } : {}), raw: o,
+        };
+    });
+    return { regions, regionsBase };
 }
 
 /** One proposal as the research gives it (anything off: dropped, never shown on a guess). */
@@ -2483,12 +2580,14 @@ export function parseSortProposal(raw: unknown): SortProposal | null {
         && (l as Record<string, unknown>).type === 'portrait' && typeof (l as Record<string, unknown>).ref === 'string'
         && /^P\d{1,9}$/.test(((l as Record<string, unknown>).ref as string).trim())) : undefined;
     const sure: SortSure = o.sure === 'high' || o.sure === 'low' ? o.sure : 'medium';
+    const frames = parseSortRegions(o.regions, o.regionsBase);
     return {
         id, links, sure, why: cleanText(o.why, 500) ?? '',
         ...(title ? { title } : {}), ...(date ? { date } : {}), ...(kind ? { kind } : {}),
         ...(o.unrelated === true ? { unrelated: true as const } : {}),
         ...(backLink ? { back: backLink.ref.trim() } : {}),
         ...(portraitLink ? { portrait: portraitLink.ref.trim() } : {}),
+        ...(frames ?? {}), ...(o.regionsPartial === true ? { regionsPartial: true as const } : {}),
     };
 }
 

@@ -9,10 +9,11 @@
  */
 
 import type { MaterialFile, MaterialItem } from './materials.js';
-import { SORT_MAX_FILES, fileExt, fileOnCouple, materialFolder, materialType, type SortJob, type SortLink, type SortProposal, type SortRunState, type SortState } from './materials.js';
+import { SORT_MAX_FILES, fileExt, fileOnCouple, isSortId, materialFolder, materialType, type SaveItem, type SaveResult, type SortJob, type SortLink, type SortProposal, type SortRegion, type SortRunState, type SortState } from './materials.js';
 import type { ResearchSortRemembered, ResearchSortRun, SortRunErrorCode } from './research-device.js';
 import type { MaterialKind, MediaBy, MediaPlace, PartnershipId, PersonId, StromData } from './types.js';
 import { researchPersonRef } from './research-link.js';
+import { REGIONS_MAX } from './photo-regions.js';
 
 /**
  * Nobody said whom the file concerns: no person (its own, from sorting, through its batch) and no couple the
@@ -397,9 +398,30 @@ export function sortJobsMerged(id: string, state: SortState, jobs: readonly (Sor
     const unproposed = got.flatMap(j => j.unproposed ?? []);
     return {
         id, state, at: got[0]?.at ?? '',
-        files: got.flatMap(j => j.files), proposals: got.flatMap(j => j.proposals),
+        files: got.flatMap(j => j.files), proposals: got.flatMap(j => j.proposals.map(p => proposalOf(j, p))),
         ...(unproposed.length ? { unproposed } : {}),
     };
+}
+
+/** A proposal with the sorting it is of: an acceptance names that one, never the run (199). */
+function proposalOf(job: Pick<SortJob, 'id' | 'files'>, p: SortProposal): SortProposal {
+    if (p.sort || !isSortId(job.id)) return p;
+    return { ...p, sort: job.id, ...(p.back && job.files.includes(p.back) ? { backSort: job.id } : {}) };
+}
+
+/**
+ * The sorting without its frames and houses: a research that would not take them with the details
+ * (no `material.save.regions`) is shown what it can be sent, as before (199).
+ */
+export function sortJobPlain(job: SortJob): SortJob {
+    const extra = (p: SortProposal) => !!p.regions || !!p.regionsPartial || p.links.some(l => l.type === 'house');
+    if (!job.proposals.some(extra)) return job;
+    return { ...job, proposals: job.proposals.flatMap((p): SortProposal[] => {
+        if (!extra(p)) return [p];
+        const { regions: _r, regionsBase: _b, regionsPartial: _p, ...rest } = p;
+        const out: SortProposal = { ...rest, links: p.links.filter(l => l.type !== 'house') };
+        return out.title || out.date || out.kind || out.links.length || out.back || out.portrait || out.unrelated ? [out] : [];
+    }) };
 }
 
 /** Where a run of batches is (spec 102 §3): the strip's and the proposal window's line and bar. */
@@ -580,9 +602,11 @@ export interface SortChip {
     place: MediaPlace | null;
     /** A person's REFN for material outside the tree (`/material/assign`). */
     person: string | null;
-    kind: 'person' | 'event' | 'source';
-    /** The person's or the source's name, the event's name with its person. */
+    kind: 'person' | 'event' | 'source' | 'house';
+    /** The person's or the source's name, the event's name with its person, the house. */
     label: string;
+    /** A house of the research (A…, 199): the file becomes its material there, nothing is written in the tree. */
+    house?: string;
     /** A source the tree does not know (its research ref): a new source of the tree when accepted (§5, titled by the file, its REFN this ref). */
     newSource?: string;
 }
@@ -601,6 +625,16 @@ export interface SortRow {
     back?: { id: string; item: MaterialItem };
     /** The one person of the file as its portrait (spec 102 §10; set by the proposal's window). */
     portrait?: { person: PersonId; name: string };
+    /** Frames of people and houses proposed on the photo (199) and the version of its frames they were made on. */
+    regions?: SortRegion[];
+    regionsBase?: string;
+    /** A part of the photo could not be examined. */
+    regionsPartial?: true;
+    /** The sorting the row is of (sort-…), and the one of its back side. */
+    sort?: string;
+    backSort?: string;
+    /** The research did not take its frames (sortRowRefused): the rest of the row still waits. */
+    framesRefused?: true;
 }
 
 /** Names the planner needs from the tree (pure: the caller passes the data). */
@@ -646,6 +680,8 @@ export interface SortChipNames {
     sourceLabel: (t: string) => string;
     /** A source the tree does not know, made new under the file's title. */
     newSource?: (title: string) => string;
+    /** A house of the research (A…) in words (199). */
+    houseLabel?: (ref: string) => string;
 }
 
 /**
@@ -654,6 +690,7 @@ export interface SortChipNames {
  * a new source of that name (spec 102 §13, "a new source through §5 without the editor").
  */
 export function sortChip(link: SortLink, tree: SortTreeIndex, names: SortChipNames, title?: string): SortChip {
+    if (link.type === 'house') return { link, kind: 'house', person: null, place: null, house: link.ref, label: names.houseLabel?.(link.ref) ?? names.unknown(link.ref) };
     if (link.type === 'source') {
         const s = tree.source(link.ref);
         if (s) return { link, kind: 'source', person: null, place: { sourceId: s.id }, label: names.sourceLabel(s.title) };
@@ -691,9 +728,14 @@ function humanValue<T>(item: MaterialItem | null, field: 'title' | 'date' | 'kin
     return value || undefined;
 }
 
+/** A link's own key within its row. */
+export function sortLinkKey(link: SortLink): string {
+    return `${link.type}:${link.ref}:${link.event ?? ''}`;
+}
+
 /** The proposal's rows: a row per file sent (no proposal: unassigned). */
-export function sortRows(job: Pick<SortJob, 'files' | 'proposals'>, itemOf: (id: string) => MaterialItem | null, chip: (link: SortLink, title?: string) => SortChip): SortRow[] {
-    const byId = new Map(job.proposals.map(p => [p.id, p]));
+export function sortRows(job: Pick<SortJob, 'files' | 'proposals'> & { id?: string }, itemOf: (id: string) => MaterialItem | null, chip: (link: SortLink, title?: string) => SortChip): SortRow[] {
+    const byId = new Map(job.proposals.map(p => [p.id, job.id ? proposalOf({ id: job.id, files: job.files }, p) : p]));
     const ids = [...job.files, ...job.proposals.map(p => p.id).filter(id => !job.files.includes(id))];
     const rows = ids.map((id): SortRow => {
         const proposal = byId.get(id) ?? null;
@@ -714,17 +756,23 @@ export function sortRows(job: Pick<SortJob, 'files' | 'proposals'>, itemOf: (id:
         if (title) row.title = title;
         if (date) row.date = date;
         if (kind) row.kind = kind;
+        if (proposal.sort) row.sort = proposal.sort;
+        if (proposal.backSort) row.backSort = proposal.backSort;
+        if (proposal.regions) { row.regions = proposal.regions; row.regionsBase = proposal.regionsBase ?? ''; }
+        if (proposal.regionsPartial) row.regionsPartial = true;
         const have = new Set(item?.persons ?? []);
+        const atHouses = new Set((item?.file?.houses ?? []).map(x => x.id));
         const seen = new Set<string>();
         // A back side the agent proposed something of its own for keeps its own row (no chip then).
         const back = proposal.back && proposal.back !== id && !byId.has(proposal.back) ? itemOf(proposal.back) : null;
         if (back && proposal.back) row.back = { id: proposal.back, item: back };
         for (const link of proposal.links) {
-            const key = `${link.type}:${link.ref}:${link.event ?? ''}`;
+            const key = sortLinkKey(link);
             if (seen.has(key)) continue;
             seen.add(key);
             // A person the file already has is no proposal.
             if (link.type === 'person' && have.has(link.ref)) continue;
+            if (link.type === 'house' && atHouses.has(link.ref)) continue;
             row.chips.push(chip(link, proposal.title ?? (item?.titled ? item.title : undefined)));
         }
         return row;
@@ -739,12 +787,12 @@ export function sortRows(job: Pick<SortJob, 'files' | 'proposals'>, itemOf: (id:
  * the front's date, kind and links, its title with "(back)"; what a person set
  * on the back stays. `choice`: the front's edit carried over.
  */
-export function sortBackRow(row: SortRow, rubTitle: (title: string) => string, choice: SortChoice = {}): { row: SortRow; choice: SortChoice } | null {
+export function sortBackRow(row: SortRow, rubTitle: (title: string) => string, choice: SortChoice = {}, dropped?: SortDropped): { row: SortRow; choice: SortChoice } | null {
     if (!row.back) return null;
     const item = row.back.item;
-    const out: SortRow = { id: row.back.id, item, proposal: row.proposal, chips: [] };
+    const out: SortRow = { id: row.back.id, item, proposal: row.proposal, chips: [], ...(row.backSort ? { sort: row.backSort } : {}) };
     const field = <T>(name: 'title' | 'date' | 'kind', proposed: T | undefined): SortField<T> | undefined =>
-        proposed === undefined || proposed === '' || humanValue<T>(item, name) !== undefined ? undefined : { proposed };
+        dropped?.[name] || proposed === undefined || proposed === '' || humanValue<T>(item, name) !== undefined ? undefined : { proposed };
     const frontTitle = row.title && (row.title.human === undefined || choice.use?.title) ? row.title.proposed : undefined;
     const title = field('title', frontTitle ? rubTitle(frontTitle) : undefined);
     const date = field('date', row.date && (row.date.human === undefined || choice.use?.date) ? row.date.proposed : undefined);
@@ -753,7 +801,9 @@ export function sortBackRow(row: SortRow, rubTitle: (title: string) => string, c
     if (date) out.date = date;
     if (kind) out.kind = kind;
     const have = new Set(item.persons);
-    const keep = (chips: readonly SortChip[]) => chips.filter(c => !(c.link.type === 'person' && have.has(c.link.ref)));
+    const atHouses = new Set((item.file?.houses ?? []).map(x => x.id));
+    const keep = (chips: readonly SortChip[]) => chips.filter(c => !dropped?.links?.has(sortLinkKey(c.link))
+        && !(c.link.type === 'person' && have.has(c.link.ref)) && !(c.house && atHouses.has(c.house)));
     out.chips = keep(row.chips);
     const e = choice.edit;
     if (!e) return { row: out, choice: {} };
@@ -770,7 +820,12 @@ export function sortBackRow(row: SortRow, rubTitle: (title: string) => string, c
 
 /** The row proposes something (else it is unassigned: nothing to accept). */
 export function sortRowProposes(row: SortRow): boolean {
-    return !!(row.title || row.date || row.kind || row.chips.length || row.back || row.portrait);
+    return !!(row.title || row.date || row.kind || row.chips.length || row.back || row.portrait || row.regions?.length || row.framesRefused);
+}
+
+/** Nothing but frames is proposed (199): a photo sorted before, or sent for its frames alone. */
+export function sortRowFramesOnly(row: SortRow): boolean {
+    return !!row.regions?.length && !sortRowProposes({ ...row, regions: undefined, framesRefused: undefined });
 }
 
 /**
@@ -788,6 +843,104 @@ export function sortUnrelatedHideable(rows: readonly SortRow[]): MaterialItem[] 
 export interface SortChoice {
     use?: { title?: boolean; date?: boolean; kind?: boolean };
     edit?: { title?: string; date?: string; kind?: MaterialKind | ''; chips?: SortChip[] };
+}
+
+/** What was taken off a row before it is accepted (199): it is only left out of the write. */
+export interface SortDropped {
+    title?: true;
+    date?: true;
+    kind?: true;
+    /** Links by sortLinkKey. */
+    links?: ReadonlySet<string>;
+    /** Frames by their ids, or all of them. */
+    regions?: ReadonlySet<string> | 'all';
+    back?: true;
+    portrait?: true;
+}
+
+const frameDropped = (d: SortDropped | undefined, id: string): boolean => d?.regions === 'all' || !!d?.regions?.has(id);
+
+/** The links of a row that are written: an edit's own, else the proposed ones, without those taken off. */
+function chipsKept(row: SortRow, choice: SortChoice, dropped?: SortDropped): readonly SortChip[] {
+    return (choice.edit?.chips ?? row.chips).filter(c => !dropped?.links?.has(sortLinkKey(c.link)));
+}
+
+/** Whom and which houses the file is of once the row is accepted: only these may a frame name. */
+function rowNames(row: SortRow, choice: SortChoice, dropped?: SortDropped): { persons: Set<string>; houses: Set<string> } {
+    const persons = new Set<string>(row.item?.persons ?? []);
+    const houses = new Set<string>((row.item?.file?.houses ?? []).flatMap(x => (x.id ? [x.id] : [])));
+    for (const c of chipsKept(row, choice, dropped)) {
+        if (c.house) houses.add(c.house);
+        else if (c.person && (c.kind === 'person' || c.kind === 'event')) persons.add(c.person);
+    }
+    return { persons, houses };
+}
+
+/** The person (P…) or house (A…) an acceptance writes into a frame: a sure name of someone the row is of, else none. */
+function frameName(r: SortRegion, names: { persons: Set<string>; houses: Set<string> }): string | null {
+    if (r.confidence === 'low' || r.suggestSure !== 'high') return null;
+    const ref = r.kind === 'house' ? r.suggestHouseId : r.suggestPersonId;
+    return ref && (r.kind === 'house' ? names.houses : names.persons).has(ref) ? ref : null;
+}
+
+/** What a row's frames come to, in numbers (199): those taken off are not counted. */
+export interface SortRegionSummary {
+    heads: number;
+    houses: number;
+    /** Frames that get their name with the acceptance. */
+    named: number;
+    /** Unsure frames: they stay proposals on the photo. */
+    unsure: number;
+    /** People (P…) an unsure name says: nothing is written of them, each once. */
+    maybe: string[];
+}
+
+export function sortRegionSummary(row: SortRow, dropped?: SortDropped, choice: SortChoice = {}): SortRegionSummary {
+    const names = rowNames(row, choice, dropped);
+    const out: SortRegionSummary = { heads: 0, houses: 0, named: 0, unsure: 0, maybe: [] };
+    for (const r of row.regions ?? []) {
+        if (frameDropped(dropped, r.id)) continue;
+        if (r.kind === 'house') out.houses++; else out.heads++;
+        if (r.confidence === 'low') out.unsure++;
+        if (frameName(r, names)) out.named++;
+        // Someone the row is of already stands there once.
+        else if (r.suggestPersonId && !names.persons.has(r.suggestPersonId) && !out.maybe.includes(r.suggestPersonId)) out.maybe.push(r.suggestPersonId);
+    }
+    return out;
+}
+
+/**
+ * The photo's whole list of frames once the row is accepted (199 §5): a sure frame is confirmed, with its name only
+ * when that is sure too and the file is of that person or house; an unsure one stays a proposal exactly as the
+ * research gave it; one taken off is missing (the research keeps it as turned down). Null: no frames were proposed.
+ */
+export function sortRegionsAccepted(row: SortRow, dropped?: SortDropped, choice: SortChoice = {}): Record<string, unknown>[] | null {
+    if (!row.regions?.length) return null;
+    const names = rowNames(row, choice, dropped);
+    return row.regions.filter(r => !frameDropped(dropped, r.id)).map((r): Record<string, unknown> => {
+        if (r.confidence === 'low') return r.raw;
+        const { x, y, w, h } = r.raw;
+        const name = frameName(r, names);
+        return {
+            id: r.id, x, y, w, h, kind: r.kind, ...(r.part ? { part: r.part } : {}),
+            ...(name ? (r.kind === 'house' ? { houseId: name } : { personId: name }) : {}), by: 'agent', state: 'confirmed',
+        };
+    });
+}
+
+/** Refusals after which the row's frames cannot be accepted any more (material.regions-changed, material.not-image, material.sort). */
+const FRAMES_REFUSED: readonly string[] = ['material.regions-changed', 'material.not-image', 'material.sort'];
+
+/**
+ * A row the research refused (199): frames changed meanwhile, not a picture, or the sorting gone from the research
+ * leave its frames out — accepting again writes the rest and the photo keeps the frames it has. Null: the row stays as it is.
+ */
+export function sortRowRefused(row: SortRow, code: string): SortRow | null {
+    if (!FRAMES_REFUSED.includes(code) || (!row.regions && !row.sort)) return null;
+    const { regions, regionsBase: _b, ...rest } = row;
+    const out: SortRow = regions ? { ...rest, framesRefused: true } : rest;
+    if (code === 'material.sort') { delete out.sort; delete out.backSort; }
+    return out;
 }
 
 export interface SortWrite {
@@ -815,10 +968,22 @@ export interface SortWrite {
     persons: string[];
     /** Sources the tree does not know: made new (title) and the file placed there. */
     newSources: Array<{ ref: string; title: string }>;
+    /** Houses of the research (A…) the file becomes material of (199): in the research only. */
+    houses?: string[];
+    /** The photo's whole list of frames (199), made of the version `regionsBase`: in the research only. */
+    regions?: Record<string, unknown>[];
+    regionsBase?: string;
+    /** The sorting whose proposal is taken (sort-…). */
+    sort?: string;
+}
+
+/** The write has a part only the research keeps: refused there, nothing of the file is written. */
+export function sortWriteWhole(w: SortWrite): boolean {
+    return !!w.regions || !!w.houses?.length;
 }
 
 /** Accepting a row: the details that change (never a person's, unless used or edited on purpose) and the links. */
-export function sortWrite(row: SortRow, choice: SortChoice = {}): SortWrite | null {
+export function sortWrite(row: SortRow, choice: SortChoice = {}, dropped?: SortDropped): SortWrite | null {
     if (!row.item) return null;
     const out: SortWrite = {
         id: row.id,
@@ -829,6 +994,7 @@ export function sortWrite(row: SortRow, choice: SortChoice = {}): SortWrite | nu
     };
     const e = choice.edit;
     const pick = <T>(name: 'title' | 'date' | 'kind', f: SortField<T> | undefined, edited: T | undefined): { value: T; by: 'user' | 'agent' } | undefined => {
+        if (dropped?.[name]) return undefined;
         if (edited !== undefined) return { value: edited, by: 'user' };
         if (!f) return undefined;
         if (f.human !== undefined && !choice.use?.[name]) return undefined;
@@ -842,7 +1008,13 @@ export function sortWrite(row: SortRow, choice: SortChoice = {}): SortWrite | nu
     if (kind) out.kind = kind;
     const by = e?.chips ? 'user' : 'agent';
     const newTitle = (out.title?.value || row.title?.proposed || (row.item.titled ? row.item.title : '') || row.item.name || '').trim();
-    for (const c of e?.chips ?? row.chips) {
+    // The research keeps the file (else there is nowhere to write its houses and frames).
+    const inResearch = !!(out.fileId || out.researchId);
+    for (const c of chipsKept(row, choice, dropped)) {
+        if (c.house) {
+            if (inResearch && !out.houses?.includes(c.house)) (out.houses ??= []).push(c.house);
+            continue;
+        }
         if (c.newSource) {
             if (newTitle && !out.newSources.some(x => x.ref === c.newSource)) out.newSources.push({ ref: c.newSource, title: newTitle });
             continue;
@@ -860,8 +1032,38 @@ export function sortWrite(row: SortRow, choice: SortChoice = {}): SortWrite | nu
         const plain = 'personId' in c.place && !c.place.fact && !c.place.eventId;
         if (c.kind === 'source' || !c.person || !plain) out.places.push({ ...c.place, by });
     }
-    if (!out.title && !out.date && !out.kind && !out.places.length && !out.persons.length && !out.newSources.length) return null;
+    const regions = inResearch ? sortRegionsAccepted(row, dropped, choice) : null;
+    if (regions) { out.regions = regions; out.regionsBase = row.regionsBase ?? ''; }
+    if (!out.title && !out.date && !out.kind && !out.places.length && !out.persons.length && !out.newSources.length && !sortWriteWhole(out)) return null;
+    if (row.sort) out.sort = row.sort;
     return out;
+}
+
+/** What undoes a file's part of a write in the research, from its answer (`{}`: nothing changed there). */
+export function sortRevertOf(res: Extract<SaveResult, { ok: true }>): SortRevert {
+    const rv: SortRevert = {};
+    const { regions, regionsVersion: _v, noSort: _n, ...was } = res.was;
+    if (Object.keys(was).length) rv.was = was;
+    if (res.added.length) rv.persons = res.added;
+    if (res.removed.length) rv.removed = res.removed;
+    if (res.addedHouses?.length) rv.addedHouses = res.addedHouses;
+    if (res.removedHouses?.length) rv.removedHouses = res.removedHouses;
+    if (regions) { rv.regions = regions; rv.regionsVersion = res.regionsVersion ?? ''; }
+    return rv;
+}
+
+/**
+ * The write that takes an acceptance back in the research (199): exactly the reverse of what it did and never with
+ * `sort`, so the research leaves no mark of a person's no. Null: nothing was written there.
+ */
+export function sortRevertItem(id: string, rv: SortRevert): SaveItem | null {
+    const item: SaveItem = {
+        id, ...(rv.was as Partial<SaveItem> | undefined),
+        ...(rv.removed ? { add: rv.removed } : {}), ...(rv.persons ? { remove: rv.persons } : {}),
+        ...(rv.removedHouses ? { addHouses: rv.removedHouses } : {}), ...(rv.addedHouses ? { removeHouses: rv.addedHouses } : {}),
+        ...(rv.regions ? { regions: rv.regions, regionsBase: rv.regionsVersion ?? '' } : {}),
+    };
+    return Object.keys(item).length > 1 ? item : null;
 }
 
 /**
@@ -883,9 +1085,21 @@ export interface SortRevert {
     sources?: string[];
     /** Material outside the tree: the research's details before ('' = none). */
     was?: { title?: string; kind?: string; date?: string };
-    /** People added in the research (REFN). */
+    /** People added in the research (REFN), also by a frame. */
     persons?: string[];
+    /** People taken off in the research (REFN). */
+    removed?: string[];
+    /** Houses (A…) the acceptance added and took off (199). */
+    addedHouses?: string[];
+    removedHouses?: string[];
+    /** The photo's frames before, exactly as the research gave them, and the version it has since the acceptance (199). */
+    regions?: Record<string, unknown>[];
+    regionsVersion?: string;
 }
+
+/** The most people a file's write adds (a group photo). */
+const REVERT_PERSONS_MAX = 250;
+const REVERT_HOUSES_MAX = 50;
 
 export interface SortRevertField {
     value: string;
@@ -939,9 +1153,15 @@ export function parseSortRevert(raw: unknown): SortRevert | null {
         for (const k of ['title', 'kind', 'date'] as const) { const v = text(w[k]); if (v !== undefined) was[k] = v; }
         if (Object.keys(was).length) out.was = was;
     }
-    if (Array.isArray(o.persons)) {
-        const refs = o.persons.filter((x): x is string => typeof x === 'string' && /^P\d{1,9}$/.test(x)).slice(0, 40);
-        if (refs.length) out.persons = refs;
+    const refs = (v: unknown, ok: RegExp, most: number): string[] | undefined => {
+        const list = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && ok.test(x)).slice(0, most) : [];
+        return list.length ? list : undefined;
+    };
+    for (const k of ['persons', 'removed'] as const) { const v = refs(o[k], /^P\d{1,9}$/, REVERT_PERSONS_MAX); if (v) out[k] = v; }
+    for (const k of ['addedHouses', 'removedHouses'] as const) { const v = refs(o[k], /^A\d{1,9}$/, REVERT_HOUSES_MAX); if (v) out[k] = v; }
+    if (Array.isArray(o.regions) && o.regions.length <= REGIONS_MAX && o.regions.every(r => !!r && typeof r === 'object') && typeof o.regionsVersion === 'string') {
+        out.regions = o.regions as Record<string, unknown>[];
+        out.regionsVersion = o.regionsVersion.slice(0, 64);
     }
     return Object.keys(out).length ? out : null;
 }
