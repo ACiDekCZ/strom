@@ -282,6 +282,7 @@ import { researchLoadMethods } from './research-load-ui.js';
 import { tourMethods, TourStepDef } from './tour.js';
 import { releaseNotesMethods } from './release-notes-ui.js';
 import { helpMethods } from './help-ui.js';
+import { helpAskMethods } from './help-ask-ui.js';
 import { showcaseOpenMethods } from './showcase-open-ui.js';
 // View mode on the screens (spec 153 §4–§6): redrawn on strom:browse-changed.
 import { browseScreensMethods } from './browse-screens-ui.js';
@@ -1599,6 +1600,10 @@ Object.assign(UIClass.prototype, releaseNotesMethods);
 type HelpMethods = typeof helpMethods;
 export interface UIClass extends HelpMethods {}
 Object.assign(UIClass.prototype, helpMethods);
+
+type HelpAskMethods = typeof helpAskMethods;
+export interface UIClass extends HelpAskMethods {}
+Object.assign(UIClass.prototype, helpAskMethods);
 
 type ShowcaseOpenMethods = typeof showcaseOpenMethods;
 export interface UIClass extends ShowcaseOpenMethods {}

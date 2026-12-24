@@ -13884,6 +13884,24 @@ const stringsEN = {
         markTitle: (topic: string, id: string) => `How it works: ${topic} (${id})`,
         topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other forms of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses', privacy: 'Protecting living people', treeCheckBuiltins: 'Built-in checks', treeCheckAi: 'AI checks in the choice' },
     },
+    // "Ask the agent about Strom" in the help and at the research's messages (src/ui/help-ask-ui.ts, spec 099).
+    helpAsk: {
+        label: 'Ask the agent about Strom',
+        /** What was searched for stands in the action itself. */
+        labelQ: (q: string) => `Ask the agent about “${q}”`,
+        long: "Answered by one's own AI agent: it uses the subscription or credit, only advises and changes no data. It can be wrong.",
+        short: 'The agent only advises. Uses the subscription or credit.',
+        /** The research's links are switched off or not offered: the command instead. */
+        cmdLead: "The research's agent answers questions about Strom too, after this command in the terminal:",
+        older: 'The agent can answer questions about Strom too, with research version 1.40 or newer.',
+        /** What the link carries, word for word; a long search follows on a line of its own (whole, or its first `n` characters). */
+        passApp: (v: string) => `Passed on: app version ${v}.`,
+        passCode: (v: string, c: string) => `Passed on: app version ${v} and the message code ${c}.`,
+        passQ: (v: string) => `Passed on: app version ${v} and the search as the question.`,
+        passFull: (v: string) => `Passed on: app version ${v} and the search as the question:`,
+        passLong: (v: string, n: number) => `Passed on: app version ${v} and the first ${n} characters as the question:`,
+        quoted: (q: string) => `“${q}”`,
+    },
     // The "What next" card after a GEDCOM import from another program (src/ui/import-next-ui.ts, spec 066 §1).
     importNext: {
         title: 'What next',
@@ -30535,6 +30553,21 @@ const stringsCZ: StringsType = {
         markTitle: (topic: string, id: string) => `Jak to funguje: ${topic} (${id})`,
         topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Jiné tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy', privacy: 'Ochrana žijících osob', treeCheckBuiltins: 'Zabudované kontroly', treeCheckAi: 'AI kontroly ve volbě' },
     },
+    // "Ask the agent about Strom" in the help and at the research's messages (src/ui/help-ask-ui.ts, spec 099).
+    helpAsk: {
+        label: 'Zeptat se agenta na Strom',
+        labelQ: (q: string) => `Zeptat se agenta na „${q}“`,
+        long: 'Odpovídá vlastní AI agent: čerpá předplatné nebo kredit, jen radí a data nemění. Může se mýlit.',
+        short: 'Agent jen radí. Čerpá předplatné nebo kredit.',
+        cmdLead: 'Na otázky o Stromu odpoví i agent výzkumu, po příkazu v terminálu:',
+        older: 'Na otázky o Stromu odpoví i agent, s výzkumem od verze 1.40.',
+        passApp: (v: string) => `Předá se: verze aplikace ${v}.`,
+        passCode: (v: string, c: string) => `Předá se: verze aplikace ${v} a kód hlášky ${c}.`,
+        passQ: (v: string) => `Předá se: verze aplikace ${v} a hledaný výraz jako otázka.`,
+        passFull: (v: string) => `Předá se: verze aplikace ${v} a hledaný výraz jako otázka:`,
+        passLong: (v: string, n: number) => `Předá se: verze aplikace ${v} a prvních ${n} znaků výrazu jako otázka:`,
+        quoted: (q: string) => `„${q}“`,
+    },
     importNext: {
         title: 'Co teď',
         origin: (prog: string, date: string, n: number) => `Strom z ${prog} (soubor ${date}) · ${nCs(n, 'osoba', 'osoby', 'osob')}`,
@@ -46930,6 +46963,21 @@ const stringsDE: StringsType = {
         mark: (topic: string) => `So funktioniert es: ${topic}`,
         markTitle: (topic: string, id: string) => `So funktioniert es: ${topic} (${id})`,
         topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Namensformen', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser', privacy: 'Schutz lebender Personen', treeCheckBuiltins: 'Eingebaute Prüfungen', treeCheckAi: 'KI-Prüfungen in der Wahl' },
+    },
+    // "Ask the agent about Strom" in the help and at the research's messages (src/ui/help-ask-ui.ts, spec 099).
+    helpAsk: {
+        label: 'Den Agenten zu Strom fragen',
+        labelQ: (q: string) => `Den Agenten zu „${q}“ fragen`,
+        long: 'Es antwortet der eigene KI-Agent: Er nutzt Abo oder Guthaben, berät nur und ändert keine Daten. Er kann sich irren.',
+        short: 'Der Agent berät nur. Nutzt Abo oder Guthaben.',
+        cmdLead: 'Fragen zu Strom beantwortet auch der Agent der Forschung, nach diesem Befehl im Terminal:',
+        older: 'Fragen zu Strom beantwortet auch der Agent, mit der Forschung ab Version 1.40.',
+        passApp: (v: string) => `Übergeben wird: App-Version ${v}.`,
+        passCode: (v: string, c: string) => `Übergeben wird: App-Version ${v} und der Meldungscode ${c}.`,
+        passQ: (v: string) => `Übergeben wird: App-Version ${v} und der Suchbegriff als Frage.`,
+        passFull: (v: string) => `Übergeben wird: App-Version ${v} und der Suchbegriff als Frage:`,
+        passLong: (v: string, n: number) => `Übergeben wird: App-Version ${v} und die ersten ${n} Zeichen als Frage:`,
+        quoted: (q: string) => `„${q}“`,
     },
     importNext: {
         title: 'Wie weiter',

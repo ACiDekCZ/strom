@@ -16,7 +16,7 @@ import { guardOverviewWindowNetwork, startOverviewWindowView } from './ui/overvi
 import { AuditLogManager } from './audit-log.js';
 import { TreePreview, TreeCompare } from './tree-preview.js';
 import { initModalSkeleton } from './ui/modal-skeleton.js';
-import { setHelpResearchVersion, setHelpTour } from './ui/help-ui.js';
+import { setHelpAsk, setHelpResearchVersion, setHelpTour } from './ui/help-ui.js';
 import { activeResearchId } from './ui/history-ui.js';
 import { initToolbarFit } from './ui/toolbar-fit.js';
 import { initDefaultFocusButtons } from './ui/default-focus.js';
@@ -869,6 +869,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     // Its contents start the app tour.
     setHelpTour(() => UI.startTour());
+    // "Ask the agent about Strom": the research's agent answers in its terminal (spec 099).
+    setHelpAsk({
+        state: () => UI.helpAskState(),
+        launch: (q, el) => UI.helpAskLaunch('help', { q }, el),
+        howToUpdate: () => UI.showResearchUpdateHelp(true),
+    });
     // The startup tree is in memory: editing may begin (see .app-loading).
     document.documentElement.classList.remove('app-loading');
     document.getElementById('storage-blocked-notice')?.remove();

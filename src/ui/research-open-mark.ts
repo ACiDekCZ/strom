@@ -8,7 +8,8 @@
  */
 
 import { strings } from '../strings.js';
-import { researchOpenSvg } from '../history-symbols.js';
+import { graphemes } from '../text-clip.js';
+import { researchOpenSvg, researchOpenSvgElement } from '../history-symbols.js';
 import { researchUrlMark, researchBridgeMark, researchDeviceState, type ResearchActionMark, type ResearchBridgeAction } from '../research-link.js';
 
 export type ResearchOpenMarkSize = 12 | 14 | 16;
@@ -78,6 +79,39 @@ export function researchOpenLabel(label: string, opts: ResearchOpenMarkOptions =
 /** The same for an element built in the DOM: its text replaced by the label and the mark. */
 export function setResearchOpenLabel<T extends HTMLElement>(el: T, label: string, opts: ResearchOpenMarkOptions = {}): T {
     el.innerHTML = researchOpenLabel(label, opts);
+    return el;
+}
+
+/** The most characters of the last word kept whole with the mark: a longer one may break, only its end stays with it. */
+const NOWRAP_MAX = 20;
+
+/**
+ * The same label and mark (`researchOpenLabel`) built in the DOM, for a window that uses no markup strings (the help):
+ * the label may hold what a person typed. Put into `el` in place of what is there.
+ */
+export function appendResearchOpenLabel<T extends HTMLElement>(el: T, label: string, opts: ResearchOpenMarkOptions = {}): T {
+    const r = strings.research;
+    const span = (cls: string, text = '', title = ''): HTMLElement => {
+        const s = document.createElement('span');
+        s.className = cls;
+        if (text) s.textContent = text;
+        if (title) { s.title = title; s.setAttribute('aria-hidden', 'true'); }
+        return s;
+    };
+    const text = researchLabelText(label);
+    const word = graphemes(text.slice(text.lastIndexOf(' ') + 1));
+    const last = (word.length > NOWRAP_MAX ? word.slice(-2) : word).join('');
+    const keep = span('research-open-nowrap');
+    keep.appendChild(document.createTextNode(last));
+    if (opts.sr !== false) keep.appendChild(span('research-open-sr', researchOpenSrText(!!opts.ai)));
+    if (opts.ai) keep.appendChild(span('research-ai-badge', r.aiBadge, r.aiCostHint));
+    const mark = span('research-open-mark', '', r.opensInResearchTitle);
+    mark.appendChild(researchOpenSvgElement(opts.size ?? 14));
+    keep.appendChild(mark);
+    const whole = span('research-open-text');
+    whole.appendChild(document.createTextNode(text.slice(0, text.length - last.length)));
+    whole.appendChild(keep);
+    el.replaceChildren(whole);
     return el;
 }
 

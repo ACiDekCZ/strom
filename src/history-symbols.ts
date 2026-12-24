@@ -72,6 +72,21 @@ export function historyKindSvg(kind: HistoryKind, size = 14): string {
     return out;
 }
 
+/** The same mark built in the DOM (a window that uses no markup strings). */
+export function researchOpenSvgElement(size = 14): SVGSVGElement {
+    const ns = 'http://www.w3.org/2000/svg';
+    const el = document.createElementNS(ns, 'svg');
+    const attrs: Record<string, string> = {
+        class: 'research-open-svg', width: String(size), height: String(size), viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        'stroke-width': strokeWidth(size), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false',
+    };
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', RESEARCH_OPEN_SVG);
+    el.appendChild(path);
+    return el;
+}
+
 /** The "opens in the research" mark (aria-hidden, no text). */
 export function researchOpenSvg(size = 14): string {
     const key = `research:${size}`;

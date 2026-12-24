@@ -20,7 +20,11 @@
 
 import { strings, getCurrentLanguage } from '../strings.js';
 import { tourShown } from './tour.js';
-import { APP_VERSION } from '../version.js';
+import { APP_VERSION, versionOlder } from '../version.js';
+import { askQuestion, askQuestionCut, researchLinkMark } from '../research-link.js';
+import { clipWithEllipsis, graphemes } from '../text-clip.js';
+import { appendResearchOpenLabel, researchMarkOptions } from './research-open-mark.js';
+import type { HelpAskState } from './help-ask-ui.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { findRule, hasHelpData, helpDocInfo, helpLangOf, loadHelp } from '../help/help-data.js';
 import {
@@ -100,6 +104,21 @@ let pendingPops = 0;
 let popListening = false;
 let researchVersionOf: () => string = () => '';
 let startTourOf: (() => void) | null = null;
+
+/** "Ask the agent about Strom" (spec 099): its state now and what its controls do. */
+export interface HelpAskProvider {
+    state(): HelpAskState;
+    /** Open the agent with the search as the question (null: none); the state shows on `el`, the window stays. */
+    launch(q: string | null, el: HTMLElement): void;
+    /** How to update an older research (the window closes first: its dialog would open under it). */
+    howToUpdate(): void;
+}
+let askOf: HelpAskProvider | null = null;
+
+/** How the window asks the agent about Strom (not set: never offered). */
+export function setHelpAsk(provider: HelpAskProvider | null): void {
+    askOf = provider;
+}
 
 /** How the window learns the version of the research connected to the tree ('' = none). */
 export function setHelpResearchVersion(fn: () => string): void {
@@ -199,19 +218,6 @@ function segsInto(parent: HTMLElement, segs: HelpSeg[]): void {
 /** "na čem agent pracuje" → "Na čem agent pracuje" (the contents line of a chapter). */
 function sentence(text: string): string {
     return text ? text.charAt(0).toLocaleUpperCase() + text.slice(1) : text;
-}
-
-/** Version numbers compared part by part; "-beta.N" and the like are left out. */
-function versionOlder(have: string, need: string): boolean {
-    const parts = (v: string): number[] => v.replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
-    const a = parts(have);
-    const b = parts(need);
-    for (let i = 0; i < Math.max(a.length, b.length); i++) {
-        const x = a[i] ?? 0;
-        const y = b[i] ?? 0;
-        if (x !== y) return x < y;
-    }
-    return false;
 }
 
 function plainVersion(v: string): string {
@@ -517,6 +523,78 @@ function drawFoot(): HTMLElement {
     return foot;
 }
 
+/** The command that asks the agent in a terminal. */
+const ASK_COMMAND = 'strom ask';
+/** A search up to this many characters stands whole in the action; a longer one is cut to 58 and "…". */
+const ASK_IN_LABEL = 60;
+const ASK_CUT_LABEL = 59;
+
+/**
+ * "Ask the agent about Strom" (spec 099): the link with what it costs and what it passes on, word for word; the
+ * command when the research's links are off; the sentence about an older research only on the contents and where the
+ * search found nothing. Null when there is nothing to offer. `q`: what was searched for.
+ */
+function drawAsk(w: HelpWindow, where: 'home' | 'none' | 'results' | 'chapter', q = ''): HTMLElement | null {
+    const ask = askOf;
+    const state = ask?.state() ?? null;
+    if (!ask || !state) return null;
+    const h = strings.helpAsk;
+    const box = el('div', 'help-ask');
+    box.dataset.ask = state;
+    const note = (text: string, cls = 'help-ask-note'): void => { box.appendChild(el('p', cls, text)); };
+    if (state === 'older') {
+        if (where !== 'home' && where !== 'none') return null;
+        note(h.older, 'help-ask-note help-ask-lead');
+        box.appendChild(navButton('link-button help-ask-how', strings.researchOlder.how, () => {
+            closeHelp();
+            ask.howToUpdate();
+        }));
+        return box;
+    }
+    if (state === 'command') {
+        note(h.cmdLead, 'help-ask-note help-ask-lead');
+        const row = el('div', 'install-line-row');
+        const code = el('code', 'install-line', ASK_COMMAND);
+        code.tabIndex = 0;
+        row.appendChild(code);
+        const copy = navButton('install-copy', strings.install.copy, () => {
+            void copyText(ASK_COMMAND);
+            copy.textContent = strings.install.copied;
+            copy.classList.add('copied');
+            later(w, COPIED_MS, () => {
+                copy.textContent = strings.install.copy;
+                copy.classList.remove('copied');
+            });
+        });
+        row.appendChild(copy);
+        box.appendChild(row);
+        note(h.long);
+        return box;
+    }
+    const question = askQuestion(q);
+    const long = !!question && graphemes(question).length > ASK_IN_LABEL;
+    const btn = navButton('help-linkbtn help-ask-go', '', () => ask.launch(question, btn));
+    appendResearchOpenLabel(btn, question ? h.labelQ(long ? clipWithEllipsis(question, ASK_CUT_LABEL) : question) : h.label, researchMarkOptions(researchLinkMark('ask')) ?? {});
+    box.appendChild(btn);
+    const about = el('div', 'help-ask-about');
+    about.id = 'help-ask-about';
+    about.appendChild(el('p', 'help-ask-note', h.long));
+    const passed = !question ? h.passApp(APP_VERSION)
+        : askQuestionCut(q) ? h.passLong(APP_VERSION, graphemes(question).length)
+        : long ? h.passFull(APP_VERSION) : h.passQ(APP_VERSION);
+    about.appendChild(el('p', 'help-ask-note', passed));
+    if (question && (long || askQuestionCut(q))) about.appendChild(el('p', 'help-ask-q', h.quoted(question)));
+    box.appendChild(about);
+    btn.setAttribute('aria-describedby', about.id);
+    return box;
+}
+
+/** Put the action at the end of `parent`, when there is one. */
+function addAsk(w: HelpWindow, parent: HTMLElement, where: 'home' | 'none' | 'results' | 'chapter', q = ''): void {
+    const ask = drawAsk(w, where, q);
+    if (ask) parent.appendChild(ask);
+}
+
 function drawHome(w: HelpWindow, col: HTMLElement): void {
     const s = strings.help;
     const home = el('div', 'help-home');
@@ -546,6 +624,7 @@ function drawHome(w: HelpWindow, col: HTMLElement): void {
     const { describes } = helpDocInfo();
     info.appendChild(el('span', 'help-docver', s.docVer(plainVersion(describes.app), plainVersion(describes.research))));
     home.appendChild(info);
+    addAsk(w, home, 'home');
 
     for (const part of w.data.parts) {
         const sec = el('section', 'help-part');
@@ -859,6 +938,7 @@ function drawArticle(w: HelpWindow, col: HTMLElement): void {
     pager.appendChild(card(w.data.chapters[at - 1], 'prev'));
     pager.appendChild(card(w.data.chapters[at + 1], 'next'));
     art.appendChild(pager);
+    addAsk(w, art, 'chapter');
     art.appendChild(drawFoot());
     col.appendChild(art);
 }
@@ -949,7 +1029,10 @@ function drawSearch(w: HelpWindow, col: HTMLElement): void {
         none.appendChild(el('span', 'help-none-title', s.none(q)));
         none.appendChild(el('span', 'help-none-hint', s.noneHint));
         none.appendChild(indexLink());
+        addAsk(w, none, 'none', q);
         box.appendChild(none);
+    } else {
+        addAsk(w, box, 'results', q);
     }
     col.appendChild(box);
 }

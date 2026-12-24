@@ -3,7 +3,8 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
-import { setResearchOpenLabel } from './research-open-mark.js';
+import { setResearchActionLabel, setResearchOpenLabel } from './research-open-mark.js';
+import type { ResearchActionMark } from '../research-link.js';
 import { isBusy, runBusy } from './busy.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { sharedEventTitle, sharedDeleteLines } from '../shared-event-editor.js';
@@ -332,6 +333,8 @@ export const dialogsMethods = uiModule({
             aside?: { id: string; label: string; sub?: string };
             /** A link under the message (it runs and closes the dialog as cancelled). */
             link?: { label: string; run: () => void; research?: boolean };
+            /** A link under the message that does not close the dialog (its state shows on itself), with what it does under it. */
+            stayLink?: { label: string; mark: ResearchActionMark; note: string; run: (el: HTMLElement) => void };
             /** The Cancel button's text. */
             cancelLabel?: string;
             /** Shown above the message, small (what the dialog is about). */
@@ -392,6 +395,23 @@ export const dialogsMethods = uiModule({
                 else link.textContent = label;
                 link.onclick = () => { settle(null); run(); };
                 optionsEl.appendChild(link);
+            }
+            if (extra.stayLink && optionsEl) {
+                const { label, mark, note, run } = extra.stayLink;
+                const box = document.createElement('div');
+                box.className = 'confirm-ask';
+                const link = document.createElement('button');
+                link.type = 'button';
+                link.className = 'link-button confirm-link';
+                setResearchActionLabel(link, label, mark);
+                link.setAttribute('aria-describedby', 'confirm-ask-note');
+                link.onclick = () => run(link);
+                const text = document.createElement('p');
+                text.className = 'confirm-ask-note';
+                text.id = 'confirm-ask-note';
+                text.textContent = note;
+                box.append(link, text);
+                optionsEl.appendChild(box);
             }
             const cancelBtn = document.createElement('button');
             cancelBtn.className = 'secondary';

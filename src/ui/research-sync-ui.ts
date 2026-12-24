@@ -20,11 +20,12 @@
  * keeps every old path unchanged.
  */
 
-import { inShowcase, researchMarkNone, showcaseResearchKnown, showcaseWhy } from '../research-link.js';
+import { askErrorCode, inShowcase, researchMarkNone, showcaseResearchKnown, showcaseWhy } from '../research-link.js';
 import { forgetFindAnswered } from '../research-find.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { canvasBusy } from './canvas-busy.js';
 import { researchActionLabel, researchMarkFlags, researchLinkFlags } from './research-open-mark.js';
+import { askErrorPassed } from './help-ask-ui.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { researchCitationsOut, setCitationFeaturesLookup } from '../citation-gates.js';
@@ -2951,7 +2952,7 @@ export const researchSyncMethods = uiModule({
             if (opts.auto) this.tellResearchAutoStopped(treeId, why);
             else {
                 settleHandSend(treeId);
-                await this.showResearchRefused(why, { ...opts, details: reply.reason });
+                await this.showResearchRefused(why, { ...opts, details: reply.reason, code: reply.code });
             }
             return;
         }
@@ -3465,13 +3466,19 @@ export const researchSyncMethods = uiModule({
         await this.researchSendNow({ ...opts, treeId });
     },
 
-    /** The bridge refused the send: say why, offer to try again. */
-    async showResearchRefused(reason: string, opts: { thenLoad?: boolean; details?: string } = {}): Promise<void> {
+    /** The bridge refused the send: say why, offer to try again; the agent can be asked what it means (spec 099, the dialog stays). */
+    async showResearchRefused(reason: string, opts: { thenLoad?: boolean; details?: string; code?: string } = {}): Promise<void> {
         const s = strings.sync;
         const details = opts.details && opts.details !== reason ? s.refusedDetails(opts.details) : '';
         const message = [reason ? s.refusedReason(reason) : '', s.refusedBody, details].filter(Boolean).join('\n\n');
-        const pick = await this.showChoice(message, s.refusedTitle, [{ id: 'retry', label: s.retry }], undefined,
-            { cancelLabel: strings.buttons.close });
+        const pick = await this.showChoice(message, s.refusedTitle, [{ id: 'retry', label: s.retry }], undefined, {
+            cancelLabel: strings.buttons.close,
+            ...(this.helpAskState() === 'link' ? { stayLink: {
+                label: strings.helpAsk.label, mark: researchLinkMark('ask'),
+                note: `${strings.helpAsk.short}\n${askErrorPassed(opts.code)}`,
+                run: (el: HTMLElement) => this.helpAskLaunch('error', { error: askErrorCode(opts.code) }, el),
+            } } : {}),
+        });
         if (pick === 'retry') await this.researchSendNow({ thenLoad: opts.thenLoad });
     },
 

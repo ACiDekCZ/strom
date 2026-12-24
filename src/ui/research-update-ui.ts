@@ -98,11 +98,13 @@ export const researchUpdateMethods = uiModule({
             + '</div>';
     },
 
-    showResearchUpdateHelp(): void {
+    /** How to update the research; `forAsk`: from the help, one before 1.40 that does not answer questions about Strom (spec 099). */
+    showResearchUpdateHelp(forAsk = false): void {
         this.closeActionsMenu();
         document.getElementById(DIALOG_ID)?.remove();
         const overlay = document.createElement('div');
         overlay.id = DIALOG_ID;
+        if (forAsk) overlay.dataset.ask = '1';
         overlay.className = 'modal-overlay active';
         document.body.appendChild(overlay);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) this.closeResearchUpdateHelp(); });
@@ -128,7 +130,7 @@ export const researchUpdateMethods = uiModule({
                     <button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
                 <div class="modal-content">
-                    <p class="research-update-intro">${esc(lostIntro(older?.lost, version))}</p>
+                    <p class="research-update-intro">${esc(overlay.dataset.ask ? strings.helpAsk.older : lostIntro(older?.lost, version))}</p>
                     <p class="research-update-label">${esc(u.runInTerminal)}</p>
                     ${row(UPDATE_COMMAND)}
                     <p class="research-update-label">${esc(u.npm)}</p>
@@ -164,7 +166,8 @@ export const researchUpdateMethods = uiModule({
         const btn = document.querySelector<HTMLButtonElement>(`#${DIALOG_ID} [data-act="check"]`);
         if (btn) { btn.disabled = true; btn.textContent = u.checking; }
         const status = await this.askResearchBridge(ctx.link.id, CHECK_TIMEOUT_MS);
-        if (status && this.researchSyncCapable(ctx.link.id) && !this.researchOlderVersion()?.lost) {
+        const stillNoAsk = !!document.getElementById(DIALOG_ID)?.dataset.ask && this.helpAskState() === 'older';
+        if (status && !stillNoAsk && this.researchSyncCapable(ctx.link.id) && !this.researchOlderVersion()?.lost) {
             this.closeResearchUpdateHelp();
             this.showToast(u.updated(status.version), 5000);
             this.researchAutoArm();

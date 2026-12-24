@@ -7,7 +7,9 @@
  * matches the tree's tie (another path moved the base) is not used.
  */
 
-import { contentFingerprint } from '../research-link.js';
+import { askErrorCode, contentFingerprint, researchLinkMark } from '../research-link.js';
+import { askErrorPassed, commonAskCode } from './help-ask-ui.js';
+import { researchActionLabel } from './research-open-mark.js';
 import { canvasBusy } from './canvas-busy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -1164,6 +1166,17 @@ export const researchChangesMethods = uiModule({
         return null;
     },
 
+    /** "Ask the agent about Strom", once under what was not written (spec 099): with the reason's code when all rows have one. */
+    researchChangesAskHtml(items: readonly NotWrittenItem[], unexplained: number): string {
+        if (this.helpAskState() !== 'link') return '';
+        const h = strings.helpAsk;
+        const code = commonAskCode(items, unexplained);
+        return '<div class="research-changes-ask">'
+            + `<button type="button" class="link-button" data-act="ask"${code ? ` data-code="${esc(code)}"` : ''} aria-describedby="research-changes-ask-note">`
+            + `${researchActionLabel(h.label, researchLinkMark('ask'), { size: 12 })}</button>`
+            + `<p class="research-changes-ask-note" id="research-changes-ask-note">${esc(`${h.short} ${askErrorPassed(code)}`)}</p></div>`;
+    },
+
     // ==================== THE PANEL ====================
 
     /** Open "What will be sent" / "What was written" under the toolbar's button (or the ⋯ button). */
@@ -1268,7 +1281,8 @@ export const researchChangesMethods = uiModule({
                 const unnamed = nw.unexplained + paired.unnamed;
                 if (unnamed > 0) items.push(nwUnnamedRow(unnamed));
                 const m = nw.items.length + nw.unexplained;
-                notWrittenHtml = `<div class="research-changes-section is-warn">${esc(c.notWrittenSection(m))}</div><ul class="research-changes-list">${items.join('')}</ul>`;
+                notWrittenHtml = `<div class="research-changes-section is-warn">${esc(c.notWrittenSection(m))}</div><ul class="research-changes-list">${items.join('')}</ul>`
+                    + this.researchChangesAskHtml(nw.items, nw.unexplained);
                 // A removal without a number left unpaired while the research kept a person the file lacks: never "written".
                 const unsure = new Set<string>(paired.unsure);
                 list = withoutSharedNumber(list, nw.items, data).filter(ch => !named.has(ch.personId) && !unsure.has(ch.personId));
@@ -1540,7 +1554,10 @@ export const researchChangesMethods = uiModule({
             const btn = (e.target as Element | null)?.closest<HTMLButtonElement>('button');
             if (!btn || !panel.contains(btn)) return;
             const d = btn.dataset;
-            if (d.person || d.couple) {
+            if (d.act === 'ask') {
+                // What the reasons mean, from the agent in the research's terminal; the panel stays (spec 099).
+                this.helpAskLaunch('error', { error: askErrorCode(d.code) }, btn);
+            } else if (d.person || d.couple) {
                 // A person or a couple: the tree centred on it (a couple on its first partner), the panel closed.
                 const id = (d.person ?? d.couple) as PersonId;
                 // A63, 8a: the panel closes, the tree is laid out anew under the canvas overlay (painted first).

@@ -9,7 +9,7 @@ function romanPl(n: number): string {
     return tens + ones;
 }
 
-export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages' | 'help' | 'importNext' | 'exportGed' | 'exportHelp' | 'table' | 'win'> = {
+export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages' | 'help' | 'helpAsk' | 'importNext' | 'exportGed' | 'exportHelp' | 'table' | 'win'> = {
     history: {
         settingLabel: 'Historia na osi czasu życia',
         settingHint: 'Wydarzenia epoki i miejsc, w których osoba żyła, z wiekiem osoby. Szuka ich badanie, każde ma źródło.',
@@ -1391,6 +1391,21 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         mark: (topic: string) => `Jak to działa: ${topic}`,
         markTitle: (topic: string, id: string) => `Jak to działa: ${topic} (${id})`,
         topics: { queue: 'Kolejka', places: 'Miejsca', placesManager: 'Miejsca w drzewie', conflicts: 'Sprzeczności', personConflicts: 'Sprzeczności', waiting: 'Czeka na załatwienie', now: 'Praca agenta', nowPaused: 'Wstrzymanie', imagesHeld: 'Obraz tylko w badaniu', readDocument: 'Odczytanie dokumentu', hypotheses: 'Kto rozstrzyga hipotezy', mapLookup: 'Ustalanie miejsc w badaniu', following: 'Śledzenie w wachlarzu i na mapie', nameVariants: 'Inne formy imienia i nazwiska', eventParticipants: 'Chrzestni i świadkowie', story: 'Opowieść', reliability: 'Co oznaczają znaczniki', houses: 'Domy', privacy: 'Ochrona osób żyjących', treeCheckBuiltins: 'Wbudowane kontrole', treeCheckAi: 'Kontrole AI w wyborze' },
+    },
+    // "Ask the agent about Strom" in the help and at the research's messages (src/ui/help-ask-ui.ts, spec 099).
+    helpAsk: {
+        label: 'Zapytaj agenta o Strom',
+        labelQ: (q: string) => `Zapytaj agenta o „${q}”`,
+        long: 'Odpowiada własny agent AI: korzysta z abonamentu lub środków, tylko doradza i nie zmienia danych. Może się mylić.',
+        short: 'Agent tylko doradza. Korzysta z abonamentu lub środków.',
+        cmdLead: 'Na pytania o Strom odpowie też agent badania, po poleceniu w terminalu:',
+        older: 'Na pytania o Strom odpowie też agent, z badaniem od wersji 1.40.',
+        passApp: (v: string) => `Zostanie przekazane: wersja aplikacji ${v}.`,
+        passCode: (v: string, c: string) => `Zostanie przekazane: wersja aplikacji ${v} i kod komunikatu ${c}.`,
+        passQ: (v: string) => `Zostanie przekazane: wersja aplikacji ${v} i wyszukiwana fraza jako pytanie.`,
+        passFull: (v: string) => `Zostanie przekazane: wersja aplikacji ${v} i wyszukiwana fraza jako pytanie:`,
+        passLong: (v: string, n: number) => `Zostanie przekazane: wersja aplikacji ${v} i pierwsze ${n} znaków jako pytanie:`,
+        quoted: (q: string) => `„${q}”`,
     },
     importNext: {
         title: 'Co dalej',

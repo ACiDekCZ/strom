@@ -72,7 +72,7 @@ export const RESEARCH_LINK_ACTIONS = [
     'send', 'excerpt', 'app', 'open', 'chat', 'task', 'review', 'research',
     'new', 'update', 'sessions', 'conflict', 'story', 'sync-undo', 'setup', 'live',
     'direction', 'finish', 'media', 'archive', 'seal', 'experiment', 'history', 'fixes', 'doctor', 'places',
-    'history-kinds', 'history-align', 'hypothesis', 'hypotheses', 'work', 'book', 'house', 'runs',
+    'history-kinds', 'history-align', 'hypothesis', 'hypotheses', 'work', 'book', 'house', 'runs', 'ask',
 ] as const;
 export type ResearchLinkAction = typeof RESEARCH_LINK_ACTIONS[number];
 
@@ -115,6 +115,8 @@ export const RESEARCH_LINK_MARKS: Readonly<Record<ResearchLinkAction, ResearchAc
     // yes; talking a house over (`do=chat`, spec 145 T2) the agent's chat on a yes; taking one's own research over
     // (`do=import`) only asks for its files there — `researchLinkMark` refines it.
     house: 'agent',
+    // A question about Strom itself (spec 099): the agent answers in the terminal, only advises and changes nothing.
+    ask: 'agent',
 };
 
 /** What a link asks of the research besides its action (the `do=` of a task, a conflict, an experiment, a fix). */
@@ -467,6 +469,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // The terminal for a person, the research's settings and approvals: only on the computer.
     open: false, review: false, research: false, new: false, update: false, sessions: false,
     story: false, 'sync-undo': false, setup: false, finish: false, archive: false, seal: false, experiment: false,
+    // Asking the agent about Strom (spec 099, state F): never from a device, `agent.start` or not.
+    ask: false,
     doctor: false, 'history-kinds': false, 'history-align': false, 'run-limit': false, runs: false,
     // Settings and what the computer alone decides (spec 157, class a; the gateway refuses them): the houses' history
     // by itself, the tree's mode outside the lines. Not yet a device's (spec 157 P2): a file or a book's images
@@ -522,7 +526,8 @@ export function researchDeviceAllows(action: ResearchDeviceAction): boolean {
 export function researchDeviceLinkAllows(action: ResearchLinkAction, p: ResearchLinkMarkParams = {}): boolean {
     if (inShowcase()) return researchShowcaseShown(showcaseActionOfLink(action, p)) !== 'hide';
     if (!deviceState) return true;
-    if (refusedOnDevice.has(action)) return false;
+    // Asking about Strom (spec 099) stays on the computer, though it is the agent's.
+    if (action === 'ask' || refusedOnDevice.has(action)) return false;
     const rule = DEVICE_ALLOWS[action];
     // The agent's link: `agent.start`, and what else its action needs (the houses: `device.houses`, spec 157).
     if (computerLinkMark(action, p) === 'agent') {
@@ -704,7 +709,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     'run-limit': 'hide', runs: 'hide', task: 'hide', places: 'hide', history: 'hide', fixes: 'hide', 'direction-work': 'hide',
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
-    'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
+    'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide', ask: 'hide',
     'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
     devices: 'hide', 'research-tools': 'hide',
@@ -1044,9 +1049,29 @@ const REVIEW_SCOPES: readonly string[] = ['person', 'family', 'line'];
 export type ResearchDirection = 'ancestors' | 'descendants';
 const DIRECTIONS: readonly string[] = ['ancestors', 'descendants'];
 
-/** Parameters of a strom-research:// link (only ids and fixed values — never names or free text). */
+/** Where in the app a question about Strom comes from (`ask`, spec 099): the research's own fixed words. */
+export const RESEARCH_ASK_FROM = ['error', 'dialog', 'doc', 'help', 'tree', 'research', 'settings', 'waiting', 'menu'] as const;
+export type ResearchAskFrom = (typeof RESEARCH_ASK_FROM)[number];
+
+/** The first version of the research that answers questions about Strom (its feature `ask`). */
+export const RESEARCH_ASK_SINCE = '1.40.0';
+
+/** The most characters of a question an `ask` link carries (the research's own limit). */
+export const RESEARCH_ASK_MAX = 300;
+/** … and the most it takes in the link: the research refuses a link over 2048 characters, the rest of it takes at most some 290. */
+export const RESEARCH_ASK_ENCODED_MAX = 1700;
+
+/**
+ * Parameters of a strom-research:// link (ids and fixed values, never names or free text; the exceptions are what a
+ * person typed for the research: a search of its files, the question about Strom).
+ */
 export interface ResearchLinkParams {
     tree: string;
+    /** `ask`: where the question comes from, the app's version, a message's code, the question. */
+    askFrom?: ResearchAskFrom;
+    app?: string;
+    error?: string;
+    q?: string;
     source?: string;
     clip?: string;
     person?: string;
@@ -1318,6 +1343,45 @@ export function researchNewName(name: string | undefined): string {
     return graphemes(line).slice(0, RESEARCH_NEW_NAME_MAX).join('').trim();
 }
 
+/** A message's code an `ask` link carries: lower case, a dot or a dash inside; anything else null (left out). */
+export function askErrorCode(code: string | null | undefined): string | null {
+    return code && code.length <= 80 && /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/.test(code) ? code : null;
+}
+
+/** A question as one line: NFC, control and format characters (but the joiners ZWJ/ZWNJ) and halves of a character are spaces. */
+function askLine(q: string | null | undefined): string {
+    return (q ?? '').normalize('NFC')
+        .replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, (c) => (c === '\u200c' || c === '\u200d' ? c : ' '))
+        .replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * What was searched for as the question of an `ask` link, exactly as it leaves (the research cleans it the same way):
+ * one line, at most 300 characters (UTF-16 units; fewer where the link would grow over what the research takes, e.g. in
+ * Chinese) and never a part of a character as a person sees it; under 2 characters null (no question).
+ */
+export function askQuestion(q: string | null | undefined): string | null {
+    const line = askLine(q);
+    if (line.length < 2) return null;
+    let out = '';
+    let encoded = 0;
+    for (const g of graphemes(line)) {
+        encoded += encodeURIComponent(g).length;
+        if (out.length + g.length > RESEARCH_ASK_MAX || encoded > RESEARCH_ASK_ENCODED_MAX) break;
+        out += g;
+    }
+    return out.trim() || null;
+}
+
+/** Whether `askQuestion` leaves a part of the search out. */
+export function askQuestionCut(q: string | null | undefined): boolean {
+    const line = askLine(q);
+    return line.length >= 2 && line !== askQuestion(q);
+}
+
+/** The app's version as an `ask` link may carry it (the research's own shape). */
+const ASK_APP_RE = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?(?:\+[0-9A-Za-z.-]{1,40})?$/;
+
 /** "Start research with this tree": the one link without a tree (the research makes one). */
 export function researchNewUrl(token: string, browser?: string, file?: string, scheme: string = DEFAULT_RESEARCH_SCHEME, name?: string): string | null {
     const app = researchAdoptToken(token);
@@ -1363,6 +1427,15 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
         case 'seal':
         case 'doctor':
             return base;
+        case 'ask': {
+            // spec 099: where from and the app's version, a message's code when it is one, the question when there is any.
+            if (!p.askFrom || !(RESEARCH_ASK_FROM as readonly string[]).includes(p.askFrom)) return null;
+            if (!p.app || !ASK_APP_RE.test(p.app)) return null;
+            const error = askErrorCode(p.error);
+            const q = askQuestion(p.q);
+            return `${base}&from=${p.askFrom}&app=${encodeURIComponent(p.app)}`
+                + (error ? `&error=${error}` : '') + (q ? `&q=${encodeURIComponent(q)}` : '');
+        }
         case 'live':
             // spec 064: the fixed `do=start` only (the bridge starts quietly); anything else is the link as it was.
             if (p.liveDo === undefined) return base;
@@ -1603,6 +1676,7 @@ export function houseChatLink(tree: string, house: string, scheme: string = DEFA
 
 /** Each action's query words and the parameter of `researchSchemeUrl` each one comes from (`tree` aside). */
 const LINK_QUERY_PARAMS: Partial<Record<ResearchLinkAction, Readonly<Record<string, keyof ResearchLinkParams>>>> = {
+    ask: { from: 'askFrom', app: 'app', error: 'error', q: 'q' },
     live: { do: 'liveDo' },
     excerpt: { source: 'source', clip: 'clip' },
     chat: { research: 'research', person: 'person' },

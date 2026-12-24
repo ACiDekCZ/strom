@@ -282,3 +282,16 @@ export const STROM_DATA_VERSION = 33;
  */
 declare const __APP_VERSION__: string | undefined;
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.42.0-beta.2';
+
+/** Version numbers compared part by part; "-beta.N" and the like are left out. */
+export function versionOlder(have: string, need: string): boolean {
+    const parts = (v: string): number[] => v.replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+    const a = parts(have);
+    const b = parts(need);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        const x = a[i] ?? 0;
+        const y = b[i] ?? 0;
+        if (x !== y) return x < y;
+    }
+    return false;
+}
