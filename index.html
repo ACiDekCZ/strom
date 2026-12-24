@@ -39637,6 +39637,12 @@
         .materials-window .mw-selbar button.secondary { background: transparent; color: var(--bg); border: 1px solid var(--text-light); }
         .materials-window .mw-selbar .link-button { color: var(--bg); font-size: 13px; padding: 4px 0; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .materials-window .mw-selbar [aria-disabled="true"] { opacity: 0.5; cursor: default; }
+        /* A narrow tablet with the longest words (199 §10): the count and Clear selection on two lines instead of an ellipsis. */
+        @media (min-width: 641px) and (max-width: 900px) {
+            .mw-selbar { gap: 8px; padding: 0 16px; } .materials-window .mw-selbtn { padding: 7px 12px; }
+            .mw-selcount { white-space: normal; line-height: 1.2; }
+            .materials-window .mw-selbar .mw-selclear { white-space: normal; line-height: 1.2; }
+        }
         .mw-pop {
             position: fixed; z-index: 210; min-width: 220px; max-width: calc(100vw - 16px); max-height: min(70vh, 480px); overflow: auto;
             box-sizing: border-box; padding: 6px; background: var(--card-bg); color: var(--text); border: 1px solid var(--border);
@@ -40539,6 +40545,26 @@
         .mdlg-sort-text:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
         .mdlg-sort-note { padding: 8px 12px; background: var(--surface-2); border-radius: var(--r-md); color: var(--text-light); }
         .mdlg-sort-note.is-warn { background: var(--warning-soft); color: var(--warning-text); }
+        /* Spec 199: what the agent does (two options, the last one on locked), Same next time, what is known in one row. */
+        .mdlg-sort-what { gap: 6px; }
+        /* On a small notebook (1366 × 768) everything over the footer without scrolling: the previews in one row, tighter gaps. */
+        .mdlg--sort:has(.mdlg-sort-what) .mdlg-body { gap: 10px; padding-top: 6px; padding-bottom: 10px; }
+        .mdlg--sort:has(.mdlg-sort-what) .mdlg-sort-previews { flex-wrap: nowrap; }
+        .mdlg--sort:has(.mdlg-sort-what) .mdlg-sort-preview { flex: 0 1 48px; min-width: 0; width: 48px; height: auto; aspect-ratio: 1; }
+        .mdlg--sort:has(.mdlg-sort-what) .mdlg-sort-more { flex: none; white-space: nowrap; }
+        .mdlg-sort-option { padding: 8px 12px; }
+        .mdlg-sort-option .mdlg-check-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .mdlg-sort-option b { font-weight: 600; color: var(--text-light); }
+        .mdlg-sort-option:has(input[aria-disabled="true"]), .mdlg-sort-option:has(input:disabled) { cursor: default; }
+        .mdlg-sort-option:has(input:disabled) { color: var(--text-faint); }
+        .mdlg-checkline { display: flex; gap: 8px; align-items: center; min-height: 28px; font-size: 13px; color: var(--text-light); cursor: pointer; }
+        .mdlg-checkline input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); flex: none; }
+        .mdlg-checkline[hidden], .mdlg-text[hidden], .mdlg-sort-previews[hidden] { display: none; }
+        .mdlg-sort-know-opt { font-weight: 400; color: var(--text-faint); }
+        .mdlg-sort-text[rows="1"] { min-height: 48px; }
+        /* Narrow, its example takes two rows. */
+        @media (max-width: 640px) { .mdlg-sort-text[rows="1"] { min-height: 60px; } }
+        @media (pointer: coarse) { .mdlg-checkline { min-height: 44px; } }
         .mdlg-warn-text { margin: 0; }
         /* A task for the agent (spec 173 U4): its dialog, its overview of changes and undo, its rows in the queue, its tags. */
         .mdlg--task { width: 600px; }

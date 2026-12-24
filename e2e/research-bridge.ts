@@ -2678,6 +2678,8 @@ export interface FakeMaterialFile {
     /** Frames of people and houses on the picture (spec 188, `material.regions`) and their version (12 hex). */
     regions?: Record<string, unknown>[];
     regionsVersion?: string;
+    /** People and houses were looked for on it (`material.sort.what`, spec 199), frames found or not. */
+    regionsLooked?: string;
     /** Its "Find people and houses" (spec 188 §5, `material.regions.find`): the task and its state. */
     regionsFind?: { task: string; state: 'queued' | 'running' | 'done' | 'dropped'; ahead?: number; at: string };
     /** The tasks for the agent it is attached to (spec 173 U4, `task.instruction`). */
@@ -2756,7 +2758,7 @@ export interface FakeMaterial {
     /** Every `POST /material/sort/<id>/decided` body with its sorting (`sort`; only with `material.decided`, spec 147 K2). */
     decisions?: Record<string, unknown>[];
     /** The sortings, by id; a new one starts `working` (or `done` with `sortDoneAt` 0). */
-    sortJobs?: Map<string, { id: string; state: string; files: string[]; at: string; polls: number; proposals?: unknown[]; reason?: string; filesDone?: number; unproposed?: unknown[]; run?: string; part?: number; parts?: number }>;
+    sortJobs?: Map<string, { id: string; state: string; files: string[]; at: string; polls: number; proposals?: unknown[]; reason?: string; filesDone?: number; unproposed?: unknown[]; run?: string; part?: number; parts?: number; what?: string[] }>;
     /**
      * Runs of batches (`material.sortRun`, spec 102 §3): `POST /material/sort` with 51–1500 files; each batch of 50
      * is a sorting of `sortJobs`. Each GET of the run moves it one step: the next batch starts (12 files judged),
@@ -2998,6 +3000,11 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
                 return { status: 503, body: { error: 'not ready', code: 'sort.not-ready', text: 'not ready', params: { why: 'agent-busy' } }, headers: { 'retry-after': '30' } };
             }
             if (m.sortRefuse) return refusal(429, m.sortRefuse);
+            // What the agent does (spec 199): said back always; anything but data and regions is refused.
+            const whatOn = features.includes('material.sort.what');
+            const asked = body.what === undefined ? ['data'] : body.what;
+            if (whatOn && (!Array.isArray(asked) || !asked.length || asked.some(x => x !== 'data' && x !== 'regions'))) return refusal(400, 'material.body', { field: 'what' });
+            const what = whatOn ? { what: ['data', 'regions'].filter(x => (asked as string[]).includes(x)) } : {};
             const files = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : [];
             const most = features.includes('material.sortRun') ? 1500 : 50;
             if (!files.length || files.length > most || files.some(f => !m.files.some(x => x.id === f))) return refusal(400, 'sort.ids');
@@ -3008,14 +3015,14 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
                 const parts: string[] = [];
                 const n = Math.ceil(files.length / 50);
                 for (let k = 0; k < n; k++) {
-                    const part = { id: `sort-20261117120000-${String(jobs.size + 1).padStart(4, '0')}`, state: 'queued', files: files.slice(k * 50, k * 50 + 50), at: '2026-11-17T12:00:00Z', polls: 0, run: runId, part: k + 1, parts: n };
+                    const part = { id: `sort-20261117120000-${String(jobs.size + 1).padStart(4, '0')}`, state: 'queued', files: files.slice(k * 50, k * 50 + 50), at: '2026-11-17T12:00:00Z', polls: 0, run: runId, part: k + 1, parts: n, ...what };
                     jobs.set(part.id, part);
                     parts.push(part.id);
                 }
                 runs.set(runId, { id: runId, parts });
                 return { status: 202, body: { id: parts[0], state: 'queued', run: runId, parts } };
             }
-            const job = { id: `sort-20261117120000-${String(jobs.size + 1).padStart(4, '0')}`, state: m.sortDoneAt === 0 ? 'done' : 'queued', files, at: '2026-11-17T12:00:00Z', polls: 0 };
+            const job = { id: `sort-20261117120000-${String(jobs.size + 1).padStart(4, '0')}`, state: m.sortDoneAt === 0 ? 'done' : 'queued', files, at: '2026-11-17T12:00:00Z', polls: 0, ...what };
             jobs.set(job.id, job);
             return { status: 202, body: { id: job.id, state: job.state } };
         }

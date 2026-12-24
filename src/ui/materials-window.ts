@@ -57,7 +57,7 @@ import {
 } from './materials-ui.js';
 import { uiModule } from './module.js';
 import type { SortStripView } from './material-sort-ui.js';
-import { sortLeftDecided, sortWanted, type SortStripState } from '../material-sort.js';
+import { sortFramesWanted, sortLeftDecided, sortWanted, type SortStripState } from '../material-sort.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
@@ -266,10 +266,10 @@ interface Win {
     /** A batch just added here (its file count): state A says "N files added" (spec 102 §1, §8). */
     sortAdded: number;
     /**
-     * "Task for the agent…" moved into the bar's ⋯ (spec 173 U4 §1): measured after drawing, kept for the
-     * window's width and language (`key`), so the bar does not jump back and forth.
+     * How many of SEL_AWAY moved into the bar's ⋯ (spec 173 U4 §1, 199 §10): measured after drawing, kept for
+     * the window's width and language (`key`), so the bar does not jump back and forth.
      */
-    taskFit?: { key: string; menu: boolean };
+    selFit?: { key: string; away: number };
 }
 
 interface SelAction {
@@ -284,6 +284,9 @@ interface SelAction {
 function capsKey(caps: MaterialCaps, base: string | null): string {
     return `${caps.list}|${caps.assign}|${caps.thumb}|${!!caps.thumbKinds}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${!!caps.sortWhat}|${!!caps.saveRegions}|${base ?? ''}`;
 }
+
+/** The selection bar's actions that go to its ⋯ when the bar runs over its row, in this order (199 §10). */
+const SEL_AWAY = ['sel-task', 'sel-date', 'sel-kind', 'sel-title'];
 
 let win: Win | null = null;
 let generation = 0;
@@ -1651,7 +1654,7 @@ export const materialsWindowMethods = uiModule({
         const whole = this.mwWholeTarget();
         const acts = this.mwSelActions(items);
         const fitKey = `${innerWidth(w.scroller)}|${getCurrentLanguage()}`;
-        if (w.taskFit?.key !== fitKey) w.taskFit = { key: fitKey, menu: false };
+        if (w.selFit?.key !== fitKey) w.selFit = { key: fitKey, away: 0 };
         const inline = this.mwSelInline();
         const shown = inline.map(id => acts.find(a => a.id === id)).filter((a): a is SelAction => !!a);
         const more = acts.filter(a => !inline.includes(a.id));
@@ -1667,18 +1670,18 @@ export const materialsWindowMethods = uiModule({
             <button type="button" class="link-button mw-selclear" data-mw="sel-clear">${esc(m.clearSelection)}</button>`);
         // On a phone held sideways the bar is one row: the content keeps its height free below.
         w.scroller.style.paddingBottom = '';
-        // "Task for the agent…" in the bar only while the bar fits in its row, the count and "Clear selection" whole (§1).
-        if (shown.some(a => a.id === 'sel-task') && this.mwSelBarOverflows(bar)) {
-            w.taskFit = { key: fitKey, menu: true };
+        // The bar fits in its row, the count and "Clear selection" whole: the actions of SEL_AWAY go to ⋯ one by one until it does.
+        if (!media(MQ_MOBILE) && shown.some(a => SEL_AWAY.includes(a.id)) && this.mwSelBarOverflows(bar)) {
+            w.selFit = { key: fitKey, away: (w.selFit?.away ?? 0) + 1 };
             this.mwSelectionChanged(false);
         }
     },
 
-    /** The selection bar's own actions (the rest in its ⋯): a phone's three; wider, "Task for the agent…" while it fits. */
+    /** The selection bar's own actions (the rest in its ⋯): a phone's three; wider, those of SEL_AWAY while they fit. */
     mwSelInline(): string[] {
         if (media(MQ_MOBILE)) return ['sel-attach', 'sel-title', 'sel-review'];
-        const inline = ['sel-review', 'sel-attach', 'sel-title', 'sel-kind', 'sel-date', 'sel-sort'];
-        return win?.taskFit?.menu ? inline : [...inline, 'sel-task'];
+        const away = SEL_AWAY.slice(0, win?.selFit?.away ?? 0);
+        return ['sel-review', 'sel-attach', 'sel-title', 'sel-kind', 'sel-date', 'sel-sort', 'sel-task'].filter(id => !away.includes(id));
     },
 
     /** The bar runs over its row: the actions past its edge, or the count or "Clear selection" cut short. */
@@ -2083,7 +2086,9 @@ export const materialsWindowMethods = uiModule({
         }
         // Sort with the agent over the batch's files without a title or a person (spec 102 §1: the batch's strip went).
         const gate = this.materialSortGate();
-        if (!folder && (gate === 'on' || gate === 'offRun') && (group.pending || group.items.some(sortWanted))) {
+        // Told what to do (199), the agent also goes over sorted photos that have no frames yet.
+        const whatOn = this.materialSortWhatOn(ctx);
+        if (!folder && (gate === 'on' || gate === 'offRun') && (group.pending || group.items.some(i => sortWanted(i) || (whatOn && sortFramesWanted(i))))) {
             rows.push({ id: 'sort', label: this.materialSortWords().sort, divider: rows.length > 0 });
         }
         if (ctx.caps.openLinks !== false) rows.push({ id: 'research', label: strings.batch.openInResearch, divider: rows.length > 0 });
