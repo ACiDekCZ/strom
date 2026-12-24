@@ -799,7 +799,8 @@ export const researchChangesMethods = uiModule({
         const gone = deletedThings(base, data);
         // A thing deleted at a person nothing else tells of has a row all the same.
         const rows = new Set<string>(list.map(ch => ch.personId));
-        const couples = new Set((diffOther(base, data)?.couples ?? []).map(ch => ch.partnershipId as string));
+        // The one comparison beyond the people, kept for the panel that asks for it next (1224: it was made twice).
+        const couples = new Set((this.researchOtherNow()?.couples ?? []).map(ch => ch.partnershipId as string));
         for (const id of deletedByRow(gone.filter(t => !t.coupleId || !couples.has(t.coupleId)), rows, data, base).keys()) {
             const p = rows.has(id) ? undefined : data.persons[id as PersonId];
             if (p) list.push({ personId: p.id, name: shownNameOrEmpty(p) || rowPersonName(p.id, data), kinds: ['other'] });

@@ -6,7 +6,7 @@
  * version names those that come back because the research kept them. Pure.
  */
 
-import { citedOnlyIn, pairEvents, sourceTitles } from './research-changes.js';
+import { citedOnlyIn, pairEvents, sameStable, sourceTitles } from './research-changes.js';
 import { isPrimaryName } from './model-values.js';
 import { placeKey, placePartnershipId, placePersonId, placeSourceId } from './media.js';
 import type { CoupleEvent, EventParticipant, LifeEvent, Partnership, PartnershipId, Person, PersonId, Source, StromData } from './types.js';
@@ -135,7 +135,8 @@ export function deletedThings(before: StromData, after: StromData): DeletedThing
         const own: Owner = { personId: a.id };
         const b = ap[a.id];
         if (!b) { add(own, 'person', nameOf(a)); continue; }
-        if (a !== b) {
+        // Most people did not change (the kept copy is read anew, so never the same object): nothing of them is gone.
+        if (!sameStable(a, b)) {
             const first = str(a.firstName) && !str(b.firstName) ? str(a.firstName) : '';
             const last = str(a.lastName) && !str(b.lastName) ? str(a.lastName) : '';
             if (first || last) add(own, 'name', [first, last].filter(Boolean).join(' '));
@@ -177,7 +178,7 @@ export function deletedThings(before: StromData, after: StromData): DeletedThing
             if (p1 && p2 && ap[a.person1Id] && ap[a.person2Id] && !again) add(own, 'partner', p2);
             continue;
         }
-        if (a === b) continue;
+        if (sameStable(a, b)) continue;
         emptied(own, 'marriageDate', a.startDate, b.startDate, { date: true });
         emptied(own, 'marriagePlace', a.startPlace, b.startPlace);
         emptied(own, 'marriageAddress', a.address, b.address);
@@ -198,7 +199,7 @@ export function deletedThings(before: StromData, after: StromData): DeletedThing
         const own: Owner = { sourceId: a.id };
         const b = as[a.id];
         if (!b) { add(own, 'source', str(a.title)); continue; }
-        if (a === b) continue;
+        if (sameStable(a, b)) continue;
         const fields: [DeletedField, keyof Source][] = [['sourceArchive', 'repository'], ['sourceCallNumber', 'callNumber'], ['sourceFolio', 'folio'],
             ['sourceImage', 'image'], ['sourceReference', 'reference'], ['sourceUrl', 'url'], ['sourceNote', 'note'], ['sourceTranscript', 'transcript']];
         for (const [f, k] of fields) emptied(own, f, a[k], b[k]);

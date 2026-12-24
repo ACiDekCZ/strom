@@ -70,7 +70,40 @@ export function stable(value: unknown): string {
     }) ?? '';
 }
 
-const differs = (a: unknown, b: unknown): boolean => stable(a) !== stable(b);
+/** What JSON makes of a value of its own: no function, no number that is not finite. */
+const jsonValue = (v: unknown): unknown =>
+    typeof v === 'number' ? (Number.isFinite(v) ? v : null) : typeof v === 'function' || typeof v === 'symbol' ? undefined : v;
+
+/**
+ * `stable(a) === stable(b)` without writing either (1224): a tree of thousands compares every person and couple at
+ * each opening of "What will be sent", nearly all of them the same. An array's undefined is null, an object's is
+ * no key, two images are the same by their length, all as `stable` has it.
+ */
+export function sameStable(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    const x = jsonValue(a), y = jsonValue(b);
+    if (x === y) return true;
+    if (typeof x === 'string' && typeof y === 'string') return (imageLengthMark(x, 256) ?? x) === (imageLengthMark(y, 256) ?? y);
+    if (!x || !y || typeof x !== 'object' || typeof y !== 'object') return false;
+    if (Array.isArray(x) || Array.isArray(y)) {
+        if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+        for (let i = 0; i < x.length; i++) if (!sameStable(jsonValue(x[i]) ?? null, jsonValue(y[i]) ?? null)) return false;
+        return true;
+    }
+    const p = x as Record<string, unknown>, q = y as Record<string, unknown>;
+    let keys = 0;
+    for (const k of Object.keys(p)) {
+        const v = jsonValue(p[k]);
+        if (v === undefined) continue;
+        keys++;
+        // Own keys only: a name like "constructor" is no key of the other.
+        if (!Object.prototype.hasOwnProperty.call(q, k) || !sameStable(v, q[k])) return false;
+    }
+    for (const k of Object.keys(q)) if (jsonValue(q[k]) !== undefined) keys--;
+    return keys === 0;
+}
+
+const differs = (a: unknown, b: unknown): boolean => !sameStable(a, b);
 
 /**
  * A fact confirmed or a confirmation taken back between the two (what goes
@@ -250,7 +283,7 @@ export function diffByPerson(base: StromData, current: StromData): PersonChange[
         }
         // Most people did not change: one comparison of the whole record, not one per field.
         const files = filesOf(p.id);
-        if (stable(before) === stable(p) && stable(files.before) === stable(files.after)) continue;
+        if (sameStable(before, p) && sameStable(files.before, files.after)) continue;
         const detail: PersonFileDetail = {};
         const kinds = personKinds(before, p, files, detail);
         if (kinds.size) kinds.forEach(k => touch(p.id, fullName(p)).add(k));
@@ -270,7 +303,7 @@ export function diffByPerson(base: StromData, current: StromData): PersonChange[
     for (const id of new Set([...Object.keys(bu), ...Object.keys(cu)])) {
         const a = bu[id];
         const b = cu[id];
-        if (a && b && stable(a) === stable(b)) continue;
+        if (a && b && sameStable(a, b)) continue;
         const kinds = new Set<ChangeKind>();
         if (!a || !b) {
             // A family of one parent and a "?" stand-in with children is no marriage (the GEDCOM
@@ -521,7 +554,7 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
             const u = (b ?? a)!;
             const d = b ? current : base;
             if (u.childIds.length > 0 && (isPurePlaceholder(d, u.person1Id) || isPurePlaceholder(d, u.person2Id))) kinds.add('singleParent');
-        } else if (stable(a) !== stable(b)) {
+        } else if (differs(a, b)) {
             const sameSet = a.childIds.length === b.childIds.length && a.childIds.every(c => b.childIds.includes(c));
             if (sameSet && a.childIds.some((c, i) => b.childIds[i] !== c)) kinds.add('childOrder');
             // The main relationship is the app's setting, never a change to send (K077): no 'mainMarriage' any more
@@ -1370,6 +1403,8 @@ export function pairEvents(here: readonly LifeEvent[], there: readonly LifeEvent
     const out = new Map<LifeEvent, LifeEvent>();
     const left = new Set(there);
     const take = (key: (e: LifeEvent) => string): void => {
+        // All paired already (an event nobody changed pairs by its id): no key of the rest is made (a tree of thousands).
+        if (!left.size || out.size === here.length) return;
         const byKey = new Map<string, LifeEvent[]>();
         for (const t of left) {
             const k = key(t);
@@ -1388,6 +1423,7 @@ export function pairEvents(here: readonly LifeEvent[], there: readonly LifeEvent
     take(e => `id\u0000${e.id}`);
     take(e => [...kind(e), e.date, e.place, e.note, e.address].map(str).join('\u0000'));
     take(e => [...kind(e), e.date].map(str).join('\u0000'));
+    if (!left.size || out.size === here.length) return out;
     // One of a type left on each side: the same event, its values changed.
     const restHere = here.filter(h => !out.has(h));
     for (const h of restHere) {
@@ -1437,7 +1473,7 @@ export function diffValues(here: StromData, there: StromData): ValueDiff {
             continue;
         }
         // A person the same apart from a page of a record cited (kept on the record): its citation row still.
-        if (stable(h) === stable(t) && ![...personSourceIds(h), ...(h.events ?? []).flatMap(e => e.sourceIds ?? [])]
+        if (sameStable(h, t) && ![...personSourceIds(h), ...(h.events ?? []).flatMap(e => e.sourceIds ?? [])]
             .some(id => pageMoved(id, hs, ts))) continue;
         const open = openConflictFacts(t);
         field(h, 'name', fullName(h) === '?' ? '' : titledName(h), fullName(t) === '?' ? '' : titledName(t),
