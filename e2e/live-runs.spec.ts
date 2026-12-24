@@ -700,6 +700,8 @@ test.describe('the most agents at once (spec 126 U10 §5)', () => {
                     .filter(n => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0 && getComputedStyle(n).overflowX === 'visible' && getComputedStyle(n).display !== 'inline')
                     .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`))).toEqual([]);
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+                // The colours have a transition: read and pictured once it is over.
+                await page.evaluate(() => Promise.all(document.getAnimations().filter(x => x instanceof CSSTransition).map(x => x.finished.catch(() => undefined))));
                 if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/agentu-najednou-de-${width}-${scheme}.png` });
             }
         });
