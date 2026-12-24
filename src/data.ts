@@ -888,6 +888,27 @@ class DataManagerClass {
     }
 
     /**
+     * The yearly anniversaries of deaths, as they show now: as chosen in Settings; never chosen, a file read
+     * in view mode shows them as its author had them (the envelope's `anniversaries`), everything else not.
+     */
+    showsDeathAnniversaries(): boolean {
+        if (!SettingsManager.hasDeathAnniversaries() && this.isBrowseFromFile() && this.currentTreeId === null) {
+            return this.embeddedEnvelope?.anniversaries?.deaths === true;
+        }
+        return SettingsManager.isDeathAnniversariesEnabled();
+    }
+
+    /**
+     * What the device remembers of the anniversaries belongs to (the card shown today, the list looked at): the open
+     * tree; in a file read in view mode the file (its export id) and its tree shown. Null: neither, nothing is shown.
+     */
+    anniversariesKey(): string | null {
+        if (!this.viewMode) return this.currentTreeId;
+        const id = this.isBrowseFromFile() ? this.embeddedEnvelope?.exportId : null;
+        return id ? `file-${id}${this.activeEmbeddedTreeId ? `-${this.activeEmbeddedTreeId}` : ''}` : null;
+    }
+
+    /**
      * The person chose how names show in Settings (spec 166 C23): that field
      * follows Settings from now on in every tree, the open file's included.
      */

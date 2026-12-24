@@ -15,7 +15,7 @@ import { PersonId, Person, StromData, TreeId } from '../types.js';
 import { TreeManager } from '../tree-manager.js';
 import { getTreesDataForMatching } from '../cross-tree.js';
 import {
-    upcomingAnniversaries, onThisDay, Anniversary, OnThisDayEvent,
+    upcomingAnniversaries, onThisDay, withoutShielded, Anniversary, OnThisDayEvent,
     anniversaryDotLit, anniversaryListFingerprint, localDayKey, AnniversariesSeen,
 } from '../anniversaries.js';
 import { uiModule } from './module.js';
@@ -33,10 +33,39 @@ function seenKey(treeId: string): string {
     return `strom-ann-seen-${treeId}`;
 }
 
+/** Where it is kept: localStorage, else sessionStorage (a file:// page may refuse the first). */
+const STORES: readonly (() => Storage)[] = [() => localStorage, () => sessionStorage];
+
+function readStored(key: string): string | null {
+    for (const get of STORES) {
+        try {
+            const v = get().getItem(key);
+            if (v !== null) return v;
+        } catch { /* refused: the next one */ }
+    }
+    return null;
+}
+
+/** Kept in the first store that takes it; in none: asked again at the next opening. */
+function writeStored(key: string, value: string): void {
+    for (const get of STORES) {
+        try { get().setItem(key, value); return; } catch { /* refused: the next one */ }
+    }
+}
+
+/** The key of the card shown today for a tree (or a file, DataManager.anniversariesKey). */
+function shownKey(owner: string, today: Date): string {
+    return `strom-otd-${owner}-${today.toISOString().slice(0, 10)}`;
+}
+
+/** How often a card waiting for the file's introduction looks again. */
+const FILE_CARD_RETRY_MS = 700;
+let fileCardTimer: ReturnType<typeof setTimeout> | null = null;
+
 function readSeen(treeId: string | null): AnniversariesSeen | null {
     if (!treeId) return null;
     try {
-        const raw = localStorage.getItem(seenKey(treeId));
+        const raw = readStored(seenKey(treeId));
         if (!raw) return null;
         const v = JSON.parse(raw) as Partial<AnniversariesSeen>;
         return typeof v.day === 'string' && typeof v.list === 'string' ? { day: v.day, list: v.list } : null;
@@ -67,9 +96,9 @@ export function releaseAnniversaryCount(after: () => void): void {
 function soonAnniversaries(today: Date): readonly Anniversary[] {
     // The menu's count and dot ask on every refresh: worked out once per day,
     // setting and state of the tree, not over the whole tree each time (spec 160 U2).
-    const deaths = SettingsManager.isDeathAnniversariesEnabled();
+    const deaths = DataManager.showsDeathAnniversaries();
     return DataManager.derived('soon-anniversaries', `${localDayKey(today)}|${deaths}`,
-        data => upcomingAnniversaries(data, today, ANNIVERSARY_SOON_DAYS, deaths));
+        data => withoutShielded(upcomingAnniversaries(data, today, ANNIVERSARY_SOON_DAYS, deaths), DataManager.fileShielded()));
 }
 
 function personName(p?: Person): string {
@@ -149,7 +178,8 @@ export const anniversariesUiMethods = uiModule({
         if (!modal || !list) return;
 
         const data = DataManager.getData();
-        const items = upcomingAnniversaries(data, new Date(), ANNIVERSARY_LIST_DAYS, SettingsManager.isDeathAnniversariesEnabled());
+        const items = withoutShielded(
+            upcomingAnniversaries(data, new Date(), ANNIVERSARY_LIST_DAYS, DataManager.showsDeathAnniversaries()), DataManager.fileShielded());
         const a = strings.anniversaries;
 
         // The menu counts the next ANNIVERSARY_SOON_DAYS only, the list reaches
@@ -216,23 +246,27 @@ export const anniversariesUiMethods = uiModule({
 
     /**
      * Show the "on this day" card once per tree per calendar day. Called after
-     * the first render (idle) so it never delays startup.
+     * the first render (idle) so it never delays startup. A file read in view
+     * mode (a gift) shows it the same, once its introduction and dedication,
+     * or anything else open over the tree, are closed.
      */
     async maybeShowOnThisDay(): Promise<void> {
         if (!SettingsManager.isOnThisDayEnabled()) return;
+        const owner = DataManager.anniversariesKey();
+        if (!owner) return;
         const treeId = DataManager.getCurrentTreeId();
-        if (!treeId || DataManager.isViewMode()) return;
 
         const today = new Date();
-        const key = `strom-otd-${treeId}-${today.toISOString().slice(0, 10)}`;
-        if (localStorage.getItem(key) === '1') return;
+        const key = shownKey(owner, today);
+        if (readStored(key) === '1') return;
 
         // The open tree first; the other visible trees only when asked for
         // (read from the cross-tree cache: people without their images).
         let found: { ev: OnThisDayEvent; data: StromData; otherTree?: { id: TreeId; name: string } } | null = null;
-        const own = onThisDay(DataManager.getData(), today);
+        const own = withoutShielded(onThisDay(DataManager.getData(), today), DataManager.fileShielded());
         if (own.length > 0) found = { ev: own[0], data: DataManager.getData() };
-        else if (SettingsManager.isOnThisDayAllTrees()) {
+        // A file shows its own tree only, not those its reader has in this browser.
+        else if (treeId && SettingsManager.isOnThisDayAllTrees()) {
             const trees = await getTreesDataForMatching(TreeManager).catch(() => null);
             for (const [id, tree] of trees ?? []) {
                 if (id === treeId) continue;
@@ -245,6 +279,11 @@ export const anniversariesUiMethods = uiModule({
             if (DataManager.getCurrentTreeId() !== treeId) return;
         }
         if (!found) return;
+        if (DataManager.isViewMode() && this.isFileCardHeld()) {
+            if (fileCardTimer) clearTimeout(fileCardTimer);
+            fileCardTimer = setTimeout(() => { fileCardTimer = null; void this.maybeShowOnThisDay(); }, FILE_CARD_RETRY_MS);
+            return;
+        }
 
         const card = document.getElementById('otd-card');
         const textEl = document.getElementById('otd-text');
@@ -262,7 +301,17 @@ export const anniversariesUiMethods = uiModule({
         card.classList.add('active');
         watchOnThisDay(card);
         // Mark shown for today regardless of whether the user interacts.
-        localStorage.setItem(key, '1');
+        writeStored(key, '1');
+    },
+
+    /** The file's introduction, a dialog, a menu or a tour is open: the "on this day" card waits for its end. */
+    isFileCardHeld(): boolean {
+        return this.dialogStack.length > 0
+            || !!this.bottomSheet
+            || !!this.contextMenu
+            || this.tourActive
+            || this.isAlertTourOn()
+            || !!document.querySelector('.modal-overlay.active, .tour-offer, .actions-menu-dropdown.active');
     },
 
     /** Localized "on this day" sentence (gender-aware verb in Czech). */
@@ -287,9 +336,7 @@ export const anniversariesUiMethods = uiModule({
         // An anniversary from another tree: open that tree first (its own card
         // would only repeat this one, so it counts as shown today).
         if (treeId && treeId !== DataManager.getCurrentTreeId()) {
-            try {
-                localStorage.setItem(`strom-otd-${treeId}-${new Date().toISOString().slice(0, 10)}`, '1');
-            } catch { /* no storage */ }
+            writeStored(shownKey(treeId, new Date()), '1');
             await this.switchToTree(treeId);
         }
         if (DataManager.getPerson(personId as PersonId)) TreeRenderer.setFocus(personId as PersonId);
@@ -304,7 +351,7 @@ export const anniversariesUiMethods = uiModule({
 
     /** Count of anniversaries within ANNIVERSARY_SOON_DAYS, for the menu badge (0 = none). */
     anniversaryBadgeCount(): number {
-        if (DataManager.isViewMode() || countHeld) return 0;
+        if (countHeld || !DataManager.anniversariesKey()) return 0;
         return soonAnniversaries(new Date()).length;
     },
 
@@ -314,20 +361,19 @@ export const anniversariesUiMethods = uiModule({
      * count on the Anniversaries row does not depend on it.
      */
     anniversaryDotLit(): boolean {
-        if (DataManager.isViewMode() || countHeld) return false;
+        const owner = DataManager.anniversariesKey();
+        if (countHeld || !owner) return false;
         const today = new Date();
-        return anniversaryDotLit(soonAnniversaries(today), today, readSeen(DataManager.getCurrentTreeId()));
+        return anniversaryDotLit(soonAnniversaries(today), today, readSeen(owner));
     },
 
     /** Remember on this device what the list held when opened today (T51). */
     markAnniversariesSeen(): void {
-        const treeId = DataManager.getCurrentTreeId();
-        if (DataManager.isViewMode() || !treeId) return;
+        const owner = DataManager.anniversariesKey();
+        if (!owner) return;
         const today = new Date();
         const seen: AnniversariesSeen = { day: localDayKey(today), list: anniversaryListFingerprint(soonAnniversaries(today)) };
-        try {
-            localStorage.setItem(seenKey(treeId), JSON.stringify(seen));
-        } catch { /* no storage: the dot stays as before */ }
+        writeStored(seenKey(owner), JSON.stringify(seen));
     },
 
     /** What the menu badge's number means ("3 anniversaries in the next 7 days"): its tooltip and spoken name. */

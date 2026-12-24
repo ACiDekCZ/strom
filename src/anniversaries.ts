@@ -11,6 +11,14 @@ import { StromData } from './types.js';
 import { parseFlexDate } from './dates.js';
 import { isLivingPerson, inferBirthUpperBounds } from './privacy.js';
 
+/**
+ * Without the anniversaries of anyone in `shielded` (the living a file protects, DataManager.fileShielded), a couple's
+ * with either partner in it: neither their name nor a date shows.
+ */
+export function withoutShielded<T extends { personIds: string[] }>(items: T[], shielded: ReadonlySet<string> | null): T[] {
+    return shielded ? items.filter(i => !i.personIds.some(id => shielded.has(id))) : items;
+}
+
 export type AnniversaryType = 'birthday' | 'wedding' | 'birth-milestone' | 'death-milestone' | 'death';
 
 export interface Anniversary {

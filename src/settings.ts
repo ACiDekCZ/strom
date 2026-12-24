@@ -1073,6 +1073,11 @@ class SettingsManagerClass {
         return this.settings.deathAnniversaries === true;
     }
 
+    /** Whether the yearly death anniversaries were ever chosen here, on or off (a gift's own setting then yields). */
+    hasDeathAnniversaries(): boolean {
+        return this.settings.deathAnniversaries !== undefined;
+    }
+
     setDeathAnniversaries(enabled: boolean): void {
         this.settings.deathAnniversaries = enabled;
         this.save();

@@ -2864,6 +2864,12 @@ export interface EmbeddedDataEnvelope {
      * off) saved in the browser and ready to edit. Absent (older files): in view mode.
      */
     viewMode?: boolean;
+    /**
+     * Settings of the anniversaries as the gift's author had them when it was made: `deaths` the yearly
+     * anniversaries of deaths. The file shows them so until its reader chooses in Settings. Absent (older
+     * files, an HTML export): the reader's Settings alone.
+     */
+    anniversaries?: { deaths?: boolean };
     /** A gift package's app (1220): it opens with every ancestor shown, in the Family and the Fan view. */
     gift?: true;
     /**

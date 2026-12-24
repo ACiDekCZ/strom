@@ -1054,6 +1054,9 @@ export const treeManagementMethods = uiModule({
 
             // Center view on first person
             ZoomPan.centerOnFocusWithContext();
+            // "On this day" belongs to the tree left; this one has its own (once a day).
+            this.dismissOnThisDay();
+            void this.maybeShowOnThisDay();
         }
     },
 

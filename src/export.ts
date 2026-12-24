@@ -597,6 +597,8 @@ class AppExporterClass {
             viewMode: true,
             // Every ancestor shown at each opening (1220).
             gift: true,
+            // The yearly anniversaries of deaths as the author's app shows them, until the reader chooses.
+            anniversaries: { deaths: SettingsManager.isDeathAnniversariesEnabled() },
         };
         let baseline: (() => void) | null = null;
         if (opts.trackTreeId) {
