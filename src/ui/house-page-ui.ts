@@ -48,6 +48,7 @@ import { HOUSE_SAME_ID } from './house-same-ui.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { runBusy } from './busy.js';
 import { WEB_PICTURE_PARALLEL, WEB_PICTURE_TIMEOUT_MS, embedWebPictures, webPictureSources } from '../web-pictures.js';
+import { keepRedrawFocus } from './redraw-focus.js';
 import { mountHouseMap, resetHouseMapState } from './house-map-ui.js';
 import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures, storedPictureLookup } from '../house-stored-pictures.js';
 import { poolRefIds } from '../image-expand.js';
@@ -508,6 +509,7 @@ export const housePageMethods = uiModule({
         this.closeHousePageMenu(false);
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
         const top = scroller.scrollTop;
+        const restoreFocus = keepRedrawFocus(scroller);
         scroller.innerHTML = `<div class="pp-layout">${toc}${body}</div>`;
         scroller.scrollTop = top;
         if (menuOpen) {
@@ -522,6 +524,7 @@ export const housePageMethods = uiModule({
             onConfirm: () => { void this.saveHousePoint(house, null, 'confirmed'); },
             redraw: () => this.renderHousePage(),
         });
+        restoreFocus();
         if (page.editingName) this.startHouseNameEdit();
         // The section asked for, once the research's result drew it.
         const want = page.section ? scroller.querySelector<HTMLElement>(`#${housePageSectionId(page.section)}`) : null;

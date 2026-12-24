@@ -210,6 +210,9 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         await expect(out.locator('.hmap-out-t')).toHaveText('The house location is hidden by hand in outputs (HTML, book).');
         await expect(out.locator('[data-hp-act="hide-location"]')).toHaveText('Show location in outputs');
         await expect(out.locator('[data-hp-act="hide-location"]')).toBeFocused();
+        // The page drawn anew by itself (the research's state, a picture come) keeps the focus on the button.
+        await page.evaluate(() => window.Strom.UI.refreshHousePage());
+        await expect(out.locator('[data-hp-act="hide-location"]')).toBeFocused();
         expect(await page.evaluate(id => window.Strom.DataManager.getData().houses?.[id as never]?.hideLocation, OLD)).toBe(true);
 
         const html = await saveHousePage(page);

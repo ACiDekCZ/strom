@@ -269,6 +269,10 @@ test.describe('Houses: the research\'s state', () => {
         await expect(item).toHaveClass(/\bis-open\b/);
         await expect(item.locator('.research-overview__waiting-row')).toHaveAttribute('aria-expanded', 'true');
         await expect(item.locator('.research-overview__waiting-row')).toBeFocused();
+        // The next status draws the overview anew: the row keeps the focus.
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.renderResearchOverview());
+        await expect(item.locator('.research-overview__waiting-row')).toBeFocused();
         await expect(item).toBeInViewport();
         // Only that one opened: the others of its place stay closed.
         await expect(page.locator('#research-overview .research-overview__waiting-item.is-open')).toHaveCount(1);

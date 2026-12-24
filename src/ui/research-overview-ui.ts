@@ -2937,6 +2937,8 @@ export const researchOverviewMethods = uiModule({
         if (open) li.classList.add('is-open');
         const detailId = `ov-wait-${w.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
         const row = el('button', 'research-overview__waiting-row');
+        // The row keeps the focus over a redraw (keepKeyFocus): the research's status draws the overview at any moment.
+        row.dataset.focusKey = `waiting-row:${w.id}`;
         row.type = 'button';
         // The first row ↓ of the section's search reaches.
         row.dataset.row = '';
