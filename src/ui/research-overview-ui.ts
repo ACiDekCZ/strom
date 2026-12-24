@@ -101,7 +101,7 @@ import { deviceProgressSeenAt, deviceProgressSends, noteDeviceProgressSeen, rese
 import { PREF_KEYS, PrefKey, SectionPref, prefKeyOfOverview, overviewKeyOf, sectionOrder, sectionPrefs, setSectionPref, topPrefs, topTileShown } from './live-section-prefs.js';
 import { OverviewSourceKind, afterTurnOnKeys, skeletonLines } from '../research-overview-source.js';
 import { overviewSectionLabel, sectionTitle } from './live-section-edit.js';
-import { helpMark } from './help-mark.js';
+import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import { keepSectionControlFocus } from './live-section-edit-ui.js';
 import { joinAnd } from '../strings.js';
 import { canOpenWindows, openInNewWindow } from '../windows/window-open.js';
@@ -1045,6 +1045,7 @@ export const researchOverviewMethods = uiModule({
         queueMicrotask(keepSuggestFocus());
         queueMicrotask(keepAnswerFocus());
         queueMicrotask(keepKeyFocus());
+        queueMicrotask(keepHelpMarkFocus());
         queueMicrotask(keepChoiceOpen);
         queueMicrotask(keepSectionControlFocus());
         queueMicrotask(keepQueueLoadFocus());

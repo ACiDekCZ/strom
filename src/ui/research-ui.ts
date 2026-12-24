@@ -46,7 +46,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { researchHypothesisLogLine } from '../research-hypotheses.js';
 import { sessionTone } from '../live-follow-targets.js';
 import { hasFollowPrefs, resetFollowPrefs, restoreFollowPrefs } from '../live-follow-prefs.js';
-import { helpMark } from './help-mark.js';
+import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import type { HelpTopic } from '../help/topics.js';
 import { deletedSourcesToSend } from '../source-retract.js';
 import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '../types.js';
@@ -6440,6 +6440,7 @@ export const researchUiMethods = uiModule({
         this.readWorkingFamilies();
         queueMicrotask(keepLineFocus());
         queueMicrotask(keepSectionControlFocus());
+        queueMicrotask(keepHelpMarkFocus());
         queueMicrotask(focusQueueMoved);
         syncResearchCardInfo();
         // A selected line drops with the tree it was made in or the end of following.

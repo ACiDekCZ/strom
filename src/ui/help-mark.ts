@@ -11,7 +11,7 @@ import { strings } from '../strings.js';
 import { HELP_TOPICS, type HelpTopic } from '../help/topics.js';
 import { isHelpOpen, onHelpClose, openHelp } from './help-ui.js';
 
-/** The topic of the mark whose help is open (a redrawn heading's new mark shows it open too). */
+/** The topic of the mark whose help is open or still loading (a redrawn heading's new mark shows it open too). */
 let openTopic: HelpTopic | null = null;
 
 /** Now and Now paused are one heading whose target changes with the state. */
@@ -45,6 +45,25 @@ function closed(button: HTMLButtonElement): void {
     }
 }
 
+/**
+ * A redraw that replaces the headings (a status of the research followed live comes at any moment) keeps the
+ * keyboard on "?": called before the redraw, the returned way back after it.
+ */
+export function keepHelpMarkFocus(): () => void {
+    const a = document.activeElement as HTMLElement | null;
+    if (!a?.classList.contains('help-mark')) return () => {};
+    const topic = topicOf(a);
+    const host = a.closest('#live-panel, #research-overview')?.id;
+    if (!host) return () => {};
+    return () => {
+        const now = document.activeElement;
+        if (now && now !== document.body && now.isConnected) return;
+        Array.from(document.querySelectorAll<HTMLButtonElement>(`#${host} .help-mark`))
+            .find(b => samePlace(topicOf(b), topic) && b.getClientRects().length > 0)
+            ?.focus({ preventScroll: true });
+    };
+}
+
 /** A help mark for one place of the app (see HELP_TOPICS). */
 export function helpMark(topic: HelpTopic): HTMLButtonElement {
     const button = document.createElement('button');
@@ -53,7 +72,7 @@ export function helpMark(topic: HelpTopic): HTMLButtonElement {
     button.textContent = '?';
     button.setAttribute('aria-haspopup', 'dialog');
     setHelpMarkTopic(button, topic);
-    button.setAttribute('aria-expanded', openTopic && isHelpOpen() && samePlace(openTopic, topic) ? 'true' : 'false');
+    button.setAttribute('aria-expanded', openTopic && samePlace(openTopic, topic) ? 'true' : 'false');
     button.addEventListener('click', (e) => {
         // Never folds the section or reaches the window under it.
         e.stopPropagation();

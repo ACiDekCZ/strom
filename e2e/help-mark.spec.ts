@@ -142,6 +142,32 @@ test.describe('the help mark on a computer', () => {
         await opensAt(page, now.locator('.help-mark'), 'R7', ov);
     });
 
+    test('the headings drawn anew while the help loads, while it is open and after it closes: the keyboard stays on "?" (1224)', async ({ page }) => {
+        await follow(page);
+        const redraw = () => page.evaluate(() => (window.Strom.UI as unknown as { renderLivePanel(): void }).renderLivePanel());
+        for (const id of ['#live-panel', '#research-overview']) {
+            if (id === '#research-overview') await page.locator('#live-panel .live-panel-expand').click();
+            const host = page.locator(id);
+            const row = rowOf(host, /Awaiting action/);
+            await expect(row.locator('.help-mark')).toBeVisible();
+            // Clicked and drawn anew at once: the help is still loading.
+            await row.locator('.help-mark').evaluate(async (el: HTMLElement) => {
+                el.focus();
+                el.click();
+                (window.Strom.UI as unknown as { renderLivePanel(): void }).renderLivePanel();
+            });
+            await expect(page.locator('.help-modal')).toBeVisible();
+            await expect(row.locator('.help-mark')).toHaveAttribute('aria-expanded', 'true');
+            await redraw();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.help-overlay')).toHaveCount(0);
+            await expect(row.locator('.help-mark')).toBeFocused();
+            await expect(row.locator('.help-mark')).toHaveAttribute('aria-expanded', 'false');
+            await redraw();
+            await expect(row.locator('.help-mark')).toBeFocused();
+        }
+    });
+
     test('a paused run: Now\'s "?" says Pause and opens R7.6', async ({ page }) => {
         await follow(page, true);
         const live = page.locator('#live-panel');
