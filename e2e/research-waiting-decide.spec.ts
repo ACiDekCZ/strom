@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, Page } from '@playwright/test';
-import { BRIDGE, poll, FakeBridge } from './research-bridge.js';
+import { BRIDGE, HERE_CODE, poll, FakeBridge } from './research-bridge.js';
 import { DECIDE_FEATURES, DecideRoute, Reply, Version, answerConfirm, conflictOf, setupConflict } from './research-conflict.js';
 
 /**
@@ -127,7 +127,7 @@ test.describe('a conflict decided in its row of Awaiting action', () => {
                 decide.replies.push(ok(w.id, take, n, versions[n]!));
                 await pick(rowIn(popup, w.id), w.id, take).click();
                 await expect(rowIn(popup, w.id)).toHaveCount(0);
-                await expect(popup.locator('.toast').last()).toContainText('Decided');
+                await expect(popup.locator('.toast').last()).toContainText('Conflict decided');
             }
             expect(decide.asks).toEqual(WAITING.map(w => ({ id: w.id, body: { take } })));
             await expect.poll(() => facts(page)).toEqual(take === 'user' ? { wedding: '1876', occupation: 'tkadlec' } : { wedding: '1875-02-03', occupation: 'mlynář' });
@@ -193,11 +193,20 @@ test.describe('a conflict decided in its row of Awaiting action', () => {
         expect(decide.asks).toEqual([{ id: 'X0013', body: { take: 'research', confirm: 'remove' } }]);
     });
 
-    test('not paired: the choice pairs first; an older research: the link to that conflict with do=decide, never the menu', async ({ page }) => {
-        await setup(page, { paired: false });
+    test('not paired: the choice pairs first, then that choice is written', async ({ page }) => {
+        const { bridge, decide } = await setup(page, { paired: false });
         await openOverview(page);
         await pick(rowIn(page, 'X0021'), 'X0021', 'user').click();
-        await expect(page.locator('.modal-overlay.active').last()).toContainText(/code/i);
+        const code = page.locator('#confirmation-modal input');
+        await expect(code).toBeVisible();
+        expect(bridge.here!.starts).toBe(1);
+        expect(decide.asks).toEqual([]);
+        decide.replies.push(ok('X0021', 'user', 0, OPENED));
+        await code.fill(HERE_CODE);
+        await page.locator('#confirm-ok-btn').click();
+        await expect(rowIn(page, 'X0021')).toHaveCount(0);
+        expect(decide.asks).toEqual([{ id: 'X0021', body: { take: 'user' } }]);
+        expect(decide.unsealed).toEqual([]);
         expect(await links(page)).toEqual([]);
     });
 
@@ -237,8 +246,7 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
                     const { decide } = await setup(page, { waiting: [long, WEDDING, EVENT] });
                     await page.evaluate(() => window.Strom.UI.openResearchOverview());
                     await expect(ov(page)).toBeVisible();
-                    const head = ov(page).locator('.research-overview__waiting-group [aria-expanded="false"]').first();
-                    if (await head.count()) await head.click();
+                    await unfold(page);
                     const box = choiceIn(rowIn(page, 'X0021'), 'X0021');
                     await box.scrollIntoViewIfNeeded();
                     decide.replies.push({ status: 0, abort: true });
