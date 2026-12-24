@@ -141,6 +141,20 @@ test.describe('Tasks to reconsider on a phone (en)', () => {
         await shot(page, 'review-phone-390');
     });
 
+    test('where the agent decides (task.review.agent): only the tasks that wait for a person, counted so; one it is not sure of says it', async ({ page }) => {
+        research(gw, { features: [...ALL_FEATURES, 'task.review.agent'] });
+        const items = tasks();
+        (items[0]!.review as { proposal: Record<string, unknown> }).proposal.unsure = true;
+        gw.review = fakeReview(items, { decides: 'agent', decided: [] });
+        await pairedOnScreen(page, gw);
+        // T0420 has no proposal: the agent's next run decides it.
+        await expect(waitSec(page).locator('.phone-sec__title')).toHaveText('Waiting · 3');
+        await expect(lead(page).locator('.phone-wait__text')).toHaveText('Tasks to reconsider · 2');
+        await expect(waitRow(page, 'T0412')).toContainText('The agent is not sure:');
+        await expect(waitRow(page, 'T0418')).toBeVisible();
+        await expect(waitRow(page, 'T0420')).toHaveCount(0);
+    });
+
     test('All as proposed: asked under the leading item, Apply sends one decision of the tasks with a proposal; they go, the toast says it', async ({ page }) => {
         research(gw, { waiting: [] });
         await pairedOnScreen(page, gw);
