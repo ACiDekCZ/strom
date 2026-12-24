@@ -123,6 +123,41 @@ test.describe('the Table\'s scope in German, a computer', () => {
         expect((await tv(page, '.tv-bar-row1').boundingBox())!.height).toBeLessThan(60);
     });
 
+    test('a slightly wider font: the switch stays whole beside the five kinds of rows, their counts give way first (1224)', async ({ page }) => {
+        await seedSetting(page, 'language', 'de');
+        await family(page);
+        await page.addStyleTag({ content: '.tv-bar-row1, .tv-bar-row1 * { letter-spacing: 0.3px !important; }' });
+        const id = await page.evaluate(() => window.Strom.DataManager.createPersonList({
+            name: 'Briefe an die Pfarrei Varnholm', dynamic: false, personIds: ['w', 'q'] as never[], sort: 'manual',
+        })!.id);
+        await page.locator('#view-mode-table').click();
+        await page.evaluate((l) => window.Strom.UI.setTableScopeTo(l), id);
+        await expect(page.locator('#table-scope-sel')).toHaveClass(/active/);
+        await expect(tv(page, '.table-scope.scope-seg')).toBeVisible();
+        await expect(tv(page, '.tv-scope-btn')).toBeHidden();
+        await expect(tv(page, '.tv-rowtype-count').first()).toBeHidden();
+        await expect.poll(async () => (await tv(page, '.tv-bar-row1').boundingBox())!.height).toBeLessThan(60);
+    });
+
+    for (const lang of ['de', 'pl']) {
+        test(`a long list name at 1024 (${lang}): the bar stays one row beside the five kinds of rows (1224)`, async ({ page }) => {
+            await seedSetting(page, 'language', lang);
+            await family(page);
+            await page.addStyleTag({ content: '.tv-bar-row1, .tv-bar-row1 * { letter-spacing: 0.1px !important; }' });
+            const id = await page.evaluate(() => window.Strom.DataManager.createPersonList({
+                name: 'Briefe an die Pfarrei Varnholm', dynamic: false, personIds: ['w', 'q'] as never[], sort: 'manual',
+            })!.id);
+            await page.locator('#view-mode-table').click();
+            await page.evaluate((l) => window.Strom.UI.setTableScopeTo(l), id);
+            await page.setViewportSize({ width: 1024, height: 800 });
+            await expect(tv(page, '.tv-scope-btn')).toBeVisible();
+            await expect(tv(page, '.tv-scope-btn')).toContainText('Briefe');
+            const row = tv(page, '.tv-bar-row1');
+            await expect.poll(async () => (await row.boundingBox())!.height).toBeLessThan(60);
+            await expect.poll(() => row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        });
+    }
+
     test('a list name of 30 characters keeps the switch unfolded: the name cut shorter inside it, one row', async ({ page }) => {
         await seedSetting(page, 'language', 'de');
         await family(page);

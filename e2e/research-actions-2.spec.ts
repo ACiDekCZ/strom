@@ -339,7 +339,7 @@ test.describe('live panel: up next, update, spend', () => {
             ],
         });
         await expect(page.locator('#live-panel .live-queue-row .live-queue-note')).toHaveText([
-            'outside the directions · now and then', 'outside the directions · at the end', 'outside the directions · never',
+            'outside the directions · now and then', 'outside the directions · at the end', 'outside the directions · not researched',
         ]);
     });
 

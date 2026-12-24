@@ -13912,7 +13912,7 @@
            (the switch stays whole: de at 1440), step 1 the switch folded (the scope's name kept), step 2 the whole tree and This view as a glyph, the search,
            the list's name and the view's name narrower, step 3 the Columns count hidden and both names narrower
            still, step 4 the names at their narrowest and a changed view's mark as its ● alone (its word in its
-           title), step 5 the search at 80 px, step 6 the counts of the Rows switch hidden (five types: de and pl at 1024). A list's name stays readable (cut with "…", never only its kind's
+           title), step 5 the search at 80 px, step 6 the counts of the Rows switch hidden and its buttons tighter (five types: de and pl at 1024, a list too). A list's name stays readable (cut with "…", never only its kind's
            icon: de showed the icon alone, verification of 3.30.0); the search keeps room for its placeholder
            until the last step. */
         @media (max-width: 1024px) {
@@ -13922,12 +13922,13 @@
             .tv-bar-row1:has(.tv-view-discard:not([hidden])) .tv-scope-btn:not(.is-list) .tv-scope-glyph { display: block; }
         }
         @media (min-width: 641px) {
-            .tv-bar-row1:is(.tv-fit-0, .tv-fit-0n, .tv-fit-1, .tv-fit-2, .tv-fit-3, .tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-scope-label,
-            .tv-bar-row1:is(.tv-fit-0, .tv-fit-0n, .tv-fit-1, .tv-fit-2, .tv-fit-3, .tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-slot-view .tv-view-label { display: none; }
-            /* Steps 0 and 0n keep the switch whole: the search asks 120 px of the row (and grows into what is left),
-               then the selection's name in the switch is cut shorter (spec 098 §11c: whole at 1440 in de). */
-            .tv-bar-row1:is(.tv-fit-0, .tv-fit-0n) .tv-slot-search { flex-basis: 120px; }
-            .tv-bar-row1.tv-fit-0n .table-scope .scope-name { max-width: 140px; }
+            .tv-bar-row1:is(.tv-fit-0, .tv-fit-0n, .tv-fit-0c, .tv-fit-1, .tv-fit-2, .tv-fit-3, .tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-scope-label,
+            .tv-bar-row1:is(.tv-fit-0, .tv-fit-0n, .tv-fit-0c, .tv-fit-1, .tv-fit-2, .tv-fit-3, .tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-slot-view .tv-view-label { display: none; }
+            /* Steps 0, 0n and 0c keep the switch whole: the search asks 120 px of the row (and grows into what is left),
+               then the selection's name in the switch is cut shorter (spec 098 §11c: whole at 1440 in de), then (0c) the counts
+               of the Rows switch and some of both switches' padding give way to it; they are back once the switch is folded, until step 6. */
+            .tv-bar-row1:is(.tv-fit-0, .tv-fit-0n, .tv-fit-0c) .tv-slot-search { flex-basis: 120px; }
+            .tv-bar-row1:is(.tv-fit-0n, .tv-fit-0c) .table-scope .scope-name { max-width: 140px; }
             .tv-bar-row1:is(.tv-fit-2, .tv-fit-3, .tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-scope-btn:not(.is-list) .tv-scope-name { display: none; }
             .tv-bar-row1:is(.tv-fit-2, .tv-fit-3, .tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-scope-btn:not(.is-list) .tv-scope-glyph { display: block; }
             .tv-bar-row1:is(.tv-fit-2, .tv-fit-3, .tv-fit-4) .tv-slot-search { flex-basis: 120px; }
@@ -13938,7 +13939,9 @@
             .tv-bar-row1:is(.tv-fit-4, .tv-fit-5, .tv-fit-6) :is(.tv-scope-btn, .tv-view-btn) { max-width: 120px; }
             .tv-bar-row1:is(.tv-fit-4, .tv-fit-5, .tv-fit-6) .tv-view-changed-word { display: none; }
             .tv-bar-row1:is(.tv-fit-5, .tv-fit-6) .tv-slot-search { flex-basis: 80px; }
-            .tv-bar-row1.tv-fit-6 .tv-rowtype-count { display: none; }
+            .tv-bar-row1:is(.tv-fit-0c, .tv-fit-6) .tv-rowtype-count { display: none; }
+            .tv-bar-row1.tv-fit-0c :is(.tv-rowtype .segment-btn, .table-scope > button) { padding: 0 8px; }
+            .tv-bar-row1.tv-fit-6 .tv-rowtype .segment-btn { padding: 0 6px; }
         }
         @media (min-width: 641px) and (max-width: 1024px) {
             .tv-scope-btn { max-width: 190px; }

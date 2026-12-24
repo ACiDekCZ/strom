@@ -51,7 +51,7 @@ function readWhen(image: Pick<ReadersImage, 'readings'>, when: DayText | undefin
 /** Why the extra check did not run ("the agent's limit", "sign-in expired"). */
 function skippedWhy(why: string): string {
     const t = strings.read;
-    return why === 'limit' ? t.whoLimit : why === 'model' ? t.whoModelRefused : choiceWhyText(why, '');
+    return why === 'limit' ? t.whoLimit : choiceWhyText(why, '');
 }
 
 /** How the second reading ended, as a sentence ('' none said); `short`: without what followed. */

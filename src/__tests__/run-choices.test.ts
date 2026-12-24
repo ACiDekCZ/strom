@@ -158,6 +158,8 @@ describe('spec 181: the offer of a run (work.choices)', () => {
         expect(choiceWhyText('missing', '')).toBe('not on this computer');
         expect(choiceWhyText('cli', '')).toBe('desktop app only, no command line');
         expect(choiceWhyText('auth', '')).toBe(strings.read.agentWhyAuth);
+        // A model the service refused says so, not only that it does not work now (1224).
+        expect(choiceWhyText('model', '')).toBe('the service refused the model');
         expect(choiceWhyText('odd', '')).toBe('not available now');
         const c = sanitizeRunChoices(OFFER)!;
         expect(choiceLabel(c.agents[0], c.default)).toBe('Claude Code · Opus (now Opus 5.5) · standard');

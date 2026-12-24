@@ -12,7 +12,7 @@ export const CODEX_UPDATE = 'npm install -g @openai/codex@latest';
 
 /**
  * Why an agent cannot work now, in words ("sign-in expired", "limit reached (until 14:30)", "not on this
- * computer", "desktop app only, no command line"); another code: `other`.
+ * computer", "desktop app only, no command line", "the service refused the model"); another code: `other`.
  */
 export function choiceWhyText(why: string, resets: string, other: string = strings.research.agentWhyOther): string {
     const t = strings.read;
@@ -22,6 +22,7 @@ export function choiceWhyText(why: string, resets: string, other: string = strin
         return t.agentWhyLimit(at && Number.isFinite(at.getTime()) ? at.toLocaleTimeString(getCurrentLanguage(), { hour: '2-digit', minute: '2-digit' }) : '');
     }
     if (why === 'missing') return strings.research.agentWhyMissing;
+    if (why === 'model') return t.whoModelRefused;
     if (why === 'cli') return strings.research.agentWhyCli;
     return other;
 }
