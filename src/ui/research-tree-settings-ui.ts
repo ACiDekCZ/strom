@@ -42,6 +42,8 @@ import { agentRowText } from './research-browser-ui.js';
 import { researchAutoState, patchResearchAutoState, researchSendPreviewSkipped, noteResearchSendPreviewSkipped, announcedResearchScheme } from '../research-device.js';
 import { sourceReadingHash, unverifiedOlderSources, newTieSendMode } from '../research-sync.js';
 import type { ResearchWriteHeld } from '../research-write-held.js';
+import { MATERIAL_SORT_WHAT_FEATURE, MATERIAL_SAVE_REGIONS_FEATURE } from '../materials.js';
+import { whenSegmentHtml } from './when-segment.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { el, readTree, researchHere, liveSession } from './research-ui.js';
@@ -123,10 +125,19 @@ interface ConfirmSwitchState {
 }
 
 /** The sentence of a refused raise to `no` (403 `*.raise`): only on the computer (a device), else the terminal's command. */
-function raiseNote(raiseReason: ConfirmRaiseReason | undefined, command: string | undefined): NonNullable<ConfirmSwitchState['note']> {
+function raiseNote(raiseReason: ConfirmRaiseReason | undefined, command: string | undefined, askCost = false): NonNullable<ConfirmSwitchState['note']> {
+    const h = strings.history;
     return raiseReason === 'device'
-        ? { text: strings.history.confirmRaiseComputer }
-        : { text: strings.history.sortConfirmRaise, command: command ?? null, raise: true };
+        ? { text: askCost ? h.askCostComputerOnly : h.confirmRaiseComputer }
+        : { text: askCost ? h.askCostRaise : h.sortConfirmRaise, command: command ?? null, raise: true };
+}
+
+/**
+ * The research is told what to do with the files (199: `material.sort.what` with `material.save.regions`): its
+ * three settings of processing are one group (When, What, On a manual start); else the three rows as before.
+ */
+function processingOn(features: readonly string[]): boolean {
+    return features.includes(MATERIAL_SORT_WHAT_FEATURE) && features.includes(MATERIAL_SAVE_REGIONS_FEATURE);
 }
 
 /** Forgets a "without asking" switch's state for the research `rid`. */
@@ -1541,6 +1552,12 @@ export const researchTreeSettingsMethods = uiModule({
      * agent without asking" (spec 102 U8: `sort.confirm` and `/status.sort`, on the same conditions); under it its
      * own group "Starting the agent" with "Start the agent without confirming" (spec 123 P2: `run.confirm` and
      * `/status.work.confirm`). Switching either of those two on is never offered on a device (spec 123 K2.4).
+     *
+     * With `processingOn` (199) the same three settings stand in one group "Processing materials with the agent":
+     * When (`intake.auto` as two choices), What (details always; frames = `regions.auto`) and On a manual start
+     * ("State the cost" = `sort.confirm` said the other way round: on unless it is `no`, so switching it OFF is
+     * what asks, is refused with the terminal's command and is not offered on a device). The values, the writes
+     * and the locks are the same; nothing is switched by the new look.
      */
     renderResearchIntakeRow(): void {
         const host = document.querySelector<HTMLElement>(`#${SETTINGS_ID} #research-intake-host`);
@@ -1571,7 +1588,10 @@ export const researchTreeSettingsMethods = uiModule({
         const h = strings.history;
         const up = this.researchBridgeUp(rid);
         const device = inDeviceMode();
+        const grouped = processingOn(features);
+        const s199 = strings.materials.agentSort;
         const focusId = ['research-intake-auto', 'research-regions-auto', 'research-sort-confirm', 'research-run-confirm'].find(id => document.activeElement?.id === id) ?? '';
+        const focusWhen = !!document.activeElement?.closest('#research-intake-when');
         let intakeHtml = '';
         if (showIntake) {
             if (intake.want !== undefined && said?.auto === intake.want) delete intake.want;
@@ -1579,7 +1599,12 @@ export const researchTreeSettingsMethods = uiModule({
             const note = !up ? '' : intake.note ?? '';
             // On its way (6.1): the new state at once, dashed and locked (keeping its focus), its words after 120 ms.
             const pend = !!intake.busy;
-            intakeHtml = `
+            const noteHtml = note ? `<p class="research-stories-note research-intake-note" id="research-intake-note"><span>${esc(note)}</span></p>` : '';
+            intakeHtml = grouped ? `
+                <p class="settings-sub">${esc(h.whenLabel)}</p>
+                ${whenSegmentHtml({ id: 'research-intake-when', auto: on, off: !up, ...(pend ? { pend: pendAttrs(INTAKE_PEND).replace(' aria-disabled="true"', '') } : {}) })}
+                <p class="settings-desc research-when-desc">${esc(on ? h.whenAutoDesc : h.whenManualDesc)}</p>${pend ? pendStatusHtml(INTAKE_PEND) : ''}
+                ${noteHtml}` : `
                 <label class="settings-checkbox research-intake-row"${pend ? pendAttrs(INTAKE_PEND).replace(' aria-disabled="true"', '') : ''}>
                     <input type="checkbox" id="research-intake-auto"${on ? ' checked' : ''}${!up ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
                     <span class="settings-text">
@@ -1587,7 +1612,7 @@ export const researchTreeSettingsMethods = uiModule({
                         <span class="settings-desc">${esc(h.intakeDesc)}</span>${pend ? pendStatusHtml(INTAKE_PEND) : ''}
                     </span>
                 </label>
-                ${note ? `<p class="research-stories-note research-intake-note" id="research-intake-note"><span>${esc(note)}</span></p>` : ''}`;
+                ${noteHtml}`;
         }
         let regionsHtml = '';
         if (showRegions) {
@@ -1599,28 +1624,29 @@ export const researchTreeSettingsMethods = uiModule({
                 <label class="settings-checkbox research-intake-row research-regions-row"${pend ? pendAttrs(REGIONS_PEND).replace(' aria-disabled="true"', '') : ''}>
                     <input type="checkbox" id="research-regions-auto"${on ? ' checked' : ''}${!up ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
                     <span class="settings-text">
-                        <span class="settings-name">${esc(h.regionsAutoTitle)}</span>
-                        <span class="settings-desc">${esc(h.regionsAutoDesc)}</span>${pend ? pendStatusHtml(REGIONS_PEND) : ''}
+                        <span class="settings-name">${esc(grouped ? s199.whatRegions : h.regionsAutoTitle)}</span>
+                        <span class="settings-desc">${esc(grouped ? s199.whatRegionsHint : h.regionsAutoDesc)}</span>${pend ? pendStatusHtml(REGIONS_PEND) : ''}
                     </span>
                 </label>
                 ${note ? `<p class="research-stories-note research-intake-note research-regions-note" id="research-regions-note"><span>${esc(note)}</span></p>` : ''}`;
         }
         // A "without asking" switch (sort, run): through the bridge, no terminal, so no mark (a refused switching on
         // gives the terminal's command as text); on a device switching on is not offered, switching off is.
+        // `asks`: the switch says the opposite (199, "State the cost"): on = the research asks.
         const confirmRow = (st: ConfirmSwitchState, saidNow: SortConfirm | undefined, o: {
-            id: string; rowClass: string; pendKey: string; title: string; desc: string;
+            id: string; rowClass: string; pendKey: string; title: string; desc: string; asks?: boolean;
         }): { html: string; note?: { text: string; command?: string | null } } => {
             if (st.want !== undefined && saidNow === st.want) delete st.want;
             // Switched on in the terminal after a refusal: the command is not needed any more.
             if (st.note?.raise && saidNow === 'no') delete st.note;
             const on = (st.sending ?? st.want ?? saidNow) === 'no';
             const locked = confirmSwitchLocked(on, device);
-            const note = !up ? undefined : st.note ?? (locked ? { text: h.confirmComputerOnly } : undefined);
+            const note = !up ? undefined : st.note ?? (locked ? { text: o.asks ? h.askCostComputerOnly : h.confirmComputerOnly } : undefined);
             const pend = !!st.busy;
             return {
                 html: `
                 <label class="settings-checkbox research-intake-row ${o.rowClass}"${pend ? pendAttrs(o.pendKey).replace(' aria-disabled="true"', '') : ''}>
-                    <input type="checkbox" id="${o.id}"${on ? ' checked' : ''}${!up || locked ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
+                    <input type="checkbox" id="${o.id}"${on !== !!o.asks ? ' checked' : ''}${!up || locked ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
                     <span class="settings-text">
                         <span class="settings-name">${esc(o.title)}</span>
                         <span class="settings-desc">${esc(o.desc)}</span>${pend ? pendStatusHtml(o.pendKey) : ''}
@@ -1633,16 +1659,33 @@ export const researchTreeSettingsMethods = uiModule({
         const sortApp = features.includes(SORT_CONFIRM_APP_FEATURE);
         const sort = showSort ? confirmRow(sortConfirm, sortSaid, {
             id: 'research-sort-confirm', rowClass: 'research-sort-confirm-row', pendKey: SORT_CONFIRM_PEND,
-            title: h.sortConfirmTitle, desc: sortApp ? h.sortConfirmDesc : `${h.sortConfirmDesc} ${h.sortConfirmTerminalOnly}`,
+            ...(grouped
+                ? { title: h.askCost, desc: sortApp ? h.askCostDesc : `${h.askCostDesc} ${h.askCostTerminalOnly}`, asks: true }
+                : { title: h.sortConfirmTitle, desc: sortApp ? h.sortConfirmDesc : `${h.sortConfirmDesc} ${h.sortConfirmTerminalOnly}` }),
         }) : null;
         const run = showRun ? confirmRow(runConfirm, runSaid, {
             id: 'research-run-confirm', rowClass: 'research-run-confirm-row', pendKey: RUN_CONFIRM_PEND,
             title: h.runConfirmTitle, desc: h.runConfirmDesc,
         }) : null;
-        host.innerHTML = `${showIntake || showRegions || sort ? `
+        const processHtml = grouped ? `
+            <fieldset class="research-transcripts research-intake research-process">
+                <legend>${esc(h.processSection)}</legend>${intakeHtml}
+                <p class="settings-sub">${esc(h.whatLabel)}</p>
+                <label class="settings-checkbox research-intake-row research-what-data-row">
+                    <input type="checkbox" id="research-what-data" checked disabled>
+                    <span class="settings-text">
+                        <span class="settings-name">${esc(s199.whatData)}</span>
+                        <span class="settings-desc">${esc(`${s199.whatDataHint} ${h.whatAlways}`)}</span>
+                    </span>
+                </label>${regionsHtml}${sort ? `
+                <p class="settings-sub">${esc(h.manualLabel)}</p>${sort.html}` : ''}
+                <p class="settings-group-note research-process-note">${esc(h.variantANote)}</p>${up ? '' : `
+                <p class="research-stories-note research-process-off">${esc(h.offRunNote)}</p>`}
+            </fieldset>` : `
             <fieldset class="research-transcripts research-intake">
                 <legend>${esc(h.intakeSection)}</legend>${intakeHtml}${regionsHtml}${sort?.html ?? ''}
-            </fieldset>` : ''}${run ? `
+            </fieldset>`;
+        host.innerHTML = `${showIntake || showRegions || sort ? processHtml : ''}${run ? `
             <fieldset class="research-transcripts research-run-confirm">
                 <legend>${esc(h.runConfirmSection)}</legend>${run.html}
             </fieldset>` : ''}`;
@@ -1652,7 +1695,9 @@ export const researchTreeSettingsMethods = uiModule({
             p.id = id;
             p.appendChild(el('span', undefined, note.text));
             if (note.command) p.append(' ', commandLine(note.command, c => this.copyResearchLiveCommand(c)));
-            host.querySelector(fieldset)!.appendChild(p);
+            // Grouped, the answer stands under its switch, over the group's closing note.
+            const last = host.querySelector(`${fieldset} > .research-process-note`);
+            if (last) last.before(p); else host.querySelector(fieldset)!.appendChild(p);
         };
         addNote('fieldset.research-intake', 'research-sort-confirm-note', sort?.note);
         addNote('fieldset.research-run-confirm', 'research-run-confirm-note', run?.note);
@@ -1662,6 +1707,11 @@ export const researchTreeSettingsMethods = uiModule({
             if (intake.busy) { this.renderResearchIntakeRow(); return; }
             void this.setResearchIntake(input.checked);
         });
+        const whenInputs = host.querySelectorAll<HTMLInputElement>('#research-intake-when input');
+        whenInputs.forEach(radio => radio.addEventListener('change', () => {
+            if (intake.busy) { this.renderResearchIntakeRow(); return; }
+            void this.setResearchIntake(radio.value === 'auto');
+        }));
         const regionsInput = host.querySelector<HTMLInputElement>('#research-regions-auto');
         regionsInput?.addEventListener('change', () => {
             if (regionsAuto.busy) { this.renderResearchIntakeRow(); return; }
@@ -1670,7 +1720,7 @@ export const researchTreeSettingsMethods = uiModule({
         const sortInput = host.querySelector<HTMLInputElement>('#research-sort-confirm');
         sortInput?.addEventListener('change', () => {
             if (sortConfirm.busy || sortConfirm.asking) { this.renderResearchIntakeRow(); return; }
-            void this.switchResearchConfirm('sort', sortInput.checked, sortApp);
+            void this.switchResearchConfirm('sort', sortInput.checked !== grouped, sortApp, grouped);
         });
         const runInput = host.querySelector<HTMLInputElement>('#research-run-confirm');
         runInput?.addEventListener('change', () => {
@@ -1678,14 +1728,16 @@ export const researchTreeSettingsMethods = uiModule({
             void this.switchResearchConfirm('run', runInput.checked, true);
         });
         if (focusId) host.querySelector<HTMLInputElement>(`#${focusId}`)?.focus({ preventScroll: true });
+        if (focusWhen) [...whenInputs].find(i => i.checked)?.focus({ preventScroll: true });
     },
 
     /**
      * Spec 123 K2.2: a "without asking" switch clicked. Switching on asks first in the app's confirmation dialog
      * (`ask`: when the research lets the app write `no`; else the research refuses it with the terminal's command, as
-     * before); Cancel writes nothing and the switch stays off. Switching off is written at once.
+     * before); Cancel writes nothing and the switch stays off. Switching off is written at once. `askCost`: the same
+     * question in the words of "State the cost before a manual start" switched off (199).
      */
-    async switchResearchConfirm(which: 'sort' | 'run', on: boolean, ask: boolean): Promise<void> {
+    async switchResearchConfirm(which: 'sort' | 'run', on: boolean, ask: boolean, askCost = false): Promise<void> {
         const st = which === 'sort' ? sortConfirm : runConfirm;
         const set = (c: SortConfirm) => which === 'sort' ? this.setResearchSortConfirm(c) : this.setResearchRunConfirm(c);
         if (!on) { await set('ask'); return; }
@@ -1696,9 +1748,9 @@ export const researchTreeSettingsMethods = uiModule({
         let ok = false;
         try {
             ok = await this.showConfirm(
-                which === 'sort' ? h.sortConfirmAskText : h.runConfirmAskText,
-                which === 'sort' ? h.sortConfirmAskTitle : h.runConfirmAskTitle,
-                { confirmLabel: h.confirmSwitchOn },
+                askCost ? h.askCostOffText : which === 'sort' ? h.sortConfirmAskText : h.runConfirmAskText,
+                askCost ? h.askCostOffTitle : which === 'sort' ? h.sortConfirmAskTitle : h.runConfirmAskTitle,
+                { confirmLabel: askCost ? h.askCostOffGo : h.confirmSwitchOn },
             );
         } finally {
             delete st.asking;
@@ -1820,7 +1872,7 @@ export const researchTreeSettingsMethods = uiModule({
         } else {
             const W = strings.live.waitingWrite;
             switch (r.code) {
-                case 'raise': sortConfirm.note = raiseNote(r.raiseReason, r.command); break;
+                case 'raise': sortConfirm.note = raiseNote(r.raiseReason, r.command, processingOn(ctx!.features)); break;
                 case 'archive': sortConfirm.gone = true; break;
                 case 'busy': sortConfirm.note = { text: strings.history.errBusy }; break;
                 case 'held': sortConfirm.note = { text: this.researchWriteHeldText(r.held!, false).toast }; break;

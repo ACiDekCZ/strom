@@ -27549,6 +27549,15 @@
         .research-transcripts-text { display: flex; flex-direction: column; gap: 2px; }
         .research-transcripts-title { font-size: 14px; font-weight: 600; }
         .research-transcripts-default { font-weight: 400; color: var(--text-light); }
+        /* Processing materials with the agent (199): When / What / On a manual start, one group with small headings;
+           the segment's two cells are equal and a long label (de) wraps inside its cell. */
+        .settings-sub { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--text); }
+        .settings-sub ~ .settings-sub { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--divider); }
+        .when-seg .settings-radio { flex: 1 1 0; min-width: 0; align-items: center; }
+        .when-seg .settings-radio span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+        .when-seg .settings-radio[aria-disabled="true"] input { cursor: default; }
+        .research-process > .settings-desc, .research-process > .settings-group-note { margin: 0; }
+        .research-process > .settings-checkbox { padding: 4px 0; }
         .research-transcripts-desc { font-size: 13px; color: var(--text-light); line-height: 1.45; }
         .research-not-retroactive {
             display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 4px; padding: 10px 12px;
