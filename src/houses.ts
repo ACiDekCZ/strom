@@ -394,7 +394,7 @@ function marriedInOf(data: StromData, facts: readonly HouseFact[]): HouseMarried
  * house went by), each person at their first year there, consecutive repeats
  * once; the women's when no man is there. Undated people come last.
  */
-function surnamesOf(data: StromData, order: readonly PersonId[]): string[] {
+export function surnamesOf(data: StromData, order: readonly PersonId[]): string[] {
     const name = (id: PersonId): string => (data.persons[id]?.lastName ?? '').trim();
     const men = order.filter(id => data.persons[id]?.gender === 'male' && name(id));
     const list = (men.length ? men : order.filter(id => name(id))).map(name);

@@ -11,7 +11,7 @@
  * work, a conflict) naming the living as the file does (C4, spec 163 K1.4).
  */
 
-import { protectedPersonIds, type PrivacyMode } from '../../privacy.js';
+import { protectedHouseIds, protectedPersonIds, type PrivacyMode } from '../../privacy.js';
 import { protectForOutput } from '../../output-privacy.js';
 import { livingNames } from '../../gift-research-trace.js';
 import { strings } from '../../strings.js';
@@ -19,7 +19,10 @@ import type { StromData } from '../../types.js';
 import { researchTableEnv, type ResearchTableEnv, type ResearchTableInput } from './table-research.js';
 import type { ColumnDef } from './table-columns.js';
 import type { TableCsvInput } from './table-export.js';
-import { buildTableModel, sameRow, type TableModel, type TableRow } from './table-model.js';
+import { buildTableModel, houseRowOf, sameRow, type HouseRow, type TableModel, type TableRow } from './table-model.js';
+import { housePointState } from '../../house-bridge.js';
+import { hasHousePortrait, surnamesOf, type HouseNumber, type TreeHouse } from '../../houses.js';
+import { houseOutputFilter, housePrivacyContext, type HousePrivacyContext } from '../../house-privacy.js';
 
 /** The columns a living person's row keeps: the name as protected, the birth (a year under "initials"), the list's # and Done. */
 const LIVING_KEPT = new Set(['name', 'firstName', 'surname', 'birthSurname', 'marriedSurname', 'bDate', 'num', 'done']);
@@ -51,15 +54,63 @@ export function protectTableExport(
     model.ctx.research = ctx.research ? protectedResearchEnv(ctx.research, data) : null;
     model.ctx.crossTree = ctx.crossTree;
     model.ctx.checks = null;
-    const rows = input.rows.map(r => sameRow(model, r)).filter((r): r is TableRow => !!r);
+    const houses = input.type === 'houses' ? protectedHouseRows(full, model, mode, new Date(currentYear, 11, 31, 12)) : null;
+    const rows = input.rows.map(r => (houses ? houses.get(r.id) : sameRow(model, r))).filter((r): r is TableRow => !!r);
     const groups = input.groups
         ? (regroup ? regroup(model, rows) : input.groups
-            .map(g => ({ group: g.group, row: sameRow(model, g.row) }))
+            .map(g => ({ group: g.group, row: houses ? houses.get(g.row.id) : sameRow(model, g.row) }))
             .filter((g): g is { group: string; row: TableRow } => !!g.row))
         : input.groups;
     return {
         ...input, model, rows, groups,
         blank: (row, col) => row.kind === 'person' && living.has(row.id) && !livingColumnKept(col),
+    };
+}
+
+/**
+ * The rows of the Houses table as an output may write them (spec 198 K1.3), by house: what the house's page shows
+ * outside the app (houseOutputFilter): no fact of the living nor of the last ~100 years, the period and the families
+ * of the rest; a house with no fact left has no row. The living only counted ("Leave out the living": not even
+ * that). A protected house without its name after the farm (protectedHouseIds), one with its location hidden by hand
+ * without it. The model answers for its houses with the whole tree's order, look and research state.
+ */
+function protectedHouseRows(full: TableModel, model: TableModel, mode: PrivacyMode, now: Date): Map<string, HouseRow> {
+    const data = full.data;
+    const ctx = housePrivacyContext(data, now);
+    const nameless = protectedHouseIds(data, now.getFullYear());
+    const out = new Map<string, HouseRow>();
+    for (const house of full.ctx.houses().all()) {
+        const cut = protectedHouse(data, house, now, ctx, mode === 'omit', nameless.has(house.id));
+        if (cut) out.set(house.id, houseRowOf(cut));
+    }
+    const info = full.ctx.houseInfo;
+    model.ctx.houses = full.ctx.houses;
+    model.ctx.houseInfo = {
+        point: h => (data.houses?.[h.id]?.hideLocation ? 'none' : info?.point(h) ?? housePointState(null, null, !!data.houses?.[h.id]?.location, null)),
+        look: h => info?.look(h) ?? hasHousePortrait(data.houses?.[h.id]),
+        state: h => info?.state(h) ?? null,
+    };
+    return out;
+}
+
+function protectedHouse(data: StromData, house: TreeHouse, now: Date, ctx: HousePrivacyContext, omitLiving: boolean, nameless: boolean): TreeHouse | null {
+    const shown = houseOutputFilter(house, null, data, now, ctx, omitLiving ? { omitLiving } : {});
+    if (!shown.facts.length) return null;
+    const years = shown.facts.map(f => f.year).filter((y): y is number => y !== undefined);
+    const of = new Set(shown.facts.map(f => f.personId));
+    const { name, period: _p, ...rest } = house;
+    // A number known only from the last ~100 years would say where the people left out live.
+    const old = (n: HouseNumber): boolean => n.from !== undefined && n.from < ctx.from;
+    return {
+        ...rest,
+        ...(name && !nameless ? { name } : {}),
+        numbers: shown.hidden.facts ? house.numbers.filter(old) : house.numbers,
+        facts: [...shown.facts],
+        surnames: surnamesOf(data, house.personIds.filter(id => of.has(id))),
+        ...(years.length ? { period: { from: Math.min(...years), to: Math.max(...years) } } : {}),
+        persons: shown.persons.length,
+        personIds: shown.persons.map(p => p.personId),
+        marriedIn: house.marriedIn.filter(m => of.has(m.personId)),
     };
 }
 

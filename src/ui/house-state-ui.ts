@@ -101,6 +101,19 @@ const HOUSE_DETAIL_SUBS: Readonly<Record<string, string>> = { locate: 'locate', 
 /** The states of a house with its task under way (queued, at work, waiting, held). */
 const TASK_STATES: ReadonlySet<HouseState> = new Set<HouseState>(['queued', 'running', 'waiting', 'held']);
 
+/** The state in plain words, without the task's number (the Houses table, spec 198). */
+export function houseStateText(row: HouseStateOf, lang: Language): string {
+    const st = strings.houses.st;
+    switch (row.state) {
+        case 'queued': return row.work === 'takeover' ? st.takeover : row.look ? st.queuedLook : st.queued;
+        case 'done': return st.done(formatPlaceDate(row.at, lang)).trim();
+        case 'running': return st.running;
+        case 'waiting': return st.waiting;
+        case 'held': return st.held;
+        default: return st.none;
+    }
+}
+
 function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean; unknown?: boolean }): string {
     const st = strings.houses.st;
     if (!row) return opts.unknown ? `<span class="hs is-text" data-state="unknown">${esc(st.unknown)}</span>` : '';
@@ -275,6 +288,7 @@ export const houseStateMethods = uiModule({
         this.refreshPlaceTownHouseStates();
         this.refreshPlaceHousesRows();
         this.refreshMapHouses();
+        this.tableHousesChanged();
         this.refreshPlaceMenuHouses();
         // A file's houses in the viewer's "Where used" (1128): their text from the rows read now.
         if (document.querySelector('#image-viewer-panel .mv-uses [data-use="house"]')) redrawViewerList();

@@ -84,8 +84,8 @@ export function defaultTypeState(type: RowType): RowTypeState {
 
 export function defaultTableState(): TableState {
     return {
-        rowType: 'persons', types: { persons: defaultTypeState('persons'), unions: defaultTypeState('unions'), events: defaultTypeState('events'), sources: defaultTypeState('sources') },
-        open: { persons: 'b:overview', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources' }, drafts: {},
+        rowType: 'persons', types: { persons: defaultTypeState('persons'), unions: defaultTypeState('unions'), events: defaultTypeState('events'), sources: defaultTypeState('sources'), houses: defaultTypeState('houses') },
+        open: { persons: 'b:overview', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources', houses: 'b:houses' }, drafts: {},
     };
 }
 
@@ -122,7 +122,7 @@ export const MAX_PINNED_SHARE = 0.5;
 
 /** The column that is always shown and pinned first (§4.4: the name). */
 export function lockedColumn(type: RowType): string {
-    return type === 'persons' ? 'name' : type === 'unions' ? 'p1' : type === 'events' ? 'evType' : 'srcTitle';
+    return type === 'persons' ? 'name' : type === 'unions' ? 'p1' : type === 'events' ? 'evType' : type === 'sources' ? 'srcTitle' : 'hTown';
 }
 
 /** The catalog's P1 columns of a row type the tree offers (the Columns panel lists these; §16.1). */

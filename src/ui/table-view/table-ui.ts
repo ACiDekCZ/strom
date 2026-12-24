@@ -28,7 +28,7 @@ import { runBusy, nextPaint, busyButtonHtml } from '../busy.js';
 import { isPhoneBar, isTabletOrMobile } from '../../breakpoints.js';
 import { strings, countText, getCurrentLanguage, type Language } from '../../strings.js';
 import { uiModule } from '../module.js';
-import { cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setChecksOffer, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
+import { applyHouseInfo, cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setChecksOffer, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
 import {
     applyResearch, isResearchChipId, researchChipCounts, researchChipOffer, researchColumnLiveOff, researchConflictWhat, researchOffer,
     researchAgentRow, researchOpenConflicts, researchTableEnv, type ResearchChipId, type ResearchColumnId, type ResearchNewWindow, type ResearchTableEnv, type ResearchTableInput,
@@ -48,7 +48,7 @@ import {
     chipChoiceForm, closeFilterPanel, columnFilterForm, FilterBar, FilterSheet, openFilterPanel, type FilterBarState, type PanelOptions, type ResearchBarState,
 } from './table-filterbar.js';
 import {
-    buildTableModel, modelIsCurrent, ROW_KEY, ROW_TYPES, rowCounts, rowKey, rowPersonId, rowsOf,
+    buildTableModel, isPeopleType, modelIsCurrent, ROW_KEY, ROW_TYPES, rowCounts, rowKey, rowPersonId, rowsOf,
     type CellName, type CellValue, type EventRow, type RowType, type SourceRow, type TableModel, type TableRow,
 } from './table-model.js';
 import { eventEditTarget } from './table-events.js';
@@ -58,6 +58,9 @@ import { TableGrid, type CellEditSpec, type GridCellRef, type RowAction } from '
 import { editChangeOf, editOptionsOf, editTargetOf, editValueOf, type EditChange, type EditTarget, type FillColumn } from './table-edit.js';
 import { cellChoices, copyPlainText } from './table-cell.js';
 import { fanZoomModifier } from '../../fan-zoom.js';
+import { hasHousePortrait, houseTitle } from '../../houses.js';
+import { houseLookLamp } from '../../house-bridge.js';
+import { houseStateText } from '../house-state-ui.js';
 import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote, updateBar, updateNav, updateResearchStatus, updateScope, updateSelectionStatus, updateStatus } from './table-bar.js';
 import { JumpHistory, jumpTargetCell, type JumpStep } from './table-jump.js';
 import { PIN_MAX, TablePins, pinRanks, pinSvg } from './table-pins.js';
@@ -216,6 +219,9 @@ let filterSheet: { sheet: FilterSheet; overlay: HTMLElement } | null = null;
 let panel: { panel: ColumnPanel; overlay: HTMLElement | null } | null = null;
 
 let model: TableModel | null = null;
+
+/** What the model's house info was read at (tableHouseInfo): the bridge and the rev of its list. */
+const houseInfoOf = new WeakMap<TableModel, string>();
 
 // Spec 172 §2/§9: switched on from the mark, the research's columns and the status line take in the running research.
 onResearchCameUp(function () {
@@ -461,7 +467,8 @@ function exportLivingRows(input: TableCsvInput): number {
     for (const row of input.rows) {
         const ids = row.kind === 'person' ? [row.id]
             : row.kind === 'union' ? [row.p1?.id, row.p2?.id]
-                : row.kind === 'event' ? row.persons.map(p => p.id) : [];
+                : row.kind === 'event' ? row.persons.map(p => p.id)
+                    : row.kind === 'house' ? row.house.personIds : [];
         for (const id of ids) if (id && living.has(id)) seen.add(id);
     }
     return seen.size;
@@ -953,9 +960,11 @@ export const tableMethods = uiModule({
         // §16.1: the research columns the tree offers, before its state is read (a column not offered is not in the catalog).
         const research = this.tableResearchEnv(data, rev, m);
         applyResearch(m, research);
-        setResearchOffer(research ? researchOffer(research) : {});
+        setResearchOffer({ ...(research ? researchOffer(research) : {}), ...(this.houseResearchBridge() ? { houses: ['hState'] } : {}) });
         // spec 145 T9 §5: the Marriage house column only in a tree with houses (read once per model).
         setHouseOffer(m.ctx.houses().any());
+        // spec 198: the houses' location, picture and research state as the Houses window shows them.
+        this.tableHouseInfo(m);
         // spec 153 §4: in view mode no check, reliability or completeness column and no mark (the saved view keeps them).
         setChecksOffer(!DataManager.isBrowse());
         // §16.5: the research's views the tree offers, before its state is read (a view no longer offered falls back).
@@ -973,7 +982,7 @@ export const tableMethods = uiModule({
         const st = state.types[type];
         // The window's scope (spec 098 §11c): the same for People, Unions and Events; Sources have none.
         const windowScope = this.tableWindowScope();
-        const scope = type === 'sources' ? null : windowScope;
+        const scope = isPeopleType(type) ? windowScope : null;
         followScope(tree, state, windowScope, viewSortOf(openViewOf(state, 'persons', data.tableViews)));
         // # and Done read the People table's scope; the work list's chips too.
         applyScopeCells(m, windowScope);
@@ -1258,8 +1267,8 @@ export const tableMethods = uiModule({
         // Entered from another view (U9): the person in focus is the active row (the active one kept if it is theirs).
         let revealFocus: string | null = null;
         if (focusOnEnter) {
-            // Sources are about no one: their table keeps its row.
-            const want = focusOnEnter.tree === tree && type !== 'sources' ? focusOnEnter.person : null;
+            // Sources and houses are about no one: their table keeps its row.
+            const want = focusOnEnter.tree === tree && isPeopleType(type) ? focusOnEnter.person : null;
             focusOnEnter = null;
             if (want) {
                 const current = st.selected ? rows.find(r => rowKey(r) === st.selected) : undefined;
@@ -1330,7 +1339,7 @@ export const tableMethods = uiModule({
             name: viewScope === 'sel' && ref ? selectionText(ref) : undefined,
             list: viewScope === 'sel' && windowScope?.kind === 'list' ? listKind(windowScope.list) : undefined,
             sel: viewScope === 'sel' && ref && ref.kind !== 'list' ? ref.kind : undefined,
-            disabled: type === 'sources',
+            disabled: !isPeopleType(type),
         });
         this.renderTableSplitBar(mounted.bulk, type);
         updateStatus(mounted.status, type, rows.length, counts[type], st.sort, !!checks?.running, tableReadOnly(),
@@ -1355,7 +1364,7 @@ export const tableMethods = uiModule({
         const openView = openViewOf(state, type, data.tableViews);
         const treeCounts = rowCounts(m);
         this.drawTableEmpty(tableEmptyState({
-            persons: treeCounts.persons, unions: treeCounts.unions, events: treeCounts.events, sources: treeCounts.sources, type, viewId: openView.id, viewChanged: viewChanged(openView, st),
+            persons: treeCounts.persons, unions: treeCounts.unions, events: treeCounts.events, sources: treeCounts.sources, houses: treeCounts.houses, type, viewId: openView.id, viewChanged: viewChanged(openView, st),
             search: st.search, shown: shownRows.length, checksDone: !!index && !checks?.running,
             leads: index ? index.issues.filter(i => i.severity === 'info').length : 0,
             allComplete: () => {
@@ -2030,7 +2039,7 @@ export const tableMethods = uiModule({
     tableHidesPerson(personId: string): boolean {
         const tree = treeKey();
         if (TreeRenderer.getViewMode() !== 'table' || !document.getElementById('table-container')) return false;
-        if (!view || view.tree !== tree || view.type === 'sources') return false;
+        if (!view || view.tree !== tree || !isPeopleType(view.type)) return false;
         const pid = personId as PersonId;
         if (tempShown && tempShown.tree === tree && tempShown.person === pid) return false;
         if (mounted?.pinOutside.has(`p:${pid}`)) return false;
@@ -2055,8 +2064,8 @@ export const tableMethods = uiModule({
         const tree = treeKey();
         const state = stateOf(tree);
         const type = state.rowType;
-        // Sources are about no one: their table keeps its row.
-        if (type === 'sources') return;
+        // Sources and houses are about no one: their table keeps its row.
+        if (!isPeopleType(type)) return;
         const st = state.types[type];
         const el = document.getElementById('table-container');
         const shown = el && TreeRenderer.getViewMode() === 'table' && view && view.tree === tree && view.type === type;
@@ -2075,8 +2084,47 @@ export const tableMethods = uiModule({
     // -----------------------------------------------------------------------
     // The row's actions (§10)
 
+    /**
+     * What the Houses table reads of a house beyond the tree's facts (spec 198): its location, picture and
+     * research state, as the Houses window says them. Given anew only when the research's list or the bridge changed.
+     */
+    tableHouseInfo(m: TableModel): void {
+        const bridge = this.houseResearchBridge();
+        if (bridge) this.houseStatesSync();
+        const key = `${bridge?.base ?? ''}|${this.houseStatesRead()}|${this.houseStatesRev()}`;
+        if (m.ctx.houseInfo && houseInfoOf.get(m) === key) return;
+        houseInfoOf.set(m, key);
+        // The rows filtered and sorted by the older answers are not kept.
+        if (view?.type === 'houses') view = null;
+        applyHouseInfo(m, {
+            point: h => this.housePointState(h),
+            look: h => {
+                const entry = DataManager.getData().houses?.[h.id];
+                return hasHousePortrait(entry) || houseLookLamp(bridge?.features, this.houseResearchRow(h), entry);
+            },
+            state: h => {
+                const row = this.houseStateRow(h);
+                return row ? houseStateText(row, getCurrentLanguage()) : this.houseResearchUnknown(h) ? strings.houses.st.unknown : null;
+            },
+        });
+    },
+
+    /** The research's houses changed: the Houses table on screen drawn with them. */
+    tableHousesChanged(): void {
+        if (TreeRenderer.getViewMode() !== 'table' || !view || view.type !== 'houses' || !mounted) return;
+        if (model) houseInfoOf.delete(model);
+        view = null;
+        this.redrawTableNow();
+    },
+
     /** ⌖ show in the tree, ▤ open the person, ✎ edit (a sub-row or a union row: the relationships panel at that union). */
     tableRowAction(action: RowAction, line: GridLine): void {
+        // A house (spec 198 K1.2): the table only reads it, every action leads to its page.
+        if (line.row.kind === 'house') {
+            closeHeadMenu();
+            if (action !== 'tree') this.openHouse(line.row.id);
+            return;
+        }
         if (line.row.kind === 'source') {
             closeHeadMenu();
             if (action !== 'tree') this.openTableSource(line.row, action === 'edit');
@@ -2334,7 +2382,7 @@ export const tableMethods = uiModule({
         if (!mounted || !model) return null;
         const state = stateOf(treeKey());
         const type = state.rowType;
-        if (type === 'sources') return null;
+        if (!isPeopleType(type)) return null;
         const st = state.types[type];
         if (!this.tableWindowScope() && !st.filter.items.length && !st.search.trim()) return null;
         return new Set(mounted.saveRows.flatMap(rowPeople));
@@ -2672,8 +2720,11 @@ export const tableMethods = uiModule({
             pickerAnchor: () => mounted?.bar.querySelector<HTMLElement>('.tv-scope-btn') ?? null,
             apply: (scope) => this.applyTableScope(scope),
             viewCount: () => tableScopeNow('view', null, () => TreeRenderer.familyViewPersonIds())?.ids.length ?? 0,
-            // Sources are never narrowed: the switch says so (§11c).
-            disabled: () => (stateOf(treeKey()).rowType === 'sources' ? strings.table.scopeSources : null),
+            // Sources and houses are never narrowed: the switch says so (§11c).
+            disabled: () => {
+                const type = stateOf(treeKey()).rowType;
+                return type === 'sources' ? strings.table.scopeSources : type === 'houses' ? strings.table.scopeHouses : null;
+            },
             beforePicker: () => closeHeadMenu(),
             selectionChanged: () => this.tableScopeChanged(),
         };
@@ -2765,7 +2816,7 @@ export const tableMethods = uiModule({
      * pinned rows stay.
      */
     setTableScopeTo(listId: string | null): void {
-        if (stateOf(treeKey()).rowType === 'sources') return;
+        if (!isPeopleType(stateOf(treeKey()).rowType)) return;
         if (listId === null) { void this.setViewScope('table', 'tree'); return; }
         if (!DataManager.getPersonList(listId)) return;
         const ref = getSelection().ref;
@@ -2951,12 +3002,14 @@ export const tableMethods = uiModule({
             cellPart.push({ id: 'cell-edit', label: t.cell.edit, icon: '', hint: 'F2', run: () => { mounted?.grid.editActive(); } });
         }
         const entries: MenuEntry[] = cellPart.length ? [...cellPart, SEP] : [];
-        if (src) entries.push({ id: 'open', label: t.act.openSource, icon: '▤', hint: 'Enter', run: run('open') });
+        const house = line.row.kind === 'house' ? line.row.house : null;
+        if (house) entries.push({ id: 'open', label: t.act.openHouse, icon: '▤', hint: 'Enter', run: run('open') });
+        else if (src) entries.push({ id: 'open', label: t.act.openSource, icon: '▤', hint: 'Enter', run: run('open') });
         else {
             if (treeActionOffered()) entries.push({ id: 'tree', label: t.act.tree, icon: '⌖', run: run('tree') });
             entries.push({ id: 'open', label: t.act.open, icon: '▤', hint: 'Enter', run: run('open') });
         }
-        if (!tableReadOnly()) entries.push({ id: 'edit', label: t.act.edit, icon: '✎', hint: t.dblClickHint, run: run('edit') });
+        if (!house && !tableReadOnly()) entries.push({ id: 'edit', label: t.act.edit, icon: '✎', hint: t.dblClickHint, run: run('edit') });
         // Fill in for the selected (n)… (spec 178 §16): the row is one of the rows selected together (or of a text across rows).
         const fillKeys = this.tableFillOffered() ? this.tableFillKeys() : [];
         if (fillKeys.length >= 2 && fillKeys.includes(rowKey(line.row))) {
@@ -2983,7 +3036,7 @@ export const tableMethods = uiModule({
         const person = personOfRow(line.row);
         const p = person ? DataManager.getPerson(person) : null;
         const menu = openHeadMenu(anchor, '', '', entries);
-        menu.setAttribute('aria-label', t.actionsOf(src ? src.source.title : p ? personName(p) : ''));
+        menu.setAttribute('aria-label', t.actionsOf(src ? src.source.title : house ? houseTitle(house) : p ? personName(p) : ''));
     },
 
     /**
@@ -2994,6 +3047,7 @@ export const tableMethods = uiModule({
     showTableRowSheet(line: GridLine, cell: GridCellRef | null = null): void {
         if (line.kind === 'more') return;
         if (line.row.kind === 'source') { this.showTableSourceSheet(line, cell); return; }
+        if (line.row.kind === 'house') { this.showTableHouseSheet(line, cell); return; }
         const personId = personOfRow(line.row);
         const person = personId ? DataManager.getPerson(personId) : null;
         if (!personId || !person) return;
@@ -3075,6 +3129,17 @@ export const tableMethods = uiModule({
         this.noteBottomSheetTrigger();
         this.hideBottomSheet();
         this.presentMenuSheet(src.title, [...cellBlocks, cellBlocks.length ? { rows, divider: true } : { rows }], sub ? { subtitle: sub } : {});
+    },
+
+    /** A house row's sheet (spec 198): its title and name after the farm on top, Open house. */
+    showTableHouseSheet(line: GridLine, cell: GridCellRef | null = null): void {
+        if (line.kind === 'more' || line.row.kind !== 'house') return;
+        const house = line.row.house;
+        const rows = [{ label: strings.table.act.openHouse, icon: '▤', run: () => this.tableRowAction('open', line) }];
+        const cellBlocks = this.tableCellSheetBlocks(line, cell);
+        this.noteBottomSheetTrigger();
+        this.hideBottomSheet();
+        this.presentMenuSheet(houseTitle(house), [...cellBlocks, cellBlocks.length ? { rows, divider: true } : { rows }], house.name ? { subtitle: house.name } : {});
     },
 
     // -----------------------------------------------------------------------
@@ -3392,7 +3457,7 @@ export const tableMethods = uiModule({
         if (!switchView(state, id, storedViews())) return;
         view = null;
         // A view saved with a list (before the shared switch, spec 098 §11c): the list becomes the window's selection.
-        const listId = state.rowType !== 'sources' ? findView(id, storedViews())?.scope?.listId : undefined;
+        const listId = isPeopleType(state.rowType) ? findView(id, storedViews())?.scope?.listId : undefined;
         if (listId && DataManager.getPersonList(listId)) {
             this.rememberViewScope('table', 'sel');
             const ref = getSelection().ref;
@@ -3517,7 +3582,7 @@ export const tableMethods = uiModule({
         const st = state.types[type];
         const display = displayColumns(type, st, isPhoneBar());
         // The scope's rows only (spec 084 §9), People with the scope's # and Done first as drawn (§12).
-        const scope = type === 'sources' ? null : this.tableWindowScope();
+        const scope = isPeopleType(type) ? this.tableWindowScope() : null;
         const shown = viewRows(tree, model, type, st.filter, st.search, st.sort, display.columns, scope);
         const filter = filterSummary(model, type, st.filter, st.search);
         const every = scopeRows(model, type, scope);
@@ -3597,11 +3662,11 @@ export const tableMethods = uiModule({
      * findings in the XLSX (they would name the living). Full: as it is.
      */
     protectedTableExport(now: TableExportNow, privacy: PrivacyMode): TableExportNow {
-        // Nobody living (B2): nothing to protect, the findings stay.
-        if (privacy === 'full' || protectedPersonIds(now.input.model.data).length === 0) return now;
+        // Nobody living (B2): nothing to protect, the findings stay. A house also leaves out the last ~100 years (house-privacy).
+        if (privacy === 'full' || (now.type !== 'houses' && protectedPersonIds(now.input.model.data).length === 0)) return now;
         const tree = treeKey();
         const st = stateOf(tree).types[now.type];
-        const scope = now.type === 'sources' ? null : this.tableWindowScope();
+        const scope = isPeopleType(now.type) ? this.tableWindowScope() : null;
         const input = protectTableExport(now.input, privacy, new Date().getFullYear(),
             now.input.groups ? (m, rows) => this.tableExportGroups(m, now.type, st, scope, rows) : undefined);
         return { ...now, input, checks: null };
@@ -3821,7 +3886,7 @@ export const tableMethods = uiModule({
         const state = stateOf(treeKey());
         const type = state.rowType;
         const st = state.types[type];
-        const scope = type === 'sources' ? null : this.tableWindowScope();
+        const scope = isPeopleType(type) ? this.tableWindowScope() : null;
         const offer = model ? this.tableGroupOffer(model, scope) : { lines: false, work: false };
         const by = groupingFits(type, st.group, offer) ? st.group.by : null;
         const t = strings.table;
@@ -3925,7 +3990,7 @@ export const tableMethods = uiModule({
     /** ⋯'s On the map (spec 098 §6): the Table's list or window selection as the selection on the Map; null in another scope. */
     tableOnMap(): { disabled: boolean; why?: string; run: () => void } | null {
         const state = stateOf(treeKey());
-        if (state.rowType === 'sources') return null;
+        if (!isPeopleType(state.rowType)) return null;
         // The Table in the scope Selection (spec 098 §11c): the window's selection; This view and the whole tree have none.
         const scope = this.tableWindowScope();
         if (!scope || scope.kind === 'view') return null;

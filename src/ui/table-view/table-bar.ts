@@ -209,12 +209,14 @@ export function updateScope(bar: HTMLElement, shown: ScopeShown): void {
  * glyph, the search, the list's name and the view's name narrower (…);
  * 3 the Columns count hidden, both names narrower still; 4 the names at
  * their narrowest, a changed view's mark as its ● alone; 5 the search at
- * 80 px (its placeholder kept whole until then). A list keeps its name (cut
+ * 80 px (its placeholder kept whole until then); 6 the counts of the Rows
+ * switch hidden (its five types in de and pl at 1024; the status row and the
+ * buttons' names still say them). A list keeps its name (cut
  * with "…"; as its kind's icon alone it said nothing in de). One class at a time (index.html reads each step as
  * including the ones before). Measured, not by width thresholds: a changed
  * view's buttons, a list's name, the language and the font decide what fits.
  */
-const FIT_STEPS = ['tv-fit-0', 'tv-fit-0n', 'tv-fit-1', 'tv-fit-2', 'tv-fit-3', 'tv-fit-4', 'tv-fit-5'] as const;
+const FIT_STEPS = ['tv-fit-0', 'tv-fit-0n', 'tv-fit-1', 'tv-fit-2', 'tv-fit-3', 'tv-fit-4', 'tv-fit-5', 'tv-fit-6'] as const;
 
 /** Row 1 on more than one line, or past its edge. */
 function rowWraps(row: HTMLElement): boolean {

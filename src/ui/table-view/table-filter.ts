@@ -180,7 +180,7 @@ export function shownColumnItems(type: RowType, filter: TableFilter): ColumnFilt
 export type FilterKind = 'text' | 'range' | 'values' | 'presence';
 
 /** Enumerations filtered by their values (§8.2: union status, level), besides the pills. */
-const VALUE_COLUMNS = new Set(['uStatus', 'topSev', 'gender', 'living', 'div', 'evid', 'certainty', 'rod', 'lineage', 'srcRead', 'srcTranscript']);
+const VALUE_COLUMNS = new Set(['uStatus', 'topSev', 'gender', 'living', 'div', 'evid', 'certainty', 'rod', 'lineage', 'srcRead', 'srcTranscript', 'hPoint', 'hLook']);
 
 export function filterKindOf(col: ColumnDef): FilterKind {
     // A picture (spec 107 §8): with or without one only.
@@ -373,6 +373,7 @@ export function chipAvailable(model: TableModel, type: RowType, chip: ChipId): b
     if (chip === STATS_CHIP) return type === 'persons';
     if (type === 'events') return chip === 'participant' || (EVENT_CHIP_ORDER as readonly string[]).includes(chip);
     if (type === 'sources') return (SOURCE_CHIP_ORDER as readonly string[]).includes(chip);
+    if (type === 'houses') return false;
     if (type === 'persons' && isResearchChipId(chip)) return !!model.ctx.research && researchChipActive(model.ctx.research, chip);
     if ((LIST_CHIPS as readonly string[]).includes(chip)) return type === 'persons' && !!model.ctx.scope?.done;
     if (type !== 'persons' || !(CHIP_ORDER as readonly string[]).includes(chip)) return false;

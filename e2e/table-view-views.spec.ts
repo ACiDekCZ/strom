@@ -319,7 +319,7 @@ test.describe('a long list name in German', () => {
                 ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
                 const room = input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
                 return {
-                    phShort: row.classList.contains('tv-fit-5') ? 0 : Math.ceil(ctx.measureText(input.placeholder).width - room),
+                    phShort: row.matches('.tv-fit-5, .tv-fit-6') ? 0 : Math.ceil(ctx.measureText(input.placeholder).width - room),
                     step: row.className,
                     shown: getComputedStyle(n).display !== 'none' ? Math.round(n.getBoundingClientRect().width) : 0,
                     rows: new Set(tops.map(t => Math.round(t / 10))).size,

@@ -220,8 +220,8 @@ export function exportForm(
     const list = privacy?.list;
     if (list) format = 'csv';
     // A living person's row keeps the protected name only (spec 151 §8): the what-line says so.
-    let protecting = !!privacy && privacy.living > 0 && privacy.mode !== 'full';
-    const what = (base: string): string => (protecting ? `${base} ${t.exportPrivacyWhat}` : base);
+    let protecting = !!privacy && (privacy.living > 0 || type === 'houses') && privacy.mode !== 'full';
+    const what = (base: string): string => (protecting ? `${base} ${type === 'houses' ? t.exportPrivacyWhatHouses : t.exportPrivacyWhat}` : base);
     const baseWhat = (all: boolean): string => (list ? t.exportListWhat(list.name, sum.items)
         : all && f ? t.exportWhatAll[k](f.columnsAll) : t.exportWhat[k](sum.columns));
     let all = false;

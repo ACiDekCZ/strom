@@ -16,7 +16,7 @@ import { decodeSelectionRef, encodeSelectionRef, type SelectionRef } from '../..
 import { selectionPersonIds } from '../../view-selection.js';
 import type { ViewScope } from '../../view-scope.js';
 import type { RowType, ScopeCells, TableModel, TableRow } from './table-model.js';
-import { rowsOf } from './table-model.js';
+import { isPeopleType, rowsOf } from './table-model.js';
 import { selectionIndex } from '../view-selection-ui.js';
 
 /**
@@ -170,11 +170,11 @@ export function legacyScopeSelection(stored: string | null | undefined, hasSelec
 /**
  * The rows of a row type within the scope: People in the list's order, a
  * union with a partner in the list, an event with a person of the list;
- * Sources are never narrowed.
+ * Sources and Houses are never narrowed.
  */
 export function scopeRows(m: TableModel, type: RowType, scope: TableScope | null): TableRow[] {
     const all = rowsOf(m, type);
-    if (!scope || type === 'sources') return all;
+    if (!scope || !isPeopleType(type)) return all;
     const cached = memo && memo.scope === scope ? memo : null;
     if (cached && cached.model !== m) { cached.rows.clear(); cached.model = m; }
     const hit = cached?.rows.get(type);
@@ -201,6 +201,7 @@ export function scopeCounts(m: TableModel, scope: TableScope | null): Record<Row
     return {
         persons: scopeRows(m, 'persons', scope).length, unions: scopeRows(m, 'unions', scope).length,
         events: scopeRows(m, 'events', scope).length, sources: m.sources.length,
+        houses: m.houses.length,
     };
 }
 

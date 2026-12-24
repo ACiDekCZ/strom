@@ -1778,8 +1778,8 @@ export type PersonCitationField = typeof PERSON_CITATION_FIELDS[number];
 
 export type PartnershipCitationField = typeof PARTNERSHIP_CITATION_FIELDS[number];
 
-/** The rows of a saved Table view (spec 073 §2; events and sources come later). */
-export type TableViewRowType = 'persons' | 'unions' | 'events' | 'sources';
+/** The rows of a saved Table view (spec 073 §2; houses since spec 198: an older version drops such a view). */
+export type TableViewRowType = 'persons' | 'unions' | 'events' | 'sources' | 'houses';
 
 /**
  * A saved view of the Table view (spec 073 §9.1). The filter items are the
@@ -1797,7 +1797,7 @@ export interface TableView {
     filter: { op: 'and'; items: Record<string, unknown>[] };
     sort: { col: string; dir: 1 | -1 }[];
     unions?: { collapsed: boolean; except: string[] };
-    /** The rows of one list of people only (spec 084 §9; not for sources). */
+    /** The rows of one list of people only (spec 084 §9; not for sources and houses). */
     scope?: { listId: string };
     /** Group headers by one value (spec 084 §10); `collapsed` holds the closed groups' keys. */
     group?: { by: TableGroupKey; collapsed: string[] };
@@ -1810,7 +1810,8 @@ export type TableGroupKey =
     | 'lines' | 'rod' | 'surname' | 'bPlace' | 'bCentury' | 'bDecade' | 'gen' | 'sex' | 'occ'
     | 'addedDay' | 'addedMonth' | 'addedYear' | 'done'
     | 'wDecade' | 'wPlace' | 'uRods' | 'kids'
-    | 'evType' | 'evDecade' | 'evPlace';
+    | 'evType' | 'evDecade' | 'evPlace'
+    | 'hTown';
 
 /**
  * The rule of a list of people (spec 084): what an automatic list is worked

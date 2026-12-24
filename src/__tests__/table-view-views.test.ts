@@ -156,8 +156,8 @@ describe('DataManager: saving and deleting a view', () => {
 
 describe('views and a row type\'s state (§9.2–§9.4)', () => {
     it('the built-in views in their order, with their row types', () => {
-        expect(builtinViews().map(v => v.name)).toEqual(['Overview', 'Births and parents', 'Marriages', 'Deaths', 'Sources and citations', 'Gaps', 'Checks', 'All events', 'All sources']);
-        expect(builtinViews().map(v => v.rowType)).toEqual(['persons', 'persons', 'unions', 'persons', 'persons', 'persons', 'persons', 'events', 'sources']);
+        expect(builtinViews().map(v => v.name)).toEqual(['Overview', 'Births and parents', 'Marriages', 'Deaths', 'Sources and citations', 'Gaps', 'Checks', 'All events', 'All sources', 'Houses']);
+        expect(builtinViews().map(v => v.rowType)).toEqual(['persons', 'persons', 'unions', 'persons', 'persons', 'persons', 'persons', 'events', 'sources', 'houses']);
         expect(BUILTIN_VIEWS.every(n => isBuiltinId(builtinView(n).id))).toBe(true);
         expect(builtinView('deaths').filter.items).toEqual([{ chip: 'deceased' }]);
         expect(builtinView('checks').sort).toEqual([{ col: 'topSev', dir: -1 }, { col: 'nFind', dir: -1 }]);
@@ -335,7 +335,7 @@ describe('the working state in localStorage (§9.1)', () => {
         switchView(b, 'tv-a', stored);
         const savedNow = viewFromState('persons', b.types.persons, 'tv-a', stored[0].name, '2026-11-11T10:00:00Z');
         writeTableWork('t1', tableWorkOf(b, [savedNow]));
-        expect(readTableWork('t1')).toEqual({ rowType: 'persons', open: { persons: 'tv-a', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources' }, work: {}, sharedScope: true });
+        expect(readTableWork('t1')).toEqual({ rowType: 'persons', open: { persons: 'tv-a', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources', houses: 'b:houses' }, work: {}, sharedScope: true });
     });
 
     it('a stored unsaved state is read as a stored view is: malformed parts left out, unknown ones dropped', () => {
@@ -376,9 +376,9 @@ describe('opening, switching and keeping views in the table state (§9.2, §9.3)
         const state = defaultTableState();
         restoreTableState(state, null, undefined);
         expect(state.restored).toBe(true);
-        expect(state.open).toEqual({ persons: 'b:overview', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources' });
+        expect(state.open).toEqual({ persons: 'b:overview', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources', houses: 'b:houses' });
         expect(viewChanged(openViewOf(state, 'persons', undefined), state.types.persons)).toBe(false);
-        expect(tableWorkOf(state, undefined)).toEqual({ rowType: 'persons', open: { persons: 'b:overview', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources' }, work: {}, sharedScope: true });
+        expect(tableWorkOf(state, undefined)).toEqual({ rowType: 'persons', open: { persons: 'b:overview', unions: 'b:marriages', events: 'b:events', sources: 'b:allSources', houses: 'b:houses' }, work: {}, sharedScope: true });
     });
 
     it('switching keeps the changes of the view left until it is chosen again, and switches the row type', () => {

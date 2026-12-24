@@ -7,7 +7,8 @@
  */
 
 import type { PersonId, StromData } from '../../types.js';
-import { collectHouses, findHouse, houseContext, houseOfFact, houseTitle, livedAtHouse, type TreeHouse } from '../../houses.js';
+import { collectHouses, findHouse, houseContext, houseLabel, houseOfFact, houseTitle, livedAtHouse, type TreeHouse } from '../../houses.js';
+import { houseFormerNumbers } from '../../houses-view.js';
 import { houseKey } from '../../places.js';
 import type { CellValue } from './table-model.js';
 
@@ -23,6 +24,10 @@ export interface TableHouses {
     of(place: string | undefined, address: string | undefined): TableHouse | null;
     /** Whether the tree has a house (spec 145 T9: the Marriage house column and the house chips only then). */
     any(): boolean;
+    /** Every house of the tree, by town and number (the rows of the Houses table, spec 198). */
+    all(): readonly TreeHouse[];
+    /** A house's place in that order. */
+    rank(id: string): number;
     /** The people who lived in a house (`livedAtHouse`), in any and in one with history (spec 145 T9 §5 chips). */
     lived(): { any: ReadonlySet<PersonId>; history: ReadonlySet<PersonId> };
 }
@@ -40,6 +45,8 @@ export function tableHouses(data: StromData): TableHouses {
     };
     return {
         any: () => read().houses.length > 0,
+        all: () => read().houses,
+        rank: id => read().rank.get(id) ?? Number.MAX_SAFE_INTEGER,
         lived() {
             if (!lived) {
                 lived = { any: new Set(), history: new Set() };
@@ -65,6 +72,19 @@ export function tableHouses(data: StromData): TableHouses {
 }
 
 const NONE: CellValue = { text: '', sortKey: null, empty: true, na: false, subst: null, computed: true, approx: false, uncertain: false };
+
+/** The house number of a row of the Houses table: a link to its page, its older numbers faint; sorted in the houses' order. */
+export function houseNumberCell(house: TreeHouse, rank: number): CellValue {
+    const title = houseLabel(house.text);
+    const old = houseFormerNumbers(house, house.numbers).join(', ');
+    return {
+        ...NONE, computed: false,
+        text: old ? `${title} (${old})` : title,
+        sortKey: rank,
+        empty: false,
+        house: { id: house.id, title, ...(old ? { old } : {}) },
+    };
+}
 
 /** The House cell: the house's title (with the older number) as a link to its page, sorted by town and number. */
 export function houseCell(found: TableHouse | null): CellValue {

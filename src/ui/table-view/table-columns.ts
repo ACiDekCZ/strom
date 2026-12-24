@@ -31,10 +31,12 @@ import {
 } from './table-research.js';
 import { addedTime } from '../../person-lists-data.js';
 import { alertColumnText, alertIndex, type AlertMark } from '../../person-list-alerts.js';
-import { houseCell, type TableHouse } from './table-houses.js';
+import { houseCell, houseNumberCell, type TableHouse } from './table-houses.js';
+import { hasHousePortrait, type TreeHouse } from '../../houses.js';
+import { housePointState } from '../../house-bridge.js';
 import type { FieldKey } from '../../image-loads.js';
 import { imgStateOf } from '../image-slot.js';
-import { dateNumber, type CellName, type CellValue, type EventRow, type PersonRow, type RowType, type SourceRow, type TableContext, type TableModel, type TableRow, type UnionRow } from './table-model.js';
+import { dateNumber, type CellName, type CellValue, type EventRow, type HouseRow, type PersonRow, type RowType, type SourceRow, type TableContext, type TableModel, type TableRow, type UnionRow } from './table-model.js';
 
 export type ColumnKind = 'text' | 'date' | 'age' | 'number' | 'percent' | 'pill' | 'link' | 'thumb';
 
@@ -43,7 +45,8 @@ export const PERSON_GROUPS = ['person', 'birth', 'parents', 'union', 'divorce', 
 export const UNION_GROUPS = ['pair', 'wed', 'divorce', 'uextra', 'research'] as const;
 export const EVENT_GROUPS = ['event', 'participants', 'source'] as const;
 export const SOURCE_GROUPS = ['source', 'use', 'research'] as const;
-export type ColumnGroup = typeof PERSON_GROUPS[number] | typeof UNION_GROUPS[number] | typeof EVENT_GROUPS[number] | typeof SOURCE_GROUPS[number];
+export const HOUSE_GROUPS = ['house', 'houseLife', 'research'] as const;
+export type ColumnGroup = typeof HOUSE_GROUPS[number] | typeof PERSON_GROUPS[number] | typeof UNION_GROUPS[number] | typeof EVENT_GROUPS[number] | typeof SOURCE_GROUPS[number];
 
 export type ColumnLabelKey = keyof StringsType['table']['col'];
 
@@ -1150,6 +1153,46 @@ export const SOURCE_COLUMNS: readonly ColumnDef[] = cols('sources', [
     { id: 'srcImage', group: 'research', label: 'srcImage', width: 250, get: (c, r) => c.research ? sourceImageCell(asSource(r).source) : emptyCell() },
 ]);
 
+// ---------------------------------------------------------------------------
+// The Houses table (spec 198 §4.1): the houses the Houses window shows, to read only.
+
+const asHouse = (row: TableRow): TreeHouse => (row as HouseRow).house;
+
+/** Where the house stands: exactly, only by the municipality, or no location. */
+function housePointCell(c: TableContext, h: TreeHouse): CellValue {
+    const state = c.houseInfo?.point(h) ?? housePointState(null, null, !!c.data.houses?.[h.id]?.location, null);
+    return { ...textCell(strings.table.housePoint[state]), sortKey: state === 'exact' ? 0 : state === 'rough' ? 1 : 2, computed: true };
+}
+
+/** "1784–1921": the first and the last year of its facts; sorted and filtered by the first. */
+function housePeriodCell(h: TreeHouse): CellValue {
+    const p = h.period;
+    if (!p) return emptyCell(true);
+    return { ...emptyCell(true), text: p.from === p.to ? String(p.from) : `${p.from}–${p.to}`, sortKey: p.from * 10000 + p.to, empty: false };
+}
+
+export const HOUSE_COLUMNS: readonly ColumnDef[] = cols('houses', [
+    { id: 'hTown', group: 'house', label: 'hTown', width: 180, get: (_c, r) => textCell(asHouse(r).ref.town) },
+    { id: 'hNum', group: 'house', label: 'hNum', width: 130, get: (c, r) => houseNumberCell(asHouse(r), c.houses().rank(r.id)) },
+    { id: 'hName', group: 'house', label: 'hName', width: 180, get: (_c, r) => textCell(asHouse(r).name) },
+    { id: 'hPoint', group: 'house', label: 'hPoint', width: 170, computed: true, get: (c, r) => housePointCell(c, asHouse(r)) },
+    { id: 'hLook', group: 'house', label: 'hLook', width: 90, computed: true, get: (c, r) => yesNo(c.houseInfo?.look(asHouse(r)) ?? hasHousePortrait(c.data.houses?.[asHouse(r).id])) },
+    { id: 'hPeople', group: 'houseLife', label: 'hPeople', width: 90, kind: 'number', computed: true, get: (_c, r) => numberCell(asHouse(r).persons) },
+    { id: 'hPeriod', group: 'houseLife', label: 'hPeriod', width: 124, kind: 'date', computed: true, get: (_c, r) => housePeriodCell(asHouse(r)) },
+    { id: 'hRods', group: 'houseLife', label: 'hRods', width: 260, computed: true, get: (_c, r) => ({ ...textCell(asHouse(r).surnames.join(' → ')), computed: true }) },
+    { id: 'hState', group: 'research', label: 'hState', width: 210, get: (c, r) => textCell(c.houseInfo?.state(asHouse(r)) ?? undefined) },
+]);
+
+/** The cells that read `houseInfo`: dropped when it says something else (applyHouseInfo). */
+const HOUSE_INFO_COLUMNS = ['hPoint', 'hLook', 'hState'] as const;
+
+/** Give the model what the app knows of its houses now (always anew: the caller calls it when that changed). */
+export function applyHouseInfo(model: TableModel, info: TableContext['houseInfo']): void {
+    model.ctx.houseInfo = info;
+    if (!model.ctx.houses().any()) return;
+    for (const row of model.houses) for (const col of HOUSE_INFO_COLUMNS) row.cache.delete(col);
+}
+
 /**
  * The columns a list's scope puts first in the People table (spec 084 §9,
  * §13d): # (the place in the list's order, "–" outside the list) and, for a
@@ -1184,16 +1227,18 @@ const BY_TYPE: Record<RowType, ReadonlyMap<string, ColumnDef>> = {
     unions: new Map(UNION_COLUMNS.map(c => [c.id, c])),
     events: new Map(EVENT_COLUMNS.map(c => [c.id, c])),
     sources: new Map(SOURCE_COLUMNS.map(c => [c.id, c])),
+    houses: new Map(HOUSE_COLUMNS.map(c => [c.id, c])),
 };
 
 /** The research columns the tree on screen offers, per row type (§16.1; none without research). */
-let offer: Record<RowType, ReadonlySet<string>> = { persons: new Set(), unions: new Set(), events: new Set(), sources: new Set() };
+let offer: Record<RowType, ReadonlySet<string>> = { persons: new Set(), unions: new Set(), events: new Set(), sources: new Set(), houses: new Set() };
 
 /** Set what the tree on screen offers of the research columns (the view, before it reads its state). */
 export function setResearchOffer(next: Partial<Record<RowType, Iterable<string>>>): void {
     offer = {
         persons: new Set(next.persons ?? []), unions: new Set(next.unions ?? []),
         events: new Set(next.events ?? []), sources: new Set(next.sources ?? []),
+        houses: new Set(next.houses ?? []),
     };
 }
 
@@ -1243,7 +1288,7 @@ export function columnKept(col: ColumnDef): boolean {
 }
 
 export function columnsOf(type: RowType): readonly ColumnDef[] {
-    return type === 'persons' ? PERSON_COLUMNS : type === 'unions' ? UNION_COLUMNS : type === 'events' ? EVENT_COLUMNS : SOURCE_COLUMNS;
+    return type === 'persons' ? PERSON_COLUMNS : type === 'unions' ? UNION_COLUMNS : type === 'events' ? EVENT_COLUMNS : type === 'sources' ? SOURCE_COLUMNS : HOUSE_COLUMNS;
 }
 
 export function columnById(type: RowType, id: string): ColumnDef | undefined {
@@ -1338,6 +1383,13 @@ export const DEFAULT_VIEWS: Record<RowType, DefaultView> = {
         pinned: 1,
         sort: [{ col: 'srcTitle', dir: 'asc' }],
     },
+    // The narrow choice (spec 198 K1.1): look, families and the research's state are in the Columns panel.
+    houses: {
+        columns: ['hTown', 'hNum', 'hName', 'hPeople', 'hPeriod', 'hPoint'],
+        widths: {},
+        pinned: 2,
+        sort: [{ col: 'hTown', dir: 'asc' }, { col: 'hNum', dir: 'asc' }],
+    },
 };
 
 /**
@@ -1355,6 +1407,8 @@ export function phoneWidth(col: ColumnDef, width: number, pinned: boolean): numb
     if (pinned && (col.id === 'name' || col.id === 'p1' || col.id === 'srcTitle')) return 156;
     if (pinned && col.id === 'evType') return 96;
     if (pinned && col.id === 'evWho') return 140;
+    if (pinned && col.id === 'hTown') return 124;
+    if (pinned && col.id === 'hNum') return 96;
     // Research: 96 in the group; widened (the Research view, sorted and filtered by it) its head keeps its name (de 135 px).
     if (col.id === 'rSum') return width > 100 ? 136 : 96;
     // The Line and Exchange views put Line or Sync right after the pinned name: both whole on a 390 px phone (156 + 222 + a 12 px edge).

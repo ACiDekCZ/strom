@@ -7,7 +7,7 @@ import type { Person, PersonId, RuleCond, RuleNode, StromData } from '../types.j
 import { village } from './helpers/house-village-fixture.js';
 import { lineageIndexOf } from '../person-lists.js';
 import { condLabel, condMissing, condNeed, evalNode, hasHouseIds, marriedIntoHouseIds, ruleMarriedHouseChoices, stripTemplateParams } from '../person-list-rules.js';
-import { sanitizeCustomRule } from '../person-lists-data.js';
+import { sanitizeCustomRule, sanitizePersonLists } from '../person-lists-data.js';
 import { ruleCatalog } from '../ui/person-list-rule-editors.js';
 import '../ui/person-list-rule-near.js';
 import '../ui/person-list-rule-house.js';
@@ -110,5 +110,17 @@ describe('the house rules of the lists (spec 145 T9 §4)', () => {
         expect(cat.slice(at, at + 4)).toEqual(['livedInHouse', 'hasHouse', 'livedInHistoryHouse', 'marriedIntoHouse']);
         const bare = ruleCatalog(lineageIndexOf(noHouses())).map(e => e.c);
         for (const c of ['hasHouse', 'livedInHistoryHouse', 'marriedIntoHouse']) expect(bare).not.toContain(c);
+    });
+});
+
+describe('a list with a rule this version does not know (spec 198 P3)', () => {
+    it('stays with its people, only its rule is not used; the other lists stay as they are', () => {
+        const rule = (c: string) => ({ kind: 'custom', v: 1, root: { t: 'group', op: 'all', items: [{ t: 'cond', c, p: {} }] } });
+        const list = (id: string, c: string) => ({ id, name: id, dynamic: false, personIds: ['ctibor'], sort: 'name', updated: '2026-01-01T00:00:00.000Z', rule: rule(c), custom: rule(c) });
+        const kept = sanitizePersonLists([list('pl_new', 'houseOfTomorrow'), list('pl_known', 'hasHouse')] as never) ?? [];
+        expect(kept.map(l => l.id)).toEqual(['pl_new', 'pl_known']);
+        expect(JSON.stringify(kept[0])).toContain('ctibor');
+        expect(sanitizeCustomRule(rule('houseOfTomorrow'))).toBeNull();
+        expect(sanitizeCustomRule(rule('hasHouse'))).not.toBeNull();
     });
 });

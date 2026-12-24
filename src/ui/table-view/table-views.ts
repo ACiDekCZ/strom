@@ -17,7 +17,7 @@ import { strings } from '../../strings.js';
 import type { ResearchLine, TableView, TableViewRowType } from '../../types.js';
 import { sanitizeTableView } from '../../table-views-data.js';
 import { columnById, DEFAULT_VIEWS, type SortSpec } from './table-columns.js';
-import { ROW_TYPES, type RowType } from './table-model.js';
+import { isPeopleType, ROW_TYPES, type RowType } from './table-model.js';
 import { isChipItem, STATS_CHIP, type FilterItem } from './table-filter.js';
 import { defaultUnionCollapse } from './table-subrows.js';
 import { groupKeysOf } from './table-group.js';
@@ -26,7 +26,7 @@ import {
     applyColumnSetup, columnSetupOf, defaultTypeState, type ColumnSetup, type RowTypeState, type TableState,
 } from './table-state.js';
 
-export const BUILTIN_VIEWS = ['overview', 'births', 'marriages', 'deaths', 'sources', 'gaps', 'checks', 'events', 'allSources'] as const;
+export const BUILTIN_VIEWS = ['overview', 'births', 'marriages', 'deaths', 'sources', 'gaps', 'checks', 'events', 'allSources', 'houses'] as const;
 export type BuiltinViewName = typeof BUILTIN_VIEWS[number];
 
 const BUILTIN_PREFIX = 'b:';
@@ -79,6 +79,10 @@ const BUILTIN_DEFS: Record<BuiltinViewName, BuiltinDef> = {
     allSources: {
         rowType: 'sources', columns: DEFAULT_VIEWS.sources.columns, widths: DEFAULT_VIEWS.sources.widths,
         pinned: DEFAULT_VIEWS.sources.pinned, sort: DEFAULT_VIEWS.sources.sort,
+    },
+    houses: {
+        rowType: 'houses', columns: DEFAULT_VIEWS.houses.columns, widths: DEFAULT_VIEWS.houses.widths,
+        pinned: DEFAULT_VIEWS.houses.pinned, sort: DEFAULT_VIEWS.houses.sort,
     },
 };
 
@@ -188,9 +192,9 @@ export function researchViews(): TableView[] {
     return researchViewIds().map(researchView).filter((v): v is TableView => !!v);
 }
 
-/** The view a row type opens with (§2: Overview for people, Marriages for unions, All events, All sources). */
+/** The view a row type opens with (§2: Overview for people, Marriages for unions, All events, All sources, Houses). */
 export function defaultViewId(type: RowType): string {
-    return builtinId(type === 'persons' ? 'overview' : type === 'unions' ? 'marriages' : type === 'events' ? 'events' : 'allSources');
+    return builtinId(type === 'persons' ? 'overview' : type === 'unions' ? 'marriages' : type === 'events' ? 'events' : type === 'sources' ? 'allSources' : 'houses');
 }
 
 /** A built-in view as a `TableView` (its name in the current language). */
@@ -450,7 +454,7 @@ export function restoreTableState(state: TableState, work: StoredTableWork | nul
         const w = work?.work[t];
         if (w && found) applyDraft(w, t, st);
         // The list the Table was narrowed to before the shared switch (spec 098 §11c): taken over once, then no longer stored.
-        if (work && !work.sharedScope && t !== 'sources' && !state.legacyScope) state.legacyScope = (w && found ? w.scope?.listId : view.scope?.listId) ?? null;
+        if (work && !work.sharedScope && isPeopleType(t) && !state.legacyScope) state.legacyScope = (w && found ? w.scope?.listId : view.scope?.listId) ?? null;
     }
     state.drafts = {};
     for (const [id, d] of Object.entries(work?.drafts ?? {})) {

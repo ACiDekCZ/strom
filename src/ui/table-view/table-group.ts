@@ -30,10 +30,11 @@ const PERSON_KEYS: readonly TableGroupKey[] = [
 ];
 const UNION_KEYS: readonly TableGroupKey[] = ['wDecade', 'wPlace', 'uRods', 'kids'];
 const EVENT_KEYS: readonly TableGroupKey[] = ['evType', 'evDecade', 'evPlace'];
+const HOUSE_KEYS: readonly TableGroupKey[] = ['hTown'];
 
 /** The values a row type can be grouped by (none for sources). */
 export function groupKeysOf(type: RowType): readonly TableGroupKey[] {
-    return type === 'persons' ? PERSON_KEYS : type === 'unions' ? UNION_KEYS : type === 'events' ? EVENT_KEYS : [];
+    return type === 'persons' ? PERSON_KEYS : type === 'unions' ? UNION_KEYS : type === 'events' ? EVENT_KEYS : type === 'houses' ? HOUSE_KEYS : [];
 }
 
 /** What the tree offers now: research lines only with lines, Done / left only in a work list's scope. */
@@ -231,6 +232,7 @@ function valuesOf(env: GroupEnv, type: RowType, by: TableGroupKey, row: TableRow
             default: return [];
         }
     }
+    if (row.kind === 'house' && by === 'hTown') return textValue(row.house.ref.town);
     return [];
 }
 

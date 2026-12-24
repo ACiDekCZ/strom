@@ -12,7 +12,7 @@
 import type { StromData, TableGroupKey, TableView, TableViewRowType } from './types.js';
 import { mergeViewsIn, withFields } from './ged-lists.js';
 
-export const TABLE_VIEW_ROW_TYPES: readonly TableViewRowType[] = ['persons', 'unions', 'events', 'sources'];
+export const TABLE_VIEW_ROW_TYPES: readonly TableViewRowType[] = ['persons', 'unions', 'events', 'sources', 'houses'];
 
 /** Every value the Table can group by (spec 084 §10, §11); a stored grouping by anything else is dropped. */
 export const TABLE_GROUP_KEYS: readonly TableGroupKey[] = [
@@ -20,6 +20,7 @@ export const TABLE_GROUP_KEYS: readonly TableGroupKey[] = [
     'addedDay', 'addedMonth', 'addedYear', 'done',
     'wDecade', 'wPlace', 'uRods', 'kids',
     'evType', 'evDecade', 'evPlace',
+    'hTown',
 ];
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -59,8 +60,8 @@ export function sanitizeTableView(raw: unknown): TableView | null {
         updated: typeof raw.updated === 'string' ? raw.updated : '',
     };
     if (isObject(raw.unions)) view.unions = { collapsed: raw.unions.collapsed === true, except: strings(raw.unions.except) };
-    // v22 (spec 084): one list's rows only (not for sources) and the grouping.
-    if (isObject(raw.scope) && typeof raw.scope.listId === 'string' && raw.scope.listId && view.rowType !== 'sources') {
+    // v22 (spec 084): one list's rows only (not for sources and houses) and the grouping.
+    if (isObject(raw.scope) && typeof raw.scope.listId === 'string' && raw.scope.listId && view.rowType !== 'sources' && view.rowType !== 'houses') {
         view.scope = { listId: raw.scope.listId };
     }
     if (isObject(raw.group) && typeof raw.group.by === 'string' && TABLE_GROUP_KEYS.includes(raw.group.by as TableGroupKey)) {

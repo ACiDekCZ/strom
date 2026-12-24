@@ -143,6 +143,8 @@ export function rowKeysFor(data: StromData, type: RowType, keys: readonly string
         }
         return out;
     }
+    // A house is not one record: any change can move its facts, no row of its own is marked.
+    if (type === 'houses') return out;
     if (type === 'sources') {
         for (const key of keys) if (key.startsWith('s:')) out.add(key);
         return out;

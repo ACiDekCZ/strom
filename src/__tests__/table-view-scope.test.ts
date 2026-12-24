@@ -66,7 +66,7 @@ describe('table scope by a list of people', () => {
         for (const r of events) if (r.kind === 'event') expect(r.persons.some(p => set.has(p.id))).toBe(true);
         expect(scopeRows(m, 'sources', scope)).toBe(rowsOf(m, 'sources'));
         const counts = scopeCounts(m, scope);
-        expect(counts).toEqual({ persons: 4, unions: unions.length, events: events.length, sources: m.sources.length });
+        expect(counts).toEqual({ persons: 4, unions: unions.length, events: events.length, sources: m.sources.length, houses: m.houses.length });
         // The same list and model: the rows are not worked out again.
         expect(scopeRows(m, 'unions', tableScopeOf('pl_fixed'))).toBe(unions);
     });

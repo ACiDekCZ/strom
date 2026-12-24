@@ -2141,7 +2141,8 @@ export class TableGrid {
             `<button type="button" class="tv-act" data-act="${act}" tabindex="-1" title="${esc(label)}" aria-label="${esc(label)}">`
             + `<span aria-hidden="true">${icon}</span></button>`;
         // A source is not in the tree (§14.2): Open source and Edit, both its dialog.
-        const icons = line.row.kind === 'source'
+        // A house (spec 198): only its page.
+        const icons = line.row.kind === 'house' ? b('open', '▤', t.openHouse) : line.row.kind === 'source'
             ? `${b('open', '▤', t.openSource)}${acts.edit ? b('edit', '✎', t.edit) : ''}`
             : `${acts.tree === false ? '' : b('tree', '⌖', t.tree)}${b('open', '▤', t.open)}${acts.edit ? b('edit', '✎', t.edit) : ''}`;
         return `<div class="tv-acts-dock" role="gridcell"><span class="tv-acts">${icons}</span></div>`;

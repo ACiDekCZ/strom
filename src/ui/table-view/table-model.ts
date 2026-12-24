@@ -25,10 +25,17 @@ import { treeHasAnySource, unionsByPerson } from '../../evidence-level.js';
 import { buildEventRows } from './table-events.js';
 import { buildSourceRows } from './table-sources.js';
 import { tableHouses, type TableHouses } from './table-houses.js';
+import type { TreeHouse } from '../../houses.js';
+import type { HousePointState } from '../../house-bridge.js';
 
 /** What the rows of a table are. P2 adds events and sources, P3 places. */
-export type RowType = 'persons' | 'unions' | 'events' | 'sources';
-export const ROW_TYPES: readonly RowType[] = ['persons', 'unions', 'events', 'sources'];
+export type RowType = 'persons' | 'unions' | 'events' | 'sources' | 'houses';
+export const ROW_TYPES: readonly RowType[] = ['persons', 'unions', 'events', 'sources', 'houses'];
+
+/** Whether the rows are about people (a scope narrows them, a person has their row); sources and houses are not. */
+export function isPeopleType(type: RowType): boolean {
+    return type !== 'sources' && type !== 'houses';
+}
 
 /** A cell's mark (§7.3): a finding's level, or `unusual` for one marked "Not an error". */
 export type CellSeverity = 'error' | 'warning' | 'info' | 'unusual';
@@ -269,7 +276,24 @@ export interface SourceRow {
     cache: Map<string, CellValue>;
 }
 
-export type TableRow = PersonRow | UnionRow | EventRow | SourceRow;
+/** A row of the Houses table (spec 198 §4.1): a house of the tree as the Houses window collects it. */
+export interface HouseRow {
+    kind: 'house';
+    /** The house's id (HouseId). */
+    id: string;
+    house: TreeHouse;
+    cache: Map<string, CellValue>;
+}
+
+/** What the app knows of a house beyond the tree's facts (its data and the research's row), as the Houses window shows it. */
+export interface TableHouseInfo {
+    point(h: TreeHouse): HousePointState;
+    look(h: TreeHouse): boolean;
+    /** The state of its research in words; null: not known here (no research with houses). */
+    state(h: TreeHouse): string | null;
+}
+
+export type TableRow = PersonRow | UnionRow | EventRow | SourceRow | HouseRow;
 
 /** Everything the columns compute from; the heavy indexes are built on first use. */
 export interface TableContext {
@@ -314,6 +338,8 @@ export interface TableContext {
     unionsOf(): Map<string, Partnership[]>;
     /** The tree's houses of the facts (spec 030 §15, the House column). */
     houses(): TableHouses;
+    /** The houses' location, picture and research state (applyHouseInfo); null: read from the tree alone. */
+    houseInfo: TableHouseInfo | null;
 }
 
 export interface TableModel {
@@ -330,6 +356,9 @@ export interface TableModel {
     /** The source rows (§14.2), built on first use with the counts of their use. */
     readonly sources: SourceRow[];
     readonly sourceRows: Map<string, SourceRow>;
+    /** The house rows (spec 198), built on first use from the houses the model reads once. */
+    readonly houses: HouseRow[];
+    readonly houseRows: Map<string, HouseRow>;
 }
 
 export interface BuildOptions {
@@ -416,6 +445,7 @@ function makeContext(data: StromData, opts: BuildOptions): TableContext {
         hasSources: () => hasSources ??= treeHasAnySource(data),
         unionsOf: () => unions ??= unionsByPerson(data),
         houses: () => houses ??= tableHouses(data),
+        houseInfo: null,
     };
 }
 
@@ -475,13 +505,27 @@ export function buildTableModel(data: StromData, opts: BuildOptions): TableModel
     const ev = () => events ??= buildEventRows(data);
     let sources: { rows: SourceRow[]; byId: Map<string, SourceRow> } | null = null;
     const src = () => sources ??= buildSourceRows(data);
+    let houses: { rows: HouseRow[]; byId: Map<string, HouseRow> } | null = null;
+    const hs = () => {
+        if (!houses) {
+            const rows = ctx.houses().all().map(houseRowOf);
+            houses = { rows, byId: new Map(rows.map(r => [r.id, r])) };
+        }
+        return houses;
+    };
     return {
         data, rev: opts.rev, ctx, persons, unions, personRows, unionRows,
         get events() { return ev().rows; },
         get eventRows() { return ev().byId; },
         get sources() { return src().rows; },
         get sourceRows() { return src().byId; },
+        get houses() { return hs().rows; },
+        get houseRows() { return hs().byId; },
     };
+}
+
+export function houseRowOf(house: TreeHouse): HouseRow {
+    return { kind: 'house', id: house.id, house, cache: new Map() };
 }
 
 /** Whether a model still matches the data (same object, same revision). */
@@ -490,23 +534,24 @@ export function modelIsCurrent(model: TableModel | null, data: StromData, rev: n
 }
 
 export function rowsOf(model: TableModel, type: RowType): TableRow[] {
-    return type === 'persons' ? model.persons : type === 'unions' ? model.unions : type === 'events' ? model.events : model.sources;
+    return type === 'persons' ? model.persons : type === 'unions' ? model.unions : type === 'events' ? model.events : type === 'sources' ? model.sources : model.houses;
 }
 
-/** A row type's key of the count texts (`strings.table.countOf.p|u|e|s`, `showN`, the export's). */
-export const ROW_KEY: Readonly<Record<RowType, 'p' | 'u' | 'e' | 's'>> = { persons: 'p', unions: 'u', events: 'e', sources: 's' };
+/** A row type's key of the count texts (`strings.table.countOf.p|u|e|s|h`, `showN`, the export's). */
+export const ROW_KEY: Readonly<Record<RowType, 'p' | 'u' | 'e' | 's' | 'h'>> = { persons: 'p', unions: 'u', events: 'e', sources: 's', houses: 'h' };
 
 /** The number of rows of each type (§2: the Rows switch). */
 export function rowCounts(model: TableModel | null): Record<RowType, number> {
     return {
         persons: model?.persons.length ?? 0, unions: model?.unions.length ?? 0,
         events: model?.events.length ?? 0, sources: model?.sources.length ?? 0,
+        houses: model?.houses.length ?? 0,
     };
 }
 
 /** A row's stable key (selection, DOM). */
 export function rowKey(row: TableRow): string {
-    return row.kind === 'person' ? `p:${row.id}` : row.kind === 'union' ? `u:${row.id}` : row.kind === 'event' ? `e:${row.id}` : `s:${row.id}`;
+    return row.kind === 'person' ? `p:${row.id}` : row.kind === 'union' ? `u:${row.id}` : row.kind === 'event' ? `e:${row.id}` : row.kind === 'house' ? `h:${row.id}` : `s:${row.id}`;
 }
 
 /** The same row in another model (by its kind and id); null when it is gone. */
@@ -514,13 +559,14 @@ export function sameRow(model: TableModel, row: TableRow): TableRow | null {
     if (row.kind === 'person') return model.personRows.get(row.id) ?? null;
     if (row.kind === 'union') return model.unionRows.get(row.id) ?? null;
     if (row.kind === 'source') return model.sourceRows.get(row.id) ?? null;
+    if (row.kind === 'house') return model.houseRows.get(row.id) ?? null;
     return model.eventRows.get(row.id) ?? null;
 }
 
-/** The person a row is about: the person; a union's first partner; an event's first person; a source none. */
+/** The person a row is about: the person; a union's first partner; an event's first person; a source and a house none. */
 export function rowPersonId(row: TableRow): PersonId | null {
     if (row.kind === 'person') return row.id;
     if (row.kind === 'union') return row.p1?.id ?? row.p2?.id ?? null;
-    if (row.kind === 'source') return null;
+    if (row.kind === 'source' || row.kind === 'house') return null;
     return row.persons[0]?.id ?? null;
 }

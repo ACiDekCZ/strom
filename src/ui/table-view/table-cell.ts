@@ -42,7 +42,7 @@ export function shortValue(text: string, max = CELL_VALUE_CHARS): string {
  * its Only would keep the one row, so the menu and the sheet keep their
  * actions alone there; Ctrl/Cmd+C still copies it.
  */
-const ROW_NAME_COLUMN: Partial<Record<RowType, string>> = { persons: 'name', sources: 'srcTitle' };
+const ROW_NAME_COLUMN: Partial<Record<RowType, string>> = { persons: 'name', sources: 'srcTitle', houses: 'hNum' };
 
 /**
  * What a cell offers (the menu's and the sheet's part of the cell); null:

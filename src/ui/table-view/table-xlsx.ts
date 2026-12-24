@@ -57,7 +57,7 @@ export const XLSX_HEAD_ROWS = 3;
 const UNION_WIDTH = 70;
 
 /** Count columns (kind "number"): written as numbers. Differences, generations and orders stay texts. */
-const COUNT_COLUMNS: ReadonlySet<string> = new Set(['nFind', 'unusual', 'uCount', 'uKids', 'sibs', 'srcCount', 'srcPersons', 'srcFacts']);
+const COUNT_COLUMNS: ReadonlySet<string> = new Set(['nFind', 'unusual', 'uCount', 'uKids', 'sibs', 'srcCount', 'srcPersons', 'srcFacts', 'hPeople']);
 
 /**
  * The number a cell is written as, by its column: a count or an age in whole
