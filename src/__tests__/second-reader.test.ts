@@ -4,7 +4,7 @@ import {
     excerptImages, imageNumber, sanitizeReaders, sanitizeSecondReader, secondReaderBody, secondReaderChoices,
     secondReaderDefault, secondReaderSame, type ImageReading, type ReadersImage,
 } from '../second-reader.js';
-import { imageLine, readersResult, readersSentence, readersSummary, readingLine } from '../second-reader-text.js';
+import { imageLine, readersNames, readersResult, readersSentence, readersSummary, readingLine } from '../second-reader-text.js';
 import { sanitizeReadChoices } from '../read-choices.js';
 import { getReaders } from '../readers-read.js';
 import { postSecondReader } from '../research-runs-write.js';
@@ -138,6 +138,23 @@ describe('who read an image', () => {
         expect(readingLine(first, null, day)).toBe('20/12 · first reading · Claude Code · Opus 5.5 · higher');
         expect(readingLine(blind, null, day)).toBe('20/12 · independent reading · Codex · model as the agent is set · higher');
         expect(readingLine({ at: '', kind: 'first' }, null, day)).toBe('first reading · reader not given');
+    });
+
+    it('of an archive says only that it was read and when; elsewhere the reader is unknown', () => {
+        const when = (d: Date): string => `${d.getDate()}/${d.getMonth() + 1}`;
+        const one = image(1, [{ at: '2026-12-20', kind: 'first' }]);
+        const both = image(2, [{ at: '2026-12-20', kind: 'first' }, { at: '2026-12-21', kind: 'blind' }]);
+        const undated = image(3, [{ at: '', kind: 'first' }]);
+        expect([one, both, undated].map(i => readersSentence(i, null, { when }))).toEqual(['Read on 20/12', 'Read on 20/12, independently on 21/12', 'Read']);
+        expect([one, both, undated].map(i => readersNames(i, null, { when }))).toEqual(['20/12', '20/12, independently 21/12', 'date not given']);
+        expect(imageLine(one, when)).toBe('read on 20/12');
+        expect(imageLine(image(4, []), when)).toBe('nobody read it');
+        expect(readingLine(one.readings[0], null, when, true)).toBe('20/12 · first reading');
+        // A reader given is said; without `when` nothing changes.
+        expect(readersSentence(image(5, [first]), null, { when })).toBe('Read by Claude Code (Opus 5.5, higher)');
+        expect(readersSentence(one, null)).toBe('Read by unknown reader');
+        setLanguage('cs');
+        expect(readersSentence(both, null, { when })).toBe('Čteno 20/12, nezávisle 21/12');
     });
 
     it('gives an excerpt its image only when it is sure', () => {

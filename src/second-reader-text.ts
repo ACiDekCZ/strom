@@ -12,6 +12,9 @@ import {
     type ImageReading, type ReadersImage,
 } from './second-reader.js';
 
+/** A day as a person reads it (the app's long date). */
+export type DayText = (at: Date, lang: string) => string;
+
 /** The model as a person reads it: what the agent said it ran on, else its name in the offer; '' not known. */
 function modelText(r: ImageReading, choices: ReadChoices | null): string {
     if (r.modelName) return r.modelName;
@@ -26,6 +29,23 @@ function readerText(r: ImageReading, choices: ReadChoices | null, o: { model: bo
     if (o.short) return name;
     const parts = [o.model ? modelText(r, choices) : '', r.effort ? choiceThoroughText(r.effort) : ''].filter(Boolean);
     return parts.length ? `${name} (${parts.join(', ')})` : name;
+}
+
+/** A reading's day as a person reads it; '' not given. A day alone is that day everywhere (not the evening before, west of Greenwich). */
+function readingDay(r: ImageReading, day: DayText): string {
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(r.at) ? new Date(`${r.at}T12:00:00`) : r.at ? new Date(r.at) : null;
+    return at ? day(at, getCurrentLanguage()) : '';
+}
+
+/**
+ * Of a research that says nothing of agents (`o.when`: an archive): that the image was read and when, "read on
+ * 20 Dec 2026"; null when a reader is given or nobody read it (then as elsewhere).
+ */
+function readWhen(image: Pick<ReadersImage, 'readings'>, when: DayText | undefined): string | null {
+    const { first, blind } = readersOfImage(image);
+    const one = first ?? blind;
+    if (!when || !one || first?.agent || blind?.agent) return null;
+    return first && blind ? strings.read.whenBoth(readingDay(first, when), readingDay(blind, when)) : strings.read.whenOne(readingDay(one, when));
 }
 
 /** Why the extra check did not run ("the agent's limit", "sign-in expired"). */
@@ -45,29 +65,37 @@ export function readersResult(image: Pick<ReadersImage, 'second'>, o: { short?: 
     return t.whoSkipped(skippedWhy(s.why));
 }
 
-/** "Claude Code (Opus, higher), independently Codex (higher)" without "Read by"; '' nobody read it. */
-export function readersNames(image: Pick<ReadersImage, 'readings'>, choices: ReadChoices | null, o: { short?: boolean } = {}): string {
+/** "Claude Code (Opus, higher), independently Codex (higher)" without "Read by"; '' nobody read it. `when`: an archive, the days alone. */
+export function readersNames(image: Pick<ReadersImage, 'readings'>, choices: ReadChoices | null,
+    o: { short?: boolean; when?: DayText } = {}): string {
     const { first, blind } = readersOfImage(image);
     const short = !!o.short;
     const one = first ?? blind;
     if (!one) return '';
+    if (o.when && !first?.agent && !blind?.agent) {
+        const day = (r: ImageReading): string => readingDay(r, o.when!) || strings.read.whenNoDate;
+        return first && blind ? strings.read.whoPair(day(first), day(blind)) : day(one);
+    }
     const a = readerText(one, choices, { model: true, short });
     return first && blind ? strings.read.whoPair(a, readerText(blind, choices, { model: false, short })) : a;
 }
 
 /**
  * "Read by Claude Code (Opus, higher), independently by Codex (higher) · The readings agree."; '' nobody read
- * it. `short` (a phone): the names alone; `shortResult` (under an excerpt): the result without what followed.
+ * it. `short` (a phone): the names alone; `shortResult` (under an excerpt): the result without what followed;
+ * `when` (an archive): "Read on 20 Dec 2026".
  */
 export function readersSentence(image: Pick<ReadersImage, 'readings' | 'second'>, choices: ReadChoices | null,
-    o: { short?: boolean; shortResult?: boolean } = {}): string {
+    o: { short?: boolean; shortResult?: boolean; when?: DayText } = {}): string {
     const t = strings.read;
     const { first, blind } = readersOfImage(image);
     const one = first ?? blind;
     if (!one) return '';
     const short = !!o.short;
     const a = readerText(one, choices, { model: true, short });
-    const read = first && blind ? t.whoBoth(a, readerText(blind, choices, { model: false, short })) : t.whoOne(a);
+    const when = readWhen(image, o.when);
+    const read = when !== null ? when.charAt(0).toLocaleUpperCase() + when.slice(1)
+        : first && blind ? t.whoBoth(a, readerText(blind, choices, { model: false, short })) : t.whoOne(a);
     const result = readersResult(image, { short: short || !!o.shortResult });
     return result ? `${read} · ${result}` : read;
 }
@@ -77,13 +105,11 @@ export function imageText(label: string): string {
     return strings.read.whoImage(imageNumber(label) || label);
 }
 
-/** One reading in the details: "20 Dec 2026 · first reading · Claude Code · Opus 5.5 · higher". */
-export function readingLine(r: ImageReading, choices: ReadChoices | null, day: (at: Date, lang: string) => string): string {
+/** One reading in the details: "20 Dec 2026 · first reading · Claude Code · Opus 5.5 · higher"; `archive`: no word of a reader not given. */
+export function readingLine(r: ImageReading, choices: ReadChoices | null, day: DayText, archive = false): string {
     const t = strings.read;
-    // A day alone is that day everywhere (not the evening before, west of Greenwich).
-    const at = /^\d{4}-\d{2}-\d{2}$/.test(r.at) ? new Date(`${r.at}T12:00:00`) : r.at ? new Date(r.at) : null;
-    const parts = [at ? day(at, getCurrentLanguage()) : '', r.kind === 'blind' ? t.whoBlind : t.whoFirst];
-    if (!r.agent) parts.push(t.whoNoReader);
+    const parts = [readingDay(r, day), r.kind === 'blind' ? t.whoBlind : t.whoFirst];
+    if (!r.agent) parts.push(archive ? '' : t.whoNoReader);
     else {
         parts.push(r.name || r.agent);
         if (r.modelName || r.model) parts.push(modelText(r, choices) || r.model!);
@@ -93,10 +119,10 @@ export function readingLine(r: ImageReading, choices: ReadChoices | null, day: (
     return parts.filter(Boolean).join(' · ');
 }
 
-/** What of an image follows its name in the source's list: "Claude Code, independently Codex · differ". */
-export function imageLine(image: ReadersImage): string {
+/** What of an image follows its name in the source's list: "Claude Code, independently Codex · differ"; `when` (an archive): "read on 20 Dec 2026". */
+export function imageLine(image: ReadersImage, when?: DayText): string {
     const t = strings.read;
-    const names = readersNames(image, null, { short: true });
+    const names = readWhen(image, when) ?? readersNames(image, null, { short: true });
     if (!names) return t.whoNone;
     const s = image.second?.state;
     const word = s === 'agrees' ? t.whoWordAgree : s === 'differs' ? t.whoWordDiffer : s === 'clear' ? t.whoWordClear : s === 'skipped' ? t.whoWordSkipped : '';

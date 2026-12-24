@@ -188,6 +188,29 @@ test.describe('Who read the image (spec 193 §4, §5)', () => {
         expect(kept).not.toContain('Claude Code One');
     });
 
+    test('an archive says nothing of agents: only that the image was read and when', async ({ page }) => {
+        const [first, blind] = [{ at: '2026-12-20', kind: 'first' }, { at: '2026-12-21', kind: 'blind' }];
+        const b = await follow(page, { more: { ged: gedWith(2), readers: {
+            S0001: { images: [image(1, [first, blind]), image(2, [first])] }, M0001: { images: [image(1, [first])] },
+        } } });
+        b.accepts = { mode: 'archive', sync: { auto: 'mirror' } };
+        await page.evaluate(() => window.Strom.UI.pollResearchBridge());
+        await expect.poll(() => page.evaluate(() => window.Strom.UI.isFollowingActiveResearch())).toBe(false);
+        await view(page);
+        await expect(under(page)).toHaveText(['Image 1 · Read on 20 Dec 2026, independently on 21 Dec 2026', 'Image 2 · Read on 20 Dec 2026']);
+        await who(page).locator('summary').click();
+        await expect(who(page).locator('li')).toHaveText(['Image 1 · read on 20 Dec 2026, independently on 21 Dec 2026', 'Image 2 · read on 20 Dec 2026']);
+        await page.evaluate(() => {
+            const dl = document.createElement('dl');
+            dl.className = 'mv-fields';
+            dl.dataset.readers = 'M0001';
+            document.body.append(dl);
+            (window.Strom.UI as unknown as { drawMaterialReaders(dl: HTMLElement, media: string): void }).drawMaterialReaders(dl, 'M0001');
+        });
+        await expect(page.locator('dl.mv-fields dd[data-read-who]')).toHaveText('20 Dec 2026');
+        await expect(page.locator('dl.mv-fields dt')).toHaveText('Read');
+    });
+
     test('an older research is not asked who read it', async ({ page }) => {
         const b = await follow(page, { features: RUN_FEATURES, more: { ged: gedWith(1), readers: { S0001: { images: [image(1, [FIRST])] } } } });
         await view(page);

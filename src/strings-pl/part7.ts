@@ -1194,6 +1194,11 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         whoOne: (a: string) => `Czytał ${a}`,
         whoPair: (a: string, b: string) => `${a}, niezależnie ${b}`,
         whoUnknown: 'nieznany czytający',
+        // An archive says only that it was read and when ('' = no date); `whenBoth`: independently too
+        whenLabel: 'Czytano',
+        whenNoDate: 'data nie podana',
+        whenOne: (a: string) => a ? `czytano ${a}` : 'czytano',
+        whenBoth: (a: string, b: string) => a && b ? `czytano ${a}, niezależnie ${b}` : 'czytano też niezależnie',
         whoAgree: 'Odczyty są zgodne.',
         whoDiffer: 'Odczyty się różnią; powstała sprzeczność do sprawdzenia.',
         whoDifferShort: 'Odczyty się różnią.',

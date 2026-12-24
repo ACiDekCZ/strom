@@ -20,7 +20,7 @@ import { busySpinHtml } from './busy.js';
 import { sourceConfirmRef } from '../source-confirm.js';
 import { getReaders } from '../readers-read.js';
 import { READINGS_WHO_FEATURE, excerptImages, type ReadersAnswer, type ReadersImage } from '../second-reader.js';
-import { imageLine, imageText, readersNames, readersResult, readersSentence, readersSummary, readingLine } from '../second-reader-text.js';
+import { imageLine, imageText, readersNames, readersResult, readersSentence, readersSummary, readingLine, type DayText } from '../second-reader-text.js';
 import type { ReadChoices } from '../read-choices.js';
 import { readStateLongDate } from './read-source-state-view.js';
 
@@ -57,15 +57,19 @@ export function resetReaders(): void {
 }
 
 export const sourceReadersMethods = uiModule({
-    /** The open tree's research that says who read its images: its bridge and the offer (the models' names); null: none. */
-    readersResearch(): { rid: string; base: string | null; choices: ReadChoices | null } | null {
+    /**
+     * The open tree's research that says who read its images: its bridge and the offer (the models' names); null: none.
+     * `when`: it works without an agent (an archive), so it says only that an image was read and when.
+     */
+    readersResearch(): { rid: string; base: string | null; choices: ReadChoices | null; when?: DayText } | null {
         if (DataManager.isViewMode()) return null;
         const treeId = DataManager.getCurrentTreeId();
         const rid = treeId ? TreeManager.getTreeMetadata(treeId)?.research?.id : undefined;
         if (!rid) return null;
         const status = this.researchStatusOf(rid) ?? lastBridgeStatus(rid);
         if (!status?.features?.includes(READINGS_WHO_FEATURE)) return null;
-        return { rid, base: this.researchBridgeUp(rid) ? bridgeBase(rid) : null, choices: status.accepts?.read?.choices ?? null };
+        return { rid, base: this.researchBridgeUp(rid) ? bridgeBase(rid) : null, choices: status.accepts?.read?.choices ?? null,
+            ...(this.researchAgentlessFor(rid) ? { when: readStateLongDate } : {}) };
     },
 
     /** Ask who read `id` (`S…`, `M…`) unless a fresh answer is here; what is shown is drawn again with it. */
@@ -134,7 +138,7 @@ export const sourceReadersMethods = uiModule({
         body.querySelectorAll<HTMLElement>('figure.viewer-excerpt').forEach(figure => {
             const at = Number(figure.querySelector<HTMLElement>('img[data-excerpt-index]')?.dataset.excerptIndex ?? -1);
             const image = from[at] ?? null;
-            const sentence = image ? readersSentence(image, r!.choices, { short, shortResult: true }) : '';
+            const sentence = image ? readersSentence(image, r!.choices, { short, shortResult: true, when: r!.when }) : '';
             const old = figure.nextElementSibling?.classList.contains('viewer-excerpt-who') ? figure.nextElementSibling as HTMLElement : null;
             if (!image || !sentence) {
                 old?.remove();
@@ -154,7 +158,7 @@ export const sourceReadersMethods = uiModule({
         const host = document.getElementById('source-viewer-read-who');
         if (!host) return;
         const html = !answer ? (k?.loading ? `<p class="viewer-read-who" role="status">${busySpinHtml(12)}${esc(strings.read.whoLoading)}</p>` : '')
-            : !read ? '' : several ? severalHtml(answer, lines) : oneHtml(answer.images[0], r!.choices, short);
+            : !read ? '' : several ? severalHtml(answer, lines, r!.when) : oneHtml(answer.images[0], r!.choices, short, r!.when);
         if (host.dataset.html === html) return;
         const active = document.activeElement as HTMLElement | null;
         const focus = active && host.contains(active) ? active.dataset.media ?? 'summary' : '';
@@ -185,7 +189,7 @@ export const sourceReadersMethods = uiModule({
         if (r) this.askReaders(media);
         const k = r ? known.get(keyOf(r.rid, media)) : undefined;
         const image = k?.answer?.images.find(i => i.media === media);
-        const names = image ? readersNames(image, r!.choices) : '';
+        const names = image ? readersNames(image, r!.choices, { when: r!.when }) : '';
         const result = image && names ? readersResult(image, { short: true }) : '';
         const html = names ? `${esc(names)}${result ? `<span class="mv-read-who-result">${esc(result)}</span>` : ''}`
             : k?.loading && !k.answer ? `<span role="status">${busySpinHtml(12)}…</span>` : '';
@@ -197,7 +201,7 @@ export const sourceReadersMethods = uiModule({
         }
         if (!dd) {
             const dt = document.createElement('dt');
-            dt.textContent = strings.read.readBy;
+            dt.textContent = r!.when && !image?.readings.some(x => x.agent) ? strings.read.whenLabel : strings.read.readBy;
             dd = document.createElement('dd');
             dd.dataset.readWho = '1';
             const before = dl.querySelector<HTMLElement>('[data-readers-before]');
@@ -213,18 +217,18 @@ const detailsHtml = (items: string[]): string => `
         <ul class="viewer-read-who-list">${items.map(i => `<li>${i}</li>`).join('')}</ul></details>`;
 
 /** A source of one image: its sentence, each reading in the details. */
-function oneHtml(image: ReadersImage, choices: ReadChoices | null, short: boolean): string {
-    return `<p class="viewer-read-who">${esc(readersSentence(image, choices, { short }))}</p>${
-        detailsHtml(image.readings.map(x => esc(readingLine(x, choices, readStateLongDate))))}`;
+function oneHtml(image: ReadersImage, choices: ReadChoices | null, short: boolean, when?: DayText): string {
+    return `<p class="viewer-read-who">${esc(readersSentence(image, choices, { short, when }))}</p>${
+        detailsHtml(image.readings.map(x => esc(readingLine(x, choices, readStateLongDate, !!when))))}`;
 }
 
 /** A source of several images: how many, each image in the details; one whose excerpt is shown leads to it. */
-function severalHtml(answer: ReadersAnswer, shown: ReadonlySet<string>): string {
+function severalHtml(answer: ReadersAnswer, shown: ReadonlySet<string>, when?: DayText): string {
     const items = answer.images.map(i => {
         const name = esc(imageText(i.label));
         const head = shown.has(i.media)
             ? `<button type="button" class="link-button viewer-read-who-jump" data-media="${esc(i.media)}">${name}</button>` : name;
-        return `${head} · ${esc(imageLine(i))}`;
+        return `${head} · ${esc(imageLine(i, when))}`;
     });
     if (answer.more) items.push(esc(strings.read.whoMore));
     return `<p class="viewer-read-who">${esc(readersSummary(answer.images))}</p>${detailsHtml(items)}`;
