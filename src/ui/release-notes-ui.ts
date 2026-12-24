@@ -205,10 +205,10 @@ function researchSectionNode(section: ResearchSection): HTMLElement {
 /** Inline runs as DOM nodes: text only, never parsed as HTML. */
 function appendInline(parent: HTMLElement, block: NotesBlock): void {
     for (const run of block.inline) {
-        if (run.bold) parent.appendChild(el('strong', undefined, run.text));
-        else if (run.italic) parent.appendChild(el('em', undefined, run.text));
-        else if (run.code) parent.appendChild(el('code', undefined, run.text));
-        else parent.appendChild(document.createTextNode(run.text));
+        const host = run.bold ? parent.appendChild(el('strong')) : parent;
+        if (run.italic) host.appendChild(el('em', undefined, run.text));
+        else if (run.code) host.appendChild(el('code', undefined, run.text));
+        else host.appendChild(document.createTextNode(run.text));
     }
 }
 

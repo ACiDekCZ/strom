@@ -63,7 +63,7 @@ export function changelogSection(markdown: string, version: string): string | nu
     return text === '' ? null : text;
 }
 
-/** A run of text: plain, **bold**, *italic* or `code`. */
+/** A run of text: plain, **bold**, *italic* or `code`; inside bold also italic or code. */
 export interface NotesInline {
     text: string;
     bold?: boolean;
@@ -79,12 +79,13 @@ export interface NotesBlock {
 
 /**
  * The inline subset: **bold**, *italic* (also __bold__ and _italic_) and
- * `code` (its content literal, no emphasis inside); everything else stays
+ * `code` (its content literal, no emphasis inside), italic and code also inside
+ * bold; everything else stays
  * literal text, so nothing in the changelog can become markup in the page.
  */
 export function parseInline(text: string): NotesInline[] {
     const out: NotesInline[] = [];
-    const re = /`([^`\n]+)`|\*\*(.+?)\*\*|__(.+?)__|\*([^*\s](?:[^*]*?[^*\s])?)\*|(?<![\p{L}\p{N}])_([^_\s](?:[^_]*?[^_\s])?)_(?![\p{L}\p{N}])/gu;
+    const re = /`([^`\n]+)`|\*\*(.+?)\*\*(?!\*)|__(.+?)__(?!_)|\*([^*\s](?:[^*]*?[^*\s])?)\*|(?<![\p{L}\p{N}])_([^_\s](?:[^_]*?[^_\s])?)_(?![\p{L}\p{N}])/gu;
     let last = 0;
     let m: RegExpExecArray | null;
     const push = (part: NotesInline): void => {
@@ -96,7 +97,9 @@ export function parseInline(text: string): NotesInline[] {
     while ((m = re.exec(text)) !== null) {
         push({ text: text.slice(last, m.index) });
         if (m[1] !== undefined) push({ text: m[1], code: true });
-        else if (m[2] !== undefined || m[3] !== undefined) push({ text: m[2] ?? m[3], bold: true });
+        else if (m[2] !== undefined || m[3] !== undefined) {
+            for (const part of parseInline(m[2] ?? m[3])) push({ ...part, bold: true });
+        }
         else push({ text: m[4] ?? m[5], italic: true });
         last = m.index + m[0].length;
     }

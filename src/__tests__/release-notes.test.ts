@@ -84,6 +84,19 @@ describe('markdown subset', () => {
         ]);
     });
 
+    it('reads *italic* and `code` inside **bold**, no literal asterisk stays (1224)', () => {
+        expect(parseInline('**The list *Up next* and `strom`**: more')).toEqual([
+            { text: 'The list ', bold: true },
+            { text: 'Up next', bold: true, italic: true },
+            { text: ' and ', bold: true },
+            { text: 'strom', bold: true, code: true },
+            { text: ': more' },
+        ]);
+        expect(parseInline('**Press *Send***')).toEqual([{ text: 'Press ', bold: true }, { text: 'Send', bold: true, italic: true }]);
+        expect(parseInline('***Both***')).toEqual([{ text: 'Both', bold: true, italic: true }]);
+        expect(parseInline('**a * b**')).toEqual([{ text: 'a * b', bold: true }]);
+    });
+
     it('keeps markup-like text literal (nothing becomes HTML)', () => {
         expect(parseInline('<img src=x onerror=alert(1)> & <b>bold</b>')).toEqual([
             { text: '<img src=x onerror=alert(1)> & <b>bold</b>' },
