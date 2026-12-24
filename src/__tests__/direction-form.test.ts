@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
     autoDirectionName, changedLimits, createdToastText, directionMoveAsk, directionMoveAsked, directionMoveOffer, findDuplicateDirection,
-    firstWords, formProblem, moveTasksSent, newPrimary, parseBeforeYear,
+    firstWords, formProblem, moveTasksSent, newPrimary, parseBeforeYear, directionRefusedWhy, switchKindTexts,
 } from '../direction-form.js';
 import type { LiveDirection } from '../research-link.js';
 import { DirectionWriteRefused, directionRefusal, directionRetryHelps } from '../research-directions-write.js';
@@ -68,6 +68,43 @@ describe('direction form', () => {
         expect(formProblem(said, 'edit', panel)).toEqual({
             text: 'The change to the direction was not saved: “Strom se právě zapisuje.”', tone: 'danger', retry: false, said: 'Strom se právě zapisuje.',
         });
+    });
+});
+
+describe('a refused direction in the app\'s language (1224)', () => {
+    afterEach(() => setLanguage('en'));
+    const refused = (text: string, code = 'directions.body', status = 400) => directionRefusal(status, { error: text, code });
+
+    it('says why by the code and the field, never the bridge\'s English words', () => {
+        const words = ['question: only for a question', 'question: the question (at most 1000 characters)', 'name: a text of at most 200 characters',
+            'limits: whole numbers from 1', 'note: a text of at most 20000 characters', 'reason: a text of at most 2000 characters',
+            'G0002 is no question', 'G0002 is not paused: reason says why a paused line waits', 'the body: person, direction'];
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const W = strings.live.dirWhy;
+            expect(words.map(w => directionRefusedWhy(refused(w)))).toEqual(
+                [W.noQuestion, W.question, W.name, W.limits, W.note, W.reason, W.noQuestion, W.notPaused, W.body]);
+            expect(formProblem(refused(words[0]), 'new', () => '').text).toBe(`${strings.live.dirNotCreated} ${W.noQuestion}`);
+        }
+        setLanguage('en');
+        expect(directionRefusedWhy(refused('no person P0099', 'directions.person', 404))).toBe('The research does not have this person.');
+        expect(directionRefusedWhy(refused('no line G0099', 'directions.none', 404))).toBe('The research no longer has this direction.');
+        expect(directionRefusedWhy(refused('exit 1', 'directions.failed', 500))).toBe('Writing in the research failed.');
+        expect(directionRefusedWhy(refused('something new', 'directions.later'))).toBe('');
+    });
+});
+
+describe('what was written when the kind is switched (1224)', () => {
+    it('a question goes to what is known and back while it was not changed there', () => {
+        const away = switchKindTexts({ question: ' Kdo byl kmotr? ', known: '', moved: '' }, 'ancestors');
+        expect(away).toEqual({ question: '', known: 'Kdo byl kmotr?', moved: 'Kdo byl kmotr?' });
+        expect(switchKindTexts(away, 'descendants')).toEqual(away);
+        expect(switchKindTexts(away, 'question')).toEqual({ question: 'Kdo byl kmotr?', known: '', moved: '' });
+        const both = switchKindTexts({ question: 'Kdy?', known: 'mlynář', moved: '' }, 'descendants');
+        expect(both.known).toBe('mlynář\nKdy?');
+        expect(switchKindTexts(both, 'question')).toEqual({ question: 'Kdy?', known: 'mlynář', moved: '' });
+        // Changed there: it stays where it was changed.
+        expect(switchKindTexts({ ...both, known: 'mlynář\nKdy? asi 1850' }, 'question')).toEqual({ question: '', known: 'mlynář\nKdy? asi 1850', moved: '' });
     });
 });
 

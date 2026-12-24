@@ -32,6 +32,7 @@ import {
     DirectionStateDo, DirectionWriteRefused, createDirection, directionRetryHelps, fetchClosedSuggestions, setDirectionState, setSuggestion,
     writeDirectionOrder,
 } from '../research-directions-write.js';
+import { directionRefusedWhy } from '../direction-form.js';
 import {
     type ClosedSuggestion, type LineSuggestion, sanitizeClosedSuggestions, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
     dropWaitingOfSuggestion,
@@ -472,7 +473,8 @@ export function directionProblemText(id: string): string {
  */
 export function directionRefusedText(r: DirectionWriteRefused, created = false): string {
     const L = strings.live;
-    const not = (): string => created
+    const why = directionRefusedWhy(r);
+    const not = (): string => why ? `${created ? L.dirNotCreated : L.dirNotSaved} ${why}` : created
         ? (r.reason ? L.dirNotCreatedSaid(r.reason) : L.dirNotCreated)
         : (r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved);
     switch (r.code) {

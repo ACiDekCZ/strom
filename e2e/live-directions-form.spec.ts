@@ -57,8 +57,11 @@ test.describe('the direction form', () => {
         await f.locator('.direction-form__disclosure').click();
         await f.locator('#direction-form-generations').selectOption('6');
         await f.locator('#direction-form-before').fill('1800');
-        await f.locator('#direction-form-known').fill('narozena ve Smrkově');
         await f.locator('.direction-form__disclosure').click();
+        // No question for ancestors: what is known about the person in its place, not under Limit… (1224).
+        await expect(f.locator('#direction-form-question')).toBeHidden();
+        await expect(f.locator('.direction-form__question + .direction-form__known')).toBeVisible();
+        await f.locator('#direction-form-known').fill('narozena ve Smrkově');
         await expect(f.locator('.direction-form__limit-sum')).toHaveText('up to 6 generations · before 1800');
         await expect(f.locator('.direction-form__free')).toContainText('Creating it costs nothing.');
         // A backdrop click keeps the form.
@@ -127,6 +130,27 @@ test.describe('the direction form', () => {
             await expect(f.locator('#direction-form-name')).toHaveValue('Ancestors: Kateřina Brousilová');
         });
     }
+
+    test('a question written, then another kind: it goes as what is known, never as a question (1224)', async ({ page }) => {
+        const b = await followManaged(page);
+        await openOverview(page);
+        await openNew(page);
+        const f = form(page);
+        await pick(page, 'Marie', 'Marie Fíšková');
+        await f.locator('.direction-form__kind[data-kind="question"]').click();
+        await expect(f.locator('.direction-form__limits-body .direction-form__known')).toHaveCount(1);
+        await f.locator('#direction-form-question').fill('Kdo byl kmotr Marie?');
+        await f.locator('.direction-form__kind[data-kind="descendants"]').click();
+        await expect(f.locator('#direction-form-question')).toBeHidden();
+        await expect(f.locator('#direction-form-known')).toHaveValue('Kdo byl kmotr Marie?');
+        await f.locator('.direction-form__kind[data-kind="question"]').click();
+        await expect(f.locator('#direction-form-question')).toHaveValue('Kdo byl kmotr Marie?');
+        await f.locator('.direction-form__kind[data-kind="ancestors"]').click();
+        await f.locator('#direction-form-submit').click();
+        await expect.poll(() => directionWrites(b).map(w => w.body)).toEqual([{
+            person: 'P0050', direction: 'ancestors', name: 'Ancestors: Marie Fíšková', note: 'Kdo byl kmotr Marie?',
+        }]);
+    });
 
     test('a question: needs its question (said after a try), the name from its first six words', async ({ page }) => {
         const b = await followManaged(page);
@@ -220,9 +244,9 @@ test.describe('the direction form', () => {
         await expect(box).toContainText('Not saved, the research is busy.');
         await expect(box).toHaveAttribute('role', 'alert');
         await expect(page.locator('.toast[data-kind="direction"]')).toHaveCount(0);
-        b.replies.push({ status: 400, body: { error: 'directions.body', text: 'Osoba ve výzkumu chybí.' } });
+        b.replies.push({ status: 400, body: { error: 'directions.body', text: 'limits: whole numbers from 1' } });
         await box.locator('.direction-form__retry').click();
-        await expect(box).toHaveText('The research did not create the direction: “Osoba ve výzkumu chybí.”');
+        await expect(box).toHaveText('The direction was not created. The limits do not fit: whole numbers from 1.');
         await expect(box.locator('.direction-form__retry')).toHaveCount(0);
         await expect(f).toBeVisible();
         await f.locator('#direction-form-submit').click();
@@ -249,6 +273,7 @@ test.describe('the direction form', () => {
         await expect(f.locator('.direction-form__disclosure')).toHaveAttribute('aria-expanded', 'true');
         await expect(f.locator('#direction-form-before')).toBeHidden();
         await expect(f.locator('#direction-form-known')).toHaveCount(0);
+        await expect(f.locator('#direction-form-question')).toBeHidden();
         await expect(f.locator('#direction-form-submit')).toHaveText('Save');
         await f.locator('#direction-form-generations').selectOption('4');
         await f.locator('#direction-form-submit').click();

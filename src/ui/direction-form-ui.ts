@@ -28,7 +28,7 @@ import type { PersonMenuAction } from './context-menu.js';
 import {
     BEFORE_MAX, BEFORE_MIN, FORM_KINDS, FormKind, FormProblem, GENERATIONS_MAX, autoDirectionName, changedLimits,
     createdToastText, directionMoveAsk, directionMoveAsked, directionMoveOffer, DirectionMoveOffer, findDuplicateDirection,
-    formProblem, moveTasksSent, newPrimary, NewPrimary, parseBeforeYear,
+    formProblem, moveTasksSent, newPrimary, NewPrimary, parseBeforeYear, switchKindTexts,
 } from '../direction-form.js';
 import { LiveSession, el, researchSession } from './research-ui.js';
 import { directionGlyph, directionRefusedText, markFreshDirection } from './research-directions-ui.js';
@@ -89,6 +89,8 @@ interface FormState {
     generations: number | null;
     before: string;
     known: string;
+    /** The question moved to `known` when the kind was switched ('' none). */
+    movedQuestion: string;
     reason: string;
     limitsOpen: boolean;
     picker: boolean;
@@ -291,6 +293,7 @@ export const directionFormMethods = uiModule({
             generations: limits?.generations ?? null,
             before: limits?.before !== undefined ? String(limits.before) : '',
             known: '',
+            movedQuestion: '',
             reason: edit?.reason ?? '',
             limitsOpen: !!edit && (limits?.generations !== undefined || limits?.before !== undefined),
             picker: !edit && !person,
@@ -397,7 +400,7 @@ export const directionFormMethods = uiModule({
         dup.setAttribute('role', 'status');
 
         // Question.
-        const qField = el('div', 'direction-form__field');
+        const qField = el('div', 'direction-form__field direction-form__question');
         const qLabel = el('label', 'direction-form__label');
         qLabel.htmlFor = 'direction-form-question';
         qLabel.append(el('span', undefined, L.dirQuestion), el('span', 'direction-form__label-note'));
@@ -601,9 +604,19 @@ export const directionFormMethods = uiModule({
             }
         }
 
-        // Question: required for the question kind.
+        // Question: the question kind's only, and required there. The other kinds have what is known about the
+        // person in its place (a new direction; the question kind keeps it under Limit…).
+        const asks = f.kind === 'question';
+        const qField = q(root, '.direction-form__question');
+        qField.hidden = !asks;
+        const known = root.querySelector<HTMLElement>('.direction-form__known');
+        if (known) {
+            const limBody = q(root, '.direction-form__limits-body');
+            if (asks && known.parentElement !== limBody) limBody.appendChild(known);
+            else if (!asks && known.previousElementSibling !== qField) qField.after(known);
+        }
         const qNote = q(root, 'label[for="direction-form-question"] .direction-form__label-note');
-        qNote.textContent = f.kind === 'question' ? ` · ${L.dirQuestionRequired}` : ` ${L.dirQuestionOptional}`;
+        qNote.textContent = ` · ${L.dirQuestionRequired}`;
         const qInput = q<HTMLTextAreaElement>(root, '#direction-form-question');
         const qMissing = f.kind === 'question' && !f.question.trim();
         const qError = q(root, '#direction-form-question-error');
@@ -855,6 +868,13 @@ export const directionFormMethods = uiModule({
         const f = form;
         if (!f || f.edit || f.sending || f.kind === kind) return;
         f.kind = kind;
+        // What was written as the question is not lost with its field.
+        const texts = switchKindTexts({ question: f.question, known: f.known, moved: f.movedQuestion }, kind);
+        f.question = texts.question;
+        f.known = texts.known;
+        f.movedQuestion = texts.moved;
+        q<HTMLTextAreaElement>(f.root, '#direction-form-question').value = f.question;
+        q<HTMLTextAreaElement>(f.root, '#direction-form-known').value = f.known;
         f.existing = null;
         f.problem = null;
         f.questionTried = false;
@@ -936,7 +956,7 @@ export const directionFormMethods = uiModule({
             person: f.refn,
             direction: f.kind,
             name: f.name.trim() || undefined,
-            ...(f.question.trim() ? { question: f.question.trim() } : {}),
+            ...(f.kind === 'question' && f.question.trim() ? { question: f.question.trim() } : {}),
             ...(f.generations !== null || year !== null ? {
                 limits: { ...(f.generations !== null ? { generations: f.generations } : {}), ...(year !== null ? { before: year } : {}) },
             } : {}),
@@ -1096,7 +1116,7 @@ export const directionFormMethods = uiModule({
         const name = f.name.trim();
         if (name && name !== before.name) body.name = name;
         const question = f.question.trim();
-        if (question && question !== (before.question ?? '')) body.question = question;
+        if (f.kind === 'question' && question && question !== (before.question ?? '')) body.question = question;
         const limits = changedLimits(before.limits, {
             generations: f.generations,
             before: f.kind === 'descendants' ? before.limits?.before ?? null : year,

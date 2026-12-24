@@ -101,8 +101,42 @@ export interface FormProblem {
 }
 
 /**
+ * Why the research refused a direction, in the app's language, by its code: the bridge's own words are English
+ * and written for a program. '' for a code not known here (its words are then all there is).
+ */
+export function directionRefusedWhy(r: DirectionWriteRefused): string {
+    const W = strings.live.dirWhy;
+    switch (r.errorCode) {
+        case 'directions.person': return W.person;
+        case 'directions.none': return W.none;
+        case 'directions.failed': return W.failed;
+        case 'offline.none': return strings.live.branchGone;
+        case 'directions.body': break;
+        default: return '';
+    }
+    // The field it names first ("question: only for a question").
+    if (/^question: only\b|\bis no question\b/.test(r.reason)) return W.noQuestion;
+    if (/\bis not paused\b/.test(r.reason)) return W.notPaused;
+    const field = /^(name|question|limits|note|reason):/.exec(r.reason)?.[1] as 'name' | 'question' | 'limits' | 'note' | 'reason' | undefined;
+    return field ? W[field] : W.body;
+}
+
+/**
+ * The form's texts after the kind was switched: the question belongs to the kind Question only, so what was
+ * written there goes to "What is known about the person", and back while nobody changed it there.
+ */
+export function switchKindTexts(t: { question: string; known: string; moved: string }, to: FormKind): { question: string; known: string; moved: string } {
+    if (to === 'question') {
+        if (!t.moved || t.question.trim() || !(t.known === t.moved || t.known.endsWith(`\n${t.moved}`))) return { ...t, moved: '' };
+        return { question: t.moved, known: t.known.slice(0, -t.moved.length).replace(/\n$/, ''), moved: '' };
+    }
+    const q = t.question.trim();
+    return q ? { question: '', known: t.known.trim() ? `${t.known.trimEnd()}\n${q}` : q, moved: q } : t;
+}
+
+/**
  * What a refused create or edit says in the form: a busy research (amber,
- * Try again), the research's own sentence when it gave one ("The research did
+ * Try again), why by the research's code in the app's language, else its own sentence when it gave one ("The research did
  * not create the direction: “…”" for a new one), else the panel's sentence.
  * Try again only where it can help (busy, no answer), never with a refusal.
  */
@@ -110,6 +144,8 @@ export function formProblem(r: DirectionWriteRefused, mode: 'new' | 'edit', pane
     const retry = directionRetryHelps(r);
     const said = r.code === 'held' ? r.held?.said || r.reason : r.reason;
     if (r.code === 'busy') return { text: strings.live.dirBusy, tone: 'warn', retry, said };
+    const why = directionRefusedWhy(r);
+    if (mode === 'new' && why) return { text: `${strings.live.dirNotCreated} ${why}`, tone: 'danger', retry, said };
     if (mode === 'new' && r.reason && r.code !== 'held') return { text: strings.live.dirRefused(r.reason), tone: 'danger', retry, said };
     return { text: panelText(r), tone: 'danger', retry, said };
 }

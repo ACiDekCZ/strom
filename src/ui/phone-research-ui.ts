@@ -43,6 +43,7 @@ import {
     answerBranchWaiting, researchBridgeWrite, setDirectionState, writeDirectionOrder,
     type BridgeWriteResult, type DirectionStateDo, type DirectionWriteRefused,
 } from '../research-directions-write.js';
+import { directionRefusedWhy } from '../direction-form.js';
 import {
     WAITING_FILE_ACCEPT, editWaitingAnswer, undoWaitingAnswer, writeWaitingDraft, phoneAnswerNow, postWaitingCheck, postWaitingSent, sendWaitingAnswerWithFiles, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
     type WaitingRetryRefused, type WaitingWriteRefused,
@@ -755,7 +756,10 @@ function branchRefusedText(r: DirectionWriteRefused): string {
         case 'busy': return L.dirBusy;
         case 'network': return L.dirBridgeDown;
         case 'held': return r.held?.said || (r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved);
-        default: return r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved;
+        default: {
+            const why = directionRefusedWhy(r);
+            return why ? `${L.dirNotSaved} ${why}` : r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved;
+        }
     }
 }
 
