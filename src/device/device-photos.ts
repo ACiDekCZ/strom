@@ -13,6 +13,7 @@
 
 import { deviceQueue } from './device-store';
 import { buildZip, type ZipEntry } from '../zip';
+import { afterField, type BatchAfter } from '../batch';
 
 /** One photo (or file) of a batch kept on the device. */
 export interface DevicePhoto {
@@ -35,6 +36,8 @@ export interface DeviceBatchDraft {
     personSpan?: string;
     note: string;
     photos: DevicePhoto[];
+    /** What happens after the upload, changed for this batch (199). */
+    after?: BatchAfter;
     /** When it was handed over (it waits for the computer to take files of a device): absent while it is chosen. */
     handedAt?: string;
 }
@@ -75,6 +78,7 @@ export function parseDeviceDraft(v: unknown): DeviceBatchDraft | null {
         ...(typeof r.personSpan === 'string' && r.personSpan ? { personSpan: r.personSpan.slice(0, 60) } : {}),
         note: typeof r.note === 'string' ? r.note : '',
         photos,
+        ...afterField(r.after),
         ...(typeof r.handedAt === 'string' ? { handedAt: r.handedAt } : {}),
     };
 }

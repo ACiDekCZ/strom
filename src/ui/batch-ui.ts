@@ -23,6 +23,7 @@ import {
     batchFolderFiles, newBatchId, batchPathHeader, isZip, UnfinishedBatch, sanitizeUnfinishedBatch,
     MEDIA_QUEUED_FEATURE, MEDIA_KNOWN_FEATURE, MediaKnownState, batchKnownChunk, parseMediaKnown, parseBatchDoneFiles, batchSorting,
     batchCloseWaitMs, CLOSE_RETRY_DEFAULT_MS, CLOSE_RETRY_TOTAL_MS, batchHeicRefused,
+    BATCH_WHAT_FEATURE, batchAfterOn, batchAfterChange, batchAfterFields, type BatchAfter,
 } from '../batch.js';
 import { putDeviceMedia, DEVICE_MEDIA_ACTION } from '../device/device-media.js';
 import { loadDeviceDraft, saveDeviceDraft, dropDeviceDraft, type DeviceBatchDraft, type DevicePhoto } from '../device/device-photos.js';
@@ -39,6 +40,8 @@ import { barHtml, setBarShare } from './prog-bar.js';
 import { fetchWithTimeout, bridgeFailure, researchReachable, researchDevice } from './research-ui.js';
 import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
+import { batchWords } from './sort-words.js';
+import { whenSegmentHtml } from './when-segment.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { statusAskUrl } from '../status-parts.js';
 import { batchDoneHouse, houseFeature, sendHouseMaterial } from '../house-bridge.js';
@@ -199,6 +202,9 @@ interface Run {
     curDone: number;
     /** Its photos discarded on the device meanwhile (Discard…, spec 094 §7): stopped, nothing of it kept again. */
     discarded?: boolean;
+    /** What happens after the upload, changed for this batch (199), and what of it `batch/<id>/done` says. */
+    after?: BatchAfter;
+    doneFields: ReturnType<typeof batchAfterFields>;
 }
 
 let st: {
@@ -220,6 +226,9 @@ let st: {
     /** The person chosen through the research's search (the Research screen: `personId` is its P…): its name and years. */
     personName?: string;
     personSpan?: string;
+    /** What happens after the upload as chosen for this batch (absent: by the research's settings), its choices open. */
+    after?: BatchAfter;
+    afterOpen?: boolean;
 } | null = null;
 let run: Run | null = null;
 /** Trees whose handed photos this page sent again by itself since the connection last came back. */
@@ -332,6 +341,7 @@ export const batchMethods = uiModule({
         st = {
             step: 'pick', items: [], name: resume?.name ?? '', nameTouched: !!resume, personId: opts.personId ?? resume?.personId ?? '',
             note: resume?.note ?? '', search: '', full: new Set(), collapsed: new Set(), resume, held: false,
+            ...(resume?.after ? { after: resume.after } : {}),
             ...(opts.house ? { house: opts.house, ...(opts.houseTitle ? { houseTitle: opts.houseTitle } : {}) } : {}),
         };
         run = null;
@@ -383,6 +393,7 @@ export const batchMethods = uiModule({
             s.personId = draft.personId;
             if (draft.personName) { s.personName = draft.personName; s.personSpan = draft.personSpan; }
         }
+        if (draft.after && !s.after) s.after = draft.after;
         if (draft.note && !s.note) s.note = draft.note.slice(0, noteMax());
         if (draft.name && !s.nameTouched) { s.name = draft.name; s.nameTouched = true; }
         if (s.items.length && s.step === 'pick') s.step = 'check';
@@ -410,7 +421,7 @@ export const batchMethods = uiModule({
         if (!s || !link || !researchDevice()) return;
         const photos: DevicePhoto[] = s.items.filter(i => i.key).map(i => ({ id: i.key!, blob: i.file, name: i.path.split('/').pop() || i.file.name, type: i.file.type, size: i.size }));
         void saveDeviceDraft({
-            treeId: link.treeId, name: s.nameTouched ? s.name : '', personId: s.personId, note: s.note, photos,
+            treeId: link.treeId, name: s.nameTouched ? s.name : '', personId: s.personId, note: s.note, photos, ...(s.after ? { after: s.after } : {}),
             ...(s.personId && s.personName ? { personName: s.personName, ...(s.personSpan ? { personSpan: s.personSpan } : {}) } : {}),
             ...(handed || s.held ? { handedAt: new Date().toISOString() } : {}),
         });
@@ -555,6 +566,7 @@ export const batchMethods = uiModule({
         return `
                 <div class="modal-content batch-content">
                     <p class="batch-confirm-sum">${esc(b.photoCount(chosen.length, formatBytesShort(bytes)))}</p>
+                    ${this.batchAfterHtml()}
                     <div class="batch-field batch-device-field"><span>${esc(b.person)} <span class="batch-optional">${esc(b.optional)}</span></span>
                         ${person ? `<div class="batch-person-chip"><span class="batch-person-name">${esc(person)}</span>${span ? `<span class="batch-person-span">${esc(span)}</span>` : ''}
                             <button type="button" class="batch-chip-x" data-act="person-clear" aria-label="${esc(b.removePerson)}">&times;</button></div>`
@@ -628,7 +640,8 @@ export const batchMethods = uiModule({
         // Sorting by the agent: started from here through the bridge where the device may (K3.15 `agent.bridge`),
         // as at the end of a batch on the computer; else the sentence that it is the computer's.
         const sortNote = stored ? null : phoneComputerOnlyNote('batch-sort', pc);
-        const sortBlock = stored || sortNote ? '' : this.batchSortHtml(inside, strings.deviceAgent.sortWhere(pc));
+        // This batch is processed by the research itself: nothing to start.
+        const sortBlock = stored || sortNote || (r.after?.auto && r.result?.sort) ? '' : this.batchSortHtml(inside, strings.deviceAgent.sortWhere(pc));
         return `
                 <div class="modal-content batch-content batch-done">
                     <h3 class="batch-confirm-title">${failed.length ? '' : '✓ '}${esc(b.doneDevice(inside + had, r.total))}</h3>
@@ -663,6 +676,7 @@ export const batchMethods = uiModule({
         st = {
             step: 'send', items: failed.map(i => ({ ...i, checked: true })), name: r.name, nameTouched: true, personId: r.personId, note: r.note,
             search: '', full: new Set(), collapsed: new Set(), resume: null, held: false,
+            ...(r.after ? { after: r.after } : {}),
         };
         run = null;
         void this.startBatchRun();
@@ -854,10 +868,109 @@ export const batchMethods = uiModule({
         return folderHtml(tree, 0) + (drawn >= MAX_ROWS ? `<div class="batch-row batch-more-note">…</div>` : '');
     },
 
-    batchSendHtml(): string {
+    /** The words of processing for this research: the new ones when it is told what to do with the files (199). */
+    batchWordsOf(researchId: string | undefined): typeof strings.batch {
+        return batchWords(batchAfterOn(researchId ? this.researchStatusOf(researchId)?.features : undefined, INTAKE_AUTO_FEATURE));
+    },
+
+    /** This research takes what the agent does with one batch (`batch.what`). */
+    batchWhatOn(researchId: string): boolean {
+        return !!this.researchStatusOf(researchId)?.features?.includes(BATCH_WHAT_FEATURE);
+    },
+
+    /** What the research's settings say happens after an upload; null: not said (an older research, an archive, no agent). */
+    batchAfterSetting(researchId: string): BatchAfter | null {
+        const status = this.researchStatusOf(researchId);
+        if (!batchAfterOn(status?.features, INTAKE_AUTO_FEATURE) || this.researchModeOf(researchId) === 'archive' || this.researchAgentAway(researchId)) return null;
+        return { auto: status?.intake?.auto === true, data: true, regions: status?.regions?.auto === true };
+    },
+
+    /** What happens after the upload of the batch being chosen: its own choice, else the settings. */
+    batchAfterNow(): BatchAfter | null {
+        const link = this.batchLink();
+        const setting = link ? this.batchAfterSetting(link.researchId) : null;
+        return setting ? st?.after ?? setting : null;
+    },
+
+    /**
+     * "After upload: …" with "Change for this batch" (199): when and what, as in the research's settings, for this
+     * batch only; differing from them, "Same next time" (never ticked by itself; not on a device, whose settings
+     * are the computer's) and the sentence that it holds for this batch.
+     */
+    batchAfterHtml(): string {
+        const s = st!;
+        const link = this.batchLink();
+        const setting = link ? this.batchAfterSetting(link.researchId) : null;
+        if (!link || !setting || s.held) return '';
         const b = strings.batch;
+        const a = strings.materials.agentSort;
+        const now = s.after ?? setting;
+        const said = !now.auto ? b.afterWait : now.data && now.regions ? b.afterBoth : now.regions ? b.afterRegions : b.afterData;
+        const line = `<p class="batch-after${s.afterOpen ? ' is-open' : ''}"><span><b>${esc(b.after)}</b> ${esc(said)}</span>
+                        <button type="button" class="link-button" data-act="after-change" aria-expanded="${!!s.afterOpen}" aria-controls="batch-after-set">${esc(b.afterChange)}</button></p>`;
+        if (!s.afterOpen) return line;
+        // One of the two stays on: the last one is locked, focusable, with the reason.
+        const option = (what: 'data' | 'regions', title: string, hint: string): string => {
+            const locked = now[what] && !now[what === 'data' ? 'regions' : 'data'];
+            return `<label class="mdlg-check batch-after-check"${locked ? ` title="${esc(a.whatLocked)}"` : ''}>
+                            <input type="checkbox" data-after="${what}"${now[what] ? ' checked' : ''}${locked ? ' aria-disabled="true"' : ''}>
+                            <span class="mdlg-check-text"><span>${esc(title)}</span><span class="mdlg-check-hint">${esc(hint)}</span></span></label>`;
+        };
+        const change = batchAfterChange(now, setting);
+        const same = change.saves && !researchDevice();
+        return `${line}
+                    <div class="batch-after-set" id="batch-after-set">
+                        ${whenSegmentHtml({ id: 'batch-after-when', auto: now.auto })}
+                        ${this.batchWhatOn(link.researchId) ? option('data', a.whatData, a.whatDataHint) + option('regions', a.whatRegions, a.whatRegionsHint) : ''}
+                        ${same ? `<label class="mdlg-checkline batch-after-same"><input type="checkbox" data-after="same"${now.same ? ' checked' : ''}><span>${esc(a.nextSame)}</span></label>` : ''}
+                        ${change.any && !(same && now.same) ? `<p class="batch-after-only">${esc(b.batchOnly(s.name.trim() || b.defaultName(new Date().toLocaleDateString(getCurrentLanguage()))))}</p>` : ''}
+                    </div>`;
+    },
+
+    /** One choice of "Change for this batch" taken: back at the settings nothing is the batch's own any more. */
+    batchAfterSet(patch: Partial<BatchAfter>, focus: string): void {
+        const s = st;
+        const link = this.batchLink();
+        const setting = link ? this.batchAfterSetting(link.researchId) : null;
+        if (!s || !setting) return;
+        const next: BatchAfter = { ...(s.after ?? setting), ...patch };
+        if (next.data || next.regions) {
+            const change = batchAfterChange(next, setting);
+            if (!change.saves) delete next.same;
+            if (change.any) s.after = next;
+            else delete s.after;
+            this.batchSaveDeviceDraft();
+        }
+        this.batchRedrawFocused(focus);
+    },
+
+    /** Drawn again in place: the scroll and the keyboard's focus stay. */
+    batchRedrawFocused(focus: string): void {
+        const top = document.querySelector(`#${DIALOG_ID} .batch-content`)?.scrollTop ?? 0;
+        this.renderBatchDialog();
+        const content = document.querySelector(`#${DIALOG_ID} .batch-content`);
+        if (content) content.scrollTop = top;
+        document.querySelector<HTMLElement>(`#${DIALOG_ID} ${focus}`)?.focus({ preventScroll: true });
+    },
+
+    /** "Same next time" ticked, the batch closed: only what was changed is written into the research's settings. */
+    async batchAfterKeep(r: Run): Promise<void> {
+        const setting = r.after?.same ? this.batchAfterSetting(r.researchId) : null;
+        if (!setting || !r.after || researchDevice() || !r.result) return;
+        const saves = [
+            ...(r.after.auto !== setting.auto ? [() => this.setIntakeAuto(r.researchId, r.after!.auto)] : []),
+            ...(r.after.regions !== setting.regions ? [() => this.setRegionsAuto(r.researchId, r.after!.regions)] : []),
+        ];
+        for (const save of saves) {
+            const saved = await save();
+            if (saved && !saved.ok) { this.showToast(saved.note, 8000, { closable: true }); return; }
+        }
+    },
+
+    batchSendHtml(): string {
         const s = st!;
         const link = this.researchOriginalsLink()!;
+        const b = this.batchWordsOf(link.researchId);
         const archive = this.researchModeOf(link.researchId) === 'archive';
         // A research waiting for its agent stores the batch as it is, as an archive does (nobody sorts it, K4.5).
         const stored = archive || this.researchAgentAway(link.researchId);
@@ -872,7 +985,8 @@ export const batchMethods = uiModule({
             catch { return `${n} ${cur}`; }
         };
         // Not sorted by itself (spec 130 K1.3): no agent opens the files, nothing is spent by the sending.
-        const waits = !stored && this.researchIntakeSorting(link.researchId) === 'manual';
+        const after = this.batchAfterNow();
+        const waits = !stored && (after ? !after.auto : this.researchIntakeSorting(link.researchId) === 'manual');
         const info = stored || waits
             ? `<p class="material-box"><span class="research-not-retroactive-icon" aria-hidden="true">i</span><span>${esc(archive ? b.archiveInfo : stored ? b.storedInfo : b.waitInfo)}</span></p>`
             : `<div class="batch-confirm-block"><div class="batch-confirm-label">${esc(b.privacyTitle)}</div><p>${esc(b.privacy)}</p></div>
@@ -883,6 +997,7 @@ export const batchMethods = uiModule({
                 <div class="modal-content batch-content">
                     <h3 class="batch-confirm-title">${esc(archive ? b.confirmTitleArchive : b.confirmTitle)}${archive ? ` <span class="research-sync-tag">${esc(strings.sync.archiveTag)}</span>` : ''}</h3>
                     <p class="batch-confirm-sum">${esc(b.confirmSum(s.name, chosen.length, formatBytesShort(bytes)))}</p>
+                    ${this.batchAfterHtml()}
                     ${info}
                     <p class="batch-keep-tab">${esc(b.keepTab)}</p>
                     ${s.held ? `<p class="batch-held-note" role="status">${esc(b.waitOnDevice)}</p>` : ''}
@@ -934,9 +1049,9 @@ export const batchMethods = uiModule({
     },
 
     batchDoneHtml(): string {
-        const b = strings.batch;
         const r = run!;
         const link = this.researchOriginalsLink();
+        const b = this.batchWordsOf(link?.researchId);
         const archive = !!link && this.researchModeOf(link.researchId) === 'archive';
         const stored = archive || (!!link && this.researchAgentAway(link.researchId));
         const received = r.result?.inputs ?? r.received;
@@ -1063,6 +1178,15 @@ export const batchMethods = uiModule({
                 s.personId = opt?.dataset.id ?? '';
             }
         };
+        overlay.querySelectorAll<HTMLInputElement>('#batch-after-when input').forEach(radio => radio.addEventListener('change', () => {
+            readFields();
+            this.batchAfterSet({ auto: radio.value === 'auto' }, '#batch-after-when input:checked');
+        }));
+        overlay.querySelectorAll<HTMLInputElement>('input[data-after]').forEach(box => box.addEventListener('change', () => {
+            readFields();
+            const key = box.dataset.after as 'data' | 'regions' | 'same';
+            this.batchAfterSet({ [key]: box.checked }, `input[data-after="${key}"]`);
+        }));
         overlay.querySelectorAll<HTMLElement>('[data-act]').forEach(el => el.addEventListener('click', () => {
             readFields();
             const act = el.dataset.act;
@@ -1094,6 +1218,7 @@ export const batchMethods = uiModule({
                 }
                 case 'back': if (s) { s.step = s.step === 'send' ? 'check' : 'pick'; this.renderBatchDialog(); } break;
                 case 'next': if (s && s.step === 'check') { s.step = 'send'; this.renderBatchDialog(); } break;
+                case 'after-change': if (s) { s.afterOpen = !s.afterOpen; this.batchRedrawFocused('[data-act="after-change"]'); } break;
                 case 'expand-all': if (s) { batchFolderPaths(s.items).forEach(p => s.full.add(p)); s.full.add(''); s.collapsed.clear(); this.renderBatchDialog(); } break;
                 case 'go':
                     // A device whose computer takes no files of devices yet: the photos wait on it (spec 094 §5).
@@ -1312,6 +1437,8 @@ export const batchMethods = uiModule({
             current: '', paused: false, lost: false, held: '', heldSeal: false, cancelled: false, finished: false, hidden: false, result: null, resume: null,
             pauseAsked: false, waits: [], closeWait: false, closeFailed: false, unclosed: false, closeSaid: '',
             states: [], errs: new Map(), curDone: 0,
+            ...(s.after ? { after: s.after } : {}),
+            doneFields: batchAfterFields(s.after, this.batchAfterSetting(link.researchId), this.batchWhatOn(link.researchId)),
         };
         s.step = 'progress';
         lastEnded = null;
@@ -1329,7 +1456,7 @@ export const batchMethods = uiModule({
         if (!r) return;
         writeUnfinished(r.treeId, {
             id: r.id, name: r.name, total: r.total, done: r.index, bytes: r.totalBytes, startedAt: new Date().toISOString(),
-            ...(r.personId ? { personId: r.personId } : {}), ...(r.note ? { note: r.note } : {}),
+            ...(r.personId ? { personId: r.personId } : {}), ...(r.note ? { note: r.note } : {}), ...(r.after ? { after: r.after } : {}),
         });
     },
 
@@ -1448,6 +1575,7 @@ export const batchMethods = uiModule({
             return;
         }
         writeUnfinished(r.treeId, null);
+        await this.batchAfterKeep(r);
         // A house's files the research had already: attached to the house on their own (1128).
         await this.batchHadToHouse(r);
         await this.batchHadTitles(r);
@@ -1455,7 +1583,7 @@ export const batchMethods = uiModule({
         if (researchDevice()) {
             const failed = r.queue.filter((_, i) => r.states[i] === 'error' && r.queue[i].key);
             if (failed.length) {
-                void saveDeviceDraft({ treeId: r.treeId, name: r.name, personId: r.personId, note: r.note,
+                void saveDeviceDraft({ treeId: r.treeId, name: r.name, personId: r.personId, note: r.note, ...(r.after ? { after: r.after } : {}),
                     photos: failed.map(i => ({ id: i.key!, blob: i.file, name: i.path.split('/').pop() || i.file.name, type: i.file.type, size: i.size })) });
             } else void dropDeviceDraft(r.treeId);
         }
@@ -1690,7 +1818,7 @@ export const batchMethods = uiModule({
     async batchClose(r: Run): Promise<CloseOutcome> {
         const body = JSON.stringify({ name: r.name, files: r.received + r.skipped + r.skippedAsked + r.queued.size + r.refused.length,
             ...(r.person ? { person: r.person } : {}), ...(r.note ? { note: r.note } : {}),
-            ...batchDoneHouse(r.house, this.researchStatusOf(r.researchId)?.features) });
+            ...batchDoneHouse(r.house, this.researchStatusOf(r.researchId)?.features), ...r.doneFields });
         const headBefore = await this.researchHeadBeforeWrite(r.researchId);
         let res: Response;
         try {

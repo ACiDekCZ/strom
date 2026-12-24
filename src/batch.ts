@@ -7,6 +7,7 @@
  */
 
 import type { LiveChange, LiveLogEntry } from './research-link.js';
+import { MATERIAL_SAVE_REGIONS_FEATURE, MATERIAL_SORT_WHAT_FEATURE, type SortWhat } from './materials.js';
 
 /** Why a file is left out of a batch. */
 export type BatchSkip = 'system' | 'secret' | 'program' | 'archive' | 'tooBig' | 'ged' | 'heic';
@@ -161,6 +162,8 @@ export interface UnfinishedBatch {
     startedAt: string;
     personId?: string;
     note?: string;
+    /** What happens after the upload, changed for this batch (199). */
+    after?: BatchAfter;
 }
 
 export function sanitizeUnfinishedBatch(value: unknown): UnfinishedBatch | null {
@@ -172,6 +175,66 @@ export function sanitizeUnfinishedBatch(value: unknown): UnfinishedBatch | null 
         startedAt: typeof r.startedAt === 'string' ? r.startedAt : '',
         ...(typeof r.personId === 'string' ? { personId: r.personId } : {}),
         ...(typeof r.note === 'string' ? { note: r.note.slice(0, 500) } : {}),
+        ...afterField(r.after),
+    };
+}
+
+// ==================== AFTER THE UPLOAD (199) ====================
+
+/** `POST /batch/<id>/done {sort?, what?}`: what the agent does with this batch, whatever the research's settings say. */
+export const BATCH_WHAT_FEATURE = 'batch.what';
+
+/** What happens with a batch once it is in the research: when the agent processes it, and what it does. */
+export interface BatchAfter {
+    /** By itself after the upload; else the files wait in Materials. */
+    auto: boolean;
+    /** Titles, dates and links. */
+    data: boolean;
+    /** Frames of people and houses. */
+    regions: boolean;
+    /** "Same next time": the change is written into the research's settings too, once the batch is closed. */
+    same?: boolean;
+}
+
+/** The research says and takes what happens after the upload; an older one: nothing is said and nothing sent. */
+export function batchAfterOn(features: readonly string[] | null | undefined, intakeFeature: string): boolean {
+    const f = features ?? [];
+    return f.includes(intakeFeature) && f.includes(MATERIAL_SORT_WHAT_FEATURE) && f.includes(MATERIAL_SAVE_REGIONS_FEATURE);
+}
+
+/** Read back from what was kept of a batch; null when it does not hold. */
+export function sanitizeBatchAfter(value: unknown): BatchAfter | null {
+    const r = value && typeof value === 'object' ? value as Record<string, unknown> : null;
+    if (!r || typeof r.auto !== 'boolean' || typeof r.data !== 'boolean' || typeof r.regions !== 'boolean' || (!r.data && !r.regions)) return null;
+    return { auto: r.auto, data: r.data, regions: r.regions, ...(r.same === true ? { same: true } : {}) };
+}
+
+/** The same as a field to spread (absent when nothing was changed for the batch). */
+export function afterField(value: unknown): { after?: BatchAfter } {
+    const after = sanitizeBatchAfter(value);
+    return after ? { after } : {};
+}
+
+export interface BatchAfterChange { when: boolean; what: boolean; any: boolean; saves: boolean }
+
+/** How a batch's choice differs from the research's settings; `saves`: something of it can be a setting (the details are always on there). */
+export function batchAfterChange(after: BatchAfter, setting: BatchAfter): BatchAfterChange {
+    const when = after.auto !== setting.auto;
+    const regions = after.regions !== setting.regions;
+    const what = regions || after.data !== setting.data;
+    return { when, what, any: when || what, saves: when || regions };
+}
+
+/**
+ * The fields of `batch/<id>/done`: only what differs from the settings. `what` names the details alone too: left
+ * out, the research would go by its setting of frames.
+ */
+export function batchAfterFields(after: BatchAfter | undefined, setting: BatchAfter | null, whatOn: boolean): { sort?: boolean; what?: SortWhat[] } {
+    if (!after || !setting) return {};
+    const c = batchAfterChange(after, setting);
+    return {
+        ...(c.when ? { sort: after.auto } : {}),
+        ...(c.what && whatOn ? { what: [...(after.data ? ['data' as const] : []), ...(after.regions ? ['regions' as const] : [])] } : {}),
     };
 }
 

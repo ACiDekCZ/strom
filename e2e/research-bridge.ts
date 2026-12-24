@@ -4247,7 +4247,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             const auto = (b.intake?.intake as { auto?: unknown } | undefined)?.auto === true;
             const sort = typeof body.sort === 'boolean' ? body.sort : auto;
             return json(200, { batch: done[1], name: body.name, inputs: files - refusedQueued, known: 0, refused: refusedQueued, nested: [],
-                tasks: files && (!intakeOn || sort) ? ['T0101'] : [], head: b.head, ...(intakeOn ? { auto, sort } : {}),
+                tasks: files && (!intakeOn || sort) ? ['T0101'] : [], head: b.head, ...(intakeOn ? { auto, sort } : {}), ...(Array.isArray(body.what) ? { what: body.what } : {}),
                 ...(queued.length || (b.features ?? []).includes('media.queued') ? { files: taken } : {}),
                 ...(b.material?.writeParent ? { parent: b.head } : {}) });
         }

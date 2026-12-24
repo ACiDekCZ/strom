@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
-    fakeBridge, fakeIntake, fakeMaterial, materialFile, openResearch, openResearchMenu, poll, block, BRIDGE, BRIDGE2, MATERIAL_FEATURES, UUID, FakeBridge, FakeIntake,
+    fakeBridge, fakeIntake, fakeRegionsAuto, fakeMaterial, materialFile, openResearch, openResearchMenu, poll, block, BRIDGE, BRIDGE2, MATERIAL_FEATURES, UUID, FakeBridge, FakeIntake,
     FakeMaterialFile,
 } from './research-bridge.js';
 
@@ -506,7 +506,7 @@ test.describe('Add materials in Czech', () => {
  * Sorting a closed batch only when switched on (spec 130 K1.2, K2.1, K2.2, K5.1): a research with `intake.auto`
  * off leaves the files in Materials and the end offers Sort with the agent…; on, it says the research sorts the
  * batch itself; an older research says what it said before. The switch in Research for this tree writes
- * `POST /intake {"auto": bool}` at once. The app never sends `sort`. Invented data.
+ * `POST /intake {"auto": bool}` at once. The app sends `sort` only when it was changed for the batch (199). Invented data.
  */
 test.describe('Sorting a closed batch', () => {
     test.use({ viewport: DESKTOP });
@@ -514,10 +514,10 @@ test.describe('Sorting a closed batch', () => {
     const SORT_ACCEPTS = { ...BATCH_ACCEPTS, media: { ...BATCH_ACCEPTS.media, tasks: 'open' } };
     const SORT_FEATURES = [...MATERIAL_FEATURES, 'material.edit', 'material.sort'];
 
-    async function setup(page: Page, opts: { features: string[]; intake?: FakeIntake; files?: FakeMaterialFile[] }): Promise<FakeBridge> {
+    async function setup(page: Page, opts: { features: string[]; intake?: FakeIntake; regionsAuto?: FakeIntake; files?: FakeMaterialFile[] }): Promise<FakeBridge> {
         await page.clock.setFixedTime(new Date('2026-11-21T10:30:00Z'));
         const b = await fakeBridge(page, { accepts: SORT_ACCEPTS, features: opts.features, material: fakeMaterial({ files: opts.files ?? [] }),
-            ...(opts.intake ? { intake: opts.intake } : {}) });
+            ...(opts.intake ? { intake: opts.intake } : {}), ...(opts.regionsAuto ? { regionsAuto: opts.regionsAuto } : {}) });
         await openResearch(page, { media: true });
         await page.evaluate(({ uuid, base, accepts }) => {
             localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
@@ -665,6 +665,116 @@ test.describe('Sorting a closed batch', () => {
         await expect(dialog).toContainText('Privacy');
         await expect(dialog).toContainText('Whatever the agent opens goes to the model provider.');
     });
+
+    // ==================== After the upload (199) ====================
+
+    const WHAT = [...SORT_FEATURES, 'intake.auto', 'material.regions', 'material.regions.find', 'regions.auto', 'material.sort.what', 'material.save.regions', 'batch.what'];
+
+    async function afterSetup(page: Page, o: { auto?: boolean; regions?: boolean; features?: string[] } = {}) {
+        const intake = fakeIntake(o.auto ?? false);
+        const regionsAuto = fakeRegionsAuto(o.regions ?? false);
+        const b = await setup(page, { features: o.features ?? WHAT, intake, regionsAuto });
+        return { b, intake, regionsAuto, dialog: await confirmTwo(page) };
+    }
+    const change = (page: Page) => page.locator('#batch-modal [data-act="after-change"]');
+    const what = (page: Page, w: 'data' | 'regions' | 'same') => page.locator(`#batch-modal input[data-after="${w}"]`);
+    async function send(page: Page): Promise<void> {
+        await page.locator('#batch-modal').getByRole('button', { name: 'Send 2 files' }).click();
+        await expect(page.locator('#batch-modal .batch-confirm-title')).toContainText('is in the research');
+    }
+
+    test('After upload: said by the settings; nothing changed, nothing of it is sent', async ({ page }) => {
+        const { b, dialog } = await afterSetup(page, { auto: true, regions: true });
+        await expect(dialog.locator('.batch-after')).toContainText('After upload: titles, links, people and houses');
+        await expect(change(page)).toHaveAttribute('aria-expanded', 'false');
+        await expect(dialog.locator('#batch-after-set')).toHaveCount(0);
+        await expect(dialog).toContainText('Processing from previews');
+        await send(page);
+        const body = b.batchDone![0].body as object;
+        expect('sort' in body || 'what' in body).toBe(false);
+    });
+
+    test('Change for this batch: when and what go with this batch only; the settings are not written without Same next time', { tag: '@smoke' }, async ({ page }) => {
+        const { b, intake, regionsAuto, dialog } = await afterSetup(page);
+        await expect(dialog.locator('.batch-after')).toContainText('After upload: files wait in Materials');
+        await expect(dialog.locator('.material-box')).toContainText('wait in Materials');
+        await change(page).click();
+        await expect(change(page)).toHaveAttribute('aria-expanded', 'true');
+        await expect(change(page)).toBeFocused();
+        await expect(what(page, 'same')).toHaveCount(0);
+        await expect(dialog.locator('.batch-after-only')).toHaveCount(0);
+
+        await dialog.locator('#batch-after-when input[value="auto"]').click();
+        await expect(dialog.locator('.batch-after')).toContainText('After upload: titles, links');
+        await expect(dialog.locator('.batch-after-only')).toHaveText('Only for the batch “Krabice”.');
+        await expect(dialog).toContainText('Privacy');
+        await expect(what(page, 'same')).not.toBeChecked();
+        // The last one on stays on.
+        await what(page, 'data').press('Space');
+        await expect(what(page, 'data')).toBeChecked();
+        await expect(what(page, 'data')).toHaveAttribute('aria-disabled', 'true');
+        await what(page, 'regions').click();
+        await expect(what(page, 'regions')).toBeFocused();
+        await what(page, 'data').click();
+        await expect(dialog.locator('.batch-after')).toContainText('After upload: people and houses');
+
+        await send(page);
+        expect(b.batchDone![0].body).toMatchObject({ sort: true, what: ['regions'] });
+        await expect(dialog.locator('.batch-done-text')).toContainText('The research processes the batch by itself.');
+        expect([intake.posts, regionsAuto.posts]).toEqual([[], []]);
+    });
+
+    test('The details alone are said to a research that proposes frames by its setting', async ({ page }) => {
+        const { b } = await afterSetup(page, { auto: true, regions: true });
+        await change(page).click();
+        await what(page, 'regions').click();
+        await send(page);
+        expect(b.batchDone![0].body.what).toEqual(['data']);
+        expect('sort' in b.batchDone![0].body).toBe(false);
+    });
+
+    test('Same next time: only ticked, only what was changed is written, once the batch is closed', async ({ page }) => {
+        const { b, intake, regionsAuto, dialog } = await afterSetup(page);
+        await change(page).click();
+        await dialog.locator('#batch-after-when input[value="auto"]').click();
+        await what(page, 'same').click();
+        await expect(what(page, 'same')).toBeChecked();
+        await expect(dialog.locator('.batch-after-only')).toHaveCount(0);
+        expect(intake.posts).toEqual([]);
+        await send(page);
+        await expect.poll(() => intake.posts).toEqual([{ auto: true }]);
+        expect(b.batchDone![0].body.sort).toBe(true);
+        expect(regionsAuto.posts).toEqual([]);
+    });
+
+    test('Back at the settings: nothing is the batch\'s own any more', async ({ page }) => {
+        const { b, dialog } = await afterSetup(page);
+        await change(page).click();
+        await dialog.locator('#batch-after-when input[value="auto"]').click();
+        await what(page, 'same').click();
+        await dialog.locator('#batch-after-when input[value="manual"]').click();
+        await expect(what(page, 'same')).toHaveCount(0);
+        await expect(dialog.locator('.batch-after-only')).toHaveCount(0);
+        await send(page);
+        expect('sort' in b.batchDone![0].body || 'what' in b.batchDone![0].body).toBe(false);
+    });
+
+    test('Without batch.what only When is offered', async ({ page }) => {
+        const first = await afterSetup(page, { features: WHAT.filter(f => f !== 'batch.what') });
+        await change(page).click();
+        await expect(first.dialog.locator('#batch-after-when')).toBeVisible();
+        await expect(what(page, 'data')).toHaveCount(0);
+    });
+
+    for (const missing of ['intake.auto', 'material.sort.what', 'material.save.regions']) {
+        test(`An older research (no ${missing}): no sentence, the words of before`, async ({ page }) => {
+            const { b, dialog } = await afterSetup(page, { auto: true, features: WHAT.filter(f => f !== missing) });
+            await expect(dialog.locator('.batch-after')).toHaveCount(0);
+            await expect(dialog).toContainText('Sorting by previews');
+            await send(page);
+            expect('sort' in b.batchDone![0].body || 'what' in b.batchDone![0].body).toBe(false);
+        });
+    }
 
     // ==================== A single file (Send material…, spec 130 K1.3) ====================
 

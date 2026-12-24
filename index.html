@@ -25117,6 +25117,19 @@
         .batch-over { flex: none; margin: 0; padding: 8px 20px; background: var(--warning-soft); color: var(--warning-text); font-size: 13px; }
         .batch-confirm-title { margin: 0 0 6px; font-size: 18px; }
         .batch-confirm-sum { margin: 0 0 16px; color: var(--text-light); }
+        /* What happens after the upload (199): the sentence, and its choices for this batch under a line. */
+        .batch-after { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: -6px 0 14px; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+        .batch-after b { font-weight: 600; }
+        .batch-after .link-button { padding-left: 0; padding-right: 0; }
+        .batch-after.is-open { margin-bottom: 0; padding-bottom: 10px; border-bottom: 1px solid var(--divider); }
+        .batch-after-set { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; }
+        .batch-after-set > .when-seg { width: 100%; max-width: 420px; }
+        .batch-after-set label.batch-after-check { display: flex; margin: 0; font-weight: 400; color: var(--text); }
+        .batch-after-set label.batch-after-check .mdlg-check-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .batch-after-set label.batch-after-check:has(input[aria-disabled="true"]) { cursor: default; }
+        .batch-after-set label.batch-after-same { display: flex; margin: 0; font-weight: 400; font-size: 13px; }
+        .batch-after-only { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-faint); overflow-wrap: anywhere; }
+        @media (pointer: coarse) { .batch-after .link-button { min-height: 44px; } }
         .batch-confirm-block { padding: 12px 14px; margin-bottom: 12px; border-radius: var(--r-md); background: var(--surface-2); font-size: 13px; }
         .batch-confirm-block p { margin: 4px 0 0; }
         .batch-confirm-label { font-weight: 600; }
@@ -27553,6 +27566,7 @@
            the segment's two cells are equal and a long label (de) wraps inside its cell. */
         .settings-sub { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--text); }
         .settings-sub ~ .settings-sub { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--divider); }
+        .research-intake-host:has(.research-process) { display: flex; flex-direction: column; gap: 18px; margin: 14px 0 0; }
         .when-seg .settings-radio { flex: 1 1 0; min-width: 0; align-items: center; }
         .when-seg .settings-radio span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
         .when-seg .settings-radio[aria-disabled="true"] input { cursor: default; }
