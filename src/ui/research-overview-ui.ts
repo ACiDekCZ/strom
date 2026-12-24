@@ -112,6 +112,7 @@ import { greyOverviewActions } from './overview-window-states.js';
 import { markShowcaseOff, sampleNoteEl, showcaseDayText, showcaseItemActions, researchLastWork } from './sample-why.js';
 import { houseLabel } from '../houses.js';
 import { importAskWho } from '../research-import-ask.js';
+import { missingAskNames, missingAskWho } from './waiting-missing-ui.js';
 import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
@@ -2039,7 +2040,8 @@ export const researchOverviewMethods = uiModule({
     waitingRowTitle(s: LiveSession, w: LiveWaiting): string | null {
         return w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s)
             : w.kind === 'aside' ? this.asideText(w, s) : w.kind === 'import' ? strings.live.importAsk.question
-                : w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count) : null;
+                : w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count)
+                    : w.missingAsk ? strings.live.missingAsk.title(w.missingAsk.count, w.missingAsk.of) : null;
     },
 
     /**
@@ -2466,7 +2468,7 @@ export const researchOverviewMethods = uiModule({
      */
     waitingSearchDoc(s: LiveSession, w: LiveWaiting): SearchDoc {
         const people = w.kind === 'story' ? storyWaitingPeople(w).map(p => p.name) : w.kind === 'houseStory' ? [this.houseStoryWaitingWho(w)].filter(Boolean)
-            : w.kind === 'import' ? (w.importAsk?.samples ?? []).map(p => p.name)
+            : w.kind === 'import' ? (w.importAsk?.samples ?? []).map(p => p.name) : w.kind === 'missing' ? missingAskNames(w)
                 : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
         const task = researchTaskRef(w.id);
         const hypo = w.kind === 'hypothesis' ? w.id : /\bH\d+\b/.exec(w.on)?.[0];
@@ -2951,7 +2953,7 @@ export const researchOverviewMethods = uiModule({
         else if (w.kind === 'branch') head.appendChild(el('span', 'live-kind live-kind--decide', L.waitBranchKind));
         else if (w.section || w.kind) head.appendChild(this.waitingKindTag(w));
         // A question of a house (spec 030 §14): the kind "Houses" with it.
-        const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' || w.kind === 'deleted' ? null : this.houseOfWaiting(w.id);
+        const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing' ? null : this.houseOfWaiting(w.id);
         if (houseQ) {
             const tag = el('span', 'live-kind live-kind--house', strings.live.taskKinds.house ?? '');
             tag.dataset.house = houseQ.key;
@@ -2962,7 +2964,7 @@ export const researchOverviewMethods = uiModule({
         const meta = el('span', 'research-overview__waiting-meta');
         // A question about a send (1127): its day, how many people and three of them.
         let people = w.kind === 'story' ? storyWaitingPeople(w).map(p => p.name) : w.kind === 'houseStory' ? [this.houseStoryWaitingWho(w)].filter(Boolean)
-            : w.kind === 'import' ? [importAskRowWho(w)] : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
+            : w.kind === 'import' ? [importAskRowWho(w)] : w.kind === 'missing' ? [missingAskWho(w)] : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
         // A person no longer in the tree (a PERSON conflict, spec 175): by the name the research gives, never the P… alone.
         if (people.length === 0 && w.kind === 'conflict' && w.conflict?.name) people = [waitingConflictPersonName(w.conflict)!];
         // A number the section's search matched (spec 083 §1): the amber tag, that part left out of the line.
@@ -3206,6 +3208,11 @@ export const researchOverviewMethods = uiModule({
         if (w.kind === 'deleted') {
             // Things deleted here earlier (1222): their list to pick from, the decision through the bridge.
             this.appendDeletedAskDetail(detail, w, s);
+            return detail;
+        }
+        if (w.kind === 'missing') {
+            // People missing from the last file sent (1224): who they are, the decision through the bridge.
+            this.appendMissingAskDetail(detail, w, s);
             return detail;
         }
         // A house's location the research did not find (spec 145 T31 §3.5): "Set the location by hand…" on the house's

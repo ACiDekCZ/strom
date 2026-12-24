@@ -65,7 +65,7 @@ export function reviewGroupIndex(groups: readonly WaitingGroupRows[]): number {
 export function waitingSection(w: LiveWaiting): WaitingSection {
     if (w.section) return w.section;
     return w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'permission' || w.kind === 'place' || w.kind === 'takeover' || w.kind === 'check' || w.kind === 'hypothesis'
-        || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'conflict' ? 'decide' : 'other';
+        || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing' || w.kind === 'conflict' ? 'decide' : 'other';
 }
 
 /** The research's order; `order` only settles what a filter left (the list comes sorted). */
@@ -543,7 +543,7 @@ const IMAGES_LINK_ORDER: readonly WaitingLinkAction[] = ['chat', 'answer', 'fold
  */
 export function waitingTaskActions(w: LiveWaiting): WaitingLinkAction[] | null {
     if (!w.actions || w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'permission' || w.kind === 'takeover' || w.kind === 'hypothesis'
-        || w.kind === 'import' || w.kind === 'deleted') return null;
+        || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing') return null;
     return (w.kind === 'images' ? IMAGES_LINK_ORDER : ACTION_ORDER).filter(a => w.actions!.includes(a) && !(a === 'sent' && waitingPhase(w) === 'sent'));
 }
 

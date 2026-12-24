@@ -58,6 +58,7 @@
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "never"}, "device": "device"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "import"}, "device": "computer"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "own"}, "device": "computer"},
+  {"method": "POST", "route": "waiting/<id>", "body": {"do": "each"}, "device": "computer"},
   {"method": "GET", "route": "waiting/<id>/preview", "device": "computer"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "sent"}, "device": "device"},
   {"method": "POST", "route": "waiting/<id>", "body": {"do": "unsent"}, "device": "device"},

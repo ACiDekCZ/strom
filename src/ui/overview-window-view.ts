@@ -51,6 +51,7 @@ import {
     type ImportAskDo, type ImportAskOutcome, type ImportAskPreview, type ImportAskWritten,
 } from '../research-import-ask.js';
 import { readDeletedAskWritten, sanitizeDeletedAskPreview, type DeletedAskAnswer, type DeletedAskPreview, type DeletedAskWritten } from '../research-deleted-ask.js';
+import { readMissingAskWritten, sanitizeMissingAskPreview, type MissingAskPreview, type MissingAskWritten } from '../research-missing-ask.js';
 import type { GroupRetryResult, WaitingAuditPreviewResult, WaitingAuditResult, WaitingFileResult, WaitingRetryResult } from '../research-waiting-write.js';
 import { itemKey } from './waiting-images-ui.js';
 import { SECTION_PREFS_EVENT, prefKeyOfOverview, sectionPrefs, watchSectionPrefsStorage } from './live-section-prefs.js';
@@ -534,6 +535,17 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             const args = answer.do === 'take' ? { itemId: w.id, do: 'take' as const, items: answer.items } : { itemId: w.id, do: 'keep' as const };
             const r = await port.ask('waiting-deleted', args, OVERVIEW_ANSWER_WAIT_MS);
             const out = readImportAskOutcome(r, readDeletedAskWritten) ?? { ok: false, text: strings.busy.mainWindowSilent, retry: true, tone: 'danger' };
+            if (out.ok || out.gone) s.waiting = s.waiting.filter(x => x.id !== w.id);
+            return out;
+        },
+        // People missing from the last file sent (`waiting.missing`): the same way.
+        async readMissingAskItem(_s: LiveSession, w: LiveWaiting): Promise<ImportAskOutcome<MissingAskPreview>> {
+            const r = await port.ask('waiting-missing', { itemId: w.id, do: 'preview' }, OVERVIEW_ANSWER_WAIT_MS);
+            return readImportAskOutcome(r, sanitizeMissingAskPreview) ?? { ok: false, text: strings.busy.mainWindowSilent, retry: true, tone: 'danger' };
+        },
+        async writeMissingAskAnswer(this: UIClass, s: LiveSession, w: LiveWaiting, what: 'keep' | 'each'): Promise<ImportAskOutcome<MissingAskWritten>> {
+            const r = await port.ask('waiting-missing', { itemId: w.id, do: what }, OVERVIEW_ANSWER_WAIT_MS);
+            const out = readImportAskOutcome(r, readMissingAskWritten) ?? { ok: false, text: strings.busy.mainWindowSilent, retry: true, tone: 'danger' };
             if (out.ok || out.gone) s.waiting = s.waiting.filter(x => x.id !== w.id);
             return out;
         },

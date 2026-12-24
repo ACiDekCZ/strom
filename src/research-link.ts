@@ -590,8 +590,9 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p.startsWith('device/sync/')) return 'sync-undo-this';
     if (p.startsWith('waiting/')) {
         const what = writeBodyField(body, 'do');
-        // Things deleted in the app earlier (`waiting.deleted`): like the question about a send, the computer's.
-        if (what === 'import' || what === 'own' || p === `waiting/${WAITING_DELETED_ID}`) return 'waiting-import';
+        // Things deleted in the app earlier (`waiting.deleted`), people missing from a file sent (`waiting.missing`):
+        // like the question about a send, the computer's.
+        if (what === 'import' || what === 'own' || what === 'each' || p === `waiting/${WAITING_DELETED_ID}` || isMissingAskId(p.slice(8))) return 'waiting-import';
         // A finding of the tree check fixed, its fix undone, or its keeping undone (the gateway's: the computer's).
         if (what === 'fix' || what === 'unfix' || what === 'unkeep') return 'waiting-fix';
         return 'waiting-answer';
@@ -3922,9 +3923,11 @@ export interface LiveWaiting {
      * person; it asks whether they came from a family tree (import, merge). Its id `W-S-I…`, its send in `importAsk`.
      * 'deleted' (`waiting.deleted`, 1222): things deleted in the app earlier that the research only noted and still
      * has; one item for the whole research (`W-D`), how many in `deletedAsk`.
+     * 'missing' (`waiting.missing`, 1224): the last file sent does not have many of the research's people; one question
+     * for all of them instead of one each. Its id `W-N-I…`, the send in `missingAsk`.
      * The rest only from a research with `waiting.groups` in its features (see below).
      */
-    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'deleted' | 'conflict' | 'move' | 'moved' | WaitingTaskKind;
+    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'deleted' | 'missing' | 'conflict' | 'move' | 'moved' | WaitingTaskKind;
     /**
      * 'move' (spec 194 U4 V6, a research with `hypothesis.move`): a hypothesis decided for a version that puts a
      * person (`person`) under other parents than the tree has; the research asks whether to move them. Its id
@@ -3950,6 +3953,8 @@ export interface LiveWaiting {
     importAsk?: WaitingImportAsk;
     /** 'deleted': how many things deleted in the app the research still has. */
     deletedAsk?: { count: number };
+    /** 'missing': the send, how many of the research's people it does not have and of how many, up to 3 of them. */
+    missingAsk?: WaitingMissingAsk;
     /**
      * 'aside' (`inbox.aside`): a file of a book's inbox folder the research set aside (`/status.books.aside`), made
      * an item here (asideWaiting): its id `aside:<book>/<file>`, its book in `book`, a decision (section 'decide').
@@ -4102,6 +4107,20 @@ export interface SyncAsk {
 
 /** A question about something deleted here: a thing (`gone`), or a value emptied. */
 export const isDeletedAsk = (a: SyncAsk): boolean => !!a.gone || !!a.emptied;
+
+/** The question a send left about the people its file does not have (`missing`, `waiting.missing`): one, whatever their number. */
+export interface SyncMissingSaid {
+    id: string;
+    count: number;
+    of: number;
+}
+
+/** `missing` of a send's answer or record, checked. */
+function missingSaid(r: Record<string, unknown>): { missing?: SyncMissingSaid } {
+    const m = asRecord(r.missing);
+    const count = asCount(m?.count), of = asCount(m?.of);
+    return m && isMissingAskId(m.id) && count !== null && count > 0 ? { missing: { id: m.id, count, of: Math.max(of ?? 0, count) } } : {};
+}
 
 /** What a research with `sync.deleted` says of deletions and questions; a list is there only when it has something. */
 export interface SyncDeletedSaid {
@@ -4284,6 +4303,22 @@ export const WAITING_IMPORT_FEATURE = 'waiting.import';
  */
 export const WAITING_DELETED_FEATURE = 'waiting.deleted';
 export const WAITING_DELETED_ID = 'W-D';
+/**
+ * `/status.features` (1224): a file sent without many of the research's people asks once (`kind: missing`, `W-N-I…`)
+ * instead of once per person: its list (`GET waiting/W-N-I…/preview`) and the decision (`POST waiting/W-N-I…`
+ * `{do: keep | each | undo}`); a send's answer and record say it as `missing`. Without it no such item is taken.
+ */
+export const WAITING_MISSING_FEATURE = 'waiting.missing';
+
+/** What a question about the people missing from a file sent says of it (`kind: missing`). */
+export interface WaitingMissingAsk {
+    input: string;
+    /** "YYYY-MM-DD". */
+    day: string;
+    count: number;
+    of: number;
+    samples: WaitingImportSample[];
+}
 
 /** One person of an import question: the research's REFN and name. */
 export interface WaitingImportSample {
@@ -5429,6 +5464,8 @@ export interface ResearchSendRecord extends SyncDeletedSaid {
     retracted?: string[];
     /** The browser that sent it (`client`, spec 094 K2.4); absent = the send carried none (an older app or research). */
     client?: DeviceClient;
+    /** The one question about the people the file did not have (`missing`, `waiting.missing`); absent: none asked. */
+    missing?: SyncMissingSaid;
 }
 
 const SEND_STATES = new Set(['pending', 'written', 'discarded', 'replaced', 'nothing', 'undone', 'failed']);
@@ -5437,8 +5474,9 @@ const SEND_STATES = new Set(['pending', 'written', 'discarded', 'replaced', 'not
  * `/status.sends`, or null when the research does not say. Untrusted. `codes`: a research with
  * `sync.notWritten.codes` — a written send's `notWritten` / `notWrittenCount` / `skipped` are read too.
  * `deleted`: one with `sync.deleted` — what it took away and what it asks.
+ * `missing`: one with `waiting.missing` — its one question about the people the file did not have.
  */
-export function sanitizeSends(value: unknown, codes = false, deleted = false): ResearchSendRecord[] | null {
+export function sanitizeSends(value: unknown, codes = false, deleted = false, missing = false): ResearchSendRecord[] | null {
     if (!Array.isArray(value)) return null;
     const out: ResearchSendRecord[] = [];
     for (const item of value.slice(0, MAX_ITEMS)) {
@@ -5469,6 +5507,7 @@ export function sanitizeSends(value: unknown, codes = false, deleted = false): R
             ...(r.resent === true || r.again === true ? { again: 'yes' } : headerToken(r.again) ? { again: headerToken(r.again)! } : {}),
             ...(codes && (r.state === 'written' || r.state === 'nothing') ? sendNotWritten(r) : {}),
             ...(deleted && (r.state === 'written' || r.state === 'nothing') ? sanitizeDeletedSaid(r) : {}),
+            ...(missing && (r.state === 'written' || r.state === 'nothing') ? missingSaid(r) : {}),
             ...(r.state === 'written' ? sendMedia(r) : {}),
             ...(r.state === 'written' && retractedSources(r.retracted).length ? { retracted: retractedSources(r.retracted) } : {}),
             ...(client ? { client } : {}),
@@ -7137,7 +7176,7 @@ function waitingPersonIds(value: unknown): string[] | null {
 }
 
 export function sanitizeWaiting(value: unknown, groups = false, branches = false, audit = false, gain = false, retry = false,
-    imports = false, takeBack = false, moves = false, deleted = false): LiveWaiting[] {
+    imports = false, takeBack = false, moves = false, deleted = false, missing = false): LiveWaiting[] {
     if (!Array.isArray(value)) return [];
     const out: LiveWaiting[] = [];
     for (const item of value.slice(0, MAX_WAITING)) {
@@ -7152,6 +7191,12 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         // Things deleted here earlier (`waiting.deleted`): the same, one for the whole research.
         if (r.kind === 'deleted') {
             const ask = deleted && !out.some(w => w.kind === 'deleted') ? waitingDeletedItem(r) : null;
+            if (ask) out.push(ask);
+            continue;
+        }
+        // People missing from the last file sent (`waiting.missing`): the same, only one waits at a time.
+        if (r.kind === 'missing') {
+            const ask = missing && !out.some(w => w.kind === 'missing') ? waitingMissingItem(r) : null;
             if (ask) out.push(ask);
             continue;
         }
@@ -7286,6 +7331,34 @@ function waitingDeletedItem(r: Record<string, unknown>): LiveWaiting | null {
     return {
         id: WAITING_DELETED_ID, what: cleanText(r.what), on: '', at: Number.isFinite(Date.parse(at)) ? at : '', kind: 'deleted', section: 'decide',
         deletedAsk: { count },
+        ...(key && name ? { group: { key, name, kind: 'other' as const } } : {}),
+        ...(order !== null ? { order } : {}),
+    };
+}
+
+/** A research's id of a question about the people missing from a file sent ("W-N-I0123"). */
+export function isMissingAskId(v: unknown): v is string {
+    return typeof v === 'string' && /^W-N-I\d{1,9}$/.test(v);
+}
+
+/**
+ * The people missing from the last file sent (`kind: missing`, 1224), or null when it is not a valid item (its id, its
+ * input, its counts). Always a decision, never sent; the app says it in its own words, the research's are searched.
+ */
+function waitingMissingItem(r: Record<string, unknown>): LiveWaiting | null {
+    const id = isMissingAskId(r.id) ? r.id : null;
+    const input = typeof r.input === 'string' && /^I\d{1,9}$/.test(r.input) ? r.input : id?.slice(4) ?? '';
+    const count = asCount(r.count), of = asCount(r.of);
+    if (!id || count === null || count < 1 || of === null || of < count) return null;
+    const at = cleanText(r.at, 40);
+    const day = importAskDay(r.day) || (Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString().slice(0, 10) : '');
+    const group = asRecord(r.group);
+    const key = group ? cleanText(group.key, 200) : '';
+    const name = group ? cleanText(group.name, MAX_NAME) : '';
+    const order = asCount(r.order);
+    return {
+        id, what: cleanText(r.what), on: '', at: Number.isFinite(Date.parse(at)) ? at : '', kind: 'missing', section: 'decide',
+        missingAsk: { input, day, count, of, samples: waitingImportSamples(r.samples) },
         ...(key && name ? { group: { key, name, kind: 'other' as const } } : {}),
         ...(order !== null ? { order } : {}),
     };
@@ -7842,7 +7915,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
             ...sanitizeWaiting(r.waiting, !!features?.includes(WAITING_GROUPS_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE),
                 !!features?.includes(TASKS_AUDIT_FEATURE), !!features?.includes(WAITING_GAIN_FEATURE), !!features?.includes(WAITING_RETRY_FEATURE),
                 !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE), !!features?.includes(HYPOTHESIS_MOVE_FEATURE),
-                !!features?.includes(WAITING_DELETED_FEATURE)),
+                !!features?.includes(WAITING_DELETED_FEATURE), !!features?.includes(WAITING_MISSING_FEATURE)),
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],
@@ -7857,7 +7930,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         researches: sanitizeDirections(r.researches, !!features?.includes(RUN_LINES_FEATURE)),
         accepts: readAcceptsGated(sanitizeAccepts(r.accepts), !!features?.includes(READ_FEATURE), !!features?.includes(READ_CHOOSE_FEATURE), !!features?.includes(READ_CHOICES_NOW_FEATURE)),
         inbox: sanitizeInbox(r.inbox),
-        sends: sanitizeSends(r.sends, !!features?.includes(SYNC_NW_CODES_FEATURE), !!features?.includes(SYNC_DELETED_FEATURE)),
+        sends: sanitizeSends(r.sends, !!features?.includes(SYNC_NW_CODES_FEATURE), !!features?.includes(SYNC_DELETED_FEATURE), !!features?.includes(WAITING_MISSING_FEATURE)),
         version: researchVersion(r.strom),
         features,
         // The bridge's own count of the last 24 hours, read only when it says it sends one.
@@ -8572,6 +8645,8 @@ export interface SyncReply extends SyncDeletedSaid {
      * against an edit from another. [] = none said (an older research, or only conflicts with the research's own value).
      */
     conflictSent: SyncConflictSent[];
+    /** The one question about the people the file sent does not have (`missing`, `waiting.missing`); absent: none asked. */
+    missing?: SyncMissingSaid;
 }
 
 /**
@@ -8879,6 +8954,7 @@ export function sanitizeSyncReply(value: unknown, features?: readonly string[] |
         retracted: retractedSources(r.retracted),
         conflictSent: conflictSentOf(r.conflicts),
         ...(features?.includes(SYNC_DELETED_FEATURE) ? sanitizeDeletedSaid(r) : {}),
+        ...(features?.includes(WAITING_MISSING_FEATURE) ? missingSaid(r) : {}),
     };
 }
 

@@ -180,6 +180,7 @@ import { localIsoDay } from '../import-origin.js';
 import { deviceClient, type DeviceClient } from '../device-client.js';
 import { otherDeviceWords, sendSourceWords } from '../conflict-devices.js';
 import { importAskWho } from '../research-import-ask.js';
+import { missingAskWho } from './waiting-missing-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
 
 /** What a research open needs to know from the file (or the bridge). */
@@ -4396,7 +4397,7 @@ export const researchUiMethods = uiModule({
         s.working = withFamilyPersons(status.working, s.bridge);
         s.features = status.features;
         s.accepts = status.accepts;
-        s.waiting = this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting)))));
+        s.waiting = this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting))))));
         // A task new since the overview opened unfolds as it does while following (the first answer is no news).
         const fresh = status.waiting.filter(w => !s.seenWaiting.has(w.id));
         for (const w of fresh) s.seenWaiting.add(w.id);
@@ -4516,7 +4517,7 @@ export const researchUiMethods = uiModule({
         // A house's story (spec 145 T4): its page at the story.
         if (w.kind === 'houseStory') { this.openHouseStoryWaiting(w); return; }
         // A question about a send of the app (1127): answered in the overview's row, through the bridge.
-        if (w.kind === 'import' || w.kind === 'deleted') { this.showOverviewWaitingItem(w.id); return; }
+        if (w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing') { this.showOverviewWaitingItem(w.id); return; }
         // An archive's question: the research asks it there (an older research only opens).
         if (w.kind === 'permission' && w.host) {
             const url = this.activeResearchLink('archive', { host: w.host }) ?? this.activeResearchLink('open');
@@ -4533,7 +4534,7 @@ export const researchUiMethods = uiModule({
      * story on its page; everything else goes by a research link to its terminal.
      */
     researchTaskAnswersInApp(w: LiveWaiting): boolean {
-        if (w.kind === 'import' || w.kind === 'deleted') return true;
+        if (w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing') return true;
         return w.kind === 'houseStory' && !!w.house && !!this.treeHouseOf(w.house);
     },
 
@@ -5553,7 +5554,7 @@ export const researchUiMethods = uiModule({
         s.features = status.features;
         s.accepts = status.accepts;
         // A row moved by a write the research has not reported yet stays where it was moved.
-        s.waiting = this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting)))));
+        s.waiting = this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting))))));
         // A task that was not there before unfolds "Waiting for you" (its phase and its group;
         // the section is expanded by default). Collapsed or hidden by the user, nothing opens:
         // the heading counts it as new, and expanding it later opens what came meanwhile.
@@ -6063,11 +6064,12 @@ export const researchUiMethods = uiModule({
                 li.append(text, open);
                 return li;
             }
-            if (w.kind === 'import' || w.deletedAsk) {
-                // A question about a send of the app (1127), things deleted here earlier (1222): decided in the overview's row (it opens there).
+            if (w.kind === 'import' || w.deletedAsk || w.missingAsk) {
+                // A question about a send of the app (1127), things deleted here earlier (1222), people missing from a file sent (1224): decided in the overview's row (it opens there).
                 const q = text.appendChild(el('span', 'live-waiting-what'));
-                q.append(waitingKindLabel(w), w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count) : strings.live.importAsk.question);
-                if (!w.deletedAsk) text.appendChild(el('small', 'live-time live-waiting-on', importAskWho(w, strings.live.importAsk.count)));
+                q.append(waitingKindLabel(w), w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count)
+                    : w.missingAsk ? strings.live.missingAsk.title(w.missingAsk.count, w.missingAsk.of) : strings.live.importAsk.question);
+                if (!w.deletedAsk) text.appendChild(el('small', 'live-time live-waiting-on', w.missingAsk ? missingAskWho(w) : importAskWho(w, strings.live.importAsk.count)));
                 const at = timeEl(w.at, 'ago');
                 if (at) text.appendChild(at);
                 li.appendChild(text);

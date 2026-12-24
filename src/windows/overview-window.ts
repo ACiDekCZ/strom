@@ -517,6 +517,11 @@ export type OverviewAction =
      * window through its bridge (answered: ImportAskOutcome; the main window's toast says it, with Undo).
      */
     | { action: 'waiting-deleted'; args: { itemId: string; do: 'preview' | 'keep' } | { itemId: string; do: 'take'; items: string[] } }
+    /**
+     * People missing from the last file sent (`waiting.missing`): who they are read, or the decision written, by the
+     * main window through its bridge (answered: ImportAskOutcome; the main window's toast says it, with Undo).
+     */
+    | { action: 'waiting-missing'; args: { itemId: string; do: 'preview' | 'keep' | 'each' } }
     /** Ask the research (its terminal) to decide a hypothesis of "Awaiting action". */
     | { action: 'hypothesis-ask'; args: { hypothesisId: string; do: 'decide' | 'abandon' | 'keep-open'; variant?: string } }
     /** "Accept proposals (n)". */
@@ -580,7 +585,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'suggest-create', 'suggest-close', 'suggest-reopen', 'suggest-edit', 'suggest-all', 'suggest-toggle', 'suggest-closed-toggle',
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
-    'waiting-import', 'waiting-deleted', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
+    'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
     'review',
 ] as const satisfies readonly OverviewActionId[];
@@ -824,6 +829,8 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             if (!answer || answer.do === 'undo') return null;
             return { action, args: answer.do === 'take' ? { itemId: a.itemId, do: 'take', items: answer.items } : { itemId: a.itemId, do: 'keep' } };
         }
+        case 'waiting-missing':
+            return str(a.itemId) && (a.do === 'preview' || a.do === 'keep' || a.do === 'each') ? { action, args: { itemId: a.itemId, do: a.do } } : null;
         case 'waiting-file':
             return str(a.itemId) && isFile(a.file) ? { action, args: { itemId: a.itemId, file: a.file } } : null;
         case 'hypothesis-ask': {

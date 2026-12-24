@@ -506,6 +506,8 @@ export interface KnownConflicts {
     ids?: string[];
     /** How many questions about deleted things the write left (`gone`), beside them. */
     asks?: number;
+    /** The write left the one question about the people its file does not have (`missing`): one of its changes, no conflict of it. */
+    missing?: true;
     /** Whether people come back or go (asked on its own, one per person), and how many of the write's changes those questions are. */
     people?: { asks: number; changes: number };
 }
@@ -528,6 +530,11 @@ export function withAsksApart(known: KnownConflicts | undefined, all: readonly S
         conflicts: Math.max(0, known.conflicts - gone.length), asks: gone.length,
         refs: known.refs.filter(r => !people.has(r)), ...(known.ids ? { ids: known.ids.filter(id => !ids.has(id)) } : {}),
     };
+}
+
+/** `known` with the one question about the people a file does not have (`waiting.missing`), when the write left it. */
+export function withMissingAsk(known: KnownConflicts | undefined, missing: unknown): KnownConflicts | undefined {
+    return missing ? { ...(known ?? { conflicts: null, refs: [] }), missing: true } : known;
 }
 
 /** The same changes not written as said last time (nothing new to tell): each by its code, kind and what it names. */

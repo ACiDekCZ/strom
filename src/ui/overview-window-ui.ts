@@ -540,6 +540,11 @@ export const overviewWindowMethods = uiModule({
                 return a.args.do === 'preview' ? this.readDeletedAskItem(s, w)
                     : this.writeDeletedAskAnswer(s, w, a.args.do === 'take' ? { do: 'take', items: a.args.items } : { do: 'keep' });
             }
+            case 'waiting-missing': {
+                const w = item(a.args.itemId);
+                if (!s || !w?.missingAsk) return { ok: false, gone: true };
+                return a.args.do === 'preview' ? this.readMissingAskItem(s, w) : this.writeMissingAskAnswer(s, w, a.args.do);
+            }
             case 'hypothesis-ask': {
                 const h = researchHypotheses(DataManager.getData()).get(a.args.hypothesisId);
                 if (!h) return false;

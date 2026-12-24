@@ -72,7 +72,7 @@ import {
     ResearchSyncState, ResearchSyncKind, researchSyncState, researchSyncWantsAttention, researchSyncUnsent,
     pendingSendFate, sourceReadings, THEN_LOAD_MAX_AGE_MS, conflictTakeovers, heldConflicts,
     researchKeepsTakenBack, latestUndone, nextUndone, openUndone, undoneLeftBehind, syncRefusalReason, unloadedWrittenSends, writtenConflictCount,
-    ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten, writtenOf, withAsksApart, personAskChanges, sameNotWritten, type KnownConflicts,
+    ownWriteHeadTarget, replyNotWritten, sendRecordNotWritten, writtenOf, withAsksApart, withMissingAsk, personAskChanges, sameNotWritten, type KnownConflicts,
     researchBaseStands, researchSendAfter,
 } from '../research-sync.js';
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
@@ -1840,7 +1840,9 @@ export const researchSyncMethods = uiModule({
         const deletedRec = deletedOn && !fate.inherited ? status.sends?.find(r => r.intake === sent.intake && (r.state === 'written' || r.state === 'nothing')) : undefined;
         const deletedSaid = deletedRec ? deletedSaidOf(deletedRec, closed.closedAt!, sent.fingerprint) : null;
         if (deletedRec) patchResearchAutoState(treeId, { deletedSaid: deletedSaidKept(researchAutoState(treeId).deletedSaid, deletedSaid, deletedRec.state === 'nothing') });
-        const askedN = deletedSaid?.asks.length ?? 0;
+        // The one question about the people the file did not have (`waiting.missing`): among what it counted, nothing written.
+        const missing = fate.inherited ? undefined : status.sends?.find(r => r.intake === sent.intake && (r.state === 'written' || r.state === 'nothing'))?.missing;
+        const askedN = (deletedSaid?.asks.length ?? 0) + (missing ? 1 : 0);
         if (recNw) {
             this.researchKeepNotWritten(treeId, { at: closed.closedAt!, fingerprint: sent.fingerprint,
                 written: fate.nothing ? 0 : Math.max(0, (rec!.changes ?? closed.changes ?? 0) - askedN), items: recNw.items, unexplained: recNw.unexplained, codes: true },
@@ -1850,7 +1852,7 @@ export const researchSyncMethods = uiModule({
             closeNotWrittenToast(treeId);
         }
         // The files it carried: told, or not taken without a reason (1223).
-        const saidWhy = !!recNw?.items.length || !!deletedSaid?.waiting.length || !!deletedSaid?.kept.length;
+        const saidWhy = !!recNw?.items.length || !!deletedSaid?.waiting.length || !!deletedSaid?.kept.length || !!missing;
         if (!fate.inherited && (!fate.nothing || !saidWhy)) {
             const filesRec = rec ?? deletedRec;
             patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, sent.files ?? [], { nothing: !!fate.nothing, files: (filesRec?.mediaCount ?? 0) > 0,
@@ -1870,16 +1872,17 @@ export const researchSyncMethods = uiModule({
         // conflicts (it holds the research's values in place of the user's): told, it waits for the user.
         const leftConflicts = (fate.conflicts ?? 0) > 0;
         if (leftConflicts) TreeManager.patchResearchLink(treeId, { sent: { ...closed, conflicts: fate.conflicts! } });
-        if (sent.thenLoad && !leftConflicts && DataManager.getCurrentTreeId() === treeId) {
+        // Nor one that asks whether many people go: its version would bring them back here unasked.
+        if (sent.thenLoad && !leftConflicts && !missing && DataManager.getCurrentTreeId() === treeId) {
             const fps = this.researchSyncFingerprints(treeId, link);
             if (fps.current === sent.fingerprint) await this.researchLoadNewer({ afterSend: true });
             else await this.researchLoadNewer();
             return;
         }
         // A write that took longer (202), or one that left conflicts: its result now, as the reply would have said it.
-        if (sent.writing || leftConflicts) {
-            await this.researchAfterWrite(treeId, closed, withAsksApart(
-                fate.conflicts !== undefined ? { conflicts: fate.conflicts ?? null, refs: fate.conflictPersons ?? [] } : undefined, deletedRec?.asks));
+        if (sent.writing || leftConflicts || missing) {
+            await this.researchAfterWrite(treeId, closed, withMissingAsk(withAsksApart(
+                fate.conflicts !== undefined ? { conflicts: fate.conflicts ?? null, refs: fate.conflictPersons ?? [] } : undefined, deletedRec?.asks), missing));
         }
     },
 
@@ -2973,7 +2976,9 @@ export const researchSyncMethods = uiModule({
         // that person's fact conflicts, never also among the conflicts to decide (nor a second time).
         const personAsks: SyncPersonConflict[] = written && removedOn ? reply.personConflicts : [];
         const { ids: askedIds, changes: personAskedN } = personAskChanges(personAsks, reply.conflictIds);
-        const askedN = (deletedSaid?.asks.filter(a => !askedIds.has(a.id)).length ?? 0) + personAskedN;
+        // The one question about the people the file does not have (`waiting.missing`): counted, nothing of it written.
+        const missing = written ? reply.missing : undefined;
+        const askedN = (deletedSaid?.asks.filter(a => !askedIds.has(a.id)).length ?? 0) + personAskedN + (missing ? 1 : 0);
         if (written && deletedOn) patchResearchAutoState(treeId, { deletedSaid: deletedSaidKept(researchAutoState(treeId).deletedSaid, deletedSaid, reply.changes === 0) });
         const wrote = Math.max(0, writtenOf(changes, askedN) ?? 0);
         const nwReply = replyNotWritten(reply, { written, codes, removedOn, asks: askedN,
@@ -3014,15 +3019,15 @@ export const researchSyncMethods = uiModule({
             patchResearchAutoState(treeId, { notWritten: undefined });
             closeNotWrittenToast(treeId);
         }
-        const known = withAsksApart(reply.conflicts !== null ? {
+        const known = withMissingAsk(withAsksApart(reply.conflicts !== null ? {
             conflicts: Math.max(0, reply.conflicts - reply.conflictIds.filter(id => askedIds.has(id)).length),
             refs: reply.conflictPersons.filter(p => !personAsks.some(a => a.person === p)),
             ids: reply.conflictIds.filter(id => !askedIds.has(id)),
             ...(personAsks.length ? { people: { asks: personAsks.length, changes: personAskedN } } : {}),
-        } : undefined, deletedOn ? reply.asks?.filter(a => !askedIds.has(a.id)) : undefined);
+        } : undefined, deletedOn ? reply.asks?.filter(a => !askedIds.has(a.id)) : undefined), missing);
         if (personAsks.length) await this.researchTakeRemovedAsks(treeId, personAsks, data, reply.intake, now);
         // Nothing written and nothing said of why: files it carried are not known to be there (1223).
-        const unsaid = notWrittenCount === 0 && !deletedSaid?.waiting.length && !deletedSaid?.kept.length;
+        const unsaid = notWrittenCount === 0 && !deletedSaid?.waiting.length && !deletedSaid?.kept.length && !missing;
         if (written && !again && (reply.changes !== 0 || unsaid)) {
             patchResearchAutoState(treeId, { filesLeft: filesLeftAfterSend(researchAutoState(treeId).filesLeft, filesSent, { nothing: reply.changes === 0, files: reply.mediaCount > 0,
                 offUnsaid: unsaid && noFileTakenOff(reply.media, reply.mediaCount) }) });
@@ -3110,14 +3115,15 @@ export const researchSyncMethods = uiModule({
             // "Send, then load" loads its version all the same — asked first, what it replaces shown (N60-4).
             // What it named as not taken was told above ("The research did not take N changes"), never "nothing new".
             // Nothing new, since what is deleted here waits there for a decision, or was decided to stay: that said.
-            const why = [deletedSaid?.waiting.length ? `${s.asksToDecide(deletedSaid.waiting.length)}.` : '',
+            const waits = (deletedSaid?.waiting.length ?? 0) + (missing ? 1 : 0);
+            const why = [waits ? `${s.asksToDecide(waits)}.` : '',
                 deletedSaid?.kept.length ? `${s.goneKeptN(deletedSaid.kept.length)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
             // A list or a saved view it keeps is written, though not among the changes it counts (1222).
             const lists = notWrittenCount === 0 && listsTold > 0 ? s.writtenToast(listsTold) : '';
             // Its version had all of it already (the copy kept of it says so): that said, nothing was left out.
             const same = notWrittenCount === 0 && !why && this.researchSettleSame(treeId);
             if (!opts.auto && !nwReply.notTaken) {
-                this.showToast([lists, why].filter(Boolean).join(' ') || (same ? s.nothingToast : s.nothingTakenToast), why ? 8000 : 6000, deletedSaid?.waiting.length
+                this.showToast([lists, why].filter(Boolean).join(' ') || (same ? s.nothingToast : s.nothingTakenToast), why ? 8000 : 6000, waits
                     ? { action: { label: s.showConflicts, run: () => this.showResearchWaiting() } } : {});
             }
             // The research holds all of the tree (its lists taken, the rest there from before): loaded without a second question.
@@ -3128,8 +3134,8 @@ export const researchSyncMethods = uiModule({
             // conflicts), its version waits for the user — it holds the research's values in place of theirs.
             // Nor one that left changes unwritten: loading would drop them here without a word (V-J).
             // Nor one that left files taken off here in the research: they would come back (1223).
-            // Nor one that asks whether a person comes back or goes: its version would decide it here unasked.
-            if (opts.thenLoad && active && !((reply.conflicts ?? 0) > 0) && notWrittenCount === 0 && !personAsks.length && !filesWait) {
+            // Nor one that asks whether a person comes back or goes, or many at once: its version would decide it here unasked.
+            if (opts.thenLoad && active && !((reply.conflicts ?? 0) > 0) && notWrittenCount === 0 && !personAsks.length && !missing && !filesWait) {
                 patchResearchAutoState(treeId, { lastWritten: { at: now, changes: writtenOf(changes, askedN), conflicts: 0, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sentFp } });
                 if (!opts.auto) this.showToast(s.writtenToast(changes ?? 0), 6000);
                 await this.researchLoadNewer({ afterSend: true });
@@ -3165,7 +3171,8 @@ export const researchSyncMethods = uiModule({
         // A question about something deleted is counted in the research's changes; nothing of it is written yet.
         const asks = known?.asks ?? 0;
         const people = known?.people ?? { asks: 0, changes: 0 };
-        const changes = writtenOf(sent.changes, asks + people.changes);
+        const missing = known?.missing ? 1 : 0;
+        const changes = writtenOf(sent.changes, asks + people.changes + missing);
         const base = { at, changes, ...(sent.intake ? { intake: sent.intake } : {}), fingerprint: sent.fingerprint };
         patchResearchAutoState(treeId, { lastWritten: { ...base, conflicts: 0 } });
         justWritten = { treeId, until: Date.now() + WRITTEN_MARK_MS };
@@ -3194,7 +3201,7 @@ export const researchSyncMethods = uiModule({
         }
         const s = strings.sync;
         if (sent.manual && sent.changes !== 0) patchResearchAutoState(treeId, { manualWrites: (researchAutoState(treeId).manualWrites ?? 0) + 1 });
-        const questions = asks + people.asks;
+        const questions = asks + people.asks + missing;
         const asked = [questions > 0 ? `${s.asksToDecide(questions)}.` : '', filesWait ? s.removalsWait(filesWait) : ''].filter(Boolean).join(' ');
         if (sent.manual) {
             if (conflicts > 0) {
@@ -3217,8 +3224,8 @@ export const researchSyncMethods = uiModule({
             }
         } else if (conflicts > 0) {
             this.showResearchConflictNote(conflicts, persons, this.researchConflictsDevices(treeId, known?.ids ?? []));
-        } else if (asks > 0) {
-            this.showResearchAsksNote(asks);
+        } else if (asks + missing > 0) {
+            this.showResearchAsksNote(asks + missing);
         }
         this.refreshResearchSyncUi();
     },
