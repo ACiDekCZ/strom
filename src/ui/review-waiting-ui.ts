@@ -356,6 +356,15 @@ export function reviewRowsShown(open: ReadonlyMap<string, boolean>, listKey = RE
     return n;
 }
 
+/**
+ * What a refused write of the tasks to reconsider says (1224): a busy research and one that does not answer in words
+ * of their own, not the directions' ("Directions can be changed once it runs"); the rest as a direction's refusal.
+ */
+export function reviewRefusedText(r: ReviewWriteRefused): string {
+    const k = strings.research.reconsider;
+    return r.code === 'busy' ? k.errBusy : r.code === 'network' ? k.errDown : directionRefusedText(r);
+}
+
 export const reviewWaitingMethods = uiModule({
     /**
      * The research does not answer now (§7, F2): the group as last said, its buttons off; null when it answers.
@@ -564,7 +573,7 @@ export const reviewWaitingMethods = uiModule({
         const k = strings.research.reconsider;
         if (!r.ok) {
             const text = r.errorCode === 'review.changed' || r.errorCode === 'review.none' ? k.errChanged
-                : r.errorCode === 'queue.doing' ? k.errDoing : directionRefusedText(r);
+                : r.errorCode === 'queue.doing' ? k.errDoing : reviewRefusedText(r);
             if (r.errorCode === 'review.changed' || r.errorCode === 'review.none') this.reviewReadAgain(s, r.rev);
             this.renderResearchOverview();
             this.showToast(text, TOAST_MS, { kind: 'review' });
@@ -744,7 +753,7 @@ export const reviewWaitingMethods = uiModule({
         else if (r.errorCode === 'review.running' && r.run) this.reviewNoteRun(at, r.run, r.task ?? '');
         else if (r.errorCode !== 'review.empty') {
             const retry = directionRetryHelps(r);
-            this.showToast(`${k.run}: ${directionRefusedText(r)}`, TOAST_MS, {
+            this.showToast(`${k.run}: ${reviewRefusedText(r)}`, TOAST_MS, {
                 kind: 'review-run',
                 ...(retry ? { action: { label: strings.busy.retry, run: () => { const t = researchSession(); if (t) void this.reviewRunStart(t); } } } : {}),
             });
@@ -770,7 +779,7 @@ export const reviewWaitingMethods = uiModule({
         const r = await this.reviewStopPost(s);
         if (r.ok) return true;
         stoppingRuns.delete(run);
-        this.showToast(`${strings.research.reconsider.stop}: ${directionRefusedText(r)}`, TOAST_MS, { kind: 'review-run' });
+        this.showToast(`${strings.research.reconsider.stop}: ${reviewRefusedText(r)}`, TOAST_MS, { kind: 'review-run' });
         this.renderResearchOverview();
         return false;
     },
@@ -1209,7 +1218,7 @@ export const reviewWaitingMethods = uiModule({
                 });
                 this.reviewReadAgain(now);
                 this.showToast(k.undoLate, TOAST_MS, { kind: 'review' });
-            } else reviewProblems.set(key, directionRefusedText(r));
+            } else reviewProblems.set(key, reviewRefusedText(r));
             redraw();
             return false;
         }
@@ -1423,7 +1432,7 @@ export const reviewWaitingMethods = uiModule({
         } else if (code === 'queue.doing') {
             reviewProblems.set(task, k.errDoing);
         } else {
-            reviewProblems.set(task, directionRefusedText(r));
+            reviewProblems.set(task, reviewRefusedText(r));
             if (directionRetryHelps(r)) reviewRetries.set(task, again);
         }
         this.renderResearchOverview();
@@ -1448,7 +1457,7 @@ export const reviewWaitingMethods = uiModule({
         const now = researchSession();
         if (!now || now.researchId !== s.researchId || now.ended) return false;
         if (!r.ok) {
-            said(r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none' ? strings.research.reconsider.undoLate : directionRefusedText(r),
+            said(r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none' ? strings.research.reconsider.undoLate : reviewRefusedText(r),
                 r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none');
             return false;
         }

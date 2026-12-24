@@ -2032,6 +2032,10 @@ export const treeManagementMethods = uiModule({
             firstPersonLabel.textContent = `${strings.treeManager.defaultPersonFirstPerson} (${firstPersonName})`;
         }
 
+        // A tree with a research: who the first person is comes from there (1224).
+        const firstHint = document.getElementById('default-person-first-hint');
+        if (firstHint) firstHint.hidden = !TreeManager.getTreeMetadata(this.defaultPersonTreeId)?.research;
+
         // Select appropriate radio button
         const radioFirst = document.getElementById('default-person-first') as HTMLInputElement;
         const radioLast = document.getElementById('default-person-last') as HTMLInputElement;

@@ -330,6 +330,24 @@ async function waitForPersistGone(page: Page, needle: string): Promise<void> {
     }), needle);
 }
 
+test('"First person" of a tree with a research says who chooses it; without one nothing (1224)', async ({ page }) => {
+    await openApp(page);
+    await family(page);
+    const tree = await activeTreeName(page);
+    const hint = page.locator('#default-person-first-hint');
+    await rowAction(page, tree, 'Default person and view');
+    await expect(page.locator('#default-person-modal')).toBeVisible();
+    await expect(hint).toBeHidden();
+    await page.evaluate(() => {
+        const S = window.Strom;
+        S.UI.closeDefaultPersonDialog();
+        const meta = S.TreeManager.getTreeMetadata(S.DataManager.getCurrentTreeId()!)!;
+        meta.research = { id: 'fam-1224', name: 'Novak' } as never;
+        void S.UI.showDefaultPersonDialog(meta.id);
+    });
+    await expect(hint).toHaveText('In a tree with a research, the research chooses it by its directions. Specific person keeps one that does not change.');
+});
+
 test('a specific default person is the focus at the next start; "First person" goes back to the first', async ({ page }) => {
     await openApp(page);
     await family(page);

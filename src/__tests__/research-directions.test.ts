@@ -136,6 +136,12 @@ describe('withBusyRetry', () => {
         expect(r).toEqual({ ok: false, code: 'busy' });
     });
 
+    it('a second try left without an answer is still busy, not "the research is not running" (1224)', async () => {
+        const answers = [{ ok: false, code: 'busy', status: 503 }, { ok: false, code: 'network', status: 0 }];
+        const r = await withBusyRetry(async () => answers.shift()!, 3000, async () => {});
+        expect(r).toEqual({ ok: false, code: 'busy', status: 503 });
+    });
+
     it('no retry after success or another refusal', async () => {
         const sleep = vi.fn(async (_ms: number) => {});
         const ok = vi.fn(async () => ({ ok: true }));

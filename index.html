@@ -23853,6 +23853,7 @@
         .radio-option span {
             font-size: 14px;
         }
+        .default-person-hint { margin: 0 12px 10px 30px; overflow-wrap: anywhere; }
         .picker-container {
             margin-left: 24px;
             margin-top: 4px;
@@ -46502,9 +46503,10 @@
             <p class="modal-description" data-i18n="treeManager.defaultPersonDesc">When opening this tree, focus on:</p>
             <div class="default-options">
                 <label class="radio-option">
-                    <input type="radio" name="default-person-option" id="default-person-first" value="first">
+                    <input type="radio" name="default-person-option" id="default-person-first" value="first" aria-describedby="default-person-first-hint">
                     <span id="default-person-first-label">First person</span>
                 </label>
+                <p class="field-hint default-person-hint" id="default-person-first-hint" data-i18n="treeManager.defaultPersonFirstResearch" hidden></p>
                 <label class="radio-option">
                     <input type="radio" name="default-person-option" id="default-person-last" value="last">
                     <span data-i18n="treeManager.defaultPersonLastFocused">Last focused</span>

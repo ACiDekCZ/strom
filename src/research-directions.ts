@@ -141,14 +141,16 @@ export const BUSY_RETRY_MS = 3000;
 
 /**
  * A write, and once more after `waitMs` when the research answered busy
- * (503): the second answer is the one shown, whatever it is.
+ * (503): the second answer is the one shown, unless none came (`network`): a research that answered seconds ago
+ * runs, so it is still busy.
  */
 export async function withBusyRetry<R extends { ok: boolean; code?: string }>(run: () => Promise<R>,
     waitMs = BUSY_RETRY_MS, sleep: (ms: number) => Promise<void> = (ms) => new Promise(r => setTimeout(r, ms))): Promise<R> {
     const first = await run();
     if (first.ok || first.code !== 'busy') return first;
     await sleep(waitMs);
-    return run();
+    const second = await run();
+    return !second.ok && second.code === 'network' ? first : second;
 }
 
 /** The parts of "what it found" that are not zero (sessions, persons, sources), in that order. */

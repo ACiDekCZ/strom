@@ -9,7 +9,7 @@
 - **Nová linie**: na otázku se formulář ptá jen u druhu *Otázka*; *Předci* a *Potomci* mají místo ní *Co je o osobě známo (pro agenta)* a napsaný text při přepnutí druhu zůstane. Když výzkum linii odmítne, aplikace řekne proč ve svém jazyce.
 - **Rychlejší Co se pošle**: ve stromu s tisíci osobami se okno po úpravě otevře asi o třetinu rychleji než ve verzi 3.41.0.
 - **Třídění materiálů**: při přijetí více návrhů najednou tlačítko ukazuje, kolik už je uloženo, a druhé klepnutí mezitím nic neudělá.
-- Menší opravy: soubor páru, který byl v aplikaci odebrán a výzkum odebrání nepřevzal, se vrátí ve správné verzi a otázka předtím to řekne. Zpráva po odeslání počítá otázky k osobám mezi ty k rozhodnutí, ne mezi zapsané změny. Nápověda otevřená otazníkem se vrátí na své místo, i když se přehled mezitím překreslí. *Co je nového* správně ukazuje kurzívu v tučném textu.
+- Menší opravy: soubor páru, který byl v aplikaci odebrán a výzkum odebrání nepřevzal, se vrátí ve správné verzi a otázka předtím to řekne. Zpráva po odeslání počítá otázky k osobám mezi ty k rozhodnutí, ne mezi zapsané změny. Nápověda otevřená otazníkem se vrátí na své místo, i když se přehled mezitím překreslí. *Co je nového* správně ukazuje kurzívu v tučném textu. Dialog *Výchozí osoba a pohled* vysvětluje, jak funguje *První osoba* u stromu s výzkumem. Když je výzkum právě zaneprázdněn, vrácení rozhodnutí agenta to řekne, místo aby tvrdilo, že výzkum neběží. Fokus klávesnice zůstává na svém tlačítku nebo řádku, i když se stránka domu nebo *Čeká na vyřízení* překreslí.
 
 ## 3.41.0
 

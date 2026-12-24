@@ -1109,6 +1109,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         defaultPerson: 'Osoba domyślna',
         defaultPersonDesc: 'Po otwarciu tego drzewa w centrum jest:',
         defaultPersonFirstPerson: 'Pierwsza osoba',
+        defaultPersonFirstResearch: 'W drzewie z badaniem wyznacza ją badanie według linii. Jeśli ma się nie zmieniać, służy do tego Konkretna osoba.',
         lifelineDefaults: 'Oś czasu na karcie osoby – domyślnie',
         lifelineDefaultsTitle: 'Oś czasu na karcie osoby',
         lifelineDefaultsNote: 'Co oś czasu na karcie osoby tego drzewa pokazuje na początku. Pola wyboru na karcie zmieniają to tylko dla tej karty. Nie wpływa to na nic innego w aplikacji.',

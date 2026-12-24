@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewDiffHtml, reviewGroupOf, reviewRowsShown,
-    reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue, reviewDecidedOf, reviewDecidedSearch,
+    reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue, reviewDecidedOf, reviewDecidedSearch, reviewRefusedText,
 } from '../ui/review-waiting-ui.js';
 import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, reviewRunStartsInTerminal, syncReview, type ReviewHolder } from '../research-review-write.js';
 import { reviewGroupIndex } from '../research-waiting.js';
@@ -9,6 +9,8 @@ import { waitingChips, effectiveWaitingSections, type WaitingGroupRows } from '.
 import { tokenize } from '../section-search-match.js';
 import type { LiveReview, LiveWaiting, ReviewItem } from '../research-link.js';
 import type { LiveSession } from '../ui/research-ui.js';
+import { reviewRefusal } from '../research-review-write.js';
+import { strings } from '../strings.js';
 
 /** Tasks to reconsider in What waits (spec 194 U4 §1, §2, §7): the diff of a new wording, the group's counts and place. Invented data. */
 
@@ -19,6 +21,20 @@ const item = (task: string, text: string, extra: Partial<ReviewItem> = {}): Revi
 });
 
 const session = (o: Partial<LiveSession>): LiveSession => o as LiveSession;
+
+describe('reviewRefusedText (1224)', () => {
+    it('a busy research: that it is busy and can be tried again; no answer: that, never a word of directions', () => {
+        const k = strings.research.reconsider;
+        const busy = reviewRefusal(503, { code: 'research.busy', error: 'Busy.' }, '5');
+        expect(reviewRefusedText(busy)).toBe(k.errBusy);
+        expect(reviewRefusedText(reviewRefusal(0, null))).toBe(k.errDown);
+        for (const text of [k.errBusy, k.errDown]) expect(text).not.toMatch(/direction/i);
+    });
+
+    it('another refusal says what the research said', () => {
+        expect(reviewRefusedText(reviewRefusal(403, { code: 'review.read-only', error: 'Read only.' }))).toContain('Read only.');
+    });
+});
 
 describe('reviewDiffHtml', () => {
     it('marks the words that went and came, the rest as it was', () => {

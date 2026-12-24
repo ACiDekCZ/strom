@@ -1595,6 +1595,8 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             errDoing: 'Agent właśnie pracuje nad zadaniem; zdecydować można, gdy skończy.',
             errChanged: 'Lista zmieniła się w międzyczasie – wczytano ponownie.',
             undoLate: 'Nie da się już cofnąć: zadania zmieniły się w międzyczasie.',
+            errBusy: 'Badanie jest zajęte. Za chwilę można spróbować ponownie.',
+            errDown: 'Badanie nie odpowiada. Spróbować ponownie będzie można, gdy zacznie działać.',
             askHuman: (t: string) => `Porzucić zadanie człowieka ${t}? Zniknie też z kolejki.`,
             cancel: 'Anuluj',
             go: 'Wykonaj',

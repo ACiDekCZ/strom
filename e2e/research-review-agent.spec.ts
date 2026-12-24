@@ -83,11 +83,15 @@ test.describe('decided by the agent', () => {
         review.replies.push(reviewRefusal(403, 'review.read-only'));
         await drow(page, 'T0420').locator('button.rvw-undo').click();
         await expect(drow(page, 'T0420').locator('.dbk-line--refused')).toBeVisible();
+        // Busy twice: said so, not that the research does not run (1224); Undo stays.
+        review.replies.push(reviewRefusal(503, 'research.busy'), reviewRefusal(503, 'research.busy'));
+        await drow(page, 'T0420').locator('button.rvw-undo').click();
+        await expect(drow(page, 'T0420').locator('.dbk-line--refused')).toContainText('The research is busy. It can be tried again in a moment.');
         // Busy: waited out without another press.
         review.replies.push(reviewRefusal(503, 'research.busy'));
         await drow(page, 'T0420').locator('button.rvw-undo').click();
         await expect(drow(page, 'T0420')).toHaveCount(0);
-        expect(review.undos).toEqual(Array(3).fill({ undo: 'rv-mq3k2a-0001' }));
+        expect(review.undos).toEqual(Array(5).fill({ undo: 'rv-mq3k2a-0001' }));
         await expect(toast(page)).toContainText("The agent's decision on task T0420 was taken back");
         await expect(heading(page)).toHaveText('Awaiting action · 1');
         await open(page, 'review');
