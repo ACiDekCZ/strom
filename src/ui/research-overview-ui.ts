@@ -116,7 +116,7 @@ import { importAskWho } from '../research-import-ask.js';
 import { missingAskNames, missingAskWho } from './waiting-missing-ui.js';
 import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
-import { resetDiaryView } from './research-diary-ui.js';
+import { keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
 import { REVIEW_DECIDED_OPEN_KEY, REVIEW_OPEN_KEY, askReviewDropOf, reviewDecidedOf, reviewDecidedSearch, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
@@ -1078,6 +1078,7 @@ export const researchOverviewMethods = uiModule({
         queueMicrotask(keepHelpMarkFocus());
         queueMicrotask(keepChoiceOpen);
         queueMicrotask(keepSectionControlFocus());
+        queueMicrotask(keepDiaryFocus());
         queueMicrotask(keepQueueLoadFocus());
         // A task just moved by "Do next": focused once drawn first.
         queueMicrotask(focusQueueMoved);
