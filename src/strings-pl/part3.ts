@@ -1313,6 +1313,8 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         runsMaxLess: 'Mniej',
         runsMaxMore: 'Więcej',
         runsMaxRaise: 'Zwiększyć można tylko w terminalu badania.',
+        runsMaxRaiseTo: (n: number) => `Zwiększ do ${n}`,
+        runsMaxNow: (n: number) => `Teraz obowiązuje ${n}. Zwiększenie potwierdza terminal badania.`,
         // spec 181 U4
         agentForTree: 'Tylko dla tego drzewa',
         agentScopeAll: 'Dotyczy wszystkich drzew na tym komputerze i kolejnych przebiegów z aplikacji i z terminala. Trwające przebiegi kończą się bez zmian.',

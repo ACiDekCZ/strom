@@ -57,6 +57,15 @@ describe('the sheet\'s content', () => {
         expect(m.mark).toBe('agent');
     });
 
+    it('the usage gate switched off: a line of its own at the queue and a direction, none without it', () => {
+        const rows = (kind: 'queue' | 'line' | 'chat', gateOff?: true) => deviceAgentSheetModel(
+            { kind, tasks: 2, lineName: 'Kubíčkovi', ...(gateOff ? { gateOff } : {}) }, ASK, 'Pracovna', 'strom-research://work?tree=r1&do=loop').rows.map(r => r.text);
+        const said = 'Without usage monitoring.';
+        expect(rows('queue', true)).toContain(said);
+        expect(rows('line', true)).toContain(said);
+        expect(rows('queue')).not.toContain(said);
+    });
+
     it('a line: its kicker, its name with its tasks, its agent (the default when none), no stop row', () => {
         const link = 'strom-research://work?tree=r1&do=loop&research=G2';
         const m = deviceAgentSheetModel({ lineName: 'Ancestors of Bohumil', tasks: 5 }, ASK, 'Pracovna', link);

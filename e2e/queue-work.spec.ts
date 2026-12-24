@@ -179,6 +179,19 @@ test.describe('Work on the queue', () => {
         expect(await launchedLinks(page)).toEqual([expect.stringMatching(/&do=loop$/)]);
     });
 
+    test('the gate switched off (work.gateOff): said in the session line, no word of a gate needed, it starts at once', async ({ page }) => {
+        const work = { gate: null, gateOff: true, minutes: 60, confirm: 'ask' };
+        await follow(page, { features: [...WORK, 'work.gateOff'], work });
+        await workBtn(page).click();
+        const d = dialog(page);
+        await expect(d.locator('.queue-work__nogate')).toHaveCount(0);
+        await expect(d.locator('.queue-work__session')).toHaveText('Session up to 1 h · without usage monitoring');
+        await expect(d).toContainText('The agent starts in a new terminal window.');
+        await expect(d).not.toContainText('subscription gate');
+        await d.locator('#queue-work-open').click();
+        expect(await launchedLinks(page)).toEqual([expect.stringMatching(/&do=loop$/)]);
+    });
+
     test('while the research works: "At work ›" leads to Finish and stop in Now; no menu item', async ({ page }) => {
         await follow(page, { features: [...WORK, 'status.busy'], busy: { sessions: 0, runs: 1 } });
         await expect(workBtn(page)).toHaveCount(0);

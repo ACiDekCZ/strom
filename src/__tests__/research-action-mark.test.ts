@@ -35,7 +35,7 @@ describe('the map of research actions to their marks', () => {
         // a review, a new direction or its restart).
         // A hypothesis decided or its decision changed there, who decides them confirmed there (spec 060).
         for (const a of ['open', 'history-kinds', 'history-align', 'review', 'research', 'direction', 'task', 'conflict', 'experiment',
-            'hypothesis', 'hypotheses'] as const) {
+            'hypothesis', 'hypotheses', 'runs'] as const) {
             expect(researchLinkMark(a)).toBe('terminal');
         }
         // An agent at work: a conversation, a place's history, the places' identification or the queue's work started there.

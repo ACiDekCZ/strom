@@ -71,7 +71,7 @@ export const RESEARCH_LINK_ACTIONS = [
     'send', 'excerpt', 'app', 'open', 'chat', 'task', 'review', 'research',
     'new', 'update', 'sessions', 'conflict', 'story', 'sync-undo', 'setup', 'live',
     'direction', 'finish', 'media', 'archive', 'seal', 'experiment', 'history', 'fixes', 'doctor', 'places',
-    'history-kinds', 'history-align', 'hypothesis', 'hypotheses', 'work', 'book', 'house',
+    'history-kinds', 'history-align', 'hypothesis', 'hypotheses', 'work', 'book', 'house', 'runs',
 ] as const;
 export type ResearchLinkAction = typeof RESEARCH_LINK_ACTIONS[number];
 
@@ -103,6 +103,8 @@ export const RESEARCH_LINK_MARKS: Readonly<Record<ResearchLinkAction, ResearchAc
     'history-kinds': 'terminal', 'history-align': 'terminal',
     // A hypothesis decided (or its decision changed) by a person there; who decides them, confirmed there.
     hypothesis: 'terminal', hypotheses: 'terminal',
+    // More runs at once: the terminal says what it means and a person confirms it, no agent starts.
+    runs: 'terminal',
     // The agent's work: a conversation, or a session the terminal starts with its estimate.
     chat: 'agent', history: 'agent', places: 'agent',
     // Work on the queue (spec 052 §5): the terminal shows what runs and starts the agent's sessions on a yes;
@@ -464,7 +466,7 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // The terminal for a person, the research's settings and approvals: only on the computer.
     open: false, review: false, research: false, new: false, update: false, sessions: false,
     story: false, 'sync-undo': false, setup: false, finish: false, archive: false, seal: false, experiment: false,
-    doctor: false, 'history-kinds': false, 'history-align': false, 'run-limit': false,
+    doctor: false, 'history-kinds': false, 'history-align': false, 'run-limit': false, runs: false,
     // Settings and what the computer alone decides (spec 157, class a; the gateway refuses them): the houses' history
     // by itself, the tree's mode outside the lines. Not yet a device's (spec 157 P2): a file or a book's images
     // answering what waits, taking a research's file over or keeping one's own, a finding fixed, a book's file set
@@ -697,7 +699,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     // excerpt's or the original's viewer, the tree, a book's folder, the terminal), which the showcase has not.
     excerpt: 'hide', media: 'hide', app: 'hide', live: 'hide', book: 'hide', direction: 'hide', hypotheses: 'hide',
     'sync-undo-this': 'hide', 'fact-confirm': 'hide', 'verify-stop': 'hide', 'sources-split': 'hide', 'run-stop': 'hide',
-    'run-limit': 'hide', task: 'hide', places: 'hide', history: 'hide', fixes: 'hide', 'direction-work': 'hide',
+    'run-limit': 'hide', runs: 'hide', task: 'hide', places: 'hide', history: 'hide', fixes: 'hide', 'direction-work': 'hide',
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
@@ -1135,6 +1137,8 @@ export interface ResearchLinkParams {
     inherit?: boolean;
     /** `history-align`: the terminal's alignment offers deleting from the shared catalogues too (`prune=1`). */
     prune?: boolean;
+    /** `runs`: the most runs at once to raise to, a whole number 1–99 (confirmed in the terminal). */
+    max?: number;
     /**
      * `hypothesis` (spec 060, 074): the hypothesis ("H0022") and what to do with it: `decide` (its
      * screen in the research; with `variant`: that version, confirmed in the terminal), `abandon`
@@ -1473,6 +1477,9 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
             const n = workTasksCount(p.n);
             return n !== null ? `${base}&do=tasks&n=${n}${line}${withRun}` : null;
         }
+        case 'runs':
+            // The most runs at once asked for (the research holds it to its `limits.cap`), nothing else.
+            return /^[1-9]\d?$/.test(String(p.max)) ? `${base}&max=${p.max}` : null;
         case 'book': {
             // spec 105: the book by its id and the fixed `do=folder` (the research's default) — nothing else.
             const id = researchBookRef(p.book);
@@ -1608,6 +1615,7 @@ const LINK_QUERY_PARAMS: Partial<Record<ResearchLinkAction, Readonly<Record<stri
     hypotheses: { do: 'hypothesesDo', ids: 'ids', decide: 'decide' },
     'history-align': { prune: 'prune' },
     work: { do: 'workDo', n: 'n', task: 'workTasks', research: 'research', agent: 'agent' },
+    runs: { max: 'max' },
     book: { id: 'book', do: 'bookDo' },
     places: { do: 'placesDo', place: 'place' },
     fixes: { id: 'fix', do: 'fixDo' },
@@ -3801,6 +3809,8 @@ export const RUN_STOP_FEATURE = 'run.stop';
 export const RUN_FINISH_FEATURE = 'run.finish';
 /** `POST <token>/settings/runs {max}`: the most runs at once, written from the app. */
 export const RUN_LIMIT_FEATURE = 'run.limit';
+/** The link `runs?max=N`: raising the most runs at once, confirmed by a person in the research's terminal. */
+export const RUN_LIMIT_LINK_FEATURE = 'run.limitLink';
 /** `POST <token>/directions/preview` and `moveTasks` of `POST <token>/directions`: tasks moved into a narrower direction. */
 export const DIRECTIONS_MOVE_FEATURE = 'directions.move';
 
@@ -6233,9 +6243,14 @@ export const WORK_TASKS_FEATURE = 'work.tasks';
 /** `/status.features`: `strom run --tasks N`, so "Only N tasks" of the link `work` is offered. */
 export const RUN_TASKS_FEATURE = 'run.tasks';
 
+/** `/status.features`: `work.gateOff` says that a person switched the gate off (else a `gate` of null is one not set). */
+export const WORK_GATE_OFF_FEATURE = 'work.gateOff';
+
 /** `/status.work`: the subscription's gate by its name (null: none set) and a session's length in minutes. */
 export interface LiveWork {
     gate: string | null;
+    /** Switched off by a person in the terminal: a run starts at once and nothing watches the usage (only with `gate` null). */
+    gateOff?: true;
     minutes: number;
     /** Whether the terminal asks before a run starts (`ask`) or starts at once (`no`; spec 126 U10); absent: not said. */
     confirm?: 'ask' | 'no';
@@ -6250,10 +6265,11 @@ export function sanitizeLiveWork(value: unknown, features: readonly string[] | n
     const gate = r.gate === null ? null : cleanText(r.gate, 120);
     if (r.gate !== null && !gate) return null;
     const minutes = asCount(r.minutes);
+    const gateOff = gate === null && r.gateOff === true && !!features?.includes(WORK_GATE_OFF_FEATURE);
     const confirm = r.confirm === 'ask' || r.confirm === 'no' ? r.confirm : null;
     // spec 181: the offer only from a research that takes the choice (`run.choose`).
     const choices = features?.includes(RUN_CHOOSE_FEATURE) ? sanitizeRunChoices(r.choices) : null;
-    return { gate, minutes: minutes ?? 0, ...(confirm ? { confirm } : {}), ...(choices ? { choices } : {}) };
+    return { gate, ...(gateOff ? { gateOff: true as const } : {}), minutes: minutes ?? 0, ...(confirm ? { confirm } : {}), ...(choices ? { choices } : {}) };
 }
 
 /** `/status.queueCounts`: tasks up next by direction and branch (absent = 0), all of them, set aside, and the order's print. */

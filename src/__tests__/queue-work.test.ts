@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    RUN_TASKS_FEATURE, STATUS_BUSY_FEATURE, WORK_LINK_FEATURE, researchSchemeUrl, sanitizeLiveStatus, sanitizeLiveWork, workTaskIds, workTasksCount,
+    RUN_TASKS_FEATURE, STATUS_BUSY_FEATURE, WORK_GATE_OFF_FEATURE, WORK_LINK_FEATURE, researchSchemeUrl, sanitizeLiveStatus, sanitizeLiveWork, workTaskIds, workTasksCount,
     type LiveDirection, type LiveQueueItem, type LiveRunWire, type LiveWorker,
 } from '../research-link.js';
 import {
@@ -31,6 +31,11 @@ describe('the work link', () => {
         expect(researchSchemeUrl('work', { tree: TREE, workDo: 'tasks' })).toBeNull();
         expect(researchSchemeUrl('work', { tree: TREE, workDo: 'loop', n: 5 })).toBeNull();
         expect(researchSchemeUrl('work', { tree: TREE })).toBeNull();
+    });
+
+    it('the most agents at once raised in the terminal: a whole number from 1 to 99, nothing else', () => {
+        expect(researchSchemeUrl('runs', { tree: TREE, max: 6 })).toBe(`strom-research://runs?tree=${TREE}&max=6`);
+        for (const max of [undefined, 0, -1, 2.5, 100, NaN]) expect(researchSchemeUrl('runs', { tree: TREE, max }), String(max)).toBeNull();
     });
 
     it('names exactly the tasks of "Process now": 1–100 task ids, never with a count (spec 065 K7.2)', () => {
@@ -77,6 +82,14 @@ describe('the status of work', () => {
         expect(sanitizeLiveWork({ minutes: 30 })).toBeNull();
         expect(sanitizeLiveWork({ gate: 7, minutes: 30 })).toBeNull();
         expect(sanitizeLiveWork({ gate: 'x'.repeat(300), minutes: 30 })!.gate!.length).toBeLessThanOrEqual(120);
+    });
+
+    it('a gate switched off (work.gateOff) only from a research that announces it, only with no gate', () => {
+        const raw = { tree: TREE, features: [WORK_LINK_FEATURE, WORK_GATE_OFF_FEATURE], work: { gate: null, gateOff: true, minutes: 60 } };
+        expect(sanitizeLiveStatus(raw)!.work).toEqual({ gate: null, gateOff: true, minutes: 60 });
+        expect(sanitizeLiveStatus({ ...raw, features: [WORK_LINK_FEATURE] })!.work).toEqual({ gate: null, minutes: 60 });
+        expect(sanitizeLiveStatus({ ...raw, work: { gate: 'Plan 80 %', gateOff: true, minutes: 60 } })!.work).toEqual({ gate: 'Plan 80 %', minutes: 60 });
+        expect(sanitizeLiveStatus({ ...raw, work: { gate: null, gateOff: 'yes', minutes: 60 } })!.work).toEqual({ gate: null, minutes: 60 });
     });
 });
 
@@ -125,6 +138,8 @@ describe('what the dialog shows', () => {
         expect(queueWorkSessionLine({ gate: null, minutes: 45 })).toBe('Session up to 45 min');
         expect(queueWorkSessionLine({ gate: 'Plan 80 %', minutes: 180 })).toBe('Session up to 3 h · subscription gate: Plan 80 %');
         expect(queueWorkSessionLine({ gate: 'Plan', minutes: 90 })).toBe('Session up to 1 h 30 min · subscription gate: Plan');
+        expect(queueWorkSessionLine({ gate: null, gateOff: true, minutes: 60 })).toBe(`Session up to 1 h · ${strings.live.queueWorkGateOff}`);
+        expect(queueWorkSessionLine({ gate: null, gateOff: true, minutes: 0 })).toBe(strings.live.queueWorkGateOff);
     });
 
     it('a count\'s words agree with it in every language', () => {
@@ -271,6 +286,8 @@ describe('a direction\'s own run (spec 126 U10 §2)', () => {
         expect(workConfirmText(undefined)).toBe(strings.live.queueWorkConfirm);
         expect(workConfirmText({ gate: null, minutes: 0, confirm: 'ask' })).toBe(strings.live.queueWorkConfirm);
         expect(workConfirmText({ gate: null, minutes: 0, confirm: 'no' })).toBe(strings.live.lineRunConfirm);
+        // The gate switched off: nothing is asked, it starts at once.
+        expect(workConfirmText({ gate: null, gateOff: true, minutes: 0, confirm: 'ask' })).toBe(strings.live.lineRunConfirm);
     });
 
     it('a device (spec 157): no Ctrl-C or Finish and stop, the device\'s own Stop run and End now in Now', () => {

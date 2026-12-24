@@ -69,6 +69,8 @@ export interface DeviceAgentSheetInfo {
     mode?: { n: number; on: DeviceAgentMode };
     /** The link of each choice of the segment and of the run's own choice (`chosen`; a new choice is asked anew). */
     linkFor?: (mode: DeviceAgentMode, chosen?: RunChoice) => string | null;
+    /** The research's gate is switched off (`work.gateOff`): said that nothing watches the usage. */
+    gateOff?: boolean;
     /** Exactly these tasks ("Process now", spec 181 §3): their count, said under the heading. */
     picked?: number;
     /**
@@ -170,6 +172,7 @@ export function deviceAgentSheetModel(info: DeviceAgentSheetInfo, ask: DeviceAge
             break;
     }
     rows.push({ icon: 'ai', text: A.cost });
+    if (info.gateOff && (kind === 'queue' || kind === 'line')) rows.push({ icon: 'note', text: `${L.queueWorkGateOff.charAt(0).toUpperCase()}${L.queueWorkGateOff.slice(1)}.` });
     for (const note of ask.note) rows.push({ icon: 'note', text: note });
     if (kind === 'queue') rows.push({ icon: 'stop', text: A.stopHow });
     const seg = info.mode && info.linkFor && (kind === 'queue' || kind === 'line')

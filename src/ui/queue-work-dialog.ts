@@ -276,13 +276,14 @@ export function workDialogAddsUp(state: QueueWorkState): number {
 }
 
 /**
- * The footer's sentence: the terminal confirms (`work.confirm` 'ask' or not said), else it starts at once; a device
+ * The footer's sentence: the terminal confirms (`work.confirm` 'ask' or not said), else it starts at once (so it does
+ * with the gate switched off, `work.gateOff`, whatever `confirm` says); a device
  * (spec 157) has no terminal of its own: the work runs on the computer and stops by the device's buttons in Now.
  */
 export function workConfirmText(work: LiveWork | undefined, device: boolean = inDeviceMode()): string {
     const L = strings.live;
     if (device) return L.deviceWorkConfirm(L.stopRun, L.runEndNow);
-    return work?.confirm === 'no' ? L.lineRunConfirm : L.queueWorkConfirm;
+    return work?.confirm === 'no' || work?.gateOff ? L.lineRunConfirm : L.queueWorkConfirm;
 }
 
 /** The unfolded list under First up: its heading, the rows and what lies beyond them (hidden until More). */
@@ -315,13 +316,14 @@ function queueWorkMoreHtml(state: QueueWorkState, more: readonly LiveQueueItem[]
                     </div>`;
 }
 
-/** "Session up to 1 h · gate: …": the parts the bridge says (none: no line). */
+/** "Session up to 1 h · gate: …" (or that nothing watches the usage): the parts the bridge says (none: no line). */
 export function queueWorkSessionLine(work: LiveWork | undefined): string {
     if (!work) return '';
     const L = strings.live;
     const parts: string[] = [];
     if (work.minutes > 0) parts.push(L.queueWorkSession(work.minutes));
     if (work.gate) parts.push(L.queueWorkGate(work.gate));
+    else if (work.gateOff) parts.push(L.queueWorkGateOff);
     return parts.join(' · ');
 }
 
@@ -580,7 +582,8 @@ export const queueWorkMethods = uiModule({
         const line = scope.line ?? null;
         const picked = !line && scope.tasks && scope.tasks.length > 0 ? scope.tasks : null;
         const counted = queueWorkCounted(state);
-        const noGate = !!state.work && state.work.gate === null;
+        // A gate not set (the terminal asks); one a person switched off asks nothing (said in the session's line).
+        const noGate = !!state.work && state.work.gate === null && !state.work.gateOff;
         // A direction's run: its queue and its count up next (`queueCounts.research`); else the whole queue.
         const lineTotal = line ? state.queueCounts?.research[line.id] : undefined;
         // The whole queue: without the tasks of the directions with their own run (spec 126 U10 §6), said under the box.
@@ -887,6 +890,7 @@ export const queueWorkMethods = uiModule({
                 kind: line ? 'line' : 'queue', tasks, ...(line ? { lineName: line.name } : {}),
                 ...(picked ? { title: strings.verify.processNow, picked: picked.length } : {}),
                 ...(firstText ? { first: firstText } : {}), ...(agentName ? { agent: agentName } : {}),
+                ...(state.work?.gateOff ? { gateOff: true } : {}),
                 ...(segment ? { mode: { n: WORK_TASKS_DEFAULT, on: 'loop' as const } } : {}),
                 ...(segment || choose ? { linkFor } : {}),
                 ...(choose ? { choose } : {}),

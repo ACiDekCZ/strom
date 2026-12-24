@@ -2506,6 +2506,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         queueWorkOpenTerm: 'Otwórz terminal',
         queueWorkSession: (m: number) => `Sesja najwyżej ${m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} godz.` : `${Math.floor(m / 60)} godz. ${m % 60} min`}`,
         queueWorkGate: (name: string) => `bramka subskrypcji: ${name}`,
+        queueWorkGateOff: 'bez pilnowania zużycia',
         queueWorkMore: (n: string) => `Kolejne (${n})`,
         queueWorkMoreAria: (n: string) => `Kolejne zadania w kolejce: ${n}`,
         queueWorkLess: 'Ukryj kolejne',

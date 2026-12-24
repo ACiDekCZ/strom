@@ -46,7 +46,7 @@ import { researchDisplayName, researchSendMode, onBridgeStatus, lastBridgeStatus
 import { SettingsManager } from '../settings.js';
 import { formatBytesShort } from './originals-ui.js';
 import { isBetaBuildHere } from '../pwa.js';
-import { runLimit, runLimitCap, runLimitOn } from '../research-runs.js';
+import { runLimit, runLimitCap, runLimitLinkOn, runLimitOn } from '../research-runs.js';
 import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault } from '../research-runs-write.js';
 import { commandLine } from './research-live-ui.js';
 import { houseStatus, houseFeature, setHousesAuto, setPrivatePictures } from '../house-bridge.js';
@@ -157,7 +157,7 @@ const RUNS_PEND = 'tree:runs';
  * value on its way (`sending`), the sentence under it (a refusal; `command`: the terminal command that raises it),
  * a research waiting for its agent (`away`: no row), a redraw held while the field is typed in (`stale`).
  */
-const runsMax: { rid: string; want?: number; sending?: number; note?: { text: string; command?: string | null }; away?: boolean; stale?: boolean } = { rid: '' };
+const runsMax: { rid: string; want?: number; sending?: number; raise?: number; note?: { text: string; command?: string | null }; away?: boolean; stale?: boolean } = { rid: '' };
 
 /**
  * The default agent, model and thoroughness (spec 181 §1): a write on its way (`sending`: its row, the values
@@ -478,7 +478,7 @@ export const researchTreeSettingsMethods = uiModule({
         // The most agents at once (spec 126 U10 §5): the last row of the agent's box.
         runsMax.rid = link.id;
         runsMax.away = agentAway;
-        delete runsMax.want; delete runsMax.sending; delete runsMax.note; delete runsMax.stale;
+        delete runsMax.want; delete runsMax.sending; delete runsMax.raise; delete runsMax.note; delete runsMax.stale;
         this.renderResearchRunsRow();
         // Source images the research left out of its file (filled once the tree's stored images are read).
         const imagesHost = overlay.querySelector<HTMLElement>('#research-images-host');
@@ -863,9 +863,10 @@ export const researchTreeSettingsMethods = uiModule({
     /**
      * Spec 126 U10 §5: "Agents at once, at most" — the last row of the agent's box, only with `run.limit` (not in
      * an archive nor a research waiting for its agent). A stepper from 1 to the research's cap; lowering is written
-     * through the bridge at once (the runs at work go on), raising only in the research's terminal: its refusal puts
-     * the value back and gives the command to copy. Without the bridge inactive with its sentence. No mark: the
-     * write goes through the bridge.
+     * through the bridge at once (the runs at work go on; no mark), raising only in the research's terminal: a higher
+     * number gives the button "Raise to N" with the terminal mark (`run.limitLink`; the value in force stays said
+     * until `/status` says the new one); a research without that link: no higher number, the command to copy. A
+     * device of the home network: the number and the command alone. Without the bridge inactive with its sentence.
      */
     renderResearchRunsRow(force = false): void {
         const dl = document.querySelector<HTMLElement>(`#${SETTINGS_ID} dl.research-tree-agent`);
@@ -899,19 +900,28 @@ export const researchTreeSettingsMethods = uiModule({
         const up = this.researchBridgeUp(rid);
         const said = runLimit(last);
         if (runsMax.want !== undefined && runsMax.want === said) delete runsMax.want;
-        const value = runsMax.sending ?? runsMax.want ?? said;
-        const cap = runLimitCap(last);
+        const force0 = runsMax.want ?? said;
+        const top = runLimitCap(last);
+        const fixed = !researchDeviceAllows('run-limit');
+        const canRaise = !fixed && runLimitLinkOn(features) && (this.researchLinkAvailable('runs') || this.researchLinkAvailable('open'));
+        // Raised in the terminal meanwhile, or no link for it any more: nothing asked for here.
+        if (runsMax.raise !== undefined && (!canRaise || runsMax.raise <= force0 || runsMax.raise > top)) delete runsMax.raise;
+        const cap = canRaise ? top : force0;
+        const value = runsMax.sending ?? runsMax.raise ?? force0;
         const pend = runsMax.sending !== undefined;
-        const note = !up ? undefined : runsMax.note;
+        const note = !up ? undefined : runsMax.note
+            ?? (!canRaise && force0 < top ? { text: r.runsMaxRaise, command: `strom config set run.parallel ${force0 + 1}` } : undefined);
         const focusId = active && dd.contains(active) ? active.id : '';
         const off = !up ? ' disabled' : pend ? ' aria-disabled="true"' : '';
-        dd.innerHTML = `
+        dd.innerHTML = `${fixed ? `<span class="research-tree-runs__value" id="research-runs-value">${value}</span>` : `
             <span class="research-tree-runs__stepper"${pend ? pendAttrs(RUNS_PEND).replace(' aria-disabled="true"', '') : ''}>
                 <button type="button" class="research-tree-runs__step" id="research-runs-less" aria-label="${esc(r.runsMaxLess)}"${value <= RUN_LIMIT_MIN ? ' disabled' : off}>−</button>
                 <input type="number" class="research-tree-runs__field" id="research-runs-max" inputmode="numeric" min="${RUN_LIMIT_MIN}" max="${cap}" step="1"
                     value="${value}" aria-label="${esc(r.runsMaxAria)}"${off}>
                 <button type="button" class="research-tree-runs__step" id="research-runs-more" aria-label="${esc(r.runsMaxMore)}"${value >= cap ? ' disabled' : off}>+</button>
-            </span>${pend ? pendStatusHtml(RUNS_PEND) : ''}
+            </span>`}${pend ? pendStatusHtml(RUNS_PEND) : ''}
+            ${runsMax.raise !== undefined && up ? `<button type="button" class="secondary research-tree-runs__raise" id="research-runs-raise">${researchActionLabel(r.runsMaxRaiseTo(runsMax.raise), researchLinkMark('runs'))}</button>
+            <span class="research-tree-runs__hint" id="research-runs-now" role="status">${esc(r.runsMaxNow(force0))}</span>` : ''}
             <span class="research-tree-runs__hint">${esc(r.runsMaxHint)}</span>`;
         if (note) {
             const p = el('p', 'research-tree-runs__note');
@@ -924,8 +934,21 @@ export const researchTreeSettingsMethods = uiModule({
         const take = (n: number): void => {
             if (runsMax.sending !== undefined) { this.renderResearchRunsRow(true); return; }
             if (!Number.isInteger(n) || n < RUN_LIMIT_MIN || n > cap || n === value) { this.renderResearchRunsRow(true); return; }
+            delete runsMax.raise;
+            delete runsMax.note;
+            if (n >= force0) {
+                // Higher: asked for by the button into the terminal; the number in force again: nothing asked for.
+                if (n > force0) runsMax.raise = n;
+                this.renderResearchRunsRow(true);
+                return;
+            }
             void this.setResearchRunsMax(n);
         };
+        const raise = dd.querySelector<HTMLButtonElement>('#research-runs-raise');
+        raise?.addEventListener('click', () => {
+            const url = runsMax.raise !== undefined ? researchSchemeUrl('runs', { tree: rid, max: runsMax.raise }, announcedResearchScheme()) : null;
+            if (url) void this.launchResearchLink(url, 'terminal', raise);
+        });
         if (field) {
             field.addEventListener('change', () => take(Number(field.value.trim())));
             field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(Number(field.value.trim())); } });

@@ -152,6 +152,7 @@ describe('researchLinkActionOf: a link read back as what built it', () => {
         ['conflict', { conflict: 'X0007', conflictDo: 'decide', take: 'user' }],
         ['story', { person: 'P0001', partner: 'P0002', storyDo: 'keep' }],
         ['sync-undo', { intake: 'I0042' }],
+        ['runs', { max: 6 }],
         ['review', { person: 'P0012', scope: 'family' }],
         ['research', { person: 'P0012', direction: 'descendants' }],
     ];

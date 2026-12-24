@@ -629,13 +629,17 @@ async function openQueue(page: Page): Promise<void> {
 }
 
 test.describe('the most agents at once (spec 126 U10 §5)', () => {
-    test('Research for this tree: the stepper under the agent writes a lower value; a raise gives the terminal command and the value back', async ({ page }) => {
+    test('Research for this tree: the stepper under the agent writes a lower value; without run.limitLink no higher number, the terminal command stands there', async ({ page }) => {
         const b = await followRuns(page);
         await openTreeSettings(page);
         const dt = settings(page).locator('dl.research-tree-agent > dt[data-row="runs"]');
         await expect(dt).toHaveText('Agents at once, at most');
         await expect(runsField(page)).toHaveValue('3');
-        await expect(runsField(page)).toHaveAttribute('max', '10');
+        await expect(runsField(page)).toHaveAttribute('max', '3');
+        const note = settings(page).locator('#research-runs-note');
+        await expect(note.locator('code')).toHaveText('strom config set run.parallel 4');
+        await expect(settings(page).getByRole('button', { name: 'More' })).toBeDisabled();
+        await expect(settings(page).locator('#research-runs-raise')).toHaveCount(0);
         await expect(runsField(page)).toHaveAttribute('aria-label', 'Number of agents');
         await expect(settings(page).locator('.research-tree-runs__hint')).toHaveText('Default 3. Work on the whole queue counts too.');
         // No mark: the write goes through the bridge.
@@ -644,15 +648,54 @@ test.describe('the most agents at once (spec 126 U10 §5)', () => {
         await settings(page).getByRole('button', { name: 'Fewer' }).click();
         await expect(runsField(page)).toHaveValue('2');
         await expect.poll(() => b.writes.filter(w => w.path === 'settings/runs').map(w => w.body)).toEqual([{ max: 2 }]);
-        await expect(settings(page).locator('#research-runs-note')).toHaveCount(0);
-
-        await settings(page).getByRole('button', { name: 'More' }).click();
-        const note = settings(page).locator('#research-runs-note');
         await expect(note).toContainText('Raising it is possible only in the research terminal.');
         await expect(note.locator('code')).toHaveText('strom config set run.parallel 3');
         await expect(note.locator('.research-live-copy')).toHaveText('Copy');
         await expect(runsField(page)).toHaveValue('2');
         expect(b.limits!.maxRuns).toBe(2);
+        await expect(settings(page).getByRole('button', { name: 'More' })).toBeDisabled();
+    });
+
+    test('with run.limitLink: a higher number gives the button into the terminal; the new value counts only once the research says it', async ({ page }) => {
+        const b = await followRuns(page, { features: [...RUN_FEATURES, 'run.limitLink'] });
+        await openTreeSettings(page);
+        await expect(runsField(page)).toHaveAttribute('max', '10');
+        await expect(settings(page).locator('#research-runs-note, #research-runs-raise')).toHaveCount(0);
+        await settings(page).getByRole('button', { name: 'More' }).click();
+        await settings(page).getByRole('button', { name: 'More' }).click();
+        const raise = settings(page).locator('#research-runs-raise');
+        await expect(raise).toContainText('Raise to 5');
+        await expect(raise.locator('.research-open-mark')).toHaveCount(1);
+        await expect(raise.locator('.research-ai-badge')).toHaveCount(0);
+        await expect(settings(page).locator('#research-runs-now')).toContainText('3');
+        expect(b.writes.filter(w => w.path === 'settings/runs')).toEqual([]);
+        await raise.click();
+        expect(await launchedLinks(page)).toEqual([expect.stringMatching(/:\/\/runs\?tree=[^&]+&max=5$/)]);
+        // Refused or closed there: nothing changed, the value in force stays said.
+        await expect(settings(page).locator('#research-runs-now')).toContainText('3');
+        // The research's yes comes with its status.
+        b.limits!.maxRuns = 5;
+        await expect(raise).toHaveCount(0);
+        await expect(runsField(page)).toHaveValue('5');
+        // Down again through the bridge at once.
+        await settings(page).getByRole('button', { name: 'Fewer' }).click();
+        await expect.poll(() => b.writes.filter(w => w.path === 'settings/runs').map(w => w.body)).toEqual([{ max: 4 }]);
+    });
+
+    test('with run.limitLink: the lowering refused or the connection lost puts the value back with its reason', async ({ page }) => {
+        await followRuns(page, { features: [...RUN_FEATURES, 'run.limitLink'] });
+        await openTreeSettings(page);
+        const note = settings(page).locator('#research-runs-note');
+        let how: 'raise' | 'lost' = 'lost';
+        await page.route(/\/settings\/runs(\?|$)/, route => how === 'lost' ? route.abort()
+            : route.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, json: { error: 'runs.raise', command: 'strom config set run.parallel 2' } }));
+        for (const h of ['lost', 'raise'] as const) {
+            how = h;
+            await settings(page).getByRole('button', { name: 'Fewer' }).click();
+            await expect(note).toBeVisible();
+            await expect(runsField(page)).toHaveValue('3');
+            await expect(settings(page).locator('#research-runs-raise')).toHaveCount(0);
+        }
     });
 
     test('Settings › of a direction held at the limit opens the dialog at the field', async ({ page }) => {

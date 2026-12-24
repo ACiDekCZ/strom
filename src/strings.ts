@@ -4455,6 +4455,9 @@ const stringsEN = {
         runsMaxLess: 'Fewer',
         runsMaxMore: 'More',
         runsMaxRaise: 'Raising it is possible only in the research terminal.',
+        // Raising it by the link into the research's terminal, where a person confirms it.
+        runsMaxRaiseTo: (n: number) => `Raise to ${n}`,
+        runsMaxNow: (n: number) => `Now ${n}. The research terminal confirms the raise.`,
         // The default agent, model and thoroughness written from the app (spec 181 U4 §1).
         agentForTree: 'Only for this tree',
         agentScopeAll: 'Applies to all trees on this computer and to the next runs from the app and the terminal. Runs already working finish unchanged.',
@@ -10305,6 +10308,8 @@ const stringsEN = {
         queueWorkOpenTerm: 'Open terminal',
         queueWorkSession: (m: number) => `Session up to ${m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}`,
         queueWorkGate: (name: string) => `subscription gate: ${name}`,
+        // The gate switched off by a person in the research's terminal: a run starts at once.
+        queueWorkGateOff: 'without usage monitoring',
         // "More (n)" under First up: the tasks after it, in the research's order.
         queueWorkMore: (n: string) => `More (${n})`,
         queueWorkMoreAria: (n: string) => `More tasks in the queue: ${n}`,
@@ -21289,6 +21294,8 @@ const stringsCZ: StringsType = {
         runsMaxLess: 'Méně',
         runsMaxMore: 'Více',
         runsMaxRaise: 'Zvýšit jde jen v terminálu výzkumu.',
+        runsMaxRaiseTo: (n: number) => `Zvýšit na ${n}`,
+        runsMaxNow: (n: number) => `Teď platí ${n}. Zvýšení potvrdí terminál výzkumu.`,
         // The default agent, model and thoroughness written from the app (spec 181 U4 §1).
         agentForTree: 'Jen pro tento strom',
         agentScopeAll: 'Platí pro všechny stromy na tomto počítači a pro další běhy z aplikace i z terminálu. Co už běží, doběhne beze změny.',
@@ -26953,6 +26960,7 @@ const stringsCZ: StringsType = {
         queueWorkOpenTerm: 'Otevřít terminál',
         queueWorkSession: (m: number) => `Sezení nejvýš ${m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}`,
         queueWorkGate: (name: string) => `brána předplatného: ${name}`,
+        queueWorkGateOff: 'bez hlídání spotřeby',
         queueWorkMore: (n: string) => `Další (${n})`,
         queueWorkMoreAria: (n: string) => `Další úkoly ve frontě: ${n}`,
         queueWorkLess: 'Skrýt další',
@@ -37675,6 +37683,8 @@ const stringsDE: StringsType = {
         runsMaxLess: 'Weniger',
         runsMaxMore: 'Mehr',
         runsMaxRaise: 'Erhöhen lässt es sich nur im Terminal der Forschung.',
+        runsMaxRaiseTo: (n: number) => `Auf ${n} erhöhen`,
+        runsMaxNow: (n: number) => `Jetzt gilt ${n}. Die Erhöhung bestätigt das Forschungsterminal.`,
         // The default agent, model and thoroughness written from the app (spec 181 U4 §1).
         agentForTree: 'Nur für diesen Stammbaum',
         agentScopeAll: 'Gilt für alle Stammbäume auf diesem Computer und für die nächsten Läufe aus der App und dem Terminal. Laufende Läufe enden unverändert.',
@@ -43274,6 +43284,7 @@ const stringsDE: StringsType = {
         queueWorkOpenTerm: 'Terminal öffnen',
         queueWorkSession: (m: number) => `Sitzung höchstens ${m < 60 ? `${m} Min.` : m % 60 === 0 ? `${m / 60} Std.` : `${Math.floor(m / 60)} Std. ${m % 60} Min.`}`,
         queueWorkGate: (name: string) => `Abo-Schranke: ${name}`,
+        queueWorkGateOff: 'ohne Überwachung des Verbrauchs',
         queueWorkMore: (n: string) => `Weitere (${n})`,
         queueWorkMoreAria: (n: string) => `Weitere Aufgaben in der Warteschlange: ${n}`,
         queueWorkLess: 'Weitere ausblenden',

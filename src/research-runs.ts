@@ -11,7 +11,7 @@
 
 import {
     LiveAgent, LiveDirection, LiveQueueCounts, LiveQueueItem, LiveRunEnded, LiveRunLimits, LiveRunWire, LiveWorker, RunEndedWhy,
-    DIRECTIONS_MOVE_FEATURE, RUN_AGENTS_FEATURE, RUN_LIMIT_FEATURE, RUN_LINES_FEATURE, RUN_STOP_FEATURE, RUN_FINISH_FEATURE,
+    DIRECTIONS_MOVE_FEATURE, RUN_AGENTS_FEATURE, RUN_LIMIT_FEATURE, RUN_LIMIT_LINK_FEATURE, RUN_LINES_FEATURE, RUN_STOP_FEATURE, RUN_FINISH_FEATURE,
     researchAgentRef, researchDirectionRef,
 } from './research-link.js';
 import { directionUnstarted } from './research-directions.js';
@@ -94,6 +94,8 @@ export const runStopOn = (features: readonly string[] | null | undefined): boole
 export const runFinishOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_FINISH_FEATURE);
 /** It takes the most runs at once from the app (`run.limit`). */
 export const runLimitOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_LIMIT_FEATURE);
+/** Its terminal raises them by a link, confirmed there (`run.limitLink`). */
+export const runLimitLinkOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_LIMIT_LINK_FEATURE);
 /** It previews and moves tasks into a narrower direction (`directions.move`). */
 export const directionsMoveOn = (features: readonly string[] | null | undefined): boolean => has(features, DIRECTIONS_MOVE_FEATURE);
 
