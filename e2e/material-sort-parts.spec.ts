@@ -145,6 +145,11 @@ test('a group of 104: only the number on the preview, uncertain ones alone on th
     await expect(row(page, 'I0002').locator('.msp-pcount')).toHaveText('104 heads');
     await part(page, 'I0002', 'photo').click();
     await expect(zoom(page).locator('.pr-frame')).toHaveCount(104);
+    // Names of heads side by side do not cover one another; the focused frame says its own.
+    await expect(zoom(page).locator('.pr-label')).toHaveCount(3);
+    await expect(zoom(page).locator('.pr-label:visible')).toHaveCount(1);
+    await zoom(page).locator('.pr-frame').nth(1).focus();
+    await expect(zoom(page).locator('.pr-frame').nth(1).locator('.pr-label')).toBeVisible();
     await zoom(page).locator('.msp-zoom-only').click();
     await expect(zoom(page).locator('.msp-zoom-only')).toHaveAttribute('aria-pressed', 'true');
     await expect(zoom(page).locator('.pr-frame:not(.is-dim)')).toHaveCount(6);
@@ -184,6 +189,17 @@ test('frames to confirm outside a sorting: the strip, the window, accepted and t
     await row(page, 'I0002').locator('.msp-reject').click();
     await expect(tab(page, 'done')).toContainText('2');
     expect(items(m, 1)[0].regions!.map(r => r.id)).toEqual(['r8']);
+    // Turned down, and back: the photo has its proposals again.
+    await tab(page, 'done').click();
+    await row(page, 'I0002').locator('.msp-undo').click();
+    await expect(tab(page, 'proposals')).toContainText('1');
+    expect(m.files.find(f => f.id === 'I0002')!.regions!.map(r => r.id).sort()).toEqual(['r1', 'r2', 'r8']);
+});
+
+test('frames asked for and none found: said once over the rows', async ({ page }) => {
+    await setup(page, { proposals: [{ id: 'I0002', title: 'At the well', links: [], why: '', sure: 'high' }] });
+    await expect(proposal(page).locator('.msp-noregions')).toHaveText('No heads or houses in the photos.');
+    await expect(foot(page)).toContainText('1 file will be written');
 });
 
 const spills = (page: Page) => proposal(page).evaluate(o => [...o.querySelectorAll<HTMLElement>('*')]

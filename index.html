@@ -40895,6 +40895,7 @@
         .msp-zoom-frames .pr-frame.is-gone { opacity: 0.45; }
         .msp-zoom-frames .pr-frame.is-gone::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #fff; transform: rotate(-35deg); }
         .msp-zoom-frames .pr-label { left: 0; bottom: calc(100% + 3px); pointer-events: none; }
+        .msp-zoom-frames .pr-frame:not(:hover):not(:focus) > .pr-label.is-covered { visibility: hidden; }
         .msp-zoom-frames .pr-frame:hover, .msp-zoom-frames .pr-frame:focus-within, .msp-zoom-frames .pr-frame.is-hot { z-index: 1; }
         .msp-finger { display: none; position: absolute; left: var(--finger-x, 0); right: var(--finger-x, 0); top: var(--finger-y, 0); bottom: var(--finger-y, 0); }
         .mdlg--bubble.msp-bubble { position: absolute; z-index: 2; width: 260px; padding: 12px 14px; gap: 6px; box-sizing: border-box; user-select: text; }
@@ -40985,7 +40986,7 @@
             .msp-finger { display: block; }
             .msp-zoom-bar .mdlg-btn { min-width: 44px; min-height: 44px; }
             .msp-zoom-only { min-height: 44px; }
-            .msp-zoom-bar .msp-zoom-back, .msp-reg .msp-reg-toggle, .msp-bubble-acts .mdlg-btn { min-height: 44px; }
+            .msp-zoom-bar .mdlg-btn.msp-zoom-back, .msp-reg .mdlg-btn.msp-reg-toggle, .msp-bubble-acts .mdlg-btn { min-height: 44px; }
             .msp-chip .mdlg-btn.msp-chip-x, .mdlg-btn.msp-x { padding: 2px 8px; }
             .mdlg-btn.msp-x::after, .mdlg-btn.msp-chip-x::after, .mdlg-btn.msp-back::after { content: ""; position: absolute; inset: -11px; }
             .msp-row.is-reg .msp-chips { gap: 12px 8px; }

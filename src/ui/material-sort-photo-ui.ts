@@ -187,12 +187,25 @@ export function sortZoom(host: SortZoomHost): SortZoom {
     el.append(bar, scene, under);
 
     const box = (): ZoomBox => ({ ...size, vw: scene.clientWidth, vh: scene.clientHeight });
+    /** The scale the names were thinned out at; null: the frames were drawn anew. */
+    let labelsAt: number | null = null;
+    /** Names of heads close together do not cover one another: the later one waits for the pointer, the focus or a closer look. */
+    const thinLabels = () => {
+        const shown: DOMRect[] = [];
+        const all = [...el.querySelectorAll<HTMLElement>('.msp-zoom-frames .pr-label')].map(l => ({ l, r: l.getBoundingClientRect() }));
+        for (const { l, r } of all) {
+            const covered = shown.some(o => r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom);
+            l.classList.toggle('is-covered', covered);
+            if (!covered) shown.push(r);
+        }
+    };
     const place = () => {
         const b = box();
         if (!b.nw || !b.vw) return;
         Object.assign(stage.style, { left: `${view.x}px`, top: `${view.y}px`, width: `${b.nw * view.scale}px`, height: `${b.nh * view.scale}px` });
         const now = zoomPercent(view, b);
         percent.textContent = `${now} %`;
+        if (now !== labelsAt) { labelsAt = now; thinLabels(); }
         less.disabled = isFitted(view, b);
         bigger.disabled = now >= ZOOM_MAX * 100;
         scene.classList.toggle('is-zoomed', !isFitted(view, b));
@@ -323,6 +336,7 @@ export function sortZoom(host: SortZoomHost): SortZoom {
             }
             return f;
         }));
+        labelsAt = null;
         if (had) frameOf(had)?.focus({ preventScroll: true });
         place();
     }
