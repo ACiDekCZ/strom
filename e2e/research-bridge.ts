@@ -2731,6 +2731,8 @@ export interface FakeMaterial {
     saveOps?: Map<string, { items: string; body: Record<string, unknown> }>;
     /** The next this many answers to `POST /material/save` are lost on the way (written, the connection drops). */
     saveLost?: number;
+    /** The houses (A…) the research has, their keys (`addHouses` of `material.save.regions`, 199). */
+    knownHouses?: Record<string, string>;
     /** Every preview asked ("<sha>@<px>"). */
     thumbAsks: string[];
     /** The next this many requests to `/material*` answer 409 `material.busy`. */
@@ -3299,12 +3301,18 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
         (m.saves ??= []).push(body);
         if ((m.busyTimes ?? 0) > 0) return busy();
         if (m.readonly) return refusal(403, 'material.readonly');
-        type Item = { id: string; title?: string; kind?: string; date?: string; add?: string[]; remove?: string[] };
+        type Item = { id: string; title?: string; kind?: string; date?: string; add?: string[]; remove?: string[];
+            addHouses?: string[]; removeHouses?: string[]; regions?: Record<string, unknown>[]; regionsBase?: string; sort?: string };
+        // Houses, frames and the sorting (199): a research without them refuses what it does not know.
+        const framesOn = features.includes('material.save.regions');
+        const NEW = ['addHouses', 'removeHouses', 'regions', 'regionsBase', 'sort'] as const;
         const items = body.items as Item[];
         const fieldsOf = (i: Item) => (['title', 'kind', 'date'] as const).filter(k => i[k] !== undefined);
         if (typeof body.op !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.op) || !Array.isArray(items) || !items.length || items.length > 500
             || new Set(items.map(i => i.id)).size !== items.length
-            || !items.every(i => FILE_REF.test(i.id) && (fieldsOf(i).length || i.add?.length || i.remove?.length))) return refusal(400, 'material.body');
+            || !items.every(i => FILE_REF.test(i.id) && (fieldsOf(i).length || i.add?.length || i.remove?.length
+                || i.addHouses?.length || i.removeHouses?.length || i.regions) && (framesOn || NEW.every(k => i[k] === undefined))
+                && (i.regions === undefined) === (i.regionsBase === undefined))) return refusal(400, 'material.body');
         const said = JSON.stringify(items);
         const before = (m.saveOps ??= new Map()).get(body.op);
         if (before) return before.items === said ? { status: 200, body: { ...before.body, again: true } } : refusal(409, 'material.op');
@@ -3317,7 +3325,18 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
             const unknown = [...(i.add ?? []), ...(i.remove ?? [])].find(p => !known.has(p));
             if (unknown) return no('material.person', { id: unknown });
             if (i.date && !/\d{3,4}/.test(i.date)) return no('material.date', { date: i.date });
-            const was: Record<string, string> = {};
+            const house = [...(i.addHouses ?? []), ...(i.removeHouses ?? [])].find(a => !m.knownHouses?.[a]);
+            if (house) return no('material.house', { id: house });
+            if (i.sort !== undefined && !(m.sortJobs?.get(i.sort)?.state === 'done' && m.sortJobs.get(i.sort)!.files.includes(i.id))) return no('material.sort', { sort: i.sort });
+            if (i.regions) {
+                if (f.mime && !f.mime.startsWith('image/')) return no('material.not-image', { id: i.id });
+                if (m.regionsChangeOnce?.id === f.id) {
+                    setRegions(f, [...(f.regions ?? []), ...m.regionsChangeOnce.regions]);
+                    delete m.regionsChangeOnce;
+                }
+                if (i.regionsBase !== (f.regionsVersion ?? '')) return no('material.regions-changed', { id: i.id });
+            }
+            const was: Record<string, unknown> = {};
             for (const k of fieldsOf(i)) {
                 const old = (f[k] as string | undefined) ?? '';
                 if (old === i[k]) continue;
@@ -3325,10 +3344,30 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
                 if (i[k]) (f as unknown as Record<string, string>)[k] = i[k]!; else delete f[k];
             }
             const added = (i.add ?? []).filter(p => !f.persons.includes(p));
+            if (i.regions && JSON.stringify(i.regions) !== JSON.stringify(f.regions ?? [])) {
+                was.regions = f.regions ?? [];
+                was.regionsVersion = f.regionsVersion ?? '';
+                // A frame newly naming a person assigns the photo to them, as POST /material/regions does.
+                const had = new Map((f.regions ?? []).map(r => [r.id, r.personId]));
+                for (const r of i.regions) {
+                    const p = r.personId;
+                    if (r.state === 'confirmed' && typeof p === 'string' && had.get(r.id) !== p && !f.persons.includes(p) && !added.includes(p)) added.push(p);
+                }
+                setRegions(f, i.regions);
+            }
+            const atHouse = (a: string) => !!f.houses?.some(x => x.id === a);
+            const addedHouses = (i.addHouses ?? []).filter(a => !atHouse(a));
+            const removedHouses = (i.removeHouses ?? []).filter(atHouse);
+            if (addedHouses.length || removedHouses.length) {
+                f.houses = [...(f.houses ?? []), ...addedHouses.map(id => ({ id, key: m.knownHouses![id] }))].filter(x => !removedHouses.includes(x.id ?? ''));
+                if (!f.houses.length) delete f.houses;
+            }
+            const extra = { ...(addedHouses.length ? { addedHouses } : {}), ...(removedHouses.length ? { removedHouses } : {}),
+                ...(framesOn ? { regionsVersion: f.regionsVersion ?? '' } : {}) };
             const removed = (i.remove ?? []).filter(p => f.persons.includes(p));
             f.persons = [...f.persons, ...added].filter(p => !removed.includes(p));
             done.push(f);
-            return Object.keys(was).length || added.length || removed.length ? { id: i.id, ok: true, changed: true, was, added, removed } : { id: i.id, ok: true, changed: false };
+            return Object.keys(was).length || added.length || removed.length || addedHouses.length || removedHouses.length ? { id: i.id, ok: true, changed: true, was, added, removed, ...extra } : { id: i.id, ok: true, changed: false };
         });
         const answer: Record<string, unknown> = { op: body.op, results, files: done.map(shown), people: peopleOf(done, []), kept: [], warnings: [],
             ...(results.some(r => r.changed) ? commitWrite(b) : { head: b.head, parent: b.head }) };
