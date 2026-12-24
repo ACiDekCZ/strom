@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseSortJob, saveChunks, saveMaterials, saveItemSays, MATERIAL_SAVE_PHOTOS_MAX, type MaterialItem, type SaveItem, type SaveResult, type SortJob, type SortLink } from '../materials.js';
 import {
-    parseSortRevert, sortAcceptSum, sortBackRow, sortDropRegion, sortRegionsRows, sortJobPlain, sortJobsMerged, sortLinkKey, sortRegionSummary, sortRegionsAccepted, sortRevertItem, sortRevertOf,
+    parseSortRevert, sortAcceptSum, sortBackRow, sortDropRegion, sortMaybeNames, sortRegionsRows, sortJobPlain, sortJobsMerged, sortLinkKey, sortRegionSummary, sortRegionsAccepted, sortRevertItem, sortRevertOf,
     sortRowFramesOnly, sortRowProposes, sortRowRefused, sortRows, sortWrite, sortWriteWhole, type SortChip, type SortRow,
 } from '../material-sort.js';
 
@@ -236,6 +236,25 @@ describe('leaving a part of the proposal out (199 §4)', () => {
         expect(sortAcceptSum([r], none, () => ({ regions: new Set(['r1', 'r3']) }))).toEqual({ files: 1, frames: 3, names: 1, unsure: 0, gone: true, photos: false });
         expect(sortAcceptSum([r], none, () => ({ regions: 'all' }))).toMatchObject({ files: 1, frames: 0, names: 0, unsure: 0, gone: true });
         expect(sortAcceptSum([], none, none)).toEqual({ files: 0, frames: 0, names: 0, unsure: 0, gone: false, photos: false });
+    });
+});
+
+describe('names kept for Who is in the photos (199 §7)', () => {
+    const regions = [
+        frame(1, { suggestPersonId: 'P0001', suggestSure: 'high' }), frame(2, { suggestPersonId: 'P0002', suggestSure: 'low' }),
+        frame(3, { suggestPersonId: 'P0003', confidence: 'low' }), frame(4),
+    ];
+    const r = () => rowOf(job([raw({ regions })]));
+
+    it('only heads confirmed without their name: not a written one, an unsure frame nor one with no name', () => {
+        expect(sortMaybeNames(r(), sortWrite(r())!)).toEqual([{ region: 'r2', ref: 'P0002' }]);
+    });
+
+    it('a frame taken off keeps nothing, a person taken off the row is not offered again', () => {
+        const off = { regions: new Set(['r2']) };
+        expect(sortMaybeNames(r(), sortWrite(r(), undefined, off)!, off)).toEqual([]);
+        const person = { links: new Set([sortLinkKey({ type: 'person', ref: 'P0001' })]) };
+        expect(sortMaybeNames(r(), sortWrite(r(), undefined, person)!, person)).toEqual([{ region: 'r2', ref: 'P0002' }]);
     });
 });
 

@@ -933,6 +933,18 @@ export function sortRegionsAccepted(row: SortRow, dropped?: SortDropped, choice:
     });
 }
 
+/**
+ * The names (P…) the agent proposed for heads an acceptance confirms without one: never written, they are offered in Who
+ * is in the photos (199 §7). A person taken off the row is not offered again.
+ */
+export function sortMaybeNames(row: SortRow, w: Pick<SortWrite, 'regions'>, dropped?: SortDropped): { region: string; ref: string }[] {
+    const proposed = new Map((row.regions ?? []).map(r => [r.id, r.kind === 'house' ? undefined : r.suggestPersonId]));
+    return (w.regions ?? []).flatMap(r => {
+        const ref = r.state === 'confirmed' && !r.personId ? proposed.get(String(r.id)) : undefined;
+        return ref && !dropped?.links?.has(sortLinkKey({ type: 'person', ref })) ? [{ region: String(r.id), ref }] : [];
+    });
+}
+
 /** From this many heads up a row's preview says their number in place of the frames: they would cover the photo (199 §6). */
 export const ROW_FRAMES_MAX = 12;
 

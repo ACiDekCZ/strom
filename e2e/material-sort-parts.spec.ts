@@ -41,7 +41,7 @@ const tab = (page: Page, name: string) => proposal(page).locator(`.msp-tab[data-
 const foot = (page: Page) => proposal(page).locator('.msp-write');
 const zoom = (page: Page) => proposal(page).locator('.msp-zoom');
 
-async function setup(page: Page, o: { lang?: string; width?: number; height?: number; sort?: boolean; files?: ReturnType<typeof materialFile>[]; proposals?: unknown[] } = {}): Promise<FakeMaterial> {
+async function setup(page: Page, o: { lang?: string; width?: number; height?: number; sort?: boolean; both?: boolean; files?: ReturnType<typeof materialFile>[]; proposals?: unknown[] } = {}): Promise<FakeMaterial> {
     await page.clock.setFixedTime(NOW);
     await page.setViewportSize({ width: 1440, height: 900 });
     const m = fakeMaterial({ files: o.files ?? [1, 2, 3].map(n => materialFile(n, { batch: BATCH.id })), batches: [BATCH], people: { ...PEOPLE }, knownHouses: { A0016: 'horni lhota|16' }, sortProposals: (o.proposals ?? proposals()) as never });
@@ -55,6 +55,7 @@ async function setup(page: Page, o: { lang?: string; width?: number; height?: nu
     const strip = win(page).locator('.mw-sort--top');
     if (o.sort !== false) {
         await strip.locator('[data-sort="sort"]').click();
+        if (o.both) await page.locator('.mdlg--sort .mdlg-sort-what input[type="checkbox"]').nth(1).check();
         await page.locator('.mdlg--sort .mdlg-sort-go').click();
         await expect(strip).toHaveAttribute('data-state', 'D');
     }
@@ -197,7 +198,7 @@ test('frames to confirm outside a sorting: the strip, the window, accepted and t
 });
 
 test('frames asked for and none found: said once over the rows', async ({ page }) => {
-    await setup(page, { proposals: [{ id: 'I0002', title: 'At the well', links: [], why: '', sure: 'high' }] });
+    await setup(page, { both: true, proposals: [{ id: 'I0002', title: 'At the well', links: [], why: '', sure: 'high' }] });
     await expect(proposal(page).locator('.msp-noregions')).toHaveText('No heads or houses in the photos.');
     await expect(foot(page)).toContainText('1 file will be written');
 });
@@ -246,4 +247,20 @@ test('touch: × of a title and a chip, the frames link and the steps are 44 px t
     }
     await part(page, 'I0002', 'photo').click();
     for (const sel of ['.msp-zoom-step', '.msp-zoom-only']) expect((await tap(sel)).h, sel).toBeGreaterThanOrEqual(44);
+});
+
+test('a head confirmed without a name: the agent\'s name is offered in Who is in the photos and written once chosen', async ({ page }) => {
+    const m = await setup(page, { proposals: [proposals()[0]] });
+    await row(page, 'I0001').getByRole('button', { name: /^Accept/ }).click();
+    await expect.poll(() => m.saves?.length).toBe(1);
+    expect(items(m, 0)[0].regions!.find(r => r.id === 'r2')).toMatchObject({ state: 'confirmed' });
+    expect(items(m, 0)[0].regions!.find(r => r.id === 'r2')).not.toHaveProperty('personId');
+    await proposal(page).locator('.msp-who').click();
+    const list = page.locator('.who-list');
+    await expect(list.locator('.who-section').first()).toHaveText('Possible name from the agent');
+    await expect(list).toContainText('Anna Svobodová');
+    await expect(list).toContainText('Written on the back of the photo in pencil');
+    expect(m.saves).toHaveLength(1);
+    await page.keyboard.press('1');
+    await expect.poll(() => m.files[0].regions?.find(r => r.id === 'r2')).toMatchObject({ state: 'confirmed', personId: 'P0002' });
 });

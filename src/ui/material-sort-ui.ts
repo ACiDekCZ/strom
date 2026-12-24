@@ -33,11 +33,12 @@ import {
     sortNeedy, sortable, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
     sortNext, sortFramesNeedy, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
     sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortFinishedSorts, sortRunContinued, type SortRunView,
-    sortAcceptSum, sortDropRegion, sortDroppedAny, sortRegionsRows, sortRowFramesOnly,
+    sortAcceptSum, sortMaybeNames, sortDropRegion, sortDroppedAny, sortRegionsRows, sortRowFramesOnly,
     sortJobPlain, sortLinkKey, sortRegionSummary, sortRevertItem, sortRevertOf, sortRowRefused, sortWriteWhole, type SortDropped,
     sortJobWithout, sortRememberedWithout, noSortMarked, noSortWrites, noSortCarry,
     type SortNext, type SortNextOpts, type SortRow, type SortChoice, type SortChip, type SortRevert, type SortWrite, type SortCounts, type SortStripState,
 } from '../material-sort.js';
+import { rememberWhoMaybe } from '../photo-who.js';
 import { sortDialogOptions, sortDialogView, sortHasPhoto, sortScopeFiles, sortScopePlan, SORT_MANY_BATCHES, type SortScope } from '../material-sort-dialog.js';
 import { houseLabel, houseTitle } from '../houses.js';
 import { researchPersonRef, sortAsksCost } from '../research-link.js';
@@ -2364,6 +2365,7 @@ export const materialSortMethods = uiModule({
             if (res.code === 'material.file') return materialErrorText({ kind: 'file', status: 404 }, agent);
             return res.said ?? strings.materials.errGeneric;
         };
+        const personOfRef = (ref: string) => tree.person(ref)?.id;
         const acceptNow = async (ids: string[], how: 'accepted' | 'rejected') => {
             const picked = ids.map(id => assigned.find(x => x.id === id)).filter((x): x is SortRow => !!x && !decided[x.id]);
             if (!picked.length) return;
@@ -2540,6 +2542,16 @@ export const materialSortMethods = uiModule({
                 } else refused++;
             }
             for (const id of ok) if (!backIds.has(id)) { decided[id] = how; selected.delete(id); }
+            // Heads confirmed without a name: the one the agent proposed stays to be offered in Who is in the photos (§7).
+            if (how === 'accepted') {
+                for (const { row, w } of writes) {
+                    if (!w || !ok.has(row.id)) continue;
+                    rememberWhoMaybe(mc.treeId, row.id, sortMaybeNames(row, w, dropped.get(row.id)).flatMap(x => {
+                        const person = personOfRef(x.ref);
+                        return person ? [{ region: x.region, person, ...(row.proposal?.why ? { why: row.proposal.why } : {}) }] : [];
+                    }));
+                }
+            }
             const sum = sortAcceptSum(picked.filter(x => ok.has(x.id)), id => choices.get(id), id => dropped.get(id));
             if (how === 'accepted') for (const x of picked) if (ok.has(x.id)) framesOf.set(x.id, sortAcceptSum([x], id => choices.get(id), id => dropped.get(id)).frames);
             // Kept for good (K2): an edited acceptance is no match the research finds by itself (K1).
