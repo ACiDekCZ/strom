@@ -14,7 +14,7 @@
  */
 
 import type { HouseUserData } from './types.js';
-import type { HouseResearch } from './house-bridge.js';
+import { houseLocationOk, type HouseResearch } from './house-bridge.js';
 import type { LiveHouseLayer } from './research-link.js';
 import type { TreeHouse } from './houses.js';
 import { getStringsForLang, type Language } from './strings.js';
@@ -194,10 +194,11 @@ export function housePositionText(input: Pick<HouseMapInput, 'lang' | 'location'
     if (input.how === 'confirmed' || loc?.confirmed) return M.posConfirmed;
     if (!loc) return M.posManual;
     if (loc.certainty === 'high') return loc.how === 'today-number' ? M.posHigh : M.posSure;
+    if (houseLocationOk(loc)) return M.posMedium;
     return M.posUnsure;
 }
 
-/** Is the point the research's and not sure (Confirm location)? */
+/** Is the point the research's, not confirmed and not of high certainty ("Confirm location" is offered)? */
 export function houseLocationUnsure(input: Pick<HouseMapInput, 'location' | 'how' | 'research'>): boolean {
     const loc = input.research?.location;
     return !!input.location && !input.how && !!loc && !loc.confirmed && loc.certainty !== 'high';

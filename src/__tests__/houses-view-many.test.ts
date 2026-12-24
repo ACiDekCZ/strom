@@ -99,7 +99,7 @@ function fakeUi(): Ui {
         get(t, k) {
             if (k in t) return t[k as string];
             if (k in housesMethods) return (housesMethods as Record<PropertyKey, unknown>)[k];
-            if (k === 'houseLocated') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
+            if (k === 'houseLocated' || k === 'housePointState') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
             if (k in housePortraitMethods) return (housePortraitMethods as Record<PropertyKey, unknown>)[k];
             if (!stubs.has(k)) stubs.set(k, vi.fn(() => ''));
             return stubs.get(k);

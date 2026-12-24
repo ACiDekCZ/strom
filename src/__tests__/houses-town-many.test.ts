@@ -69,7 +69,7 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         get(t, k) {
             if (k in t) return t[k as string];
             if (k in housesMethods) return (housesMethods as Record<PropertyKey, unknown>)[k];
-            if (k === 'houseLocated') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
+            if (k === 'houseLocated' || k === 'housePointState') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
             return (housePortraitMethods as Record<PropertyKey, unknown>)[k];
         },
         set(t, k, v) { t[k as string] = v; return true; },
@@ -112,6 +112,17 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         expect(all[1]!.html).toContain('(4)…');
         expect(items(fakeUi(['house', 'house.storyMany'])).map(i => i.key)).toEqual(['many-story']);
         expect(items(fakeUi(['house', 'house.request', 'house.story']))).toEqual([]);
+    });
+
+    it('a house whose location is known only by the municipality stays among those to locate (1224)', () => {
+        const ui = fakeUi([...ALL, 'house.locationOk']);
+        const rough = new Set(collectHouses(data).slice(0, 1).map(h => h.id));
+        ui.houseResearchRow = (h: { id: string }) => ({ state: 'done', summary: { located: true, locationOk: !rough.has(h.id as never) } });
+        const count = () => (housesMethods.housesManyCounts as (this: unknown, m: unknown) => { locate: number }).call(ui, collectHouses(data)).locate;
+        expect(count()).toBe(1);
+        // An older research: a point is a point, as before.
+        ui.houseResearchBridge = () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features: ALL });
+        expect(count()).toBe(0);
     });
 
     it('"Go through the town\'s houses (N)" first, also without a research, only for houses with a point (spec 145 T28 §4)', () => {

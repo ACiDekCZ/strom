@@ -248,6 +248,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             unknown: 'jeszcze nieznany badaniu',
             locateNone: 'położenia nie znaleziono',
             locationNotFound: 'Położenia nie znaleziono',
+            locationRough: 'Położenie tylko według gminy',
         },
         takeoverNote: 'agent przejmie ją w następnej sesji',
         req: {
@@ -584,6 +585,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 todayViewTip: 'Położenie i zdjęcia są dzisiejsze; historyczny numer domu może się nie zgadzać.',
                 posHigh: 'Położenie według dzisiejszego numeru domu · wysoka pewność',
                 posSure: 'Położenie według badania · wysoka pewność',
+                posMedium: 'Położenie według badania · średnia pewność',
                 posUnsure: 'Położenie niepewne (numer mógł się zmienić)',
                 posManual: 'Położenie ustawione ręcznie',
                 posConfirmed: 'Położenie potwierdzone',

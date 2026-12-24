@@ -16655,6 +16655,7 @@ const stringsEN = {
             unknown: 'not known to the research yet',
             locateNone: 'location not found',
             locationNotFound: 'Location not found',
+            locationRough: 'Location only by municipality',
         },
         takeoverNote: 'the agent takes it over in its next session',
         // Asking the research for a house's history (spec 030 §2) and the family houses of a town (§5).
@@ -17011,6 +17012,7 @@ const stringsEN = {
                 todayViewTip: 'The location and the photos are of today; the historical house number may not match.',
                 posHigh: 'Location by today’s house number · high certainty',
                 posSure: 'Location from research · high certainty',
+                posMedium: 'Location from research · medium certainty',
                 posUnsure: 'Location uncertain (the number may have changed)',
                 posManual: 'Location set by hand',
                 posConfirmed: 'Location confirmed',
@@ -33077,6 +33079,7 @@ const stringsCZ: StringsType = {
             unknown: 'výzkum ho zatím nezná',
             locateNone: 'poloha nenalezena',
             locationNotFound: 'Poloha nenalezena',
+            locationRough: 'Poloha jen podle obce',
         },
         takeoverNote: 'převezme agent v příštím sezení',
         req: {
@@ -33413,6 +33416,7 @@ const stringsCZ: StringsType = {
                 todayViewTip: 'Poloha i fotky jsou dnešní; historické číslo domu nemusí sedět.',
                 posHigh: 'Poloha podle dnešního čísla domu · jistota vysoká',
                 posSure: 'Poloha podle výzkumu · jistota vysoká',
+                posMedium: 'Poloha podle výzkumu · jistota střední',
                 posUnsure: 'Poloha nejistá (číslo se mohlo změnit)',
                 posManual: 'Poloha zadaná ručně',
                 posConfirmed: 'Poloha potvrzená',
@@ -49375,6 +49379,7 @@ const stringsDE: StringsType = {
             unknown: 'der Forschung noch unbekannt',
             locateNone: 'Lage nicht gefunden',
             locationNotFound: 'Lage nicht gefunden',
+            locationRough: 'Lage nur nach Gemeinde',
         },
         takeoverNote: 'der Agent übernimmt sie in der nächsten Sitzung',
         req: {
@@ -49714,6 +49719,7 @@ const stringsDE: StringsType = {
                 todayViewTip: 'Lage und Fotos sind von heute; die historische Hausnummer muss nicht passen.',
                 posHigh: 'Lage nach der heutigen Hausnummer · hohe Sicherheit',
                 posSure: 'Lage laut Forschung · hohe Sicherheit',
+                posMedium: 'Lage laut Forschung · mittlere Sicherheit',
                 posUnsure: 'Lage unsicher (die Nummer kann sich geändert haben)',
                 posManual: 'Lage von Hand gesetzt',
                 posConfirmed: 'Lage bestätigt',

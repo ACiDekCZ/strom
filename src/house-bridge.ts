@@ -49,6 +49,38 @@ export function houseLocateNotFound(row: { summary?: { locate?: 'notFound' } } |
     return row?.summary?.locate === 'notFound' && houseFeature(features, 'house.locate.notFound');
 }
 
+/**
+ * Is the research's point of a house exact enough (the research's own rule, `summary.locationOk`): a person's or
+ * confirmed, or of high or medium certainty; the municipality's point and a guess are not.
+ */
+export function houseLocationOk(loc: Pick<HouseLocation, 'certainty' | 'confirmed' | 'origin'>): boolean {
+    return loc.origin === 'user' || !!loc.confirmed || loc.certainty === 'high' || loc.certainty === 'medium';
+}
+
+/** What is known of where a house stands: exactly, only roughly (the municipality's point, a guess), not at all. */
+export type HousePointState = 'exact' | 'rough' | 'none';
+
+/**
+ * Where a house stands, the one rule of the list's tag, the counts of houses to locate and "Set the location by
+ * hand…" (1224): a person's point is exact; one the research looked for and did not find is not, whatever point it
+ * has; then the row's `locationOk` (feature `house.locationOk`), the research's point as far as it was read, and an
+ * older research's `located` alone, exact as before.
+ */
+export function housePointState(
+    row: { summary?: Pick<HouseSummary, 'located' | 'locationOk' | 'locate'> } | null | undefined,
+    features: readonly string[] | null | undefined,
+    own: boolean,
+    location: HouseLocation | null | undefined,
+): HousePointState {
+    if (own) return 'exact';
+    const s = row?.summary;
+    const some: HousePointState = s?.located || location ? 'rough' : 'none';
+    if (houseLocateNotFound(row, features)) return some;
+    if (s?.locationOk !== undefined && houseFeature(features, 'house.locationOk')) return s.locationOk ? 'exact' : some;
+    if (location) return houseLocationOk(location) ? 'exact' : 'rough';
+    return s?.located ? 'exact' : 'none';
+}
+
 /** spec 145 T31 §3.1: a queued house's place in the queue (`queuePos`), only when the research says `house.queuePos`. */
 export function houseQueuePos(row: { state?: string; queuePos?: number } | null | undefined,
     features: readonly string[] | null | undefined): number | null {
@@ -96,6 +128,11 @@ export interface HouseSummary {
     passed: number;
     /** spec 145 T9 (`house.located`): the research placed the house on the map; missing = not known (older research). */
     located?: boolean;
+    /**
+     * 1224 (`house.locationOk`, read through `housePointState`): the point is exact enough; false with `located` =
+     * only the municipality's or a guess. Missing = not known (older research).
+     */
+    locationOk?: boolean;
     /** spec 145 T9 (`house.lookKnown`): the house's look is known; missing = not known (older research). */
     look?: boolean;
     /**
@@ -215,7 +252,8 @@ export interface HouseLocation {
     /** The day a person confirmed the point, null: not confirmed. */
     confirmed: string | null;
     sources: HouseSource[];
-    origin?: HouseOrigin;
+    /** 'user': a person put it (in the app or the research). */
+    origin?: HouseOrigin | 'user';
 }
 
 export type HouseEventKind = 'built' | 'rebuilt' | 'fire' | 'flood' | 'transfer' | 'renumber' | 'demolished' | 'auction' | 'other';
@@ -774,7 +812,8 @@ function location(v: unknown): HouseLocation | undefined {
         || Math.abs(r.lat) > 90 || Math.abs(r.lon) > 180) return undefined;
     return {
         lat: r.lat, lon: r.lon, ...opt('how', text(r.how, 40)), ...opt('certainty', oneOf(r.certainty, CERTAINTIES)),
-        confirmed: isoDay(r.confirmed) ?? null, sources: sources(r.sources), ...opt('origin', origin(r.origin)),
+        confirmed: isoDay(r.confirmed) ?? null, sources: sources(r.sources),
+        ...opt('origin', r.origin === 'user' ? 'user' as const : origin(r.origin)),
     };
 }
 
@@ -998,6 +1037,7 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             events: count(s.events), holders: count(s.holders), residents: count(s.residents),
             unknown: count(s.unknown), materials: count(s.materials), passed: count(s.passed),
             ...opt('located', typeof s.located === 'boolean' ? s.located : undefined),
+            ...opt('locationOk', typeof s.locationOk === 'boolean' ? s.locationOk : undefined),
             ...opt('look', typeof s.look === 'boolean' ? s.look : undefined),
             ...opt('lookImage', typeof s.lookImage === 'boolean' ? s.lookImage : undefined),
             ...opt('picture', summaryPicture(s.picture)),

@@ -475,6 +475,29 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await expect(menuItems(page).first()).toHaveText('House page');
     });
 
+    test('a location known only roughly (1224): its own tag, a click sets it by hand on the house\'s map; it stays among the houses to locate', async ({ page }) => {
+        const rough = { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0, located: true, locationOk: false };
+        await setup(page, { features: ['house', 'house.request', 'house.locate', 'house.confirm', 'house.located', 'house.locationOk'],
+            rows: [row({ state: 'done', at: '2026-11-26', task: 'T0002', work: 'house', summary: rough })] });
+        await setHousesView(page, 'all');
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        const tag = houseRow(page).locator('.hs-more [data-location="rough"]');
+        await expect(tag).toHaveText('Location only by municipality');
+        await expect(houseRow(page).locator('[data-location="known"]')).toHaveCount(0);
+        await houseRow(page).locator('.house-more-btn').click();
+        await expect(menuItems(page).filter({ hasText: 'Look up house location' })).toHaveCount(1);
+        await expect(menuItems(page).filter({ hasText: 'Set the location by hand' })).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        await tag.click();
+        await expect(page.locator('#house-page-modal, .house-page-modal').first()).toBeVisible();
+        // Put by hand: exact from then on, the plain tag.
+        await page.evaluate((k) => window.Strom.DataManager.setHousesUserData({ [k]: { location: { lat: 49.6118, lng: 15.2251, how: 'manual' } } } as never, 'test'), KEY);
+        // The list under the house's page is drawn anew when the page is closed.
+        await page.evaluate(() => window.Strom.UI.closeHousePage());
+        await expect(houseRow(page).locator('.hs-more [data-location="known"]')).toHaveText('Location');
+        await expect(tag).toHaveCount(0);
+    });
+
     test('"Location" among the row\'s tags: a point of the tree on a house not researched, the research\'s point; none without a point (drobnosti 18. 12.)', async ({ page }) => {
         await setup(page, { rows: [row(), row({ id: 'A0002', key: 'belokamen|4', house: '4',
             summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0, located: true } })] });

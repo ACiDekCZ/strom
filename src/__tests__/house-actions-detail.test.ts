@@ -54,6 +54,15 @@ describe('The state of a house the research does not know, and its location not 
         expect(text(houseStoryLookHtml(null, null, true, true))).toBe('Location');
         expect(houseStoryLookHtml(null, null, false, false)).toBe('');
     });
+
+    it('a location known only roughly (1224): its own tag, a button where it can be set by hand; not found and exact win', () => {
+        expect(houseStoryLookHtml(null, null, false, false, 'tag')).toBe('<span class="hs-more"><span class="hs is-muted" data-location="rough">Location only by municipality</span></span>');
+        const hand = houseStoryLookHtml(null, null, false, false, 'hand');
+        expect(hand).toContain('<button type="button" class="hs is-muted house-locate-hand" data-location="rough" title="Set the location by hand…">');
+        expect(text(hand)).toBe('Location only by municipality');
+        expect(text(houseStoryLookHtml(null, null, false, true, 'hand'))).toBe('Location not found');
+        expect(text(houseStoryLookHtml(null, null, true, false, 'hand'))).toBe('Location');
+    });
 });
 
 describe('A house\'s other research actions (§3.3)', () => {
@@ -97,6 +106,7 @@ describe('An open row\'s research detail (§3.3–§3.5)', () => {
             houseStatesRead: () => true,
             houseActionHtml: () => '<button type="button" class="house-req" data-house-act="research">Research the house…</button>',
             houseLocated: () => false,
+            housePointState: () => 'none',
             houseLocateHandOffered: () => true,
             houseTreeUnsent: () => false,
             houseSubItems: () => [
@@ -179,6 +189,12 @@ describe('An open row\'s research detail (§3.3–§3.5)', () => {
         // A tree that cannot change: the state without the button; a point of its own: nothing of it.
         expect(detail(row('done', NOT_FOUND), { houseLocateHandOffered: () => false })).not.toContain('house-locate-hand');
         expect(detail(row('done', NOT_FOUND), { houseLocated: () => true })).not.toContain('locate-none');
+        // A point the research has too does not make a location not found a known one (1224).
+        expect(detail(row('done', { ...NOT_FOUND, located: true }))).toContain('data-state="locate-none"');
+        // Known only roughly (1224): its state with the same button, no task waits for it.
+        const rough = detail(row('done'), { housePointState: () => 'rough' });
+        expect(rough).toContain('data-state="locate-rough">Location only by municipality</span><button type="button" class="hs-act house-locate-hand">');
+        expect(rough).not.toContain(strings.houses.req.locateTaskWaits);
         // Without the research's feature the summary says nothing.
         expect(detail(row('done', NOT_FOUND), { houseResearchBridge: () => ({ researchId: 'r1', base: 'x', features: ['house'] }) })).not.toContain('locate-none');
     });
@@ -195,7 +211,9 @@ describe('An open row\'s research detail (§3.3–§3.5)', () => {
         expect(click.call(ui, { closest: (s: string) => (s.startsWith('.house-research-act') ? btn : null) }, house())).toBe(true);
         expect(run).toHaveBeenCalledOnce();
         const overlay = { id: 'houses-modal' };
-        expect(click.call(ui, { closest: (s: string) => (s === '.house-locate-hand' ? {} : s === '.modal-overlay' ? overlay : null) }, house())).toBe(true);
+        // The same button in the detail and the list's tag of a location known only roughly (1224).
+        const slot = houseStateMethods.houseStateSlotClick as typeof click;
+        expect(slot.call(ui, { closest: (s: string) => (s === '.house-locate-hand' ? {} : s === '.modal-overlay' ? overlay : null) }, house())).toBe(true);
         expect(hand).toHaveBeenCalledWith(expect.objectContaining({ id: 'lhota|14' }), 'houses-modal');
         expect(click.call(ui, { closest: () => null }, house())).toBe(false);
     });

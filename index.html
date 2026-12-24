@@ -8184,6 +8184,10 @@
         /* The house's story and look (spec 145 T12): quiet tags under the state, wrapping to the right. */
         .hs-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 100%; }
         .hs.is-muted { border-color: var(--border); background: var(--surface-2); color: var(--text-light); font-weight: 500; }
+        /* A location known only roughly (1224): the tag is a button, "Set the location by hand…". */
+        .modal button.hs.house-locate-hand { min-height: 0; margin: 0; font-family: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+        .modal button.hs.house-locate-hand:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) { .modal button.hs.house-locate-hand:hover { border-color: var(--text-light); color: var(--text); } }
         .houses-modal button.hs-act {
             padding: 0; border: 0; border-radius: 0; background: none; font: inherit; font-size: 12.5px; color: var(--warning-text);
             text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
@@ -8302,7 +8306,7 @@
             .house-material-modal .house-drop { flex-direction: row; justify-content: center; padding: 10px; }
             .house-fld textarea { min-height: 64px; }
         }
-        @media (pointer: coarse) { .houses-modal button.hs-act { min-height: 32px; } }
+        @media (pointer: coarse) { .houses-modal button.hs-act, .modal button.hs.house-locate-hand { min-height: 32px; } }
         @media (max-width: 640px) { .hs { white-space: normal; } .house-side .hs-note { text-align: right; } }
         .houses-modal button.house-more-btn {
             grid-column: 5; width: 28px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm);

@@ -14,7 +14,7 @@ import { houseGroupIds, type HouseDoneOf, type HouseFamilyOf } from '../houses-v
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseFeature, houseLocateNotFound, houseRowIndex, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseFeature, houseLocateNotFound, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -25,7 +25,7 @@ import { uiModule } from './module.js';
 import { overviewChanged } from '../windows/overview-window.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { onResearchCameUp } from './research-came-up.js';
-import { houseShownPoint } from '../house-page.js';
+import { housePersonPoint } from '../house-page.js';
 
 // Spec 172 §2: switched on from a mark, the list as read (same rev) is drawn again with the research's states.
 onResearchCameUp(function () {
@@ -137,13 +137,16 @@ function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Lan
  * row's own state already names ("queued: the look of the house") gives no second tag. `located`: the house has a
  * point on the map (the tree's or the research's), a "Location" tag after them, a house not researched or without a
  * research too (drobnosti 18. 12.). `notFound`: the research looked the location up and did not find it, a house
- * without a point: "Location not found" in its place (spec 145 T31 §3.5, `houseLocateNotFound`).
+ * without an exact point: "Location not found" in its place (spec 145 T31 §3.5, `houseLocateNotFound`). `rough`
+ * (1224, `housePointState`): only the municipality's point or a guess, a tag of its own; 'hand': a button that sets
+ * the location by hand on the house's map.
  */
 export function houseStoryLookHtml(
     row: Pick<HouseListRow, 'state' | 'look' | 'storyState' | 'lookState'> | null | undefined,
     features: readonly string[] | null | undefined,
     located = false,
     notFound = false,
+    rough: false | 'tag' | 'hand' = false,
 ): string {
     const st = strings.houses.st;
     const tag = (kind: 'story' | 'look' | 'location', value: string, text: string): string =>
@@ -151,6 +154,9 @@ export function houseStoryLookHtml(
     const parts = row && houseFeature(features, 'house.storyState') ? storyLookTags(row, tag) : [];
     if (located) parts.push(tag('location', 'known', st.location));
     else if (notFound) parts.push(tag('location', 'notFound', st.locationNotFound));
+    else if (rough === 'hand') {
+        parts.push(`<button type="button" class="hs is-muted house-locate-hand" data-location="rough" title="${esc(strings.houses.req.locateHand)}">${esc(st.locationRough)}</button>`);
+    } else if (rough) parts.push(tag('location', 'rough', st.locationRough));
     return parts.length ? `<span class="hs-more">${parts.join('')}</span>` : '';
 }
 
@@ -490,17 +496,28 @@ export const houseStateMethods = uiModule({
         const features = this.houseResearchBridge()?.features;
         const html = houseStateHtml(this.houseStateRow(house), { lang: getCurrentLanguage(), answer: true, unknown: this.houseResearchUnknown(house) });
         // The story's and the look's tags (spec 145 T12) under the state, then "Location" of a house with a point
-        // ("Location not found" of one the research did not find, spec 145 T31 §3.5).
-        return html + houseStoryLookHtml(row, features, this.houseLocated(house), houseLocateNotFound(row, features));
+        // ("Location not found" of one the research did not find, spec 145 T31 §3.5; one known only roughly 1224).
+        const point = this.housePointState(house);
+        return html + houseStoryLookHtml(row, features, point === 'exact', houseLocateNotFound(row, features),
+            point === 'rough' && (this.houseLocateHandOffered(house) ? 'hand' : 'tag'));
     },
 
-    /** The house has a point on the map: the tree's, the research's read so far, or the research placed it (`located`). */
+    /** Where the house stands (`housePointState`): the tree's point, the research's row, its point read so far. */
+    housePointState(house: TreeHouse): HousePointState {
+        return housePointState(this.houseResearchRow(house), this.houseResearchBridge()?.features,
+            !!housePersonPoint(DataManager.getData(), house), this.houseWalkResearchOf()(house)?.location);
+    },
+
+    /** The house stands somewhere exact enough: nothing to look up or to set by hand. */
     houseLocated(house: TreeHouse): boolean {
-        return this.houseResearchRow(house)?.summary.located === true
-            || !!houseShownPoint(DataManager.getData(), house, this.houseWalkResearchOf()(house));
+        return this.housePointState(house) === 'exact';
     },
 
-    houseStateSlotClick(target: HTMLElement, _house: TreeHouse): boolean {
+    houseStateSlotClick(target: HTMLElement, house: TreeHouse): boolean {
+        if (target.closest('.house-locate-hand')) {
+            this.houseLocateByHand(house, target.closest<HTMLElement>('.modal-overlay')?.id || undefined);
+            return true;
+        }
         const answer = target.closest<HTMLElement>('.house-answer');
         if (!answer?.dataset.question) return false;
         this.answerHouseQuestion(answer.dataset.question, () => this.closeHousesWindow(false));
@@ -548,8 +565,10 @@ export const houseStateMethods = uiModule({
         const badge = houseStateHtml(this.houseStateRow(h), { lang: getCurrentLanguage(), answer: true, unknown }) + action;
         const R = strings.houses.req;
         const notFound = houseLocateNotFound(row, b.features) && !this.houseLocated(h);
-        const locate = notFound
-            ? `<div class="house-research-state"><span class="hs is-wait" data-state="locate-none">${esc(strings.houses.st.locateNone)}</span>`
+        const rough = !notFound && this.housePointState(h) === 'rough';
+        const locate = notFound || rough
+            ? `<div class="house-research-state"><span class="hs ${notFound ? 'is-wait' : 'is-muted'}" data-state="${notFound ? 'locate-none' : 'locate-rough'}">`
+                + `${esc(notFound ? strings.houses.st.locateNone : strings.houses.st.locationRough)}</span>`
                 + (this.houseLocateHandOffered(h) ? `<button type="button" class="hs-act house-locate-hand">${esc(R.locateHand)}</button>` : '')
                 + '</div>'
             : '';
@@ -575,13 +594,8 @@ export const houseStateMethods = uiModule({
             || this.houseRevealClick(target, house) || this.houseMaterialClick(target, house);
     },
 
-    /** The detail's other research actions and "Set the location by hand…" (spec 145 T31 §3.3, §3.5): true when handled. */
+    /** The detail's other research actions (spec 145 T31 §3.3): true when handled. */
     houseSubActClick(target: HTMLElement, house: TreeHouse): boolean {
-        if (target.closest('.house-locate-hand')) {
-            const under = target.closest<HTMLElement>('.modal-overlay')?.id;
-            this.houseLocateByHand(house, under || undefined);
-            return true;
-        }
         const btn = target.closest<HTMLElement>('.house-research-act[data-house-sub]');
         const sub = btn?.dataset.houseSub;
         if (!btn || !sub) return false;

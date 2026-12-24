@@ -1735,12 +1735,13 @@ export const housesMethods = uiModule({
 
     /**
      * "Set the location by hand…" is offered (spec 145 T31 §3.5): the research looked the location up and did not
-     * find it, the house has no point of its own yet, and the tree can change.
+     * find it, or knows it only roughly (1224), the house has no exact point yet, and the tree can change.
      */
     houseLocateHandOffered(house: TreeHouse): boolean {
         const b = this.houseResearchBridge();
         if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
-        return houseLocateNotFound(this.houseResearchRow(house), b.features) && !this.houseLocated(house);
+        const point = this.housePointState(house);
+        return point === 'rough' || (point === 'none' && houseLocateNotFound(this.houseResearchRow(house), b.features));
     },
 
     /**

@@ -120,7 +120,7 @@ describe('house map — the section', () => {
         expect(html).toContain('data-hmap-view="cz-ortho"');
         expect(html).toContain('class="hpt main"');
         expect(html).toMatch(/>16<\/span>/);
-        expect(html).toContain('Location uncertain (the number may have changed)');
+        expect(html).toContain('Location from research · medium certainty');
         expect(html).toContain('data-hmap-act="confirm"');
         expect(html).toContain('data-hmap-act="move"');
         expect(html).toContain('To open by hand:');
@@ -152,6 +152,11 @@ describe('house map — the section', () => {
         const high = (how: string) => research({ location: { lat: 1, lon: 2, certainty: 'high', how, confirmed: null, sources: [] } });
         expect(housePositionText({ lang: 'cs', location: POINT, research: high('today-number') })).toBe('Poloha podle dnešního čísla domu · jistota vysoká');
         expect(housePositionText({ lang: 'en', location: POINT, research: high('old-map') })).toBe('Location from research · high certainty');
+        // Medium certainty is exact enough, as the list's tag says (1224); a guess is not. Both can be confirmed.
+        const of = (certainty: 'medium' | 'guess') => research({ location: { lat: 1, lon: 2, certainty, how: 'other', confirmed: null, sources: [] } });
+        expect(housePositionText({ lang: 'cs', location: POINT, research: of('medium') })).toBe('Poloha podle výzkumu · jistota střední');
+        expect(housePositionText({ lang: 'cs', location: POINT, research: of('guess') })).toBe('Poloha nejistá (číslo se mohlo změnit)');
+        expect(houseLocationUnsure({ location: POINT, research: of('medium') })).toBe(true);
         expect(houseLocationUnsure({ location: POINT, research: high('old-map') })).toBe(false);
         expect(houseLocationUnsure({ location: POINT, how: 'manual', research: research() })).toBe(false);
     });

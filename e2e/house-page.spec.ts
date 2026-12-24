@@ -353,7 +353,7 @@ test.describe('The house page', () => {
         await expect(map.locator('.hpt.main')).toHaveText('16');
         await expect(map.locator('.hmap-attr')).toContainText('OpenStreetMap');
         await expect(map.locator('.hmap-tiles img').first()).toHaveAttribute('data-tile-url', /tile\.openstreetmap\.org\/17\//);
-        await expect(map.locator('.hmap-pos-t')).toHaveText('Location uncertain (the number may have changed)');
+        await expect(map.locator('.hmap-pos-t')).toHaveText('Location from research · medium certainty');
         const manual = map.locator('.hmap-man a');
         await expect(manual).toHaveText('Cadastral map, list 2 ↗');
         await expect(manual).toHaveAttribute('href', 'https://archiv.example.org/skica/belokamen');
@@ -408,7 +408,7 @@ test.describe('The house page', () => {
         await page.mouse.up();
         await map.locator('[data-hmap-act="cancel"]').click();
         await expect(pin).not.toHaveClass(/drag/);
-        await expect(map.locator('.hmap-pos-t')).toHaveText('Location uncertain (the number may have changed)');
+        await expect(map.locator('.hmap-pos-t')).toHaveText('Location from research · medium certainty');
         const houseData = () => page.evaluate(() => Object.values((window.Strom.DataManager.getData() as { houses?: Record<string, { location?: { lat: number; lng: number; how: string } }> }).houses ?? {}).map(h => h.location).filter(Boolean));
         expect(await houseData()).toEqual([]);
         // Move, drag 40 px right and 20 px down (a touch's pointer events alike), Save.
@@ -428,7 +428,7 @@ test.describe('The house page', () => {
         await expect.poll(() => houses.confirms).toEqual([{ house: KEY, what: 'location', lat: moved!.lat, lon: moved!.lng }]);
         // Undo: the research's point again.
         await page.evaluate(() => window.Strom.DataManager.undo());
-        await expect(map.locator('.hmap-pos-t')).toHaveText('Location uncertain (the number may have changed)');
+        await expect(map.locator('.hmap-pos-t')).toHaveText('Location from research · medium certainty');
         expect(await houseData()).toEqual([]);
     });
 });

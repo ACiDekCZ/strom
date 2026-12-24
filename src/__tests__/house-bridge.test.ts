@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     batchDoneHouse, clearHouseCaches, confirmHouse, fetchHouse, fetchHouses, houseCache, houseFeature, houseMaterialBody, houseStatus,
-    houseLocateNotFound, houseQueuePos, houseRequestBody, houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
+    houseLocateNotFound, houseLocationOk, housePointState, houseQueuePos, houseRequestBody, houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
     HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
     houseFamily, houseFamilyCount, houseFamilyFindReply, houseWindow, linkHouseResident, linkHouseSame, unlinkHouseRow, requestHouseExtend, requestHouseFamilyCheck,
@@ -532,6 +532,35 @@ describe('spec 145 T1: the look of a house', () => {
         const odd = sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, located: 'yes', look: 1 } })!;
         expect(odd.summary).not.toHaveProperty('located');
         expect(odd.summary).not.toHaveProperty('look');
+    });
+
+    it('1224: where a house stands – one rule: a person\'s point, not found, locationOk with its feature, the point read, located alone', () => {
+        const NEW = ['house', 'house.locate.notFound', 'house.locationOk'];
+        const of = (extra: Record<string, unknown>) => sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, ...extra } })!;
+        const at = (extra: Record<string, unknown>) => ({ lat: 49.6, lon: 15.2, confirmed: null, sources: [], ...extra });
+        const rough = of({ located: true, locationOk: false });
+        expect(rough.summary.locationOk).toBe(false);
+        expect(of({ locationOk: 'no' }).summary).not.toHaveProperty('locationOk');
+        expect(housePointState(of({ located: true, locationOk: true }), NEW, false, null)).toBe('exact');
+        expect(housePointState(rough, NEW, false, null)).toBe('rough');
+        expect(housePointState(of({ located: false, locationOk: false }), NEW, false, null)).toBe('none');
+        // A person's point of the tree wins over all of it.
+        expect(housePointState(rough, NEW, true, null)).toBe('exact');
+        expect(housePointState(of({ located: true, locate: 'notFound' }), NEW, true, null)).toBe('exact');
+        // Not found wins over a point the research has.
+        expect(housePointState(of({ located: true, locate: 'notFound' }), NEW, false, null)).toBe('rough');
+        expect(housePointState(of({ located: false, locate: 'notFound' }), NEW, false, null)).toBe('none');
+        // An older research: the field without the feature says nothing; the point as far as it was read, else as before.
+        expect(housePointState(rough, ['house'], false, null)).toBe('exact');
+        expect(housePointState(of({ located: true }), ['house'], false, at({ certainty: 'guess' }))).toBe('rough');
+        expect(housePointState(of({}), ['house'], false, at({ certainty: 'medium' }))).toBe('exact');
+        expect(housePointState(null, null, false, null)).toBe('none');
+        // The research's rule word for word: a person's, confirmed, high or medium.
+        expect(houseLocationOk(at({ certainty: 'high' }) as never)).toBe(true);
+        expect(houseLocationOk(at({ certainty: 'guess', confirmed: '2026-12-01' }) as never)).toBe(true);
+        expect(houseLocationOk(at({ certainty: 'guess', origin: 'user' }) as never)).toBe(true);
+        expect(houseLocationOk(at({ certainty: 'guess', origin: 'research' }) as never)).toBe(false);
+        expect(houseLocationOk(at({}) as never)).toBe(false);
     });
 
     it('A17: summary.lookImage read as a boolean, missing in an older research', () => {

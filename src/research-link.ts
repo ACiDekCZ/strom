@@ -4980,7 +4980,10 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink',
     // spec 145 T36: a row that is a person of the tree (`{person, same: true}`), its link undone (`{unlink: true}`) and
     // the research's candidates of a row off the tree (`candidates`, `link` of a holder or a resident).
-    'house.residentSame'] as const;
+    'house.residentSame',
+    // 1224: `summary.locationOk` in each row of `GET /houses` and in `GET /houses/<ref>`: the house's own point is
+    // exact enough (`houseLocationOk`'s rule); false with `located` = only the municipality's point or a guess.
+    'house.locationOk'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
