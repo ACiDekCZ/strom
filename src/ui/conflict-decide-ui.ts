@@ -1266,8 +1266,9 @@ export const conflictDecideMethods = uiModule({
      * control, else on the card.
      */
     refreshResearchConflictCards(conflictId?: string): void {
-        // The panel by the edit form's field shows the same state.
+        // The panel by the edit form's field shows the same state, and its row in Awaiting action (B091).
         this.refreshResearchConflictPanel();
+        if (conflictId) this.waitingConflictChanged(conflictId);
         const dialog = document.getElementById(DIALOG_ID);
         if (!dialog) return;
         const personId = dialog.dataset.person as PersonId | undefined;
@@ -1596,6 +1597,9 @@ export const conflictDecideMethods = uiModule({
             const decision = state.resolution || (state.take ? said(state.take === 'user' ? values.user : values.research) : '');
             this.showToast(k.alreadyDecided(decision), 6000);
             if (state.take === 'research') await this.researchConflictTaken(personId, c, values);
+        } else if (state?.kind === 'gone' && !this.researchConflictCardInSight(id)) {
+            // Asked from its row, which goes: said why.
+            this.showToast(strings.live.missingAsk.gone, 6000);
         } else if (state?.kind === 'error' && !this.researchConflictCardInSight(id)) {
             this.showToast(state.error === 'noEdit' ? k.noEdit : k.errToast, 6000,
                 { action: { label: k.show, run: () => this.showPersonResearchDialog(personId, { conflict: id }) } });

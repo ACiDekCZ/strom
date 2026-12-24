@@ -12,7 +12,7 @@
 
 import type { PersonId, ResearchHypothesis } from '../types.js';
 import type { LiveDirection, LiveStatus, LiveWaiting } from '../research-link.js';
-import { liveAnswered, researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
+import { liveAnswered, researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchConflictTake, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import type { DirectionMove } from '../research-directions.js';
 import type { DirectionStateDo, TaskOrderDo } from '../research-directions-write.js';
@@ -31,7 +31,9 @@ import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { VERIFY_TIMEOUT_MS } from '../research-verify.js';
 import { strings } from '../strings.js';
 import type { UIClass } from './index.js';
-import { el, setOverviewWindowDrawn, setWindowWaitingFocus, type LiveSession, type OverviewViewing } from './research-ui.js';
+import { isWaitingLink, type WaitingWay } from '../waiting-way.js';
+import type { ConflictRowAnswer, ConflictRowState } from './waiting-decide-ui.js';
+import { el, liveSession, researchSession, setOverviewWindowDrawn, setWindowWaitingFocus, type LiveSession, type OverviewViewing } from './research-ui.js';
 import { applyDirectionsWindowState, setQueueDirectionFilter } from './research-directions-ui.js';
 import { applyQueueFilterHandover } from './queue-filter-ui.js';
 import { applyWaitingFilterHandover } from './waiting-filter-ui.js';
@@ -137,6 +139,10 @@ export function gatedOverviewPort(port: OverviewWindowPort, closed: () => boolea
 
 /** How long an answer sent from the window waits for the main window's outcome. */
 export const OVERVIEW_ANSWER_WAIT_MS = 30_000;
+/** A decision that first asks a person in the main window (a pairing code, a deletion): their time too. */
+const CONFLICT_PERSON_WAIT_MS = 5 * 60_000;
+/** Conflicts whose decision from this window waits for the main window's outcome. */
+const deciding = new Set<string>();
 
 const ANSWER_OUTCOMES: ReadonlySet<string> = new Set<WaitingAnswerOutcome>(['saved', 'gone', 'changed', 'no-answer', 'busy', 'fail', 'skipped', 'unpaired', 'answered']);
 
@@ -656,7 +662,31 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             run('hypothesis-ask', { hypothesisId: h.id, do: what, ...(variant ? { variant } : {}) });
         },
         acceptHypothesisProposals(ids: readonly string[]): void { run('hypotheses-accept', { ids: [...ids] }); },
-        answerResearchTask(w: LiveWaiting): void { run('answer-task', { itemId: w.id }); },
+        // Where an item leads and how a conflict's row stands (B091): as the main window says; what shows there brings it forward.
+        waitingAnswerWay(w: LiveWaiting): WaitingWay | null { return extras().waitingWays?.[w.id] ?? null; },
+        waitingConflictRow(w: LiveWaiting): ConflictRowState | undefined {
+            return deciding.has(w.id) ? { busy: true } : extras().conflictRows?.[w.id];
+        },
+        answerResearchTask(this: UIClass, w: LiveWaiting): void {
+            const way = this.waitingAnswerWay(w);
+            run('answer-task', { itemId: w.id });
+            if (way && !isWaitingLink(way)) port.focusMain();
+        },
+        async decideWaitingConflict(this: UIClass, w: LiveWaiting, take: ResearchConflictTake): Promise<void> {
+            if (this.waitingConflictRow(w)?.busy) return;
+            const forward = extras().conflictRows?.[w.id]?.main === true;
+            deciding.add(w.id);
+            this.renderResearchOverview();
+            // A code, a confirmation or an edit to send shows there; so long as somebody reads it, its answer is waited for.
+            if (forward) port.focusMain();
+            const r = await port.ask('waiting-decide', { itemId: w.id, take }, forward ? CONFLICT_PERSON_WAIT_MS : OVERVIEW_ANSWER_WAIT_MS);
+            deciding.delete(w.id);
+            const a = r && typeof r === 'object' && typeof (r as ConflictRowAnswer).said === 'string' ? r as ConflictRowAnswer : null;
+            if (a?.gone) for (const s of new Set([liveSession(), researchSession()])) if (s) s.waiting = s.waiting.filter(x => x.id !== w.id);
+            this.renderResearchOverview();
+            const said = a ? a.said : strings.busy.mainWindowSilent;
+            if (said) this.showToast(said, 6000, a?.gone ? { action: { label: strings.conflict.show, run: () => port.focusMain() } } : {});
+        },
         // A transcript the agent proposed (spec 175 K2.1): this window has no tree; the main window opens the source.
         waitingProposalButton(s: LiveSession | null, w: LiveWaiting, cls: string): HTMLButtonElement | null {
             if (!w.proposalSource || !s || s.ended) return null;

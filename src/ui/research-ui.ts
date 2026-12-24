@@ -64,7 +64,7 @@ import {
     decideResearchOpen, stabilizeIds, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
     sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
-    parseSendBridge, sanitizeSyncReply, researchSchemeUrl, researchTaskRef,
+    parseSendBridge, sanitizeSyncReply, researchSchemeUrl, researchConflictRef, researchTaskRef,
     ResearchLinkAction, ResearchLinkParams, LiveBridgeUrls, LiveStatus, LiveChange, LiveWorker, LiveWaiting,
     LiveQueueItem, LiveSpend, LiveIntake, LiveDirection, LiveBusy, LiveRunWire, LiveRunEnded, LiveRunLimits, LiveAgent, LiveWork, ResearchCaps, BrowserInfo, LiveOffLine, LiveBooks, ResearchHeaderInfo, ExportXrefs, ResearchAccepts, statusAgentless,
     LiveQueueCounts, QUEUE_PAGE_FEATURE, QUEUE_SEARCH_FEATURE, type QueueTaskKind,
@@ -183,6 +183,8 @@ import { deviceClient, type DeviceClient } from '../device-client.js';
 import { otherDeviceWords, sendSourceWords } from '../conflict-devices.js';
 import { importAskWho } from '../research-import-ask.js';
 import { missingAskWho } from './waiting-missing-ui.js';
+import { storyWaitingTarget, storyWithDraft } from './story-compare-ui.js';
+import { isWaitingLink, waitingWay, type WaitingWay } from '../waiting-way.js';
 import { noteLastFollowed } from '../live-last-followed.js';
 
 /** What a research open needs to know from the file (or the bridge). */
@@ -4412,7 +4414,7 @@ export const researchUiMethods = uiModule({
         s.working = withFamilyPersons(status.working, s.bridge);
         s.features = status.features;
         s.accepts = status.accepts;
-        s.waiting = this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting))))));
+        s.waiting = this.withoutConflictAnswers(this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting)))))));
         // A task new since the overview opened unfolds as it does while following (the first answer is no news).
         const fresh = status.waiting.filter(w => !s.seenWaiting.has(w.id));
         for (const w of fresh) s.seenWaiting.add(w.id);
@@ -4521,45 +4523,63 @@ export const researchUiMethods = uiModule({
         }, FOLLOW_HIGHLIGHT_MS);
     },
 
-    /** "Answer (research)" at a waiting task: that task in the research, else the research itself. */
-    answerResearchTask(w: LiveWaiting): void {
-        // A story's new version: the research shows both and asks (take it is the default).
-        if (w.kind === 'story' && w.person) {
-            const url = this.activeResearchLink('story', { person: w.person, ...(w.partner ? { partner: w.partner } : {}) })
-                ?? this.activeResearchLink('open');
-            if (url) this.launchResearchLink(url);
-            return;
-        }
-        // A house's story (spec 145 T4): its page at the story.
-        if (w.kind === 'houseStory') { this.openHouseStoryWaiting(w); return; }
-        // A question about a send of the app (1127): answered in the overview's row, through the bridge.
-        if (w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing') { this.showOverviewWaitingItem(w.id); return; }
-        // An archive's question: the research asks it there (an older research only opens).
-        if (w.kind === 'permission' && w.host) {
-            const url = this.activeResearchLink('archive', { host: w.host }) ?? this.activeResearchLink('open');
-            if (url) this.launchResearchLink(url);
-            return;
-        }
-        const task = researchTaskRef(w.id);
-        const url = (task ? this.activeResearchLink('task', { task }) : null) ?? this.activeResearchLink('open');
-        if (url) this.launchResearchLink(url);
-    },
-
     /**
-     * "Answer (research)" at this item stays in the app (1208): a send's question in the overview's row, a house's
-     * story on its page; everything else goes by a research link to its terminal.
+     * Where a waiting item's main button leads (`waiting-way.ts`): done in the app where it can be, else the
+     * research's link to exactly that item; null: nothing leads there, no button (B091: never the research's menu).
      */
-    researchTaskAnswersInApp(w: LiveWaiting): boolean {
-        if (w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing') return true;
-        return w.kind === 'houseStory' && !!w.house && !!this.treeHouseOf(w.house);
+    waitingAnswerWay(w: LiveWaiting): WaitingWay | null {
+        return waitingWay(w, {
+            link: (a) => this.researchLinkAvailable(a),
+            story: (x) => {
+                const target = storyWaitingTarget(x);
+                return !!target && !!storyWithDraft(target);
+            },
+            house: (x) => !!x.house && !!this.treeHouseOf(x.house),
+            places: () => this.waitingPlacesAccess().canAnswer,
+            row: () => {
+                const s = liveSession();
+                return !!s && !s.ended && this.canExpandLivePanel();
+            },
+            card: (x) => (x.kind === 'hypothesis' ? !!this.waitingHypothesisPerson(x) : !!this.waitingConflictInTree(x)),
+            decide: () => this.researchDecideMode('conflict'),
+        });
     },
 
-    /** "Answer (research)" can be offered at this waiting item (a link the research takes leads there). */
+    /** The item's main button: what its way (waitingAnswerWay) does. */
+    answerResearchTask(w: LiveWaiting): void {
+        const way = this.waitingAnswerWay(w);
+        if (!way) return;
+        if (isWaitingLink(way)) {
+            const url = this.activeResearchLink(way.link, way.params);
+            if (url) this.launchResearchLink(url);
+            return;
+        }
+        if (way === 'compare') {
+            const target = storyWaitingTarget(w);
+            if (target) this.showStoryCompare(target);
+        } else if (way === 'house') this.openHouseStoryWaiting(w);
+        else if (way === 'places') this.showWaitingPlaces(w.place ?? w.id);
+        else if (way === 'row') this.showOverviewWaitingItem(w.id);
+        else if (w.kind === 'hypothesis') {
+            const personId = this.waitingHypothesisPerson(w);
+            if (personId) this.showPersonResearchDialog(personId, { hypo: { id: w.id } });
+        } else {
+            // A conflict: its card at the person (both choices with the reason), else its row in the overview.
+            const at = this.waitingConflictInTree(w);
+            if (at) this.showPersonResearchDialog(at.personId, { conflict: researchConflictRef(at.c.id) ?? w.id });
+            else this.showOverviewWaitingItem(w.id);
+        }
+    },
+
+    /** The item's main button stays in the app (1208); a research link opens the research's terminal. */
+    researchTaskAnswersInApp(w: LiveWaiting): boolean {
+        const way = this.waitingAnswerWay(w);
+        return !!way && !isWaitingLink(way);
+    },
+
+    /** The item has a main button here. */
     canAnswerResearchWaiting(w: LiveWaiting): boolean {
-        // A file of a book's inbox set aside is answered through the bridge, in its row (never in the research's terminal).
-        if (w.kind === 'aside') return false;
-        if (this.researchLinkAvailable('open')) return true;
-        return w.kind === 'permission' ? this.researchLinkAvailable('archive') : this.researchLinkAvailable('task');
+        return this.waitingAnswerWay(w) !== null;
     },
 
     /** Tree menu "Send changes to the research": one click when the research handles it, else the way there. */
@@ -5573,7 +5593,7 @@ export const researchUiMethods = uiModule({
         s.features = status.features;
         s.accepts = status.accepts;
         // A row moved by a write the research has not reported yet stays where it was moved.
-        s.waiting = this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting))))));
+        s.waiting = this.withoutConflictAnswers(this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting)))))));
         // A task that was not there before unfolds "Waiting for you" (its phase and its group;
         // the section is expanded by default). Collapsed or hidden by the user, nothing opens:
         // the heading counts it as new, and expanding it later opens what came meanwhile.
@@ -6082,7 +6102,7 @@ export const researchUiMethods = uiModule({
                 if (at) text.appendChild(at);
                 const whyStory = waitingWhyEl(w);
                 if (whyStory) text.appendChild(whyStory);
-                li.append(text, compare);
+                li.append(text, ...(compare ? [compare] : []));
                 return li;
             }
             if (w.kind === 'houseStory') {
@@ -6090,7 +6110,7 @@ export const researchUiMethods = uiModule({
                 const open = this.appendHouseStoryWaiting(text, w);
                 const at = timeEl(w.at, 'ago');
                 if (at) text.appendChild(at);
-                li.append(text, open);
+                li.append(text, ...(open ? [open] : []));
                 return li;
             }
             if (w.kind === 'import' || w.deletedAsk || w.missingAsk) {
@@ -6163,12 +6183,17 @@ export const researchUiMethods = uiModule({
                 // A hypothesis: decided in its card (or in the overview's row), "More ›" leads there.
                 const personId = this.waitingHypothesisPerson(w);
                 if (personId) li.appendChild(this.waitingHypothesisMoreEl(w.id, personId, 'panel'));
-            } else if ((answerable || waitingFocusIds().has(w.id)) && this.canAnswerResearchWaiting(w)) {
-                // Not following, the rows the card's ! lit (1208): the research at the task, only by this button.
-                const answer = setResearchActionLabel(el('button', 'live-waiting-answer'), r.answer, researchLinkMark('task'));
-                answer.type = 'button';
-                answer.onclick = () => this.answerResearchTask(w);
-                li.appendChild(answer);
+            } else if (answerable || waitingFocusIds().has(w.id)) {
+                // Not following, the rows the card's ! lit (1208): the item in the research, only by this button.
+                const way = this.waitingAnswerWay(w);
+                if (way === 'choice') {
+                    // A conflict of an edit made here (B091): both sides and the two choices under the text.
+                    li.classList.add('has-choice');
+                    text.appendChild(this.waitingConflictChoiceEl(w, { sides: true }));
+                } else {
+                    const answer = this.waitingWayButton(w, way);
+                    if (answer) li.appendChild(answer);
+                }
             }
             return li;
         };

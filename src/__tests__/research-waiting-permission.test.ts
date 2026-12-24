@@ -130,23 +130,18 @@ describe('"Answer ↗" at an archive\'s question', () => {
         expect(opened).toEqual([`strom-research://archive?tree=${TREE}&host=archive.example.org`]);
     });
 
-    it('opens the research when it does not take archive links', () => {
-        const { ui: u, opened } = ui(['open', 'task']);
-        u.answerResearchTask(archive);
-        expect(opened).toEqual([`strom-research://open?tree=${TREE}`]);
+    it('has no button when the research takes no archive links, nor a takeover: never the research\'s menu (B091)', () => {
+        for (const [item, links] of [[archive, ['open', 'task']], [takeover, ['open', 'task', 'archive']]] as const) {
+            const { ui: u, opened } = ui([...links]);
+            expect(u.canAnswerResearchWaiting(item)).toBe(false);
+            u.answerResearchTask(item);
+            expect(opened).toEqual([]);
+        }
     });
 
-    it('opens the research for a takeover', () => {
-        const { ui: u, opened } = ui(['open', 'task', 'archive']);
-        u.answerResearchTask(takeover);
-        expect(opened).toEqual([`strom-research://open?tree=${TREE}`]);
-    });
-
-    it('is offered when the archive link or the open link is there', () => {
+    it('is offered only with the link to exactly that question', () => {
         expect(ui(['archive']).ui.canAnswerResearchWaiting(archive)).toBe(true);
-        expect(ui(['open']).ui.canAnswerResearchWaiting(archive)).toBe(true);
-        expect(ui(['task']).ui.canAnswerResearchWaiting(archive)).toBe(false);
-        expect(ui(['task']).ui.canAnswerResearchWaiting(takeover)).toBe(true);
-        expect(ui(['archive']).ui.canAnswerResearchWaiting(takeover)).toBe(false);
+        expect(ui(['open']).ui.canAnswerResearchWaiting(archive)).toBe(false);
+        expect(ui(['open', 'task', 'archive']).ui.canAnswerResearchWaiting(takeover)).toBe(false);
     });
 });

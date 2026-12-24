@@ -165,7 +165,7 @@ export const storyCompareMethods = uiModule({
     },
 
     /** Its row's text and "House čp. N ›" to the house page at its story (the research's terminal without the house). */
-    appendHouseStoryWaiting(text: HTMLElement, w: LiveWaiting): HTMLButtonElement {
+    appendHouseStoryWaiting(text: HTMLElement, w: LiveWaiting): HTMLButtonElement | null {
         text.textContent = '';
         const what = document.createElement('span');
         what.className = 'live-waiting-what';
@@ -178,7 +178,9 @@ export const storyCompareMethods = uiModule({
     },
 
     /** "House čp. N ›" to the house page at its story (the research's terminal without the house). */
-    houseStoryOpenButton(w: LiveWaiting): HTMLButtonElement {
+    houseStoryOpenButton(w: LiveWaiting): HTMLButtonElement | null {
+        const way = this.waitingAnswerWay(w);
+        if (way !== 'house') return this.waitingWayButton(w, way);
         const house = w.house ? this.treeHouseOf(w.house) : null;
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -189,14 +191,10 @@ export const storyCompareMethods = uiModule({
         return btn;
     },
 
-    /** The house's page at its story; without the house in the tree, the research's own way. */
+    /** The house's page at its story (without the house in the tree the button is the research's link: houseStoryOpenButton). */
     openHouseStoryWaiting(w: LiveWaiting): void {
         const house = w.house ? this.treeHouseOf(w.house) : null;
-        if (!house) {
-            const url = this.activeResearchLink('open');
-            if (url) this.launchResearchLink(url);
-            return;
-        }
+        if (!house) return;
         if (this.houseOpenMain()) { this.openHouse(house.id); return; }
         this.openHousePage(house.id, undefined, { section: 'story' });
     },
@@ -206,7 +204,7 @@ export const storyCompareMethods = uiModule({
      * (each name shows the person in the tree) and "Compare" — the comparison
      * here in the app; without the story in the tree, the research's own way.
      */
-    appendStoryWaiting(text: HTMLElement, w: LiveWaiting, show: (id: PersonId) => void): HTMLButtonElement {
+    appendStoryWaiting(text: HTMLElement, w: LiveWaiting, show: (id: PersonId) => void): HTMLButtonElement | null {
         const L = strings.story;
         text.textContent = '';
         const what = document.createElement('span');
@@ -221,18 +219,16 @@ export const storyCompareMethods = uiModule({
         return this.storyCompareButton(w);
     },
 
-    /** "Compare": the comparison here in the app; without the story in the tree, the research's own way. */
-    storyCompareButton(w: LiveWaiting): HTMLButtonElement {
+    /** "Compare": the comparison here in the app; without the story in the tree, the research's link to it (null: neither). */
+    storyCompareButton(w: LiveWaiting): HTMLButtonElement | null {
+        const way = this.waitingAnswerWay(w);
+        if (way !== 'compare') return this.waitingWayButton(w, way);
         const L = strings.story;
         const compare = document.createElement('button');
         compare.type = 'button';
         compare.className = 'live-waiting-answer';
         compare.textContent = L.compare;
-        compare.onclick = () => {
-            const target = storyWaitingTarget(w);
-            if (target && storyWithDraft(target)) this.showStoryCompare(target);
-            else this.answerResearchTask(w);
-        };
+        compare.onclick = () => this.answerResearchTask(w);
         return compare;
     },
 

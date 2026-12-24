@@ -26,6 +26,7 @@ import { shiftHeld } from './busy.js';
 import type { ToastWorkEnd } from './toast.js';
 import { WAITING_ROWS_SCOPE } from './waiting-row-notes.js';
 import { el, liveSession, LiveSession, researchSession } from './research-ui.js';
+import { isWaitingLink } from '../waiting-way.js';
 import { rangesWhole } from './ranges-whole.js';
 import { UploadNumbers, UploadOutcome, WaitingImagesUpload } from './waiting-images-upload.js';
 import type { AnswerNowButton } from './waiting-answer-now-ui.js';
@@ -623,11 +624,8 @@ export const waitingTaskMethods = uiModule({
                 return action ? { go: () => action.click(), terminal: action.classList.contains('is-terminal') } : null;
             }
         }
-        if (w.kind === 'place' && this.waitingPlacesAccess().canAnswer) return { go: () => this.showWaitingPlaces(w.place ?? w.id), terminal: false };
-        // A file of a book's inbox set aside: decided in the overview's row.
-        if (w.kind === 'aside') return s && !s.ended && this.canExpandLivePanel() ? { go: () => this.showOverviewWaitingItem(w.id), terminal: false } : null;
-        if (this.canAnswerResearchWaiting(w)) return { go: () => this.answerResearchTask(w), terminal: !this.researchTaskAnswersInApp(w) };
-        return null;
+        const way = this.waitingAnswerWay(w);
+        return way ? { go: () => this.answerResearchTask(w), terminal: isWaitingLink(way) } : null;
     },
 
     /**
@@ -675,20 +673,8 @@ export const waitingTaskMethods = uiModule({
             // The showcase (spec 143 K4.1): the answer greyed, a click says why.
             return inShowcase() ? markShowcaseOff(place, 'none') : place;
         }
-        if (w.kind === 'aside') {
-            // A file of a book's inbox set aside: decided in the overview's row (it opens there).
-            if (!s || s.ended || !this.canExpandLivePanel()) return null;
-            const open = el('button', 'live-waiting-answer', strings.live.aside.panelOpen);
-            open.type = 'button';
-            open.dataset.action = 'aside-open';
-            open.onclick = () => this.showOverviewWaitingItem(w.id);
-            return open;
-        }
-        if (!this.canAnswerResearchWaiting(w)) return null;
-        const answer = setResearchActionLabel(el('button', 'live-waiting-answer'), strings.research.answer, researchLinkMark('task'));
-        answer.type = 'button';
-        answer.onclick = () => this.answerResearchTask(w);
-        return answer;
+        const way = this.waitingAnswerWay(w);
+        return way === 'choice' ? this.waitingConflictChoiceEl(w, { sides: true }) : this.waitingWayButton(w, way);
     },
 
     /**

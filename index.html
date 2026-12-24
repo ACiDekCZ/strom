@@ -29570,6 +29570,21 @@
             border-radius: 8px; background: color-mix(in srgb, var(--primary-soft) 92%, transparent); color: var(--primary-dark);
             font-size: 13px; font-weight: 600; text-align: center; pointer-events: none;
         }
+        /* A conflict's two choices in its row (B091): the same element in the overview, the panel and the Table view's bubble. */
+        .waiting-choice { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 4px 4px 8px; }
+        .live-waiting-text > .waiting-choice { padding: 6px 0 2px; }
+        .waiting-choice__sides { font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .waiting-choice__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .waiting-choice__acts > .waiting-choice__btn { max-width: 100%; min-height: 30px; white-space: normal; text-align: center; border-color: var(--primary); color: var(--primary-dark); font-weight: 600; }
+        .waiting-choice__btn[aria-disabled="true"], .waiting-choice__retry[aria-disabled="true"] { opacity: .55; cursor: default; }
+        .waiting-choice__error { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--danger, var(--text)); overflow-wrap: anywhere; }
+        .waiting-choice__error .waiting-choice__retry { padding: 0; font-size: 12.5px; font-weight: 600; }
+        @media (pointer: coarse) {
+            .waiting-choice__acts > .waiting-choice__btn, .waiting-choice__error .waiting-choice__retry { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .waiting-choice__acts > .waiting-choice__btn { flex: 1 1 100%; min-height: 44px; font-size: 14px; }
+        }
         /* The small panel's one action of such an item: outlined, 28px; through the bridge green, into the terminal grey with its mark. */
         .live-waiting-answer.waiting-panel-action {
             display: inline-flex; align-items: center; gap: 4px; min-height: 28px; box-sizing: border-box; padding: 0 9px;

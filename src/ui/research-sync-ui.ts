@@ -37,7 +37,7 @@ import { HypothesisPick, hypothesisPickable } from '../research-hypothesis-pick.
 import { formatLiveClock } from '../live-time.js';
 import { PhoneSummary } from '../phone.js';
 import { localNetworkDenied } from '../local-network.js';
-import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askOnce, statusBusyOf, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
+import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askOnce, bridgeAlive, statusBusyOf, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
 import { completeStatus, statusAskUrl } from '../status-parts.js';
 import { currentAppBrowser } from '../research-transfer.js';
 import { isTreeStale } from '../tab-sync.js';
@@ -514,6 +514,9 @@ export function researchStatusNow(researchId: string): LiveStatus | null {
 
 /** How fresh a failed ask must be to call the bridge down (waiting buttons §3.1). */
 const BRIDGE_DOWN_FRESH_MS = 30_000;
+
+/** A bridge long at work on its status counts as busy at least this long after an ask. */
+const COUNTING_RETRY_MS = 30_000;
 
 /** How a research not reached is named on its marks: busy working its state out, else not running. */
 function bridgeDownWord(researchId: string): string {
@@ -1547,7 +1550,15 @@ export const researchSyncMethods = uiModule({
                     downSince: prev?.downSince || Date.now(), busyUntil: until, busy: true, why: '' });
                 return null;
             }
-            if (tally.hung) why = 'hung';
+            if (tally.hung) {
+                // Its process answers, only its status takes long: busy, asked again — "strom live stop" would end its work (B091).
+                if (!researchDevice() && await bridgeAlive(bridge.base)) {
+                    runtime.set(researchId, { up: false, checkedAt: Date.now(), status: null, blocked: false,
+                        downSince: prev?.downSince || Date.now(), busyUntil: Date.now() + COUNTING_RETRY_MS, busy: true, why: '' });
+                    return null;
+                }
+                why = 'hung';
+            }
             // An address of another research (the port went to another tree's bridge): not ours.
             if (status && status.treeId !== researchId) { status = null; why = 'refused'; }
             const downSince = status ? 0 : (prev?.up || !prev?.downSince ? Date.now() : prev.downSince);

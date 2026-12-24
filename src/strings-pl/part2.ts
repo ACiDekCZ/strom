@@ -489,7 +489,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         waitThenLoadSub: 'Po potwierdzeniu w badaniu zostanie wczytana nowa wersja.',
         stateBridgeDown: 'Badanie nie działa',
         stateBusy: 'Badanie jest zajęte',
-        busySub: 'Ustala swój stan; status pojawi się za chwilę.',
+        busySub: 'Ustala swój stan; za chwilę nastąpi kolejna próba.',
         stateSlow: 'Badanie odpowiada powoli',
         slowSub: 'Jego most działa, ale odpowiedź trwa dłużej niż zwykle. Zmiany zostają tutaj; status pojawi się, gdy odpowie.',
         stateBlocked: 'Przeglądarka nie dopuszcza aplikacji do badania',

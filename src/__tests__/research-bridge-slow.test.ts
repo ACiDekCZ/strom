@@ -72,6 +72,8 @@ describe('askResearchBridge: slow is not stuck', () => {
     /** How the fake bridge answers the next asks: in ms with a head, never, refused, or a code. */
     let mode: { kind: 'answer'; ms: number; head: string } | { kind: 'hang' } | { kind: 'refused' } | { kind: 'code'; code: number } | { kind: 'busy' };
     let asks: number;
+    /** The bridge's process answers at its root (its status may still take long). */
+    let rootAnswers = false;
 
     beforeAll(async () => {
         const { researchUiMethods } = await import('../ui/research-ui.js') as unknown as { researchUiMethods: Record<string, unknown> };
@@ -90,8 +92,11 @@ describe('askResearchBridge: slow is not stuck', () => {
             get length() { return store.size; },
         });
         asks = 0;
+        rootAnswers = false;
         mode = { kind: 'answer', ms: 0, head: 'a1' };
-        vi.stubGlobal('fetch', (_url: string, init: { signal?: AbortSignal }) => {
+        vi.stubGlobal('fetch', (url: string, init: { signal?: AbortSignal }) => {
+            // The bridge's root (its process alone, no state): asked only once its status did not come three times.
+            if (new URL(String(url)).pathname === '/') return rootAnswers ? Promise.resolve(new Response('')) : Promise.reject(new TypeError('Failed to fetch'));
             asks++;
             const m = mode;
             if (m.kind === 'refused') return Promise.reject(new TypeError('Failed to fetch'));
@@ -176,6 +181,22 @@ describe('askResearchBridge: slow is not stuck', () => {
         mode = { kind: 'hang' };
         await ask(u, BRIDGE_ANSWER_MS + 1000);
         expect(u.researchBridgeAnswer(TREE)?.up).toBe(true);
+    });
+
+    it('a bridge whose process answers while its status does not come: busy and asked again, never "strom live stop" (B091)', async () => {
+        const u = ui();
+        await ask(u, 3000, 10);
+        mode = { kind: 'hang' };
+        rootAnswers = true;
+        for (let i = 0; i < HUNG_AFTER_TIMEOUTS + 1; i++) await ask(u, BRIDGE_ANSWER_MS + 1000);
+        expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: false, why: '', busy: true });
+        const note = u.researchConnectionNote(TREE);
+        expect(note).toMatchObject({ title: strings.sync.stateBusy, sub: strings.sync.busySub, warn: false });
+        expect(note?.sub).not.toContain('strom live stop');
+        // Its process gone quiet too: not responding, as before.
+        rootAnswers = false;
+        await ask(u, BRIDGE_ANSWER_MS + 1000);
+        expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: false, why: 'hung' });
     });
 
     it('quick callers do not count as timeouts: only the bridge\'s own ask does', async () => {

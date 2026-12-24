@@ -26,7 +26,9 @@ import type { WaitingScope } from '../research-waiting.js';
 import type { TreeId } from '../types.js';
 import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
 import type { LiveSession, OverviewViewing } from '../ui/research-ui.js';
-import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, researchBranchRef, type QueueTaskKind, type ResearchLinkAction } from '../research-link.js';
+import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, researchBranchRef, type QueueTaskKind, type ResearchConflictTake, type ResearchLinkAction } from '../research-link.js';
+import type { WaitingWay } from '../waiting-way.js';
+import type { ConflictRowState } from '../ui/waiting-decide-ui.js';
 import type { AsideDo } from '../research-aside.js';
 import { deletedAskAnswer } from '../research-deleted-ask.js';
 import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-write.js';
@@ -98,6 +100,10 @@ export interface OverviewSuggestState {
 
 /** What the overview shows that only the main window knows. */
 export interface OverviewExtras {
+    /** Where each waiting item's main button leads, as the main window (its tree, its bridge) has it (B091; absent: nowhere). */
+    waitingWays?: Record<string, WaitingWay>;
+    /** What a conflict's row says of its decision, by item (being written, not gone through). */
+    conflictRows?: Record<string, ConflictRowState>;
     /** The switch that turns the research on and off (researchLiveState); null: none here. */
     liveSwitch: { on: boolean; pending: 'starting' | 'stopping' | null; canStart: boolean; canStop: boolean; ended: 'stopped' | 'idle' | null; note: { text: string; command?: string } | null } | null;
     /** An archive, or a research waiting for its agent: nobody to follow. */
@@ -528,6 +534,11 @@ export type OverviewAction =
     | { action: 'hypotheses-accept'; args: { ids: string[] } }
     /** "Answer (research)" at an item: its task, story or archive in the research. */
     | { action: 'answer-task'; args: { itemId: string } }
+    /**
+     * A conflict decided in its row (B091): written by the main window through its bridge, answered with how it ended
+     * (ConflictRowAnswer), said by this window.
+     */
+    | { action: 'waiting-decide'; args: { itemId: string; take: ResearchConflictTake } }
     /** "Decide at the source" of a transcript the agent proposed (spec 175 K2.1): the source opened in the main window. */
     | { action: 'waiting-proposal'; args: { itemId: string } }
     /** A link into the research (its mark as today): built and launched by the main window for its open tree. */
@@ -587,7 +598,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'suggest-create', 'suggest-close', 'suggest-reopen', 'suggest-edit', 'suggest-all', 'suggest-toggle', 'suggest-closed-toggle',
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
-    'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-proposal', 'research-link',
+    'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-decide', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'show-branch', 'agent-task', 'agent-task-changes',
     'review',
 ] as const satisfies readonly OverviewActionId[];
@@ -793,6 +804,8 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             if (day === '' || (a.change !== undefined && (a.change !== true || !day))) return null;
             return { action, args: { itemId: a.itemId, ...(day ? { day } : {}), ...(a.change === true ? { change: true as const } : {}) } };
         }
+        case 'waiting-decide':
+            return str(a.itemId) && (a.take === 'user' || a.take === 'research') ? { action, args: { itemId: a.itemId, take: a.take } } : null;
         case 'waiting-unsent':
         case 'waiting-retry':
         case 'waiting-agent-retry':

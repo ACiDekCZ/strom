@@ -11,6 +11,9 @@ import { storedResearchBridge } from '../research-device.js';
 import { TreeManager } from '../tree-manager.js';
 import type { PersonId, TreeId } from '../types.js';
 import { DIARY_SEARCH_FEATURE, LOG_SINCE_FEATURE, researchTaskRef, type ResearchLinkParams } from '../research-link.js';
+import { strings } from '../strings.js';
+import type { WaitingWay } from '../waiting-way.js';
+import type { ConflictRowState } from './waiting-decide-ui.js';
 import { PEOPLE_SEARCH_FEATURE } from '../device/device-research-data.js';
 import { fetchWholeSearch, type WholeResult } from '../research-diary-search.js';
 import { waitingFileWritable } from '../research-waiting-write.js';
@@ -218,6 +221,17 @@ export const overviewWindowMethods = uiModule({
                 if (read) void this.agentTasksKnown().then(list => { if (list && list !== known) overviewChanged(); });
             }
         }
+        // Where each waiting item's button leads and what a conflict's row says (B091): the window has no tree and no bridge.
+        const ways: Record<string, WaitingWay> = {};
+        const rows: Record<string, ConflictRowState> = {};
+        for (const w of windowSession()?.s.waiting ?? []) {
+            const way = this.waitingAnswerWay(w);
+            if (way) ways[w.id] = way;
+            const row = way === 'choice' ? this.waitingConflictRow(w) : undefined;
+            if (row) rows[w.id] = row;
+        }
+        extras.waitingWays = ways;
+        if (Object.keys(rows).length) extras.conflictRows = rows;
         // What the evidence pill lights up in the tree here (the window's rows say it).
         extras.highlight = this.evidenceHighlightNow();
         // The run followed only with runs (spec 126 U10 §7): the state of before otherwise.
@@ -576,6 +590,10 @@ export const overviewWindowMethods = uiModule({
                 if (!w) return false;
                 this.answerResearchTask(w);
                 return true;
+            }
+            case 'waiting-decide': {
+                const w = item(a.args.itemId);
+                return w?.conflict ? this.decideWaitingConflictFor(w, a.args.take) : { ok: false, gone: true, said: strings.live.missingAsk.gone };
             }
             case 'waiting-proposal': {
                 // The source shown here; another tree shown or the source gone: as "Answer" before.

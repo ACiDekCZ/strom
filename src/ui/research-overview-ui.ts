@@ -114,6 +114,7 @@ import { markShowcaseOff, sampleNoteEl, showcaseDayText, showcaseItemActions, re
 import { houseLabel } from '../houses.js';
 import { importAskWho } from '../research-import-ask.js';
 import { missingAskNames, missingAskWho } from './waiting-missing-ui.js';
+import { isWaitingLink } from '../waiting-way.js';
 import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
@@ -3115,6 +3116,8 @@ export const researchOverviewMethods = uiModule({
             }
         };
         li.appendChild(row);
+        // A conflict of an edit made in the app (B091): decided right in its row, open or not.
+        if (w.kind === 'conflict' && this.waitingAnswerWay(w) === 'choice') li.appendChild(this.waitingConflictChoiceEl(w, { sides: !w.conflict?.values }));
         // Refused (§7): back where it was, tinted until the next action in it or 10 s, its sentence with Try again.
         if (note?.kind === 'refused') {
             if (note.tint) li.classList.add('is-refused');
@@ -3235,16 +3238,14 @@ export const researchOverviewMethods = uiModule({
                 meta.appendChild(who);
                 detail.appendChild(meta);
             }
-            const actions = el('div', 'research-overview__waiting-actions');
-            actions.appendChild(this.storyCompareButton(w));
-            detail.appendChild(actions);
+            const compare = this.storyCompareButton(w);
+            if (compare) detail.appendChild(el('div', 'research-overview__waiting-actions')).appendChild(compare);
             return detail;
         }
         if (w.kind === 'houseStory') {
             // A house's story (spec 145 T4; its text stands in the row): "House čp. N ›" to its page at the story.
-            const actions = el('div', 'research-overview__waiting-actions');
-            actions.appendChild(this.houseStoryOpenButton(w));
-            detail.appendChild(actions);
+            const open = this.houseStoryOpenButton(w);
+            if (open) detail.appendChild(el('div', 'research-overview__waiting-actions')).appendChild(open);
             return detail;
         }
         if (w.kind === 'branch') {
@@ -3420,7 +3421,8 @@ export const researchOverviewMethods = uiModule({
         }
         if (actions.childElementCount > 0) detail.appendChild(actions);
         if (hint) detail.appendChild(el('p', 'research-overview__waiting-hint', L.waitingAnswerHint));
-        if (mode === 'sheet') detail.appendChild(el('div', 'research-overview__muted', L.answerOnComputer));
+        // Answered here (B091): nothing sends anyone to the computer.
+        if (mode === 'sheet' && !this.researchTaskAnswersInApp(w)) detail.appendChild(el('div', 'research-overview__muted', L.answerOnComputer));
         return detail;
     },
 
@@ -4014,11 +4016,15 @@ export const researchOverviewMethods = uiModule({
         } else {
             appendUnsent();
         }
-        if (mode === 'sheet' || !this.canAnswerResearchWaiting(w)) return false;
-        const btn = setResearchActionLabel(el('button', 'live-waiting-answer research-overview__waiting-action'), strings.research.answer, researchLinkMark('task'));
-        btn.type = 'button';
-        btn.dataset.action = 'answer';
-        btn.onclick = () => this.answerResearchTask(w);
+        // A conflict's two choices stand in its row; a phone has the ways that stay in the app, no link to a terminal.
+        const way = this.waitingAnswerWay(w);
+        if (mode === 'sheet' && isWaitingLink(way)) return false;
+        const btn = way === 'row' ? null : this.waitingWayButton(w, way, 'live-waiting-answer research-overview__waiting-action');
+        if (!btn) return false;
+        btn.onclick = () => {
+            if (mode === 'sheet') this.closeResearchOverview();
+            this.answerResearchTask(w);
+        };
         host.appendChild(btn);
         return false;
     },

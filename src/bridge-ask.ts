@@ -28,6 +28,35 @@ export function tallyBridgeAsk(strikes: number, outcome: BridgeAskOutcome): { st
     return { strikes: now, hung, keepLast: !hung };
 }
 
+/** How long the bridge's root has to answer: it computes nothing. */
+const ROOT_ANSWER_MS = 4000;
+
+/**
+ * A bridge whose status does not come: does its process answer at all? Its root
+ * needs no state, so any answer there (also 4xx, an opaque one) means it only
+ * works long on its status: busy, not stuck, and never told to be ended (B091).
+ */
+export async function bridgeAlive(base: string): Promise<boolean> {
+    let root: string;
+    try {
+        const url = new URL(base);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+        root = `${url.origin}/`;
+    } catch {
+        return false;
+    }
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ROOT_ANSWER_MS);
+    try {
+        await fetch(root, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ctl.signal });
+        return true;
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 const flights = new Map<string, Promise<unknown>>();
 
 /** One ask per key at a time: while one is on its way, a later caller gets that one. */

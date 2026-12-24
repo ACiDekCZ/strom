@@ -26,7 +26,7 @@ vi.mock('../device/device-connection', () => ({
 import {
     sanitizeGlance, sanitizeFinds, sanitizePeopleHits, sanitizeResearchState, deviceResearchFeatures, findsPath, peopleQueryOk,
     searchPeople, readGlance, readFinds, readDeviceResearch, heldResearchState, keepResearchState, watchDeviceResearch,
-    readAnsweredQueue, sanitizeAnsweredQueue, readWaitingMoves,
+    readAnsweredQueue, sanitizeAnsweredQueue, readWaitingParts,
     PEOPLE_SEARCH_MAX, type DeviceResearchState,
 } from '../device/device-research-data';
 import {
@@ -125,7 +125,7 @@ describe('device research data: features', () => {
 
     it('a child\'s move with hypothesis.move and waiting.groups, tasks to reconsider with task.review; no agent now by accepts (spec 194 U4)', () => {
         const base = { glance: true, peopleSearch: false, finds: false, findsPerson: false };
-        expect(deviceResearchFeatures({ features: ['glance', 'hypothesis.move', 'waiting.groups', 'task.review'] })).toEqual({ ...base, move: true, review: true });
+        expect(deviceResearchFeatures({ features: ['glance', 'hypothesis.move', 'waiting.groups', 'task.review'] })).toEqual({ ...base, move: true, waitingGroups: true, review: true });
         // The move's item is a group's: without waiting.groups, no move.
         expect(deviceResearchFeatures({ features: ['glance', 'hypothesis.move'] })).toEqual(base);
         expect(deviceResearchFeatures({ features: ['glance'], accepts: { mode: 'research', agentHere: false } }).agentless).toBe(true);
@@ -316,7 +316,7 @@ describe('device research data: the moves of a child waiting (spec 194 U4 §5)',
 
     it('reads the status\'s waiting part: its move and moved items by ID with their families; nothing else', async () => {
         answers = { 'status/waiting': { status: 200, body: PART } };
-        const moves = await readWaitingMoves(TREE);
+        const moves = (await readWaitingParts(TREE))?.moves;
         expect(fetchCalls).toEqual([{ path: 'status/waiting', tree: TREE }]);
         expect([...moves!.keys()]).toEqual(['W-M-H0012-P0003', 'W-MV-H0013-P0007']);
         expect(moves!.get('W-M-H0012-P0003')).toEqual({ kind: 'move', ...MOVE });
@@ -325,11 +325,11 @@ describe('device research data: the moves of a child waiting (spec 194 U4 §5)',
 
     it('none waiting: empty; an older research or a refusal: null (what is shown stays)', async () => {
         answers = { 'status/waiting': { status: 200, body: { part: 'waiting', rev: 'w0', head: 'x', waiting: [] } } };
-        expect((await readWaitingMoves(TREE))?.size).toBe(0);
+        expect((await readWaitingParts(TREE))?.moves.size).toBe(0);
         answers = {};
-        expect(await readWaitingMoves(TREE)).toBeNull();
+        expect(await readWaitingParts(TREE)).toBeNull();
         answers = { 'status/waiting': { status: 503, body: { code: 'research.busy' } } };
-        expect(await readWaitingMoves(TREE)).toBeNull();
+        expect(await readWaitingParts(TREE)).toBeNull();
     });
 });
 

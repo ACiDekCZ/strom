@@ -233,6 +233,7 @@ import { waitingAsideMethods } from './waiting-aside-ui.js';
 import { waitingImportMethods } from './waiting-import-ui.js';
 import { waitingDeletedMethods } from './waiting-deleted-ui.js';
 import { waitingMissingMethods } from './waiting-missing-ui.js';
+import { waitingDecideMethods } from './waiting-decide-ui.js';
 import type { PlaceStateFilter } from '../place-identity.js';
 import type { PlacesSort } from '../places.js';
 import type { PrivacyMark } from '../privacy.js';
@@ -1488,6 +1489,10 @@ Object.assign(UIClass.prototype, waitingDeletedMethods);
 type WaitingMissingMethods = typeof waitingMissingMethods;
 export interface UIClass extends WaitingMissingMethods {}
 Object.assign(UIClass.prototype, waitingMissingMethods);
+
+type WaitingDecideMethods = typeof waitingDecideMethods;
+export interface UIClass extends WaitingDecideMethods {}
+Object.assign(UIClass.prototype, waitingDecideMethods);
 
 type SplitMethods = typeof splitMethods;
 export interface UIClass extends SplitMethods {}

@@ -28,7 +28,7 @@ import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResea
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
-    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting,
+    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting, type LiveWaiting,
 } from '../research-link.js';
 import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
@@ -60,6 +60,8 @@ export interface DeviceResearchFeatures {
     answerWhole?: boolean;
     /** A child's move after a hypothesis decided waits among the hypotheses (`hypothesis.move` with `waiting.groups`, spec 194 U4 §5). */
     move?: boolean;
+    /** What waits is said whole (`waiting.groups`): a conflict of an edit made in the app with both its values (B091). */
+    waitingGroups?: boolean;
     /** Tasks to look at again (`task.review`, spec 194 U4 §6). */
     review?: boolean;
     /** The agent may decide them itself: only those that wait for a person are shown (`task.review.agent`, spec 194 K6.6). */
@@ -86,6 +88,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(WAITING_ANSWER_EDIT_FEATURE) ? { answerEdit: true } : {}),
         ...(has.has(WAITING_ANSWER_WHOLE_FEATURE) ? { answerWhole: true } : {}),
         ...(has.has(HYPOTHESIS_MOVE_FEATURE) && has.has(WAITING_GROUPS_FEATURE) ? { move: true } : {}),
+        ...(has.has(WAITING_GROUPS_FEATURE) ? { waitingGroups: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_AGENT_FEATURE) ? { reviewAgent: true } : {}),
         ...(agentless ? { agentless: true } : {}),
@@ -724,18 +727,22 @@ export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | n
     return asRecord(part) && Array.isArray(asRecord(part)!.queue) ? sanitizeAnsweredQueue(part) : null;
 }
 
+/** What the glance does not say of what waits: a child's move with its families, a conflict with its sides (B091). */
+export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting> }
+
 /**
- * The moves of a child waiting (feature `hypothesis.move`, spec 194 U4 §5): the status's waiting part (`GET
- * status/waiting`), its `move` / `moved` items with their families by ID (the glance says the item, not the
- * families). Null: not answered (what is shown stays).
+ * The status's waiting part (`GET status/waiting`): its `move` / `moved` items with their families by ID (feature
+ * `hypothesis.move`, spec 194 U4 §5) and the conflicts decided by a side (`take`, both values said). Null: not
+ * answered (what is shown stays).
  */
-export async function readWaitingMoves(treeId: string, signal?: AbortSignal | null): Promise<Map<string, ChildMove> | null> {
+export async function readWaitingParts(treeId: string, signal?: AbortSignal | null): Promise<WaitingParts | null> {
     const part = asRecord(await readJson('status/waiting', treeId, signal));
     if (!part || !Array.isArray(part.waiting)) return null;
-    const out = new Map<string, ChildMove>();
+    const out: WaitingParts = { moves: new Map(), conflicts: new Map() };
     for (const w of sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true)) {
         const m = childMoveOfWaiting(w);
-        if (m) out.set(w.id, m);
+        if (m) out.moves.set(w.id, m);
+        else if (w.kind === 'conflict' && w.conflict?.take && w.conflict.values) out.conflicts.set(w.id, w);
     }
     return out;
 }
