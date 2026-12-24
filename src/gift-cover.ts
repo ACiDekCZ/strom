@@ -8,6 +8,7 @@
  */
 
 import type { Gender, Person, PersonId, StromData } from './types.js';
+import { peopleListsOf } from './list-kinds.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations, buildLineages, descentParentIds, isMarriedInOnly, rodLabels, rods } from './lineage.js';
 import { founderPlace, rodLivingCount, romanNumeral } from './rods-overview.js';
@@ -445,7 +446,7 @@ export function inAppHtml(data: StromData, lang: GiftLang): string {
     const C = L.giftTree.cover;
     const v = L.viewModeSwitch;
     const bare = (label: string): string => label.replace(/\s*…$/, '');
-    const lists = (data.personLists ?? []).some(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id] && !data.persons[id].isPlaceholder));
+    const lists = (peopleListsOf(data.personLists) ?? []).some(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id] && !data.persons[id].isPlaceholder));
     const points = [
         C.inApp1,
         C.inApp2(v.map, v.timeline, v.fan, hasNumberedHouse(data) ? bare(L.houses.menu) : undefined),
@@ -456,7 +457,7 @@ export function inAppHtml(data: StromData, lang: GiftLang): string {
 }
 
 export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 'lang' | 'files' | 'parts' | 'alertRelations' | 'alertPages'>): string {
-    const lists = (data.personLists ?? []).filter(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id]));
+    const lists = (peopleListsOf(data.personLists) ?? []).filter(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id]));
     if (lists.length === 0) return '';
     const C = getStringsForLang(info.lang).giftTree.cover;
     const rel = new Map((info.alertRelations ?? []).map(r => [r.person, r.text]));

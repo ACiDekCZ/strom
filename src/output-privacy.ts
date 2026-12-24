@@ -34,6 +34,7 @@ import {
 } from './privacy.js';
 import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 import { protectTexts } from './living-texts.js';
+import { dropItemLists } from './list-kinds.js';
 import { withoutAgentWork } from './person-lists-data.js';
 
 /** An output that leaves the tree. */
@@ -190,6 +191,13 @@ function scrubPersonNames<T>(value: T, scrub: (text: string) => string): T {
 /** The outputs that never carry a list's brief and the agent's proposals, protected or not (spec 190 N2). */
 const AGENT_WORK_OUT: ReadonlySet<OutputKind> = new Set<OutputKind>(['gift', 'share', 'sharePacket']);
 
+/**
+ * The outputs that carry the lists of houses and files (spec 191), of full data only: the backup and the file of the
+ * tree. A gift, a share and any output protecting the living go without them (their names and notes are free
+ * text about people), the app's own saved file too (src/export.ts).
+ */
+const ITEM_LISTS_OUT: ReadonlySet<OutputKind> = new Set<OutputKind>(['html', 'gedcom']);
+
 /** The lists of `out` without their briefs and the agent's proposals (spec 190 N2; mutates `out`). */
 function dropListAgentWork(out: StromData): void {
     if (!out.personLists?.some(l => l.request !== undefined || l.proposed !== undefined)) return;
@@ -252,6 +260,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     // 2c. A gift, a share and an output protecting the living carry a list as a finished fixed one: no brief, no
     // proposed people (spec 190 N2); the backup and an unprotected file of the tree keep both.
     if (AGENT_WORK_OUT.has(kind) || applied !== 'full') dropListAgentWork(out);
+    if (!ITEM_LISTS_OUT.has(kind) || mode !== 'full') dropItemLists(out);
     // 3. The research's texts.
     if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
         out = protectResearchRefs(out, data, S.giftTree.trace.omitted, outside);

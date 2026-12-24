@@ -70,7 +70,7 @@ describe('the answer', () => {
     });
 
     it('every refusal by its code; a busy research’s wait from Retry-After (seconds or a date), else 30 s, at most 10 min', () => {
-        for (const code of ['list.exists', 'list.request', 'list.auto', 'list.agent', 'list.large', 'lists.task', 'list.unknown']) {
+        for (const code of ['list.exists', 'list.request', 'list.auto', 'list.agent', 'list.large', 'lists.task', 'list.unknown', 'list.kind']) {
             expect(listTaskErrorOf({ status: 409, body: { code, text: 'Said.' } })).toEqual({ kind: code, status: 409, code, text: 'Said.' });
         }
         expect(listTaskErrorOf({ status: 400, body: { code: 'list.body' } }).kind).toBe('other');

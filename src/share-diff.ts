@@ -36,6 +36,7 @@ import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId,
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
 import { PRIVACY_ORDER, livingPersonIds, protectedHouseIds, type PrivacyMode } from './privacy.js';
+import { peopleListsOf } from './list-kinds.js';
 import { collectHouses, houseNamedTitle, houseOfId, houseTitle, type TreeHouse } from './houses.js';
 import { protectForOutput } from './output-privacy.js';
 import { keepNamedTexts, keepUntouchedTexts } from './living-texts.js';
@@ -288,7 +289,9 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
     const hasMedia = media.added.length > 0 || media.changed.length > 0 || media.removedIds.length > 0;
     const houses = diffCollection(houseEntries(base.houses), houseEntries(current.houses));
     const lineage = diffLineage(base.lineageOverrides, current.lineageOverrides);
-    const personLists = diffCollection(listsById(base.personLists), listsById(current.personLists));
+    const personLists = diffCollection(
+        // Lists of houses and files do not go to others (spec 191 P3).
+        listsById(peopleListsOf(base.personLists)), listsById(peopleListsOf(current.personLists)));
     return {
         kind: 'strom-changes',
         formatVersion: hasMedia ? 3 : hasRegistryChanges ? 2 : 1,

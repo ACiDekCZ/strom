@@ -41,6 +41,7 @@ import { VIEW_LINK_KEY_PREFIXES, forgetViewLinks } from './view-links.js';
 import { unknownSexFromTie, fingerprintLike, normalizeResearchId, researchMediaKeys } from './research-link.js';
 import { unknownSexInResearchCopies, loadResearchCopy, rebaseResearchCopies } from './research-copy.js';
 import { joinQualityOnlySources, qualityOnlySources } from './citation-quality.js';
+import { isPeopleList } from './list-kinds.js';
 import { cleanEventShares } from './shared-events.js';
 import { convertLegacyCensusEvents } from './events.js';
 import { fillResearchConfirmedValues, hasUnvaluedResearchConfirmations } from './verify.js';
@@ -1863,8 +1864,8 @@ class TreeManagerClass {
      * it. The data are those of the version before parts, and the record is
      * stamped so (an older app opens and edits it), also data of v30 that keep
      * no kind of a form of the name, of v31 without a house's portrait, of
-     * v32 without a list's highlight and of v33 without an exhumation and a row of a house linked to a person
-     * (then as v32 or older); data using what a newer version brought
+     * v32 without a list's highlight, of v33 without an exhumation and a row of a house linked to a person
+     * and of v34 without a list of houses or files (then as v33 or older); data using what a newer version brought
      * keep their version (the older app opens the tree read-only instead of
      * dropping it on its next save). Its next save here
      * splits a big tree again, with its backup. A backup of the tree as
@@ -1892,6 +1893,9 @@ class TreeManagerClass {
         // An exhumation (3.39 fails on it) or a row of a house linked to a person (3.39 would drop it): v33.
         const exhumed = Object.values(data.persons ?? {}).some(p => p?.events?.some(e => e?.type === 'exhumation'));
         const linked = Object.values(data.houses ?? {}).some(h => !!h?.links && Object.keys(h.links).length > 0);
+        // A list of houses or files (spec 191): an older app would take it for one of people (3.38 would drop its items): v34.
+        const itemLists = (data.personLists ?? []).some(l => !!l && !isPeopleList(l));
+        if (data.version === 34 && !itemLists) data.version = 33;
         if (data.version === 33 && !exhumed && !linked) data.version = 32;
         if (data.version === 32 && !highlights) data.version = 31;
         if (data.version === 31 && !portraits) data.version = 30;

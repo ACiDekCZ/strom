@@ -29,6 +29,7 @@ import { givenNameOf } from '../../shared-with-line.js';
 import {
     researchCell, sourceImageCell, sourceResearchIdCell, unionResearchCell, unionResearchIdCell, type ResearchColumnId, type UnionResearchColumnId,
 } from './table-research.js';
+import { isPeopleList } from '../../list-kinds.js';
 import { addedTime } from '../../person-lists-data.js';
 import { alertColumnText, alertIndex, type AlertMark } from '../../person-list-alerts.js';
 import { houseCell, houseNumberCell, type TableHouse } from './table-houses.js';
@@ -260,7 +261,7 @@ function yesNo(v: boolean): CellValue {
  */
 function tableAlerts(ctx: TableContext, id: string): readonly AlertMark[] {
     // No list highlights: the lineage index is not built for it (most trees).
-    if (!ctx.data?.personLists?.some(l => l.alert?.on)) return [];
+    if (!ctx.data?.personLists?.some(l => l.alert?.on && isPeopleList(l))) return [];
     const browse = typeof document !== 'undefined' && !!document.body?.classList.contains('browse-mode');
     return alertIndex(ctx.lineage().index, { mode: browse ? 'browse' : 'edit', where: 'table' }).get(id as PersonId) ?? [];
 }

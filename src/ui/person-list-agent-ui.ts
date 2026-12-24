@@ -160,6 +160,7 @@ export function listAgentErrorView(err: ListTaskError): ListAgentErrorView {
         case 'list.agent': return { text: a.errAgent, block: 'agent' };
         case 'list.request': return { text: a.whyOver, over: true };
         case 'list.auto': return { text: a.errAuto };
+        case 'list.kind': return { text: a.errKind };
         case 'lists.task': return { text: a.computerOnly, computerOnly: true };
         case 'list.unknown': return { text: '' };
         case 'net': return { text: a.offRun };

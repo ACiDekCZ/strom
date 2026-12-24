@@ -14,6 +14,7 @@ import type { LineageIndex } from './lineage.js';
 import { buildLineages } from './lineage.js';
 import type { PersonId, PersonList, PersonListAlertSymbol, RuleNode, StromData } from './types.js';
 import { startupPerson } from './default-person.js';
+import { peopleListsOf } from './list-kinds.js';
 import { listIsAuto } from './person-lists-data.js';
 import { listDisplayName, listPersonIds } from './person-lists.js';
 import { livingNames, type CutOutside } from './gift-research-trace.js';
@@ -48,12 +49,12 @@ export interface GiftAlertPlan {
 
 /** The lists for recipients with a highlight: a gift's default choice (D2). */
 export function defaultGiftAlertLists(data: Pick<StromData, 'personLists'>): string[] {
-    return (data.personLists ?? []).filter(l => l.alert?.on && l.alert.gift).map(l => l.id);
+    return (peopleListsOf(data.personLists) ?? []).filter(l => l.alert?.on && l.alert.gift).map(l => l.id);
 }
 
 /** Whether the tree has a list with a highlight at all. */
 export function hasAlertLists(data: Pick<StromData, 'personLists'>): boolean {
-    return (data.personLists ?? []).some(l => l.alert?.on);
+    return (peopleListsOf(data.personLists) ?? []).some(l => l.alert?.on);
 }
 
 function indexOf(source: StromData | LineageIndex): LineageIndex {
@@ -105,7 +106,7 @@ export function planGiftAlerts(
 ): GiftAlertPlan[] {
     const whole = 'rodByPerson' in source ? source.data : source;
     const home = opts.recipient ? startupPerson(whole)?.id : undefined;
-    const lists = (whole.personLists ?? []).filter(l => l.alert?.on);
+    const lists = (peopleListsOf(whole.personLists) ?? []).filter(l => l.alert?.on);
     if (lists.length === 0) return [];
     let index: LineageIndex | null = null;
     // A text that names a protected living person: the scrubber of the output changes it.
@@ -215,7 +216,7 @@ export interface GiftAlertRelation { person: PersonId; text: string }
  */
 export function giftAlertRelations(data: StromData, recipients: readonly PersonId[], lang: Language): GiftAlertRelation[] {
     const people = new Set<PersonId>();
-    for (const l of data.personLists ?? []) if (l.alert?.on) for (const id of l.personIds ?? []) people.add(id);
+    for (const l of peopleListsOf(data.personLists) ?? []) if (l.alert?.on) for (const id of l.personIds ?? []) people.add(id);
     const present = recipients.filter(r => !!data.persons[r]);
     if (people.size === 0 || present.length === 0) return [];
     const A = getStringsForLang(lang).giftTree.alert;

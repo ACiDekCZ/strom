@@ -267,6 +267,33 @@ function joinedInto(user: Readonly<Record<HouseId, HouseUserData>> | undefined, 
     return out;
 }
 
+/** The house each house of the tree is shown under (collectHouses' id): its own, or the one it was joined into by hand. */
+export function houseGroups(data: StromData): Map<HouseId, HouseId> {
+    const present = houseIdsOf(data);
+    const into = joinedInto(data.houses, present);
+    return new Map([...present].map(id => [id, into.get(id) ?? id]));
+}
+
+/**
+ * Where the houses of `keys` are after an edit that corrected a place or a number: one the tree has no more, whose
+ * every fact is now at one and the same other house, is that house. A fact gone, or at no house or at several: nothing is guessed.
+ */
+export function houseMovesOf(before: StromData, after: StromData, keys: ReadonlySet<HouseId>): Map<HouseId, HouseId> {
+    const out = new Map<HouseId, HouseId>();
+    const now = gatherHouses(after);
+    const gone = [...keys].filter(k => !now.has(k));
+    if (!gone.length) return out;
+    const was = gatherHouses(before);
+    const at = new Map<string, HouseId>();
+    for (const [id, acc] of now) for (const f of acc.facts) at.set(f.factRef, id);
+    for (const key of gone) {
+        const to = new Set((was.get(key)?.facts ?? []).map(f => at.get(f.factRef)));
+        const [only] = to;
+        if (to.size === 1 && only) out.set(key, only);
+    }
+    return out;
+}
+
 /**
  * The generations of a set of people: a person is one generation below a
  * parent among them, partners among them are one generation (the deeper of
@@ -902,6 +929,28 @@ export interface HouseKeyRow {
 }
 
 /**
+ * The row that names a key among its other keys (`keys`): the only one, or of several the only one with a record (A…);
+ * several without one say nothing.
+ */
+export function rowOfOldKey(rows: readonly HouseKeyRow[]): (key: HouseId) => HouseKeyRow | undefined {
+    const byOld = new Map<HouseId, HouseKeyRow[]>();
+    for (const row of rows) {
+        for (const k of new Set(row.keys ?? [])) {
+            if (k === row.key) continue;
+            const list = byOld.get(k) ?? [];
+            list.push(row);
+            byOld.set(k, list);
+        }
+    }
+    return key => {
+        const named = byOld.get(key);
+        if (!named || named.length === 1) return named?.[0];
+        const withRecord = named.filter(r => !!r.id);
+        return withRecord.length === 1 ? withRecord[0] : undefined;
+    };
+}
+
+/**
  * What was said about houses under a key an older research gave (research 1219: the first part of the place,
  * "italie|1", where the house is "italie barolo|1"), moved to the house's key: an entry of `data.houses` whose id is
  * no house of the tree and that a row of `GET /houses` names among its other keys (`keys`, feature `house.keys`)
@@ -915,24 +964,13 @@ export interface HouseKeyRow {
 export function houseKeyMoves(data: StromData, rows: readonly HouseKeyRow[]): Record<HouseId, HouseUserData | undefined> | null {
     const houses = data.houses;
     if (!houses || !rows.length) return null;
-    const byOld = new Map<HouseId, HouseKeyRow[]>();
-    for (const row of rows) {
-        for (const k of new Set(row.keys ?? [])) {
-            if (k === row.key) continue;
-            const list = byOld.get(k) ?? [];
-            list.push(row);
-            byOld.set(k, list);
-        }
-    }
-    if (!byOld.size) return null;
+    const rowOf = rowOfOldKey(rows);
     const present = houseIdsOf(data);
     const work = structuredClone(houses) as Record<HouseId, HouseUserData>;
     let moved = false;
     for (const from of Object.keys(houses)) {
-        const rowsOf = byOld.get(from);
-        if (!rowsOf || present.has(from) || !work[from]) continue;
-        const withRecord = rowsOf.filter(r => !!r.id);
-        const to = rowsOf.length === 1 ? rowsOf[0]!.key : withRecord.length === 1 ? withRecord[0]!.key : undefined;
+        const to = rowOf(from)?.key;
+        if (present.has(from) || !work[from]) continue;
         if (!to || to === from) continue;
         const old: HouseUserData = { ...work[from]! };
         const ids = (xs: HouseId[] | undefined): HouseId[] => [...new Set((xs ?? []).map(x => (x === from ? to : x)))].filter(x => x !== to);

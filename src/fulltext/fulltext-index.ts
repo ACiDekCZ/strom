@@ -37,6 +37,7 @@ import type {
 } from '../types.js';
 import { foldText } from './fulltext-fold.js';
 import { ftProseText } from './fulltext-snippet.js';
+import { peopleListsOf } from '../list-kinds.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { surnameForms, withSurnameRules } from '../surnames.js';
 import { coupleEventLabel } from '../events.js';
@@ -454,7 +455,7 @@ function* listDocs(data: StromData): Generator<FtDoc> {
         field(fields, 'name', line.name, undefined, true);
         if (fields.length) yield { type: 'list', id: `line:${line.id}`, kind: 'line', ref: line.id, title: line.name, titleOwn: true, fields };
     }
-    for (const list of data.personLists ?? []) {
+    for (const list of peopleListsOf(data.personLists) ?? []) {
         const fields: FtField[] = [];
         field(fields, 'name', list.name, undefined, true);
         if (fields.length) yield { type: 'list', id: `list:${list.id}`, kind: 'list', ref: list.id, title: list.name, titleOwn: true, fields };

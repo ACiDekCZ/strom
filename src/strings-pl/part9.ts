@@ -504,6 +504,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             errLarge: 'Lista jest za duża dla pracy agenta.',
             errAgent: 'To badanie nie ma teraz agenta (archiwum lub czeka na agenta).',
             errAuto: 'Lista jest teraz automatyczna – agent uzupełnia tylko listę stałą.',
+            errKind: 'To lista domów lub materiałów – agent pracuje tylko z listami osób.',
             computerOnly: 'Uzupełnianie działa na komputerze z badaniem.',
             reqKey: 'Zlecenie',
             reqMeta: (d: string, l?: string) => `Zlecono ${d}${l ? ` · agent ostatnio ${l}` : ''}`,

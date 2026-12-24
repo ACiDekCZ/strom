@@ -39,6 +39,7 @@ import {
     HouseId,
     HouseUserData,
     PersonList,
+    ItemListSort,
     PersonListAlert,
     PersonListRule,
     PersonListSort,
@@ -63,7 +64,7 @@ import { STROM_DATA_VERSION } from './version.js';
 import { viewStateOf } from './tree-parts.js';
 import { marriageOrder, tidyMarriageOrderMark } from './marriage-order.js';
 import { sanitizeMergeRecords } from './merge/record.js';
-import { isHouseId, sanitizeHouseUserData, sanitizeHouses } from './houses.js';
+import { isHouseId, sanitizeHouseUserData, sanitizeHouses, type HouseKeyRow } from './houses.js';
 import { moveContactsIntoPeople, cleanEmails } from './person-contact.js';
 import { fillMergeGaps } from './person-merge-fill.js';
 import { convertLegacyCensusEvents, isCoupleEventType } from './events.js';
@@ -110,8 +111,13 @@ import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs, sanitizePla
 import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
 import { sanitizeDeletedMarks, withDeletedMark } from './ged-lists.js';
+import { isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
 import {
-    alertListsWithPerson, earlierAddedAt, isListNameTaken, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt, withNotesFitted,
+    ITEM_SORTS, itemListOver, listItems, listsWithHousesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
+    withItemsRemoved, withListItems, type ItemFile, type ListItem,
+} from './item-lists.js';
+import {
+    alertListsWithPerson, allListsOf, earlierAddedAt, isListNameTaken, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt, withNotesFitted,
     ALERT_PERSON_NOTE_MAX, cleanNote, sanitizePersonListAlert,
     sanitizeCustomRule, sanitizeListOrigin, sanitizePersonListRule, sanitizePersonLists, sanitizePersonListsDropped, stampChangedAt,
     suggestListName,
@@ -251,6 +257,9 @@ export type CitedFact = 'birth' | 'death';
 export function personCitationField(fact?: CitedFact | null): PersonCitationField {
     return fact === 'birth' ? 'birthSourceIds' : fact === 'death' ? 'deathSourceIds' : 'sourceIds';
 }
+
+/** A change of a list of houses or files (spec 191): the list as stored, or why it was not (over a limit, no free name…). */
+export type ItemListResult = { ok: true; list: ItemList } | { ok: false; why: 'locked' | 'missing' | 'name' | 'count' | 'size' };
 
 /**
  * The undo toast of one mutation when it says more than the history's entry
@@ -2178,6 +2187,13 @@ class DataManagerClass {
             if (this.batchFirstDescription === null) this.batchFirstDescription = description;
             return;
         }
+        // A corrected place or number: the houses of the lists go with it, in the same step (spec 191). A version of the
+        // research put in place is no change of the user's: its lists keep their time.
+        const before = this.windowSink ? this.windowBefore : this.pendingBefore;
+        if (!listsOnly && before && this.data.personLists?.length) {
+            this.data.personLists = listsWithHousesMoved(this.data.personLists, before, this.data,
+                this.pendingTold === undefined ? new Date().toISOString() : undefined);
+        }
         if (this.windowSink) {
             // A satellite: the main window saves the edit and keeps its undo step. The changed people get the
             // time here too, so this window's copy counts them (spec 136 D4); the main window writes its own.
@@ -2994,12 +3010,12 @@ class DataManagerClass {
 
     /** Whether another list has this name (without diacritics and case). */
     isPersonListNameTaken(name: string, exceptId?: string): boolean {
-        return isListNameTaken(personListsOf(this.data), name, exceptId, listDisplayName);
+        return isListNameTaken(allListsOf(this.data), name, exceptId, listDisplayName);
     }
 
     /** The name itself when free, else "{name} (2)" with the next free number. */
     suggestPersonListName(name: string, exceptId?: string): string {
-        return suggestListName(personListsOf(this.data), name, exceptId, listDisplayName);
+        return suggestListName(allListsOf(this.data), name, exceptId, listDisplayName);
     }
 
     /** Stores a changed list (the ready-made one is stored the first time it changes) in one undo step. */
@@ -3051,7 +3067,7 @@ class DataManagerClass {
                 : rule?.kind === 'added' ? 'added'
                 : !input.dynamic && input.personIds ? 'manual' : 'old');
         const list: PersonList = {
-            id: newPersonListId(personListsOf(this.data)), name, dynamic: input.dynamic,
+            id: newPersonListId(allListsOf(this.data)), name, dynamic: input.dynamic,
             sort: input.dynamic && sort === 'manual' ? 'old' : sort,
             updated: new Date().toISOString(),
         };
@@ -3088,7 +3104,7 @@ class DataManagerClass {
         if (!name) return null;
         const sort: PersonListSort = input.sort && !(custom.auto && input.sort === 'manual') ? input.sort : 'old';
         const list: PersonList = {
-            id: newPersonListId(personListsOf(this.data)), name, dynamic: false, sort, custom,
+            id: newPersonListId(allListsOf(this.data)), name, dynamic: false, sort, custom,
             updated: new Date().toISOString(),
         };
         const origin = input.origin ? sanitizeListOrigin(input.origin) : null;
@@ -3157,7 +3173,7 @@ class DataManagerClass {
         if (!list) return null;
         const copy: PersonList = structuredClone(list);
         delete copy.builtin;
-        copy.id = newPersonListId(personListsOf(this.data));
+        copy.id = newPersonListId(allListsOf(this.data));
         copy.name = this.suggestPersonListName(listDisplayName(list));
         copy.updated = new Date().toISOString();
         copyAgentWork(copy, copy.updated);
@@ -3171,6 +3187,14 @@ class DataManagerClass {
         const list = this.getPersonList(id);
         if (!list) return false;
         const name = listDisplayName(list);
+        this.dropStoredList(list, name, { text: strings.lists.toast.deleted(name) });
+        if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.delete', strings.lists.audit.deleted(name));
+        return true;
+    }
+
+    /** One undo step: a list of any kind goes from the tree, remembered as deleted. */
+    private dropStoredList(list: PersonList, name: string, toast: MutationToast): void {
+        const { id } = list;
         this.beginMutation();
         const next = (this.data.personLists ?? []).filter(l => l.id !== id);
         if (next.length) this.data.personLists = next; else delete this.data.personLists;
@@ -3180,8 +3204,143 @@ class DataManagerClass {
         // Remembered as deleted until the research gives the deletion back (spec 168 U3).
         this.data.personListsDeleted = withDeletedMark(this.data.personListsDeleted, id, new Date().toISOString());
         this.pendingListsOnly = true;
-        this.commitMutation(strings.lists.undo.delete(name), false, undefined, { text: strings.lists.toast.deleted(name) });
-        if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.delete', strings.lists.audit.deleted(name));
+        this.commitMutation(strings.lists.undo.delete(name), false, undefined, toast);
+    }
+
+    // ==================== LISTS OF HOUSES AND OF FILES (spec 191) ====================
+    // Kept among the lists of people (data.personLists), apart from them for every screen: what works with people
+    // (getPersonLists) does not see them. Each change is one undo step; one over the limits changes nothing.
+
+    /** The lists of houses and of files, or of one kind. */
+    getItemLists(kind?: ItemListKind): ItemList[] {
+        return (this.data.personLists ?? []).filter(isItemList).filter(l => !kind || l.kind === kind);
+    }
+
+    getItemList(id: string): ItemList | undefined {
+        return this.getItemLists().find(l => l.id === id);
+    }
+
+    /** Stores a list of houses or files in one undo step, or says why not. */
+    private storeItemList(list: ItemList, description: string): ItemListResult {
+        const over = itemListOver(list);
+        if (over) return { ok: false, why: over };
+        this.beginMutation();
+        this.pendingListsOnly = true;
+        const stored = this.data.personLists ?? [];
+        const copy = structuredClone(list);
+        this.data.personLists = stored.some(l => l.id === list.id) ? stored.map(l => (l.id === list.id ? copy : l)) : [...stored, copy];
+        this.commitMutation(description, true);
+        if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.save', description);
+        return { ok: true, list: copy };
+    }
+
+    /** One change of a list of houses or files: `change` returns it changed (the same object = nothing to do). */
+    private changeItemList(id: string, change: (list: ItemList) => ItemList): ItemListResult {
+        if (this.listsReadOnly()) return { ok: false, why: 'locked' };
+        const list = this.getItemList(id);
+        if (!list) return { ok: false, why: 'missing' };
+        const next = change(list);
+        if (next === list) return { ok: true, list };
+        // Whatever changed, nobody stays in it (withListItems): an older research may have written people there.
+        return this.storeItemList(withListItems(next, listItems(next), new Date().toISOString()), strings.lists.undo.edit(next.name));
+    }
+
+    /** A new list of houses or files; a name another list has (of any kind) gets the next free "(2)". */
+    createItemList(input: { kind: ItemListKind; name: string; items?: readonly ListItem[] }): ItemListResult {
+        if (this.listsReadOnly()) return { ok: false, why: 'locked' };
+        const name = this.suggestPersonListName(input.name);
+        if (!name) return { ok: false, why: 'name' };
+        const empty = withListItems({
+            id: newPersonListId(allListsOf(this.data)), kind: input.kind, name, dynamic: false,
+            sort: (input.kind === 'media' ? 'date' : 'manual') as PersonListSort, updated: new Date().toISOString(),
+        }, []);
+        return this.storeItemList(withItemsAdded(this.data, empty, input.items ?? []).list, strings.lists.undo.create(name));
+    }
+
+    /** Houses or files added at the end; `added` / `already`: how many came and how many it had. */
+    addToItemList(id: string, items: readonly ListItem[]): ItemListResult & { added: number; already: number } {
+        let added = 0, already = 0;
+        const result = this.changeItemList(id, l => {
+            const r = withItemsAdded(this.data, l, items);
+            ({ added, already } = r);
+            return r.list;
+        });
+        return { ...result, added: result.ok ? added : 0, already };
+    }
+
+    /** `keys`: listItemKey of the items (a row of joined houses has several). */
+    removeFromItemList(id: string, keys: readonly string[]): ItemListResult {
+        return this.changeItemList(id, l => withItemsRemoved(l, keys));
+    }
+
+    /** The items as dragged: the list is in the manual order from now on. */
+    orderItemList(id: string, keys: readonly string[]): ItemListResult {
+        return this.changeItemList(id, l => withItemsOrdered(l, keys));
+    }
+
+    setItemListNote(id: string, keys: readonly string[], text: string): ItemListResult {
+        return this.changeItemList(id, l => withItemNote(l, keys, text));
+    }
+
+    renameItemList(id: string, name: string): ItemListResult {
+        const clean = name.trim();
+        if (!clean || this.isPersonListNameTaken(clean, id)) return { ok: false, why: 'name' };
+        return this.changeItemList(id, l => (l.name === clean ? l : { ...l, name: clean }));
+    }
+
+    sortItemList(id: string, sort: ItemListSort): ItemListResult {
+        return this.changeItemList(id, l => ((l.sort as string) === sort || !ITEM_SORTS[l.kind].includes(sort) ? l : { ...l, sort: sort as PersonListSort }));
+    }
+
+    /** The highlight of a list of houses (none: null); a list of files has none. */
+    setItemListAlert(id: string, alert: PersonListAlert | null): ItemListResult {
+        const clean = alert ? sanitizePersonListAlert(alert) : null;
+        return this.changeItemList(id, l => {
+            if (l.kind !== 'houses' || JSON.stringify(l.alert ?? null) === JSON.stringify(clean)) return l;
+            const { alert: _was, ...rest } = l;
+            return (clean ? { ...rest, alert: clean } : rest) as ItemList;
+        });
+    }
+
+    duplicateItemList(id: string): ItemListResult {
+        if (this.listsReadOnly()) return { ok: false, why: 'locked' };
+        const list = this.getItemList(id);
+        if (!list) return { ok: false, why: 'missing' };
+        const name = this.suggestPersonListName(list.name);
+        const copy = { ...withListItems(list, listItems(list), new Date().toISOString()), id: newPersonListId(allListsOf(this.data)), name };
+        return this.storeItemList(copy, strings.lists.undo.create(name));
+    }
+
+    /** Deletes a list of houses or files (never the houses or files) with an Undo toast. */
+    deleteItemList(id: string): boolean {
+        if (this.listsReadOnly()) return false;
+        const list = this.getItemList(id);
+        if (!list) return false;
+        this.dropStoredList(list, list.name, { text: strings.lists.toast.deleted(list.name) });
+        if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.delete', strings.lists.undo.delete(list.name));
+        return true;
+    }
+
+    /**
+     * What the research says now of the listed houses (its keys and records) or files (the original's hash), written to
+     * the lists: nothing a person did, so no undo step, no new time of the list (it is sent nowhere for this).
+     * Only in the main window; false when nothing changes.
+     */
+    refreshItemLists(known: { houses?: readonly HouseKeyRow[]; files?: readonly ItemFile[] }): boolean {
+        if (this.windowSink || this.viewMode || this.batchActive || this.listsReadOnly() || !this.getItemLists().length) return false;
+        let changed = false;
+        const next = this.data.personLists!.map(l => {
+            if (!isItemList(l)) return l;
+            const items = l.kind === 'houses'
+                ? refreshedHouses(this.data, l.houses ?? [], known.houses ?? [])
+                : refreshedFiles(l.media ?? [], known.files ?? []);
+            if (items === (l.kind === 'houses' ? l.houses : l.media) || !items.length) return l;
+            changed = true;
+            return { ...l, [l.kind]: items };
+        });
+        if (!changed) return false;
+        this.data.personLists = next;
+        this.save();
         return true;
     }
 
@@ -3394,7 +3553,7 @@ class DataManagerClass {
             const name = this.suggestPersonListName(target.create.name.trim());
             const alert = sanitizePersonListAlert(target.create.alert);
             if (!name || !alert) return null;
-            list = { id: newPersonListId(personListsOf(this.data)), name, dynamic: false, sort: 'manual', personIds: [personId], alert: { ...alert, on: true }, updated: now };
+            list = { id: newPersonListId(allListsOf(this.data)), name, dynamic: false, sort: 'manual', personIds: [personId], alert: { ...alert, on: true }, updated: now };
         }
         const clean = cleanNote(note, ALERT_PERSON_NOTE_MAX);
         const rest = (list.personNotes ?? []).filter(n => n.person !== personId);

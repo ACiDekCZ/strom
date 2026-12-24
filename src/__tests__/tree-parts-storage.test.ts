@@ -376,6 +376,17 @@ describe('back to one record', () => {
         }
     });
 
+    it('the way back keeps v34 with a list of houses or files: an older app opens it read-only instead of taking it for one of people (spec 191)', async () => {
+        limits(100, 60, 20);
+        const data = bigTree(150);
+        data.personLists = [{ id: 'pl-a', name: 'K návštěvě', dynamic: false, personIds: [], sort: 'manual', updated: '', kind: 'houses', houses: [{ house: 'belokamen|3', name: 'Bělokamen 3' }] }];
+        await save(data);
+        expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        const rec = st('trees').get('t1') as StromData;
+        expect(rec.version).toBe(34);
+        expect(rec.personLists).toEqual(data.personLists);
+    });
+
     it('without its backup the tree stays in parts, nothing written', async () => {
         limits(100, 60, 20);
         await save(bigTree(150));

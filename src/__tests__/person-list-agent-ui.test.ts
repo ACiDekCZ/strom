@@ -128,6 +128,8 @@ describe('the dialog\'s refusals (§4)', () => {
 
     it('says an automatic list, a phone, a brief too long, the research gone; nothing for an unknown list', () => {
         expect(listAgentErrorView(err('list.auto')).text).toBe(a.errAuto);
+        // A list of houses or files (spec 191): the research's 409 has its own sentence.
+        expect(listAgentErrorView(err('list.kind')).text).toBe(a.errKind);
         expect(listAgentErrorView(err('lists.task', { status: 403 }))).toEqual({ text: a.computerOnly, computerOnly: true });
         expect(listAgentErrorView(err('list.request'))).toEqual({ text: a.whyOver, over: true });
         expect(listAgentErrorView(err('net', { status: 0 })).text).toBe(a.offRun);

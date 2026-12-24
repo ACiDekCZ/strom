@@ -12,6 +12,7 @@ import type {
     RuleHasWhat, RuleNearEvent, RuleNode, RuleParamsMap, RulePeriod, RuleYears, StromData,
 } from './types.js';
 import { mergeListsIn, withFields } from './ged-lists.js';
+import { isPeopleList, peopleListsOf, sanitizeOtherList } from './list-kinds.js';
 import { clipText, graphemes } from './text-clip.js';
 
 /** The id of the ready-made "Added in the last 30 days" (spec 084 §8, Q3). */
@@ -471,6 +472,8 @@ export function sanitizePersonList(raw: unknown): PersonList | null {
     if (!isObject(raw)) return null;
     const { id } = raw;
     if (typeof id !== 'string' || !id) return null;
+    // A list of houses, of files or of a newer app's kind (spec 191) is kept whole, by its own rules.
+    if (!isPeopleList(raw)) return sanitizeOtherList(raw);
     const builtin = raw.builtin === 'added30' ? 'added30' as const : undefined;
     const name = typeof raw.name === 'string' ? raw.name.trim() : '';
     if (!name && !builtin) return null;
@@ -558,14 +561,22 @@ export function builtinAdded30(): PersonList {
 }
 
 /**
- * The tree's lists: the stored ones, and the ready-made "Added in the last
+ * The tree's lists of people: the stored ones, and the ready-made "Added in the last
  * 30 days" while it is neither stored (changed) nor deleted (spec 084 Q3:
- * also for a new tree and after an import, never again once deleted).
+ * also for a new tree and after an import, never again once deleted). Lists of
+ * houses and of files are not among them (spec 191; allListsOf has them all).
  */
 export function personListsOf(data: Pick<StromData, 'personLists' | 'personListsDropped'>): PersonList[] {
-    const stored = data.personLists ?? [];
+    const stored = peopleListsOf(data.personLists) ?? [];
     if (stored.some(l => l.builtin === 'added30') || data.personListsDropped?.includes('added30')) return stored;
     return [builtinAdded30(), ...stored];
+}
+
+/** Every list of the tree, of any kind: what names and ids are unique among (spec 191). */
+export function allListsOf(data: Pick<StromData, 'personLists' | 'personListsDropped'>): PersonList[] {
+    const people = personListsOf(data);
+    const others = (data.personLists ?? []).filter(l => !isPeopleList(l));
+    return others.length ? [...people, ...others] : people;
 }
 
 // ---------------------------------------------------------------------------
@@ -622,6 +633,7 @@ export function onPersonDeleted(data: StromData, id: PersonId): number {
     let k = 0;
     if (!data.personLists?.length) return 0;
     data.personLists = data.personLists.map(l => {
+        if (!isPeopleList(l)) return l;
         const inPeople = !!l.personIds?.includes(id);
         const inOther = inPeople || !!l.removed?.includes(id) || !!l.done?.includes(id) || !!l.personNotes?.some(n => n.person === id)
             || !!l.proposed?.some(p => p.person === id);
@@ -646,7 +658,7 @@ export function onPersonDeleted(data: StromData, id: PersonId): number {
 
 /** How many highlighting lists (switched on) have the person among their people (the delete toast, spec 189 §18). */
 export function alertListsWithPerson(data: Pick<StromData, 'personLists'>, id: PersonId): number {
-    return (data.personLists ?? []).filter(l => l.alert?.on && !!l.personIds?.includes(id) && !listIsAuto(l)).length;
+    return (data.personLists ?? []).filter(l => isPeopleList(l) && l.alert?.on && !!l.personIds?.includes(id) && !listIsAuto(l)).length;
 }
 
 /** A custom rule with the conditions naming `removeId` naming `keepId` (a merge), or null when none names it. */
@@ -674,6 +686,7 @@ export function customWithPersonMerged(root: RuleGroup, removeId: PersonId, keep
 export function onPersonsMerged(data: StromData, keepId: PersonId, removeId: PersonId): void {
     if (!data.personLists?.length || keepId === removeId) return;
     data.personLists = data.personLists.map(l => {
+        if (!isPeopleList(l)) return l;
         const customRoot = l.custom ? customWithPersonMerged(l.custom.root, removeId, keepId) : null;
         const touches = l.personIds?.includes(removeId) || l.removed?.includes(removeId) || l.done?.includes(removeId)
             || l.personNotes?.some(n => n.person === removeId) || l.proposed?.some(p => p.person === removeId)
@@ -755,12 +768,19 @@ function mergedProposed(rows: readonly PersonListProposed[], keepId: PersonId, r
  * The lists for a part of the tree (a subtree export, spec 084 §7): a fixed
  * list keeps the people of the part (none left = no list), its taken-out and
  * done narrow the same way; an automatic list stays as it is (its rule works
- * on whatever the part has).
+ * on whatever the part has). A list of another kind is narrowed by `other`
+ * (item-lists.ts itemListWithin); without it, it does not go along.
  */
-export function subsetForSubtree(lists: readonly PersonList[] | undefined, keep: ReadonlySet<string>): PersonList[] | undefined {
+export function subsetForSubtree(lists: readonly PersonList[] | undefined, keep: ReadonlySet<string>,
+    other: (list: PersonList) => PersonList | null = () => null): PersonList[] | undefined {
     if (!lists?.length) return undefined;
     const out: PersonList[] = [];
     for (const l of lists) {
+        if (!isPeopleList(l)) {
+            const part = other(l);
+            if (part) out.push(part);
+            continue;
+        }
         const next: PersonList = structuredClone(l);
         if (l.done) {
             const done = l.done.filter(id => keep.has(id));

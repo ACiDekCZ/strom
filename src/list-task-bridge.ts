@@ -21,7 +21,7 @@ export const LIST_TASK_RETRY_MAX_S = 600;
 /**
  * Why the research did not take the task (§4):
  * - `list.exists` a list of that name is in the tree; `list.request` the brief is missing or over 2 000 characters;
- * - `list.auto` the list is automatic now; `list.agent` an archive or a research waiting for an agent;
+ * - `list.auto` the list is automatic now; `list.kind` a list of houses or files (spec 191: 409, `params: {list, of}`); `list.agent` an archive or a research waiting for an agent;
  * - `list.large` the list is too large for the agent's work; `research.busy` (with `retryAfter`, seconds);
  * - `lists.task` a device (only the computer with the research gives the task); `list.unknown` the research does not
  *   know the list (left after the one more try);
@@ -30,10 +30,10 @@ export const LIST_TASK_RETRY_MAX_S = 600;
  */
 export type ListTaskErrorCode =
     | 'list.exists' | 'list.request' | 'list.auto' | 'list.agent' | 'list.large' | 'research.busy' | 'lists.task'
-    | 'list.unknown' | 'net' | 'other';
+    | 'list.unknown' | 'list.kind' | 'net' | 'other';
 
 const KNOWN_CODES: readonly ListTaskErrorCode[] = [
-    'list.exists', 'list.request', 'list.auto', 'list.agent', 'list.large', 'research.busy', 'lists.task', 'list.unknown',
+    'list.exists', 'list.request', 'list.auto', 'list.agent', 'list.large', 'research.busy', 'lists.task', 'list.unknown', 'list.kind',
 ];
 
 export interface ListTaskError {

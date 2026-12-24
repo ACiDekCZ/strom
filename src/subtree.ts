@@ -21,6 +21,9 @@ import { placeAliasesFor } from './place-groups.js';
 import { pruneImportOrigin } from './import-origin.js';
 import { subsetForSubtree } from './person-lists-data.js';
 import { housesFor } from './houses.js';
+import { workingCopySha } from './ged-lists.js';
+import { itemListWithin } from './item-lists.js';
+import { isItemList } from './list-kinds.js';
 
 /**
  * The people a subtree of `seedIds` keeps: the seeds plus the glue — for any
@@ -189,10 +192,6 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
     if (data.researchDirections) result.researchDirections = data.researchDirections;
     // The saved views of the Table view are about columns, not people: whole.
     if (data.tableViews?.length) result.tableViews = structuredClone(data.tableViews);
-    // Lists of people (spec 084 §7): a fixed list keeps the people who came
-    // along (none = no list); an automatic one works on what the part has.
-    const lists = subsetForSubtree(data.personLists, new Set(Object.keys(persons)));
-    if (lists) result.personLists = lists;
     if (data.personListsDropped?.length) result.personListsDropped = [...data.personListsDropped];
     // The GEDCOM files the tree was loaded from come along; marks of parent
     // links to people left behind go (pruneImportOrigin).
@@ -201,6 +200,12 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
     // What was said about houses (spec 030): only the houses the part still has.
     const houses = housesFor(result, data.houses);
     if (houses) result.houses = houses;
+    // Lists of people (spec 084 §7): a fixed list keeps the people who came
+    // along (none = no list); an automatic one works on what the part has. A
+    // list of houses or files keeps those of the part (spec 191).
+    const lists = subsetForSubtree(data.personLists, new Set(Object.keys(persons)),
+        l => (isItemList(l) ? itemListWithin(data, result, l, workingCopySha) : null));
+    if (lists) result.personLists = lists;
     return result;
 }
 

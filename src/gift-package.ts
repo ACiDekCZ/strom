@@ -24,6 +24,7 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
+import { peopleListsOf } from './list-kinds.js';
 import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, Source, SourceExcerpt, StromData } from './types.js';
 import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
 import { giftAppResearch, giftProtectedHouseResearch, type GiftResearchEnvelope } from './gift-house-research.js';
@@ -758,7 +759,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 livingShown: giftLivingShown(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName });
-            for (const l of data.personLists ?? []) {
+            for (const l of peopleListsOf(data.personLists) ?? []) {
                 for (const id of l.personIds ?? []) {
                     const slug = set.personSlug.get(id);
                     if (slug) alertPages.set(id, `${names.pages}/${pageSetPath(set, slug)}`);

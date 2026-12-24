@@ -159,8 +159,8 @@ describe('STROM_DATA_VERSION', () => {
         expect(Number.isInteger(STROM_DATA_VERSION)).toBe(true);
     });
 
-    it('current version is 33', () => {
+    it('current version is 34', () => {
         // This test documents the current version - update when version changes
-        expect(STROM_DATA_VERSION).toBe(33);
+        expect(STROM_DATA_VERSION).toBe(34);
     });
 });

@@ -14,6 +14,7 @@ import { encrypt, EncryptedData } from './crypto.js';
 import { AuditLogManager } from './audit-log.js';
 import { applyContentOptions, applyPrivatePictures, ContentOptions, PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
+import { dropItemLists } from './list-kinds.js';
 import { safeFileName } from './filenames.js';
 import { DataManager, storedTreeWithRefs } from './data.js';
 import { expandedData, poolRefSnapshot } from './image-expand.js';
@@ -334,6 +335,8 @@ class AppExporterClass {
             let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
                 share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {});
             data = applyContentOptions(data, shareContent(content, share?.photos));
+            // A saved file carries no lists of houses and files (spec 191 P3); a backup (JSON) does.
+            dropItemLists(data);
             if (share?.privatePictures === false) applyPrivatePictures(data, false);
             // Smaller photos after the protection (a protected photo is never shrunk), before the file and its baseline.
             if (share?.photos) data = await shrinkMediaForShare(data, share.photos);
@@ -419,6 +422,7 @@ class AppExporterClass {
                 if (data) {
                     let treeExport = protectForOutput(data, privacyMode, 'html');
                     treeExport = applyContentOptions(treeExport, content);
+                    dropItemLists(treeExport);
                     allTreesData[tree.id] = {
                         name: tree.name,
                         data: treeExport,
@@ -432,7 +436,10 @@ class AppExporterClass {
             const activeTreeId = TreeManager.getActiveTreeId();
             const rawActiveData = activeTreeId ? await storedTreeWithRefs(activeTreeId) : null;
             let activeData = rawActiveData ? protectForOutput(rawActiveData, privacyMode, 'html') : null;
-            if (activeData) activeData = applyContentOptions(activeData, content);
+            if (activeData) {
+                activeData = applyContentOptions(activeData, content);
+                dropItemLists(activeData);
+            }
             const activeTreeMeta = activeTreeId ? TreeManager.getTreeMetadata(activeTreeId) : null;
 
             // Generate export ID for the main tree
@@ -511,6 +518,7 @@ class AppExporterClass {
             // the pooled images stay references until the file is written.
             let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html', share?.whole ? { whole: share.whole } : {});
             filteredData = applyContentOptions(filteredData, shareContent(content, share?.photos));
+            dropItemLists(filteredData);
             if (share?.privatePictures === false) applyPrivatePictures(filteredData, false);
             if (share?.photos) filteredData = await shrinkMediaForShare(filteredData, share.photos);
             let embedDataContent: StromData | EncryptedData = filteredData;

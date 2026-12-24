@@ -1895,6 +1895,45 @@ export interface PersonList {
      * §6; a fixed list only, each one of its people, once).
      */
     proposed?: PersonListProposed[];
+    /**
+     * What the list is of (spec 191, data version 34): `houses` or `media` (files); absent = people. It never changes
+     * once the list is made. A list of another kind has no people (`personIds: []`, `dynamic: false`, so an older app
+     * keeps it as a fixed list) and its `sort` is one of ItemListSort. Read it by listKindOf (src/list-kinds.ts): a
+     * newer app's kind is possible.
+     */
+    kind?: string;
+    /** The houses of a list of houses, in their manual order. */
+    houses?: ListHouseItem[];
+    /** The files of a list of files, in their manual order. */
+    media?: ListFileItem[];
+}
+
+/** How the items of a list of houses (`place`: town and number) or of files (`date`) are ordered (spec 191). */
+export type ItemListSort = 'manual' | 'name' | 'place' | 'date';
+
+/** A house of a list (spec 191): found by its key, else by the research's other keys of a house, else by its record. */
+export interface ListHouseItem {
+    house: HouseId;
+    /** The last known name ("Bělokamen čp. 4"): shown when the tree has the house no more. */
+    name: string;
+    /** At most 300 characters. */
+    note?: string;
+    /** The research's record of the house (A…), when it has one: its number never changes. */
+    id?: string;
+}
+
+/** A file of a list (spec 191): found by the original's hash, else by the attachment, else by the research's number. */
+export interface ListFileItem {
+    /** SHA-256 of the original (of the working copy until the original is known). */
+    sha?: string;
+    /** The tree's attachment. */
+    att?: string;
+    /** The research's file (I…). */
+    file?: string;
+    /** The last known name. */
+    name?: string;
+    /** At most 300 characters. */
+    note?: string;
 }
 
 /** The brief of a list from the agent (spec 190): the person's words. */

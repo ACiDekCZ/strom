@@ -26,6 +26,7 @@ import { getCurrentLanguage, strings, type Language } from './strings.js';
 import { inLine, researchLinesOf } from './ui/table-view/table-research.js';
 import { buildTableModel, rowsOf, type TableModel } from './ui/table-view/table-model.js';
 import { filterRows, sortRows, type FilterItem, type TableFilter } from './ui/table-view/table-filter.js';
+import { isPeopleList } from './list-kinds.js';
 import { ADDED30_DAYS, addedTime, cleanListRequestText, listIsAuto, personListsOf } from './person-lists-data.js';
 import { customLabel, customPersonIds, customToRule, type FilterWords } from './person-list-rules.js';
 
@@ -383,7 +384,7 @@ export function listPersonIds(index: LineageIndex, list: PersonList, env: ListEn
  * is: the list itself did not change.
  */
 export function withCustomSnapshot(index: LineageIndex, list: PersonList, env: ListEnv = {}): PersonList | null {
-    if (!list.custom?.auto) return null;
+    if (!list.custom?.auto || !isPeopleList(list)) return null;
     const ids = listPersonIds(index, list, env);
     const old = list.personIds ?? [];
     if (!list.dynamic && old.length === ids.length && old.every((id, i) => id === ids[i])) return null;

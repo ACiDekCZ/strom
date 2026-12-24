@@ -39,6 +39,7 @@
  */
 
 import type { AppRecordsIn, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
+import { isPeopleList, withKindRestored } from './list-kinds.js';
 import { sanitizePersonList, sanitizePersonListsDropped } from './person-lists-data.js';
 import { sanitizeTableView } from './table-views-data.js';
 import { isPortraitSourceShape } from './photo.js';
@@ -559,6 +560,29 @@ export function mergeAppItems<T extends { id: string; updated: string }>(
     return { items, deleted };
 }
 
+/**
+ * Both sides' lists before the merge, where an app that drops what it does not know (3.37.0–3.38.0) took a list's
+ * kind and items (spec 191): a list's kind never changes, so the side without it gets it from the other.
+ * - At the same time the research's version with the kind holds (this device read the list with such an app).
+ * - One newer without the kind keeps its name and highlight; the research's goes 1 ms later, so that the items return there.
+ */
+function kindsKept(incoming: readonly PersonList[], local: readonly PersonList[]): { incoming: PersonList[]; local: PersonList[] } {
+    const mine = new Map(local.map(l => [l.id, l]));
+    const theirs = new Map(incoming.map(l => [l.id, l]));
+    return {
+        incoming: incoming.map(t => {
+            const m = mine.get(t.id);
+            if (!m || !isPeopleList(t) || isPeopleList(m) || ms(t.updated) <= ms(m.updated)) return t;
+            return { ...withKindRestored(t, m), updated: new Date(ms(t.updated) + 1).toISOString() };
+        }),
+        local: local.map(m => {
+            const t = theirs.get(m.id);
+            if (!t || !isPeopleList(m) || isPeopleList(t)) return m;
+            return ms(m.updated) > ms(t.updated) ? withKindRestored(m, t) : ms(m.updated) === ms(t.updated) ? t : m;
+        }),
+    };
+}
+
 /** The research's version with the lists merged (§7.2): with its `_STROM_LISTS` mark item by item, without it the tree's own kept. */
 export function mergeListsIn(next: StromData, previous: StromData): Pick<StromData, 'personLists' | 'personListsDropped' | 'personListsDeleted'> {
     if (!next.appRecordsIn?.lists) {
@@ -568,7 +592,8 @@ export function mergeListsIn(next: StromData, previous: StromData): Pick<StromDa
             personListsDeleted: previous.personListsDeleted?.length ? structuredClone(previous.personListsDeleted) : undefined,
         };
     }
-    const m = mergeAppItems(next.personLists ?? [], next.personListsDeleted ?? [], previous.personLists ?? [], previous.personListsDeleted ?? []);
+    const sides = kindsKept(next.personLists ?? [], previous.personLists ?? []);
+    const m = mergeAppItems(sides.incoming, next.personListsDeleted ?? [], sides.local, previous.personListsDeleted ?? []);
     const dropped = sanitizePersonListsDropped([...(next.personListsDropped ?? []), ...(previous.personListsDropped ?? [])]);
     return {
         personLists: m.items.length ? structuredClone(m.items) : undefined,

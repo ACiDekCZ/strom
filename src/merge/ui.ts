@@ -65,7 +65,7 @@ import { closeNotTaken, parkGedcomSummary, treeLine as targetLine } from './step
 import { closeStep3Overlay } from './steps/step3-whom.js';
 import { closeStep5Overlay } from './steps/step5-plan.js';
 import { writtenWhen } from './steps/step6-done.js';
-import { newPersonListId, personListsOf, suggestListName } from '../person-lists-data.js';
+import { allListsOf, newPersonListId, suggestListName } from '../person-lists-data.js';
 import { listDisplayName } from '../person-lists.js';
 import { closeStep2Overlay, noteRecalc } from './steps/step2-who.js';
 import { notTakenText } from './wizard-text.js';
@@ -2017,7 +2017,7 @@ class MergerUIClass {
         // Another tree than the open one: the list goes into its data as stored.
         const data = await TreeManager.getTreeData(w.treeId);
         if (!data) return;
-        const lists = personListsOf(data);
+        const lists = allListsOf(data);
         const listName = suggestListName(lists, name, undefined, listDisplayName);
         const list: PersonList = {
             id: newPersonListId(lists), name: listName, dynamic: false, sort: 'manual', updated: new Date().toISOString(),

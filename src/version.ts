@@ -271,8 +271,17 @@
  *   tree read-only. The betas of 3.40.0 up to beta.8 wrote both under v32.
  *   In GEDCOM the event is `1 EVEN` + `2 TYPE Exhumation` (any UI language),
  *   which an older app and the research read as a custom event.
+ * - v34: lists of houses and of files among the lists (spec 191,
+ *   PersonList.kind 'houses' | 'media' with houses / media; no kind = a list of
+ *   people, as every list before). Additive: a tree of v33 reads unchanged,
+ *   nothing is rewritten and no kind is written into a list of people. An
+ *   older app shows such a list as an empty fixed list of people, and
+ *   3.37.0–3.38.0 drop its items on a change of it, so the bump makes it warn
+ *   first and open such a tree read-only. In GEDCOM (`_STROM_LIST`) the
+ *   record is the same; what an older app dropped comes back at the merge
+ *   (src/ged-lists.ts mergeListsIn).
  */
-export const STROM_DATA_VERSION = 33;
+export const STROM_DATA_VERSION = 34;
 
 /**
  * Current app version, shown in the About dialog and stamped into exports.

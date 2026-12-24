@@ -42,6 +42,7 @@ import { uiModule } from './module.js';
 import { surnamesReadByResearch, lineageReadByResearch } from './surname-suggest-ui.js';
 import { returnFocusAfterViewer } from './sources.js';
 import { shownNameOrEmpty } from '../person-name.js';
+import { isPeopleList } from '../list-kinds.js';
 import { listDisplayName } from '../person-lists.js';
 import { mergedInFile, type MergedPerson } from '../merged-persons.js';
 import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '../deleted-things.js';
@@ -535,7 +536,7 @@ export function nwAppRecordParts(n: NotWrittenItem, data: StromData): { type: st
         return { type: c.typeView, name: view?.name?.trim() ?? '' };
     }
     const list = id ? (data.personLists ?? []).find(l => l.id === id) : undefined;
-    return { type: c.typeList, name: list ? listDisplayName(list).trim() : '' };
+    return { type: list && !isPeopleList(list) ? strings.deletedThings.list : c.typeList, name: list ? listDisplayName(list).trim() : '' };
 }
 
 /** A not-written row of the app's own record: "list of people · its name" and the reason (it stays only here). */

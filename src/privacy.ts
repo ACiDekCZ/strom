@@ -178,6 +178,8 @@ export function stripNotes(data: StromData): StromData {
     // The lists' notes (spec 189 U3): a highlight's note and the notes on the lists' people.
     if (copy.personLists) {
         copy.personLists = copy.personLists.map(list => {
+            // The notes of a list of houses or files (spec 191).
+            for (const item of [...(list.houses ?? []), ...(list.media ?? [])]) delete item.note;
             if (!list.personNotes && list.alert?.note === undefined) return list;
             const { personNotes: _gone, ...rest } = list;
             if (!rest.alert) return rest;

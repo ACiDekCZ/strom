@@ -268,6 +268,8 @@ export const houseStateMethods = uiModule({
      * house's key, nothing of it overwritten (houseKeyMoves); quiet, logged under the houses it went to.
      */
     moveOldHouseKeys(rows: readonly HouseListRow[]): void {
+        // The houses of the lists too (spec 191), with their records (A…).
+        DataManager.refreshItemLists({ houses: rows });
         if (DataManager.housesReadOnly()) return;
         const data = DataManager.getData();
         const changes = houseKeyMoves(data, rows);
