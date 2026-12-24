@@ -60,7 +60,9 @@ describe('The state of a house the research does not know, and its location not 
         const hand = houseStoryLookHtml(null, null, false, false, 'hand');
         expect(hand).toContain('<button type="button" class="hs is-muted house-locate-hand" data-location="rough" title="Set the location by hand…">');
         expect(text(hand)).toBe('Location only by municipality');
-        expect(text(houseStoryLookHtml(null, null, false, true, 'hand'))).toBe('Location not found');
+        // A guess the research wrote as not found: the rough point's tag, still a button.
+        expect(houseStoryLookHtml(null, null, false, true, 'hand')).toBe(hand);
+        expect(text(houseStoryLookHtml(null, null, false, true, 'tag'))).toBe('Location only by municipality');
         expect(text(houseStoryLookHtml(null, null, true, false, 'hand'))).toBe('Location');
     });
 });
@@ -190,7 +192,10 @@ describe('An open row\'s research detail (§3.3–§3.5)', () => {
         expect(detail(row('done', NOT_FOUND), { houseLocateHandOffered: () => false })).not.toContain('house-locate-hand');
         expect(detail(row('done', NOT_FOUND), { houseLocated: () => true })).not.toContain('locate-none');
         // A point the research has too does not make a location not found a known one (1224).
-        expect(detail(row('done', { ...NOT_FOUND, located: true }))).toContain('data-state="locate-none"');
+        const guess = detail(row('done', { ...NOT_FOUND, located: true }), { housePointState: () => 'rough' });
+        expect(guess).toContain('data-state="locate-rough">Location only by municipality</span><button type="button" class="hs-act house-locate-hand">');
+        expect(guess).not.toContain('locate-none');
+        expect(guess).toContain(strings.houses.req.locateTaskWaits);
         // Known only roughly (1224): its state with the same button, no task waits for it.
         const rough = detail(row('done'), { housePointState: () => 'rough' });
         expect(rough).toContain('data-state="locate-rough">Location only by municipality</span><button type="button" class="hs-act house-locate-hand">');

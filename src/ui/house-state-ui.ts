@@ -137,8 +137,9 @@ function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Lan
  * row's own state already names ("queued: the look of the house") gives no second tag. `located`: the house has a
  * point on the map (the tree's or the research's), a "Location" tag after them, a house not researched or without a
  * research too (drobnosti 18. 12.). `notFound`: the research looked the location up and did not find it, a house
- * without an exact point: "Location not found" in its place (spec 145 T31 §3.5, `houseLocateNotFound`). `rough`
- * (1224, `housePointState`): only the municipality's point or a guess, a tag of its own; 'hand': a button that sets
+ * without a point: "Location not found" in its place (spec 145 T31 §3.5, `houseLocateNotFound`). `rough`
+ * (1224, `housePointState`): only the municipality's point or a guess, a tag of its own, also when the research
+ * wrote the guess as not found; 'hand': a button that sets
  * the location by hand on the house's map.
  */
 export function houseStoryLookHtml(
@@ -153,10 +154,10 @@ export function houseStoryLookHtml(
         `<span class="hs is-muted" data-${kind}="${value}">${value === 'running' ? '<span class="hs-pulse" aria-hidden="true"></span>' : ''}${esc(text)}</span>`;
     const parts = row && houseFeature(features, 'house.storyState') ? storyLookTags(row, tag) : [];
     if (located) parts.push(tag('location', 'known', st.location));
-    else if (notFound) parts.push(tag('location', 'notFound', st.locationNotFound));
     else if (rough === 'hand') {
         parts.push(`<button type="button" class="hs is-muted house-locate-hand" data-location="rough" title="${esc(strings.houses.req.locateHand)}">${esc(st.locationRough)}</button>`);
     } else if (rough) parts.push(tag('location', 'rough', st.locationRough));
+    else if (notFound) parts.push(tag('location', 'notFound', st.locationNotFound));
     return parts.length ? `<span class="hs-more">${parts.join('')}</span>` : '';
 }
 
@@ -564,11 +565,12 @@ export const houseStateMethods = uiModule({
         const action = this.houseActionHtml(h);
         const badge = houseStateHtml(this.houseStateRow(h), { lang: getCurrentLanguage(), answer: true, unknown }) + action;
         const R = strings.houses.req;
+        // A guess the research wrote as not found: its state is the rough point, the research's task still waits (1224).
         const notFound = houseLocateNotFound(row, b.features) && !this.houseLocated(h);
-        const rough = !notFound && this.housePointState(h) === 'rough';
+        const rough = this.housePointState(h) === 'rough';
         const locate = notFound || rough
-            ? `<div class="house-research-state"><span class="hs ${notFound ? 'is-wait' : 'is-muted'}" data-state="${notFound ? 'locate-none' : 'locate-rough'}">`
-                + `${esc(notFound ? strings.houses.st.locateNone : strings.houses.st.locationRough)}</span>`
+            ? `<div class="house-research-state"><span class="hs ${rough ? 'is-muted' : 'is-wait'}" data-state="${rough ? 'locate-rough' : 'locate-none'}">`
+                + `${esc(rough ? strings.houses.st.locationRough : strings.houses.st.locateNone)}</span>`
                 + (this.houseLocateHandOffered(h) ? `<button type="button" class="hs-act house-locate-hand">${esc(R.locateHand)}</button>` : '')
                 + '</div>'
             : '';
