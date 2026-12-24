@@ -483,6 +483,10 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await page.evaluate(() => window.Strom.UI.showHousesWindow());
         const tag = houseRow(page).locator('.hs-more [data-location="rough"]');
         await expect(tag).toHaveText('Location only by municipality');
+        // A tag of the row's size, not a dialog's button.
+        const heights = await houseRow(page).locator('.house-side').evaluate(el =>
+            [el.querySelector('.hs:not(.house-locate-hand)')!, el.querySelector('[data-location="rough"]')!].map(x => Math.round(x.getBoundingClientRect().height)));
+        expect(heights[1]).toBe(heights[0]);
         await expect(houseRow(page).locator('[data-location="known"]')).toHaveCount(0);
         await houseRow(page).locator('.house-more-btn').click();
         await expect(menuItems(page).filter({ hasText: 'Look up house location' })).toHaveCount(1);
