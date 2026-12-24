@@ -178,6 +178,9 @@ for (const on of [true, false]) {
         fb.syncReply = { status: 200, body: { ok: true, inbox: false, changes: 3, applied: 3, input: 'I0123', conflicts: [], missing: { id: ID, count: 153, of: 435 } } };
         fb.onWrite = () => ({ head: 'd1d1d1d1d1d1', ged: researchGed('d1d1d1d1d1d1') });
         await editJan(page, 'Kolín');
+        // The undo pill stands 3 s by Date.now, which the fixed clock holds still: closed, so that the send's message has its turn.
+        await expect(page.locator('.undo-toast')).toHaveCount(1);
+        await page.evaluate(() => window.Strom.UI.dismissUndoToast());
         const sending = page.evaluate(() => window.Strom.UI.researchSendNow());
         sending.catch(() => undefined);
         const go = page.locator('#confirmation-modal .modal-actions button.primary, #confirmation-modal button.primary').first();
