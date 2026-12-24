@@ -4068,6 +4068,20 @@ const stringsEN = {
             whyPerson: (name: string) => `The research has no person ${name} (merged or removed). Nothing of this file is written.`,
             whyDate: 'The research cannot read the date. Nothing of this file is written.',
             whyLost: 'The connection to the research was lost before its answer. Accepting again finishes it; nothing is written twice.',
+            // Frames and houses of a proposal, written with its details (199, material.save.regions).
+            whyHouse: (name: string) => `The research has no house ${name} (merged or removed). Nothing of this file is written.`,
+            whyFrames: 'The frames on the photo have changed meanwhile. Nothing of this file was written; accepting again uses the current frames.',
+            whyNotImage: 'The file is not a picture that can have frames. Nothing of this file was written; accepting again writes the details only.',
+            whySort: 'The research no longer has this proposal. Nothing of this file was written; accepting again writes the details without the frames.',
+            undoFrames: 'The frames on the photo have changed since the acceptance. Nothing of this file was undone.',
+            houseChip: (name: string) => `House: ${name}`,
+            regSummary: (r: { heads: number; houses: number; named: number; unsure: number }) => [
+                r.heads || !r.houses ? nEn(r.heads, 'head', 'heads') : '', r.houses ? nEn(r.houses, 'house', 'houses') : '', r.named ? `${r.named} named` : '', r.unsure ? `${r.unsure} uncertain` : '',
+            ].filter(Boolean).join(' · '),
+            regRemove: 'Remove frames',
+            regBack: 'Put frames back',
+            regRemoved: 'Frames removed',
+            regPartial: 'Part of the photo could not be examined',
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'What the agent does',
             whatData: 'Title, date, links',
@@ -21149,6 +21163,20 @@ const stringsCZ: StringsType = {
             whyPerson: (name: string) => `Osoba ${name} ve výzkumu chybí (sloučená nebo odebraná). Z tohoto souboru se nic nezapsalo.`,
             whyDate: 'Výzkum datum nepřečetl. Z tohoto souboru se nic nezapsalo.',
             whyLost: 'Spojení s výzkumem se ztratilo dřív, než přišla odpověď. Nové přijetí zápis dokončí, nic se nezapíše dvakrát.',
+            // Frames and houses of a proposal, written with its details (199, material.save.regions).
+            whyHouse: (name: string) => `Dům ${name} ve výzkumu chybí (sloučený nebo odebraný). Z tohoto souboru se nic nezapsalo.`,
+            whyFrames: 'Rámečky na fotce se mezitím změnily. Nic z tohoto souboru se nezapsalo; nové přijetí vezme dnešní rámečky.',
+            whyNotImage: 'Soubor není obrázek, který může mít rámečky. Nic z tohoto souboru se nezapsalo; nové přijetí zapíše jen údaje.',
+            whySort: 'Výzkum už tento návrh nemá. Nic z tohoto souboru se nezapsalo; nové přijetí zapíše údaje bez rámečků.',
+            undoFrames: 'Rámečky na fotce se od přijetí změnily. Z tohoto souboru se nic nevrátilo.',
+            houseChip: (name: string) => `Dům: ${name}`,
+            regSummary: (r: { heads: number; houses: number; named: number; unsure: number }) => [
+                r.heads || !r.houses ? nCs(r.heads, 'hlava', 'hlavy', 'hlav') : '', r.houses ? nCs(r.houses, 'dům', 'domy', 'domů') : '', r.named ? `${r.named} se jménem` : '', r.unsure ? nCs(r.unsure, 'nejistá', 'nejisté', 'nejistých') : '',
+            ].filter(Boolean).join(' · '),
+            regRemove: 'Odebrat rámečky',
+            regBack: 'Vrátit rámečky',
+            regRemoved: 'Rámečky odebrány',
+            regPartial: 'Část fotky se nepodařilo projít',
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'Co má agent udělat',
             whatData: 'Titulek, datum, zařazení',
@@ -37768,6 +37796,20 @@ const stringsDE: StringsType = {
             whyPerson: (name: string) => `Die Person ${name} fehlt in der Forschung (zusammengeführt oder entfernt). Von dieser Datei wurde nichts geschrieben.`,
             whyDate: 'Die Forschung kann das Datum nicht lesen. Von dieser Datei wurde nichts geschrieben.',
             whyLost: 'Die Verbindung zur Forschung brach vor der Antwort ab. Erneutes Annehmen schließt das Schreiben ab; nichts wird doppelt geschrieben.',
+            // Frames and houses of a proposal, written with its details (199, material.save.regions).
+            whyHouse: (name: string) => `Das Haus ${name} fehlt in der Forschung (zusammengeführt oder entfernt). Von dieser Datei wurde nichts geschrieben.`,
+            whyFrames: 'Die Rahmen am Foto haben sich inzwischen geändert. Von dieser Datei wurde nichts geschrieben; erneutes Annehmen nimmt die aktuellen Rahmen.',
+            whyNotImage: 'Die Datei ist kein Bild, das Rahmen haben kann. Von dieser Datei wurde nichts geschrieben; erneutes Annehmen schreibt nur die Angaben.',
+            whySort: 'Die Forschung hat diesen Vorschlag nicht mehr. Von dieser Datei wurde nichts geschrieben; erneutes Annehmen schreibt die Angaben ohne Rahmen.',
+            undoFrames: 'Die Rahmen am Foto haben sich seit dem Annehmen geändert. Von dieser Datei wurde nichts zurückgenommen.',
+            houseChip: (name: string) => `Haus: ${name}`,
+            regSummary: (r: { heads: number; houses: number; named: number; unsure: number }) => [
+                r.heads || !r.houses ? nDe(r.heads, 'Kopf', 'Köpfe') : '', r.houses ? nDe(r.houses, 'Haus', 'Häuser') : '', r.named ? `${r.named} mit Namen` : '', r.unsure ? `${r.unsure} unsicher` : '',
+            ].filter(Boolean).join(' · '),
+            regRemove: 'Rahmen entfernen',
+            regBack: 'Rahmen zurückholen',
+            regRemoved: 'Rahmen entfernt',
+            regPartial: 'Ein Teil des Fotos ließ sich nicht durchsehen',
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'Was der Agent tut',
             whatData: 'Titel, Datum, Zuordnung',

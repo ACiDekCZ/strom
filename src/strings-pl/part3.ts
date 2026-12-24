@@ -888,6 +888,20 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             whyPerson: (name: string) => `Osoby ${name} brak w badaniu (scalona lub usunięta). Z tego pliku nic nie zapisano.`,
             whyDate: 'Badanie nie odczytało daty. Z tego pliku nic nie zapisano.',
             whyLost: 'Połączenie z badaniem zostało utracone przed odpowiedzią. Ponowne przyjęcie dokończy zapis; nic nie zapisze się dwa razy.',
+            // Frames and houses of a proposal, written with its details (199, material.save.regions).
+            whyHouse: (name: string) => `Domu ${name} brak w badaniu (scalony lub usunięty). Z tego pliku nic nie zapisano.`,
+            whyFrames: 'Ramki na zdjęciu w międzyczasie się zmieniły. Z tego pliku nic nie zapisano; ponowne przyjęcie użyje obecnych ramek.',
+            whyNotImage: 'Plik nie jest obrazem, który może mieć ramki. Z tego pliku nic nie zapisano; ponowne przyjęcie zapisze tylko dane.',
+            whySort: 'Badanie nie ma już tej propozycji. Z tego pliku nic nie zapisano; ponowne przyjęcie zapisze dane bez ramek.',
+            undoFrames: 'Ramki na zdjęciu zmieniły się od przyjęcia. Z tego pliku nic nie cofnięto.',
+            houseChip: (name: string) => `Dom: ${name}`,
+            regSummary: (r: { heads: number; houses: number; named: number; unsure: number }) => [
+                r.heads || !r.houses ? nPl(r.heads, 'głowa', 'głowy', 'głów') : '', r.houses ? nPl(r.houses, 'dom', 'domy', 'domów') : '', r.named ? `${r.named} z imieniem` : '', r.unsure ? nPl(r.unsure, 'niepewna', 'niepewne', 'niepewnych') : '',
+            ].filter(Boolean).join(' · '),
+            regRemove: 'Usuń ramki',
+            regBack: 'Przywróć ramki',
+            regRemoved: 'Ramki usunięte',
+            regPartial: 'Części zdjęcia nie udało się przejrzeć',
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'Co robi agent',
             whatData: 'Tytuł, data, przypisanie',

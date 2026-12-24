@@ -33,10 +33,12 @@ import {
     sortNeedy, sortable, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
     sortNext, sortFramesNeedy, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
     sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortFinishedSorts, sortRunContinued, type SortRunView,
+    sortJobPlain, sortLinkKey, sortRegionSummary, sortRevertItem, sortRevertOf, sortRowRefused, sortWriteWhole, type SortDropped,
     sortJobWithout, sortRememberedWithout, noSortMarked, noSortWrites, noSortCarry,
     type SortNext, type SortNextOpts, type SortRow, type SortChoice, type SortChip, type SortRevert, type SortWrite, type SortCounts, type SortStripState,
 } from '../material-sort.js';
 import { sortDialogOptions, sortDialogView, sortHasPhoto, sortScopeFiles, sortScopePlan, SORT_MANY_BATCHES, type SortScope } from '../material-sort-dialog.js';
+import { houseLabel, houseTitle } from '../houses.js';
 import { researchPersonRef, sortAsksCost } from '../research-link.js';
 import { PersonPicker } from '../person-picker.js';
 import { researchAutoState, patchResearchAutoState, type ResearchSortRemembered, type ResearchAutoState, type ResearchSortLeft } from '../research-device.js';
@@ -101,6 +103,11 @@ export interface SortStripView {
 /** Proposal closed and nothing left (F): said this long, then the strip goes (spec 102 §1). */
 const ALL_SORTED_MS = 4000;
 let allSortedTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The sorting as this research can take it accepted: without `material.save.regions` as before the frames (199). */
+function jobFor(caps: MaterialsContext['caps'] | undefined, job: SortJob): SortJob {
+    return caps?.saveRegions ? job : sortJobPlain(job);
+}
 
 /** A chip for counting only (the counts never show a chip). */
 const countChip = (link: SortLink): SortChip => ({ link, place: null, person: null, kind: 'person', label: '' });
@@ -329,6 +336,15 @@ export const materialSortMethods = uiModule({
     materialSortWhatOn(mc?: Pick<MaterialsContext, 'caps'> | null): boolean {
         const caps = (mc === undefined ? this.materialsContext() : mc)?.caps;
         return !!caps?.sortWhat && !!caps.saveRegions;
+    },
+
+    /** A house of the research (A…) in words: as the tree writes it, else as the research's list has it; null: not known here. */
+    materialSortHouse(ref: string): string | null {
+        const row = this.houseResearchRowById(ref);
+        const ofFile = () => cachedMaterialList(this.materialsContext()?.treeId ?? '')?.files.flatMap(f => f.houses ?? []).find(x => x.id === ref)?.key;
+        const key = row?.key ?? ofFile();
+        const house = key ? this.treeHouseOf(key) : null;
+        return house ? houseTitle(house) : row ? `${row.place.name} ${houseLabel(row.house)}`.trim() : null;
     },
 
     /** The words of the sorting for the active tree's research (199). */
@@ -1018,11 +1034,11 @@ export const materialSortMethods = uiModule({
         const earlier = rNow && sortKey(rNow) === w.id ? await earlierJobs(w, mc.base, rNow.earlier) : { jobs: [], missing: false };
         w.busy = false;
         if (watch !== w) return;
-        let job = res.value;
+        let job = jobFor(mc.caps, res.value);
         if (earlier.jobs.length) {
             // This sorting brought nothing (failed, cancelled): the earlier proposals stay as they were.
             const state = !running(res.value) && !hasProposal(res.value) ? 'done' : res.value.state;
-            job = sortJobsMerged(w.id, state, [...earlier.jobs, res.value]);
+            job = jobFor(mc.caps, sortJobsMerged(w.id, state, [...earlier.jobs, res.value]));
             if (res.value.filesDone !== undefined) job.filesDone = res.value.filesDone;
         }
         w.job = job;
@@ -1106,7 +1122,7 @@ export const materialSortMethods = uiModule({
         // A run whose every batch failed keeps the proposals it went on with.
         const state = view.running ? (res.value.state === 'queued' ? 'queued' : 'working')
             : res.value.state === 'failed' && earlier.jobs.length ? 'done' : res.value.state;
-        const job = sortJobsMerged(w.id, state, merged);
+        const job = jobFor(this.materialsContext()?.caps, sortJobsMerged(w.id, state, merged));
         const current = res.value.parts.find(p => p.part === view.batch);
         if (view.running && current?.filesDone !== undefined) job.filesDone = current.filesDone;
         w.job = job;
@@ -1432,8 +1448,10 @@ export const materialSortMethods = uiModule({
         if (!hasProposal(job)) {
             if (!mc.base || !mc.caps.bridgeUp) return;
             const res = await fetchMaterialSort(mc.base, r.id);
-            if (!res.ok || !hasProposal(res.value)) return;
-            job = res.value;
+            if (!res.ok) return;
+            const got = jobFor(mc.caps, res.value);
+            if (!hasProposal(got)) return;
+            job = got;
             if (watch?.id === sortKey(r)) watch.job = job;
         }
         if (job) this.materialSortProposalWindow(mc, r, job);
@@ -1456,7 +1474,10 @@ export const materialSortMethods = uiModule({
             eventLabel: s.event,
             sourceLabel: s.source,
             newSource: s.newSource,
+            houseLabel: (ref: string) => s.houseChip(this.materialSortHouse(ref) ?? s.unknownRef(ref)),
         };
+        // Details and frames in one write (199): the research takes the sorting's frames and houses with an acceptance.
+        const framesOn = () => !!this.materialsContext()?.caps.saveRegions;
         const chipOf = (link: SortLink, title?: string) => sortChip(link, tree, names, title);
         // A photo the agent says is a portrait of a person who has none yet: offered as a chip (spec 102 §10).
         const withPortraits = (list: SortRow[]): SortRow[] => {
@@ -1476,8 +1497,10 @@ export const materialSortMethods = uiModule({
         let rows = withPortraits(sortRows(job, id => byId.get(id) ?? null, chipOf));
         /** The sorting as known now (a run's batches merged), else as opened. */
         const jobNow = (): SortJob => watchedJob(this.materialSortRemembered()) ?? job;
-        // Chips taken off a proposal (×): its back side, its portrait.
-        const dropped = new Map<string, { back?: true; portrait?: true }>();
+        // What was taken off a proposal (×): a link, its frames, its back side, its portrait.
+        const dropped = new Map<string, SortDropped>();
+        const drop = (id: string, what: SortDropped) => { dropped.set(id, { ...dropped.get(id), ...what }); draw(); };
+        const dropLink = (id: string, key: string) => drop(id, { links: new Set([...(dropped.get(id)?.links ?? []), key]) });
         const backOn = (row: SortRow) => !!row.back && !dropped.get(row.id)?.back;
         const portraitOn = (row: SortRow) => !!row.portrait && !dropped.get(row.id)?.portrait;
         // Why a file has no proposal, as the research says it (an older research says nothing: no reason shown).
@@ -1502,6 +1525,12 @@ export const materialSortMethods = uiModule({
             unassigned = [...unassignedAll.filter(x => x.unrelated), ...unassignedAll.filter(x => !x.unrelated)];
         };
         split();
+        /** A row as it is now, in its place (refused frames, an acceptance taken back). */
+        const putRow = (row: SortRow) => {
+            const put = (all: SortRow[]) => all.map(x => (x.id === row.id ? row : x));
+            rows = put(rows);
+            assigned = put(assigned);
+        };
         const open = () => assigned.filter(x => !decided[x.id]);
         const done = () => assigned.filter(x => decided[x.id]);
         /**
@@ -1656,6 +1685,21 @@ export const materialSortMethods = uiModule({
             return el;
         };
 
+        /** What the row's frames come to, and taking all of them off (199); null: none proposed. */
+        const framesLine = (row: SortRow, canDrop: boolean): HTMLElement | null => {
+            if (!row.regions?.length && !row.regionsPartial) return null;
+            const line = h('div', 'msp-meta msp-reg');
+            const off = dropped.get(row.id)?.regions === 'all';
+            const said: string[] = [];
+            if (row.regions?.length) said.push(off ? s.regRemoved : s.regSummary(sortRegionSummary(row, dropped.get(row.id), choices.get(row.id))));
+            if (row.regionsPartial) said.push(s.regPartial);
+            line.appendChild(h('span', 'msp-reg-text', said.join(' · ')));
+            if (canDrop && row.regions?.length) {
+                line.appendChild(button(off ? s.regBack : s.regRemove, 'link-button msp-reg-toggle', () => drop(row.id, { regions: off ? undefined : 'all' })));
+            }
+            return line;
+        };
+
         const rowEl = (row: SortRow): HTMLElement => {
             const item = row.item;
             const p = row.proposal;
@@ -1700,9 +1744,18 @@ export const materialSortMethods = uiModule({
                 }
                 main.appendChild(meta);
                 for (const line of [fieldLine(row, 'title', v => v), fieldLine(row, 'date', v => v), fieldLine(row, 'kind', kindText)]) if (line) main.appendChild(line);
-                if (row.chips.length || back || portraitOn(row)) {
+                const links = row.chips.filter(c => !dropped.get(row.id)?.links?.has(sortLinkKey(c.link)));
+                if (links.length || back || portraitOn(row)) {
                     const chips = h('div', 'msp-chips');
-                    for (const c of row.chips) chips.appendChild(h('span', `msp-chip is-${c.kind}${c.place || c.person ? '' : ' is-unknown'}`, c.label));
+                    for (const c of links) {
+                        const chip = h('span', `msp-chip is-${c.kind}${c.place || c.person || c.house ? '' : ' is-unknown'}`, c.label);
+                        if (tab === 'proposals' && !state && framesOn()) {
+                            const x = button('×', 'msp-chip-x', () => dropLink(row.id, sortLinkKey(c.link)));
+                            x.setAttribute('aria-label', s.removeLink(c.label));
+                            chip.appendChild(x);
+                        }
+                        chips.appendChild(chip);
+                    }
                     // The proposal's own chips (§10): × takes one off while the proposal is open.
                     const own = (cls: string, label: string, text: string, which: 'back' | 'portrait', lead?: HTMLElement) => {
                         const chip = h('span', `msp-chip ${cls}`);
@@ -1710,7 +1763,7 @@ export const materialSortMethods = uiModule({
                         if (lead) chip.appendChild(lead);
                         chip.append(h('span', 'msp-chip-label', label), document.createTextNode(` ${text}`));
                         if (tab === 'proposals' && !state) {
-                            const x = button('×', 'msp-chip-x', () => { dropped.set(row.id, { ...dropped.get(row.id), [which]: true }); draw(); });
+                            const x = button('×', 'msp-chip-x', () => drop(row.id, { [which]: true }));
                             x.setAttribute('aria-label', s.removeLink(label.replace(/:$/, '')));
                             chip.appendChild(x);
                         }
@@ -1720,6 +1773,8 @@ export const materialSortMethods = uiModule({
                     if (portraitOn(row)) own('is-person', s.portraitChip, row.portrait!.name, 'portrait');
                     main.appendChild(chips);
                 }
+                const frames = framesLine(row, !state);
+                if (frames) main.appendChild(frames);
                 if (p?.why) main.appendChild(h('div', 'msp-why', tab === 'unassigned' ? `${s.unassignedWhy}: ${p.why}` : p.why));
                 const un = tab === 'unassigned' && !p ? unproposed.get(row.id) : undefined;
                 if (un) {
@@ -1762,7 +1817,7 @@ export const materialSortMethods = uiModule({
                 acts.appendChild(h('span', `msp-state is-${state}`, state === 'accepted' ? s.accepted : s.rejected));
                 // A rejected row comes back to the proposals; an accepted one is written back as it was, then comes back too.
                 if (state === 'rejected') acts.appendChild(button(s.undoRow, 'msp-undo', () => { delete decided[row.id]; remember(); tell([row.id], 'open'); draw(); }));
-                else if (parseSortRevert(reverts[row.id])) acts.appendChild(button(s.undoRow, 'msp-undo', () => void revert(row.id)));
+                else if (parseSortRevert(reverts[row.id])) acts.appendChild(button(s.undoRow, 'msp-undo', () => void revert([row.id])));
             }
             el.appendChild(acts);
             return el;
@@ -1800,7 +1855,7 @@ export const materialSortMethods = uiModule({
             }
             kindWrap.appendChild(kind);
             form.appendChild(kindWrap);
-            let chips: SortChip[] = [...row.chips];
+            let chips: SortChip[] = row.chips.filter(c => !dropped.get(row.id)?.links?.has(sortLinkKey(c.link)));
             const chipBox = h('div', 'msp-chips');
             const drawChips = () => {
                 chipBox.replaceChildren(...chips.map((c, i) => {
@@ -2028,6 +2083,13 @@ export const materialSortMethods = uiModule({
                 const id = typeof res.params?.id === 'string' ? res.params.id : '';
                 return s.whyPerson(row.chips.find(c => c.kind === 'person' && c.person === id)?.label ?? id);
             }
+            if (res.code === 'material.house') {
+                const id = typeof res.params?.id === 'string' ? res.params.id : '';
+                return s.whyHouse(this.materialSortHouse(id) ?? id);
+            }
+            if (res.code === 'material.regions-changed') return s.whyFrames;
+            if (res.code === 'material.not-image') return s.whyNotImage;
+            if (res.code === 'material.sort') return s.whySort;
             if (res.code === 'material.date') return s.whyDate;
             if (res.code === 'material.file') return materialErrorText({ kind: 'file', status: 404 }, agent);
             return res.said ?? strings.materials.errGeneric;
@@ -2037,9 +2099,12 @@ export const materialSortMethods = uiModule({
             if (!picked.length) return;
             // A back side is written with its front, as a row of its own (§10); it is never decided by itself.
             const backIds = new Set<string>();
+            const frames = framesOn();
+            /** An older research gets what it always got: no name of the sorting. */
+            const written = (w: SortWrite | null): SortWrite | null => { if (w && !frames) delete w.sort; return w; };
             const writes = picked.flatMap(x => {
-                const front = { row: x, w: sortWrite(x, choices.get(x.id)) };
-                const b = backOn(x) && !decided[x.back!.id] ? sortBackRow(x, s.rubSuffix, choices.get(x.id)) : null;
+                const front = { row: x, w: written(sortWrite(x, choices.get(x.id), dropped.get(x.id))) };
+                const b = backOn(x) && !decided[x.back!.id] ? sortBackRow(x, s.rubSuffix, choices.get(x.id), dropped.get(x.id)) : null;
                 // A portrait needs the file in the tree, at its person.
                 const pid = portraitOn(x) ? x.portrait!.person : null;
                 if (pid && front.w && !front.w.places.some(pl => 'personId' in pl && pl.personId === pid && !pl.fact && !pl.eventId)) {
@@ -2047,7 +2112,7 @@ export const materialSortMethods = uiModule({
                 }
                 if (!b) return [front];
                 backIds.add(b.row.id);
-                return [front, { row: b.row, w: sortWrite(b.row, b.choice) }];
+                return [front, { row: b.row, w: written(sortWrite(b.row, b.choice)) }];
             });
             for (const x of writes) refusedWhy.delete(x.row.id);
             const ok = new Set<string>(writes.filter(x => !x.w && !backIds.has(x.row.id)).map(x => x.row.id));
@@ -2061,13 +2126,17 @@ export const materialSortMethods = uiModule({
             /** The files as the research's answers to these writes have them: what their file of the tree takes (1128). */
             const answered = new Map<string, MaterialFile>();
             // The research's part of all the rows in one write (`material.save`): each file whole or not at all.
+            // One the tree has to take too and cannot now (followed live) is not begun when it could not be finished (199).
+            const treeShut = (w: SortWrite) => frames && readOnly && !w.mediaId && !!(w.places.length || w.newSources.length);
             const partOf = (row: SortRow, w: SortWrite | null): SaveItem | null => {
                 const id = w?.mediaId ? w.researchId : w?.fileId;
-                if (!w || !id) return null;
+                if (!w || !id || treeShut(w)) return null;
                 const has = row.item ? researchPersonsOf(row.item) : [];
                 const add = w.persons.filter(p => !has.includes(p));
                 const item: SaveItem = { id, ...(w.title ? { title: w.title.value } : {}), ...(w.kind ? { kind: w.kind.value } : {}),
-                    ...(w.date ? { date: w.date.value } : {}), ...(add.length ? { add } : {}) };
+                    ...(w.date ? { date: w.date.value } : {}), ...(add.length ? { add } : {}),
+                    ...(w.houses?.length ? { addHouses: w.houses } : {}),
+                    ...(w.regions ? { regions: w.regions, regionsBase: w.regionsBase ?? '' } : {}), ...(w.sort ? { sort: w.sort } : {}) };
                 return saveItemSays(item) ? item : null;
             };
             let saved: Awaited<ReturnType<typeof this.writeMaterialSave>>['results'] | null = null;
@@ -2081,15 +2150,27 @@ export const materialSortMethods = uiModule({
                     for (const f of res.files) answered.set(f.id, f);
                 }
             }
+            // Frames the research did not take (199): the row goes on without them, the file list is read anew.
+            const refusedFrames = (row: SortRow, code: string) => {
+                const next = sortRowRefused(row, code);
+                if (next && backIds.has(row.id)) {
+                    const front = rows.find(x => x.back?.id === row.id);
+                    if (front) { const { backSort: _b, ...rest } = front; putRow(rest); }
+                } else if (next) putRow(next);
+                if (code === 'material.regions-changed') void this.mwLoad();
+            };
             /** The research's part of a row: its details (`/material/edit`) and people (`/material/assign`); `rv` gets what undoes it. */
             const bridgeWrite = async (row: SortRow, w: SortWrite, fileId: string, rv: SortRevert): Promise<boolean> => {
                 if (!now?.base || !now.caps.bridgeUp) return false;
                 if (saved) {
                     const res = saved.get(fileId);
                     if (!res) return true;
-                    if (!res.ok) { refusedWhy.set(row.id, whyNot(row, res)); return false; }
-                    if (Object.keys(res.was).length) rv.was = { ...res.was } as SortRevert['was'];
-                    if (res.added.length) rv.persons = res.added;
+                    if (!res.ok) {
+                        refusedWhy.set(row.id, whyNot(row, res));
+                        if ('code' in res) refusedFrames(row, res.code);
+                        return false;
+                    }
+                    Object.assign(rv, sortRevertOf(res));
                     return true;
                 }
                 const edit: EditRequest = { ids: [fileId] };
@@ -2132,7 +2213,11 @@ export const materialSortMethods = uiModule({
             for (const { row, w } of writes) {
                 if (!w || w.mediaId || !w.fileId) continue;
                 saving(row.id);
-                if (!now?.base || !now.caps.bridgeUp) { refused++; continue; }
+                if (!now?.base || !now.caps.bridgeUp || treeShut(w)) {
+                    if (sortWriteWhole(w) && !treeShut(w)) refusedWhy.set(row.id, strings.materials.actionsWhenRunning);
+                    refused++;
+                    continue;
+                }
                 const rv: SortRevert = {};
                 let good = await bridgeWrite(row, w, w.fileId, rv);
                 if (good && (w.places.length || w.newSources.length)) {
@@ -2140,7 +2225,12 @@ export const materialSortMethods = uiModule({
                     // Its title, kind and date as just written, not as the row had them before (1128).
                     const record = readOnly || id || !row.item ? null
                         : await this.materialWorkingCopy(row.item, now, undefined, answered.has(w.fileId) ? answered : undefined);
-                    if (readOnly || (!id && !record)) good = false;
+                    if (readOnly || (!id && !record)) {
+                        good = false;
+                        // Half of it would be left in the research, its frames never to be accepted again: taken back (199).
+                        const undo = frames ? sortRevertItem(w.fileId, rv) : null;
+                        if (undo) await this.writeMaterialSave(now, [undo]);
+                    }
                     else staged.push({ row, w, rv, id, record });
                 }
                 if (good) {
@@ -2152,17 +2242,24 @@ export const materialSortMethods = uiModule({
             // Materials list has it at once and the next sorting does not offer it again. Followed live the
             // tree is locked (K4): the research's part is the whole of it, never "not written".
             const bridged = new Map<string, SortRevert>();
+            /** Rows with frames or houses, which only the research keeps: not written there, not in the tree either (199). */
+            const held = new Set<string>();
             for (const { row, w } of writes) {
-                if (!w?.mediaId || !w.researchId || !now?.base || !now.caps.bridgeUp) continue;
+                if (!w?.mediaId || !w.researchId) continue;
+                if (!now?.base || !now.caps.bridgeUp) {
+                    if (sortWriteWhole(w)) { held.add(row.id); refusedWhy.set(row.id, strings.materials.actionsWhenRunning); }
+                    continue;
+                }
                 saving(row.id);
                 const rv: SortRevert = {};
                 if (await bridgeWrite(row, w, w.researchId, rv)) bridged.set(row.id, rv);
+                else if (sortWriteWhole(w)) held.add(row.id);
                 // Written in the tree all the same: the research gets it with the tree.
                 else if (!readOnly && DataManager.canEditMedia(w.mediaId)) refusedWhy.delete(row.id);
             }
             dialog.busy(false);
             const tree = writes.filter(x => x.w?.mediaId);
-            const treeOk = tree.filter(x => !readOnly && DataManager.canEditMedia(x.w!.mediaId!));
+            const treeOk = tree.filter(x => !readOnly && !held.has(x.row.id) && DataManager.canEditMedia(x.w!.mediaId!));
             for (const { row } of treeOk) ok.add(row.id);
             for (const { row } of tree) {
                 if (ok.has(row.id)) continue;
@@ -2179,9 +2276,12 @@ export const materialSortMethods = uiModule({
             const rj = Object.values(decided).filter(d => d === 'rejected').length;
             const text = s.done(a, rj, unassigned.length);
             const toast = refused ? `${text} ${s.notWritten(refused)}` : text;
-            if (treeOk.length || staged.length) {
-                // The tree's part in one undo step; its Undo toast says what was accepted.
-                DataManager.runBatch(s.undoStep, () => {
+            // What this acceptance wrote, taken back from its toast in one click: the research's part too (199).
+            const undoAll = () => {
+                const back = picked.map(x => x.id).filter(id => decided[id] === 'accepted' && parseSortRevert(reverts[id]));
+                return back.length ? { action: { label: strings.undo.undo, run: () => void revert(back) } } : {};
+            };
+            const treePart = (): void => {
                     // A source of the research the tree does not know yet: made with the research's number (REFN S…),
                     // as one loaded from it, so a send pairs it with the research's own and a load never doubles it.
                     // Once per number: several files of one source, or a source already made, take the same one.
@@ -2229,11 +2329,18 @@ export const materialSortMethods = uiModule({
                         if (made.ids.length) st.rv.sources = made.ids;
                         if (Object.keys(st.rv).length) reverts[st.row.id] = st.rv;
                     }
-                }, { text: toast });
-                this.afterMediaChange();
-            } else {
-                this.showToast(toast, TOAST_MS, { closable: true, kind: 'materials' });
+            };
+            // The tree's part in one undo step; its Undo toast says what was accepted.
+            const inTree = treeOk.length > 0 || staged.length > 0;
+            if (inTree && !frames) DataManager.runBatch(s.undoStep, treePart, { text: toast });
+            else {
+                if (inTree) {
+                    DataManager.beginBatch();
+                    try { treePart(); } finally { DataManager.commitBatch(s.undoStep, true); }
+                }
+                this.showToast(toast, TOAST_MS, { closable: true, kind: 'materials', ...(frames ? undoAll() : {}) });
             }
+            if (inTree) this.afterMediaChange();
             remember();
             draw();
             // A portrait accepted with its photo: the portrait editor, one person after another (the crop as always).
@@ -2244,63 +2351,109 @@ export const materialSortMethods = uiModule({
             }
         };
 
-        /** Undo of an accepted row: the research's part through the bridge, the tree's in one undo step; then it is a proposal again. */
-        const revert = async (id: string) => {
-            const rv = parseSortRevert(reverts[id]);
-            if (!rv) return;
+        /** The research's part of an acceptance taken back in requests of a research without `material.save`, or one file by itself. */
+        const revertOne = async (now: MaterialsContext, id: string, rv: SortRevert): Promise<boolean> => {
+            if (now.caps.save) {
+                const item = sortRevertItem(id, rv);
+                return !item || (await this.writeMaterialSave(now, [item])).results.get(id)?.ok === true;
+            }
+            if (rv.was) {
+                const edit: EditRequest = { ids: [id] };
+                if (rv.was.title !== undefined) edit.title = rv.was.title;
+                if (rv.was.kind !== undefined) edit.kind = rv.was.kind as MaterialKind | '';
+                if (rv.was.date !== undefined) edit.date = rv.was.date;
+                if (!(await this.writeMaterialEdit(now, edit)).ok) return false;
+            }
+            return !rv.persons || (await this.writeAssign(now, { files: [id], remove: rv.persons })).ok;
+        };
+        /** The tree's part of an acceptance taken back (within a batch). */
+        const revertInTree = (rv: SortRevert) => {
+            const mid = rv.media;
+            if (mid && rv.created) {
+                DataManager.removeMedia(mid);
+            } else if (mid) {
+                const f = rv.fields ?? {};
+                if (f.title) DataManager.setMediaTitle(mid, f.title.value, f.title.agent ? 'agent' : 'user');
+                if (f.kind) DataManager.setMediaKind(mid, (f.kind.value || undefined) as MaterialKind | undefined, f.kind.agent ? 'agent' : 'user');
+                if (f.date) DataManager.setMediaDate(mid, f.date.value, f.date.agent ? 'agent' : 'user');
+                for (const place of rv.places ?? []) DataManager.removeMediaPlace(mid, place, { keep: true });
+            }
+            // A source it made that another accepted file still has (one source of several files) stays.
+            const inUse = (sid: string): boolean => allMedia(DataManager.getData()).some(a => a.places.some(pl => 'sourceId' in pl && pl.sourceId === sid));
+            for (const sid of rv.sources ?? []) if (!inUse(sid)) DataManager.removeSource(sid);
+        };
+        /** A row taken back stands as its file is now: after a person's change meanwhile not what the acceptance found (199). */
+        const rowNow = (id: string): void => {
+            const items = this.materialSortItemMap(mc.treeId);
+            const row = withPortraits(sortRows(job, x => items.get(x) ?? byId.get(x) ?? null, chipOf)).find(x => x.id === id);
+            if (!row) return;
+            // Frames it has now are not those the proposal was made on: no frames of the proposal any more.
+            const now = row.regions && (row.item?.file?.regionsVersion ?? '') !== row.regionsBase ? sortRowRefused(row, 'material.regions-changed') ?? row : row;
+            if (sortRowProposes(now)) putRow(now);
+        };
+        /**
+         * Undo of accepted rows: the research's part through the bridge (with frames all of them in one write), the
+         * tree's in one undo step; then they are proposals again. A back side goes back with its front.
+         */
+        const revert = async (ids: readonly string[]): Promise<void> => {
+            if (accepting) return;
             const now = this.materialsContext();
-            if (rv.was || rv.persons) {
+            const frames = !!now?.caps.saveRegions;
+            const all = new Map<string, SortRevert>();
+            for (const id of ids) {
+                const backId = rows.find(x => x.id === id)?.back?.id;
+                for (const x of [id, ...(backId ? [backId] : [])]) {
+                    const rv = parseSortRevert(reverts[x]);
+                    if (rv) all.set(x, rv);
+                }
+            }
+            if (!all.size) return;
+            const inResearch = [...all].filter(([id, rv]) => sortRevertItem(id, rv));
+            const failed = new Set<string>();
+            if (inResearch.length) {
                 if (!now?.base || !now.caps.bridgeUp) {
                     this.showToast(strings.materials.actionsWhenRunning, TOAST_MS, { closable: true, kind: 'materials' });
                     return;
                 }
+                accepting = true;
                 dialog.busy(true, strings.busy.reverting);
-                let good = true;
-                if (now.caps.save) {
-                    const part: SaveItem = { id, ...(rv.was as Partial<SaveItem> | undefined), ...(rv.persons ? { remove: rv.persons } : {}) };
-                    good = (await this.writeMaterialSave(now, [part])).results.get(id)?.ok === true;
-                } else if (rv.was) {
-                    const edit: EditRequest = { ids: [id] };
-                    if (rv.was.title !== undefined) edit.title = rv.was.title;
-                    if (rv.was.kind !== undefined) edit.kind = rv.was.kind as MaterialKind | '';
-                    if (rv.was.date !== undefined) edit.date = rv.was.date;
-                    good = (await this.writeMaterialEdit(now, edit)).ok;
-                }
-                if (good && rv.persons && !now.caps.save) good = (await this.writeAssign(now, { files: [id], remove: rv.persons })).ok;
-                dialog.busy(false);
-                if (!good) {
-                    this.showToast(s.revertFailed, TOAST_MS, { closable: true, kind: 'materials' });
-                    return;
+                try {
+                    if (frames) {
+                        const res = await this.writeMaterialSave(now, inResearch.map(([id, rv]) => sortRevertItem(id, rv)!));
+                        for (const [id] of inResearch) {
+                            const one = res.results.get(id);
+                            if (one?.ok) continue;
+                            failed.add(id);
+                            if (one && 'code' in one && one.code === 'material.regions-changed') { refusedWhy.set(id, s.undoFrames); void this.mwLoad(); }
+                        }
+                    } else {
+                        for (const [id, rv] of inResearch) if (!await revertOne(now, id, rv)) { failed.add(id); break; }
+                        // One after another: nothing after the one refused was asked.
+                        if (failed.size) {
+                            let past = false;
+                            for (const [id] of all) { past ||= failed.has(id); if (past) failed.add(id); }
+                        }
+                    }
+                } finally {
+                    accepting = false;
+                    dialog.busy(false);
                 }
             }
-            if ((rv.media || rv.sources) && !DataManager.isReadOnly()) {
-                DataManager.runBatch(s.revertStep, () => {
-                    const mid = rv.media;
-                    if (mid && rv.created) {
-                        DataManager.removeMedia(mid);
-                    } else if (mid) {
-                        const f = rv.fields ?? {};
-                        if (f.title) DataManager.setMediaTitle(mid, f.title.value, f.title.agent ? 'agent' : 'user');
-                        if (f.kind) DataManager.setMediaKind(mid, (f.kind.value || undefined) as MaterialKind | undefined, f.kind.agent ? 'agent' : 'user');
-                        if (f.date) DataManager.setMediaDate(mid, f.date.value, f.date.agent ? 'agent' : 'user');
-                        for (const place of rv.places ?? []) DataManager.removeMediaPlace(mid, place, { keep: true });
-                    }
-                    // A source it made that another accepted file still has (one source of several files) stays.
-                    const inUse = (sid: string): boolean => allMedia(DataManager.getData()).some(a => a.places.some(pl => 'sourceId' in pl && pl.sourceId === sid));
-                    for (const sid of rv.sources ?? []) if (!inUse(sid)) DataManager.removeSource(sid);
-                }, { text: s.reverted });
+            const good = [...all].filter(([id]) => !failed.has(id));
+            const said = !failed.size ? s.reverted : good.length ? `${s.reverted} ${s.notWritten(failed.size)}` : s.revertFailed;
+            const inTree = DataManager.isReadOnly() ? [] : good.filter(([, rv]) => rv.media || rv.sources);
+            if (inTree.length) {
+                DataManager.runBatch(s.revertStep, () => { for (const [, rv] of inTree) revertInTree(rv); }, { text: said });
                 this.afterMediaChange();
             } else {
-                this.showToast(s.reverted, TOAST_MS, { closable: true, kind: 'materials' });
+                this.showToast(said, TOAST_MS, { closable: true, kind: 'materials' });
             }
-            delete decided[id];
-            delete reverts[id];
+            const fronts = good.map(([id]) => id).filter(id => assigned.some(x => x.id === id));
+            for (const [id] of good) { delete decided[id]; delete reverts[id]; refusedWhy.delete(id); }
+            if (frames) for (const id of fronts) rowNow(id);
             remember();
-            tell([id], 'open');
+            tell(fronts, 'open');
             draw();
-            // Its back side, written with it, goes back with it.
-            const backId = rows.find(x => x.id === id)?.back?.id;
-            if (backId && reverts[backId]) await revert(backId);
         };
 
         list.addEventListener('keydown', e => {
