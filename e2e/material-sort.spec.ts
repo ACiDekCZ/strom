@@ -816,6 +816,24 @@ test.describe('Sort with the agent: the end of the proposal and closing it', () 
         await expect(strip(page)).toHaveAttribute('data-state', 'D');
     });
 
+    test('the end offers the run\'s heads without a name (199 §7): Who is in the photos opens with them only', async ({ page }) => {
+        const heads = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, x: 0.1 + i / 5, y: 0.3, w: 0.08, h: 0.14, kind: 'person', part: 'head', by: 'user', state: 'confirmed' }));
+        const other = { id: 'b-87654321', name: 'Dopisy z Talvan', at: '2026-11-12T09:00:00Z' };
+        const material = await setup(page, {
+            features: [...SORT_FEATURES, 'material.save', 'material.regions', 'material.sort.what', 'material.save.regions'],
+            batches: [other], files: [materialFile(8, { batch: other.id, regions: heads(1), regionsVersion: '000000000008' } as never)],
+            bridge: b => Object.assign(b.material!.files[0], { regions: heads(2), regionsVersion: '000000000001' }),
+        });
+        await sortAndOpen(page, { batchMenu: true });
+        await proposal(page).locator('.msp-accept-all').click();
+        const end = proposal(page).locator('.msp-end');
+        await expect(end).toContainText('Who is in the photos? 2 heads without a name');
+        await end.locator('.msp-who').click();
+        await expect(proposal(page)).toHaveCount(0);
+        await expect(page.locator('.mdlg--who .mdlg-sub')).toHaveText('2 heads without a name');
+        expect(material.regionWrites ?? []).toHaveLength(0);
+    });
+
     test('the end in the proposal window: what was done, Sort the next (N) closes the proposal and opens the dialog; E closes with its ×', async ({ page }) => {
         const other = { id: 'b-87654321', name: 'Dopisy z Talvan', at: '2026-11-12T09:00:00Z' };
         const material = await setup(page, {

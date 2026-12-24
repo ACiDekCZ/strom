@@ -93,6 +93,8 @@ export const photoWhoMethods = uiModule({
         const decided = new Map<string, Map<string, WhoDecision>>();
         const written = new Map<string, Map<string, WhoDecision>>();
         const inFlight = new Set<string>();
+        /** Photos whose write was refused: their names do not count until it goes through. */
+        const refused = new Set<string>();
         const of = (m: Map<string, Map<string, WhoDecision>>, id: string): Map<string, WhoDecision> => m.get(id) ?? m.set(id, new Map()).get(id)!;
         let recent: PersonId[] = [];
         let pos = 0;
@@ -108,7 +110,14 @@ export const photoWhoMethods = uiModule({
             },
             backdrop: () => { if (ended) return false; finish(); return true; },
             // Closed from elsewhere too: what was decided on the shown photo is written.
-            onClose: () => { if (!ended && queue[pos]) flush(queue[pos].fileId); ended = true; },
+            onClose: () => {
+                if (!ended && queue[pos]) flush(queue[pos].fileId);
+                ended = true;
+                // The filter row is drawn again after a write: the focus goes to its button as it is now.
+                requestAnimationFrame(() => {
+                    if (document.activeElement === document.body) document.querySelector<HTMLElement>('#materials-modal.active [data-mw="who"]')?.focus();
+                });
+            },
         });
 
         // ==================== WRITING, PHOTO BY PHOTO ====================
@@ -131,7 +140,7 @@ export const photoWhoMethods = uiModule({
         const namedCount = (): number => {
             reconcile();
             let n = 0;
-            for (const m of decided.values()) for (const d of m.values()) if (typeof d === 'object') n++;
+            for (const [id, m] of decided) if (!refused.has(id)) for (const d of m.values()) if (typeof d === 'object') n++;
             return n;
         };
         const flush = (fileId: string): void => {
@@ -148,16 +157,17 @@ export const photoWhoMethods = uiModule({
             const settled = (ok: boolean): void => {
                 inFlight.delete(fileId);
                 // Refused: nothing of it is written (its toast offers to try again).
-                if (!ok) written.set(fileId, had);
+                if (!ok) { written.set(fileId, had); refused.add(fileId); }
                 refreshCount();
             };
             written.set(fileId, now);
+            refused.delete(fileId);
             if (item.file && this.materialsContext()?.caps.regions) {
                 inFlight.add(fileId);
                 void this.writePhotoRegions(item, before, after, {
                     ...(toast ? { undoToast: toast } : {}),
                     // Also after Try again of a refused write, and after its Undo.
-                    answer: () => { written.set(fileId, now); refreshCount(); },
+                    answer: () => { written.set(fileId, now); refused.delete(fileId); refreshCount(); },
                 }).then(settled, () => settled(false));
                 return;
             }
