@@ -12,7 +12,9 @@
  *    and their links, a drawing with blank stand-ins, a text written from the
  *    tree without them (omitLivingForText), a list of names naming them as
  *    "Hide names" does; the lists of people naming them as the output does,
- *    a highlight's note too (protectTreeLists, spec 166 C3, 189 U3); a list
+ *    a highlight's note too (protectTreeLists, spec 166 C3, 189 U3), and the
+ *    texts of the people, couples, sources and files as well, in every kind
+ *    (protectTexts, B078: the living of the whole tree, not only of a cut); a list
  *    without its brief and the agent's proposals in a gift, a share and any
  *    protected output (spec 190 N2);
  * 3. the research's texts naming the protected living no more than the output
@@ -30,7 +32,8 @@ import {
     omitLivingForText, privacyMarkFor, privacyMarkJson, stripResearchWork, textPrivacyMode,
     type LivingPrivacyOptions, type PrivacyMode,
 } from './privacy.js';
-import { livingNames, protectResearchRefs } from './gift-research-trace.js';
+import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
+import { protectTexts } from './living-texts.js';
 import { withoutAgentWork } from './person-lists-data.js';
 
 /** An output that leaves the tree. */
@@ -152,22 +155,36 @@ export function cutLivingIds(cut: StromData, whole: StromData, year: number): Se
 
 /**
  * The lists of people of a protected output (`out`, `source` before the
- * protection; mutates `out`): a list's name, the person its rule is about and
- * its highlight's note (spec 189 U3) name the living as the output does. (People
+ * protection; mutates `out`): a list's name, the person its rule is about (a custom
+ * rule's too) and its highlight's note (spec 189 U3) name the living as the output does. (People
  * left out are out of the lists and the lineages' corrections already:
  * omitLivingPersons keeps them for the people who stay; the notes on the
  * protected went with their own notes, applyLivingPrivacy.)
  */
-function protectTreeLists(out: StromData, source: StromData, omittedLabel: string): void {
+function protectTreeLists(out: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside): void {
     if (!out.personLists?.length) return;
-    const scrub = livingNames(out, source, omittedLabel);
+    const scrub = livingNames(out, source, omittedLabel, outside?.());
     out.personLists = out.personLists.map(list => {
         const rule = list.rule;
         const named = rule && (rule.kind === 'ancestors' || rule.kind === 'descendants') && rule.personName
             ? { ...rule, personName: scrub(rule.personName) } : rule;
         const alert = list.alert?.note ? { ...list.alert, note: scrub(list.alert.note) } : list.alert;
-        return { ...list, name: scrub(list.name), ...(named ? { rule: named } : {}), ...(alert ? { alert } : {}) };
+        // A custom rule's conditions name people too ("family of", at any depth), one this app cannot read whole as well.
+        const custom = list.custom ? { custom: scrubPersonNames(list.custom, scrub) } : {};
+        const unknown = list.customUnknown ? { customUnknown: scrubPersonNames(list.customUnknown, scrub) } : {};
+        // The research's description of a list (spec 190 W4), which the app keeps and does not show.
+        const described = (list as { description?: unknown }).description;
+        const description = typeof described === 'string' ? { description: scrub(described) } : {};
+        return { ...list, name: scrub(list.name), ...(named ? { rule: named } : {}), ...(alert ? { alert } : {}), ...custom, ...unknown, ...description };
     });
+}
+
+/** A list's rule with every `personName` in it through `scrub` (a copy). */
+function scrubPersonNames<T>(value: T, scrub: (text: string) => string): T {
+    if (Array.isArray(value)) return value.map(v => scrubPersonNames(v, scrub)) as T;
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) =>
+        [k, k === 'personName' && typeof v === 'string' ? scrub(v) : scrubPersonNames(v, scrub)])) as T;
 }
 
 /** The outputs that never carry a list's brief and the agent's proposals, protected or not (spec 190 N2). */
@@ -225,13 +242,19 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     // 2. A text without the living (judged on `data`: judged again on a tree without them, a parent dated only by a living child would count as living).
     if (mode === 'omit' && steps.omit === 'textNames') out = omitLivingForText(out, livingNow());
     // 2b. The lists of people name the living as the output does (spec 166 C3), every output that may carry them (spec 189 U3).
-    if (applied !== 'full') protectTreeLists(out, data, S.giftTree.trace.omitted);
+    let beyond: CutOutside | undefined;
+    const outside = whole ? (): CutOutside => (beyond ??= cutOutside(whole, data, year)) : undefined;
+    if (applied !== 'full') {
+        protectTreeLists(out, data, S.giftTree.trace.omitted, outside);
+        // The tree's own texts too: a deceased's note names the living as the output does (B078).
+        protectTexts(out, data, S.giftTree.trace.omitted, outside);
+    }
     // 2c. A gift, a share and an output protecting the living carry a list as a finished fixed one: no brief, no
     // proposed people (spec 190 N2); the backup and an unprotected file of the tree keep both.
     if (AGENT_WORK_OUT.has(kind) || applied !== 'full') dropListAgentWork(out);
     // 3. The research's texts.
     if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
-        out = protectResearchRefs(out, data, S.giftTree.trace.omitted, whole ? () => cutOutside(whole, data, year) : undefined);
+        out = protectResearchRefs(out, data, S.giftTree.trace.omitted, outside);
     }
     // 4. The workshop.
     opts.beforeWorkshop?.(out);

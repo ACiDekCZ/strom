@@ -1326,7 +1326,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         applied: (added: number, updated: number) => `Przyjęto – dodano: ${added}, zaktualizowano: ${updated}`,
         alreadyApplied: 'Te zmiany już są w drzewie – nie ma czego przyjąć.',
         sectionToDecide: (n: number) => `Do rozstrzygnięcia: ${n}`,
-        toDecideNote: 'Drzewo ma inną informację ze źródłem. „Przyjmij zmiany” zostawi ją tak, jak jest w drzewie; wybrać można w „Przejrzyj szczegółowo”.',
+        toDecideNote: 'Drzewo ma inną informację ze źródłem albo tekst z imieniem i nazwiskiem osoby żyjącej. „Przyjmij zmiany” zostawi to tak, jak jest w drzewie; wybrać można w „Przejrzyj szczegółowo”.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: drzewo ${tree}, zmiana ${theirs}`,
         appliedKept: (n: number) => `${nPl(n, 'informacja pozostawiona', 'informacje pozostawione', 'informacji pozostawionych')} według drzewa`,
         otherShareTitle: 'Te zmiany należą do innego udostępnienia',

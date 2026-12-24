@@ -63,7 +63,7 @@ function esc(text: string): string {
 
 /** The sentence under the block: what the mode does, and that the deceased stay whole. */
 export function privacyDescText(mode: PrivacyMode): string {
-    return `${privacyModeDesc(mode)} ${strings.privacy.deceasedStay}`;
+    return `${privacyModeDesc(mode)} ${mode === 'full' ? strings.privacy.deceasedStay : strings.privacy.deceasedStayNamed}`;
 }
 
 /**

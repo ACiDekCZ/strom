@@ -35,9 +35,10 @@ import { moveLegacyAttachments, personMediaCount, pruneMedia } from './media.js'
 import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId, HouseId, HouseUserData, LineageOverrides, PersonList } from './types.js';
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
-import { livingPersonIds, protectedHouseIds, type PrivacyMode } from './privacy.js';
+import { PRIVACY_ORDER, livingPersonIds, protectedHouseIds, type PrivacyMode } from './privacy.js';
 import { collectHouses, houseNamedTitle, houseOfId, houseTitle, type TreeHouse } from './houses.js';
 import { protectForOutput } from './output-privacy.js';
+import { keepNamedTexts, keepUntouchedTexts } from './living-texts.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
 import { PERSON_FIELDS, changedSinceShare, fieldText, resolveShareField, treeBacks } from './merge/plan-rules.js';
@@ -330,6 +331,8 @@ export function buildProtectedChangePacket(
     const protect = (data: StromData, opts: { keepFull?: ReadonlySet<PersonId> } = {}): StromData =>
         protectForOutput(data, mode, 'sharePacket', { year: currentYear, ...opts });
     const pb = protect(base), pc = protect(current, keepFull.size ? { keepFull } : {});
+    // A text the sender did not touch is no change, whoever it now names (B078).
+    if (mode !== 'full') keepUntouchedTexts(base, current, pb, pc);
     const packet = buildChangePacket(pb, pc, meta);
     const heldBack = mode === 'full' ? heldBackHouses(base, current, pb, pc) : [
         ...heldBackChanges(base, current, pb, pc, currentYear),
@@ -701,6 +704,12 @@ function gainedMedia(before: Person | undefined, after: Person, beforeData: Stro
     return personMediaCount(afterData, after.id) > (before ? personMediaCount(beforeData, before.id) : 0);
 }
 
+/** A kept text in a row of the preview: its start (whole characters), on one line. */
+function rowText(text: string): string {
+    const chars = Array.from(text.replace(/[\s\u0000]+/g, ' ').trim());
+    return chars.length > 120 ? `${chars.slice(0, 119).join('').trimEnd()}…` : chars.join('');
+}
+
 /** Which named fields (plus a generic 'fieldOther') differ between two persons. */
 function diffPersonFields(before: Person, after: Person): string[] {
     const keys: string[] = [];
@@ -803,8 +812,9 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
     }
 
     const toDecide = kept.flatMap(k => {
-        const p = curPersons[k.id];
-        return p ? [{ name: personLabel(p), field: k.field, tree: k.tree, theirs: k.theirs }] : [];
+        const p = k.id ? curPersons[k.id] : undefined;
+        const name = k.name ?? (p ? personLabel(p) : '');
+        return name ? [{ name, field: k.field, tree: rowText(k.tree), theirs: rowText(k.theirs) }] : [];
     });
 
     return {
@@ -898,11 +908,30 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
         if (lists) out.personLists = lists; else delete out.personLists;
     }
 
+    // The share shortened the names of the living in the tree's texts: the tree's own words stay (B078).
+    for (const k of keepNamedTexts(current, out, {
+        persons: byIds(packet.persons.changedBase), partnerships: byIds(packet.partnerships.changedBase),
+        sources: byIds(packet.sources.changedBase), media: byIds(packet.media?.changedBase),
+    }, sharedProtections(current))) kept?.push(k);
+
     reconcileRelations(out);
     // A packet of an older app carries its files on its persons (data v23).
     moveLegacyAttachments(out);
     pruneMedia(out);
     return out;
+}
+
+const byIds = <T extends { id: string }>(list: readonly T[] | undefined): Record<string, T> =>
+    Object.fromEntries((list ?? []).map(x => [x.id, x] as const));
+
+/**
+ * A tree as a share may have protected it, each worked out when asked for:
+ * in `mode`, or in every protection when it is not known. `whole`: the tree
+ * a share of a part was cut from.
+ */
+export function sharedProtections(data: StromData, mode: PrivacyMode | null = null, whole?: StromData): (() => StromData)[] {
+    const modes = mode ? [mode] : PRIVACY_ORDER.filter(m => m !== 'full');
+    return modes.flatMap(m => m === 'full' ? [] : [() => protectForOutput(data, m, 'sharePacket', whole ? { whole } : {})]);
 }
 
 /** The file's own content of a record (its picture), as a share's smaller copy must not replace it. */
@@ -913,8 +942,8 @@ function fileOf(a: Attachment): Partial<Attachment> {
     return out;
 }
 
-/** A detail of a packet kept as the tree has it: the tree's person, the field, both values. */
-export interface KeptByTree { id: PersonId; field: string; tree: string; theirs: string }
+/** A detail of a packet kept as the tree has it: the tree's person (or `name`: a source's, a file's), the field, both values. */
+export interface KeptByTree { id?: PersonId; name?: string; field: string; tree: string; theirs: string }
 
 /** The details of a person a packet's change of may be kept as the tree has it (those step 4 asks about). */
 const BACKED_FIELDS: ReadonlyArray<keyof Person & string> = [

@@ -13,6 +13,9 @@
  *   decision, why it was decided so and the device (spec 177),
  * - the person of a book "Family tree of",
  * - on a highlighting list of people with a note on her and the list's note naming her (spec 189 U3).
+ * - named in the tree's own texts of the deceased (B078): notes, a question, a story, events, a witness kept by
+ *   name only, a couple's note, a source (its title, transcript, translation, excerpt, author), a file's note, a
+ *   list's custom rule and description, lines kept from another program.
  * Her surname is her own (not the deceased's), so a surname found is hers.
  * Fixed clock.
  */
@@ -64,7 +67,11 @@ function tree(): StromData {
         persons: {
             d1: {
                 ...p, id: 'd1', firstName: 'Orvald', lastName: 'Tarnweck', gender: 'male', birthDate: '1900', deathDate: '1970',
-                partnerships: ['u0'], childIds: ['d2', 'l1'], refn: 'P0001',
+                partnerships: ['u0'], childIds: ['d2', 'l1'], refn: 'P0001', sourceIds: ['s1'],
+                notes: `Told by ${GIVEN} ${SURNAME}, letters with ${SURNAME} ${GIVEN} (P0004).`,
+                question: `Does ${GIVEN} ${SURNAME} know his brother?`,
+                story: { title: `As ${GIVEN} ${SURNAME} told it`, text: `He taught ${GIVEN} ${SURNAME} to ride.`, facts: [`${GIVEN} ${SURNAME} has his watch`], note: `by ${GIVEN} ${SURNAME}` },
+                gedcomExtra: [{ lines: [`1 _TOLD ${GIVEN} /${SURNAME}/`] }],
                 research: {
                     hypotheses: [{ id: 'H0001', title: `Orvald had a brother (${GIVEN} ${SURNAME} remembers)`, note: `${GIVEN} ${SURNAME} keeps his letters.`, status: 'open' }],
                     waits: [{ id: 'T0001', type: 'letter', title: `Ask ${GIVEN} ${SURNAME} about the letters`, on: `${GIVEN} ${SURNAME}`, stat: 'todo' }],
@@ -82,14 +89,25 @@ function tree(): StromData {
             d4: { ...p, id: 'd4', firstName: 'Thessra', lastName: 'Corran', gender: 'female', birthDate: '1940', deathDate: '2015', partnerships: ['u1'], childIds: ['d5'], refn: 'P0005' },
             d5: {
                 ...p, id: 'd5', firstName: 'Corran', lastName: 'Tarnweck', gender: 'male', birthDate: '1976', deathDate: '2020', parentIds: ['d2', 'd4'], refn: 'P0006',
-                events: [{ id: 'e_bap', type: 'baptism', date: '1976-05-01', place: 'Harrowmoor', participants: [linked('pa1', 'godparent')] }],
+                events: [{ id: 'e_bap', type: 'baptism', date: '1976-05-01', place: 'Harrowmoor', note: `Photo with ${GIVEN} ${SURNAME}`, participants: [linked('pa1', 'godparent'), { id: 'pa3', role: 'witness', name: `${GIVEN} ${SURNAME}`, note: 'by name only' }] }],
             },
         },
         partnerships: {
-            u0: { id: 'u0', person1Id: 'd1', person2Id: 'd0', status: 'married', childIds: ['d2', 'l1'] },
+            u0: { id: 'u0', person1Id: 'd1', person2Id: 'd0', status: 'married', childIds: ['d2', 'l1'], note: `Wedding photo from ${GIVEN} ${SURNAME}` },
             u1: { id: 'u1', person1Id: 'd2', person2Id: 'd4', status: 'married', startDate: '1975-06-11', childIds: ['d5'], participants: [linked('pa2', 'witness')] },
         },
+        sources: {
+            s1: {
+                id: 's1', title: `Letters of ${GIVEN} ${SURNAME}`, reference: `owned by ${GIVEN} ${SURNAME}`, transcript: `Dear ${GIVEN} ${SURNAME}, greetings.`,
+                note: `Lent by ${GIVEN} ${SURNAME}.\n\nTranslation:\nMy dear ${GIVEN} ${SURNAME}, greetings.`, gedcomAuthor: `${GIVEN} ${SURNAME}`,
+                excerpts: [{ id: 'x1', caption: `${GIVEN} ${SURNAME} on the left`, dataUrl: 'data:image/png;base64,AAAA' }],
+            },
+        },
+        media: { m1: { id: 'm1', name: `${GIVEN} ${SURNAME}.pdf`, note: `scanned by ${GIVEN} ${SURNAME}`, mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA', sizeBytes: 3, places: [{ personId: 'd1' }] } },
         personLists: [{
+            id: 'L2', name: 'Family', dynamic: true, sort: 'name', personIds: [], updated: '2026-06-01T10:00:00Z', description: `The family of ${GIVEN} ${SURNAME}`,
+            custom: { op: 'and', items: [{ kind: 'family', personId: 'l1', personName: `${GIVEN} ${SURNAME}` }] },
+        }, {
             id: 'L1', name: 'Letters', dynamic: false, sort: 'manual', personIds: ['d1', 'l1'], updated: '2026-06-01T10:00:00Z',
             alert: { on: true, symbol: null, note: `Ask ${GIVEN} ${SURNAME} about the letters`, where: { card: true, table: true }, gift: true },
             personNotes: [{ person: 'l1', note: `${GIVEN} ${SURNAME} keeps them` }],

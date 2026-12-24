@@ -714,7 +714,7 @@ export const importExportMethods = uiModule({
             const data: StromData = scoped ? scopedExportData(stored, scoped) : stored;
 
             // The deceased keep their sources under every mode (spec 151 §12).
-            const filtered = protectForOutput(data, this.readExportPrivacyMode(), 'csv');
+            const filtered = protectForOutput(data, this.readExportPrivacyMode(), 'csv', scoped ? { whole: stored } : {});
             const csv = buildPersonsCsv(filtered, data);
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);

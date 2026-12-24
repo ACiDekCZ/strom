@@ -351,6 +351,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `W eksporcie ${plPl(n, 'jest', 'są', 'jest')} ${b(nPl(n, 'osoba żyjąca', 'osoby żyjące', 'osób żyjących'))}: ${mode}`,
         outputOmitted: (n: number, b: (text: string) => string = t => t) => `Pominięto ${b(nPl(n, 'osobę żyjącą', 'osoby żyjące', 'osób żyjących'))}`,
         deceasedStay: 'Zmarli pozostają w całości, także ze źródłami.',
+        deceasedStayNamed: 'Zmarli pozostają w całości, także ze źródłami; pełne imię i nazwisko osoby żyjącej w ich tekstach jest zapisane tak jak w reszcie pliku.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Dotyczy imion osób żyjących i osób z ostatnich ~100 lat; pozostałe ich dane jak dotąd (tylko imię). Historia domu nie jest przepisywana.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */

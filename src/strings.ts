@@ -9120,7 +9120,7 @@ const stringsEN = {
         alreadyApplied: 'These changes are already in the tree — nothing to apply.',
         // A detail the tree has a source or a confirmation for (spec 179 §5): Accept keeps the tree's.
         sectionToDecide: (n: number) => `To decide: ${n}`,
-        toDecideNote: 'The tree has another detail with a source. Accept changes keeps it as the tree has it; Review in detail lets it be chosen.',
+        toDecideNote: 'The tree has another detail with a source, or a text that names someone living. Accept changes keeps it as the tree has it; Review in detail lets it be chosen.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: the tree ${tree}, the change ${theirs}`,
         appliedKept: (n: number) => `${nEn(n, 'detail', 'details')} kept as in the tree`,
         // The owner's change file of another share than the tree's (spec 179 K3.1).
@@ -11176,6 +11176,8 @@ const stringsEN = {
         /** "Leave out the living": how many living people the output leaves out (never "includes" under its sentence). */
         outputOmitted: (n: number, b: (text: string) => string = t => t) => `${b(nEn(n, 'living person', 'living people'))} left out`,
         deceasedStay: 'The deceased stay complete, sources included.',
+        /** The same under a protection: the living named in the texts of the deceased (B078). */
+        deceasedStayNamed: 'The deceased stay complete, sources included; a living person’s full name in their texts is written as elsewhere in the output.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Applies to the names of living people and of people from the last ~100 years; their other details stay as today (name only). The house’s story is not rewritten.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
@@ -25896,7 +25898,7 @@ const stringsCZ: StringsType = {
         applied: (added: number, updated: number) => `Přijato — ${added} přidáno, ${updated} upraveno`,
         alreadyApplied: 'Tyto změny už ve stromu jsou — není co přijmout.',
         sectionToDecide: (n: number) => `K rozhodnutí: ${n}`,
-        toDecideNote: 'Strom má jiný údaj s pramenem. Přijmout změny ho nechá, jak je ve stromu; vybrat jde v Prohlédnout podrobně.',
+        toDecideNote: 'Strom má jiný údaj s pramenem nebo text se jménem někoho žijícího. Přijmout změny ho nechá, jak je ve stromu; vybrat jde v Prohlédnout podrobně.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: strom ${tree}, změna ${theirs}`,
         appliedKept: (n: number) => `${nCs(n, 'údaj ponechán', 'údaje ponechány', 'údajů ponecháno')} podle stromu`,
         otherShareTitle: 'Tyto změny patří k jinému sdílení',
@@ -27909,6 +27911,7 @@ const stringsCZ: StringsType = {
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `Ve výstupu ${plural('cs', n, 'je', 'jsou', 'je')} ${b(nCs(n, 'žijící osoba', 'žijící osoby', 'žijících osob'))}: ${mode}`,
         outputOmitted: (n: number, b: (text: string) => string = t => t) => `${plural('cs', n, 'Vynechána', 'Vynechány', 'Vynecháno')} ${b(nCs(n, 'žijící osoba', 'žijící osoby', 'žijících osob'))}`,
         deceasedStay: 'Zemřelí zůstávají celí, i s prameny.',
+        deceasedStayNamed: 'Zemřelí zůstávají celí, i s prameny; celé jméno žijícího v jejich textech se píše stejně jako jinde ve výstupu.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Platí pro jména žijících a lidí posledních ~100 let; jejich ostatní údaje se ukazují jako dnes (jen jméno). Vyprávění domu se nepřepisuje.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
@@ -42310,7 +42313,7 @@ const stringsDE: StringsType = {
         applied: (added: number, updated: number) => `Übernommen — ${added} hinzugefügt, ${updated} aktualisiert`,
         alreadyApplied: 'Diese Änderungen sind bereits im Stammbaum — nichts zu übernehmen.',
         sectionToDecide: (n: number) => `Zu entscheiden: ${n}`,
-        toDecideNote: 'Der Stammbaum hat eine andere Angabe mit Quelle. „Änderungen übernehmen“ lässt sie, wie sie im Stammbaum ist; auswählen lässt sie sich unter „Im Detail prüfen“.',
+        toDecideNote: 'Der Stammbaum hat eine andere Angabe mit Quelle oder einen Text mit dem Namen einer lebenden Person. „Änderungen übernehmen“ lässt sie, wie sie im Stammbaum ist; auswählen lässt sie sich unter „Im Detail prüfen“.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: Stammbaum ${tree}, Änderung ${theirs}`,
         appliedKept: (n: number) => `${nDe(n, 'Angabe', 'Angaben')} wie im Stammbaum belassen`,
         otherShareTitle: 'Diese Änderungen gehören zu einer anderen Freigabe',
@@ -44313,6 +44316,7 @@ const stringsDE: StringsType = {
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `In der Ausgabe ${n === 1 ? 'ist' : 'sind'} ${b(nDe(n, 'lebende Person', 'lebende Personen'))}: ${mode}`,
         outputOmitted: (n: number, b: (text: string) => string = t => t) => `${b(nDe(n, 'lebende Person', 'lebende Personen'))} ausgelassen`,
         deceasedStay: 'Verstorbene bleiben vollständig, auch mit Quellen.',
+        deceasedStayNamed: 'Verstorbene bleiben vollständig, auch mit Quellen; der volle Name einer lebenden Person in ihren Texten steht wie sonst in der Ausgabe.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Gilt für die Namen Lebender und der Menschen der letzten ~100 Jahre; ihre übrigen Angaben bleiben wie bisher (nur der Name). Die Geschichte des Hauses wird nicht umgeschrieben.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */

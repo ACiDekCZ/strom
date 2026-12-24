@@ -1233,9 +1233,9 @@ export const shareUiMethods = uiModule({
         // Summarise against the CURRENT tree — that is what the recipient gains.
         const { summarizeChangePacket } = await import('../share-diff.js');
         const summary = summarizeChangePacket(DataManager.getData(), packet);
-        if (!summary.hasEffect && !summary.heldBack.length) {
+        if (!summary.hasEffect && !summary.heldBack.length && !summary.toDecide.length) {
             // Idempotent: a packet re-opened after it was already applied.
-            // (Changes of the protected living not in it are still listed, 1210 C8.)
+            // (Changes of the protected living not in it are still listed, 1210 C8, and those kept as the tree has them.)
             await this.showAlert(strings.shareDiff.alreadyApplied, 'info');
             return;
         }
@@ -1502,6 +1502,7 @@ export const shareUiMethods = uiModule({
         if (!tree) return null;
         const privacy = await getBaselinePrivacy(exportId);
         const { shareDateText, shareKindsText, shareReplySummary } = await import('../share-diff.js');
+        await this.restoreReplyTexts(incoming = structuredClone(incoming), base, tree, privacy);
         const s = shareReplySummary(tree, incoming, base, { protectedIds: replyProtectedIds(tree, incoming, privacy) });
         if (!s.newPersons && !s.changedPersons) return null;
         // Whom the share went to, when it was kept under a name (spec 179 K3.1).
@@ -1572,6 +1573,7 @@ export const shareUiMethods = uiModule({
         const privacy = await getBaselinePrivacy(baseExportId);
         const replyProtected = replyProtectedIds(tree, incoming, privacy);
         const base = await loadBaseline(baseExportId);
+        await this.restoreReplyTexts(incoming, base, tree, privacy);
         const held = new Map<PersonId, Set<string>>();
         for (const id of replyProtected) {
             const before = base?.persons[id], now = incoming.persons[id];
@@ -1602,6 +1604,23 @@ export const shareUiMethods = uiModule({
             replyBase: base,
             replyShareDate: base ? await getBaselineSavedAt(baseExportId) : null,
         };
+    },
+
+    /**
+     * A reply's texts the sender did not touch, back as the tree shared them
+     * (B078: the share shortened the names of the living in them), so they
+     * are neither counted nor offered. Mutates `incoming`; without the
+     * share's baseline judged by the tree as it is now.
+     */
+    async restoreReplyTexts(incoming: StromData, base: StromData | null, tree: StromData, privacy: PrivacyMode | null): Promise<void> {
+        if (privacy === 'full') return;
+        const { sharedProtections } = await import('../share-diff.js');
+        const { restoreSharedTexts } = await import('../living-texts.js');
+        // A share of a part protected the living of the whole tree.
+        const part = !!base && Object.keys(tree.persons).some(id => !base.persons[id as PersonId]);
+        restoreSharedTexts(incoming, base ?? tree, [
+            ...sharedProtections(base ?? tree, privacy), ...(part ? sharedProtections(base!, privacy, tree) : []),
+        ]);
     },
 
     /** Reply → import as a completely new tree (fallback). */

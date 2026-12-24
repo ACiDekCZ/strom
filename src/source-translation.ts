@@ -14,6 +14,9 @@ export const SOURCE_TRANSLATION_LABELS = ['Translation', 'Překlad', 'Übersetzu
 
 const HEADER = new RegExp(`(^|\\n[ \\t]*\\n)(?:${SOURCE_TRANSLATION_LABELS.join('|')}):\\n`);
 
+/** The same in a note as stored (any line ends). */
+const HEADER_RAW = new RegExp(`(^|\\r?\\n[ \\t]*\\r?\\n)(?:${SOURCE_TRANSLATION_LABELS.map(l => `${l}|${l.normalize('NFD')}`).join('|')}):\\r?\\n`);
+
 export interface SourceNoteParts {
     /** The note without the translation section (the whole note when there is none). */
     note: string;
@@ -30,6 +33,12 @@ export function splitSourceTranslation(note: string | undefined): SourceNotePart
     const translation = text.slice(m.index + m[0].length).replace(/^\n+/, '').trimEnd();
     if (!translation.trim()) return { note: raw };
     return { note: text.slice(0, m.index).trimEnd(), translation };
+}
+
+/** Where the translation section starts in a source's note as it is stored; null when it carries none. */
+export function sourceTranslationStart(note: string): number | null {
+    const m = HEADER_RAW.exec(note);
+    return m && note.slice(m.index + m[0].length).trim() ? m.index : null;
 }
 
 /** The translation of a source's transcript, if its note carries one. */

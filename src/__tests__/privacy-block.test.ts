@@ -39,7 +39,7 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
             const r = radios(html);
             expect(r.values).toEqual([...PRIVACY_ORDER]);
             expect(r.checked).toEqual([mode]);
-            expect(html).toContain(`<p class="pv-desc">${privacyModeDesc(mode)} The deceased stay complete, sources included.</p>`);
+            expect(html).toContain(`<p class="pv-desc">${privacyModeDesc(mode)} The deceased stay complete, sources included${mode === 'full' ? '' : '; a living person’s full name in their texts is written as elsewhere in the output'}.</p>`);
             expect(html).not.toContain('pv-none');
         });
     }
@@ -115,9 +115,9 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
 describe('the block in four languages', () => {
     afterAll(() => { setLanguage('en'); });
     const expected: Record<'cs' | 'de' | 'pl', [string, string[], string]> = {
-        cs: ['Ochrana žijících osob', ['Plná data', 'Iniciály + rok narození', 'Jen příjmení', 'Skrýt jména', 'Vynechat žijící'], 'Zemřelí zůstávají celí, i s prameny.'],
-        de: ['Schutz lebender Personen', ['Alle Angaben', 'Initialen + Geburtsjahr', 'Nur Nachname', 'Namen ausblenden', 'Lebende weglassen'], 'Verstorbene bleiben vollständig, auch mit Quellen.'],
-        pl: ['Ochrona osób żyjących', ['Pełne dane', 'Inicjały + rok urodzenia', 'Tylko nazwisko', 'Ukryj imiona i nazwiska', 'Pomiń żyjących'], 'Zmarli pozostają w całości, także ze źródłami.'],
+        cs: ['Ochrana žijících osob', ['Plná data', 'Iniciály + rok narození', 'Jen příjmení', 'Skrýt jména', 'Vynechat žijící'], 'Zemřelí zůstávají celí, i s prameny; celé jméno žijícího v jejich textech se píše stejně jako jinde ve výstupu.'],
+        de: ['Schutz lebender Personen', ['Alle Angaben', 'Initialen + Geburtsjahr', 'Nur Nachname', 'Namen ausblenden', 'Lebende weglassen'], 'Verstorbene bleiben vollständig, auch mit Quellen; der volle Name einer lebenden Person in ihren Texten steht wie sonst in der Ausgabe.'],
+        pl: ['Ochrona osób żyjących', ['Pełne dane', 'Inicjały + rok urodzenia', 'Tylko nazwisko', 'Ukryj imiona i nazwiska', 'Pomiń żyjących'], 'Zmarli pozostają w całości, także ze źródłami; pełne imię i nazwisko osoby żyjącej w ich tekstach jest zapisane tak jak w reszcie pliku.'],
     };
     for (const [lang, [label, modes, stay]] of Object.entries(expected)) {
         it(lang, () => {
