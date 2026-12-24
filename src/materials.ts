@@ -76,6 +76,13 @@ export const MATERIAL_REGIONS_FIND_FEATURE = 'material.regions.find';
  * `POST /material/edit {ids, noSort}` (its `was[I…].noSort` the state before).
  */
 export const MATERIAL_NO_SORT_FEATURE = 'material.noSort';
+/**
+ * `POST /material/sort {what?}` (199): what the agent does with the files, `"data"` (title, date, links) and / or
+ * `"regions"` (frames of people and houses in photos); omitted = `["data"]`, as before.
+ */
+export const MATERIAL_SORT_WHAT_FEATURE = 'material.sort.what';
+/** `POST /material/save` writes a photo's frames and houses together with its details (199). */
+export const MATERIAL_SAVE_REGIONS_FEATURE = 'material.save.regions';
 
 /** Preview sizes the bridge makes (longer side, px). */
 export const THUMB_SIZES = [128, 256, 512] as const;
@@ -150,6 +157,11 @@ export interface MaterialFile {
     regionsVersion?: string;
     /** The last task "find people and houses" of the picture (`material.regions.find`; a finished one for 14 days). */
     regionsFind?: MaterialRegionsFind;
+    /**
+     * When people and houses were last looked for on the picture (`material.sort.what`, 199), frames found or not:
+     * a photo without frames that has it is not offered again. Missing: not looked at yet.
+     */
+    regionsLooked?: string;
     /** Marked Don't sort in the research (`material.noSort`, 1216): settled, not sent to the agent unless selected. */
     noSort?: true;
 }
@@ -433,6 +445,8 @@ export function parseMaterialFile(raw: unknown): MaterialFile | null {
     if (version) file.regionsVersion = version;
     const find = regionsFindOf(r.regionsFind);
     if (find) file.regionsFind = find;
+    const looked = text(r.regionsLooked, 40);
+    if (looked && Number.isFinite(Date.parse(looked))) file.regionsLooked = looked;
     if (r.noSort === true) file.noSort = true;
     return file;
 }
@@ -1004,6 +1018,16 @@ export function matRegionsAuto(env: MaterialEnv): boolean {
     return matRegionsFind(env) && has(env, REGIONS_AUTO_FEATURE);
 }
 
+/** The agent is told what to do with the files: details, frames, or both (`material.sort.what`, 199). */
+export function matSortWhat(env: MaterialEnv): boolean {
+    return matSort(env) && has(env, MATERIAL_SORT_WHAT_FEATURE);
+}
+
+/** A sorting's row is written whole, with its frames and houses (`material.save.regions`, 199). */
+export function matSaveRegions(env: MaterialEnv): boolean {
+    return matSave(env) && matRegions(env) && has(env, MATERIAL_SAVE_REGIONS_FEATURE);
+}
+
 export interface MaterialCaps {
     list: boolean;
     assign: boolean;
@@ -1043,6 +1067,10 @@ export interface MaterialCaps {
     mediaApp: boolean;
     /** The research keeps frames of people and houses on its photos (`material.regions`, spec 188); absent: an older research. */
     regions?: boolean;
+    /** The agent is told what to do: details, frames, or both (`material.sort.what`, 199); absent: an older research. */
+    sortWhat?: boolean;
+    /** Frames and houses are written with a file's details in one save (`material.save.regions`, 199); absent: an older research. */
+    saveRegions?: boolean;
     /** Links into the research open (`/status.links`, also remembered); default yes. */
     openLinks?: boolean;
 }
@@ -1061,6 +1089,8 @@ export function materialCaps(env: MaterialEnv & { openLinks?: boolean }): Materi
     if (matNoSort(env)) caps.noSort = true;
     if (matSave(env)) caps.save = true;
     if (matRegions(env)) caps.regions = true;
+    if (matSortWhat(env)) caps.sortWhat = true;
+    if (matSaveRegions(env)) caps.saveRegions = true;
     if (env.openLinks !== undefined) caps.openLinks = env.openLinks;
     return caps;
 }
@@ -2310,6 +2340,26 @@ export const SORT_MAX_TEXT = 2000;
 export type SortState = 'queued' | 'working' | 'done' | 'failed' | 'cancelled';
 export type SortSure = 'high' | 'medium' | 'low';
 
+/** What the agent does with the files of a sorting (`material.sort.what`, 199). */
+export type SortWhat = 'data' | 'regions';
+export const SORT_WHATS: readonly SortWhat[] = ['data', 'regions'];
+
+/** `what` as said by the research or kept here: known words once, in a fixed order; nothing known: undefined. */
+export function sortWhatOf(v: unknown): SortWhat[] | undefined {
+    if (!Array.isArray(v)) return undefined;
+    const out = SORT_WHATS.filter(w => v.includes(w));
+    return out.length ? out : undefined;
+}
+
+/**
+ * The field `what` as it is sent (a sorting's start, a batch's done): details alone are sent without the field,
+ * the request, its price and its answer the same as before (199).
+ */
+export function sortWhatField(what: readonly SortWhat[] | undefined): { what?: SortWhat[] } {
+    const known = sortWhatOf(what);
+    return known && known.includes('regions') ? { what: known } : {};
+}
+
 /** A link the agent proposes (research refs: P…, F…, S…; `event` a GEDCOM tag of a person's or a couple's event). */
 export interface SortLink {
     type: 'person' | 'family' | 'event' | 'source';
@@ -2352,6 +2402,8 @@ export interface SortJob {
     /** The files sent (I…). */
     files: string[];
     at: string;
+    /** What the agent was asked for (`material.sort.what`); missing: an older research, details only. */
+    what?: SortWhat[];
     proposals: SortProposal[];
     reason?: string;
     /**
@@ -2450,12 +2502,14 @@ export function parseSortJob(raw: unknown): SortJob | null {
     const proposals = (Array.isArray(o.proposals) ? o.proposals : []).map(parseSortProposal)
         .filter((p): p is SortProposal => !!p && !seen.has(p.id) && !!seen.add(p.id));
     const reason = cleanText(o.reason, 300);
+    const what = sortWhatOf(o.what);
     const filesDone = typeof o.filesDone === 'number' && Number.isFinite(o.filesDone) && o.filesDone >= 0 ? Math.floor(o.filesDone) : undefined;
     const known = new Set<string>();
     const unproposed = (Array.isArray(o.unproposed) ? o.unproposed : []).map(parseSortUnproposed)
         .filter((u): u is SortUnproposed => !!u && !known.has(u.id) && !!known.add(u.id));
     return {
         id: o.id, state: o.state as SortState, files, at: typeof o.at === 'string' ? o.at : '', proposals,
+        ...(what ? { what } : {}),
         ...(reason ? { reason } : {}),
         ...(filesDone !== undefined ? { filesDone } : {}),
         ...(unproposed.length ? { unproposed } : {}),
@@ -2463,15 +2517,16 @@ export function parseSortJob(raw: unknown): SortJob | null {
 }
 
 /**
- * Start the agent's sorting (`POST /material/sort {ids, text}`). Sent once
- * (never retried quietly): it uses the subscription or credit.
+ * Start the agent's sorting (`POST /material/sort {ids, text, what?}`). Sent once
+ * (never retried quietly): it uses the subscription or credit. `what` only for a
+ * research with `material.sort.what`.
  */
-export async function startMaterialSort(base: string, req: { ids: string[]; text: string; run?: boolean }, opts: BridgeOptions = {}): Promise<MaterialResult<{ id: string; state: SortState; run?: string; parts?: string[] }>> {
+export async function startMaterialSort(base: string, req: { ids: string[]; text: string; run?: boolean; what?: readonly SortWhat[] }, opts: BridgeOptions = {}): Promise<MaterialResult<{ id: string; state: SortState; run?: string; parts?: string[] }>> {
     // Over 50 files only as a run of batches (behind material.sortRun, spec 102 §3).
     const most = req.run ? SORT_RUN_MAX_FILES : SORT_MAX_FILES;
     if (!req.ids.length || req.ids.length > most || !req.ids.every(f => FILE_ID.test(f))) return bodyError();
     const text = req.text.slice(0, SORT_MAX_TEXT);
-    const answer = await request(withAppVersion(`${base}/material/sort`), postInit({ ids: req.ids, text }), opts);
+    const answer = await request(withAppVersion(`${base}/material/sort`), postInit({ ids: req.ids, text, ...sortWhatField(req.what) }), opts);
     if ('kind' in answer) return { ok: false, error: answer };
     if ((answer.status === 202 || answer.status === 200) && answer.body && typeof answer.body === 'object') {
         const b = answer.body as Record<string, unknown>;

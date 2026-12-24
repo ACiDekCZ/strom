@@ -476,6 +476,8 @@ export interface ResearchSortRemembered {
     earlier?: string[];
     /** Files deleted for good while it was remembered (spec 102 §9, §12): their proposals are not shown. */
     gone?: string[];
+    /** What the agent was asked for (`material.sort.what`, 199): the next sorting starts with it; missing: details only. */
+    what?: ('data' | 'regions')[];
 }
 
 /**
@@ -555,7 +557,14 @@ export function sortRememberedFrom(v: unknown): ResearchSortRemembered | null {
         ...(run ? { run } : {}),
         ...(earlier.length ? { earlier } : {}),
         ...goneFrom(o.gone),
+        ...whatFrom(o.what),
     };
+}
+
+/** What a remembered sorting was asked for, as stored (anything off: not said). */
+function whatFrom(v: unknown): Pick<ResearchSortRemembered, 'what'> {
+    const what = Array.isArray(v) ? (['data', 'regions'] as const).filter(w => v.includes(w)) : [];
+    return what.length ? { what } : {};
 }
 
 /** Files deleted for good while a sorting was remembered, as stored (at most SORT_GONE_KEPT, the newest kept). */

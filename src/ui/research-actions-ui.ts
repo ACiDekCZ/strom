@@ -441,8 +441,8 @@ export const researchActionsMethods = uiModule({
             const total = this.materialsTotalCount();
             // Sort with the agent (spec 102 §13e): a green dot while it works, the waiting dot once its proposal is ready.
             const sort = this.materialSortMenuMark();
-            const sortMark: Partial<SubmenuItem> = sort === 'run' ? { dot: true, srNote: strings.materials.agentSort.menuRun }
-                : sort === 'ready' ? { attn: true, srNote: strings.materials.agentSort.ready } : {};
+            const sortMark: Partial<SubmenuItem> = sort === 'run' ? { dot: true, srNote: this.materialSortWords().menuRun }
+                : sort === 'ready' ? { attn: true, srNote: this.materialSortWords().ready } : {};
             materials.push({ id: 'research-item-materials', label: strings.materials.menu, method: 'openMaterials', ...(total !== null ? { val: total.toLocaleString(getCurrentLanguage()) } : {}), ...sortMark });
         }
         // Connect phone (spec 012): right after the materials, its state in a pill.

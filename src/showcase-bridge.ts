@@ -79,7 +79,7 @@ export function showcaseUnanswered(feature: string): boolean {
  */
 export const SHOWCASE_WRITE_FEATURES: readonly string[] = [
     'sources.confirm', 'facts.confirm', 'facts.confirm.value', 'quality.dismiss',
-    'material.assign', 'material.edit', 'material.sort', 'material.sortRun', 'material.delete', 'material.trees',
+    'material.assign', 'material.edit', 'material.sort', 'material.sort.what', 'material.sortRun', 'material.delete', 'material.trees',
 ];
 
 /** The queue's filters the shim answers itself (`showcaseQueuePage`). */

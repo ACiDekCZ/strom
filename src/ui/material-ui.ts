@@ -514,7 +514,7 @@ export const materialMethods = uiModule({
             if (waits) {
                 const ids = saved.map(f => f.id);
                 const sort = this.materialsListOn() && this.materialSortGate() === 'on' && ids.length
-                    ? { action: { label: strings.materials.agentSort.sort, ai: researchBridgeMark('material-sort') === 'bridgeAgent', run: () => void this.openSortForFiles(ids, 'personId' in target ? DataManager.getPerson(target.personId)?.refn : undefined) },
+                    ? { action: { label: this.materialSortWords().sort, ai: researchBridgeMark('material-sort') === 'bridgeAgent', run: () => void this.openSortForFiles(ids, 'personId' in target ? DataManager.getPerson(target.personId)?.refn : undefined) },
                         ...('action' in show ? { more: show.action } : {}) }
                     : show;
                 this.showToast((list ? m.sentWaitToastList(sent, list.body.name) : m.sentWaitToast(sent, name, !('personId' in target))) + knownPart, 8000, { closable: true, ...sort });

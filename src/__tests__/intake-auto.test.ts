@@ -123,7 +123,8 @@ describe('the texts', () => {
             // Off says no agent sorts by itself; the older text stays the one of today.
             expect(s.batch.doneTextUnsorted).not.toBe(s.batch.doneText);
         }
-        expect(getStringsForLang('en').batch.doneText).toBe('The agent will sort the files. Sources and excerpts that belong to people arrive with the next tree version.');
+        expect(getStringsForLang('en').batch.doneText).toBe('The agent will process the files. Sources and excerpts that belong to people arrive with the next tree version.');
+        expect(getStringsForLang('en').batch.older.doneText).toBe('The agent will sort the files. Sources and excerpts that belong to people arrive with the next tree version.');
         expect(getStringsForLang('cs').history.intakeTitle).toBe('Soubory poslané do výzkumu projde agent sám');
     });
 });

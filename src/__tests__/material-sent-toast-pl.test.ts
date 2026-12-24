@@ -49,7 +49,7 @@ describe('pl: one verb for the agent going through files', () => {
         const texts = [JSON.stringify(pl.batch), JSON.stringify(pl.material), JSON.stringify(pl.materials),
             pl.material.sentWaitToast(1, 'Karel Testovec'), pl.material.sentWaitToast(2, 'Karel Testovec'),
             pl.batch.sortedLine('Paczka', 1, 2)].join('\n');
-        expect(pl.materials.agentSort.sort).toBe('Uporządkuj agentem…');
+        expect(pl.materials.agentSortOlder.sort).toBe('Uporządkuj agentem…');
         expect(texts).not.toMatch(/posortu|posortow|nieposortow|Agent sortuje/);
         expect(texts).toContain('nieuporządkowane');
     });

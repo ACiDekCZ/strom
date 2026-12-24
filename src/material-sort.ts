@@ -79,6 +79,39 @@ export function sortWanted(i: SortWantedItem): boolean {
     return wanted(i, false);
 }
 
+/** A photo without a frame, looked at by nobody yet (199): what the agent is asked to find people and houses on. */
+export function sortFramesWanted(i: Pick<MaterialItem, 'file' | 'tree' | 'hidden' | 'noSort' | 'mime' | 'name'>): boolean {
+    return !i.noSort && sortFramesLacking(i);
+}
+
+/** The same with a file marked Don't process: a file selected by hand is sent although marked. */
+export function sortFramesLacking(i: Pick<MaterialItem, 'file' | 'tree' | 'hidden' | 'mime' | 'name'>): boolean {
+    return sortable(i) && !i.hidden && sortIsPhoto(i) && !i.file!.regions?.length && !i.file!.regionsLooked;
+}
+
+/** A picture by its type (not a PDF): only on these frames are looked for. */
+export function sortIsPhoto(i: Pick<MaterialItem, 'file' | 'mime' | 'name'>): boolean {
+    return materialType(i.file?.mime ?? i.mime, i.file?.name ?? i.name) === 'image';
+}
+
+/** The photos without frames among the files (the dialog's scope "Photos without frames (N)", 199). */
+export function sortFramesNeedy(items: readonly MaterialItem[]): MaterialItem[] {
+    return items.filter(sortFramesWanted);
+}
+
+/** Some of what the agent proposes as details is missing: a title of its own, a person, a date or a kind (199). */
+export function sortDataLacking(i: Pick<MaterialItem, 'file' | 'titled' | 'persons' | 'viaBatch' | 'date' | 'kind'>): boolean {
+    return !i.titled || sortLacksPerson(i) || !i.date || !i.kind;
+}
+
+/**
+ * Photos of a sorting with both options that get frames only (199, the dialog's sentence): their title or their
+ * proposal was decided by a person, the frames are missing.
+ */
+export function sortOnlyFrames(items: readonly MaterialItem[], left: SortLeftMap): number {
+    return items.filter(i => sortFramesLacking(i) && (!sortDataLacking(i) || sortLeftDecided(left.get(i.file!.id)?.why))).length;
+}
+
 /** What the files lack: a title of their own, a person (or a couple); settled files lack nothing (1216). */
 export function sortNeeds(items: readonly MaterialItem[]): { n: number; t: number; p: number } {
     let t = 0, p = 0;
@@ -176,6 +209,11 @@ export interface SortNextOpts {
     copyOf?: ReadonlyMap<string, string>;
     /** The research says which sources a file is the file of (`material.sourceOf`): those are not sent, unless selected. */
     sourceOf?: boolean;
+    /**
+     * Frames asked for (199): `add` = also the photos without frames whose details are settled (a batch), `only` =
+     * nothing but photos without frames. What was said about a file's details does not keep it from getting frames.
+     */
+    frames?: 'add' | 'only';
 }
 
 /**
@@ -218,16 +256,17 @@ export function sortNext(items: readonly MaterialItem[], opts: SortNextOpts): So
     const pool = selection
         ? items.filter(i => sortable(i) && !i.hidden)
         : (opts.scope === 'batch' ? items.filter(i => i.batch?.id === opts.batchId || i.file?.batch === opts.batchId) : items)
-            .filter(i => wanted(i, true));
+            .filter(i => (opts.frames !== 'only' && wanted(i, true)) || (!!opts.frames && sortFramesLacking(i)));
     const take: { item: MaterialItem; group: number; i: number }[] = [];
     pool.forEach((item, i) => {
         const id = item.file!.id;
         const text = sortIsText(item);
         if (!selection) {
             if (item.noSort) { skipped.noSort.push(item); return; }
-            if (opts.sourceOf && item.file!.uses?.of?.length) { skipped.sources.push(item); return; }
+            const frames = !!opts.frames && sortFramesLacking(item);
+            if (opts.sourceOf && item.file!.uses?.of?.length && !frames) { skipped.sources.push(item); return; }
             if (opts.copyOf?.has(id)) { skipped.copies.push(item); return; }
-            if (isLeft(id)) { skipped.left.push(item); return; }
+            if (isLeft(id) && !frames) { skipped.left.push(item); return; }
             if (text && !opts.withText) { skipped.text.push(item); return; }
         }
         const type = materialType(item.file!.mime ?? item.mime, item.file!.name);

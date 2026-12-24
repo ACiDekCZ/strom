@@ -764,6 +764,19 @@ export const researchSyncMethods = uiModule({
     },
 
     /**
+     * `POST /intake` or `/settings/regions` written (199): the new value in the last status until the next one says
+     * it, so a dialog opened meanwhile starts with it.
+     */
+    noteProcessing(researchId: string, change: { intake?: boolean; regions?: boolean }): void {
+        const rt = runtime.get(researchId);
+        if (!rt?.status) return;
+        const status = { ...rt.status };
+        if (change.intake !== undefined) status.intake = { ...status.intake, auto: change.intake };
+        if (change.regions !== undefined) status.regions = { ...status.regions, auto: change.regions };
+        runtime.set(researchId, { ...rt, status });
+    },
+
+    /**
      * `POST /settings/agent` written (spec 181, 1212): the research's new offer (`work.choices`) put at once into the
      * followed session's `work`, the last status and the overview's own window (no commit, so no event may follow),
      * until the next status says it. Only where `work` is there.

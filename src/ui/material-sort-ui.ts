@@ -21,7 +21,7 @@ import type { Attachment, MaterialKind, MediaPlace, PersonId } from '../types.js
 import {
     MaterialFile, MaterialItem, MaterialError, SortJob, SortLink, SORT_MAX_FILES, SORT_MAX_TEXT, type EditRequest,
     startMaterialSort, fetchMaterialSort, cancelMaterialSort, fetchMaterialSortRun, cancelMaterialSortRun, fetchMaterial, cachedMaterialList,
-    decideMaterialSort, type SortDecision,
+    decideMaterialSort, matRegionsAuto, type SortDecision, type SortWhat,
     type SortRunState,
     type SaveItem, type SaveResult, saveItemSays,
     fileExt, mergeIntoCache, materialErrorText, materialKindLabel, isPortraitCandidate, materialType, researchPersonsOf,
@@ -31,11 +31,12 @@ import { materialThumbs } from '../material-thumbs.js';
 import { setTileState, standInState } from './image-slot.js';
 import {
     sortNeedy, sortable, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
-    sortNext, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
+    sortNext, sortFramesNeedy, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
     sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortFinishedSorts, sortRunContinued, type SortRunView,
     sortJobWithout, sortRememberedWithout, noSortMarked, noSortWrites, noSortCarry,
     type SortNext, type SortNextOpts, type SortRow, type SortChoice, type SortChip, type SortRevert, type SortWrite, type SortCounts, type SortStripState,
 } from '../material-sort.js';
+import { sortDialogOptions, sortDialogView, sortHasPhoto, sortScopeFiles, sortScopePlan, SORT_MANY_BATCHES, type SortScope } from '../material-sort-dialog.js';
 import { researchPersonRef, sortAsksCost } from '../research-link.js';
 import { PersonPicker } from '../person-picker.js';
 import { researchAutoState, patchResearchAutoState, type ResearchSortRemembered, type ResearchAutoState, type ResearchSortLeft } from '../research-device.js';
@@ -43,6 +44,7 @@ import { researchBridgeActionLabel } from './research-open-mark.js';
 import { materialDialog, button, type MaterialDialog } from './material-actions-ui.js';
 import { treeRecords, materialsWindowOpen } from './materials-window.js';
 import type { MaterialsContext } from './materials-ui.js';
+import { sortWords, type SortWords } from './sort-words.js';
 import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
 import { canEditPortrait } from './portrait-actions-ui.js';
@@ -52,11 +54,8 @@ const POLL_MS = 2_000;
 const POLL_HIDDEN_MS = 10_000;
 const POLL_DOWN_MS = 15_000;
 const PREVIEWS = 6;
-/** Over this many batches the dialog says the cost loudly and offers First 50 only (spec 102 §2, §12). */
-const SORT_MANY_BATCHES = 10;
-
-/** What the dialog sorts (spec 102 §2): every unsorted file, the selected ones, a batch's, the first 50 only. */
-type SortScope = 'all' | 'selection' | 'batch' | 'first' | 'rest';
+/** With the choice of what the agent does (199). */
+const PREVIEWS_WHAT = 7;
 const TOAST_MS = 8000;
 
 /** Whether sorting is offered: on, offered but off (not running), only said (an older research), or not at all. */
@@ -79,6 +78,8 @@ export interface SortTarget {
     rest?: boolean;
     /** What was said about the files before (the dialog starts with it). */
     text?: string;
+    /** What the agent does (199): Try again and Continue exactly as the run was asked, Process more as the last one. */
+    what?: readonly SortWhat[];
 }
 
 /**
@@ -180,8 +181,7 @@ function runBarHtml(v: SortRunView, label: string): string {
 }
 
 /** The strip's line of a run at work (spec 102 §3): which batch, how far in it, or that it waits. */
-function runLabel(v: SortRunView): string {
-    const s = strings.materials.agentSort;
+function runLabel(v: SortRunView, s: SortWords): string {
     if (v.waiting) return s.runWaiting(v.batch, v.batches);
     if (v.starting) return s.runStarting(v.batch, v.batches);
     return v.batchDone !== undefined ? s.runBatch(v.batch, v.batches, v.batchDone, v.batchFiles) : s.runBatchFiles(v.batch, v.batches, v.batchFiles);
@@ -192,8 +192,7 @@ function runLabel(v: SortRunView): string {
  * app's readings, the readers' limit or another word of theirs, and when it
  * starts by itself.
  */
-function runWaitText(w: { why: string; retry?: number }): string {
-    const s = strings.materials.agentSort;
+function runWaitText(w: { why: string; retry?: number }, s: SortWords): string {
     const why = w.why === 'read.app' ? s.waitApp : w.why === 'limit' ? s.errLimit : w.why === 'archive' ? s.errNone : s.errNotReady(w.why);
     if (!w.retry) return why;
     const min = Math.max(1, Math.ceil(w.retry / 60));
@@ -201,8 +200,7 @@ function runWaitText(w: { why: string; retry?: number }): string {
 }
 
 /** Why a batch of a run did not run, in words (spec 102 §3): the readers' limit, else the agent did not finish it. */
-function runErrorText(code: string): string {
-    const s = strings.materials.agentSort;
+function runErrorText(code: string, s: SortWords): string {
     return code === 'limit' ? s.errLimit : s.batchErr;
 }
 
@@ -279,8 +277,7 @@ function personName(id: PersonId): string {
     return p ? `${p.firstName} ${p.lastName}`.trim() : '';
 }
 
-function sortErrorText(err: MaterialError, agent: boolean): string {
-    const s = strings.materials.agentSort;
+function sortErrorText(err: MaterialError, agent: boolean, s: SortWords): string {
     switch (err.code) {
         case 'sort.none': return s.errNone;
         case 'sort.limit': return s.errLimit;
@@ -323,6 +320,20 @@ export const materialSortMethods = uiModule({
         if (!mc || !mc.agent || !mc.caps.list) return null;
         if (!mc.caps.sort) return 'older';
         return mc.caps.bridgeUp ? 'on' : 'offRun';
+    },
+
+    /**
+     * The research is told what to do with the files (199): details, frames of people and houses, or both. Both
+     * features are needed: frames proposed without `material.save.regions` could not be accepted with the details.
+     */
+    materialSortWhatOn(mc?: Pick<MaterialsContext, 'caps'> | null): boolean {
+        const caps = (mc === undefined ? this.materialsContext() : mc)?.caps;
+        return !!caps?.sortWhat && !!caps.saveRegions;
+    },
+
+    /** The words of the sorting for the active tree's research (199). */
+    materialSortWords(): SortWords {
+        return sortWords(this.materialSortWhatOn());
     },
 
     /**
@@ -393,7 +404,8 @@ export const materialSortMethods = uiModule({
             const c = sortProposalCounts(rows, r.decided);
             const at = new Date().toISOString();
             const left: Record<string, ResearchSortLeft> = { ...(researchAutoState(mc.treeId).sortLeft ?? {}) };
-            for (const x of sortLeftIds(rows, job.unproposed, r.decided)) left[x.id] = { at, ...(x.why ? { why: x.why } : {}) };
+            // Asked for frames only (199): nothing is said about where the files belong.
+            if (!r.what || r.what.includes('data')) for (const x of sortLeftIds(rows, job.unproposed, r.decided)) left[x.id] = { at, ...(x.why ? { why: x.why } : {}) };
             if (Object.keys(left).length) patch.sortLeft = left;
             patch.sortClosed = { at, handled: c.accepted + c.rejected, unassigned: c.unassigned, files: c.files, batches: r.run?.batches.length ?? 1 };
         }
@@ -410,7 +422,7 @@ export const materialSortMethods = uiModule({
         const mc = this.materialsContext();
         const r = this.materialSortRemembered();
         if (!mc || !r) return;
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         const job = watchedJob(r);
         const n = job ? this.materialSortCounts(mc.treeId, r, job).open : 0;
         let closing = false;
@@ -446,13 +458,14 @@ export const materialSortMethods = uiModule({
      * (copies and what the agent left are found over them), `alsoLeft` files a
      * proposal still open leaves unassigned.
      */
-    materialSortNext(items: readonly MaterialItem[], opts: { scope?: SortNextOpts['scope']; withText?: boolean; all?: readonly MaterialItem[]; alsoLeft?: readonly string[] } = {}): SortNext {
+    materialSortNext(items: readonly MaterialItem[], opts: { scope?: SortNextOpts['scope']; withText?: boolean; all?: readonly MaterialItem[]; alsoLeft?: readonly string[]; frames?: SortNextOpts['frames'] } = {}): SortNext {
         const mc = this.materialsContext();
         const marks = this.materialSortMarks(opts.all ?? items);
         for (const id of opts.alsoLeft ?? []) if (!marks.left.has(id)) marks.left.set(id, {});
         return sortNext(items, {
             scope: opts.scope ?? 'all', left: marks.left, copyOf: marks.copyOf, sourceOf: !!mc?.caps.sourceOf,
             ...(opts.withText ? { withText: true } : {}),
+            ...(opts.frames ? { frames: opts.frames } : {}),
         });
     },
 
@@ -518,7 +531,7 @@ export const materialSortMethods = uiModule({
         }
         patchResearchAutoState(mc.treeId, { noSort: Object.keys(kept).length ? kept : undefined });
         for (const i of files) if (on) i.noSort = true; else delete i.noSort;
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         this.showToast(on ? s.noSortDone(files.length) : s.sortAgainDone(files.length), TOAST_MS, { closable: true, kind: 'materials' });
         this.refreshMaterialsWindow();
         return true;
@@ -558,7 +571,7 @@ export const materialSortMethods = uiModule({
     openSortDialog(target: SortTarget): void {
         const mc = this.materialsContext();
         if (!mc || this.materialSortGate() !== 'on' || this.materialSortBusy()) return;
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         // The research keeps a run of batches (material.sortRun); an older one takes one batch, the rest is for the next.
         const runs = !!mc.caps.sortRun;
         // The research's sort.confirm `no` (spec 102 U8, set by a person in its terminal): the cost is not said each
@@ -568,14 +581,23 @@ export const materialSortMethods = uiModule({
         // The scopes (spec 102 §2): the one it came from first; every file without a title or a person always.
         // What is left of a run (Try again, Continue): only that, it goes on with the proposal still open.
         const base: SortScope = target.rest ? 'rest' : target.selection ? 'selection' : target.batch ? 'batch' : 'all';
+        // What the agent does (199): details, frames, or both. The research's setting, unless it goes on with a sorting.
+        const whatOn = this.materialSortWhatOn(mc);
+        const setting = this.researchStatusOf(mc.researchId)?.regions?.auto === true;
+        const came = new Set<SortWhat>(target.what?.length ? target.what : setting ? ['data', 'regions'] : ['data']);
+        let chosen = new Set(came);
+        const optionsOf = (scope: SortScope) => sortDialogOptions(chosen, sortHasPhoto(sortScopeFiles(scope, target.items, all)));
         const plans = new Map<string, SortNext>();
         const planOf = (scope: SortScope, withText: boolean): SortNext => {
-            const key = `${scope}:${withText}`;
+            const what = whatOn ? optionsOf(scope).what : ['data' as const];
+            const key = `${scope}:${withText}:${what.join('+')}`;
             const known = plans.get(key);
             if (known) return known;
+            const asked = whatOn ? sortScopePlan(scope, what, target.items, all) : null;
             const from = scope === 'rest' ? sortNeedy(target.items) : scope === 'selection' || scope === 'batch' ? target.items : all;
             // A batch's files come with the target: over them as over everything. What is left of a run goes as it went.
-            let plan = this.materialSortNext(from, { scope: scope === 'selection' || scope === 'rest' ? 'selection' : 'all', all, withText });
+            let plan = asked ? this.materialSortNext(asked.items, { scope: asked.scope, all, withText, ...(asked.frames ? { frames: asked.frames } : {}) })
+                : this.materialSortNext(from, { scope: scope === 'selection' || scope === 'rest' ? 'selection' : 'all', all, withText });
             if (!runs || scope === 'first') {
                 const first = plan.batches.slice(0, 1);
                 plan = { ...plan, batches: first, over: plan.send.length - (first[0]?.length ?? 0) };
@@ -589,10 +611,12 @@ export const materialSortMethods = uiModule({
         // The scope's count: what is sent and what is not (marked Don't sort too, 1216).
         const candidates = (p: SortNext) => p.send.length + p.skipped.copies.length + p.skipped.text.length + p.skipped.sources.length + p.skipped.left.length
             + p.skipped.noSort.length;
-        if (!filesOf(planOf(base, false)).length && !filesOf(planOf(base, true)).length) return;
+        // With the choice the dialog opens also over files that have everything (it says so); an older research: nothing to send.
+        if (!whatOn && !filesOf(planOf(base, false)).length && !filesOf(planOf(base, true)).length) return;
         const scopes: SortScope[] = base === 'all' || base === 'rest' ? [base] : [base, 'all'];
         // Many batches: First 50 only, to try (§12).
         if (runs && scopes.includes('all') && batchesOf(planOf('all', false)) > SORT_MANY_BATCHES) scopes.splice(scopes.indexOf('all') + 1, 0, 'first');
+        if (whatOn && base !== 'rest' && sortFramesNeedy(all).length) scopes.push('frames');
         const marks = this.materialSortMarks(all);
         const flagged = (i: MaterialItem) => marks.copyOf.has(i.file!.id) || (!!mc.caps.sourceOf && !!i.file!.uses?.of?.length);
 
@@ -606,6 +630,7 @@ export const materialSortMethods = uiModule({
 
         const set = h('fieldset', 'mdlg-radios mdlg-scopes');
         set.appendChild(h('legend', '', s.scopeLegend));
+        const counts: (() => void)[] = [];
         for (const sc of scopes) {
             const off = planOf(sc, false);
             const nb = batchesOf(off);
@@ -617,13 +642,28 @@ export const materialSortMethods = uiModule({
             input.name = 'mdlg-sort-scope';
             input.value = sc;
             input.checked = sc === scope;
-            input.addEventListener('change', () => { if (input.checked) { scope = sc; draw(); } });
+            input.addEventListener('change', () => {
+                if (!input.checked) return;
+                // Photos without frames: frames only; back from it as the dialog came (199).
+                if (sc === 'frames') chosen = new Set(['regions']);
+                else if (scope === 'frames') chosen = new Set(came);
+                scope = sc;
+                draw();
+            });
             const name = h('span', 'mdlg-scope-name', sc === 'all' ? s.scopeAll : sc === 'selection' ? s.scopeSel : sc === 'batch' ? s.scopeBatch(target.batch ?? '')
-                : sc === 'rest' ? s.scopeRest : s.scopeFirst);
+                : sc === 'rest' ? s.scopeRest : sc === 'frames' ? s.scopeFrames : s.scopeFirst);
             const subText = sc === 'first' ? s.scopeFirstSub : runs && nb > SORT_MANY_BATCHES ? s.scopeRun(nb) : '';
             if (subText) name.appendChild(h('span', 'mdlg-scope-sub', subText));
-            const n = sc === 'first' ? filesOf(off).length : candidates(off);
-            label.append(input, name, h('span', 'mdlg-scope-n', n.toLocaleString(getCurrentLanguage())));
+            const count = h('span', 'mdlg-scope-n');
+            // Counted again when what the agent does changes (199).
+            const drawCount = () => {
+                const now = planOf(sc, false);
+                const n = sc === 'frames' ? sortFramesNeedy(all).length : sc === 'first' ? filesOf(now).length : candidates(now);
+                count.textContent = n.toLocaleString(getCurrentLanguage());
+            };
+            counts.push(drawCount);
+            drawCount();
+            label.append(input, name, count);
             set.appendChild(label);
         }
         dialog.body.appendChild(set);
@@ -636,24 +676,72 @@ export const materialSortMethods = uiModule({
         const left = h('div', 'mdlg-left');
         dialog.body.append(strip, plan, over, big, warn, left);
 
+        // What the agent does (199): two options, the last one on stays on.
+        const nothing = h('p', 'mdlg-text mdlg-sort-nothing', s.nothingToDo);
+        const option = (id: SortWhat, name: string) => {
+            const label = h('label', 'mdlg-check mdlg-sort-option');
+            const input = h('input');
+            input.type = 'checkbox';
+            input.id = `mdlg-sort-${id}`;
+            const hintEl = h('span', 'mdlg-check-hint');
+            hintEl.id = `mdlg-sort-${id}-hint`;
+            input.setAttribute('aria-describedby', hintEl.id);
+            const words = h('span', 'mdlg-check-text');
+            words.append(h('span', '', name), hintEl);
+            label.append(input, words);
+            // The locked one: a click changes nothing.
+            input.addEventListener('click', e => { if (input.getAttribute('aria-disabled') === 'true') e.preventDefault(); });
+            input.addEventListener('change', () => {
+                chosen = new Set(optionsOf(scope).what);
+                if (input.checked) chosen.add(id); else chosen.delete(id);
+                draw();
+            });
+            const drawOption = (o: { on: boolean; locked: boolean; off?: boolean }, desc: string) => {
+                input.checked = o.on;
+                input.disabled = !!o.off;
+                if (o.locked) input.setAttribute('aria-disabled', 'true'); else input.removeAttribute('aria-disabled');
+                hintEl.replaceChildren(o.off ? s.noPhoto : desc);
+                if (o.locked) hintEl.append(' ', h('b', '', s.whatLocked));
+            };
+            return { label, draw: drawOption };
+        };
+        const optData = option('data', s.whatData);
+        const optRegions = option('regions', s.whatRegions);
+        const onlyFrames = h('p', 'mdlg-note mdlg-sort-onlyframes');
+        const same = h('label', 'mdlg-checkline mdlg-sort-same');
+        const sameInput = h('input');
+        sameInput.type = 'checkbox';
+        same.append(sameInput, h('span', '', s.nextSame));
+        if (whatOn) {
+            strip.before(nothing);
+            const whatSet = h('fieldset', 'mdlg-radios mdlg-sort-what');
+            whatSet.append(h('legend', '', s.whatLegend), optData.label, optRegions.label, same, onlyFrames);
+            dialog.body.appendChild(whatSet);
+        }
+
         const field = h('label', 'mdlg-sort-know');
-        field.appendChild(h('span', 'mdlg-sort-know-label', s.know));
+        const knowLabel = h('span', 'mdlg-sort-know-label', s.know);
+        if (whatOn) knowLabel.append(' ', h('span', 'mdlg-sort-know-opt', s.knowOpt));
+        field.appendChild(knowLabel);
         const area = h('textarea', 'mdlg-sort-text');
         area.maxLength = SORT_MAX_TEXT;
-        area.rows = 3;
+        area.rows = whatOn ? 1 : 3;
         area.placeholder = s.knowPh;
         area.id = 'mdlg-sort-text';
         area.value = (target.text ?? '').slice(0, SORT_MAX_TEXT);
-        const hint = h('span', 'mdlg-check-hint', s.knowHint);
-        hint.id = 'mdlg-sort-hint';
-        area.setAttribute('aria-describedby', hint.id);
-        field.append(area, hint);
+        field.append(area);
         dialog.body.appendChild(field);
-        dialog.body.appendChild(h('p', 'mdlg-text', s.will));
-        dialog.body.appendChild(h('p', 'mdlg-text', s.keep));
-        const note = h('p', 'mdlg-note mdlg-sort-note');
+        if (!whatOn) {
+            const hint = h('span', 'mdlg-check-hint', s.knowHint);
+            hint.id = 'mdlg-sort-hint';
+            area.setAttribute('aria-describedby', hint.id);
+            field.append(hint);
+            dialog.body.appendChild(h('p', 'mdlg-text', s.will));
+            dialog.body.appendChild(h('p', 'mdlg-text', s.keep));
+        }
+        const note = h('p', `mdlg-note${whatOn ? '' : ' mdlg-sort-note'}`);
         const cost = h('span', 'mdlg-sort-cost');
-        note.append(h('span', 'mdlg-sort-privacy', s.privacy), document.createTextNode(' '), cost);
+        note.append(h('span', 'mdlg-sort-privacy', whatOn ? s.keep2 : s.privacy), document.createTextNode(' '), cost);
         dialog.body.appendChild(note);
 
         const go = button(s.go, 'is-primary mdlg-sort-go', () => void run());
@@ -742,19 +830,37 @@ export const materialSortMethods = uiModule({
             const n = files.length;
             const nb = batchesOf(p);
             title.textContent = s.title(n);
-            sub.textContent = scope === 'selection' ? s.what(n, null) : scope === 'rest' ? s.what(n, target.batch)
+            sub.textContent = scope === 'frames' ? s.scopeFrames : scope === 'selection' ? s.what(n, null) : scope === 'rest' ? s.what(n, target.batch)
                 // A file marked Don't sort is no file without title or person (1216): the subtitle leaves it out.
                 : scope === 'batch' ? s.what(candidates(off) - off.skipped.noSort.length, target.batch)
                 : s.stripWhole(candidates(planOf('all', false)) - planOf('all', false).skipped.noSort.length);
+            const options = optionsOf(scope);
+            const view = whatOn ? sortDialogView({
+                scope, options, files, batches: nb, left: marks.left, asks, came: came.has('regions'), setting,
+                leftOut: Object.values(off.skipped).reduce((t, x) => t + x.length, 0),
+                canSave: matRegionsAuto(mc.env),
+            }) : null;
+            if (view) {
+                counts.forEach(c => c());
+                optData.draw(options.data, s.whatDataHint);
+                optRegions.draw(options.regions, s.whatRegionsHint);
+                same.hidden = !view.nextSame;
+                if (!view.nextSame) sameInput.checked = false;
+                onlyFrames.textContent = view.onlyFrames ? s.onlyFrames(view.onlyFrames) : '';
+                onlyFrames.hidden = !view.onlyFrames;
+                nothing.hidden = !view.nothing;
+            }
+            const previews = whatOn ? PREVIEWS_WHAT : PREVIEWS;
+            strip.hidden = !n;
             strip.replaceChildren();
-            for (const item of files.slice(0, PREVIEWS)) {
+            for (const item of files.slice(0, previews)) {
                 const tile = previewEl(mc, item, 'mdlg-sort-preview');
                 tile.title = item.title;
                 strip.appendChild(tile);
             }
-            if (n > PREVIEWS) strip.appendChild(h('span', 'mdlg-sort-more', s.more(n - PREVIEWS)));
+            if (n > previews) strip.appendChild(h('span', 'mdlg-sort-more', s.more(n - previews)));
             plan.textContent = nb > 1 ? s.plan(n, nb) : s.planOne(n);
-            plan.hidden = !n;
+            plan.hidden = view ? !view.plan : !n;
             // Over 30 batches the rest is for the next sorting; an older research takes 50 at once.
             over.textContent = scope === 'first' || !p.over ? '' : runs ? s.overRun(n) : s.olderRun;
             over.hidden = !over.textContent;
@@ -765,7 +871,7 @@ export const materialSortMethods = uiModule({
             warn.replaceChildren(...(odd ? [h('p', 'mdlg-warn-text', s.selWarn(odd))] : []));
             warn.hidden = !odd;
             drawLeft(p, off.skipped.text.length);
-            cost.textContent = !asks || nb > SORT_MANY_BATCHES ? '' : nb > 1 ? s.costRun(nb) : s.cost;
+            cost.textContent = !asks || nb > SORT_MANY_BATCHES || (view && !view.cost) ? '' : nb > 1 ? s.costRun(nb) : s.cost;
             const label = nb > 1 ? s.goRun(nb) : s.go;
             go.innerHTML = researchBridgeActionLabel(label, 'material-sort');
             go.disabled = !n;
@@ -793,19 +899,22 @@ export const materialSortMethods = uiModule({
             dialog.busy(true, strings.busy.sending);
             dialog.error(null);
             const text = area.value.trim().slice(0, SORT_MAX_TEXT);
-            const res = await startMaterialSort(now.base, { ids: batches.flat(), text, ...(many ? { run: true } : {}) });
+            const what = whatOn && now.caps.sortWhat ? optionsOf(scope).what : undefined;
+            const keepSame = !!what && !same.hidden && sameInput.checked;
+            const res = await startMaterialSort(now.base, { ids: batches.flat(), text, ...(many ? { run: true } : {}), ...(what ? { what } : {}) });
             dialog.busy(false);
             if (!res.ok) {
                 sent = false;
-                dialog.error(sortErrorText(res.error, now.agent));
+                dialog.error(sortErrorText(res.error, now.agent, s));
                 return;
             }
             let remembered: ResearchSortRemembered = {
                 id: res.value.id, files: batches[0], text, at: new Date().toISOString(), decided: {},
                 ...(scope === 'batch' && target.batch ? { batch: target.batch } : {}),
+                ...(what ? { what } : {}),
                 // A run (spec 102 §3): the research keeps it; the app reads how far it is.
                 ...(many && res.value.run && res.value.parts ? {
-                    run: { id: res.value.run, batches, sorts: res.value.parts.slice(0, batches.length), next: 0, scope: scope === 'first' ? 'all' : scope === 'rest' ? 'selection' : scope },
+                    run: { id: res.value.run, batches, sorts: res.value.parts.slice(0, batches.length), next: 0, scope: scope === 'first' ? 'all' : scope === 'rest' || scope === 'frames' ? 'selection' : scope },
                 } : {}),
             };
             // What is left of a run (Try again, Continue): the proposal still open goes on, its finished proposals stay.
@@ -817,6 +926,11 @@ export const materialSortMethods = uiModule({
             this.materialSortStop();
             this.materialSortWatch();
             this.refreshMaterialsWindow();
+            // Same next time (199): the research's setting, only when ticked and only once the sorting is on its way.
+            if (keepSame) {
+                const saved = await this.setRegionsAuto(now.researchId, what!.includes('regions'));
+                if (saved && !saved.ok) this.showToast(saved.note, TOAST_MS, { closable: true, kind: 'materials' });
+            }
         };
     },
 
@@ -920,9 +1034,9 @@ export const materialSortMethods = uiModule({
         } else if (hasProposal(job)) {
             // Not over the proposal window already open: it shows the end itself (spec 102 §3, §5).
             if (was && running(was) && !proposalRun) {
-                this.showToast(strings.materials.agentSort.ready, TOAST_MS, {
+                this.showToast(this.materialSortWords().ready, TOAST_MS, {
                     closable: true, kind: 'materials',
-                    action: { label: strings.materials.agentSort.open, run: () => void this.openSortProposal() },
+                    action: { label: this.materialSortWords().open, run: () => void this.openSortProposal() },
                 });
             }
         } else {
@@ -1011,9 +1125,9 @@ export const materialSortMethods = uiModule({
         } else if (hasProposal(job)) {
             // Not over the proposal window already open: it shows the end itself (spec 102 §3, §5).
             if (was && running(was) && !proposalRun) {
-                this.showToast(strings.materials.agentSort.ready, TOAST_MS, {
+                this.showToast(this.materialSortWords().ready, TOAST_MS, {
                     closable: true, kind: 'materials',
-                    action: { label: strings.materials.agentSort.open, run: () => void this.openSortProposal() },
+                    action: { label: this.materialSortWords().open, run: () => void this.openSortProposal() },
                 });
             }
         } else if (r && sortKey(r) === w.id && !outcome) {
@@ -1047,7 +1161,7 @@ export const materialSortMethods = uiModule({
         if (r?.run && sortKey(r) === w.id) patchResearchAutoState(mc.treeId, { materialSort: sortRunCancelled(r, view) });
         const made = w.job?.proposals.length ?? 0;
         if (made > 0) {
-            const s = strings.materials.agentSort;
+            const s = this.materialSortWords();
             const dialog = materialDialog({ title: s.discardAsk });
             if (r?.run && view) {
                 // Which batches will not run and how many files stay unsorted; the proposals still to go through.
@@ -1089,7 +1203,7 @@ export const materialSortMethods = uiModule({
         const mc = this.materialsContext();
         const gate = this.materialSortGate();
         if (!mc || !gate) return none;
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         const auto = researchAutoState(mc.treeId);
         const r = auto.materialSort ?? null;
         const marks = this.materialSortMarks(items);
@@ -1109,7 +1223,7 @@ export const materialSortMethods = uiModule({
         const leftItems = (): MaterialItem[] => {
             // Only what the agent left: a proposal a person accepted or rejected is handled (spec 147 K6).
             const ids = new Set([...marks.left].filter(([, x]) => !sortLeftDecided(x.why)).map(([id]) => id));
-            if (r && job) {
+            if (r && job && (!r.what || r.what.includes('data'))) {
                 const rows = sortRows(job, id => byId.get(id) ?? null, countChip);
                 for (const row of rows) if (!r.decided[row.id] && !sortRowProposes(row)) ids.add(row.id);
             }
@@ -1162,7 +1276,7 @@ export const materialSortMethods = uiModule({
             if (run.error) {
                 return {
                     state: 'error', mod: 'is-error', next, review: [],
-                    html: `<span class="mw-sort-text"><span class="mw-sort-err">${esc(s.batchFailed(run.error.batch + 1, nb))}</span><span>${esc(runErrorText(run.error.code))}</span>${note(s.leftAfterError(rest.files.length, p))}${quiet ? '' : gateNote}${roNote}${phoneNote}</span>${handle}${go(s.retry, 'retry')}${close}`,
+                    html: `<span class="mw-sort-text"><span class="mw-sort-err">${esc(s.batchFailed(run.error.batch + 1, nb))}</span><span>${esc(runErrorText(run.error.code, s))}</span>${note(s.leftAfterError(rest.files.length, p))}${quiet ? '' : gateNote}${roNote}${phoneNote}</span>${handle}${go(s.retry, 'retry')}${close}`,
                 };
             }
             // The last batch that finished (none: nothing ran before the stop).
@@ -1218,13 +1332,13 @@ export const materialSortMethods = uiModule({
         const k = counted ? Math.min(total, job.filesDone ?? 0) : 0;
         // A run (spec 102 §3): which batch and how far in it, one bar for the whole run with a tick between batches.
         const rv = runViewOf(r);
-        const label = rv ? runLabel(rv) : !working ? s.queued : counted ? s.run(k, total) : s.runFiles(total);
+        const label = rv ? runLabel(rv, s) : !working ? s.queued : counted ? s.run(k, total) : s.runFiles(total);
         const bar = rv ? runBarHtml(rv, label) : counted
             ? `<span class="mw-sort-bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${k}"><span style="width: ${Math.round((k / total) * 100)}%"></span></span>`
             : `<span class="mw-sort-bar is-indeterminate" role="progressbar" aria-label="${esc(label)}"><span></span></span>`;
         const n = counts?.open ?? 0;
         // The next batch waits (spec 102 §3): why and when it starts by itself, in place of the run's note.
-        const wait = rv?.waiting ? note(runWaitText(rv.waiting)) : '';
+        const wait = rv?.waiting ? note(runWaitText(rv.waiting, s)) : '';
         const after = state === 'C' ? `${wait}<span class="mw-sort-wait">${esc(s.waiting(n))}</span>` : wait || (opts.phone ? '' : note(s.runNote));
         return {
             state, mod: readOnly ? 'is-off' : '', next, review: [],
@@ -1247,7 +1361,7 @@ export const materialSortMethods = uiModule({
         const rest = sortRunRest(r.run, { done: r.run.done ?? [] }, r.gone);
         const byId = this.materialSortItemMap(mc.treeId);
         const items = rest.files.map(id => byId.get(id)).filter((i): i is MaterialItem => !!i);
-        this.openSortDialog({ items, batch: r.batch ?? null, rest: true, text: r.text });
+        this.openSortDialog({ items, batch: r.batch ?? null, rest: true, text: r.text, what: r.what ?? ['data'] });
     },
 
     /**
@@ -1279,10 +1393,13 @@ export const materialSortMethods = uiModule({
         switch (btn.dataset.sort) {
             case 'sort': this.openSortDialog({ items: view.next, batch: null, whole: true }); return;
             // Sort the next: a proposal handled to the end closes first (spec 102 §6).
-            case 'next':
+            case 'next': {
+                // Process more goes on as the last sorting was asked, with the details the files left lack (199).
+                const last = this.materialSortRemembered()?.what;
                 if (this.materialSortRemembered()) this.materialSortForget();
-                this.openSortDialog({ items: view.next, batch: null, whole: true });
+                this.openSortDialog({ items: view.next, batch: null, whole: true, ...(last ? { what: [...new Set<SortWhat>(['data', ...last])] } : {}) });
                 return;
+            }
             case 'open': void this.openSortProposal(); return;
             case 'close-proposal': this.materialSortCloseAsk(); return;
             // What is left of a run (spec 102 §3): the dialog over the batches that did not run, nothing sent before its Send.
@@ -1330,7 +1447,7 @@ export const materialSortMethods = uiModule({
     /** `opts.tab`: the tab it opens on (back from Hide… of Unassigned). */
     materialSortProposalWindow(mc: MaterialsContext, r: ResearchSortRemembered, opened: SortJob, opts: { tab?: 'unassigned' } = {}): void {
         let job = opened;
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         const byId = this.materialSortItemMap(mc.treeId);
         const tree = sortTreeIndex(DataManager.getData(), personName);
         const names = {
@@ -2254,7 +2371,7 @@ export const materialSortMethods = uiModule({
         /** A run's line: what it says, the run's bar, how far the batch at work is or why it waits. */
         function runInner(v: SortRunView, label: string): string {
             const k = v.batchDone !== undefined ? `<span class="mw-sort-note">${esc(strings.materials.countOf(v.batchDone, v.batchFiles))}</span>` : '';
-            const wait = v.waiting ? `<span class="mw-sort-note msp-run-wait">${esc(runWaitText(v.waiting))}</span>` : '';
+            const wait = v.waiting ? `<span class="mw-sort-note msp-run-wait">${esc(runWaitText(v.waiting, s))}</span>` : '';
             const said = v.waiting ? s.runWaiting(v.batch, v.batches) : label;
             return `<span class="mw-sort-run">${esc(said)}</span>${runBarHtml(v, said)}${k}${wait}`;
         }

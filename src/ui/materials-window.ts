@@ -282,7 +282,7 @@ interface SelAction {
 }
 
 function capsKey(caps: MaterialCaps, base: string | null): string {
-    return `${caps.list}|${caps.assign}|${caps.thumb}|${!!caps.thumbKinds}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${base ?? ''}`;
+    return `${caps.list}|${caps.assign}|${caps.thumb}|${!!caps.thumbKinds}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${!!caps.sortWhat}|${!!caps.saveRegions}|${base ?? ''}`;
 }
 
 let win: Win | null = null;
@@ -791,7 +791,7 @@ export const materialsWindowMethods = uiModule({
 
     /** The tag before the people of a tile or a row: the agent left it unassigned, or it is a copy (spec 102 §4). */
     mwSortTagHtml(item: MaterialItem): string {
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         const tag = this.mwSortTag(item);
         const kind = item.agentLeft ? 'left' : item.sortDecided ? item.sortDecided : 'copy';
         return tag ? `<span class="mw-intree-tag mw-sort-tag" data-tag="${kind}">${esc(tag)}</span>` : '';
@@ -799,7 +799,7 @@ export const materialsWindowMethods = uiModule({
 
     /** The sorting's tag of a file: left by the agent, its proposal accepted or rejected (spec 147 K6), a copy; '' none. */
     mwSortTag(item: MaterialItem): string {
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         return item.agentLeft ? s.tagLeft : item.sortDecided === 'accepted' ? s.tagAccepted : item.sortDecided === 'refused' ? s.tagRefused
             : item.copyOf ? s.tagCopy : '';
     },
@@ -807,7 +807,7 @@ export const materialsWindowMethods = uiModule({
     /** "File of a source" / "File of 2 sources" (spec 102 §7), '' for any other file. */
     mwSourceOfTag(item: MaterialItem): string {
         const n = item.sourceOf?.length ?? 0;
-        return n ? strings.materials.agentSort.sourceOfN(n) : '';
+        return n ? this.materialSortWords().sourceOfN(n) : '';
     },
 
     /** The header's counts (or "Loading…"). */
@@ -909,8 +909,8 @@ export const materialsWindowMethods = uiModule({
                 ${toggle('nosource', m.filterCount(m.fNoSource, s.noSource), f.noSource)}
                 ${where}
                 ${s.left || s.noSort ? '<span class="mw-chips-sep" aria-hidden="true"></span>' : ''}
-                ${s.left ? toggle('left', m.filterCount(m.agentSort.fLeft, s.left), f.left) : ''}
-                ${s.noSort ? toggle('nosort', m.filterCount(m.agentSort.fNoSort, s.noSort), !!f.noSort) : ''}
+                ${s.left ? toggle('left', m.filterCount(this.materialSortWords().fLeft, s.left), f.left) : ''}
+                ${s.noSort ? toggle('nosort', m.filterCount(this.materialSortWords().fNoSort, s.noSort), !!f.noSort) : ''}
             </div>`;
     },
 
@@ -960,7 +960,7 @@ export const materialsWindowMethods = uiModule({
         const w = win;
         const el = w?.overlay.querySelector<HTMLElement>('.mw-sort--top');
         if (!w || !el) return;
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         let view: SortStripView | null = null;
         let html = '';
         let mod = '';
@@ -1800,15 +1800,15 @@ export const materialsWindowMethods = uiModule({
         const sortGate = this.materialSortGate();
         if (sortGate === 'on' || sortGate === 'offRun') {
             const files = items.filter(i => !!i.file && !i.hidden).length;
-            const why = sortGate === 'offRun' ? m.agentSort.offRun : !n ? m.nothingSelected : !files ? m.skippedTree(n)
-                : this.materialSortBusy() ? m.agentSort.runNote : null;
-            out.push({ id: 'sel-sort', label: m.agentSort.sort, html: researchBridgeActionLabel(m.agentSort.sort, 'material-sort'), why });
+            const why = sortGate === 'offRun' ? this.materialSortWords().offRun : !n ? m.nothingSelected : !files ? m.skippedTree(n)
+                : this.materialSortBusy() ? this.materialSortWords().runNote : null;
+            out.push({ id: 'sel-sort', label: this.materialSortWords().sort, html: researchBridgeActionLabel(this.materialSortWords().sort, 'material-sort'), why });
             // Don't sort / Sort again (1216): kept in this browser or written through the bridge (no mark; material.noSort
             // needs the research running); Sort again when all are marked.
             if (!readOnly) {
                 const research = items.filter(i => !!i.file && !i.hidden);
                 const again = research.length > 0 && research.every(i => i.noSort);
-                out.push({ id: again ? 'sel-sortagain' : 'sel-nosort', label: again ? m.agentSort.sortAgain : m.agentSort.noSort,
+                out.push({ id: again ? 'sel-sortagain' : 'sel-nosort', label: again ? this.materialSortWords().sortAgain : this.materialSortWords().noSort,
                     why: !n ? m.nothingSelected : !research.length ? m.skippedTree(n) : ctx.caps.noSort && !ctx.caps.bridgeUp ? m.actionsWhenRunning : null });
             }
         }
@@ -1924,7 +1924,7 @@ export const materialsWindowMethods = uiModule({
         if (!w || !items.length) return;
         const m = strings.materials;
         const f = w.filters;
-        const label = [f.noTitle ? m.fNoTitle : '', f.noSource ? m.fNoSource : '', f.noPerson ? m.noPerson : '', f.left ? m.agentSort.fLeft : '', f.noSort ? m.agentSort.fNoSort : ''].filter(Boolean).join(' · ');
+        const label = [f.noTitle ? m.fNoTitle : '', f.noSource ? m.fNoSource : '', f.noPerson ? m.noPerson : '', f.left ? this.materialSortWords().fLeft : '', f.noSort ? this.materialSortWords().fNoSort : ''].filter(Boolean).join(' · ');
         this.openMaterialViewer(items, 0, {
             where: 'review', label, noSource: f.noSource,
             done: () => { if (alive(w.gen)) { this.clearMaterialsSelection(); this.mwRebuild({ items: true }); } },
@@ -2084,7 +2084,7 @@ export const materialsWindowMethods = uiModule({
         // Sort with the agent over the batch's files without a title or a person (spec 102 §1: the batch's strip went).
         const gate = this.materialSortGate();
         if (!folder && (gate === 'on' || gate === 'offRun') && (group.pending || group.items.some(sortWanted))) {
-            rows.push({ id: 'sort', label: m.agentSort.sort, divider: rows.length > 0 });
+            rows.push({ id: 'sort', label: this.materialSortWords().sort, divider: rows.length > 0 });
         }
         if (ctx.caps.openLinks !== false) rows.push({ id: 'research', label: strings.batch.openInResearch, divider: rows.length > 0 });
         return rows;
@@ -2232,7 +2232,7 @@ export const materialsWindowMethods = uiModule({
         pop.innerHTML = actions.map(a => {
             const divider = a.divider ? '<div class="materials-item-menu-divider" role="separator"></div>' : '';
             // A read-only tree (locked, a newer version's data, an exported page) writes nothing (spec 102 §12g).
-            const why = a.id === 'sort' ? (!ctx.caps.bridgeUp ? m.agentSort.offRun : this.materialSortBusy() ? m.agentSort.runNote : null)
+            const why = a.id === 'sort' ? (!ctx.caps.bridgeUp ? this.materialSortWords().offRun : this.materialSortBusy() ? this.materialSortWords().runNote : null)
                 : !a.writes ? null : DataManager.isReadOnly() ? m.treeReadOnly : !ctx.caps.bridgeUp ? m.actionsWhenRunning : null;
             const off = why ? ` aria-disabled="true" title="${esc(why)}"` : '';
             // Sort with the agent: through the bridge, the AI badge alone.

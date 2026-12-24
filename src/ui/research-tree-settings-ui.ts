@@ -41,6 +41,7 @@ import type { ReadChoices } from '../read-choices.js';
 import { agentRowText } from './research-browser-ui.js';
 import { researchAutoState, patchResearchAutoState, researchSendPreviewSkipped, noteResearchSendPreviewSkipped, announcedResearchScheme } from '../research-device.js';
 import { sourceReadingHash, unverifiedOlderSources, newTieSendMode } from '../research-sync.js';
+import type { ResearchWriteHeld } from '../research-write-held.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { el, readTree, researchHere, liveSession } from './research-ui.js';
@@ -111,6 +112,9 @@ const sortConfirm: ConfirmSwitchState = { rid: '' };
  * read from `/status.work.confirm`; its own group under Materials, the same parts as `sortConfirm`.
  */
 const runConfirm: ConfirmSwitchState = { rid: '' };
+
+/** What came of writing a setting of processing (199). */
+type ProcessingWrite = { ok: true; auto: boolean } | { ok: false; gone: boolean; note: string };
 
 /** A "without asking" switch's state (`asking`: its confirmation dialog is open). */
 interface ConfirmSwitchState {
@@ -1704,6 +1708,44 @@ export const researchTreeSettingsMethods = uiModule({
     },
 
     /**
+     * `intake.auto` of a research written (199): shared by Settings and the batch's "Same next time". A refusal
+     * with its sentence; `gone`: an archive, without the setting. null: the research is not the open tree's or
+     * its bridge is down.
+     */
+    async setIntakeAuto(rid: string, auto: boolean): Promise<ProcessingWrite | null> {
+        const ctx = this.historyManageContext();
+        if (ctx?.researchId !== rid || !ctx.base) return null;
+        const r = await postBridgeIntake(ctx.base, auto, ctx.features);
+        if (!r.ok) return { ok: false, gone: r.code === 'archive', note: this.processingRefusal(r) };
+        const now = r.intake?.auto ?? auto;
+        this.noteProcessing(rid, { intake: now });
+        return { ok: true, auto: now };
+    },
+
+    /** `regions.auto` the same way (199): Settings, the dialog's and the batch's "Same next time". */
+    async setRegionsAuto(rid: string, auto: boolean): Promise<ProcessingWrite | null> {
+        const ctx = this.historyManageContext();
+        if (ctx?.researchId !== rid || !ctx.base) return null;
+        const r = await postBridgeRegionsAuto(ctx.base, auto, ctx.features);
+        if (!r.ok) return { ok: false, gone: r.code === 'archive', note: this.processingRefusal(r) };
+        const now = r.regions?.auto ?? auto;
+        this.noteProcessing(rid, { regions: now });
+        return { ok: true, auto: now };
+    },
+
+    /** Why a setting of processing was not written. */
+    processingRefusal(r: { code?: string; reason?: string; held?: ResearchWriteHeld }): string {
+        const W = strings.live.waitingWrite;
+        switch (r.code) {
+            case 'busy': return strings.history.errBusy;
+            case 'held': return this.researchWriteHeldText(r.held!, false).toast;
+            case 'locked': return W.locked;
+            case 'full': return r.reason || W.fileFull;
+            default: return r.reason || W.writeFailed;
+        }
+    },
+
+    /**
      * Spec 130 K2.1: `POST /intake {"auto": bool}` at once, both ways; a refusal says why under the row and the
      * switch stays as the research says (an archive: the row goes).
      */
@@ -1717,24 +1759,14 @@ export const researchTreeSettingsMethods = uiModule({
         delete intake.note;
         startPend(INTAKE_PEND, { redraw: () => this.renderResearchIntakeRow() });
         this.renderResearchIntakeRow();
-        const r = await postBridgeIntake(base, auto, ctx!.features);
+        const r = await this.setIntakeAuto(rid, auto);
         if (intake.rid !== rid) { dropPend(INTAKE_PEND); return; }
         await endPend(INTAKE_PEND);
         delete intake.busy;
         delete intake.sending;
-        if (r.ok) {
-            intake.want = r.intake?.auto ?? auto;
-        } else {
-            const W = strings.live.waitingWrite;
-            switch (r.code) {
-                case 'archive': intake.gone = true; break;
-                case 'busy': intake.note = strings.history.errBusy; break;
-                case 'held': intake.note = this.researchWriteHeldText(r.held!, false).toast; break;
-                case 'locked': intake.note = W.locked; break;
-                case 'full': intake.note = r.reason || W.fileFull; break;
-                default: intake.note = r.reason || W.writeFailed;
-            }
-        }
+        if (r?.ok) intake.want = r.auto;
+        else if (r?.gone) intake.gone = true;
+        else intake.note = r?.note ?? strings.live.waitingWrite.writeFailed;
         this.renderResearchIntakeRow();
     },
 
@@ -1752,24 +1784,14 @@ export const researchTreeSettingsMethods = uiModule({
         delete regionsAuto.note;
         startPend(REGIONS_PEND, { redraw: () => this.renderResearchIntakeRow() });
         this.renderResearchIntakeRow();
-        const r = await postBridgeRegionsAuto(base, auto, ctx!.features);
+        const r = await this.setRegionsAuto(rid, auto);
         if (regionsAuto.rid !== rid) { dropPend(REGIONS_PEND); return; }
         await endPend(REGIONS_PEND);
         delete regionsAuto.busy;
         delete regionsAuto.sending;
-        if (r.ok) {
-            regionsAuto.want = r.regions?.auto ?? auto;
-        } else {
-            const W = strings.live.waitingWrite;
-            switch (r.code) {
-                case 'archive': regionsAuto.gone = true; break;
-                case 'busy': regionsAuto.note = strings.history.errBusy; break;
-                case 'held': regionsAuto.note = this.researchWriteHeldText(r.held!, false).toast; break;
-                case 'locked': regionsAuto.note = W.locked; break;
-                case 'full': regionsAuto.note = r.reason || W.fileFull; break;
-                default: regionsAuto.note = r.reason || W.writeFailed;
-            }
-        }
+        if (r?.ok) regionsAuto.want = r.auto;
+        else if (r?.gone) regionsAuto.gone = true;
+        else regionsAuto.note = r?.note ?? strings.live.waitingWrite.writeFailed;
         this.renderResearchIntakeRow();
     },
 

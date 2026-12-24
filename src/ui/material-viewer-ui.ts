@@ -988,7 +988,7 @@ export const materialViewerMethods = uiModule({
             if (ctx && item.file && !item.hidden && (sortGate === 'on' || sortGate === 'offRun') && !DataManager.isReadOnly() && !DataManager.isBrowse()) {
                 const marked = this.materialNoSortOf(ctx.treeId)(item.file);
                 if (marked || sortWanted(item)) {
-                    action(marked ? m.agentSort.sortAgain : m.agentSort.noSort, () => {
+                    action(marked ? this.materialSortWords().sortAgain : this.materialSortWords().noSort, () => {
                         void this.materialSetNoSort([item], !marked).then((ok) => {
                             if (!ok) return;
                             redrawViewerList();
