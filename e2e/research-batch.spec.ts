@@ -542,6 +542,9 @@ test.describe('Sorting a closed batch', () => {
         await expect(dialog.locator('.batch-done-text')).toHaveText('The files wait in Materials, not sorted yet. The agent sorts them only on request.');
         await expect(dialog).not.toContainText(/agent will sort|Sorting tasks|sorts the batch by itself/);
         await expect(dialog.locator('.batch-sort [data-act="sort-agent"]')).toBeVisible();
+        // An older research: its own words, no frames promised (199).
+        await expect(dialog.locator('.batch-sort [data-act="sort-agent"]')).toHaveText(/Sort with the agent…/);
+        await expect(dialog.locator('.batch-sort-text')).toHaveText('The agent can propose titles, dates and people. Nothing is written until the proposal is accepted.');
         expect(b.batchDone).toHaveLength(1);
         expect('sort' in b.batchDone![0].body).toBe(false);
     });

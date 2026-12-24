@@ -1145,7 +1145,7 @@ export const batchMethods = uiModule({
         const r = run!;
         const gate = this.materialSortGate();
         if (!gate || !r.id || received <= 0) return '';
-        const s = strings.materials.agentSort;
+        const s = this.materialSortWords();
         if (gate === 'older') return `<p class="batch-sort batch-sort-older">${esc(s.older)}</p>`;
         const persons = !!r.personId;
         const off = gate === 'offRun' ? ` aria-disabled="true" title="${esc(s.offRun)}"` : '';
