@@ -442,8 +442,8 @@ test.describe('Sort with the agent', () => {
         await expect(all).toContainText('Saving 1 of 2…');
         held.shift()!();
         await expect(all).toContainText('Saving 2 of 2…');
-        hold = false;
         await expect.poll(() => held.length).toBe(1);
+        hold = false;
         held.shift()!();
         await expect(proposal(page).locator('.msp-tab[data-tab="done"]')).toContainText('2');
         expect(material.edits!.map(e => e.ids)).toEqual([['I0001']]);
