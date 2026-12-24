@@ -77,9 +77,12 @@ const NONE: CellValue = { text: '', sortKey: null, empty: true, na: false, subst
 export function houseNumberCell(house: TreeHouse, rank: number): CellValue {
     const title = houseLabel(house.text);
     const old = houseFormerNumbers(house, house.numbers).join(', ');
+    const text = old ? `${title} (${old})` : title;
     return {
         ...NONE, computed: false,
-        text: old ? `${title} (${old})` : title,
+        text,
+        // The column is narrow: a text it may cut is whole in the tooltip (the grid's own rule starts at 25 characters).
+        ...(text.length > 14 ? { title: text } : {}),
         sortKey: rank,
         empty: false,
         house: { id: house.id, title, ...(old ? { old } : {}) },

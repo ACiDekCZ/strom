@@ -192,6 +192,33 @@ test.describe('Work on the queue', () => {
         expect(await launchedLinks(page)).toEqual([expect.stringMatching(/&do=loop$/)]);
     });
 
+    test('the settings changed in the terminal (no event): the opened dialog takes them from the bridge, the choice kept', async ({ page }) => {
+        const b = await follow(page, { features: [...WORK, 'work.gateOff'], work: { gate: null, minutes: 60, confirm: 'ask' } });
+        // As the real bridge: the stream stays open and says nothing (the fake one ends it and says hello every 2 s).
+        const quiet = page.waitForRequest(/\/events(\?|$)/);
+        await page.route(/^http:\/\/127\.0\.0\.1:5996\/.*\/events(\?|$)/, () => { /* open, silent */ });
+        await quiet;
+        await workBtn(page).click();
+        const d = dialog(page);
+        await expect(d.locator('.queue-work__nogate')).toHaveCount(1);
+        await d.locator('#queue-work-cancel').click();
+        b.work = { gate: null, gateOff: true, minutes: 120, confirm: 'ask' } as typeof b.work;
+        await workBtn(page).click();
+        await d.getByRole('spinbutton', { name: 'Number of tasks' }).fill('12');
+        await expect(d.locator('.queue-work__session')).toHaveText('Session up to 2 h · without usage monitoring');
+        await expect(d.locator('.queue-work__nogate')).toHaveCount(0);
+        await expect(d.locator('.queue-work__confirm')).toHaveText(/The agent starts in a new terminal window\./);
+        await expect(d.getByRole('radio', { name: 'Only 12 tasks' })).toBeChecked();
+        await d.locator('#queue-work-cancel').click();
+        // Back to no gate set, from the Research menu's dialog too.
+        b.work = { gate: null, minutes: 120, confirm: 'ask' };
+        await page.evaluate(() => window.Strom.UI.researchActionWork());
+        await expect(d.locator('.queue-work__nogate')).toHaveCount(1);
+        await expect(d.getByRole('radio', { name: 'Automatically' })).toHaveAccessibleDescription(/subscription gate; the terminal offers/);
+        await expect(d.locator('.queue-work__session')).toHaveText('Session up to 2 h');
+        await expect(d.locator('.queue-work__confirm')).toContainText('The research terminal confirms the start.');
+    });
+
     test('while the research works: "At work ›" leads to Finish and stop in Now; no menu item', async ({ page }) => {
         await follow(page, { features: [...WORK, 'status.busy'], busy: { sessions: 0, runs: 1 } });
         await expect(workBtn(page)).toHaveCount(0);

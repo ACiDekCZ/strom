@@ -122,3 +122,36 @@ test.describe('phone (390)', () => {
         await expect(page.locator('[data-house="horni lhotka|3"]:visible').first()).toBeVisible();
     });
 });
+
+/** A long number ends in "…" inside its cell as the town does, the whole of it in the cell's tooltip. */
+for (const width of [390, 1024]) {
+    test.describe(`a long house number (${width})`, () => {
+        test.use({ viewport: { width, height: 800 }, ...(width === 390 ? { hasTouch: true, isMobile: true } : {}) });
+
+        test('ends in "…", whole in the tooltip', async ({ page }) => {
+            const long = '18, dolní mlýn u staré lípy';
+            await openTable(page, { phone: width === 390, persons: { a: person('a', 'Radovan', 'Želvíř', at('Horní Lhotka', long, '1810', '1874')) } });
+            await page.evaluate(() => {
+                (document.querySelector('#table-container .tv-rowtype [data-rowtype="houses"]') as HTMLElement | null)?.click();
+            });
+            if (width === 390) {
+                await tv(page, '.tv-rowtype-btn').tap();
+                await page.locator('.bottom-sheet, .context-sheet, [role="dialog"], [role="menu"]').getByText('Houses', { exact: true }).last().tap();
+            }
+            const house = tv(page, '.tv-body .tv-row .tv-house').first();
+            await expect(house).toBeVisible();
+            const box = await house.evaluate(el => {
+                const cell = el.closest('.tv-cell')!;
+                const cs = getComputedStyle(el);
+                return {
+                    cut: el.scrollWidth > el.clientWidth, overflow: cs.textOverflow, hidden: cs.overflowX,
+                    inside: el.getBoundingClientRect().right <= cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight) + 0.5,
+                    title: (cell as HTMLElement).title,
+                };
+            });
+            expect(box).toMatchObject({ cut: true, overflow: 'ellipsis', hidden: 'hidden', inside: true });
+            expect(box.title).toContain(long);
+            if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/domy-${width}.png` });
+        });
+    });
+}

@@ -29,10 +29,11 @@ import {
     type LiveRun, atRunLimit, generalQueueCount, lineRunAgent, lineRunBlock, linesWithRun, liveRuns, queueForGeneralRun, queueRunOf,
     queueTaskTakenByLine, rememberLineAgent, runAgentsOn, runCount, runLimit, runLinesOn,
 } from '../research-runs.js';
+import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { fetchQueuePage } from '../research-queue-pages.js';
 import { uiModule } from './module.js';
 import { runBusy, prepareBusy, showBusyMessage, BUSY_SHOW_MS, BUSY_MIN_MS } from './busy.js';
-import { el, liveSession, queueKindText, type LiveSession } from './research-ui.js';
+import { el, fetchStatus, liveSession, queueKindText, researchReachable, type LiveSession } from './research-ui.js';
 import { overviewMode } from './research-overview-ui.js';
 import { directionGlyph } from './research-directions-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
@@ -45,6 +46,8 @@ import { researchActionLabel, setResearchActionLabel } from './research-open-mar
 import { inDeviceMode } from './device-mode-ui.js';
 
 const DIALOG_ID = 'queue-work-modal';
+/** The open dialog's sentences by the research's settings (null: no dialog open). */
+let syncWork: ((work: LiveWork | undefined) => void) | null = null;
 /** The reason under the Queue heading's held "Work on the queue…" (and Now's). */
 export const QUEUE_LIMIT_NOTE = 'queue-work-limit-queue';
 export const NOW_LIMIT_NOTE = 'queue-work-limit-now';
@@ -419,6 +422,46 @@ function applyRunWithHold(overlay: HTMLElement, v: ReturnType<typeof runWithView
     }
 }
 
+/** The amber line of Automatically: no gate set, the terminal offers one. */
+function noGateHtml(): string {
+    return `<span class="queue-work__nogate" id="queue-work-nogate">${esc(strings.live.queueWorkNoGate)}</span>`;
+}
+
+/**
+ * The open dialog's sentences by the research's settings as they are now: the amber line without a gate, the
+ * session's line, the footer. The choice, the count, the focus and an unfolded More stay as they are.
+ */
+function syncWorkTexts(overlay: HTMLElement, work: LiveWork | undefined): void {
+    const noGate = !!work && work.gate === null && !work.gateOff;
+    const auto = overlay.querySelector<HTMLInputElement>('input[name="queue-work-mode"][value="loop"]');
+    const amber = overlay.querySelector<HTMLElement>('.queue-work__nogate');
+    if (auto && noGate !== !!amber) {
+        if (amber) amber.remove();
+        else auto.closest('.queue-work__opt')?.querySelector('.queue-work__opt-body')?.insertAdjacentHTML('beforeend', noGateHtml());
+        auto.setAttribute('aria-describedby', `queue-work-auto-hint${noGate ? ' queue-work-nogate' : ''}`);
+    }
+    const text = queueWorkSessionLine(work);
+    const line = overlay.querySelector<HTMLElement>('.queue-work__session');
+    if (line && !text) {
+        const box = line.closest<HTMLElement>('.queue-work__first');
+        line.remove();
+        if (box && box.childElementCount === 0) box.remove();
+    } else if (line) {
+        if (line.textContent !== text) line.textContent = text;
+    } else if (text) {
+        const html = `<div class="queue-work__session">${esc(text)}</div>`;
+        const box = overlay.querySelector<HTMLElement>('.queue-work__first');
+        if (box) box.insertAdjacentHTML('beforeend', html);
+        else overlay.querySelector('.queue-work__opts')?.insertAdjacentHTML('afterend', `<div class="queue-work__first">${html}</div>`);
+    }
+    const confirm = overlay.querySelector<HTMLElement>('.queue-work__confirm');
+    if (!confirm) return;
+    const said = workConfirmText(work);
+    // "No agent can run" stands in its place (applyRunWithHold): the sentence that comes back after it.
+    if (confirm.dataset.text !== undefined) confirm.dataset.text = said;
+    if (!confirm.classList.contains('is-held') && confirm.textContent !== said) confirm.textContent = said;
+}
+
 export const queueWorkMethods = uiModule({
     /** The `work` link opens here: on a computer, announced; on a device, started through the gateway (`agent.start`). */
     queueWorkLinkAvailable(): boolean {
@@ -590,7 +633,7 @@ export const queueWorkMethods = uiModule({
         const general = line ? null : generalWorkQueue(state);
         let queue: readonly LiveQueueItem[] = line ? lineWorkQueue(state, line.id) : picked ? withAnswerText(pickedWorkQueue(state, picked), scope.answer) : general!.queue;
         const skipsText = general && !picked ? queueWorkSkipsText(general.skips) : null;
-        const session = queueWorkSessionLine(state.work);
+        let session = queueWorkSessionLine(state.work);
         const addsUp = runLinesOn(state.features) && !picked ? workDialogAddsUp(state) : 0;
         // The run's own agent, model and effort (spec 181 §2): with the offer, the direction's agent is not drawn nor kept (K2.2).
         const choices = runChoicesOf(state);
@@ -655,7 +698,7 @@ export const queueWorkMethods = uiModule({
                         <span class="queue-work__opt-body">
                             <span class="queue-work__opt-title" id="queue-work-auto">${esc(L.queueWorkAuto)}</span>
                             <span class="queue-work__opt-hint" id="queue-work-auto-hint">${esc(line ? L.lineRunAutoHint : L.queueWorkAutoHint)}</span>
-                            ${noGate ? `<span class="queue-work__nogate" id="queue-work-nogate">${esc(L.queueWorkNoGate)}</span>` : ''}
+                            ${noGate ? noGateHtml() : ''}
                         </span>
                     </label>
                     ${counted ? `
@@ -804,6 +847,12 @@ export const queueWorkMethods = uiModule({
             }
         };
         wireMore();
+        syncWork = (work) => {
+            // Kept for the box drawn anew by a direction's page of the queue.
+            session = queueWorkSessionLine(work);
+            syncWorkTexts(overlay, work);
+        };
+        void this.askWorkDialogState(state, rid, scope.base, overlay);
         // A direction's queue the status carries only in part (its twenty of the whole): its page from the bridge
         // (the main window; the overview's own window keeps what the status says).
         if (line && scope.base && state.features?.includes(QUEUE_PAGE_FEATURE) && lineTotal !== undefined
@@ -944,12 +993,46 @@ export const queueWorkMethods = uiModule({
         redrawRunWith(overlay);
     },
 
+    /**
+     * The dialog just opened: the research asked once for its state, as a setting changed in its terminal
+     * (`run.gate`, the most agents at once) sends no event and the regular ask does not fill a followed session.
+     * No answer: the dialog stays by what was known. The overview's own window asks no bridge.
+     */
+    async askWorkDialogState(state: QueueWorkState, rid: string, base: string | undefined, overlay: HTMLElement): Promise<void> {
+        if (!rid || overviewMode() === 'window') return;
+        const live = liveSession();
+        const s = live && !live.ended && live.researchId === rid ? live : null;
+        let now: QueueWorkState | null = null;
+        if (s) {
+            try {
+                const asked = s.workingEvents ?? 0;
+                const status = await fetchStatus(`${s.bridge.status}?poll=1`);
+                if (!status || s.ended || liveSession() !== s) return;
+                this.onLiveStatus(s, status, asked);
+                now = s;
+            } catch { return; /* the event stream says when the bridge is gone */ }
+        } else {
+            if (!researchReachable()) return;
+            now = await this.askResearchBridge(rid, BRIDGE_ANSWER_MS, base ?? (state as Partial<LiveSession>).bridge?.base);
+            if (now) this.refreshResearchSyncUi();
+        }
+        if (now && document.getElementById(DIALOG_ID) === overlay) this.syncWorkDialogTexts(rid, now);
+    },
+
+    /** The dialog open while its research's state is drawn anew: its sentences by it. */
+    syncWorkDialogTexts(researchId: string, state: Pick<QueueWorkState, 'work'>): void {
+        const overlay = document.getElementById(DIALOG_ID);
+        if (!overlay || (overlay.dataset.research ?? '').toLowerCase() !== researchId.toLowerCase()) return;
+        syncWork?.(state.work);
+    },
+
     /** Close the dialog; `restore`: the focus back to what opened it (or its button in the overview drawn since). */
     closeQueueWorkDialog(restore = true): void {
         const overlay = document.getElementById(DIALOG_ID);
         if (!overlay) return;
         overlay.remove();
         runWith = null;
+        syncWork = null;
         this.dialogStack = this.dialogStack.filter(d => d !== DIALOG_ID);
         const to = opener;
         opener = null;
