@@ -35,6 +35,9 @@ import {
     agentDefaultAfter, agentDefaultChange, agentDefaultRefusal, agentDefaultSaved, agentDefaultView,
     type AgentDefaultOption, type AgentDefaultRow,
 } from './agent-default-view.js';
+import { SECOND_PEND, secondReaderRefusal, secondReaderSaved, secondReaderSettingHtml, type SecondRow } from './second-reader-view.js';
+import { SECOND_READER_FEATURE, secondReaderChoices, secondReaderDefault, type SecondMode, type SecondReader, type SecondReaderChange } from '../second-reader.js';
+import type { ReadChoices } from '../read-choices.js';
 import { agentRowText } from './research-browser-ui.js';
 import { researchAutoState, patchResearchAutoState, researchSendPreviewSkipped, noteResearchSendPreviewSkipped, announcedResearchScheme } from '../research-device.js';
 import { sourceReadingHash, unverifiedOlderSources, newTieSendMode } from '../research-sync.js';
@@ -47,7 +50,7 @@ import { SettingsManager } from '../settings.js';
 import { formatBytesShort } from './originals-ui.js';
 import { isBetaBuildHere } from '../pwa.js';
 import { runLimit, runLimitCap, runLimitLinkOn, runLimitOn } from '../research-runs.js';
-import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault } from '../research-runs-write.js';
+import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault, postSecondReader } from '../research-runs-write.js';
 import { commandLine } from './research-live-ui.js';
 import { houseStatus, houseFeature, setHousesAuto, setPrivatePictures } from '../house-bridge.js';
 import { housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from './houses-auto-view.js';
@@ -178,6 +181,16 @@ let agentChangedTimer: ReturnType<typeof setTimeout> | null = null;
 const AGENT_SELECT_IDS: Record<Exclude<AgentDefaultRow, 'scope'>, string> = {
     agent: 'research-agent-select', model: 'research-model-select', effort: 'research-effort-select',
 };
+/**
+ * The second reader of images (spec 193 §1–§3): a mode picked before a reader is chosen (`want`, only in this
+ * window), a write on its way with the values shown at once, the row lit once saved, a redraw held while a
+ * select has the focus (`stale`); `gone`: the research said the tree is an archive.
+ */
+const second: {
+    rid: string; want?: SecondMode; stale?: boolean; gone?: boolean; changed?: SecondRow;
+    sending?: { row: SecondRow; shown: SecondReader };
+} = { rid: '' };
+let secondChangedTimer: ReturnType<typeof setTimeout> | null = null;
 const INTAKE_PEND = 'tree:intake';
 const REGIONS_PEND = 'tree:regionsauto';
 const SORT_CONFIRM_PEND = 'tree:sortconfirm';
@@ -434,6 +447,7 @@ export const researchTreeSettingsMethods = uiModule({
                 </dl>
                 <p class="browser-live" role="status" aria-live="polite"></p>`}
                 ${archive || agentAway ? '' : `
+                <div class="research-second-host" id="research-second-host"></div>
                 <fieldset class="research-transcripts">
                     <legend>${esc(t.transcripts)}</legend>
                     ${option('lead', t.guide, t.guideDesc, true)}
@@ -475,6 +489,12 @@ export const researchTreeSettingsMethods = uiModule({
         delete agentDefault.sending; delete agentDefault.answered; delete agentDefault.changed; delete agentDefault.stale;
         clearPendRefusals(AGENT_PEND);
         this.renderResearchAgentRows();
+        // The second reader of images (spec 193): its own group under the agent's box.
+        if (second.sending) dropPend(`${SECOND_PEND}${second.sending.row}`);
+        second.rid = link.id;
+        delete second.sending; delete second.want; delete second.changed; delete second.stale; delete second.gone;
+        clearPendRefusals(SECOND_PEND);
+        this.renderResearchSecondReader();
         // The most agents at once (spec 126 U10 §5): the last row of the agent's box.
         runsMax.rid = link.id;
         runsMax.away = agentAway;
@@ -631,6 +651,7 @@ export const researchTreeSettingsMethods = uiModule({
                 this.renderResearchReadTaskRow();
                 this.renderResearchBooksRow();
                 this.renderResearchAgentRows();
+                this.renderResearchSecondReader();
                 this.renderResearchRunsRow();
                 this.renderOffLineSettings();
             });
@@ -858,6 +879,164 @@ export const researchTreeSettingsMethods = uiModule({
         }
         delete agentDefault.sending;
         this.renderResearchAgentRows(true);
+    },
+
+    /** The second reader's setting and the offer it is chosen from; null: a research without it, an archive, one waiting for its agent. */
+    researchSecondReaderNow(): { sr: SecondReader; choices: ReadChoices | null; up: boolean } | null {
+        const rid = second.rid;
+        const ctx = this.historyManageContext();
+        const last = (ctx?.researchId === rid ? ctx.lastStatus : this.researchStatusOf(rid)) ?? lastBridgeStatus(rid);
+        const features = ctx?.researchId === rid ? ctx.features : last?.features ?? [];
+        const sr = last?.work?.secondReader;
+        if (!rid || second.gone || !sr || !features.includes(SECOND_READER_FEATURE) || this.researchAgentlessFor(rid)) return null;
+        return { sr, choices: secondReaderChoices(last), up: this.researchBridgeUp(rid) };
+    },
+
+    /**
+     * Spec 193 §1–§3, §6 (K1.1, K1.3): "Second reader of images" under the agent's box — when an image is read a
+     * second time, by whom, and for which trees. Each change is written at once through the bridge (no mark);
+     * without the bridge the group rests with its last values; a paired phone only turns it off.
+     */
+    renderResearchSecondReader(force = false): void {
+        const host = document.querySelector<HTMLElement>(`#${SETTINGS_ID} #research-second-host`);
+        if (!host) return;
+        const now = this.researchSecondReaderNow();
+        if (!now) {
+            host.innerHTML = '';
+            return;
+        }
+        const active = document.activeElement as HTMLElement | null;
+        if (!force && active && host.contains(active) && active.matches('select')) {
+            second.stale = true;
+            return;
+        }
+        delete second.stale;
+        const focusId = active && host.contains(active) ? active.id : '';
+        const device = inDeviceMode();
+        const openUrl = !device && this.researchLinkAvailable('open') ? researchSchemeUrl('open', { tree: second.rid }, announcedResearchScheme()) : null;
+        host.innerHTML = secondReaderSettingHtml({
+            sr: second.sending?.shown ?? now.sr, choices: now.choices, up: now.up,
+            ...(second.want ? { want: second.want } : {}),
+            ...(device ? { device, pc: deviceComputerName() } : {}),
+            ...(second.sending ? { sending: second.sending.row } : {}),
+            ...(second.changed ? { changed: second.changed } : {}),
+            canOpen: !!openUrl,
+        });
+        host.querySelectorAll<HTMLInputElement>('input[name="research-second-mode"]').forEach(input => {
+            input.addEventListener('change', () => { if (input.checked) this.pickResearchSecondReader('mode', input.value); });
+        });
+        host.querySelectorAll<HTMLSelectElement>('select').forEach(sel => {
+            sel.addEventListener('change', () => this.pickResearchSecondReader(sel.dataset.field as SecondRow, sel.value));
+            sel.addEventListener('blur', () => {
+                window.setTimeout(() => { if (second.stale) this.renderResearchSecondReader(); }, 0);
+            });
+        });
+        const verify = host.querySelector<HTMLInputElement>('#research-second-verify');
+        verify?.addEventListener('change', () => this.pickResearchSecondReader('verify', verify.checked ? 'always' : 'mode'));
+        const scope = host.querySelector<HTMLInputElement>('#research-second-scope');
+        scope?.addEventListener('change', () => this.pickResearchSecondReader('scope', scope.checked ? 'tree' : 'all'));
+        host.querySelector('#research-second-open')?.addEventListener('click', () => { if (openUrl) this.launchResearchLink(openUrl); });
+        if (focusId) host.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
+    },
+
+    /** A choice made in the group: its write; a first turning on without a reader only waits for one; nothing new: as it was. */
+    pickResearchSecondReader(row: SecondRow, value: string): void {
+        const now = this.researchSecondReaderNow();
+        if (!now || !now.up || second.sending) { this.renderResearchSecondReader(true); return; }
+        const { sr, choices } = now;
+        const place = sr.from === 'tree' ? 'tree' as const : 'all' as const;
+        const write = (change: SecondReaderChange, shown: Partial<SecondReader>): void => {
+            // Why the reader could not read before says nothing of another one.
+            const { held: _held, ...rest } = sr;
+            void this.setResearchSecondReader(row, change, { ...(shown.reader ? rest : sr), ...shown });
+        };
+        if (row === 'mode') {
+            const mode = value as SecondMode;
+            clearPendRefusals(SECOND_PEND);
+            delete second.want;
+            if (mode === sr.mode) { this.renderResearchSecondReader(true); return; }
+            if (mode === 'off') { write(inDeviceMode() ? { mode } : { mode, for: place }, { mode }); return; }
+            if (inDeviceMode()) { this.renderResearchSecondReader(true); return; }
+            if (sr.reader) { write({ mode, for: place }, { mode }); return; }
+            const only = choices?.agents.length === 1 ? secondReaderDefault(choices, choices.agents[0].id) : null;
+            if (only) { write({ mode, agent: only.agent, for: place }, { mode, reader: only }); return; }
+            second.want = mode;
+            this.renderResearchSecondReader(true);
+            return;
+        }
+        if (inDeviceMode()) { this.renderResearchSecondReader(true); return; }
+        if (row === 'verify') {
+            const verify = value === 'always' ? 'always' as const : 'mode' as const;
+            write({ verify, for: place }, { verify });
+            return;
+        }
+        if (row === 'scope') {
+            const tree = value === 'tree';
+            write({ mode: sr.mode, for: tree ? 'tree' : 'all' }, { from: tree ? 'tree' : 'computer' });
+            return;
+        }
+        if (row === 'agent') {
+            const reader = choices ? secondReaderDefault(choices, value) : null;
+            if (!reader || value === sr.reader?.agent) { this.renderResearchSecondReader(true); return; }
+            const mode = second.want;
+            write({ ...(mode ? { mode } : {}), agent: value, for: place }, { ...(mode ? { mode } : {}), reader });
+            return;
+        }
+        if (!sr.reader || sr.reader[row] === value) { this.renderResearchSecondReader(true); return; }
+        write({ agent: sr.reader.agent, [row]: value, for: place }, { reader: { ...sr.reader, [row]: value } });
+    },
+
+    /**
+     * Spec 193 §1, §2: `POST /settings/second-reader` at once — the new value shown and locked while on its way,
+     * the group drawn again from the research's answer and the change said; refused: the value back and the
+     * sentence under its row (a busy research with Try again), no toast.
+     */
+    async setResearchSecondReader(row: SecondRow, change: SecondReaderChange, shown: SecondReader): Promise<void> {
+        const rid = second.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        const choices = this.researchSecondReaderNow()?.choices ?? null;
+        if (!base || second.sending) { this.renderResearchSecondReader(true); return; }
+        const key = `${SECOND_PEND}${row}`;
+        const want = second.want;
+        clearPendRefusals(SECOND_PEND);
+        if (secondChangedTimer) clearTimeout(secondChangedTimer);
+        delete second.changed;
+        delete second.want;
+        const sending = { row, shown };
+        second.sending = sending;
+        startPend(key, { redraw: () => this.renderResearchSecondReader(true) });
+        this.renderResearchSecondReader(true);
+        const r = await postSecondReader(base, change);
+        // The dialog was opened again meanwhile: its own state goes on; what was written is noted all the same.
+        const saved = r.ok ? r.secondReader ?? shown : null;
+        if (saved) this.noteSecondReader(rid, saved);
+        if (second.sending !== sending) return;
+        if (saved) {
+            await endPend(key);
+            if (second.sending !== sending) return;
+            second.changed = row;
+            secondChangedTimer = setTimeout(() => {
+                secondChangedTimer = null;
+                delete second.changed;
+                document.querySelector(`#${SETTINGS_ID} .research-second dd.is-changed`)?.classList.remove('is-changed');
+            }, AGENT_CHANGED_MS);
+            const live = document.querySelector<HTMLElement>(`#${SETTINGS_ID} .browser-live`);
+            if (live) live.textContent = secondReaderSaved(row, saved, choices);
+        } else if (!r.ok) {
+            const agent = change.agent ?? shown.reader?.agent ?? '';
+            const said = secondReaderRefusal(r, choices?.agents.find(a => a.id === agent)?.name ?? agent, deviceComputerName());
+            const again = (): void => {
+                if (want) second.want = want;
+                void this.setResearchSecondReader(row, change, shown);
+            };
+            await endPend(key, r.code === 'archive' ? undefined : { text: said.text, ...(said.retry ? { retry: again } : {}) });
+            if (second.sending !== sending) return;
+            if (r.code === 'archive') second.gone = true;
+            else if (want) second.want = want;
+        }
+        delete second.sending;
+        this.renderResearchSecondReader(true);
     },
 
     /**
