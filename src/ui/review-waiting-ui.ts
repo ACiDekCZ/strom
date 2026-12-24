@@ -30,13 +30,18 @@
  * proposed / Keep / Give up, Apply) as Hypotheses and Conflicts have them
  * (`decide-bulk-ui.ts`, one group at a time). A person's task is given up or
  * merged only in its row: skipped, its row says so.
+ *
+ * Decided by the agent (K6.6, `task.review.agent`): where the agent decides by itself, a list of its own beside the
+ * group – each task, what became of it, the agent's reason, Undo while it can be taken back. None of it waits, so it
+ * counts nowhere; of the marked tasks only those that wait for a person count.
  */
 
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { Person, PersonId } from '../types.js';
 import {
-    TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, WORK_TASKS_FEATURE, researchDeviceAllows, researchLinkMark, type LiveReview, type ReviewChange, type ReviewItem, type ReviewRunInfo,
+    TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, WORK_TASKS_FEATURE, researchDeviceAllows, researchLinkMark, reviewPersonCount, reviewWaitsForPerson,
+    type LiveReview, type ReviewChange, type ReviewDecidedItem, type ReviewItem, type ReviewRunInfo,
 } from '../research-link.js';
 import {
     onReviewRunDone, postReview, reviewRunStartsInTerminal, runReview, stopReview, syncReview, undoReview,
@@ -79,6 +84,8 @@ const TOAST_MS = 8000;
 const ESTIMATE_AGAIN_MS = 3000;
 /** The key of the group's fold in `waitingView.open`, and of the rows shown (`group:review:40`). */
 export const REVIEW_OPEN_KEY = 'group:review';
+/** The same of what the agent decided (`group:reviewDecided:40`). */
+export const REVIEW_DECIDED_OPEN_KEY = 'group:reviewDecided';
 
 /** Rows with a decision on its way ("Saving…"; their buttons off). */
 const reviewRows = new RowBusy();
@@ -227,10 +234,18 @@ export function reviewGroupOf(s: LiveSession | null | undefined): ReviewGroup | 
     return { review: s.review, items, beyond: s.reviewMore ? Math.max(0, s.review.count - items.length) : 0 };
 }
 
-/** How many tasks to reconsider count as to do (the heading, the chips, the phase). */
+/** How many tasks to reconsider count as to do (the heading, the chips, the phase): those that wait for a person. */
 export function reviewTodoCount(s: LiveSession | null | undefined): number {
-    return reviewGroupOf(s)?.review.count ?? 0;
+    return reviewPersonCount(reviewGroupOf(s)?.review);
 }
+
+/** What the agent decided itself (`task.review.agent`, K6.6), the newest first; empty: nothing drawn. */
+export function reviewDecidedOf(s: LiveSession | null | undefined): readonly ReviewDecidedItem[] {
+    return s?.features?.includes(TASK_REVIEW_FEATURE) && s.review?.decided ? s.reviewDecided ?? [] : [];
+}
+
+/** A decided task's row (a task may have been decided more than once). */
+const decidedKey = (item: ReviewDecidedItem): string => `${item.task}@${item.at}`;
 
 /**
  * The words of the new wording against the old one (§2): what went `<del>`, what came `<ins>`, the rest as it
@@ -321,12 +336,22 @@ export function reviewSearch(items: readonly ReviewItem[], toks: readonly Search
     return { shown, hits };
 }
 
-/** How many rows the group shows now (20, then 20 more at each "Next 20 ›"). */
-export function reviewRowsShown(open: ReadonlyMap<string, boolean>): number {
+/** What the agent decided that a search finds: by the wording, number, people and the reason. */
+export function reviewDecidedSearch(items: readonly ReviewDecidedItem[], toks: readonly SearchToken[]): ReviewDecidedItem[] {
+    if (toks.length === 0) return [...items];
+    return items.filter(item => {
+        const people = (item.persons ?? []).map(ref => personByRefn(ref)).filter((p): p is Person => !!p).map(p => shownName(p));
+        const hay = [item.text, item.task, ...people, ...(item.persons ?? []), item.why, item.was, item.into].filter(Boolean).join(' ');
+        return !!matchDoc({ hay: foldSearch2(hay), tn: idNumber(item.task), hn: idNumber(undefined) }, toks);
+    });
+}
+
+/** How many rows the group (or the list `key`) shows now (20, then 20 more at each "Next 20 ›"). */
+export function reviewRowsShown(open: ReadonlyMap<string, boolean>, listKey = REVIEW_OPEN_KEY): number {
     let n = REVIEW_ROWS_STEP;
     for (const key of open.keys()) {
-        const m = /^group:review:(\d+)$/.exec(key);
-        if (m) n = Math.max(n, Number(m[1]));
+        const m = key.startsWith(`${listKey}:`) ? Number(key.slice(listKey.length + 1)) : 0;
+        if (Number.isInteger(m)) n = Math.max(n, m);
     }
     return n;
 }
@@ -358,18 +383,21 @@ export const reviewWaitingMethods = uiModule({
     overviewReviewGroupHead(s: LiveSession, g: ReviewGroup, open: boolean, toggle: () => void, mode: Mode): HTMLElement {
         const k = strings.research.reconsider;
         const count = g.review.count;
+        // The number beside the title as in the heading: what waits for a person; the rest the agent's run decides (K6.6).
+        const person = reviewPersonCount(g.review);
         const head = el('div', 'research-overview__waiting-grouphead rvw-head');
         head.dataset.group = 'review';
         const off = this.reviewOffText(s);
         if (off !== null) head.classList.add('is-off');
         const { button } = this.groupBandButton({
-            name: k.group, titleAttr: k.group, side: [el('span', 'research-overview__group-span', String(count))],
-            label: `${k.group} · ${count}`, open, toggle,
+            name: k.group, titleAttr: k.group, side: person > 0 ? [el('span', 'research-overview__group-span', String(person))] : [],
+            label: person > 0 ? `${k.group} · ${person}` : k.group, open, toggle,
         });
         button.dataset.group = 'review';
         head.appendChild(button);
         const sum = head.appendChild(el('p', 'rvw-line rvw-sum'));
         sum.appendChild(el('span', undefined, g.review.proposed > 0 ? k.sum(count, g.review.proposed) : k.sumNone(count)));
+        if (person < count) sum.appendChild(el('span', undefined, k.sumAgent(count - person)));
         // The changes of every task read, each once, in the list's order (the newest first).
         const seen = new Map<string, { change: ReviewChange; item: ReviewItem }>();
         for (const item of g.items) for (const c of item.review.changes) if (!seen.has(changeKey(c))) seen.set(changeKey(c), { change: c, item });
@@ -827,7 +855,7 @@ export const reviewWaitingMethods = uiModule({
                 if (r.ok) {
                     this.reviewReadAgain(s, r.rev);
                     this.researchStatusAfterWrite(s);
-                }
+                } else if (r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none') this.reviewReadAgain(s);
                 return r;
             }
             default: {
@@ -1007,6 +1035,7 @@ export const reviewWaitingMethods = uiModule({
             meta.appendChild(el('span', 'rvw-when', k.created(researchDateLabel(null, item.created))));
         }
         if (item.human) meta.appendChild(el('span', 'rvw-human', k.human));
+        if (item.review.person) meta.appendChild(el('span', 'rvw-human', k.returned));
         // 3. What changed since: the first change, "and N more" with all of them in its title.
         if (first) {
             const change = main.appendChild(el('p', 'rvw-change'));
@@ -1029,6 +1058,7 @@ export const reviewWaitingMethods = uiModule({
             const line = main.appendChild(el('p', 'rvw-prop'));
             const word = prop.do === 'merge' ? k.kinds.merge(prop.into ?? '') : k.kinds[prop.do];
             line.appendChild(el('span', 'rok-tag', r.hypoProposal(word)));
+            if (prop.unsure) line.appendChild(el('span', 'rvw-unsure', k.unsure));
             if (prop.why) line.appendChild(el('span', 'rvw-why', strings.materials.quoted(prop.why)));
             if (prop.do === 'reword' && prop.text) {
                 const p = main.appendChild(el('p', 'rvw-new'));
@@ -1043,7 +1073,8 @@ export const reviewWaitingMethods = uiModule({
             }
         } else {
             const agent = s.features?.includes(TASK_REVIEW_RUN_FEATURE) && researchDeviceAllows('review-run');
-            main.appendChild(el('p', 'rvw-note', running ? k.pending : agent ? k.none : k.noneDevice));
+            main.appendChild(el('p', 'rvw-note', s.review?.decides === 'agent' && !reviewWaitsForPerson(item) ? k.byAgentNext
+                : running ? k.pending : agent ? k.none : k.noneDevice));
         }
         // 5. The buttons (the proposal's first), or a person's task asking in the row; the row's state under them.
         if (this.reviewOffText(s) !== null || researchDeviceAllows('review-decide')) {
@@ -1051,6 +1082,143 @@ export const reviewWaitingMethods = uiModule({
             else main.appendChild(this.reviewRowActions(s, item));
         }
         return li;
+    },
+
+    /**
+     * "Decided by the agent" (K6.6): the band, folded at first, with how many beside its title and, under it, that they
+     * wait for nothing. Its rows are `overviewReviewDecidedRows`.
+     */
+    overviewReviewDecidedHead(s: LiveSession, open: boolean, toggle: () => void): HTMLElement {
+        const k = strings.research.reconsider;
+        const count = Math.max(s.review?.decided?.count ?? 0, reviewDecidedOf(s).length);
+        const head = el('div', 'research-overview__waiting-grouphead rvw-head rvw-dhead');
+        head.dataset.group = 'reviewDecided';
+        if (this.reviewOffText(s) !== null) head.classList.add('is-off');
+        const { button } = this.groupBandButton({
+            name: k.decided.group, titleAttr: k.decided.group, side: [el('span', 'research-overview__group-span', String(count))],
+            label: `${k.decided.group} · ${count}`, open, toggle,
+        });
+        button.dataset.group = 'reviewDecided';
+        head.appendChild(button);
+        head.appendChild(el('p', 'rvw-line rvw-sum')).appendChild(el('span', undefined, k.decided.sum(count)));
+        return head;
+    },
+
+    /** The tasks the agent decided (the newest first, 20 at a time). */
+    overviewReviewDecidedRows(s: LiveSession, items: readonly ReviewDecidedItem[], mode: Mode): HTMLElement {
+        const wrap = el('div', `dbk-list rvw-list${this.reviewOffText(s) !== null ? ' is-off' : ''}`);
+        const list = wrap.appendChild(el('ul', 'research-overview__waiting-rows is-grouped rvw-rows rvw-drows'));
+        const view = s.waitingView;
+        const shown = reviewRowsShown(view.open, REVIEW_DECIDED_OPEN_KEY);
+        for (const item of items.slice(0, shown)) list.appendChild(this.reviewDecidedRow(s, item, mode));
+        const left = items.length - shown;
+        if (left > 0) {
+            const btn = wrap.appendChild(el('p', 'rvw-moreline')).appendChild(el('button', 'link-button', strings.research.reconsider.moreRows(Math.min(REVIEW_ROWS_STEP, left))));
+            btn.type = 'button';
+            btn.onclick = () => {
+                view.open.set(`${REVIEW_DECIDED_OPEN_KEY}:${shown + REVIEW_ROWS_STEP}`, true);
+                this.renderResearchOverview();
+            };
+        }
+        return wrap;
+    },
+
+    /** A task the agent decided: number and wording, people and when, what it did and why, Undo while it can be taken back. */
+    reviewDecidedRow(s: LiveSession, item: ReviewDecidedItem, mode: Mode): HTMLElement {
+        const k = strings.research.reconsider;
+        const key = decidedKey(item);
+        const li = el('li', 'research-overview__waiting-item hwr-item rvw-item rvw-ditem');
+        li.dataset.id = item.task;
+        const busy = reviewRows.view(key);
+        if (busy) li.classList.add('is-busy');
+        const main = li.appendChild(el('div', 'hwr-main'));
+        const what = main.appendChild(el('p', 'hwr-what rvw-what is-full'));
+        what.appendChild(el('strong', 'hwr-id', item.task));
+        what.append(` · ${item.text}`);
+        const meta = main.appendChild(el('p', 'rvw-meta'));
+        const people = (item.persons ?? []).map(ref => personByRefn(ref)).filter((p): p is Person => !!p);
+        if (people.length > 0) {
+            const box = meta.appendChild(el('span', 'rvw-people'));
+            people.slice(0, ROW_PEOPLE).forEach((p, i) => {
+                if (i > 0) box.append(', ');
+                const b = box.appendChild(el('button', 'link-button rvw-person', shownName(p)));
+                b.type = 'button';
+                b.onclick = () => this.overviewShowPerson(p.id as PersonId, mode);
+            });
+            if (people.length > ROW_PEOPLE) box.append(` +${people.length - ROW_PEOPLE}`);
+        }
+        meta.appendChild(el('span', 'rvw-when', researchDateLabel(null, item.at)));
+        const line = main.appendChild(el('p', 'rvw-prop'));
+        line.appendChild(el('span', 'rok-tag', k.decided.tag(item.did === 'merged' ? k.decided.did.merged(item.into ?? '') : k.decided.did[item.did])));
+        if (item.why) line.appendChild(el('span', 'rvw-why', strings.materials.quoted(item.why)));
+        if (item.did === 'reworded' && item.was) {
+            const p = main.appendChild(el('p', 'rvw-new'));
+            p.appendChild(el('span', 'rvw-label', `${k.newText} `));
+            p.appendChild(el('span', 'rvw-diff')).innerHTML = reviewDiffHtml(item.was, item.text);
+        } else if (item.did === 'merged' && item.into) {
+            const target = s.queue.find(q => q.id === item.into)?.text;
+            if (target) {
+                const p = main.appendChild(el('p', 'rvw-into'));
+                p.appendChild(el('span', 'rvw-label', `${k.into(item.into)} `));
+                p.append(target);
+            }
+        }
+        const problem = reviewProblems.get(key);
+        if (!item.undo) {
+            main.appendChild(el('p', 'rvw-note', k.decided.late));
+            return li;
+        }
+        if (this.reviewOffText(s) === null && !researchDeviceAllows('review-decide')) return li;
+        const actions = main.appendChild(el('div', 'hwr-actions'));
+        const undo = actions.appendChild(el('button', 'secondary hwr-leave rvw-btn rvw-undo', strings.live.dirUndo));
+        undo.type = 'button';
+        undo.dataset.focusKey = `rvw:${key}:undo`;
+        undo.dataset.write = 'bridge';
+        undo.setAttribute('aria-label', `${strings.live.dirUndo}: ${item.task}`);
+        undo.disabled = !this.reviewDecideOn(s) || reviewRows.has(key);
+        undo.onclick = () => void this.reviewDecidedUndo(item);
+        if (busy?.shown) actions.appendChild(el('p', 'dbk-line', busy.label));
+        else if (problem) actions.appendChild(el('p', 'dbk-line dbk-line--refused', problem)).setAttribute('role', 'status');
+        return li;
+    },
+
+    /**
+     * Undo of what the agent decided: `POST review/undo` with the row's id. The task is marked again with the agent's
+     * proposal and waits for a person; both lists are read again. Too late: said in a toast, the list read again (the
+     * row stays, without Undo). Another refusal is said at the row, whose Undo stays.
+     */
+    async reviewDecidedUndo(item: ReviewDecidedItem): Promise<boolean> {
+        const s = researchSession();
+        const key = decidedKey(item);
+        if (!s || !item.undo || !this.reviewDecideOn(s) || reviewRows.has(key)) return false;
+        const k = strings.research.reconsider;
+        const redraw = (): void => this.renderResearchOverview();
+        reviewRows.start(key, strings.busy.reverting, redraw);
+        reviewProblems.delete(key);
+        redraw();
+        const r = await this.reviewUndoPost(s, item.undo);
+        await reviewRows.end(key);
+        const now = researchSession();
+        if (!now || now.researchId !== s.researchId || now.ended) return false;
+        if (!r.ok) {
+            if (r.errorCode === 'review.undo-late' || r.errorCode === 'review.undo-none') {
+                now.reviewDecided = (now.reviewDecided ?? []).map(x => {
+                    if (decidedKey(x) !== key) return x;
+                    const { undo: _late, ...rest } = x;
+                    return rest;
+                });
+                this.reviewReadAgain(now);
+                this.showToast(k.undoLate, TOAST_MS, { kind: 'review' });
+            } else reviewProblems.set(key, directionRefusedText(r));
+            redraw();
+            return false;
+        }
+        now.reviewDecided = (now.reviewDecided ?? []).filter(x => decidedKey(x) !== key);
+        this.reviewReadAgain(now, r.rev);
+        redraw();
+        this.showToast(k.decided.undone(item.task), TOAST_MS, { kind: 'review' });
+        this.researchStatusAfterWrite(now);
+        return true;
     },
 
     /** The row's buttons by the proposal (N4), off while it is saved or the research does not answer; its state line. */
@@ -1237,6 +1405,10 @@ export const reviewWaitingMethods = uiModule({
                 count: Math.max(0, s.review.count - gone.size),
                 human: Math.max(0, s.review.human - went.filter(x => x.human).length),
                 proposed: Math.max(0, s.review.proposed - went.filter(x => x.review.proposal).length),
+                ...(s.review.person !== undefined ? {
+                    // One not read here had a proposal ("All as proposed"): it waited for a person.
+                    person: Math.max(0, s.review.person - (s.review.decides === 'agent' ? went.filter(reviewWaitsForPerson).length + gone.size - went.length : gone.size)),
+                } : {}),
             };
         }
     },
@@ -1257,12 +1429,15 @@ export const reviewWaitingMethods = uiModule({
         this.renderResearchOverview();
     },
 
-    /** The list read again from the bridge (its print `rev` when the research said it). */
+    /**
+     * The list read again from the bridge (its print `rev` when the research said it), whatever the counts say: after
+     * the undo of the last decision they still say none is marked.
+     */
     reviewReadAgain(s: LiveSession, rev?: string): void {
         if (!s.review) return;
         if (rev) s.review = { ...s.review, rev };
         delete s.reviewRev;
-        syncReview(s, s.bridge.base, s.review, () => this.renderResearchOverview());
+        syncReview(s, s.bridge.base, s.review, () => this.renderResearchOverview(), undefined, true);
     },
 
     /** Undo of a toast: `POST review/undo`, the list read again; too late said in the toast. */

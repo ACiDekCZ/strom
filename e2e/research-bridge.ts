@@ -449,6 +449,8 @@ function serveAgentTasks(b: FakeBridge, method: string, url: URL, postData: stri
 
 /** The features of a research that marks tasks to look at again and runs its agent over them. */
 export const REVIEW_FEATURES = ['task.review', 'task.review.run'] as const;
+/** The same with an agent that may decide them itself (spec 194 K6.1: `review.decides`, `review.decided`). */
+export const REVIEW_AGENT_FEATURES = [...REVIEW_FEATURES, 'task.review.agent'] as const;
 /** The features of a research that offers a child's move after a hypothesis (the waiting item needs `waiting.groups`). */
 export const MOVE_FEATURES = ['hypothesis.move', 'waiting.groups'] as const;
 
@@ -488,6 +490,9 @@ export interface FakeReview {
     working?: number;
     /** Answers to a decision taken back, by undo id: the list as it was before it. */
     undoable: Map<string, Record<string, unknown>[]>;
+    /** With `task.review.agent`: who decides (default person) and what the agent decided itself (reviewDecidedOf), newest first. */
+    decides?: 'agent' | 'person';
+    decided?: Record<string, unknown>[];
     /** `GET /events` answered by the fake (hello, then `events`); unset: as before (no stream). */
     stream?: boolean;
     /** Stream events `review` still to send (each once): their data (reviewEvent). */
@@ -517,6 +522,25 @@ export function reviewItemOf(task: string, text: string, extra: Record<string, u
     };
 }
 
+/** A task the agent decided itself as `GET /review` `decided.items` says it (`undo` in `extra` while it can be taken back). */
+export function reviewDecidedOf(task: string, text: string, did: 'kept' | 'reworded' | 'dropped' | 'merged' | 'restored', why: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { task, text, state: did === 'dropped' || did === 'merged' ? 'dropped' : 'open', did, why, at: '2026-12-23T15:20:00Z', run: 'rr-mq3k2a-7f1c', ...extra };
+}
+
+/** What `task.review.agent` adds to the status, its event and the list. */
+function reviewAgentFields(r: FakeReview): { person: number; decided: { rev: string; count: number; undoable: number } } {
+    const items = r.decided ?? [];
+    const waits = (x: Record<string, unknown>): boolean => {
+        const rv = x.review as { proposal?: unknown; person?: unknown } | undefined;
+        return x.human === true || !!rv?.proposal || !!rv?.person;
+    };
+    return {
+        person: r.decides === 'agent' ? r.items.filter(waits).length : r.items.length,
+        // Its own print: it changes also when only an undo stops being possible.
+        decided: { rev: `d${r.rev.slice(1)}`, count: items.length, undoable: items.filter(x => x.undo).length },
+    };
+}
+
 /** The list's print moved on (any change of the marked tasks or the run). */
 export function bumpReview(r: FakeReview): string {
     r.rev = ((parseInt(r.rev, 16) || 0) + 1).toString(16).padStart(16, '0');
@@ -526,12 +550,13 @@ export function bumpReview(r: FakeReview): string {
 /** `/status.review` (and a glance's) of the fake: the counts made from its items, the last run. */
 export function reviewStatusOf(r: FakeReview): Record<string, unknown> {
     const proposed = r.items.filter(x => !!(x.review as { proposal?: unknown } | undefined)?.proposal).length;
-    return { rev: r.rev, count: r.items.length, human: r.items.filter(x => x.human === true).length, proposed, ...(r.run ? { run: r.run } : {}) };
+    return { rev: r.rev, count: r.items.length, human: r.items.filter(x => x.human === true).length, proposed, ...(r.run ? { run: r.run } : {}),
+        ...(r.decided || r.decides ? { decides: r.decides ?? 'person', ...reviewAgentFields(r) } : {}) };
 }
 
 /** The stream event `review` of the fake now (`{rev, count, run?}`). */
 export function reviewEvent(r: FakeReview): Record<string, unknown> {
-    return { rev: r.rev, count: r.items.length, ...(r.run ? { run: r.run } : {}) };
+    return { rev: r.rev, count: r.items.length, ...(r.run ? { run: r.run } : {}), ...(r.decided || r.decides ? reviewAgentFields(r) : {}) };
 }
 
 /** The stream event `review` as a stream's text (a spec's own `/events`). */
@@ -583,7 +608,8 @@ export function answerReview(r: FakeReview | undefined, features: readonly strin
     if (!sub && method === 'GET') {
         r.reads++;
         if (r.listBusy) return { status: 503, body: { ...reviewRefusal(503, 'research.busy').body as object, retry: 5 } };
-        return { status: 200, body: { rev: r.rev, items: r.items.slice(0, 500), ...(r.items.length > 500 ? { truncated: true } : {}) } };
+        return { status: 200, body: { rev: r.rev, items: r.items.slice(0, 500), ...(r.items.length > 500 ? { truncated: true } : {}),
+            ...(features.includes('task.review.agent') ? { decided: { ...reviewAgentFields(r).decided, items: (r.decided ?? []).slice(0, 100) } } : {}) } };
     }
     if (method !== 'POST') return { status: 405, body: { error: 'method', code: 'method' } };
     const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
@@ -627,6 +653,26 @@ export function answerReview(r: FakeReview | undefined, features: readonly strin
         const once = r.replies.shift();
         if (once) return once;
         if (Object.keys(b).some(k => k !== 'undo') || typeof b.undo !== 'string' || !/^rv-[0-9a-z-]{4,40}$/.test(b.undo)) return reviewRefusal(400, 'review.body');
+        const own = r.decided?.find(x => x.undo === b.undo);
+        if (own && !r.undoLate) {
+            // The agent's decision taken back: the task marked again with its proposal, for a person to decide.
+            const { did, why, at, undo: _u, was: before, into, run: _r, state: _s, ...rest } = own;
+            const what = ({ kept: 'keep', reworded: 'reword', dropped: 'drop', merged: 'merge', restored: 'restore' } as const)[did as 'kept'];
+            r.decided = r.decided!.filter(x => x !== own);
+            const item = reviewItemOf(String(rest.task), String(before ?? rest.text), {
+                ...rest, text: before ?? rest.text, proposal: reviewProposalOf(what, String(why), { at, ...(before ? { text: rest.text } : {}), ...(into ? { into } : {}) }),
+            });
+            (item.review as Record<string, unknown>).person = true;
+            r.items = [item, ...r.items];
+            bumpReview(r);
+            return { status: 200, body: { rev: r.rev, ...commit() } };
+        }
+        if (own) {
+            r.undoLate = false;
+            delete own.undo;
+            bumpReview(r);
+            return reviewRefusal(409, 'review.undo-late', { params: { tasks: own.task } });
+        }
         const was = r.undoable.get(b.undo);
         if (!was) return reviewRefusal(404, 'review.undo-none');
         if (r.undoLate) {

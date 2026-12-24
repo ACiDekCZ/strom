@@ -16,7 +16,7 @@ import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { TreeId, ResearchTranscripts, ResearchSendMode, StromData } from '../types.js';
 import {
-    researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE, REGIONS_AUTO_FEATURE,
+    researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, TASK_REVIEW_AGENT_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE, REGIONS_AUTO_FEATURE,
     confirmSwitchLocked, researchDeviceAllows, researchLinkMark, researchUrlMark,
     booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, BOOKS_FIX_FEATURE, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
     type LiveBooks, type LiveWholeArchive, type LiveHouses, researchDeviceState,
@@ -1669,6 +1669,8 @@ export const researchTreeSettingsMethods = uiModule({
             return;
         }
         const r = strings.research;
+        // The same choice decides the tasks to reconsider too where the research says so (spec 194 K6.7).
+        const tasks = features.includes(TASK_REVIEW_AGENT_FEATURE);
         if (hypos.want !== undefined && said === hypos.want) delete hypos.want;
         const value = hypos.sending ?? hypos.want ?? said;
         const note = !up ? undefined : hypos.note;
@@ -1690,11 +1692,11 @@ export const researchTreeSettingsMethods = uiModule({
         };
         host.innerHTML = `
             <fieldset class="research-transcripts research-hypos" id="research-hypos">
-                <legend>${esc(r.hypoDecideTitle)}</legend>
+                <legend>${esc(tasks ? r.hypoDecideTasksTitle : r.hypoDecideTitle)}</legend>
                 ${option('person', r.hypoDecidePerson, false)}
                 ${option('agent', r.hypoDecideAgent, true)}
-                <p class="research-hypos-desc">${esc(r.hypoDecideDesc)}</p>
-                <p class="research-not-retroactive"><span class="research-not-retroactive-icon" aria-hidden="true">i</span><span>${esc(r.hypoDecideNotRetro)}</span></p>
+                <p class="research-hypos-desc">${esc(tasks ? r.hypoDecideTasksDesc : r.hypoDecideDesc)}</p>
+                <p class="research-not-retroactive"><span class="research-not-retroactive-icon" aria-hidden="true">i</span><span>${esc(tasks ? r.hypoDecideTasksNotRetro : r.hypoDecideNotRetro)}</span></p>
                 ${note ? `<p class="research-stories-note research-hypos-note${'retry' in note && note.retry ? ' is-err' : ''}" id="research-hypos-note"${alert ? ' role="alert"' : ''}><span>${esc(note.text)}</span>${'retry' in note && note.retry
                     ? ` <button type="button" class="link-button research-hypos-retry" id="research-hypos-retry">${esc(strings.busy.retry)}</button>` : ''}${'link' in note && note.link
                     ? ` <button type="button" class="link-button" id="research-hypos-note-link">${researchActionLabel(note.link.label, note.link.mark ?? 'none', { size: 12 })}</button>` : ''}</p>` : ''}

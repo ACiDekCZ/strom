@@ -6300,6 +6300,11 @@ export function sanitizeQueueCounts(value: unknown, review = false): LiveQueueCo
 export const TASK_REVIEW_FEATURE = 'task.review';
 /** The bridge runs the agent over the marked tasks (`POST review/run`, `review/stop`; only on the computer). */
 export const TASK_REVIEW_RUN_FEATURE = 'task.review.run';
+/**
+ * The agent of the bridge's research may decide the marked tasks itself (spec 194 K6.1): who decides, how many wait for
+ * a person and what the agent decided, each with its undo. Every field of it is read only with this feature.
+ */
+export const TASK_REVIEW_AGENT_FEATURE = 'task.review.agent';
 
 /** What changed in the tree so a task is worth a second look. */
 export const REVIEW_CHANGE_KINDS = ['hypothesis', 'conflict', 'merge', 'detach', 'duplicate', 'proven', 'searched', 'line'] as const;
@@ -6338,6 +6343,8 @@ export interface ReviewProposal {
     at: string;
     /** The run that proposed it. */
     run?: string;
+    /** The agent may decide itself but was not sure and left it to a person; `why` says of what (`task.review.agent`). */
+    unsure?: true;
 }
 
 /** A marked task (`GET /review` items, `glance.reviewItems`). */
@@ -6354,7 +6361,30 @@ export interface ReviewItem {
     book?: string;
     research?: string;
     created: string;
-    review: { at: string; changes: ReviewChange[]; proposal?: ReviewProposal };
+    /** `person`: a decision of the agent a person took back, only a person decides it now (`task.review.agent`). */
+    review: { at: string; changes: ReviewChange[]; proposal?: ReviewProposal; person?: true };
+}
+
+/** What the agent did with a marked task it decided itself. */
+export const REVIEW_DECIDED_DIDS = ['kept', 'reworded', 'dropped', 'merged', 'restored'] as const;
+export type ReviewDecidedDid = typeof REVIEW_DECIDED_DIDS[number];
+
+/** A marked task the agent decided itself (`GET /review` `decided.items`, `task.review.agent`). */
+export interface ReviewDecidedItem {
+    task: string;
+    /** Its wording now. */
+    text: string;
+    did: ReviewDecidedDid;
+    /** The agent's reason (≤ 300), plain text. */
+    why: string;
+    at: string;
+    /** merged: the task (T…) it went into. */
+    into?: string;
+    /** reworded: the wording before. */
+    was?: string;
+    /** "rv-…": `POST review/undo` takes it back; absent: the task changed since. */
+    undo?: string;
+    persons?: string[];
 }
 
 /** The agent's run over the marked tasks and how far it is. */
@@ -6379,6 +6409,22 @@ export interface LiveReview {
     human: number;
     proposed: number;
     run?: ReviewRunInfo;
+    /** Who decides the marked tasks now (`task.review.agent`, as the three below; absent: an older research). */
+    decides?: 'agent' | 'person';
+    /** How many of `count` wait for a person; the rest the agent's run decides itself. */
+    person?: number;
+    /** What the agent decided itself: the list's print, how many, how many can be taken back. None of them waits. */
+    decided?: { rev: string; count: number; undoable: number };
+}
+
+/** How many marked tasks wait for a person: all of them where the research does not say (an older one). */
+export function reviewPersonCount(review: LiveReview | null | undefined): number {
+    return review ? review.person ?? review.count : 0;
+}
+
+/** A marked task waits for a person also where the agent decides: a person's own, one with a proposal, one taken back. */
+export function reviewWaitsForPerson(item: ReviewItem): boolean {
+    return !!item.human || !!item.review.proposal || !!item.review.person;
 }
 
 /** `GET /review`: the marked tasks (at most 500); `truncated`: more than that. */
@@ -6386,10 +6432,16 @@ export interface ReviewList {
     rev: string;
     items: ReviewItem[];
     truncated?: true;
+    /** What the agent decided itself, the newest first (`task.review.agent`). */
+    decided?: { rev: string; items: ReviewDecidedItem[] };
 }
 
 /** Most marked tasks read from one answer (the research's limit). */
 export const REVIEW_ITEMS_MAX = 500;
+/** Most tasks decided by the agent read from one answer (the research's limit). */
+export const REVIEW_DECIDED_MAX = 100;
+/** The id of a write that can be taken back (`POST review/undo`). */
+export const REVIEW_UNDO_ID = /^rv-[0-9a-z-]{4,40}$/;
 const REVIEW_REV = /^[0-9a-f]{16}$/;
 const REVIEW_REF = /^(?:[A-Z]\d{1,9}|B-P\d{1,9})$/;
 const REVIEW_RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
@@ -6422,8 +6474,8 @@ function sanitizeReviewChange(v: unknown): ReviewChange | null {
     return { kind, ref, at, ...(outcome ? { outcome } : {}), ...(title ? { title } : {}) };
 }
 
-/** The agent's proposal, checked; null when it is not one. */
-export function sanitizeReviewProposal(v: unknown): ReviewProposal | null {
+/** The agent's proposal, checked; null when it is not one. `agent`: the research has `task.review.agent`. */
+export function sanitizeReviewProposal(v: unknown, agent = false): ReviewProposal | null {
     const r = asRecord(v);
     const what = typeof r?.do === 'string' && (REVIEW_PROPOSAL_DOS as readonly string[]).includes(r.do) ? r.do as ReviewProposalDo : null;
     const at = reviewTime(r?.at);
@@ -6434,11 +6486,11 @@ export function sanitizeReviewProposal(v: unknown): ReviewProposal | null {
     // A new wording without its words, a merge without the task it goes into: not one the person can take.
     if ((what === 'reword' && !text) || (what === 'merge' && !into)) return null;
     const run = typeof r.run === 'string' && REVIEW_RUN_ID.test(r.run) ? r.run : null;
-    return { do: what, why, ...(text ? { text } : {}), ...(into ? { into } : {}), at, ...(run ? { run } : {}) };
+    return { do: what, why, ...(text ? { text } : {}), ...(into ? { into } : {}), at, ...(run ? { run } : {}), ...(agent && r.unsure === true ? { unsure: true as const } : {}) };
 }
 
 /** A marked task, checked; null when it is not one (no task, no change). */
-export function sanitizeReviewItem(v: unknown): ReviewItem | null {
+export function sanitizeReviewItem(v: unknown, agent = false): ReviewItem | null {
     const r = asRecord(v);
     const task = researchTaskRef(r?.task);
     const state = typeof r?.state === 'string' && (REVIEW_TASK_STATES as readonly string[]).includes(r.state) ? r.state as ReviewTaskState : null;
@@ -6446,7 +6498,7 @@ export function sanitizeReviewItem(v: unknown): ReviewItem | null {
     if (!r || !task || !state || !rv) return null;
     const changes = (Array.isArray(rv.changes) ? rv.changes.slice(0, 10) : []).map(sanitizeReviewChange).filter((c): c is ReviewChange => !!c);
     if (!changes.length) return null;
-    const proposal = sanitizeReviewProposal(rv.proposal);
+    const proposal = sanitizeReviewProposal(rv.proposal, agent);
     // A dropped task is marked only with the research's proposal to restore it.
     if (state === 'dropped' && proposal?.do !== 'restore') return null;
     const taskKind = r.taskKind === undefined ? null : queueTaskKindOf(r.taskKind);
@@ -6459,19 +6511,55 @@ export function sanitizeReviewItem(v: unknown): ReviewItem | null {
         ...(taskKind ? { taskKind } : {}), ...(r.human === true ? { human: true as const } : {}),
         ...(persons.length ? { persons } : {}), ...(book ? { book } : {}), ...(research ? { research } : {}),
         created: reviewTime(r.created) ?? '',
-        review: { at: reviewTime(rv.at) ?? changes[changes.length - 1]!.at, changes, ...(proposal ? { proposal } : {}) },
+        review: { at: reviewTime(rv.at) ?? changes[changes.length - 1]!.at, changes, ...(proposal ? { proposal } : {}), ...(agent && rv.person === true ? { person: true as const } : {}) },
     };
 }
 
 /** Marked tasks, checked: each task once, at most `max`. */
-export function sanitizeReviewItems(v: unknown, max = REVIEW_ITEMS_MAX): ReviewItem[] {
+export function sanitizeReviewItems(v: unknown, max = REVIEW_ITEMS_MAX, agent = false): ReviewItem[] {
     const out: ReviewItem[] = [];
     for (const x of Array.isArray(v) ? v.slice(0, max * 2) : []) {
-        const item = sanitizeReviewItem(x);
+        const item = sanitizeReviewItem(x, agent);
         if (item && !out.some(o => o.task === item.task)) out.push(item);
         if (out.length >= max) break;
     }
     return out;
+}
+
+/** A task the agent decided itself, checked; null when it is not one. */
+export function sanitizeReviewDecidedItem(v: unknown): ReviewDecidedItem | null {
+    const r = asRecord(v);
+    const task = researchTaskRef(r?.task);
+    const did = typeof r?.did === 'string' && (REVIEW_DECIDED_DIDS as readonly string[]).includes(r.did) ? r.did as ReviewDecidedDid : null;
+    const at = reviewTime(r?.at);
+    if (!r || !task || !did || !at) return null;
+    const into = did === 'merged' ? researchTaskRef(r.into) : null;
+    const was = did === 'reworded' ? reviewLongText(r.was, 2000) : '';
+    const undo = typeof r.undo === 'string' && REVIEW_UNDO_ID.test(r.undo) ? r.undo : null;
+    const persons = Array.isArray(r.persons)
+        ? [...new Set(r.persons.map(researchPersonRef).filter((p): p is string => !!p))].slice(0, 10) : [];
+    return {
+        task, text: cleanText(r.text) || task, did, why: cleanText(r.why, 300), at,
+        ...(into ? { into } : {}), ...(was ? { was } : {}), ...(undo ? { undo } : {}), ...(persons.length ? { persons } : {}),
+    };
+}
+
+/** What the agent decided itself (the list's print and counts), checked; null when it is not said. */
+function sanitizeReviewDecidedCounts(v: unknown): { rev: string; count: number; undoable: number } | null {
+    const r = asRecord(v);
+    const rev = reviewRev(r?.rev);
+    const count = asCount(r?.count);
+    return r && rev && count !== null ? { rev, count, undoable: Math.min(asCount(r.undoable) ?? 0, count) } : null;
+}
+
+/** What `task.review.agent` adds to `/status.review` and its event, checked. */
+function reviewAgentSaid(r: Record<string, unknown>, count: number): Pick<LiveReview, 'decides' | 'person' | 'decided'> {
+    const person = asCount(r.person);
+    const decided = sanitizeReviewDecidedCounts(r.decided);
+    return {
+        ...(r.decides === 'agent' || r.decides === 'person' ? { decides: r.decides } : {}),
+        ...(person !== null ? { person: Math.min(person, count) } : {}), ...(decided ? { decided } : {}),
+    };
 }
 
 /** The agent's run over the marked tasks, checked; null when it is not one. */
@@ -6488,8 +6576,8 @@ export function sanitizeReviewRun(v: unknown): ReviewRunInfo | null {
     return { id, state, done, total, at: reviewTime(r.at) ?? '', ...(reason ? { reason } : {}), ...(current ? { current } : {}), task };
 }
 
-/** `/status.review` (and a stream event's, and a glance's), checked; null when its print or counts are not valid. */
-export function sanitizeLiveReview(v: unknown): LiveReview | null {
+/** `/status.review` (and a stream event's, and a glance's), checked; null when its print or counts are not valid. `agent`: with `task.review.agent`. */
+export function sanitizeLiveReview(v: unknown, agent = false): LiveReview | null {
     const r = asRecord(v);
     const rev = reviewRev(r?.rev);
     const count = asCount(r?.count);
@@ -6497,26 +6585,35 @@ export function sanitizeLiveReview(v: unknown): LiveReview | null {
     const run = sanitizeReviewRun(r.run);
     return {
         rev, count, human: Math.min(asCount(r.human) ?? 0, count), proposed: Math.min(asCount(r.proposed) ?? 0, count),
-        ...(run ? { run } : {}),
+        ...(run ? { run } : {}), ...(agent ? reviewAgentSaid(r, count) : {}),
     };
 }
 
-/** The stream event `review` (`{rev, count, run?}`), checked; null when it is not one. */
-export function sanitizeReviewEvent(v: unknown): Pick<LiveReview, 'rev' | 'count' | 'run'> | null {
+/** The stream event `review` (`{rev, count, run?}`, with `task.review.agent` `person` and `decided` too), checked; null when it is not one. */
+export function sanitizeReviewEvent(v: unknown, agent = false): Omit<LiveReview, 'human' | 'proposed'> | null {
     const r = asRecord(v);
     const rev = reviewRev(r?.rev);
     const count = asCount(r?.count);
     if (!r || !rev || count === null) return null;
     const run = sanitizeReviewRun(r.run);
-    return { rev, count, ...(run ? { run } : {}) };
+    return { rev, count, ...(run ? { run } : {}), ...(agent ? reviewAgentSaid(r, count) : {}) };
 }
 
 /** `GET /review`, checked; null when it is no answer of it. */
-export function sanitizeReviewList(v: unknown): ReviewList | null {
+export function sanitizeReviewList(v: unknown, agent = false): ReviewList | null {
     const r = asRecord(v);
     const rev = reviewRev(r?.rev);
     if (!r || !rev || !Array.isArray(r.items)) return null;
-    return { rev, items: sanitizeReviewItems(r.items), ...(r.truncated === true || r.items.length > REVIEW_ITEMS_MAX ? { truncated: true as const } : {}) };
+    const d = agent ? asRecord(r.decided) : null;
+    const decidedRev = reviewRev(d?.rev);
+    const decided = d && decidedRev && Array.isArray(d.items) ? {
+        rev: decidedRev,
+        items: d.items.slice(0, REVIEW_DECIDED_MAX).map(sanitizeReviewDecidedItem).filter((x): x is ReviewDecidedItem => !!x),
+    } : null;
+    return {
+        rev, items: sanitizeReviewItems(r.items, REVIEW_ITEMS_MAX, agent),
+        ...(r.truncated === true || r.items.length > REVIEW_ITEMS_MAX ? { truncated: true as const } : {}), ...(decided ? { decided } : {}),
+    };
 }
 
 /** What works in the research now (`/status.busy`). */
@@ -7763,7 +7860,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes(REGIONS_AUTO_FEATURE) && sanitizeRegionsSetting(r.regions) ? { regions: sanitizeRegionsSetting(r.regions)! } : {}),
         ...(features?.includes(SORT_CONFIRM_FEATURE) && sanitizeSortSetting(r.sort) ? { sort: sanitizeSortSetting(r.sort)! } : {}),
         ...(features?.includes(QUEUE_PAGE_FEATURE) && sanitizeQueueCounts(r.queueCounts) ? { queueCounts: sanitizeQueueCounts(r.queueCounts, !!features?.includes(TASK_REVIEW_FEATURE))! } : {}),
-        ...(features?.includes(TASK_REVIEW_FEATURE) && sanitizeLiveReview(r.review) ? { review: sanitizeLiveReview(r.review)! } : {}),
+        ...(features?.includes(TASK_REVIEW_FEATURE) && sanitizeLiveReview(r.review) ? { review: sanitizeLiveReview(r.review, features.includes(TASK_REVIEW_AGENT_FEATURE))! } : {}),
         ...(features?.includes('health') && parseHealthStatus(r.health) ? { health: parseHealthStatus(r.health)! } : {}),
         ...runsSaid(r, features),
         ...agentSaid(r.agent),

@@ -28,7 +28,7 @@ import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResea
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
-    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting,
+    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting,
 } from '../research-link.js';
 import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
@@ -62,6 +62,8 @@ export interface DeviceResearchFeatures {
     move?: boolean;
     /** Tasks to look at again (`task.review`, spec 194 U4 §6). */
     review?: boolean;
+    /** The agent may decide them itself: only those that wait for a person are shown (`task.review.agent`, spec 194 K6.6). */
+    reviewAgent?: boolean;
     /** The research has no agent now (its `accepts`: an archive, or waiting for an agent to be chosen). */
     agentless?: boolean;
 }
@@ -85,6 +87,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(WAITING_ANSWER_WHOLE_FEATURE) ? { answerWhole: true } : {}),
         ...(has.has(HYPOTHESIS_MOVE_FEATURE) && has.has(WAITING_GROUPS_FEATURE) ? { move: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
+        ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_AGENT_FEATURE) ? { reviewAgent: true } : {}),
         ...(agentless ? { agentless: true } : {}),
     };
 }
@@ -541,8 +544,9 @@ export function sanitizeGlance(value: unknown): DeviceGlance | null {
             people[pid] = { name: text(p.name, MAX_NAME) || pid, ...(span ? { span } : {}) };
         }
     }
-    const review = sanitizeLiveReview(r.review);
-    const reviewItems = sanitizeReviewItems(r.reviewItems, GLANCE_REVIEW_ITEMS_MAX);
+    // The fields of `task.review.agent` are used only with `features.reviewAgent` (the glance says no features).
+    const review = sanitizeLiveReview(r.review, true);
+    const reviewItems = sanitizeReviewItems(r.reviewItems, GLANCE_REVIEW_ITEMS_MAX, true);
     return {
         head: text(r.head, 80),
         ...(headAt ? { headAt } : {}),

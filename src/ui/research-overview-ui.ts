@@ -32,7 +32,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { Person, PersonId, ResearchConflict, ResearchHypothesis } from '../types.js';
 import { acceptBatch, acceptBatchRowResult } from '../research-hypothesis-waiting.js';
 import { computeEvidenceGaps } from '../stats.js';
-import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, type WaitingSection, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow, WORK_LINK_FEATURE } from '../research-link.js';
+import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, type WaitingSection, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow, TASK_REVIEW_AGENT_FEATURE, WORK_LINK_FEATURE } from '../research-link.js';
 import { RUN_CHOOSE_FEATURE, runChoicesOf } from '../run-choices.js';
 import { bookById, bookGetText, bookHeadTitle, bookImagesText, bookMetaParts, bookOfferText, bookTitle, bookWebUrl, bookWholeText, urgentBooks, urgentBooksShown } from '../research-books.js';
 import {
@@ -116,7 +116,7 @@ import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
-import { REVIEW_OPEN_KEY, askReviewDropOf, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
+import { REVIEW_DECIDED_OPEN_KEY, REVIEW_OPEN_KEY, askReviewDropOf, reviewDecidedOf, reviewDecidedSearch, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
 /**
@@ -1287,7 +1287,7 @@ export const researchOverviewMethods = uiModule({
                 // Nothing waits: no section, unless the research offers books to download (spec 105 §3, 5i), or says
                 // what became of the last ones decided at once here (spec 174 U4 §6; until the overview closes).
                 // The tasks to reconsider (spec 194 U4 §1) are something to do too.
-                if ((s.waiting.length === 0 && !reviewGroupOf(s) && !(booksOn(s) && urgentBooks(s.books).length > 0)
+                if ((s.waiting.length === 0 && !reviewGroupOf(s) && reviewDecidedOf(s).length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0)
                     && (fromTree || (this.decideGoneIds(s.waiting, s.researchId).length === 0 && waitingDoneGone(s.researchId, new Set()).length === 0)))
                     || !shown('waiting')) return;
                 if (fromTree) {
@@ -1721,7 +1721,9 @@ export const researchOverviewMethods = uiModule({
         const replies = s.waiting.length - todo;
         // The tasks to reconsider (spec 194 U4 §1): a group of their own under Decide, counted as tasks; not narrowed to a scope.
         const reviewG = scope ? null : reviewGroupOf(s);
-        const reviewN = reviewG?.review.count ?? 0;
+        // Only those that wait for a person count (K6.6); what the agent decided stands after them and counts nowhere.
+        const reviewN = reviewG ? reviewTodoCount(s) : 0;
+        const decided = scope ? [] : reviewDecidedOf(s);
         // The section's search (spec 083 §1): its field from ten items, or while a text is typed; folded,
         // the heading says the text in place of its summary.
         const total = waiting.length + reviewN;
@@ -1746,7 +1748,7 @@ export const researchOverviewMethods = uiModule({
         if (view.detail && !s.waiting.some(w => w.id === view.detail)) view.detail = null;
         noteImagesArrived(s);
         if (showField) mountSectionSearch(host, search, total);
-        const grouped = s.waiting.some(w => w.section) || reviewG !== null;
+        const grouped = s.waiting.some(w => w.section) || reviewG !== null || decided.length > 0;
         // The research's books (spec 105): the groups by book and "Most tasks" only with its part books (else as before).
         const books = grouped && booksOn(s);
         // The order chosen (spec 083 K5.1, K5.2): kept on this device; the Groups switch only in a time order.
@@ -1777,10 +1779,13 @@ export const researchOverviewMethods = uiModule({
         const res = searchSection(waitingIndex, toks, waitingSection, chips.length > 0 ? filter : 'all');
         const searching = res.searching;
         // The tasks to reconsider under Decide in To do: not under a place, another section or Sent; searched by their words.
-        const reviewRes = reviewG && (filter.length === 0 || filter.includes('decide')) && pp.places.length === 0
-            && (pp.phases.length === 0 || pp.phases.includes('todo')) ? reviewSearch(reviewG.items, toks) : null;
+        const reviewHere = (filter.length === 0 || filter.includes('decide')) && pp.places.length === 0
+            && (pp.phases.length === 0 || pp.phases.includes('todo'));
+        const reviewRes = reviewG && reviewHere ? reviewSearch(reviewG.items, toks) : null;
+        const decidedDrawn = reviewHere ? reviewDecidedSearch(decided, toks) : [];
         const reviewDrawn = reviewRes && (!searching || reviewRes.shown.length > 0) ? reviewRes : null;
-        const reviewLines = reviewDrawn ? 3 + Math.min(reviewDrawn.shown.length, reviewRowsShown(view.open)) * 3 : 0;
+        const reviewLines = (reviewDrawn ? 3 + Math.min(reviewDrawn.shown.length, reviewRowsShown(view.open)) * 3 : 0)
+            + (decidedDrawn.length > 0 ? 2 : 0);
         // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped),
         // and what a run decided at once that left it (its summary and rows).
         const goneIds = this.decideGoneIds(s.waiting, s.researchId).length;
@@ -1858,7 +1863,7 @@ export const researchOverviewMethods = uiModule({
             bar.setAttribute('role', 'group');
             bar.setAttribute('aria-label', L.waitingFilterLabel);
             const all: { f: WaitingSection | 'all'; label: string; count: number }[] = [
-                { f: 'all', label: L.filterAll, count: waiting.length },
+                { f: 'all', label: L.filterAll, count: waiting.length + (s.features?.includes(TASK_REVIEW_AGENT_FEATURE) ? reviewN : 0) },
                 ...chips.map(c => ({ f: c.section, label: L.waitingChips[c.section], count: c.count })),
             ];
             for (const c of all) {
@@ -1908,7 +1913,8 @@ export const researchOverviewMethods = uiModule({
         for (const phase of ['todo', 'sent'] as WaitingPhase[]) {
             const groups = phases[phase];
             const rv = phase === 'todo' && reviewG ? reviewDrawn : null;
-            if (groups.length === 0 && !rv) continue;
+            const byAgent = phase === 'todo' ? decidedDrawn : [];
+            if (groups.length === 0 && !rv && byAgent.length === 0) continue;
             const count = groups.reduce((n, g) => n + g.items.length, 0) + (rv ? (searching ? rv.shown.length : reviewN) : 0);
             const phaseKey = `phase:${phase}`;
             // Narrowed to one person: what awaits a reply too (all of theirs was asked for; 1209).
@@ -1924,15 +1930,17 @@ export const researchOverviewMethods = uiModule({
                 toggleSectionPart(phaseKey, open, searching, view.open, searchOpen);
                 this.renderResearchOverview();
             };
-            host.appendChild(ph);
-            if (!open) continue;
+            // Nothing to do, only what the agent takes or decided itself: its bands without "To do · 0" over them.
+            const bare = count === 0;
+            if (!bare) host.appendChild(ph);
+            if (!open && !bare) continue;
             const wrap = el('div', 'research-overview__phase');
             wrap.dataset.phase = phase;
             // The tasks to reconsider after Hypotheses and Conflicts (spec 194 U4 N1), folded as any group.
             const reviewAt = rv ? reviewGroupIndex(groups) : -1;
             const appendReview = (): void => {
                 if (!rv || !reviewG) return;
-                const gOpen = sectionPartOpen(REVIEW_OPEN_KEY, narrowed || reviewN === 1, searching, view.open, searchOpen);
+                const gOpen = sectionPartOpen(REVIEW_OPEN_KEY, narrowed || reviewG.review.count === 1, searching, view.open, searchOpen);
                 wrap.appendChild(this.overviewReviewGroupHead(s, reviewG, gOpen, () => {
                     toggleSectionPart(REVIEW_OPEN_KEY, gOpen, searching, view.open, searchOpen);
                     this.renderResearchOverview();
@@ -1963,6 +1971,18 @@ export const researchOverviewMethods = uiModule({
                 if (gOpen) wrap.appendChild(rows(g.items, true));
             }
             if (reviewAt >= groups.length) appendReview();
+            // What the agent decided itself (K6.6): right after the tasks to reconsider, else last; folded at first.
+            if (byAgent.length > 0) {
+                const dOpen = sectionPartOpen(REVIEW_DECIDED_OPEN_KEY, false, searching, view.open, searchOpen);
+                const dHead = this.overviewReviewDecidedHead(s, dOpen, () => {
+                    toggleSectionPart(REVIEW_DECIDED_OPEN_KEY, dOpen, searching, view.open, searchOpen);
+                    this.renderResearchOverview();
+                });
+                const parts = [dHead, ...(dOpen ? [this.overviewReviewDecidedRows(s, byAgent, mode)] : [])];
+                const after = wrap.querySelector<HTMLElement>(':scope > .rvw-list') ?? wrap.querySelector<HTMLElement>(':scope > .rvw-head');
+                if (after) after.after(...parts);
+                else wrap.append(...parts);
+            }
             host.appendChild(wrap);
         }
         // A place or a phase that leaves nothing (spec 180 §8): said in a plain row with Clear filter (a search says its own).

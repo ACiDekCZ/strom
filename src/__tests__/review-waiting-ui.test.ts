@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewDiffHtml, reviewGroupOf, reviewRowsShown,
-    reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue,
+    reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue, reviewDecidedOf, reviewDecidedSearch,
 } from '../ui/review-waiting-ui.js';
 import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, reviewRunStartsInTerminal, syncReview, type ReviewHolder } from '../research-review-write.js';
 import { reviewGroupIndex } from '../research-waiting.js';
@@ -63,6 +63,23 @@ describe('the group of tasks to reconsider', () => {
         expect(reviewGroupOf(session({ features: ['task.review'], review, reviewItems: items, reviewMore: true }))?.beyond).toBe(1);
         // Not read yet: the band alone.
         expect(reviewGroupOf(session({ features: ['task.review'], review, reviewItems: null }))?.items).toEqual([]);
+    });
+
+    it('where the agent decides, only what waits for a person counts; what it decided is listed and counts nowhere (K6.6)', () => {
+        const at = '2026-12-23T15:20:00Z';
+        const decided = { task: 'T0420', text: 'Dohledat úmrtí', did: 'dropped' as const, why: 'Úmrtí je doložené.', at };
+        const s = session({ features: ['task.review', 'task.review.agent'], waiting: [], reviewItems: [item('T0412', 'a')], reviewDecided: [decided],
+            review: { ...review, decides: 'agent', person: 1, decided: { rev: 'd', count: 1, undoable: 0 } } });
+        expect(reviewTodoCount(s)).toBe(1);
+        expect(reviewDecidedOf(s)).toEqual([decided]);
+        expect(reviewTodoCount({ ...s, review: { ...review, count: 0, person: 0, decided: { rev: 'd', count: 1, undoable: 0 } } })).toBe(0);
+        // An older research: as before.
+        expect(reviewTodoCount({ ...s, review })).toBe(3);
+        expect(reviewDecidedOf({ ...s, review })).toEqual([]);
+        expect(reviewDecidedSearch([decided], tokenize('doložené'))).toHaveLength(1);
+        expect(reviewDecidedSearch([decided], tokenize('křest'))).toHaveLength(0);
+        expect(reviewRowsShown(new Map([['group:reviewDecided:40', true]]))).toBe(20);
+        expect(reviewRowsShown(new Map([['group:reviewDecided:40', true]]), 'group:reviewDecided')).toBe(40);
     });
 
     it('the decide chip counts them, a chip stays while only they are left', () => {

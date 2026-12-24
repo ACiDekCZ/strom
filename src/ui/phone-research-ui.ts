@@ -57,7 +57,7 @@ import { waitingAsk } from '../research-waiting.js';
 import { postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { postReview, type ReviewDecided, type ReviewDo, type ReviewWriteResult } from '../research-review-write.js';
 import { childMoveRefusedText, type ChildMove } from '../child-move.js';
-import type { ReviewItem } from '../research-link.js';
+import { reviewPersonCount, reviewWaitsForPerson, type ReviewItem } from '../research-link.js';
 import { phoneMoveNames, phoneReviewActs, phoneReviewAll, phoneReviewChangeNote, phoneReviewLeadMeta } from './phone-review.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
@@ -1249,11 +1249,13 @@ function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
 /** The tasks to look at again on the screen: the research's (`task.review`), those decided here left out; none in an archive. */
 function phoneReviewShown(g: DeviceGlance | null | undefined, treeId: string): { count: number; items: ReviewItem[] } | null {
     if (!g?.review || !features?.review || g.tree.state === 'archive' || g.review.count <= 0) return null;
-    const all = g.reviewItems ?? [];
+    // Where the agent decides (K6.6): only what waits for a person.
+    const agent = !!features.reviewAgent && g.review.person !== undefined && g.review.person < g.review.count;
+    const all = (g.reviewItems ?? []).filter(i => !agent || reviewWaitsForPerson(i));
     const ids = new Set(all.map(i => `${treeId}|${i.task}`));
     for (const key of [...reviewGone]) if (key.startsWith(`${treeId}|`) && !ids.has(key)) reviewGone.delete(key);
     const items = all.filter(i => !reviewGone.has(`${treeId}|${i.task}`));
-    const count = Math.max(0, g.review.count - (all.length - items.length));
+    const count = Math.max(0, (agent ? reviewPersonCount(g.review) : g.review.count) - (all.length - items.length));
     return count > 0 ? { count, items } : null;
 }
 
@@ -1368,7 +1370,7 @@ function fillReviewRow(row: HTMLElement, item: ReviewItem, g: DeviceGlance, lang
         const tagEl = document.createElement('span');
         tagEl.className = 'rok-tag';
         tagEl.textContent = strings.research.hypoProposal(p.do === 'merge' ? k.kinds.merge(p.into ?? '') : k.kinds[p.do]);
-        prop.replaceChildren(tagEl, ...(p.why ? [` ${strings.materials.quoted(p.why)}`] : []));
+        prop.replaceChildren(tagEl, ...(p.unsure && features?.reviewAgent ? [` ${k.unsure}`] : []), ...(p.why ? [` ${strings.materials.quoted(p.why)}`] : []));
     } else {
         prop.replaceChildren(running ? k.pending : k.noneDevice);
     }

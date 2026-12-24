@@ -11,7 +11,7 @@
 
 import {
     cleanText, isResearchHead, researchTaskRef, reviewRev, sanitizeLiveReview, sanitizeReviewEvent, sanitizeReviewList,
-    withAppVersion, type LiveReview, type ReviewItem, type ReviewList, type ReviewRunInfo,
+    REVIEW_UNDO_ID, TASK_REVIEW_AGENT_FEATURE, reviewWaitsForPerson, withAppVersion, type LiveReview, type ReviewDecidedItem, type ReviewItem, type ReviewList, type ReviewRunInfo,
 } from './research-link.js';
 import {
     directionRefusal, researchBridgeWrite, type BridgeWriteDone, type DirectionWriteRefused,
@@ -171,8 +171,8 @@ function parseDecided(r: Record<string, unknown>): ReviewDecided | null {
     return { rev, done, skipped, ...(undo ? { undo } : {}) };
 }
 
-/** An undo's id as the research makes it ("rv-…"). */
-export const REVIEW_UNDO_ID = /^rv-[0-9a-z-]{4,40}$/;
+// An undo's id as the research makes it ("rv-…").
+export { REVIEW_UNDO_ID } from './research-link.js';
 
 /**
  * Keep or drop marked tasks, or take the agent's proposal of each (`POST review`). Keep and drop without tasks,
@@ -237,9 +237,9 @@ export function stopReview(base: string): Promise<ReviewWriteResult<{ stopped: t
 
 // ==================== READING THE LIST ====================
 
-/** `GET /review`: the marked tasks (a 503 `research.busy` is `busy`: try later, nothing is forgotten). */
-export function fetchReview(base: string): Promise<(BridgeWriteDone & ReviewList) | DirectionWriteRefused> {
-    return researchBridgeWrite(base, 'GET', 'review', undefined, sanitizeReviewList);
+/** `GET /review`: the marked tasks (a 503 `research.busy` is `busy`: try later, nothing is forgotten). `agent`: with what the agent decided. */
+export function fetchReview(base: string, agent = false): Promise<(BridgeWriteDone & ReviewList) | DirectionWriteRefused> {
+    return researchBridgeWrite(base, 'GET', 'review', undefined, v => sanitizeReviewList(v, agent));
 }
 
 /** Where the tasks to look at again are kept (a followed research's session, the overview's viewed one). */
@@ -252,6 +252,11 @@ export interface ReviewHolder {
     reviewRev?: string;
     /** More than the research gave (500). */
     reviewMore?: boolean;
+    /** What the agent decided itself, as read last, and its print (`task.review.agent`; absent: none, or an older research). */
+    reviewDecided?: ReviewDecidedItem[];
+    reviewDecidedRev?: string;
+    /** The research's features (a followed session's): the event's fields of `task.review.agent` are read only with it. */
+    features?: readonly string[] | null;
 }
 
 /** A write of the review as it crosses windows (the main window's answer): anything else is no answer. */
@@ -292,24 +297,39 @@ function noteReviewRunDone(holder: ReviewHolder, before: ReviewRunInfo | undefin
     runDoneListener?.(holder, after);
 }
 
-/** The read running for a holder: its number (a newer read makes an older answer stale) and the print it was asked for. */
-const reading = new WeakMap<object, { seq: number; rev: string }>();
+/** The read running for a holder: its number (a newer read makes an older answer stale) and the prints it was asked for. */
+const reading = new WeakMap<object, { seq: number; key: string }>();
 let readSeq = 0;
 
+/** The prints of both lists said by the research: the marked tasks and what the agent decided. */
+const reviewKey = (review: LiveReview): string => `${review.rev}|${review.decided?.rev ?? ''}`;
+
+/** The counts by the list just read (a list read again after an undo comes before the next status). */
+function recount(review: LiveReview, items: readonly ReviewItem[]): LiveReview {
+    return {
+        ...review, count: items.length, human: items.filter(x => x.human).length, proposed: items.filter(x => x.review.proposal).length,
+        ...(review.person !== undefined ? { person: review.decides === 'agent' ? items.filter(reviewWaitsForPerson).length : items.length } : {}),
+    };
+}
+
 /**
- * `/status.review` (or the stream event's) taken in: the list read again when its print differs from the one read
- * (one read at a time per print; an older answer coming after a newer ask is dropped). Count 0: an empty list
- * without asking. A busy research or no answer: the list kept, read again at the next print. `changed` is called
- * when anything shown may differ. `fetcher` (tests) stands for `GET /review`.
+ * `/status.review` (or the stream event's) taken in: the list read again when its print, or the print of what the
+ * agent decided, differs from the one read (one read at a time per print; an older answer coming after a newer ask is
+ * dropped). Nothing marked and nothing decided: an empty list without asking, not taken for a list read by that print.
+ * A busy research or no answer: the list kept, read again at the next print. `changed` is called when anything shown
+ * may differ. `force`: read whatever the counts say (after an undo they are still those of before), the counts then by
+ * the list. `fetcher` (tests) stands for `GET /review`.
  */
 export function syncReview(holder: ReviewHolder, base: string, review: LiveReview | undefined, changed: () => void,
-    fetcher: typeof fetchReview = fetchReview): void {
+    fetcher: typeof fetchReview = fetchReview, force = false): void {
     if (!review) {
         const had = holder.review !== undefined || (holder.reviewItems?.length ?? 0) > 0;
         delete holder.review;
         holder.reviewItems = null;
         delete holder.reviewRev;
         delete holder.reviewMore;
+        delete holder.reviewDecided;
+        delete holder.reviewDecidedRev;
         reading.delete(holder);
         if (had) changed();
         return;
@@ -317,21 +337,32 @@ export function syncReview(holder: ReviewHolder, base: string, review: LiveRevie
     const before = holder.review?.run;
     holder.review = review;
     noteReviewRunDone(holder, before, review.run);
-    if (review.count === 0) {
-        const had = (holder.reviewItems?.length ?? 0) > 0;
+    let gone = false;
+    if (!force && review.count === 0) {
+        gone = (holder.reviewItems?.length ?? 0) > 0;
         holder.reviewItems = [];
-        holder.reviewRev = review.rev;
+        delete holder.reviewRev;
         holder.reviewMore = false;
+    }
+    if (!force && !review.decided?.count) {
+        gone = gone || (holder.reviewDecided?.length ?? 0) > 0;
+        delete holder.reviewDecided;
+        delete holder.reviewDecidedRev;
+    }
+    const itemsRead = review.count === 0 || holder.reviewRev === review.rev;
+    const decidedRead = !review.decided?.count || holder.reviewDecidedRev === review.decided.rev;
+    if (!force && itemsRead && decidedRead) {
         reading.delete(holder);
-        if (had) changed();
+        if (gone) changed();
         return;
     }
-    if (holder.reviewRev === review.rev) return;
-    if (reading.get(holder)?.rev === review.rev) return;
+    if (gone) changed();
+    const key = reviewKey(review);
+    if (!force && reading.get(holder)?.key === key) return;
     if (!base) return;
     const seq = ++readSeq;
-    reading.set(holder, { seq, rev: review.rev });
-    void fetcher(base).then(answer => {
+    reading.set(holder, { seq, key });
+    void fetcher(base, review.decided !== undefined || review.person !== undefined).then(answer => {
         // A newer read was asked meanwhile (or the research said none): this answer is stale.
         if (reading.get(holder)?.seq !== seq) return;
         reading.delete(holder);
@@ -339,23 +370,30 @@ export function syncReview(holder: ReviewHolder, base: string, review: LiveRevie
         holder.reviewItems = answer.items;
         holder.reviewRev = answer.rev;
         holder.reviewMore = answer.truncated === true;
+        if (review.decided) {
+            holder.reviewDecided = answer.decided?.items ?? [];
+            holder.reviewDecidedRev = answer.decided?.rev ?? review.decided.rev;
+        }
+        if (force && holder.review?.rev === answer.rev && !answer.truncated) holder.review = recount(holder.review, answer.items);
         changed();
     }, () => {
         if (reading.get(holder)?.seq === seq) reading.delete(holder);
     });
 }
 
-/** The stream event `review` (`{rev, count, run?}`): the counts kept from the status, the list read by the new print. */
+/** The stream event `review` (`{rev, count, run?}`, `person` and `decided` with `task.review.agent`): the other counts kept from the status, the list read by the new print. */
 export function noteReviewEvent(holder: ReviewHolder, base: string, payload: unknown, changed: () => void,
     fetcher: typeof fetchReview = fetchReview): void {
-    const ev = sanitizeReviewEvent(payload);
+    const agent = !!holder.features?.includes(TASK_REVIEW_AGENT_FEATURE);
+    const ev = sanitizeReviewEvent(payload, agent);
     if (!ev) return;
     const before = holder.review;
     const review = sanitizeLiveReview({
         rev: ev.rev, count: ev.count,
         human: before?.human ?? 0, proposed: before?.proposed ?? 0,
         ...(ev.run ? { run: ev.run } : {}),
-    });
+        ...(agent ? { decides: ev.decides ?? before?.decides, person: ev.person, decided: ev.decided ?? before?.decided } : {}),
+    }, agent);
     if (!review) return;
     syncReview(holder, base, review, changed, fetcher);
     changed();

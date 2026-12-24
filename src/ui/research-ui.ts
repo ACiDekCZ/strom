@@ -78,7 +78,7 @@ import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.j
 import { returnFocusAfterViewer } from './sources.js';
 import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
 import { showcaseQueueActions } from './sample-why.js';
-import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, type LiveReview, type ReviewItem } from '../research-link.js';
+import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, reviewPersonCount, type LiveReview, type ReviewDecidedItem, type ReviewItem } from '../research-link.js';
 import { noteReviewEvent, syncReview } from '../research-review-write.js';
 import { appItemsChanged } from '../ged-lists.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
@@ -402,6 +402,9 @@ export interface LiveSession {
     reviewItems?: ReviewItem[] | null;
     reviewRev?: string;
     reviewMore?: boolean;
+    /** What the agent decided itself, and its print (`task.review.agent`, spec 194 K6.6; absent: none). */
+    reviewDecided?: ReviewDecidedItem[];
+    reviewDecidedRev?: string;
     /** The tree check's print and last report (its last status's `health`, spec 091; absent: not said). */
     health?: HealthStatus;
     update: { version: string } | null;
@@ -621,8 +624,8 @@ export function waitingHeadInfo(s: LiveSession): { todo: number; fresh: number; 
         seen = new Set(todo.map(w => w.id));
     }
     const fresh = newWaiting(todo, seen);
-    // The tasks to reconsider (spec 194 U4 §1) count as tasks to do, each of them.
-    return { todo: todo.length + (s.review?.count ?? 0), fresh: fresh.length, important: todo.some(isImportantWaiting), freshImportant: fresh.some(isImportantWaiting) };
+    // The tasks to reconsider (spec 194 U4 §1) count as tasks to do, each that waits for a person (K6.6).
+    return { todo: todo.length + reviewPersonCount(s.review), fresh: fresh.length, important: todo.some(isImportantWaiting), freshImportant: fresh.some(isImportantWaiting) };
 }
 
 /** "Awaiting action" is expanded and in view: what is to do now is seen. */

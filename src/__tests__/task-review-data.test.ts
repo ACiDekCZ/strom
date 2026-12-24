@@ -9,7 +9,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
     HYPOTHESIS_MOVE_FEATURE, QUEUE_PAGE_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, deviceActionOfBridgeWrite, holdsSaid,
     sanitizeLiveReview, sanitizeLiveStatus, sanitizeQueue, sanitizeQueueCounts, sanitizeReviewEvent, sanitizeReviewItem,
-    sanitizeReviewItems, sanitizeReviewList, sanitizeReviewProposal, sanitizeReviewRun, sanitizeWaiting, type LiveReview,
+    sanitizeReviewItems, sanitizeReviewList, sanitizeReviewProposal, sanitizeReviewRun, sanitizeWaiting, reviewPersonCount, reviewWaitsForPerson, type LiveReview,
 } from '../research-link.js';
 import {
     fetchReview, noteReviewEvent, postReview, runReview, stopReview, syncReview, undoReview, type ReviewHolder,
@@ -117,6 +117,46 @@ describe('/status.review and the stream event (task.review)', () => {
         ];
         expect(sanitizeQueue(q).map(i => i.review)).toEqual([undefined, undefined]);
         expect(sanitizeQueue(q, false, false, undefined, false, holdsSaid([TASK_REVIEW_FEATURE])).map(i => i.review)).toEqual([{ count: 2 }, undefined]);
+    });
+});
+
+describe('decided by the agent (task.review.agent)', () => {
+    const agentSaid = { rev: REV1, count: 5, human: 1, proposed: 1, decides: 'agent', person: 2, decided: { rev: REV2, count: 3, undoable: 9 } };
+
+    it('/status.review: its fields only with the feature, counts within bounds', () => {
+        expect(sanitizeLiveReview(agentSaid)).toEqual({ rev: REV1, count: 5, human: 1, proposed: 1 });
+        const r = sanitizeLiveReview(agentSaid, true)!;
+        expect(r).toEqual({ rev: REV1, count: 5, human: 1, proposed: 1, decides: 'agent', person: 2, decided: { rev: REV2, count: 3, undoable: 3 } });
+        expect(reviewPersonCount(r)).toBe(2);
+        expect(reviewPersonCount(sanitizeLiveReview(agentSaid))).toBe(5);
+        expect(sanitizeLiveReview({ ...agentSaid, person: 99, decides: 'x', decided: { rev: 'bad', count: 1 } }, true)).toEqual({ rev: REV1, count: 5, human: 1, proposed: 1, person: 5 });
+    });
+
+    it('the list: what became of each, the reason, the undo; broken ones left out; nothing without the feature', () => {
+        const at = '2026-12-23T15:20:00Z';
+        const raw = { rev: REV1, items: [], decided: { rev: REV2, count: 4, undoable: 1, items: [
+            { task: 'T1', text: 'new', state: 'open', did: 'reworded', was: 'old', why: 'because', at, undo: 'rv-mq3k-0001', persons: ['P0003', 'x'] },
+            { task: 'T2', text: 'b', state: 'dropped', did: 'merged', into: 'T9', why: '', at, undo: 'x y' },
+            { task: 'T3', text: 'c', did: 'eaten', at },
+            { task: 'nope', text: 'd', did: 'kept', at },
+        ] } };
+        expect(sanitizeReviewList(raw)!.decided).toBeUndefined();
+        expect(sanitizeReviewList(raw, true)!.decided).toEqual({ rev: REV2, items: [
+            { task: 'T1', text: 'new', did: 'reworded', was: 'old', why: 'because', at, undo: 'rv-mq3k-0001', persons: ['P0003'] },
+            { task: 'T2', text: 'b', did: 'merged', into: 'T9', why: '', at },
+        ] });
+    });
+
+    it('a marked task: not sure and taken back are read with the feature; both wait for a person', () => {
+        const at = '2026-12-23T15:20:00Z';
+        const raw = item('T1') as { review: Record<string, unknown> };
+        const unsure = { ...raw, review: { ...raw.review, proposal: { do: 'drop', why: 'w', at, unsure: true }, person: true } };
+        expect(sanitizeReviewItem(unsure)!.review).not.toHaveProperty('person');
+        expect(sanitizeReviewItem(unsure)!.review.proposal).not.toHaveProperty('unsure');
+        const got = sanitizeReviewItem(unsure, true)!;
+        expect(got.review).toMatchObject({ person: true, proposal: { unsure: true } });
+        expect(reviewWaitsForPerson(got)).toBe(true);
+        expect(reviewWaitsForPerson(sanitizeReviewItem({ ...raw, review: { ...raw.review, proposal: undefined } })!)).toBe(false);
     });
 });
 
@@ -450,12 +490,65 @@ describe('syncReview: the list read by its print', () => {
         syncReview(h, BASE, review(REV2, 0), changed, d.fetcher);
         expect(d.calls).not.toHaveBeenCalled();
         expect(h.reviewItems).toEqual([]);
-        expect(h.reviewRev).toBe(REV2);
+        // Not taken for a list read by that print: the same print with tasks is read (the undo of the last decision).
+        expect(h.reviewRev).toBeUndefined();
         expect(changed).toHaveBeenCalledTimes(1);
         syncReview(h, BASE, undefined, changed, d.fetcher);
         expect(h.review).toBeUndefined();
         expect(h.reviewItems).toBeNull();
         expect(h.reviewRev).toBeUndefined();
+    });
+
+    it('nothing left, then an undo: the list read at once, the counts by it; the next status asks nothing more', async () => {
+        const h: ReviewHolder = { review: review(REV1, 0), reviewItems: [], reviewRev: REV1 };
+        const changed = vi.fn();
+        const d = deferred();
+        syncReview(h, BASE, review(REV2, 0), changed, d.fetcher, true);
+        expect(d.calls).toHaveBeenCalledTimes(1);
+        // The status after it, before the list came: the same print, not asked twice.
+        syncReview(h, BASE, review(REV2, 1), changed, d.fetcher);
+        expect(d.calls).toHaveBeenCalledTimes(1);
+        d.pending[0]!(listOf(REV2, 'T1'));
+        await flush();
+        expect(h.reviewItems!.map(i => i.task)).toEqual(['T1']);
+        expect(h.review!.count).toBe(1);
+        syncReview(h, BASE, review(REV2, 1), changed, d.fetcher);
+        expect(d.calls).toHaveBeenCalledTimes(1);
+    });
+
+    it('a status with the undo\'s print and no tasks, then the same print with them: the list is read', async () => {
+        const h: ReviewHolder = {};
+        const d = deferred();
+        syncReview(h, BASE, review(REV2, 0), () => {}, d.fetcher);
+        syncReview(h, BASE, review(REV2, 2), () => {}, d.fetcher);
+        expect(d.calls).toHaveBeenCalledTimes(1);
+        d.pending[0]!(listOf(REV2, 'T1', 'T2'));
+        await flush();
+        expect(h.reviewItems).toHaveLength(2);
+    });
+
+    it('decided by the agent: read with nothing marked, again when only its print changes, gone with its count', async () => {
+        const h: ReviewHolder = { features: ['task.review', 'task.review.agent'] };
+        const d = deferred();
+        const said = (rev: string, count = 1): LiveReview => ({ ...review(REV1, 0), decides: 'agent', person: 0, decided: { rev, count, undoable: count } });
+        const answer = (rev: string, undo?: string): Answer => ({ ok: true, head: '', rev: REV1, items: [],
+            decided: { rev, items: [{ task: 'T7', text: 'x', did: 'kept', why: '', at: '2026-12-23T15:20:00Z', ...(undo ? { undo } : {}) }] } });
+        syncReview(h, BASE, said(REV1), () => {}, d.fetcher);
+        expect(d.calls).toHaveBeenCalledWith(BASE, true);
+        d.pending[0]!(answer(REV1, 'rv-abcd'));
+        await flush();
+        expect(h.reviewDecided!.map(i => i.undo)).toEqual(['rv-abcd']);
+        syncReview(h, BASE, said(REV1), () => {}, d.fetcher);
+        expect(d.calls).toHaveBeenCalledTimes(1);
+        noteReviewEvent(h, BASE, { rev: REV1, count: 0, person: 0, decided: { rev: REV2, count: 1, undoable: 0 } }, () => {}, d.fetcher);
+        expect(d.calls).toHaveBeenCalledTimes(2);
+        expect(h.review!.decides).toBe('agent');
+        d.pending[1]!(answer(REV2));
+        await flush();
+        expect(h.reviewDecided![0]!.undo).toBeUndefined();
+        syncReview(h, BASE, said(REV2, 0), () => {}, d.fetcher);
+        expect(h.reviewDecided).toBeUndefined();
+        expect(d.calls).toHaveBeenCalledTimes(2);
     });
 
     it('the stream event: counts kept from the status, the list read by its new print', async () => {
