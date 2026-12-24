@@ -278,6 +278,32 @@ test.describe('Processing materials with the agent, one group', () => {
         await expect(sortToggle(page)).toBeChecked();
     });
 
+    test('State the cost: refused off from a device, it stays on and says it is done on the computer', async ({ page }) => {
+        const sort = fakeSortConfirm('ask');
+        sort.raiseReason = 'device';
+        await processSetup(page, { sort });
+        await sortRow(page).click();
+        await page.locator('#confirm-ok-btn').click();
+        await expect(sortNote(page)).toHaveText('Switching it off is possible only on the computer with the research.');
+        await expect(sortToggle(page)).toBeChecked();
+        expect(sort.sort).toEqual({ confirm: 'ask' });
+    });
+
+    test('Opened while the research is not running: the group stays as last said, nothing can be changed', async ({ page }) => {
+        const sort = fakeSortConfirm('ask');
+        const { b, intake, regionsAuto } = await processSetup(page, { sort, auto: true });
+        b.down = true;
+        await poll(page);
+        await openTreeSettings(page);
+        await expect(page.locator('.research-process-off')).toHaveText('The options can be changed while the research runs.');
+        await expect(when(page, 'auto')).toBeChecked();
+        await when(page, 'manual').evaluate(e => (e as HTMLInputElement).click());
+        await expect(when(page, 'auto')).toBeChecked();
+        await expect(page.locator('#research-regions-auto')).toBeDisabled();
+        await expect(sortToggle(page)).toBeDisabled();
+        expect([intake.posts, regionsAuto.posts, sort.posts]).toEqual([[], [], []]);
+    });
+
     for (const missing of ['material.sort.what', 'material.save.regions']) {
         test(`An older research (no ${missing}): the three rows as before`, async ({ page }) => {
             await processSetup(page, { sort: fakeSortConfirm('no'), auto: true, features: PROCESS.filter(f => f !== missing) });
