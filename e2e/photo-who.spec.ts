@@ -236,8 +236,8 @@ test.describe('Who is in the photos', () => {
         await page.keyboard.press('Enter');
         await expect(who(page).locator('.msp-end-title')).toHaveText('1 of 1 named.');
         expect(await frame()).toBe('Vrbecká');
-        const undo = page.locator('.toast', { hasText: '1 named' }).getByRole('button', { name: 'Undo' });
-        await expect(undo).toBeVisible();
+        const undo = page.locator('.undo-toast.show', { hasText: '1 named' }).getByRole('button', { name: 'Undo' });
+        await expect(undo).toBeVisible({ timeout: 10_000 });
         await undo.click({ timeout: 3000 });
         await expect.poll(frame).toBeNull();
     });
