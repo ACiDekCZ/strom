@@ -12,6 +12,7 @@
 
 import { DataManager } from '../data.js';
 import { Person, PersonId, PhotoRegion, PortraitCrop } from '../types.js';
+import { rememberWhoMaybe } from '../photo-who.js';
 import { strings } from '../strings.js';
 import { MaterialItem, attachmentItem, cachedMaterialList, materialType } from '../materials.js';
 import {
@@ -598,7 +599,13 @@ export const materialRegionsMethods = uiModule({
         const after = how === 'confirm' ? confirmAllProposals(before) : dropAllProposals(before);
         const toast = how === 'confirm' ? { text: R.confirmedN(props.length), note: R.confirmedNote } : { text: R.droppedN(props.length) };
         this.regionsFindSettled(fresh);
-        await this.writePhotoRegions(fresh, before, after, { toast, undoToast: () => toast, originals: props });
+        const written = await this.writePhotoRegions(fresh, before, after, { toast, undoToast: () => toast, originals: props });
+        // Confirmed without names: the names the agent proposed stay to be offered in Who is in the photos (199 §7).
+        const treeId = DataManager.getCurrentTreeId();
+        const fileId = fresh.file?.id ?? fresh.attachment?.id;
+        if (written && how === 'confirm' && treeId && fileId) {
+            rememberWhoMaybe(treeId, fileId, props.flatMap(x => x.suggestPersonId ? [{ region: x.id, person: x.suggestPersonId }] : []));
+        }
         refreshRegionMarking();
         if (!this.regionMarkingFor(fresh)) redrawViewerList();
     },

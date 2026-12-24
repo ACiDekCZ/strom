@@ -15,7 +15,7 @@ import { AuditLogManager } from '../audit-log.js';
 import { UndoManager } from '../undo.js';
 import type { Gender, PersonId, PhotoRegion, StromData, TreeId } from '../types.js';
 import type { MaterialItem } from '../materials.js';
-import { PICK_SUGGESTED_MAX, pickOnTreeFile, regionMoveHere, regionPickSuggestions, regionWithWho } from '../photo-region-pick.js';
+import { PICK_SUGGESTED_MAX, peopleOnTreeFile, pickOnTreeFile, regionMoveHere, regionPickSuggestions, regionWithWho } from '../photo-region-pick.js';
 import { canPortraitFrom, regionPortraitCrop } from '../photo-regions.js';
 import { portraitInitialFor, regionPortraitStart } from '../portrait-candidates.js';
 
@@ -98,6 +98,19 @@ describe('the tree’s write (§3.2)', () => {
         expect(pickOnTreeFile(a.id, before, [frame('r1', { personId: jan.id })], jan.id)).toEqual({ written: true, linked: false });
         expect(places(a.id)).toEqual([jan.id]);
         DataManager.setMediaRegions(a.id, []);
+        expect(places(a.id)).toEqual([jan.id]);
+    });
+
+    it('several people of one photo (199 §7): their frames and links as one undo step', () => {
+        const { jan, marie, a } = photo();
+        const before = [frame('r1'), frame('r2', { x: 0.5 })];
+        DataManager.setMediaRegions(a.id, before);
+        const after = [frame('r1', { personId: jan.id }), frame('r2', { x: 0.5, personId: marie.id })];
+        expect(peopleOnTreeFile(a.id, before, after, [jan.id, marie.id], { text: '2 named' })).toEqual({ written: true, linked: true });
+        expect(DataManager.getMedia(a.id)!.regions).toEqual(after);
+        expect(places(a.id)).toEqual([jan.id, marie.id]);
+        DataManager.undo();
+        expect(DataManager.getMedia(a.id)!.regions).toEqual(before);
         expect(places(a.id)).toEqual([jan.id]);
     });
 

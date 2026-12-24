@@ -1919,11 +1919,18 @@ export const materialSortMethods = uiModule({
                 acts.appendChild(go);
                 if (fifty) acts.appendChild(h('p', 'mdlg-note', s.olderRun));
             }
-            // The copies of the files sent that were not sent themselves (§2, §5): hidden as duplicates from here.
             const known = [...this.materialSortItemMap(mc.treeId).values()];
+            // Optional: the heads this proposal left without a name (199 §7).
+            const went = new Set(r.run ? r.run.batches.flat() : r.files);
+            const whose = known.filter(i => !!i.file && went.has(i.file.id));
+            const nameless = this.photoWhoCount(whose);
+            if (nameless) {
+                sec(strings.materials.who.offer(nameless), strings.materials.who.offerNote)
+                    .acts.appendChild(button(strings.materials.who.title, 'msp-who', () => { dialog.close(); this.openPhotoWho(whose); }));
+            }
+            // The copies of the files sent that were not sent themselves (§2, §5): hidden as duplicates from here.
             const copyOf = this.materialSortMarks(known).copyOf;
-            const sentIds = new Set(r.run ? r.run.batches.flat() : r.files);
-            const copies = known.filter(i => !i.hidden && !!i.file && sentIds.has(copyOf.get(i.file.id) ?? '') && !i.attachment?.places?.length);
+            const copies = known.filter(i => !i.hidden && !!i.file && went.has(copyOf.get(i.file.id) ?? '') && !i.attachment?.places?.length);
             if (copies.length) {
                 const { acts } = sec(s.copiesLine(copies.length));
                 const can = readOnly ? null : hideCan();

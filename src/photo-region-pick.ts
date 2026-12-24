@@ -73,15 +73,23 @@ export function regionMoveHere(list: readonly PhotoRegion[], r: PhotoRegion, old
 export function pickOnTreeFile(attachmentId: string, before: readonly PhotoRegion[], after: readonly PhotoRegion[],
     personId: PersonId | null, toast?: MutationToast): { written: boolean; linked: boolean } {
     const att = DataManager.getMedia(attachmentId);
+    const link = !!att && !!personId && !!DataManager.getPerson(personId) && !mediaAt(att, { personId });
+    return peopleOnTreeFile(attachmentId, before, after, personId ? [personId] : [], link ? toast : undefined);
+}
+
+/** The same for several people of one photo named together (spec 199 §7): their frames and links, one undo step. */
+export function peopleOnTreeFile(attachmentId: string, before: readonly PhotoRegion[], after: readonly PhotoRegion[],
+    people: readonly PersonId[], toast?: MutationToast): { written: boolean; linked: boolean } {
+    const att = DataManager.getMedia(attachmentId);
     if (!att) return { written: false, linked: false };
-    const link = !!personId && !!DataManager.getPerson(personId) && !mediaAt(att, { personId });
+    const link = people.filter(id => !!DataManager.getPerson(id) && !mediaAt(att, { personId: id }));
     let written = false;
     let linked = false;
     DataManager.runBatch(null, () => {
         const target = applyRegionEdit(att.regions ?? [], regionEditBetween(before, after));
         written = DataManager.setMediaRegions(attachmentId, target);
-        if (written && link) linked = DataManager.addMediaPlace(attachmentId, { personId: personId! });
-    }, link ? toast : undefined);
+        if (written) for (const id of link) linked = DataManager.addMediaPlace(attachmentId, { personId: id }) || linked;
+    }, toast);
     return { written, linked };
 }
 

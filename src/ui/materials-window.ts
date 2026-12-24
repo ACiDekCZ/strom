@@ -873,6 +873,7 @@ export const materialsWindowMethods = uiModule({
             <div class="mw-tools-row2">
                 ${this.mwReviewChips(toggle)}
                 <span class="mw-gap"></span>
+                ${this.photoWhoOn(ctx) && ctx.caps.bridgeUp ? `<button type="button" class="link-button mw-who" data-mw="who">${esc(m.who.title)}</button>` : ''}
                 ${this.mwSortChipHtml()}
             </div>
             <button type="button" class="mw-chip sel-opt mw-filters-btn${count ? ' is-active' : ''}" data-mw="sheet" aria-haspopup="dialog">${esc(count ? m.filters(count) : m.filtersTitle)}</button>
@@ -1821,6 +1822,8 @@ export const materialsWindowMethods = uiModule({
             const label = strings.agentTask.act;
             out.push({ id: 'sel-task', label, html: researchBridgeActionLabel(label, 'agent-task'), why: agentTaskSelWhy(taskGate, selection) });
         }
+        // Who is in the photos (199 §7): always in ⋯.
+        if (this.photoWhoOn(ctx)) out.push({ id: 'sel-who', label: m.who.title, why: !n ? m.nothingSelected : !ctx.caps.bridgeUp ? m.actionsWhenRunning : null });
         // Delete permanently… (spec 102 §9): the last one, behind `material.delete`, never in a tree that is read only.
         if (ctx.caps.delete && !readOnly) {
             const files = selectionDeletable(items).length;
@@ -1893,6 +1896,7 @@ export const materialsWindowMethods = uiModule({
         switch (id) {
             case 'sel-review': this.mwReview(items); return;
             case 'sel-sort': this.openSortDialog({ items, batch: null, selection: true }); return;
+            case 'sel-who': this.openPhotoWho(items); return;
             case 'sel-nosort': case 'sel-sortagain':
                 void this.materialSetNoSort(items.filter(i => !!i.file && !i.hidden), id === 'sel-nosort').then(ok => { if (ok) end(); });
                 return;
@@ -2091,6 +2095,7 @@ export const materialsWindowMethods = uiModule({
         if (!folder && (gate === 'on' || gate === 'offRun') && (group.pending || group.items.some(i => sortWanted(i) || (whatOn && sortFramesWanted(i))))) {
             rows.push({ id: 'sort', label: this.materialSortWords().sort, divider: rows.length > 0 });
         }
+        if (!folder && this.photoWhoOn(ctx) && ctx.caps.bridgeUp) rows.push({ id: 'who', label: m.who.title });
         if (ctx.caps.openLinks !== false) rows.push({ id: 'research', label: strings.batch.openInResearch, divider: rows.length > 0 });
         return rows;
     },
@@ -2114,6 +2119,11 @@ export const materialsWindowMethods = uiModule({
             case 'sort': {
                 const items = await this.mwBatchItems(batch);
                 if (win) this.openSortDialog({ items, batch: batch.name });
+                break;
+            }
+            case 'who': {
+                const items = await this.mwBatchItems(batch);
+                if (win) this.openPhotoWho(items, { name: batch.name });
                 break;
             }
             case 'select': {
@@ -2756,6 +2766,7 @@ export const materialsWindowMethods = uiModule({
             case 'files': return;
             case 'sheet': this.mwOpenPop('sheet', btn); return;
             case 'sort-menu': this.mwSortMenu(btn); return;
+            case 'who': this.openPhotoWho(w.items); return;
             case 'where': this.mwOpenPop('where', btn); return;
             case 'add': this.mwAddMaterials(); return;
             case 'head-menu': this.mwOpenPop('headMenu', btn); return;
@@ -2896,7 +2907,7 @@ export const materialsWindowMethods = uiModule({
                 case 'sort': this.mwSortBy(act.dataset.col as ListColumn); return;
                 case 'sel-review': case 'sel-attach': case 'sel-title': case 'sel-kind': case 'sel-date':
                 case 'sel-assign': case 'sel-hide': case 'sel-restore': case 'sel-remove': case 'sel-remove-person': case 'sel-sort':
-                case 'sel-delete': case 'sel-task': case 'sel-nosort': case 'sel-sortagain':
+                case 'sel-delete': case 'sel-task': case 'sel-nosort': case 'sel-sortagain': case 'sel-who':
                     if (disabled) return;
                     this.mwSelAction(act.dataset.mw);
                     return;

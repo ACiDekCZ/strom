@@ -702,6 +702,8 @@ class TreeManagerClass {
             localStorage.removeItem(`strom-research-base-fp:${id}`);
             localStorage.removeItem(`strom-research-written:${id}`);
             localStorage.removeItem(`strom-research-auto:${id}`);
+            // The heads skipped in Who is in the photos (photo-who.ts).
+            localStorage.removeItem(`strom-photo-who:${id}`);
         } catch { /* nothing kept */ }
         // What the tree showed linked in the view only (a device setting of the tree).
         forgetViewLinks(id);

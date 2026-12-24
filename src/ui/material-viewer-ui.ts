@@ -198,6 +198,13 @@ function attachmentImage(item: MaterialItem): string | null {
     return att && !att.originalOnly && att.mimeType.startsWith('image/') && att.dataUrl && !isPendingImageUrl(att.dataUrl) ? att.dataUrl : null;
 }
 
+/** The image of a photo to show outside the viewer: the research's file while it runs, else the tree's copy; null: none here. */
+export function materialPhotoSrc(item: MaterialItem, ctx: MaterialsContext | null): string | null {
+    const sha = materialItemSha(item);
+    if (item.file && item.here && sha && ctx?.caps.bridgeUp && ctx.base && isViewableImage(item) && (item.bytes ?? 0) <= MAX_VIEW_BYTES) return fileUrl(ctx.base, sha);
+    return attachmentImage(item);
+}
+
 export function attachmentPdf(item: MaterialItem): { dataUrl: string; mimeType: string } | null {
     const att = item.attachment;
     return att && !att.originalOnly && att.dataUrl && !isPendingImageUrl(att.dataUrl) && att.mimeType === 'application/pdf' ? { dataUrl: att.dataUrl, mimeType: att.mimeType } : null;
