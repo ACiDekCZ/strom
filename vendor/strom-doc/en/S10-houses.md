@@ -424,12 +424,13 @@ sentence under the map says where the location comes from.
 | **Location confirmed** | a person confirmed the research's point |
 | **Location by today’s house number · high certainty** | the research found the house in today's address register |
 | **Location from research · high certainty** | another certain point of the research (cadastre, old map, description) |
-| **Location uncertain (the number may have changed)** | a research point without high certainty |
+| **Location from research · medium certainty** | a research point of medium certainty (app newer than 3.41.0) |
+| **Location uncertain (the number may have changed)** | only a guess or the municipality's point; up to app 3.41.0 every research point without high certainty |
 | **The house location is not known; the town is shown.** | no point |
 
 - **Map layer:** **Today** and the layers the research supplied for the house's place: **Orthophoto today** and
   **Aerial 1950s** (Czechia). Without them “Today’s map only; the research has no other layers for this country.”
-- **Confirm location** is only at an uncertain point of the research on which a person has not said anything yet.
+- **Confirm location** is only at a point of the research without high certainty on which a person has not said anything yet.
   **Move the point** moves the point by dragging. Both are saved in the tree (one step of **Undo**) and, with a research
   that can do it, also in the research as a person's word.
 - **Open elsewhere:** OpenStreetMap, Mapy.com, Google Maps, Street View and today’s view, with the note “The location
@@ -1226,11 +1227,17 @@ until the house has a point.
   **Location**. The expanded house, the house's ⋯ and the item in **Awaiting action** have **Set the location by
   hand…**: it opens the house's map to enter the point. The expanded house shows the agent's steps (“Agent: …”) and
   “The task waits in Awaiting action.” **Look up house location** is not offered at such a house.
+- **Location only by municipality** (app newer than 3.41.0 with research newer than 1.46.0): the tag of a house in the
+  list of houses instead of **Location**, when the house has only a rough point (the municipality's point or a guess), not
+  a good enough one. A click opens the house's map to enter the point, as **Set the location by hand…** does; where the
+  tree cannot be changed, the tag is read only. A house with a rough point counts among the houses to look up
+  ([S10.2.2](#S10.2.2)).
 - **Limits:** not in a Strom archive; only a person gives the point, the agent does not take the task.
 - **Controls:** app: **Set the location by hand…**, the house's map ([S10.3.1](#S10.3.1)). Terminal: `strom house add
   location <house> --none --text "<what was gone through>" --steps "<what a person can do>"`.
 - **Since:** research 1.45.0, app 3.40.0
 
+<!-- zdroj (jen podle obce): app:a6307581, 9af6abea src/house-bridge.ts houseLocationOk, housePointState (exact, rough, none), src/ui/house-state-ui.ts house-locate-hand, src/ui/houses-ui.ts houseLocateHandOffered, src/house-map.ts posMedium · research:27d54d14 summary.locationOk, feature house.locationOk -->
 <!-- zdroj: research:d1cadd2e src/core/houseauto.ts locateHand (wait.human, poznámka = steps nebo house.locate.hand.note, jeden živý, uzavřený od posledního hledání znovu ne, archiv/dry run ne), raiseLocateHand (bez ohledu na nastavení houses), src/core/houses.ts LOCATE_HAND_PREFIX manual:locate:, ownPointOk (user, confirmed, high, medium), locateNotFound, closeLocateHand (house.locate.hand.done), HouseRow.locateTask · src/commands/house.ts add location --none --steps (max 1000) · cs.json house.locate.hand.what/why/why.none/note/done · app:406c7e7a src/ui/house-state-ui.ts (locate-none, locateHand, locateSteps, locateTaskWaits), src/ui/research-overview-ui.ts (Určit polohu ručně… u položky polohy domu), houses-ui.ts (Poloha nenalezena), fdff31f0 ⋯ (poloha ne při nenalezeno) · ověření test/vysledek-1220-145-t31-domy.md (9 úkolů na kopii, druhé volání 0) · dirigent:spec/145 T31 Z3 -->
 
 <a id="S10.6.5"></a>

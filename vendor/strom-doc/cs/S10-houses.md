@@ -391,12 +391,13 @@ Oddíl **Mapa** ukáže dům (přiblížení 17), nebo obec, když poloha domu n
 | **Poloha potvrzená** | bod výzkumu potvrdil člověk |
 | **Poloha podle dnešního čísla domu · jistota vysoká** | výzkum našel dům v dnešním adresním registru |
 | **Poloha podle výzkumu · jistota vysoká** | jiný jistý bod výzkumu (katastr, stará mapa, popis) |
-| **Poloha nejistá (číslo se mohlo změnit)** | bod výzkumu bez vysoké jistoty |
+| **Poloha podle výzkumu · jistota střední** | bod výzkumu se střední jistotou (aplikace novější než 3.41.0) |
+| **Poloha nejistá (číslo se mohlo změnit)** | jen odhad nebo bod obce; do aplikace 3.41.0 každý bod výzkumu bez vysoké jistoty |
 | **Poloha domu není známá, ukázaná je obec.** | bez bodu |
 
 - **Vrstva mapy:** **Dnes** a vrstvy, které výzkum pro místo domu dodal: **Ortofoto dnes** a **Letecké 50. léta**
   (Česko). Bez nich „Jen dnešní mapa; další vrstvy výzkum pro tuto zemi nedodal.“
-- **Potvrdit polohu** je jen u nejistého bodu výzkumu, ke kterému člověk ještě nic neřekl. **Posunout bod** posune
+- **Potvrdit polohu** je jen u bodu výzkumu bez vysoké jistoty, ke kterému člověk ještě nic neřekl. **Posunout bod** posune
   bod tažením. Obojí se uloží do stromu (jeden krok **Zpět**) a s výzkumem, který to umí, i do výzkumu jako slovo
   člověka.
 - **Otevřít jinde:** OpenStreetMap, Mapy.com, Google Mapy, Street View a dnešní pohled, s poznámkou „Poloha i fotky
@@ -1127,11 +1128,16 @@ Když výzkum polohu domu nenajde ([S10.6.3](#S10.6.3)), dostane dům jeden ruč
   dům, ⋯ u domu a položka v **K vyřízení** mají **Určit polohu ručně…**: otevře mapu domu k zadání bodu. Rozbalený dům
   ukáže kroky agenta („Agent: …“) a „Úkol čeká v K vyřízení.“ **Dohledat polohu domu** se u takového domu
   nenabízí.
+- **Poloha jen podle obce** (aplikace novější než 3.41.0 s výzkumem novějším než 1.46.0): štítek domu v seznamu domů
+  místo **Poloha**, když má dům jen hrubý bod (bod obce nebo odhad), ne dost dobrý. Klepnutí otevře mapu domu k zadání
+  bodu, stejně jako **Určit polohu ručně…**; tam, kde strom nejde měnit, je štítek jen ke čtení. Dům s hrubým bodem
+  se počítá mezi domy k dohledání polohy ([S10.2.2](#S10.2.2)).
 - **Hranice:** ne v Archivu Stromu; bod dává jen člověk, agent úkol nebere.
 - **Ovládání:** aplikace: **Určit polohu ručně…**, mapa domu ([S10.3.1](#S10.3.1)). Terminál: `strom house add
   location <dům> --none --text "<co se prošlo>" --steps "<co může udělat člověk>"`.
 - **Platí od:** výzkum 1.45.0, aplikace 3.40.0
 
+<!-- zdroj (jen podle obce): app:a6307581, 9af6abea src/house-bridge.ts houseLocationOk, housePointState (exact, rough, none), src/ui/house-state-ui.ts house-locate-hand, src/ui/houses-ui.ts houseLocateHandOffered, src/house-map.ts posMedium · research:27d54d14 summary.locationOk, feature house.locationOk -->
 <!-- zdroj: research:d1cadd2e src/core/houseauto.ts locateHand (wait.human, poznámka = steps nebo house.locate.hand.note, jeden živý, uzavřený od posledního hledání znovu ne, archiv/dry run ne), raiseLocateHand (bez ohledu na nastavení houses), src/core/houses.ts LOCATE_HAND_PREFIX manual:locate:, ownPointOk (user, confirmed, high, medium), locateNotFound, closeLocateHand (house.locate.hand.done), HouseRow.locateTask · src/commands/house.ts add location --none --steps (max 1000) · cs.json house.locate.hand.what/why/why.none/note/done · app:406c7e7a src/ui/house-state-ui.ts (locate-none, locateHand, locateSteps, locateTaskWaits), src/ui/research-overview-ui.ts (Určit polohu ručně… u položky polohy domu), houses-ui.ts (Poloha nenalezena), fdff31f0 ⋯ (poloha ne při nenalezeno) · ověření test/vysledek-1220-145-t31-domy.md (9 úkolů na kopii, druhé volání 0) · dirigent:spec/145 T31 Z3 -->
 
 <a id="S10.6.5"></a>

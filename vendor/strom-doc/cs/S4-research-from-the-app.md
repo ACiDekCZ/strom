@@ -993,8 +993,10 @@ se linie jen čtou; každá změna se potvrzuje v terminálu výzkumu.
 S výzkumem, který to umí, zapisuje aplikace změny linií přímo přes most. Terminál se neotevírá a nic se neplatí.
 
 - **Hranice:**
-  - **+ Nová linie** (formulář **Nová linie**: **Druh** Předci / Potomci / Otázka, **Osoba**, **Otázka**, **Název**,
-    **Omezit…**). Založení nic nestojí a agent na linii začne při dalším běhu. Nová linie jde na konec pořadí.
+  - **+ Nová linie** (formulář **Nová linie**: **Druh** Předci / Potomci / Otázka, **Osoba**, **Otázka** nebo **Co je
+    o osobě známo (pro agenta)**, **Název**, **Omezit…**). **Otázka** je jen u druhu Otázka a je povinná; u Předků
+    a Potomků je místo ní **Co je o osobě známo (pro agenta)**. Přepnutí druhu napsaný text zachová (do aplikace 3.41.0
+    byla otázka u všech druhů, u Předků a Potomků nepovinná). Založení nic nestojí a agent na linii začne při dalším běhu. Nová linie jde na konec pořadí.
   - **Upravit**: druh a osobu změnit nejde (jiná osoba = nová linie). Úprava platí od dalšího výběru úkolu.
   - Pořadí linií: tažením, šipkami nebo **Přesunout na začátek**. Pod seznamem stojí, jak výzkum pořadí bere:
     **Výzkum se věnuje nejvíc liniím nahoře, ostatní nestojí.** nebo **Výzkum bere linie popořadě.**
@@ -1023,6 +1025,7 @@ S výzkumem, který to umí, zapisuje aplikace změny linií přímo přes most.
   první známý, a bez údajů „bez dalších údajů“. Jen údaje, které strom už ukazuje; dlouhý řádek se zkrátí a celý je
   v popisku.
 
+<!-- zdroj (pole podle druhu): app:145cba1b src/ui/direction-form-ui.ts (asks, known), src/direction-form.ts switchKindTexts · strings.ts live.dirKnown, dirQuestionRequired -->
 <!-- zdroj: app:HEAD src/ui/research-directions-ui.ts:372 DIRECTIONS_WRITE_SINCE, :628 · src/research-directions-write.ts createDirection, editDirection, setDirectionState, writeDirectionOrder · src/ui/research-actions-ui.ts:1015-1024, :1067 openDirectionForm · strings.ts live.dirNew, dirFormNew, dirFree, dirEditFree, dirLocked, dirOrderWeight, dirOrderStrict, dirArchive, dirPhoneOnly, dirBridgeDown, dirOldResearch, dirBusy, dirRetry, dirDupActive, dirShowIt, dirAnyway · research:src/core/live.ts /directions · 3.33.0: app:878ea5e8 src/person-disambiguation.ts personHints, hintLine, generationsFrom · src/ui/direction-form-ui.ts renderDirectionFormPicks · strings.ts personPicker.distJob, distGeneration, distChild, distNone -->
 
 <a id="S4.3.2"></a>

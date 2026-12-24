@@ -1194,8 +1194,11 @@ Mit einer Forschung, die das kann, schreibt die App Änderungen der Linien direk
 sich nicht, und nichts wird bezahlt.
 
 - **Grenzen:**
-  - **+ Neue Richtung** (Formular **Neue Richtung**: **Art** Vorfahren / Nachkommen / Frage, **Person**, **Frage**,
-    **Name**, **Begrenzen…**). Das Anlegen kostet nichts, und der Agent beginnt mit der Linie beim nächsten Lauf. Eine
+  - **+ Neue Richtung** (Formular **Neue Richtung**: **Art** Vorfahren / Nachkommen / Frage, **Person**, **Frage**
+    oder **Was über die Person bekannt ist (für den Agenten)**, **Name**, **Begrenzen…**). **Frage** gibt es nur bei der
+    Art Frage, dort ist sie erforderlich; bei Vorfahren und Nachkommen steht an ihrer Stelle **Was über die Person bekannt
+    ist (für den Agenten)**. Beim Wechsel der Art bleibt der geschriebene Text erhalten (bis App 3.41.0 hatte jede Art
+    eine Frage, bei Vorfahren und Nachkommen optional). Das Anlegen kostet nichts, und der Agent beginnt mit der Linie beim nächsten Lauf. Eine
     neue Linie kommt ans Ende der Reihenfolge.
   - **Bearbeiten**: Art und Person lassen sich nicht ändern (eine andere Person = eine neue Linie). Die Änderung gilt
     ab der nächsten Wahl einer Aufgabe.
@@ -1235,6 +1238,7 @@ sich nicht, und nichts wird bezahlt.
   „keine weiteren Angaben“. Nur Angaben, die der Baum schon zeigt; eine lange Zeile wird gekürzt und steht ganz im
   Tooltip.
 
+<!-- zdroj (pole podle druhu): app:145cba1b src/ui/direction-form-ui.ts (asks, known), src/direction-form.ts switchKindTexts · strings.ts live.dirKnown, dirQuestionRequired -->
 <!-- zdroj: app:HEAD src/ui/research-directions-ui.ts:372 DIRECTIONS_WRITE_SINCE, :628 · src/research-directions-write.ts createDirection, editDirection, setDirectionState, writeDirectionOrder · src/ui/research-actions-ui.ts:1015-1024, :1067 openDirectionForm · strings.ts live.dirNew, dirFormNew, dirFree, dirEditFree, dirLocked, dirOrderWeight, dirOrderStrict, dirArchive, dirPhoneOnly, dirBridgeDown, dirOldResearch, dirBusy, dirRetry, dirDupActive, dirShowIt, dirAnyway · research:src/core/live.ts /directions · 3.33.0: app:878ea5e8 src/person-disambiguation.ts personHints, hintLine, generationsFrom · src/ui/direction-form-ui.ts renderDirectionFormPicks · strings.ts personPicker.distJob, distGeneration, distChild, distNone -->
 
 <a id="S4.3.2"></a>

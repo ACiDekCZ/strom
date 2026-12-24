@@ -409,12 +409,13 @@ Zdanie pod mapą mówi, skąd jest położenie.
 | **Położenie potwierdzone** | punkt badania potwierdził człowiek |
 | **Położenie według dzisiejszego numeru domu · wysoka pewność** | badanie znalazło dom w dzisiejszym rejestrze adresów |
 | **Położenie według badań · wysoka pewność** | inny pewny punkt badania (kataster, stara mapa, opis) |
-| **Położenie niepewne (numer mógł się zmienić)** | punkt badania bez wysokiej pewności |
+| **Położenie według badania · średnia pewność** | punkt badania o średniej pewności (aplikacja nowsza niż 3.41.0) |
+| **Położenie niepewne (numer mógł się zmienić)** | tylko szacunek albo punkt gminy; do aplikacji 3.41.0 każdy punkt badania bez wysokiej pewności |
 | **Położenie domu nie jest znane; pokazano miejscowość.** | bez punktu |
 
 - **Warstwa mapy:** **Dziś** i warstwy, które badanie dostarczyło dla miejsca domu: **Ortofotomapa dziś** i **Zdjęcia
   lotnicze lat 50.** (Czechy). Bez nich „Tylko dzisiejsza mapa; badania nie dostarczyły innych warstw dla tego kraju.”
-- **Potwierdź położenie** jest tylko przy niepewnym punkcie badania, do którego człowiek jeszcze nic nie powiedział.
+- **Potwierdź położenie** jest tylko przy punkcie badania bez wysokiej pewności, do którego człowiek jeszcze nic nie powiedział.
   **Przesuń punkt** przesuwa punkt przeciąganiem. Jedno i drugie zapisuje się w drzewie (jeden krok **Cofnij**),
   a z badaniem, które to umie, także w badaniu jako słowo człowieka.
 - **Otwórz gdzie indziej:** OpenStreetMap, Mapy.com, Mapy Google, Street View i dzisiejszy widok, z uwagą „Położenie
@@ -1191,11 +1192,17 @@ domu ręcznie: <dom>** dla człowieka. Agent go nie bierze; zadanie czeka w **Do
   **Położenie**. Rozwinięty dom, ⋯ przy domu i pozycja w **Do załatwienia** mają **Ustal położenie ręcznie…**: otwiera
   mapę domu do wskazania punktu. Rozwinięty dom pokazuje kroki agenta („Agent: …”) i „Zadanie czeka w Do
   załatwienia.” **Wyszukaj położenie domu** przy takim domu nie jest proponowane.
+- **Położenie tylko według gminy** (aplikacja nowsza niż 3.41.0 z badaniem nowszym niż 1.46.0): etykieta domu na liście
+  domów zamiast **Położenie**, gdy dom ma tylko przybliżony punkt (punkt gminy albo szacunek), a nie dostatecznie dobry.
+  Kliknięcie otwiera mapę domu do wskazania punktu, tak jak **Ustal położenie ręcznie…**; tam, gdzie drzewa nie można
+  zmieniać, etykieta jest tylko do odczytu. Dom z przybliżonym punktem liczy się do domów, których położenia trzeba
+  szukać ([S10.2.2](#S10.2.2)).
 - **Granice:** nie w Archiwum Strom; punkt daje tylko człowiek, agent zadania nie bierze.
 - **Obsługa:** aplikacja: **Ustal położenie ręcznie…**, mapa domu ([S10.3.1](#S10.3.1)). Terminal: `strom house add
   location <dom> --none --text "<co przejrzano>" --steps "<co może zrobić człowiek>"`.
 - **Obowiązuje od:** badanie 1.45.0, aplikacja 3.40.0
 
+<!-- zdroj (jen podle obce): app:a6307581, 9af6abea src/house-bridge.ts houseLocationOk, housePointState (exact, rough, none), src/ui/house-state-ui.ts house-locate-hand, src/ui/houses-ui.ts houseLocateHandOffered, src/house-map.ts posMedium · research:27d54d14 summary.locationOk, feature house.locationOk -->
 <!-- zdroj: research:d1cadd2e src/core/houseauto.ts locateHand (wait.human, poznámka = steps nebo house.locate.hand.note, jeden živý, uzavřený od posledního hledání znovu ne, archiv/dry run ne), raiseLocateHand (bez ohledu na nastavení houses), src/core/houses.ts LOCATE_HAND_PREFIX manual:locate:, ownPointOk (user, confirmed, high, medium), locateNotFound, closeLocateHand (house.locate.hand.done), HouseRow.locateTask · src/commands/house.ts add location --none --steps (max 1000) · cs.json house.locate.hand.what/why/why.none/note/done · app:406c7e7a src/ui/house-state-ui.ts (locate-none, locateHand, locateSteps, locateTaskWaits), src/ui/research-overview-ui.ts (Určit polohu ručně… u položky polohy domu), houses-ui.ts (Poloha nenalezena), fdff31f0 ⋯ (poloha ne při nenalezeno) · ověření test/vysledek-1220-145-t31-domy.md (9 úkolů na kopii, druhé volání 0) · dirigent:spec/145 T31 Z3 -->
 
 <a id="S10.6.5"></a>

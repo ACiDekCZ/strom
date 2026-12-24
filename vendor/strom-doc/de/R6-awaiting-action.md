@@ -102,6 +102,11 @@ gebraucht wird. Die Art des Wartens bestimmt den Abschnitt, die Gruppe und die m
   ([R6.7.2](#R6.7.2)).
 - **Bedienung:** Terminal: `strom task wait T… --images B…:<von>-<bis>`, danach `strom media add --inbox`; in **Was
   wartet** **Den Ordner öffnen (M/N gespeichert)**. App: **Ordner öffnen** (seit App 3.23.0; vorher **Ordner**).
+- **Die Liste im Terminal** (Forschung neuer als 1.46.0): `strom task manual` listet die Aufgaben auf, die auf von Hand
+  in einen Ordner gespeicherte Dateien warten: was zu tun ist, Link, Buch, Bildnummern, Ordner, Dateiname und Stand (was
+  im Ordner liegt, was fehlt, was die Forschung schon hat). `--short` gibt eine Zeile je Aufgabe: Nummer, Website,
+  fehlende Bilder und was zu tun ist. Mit Aufgabennummern (`strom task manual T0001`) kommen warum, wo, Ziel und Notizen
+  dazu. Aufgaben mit einer Website, aber ohne Ordner werden nur gezählt. Der Befehl liest nur.
 - Archive nur über den Browser, Bilder aus der App und was der Mensch tut: [R9.6](R9-archives.md#R9.6), [R9.9](R9-archives.md#R9.9).
 - **Ab App 3.30.0:** der geöffnete Eintrag in der App beginnt mit dem Block **Liefern** (welche Bilder und in welchen
   Ordner) mit den Schritten **Archiv-Website ↗** → **Ordner des Buchs öffnen** oder **Ordner öffnen** → **Bilder
@@ -131,6 +136,7 @@ gebraucht wird. Die Art des Wartens bestimmt den Abschnitt, die Gruppe und die m
   und `strom doctor` ([R9.4.3](R9-archives.md#R9.4.3)). Bei Codex nur, dass die Bilder von Hand gespeichert werden.
 - **Gilt seit:** Forschung 1.0.0. Wecken nach dem Speichern seit 1.15.0.
 
+<!-- zdroj: research:src/core/manualtasks.ts manualTask, manualTasks (noFolder) · strom help task manual -->
 <!-- zdroj: research:fd3172b6 src/core/browserfix.ts browserFix, browserFixWords · src/commands/tasks.ts fixOf · src/cli/menu-waiting.ts browserFixHere · dirigent:spec/156 -->
 <!-- zdroj: research:62e335eb, 6fee0f71 src/core/inboxwait.ts (000.jpg jednou, pořadí složky po 20 min, částečný příchod) · 81de7cdb src/core/waiting.ts waitOnNow, ownSaveSaid (browser.wait.held, browser.wait.stopped) · 1.39.0: research:9cdc7b7e src/core/retry.ts resumeStoppedSaves (retryLimit), src/commands/session.ts resumeStopped · 48d079a1, 476f065d src/commands/media.ts heldSaves (savedNothing), src/core/waiting.ts ownWaitNow · src/commands/tasks.ts:1000-1025 (--images, inbox) · src/commands/media.ts:135-170 wakeWaiting · assets/method/waiting.md · app:src/research-waiting.ts:251 waitingActions (folder) · src/ui/research-overview-ui.ts:1023, src/ui/waiting-task-ui.ts:231 · src/strings.ts waitingTask.openFolder -->
 
@@ -343,6 +349,18 @@ task list --review“), die App Strom Aufgabe für Aufgabe.
   **Anhalten**; eine Überprüfung, die die Forschung selbst gestartet hat, „Die Forschung überprüft selbst vor der
   nächsten Arbeit: 2 von 5“. Am Ende „Vorschläge zu 5 Aufgaben sind fertig.“ Forschung ohne Agenten: „diese
   Forschung hat gerade keinen Agenten“.
+- **Entscheidet der Agent** (App neuer als 3.41.0 mit Forschung neuer als 1.46.0; wer entscheidet und was immer beim
+  Menschen bleibt: [R2.2.5](R2-lines-and-queue.md#R2.2.5)):
+  - als wartend zählen, auch am Telefon, nur Aufgaben, die auf einen Menschen warten; bei den anderen steht „über
+    2 entscheidet der Agent“ und „Der Agent entscheidet beim nächsten Lauf; eine Entscheidung ist auch gleich möglich.“;
+  - ein Vorschlag, bei dem der Agent sich nicht sicher ist, hat „Der Agent ist sich nicht sicher:“ und den Grund;
+  - **Vom Agenten entschieden** ist eine eingeklappte Liste gleich nach der Gruppe, die neuesten zuerst, höchstens
+    100 Aufgaben. Nichts darin wartet. Bei jeder Aufgabe steht, was aus ihr wurde (**behalten**, **Wortlaut geändert**,
+    **aufgegeben**, **mit T… zusammengeführt**, **wiederhergestellt**), der Grund des Agenten und der Tag; bei geändertem
+    Wortlaut auch die Änderung der Wörter;
+  - **Rückgängig** bringt die Aufgabe zurück unter **Aufgaben zur Überprüfung**, mit dem Vorschlag des Agenten und dem
+    Etikett „Entscheidung des Agenten zurückgenommen – ein Mensch entscheidet“. Hat sich die Aufgabe seitdem geändert:
+    „Rückgängig ist nicht mehr möglich: Die Aufgabe hat sich seitdem geändert.“
 - **Anderswo in der App:**
   - die **Warteschlange** sagt „Außerhalb der Warteschlange zur Überprüfung: 5“ mit **Zeigen ›**; die Aufgabe eines
     Menschen, die in der Warteschlange bleibt, hat das Etikett **zur Überprüfung**;
@@ -353,13 +371,15 @@ task list --review“), die App Strom Aufgabe für Aufgabe.
   - **Telefon und andere Geräte:** die Gruppe **Zur Überprüfung** in **Wartet** mit **Alle nach Vorschlag** und den
     Wahlmöglichkeiten bei den Aufgaben; der Lauf des Agenten nur am Computer („Mit Agent überprüfen geht am Computer
     mit der Forschung.“).
-- **Grenzen:** es entscheidet nur der Mensch; der Agent schlägt nur vor. Eine App älter als 3.39.0 bekommt nur den
+- **Grenzen:** mit Forschung bis 1.46.0 entscheidet nur der Mensch, und der Agent schlägt nur vor. Eine App älter als 3.39.0 bekommt nur den
   Eintrag mit dem Befehl fürs Terminal. Eine Forschung älter als 1.44.0 markiert keine Aufgaben, und die Gruppe gibt
   es nicht. Im Strom-Archiv gibt es die Gruppe nicht.
 - **Bedienung:** App: **Wartet auf Bearbeitung** → **Aufgaben zur Überprüfung**; Terminal: **Was wartet**,
   `strom task review` ([R2.2.5](R2-lines-and-queue.md#R2.2.5)).
-- **Gilt seit:** Forschung 1.44.0 mit App 3.39.0
+- **Gilt seit:** Forschung 1.44.0 mit App 3.39.0; **Vom Agenten entschieden** Forschung neuer als 1.46.0 mit App neuer
+  als 3.41.0
 
+<!-- zdroj (rozhodl agent): app:b2a8e554 src/ui/review-waiting-ui.ts (reviewTodoCount, reviewDecidedOf, reviewDecidedRow, reviewDecidedUndo), strings.ts research.reconsider.sumAgent, byAgentNext, unsure, returned, decided.* · research:6a3a7d2f src/core/taskreview.ts DECIDED_MAX 100, forPerson · dirigent:spec/194 K6.6 -->
 <!-- zdroj: research:14b7bc31 src/core/waiting.ts (W-review, wait.group.review, section decide; ne v archivu; APP_READS_REVIEW) · assets/lang/cs.json review.waiting · app:af618ee2, 3399dcde, a7bedeb3, 7231e600, 3a4d8971, fc5d2c76, 1dfba24f src/ui/review-waiting-ui.ts (volby podle návrhu :1070–1088, Vše podle návrhu, askHuman), src/ui/table-view/table-research-bubble.ts (reconsider), src/ui/person-research-ui.ts cardLine, src/ui/phone-research-ui.ts, src/ui/phone-review.ts · strings.ts research.reconsider.*, decideOneGroup · CHANGELOG.cs.md 3.39.0 „Odpověď na úkol a úkoly k přehodnocení v aplikaci“ -->
 
 <a id="R6.4"></a>

@@ -1098,7 +1098,10 @@ nothing is paid.
 
 - **Limits:**
   - **+ New direction** (form **New direction**: **Kind** Ancestors / Descendants / Question, **Person**,
-    **Question**, **Name**, **Limit…**). Creating it costs nothing, and the agent starts on the direction in the next
+    **Question** or **What is known about the person (for the agent)**, **Name**, **Limit…**). **Question** is only at
+    the kind Question and is required; Ancestors and Descendants have **What is known about the person (for the agent)**
+    in its place. Switching the kind keeps the text written (up to app 3.41.0 every kind had a question, optional at
+    Ancestors and Descendants). Creating it costs nothing, and the agent starts on the direction in the next
     run. A new direction goes to the end of the order.
   - **Edit**: the kind and the person cannot be changed (another person = a new direction). An edit holds from the
     next choice of a task.
@@ -1134,6 +1137,7 @@ nothing is paid.
   group has; if there is none, the first known one, and with no details “no other details”. Only details the tree
   already shows; a long line is cut short and shown whole in its tooltip.
 
+<!-- zdroj (pole podle druhu): app:145cba1b src/ui/direction-form-ui.ts (asks, known), src/direction-form.ts switchKindTexts · strings.ts live.dirKnown, dirQuestionRequired -->
 <!-- zdroj: app:HEAD src/ui/research-directions-ui.ts:372 DIRECTIONS_WRITE_SINCE, :628 · src/research-directions-write.ts createDirection, editDirection, setDirectionState, writeDirectionOrder · src/ui/research-actions-ui.ts:1015-1024, :1067 openDirectionForm · strings.ts live.dirNew, dirFormNew, dirFree, dirEditFree, dirLocked, dirOrderWeight, dirOrderStrict, dirArchive, dirPhoneOnly, dirBridgeDown, dirOldResearch, dirBusy, dirRetry, dirDupActive, dirShowIt, dirAnyway · research:src/core/live.ts /directions · 3.33.0: app:878ea5e8 src/person-disambiguation.ts personHints, hintLine, generationsFrom · src/ui/direction-form-ui.ts renderDirectionFormPicks · strings.ts personPicker.distJob, distGeneration, distChild, distNone -->
 
 <a id="S4.3.2"></a>

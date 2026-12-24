@@ -88,6 +88,10 @@ určuje oddíl, skupinu a možné akce: **snímky**, **ověřit web**, **svolen�
 - Po uložení snímků do výzkumu se úkol probudí s poznámkou, které snímky chybí ([R6.7.2](#R6.7.2)).
 - **Ovládání:** terminál: `strom task wait T… --images B…:<od>-<do>`, potom `strom media add --inbox`; v **Co čeká**
   **Otevřít složku (uloženo M/N)**. Aplikace: **Otevřít složku** (od aplikace 3.23.0; dřív **Složka**).
+- **Seznam v terminálu** (výzkum novější než 1.46.0): `strom task manual` vypíše úkoly, které čekají na soubory uložené
+  ručně do složky: co udělat, odkaz, knihu, čísla snímků, složku, název souboru a stav (co ve složce leží, co chybí,
+  co už výzkum má). `--short` dá jeden řádek na úkol: číslo, web, chybějící snímky a co udělat. S čísly úkolů
+  (`strom task manual T0001`) přidá proč, kde, cíl a poznámky. Úkoly s webem, ale bez složky jen spočítá. Jen čte.
 - Archivy jen přes prohlížeč, snímky z aplikace a co udělá člověk: [R9.6](R9-archives.md#R9.6), [R9.9](R9-archives.md#R9.9).
 - **Od aplikace 3.30.0:** otevřená položka v aplikaci začíná blokem **Dodat** (které snímky a do které složky) s kroky
   **Web archivu ↗** → **Otevřít složku knihy** nebo **Otevřít složku** → **Mám snímky**
@@ -112,6 +116,7 @@ určuje oddíl, skupinu a možné akce: **snímky**, **ověřit web**, **svolen�
   snímky ukládají ručně.
 - **Platí od:** výzkum 1.0.0. Probuzení po uložení od 1.15.0.
 
+<!-- zdroj: research:src/core/manualtasks.ts manualTask, manualTasks (noFolder) · strom help task manual -->
 <!-- zdroj: research:fd3172b6 src/core/browserfix.ts browserFix, browserFixWords · src/commands/tasks.ts fixOf · src/cli/menu-waiting.ts browserFixHere · dirigent:spec/156 -->
 <!-- zdroj: research:62e335eb, 6fee0f71 src/core/inboxwait.ts (000.jpg jednou, pořadí složky po 20 min, částečný příchod) · 81de7cdb src/core/waiting.ts waitOnNow, ownSaveSaid (browser.wait.held, browser.wait.stopped) · 1.39.0: research:9cdc7b7e src/core/retry.ts resumeStoppedSaves (retryLimit), src/commands/session.ts resumeStopped · 48d079a1, 476f065d src/commands/media.ts heldSaves (savedNothing), src/core/waiting.ts ownWaitNow · src/commands/tasks.ts:1000-1025 (--images, inbox) · src/commands/media.ts:135-170 wakeWaiting · assets/method/waiting.md · app:src/research-waiting.ts:251 waitingActions (folder) · src/ui/research-overview-ui.ts:1023, src/ui/waiting-task-ui.ts:231 · src/strings.ts waitingTask.openFolder -->
 
@@ -296,6 +301,16 @@ ve stromu: strom task list --review“), aplikace Strom úkol po úkolu.
   a **Spustit teď** ho pustí v terminálu výzkumu. Během běhu „Přehodnocuje se 2 z 5“ (u úkolu „Agent ho teď
   přehodnocuje…“) a **Zastavit**; přehodnocení, které výzkum spustil sám, „Výzkum přehodnocuje sám před další
   prací: 2 z 5“. Na konci „Návrhy k 5 úkolům jsou hotové.“ Výzkum bez agenta: „tento výzkum teď agenta nemá“.
+- **Rozhoduje-li agent** (aplikace novější než 3.41.0 s výzkumem novějším než 1.46.0; kdo rozhoduje a co zůstává
+  vždy na člověku: [R2.2.5](R2-lines-and-queue.md#R2.2.5)):
+  - do čekajících, i na telefonu, se počítají jen úkoly, které čekají na člověka; u ostatních stojí „2 rozhodne agent“
+    a „Rozhodne agent při dalším běhu; rozhodnout jde i hned.“;
+  - návrh, u kterého si agent není jistý, má „Agent si není jistý:“ a důvod;
+  - **Rozhodl agent** je sbalený seznam hned za skupinou, od nejnovějšího, nejvýš 100 úkolů. Nic z něj nečeká. U každého
+    úkolu je, jak dopadl (**ponecháno**, **znění upraveno**, **vzdáno**, **sloučeno s T…**, **obnoveno**), důvod
+    agenta a den; u upraveného znění i změna slov;
+  - **Zpět** vrátí úkol mezi **Úkoly k přehodnocení** s návrhem agenta a štítkem „rozhodnutí agenta vráceno – rozhoduje
+    člověk“. Když se úkol od té doby změnil: „Vrátit už nejde: úkol se od té doby změnil.“
 - **Jinde v aplikaci:**
   - **Fronta** řekne „Mimo frontu do přehodnocení: 5“ s **Ukázat ›**; úkol člověka, který ve frontě zůstává, má
     štítek **k přehodnocení**;
@@ -303,12 +318,14 @@ ve stromu: strom task list --review“), aplikace Strom úkol po úkolu.
   - karta rozhodnuté hypotézy: „Rozhodnutí označilo 3 úkoly k přehodnocení ›“ otevře skupinu;
   - **telefon a další zařízení:** skupina **K přehodnocení** v **Čeká** s **Vše podle návrhu** a volbami u úkolů;
     běh agenta jen na počítači („Přehodnotit agentem jde na počítači s výzkumem.“).
-- **Hranice:** rozhoduje jen člověk; agent jen navrhuje. Aplikace starší než 3.39.0 dostane jen položku s příkazem do
+- **Hranice:** s výzkumem do 1.46.0 rozhoduje jen člověk a agent jen navrhuje. Aplikace starší než 3.39.0 dostane jen položku s příkazem do
   terminálu. Výzkum starší než 1.44.0 úkoly neoznačuje a skupina není. V Archivu Stromu skupina není.
 - **Ovládání:** aplikace: **K vyřízení** → **Úkoly k přehodnocení**; terminál: **Co čeká**, `strom task review`
   ([R2.2.5](R2-lines-and-queue.md#R2.2.5)).
-- **Platí od:** výzkum 1.44.0 s aplikací 3.39.0
+- **Platí od:** výzkum 1.44.0 s aplikací 3.39.0; **Rozhodl agent** výzkum novější než 1.46.0 s aplikací novější než
+  3.41.0
 
+<!-- zdroj (rozhodl agent): app:b2a8e554 src/ui/review-waiting-ui.ts (reviewTodoCount, reviewDecidedOf, reviewDecidedRow, reviewDecidedUndo), strings.ts research.reconsider.sumAgent, byAgentNext, unsure, returned, decided.* · research:6a3a7d2f src/core/taskreview.ts DECIDED_MAX 100, forPerson · dirigent:spec/194 K6.6 -->
 <!-- zdroj: research:14b7bc31 src/core/waiting.ts (W-review, wait.group.review, section decide; ne v archivu; APP_READS_REVIEW) · assets/lang/cs.json review.waiting · app:af618ee2, 3399dcde, a7bedeb3, 7231e600, 3a4d8971, fc5d2c76, 1dfba24f src/ui/review-waiting-ui.ts (volby podle návrhu :1070–1088, Vše podle návrhu, askHuman), src/ui/table-view/table-research-bubble.ts (reconsider), src/ui/person-research-ui.ts cardLine, src/ui/phone-research-ui.ts, src/ui/phone-review.ts · strings.ts research.reconsider.*, decideOneGroup · CHANGELOG.cs.md 3.39.0 „Odpověď na úkol a úkoly k přehodnocení v aplikaci“ -->
 
 <a id="R6.4"></a>
