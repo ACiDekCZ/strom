@@ -376,6 +376,13 @@ describe('the one strip of sorting (spec 102 §1)', () => {
         expect(sortStripState({ ...base, closed: true, next: 0, left: 0 })).toBe('F');
         expect(sortStripState({ ...base, next: 0, left: 10 })).toBeNull();
     });
+    it('G: only frames proposed on photos wait (199 §8); with files to sort, a sorting or a closed line it is not the strip', () => {
+        expect(sortStripState({ ...base, next: 0, frames: 3 })).toBe('G');
+        expect(sortStripState({ ...base, next: 0, frames: 0 })).toBeNull();
+        expect(sortStripState({ ...base, frames: 3 })).toBe('A');
+        expect(sortStripState({ ...base, remembered: true, pending: 2, frames: 3 })).toBe('D');
+        expect(sortStripState({ ...base, closed: true, next: 17, frames: 3 })).toBe('E');
+    });
     it('a remembered sorting wins over the closed line of the last one', () => {
         expect(sortStripState({ ...base, remembered: true, running: true, closed: true })).toBe('B');
     });

@@ -902,6 +902,46 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             regBack: 'Przywróć ramki',
             regRemoved: 'Ramki usunięte',
             regPartial: 'Części zdjęcia nie udało się przejrzeć',
+            // Leaving parts of a proposal out and its photo enlarged in place (199 §4–§6).
+            putBack: 'Przywróć',
+            putBackOf: (what: string) => `Przywróć ${what}`,
+            removeTitle: 'Usuń tytuł',
+            maybe: 'może',
+            sortedBefore: 'Posortowane wcześniej · dojdą tylko ramki',
+            notPhoto: 'To nie zdjęcie: ramek się nie szuka.',
+            zoomIn: (title: string) => `Powiększ: ${title}`,
+            zoomWhere: (i: number, n: number, title: string) => `Wiersz ${i} z ${n} · ${title}`,
+            zoomBack: 'Wróć do listy',
+            zoomPrev: 'Poprzedni wiersz',
+            zoomNext: 'Następny wiersz',
+            zoomLess: 'Pomniejsz',
+            zoomMore: 'Powiększ',
+            onlyUnsure: 'Tylko niepewne',
+            regionWhere: (i: number, n: number, house: boolean) => `${house ? 'Dom' : 'Głowa'} ${i} z ${n}`,
+            regionIs: (r: { house: boolean; name?: string; maybe?: string; unsure: boolean; gone: boolean }) => [
+                r.name ?? (r.maybe ? `może ${r.maybe}` : r.house ? 'nieokreślony' : 'nieokreślona'), r.unsure ? (r.house ? 'niepewny' : 'niepewna') : '', r.gone ? (r.house ? 'usunięty' : 'usunięta') : '',
+            ].filter(Boolean),
+            regionAfter: (r: { name?: string; unsure: boolean; gone: boolean }): string => r.gone ? 'Nie zostanie zapisane.'
+                : r.unsure ? 'Po przyjęciu zostaje na zdjęciu jako propozycja.' : r.name ? 'Po przyjęciu ramka będzie na zdjęciu z imieniem.' : 'Po przyjęciu ramka będzie na zdjęciu bez imienia.',
+            regionRemove: 'Usuń ramkę',
+            regionKeep: 'Zostaw',
+            regionBack: 'Przywróć ramkę',
+            bigCount: (n: number) => nPl(n, 'głowa', 'głowy', 'głów'),
+            acceptSum: (files: number, frames: number, names: number, photos: boolean) => {
+                const parts = [photos ? nPl(files, 'zdjęcie', 'zdjęcia', 'zdjęć') : nPl(files, 'plik', 'pliki', 'plików'),
+                    frames ? nPl(frames, 'ramka', 'ramki', 'ramek') : '', names ? nPl(names, 'imię', 'imiona', 'imion') : ''].filter(Boolean);
+                return `${plPl(files, photos ? 'Zapisane zostanie' : 'Zapisany zostanie', 'Zapisane zostaną', 'Zapisanych zostanie')} ${parts.join(', ')}.`;
+            },
+            acceptLow: (n: number) => `${nPl(n, 'niepewna ramka zostanie jako propozycja', 'niepewne ramki zostaną jako propozycje', 'niepewnych ramek zostanie jako propozycje')} na zdjęciu.`,
+            acceptGone: 'Usunięte części nie zostaną zapisane.',
+            endTitleR: (a: number, r: number, f: number) => `Gotowe · przyjęto ${numPl(a)} · odrzucono ${numPl(r)} · ramek ${numPl(f)}`,
+            undoSum: (f: number, r: number) => `Przyjęcie propozycji agenta · ${nPl(f, 'plik', 'pliki', 'plików')}, ${nPl(r, 'ramka', 'ramki', 'ramek')}`,
+            noRegions: 'Na zdjęciach nie ma głów ani domów.',
+            // Frames proposed on photos outside a sorting (199 §4, the strip and its window).
+            regionsStrip: (n: number) => `Ramki do potwierdzenia: ${nPl(n, 'zdjęcie', 'zdjęcia', 'zdjęć')}`,
+            regionsGo: 'Przejrzyj',
+            regionsTitle: 'Ramki do potwierdzenia',
+            regionsSub: (n: number) => `${nPl(n, 'zdjęcie', 'zdjęcia', 'zdjęć')} · zaproponowane po przesłaniu i przy wyszukiwaniu na pojedynczych zdjęciach`,
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'Co robi agent',
             whatData: 'Tytuł, data, przypisanie',

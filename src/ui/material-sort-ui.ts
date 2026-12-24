@@ -33,6 +33,7 @@ import {
     sortNeedy, sortable, sortRows, sortRowProposes, sortWrite, sortTreeIndex, sortChip, parseSortRevert, sortUnrelatedHideable,
     sortNext, sortFramesNeedy, sortLeftMap, sortCopyOf, sortStripState, sortRunBatches, sortProposalCounts, sortLeftIds, sortLeftDecided, sortBackRow,
     sortJobsMerged, sortRunView, sortRunAdvance, sortRunEnded, sortRunCancelled, sortRunRest, sortFinishedSorts, sortRunContinued, type SortRunView,
+    sortAcceptSum, sortDropRegion, sortDroppedAny, sortRegionsRows, sortRowFramesOnly,
     sortJobPlain, sortLinkKey, sortRegionSummary, sortRevertItem, sortRevertOf, sortRowRefused, sortWriteWhole, type SortDropped,
     sortJobWithout, sortRememberedWithout, noSortMarked, noSortWrites, noSortCarry,
     type SortNext, type SortNextOpts, type SortRow, type SortChoice, type SortChip, type SortRevert, type SortWrite, type SortCounts, type SortStripState,
@@ -47,6 +48,9 @@ import { materialDialog, button, type MaterialDialog } from './material-actions-
 import { treeRecords, materialsWindowOpen } from './materials-window.js';
 import type { MaterialsContext } from './materials-ui.js';
 import { sortWords, type SortWords } from './sort-words.js';
+import { sortHeadThumb, sortPhotoThumb, sortRowBig, sortZoom, regionOff, type SortZoom } from './material-sort-photo-ui.js';
+import { materialPhotoSrc } from './material-viewer-ui.js';
+import { regionsFindLive } from './photo-regions-find-ui.js';
 import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
 import { canEditPortrait } from './portrait-actions-ui.js';
@@ -1246,7 +1250,9 @@ export const materialSortMethods = uiModule({
             return sortNeedy([...ids].map(id => byId.get(id)).filter((i): i is MaterialItem => !!i));
         };
         const left = leftItems();
-        const state = sortStripState({ remembered: !!r, running: !!r && running(job), pending: counts?.open ?? 0, closed: !!auto.sortClosed, next: next.length, left: left.length });
+        // Frames proposed on photos outside this proposal (199 §4): confirmed in a window of their own.
+        const framed = mc.caps.saveRegions && !opts.phone ? this.materialSortFramed(items) : [];
+        const state = sortStripState({ remembered: !!r, running: !!r && running(job), pending: counts?.open ?? 0, closed: !!auto.sortClosed, next: next.length, left: left.length, frames: framed.length });
         if (!state) return none;
         if (state === 'F') {
             if (!allSortedTimer) {
@@ -1304,6 +1310,14 @@ export const materialSortMethods = uiModule({
             };
         }
 
+        const framesGo = readOnly || !mc.caps.bridgeUp ? '' : `<button type="button" class="mw-sort-btn ${state === 'G' ? 'primary' : 'secondary'}" data-sort="regions">${esc(s.regionsGo)}</button>`;
+        if (state === 'G') {
+            const line = s.regionsStrip(framed.length);
+            return {
+                state, mod: offMod(''), next, review: [],
+                html: `<span class="mw-sort-text" title="${esc(line)}"><span class="mw-sort-what"><b>${esc(line)}</b></span>${roNote}</span>${framesGo}${closeX}`,
+            };
+        }
         if (state === 'A') {
             const what = opts.added ? s.stripAdded(opts.added, next.length) : s.stripWhole(next.length);
             return {
@@ -1324,8 +1338,8 @@ export const materialSortMethods = uiModule({
             const fifty = !mc.caps.sortRun && next.length > SORT_MAX_FILES;
             return {
                 state, mod: offMod('is-done'), next, review: left,
-                html: `<span class="mw-sort-text" title="${esc(line)}"><span class="mw-sort-what">${esc(line)}</span>${quiet ? '' : gate === 'on' && fifty && next.length ? note(s.olderRun) : gateNote}${roNote}${phoneNote}</span>
-                    ${next.length ? sortBtn(fifty ? s.olderNext : s.sortNextN(next.length), 'next') : ''}${review(left)}${closeX}`,
+                html: `<span class="mw-sort-text" title="${esc(line)}"><span class="mw-sort-what">${esc(line)}</span>${quiet ? '' : gate === 'on' && fifty && next.length ? note(s.olderRun) : gateNote}${framed.length ? note(s.regionsStrip(framed.length)) : ''}${roNote}${phoneNote}</span>
+                    ${framed.length ? framesGo : ''}${next.length ? sortBtn(fifty ? s.olderNext : s.sortNextN(next.length), 'next') : ''}${review(left)}${closeX}`,
             };
         }
         if (state === 'D') {
@@ -1417,6 +1431,7 @@ export const materialSortMethods = uiModule({
                 return;
             }
             case 'open': void this.openSortProposal(); return;
+            case 'regions': this.openSortRegions(); return;
             case 'close-proposal': this.materialSortCloseAsk(); return;
             // What is left of a run (spec 102 §3): the dialog over the batches that did not run, nothing sent before its Send.
             case 'retry':
@@ -1433,6 +1448,21 @@ export const materialSortMethods = uiModule({
     },
 
     // ==================== THE PROPOSAL (13f–13i) ====================
+
+    /** The photos whose proposed frames wait outside a sorting's proposal (199 §4), those looked for right now left out. */
+    materialSortFramed(items: readonly MaterialItem[]): MaterialItem[] {
+        return sortRegionsRows(items, i => regionsFindLive(i.file)).map(x => x.item!);
+    },
+
+    /** Frames to confirm: the proposal's window over those photos, with nothing of a sorting. */
+    openSortRegions(): void {
+        const mc = this.materialsContext();
+        if (!mc?.caps.saveRegions) return;
+        const files = this.materialSortFramed([...this.materialSortItemMap(mc.treeId).values()]).map(i => i.file!.id);
+        if (!files.length) return;
+        const at = new Date().toISOString();
+        this.materialSortProposalWindow(mc, { id: '', files, text: '', at, decided: {} }, { id: '', state: 'done', files, at, what: ['regions'], proposals: [] }, { regionsOnly: true });
+    },
 
     /** The agent's proposal: Proposals · Unassigned · Done; nothing is written until accepted. */
     async openSortProposal(): Promise<void> {
@@ -1463,8 +1493,10 @@ export const materialSortMethods = uiModule({
     },
 
     /** `opts.tab`: the tab it opens on (back from Hide… of Unassigned). */
-    materialSortProposalWindow(mc: MaterialsContext, r: ResearchSortRemembered, opened: SortJob, opts: { tab?: 'unassigned' } = {}): void {
+    materialSortProposalWindow(mc: MaterialsContext, r: ResearchSortRemembered, opened: SortJob, opts: { tab?: 'unassigned'; regionsOnly?: true } = {}): void {
         let job = opened;
+        /** Frames waiting on photos outside a sorting (199 §4): the same window, nothing of a sorting is remembered or told. */
+        const regionsOnly = !!opts.regionsOnly;
         const s = this.materialSortWords();
         const byId = this.materialSortItemMap(mc.treeId);
         const tree = sortTreeIndex(DataManager.getData(), personName);
@@ -1494,9 +1526,12 @@ export const materialSortMethods = uiModule({
             return list;
         };
         // A run's batches finished later join at the end (spec 102 §3): the rows drawn stay where they are.
-        let rows = withPortraits(sortRows(job, id => byId.get(id) ?? null, chipOf));
+        const rowsFrom = (itemOf: (id: string) => MaterialItem | null): SortRow[] => regionsOnly
+            ? sortRegionsRows(job.files.map(itemOf).filter((i): i is MaterialItem => !!i), i => regionsFindLive(i.file))
+            : withPortraits(sortRows(job, itemOf, chipOf));
+        let rows = rowsFrom(id => byId.get(id) ?? null);
         /** The sorting as known now (a run's batches merged), else as opened. */
-        const jobNow = (): SortJob => watchedJob(this.materialSortRemembered()) ?? job;
+        const jobNow = (): SortJob => (regionsOnly ? null : watchedJob(this.materialSortRemembered())) ?? job;
         // What was taken off a proposal (×): a link, its frames, its back side, its portrait.
         const dropped = new Map<string, SortDropped>();
         const drop = (id: string, what: SortDropped) => { dropped.set(id, { ...dropped.get(id), ...what }); draw(); };
@@ -1540,7 +1575,7 @@ export const materialSortMethods = uiModule({
          */
         const tell = (ids: readonly string[], how: SortDecision) => {
             const now = this.materialsContext();
-            if (!ids.length || !now?.base || !now.caps.bridgeUp || !now.caps.decided) return;
+            if (regionsOnly || !ids.length || !now?.base || !now.caps.bridgeUp || !now.caps.decided) return;
             const base = now.base;
             const sorts = [sortKey(r), ...(r.earlier ?? [])];
             const one = async (part: readonly string[]): Promise<boolean> => {
@@ -1557,6 +1592,7 @@ export const materialSortMethods = uiModule({
             })();
         };
         const remember = () => {
+            if (regionsOnly) return;
             const now = researchAutoState(mc.treeId).materialSort;
             if (!now || sortKey(now) !== sortKey(r)) return;
             const kept = Object.fromEntries(Object.entries(reverts).filter(([k]) => decided[k] === 'accepted'));
@@ -1565,10 +1601,11 @@ export const materialSortMethods = uiModule({
         };
 
         const dialog: MaterialDialog = materialDialog({
-            title: s.propTitle,
-            sub: [r.batch ?? '', s.propSub(rows.length, assigned.length, unassigned.length)].filter(Boolean).join(' · '),
+            title: regionsOnly ? s.regionsTitle : s.propTitle,
+            sub: regionsOnly ? s.regionsSub(rows.length) : [r.batch ?? '', s.propSub(rows.length, assigned.length, unassigned.length)].filter(Boolean).join(' · '),
             modifier: 'sortprop',
             escape: () => {
+                if (zoomed) { if (!zoom.escape()) zoomOut(); return true; }
                 if (!editing) return false;
                 editing = null;
                 draw();
@@ -1580,7 +1617,8 @@ export const materialSortMethods = uiModule({
                 // Not when the window only steps aside (Hide…, Close the proposal…: it comes back or asks).
                 const now = this.materialSortRemembered();
                 if (proposalRun === absorb) proposalRun = null;
-                if (!handover && now && sortKey(now) === sortKey(r) && !open().length && !running(jobNow())) { this.materialSortForget(); return; }
+                zoom.end();
+                if (!regionsOnly && !handover && now && sortKey(now) === sortKey(r) && !open().length && !running(jobNow())) { this.materialSortForget(); return; }
                 this.refreshMaterialsWindow();
             },
         });
@@ -1640,7 +1678,54 @@ export const materialSortMethods = uiModule({
             el.scrollIntoView({ block: 'nearest' });
             el.focus();
         });
-        dialog.body.append(tabs, runLine, list, more);
+        // A row's photo enlarged in place of the list (199 §4): the tabs step aside, the footer stays.
+        let zoomed: string | null = null;
+        /** Where the list was before the photo was enlarged. */
+        let listAt = 0;
+        const zoom: SortZoom = sortZoom({
+            s,
+            rows: () => open(),
+            title: row => titleOf(row),
+            src: row => row.item ? materialPhotoSrc(row.item, this.materialsContext()) : null,
+            preview: row => previewEl(mc, row.item, 'msp-thumb'),
+            dropped: id => dropped.get(id),
+            toggle: (row, region) => drop(row.id, { regions: sortDropRegion(row, dropped.get(row.id), region) }),
+            who: (row, x) => {
+                const ref = x.kind === 'house' ? x.suggestHouseId : x.suggestPersonId;
+                if (!ref) return null;
+                const sure = sortRegionSummary({ ...row, regions: [x] }, undefinedRegions(dropped.get(row.id)), choices.get(row.id)).named > 0;
+                return { name: x.kind === 'house' ? this.materialSortHouse(ref) ?? s.unknownRef(ref) : tree.person(ref)?.name ?? s.unknownRef(ref), sure };
+            },
+            under: row => {
+                const said = h('div', 'msp-zoom-said');
+                const chips = chipsEl(row, true);
+                const frames = framesLine(row, true);
+                if (chips) said.appendChild(chips);
+                if (frames) said.appendChild(frames);
+                const why = refusedWhy.get(row.id);
+                if (why) said.appendChild(h('div', 'msp-why msp-refused', why));
+                return [said, actsEl(row)];
+            },
+            go: id => { zoomed = focusId = id; draw(); },
+            back: () => zoomOut(),
+        });
+        const undefinedRegions = (d: SortDropped | undefined): SortDropped | undefined => d && { ...d, regions: undefined };
+        zoom.el.hidden = true;
+        const zoomIn = (id: string) => {
+            if (!zoomed) listAt = dialog.body.scrollTop;
+            zoomed = focusId = id;
+            draw();
+            zoom.focus();
+        };
+        const zoomOut = () => {
+            const id = zoomed;
+            zoomed = null;
+            draw();
+            dialog.body.scrollTop = listAt;
+            const el = id ? list.querySelector<HTMLElement>(`.msp-row[data-id="${CSS.escape(id)}"]`) : null;
+            (el?.querySelector<HTMLElement>('.msp-pthumb') ?? el ?? list.querySelector<HTMLElement>('.msp-row'))?.focus();
+        };
+        dialog.body.append(tabs, runLine, list, zoom.el, more);
         const foot = dialog.foot;
         const write = h('p', 'mdlg-note msp-write', s.write);
         const accSel = button('', 'msp-accept-sel', () => void accept([...selected]));
@@ -1690,25 +1775,179 @@ export const materialSortMethods = uiModule({
             if (!row.regions?.length && !row.regionsPartial) return null;
             const line = h('div', 'msp-meta msp-reg');
             const off = dropped.get(row.id)?.regions === 'all';
-            const said: string[] = [];
-            if (row.regions?.length) said.push(off ? s.regRemoved : s.regSummary(sortRegionSummary(row, dropped.get(row.id), choices.get(row.id))));
-            if (row.regionsPartial) said.push(s.regPartial);
-            line.appendChild(h('span', 'msp-reg-text', said.join(' · ')));
+            const text = h('span', 'msp-reg-text');
+            if (row.regions?.length && off) text.append(s.regRemoved);
+            else if (row.regions?.length) {
+                // The number of heads stands out, the unsure ones in the warning's colour.
+                const sum = sortRegionSummary(row, dropped.get(row.id), choices.get(row.id));
+                const parts = s.regSummary(sum).split(' · ');
+                parts.forEach((part, i) => {
+                    if (i) text.append(' · ');
+                    text.append(i === 0 ? h('b', '', part) : sum.unsure && i === parts.length - 1 ? h('span', 'msp-warn', part) : part);
+                });
+            }
+            if (row.regionsPartial) text.append(text.childNodes.length ? ' · ' : '', h('span', 'msp-warn', s.regPartial));
+            line.appendChild(text);
             if (canDrop && row.regions?.length) {
-                line.appendChild(button(off ? s.regBack : s.regRemove, 'link-button msp-reg-toggle', () => drop(row.id, { regions: off ? undefined : 'all' })));
+                const b = button(off ? s.regBack : s.regRemove, 'link-button msp-reg-toggle', () => drop(row.id, { regions: off ? undefined : 'all' }));
+                b.dataset.part = 'frames';
+                line.appendChild(b);
             }
             return line;
+        };
+
+        /** The rows as they are drawn with frames (199): with a research that writes them; Unassigned stays as it was. */
+        const rich = () => framesOn() && tab !== 'unassigned';
+        const titleOf = (row: SortRow): string => row.title && (row.title.human === undefined || choices.get(row.id)?.use?.title)
+            ? row.title.proposed : (row.title?.human ?? row.item?.title ?? row.id);
+        /** A proposed date or kind that an acceptance would write (a person's own stays: fieldLine says it). */
+        const proposedField = (row: SortRow, name: 'title' | 'date' | 'kind'): string | null => {
+            const f = row[name] as { proposed: string; human?: string } | undefined;
+            return f && (f.human === undefined || choices.get(row.id)?.use?.[name]) ? f.proposed : null;
+        };
+        /**
+         * × at a part of the proposal; once taken off it stays there struck through with Put back (199 §4). `part` names
+         * it across redraws, so the focus stays on it.
+         */
+        const partBtn = (part: string, off: boolean, removeLabel: string, name: string, run: (off: boolean) => void, cls = 'msp-chip-x'): HTMLElement => {
+            const b = off ? button(s.putBack, 'link-button msp-back', () => run(false)) : button('×', cls, () => run(true));
+            b.setAttribute('aria-label', off ? s.putBackOf(name) : removeLabel);
+            b.dataset.part = part;
+            return b;
+        };
+
+        /** The parts of a row as chips; `all`: also the people of a big group a phone says in one line. */
+        const chipsEl = (row: SortRow, all = false): HTMLElement | null => {
+            const state = decided[row.id];
+            const full = rich();
+            const gone = dropped.get(row.id);
+            const canDrop = tab === 'proposals' && !state;
+            const chips = h('div', 'msp-chips');
+            const put = (cls: string, label: string, part: string, o: { off: boolean; can: boolean; run: (off: boolean) => void; lead?: HTMLElement | null; name?: string; remove?: string; pre?: string }) => {
+                // Taken off and decided: it was not written, nothing to say.
+                if (o.off && !o.can) return;
+                const chip = h('span', `msp-chip ${cls}${o.off ? ' is-gone' : ''}`);
+                if (o.lead) chip.appendChild(o.lead);
+                if (o.pre) chip.append(h('span', 'msp-chip-label', o.pre), document.createTextNode(' '));
+                chip.appendChild(h('span', 'msp-chip-text', label));
+                if (o.can) chip.appendChild(partBtn(part, o.off, o.remove ?? s.removeLink(o.name ?? label), o.name ?? label, o.run));
+                chips.appendChild(chip);
+                return chip;
+            };
+            if (full) {
+                const date = proposedField(row, 'date');
+                const kind = proposedField(row, 'kind');
+                if (date) put('is-date', date, 'date', { off: !!gone?.date, can: canDrop, run: off => drop(row.id, { date: off || undefined }) });
+                if (kind) put('is-kind', kindText(kind), 'kind', { off: !!gone?.kind, can: canDrop, run: off => drop(row.id, { kind: off || undefined }) });
+            }
+            const links = full ? [...row.chips.filter(c => c.kind === 'event'), ...row.chips.filter(c => c.kind !== 'event')] : row.chips;
+            for (const c of links) {
+                const key = sortLinkKey(c.link);
+                const off = !!gone?.links?.has(key);
+                if (off && !full) continue;
+                const face = full && !off && c.kind === 'person' && c.person
+                    ? row.regions?.find(x => x.suggestPersonId === c.person && x.confidence !== 'low' && x.suggestSure === 'high' && !regionOff(gone, x.id)) : undefined;
+                put(`is-${c.kind}${c.place || c.person || c.house ? '' : ' is-unknown'}`, c.label, `link:${key}`, {
+                    off, can: canDrop && framesOn(), lead: face ? sortHeadThumb(thumb(row), face) : null,
+                    run: x => {
+                        const now = new Set(dropped.get(row.id)?.links ?? []);
+                        if (x) now.add(key); else now.delete(key);
+                        drop(row.id, { links: now });
+                    },
+                });
+            }
+            // The proposal's own chips (§10): × takes one off while the proposal is open.
+            const own = (cls: string, label: string, text: string, which: 'back' | 'portrait', lead?: HTMLElement) => {
+                const off = !!gone?.[which];
+                if (off && !full) return;
+                const chip = put(cls, text, which, { off, can: canDrop, lead, pre: label, name: label.replace(/:$/, ''), run: x => drop(row.id, { [which]: x || undefined }) });
+                if (chip) chip.dataset.chip = which;
+            };
+            if (row.back) own('is-back', s.rubChip, row.back.item.name, 'back', previewEl(mc, row.back.item, 'msp-chip-thumb'));
+            if (row.portrait) own('is-person', s.portraitChip, row.portrait.name, 'portrait');
+            // Whom an unsure name says: only said, nothing is written of it.
+            if (full && !state) for (const ref of sortRegionSummary(row, gone, choices.get(row.id)).maybe) {
+                const chip = h('span', 'msp-chip is-person is-maybe');
+                chip.append(h('span', 'msp-chip-label', s.maybe), document.createTextNode(' '), h('span', 'msp-chip-text', tree.person(ref)?.name ?? s.unknownRef(ref)));
+                chips.appendChild(chip);
+            }
+            if (!chips.childElementCount) return null;
+            if (full && !all && sortRowBig(row)) {
+                const people = [...chips.querySelectorAll('.is-person:not(.is-gone):not(.is-maybe) > .msp-chip-text')].map(x => x.textContent ?? '');
+                if (people.length > 1) {
+                    chips.classList.add('is-big');
+                    chips.appendChild(h('span', 'msp-names', people.join(', ')));
+                }
+            }
+            return chips;
+        };
+
+        /** Accept, Edit, Reject of a row that waits. */
+        const actsEl = (row: SortRow): HTMLElement => {
+            const acts = h('div', 'msp-acts');
+            acts.append(
+                button(s.accept, 'is-primary msp-accept', () => void acceptRow(row.id)),
+                button(s.edit, 'msp-edit', () => { zoomed = null; editing = row.id; focusId = row.id; draw(); }),
+                button(s.reject, 'msp-reject', () => reject(row.id)),
+            );
+            if (regionsOnly) acts.querySelector('.msp-edit')?.remove();
+            return acts;
+        };
+        /** The row after this one (else the one before it): where the focus goes once this one is decided. */
+        const beside = (id: string): string | null => {
+            const all = open();
+            const i = all.findIndex(x => x.id === id);
+            return all[i + 1]?.id ?? all[i - 1]?.id ?? null;
+        };
+        const focusRow = () => {
+            if (zoomed) { zoom.focus(); return; }
+            list.querySelector<HTMLElement>(`.msp-row[data-id="${CSS.escape(focusId ?? '')}"]`)?.focus();
+        };
+        /** One row accepted: the next one follows, in the list as with the photo enlarged. */
+        const acceptRow = async (id: string): Promise<void> => {
+            const next = beside(id);
+            const was = zoomed;
+            await accept([id]);
+            if (!decided[id] || (dialog.box.contains(document.activeElement) && !(document.activeElement as HTMLElement).closest('.msp-row, .msp-zoom'))) return;
+            focusId = next;
+            if (was) { zoomed = next; draw(); }
+            focusRow();
+        };
+        const reject = (id: string) => {
+            const next = beside(id);
+            const inZoom = !!zoomed;
+            const went = () => {
+                focusId = next;
+                if (inZoom) zoomed = next;
+                draw();
+                focusRow();
+            };
+            // Frames proposed on the photo itself are turned down there: they would wait in the archive again.
+            if (regionsOnly) {
+                void (async () => {
+                    await accept([id], 'rejected');
+                    if (decided[id]) went();
+                })();
+                return;
+            }
+            decided[id] = 'rejected';
+            refusedWhy.delete(id);
+            selected.delete(id);
+            remember();
+            tell([id], 'refused');
+            went();
         };
 
         const rowEl = (row: SortRow): HTMLElement => {
             const item = row.item;
             const p = row.proposal;
-            const el = h('div', `msp-row${tab === 'proposals' ? '' : ' is-nocheck'}`);
+            const full = rich();
+            const el = h('div', `msp-row${tab === 'proposals' ? '' : ' is-nocheck'}${full ? ' is-reg' : ''}`);
             el.setAttribute('role', 'listitem');
             el.dataset.id = row.id;
             el.tabIndex = focusId === row.id ? 0 : -1;
             const use = choices.get(row.id)?.use ?? {};
-            const titleShown = row.title && (row.title.human === undefined || use.title) ? row.title.proposed : (row.title?.human ?? item?.title ?? row.id);
+            const titleShown = titleOf(row);
             el.setAttribute('aria-label', s.rowLabel(titleShown));
             const state = decided[row.id];
             if (tab === 'proposals') {
@@ -1720,62 +1959,54 @@ export const materialSortMethods = uiModule({
                 cb.addEventListener('change', () => { if (cb.checked) selected.add(row.id); else selected.delete(row.id); drawFoot(); });
                 el.appendChild(cb);
             }
-            el.appendChild(thumb(row));
+            const photo = !!item && materialType(item.mime, item.name) === 'image';
+            el.appendChild(full ? sortPhotoThumb(row, thumb(row), s, titleShown, dropped.get(row.id), photo && tab === 'proposals' && !state ? () => zoomIn(row.id) : null) : thumb(row));
             const main = h('div', 'msp-main');
             if (editing === row.id && tab === 'proposals') {
                 main.appendChild(editForm(row));
             } else {
-                main.appendChild(h('div', 'msp-title', titleShown));
                 const back = backOn(row) ? row.back! : null;
-                if (item && back) main.appendChild(h('div', 'msp-file', s.rubFiles(item.name, back.item.name)));
-                else if (item && item.name !== titleShown) main.appendChild(h('div', 'msp-file', item.name));
-                const meta = h('div', 'msp-meta');
-                const date = row.date && (row.date.human === undefined || use.date) ? row.date.proposed : row.date?.human;
-                const kind = row.kind && (row.kind.human === undefined || use.kind) ? row.kind.proposed : row.kind?.human;
-                const bits = [date ?? '', kind ? kindText(kind) : '', back ? s.twoSides : ''].filter(Boolean);
-                if (bits.length) meta.appendChild(document.createTextNode(`${bits.join(' · ')} · `));
-                if (row.unrelated) {
-                    meta.appendChild(h('span', 'msp-flag is-unrelated', strings.materials.reason.unrelated));
-                    meta.appendChild(document.createTextNode(' · '));
+                const conf = p ? h('span', `msp-conf is-${p.sure}`, s.conf[p.sure === 'medium' ? 'medium' : p.sure]) : null;
+                const flag = row.unrelated ? h('span', 'msp-flag is-unrelated', strings.materials.reason.unrelated) : null;
+                if (full) {
+                    // The title with its ×, the file's name and how sure the agent is on one line (199 §4).
+                    const head = h('div', 'msp-head');
+                    const off = !!dropped.get(row.id)?.title;
+                    const proposed = proposedField(row, 'title') !== null;
+                    head.appendChild(h('div', `msp-title${off && !state ? ' is-gone' : ''}`, titleShown));
+                    if (proposed && tab === 'proposals' && !state) head.appendChild(partBtn('title', off, s.removeTitle, titleShown, x => drop(row.id, { title: x || undefined }), 'msp-x'));
+                    const only = !regionsOnly && sortRowFramesOnly(row);
+                    const file = h('span', 'msp-file');
+                    const bits: Array<string | HTMLElement> = [];
+                    if (item && back) bits.push(s.rubFiles(item.name, back.item.name), s.twoSides);
+                    else if (item && item.name !== titleShown) bits.push(item.name);
+                    if (only) bits.push(s.sortedBefore);
+                    if (flag) bits.push(flag);
+                    if (conf && !only) bits.push(conf);
+                    bits.forEach((x, i) => file.append(i ? ' · ' : '', x));
+                    if (bits.length) head.appendChild(file);
+                    main.appendChild(head);
+                    if (sortRowFramesOnly(row) && item?.titled) main.appendChild(h('div', 'msp-kept', s.humanKept.title));
+                } else {
+                    main.appendChild(h('div', 'msp-title', titleShown));
+                    if (item && back) main.appendChild(h('div', 'msp-file', s.rubFiles(item.name, back.item.name)));
+                    else if (item && item.name !== titleShown) main.appendChild(h('div', 'msp-file', item.name));
+                    const meta = h('div', 'msp-meta');
+                    const date = row.date && (row.date.human === undefined || use.date) ? row.date.proposed : row.date?.human;
+                    const kind = row.kind && (row.kind.human === undefined || use.kind) ? row.kind.proposed : row.kind?.human;
+                    const bits = [date ?? '', kind ? kindText(kind) : '', back ? s.twoSides : ''].filter(Boolean);
+                    if (bits.length) meta.appendChild(document.createTextNode(`${bits.join(' · ')} · `));
+                    if (flag) meta.append(flag, ' · ');
+                    if (conf) meta.appendChild(conf);
+                    main.appendChild(meta);
                 }
-                if (p) {
-                    const conf = h('span', `msp-conf is-${p.sure}`, s.conf[p.sure === 'medium' ? 'medium' : p.sure]);
-                    meta.appendChild(conf);
-                }
-                main.appendChild(meta);
                 for (const line of [fieldLine(row, 'title', v => v), fieldLine(row, 'date', v => v), fieldLine(row, 'kind', kindText)]) if (line) main.appendChild(line);
-                const links = row.chips.filter(c => !dropped.get(row.id)?.links?.has(sortLinkKey(c.link)));
-                if (links.length || back || portraitOn(row)) {
-                    const chips = h('div', 'msp-chips');
-                    for (const c of links) {
-                        const chip = h('span', `msp-chip is-${c.kind}${c.place || c.person || c.house ? '' : ' is-unknown'}`, c.label);
-                        if (tab === 'proposals' && !state && framesOn()) {
-                            const x = button('×', 'msp-chip-x', () => dropLink(row.id, sortLinkKey(c.link)));
-                            x.setAttribute('aria-label', s.removeLink(c.label));
-                            chip.appendChild(x);
-                        }
-                        chips.appendChild(chip);
-                    }
-                    // The proposal's own chips (§10): × takes one off while the proposal is open.
-                    const own = (cls: string, label: string, text: string, which: 'back' | 'portrait', lead?: HTMLElement) => {
-                        const chip = h('span', `msp-chip ${cls}`);
-                        chip.dataset.chip = which;
-                        if (lead) chip.appendChild(lead);
-                        chip.append(h('span', 'msp-chip-label', label), document.createTextNode(` ${text}`));
-                        if (tab === 'proposals' && !state) {
-                            const x = button('×', 'msp-chip-x', () => drop(row.id, { [which]: true }));
-                            x.setAttribute('aria-label', s.removeLink(label.replace(/:$/, '')));
-                            chip.appendChild(x);
-                        }
-                        chips.appendChild(chip);
-                    };
-                    if (back) own('is-back', s.rubChip, back.item.name, 'back', previewEl(mc, back.item, 'msp-chip-thumb'));
-                    if (portraitOn(row)) own('is-person', s.portraitChip, row.portrait!.name, 'portrait');
-                    main.appendChild(chips);
-                }
+                const chips = chipsEl(row);
+                if (chips) main.appendChild(chips);
                 const frames = framesLine(row, !state);
                 if (frames) main.appendChild(frames);
                 if (p?.why) main.appendChild(h('div', 'msp-why', tab === 'unassigned' ? `${s.unassignedWhy}: ${p.why}` : p.why));
+                if (full && !regionsOnly && !photo && item && job.what?.includes('regions')) main.appendChild(h('div', 'msp-why msp-notphoto', s.notPhoto));
                 const un = tab === 'unassigned' && !p ? unproposed.get(row.id) : undefined;
                 if (un) {
                     main.appendChild(h('div', 'msp-why msp-unproposed', s.unproposed[un.why]));
@@ -1792,14 +2023,8 @@ export const materialSortMethods = uiModule({
                 if (why) main.appendChild(h('div', 'msp-why msp-refused', name ? `${name}: ${why}` : why));
             }
             el.appendChild(main);
-            const acts = h('div', 'msp-acts');
-            if (tab === 'proposals' && editing !== row.id) {
-                acts.append(
-                    button(s.accept, 'is-primary msp-accept', () => void accept([row.id])),
-                    button(s.edit, 'msp-edit', () => { editing = row.id; focusId = row.id; draw(); }),
-                    button(s.reject, 'msp-reject', () => { decided[row.id] = 'rejected'; refusedWhy.delete(row.id); selected.delete(row.id); remember(); tell([row.id], 'refused'); draw(); }),
-                );
-            } else if (tab === 'unassigned' && row.unrelated && item) {
+            const acts = tab === 'proposals' && editing !== row.id ? actsEl(row) : h('div', 'msp-acts');
+            if (tab === 'unassigned' && row.unrelated && item) {
                 const can = hideCan();
                 if (item.hidden) {
                     acts.appendChild(h('span', 'msp-state is-hidden', strings.materials.hiddenLabel[item.hidden.reason ?? 'none'] ?? strings.materials.hiddenLabel.none));
@@ -1816,8 +2041,8 @@ export const materialSortMethods = uiModule({
             } else if (tab === 'done' && state) {
                 acts.appendChild(h('span', `msp-state is-${state}`, state === 'accepted' ? s.accepted : s.rejected));
                 // A rejected row comes back to the proposals; an accepted one is written back as it was, then comes back too.
-                if (state === 'rejected') acts.appendChild(button(s.undoRow, 'msp-undo', () => { delete decided[row.id]; remember(); tell([row.id], 'open'); draw(); }));
-                else if (parseSortRevert(reverts[row.id])) acts.appendChild(button(s.undoRow, 'msp-undo', () => void revert([row.id])));
+                if (parseSortRevert(reverts[row.id])) acts.appendChild(button(s.undoRow, 'msp-undo', () => void revert([row.id])));
+                else if (state === 'rejected') acts.appendChild(button(s.undoRow, 'msp-undo', () => { delete decided[row.id]; remember(); tell([row.id], 'open'); draw(); }));
             }
             el.appendChild(acts);
             return el;
@@ -1826,8 +2051,11 @@ export const materialSortMethods = uiModule({
         const editForm = (row: SortRow): HTMLElement => {
             const form = h('div', 'msp-edit-form');
             const use = choices.get(row.id)?.use ?? {};
+            const gone = dropped.get(row.id);
             const cur = (name: 'title' | 'date' | 'kind', fallback: string | undefined) => {
                 const f = row[name] as { proposed: string; human?: string } | undefined;
+                // What was taken off is not offered again: the file's own value stands there.
+                if (f && gone?.[name]) return f.human ?? fallback ?? '';
                 return f ? (f.human !== undefined && !use[name] ? f.human : f.proposed) : fallback ?? '';
             };
             const input = (label: string, value: string, cls: string): HTMLInputElement => {
@@ -1892,10 +2120,13 @@ export const materialSortMethods = uiModule({
                 picker.focusInput();
             });
             form.appendChild(addPerson);
+            const shown = { title: title.value, date: date.value, kind: kind.value };
             const save = () => {
+                // Taken off and left as it was: still not written. Filled in by hand: written.
+                if (gone) dropped.set(row.id, { ...gone, title: gone.title && title.value === shown.title || undefined, date: gone.date && date.value === shown.date || undefined, kind: gone.kind && kind.value === shown.kind || undefined });
                 choices.set(row.id, { ...choices.get(row.id), edit: { title: title.value.trim(), date: date.value.trim(), kind: kind.value as MaterialKind | '', chips } });
                 editing = null;
-                void accept([row.id]);
+                void acceptRow(row.id);
             };
             const go = button(s.acceptEdited, 'is-primary msp-accept-edited', save);
             form.appendChild(go);
@@ -1906,12 +2137,23 @@ export const materialSortMethods = uiModule({
             return form;
         };
 
+        /** What accepting all that waits writes (199 §5); without frames in play the sentence of before. */
+        const sumText = (): string => {
+            const all = open();
+            const framed = framesOn() && (regionsOnly || !!job.what?.includes('regions') || all.some(x => x.regions?.length));
+            const sum = framesOn() ? sortAcceptSum(all, id => choices.get(id), id => dropped.get(id)) : null;
+            return [framed && sum?.files ? s.acceptSum(sum.files, sum.frames, sum.names, sum.photos) : s.write,
+                framed && sum?.unsure ? s.acceptLow(sum.unsure) : '', sum?.gone ? s.acceptGone : ''].filter(Boolean).join(' ');
+        };
+
         const drawFoot = () => {
             const n = open().length;
             // The end (spec 102 §5): closing the window closes the proposal, Close is the one action.
             const end = n === 0 && !running(jobNow());
-            write.textContent = end ? s.endFoot : s.write;
-            closeLink.hidden = end;
+            write.textContent = end ? s.endFoot : sumText();
+            // One line on a phone held sideways: the whole sentence on hover and to a reader.
+            write.title = write.textContent;
+            closeLink.hidden = end || regionsOnly;
             closeBtn.classList.toggle('is-primary', end);
             accAll.textContent = s.acceptAll(n);
             accAll.disabled = tab !== 'proposals' || n === 0;
@@ -1925,6 +2167,12 @@ export const materialSortMethods = uiModule({
          * in the archive (Sort the next…), what the agent left unassigned.
          * In place of the empty list; the tab stays where it is.
          */
+        /** Frames confirmed here, by row; after a reload what was taken off is not known, so then they are not counted. */
+        const framesOf = new Map<string, number>();
+        const framesDone = (): number => {
+            const all = done().filter(x => decided[x.id] === 'accepted' && x.regions?.length);
+            return all.every(x => framesOf.has(x.id)) ? all.reduce((n, x) => n + framesOf.get(x.id)!, 0) : 0;
+        };
         const endEl = (): HTMLElement => {
             const a = done().filter(x => decided[x.id] === 'accepted').length;
             const rj = done().length - a;
@@ -1941,8 +2189,10 @@ export const materialSortMethods = uiModule({
                 box.append(head, sec);
                 return box;
             }
-            head.append(h('h3', 'msp-end-title', s.endTitle(a, rj, unassigned.length)), h('p', 'msp-end-sub', endRunText()));
+            head.append(h('h3', 'msp-end-title', framesDone() ? s.endTitleR(a, rj, framesDone()) : s.endTitle(a, rj, unassigned.length)));
+            if (!regionsOnly) head.appendChild(h('p', 'msp-end-sub', endRunText()));
             box.appendChild(head);
+            if (regionsOnly) return box;
             const now = this.materialsContext();
             const gate = this.materialSortGate();
             const readOnly = DataManager.isReadOnly();
@@ -2031,6 +2281,23 @@ export const materialSortMethods = uiModule({
             if (had) tabs.querySelector<HTMLElement>(`[data-tab="${had}"]`)?.focus();
         };
         const draw = () => {
+            if (zoomed && (tab !== 'proposals' || editing || !open().some(x => x.id === zoomed))) zoomed = null;
+            // The part of a row the focus is on (×, Put back, the photo) keeps it across the redraw.
+            const at = document.activeElement instanceof HTMLElement && dialog.box.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>('[data-part]') : null;
+            const part = at?.dataset.part;
+            const partIn = (box: HTMLElement | null | undefined) => part ? box?.querySelector<HTMLElement>(`[data-part="${CSS.escape(part)}"]`) ?? null : null;
+            tabs.hidden = !!zoomed;
+            list.hidden = !!zoomed;
+            zoom.el.hidden = !zoomed;
+            dialog.box.classList.toggle('is-zoom', !!zoomed);
+            if (zoomed) {
+                const hadUnder = !!at && zoom.el.contains(at);
+                zoom.show(open().find(x => x.id === zoomed)!);
+                if (hadUnder) partIn(zoom.el)?.focus();
+                drawFoot();
+                drawRun();
+                return;
+            }
             drawTabs();
             const shown = tab === 'proposals' ? open() : tab === 'unassigned' ? unassigned : done();
             // "N proposals from batch b arrived" goes once the proposals it points to are handled (spec 102 §3).
@@ -2055,6 +2322,9 @@ export const materialSortMethods = uiModule({
                 if (acts.childElementCount) head.appendChild(acts);
                 children.push(head);
             }
+            // Frames were asked for and no photo has any (199 §8).
+            if (tab === 'proposals' && shown.length && framesOn() && !regionsOnly && job.what?.includes('regions') && !running(jobNow())
+                && !rows.some(x => x.regions?.length || x.regionsPartial || x.framesRefused)) children.push(h('p', 'msp-empty msp-noregions', s.noRegions));
             children.push(...shown.map(rowEl));
             // The end (spec 102 §5); a run still at work: what is done so far and that more will come (§3).
             if (!shown.length) children.push(tab === 'proposals' && (!running(jobNow()) || r.run?.id) ? endEl() : h('p', 'msp-empty', s.empty));
@@ -2064,15 +2334,15 @@ export const materialSortMethods = uiModule({
             drawRun();
             if (editing) return;
             const f = list.querySelector<HTMLElement>(`.msp-row[data-id="${CSS.escape(focusId ?? '')}"]`);
-            if (f && list.contains(document.activeElement)) f.focus();
+            if (f && (at ? !dialog.box.contains(document.activeElement) || document.activeElement === dialog.box : list.contains(document.activeElement))) (partIn(f) ?? f).focus();
         };
 
         /** An acceptance is being written (minutes, with a research at work): another one waits for its end. */
         let accepting = false;
-        const accept = async (ids: string[]) => {
+        const accept = async (ids: string[], how: 'accepted' | 'rejected' = 'accepted') => {
             if (accepting) return;
             accepting = true;
-            try { await acceptNow(ids); } finally { accepting = false; }
+            try { await acceptNow(ids, how); } finally { accepting = false; }
         };
         /** Why the research did not write a file's part of an acceptance (`material.save`, 1224): said at its row until it is tried again. */
         const refusedWhy = new Map<string, string>();
@@ -2094,7 +2364,7 @@ export const materialSortMethods = uiModule({
             if (res.code === 'material.file') return materialErrorText({ kind: 'file', status: 404 }, agent);
             return res.said ?? strings.materials.errGeneric;
         };
-        const acceptNow = async (ids: string[]) => {
+        const acceptNow = async (ids: string[], how: 'accepted' | 'rejected') => {
             const picked = ids.map(id => assigned.find(x => x.id === id)).filter((x): x is SortRow => !!x && !decided[x.id]);
             if (!picked.length) return;
             // A back side is written with its front, as a row of its own (§10); it is never decided by itself.
@@ -2103,7 +2373,7 @@ export const materialSortMethods = uiModule({
             /** An older research gets what it always got: no name of the sorting. */
             const written = (w: SortWrite | null): SortWrite | null => { if (w && !frames) delete w.sort; return w; };
             const writes = picked.flatMap(x => {
-                const front = { row: x, w: written(sortWrite(x, choices.get(x.id), dropped.get(x.id))) };
+                const front = { row: x, w: written(sortWrite(x, choices.get(x.id), how === 'rejected' ? { regions: 'all' } : dropped.get(x.id))) };
                 const b = backOn(x) && !decided[x.back!.id] ? sortBackRow(x, s.rubSuffix, choices.get(x.id), dropped.get(x.id)) : null;
                 // A portrait needs the file in the tree, at its person.
                 const pid = portraitOn(x) ? x.portrait!.person : null;
@@ -2269,16 +2539,19 @@ export const materialSortMethods = uiModule({
                     if (Object.keys(rv).length) reverts[row.id] = rv;
                 } else refused++;
             }
-            for (const id of ok) if (!backIds.has(id)) { decided[id] = 'accepted'; selected.delete(id); }
+            for (const id of ok) if (!backIds.has(id)) { decided[id] = how; selected.delete(id); }
+            const sum = sortAcceptSum(picked.filter(x => ok.has(x.id)), id => choices.get(id), id => dropped.get(id));
+            if (how === 'accepted') for (const x of picked) if (ok.has(x.id)) framesOf.set(x.id, sortAcceptSum([x], id => choices.get(id), id => dropped.get(id)).frames);
             // Kept for good (K2): an edited acceptance is no match the research finds by itself (K1).
             tell([...ok].filter(id => !backIds.has(id) && picked.some(x => x.id === id)), 'accepted');
             const a = Object.values(decided).filter(d => d === 'accepted').length;
             const rj = Object.values(decided).filter(d => d === 'rejected').length;
-            const text = s.done(a, rj, unassigned.length);
+            const text = frames && how === 'accepted' && sum.frames ? `${s.undoSum(sum.files, sum.frames)}.` : s.done(a, rj, unassigned.length);
+            const stepText = frames && sum.frames ? s.undoSum(sum.files, sum.frames) : s.undoStep;
             const toast = refused ? `${text} ${s.notWritten(refused)}` : text;
             // What this acceptance wrote, taken back from its toast in one click: the research's part too (199).
             const undoAll = () => {
-                const back = picked.map(x => x.id).filter(id => decided[id] === 'accepted' && parseSortRevert(reverts[id]));
+                const back = picked.map(x => x.id).filter(id => decided[id] && parseSortRevert(reverts[id]));
                 return back.length ? { action: { label: strings.undo.undo, run: () => void revert(back) } } : {};
             };
             const treePart = (): void => {
@@ -2336,7 +2609,7 @@ export const materialSortMethods = uiModule({
             else {
                 if (inTree) {
                     DataManager.beginBatch();
-                    try { treePart(); } finally { DataManager.commitBatch(s.undoStep, true); }
+                    try { treePart(); } finally { DataManager.commitBatch(stepText, true); }
                 }
                 this.showToast(toast, TOAST_MS, { closable: true, kind: 'materials', ...(frames ? undoAll() : {}) });
             }
@@ -2385,7 +2658,7 @@ export const materialSortMethods = uiModule({
         /** A row taken back stands as its file is now: after a person's change meanwhile not what the acceptance found (199). */
         const rowNow = (id: string): void => {
             const items = this.materialSortItemMap(mc.treeId);
-            const row = withPortraits(sortRows(job, x => items.get(x) ?? byId.get(x) ?? null, chipOf)).find(x => x.id === id);
+            const row = rowsFrom(x => items.get(x) ?? byId.get(x) ?? null).find(x => x.id === id);
             if (!row) return;
             // Frames it has now are not those the proposal was made on: no frames of the proposal any more.
             const now = row.regions && (row.item?.file?.regionsVersion ?? '') !== row.regionsBase ? sortRowRefused(row, 'material.regions-changed') ?? row : row;
@@ -2485,17 +2758,11 @@ export const materialSortMethods = uiModule({
                 const cb = rowEl.querySelector<HTMLInputElement>('.msp-check');
                 if (cb) cb.checked = selected.has(id);
                 drawFoot();
-            } else if (key === 'a') { e.preventDefault(); focusId = all[i + 1]?.dataset.id ?? null; void accept([id]); }
-            else if (key === 'e') { e.preventDefault(); editing = id; draw(); }
+            } else if (key === 'a') { e.preventDefault(); void acceptRow(id); }
+            else if (key === 'e' && !regionsOnly) { e.preventDefault(); editing = id; draw(); }
             else if (key === 'r') {
                 e.preventDefault();
-                decided[id] = 'rejected';
-                selected.delete(id);
-                focusId = all[i + 1]?.dataset.id ?? all[i - 1]?.dataset.id ?? null;
-                remember();
-                tell([id], 'refused');
-                draw();
-                list.querySelector<HTMLElement>(`.msp-row[data-id="${CSS.escape(focusId ?? '')}"]`)?.focus();
+                reject(id);
             }
         });
         list.addEventListener('focusin', e => {
@@ -2515,7 +2782,7 @@ export const materialSortMethods = uiModule({
             unassigned.map(x => [x.id, x.item?.hidden ? x.item.hidden.reason ?? 'none' : ''])]);
         let drawnKey = '';
         const redraw = () => {
-            if (editing) return;
+            if (editing || zoomed) return;
             const fresh = this.materialSortItemMap(mc.treeId);
             for (const row of unassigned) row.item = fresh.get(row.id) ?? row.item;
             if (shownKey() === drawnKey) return;
@@ -2594,7 +2861,7 @@ export const materialSortMethods = uiModule({
                     more.hidden = false;
                 }
             }
-            if (editing) { drawRun(); return; }
+            if (editing || zoomed) { drawRun(); drawFoot(); return; }
             if (added.length && tab === 'proposals' && openBefore > 0) {
                 // The rows drawn stay as they are: the new ones join at the end.
                 for (const row of added.filter(x => sortRowProposes(x) && !decided[x.id])) list.appendChild(rowEl(row));
@@ -2612,7 +2879,7 @@ export const materialSortMethods = uiModule({
             }
             drawRun();
         };
-        proposalRun = absorb;
+        if (!regionsOnly) proposalRun = absorb;
 
         draw();
         list.querySelector<HTMLElement>('.msp-row')?.focus();

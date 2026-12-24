@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseSortJob, saveChunks, saveMaterials, saveItemSays, MATERIAL_SAVE_PHOTOS_MAX, type MaterialItem, type SaveItem, type SaveResult, type SortJob, type SortLink } from '../materials.js';
 import {
-    parseSortRevert, sortBackRow, sortJobPlain, sortJobsMerged, sortLinkKey, sortRegionSummary, sortRegionsAccepted, sortRevertItem, sortRevertOf,
+    parseSortRevert, sortAcceptSum, sortBackRow, sortDropRegion, sortRegionsRows, sortJobPlain, sortJobsMerged, sortLinkKey, sortRegionSummary, sortRegionsAccepted, sortRevertItem, sortRevertOf,
     sortRowFramesOnly, sortRowProposes, sortRowRefused, sortRows, sortWrite, sortWriteWhole, type SortChip, type SortRow,
 } from '../material-sort.js';
 
@@ -204,5 +204,62 @@ describe('the write of frames', () => {
         const big = Array.from({ length: 4 }, (_, i): SaveItem => ({ id: `I${i}`, regions: [{ id: 'r1', pad: 'x'.repeat(1_400_000) }], regionsBase: '' }));
         expect(saveChunks(big).map(c => c.length)).toEqual([2, 2]);
         expect(saveChunks(items.map(({ id }) => ({ id, title: 'x' }))).length).toBe(1);
+    });
+});
+
+describe('leaving a part of the proposal out (199 §4)', () => {
+    const none = () => undefined;
+
+    it('a frame off and back; all of them off one by one is the same as all at once', () => {
+        const r = rowOf(job([raw()]));
+        const one = sortDropRegion(r, undefined, 'r1');
+        expect(one).toEqual(new Set(['r1']));
+        expect(sortDropRegion(r, { regions: one }, 'r1')).toBeUndefined();
+        let all = one;
+        for (const id of ['r2', 'r3', 'r4', 'r5']) all = sortDropRegion(r, { regions: all }, id);
+        expect(all).toBe('all');
+        expect(sortDropRegion(r, { regions: 'all' }, 'r2')).toEqual(new Set(['r1', 'r3', 'r4', 'r5']));
+        expect(sortWrite(r, undefined, { regions: one })!.regions!.map(x => x.id)).toEqual(['r2', 'r3', 'r4', 'r5']);
+    });
+
+    it('title, date and kind off are not written; put back they are', () => {
+        const r = rowOf(job([raw({ kind: 'photo' })]));
+        const w = sortWrite(r, undefined, { title: true, date: true, kind: true })!;
+        expect([w.title, w.date, w.kind]).toEqual([undefined, undefined, undefined]);
+        expect(w.regions).toHaveLength(5);
+        expect(sortWrite(r, undefined, { title: undefined })).toEqual(sortWrite(r));
+    });
+
+    it('the footer counts what is written: a frame off, unsure ones, everything off', () => {
+        const r = rowOf(job([raw()]));
+        expect(sortAcceptSum([r], none, none)).toEqual({ files: 1, frames: 4, names: 2, unsure: 1, gone: false, photos: false });
+        expect(sortAcceptSum([r], none, () => ({ regions: new Set(['r1', 'r3']) }))).toEqual({ files: 1, frames: 3, names: 1, unsure: 0, gone: true, photos: false });
+        expect(sortAcceptSum([r], none, () => ({ regions: 'all' }))).toMatchObject({ files: 1, frames: 0, names: 0, unsure: 0, gone: true });
+        expect(sortAcceptSum([], none, none)).toEqual({ files: 0, frames: 0, names: 0, unsure: 0, gone: false, photos: false });
+    });
+});
+
+describe('frames to confirm outside a sorting (199 §4)', () => {
+    const kept = frame(8, { state: 'confirmed', by: 'user', personId: 'P0003', confidence: undefined });
+    const waiting = [frame(1, { suggestPersonId: 'P0001' }), frame(2, { confidence: 'low' }), kept];
+    const photo = (id: string, regions: unknown[], init: Partial<MaterialItem> = {}) => item(id, init, { regions, regionsVersion: 'abc' });
+
+    it('only photos with a proposal; not hidden ones, nor one looked for right now', () => {
+        const rows = sortRegionsRows([photo('I0001', waiting), photo('I0002', [kept]), photo('I0003', waiting, { hidden: { at: '' } as unknown as MaterialItem['hidden'] }), photo('I0004', waiting), item('I0005')],
+            i => i.file!.id === 'I0004');
+        expect(rows.map(r => r.id)).toEqual(['I0001']);
+        expect(rows[0].regions!.map(r => r.id)).toEqual(['r1', 'r2']);
+        expect(sortRowFramesOnly(rows[0])).toBe(true);
+    });
+
+    it('the write keeps what is confirmed on the photo, also with every proposal turned down', () => {
+        const [r] = sortRegionsRows([photo('I0001', waiting)], () => false);
+        const w = sortWrite(r)!;
+        expect(w.regionsBase).toBe('abc');
+        expect(w.regions!.map(x => [x.id, x.state])).toEqual([['r8', 'confirmed'], ['r1', 'confirmed'], ['r2', 'proposal']]);
+        // The archive does not say how sure the name is: it is not written.
+        expect(w.regions![1].personId).toBeUndefined();
+        expect(sortWrite(r, undefined, { regions: 'all' })!.regions!.map(x => x.id)).toEqual(['r8']);
+        expect(sortAcceptSum([r], () => undefined, () => undefined)).toEqual({ files: 1, frames: 1, names: 0, unsure: 1, gone: false, photos: true });
     });
 });

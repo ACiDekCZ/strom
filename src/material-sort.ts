@@ -310,9 +310,10 @@ export function sortNext(items: readonly MaterialItem[], opts: SortNextOpts): So
  * B the agent works and nothing waits, C it works and proposals wait,
  * D proposals wait and nothing works, E the proposal closed (or all of it
  * handled) and files are left (Sort the next…), F nothing is left (said a
- * moment after a proposal closes). null: no strip.
+ * moment after a proposal closes), G nothing of a sorting to say but frames
+ * proposed on photos wait to be confirmed (199). null: no strip.
  */
-export type SortStripState = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export type SortStripState = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 
 export function sortStripState(input: {
     /** A sorting is remembered for the tree (not ended without a proposal). */
@@ -327,6 +328,8 @@ export function sortStripState(input: {
     next: number;
     /** The files the agent left unassigned that still lack a title or a person (Go through by hand). */
     left?: number;
+    /** Photos with frames proposed outside a sorting's proposal, waiting to be confirmed (199). */
+    frames?: number;
 }): SortStripState | null {
     if (input.remembered) {
         if (input.running) return input.pending > 0 ? 'C' : 'B';
@@ -334,7 +337,7 @@ export function sortStripState(input: {
     }
     // F only when nothing is left at all: files the agent left unassigned keep E (Go through by hand).
     if (input.closed) return input.next > 0 || (input.left ?? 0) > 0 ? 'E' : 'F';
-    return input.next > 0 ? 'A' : null;
+    return input.next > 0 ? 'A' : (input.frames ?? 0) > 0 ? 'G' : null;
 }
 
 /** A proposal's rows counted (spec 102 §1, §5): waiting, accepted, rejected, unassigned. */
@@ -628,6 +631,8 @@ export interface SortRow {
     /** Frames of people and houses proposed on the photo (199) and the version of its frames they were made on. */
     regions?: SortRegion[];
     regionsBase?: string;
+    /** The photo's other frames (confirmed already), as the research has them: every write of the list carries them. */
+    regionsKept?: Record<string, unknown>[];
     /** A part of the photo could not be examined. */
     regionsPartial?: true;
     /** The sorting the row is of (sort-…), and the one of its back side. */
@@ -928,6 +933,77 @@ export function sortRegionsAccepted(row: SortRow, dropped?: SortDropped, choice:
     });
 }
 
+/** From this many heads up a row's preview says their number in place of the frames: they would cover the photo (199 §6). */
+export const ROW_FRAMES_MAX = 12;
+
+/** Whether anything of the row's proposal was taken off. */
+export function sortDroppedAny(d: SortDropped | undefined): boolean {
+    return !!d && !!(d.title || d.date || d.kind || d.back || d.portrait || d.links?.size || d.regions === 'all' || (d.regions && d.regions.size));
+}
+
+/** One frame taken off, or put back when it is off: what `SortDropped.regions` is then. */
+export function sortDropRegion(row: SortRow, d: SortDropped | undefined, id: string): SortDropped['regions'] {
+    const all = (row.regions ?? []).map(r => r.id);
+    const off = new Set(d?.regions === 'all' ? all : d?.regions ?? []);
+    if (off.has(id)) off.delete(id); else off.add(id);
+    return !off.size ? undefined : all.every(x => off.has(x)) ? 'all' : off;
+}
+
+/** What accepting all of these rows writes (the footer's sentence, 199 §5). */
+export interface SortAcceptSum {
+    files: number;
+    /** Frames confirmed, and those of them with a name. */
+    frames: number;
+    names: number;
+    /** Unsure frames: they stay proposals on their photos. */
+    unsure: number;
+    /** A part of a proposal was taken off. */
+    gone: boolean;
+    /** Nothing but frames is written. */
+    photos: boolean;
+}
+
+export function sortAcceptSum(rows: readonly SortRow[], choiceOf: (id: string) => SortChoice | undefined, droppedOf: (id: string) => SortDropped | undefined): SortAcceptSum {
+    const out: SortAcceptSum = { files: 0, frames: 0, names: 0, unsure: 0, gone: false, photos: rows.length > 0 };
+    for (const row of rows) {
+        const [choice, dropped] = [choiceOf(row.id), droppedOf(row.id)];
+        const w = sortWrite(row, choice, dropped);
+        if (w) out.files++;
+        if (row.back && !dropped?.back) out.files++;
+        if (w?.regions) {
+            const sum = sortRegionSummary(row, dropped, choice);
+            out.frames += sum.heads + sum.houses - sum.unsure;
+            out.names += sum.named;
+            out.unsure += sum.unsure;
+        }
+        out.gone ||= sortDroppedAny(dropped);
+        out.photos &&= sortRowFramesOnly(row);
+    }
+    return out;
+}
+
+/**
+ * The photos whose frames wait to be confirmed outside a sorting's proposal (199 §4): proposed after an upload or by
+ * finding on a single photo. A row of its frames alone; what is confirmed on the photo already goes along with every
+ * write. The archive does not say how sure a name is: such a name is only shown, never written.
+ */
+export function sortRegionsRows(items: readonly MaterialItem[], live: (item: MaterialItem) => boolean): SortRow[] {
+    return items.flatMap((item): SortRow[] => {
+        const f = item.file;
+        const all = f?.regions ?? [];
+        if (!f || item.hidden || live(item) || !all.some(r => r.state === 'proposal')) return [];
+        const regions = all.filter(r => r.state === 'proposal').map((r): SortRegion => ({
+            id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, kind: r.kind, ...(r.part ? { part: r.part } : {}), confidence: r.confidence ?? 'low',
+            ...(r.suggestPersonId ? { suggestPersonId: r.suggestPersonId } : {}), ...(r.suggestHouseId ? { suggestHouseId: r.suggestHouseId } : {}),
+            raw: { ...r },
+        }));
+        return [{
+            id: f.id, item, proposal: null, chips: [], regions, regionsBase: f.regionsVersion ?? '',
+            regionsKept: all.filter(r => r.state !== 'proposal').map(r => ({ ...r })),
+        }];
+    });
+}
+
 /** Refusals after which the row's frames cannot be accepted any more (material.regions-changed, material.not-image, material.sort). */
 const FRAMES_REFUSED: readonly string[] = ['material.regions-changed', 'material.not-image', 'material.sort'];
 
@@ -937,7 +1013,7 @@ const FRAMES_REFUSED: readonly string[] = ['material.regions-changed', 'material
  */
 export function sortRowRefused(row: SortRow, code: string): SortRow | null {
     if (!FRAMES_REFUSED.includes(code) || (!row.regions && !row.sort)) return null;
-    const { regions, regionsBase: _b, ...rest } = row;
+    const { regions, regionsBase: _b, regionsKept: _k, ...rest } = row;
     const out: SortRow = regions ? { ...rest, framesRefused: true } : rest;
     if (code === 'material.sort') { delete out.sort; delete out.backSort; }
     return out;
@@ -1033,7 +1109,7 @@ export function sortWrite(row: SortRow, choice: SortChoice = {}, dropped?: SortD
         if (c.kind === 'source' || !c.person || !plain) out.places.push({ ...c.place, by });
     }
     const regions = inResearch ? sortRegionsAccepted(row, dropped, choice) : null;
-    if (regions) { out.regions = regions; out.regionsBase = row.regionsBase ?? ''; }
+    if (regions) { out.regions = [...row.regionsKept ?? [], ...regions]; out.regionsBase = row.regionsBase ?? ''; }
     if (!out.title && !out.date && !out.kind && !out.places.length && !out.persons.length && !out.newSources.length && !sortWriteWhole(out)) return null;
     if (row.sort) out.sort = row.sort;
     return out;

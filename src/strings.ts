@@ -4082,6 +4082,45 @@ const stringsEN = {
             regBack: 'Put frames back',
             regRemoved: 'Frames removed',
             regPartial: 'Part of the photo could not be examined',
+            // Leaving parts of a proposal out and its photo enlarged in place (199 §4–§6).
+            putBack: 'Put back',
+            putBackOf: (what: string) => `Put back ${what}`,
+            removeTitle: 'Remove the title',
+            maybe: 'maybe',
+            sortedBefore: 'Sorted before · only frames are added',
+            notPhoto: 'Not a photo: no frames are looked for.',
+            zoomIn: (title: string) => `Enlarge: ${title}`,
+            zoomWhere: (i: number, n: number, title: string) => `Row ${i} of ${n} · ${title}`,
+            zoomBack: 'Back to the list',
+            zoomPrev: 'Previous row',
+            zoomNext: 'Next row',
+            zoomLess: 'Zoom out',
+            zoomMore: 'Zoom in',
+            onlyUnsure: 'Uncertain only',
+            regionWhere: (i: number, n: number, house: boolean) => `${house ? 'House' : 'Head'} ${i} of ${n}`,
+            regionIs: (r: { house: boolean; name?: string; maybe?: string; unsure: boolean; gone: boolean }) => [
+                r.name ?? (r.maybe ? `maybe ${r.maybe}` : 'unknown'), r.unsure ? 'uncertain' : '', r.gone ? 'removed' : '',
+            ].filter(Boolean),
+            regionAfter: (r: { name?: string; unsure: boolean; gone: boolean }): string => r.gone ? 'It will not be written.'
+                : r.unsure ? 'After accepting it stays on the photo as a proposal.' : r.name ? 'After accepting the frame is on the photo with the name.' : 'After accepting the frame is on the photo without a name.',
+            regionRemove: 'Remove frame',
+            regionKeep: 'Keep',
+            regionBack: 'Put frame back',
+            bigCount: (n: number) => nEn(n, 'head', 'heads'),
+            acceptSum: (files: number, frames: number, names: number, photos: boolean) => {
+                const parts = [photos ? nEn(files, 'photo', 'photos') : nEn(files, 'file', 'files'), frames ? nEn(frames, 'frame', 'frames') : '', names ? nEn(names, 'name', 'names') : ''].filter(Boolean);
+                return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]} will be written.`;
+            },
+            acceptLow: (n: number) => n === 1 ? '1 uncertain frame stays as a proposal on the photo.' : `${numEn(n)} uncertain frames stay as proposals on the photo.`,
+            acceptGone: 'Removed parts are not written.',
+            endTitleR: (a: number, r: number, f: number) => `Done · ${numEn(a)} accepted · ${numEn(r)} rejected · ${nEn(f, 'frame', 'frames')}`,
+            undoSum: (f: number, r: number) => `Accepting the agent’s proposal · ${nEn(f, 'file', 'files')}, ${nEn(r, 'frame', 'frames')}`,
+            noRegions: 'No heads or houses in the photos.',
+            // Frames proposed on photos outside a sorting (199 §4, the strip and its window).
+            regionsStrip: (n: number) => `Frames to confirm: ${nEn(n, 'photo', 'photos')}`,
+            regionsGo: 'Go through',
+            regionsTitle: 'Frames to confirm',
+            regionsSub: (n: number) => `${nEn(n, 'photo', 'photos')} · proposed after upload and by finding on single photos`,
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'What the agent does',
             whatData: 'Title, date, links',
@@ -21177,6 +21216,46 @@ const stringsCZ: StringsType = {
             regBack: 'Vrátit rámečky',
             regRemoved: 'Rámečky odebrány',
             regPartial: 'Část fotky se nepodařilo projít',
+            // Leaving parts of a proposal out and its photo enlarged in place (199 §4–§6).
+            putBack: 'Vrátit',
+            putBackOf: (what: string) => `Vrátit ${what}`,
+            removeTitle: 'Odebrat titulek',
+            maybe: 'možná',
+            sortedBefore: 'Roztříděno dřív · doplní se jen rámečky',
+            notPhoto: 'Soubor není fotka: rámečky se nehledají.',
+            zoomIn: (title: string) => `Zvětšit: ${title}`,
+            zoomWhere: (i: number, n: number, title: string) => `Řádek ${i} z ${n} · ${title}`,
+            zoomBack: 'Zpět na seznam',
+            zoomPrev: 'Předchozí řádek',
+            zoomNext: 'Další řádek',
+            zoomLess: 'Zmenšit',
+            zoomMore: 'Zvětšit',
+            onlyUnsure: 'Jen nejisté',
+            regionWhere: (i: number, n: number, house: boolean) => `${house ? 'Dům' : 'Hlava'} ${i} z ${n}`,
+            regionIs: (r: { house: boolean; name?: string; maybe?: string; unsure: boolean; gone: boolean }) => [
+                r.name ?? (r.maybe ? `možná ${r.maybe}` : r.house ? 'neurčený' : 'neurčená'), r.unsure ? (r.house ? 'nejistý' : 'nejistá') : '', r.gone ? (r.house ? 'odebraný' : 'odebraná') : '',
+            ].filter(Boolean),
+            regionAfter: (r: { name?: string; unsure: boolean; gone: boolean }): string => r.gone ? 'Nezapíše se.'
+                : r.unsure ? 'Po přijetí zůstane na fotce jako návrh.' : r.name ? 'Po přijetí bude rámeček na fotce se jménem.' : 'Po přijetí bude rámeček na fotce beze jména.',
+            regionRemove: 'Odebrat rámeček',
+            regionKeep: 'Ponechat',
+            regionBack: 'Vrátit rámeček',
+            bigCount: (n: number) => nCs(n, 'hlava', 'hlavy', 'hlav'),
+            acceptSum: (files: number, frames: number, names: number, photos: boolean) => {
+                const parts = [photos ? nCs(files, 'fotka', 'fotky', 'fotek') : nCs(files, 'soubor', 'soubory', 'souborů'),
+                    frames ? nCs(frames, 'rámeček', 'rámečky', 'rámečků') : '', names ? nCs(names, 'jméno', 'jména', 'jmen') : ''].filter(Boolean);
+                return `${plural('cs', files, 'Zapíše', 'Zapíšou', 'Zapíše')} se ${parts.join(', ')}.`;
+            },
+            acceptLow: (n: number) => `${nCs(n, 'nejistý rámeček zůstane', 'nejisté rámečky zůstanou', 'nejistých rámečků zůstane')} jako návrh na fotce.`,
+            acceptGone: 'Odebrané části se nezapíšou.',
+            endTitleR: (a: number, r: number, f: number) => `Hotovo · přijato ${numCs(a)} · odmítnuto ${numCs(r)} · rámečků ${numCs(f)}`,
+            undoSum: (f: number, r: number) => `Přijetí návrhu agenta · ${nCs(f, 'soubor', 'soubory', 'souborů')}, ${nCs(r, 'rámeček', 'rámečky', 'rámečků')}`,
+            noRegions: 'Na fotkách nejsou hlavy ani domy.',
+            // Frames proposed on photos outside a sorting (199 §4, the strip and its window).
+            regionsStrip: (n: number) => `Rámečky k potvrzení: ${nCs(n, 'fotka', 'fotky', 'fotek')}`,
+            regionsGo: 'Vyřídit',
+            regionsTitle: 'Rámečky k potvrzení',
+            regionsSub: (n: number) => `${nCs(n, 'fotka', 'fotky', 'fotek')} · navrženo po nahrání a hledáním na jednotlivých fotkách`,
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'Co má agent udělat',
             whatData: 'Titulek, datum, zařazení',
@@ -37810,6 +37889,45 @@ const stringsDE: StringsType = {
             regBack: 'Rahmen zurückholen',
             regRemoved: 'Rahmen entfernt',
             regPartial: 'Ein Teil des Fotos ließ sich nicht durchsehen',
+            // Leaving parts of a proposal out and its photo enlarged in place (199 §4–§6).
+            putBack: 'Zurückholen',
+            putBackOf: (what: string) => `${what} zurückholen`,
+            removeTitle: 'Titel entfernen',
+            maybe: 'vielleicht',
+            sortedBefore: 'Früher sortiert · nur Rahmen kommen hinzu',
+            notPhoto: 'Keine Fotodatei: Rahmen werden nicht gesucht.',
+            zoomIn: (title: string) => `Vergrößern: ${title}`,
+            zoomWhere: (i: number, n: number, title: string) => `Zeile ${i} von ${n} · ${title}`,
+            zoomBack: 'Zurück zur Liste',
+            zoomPrev: 'Vorherige Zeile',
+            zoomNext: 'Nächste Zeile',
+            zoomLess: 'Verkleinern',
+            zoomMore: 'Vergrößern',
+            onlyUnsure: 'Nur unsichere',
+            regionWhere: (i: number, n: number, house: boolean) => `${house ? 'Haus' : 'Kopf'} ${i} von ${n}`,
+            regionIs: (r: { house: boolean; name?: string; maybe?: string; unsure: boolean; gone: boolean }) => [
+                r.name ?? (r.maybe ? `vielleicht ${r.maybe}` : 'unbekannt'), r.unsure ? 'unsicher' : '', r.gone ? 'entfernt' : '',
+            ].filter(Boolean),
+            regionAfter: (r: { name?: string; unsure: boolean; gone: boolean }): string => r.gone ? 'Wird nicht geschrieben.'
+                : r.unsure ? 'Nach dem Annehmen bleibt er als Vorschlag am Foto.' : r.name ? 'Nach dem Annehmen steht der Rahmen mit dem Namen am Foto.' : 'Nach dem Annehmen steht der Rahmen ohne Namen am Foto.',
+            regionRemove: 'Rahmen entfernen',
+            regionKeep: 'Behalten',
+            regionBack: 'Rahmen zurückholen',
+            bigCount: (n: number) => nDe(n, 'Kopf', 'Köpfe'),
+            acceptSum: (files: number, frames: number, names: number, photos: boolean) => {
+                const parts = [photos ? nDe(files, 'Foto', 'Fotos') : nDe(files, 'Datei', 'Dateien'), frames ? `${numDe(frames)} Rahmen` : '', names ? nDe(names, 'Name', 'Namen') : ''].filter(Boolean);
+                return `Geschrieben ${files === 1 && parts.length === 1 ? 'wird' : 'werden'} ${parts.join(', ')}.`;
+            },
+            acceptLow: (n: number) => n === 1 ? '1 unsicherer Rahmen bleibt als Vorschlag am Foto.' : `${numDe(n)} unsichere Rahmen bleiben als Vorschlag am Foto.`,
+            acceptGone: 'Entfernte Teile werden nicht geschrieben.',
+            endTitleR: (a: number, r: number, f: number) => `Fertig · ${numDe(a)} angenommen · ${numDe(r)} abgelehnt · ${numDe(f)} Rahmen`,
+            undoSum: (f: number, r: number) => `Annahme des Agentenvorschlags · ${nDe(f, 'Datei', 'Dateien')}, ${numDe(r)} Rahmen`,
+            noRegions: 'Auf den Fotos sind keine Köpfe oder Häuser.',
+            // Frames proposed on photos outside a sorting (199 §4, the strip and its window).
+            regionsStrip: (n: number) => `Rahmen zu bestätigen: ${nDe(n, 'Foto', 'Fotos')}`,
+            regionsGo: 'Erledigen',
+            regionsTitle: 'Rahmen zu bestätigen',
+            regionsSub: (n: number) => `${nDe(n, 'Foto', 'Fotos')} · vorgeschlagen nach dem Hochladen und beim Suchen auf einzelnen Fotos`,
             // What the agent does, chosen in the dialog (199, material.sort.what).
             whatLegend: 'Was der Agent tut',
             whatData: 'Titel, Datum, Zuordnung',

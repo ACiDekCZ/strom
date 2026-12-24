@@ -1000,12 +1000,12 @@ export const materialsWindowMethods = uiModule({
         };
     },
 
-    /** The strip closed (×, states A and E): away while its state stays; the focus goes on to the files. */
+    /** The strip closed (×, states A, E and G): away while its state stays; the focus goes on to the files. */
     mwSortWholeClose(): void {
         const w = win;
         if (!w) return;
         const state = w.sortView?.state;
-        w.sortClosedState = state === 'A' || state === 'E' ? state : null;
+        w.sortClosedState = state === 'A' || state === 'E' || state === 'G' ? state : null;
         this.mwSortStrip();
         const next = w.canvas.querySelector<HTMLElement>('[tabindex="0"]') ?? w.overlay.querySelector<HTMLElement>('.mw-search');
         next?.focus();
