@@ -30,7 +30,7 @@ import { materialPersonLabel } from '../media-uses.js';
 import { MaterialActionCtx, MaterialRefusal, MaterialsContext, appendBreakable } from './materials-ui.js';
 import { uiModule } from './module.js';
 import { undoInToast, type ToastAction, type ToastWorkEnd } from './toast.js';
-import { setBusy } from './busy.js';
+import { isBusy, setBusy, setBusyLabel } from './busy.js';
 
 const TOAST_MS = 8000;
 const PICKER_ID = 'mdlg-assign-picker';
@@ -150,7 +150,11 @@ export function materialDialog(opts: {
             box.setAttribute('aria-busy', String(on));
             // The working state on the button (B81–B84): locked at once, its words after 120 ms, a second click
             // goes nowhere.
-            foot.querySelectorAll<HTMLButtonElement>('.mdlg-btn.is-primary, .mdlg-btn.is-danger').forEach(b => setBusy(b, on, { label }));
+            foot.querySelectorAll<HTMLButtonElement>('.mdlg-btn.is-primary, .mdlg-btn.is-danger').forEach(b => {
+                // Already at work: only its words change (Saving 5 of 18…).
+                if (on && isBusy(b)) setBusyLabel(b, label);
+                else setBusy(b, on, { label });
+            });
         },
         close() {
             if (closed) return;

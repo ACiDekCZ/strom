@@ -1882,7 +1882,14 @@ export const materialSortMethods = uiModule({
             if (f && list.contains(document.activeElement)) f.focus();
         };
 
+        /** An acceptance is being written (minutes, with a research at work): another one waits for its end. */
+        let accepting = false;
         const accept = async (ids: string[]) => {
+            if (accepting) return;
+            accepting = true;
+            try { await acceptNow(ids); } finally { accepting = false; }
+        };
+        const acceptNow = async (ids: string[]) => {
             const picked = ids.map(id => assigned.find(x => x.id === id)).filter((x): x is SortRow => !!x && !decided[x.id]);
             if (!picked.length) return;
             // A back side is written with its front, as a row of its own (§10); it is never decided by itself.
@@ -1939,9 +1946,18 @@ export const materialSortMethods = uiModule({
                 }
                 return true;
             };
-            dialog.busy(true);
+            // Files are written one after another: how far it is, a back side with its front (Saving 5 of 18…).
+            const toWrite = new Set(writes.filter(x => x.w && !backIds.has(x.row.id)
+                && (x.w.mediaId ? x.w.researchId && now?.base && now.caps.bridgeUp : x.w.fileId)).map(x => x.row.id));
+            let at = 0;
+            const saving = (id?: string) => {
+                if (id && toWrite.has(id)) at++;
+                dialog.busy(true, toWrite.size > 1 ? strings.live.bulkSaving(Math.max(at, 1), toWrite.size) : strings.busy.saving);
+            };
+            saving();
             for (const { row, w } of writes) {
                 if (!w || w.mediaId || !w.fileId) continue;
+                saving(row.id);
                 if (!now?.base || !now.caps.bridgeUp) { refused++; continue; }
                 const rv: SortRevert = {};
                 let good = await bridgeWrite(row, w, w.fileId, rv);
@@ -1964,6 +1980,7 @@ export const materialSortMethods = uiModule({
             const bridged = new Map<string, SortRevert>();
             for (const { row, w } of writes) {
                 if (!w?.mediaId || !w.researchId || !now?.base || !now.caps.bridgeUp) continue;
+                saving(row.id);
                 const rv: SortRevert = {};
                 if (await bridgeWrite(row, w, w.researchId, rv)) bridged.set(row.id, rv);
             }

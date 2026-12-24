@@ -414,6 +414,42 @@ test.describe('Sort with the agent', () => {
         expect(material.sorts).toHaveLength(1);
     });
 
+    test('several proposals accepted at once: the button says how many files are written so far (1224)', async ({ page }) => {
+        const material = await setup(page, { proposals: [
+            { id: 'I0001', title: 'Wedding 1924', links: [{ type: 'person', ref: 'P0001' }], sure: 'high' },
+            { id: 'I0002', title: 'The well', links: [{ type: 'person', ref: 'P0002' }], sure: 'high' },
+        ] });
+        await openWindow(page);
+        await strip(page).locator('[data-sort="sort"]').click();
+        await sortDialog(page).locator('.mdlg-sort-go').click();
+        await strip(page).locator('[data-sort="open"]').click();
+        // The research answers when told: every write waits.
+        const held: Array<() => void> = [];
+        let hold = true;
+        await page.route(/\/material\/(edit|assign)(\?|$)/, async (route) => {
+            if (hold && route.request().method() === 'POST') await new Promise<void>(go => held.push(go));
+            await route.fallback();
+        });
+        const all = proposal(page).locator('.msp-accept-all');
+        await all.click();
+        await expect(all).toContainText('Saving 1 of 2…');
+        await expect.poll(() => held.length).toBe(1);
+        // Another acceptance meanwhile writes nothing more.
+        await proposal(page).locator('.msp-row[data-id="I0002"] .msp-accept').click();
+        // The first file's people too, still the first of two.
+        held.shift()!();
+        await expect.poll(() => held.length).toBe(1);
+        await expect(all).toContainText('Saving 1 of 2…');
+        held.shift()!();
+        await expect(all).toContainText('Saving 2 of 2…');
+        hold = false;
+        await expect.poll(() => held.length).toBe(1);
+        held.shift()!();
+        await expect(proposal(page).locator('.msp-tab[data-tab="done"]')).toContainText('2');
+        expect(material.edits!.map(e => e.ids)).toEqual([['I0001']]);
+        expect(material.assigns!.map(a => a.files)).toEqual([['I0001'], ['I0002']]);
+    });
+
     test('material outside the tree: an event, a known and a research source the tree lacks go into the tree; Undo takes them out', async ({ page }) => {
         let fb!: FakeBridge;
         const material = await setup(page, {
