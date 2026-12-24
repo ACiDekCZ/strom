@@ -12,7 +12,8 @@ import { DataManager } from '../data.js';
 import { MaterialKind } from '../types.js';
 import { strings } from '../strings.js';
 import {
-    MaterialItem, EditRequest, EditAnswer, MaterialResult, editMaterial, mergeIntoCache,
+    MaterialItem, EditRequest, EditAnswer, MaterialResult, editMaterial, mergeIntoCache, MaterialError, SaveItem, SaveResult, planSaves, noteSave, saveMaterials,
+    type MaterialFile,
     materialDateForInput, materialDateFromInput,
 } from '../materials.js';
 import { button, materialDialog } from './material-actions-ui.js';
@@ -285,6 +286,29 @@ export const materialDetailsMethods = uiModule({
             await mergeIntoCache(mc.treeId, res.value.files, res.value.people);
         }
         return res;
+    },
+
+    /**
+     * Many files' details and people in one write (`material.save`, 1224): what came of each file (a write refused or
+     * left without an answer: its error for every file of it) and the files as the research has them now. A file at most once.
+     */
+    async writeMaterialSave(mc: MaterialsContext, items: readonly SaveItem[]): Promise<{ results: Map<string, SaveResult | { id: string; ok: false; error: MaterialError }>; files: MaterialFile[] }> {
+        const results = new Map<string, SaveResult | { id: string; ok: false; error: MaterialError }>();
+        const files: MaterialFile[] = [];
+        for (const save of planSaves(mc.researchId, items)) {
+            const before = await this.researchHeadBeforeWrite(mc.researchId);
+            const res = await saveMaterials(mc.base!, save.op, save.items);
+            noteSave(mc.researchId, save, res.ok ? null : res.error);
+            if (!res.ok) {
+                for (const i of save.items) results.set(i.id, { id: i.id, ok: false, error: res.error });
+                continue;
+            }
+            for (const r of res.value.results) results.set(r.id, r);
+            files.push(...res.value.files);
+            this.researchTakeOwnWriteHead(mc.researchId, before, res.value.head, res.value.parent);
+            await mergeIntoCache(mc.treeId, res.value.files, res.value.people);
+        }
+        return { results, files };
     },
 
     /** The edit's Undo working in its toast: "Undone." there, or the refusal (its own toast when it needs a way on). */

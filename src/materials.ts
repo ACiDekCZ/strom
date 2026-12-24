@@ -37,6 +37,8 @@ export const MATERIAL_THUMB_KINDS_FEATURE = 'material.thumb.kinds';
 export const MATERIAL_USES_FEATURE = 'material.uses';
 /** `POST /material/edit {ids, title?, kind?, date?}`: a file's title, kind and date (Strom Research 1.35, spec 102); `noSort?` with `material.noSort`. */
 export const MATERIAL_EDIT_FEATURE = 'material.edit';
+/** `POST /material/save {op, items}`: many files' details and people in one write, each item whole or not at all (1224). */
+export const MATERIAL_SAVE_FEATURE = 'material.save';
 /** `POST /material/sort`: the research's agent proposes titles and places for files (only a research with an agent). */
 export const MATERIAL_SORT_FEATURE = 'material.sort';
 /** `uses.of` on `/material` and `of` on `GET /material/<I…>/uses`: the sources whose file a file is (spec 102 K1.14, research 1.35). */
@@ -931,6 +933,11 @@ export function matEdit(env: MaterialEnv): boolean {
     return matList(env) && has(env, MATERIAL_EDIT_FEATURE);
 }
 
+/** The research writes many files' details and people at once (`material.save`, 1224). */
+export function matSave(env: MaterialEnv): boolean {
+    return matEdit(env) && matAssign(env) && has(env, MATERIAL_SAVE_FEATURE);
+}
+
 /** The research's agent sorts files (`material.sort`; never an archive or a research waiting for its agent). */
 export function matSort(env: MaterialEnv): boolean {
     // Not on a device of the home network (spec 094 §6): the agent works on the computer with the research.
@@ -1026,6 +1033,8 @@ export interface MaterialCaps {
     decided?: boolean;
     /** The research keeps a file's Don't sort (`material.noSort`, 1216); absent: this browser keeps it. */
     noSort?: boolean;
+    /** The research writes many files' details and people at once (`material.save`, 1224); absent: one file after another. */
+    save?: boolean;
     /** The research deletes a file for good (`material.delete`). */
     delete: boolean;
     /** The research lists its family tree files and deletes them with their source (`material.trees`, spec 117 §5). */
@@ -1050,6 +1059,7 @@ export function materialCaps(env: MaterialEnv & { openLinks?: boolean }): Materi
     if (matDecided(env)) caps.decided = true;
     if (matHouses(env)) caps.houses = true;
     if (matNoSort(env)) caps.noSort = true;
+    if (matSave(env)) caps.save = true;
     if (matRegions(env)) caps.regions = true;
     if (env.openLinks !== undefined) caps.openLinks = env.openLinks;
     return caps;
@@ -1326,6 +1336,8 @@ const CODE_KINDS: Record<string, MaterialErrorKind> = {
     'material.readonly': 'readonly',
     'material.busy': 'busy',
     'material.body': 'body',
+    // The same write's id with another content (`material.save`): never a busy research to ask again.
+    'material.op': 'body',
     'material.query': 'query',
     'media.gone': 'gone',
     'thumb.type': 'type',
@@ -1679,6 +1691,133 @@ export async function editMaterial(base: string, req: EditRequest, opts: BridgeO
         return { ok: true, value: { files: parseFiles(b.files), people: parsePeople(b.people), was: parseWas(b.was), head: isResearchHead(b.head) ?? '', parent: isResearchHead(b.parent) ?? '' } };
     }
     return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
+}
+
+// ==================== MANY FILES IN ONE WRITE (`material.save`, 1224) ====================
+
+/** The most files one `POST /material/save` takes. */
+export const MATERIAL_SAVE_MAX = 500;
+/** Waits before the same write is sent again after a lost connection (the research answers what it did the first time). */
+export const LOST_RETRY_DELAYS_MS = [1000, 3000] as const;
+
+/** One file's part of the write: a field left out stays, '' clears it. */
+export interface SaveItem {
+    id: string;
+    title?: string;
+    kind?: MaterialKind | '';
+    date?: string;
+    add?: string[];
+    remove?: string[];
+}
+
+/** What came of one file: written whole (`was`, `added`, `removed` undo it), or nothing of it and why. */
+export type SaveResult =
+    | { id: string; ok: true; changed: boolean; was: EditWas[string]; added: string[]; removed: string[] }
+    | { id: string; ok: false; code: string; said?: string; params?: Record<string, unknown> };
+
+/** The answer to `POST /material/save`: a result for every file sent, in the order sent. */
+export interface SaveAnswer {
+    results: SaveResult[];
+    files: MaterialFile[];
+    people: Record<string, string>;
+    head: string;
+    parent: string;
+}
+
+/** Whether a file's part says anything to write. */
+export function saveItemSays(item: SaveItem): boolean {
+    return item.title !== undefined || item.kind !== undefined || item.date !== undefined || !!item.add?.length || !!item.remove?.length;
+}
+
+/** The files cut into writes: at most MATERIAL_SAVE_MAX each, a file at most once in one. */
+export function saveChunks(items: readonly SaveItem[], max: number = MATERIAL_SAVE_MAX): SaveItem[][] {
+    const out: SaveItem[][] = [];
+    for (const item of items) {
+        const to = out.find(c => c.length < max && !c.some(x => x.id === item.id));
+        if (to) to.push(item); else out.push([item]);
+    }
+    return out;
+}
+
+function parseSaveResult(raw: unknown, id: string): SaveResult {
+    const o = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+    const refs = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(p => { const r = researchPersonRef(p); return r ? [r] : []; }) : [];
+    if (o.ok === true) {
+        return { id, ok: true, changed: o.changed !== false, was: parseWas({ [id]: o.was })[id] ?? {}, added: refs(o.added), removed: refs(o.removed) };
+    }
+    const said = cleanText(o.error, 400);
+    const code = typeof o.code === 'string' ? o.code.slice(0, 80) : '';
+    return { id, ok: false, code, ...(said && said !== code ? { said } : {}),
+        ...(o.params && typeof o.params === 'object' ? { params: o.params as Record<string, unknown> } : {}) };
+}
+
+/**
+ * Many files' details and people in one write (`POST /material/save`). `op`: the write's own id (a UUID); a lost
+ * connection sends the very same write again, so nothing is written twice and what undoes it is not lost. An answer
+ * that says nothing of a file sent counts as not written.
+ */
+export async function saveMaterials(base: string, op: string, items: readonly SaveItem[], opts: BridgeOptions = {}): Promise<MaterialResult<SaveAnswer>> {
+    if (!op || !items.length || items.length > MATERIAL_SAVE_MAX || new Set(items.map(i => i.id)).size !== items.length) return bodyError();
+    if (!items.every(i => FILE_ID.test(i.id) && saveItemSays(i) && [...(i.add ?? []), ...(i.remove ?? [])].every(p => researchPersonRef(p) === p))) return bodyError();
+    const init = postInit({ op, items: items.map(i => ({
+        id: i.id,
+        ...(i.title !== undefined ? { title: i.title } : {}), ...(i.kind !== undefined ? { kind: i.kind } : {}), ...(i.date !== undefined ? { date: i.date } : {}),
+        ...(i.add?.length ? { add: i.add } : {}), ...(i.remove?.length ? { remove: i.remove } : {}),
+    })) });
+    const sleep = opts.sleep ?? ((ms: number) => defaultSleep(ms, opts.signal));
+    // Hundreds of files take longer than one.
+    const own: BridgeOptions = { ...opts, timeoutMs: opts.timeoutMs ?? materialTimeoutMs() * 4 };
+    let answer: RawAnswer | MaterialError;
+    for (let lost = 0; ; lost++) {
+        answer = await withBusyRetry(withAppVersion(`${base}/material/save`), init, own, false,
+            a => (a.body as { code?: unknown } | null)?.code !== 'material.op');
+        if (!('kind' in answer) || answer.kind !== 'down' || lost >= LOST_RETRY_DELAYS_MS.length) break;
+        await sleep(LOST_RETRY_DELAYS_MS[lost]);
+        if (opts.signal?.aborted) return { ok: false, error: { kind: 'aborted', status: 0 } };
+    }
+    if ('kind' in answer) return { ok: false, error: answer };
+    const b = answer.body && typeof answer.body === 'object' ? answer.body as Record<string, unknown> : null;
+    if (answer.status === 200 && b && Array.isArray(b.results)) {
+        const by = new Map((b.results as unknown[]).map(r => [(r as { id?: unknown } | null)?.id, r]));
+        return { ok: true, value: {
+            results: items.map(i => parseSaveResult(by.get(i.id), i.id)), files: parseFiles(b.files), people: parsePeople(b.people),
+            head: isResearchHead(b.head) ?? '', parent: isResearchHead(b.parent) ?? '',
+        } };
+    }
+    return { ok: false, error: materialErrorOf(answer.status, answer.body, answer.retryAfter) };
+}
+
+/** Writes whose answer never came (by research): the same files again go with the same id, for less than the day the research keeps its answers. */
+interface UnansweredSave { op: string; items: SaveItem[]; at: number }
+const UNANSWERED_KEEP_MS = 23 * 60 * 60 * 1000;
+const unanswered = new Map<string, UnansweredSave[]>();
+
+/** A new write's id (a UUID also where the browser has no `randomUUID`: an app not on https). */
+function newSaveOp(): string {
+    const c = (globalThis as { crypto?: Crypto }).crypto;
+    if (c?.randomUUID) return c.randomUUID();
+    const hex = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
+}
+
+/** The writes for these files: one left without an answer again as it was (its id), the rest new ones. */
+export function planSaves(researchId: string, items: readonly SaveItem[], now: number = Date.now()): UnansweredSave[] {
+    const same = (a: SaveItem, b: SaveItem) => JSON.stringify(a) === JSON.stringify(b);
+    let rest = [...items];
+    const again: UnansweredSave[] = [];
+    for (const u of (unanswered.get(researchId) ?? []).filter(x => now - x.at < UNANSWERED_KEEP_MS)) {
+        if (!u.items.every(i => rest.some(r => same(r, i)))) continue;
+        again.push(u);
+        rest = rest.filter(r => !u.items.some(i => same(r, i)));
+    }
+    return [...again, ...saveChunks(rest).map(c => ({ op: newSaveOp(), items: c, at: now }))];
+}
+
+/** What came of a write: with no answer (or busy with it) it is remembered, else forgotten. */
+export function noteSave(researchId: string, save: UnansweredSave, error: MaterialError | null): void {
+    const rest = (unanswered.get(researchId) ?? []).filter(x => x.op !== save.op);
+    if (error && (error.kind === 'down' || error.kind === 'aborted' || error.kind === 'busy')) rest.push(save);
+    if (rest.length) unanswered.set(researchId, rest.slice(-20)); else unanswered.delete(researchId);
 }
 
 // ==================== FRAMES ON PICTURES (`material.regions`, spec 188) ====================

@@ -682,6 +682,29 @@ test.describe('the most agents at once (spec 126 U10 §5)', () => {
         await expect.poll(() => b.writes.filter(w => w.path === 'settings/runs').map(w => w.body)).toEqual([{ max: 4 }]);
     });
 
+    for (const width of [1440, 1024, 390]) {
+        test(`German at ${width}, light and dark: the raise and its command fit`, async ({ page }) => {
+            await followRuns(page, { features: [...RUN_FEATURES, 'run.limitLink'] });
+            await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+            await page.setViewportSize({ width, height: width > 640 ? 900 : 844 });
+            await openTreeSettings(page);
+            const more = settings(page).locator('dd[data-row="runs"] button').filter({ hasText: '+' }).first();
+            await more.click();
+            await more.click();
+            const row = settings(page).locator('dd[data-row="runs"]');
+            await expect(row.locator('#research-runs-raise')).toContainText('5');
+            await row.scrollIntoViewIfNeeded();
+            for (const scheme of ['light', 'dark'] as const) {
+                await page.emulateMedia({ colorScheme: scheme });
+                expect(await row.evaluate(o => [o, ...o.querySelectorAll<HTMLElement>('*')]
+                    .filter(n => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0 && getComputedStyle(n).overflowX === 'visible' && getComputedStyle(n).display !== 'inline')
+                    .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`))).toEqual([]);
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+                if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/agentu-najednou-de-${width}-${scheme}.png` });
+            }
+        });
+    }
+
     test('with run.limitLink: the lowering refused or the connection lost puts the value back with its reason', async ({ page }) => {
         await followRuns(page, { features: [...RUN_FEATURES, 'run.limitLink'] });
         await openTreeSettings(page);

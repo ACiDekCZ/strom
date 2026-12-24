@@ -23,6 +23,7 @@ import {
     startMaterialSort, fetchMaterialSort, cancelMaterialSort, fetchMaterialSortRun, cancelMaterialSortRun, fetchMaterial, cachedMaterialList,
     decideMaterialSort, type SortDecision,
     type SortRunState,
+    type SaveItem, type SaveResult, saveItemSays,
     fileExt, mergeIntoCache, materialErrorText, materialKindLabel, isPortraitCandidate, materialType, researchPersonsOf,
 } from '../materials.js';
 import { overviewItems, nameWithoutYears } from '../materials-overview.js';
@@ -1613,13 +1614,18 @@ export const materialSortMethods = uiModule({
                     }
                 }
             }
+            // Not written in the research, and why; a back side's under its front (it has no row of its own).
+            for (const [id, name] of [[row.id, ''], [row.back?.id ?? '', row.back?.item.name ?? '']]) {
+                const why = id && editing !== row.id ? refusedWhy.get(id) : undefined;
+                if (why) main.appendChild(h('div', 'msp-why msp-refused', name ? `${name}: ${why}` : why));
+            }
             el.appendChild(main);
             const acts = h('div', 'msp-acts');
             if (tab === 'proposals' && editing !== row.id) {
                 acts.append(
                     button(s.accept, 'is-primary msp-accept', () => void accept([row.id])),
                     button(s.edit, 'msp-edit', () => { editing = row.id; focusId = row.id; draw(); }),
-                    button(s.reject, 'msp-reject', () => { decided[row.id] = 'rejected'; selected.delete(row.id); remember(); tell([row.id], 'refused'); draw(); }),
+                    button(s.reject, 'msp-reject', () => { decided[row.id] = 'rejected'; refusedWhy.delete(row.id); selected.delete(row.id); remember(); tell([row.id], 'refused'); draw(); }),
                 );
             } else if (tab === 'unassigned' && row.unrelated && item) {
                 const can = hideCan();
@@ -1889,6 +1895,19 @@ export const materialSortMethods = uiModule({
             accepting = true;
             try { await acceptNow(ids); } finally { accepting = false; }
         };
+        /** Why the research did not write a file's part of an acceptance (`material.save`, 1224): said at its row until it is tried again. */
+        const refusedWhy = new Map<string, string>();
+        const whyNot = (row: SortRow, res: Exclude<SaveResult, { ok: true }> | { error: MaterialError }): string => {
+            const agent = this.materialsContext()?.agent ?? mc.agent;
+            if ('error' in res) return res.error.kind === 'down' ? s.whyLost : materialErrorText(res.error, agent);
+            if (res.code === 'material.person') {
+                const id = typeof res.params?.id === 'string' ? res.params.id : '';
+                return s.whyPerson(row.chips.find(c => c.kind === 'person' && c.person === id)?.label ?? id);
+            }
+            if (res.code === 'material.date') return s.whyDate;
+            if (res.code === 'material.file') return materialErrorText({ kind: 'file', status: 404 }, agent);
+            return res.said ?? strings.materials.errGeneric;
+        };
         const acceptNow = async (ids: string[]) => {
             const picked = ids.map(id => assigned.find(x => x.id === id)).filter((x): x is SortRow => !!x && !decided[x.id]);
             if (!picked.length) return;
@@ -1906,6 +1925,7 @@ export const materialSortMethods = uiModule({
                 backIds.add(b.row.id);
                 return [front, { row: b.row, w: sortWrite(b.row, b.choice) }];
             });
+            for (const x of writes) refusedWhy.delete(x.row.id);
             const ok = new Set<string>(writes.filter(x => !x.w && !backIds.has(x.row.id)).map(x => x.row.id));
             const readOnly = DataManager.isReadOnly();
             const byOf = (row: SortRow): 'user' | 'agent' => choices.get(row.id)?.edit?.chips ? 'user' : 'agent';
@@ -1916,9 +1936,38 @@ export const materialSortMethods = uiModule({
             const staged: Array<{ row: SortRow; w: SortWrite; rv: SortRevert; id: string | null; record: Omit<Attachment, 'id' | 'places'> | null }> = [];
             /** The files as the research's answers to these writes have them: what their file of the tree takes (1128). */
             const answered = new Map<string, MaterialFile>();
+            // The research's part of all the rows in one write (`material.save`): each file whole or not at all.
+            const partOf = (row: SortRow, w: SortWrite | null): SaveItem | null => {
+                const id = w?.mediaId ? w.researchId : w?.fileId;
+                if (!w || !id) return null;
+                const has = row.item ? researchPersonsOf(row.item) : [];
+                const add = w.persons.filter(p => !has.includes(p));
+                const item: SaveItem = { id, ...(w.title ? { title: w.title.value } : {}), ...(w.kind ? { kind: w.kind.value } : {}),
+                    ...(w.date ? { date: w.date.value } : {}), ...(add.length ? { add } : {}) };
+                return saveItemSays(item) ? item : null;
+            };
+            let saved: Awaited<ReturnType<typeof this.writeMaterialSave>>['results'] | null = null;
+            if (now?.base && now.caps.bridgeUp && now.caps.save) {
+                const items = writes.flatMap(x => partOf(x.row, x.w) ?? []);
+                saved = new Map();
+                if (items.length) {
+                    dialog.busy(true, strings.busy.saving);
+                    const res = await this.writeMaterialSave(now, items);
+                    saved = res.results;
+                    for (const f of res.files) answered.set(f.id, f);
+                }
+            }
             /** The research's part of a row: its details (`/material/edit`) and people (`/material/assign`); `rv` gets what undoes it. */
             const bridgeWrite = async (row: SortRow, w: SortWrite, fileId: string, rv: SortRevert): Promise<boolean> => {
                 if (!now?.base || !now.caps.bridgeUp) return false;
+                if (saved) {
+                    const res = saved.get(fileId);
+                    if (!res) return true;
+                    if (!res.ok) { refusedWhy.set(row.id, whyNot(row, res)); return false; }
+                    if (Object.keys(res.was).length) rv.was = { ...res.was } as SortRevert['was'];
+                    if (res.added.length) rv.persons = res.added;
+                    return true;
+                }
                 const edit: EditRequest = { ids: [fileId] };
                 if (w.title) edit.title = w.title.value;
                 if (w.kind) edit.kind = w.kind.value;
@@ -1951,6 +2000,7 @@ export const materialSortMethods = uiModule({
                 && (x.w.mediaId ? x.w.researchId && now?.base && now.caps.bridgeUp : x.w.fileId)).map(x => x.row.id));
             let at = 0;
             const saving = (id?: string) => {
+                if (saved) return;
                 if (id && toWrite.has(id)) at++;
                 dialog.busy(true, toWrite.size > 1 ? strings.live.bulkSaving(Math.max(at, 1), toWrite.size) : strings.busy.saving);
             };
@@ -1983,6 +2033,8 @@ export const materialSortMethods = uiModule({
                 saving(row.id);
                 const rv: SortRevert = {};
                 if (await bridgeWrite(row, w, w.researchId, rv)) bridged.set(row.id, rv);
+                // Written in the tree all the same: the research gets it with the tree.
+                else if (!readOnly && DataManager.canEditMedia(w.mediaId)) refusedWhy.delete(row.id);
             }
             dialog.busy(false);
             const tree = writes.filter(x => x.w?.mediaId);
@@ -2080,14 +2132,17 @@ export const materialSortMethods = uiModule({
                 }
                 dialog.busy(true, strings.busy.reverting);
                 let good = true;
-                if (rv.was) {
+                if (now.caps.save) {
+                    const part: SaveItem = { id, ...(rv.was as Partial<SaveItem> | undefined), ...(rv.persons ? { remove: rv.persons } : {}) };
+                    good = (await this.writeMaterialSave(now, [part])).results.get(id)?.ok === true;
+                } else if (rv.was) {
                     const edit: EditRequest = { ids: [id] };
                     if (rv.was.title !== undefined) edit.title = rv.was.title;
                     if (rv.was.kind !== undefined) edit.kind = rv.was.kind as MaterialKind | '';
                     if (rv.was.date !== undefined) edit.date = rv.was.date;
                     good = (await this.writeMaterialEdit(now, edit)).ok;
                 }
-                if (good && rv.persons) good = (await this.writeAssign(now, { files: [id], remove: rv.persons })).ok;
+                if (good && rv.persons && !now.caps.save) good = (await this.writeAssign(now, { files: [id], remove: rv.persons })).ok;
                 dialog.busy(false);
                 if (!good) {
                     this.showToast(s.revertFailed, TOAST_MS, { closable: true, kind: 'materials' });

@@ -4023,6 +4023,9 @@ const stringsEN = {
             revertStep: 'Undoing an accepted proposal of the agent',
             reverted: 'The accepted proposal was undone.',
             revertFailed: 'The research did not take the undo; the file stays as accepted.',
+            whyPerson: (name: string) => `The research has no person ${name} (merged or removed). Nothing of this file is written.`,
+            whyDate: 'The research cannot read the date. Nothing of this file is written.',
+            whyLost: 'The connection to the research was lost before its answer. Accepting again finishes it; nothing is written twice.',
         },
         // Frames of people and houses on a photo (spec 188): viewing, marking, choosing who, the agent's proposals,
         // finding them, a portrait from a frame, the person's and house's pages, the edge cases.
@@ -20888,6 +20891,9 @@ const stringsCZ: StringsType = {
             revertStep: 'Vrácení přijatého návrhu agenta',
             reverted: 'Přijatý návrh je vrácený.',
             revertFailed: 'Výzkum vrácení nepřijal, soubor zůstává podle přijatého návrhu.',
+            whyPerson: (name: string) => `Osoba ${name} ve výzkumu chybí (sloučená nebo odebraná). Z tohoto souboru se nic nezapsalo.`,
+            whyDate: 'Výzkum datum nepřečetl. Z tohoto souboru se nic nezapsalo.',
+            whyLost: 'Spojení s výzkumem se ztratilo dřív, než přišla odpověď. Nové přijetí zápis dokončí, nic se nezapíše dvakrát.',
         },
         // Frames of people and houses on a photo (spec 188).
         regions: {
@@ -37296,6 +37302,9 @@ const stringsDE: StringsType = {
             revertStep: 'Angenommenen Vorschlag des Agenten zurücknehmen',
             reverted: 'Der angenommene Vorschlag ist zurückgenommen.',
             revertFailed: 'Die Forschung hat die Rücknahme nicht angenommen; die Datei bleibt wie angenommen.',
+            whyPerson: (name: string) => `Die Person ${name} fehlt in der Forschung (zusammengeführt oder entfernt). Von dieser Datei wurde nichts geschrieben.`,
+            whyDate: 'Die Forschung kann das Datum nicht lesen. Von dieser Datei wurde nichts geschrieben.',
+            whyLost: 'Die Verbindung zur Forschung brach vor der Antwort ab. Erneutes Annehmen schließt das Schreiben ab; nichts wird doppelt geschrieben.',
         },
         // Frames of people and houses on a photo (spec 188).
         regions: {

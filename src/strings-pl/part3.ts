@@ -885,6 +885,9 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             revertStep: 'Cofnięcie przyjętej propozycji agenta',
             reverted: 'Przyjęta propozycja została cofnięta.',
             revertFailed: 'Badanie nie przyjęło cofnięcia; plik zostaje zgodnie z przyjętą propozycją.',
+            whyPerson: (name: string) => `Osoby ${name} brak w badaniu (scalona lub usunięta). Z tego pliku nic nie zapisano.`,
+            whyDate: 'Badanie nie odczytało daty. Z tego pliku nic nie zapisano.',
+            whyLost: 'Połączenie z badaniem zostało utracone przed odpowiedzią. Ponowne przyjęcie dokończy zapis; nic nie zapisze się dwa razy.',
         },
         // Frames of people and houses on a photo (spec 188).
         regions: {

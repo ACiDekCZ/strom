@@ -2724,6 +2724,11 @@ export interface FakeMaterial {
     hides: Record<string, unknown>[];
     /** Every `POST /material/edit` body (only with the feature `material.edit`, spec 102 §2). */
     edits?: Record<string, unknown>[];
+    /** Every `POST /material/save` body (only with the feature `material.save`, 1224) and what each `op` was answered. */
+    saves?: Record<string, unknown>[];
+    saveOps?: Map<string, { items: string; body: Record<string, unknown> }>;
+    /** The next this many answers to `POST /material/save` are lost on the way (written, the connection drops). */
+    saveLost?: number;
     /** Every preview asked ("<sha>@<px>"). */
     thumbAsks: string[];
     /** The next this many requests to `/material*` answer 409 `material.busy`. */
@@ -2960,7 +2965,7 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
     const m = b.material;
     const rest = url.pathname.replace(/^\/[^/]+/, '');
     const sortPath = /^\/material\/sort(?:\/([^/]+)(\/cancel|\/decided)?)?$/.exec(rest);
-    if (!m || (!sortPath && !/^\/material(\/assign|\/hide|\/edit|\/delete|\/regions|\/regions\/find)?$/.test(rest))) return null;
+    if (!m || (!sortPath && !/^\/material(\/assign|\/hide|\/edit|\/save|\/delete|\/regions|\/regions\/find)?$/.test(rest))) return null;
     const features = b.features ?? [];
     const refusal = (status: number, code: string, params?: Record<string, unknown>) =>
         ({ status, body: { error: code, code, text: code, ...(params ? { params } : {}) } });
@@ -3280,6 +3285,48 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
             status: 200,
             body: { files: ids, deleted: ids, ...(retract.length ? { retracted: retract } : {}), impacts: list, ...(srcList ? { sourceImpacts: srcList } : {}), ...commitWrite(b) },
         };
+    }
+    if (rest === '/material/save') {
+        // Many files in one write (1224): each item whole or not at all, one commit, the same `op` answered as before.
+        if (!features.includes('material.save')) return { status: 404, body: '' };
+        (m.saves ??= []).push(body);
+        if ((m.busyTimes ?? 0) > 0) return busy();
+        if (m.readonly) return refusal(403, 'material.readonly');
+        type Item = { id: string; title?: string; kind?: string; date?: string; add?: string[]; remove?: string[] };
+        const items = body.items as Item[];
+        const fieldsOf = (i: Item) => (['title', 'kind', 'date'] as const).filter(k => i[k] !== undefined);
+        if (typeof body.op !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.op) || !Array.isArray(items) || !items.length || items.length > 500
+            || new Set(items.map(i => i.id)).size !== items.length
+            || !items.every(i => FILE_REF.test(i.id) && (fieldsOf(i).length || i.add?.length || i.remove?.length))) return refusal(400, 'material.body');
+        const said = JSON.stringify(items);
+        const before = (m.saveOps ??= new Map()).get(body.op);
+        if (before) return before.items === said ? { status: 200, body: { ...before.body, again: true } } : refusal(409, 'material.op');
+        const known = new Set([...Object.keys(m.people), ...(m.knownPersons ?? [])]);
+        const done: FakeMaterialFile[] = [];
+        const results = items.map((i): Record<string, unknown> => {
+            const no = (code: string, params: Record<string, unknown>) => ({ id: i.id, ok: false, code, error: `refused: ${code}`, params });
+            const f = m.files.find(x => x.id === i.id);
+            if (!f) return no('material.file', { id: i.id });
+            const unknown = [...(i.add ?? []), ...(i.remove ?? [])].find(p => !known.has(p));
+            if (unknown) return no('material.person', { id: unknown });
+            if (i.date && !/\d{3,4}/.test(i.date)) return no('material.date', { date: i.date });
+            const was: Record<string, string> = {};
+            for (const k of fieldsOf(i)) {
+                const old = (f[k] as string | undefined) ?? '';
+                if (old === i[k]) continue;
+                was[k] = old;
+                if (i[k]) (f as unknown as Record<string, string>)[k] = i[k]!; else delete f[k];
+            }
+            const added = (i.add ?? []).filter(p => !f.persons.includes(p));
+            const removed = (i.remove ?? []).filter(p => f.persons.includes(p));
+            f.persons = [...f.persons, ...added].filter(p => !removed.includes(p));
+            done.push(f);
+            return Object.keys(was).length || added.length || removed.length ? { id: i.id, ok: true, changed: true, was, added, removed } : { id: i.id, ok: true, changed: false };
+        });
+        const answer: Record<string, unknown> = { op: body.op, results, files: done.map(shown), people: peopleOf(done, []), kept: [], warnings: [],
+            ...(results.some(r => r.changed) ? commitWrite(b) : { head: b.head, parent: b.head }) };
+        m.saveOps.set(body.op, { items: said, body: answer });
+        return { status: 200, body: answer };
     }
     if (rest === '/material/edit') {
         (m.edits ??= []).push(body);
@@ -3748,6 +3795,10 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             await new Promise(resolve => setTimeout(resolve, b.material!.writeDelayMs));
         }
         const material = serveMaterial(b, method, url, route.request().postData());
+        if (material && (b.material?.saveLost ?? 0) > 0 && url.pathname.endsWith('/material/save')) {
+            b.material!.saveLost!--;
+            return route.abort();
+        }
         if (material && b.material?.regionsReplyDelayMs && method === 'POST' && url.pathname.endsWith('/material/regions')) {
             // Written already; the answer comes after the app may have given up on it (then it goes nowhere).
             await new Promise(resolve => setTimeout(resolve, b.material!.regionsReplyDelayMs));

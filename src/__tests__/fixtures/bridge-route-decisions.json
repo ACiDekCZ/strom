@@ -223,6 +223,7 @@
   {"method": "POST", "route": "material/assign", "body": {}, "device": "device"},
   {"method": "POST", "route": "material/hide", "body": {}, "device": "device"},
   {"method": "POST", "route": "material/edit", "body": {}, "device": "device"},
+  {"method": "POST", "route": "material/save", "body": {}, "device": "device"},
   {"method": "POST", "route": "material/regions", "body": {}, "device": "device"},
   {"method": "POST", "route": "material/regions/find", "body": {}, "device": "device"},
   {"method": "POST", "route": "material/delete", "body": {"dryRun": true}, "device": "device"},
