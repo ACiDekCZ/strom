@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { openApp, seedTree, type SeedPerson } from './helpers.js';
 import { readXlsx } from '../src/__tests__/helpers/xlsx-read.js';
@@ -41,6 +41,17 @@ function csvRows(path: string): string[][] {
     return text.slice(1).split('\r\n').filter(Boolean).slice(1).map(l => l.split(';'));
 }
 
+/** "The output includes N living people" starts and ends where the sentence above it does. */
+async function countLineAligned(panel: Locator): Promise<void> {
+    await expect(panel.locator('.pv-count')).toBeVisible();
+    const pads = await panel.evaluate(el => ['.pv-desc', '.pv-count'].map(sel => {
+        const s = getComputedStyle(el.querySelector(sel)!);
+        return `${s.paddingLeft} ${s.paddingRight}`;
+    }));
+    expect(pads[0]).not.toBe('0px 0px');
+    expect(pads[1]).toBe(pads[0]);
+}
+
 test.describe('desktop (1440)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -59,6 +70,7 @@ test.describe('desktop (1440)', () => {
         const modes = panel.locator('.pv [data-pv-mode]');
         await expect(modes).toHaveText(['○Full details', '●Initials + birth year', '○Surname only', '○Hide names', '○Leave out the living']);
         await expect(panel.locator('.pv .pv-origin')).toBeVisible();
+        await countLineAligned(panel);
         await expect(panel.locator('.tv-xwhat')).toContainText('Living people: name as protected, other columns empty.');
         const [prot] = await Promise.all([
             page.waitForEvent('download'),
@@ -176,6 +188,7 @@ test.describe('phone (390)', () => {
             expect(box!.x + box!.width).toBeLessThanOrEqual(390);
         }
         expect(await xs.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await countLineAligned(xs);
         await rows.nth(1).tap();
         await expect(rows.nth(1)).toHaveAttribute('aria-checked', 'true');
         const [download] = await Promise.all([
