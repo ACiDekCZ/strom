@@ -93,6 +93,7 @@ import { researchWrittenList, isRemovedNw } from './research-changes-ui.js';
 import { liveSession, fetchWithTimeout, readStatusPart, readResearchTreeFile, postSync, readTree, researchGedcom, researchGedcomWithImages, researchReachable, researchDevice } from './research-ui.js';
 import { overviewChanged } from '../windows/overview-window.js';
 import type { RunChoices } from '../run-choices.js';
+import type { SecondReader } from '../second-reader.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
@@ -775,6 +776,14 @@ export const researchSyncMethods = uiModule({
         }
         const rt = runtime.get(researchId);
         if (rt?.status?.work) runtime.set(researchId, { ...rt, status: { ...rt.status, work: { ...rt.status.work, choices } } });
+    },
+
+    /** `POST /settings/second-reader` written (spec 193): the research's answer in the last status until the next one says it. */
+    noteSecondReader(researchId: string, secondReader: SecondReader): void {
+        const s = liveSession();
+        if (s?.researchId === researchId && s.work) s.work = { ...s.work, secondReader };
+        const rt = runtime.get(researchId);
+        if (rt?.status?.work) runtime.set(researchId, { ...rt, status: { ...rt.status, work: { ...rt.status.work, secondReader } } });
     },
 
     /** The research's version as its bridge said it in this page ('' = not asked yet, or not said). */

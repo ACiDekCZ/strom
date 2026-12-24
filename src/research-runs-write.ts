@@ -7,6 +7,7 @@
 
 import { LiveRunLimits, LiveRunWire, researchRunRef, sanitizeRunLimits, sanitizeRuns } from './research-link.js';
 import { BridgeWriteResult, bridgeWriteNotSent, researchBridgeWrite } from './research-directions-write.js';
+import { sanitizeSecondReader, secondReaderBody, type SecondReader, type SecondReaderChange } from './second-reader.js';
 import { agentDefaultBody, sanitizeRunChoices, type AgentDefaultChange, type RunChoices } from './run-choices.js';
 
 /** The fewest and the most "most runs at once" the app writes (the research's `cap` may lower the most). */
@@ -64,4 +65,17 @@ export function postAgentDefault(base: string, change: AgentDefaultChange): Prom
         const work = r.work && typeof r.work === 'object' && !Array.isArray(r.work) ? r.work as Record<string, unknown> : null;
         return { choices: sanitizeRunChoices(work?.choices) };
     });
+}
+
+/**
+ * Write the second reader of the scans (`settings.secondReader`, spec 193 V2): only what changes, for all trees on
+ * this computer (`all`) or this tree (`tree`); an agent alone brings its own model and effort. The research answers
+ * its setting as `/status` says it. Refused: 400 `settings.second.reader` (turned on without a reader), 400
+ * `settings.second.with`, 403 `settings.second.raise` (a phone turns it only off), 409 `settings.second.ready`
+ * (`why`), 409 `settings.second.archive`, 503 `research.busy`.
+ */
+export function postSecondReader(base: string, change: SecondReaderChange): Promise<BridgeWriteResult<{ secondReader: SecondReader | null }>> {
+    const body = secondReaderBody(change);
+    if (!body) return Promise.resolve(bridgeWriteNotSent());
+    return researchBridgeWrite(base, 'POST', 'settings/second-reader', body, r => ({ secondReader: sanitizeSecondReader(r.secondReader) }));
 }

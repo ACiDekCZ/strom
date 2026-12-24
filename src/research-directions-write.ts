@@ -106,12 +106,12 @@ export function directionRefusal(status: number, body: unknown, retryAfter?: str
             const state = typeof e?.state === 'string' && DIRECTION_STATES.includes(e.state) ? e.state as LiveDirection['state'] : null;
             return { ...out('exists'), ...(id && state ? { existing: { id, name: name || id, state } } : {}) };
         }
-        if (errorCode === 'settings.agent.ready') {
+        if (errorCode === 'settings.agent.ready' || errorCode === 'settings.second.ready') {
             const why = typeof r.why === 'string' && /^[a-z][a-z0-9.-]{0,40}$/.test(r.why) ? r.why : 'other';
             const resets = cleanText(r.resets, 40);
             return { ...out('conflict'), agentWhy: { why, resets: Number.isFinite(Date.parse(resets)) ? resets : '' } };
         }
-        return out(errorCode === 'directions.archive' || errorCode === 'settings.agent.archive' ? 'archive' : 'conflict');
+        return out(errorCode === 'directions.archive' || errorCode === 'settings.agent.archive' || errorCode === 'settings.second.archive' ? 'archive' : 'conflict');
     }
     if (status === 423) return out('locked');
     if (status === 507) return out('full');

@@ -25,6 +25,7 @@ import { ReadAccepts, LiveRead, READ_FEATURE, sanitizeReadAccepts, sanitizeReads
 import { readAgainSaid, waitingProposalsSaid, type ReadSourceProposal, type ReadSourceState } from './research-read-task.js';
 import { READ_CHOICES_NOW_FEATURE, READ_CHOOSE_FEATURE, effortId, modelId } from './read-choices.js';
 import { RUN_CHOOSE_FEATURE, sanitizeRunChoices, type RunChoices } from './run-choices.js';
+import { SECOND_READER_FEATURE, sanitizeSecondReader, type SecondReader } from './second-reader.js';
 import { verifyStatusSaid, type LiveVerifyStatus } from './research-verify.js';
 import { parseHealthStatus, type HealthStatus } from './research-health-ai.js';
 import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits, withVerifyAsLoaded } from './verify.js';
@@ -6310,6 +6311,8 @@ export interface LiveWork {
     confirm?: 'ask' | 'no';
     /** The agents, models and efforts a run may take and the default (`run.choose`, spec 181); absent: no choice. */
     choices?: RunChoices;
+    /** The second reader of the scans (`settings.secondReader`, spec 193); absent: a research without it. */
+    secondReader?: SecondReader;
 }
 
 /** `/status.work`, checked; null when it is not one (no gate key, or minutes not a count). */
@@ -6323,7 +6326,11 @@ export function sanitizeLiveWork(value: unknown, features: readonly string[] | n
     const confirm = r.confirm === 'ask' || r.confirm === 'no' ? r.confirm : null;
     // spec 181: the offer only from a research that takes the choice (`run.choose`).
     const choices = features?.includes(RUN_CHOOSE_FEATURE) ? sanitizeRunChoices(r.choices) : null;
-    return { gate, ...(gateOff ? { gateOff: true as const } : {}), minutes: minutes ?? 0, ...(confirm ? { confirm } : {}), ...(choices ? { choices } : {}) };
+    const second = features?.includes(SECOND_READER_FEATURE) ? sanitizeSecondReader(r.secondReader) : null;
+    return {
+        gate, ...(gateOff ? { gateOff: true as const } : {}), minutes: minutes ?? 0, ...(confirm ? { confirm } : {}),
+        ...(choices ? { choices } : {}), ...(second ? { secondReader: second } : {}),
+    };
 }
 
 /** `/status.queueCounts`: tasks up next by direction and branch (absent = 0), all of them, set aside, and the order's print. */
@@ -7992,7 +7999,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...verifyStatusSaid(r, features),
         ...(features?.includes(STATUS_BUSY_FEATURE) && sanitizeBusy(r.busy) ? { busy: sanitizeBusy(r.busy)! } : {}),
         // `run.confirm` (spec 123 P2) reads `work.confirm` even from a research that would not say `work.link`.
-        ...((features?.includes(WORK_LINK_FEATURE) || features?.includes(RUN_CONFIRM_FEATURE)) && sanitizeLiveWork(r.work, features)
+        ...((features?.includes(WORK_LINK_FEATURE) || features?.includes(RUN_CONFIRM_FEATURE) || features?.includes(SECOND_READER_FEATURE)) && sanitizeLiveWork(r.work, features)
             ? { work: sanitizeLiveWork(r.work, features)! } : {}),
         ...(sanitizeResearchCaps(r.caps) ? { caps: sanitizeResearchCaps(r.caps)! } : {}),
         ...(features?.includes(OFF_LINE_BRANCHES_FEATURE) && sanitizeOffLine(r.offLine) ? { offLine: sanitizeOffLine(r.offLine)! } : {}),
