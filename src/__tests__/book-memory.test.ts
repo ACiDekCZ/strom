@@ -185,6 +185,16 @@ describe('book memory: per tree on this device', () => {
         expect(parseBookMemory('{"pages":{"families":"x"}}')).toBeNull();
     });
 
+    it('"Also private pictures" (spec 145 T15): remembered as chosen, off until switched on', () => {
+        const s = fakeStorage();
+        expect(pagesChoicesFromMemory(null).privatePictures).toBeUndefined();
+        saveBookMemory(s, 't', opts(), { output: 'pages', pages: { ...defaultPagesChoices(), privatePictures: true } });
+        expect(pagesChoicesFromMemory(loadBookMemory(s, 't')).privatePictures).toBe(true);
+        saveBookMemory(s, 't', opts(), { output: 'pages', pages: { ...defaultPagesChoices(), privatePictures: false } });
+        expect(pagesChoicesFromMemory(loadBookMemory(s, 't')).privatePictures).toBe(false);
+        expect(parseBookMemory('{"pages":{"houses":"none","privatePictures":1}}')!.pages!.privatePictures).toBeUndefined();
+    });
+
     it('1102 §4.4: an entry from before the person pages\' groups moves its sources and stories from "Includes" into the groups', () => {
         const old = parseBookMemory(JSON.stringify({ pages: { families: 'pages', clips: 'full', photos: 'full', include: { map: false, sources: false, stories: false } } }))!;
         expect(old.pages!.include).toEqual({ map: false, timelines: true });

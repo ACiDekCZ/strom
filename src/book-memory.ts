@@ -88,7 +88,7 @@ export interface PagesChoices {
     houses: PagesHouses;
     /** The house pages' stories with a living person in them (spec 145 T8); absent = on. */
     houseStoriesLiving?: boolean;
-    /** The houses' portraits for private use shown whole (spec 145 T15); absent = only their link. Not remembered. */
+    /** The houses' portraits for private use shown whole (spec 145 T15); absent = only their link. */
     privatePictures?: boolean;
 }
 
@@ -234,6 +234,7 @@ function parsePagesChoices(v: unknown): PagesChoices | null {
     const houses = oneOf(HOUSES, o.houses);
     if (houses) { out.houses = houses; any = true; }
     if (typeof o.houseStoriesLiving === 'boolean') { out.houseStoriesLiving = o.houseStoriesLiving; any = true; }
+    if (typeof o.privatePictures === 'boolean') { out.privatePictures = o.privatePictures; any = true; }
     if (o.include && typeof o.include === 'object' && !Array.isArray(o.include)) {
         const src = o.include as Record<string, unknown>;
         for (const k of INCLUDE_KEYS) if (typeof src[k] === 'boolean') { out.include[k] = src[k] as boolean; any = true; }

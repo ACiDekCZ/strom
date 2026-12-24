@@ -13,7 +13,7 @@ import {
     GIFT_DEPTHS, giftCutData, giftCutIds, giftHouseholdIds, giftProtectedData, giftShortensLiving,
     type GiftLang, type GiftLetter, type GiftMemory, type GiftSettings,
 } from './gift-tree.js';
-import { defaultGiftSettings, giftPersonKey, loadGiftLastCustom, loadGiftMemory, saveGiftMemory } from './gift-memory.js';
+import { defaultGiftSettings, giftPersonKey, loadGiftLastCustom, loadGiftLastPrivatePictures, loadGiftMemory, saveGiftMemory } from './gift-memory.js';
 import { buildGiftCover, giftDefaultSalutation, giftLetterTemplate } from './gift-cover.js';
 import { estimateGiftSize, giftFanShape, giftFileNames, type GiftCoverFile, type GiftPartKey } from './gift-package.js';
 import type { FanShape } from './fan-chart.js';
@@ -142,6 +142,7 @@ export function giftGuideStart(o: GiftStartOptions): GiftState {
     // The tree's last package was "Custom…" (1221): this one starts on it with those settings, else Detailed.
     const lastCustom = loadGiftLastCustom(o.treeId, o.storage);
     if (lastCustom) { settings.cards = 'custom'; settings.cardLook = lastCustom; }
+    if (loadGiftLastPrivatePictures(o.treeId, o.storage)) settings.privatePictures = true;
     if (o.othersDefault) settings.privacy.others = o.othersDefault;
     if (o.reliabilityDefault !== undefined) settings.reliability = o.reliabilityDefault;
     return { treeId: o.treeId, mode: o.mode, recipients: [...o.recipients], settings, step: 1, done: new Set(), memory: null };

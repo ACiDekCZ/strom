@@ -120,6 +120,8 @@ export function parseGiftCardLook(raw: unknown): GiftCardLook | null {
 const CARD_LOOK_KEY = '@cardLook';
 /** The key of the cards of the tree's last remembered package (1221): "Custom…" or not. */
 const LAST_CARDS_KEY = '@lastCards';
+/** The key of the last remembered choice of "Also private pictures" (spec 145 T15) in this tree. */
+const LAST_PRIVATE_PICTURES_KEY = '@lastPrivatePictures';
 
 function parseLetter(raw: unknown): GiftLetter {
     const o = isObj(raw) ? raw : {};
@@ -154,6 +156,8 @@ export function parseGiftMemory(raw: unknown, recipients: readonly PersonId[]): 
         ...(typeof s.houseLocations === 'boolean' ? { houseLocations: s.houseLocations } : {}),
         ...(typeof s.houseStoriesLiving === 'boolean' ? { houseStoriesLiving: s.houseStoriesLiving } : {}),
         ...(typeof s.reliability === 'boolean' ? { reliability: s.reliability } : {}),
+        ...(typeof s.privatePictures === 'boolean' ? { privatePictures: s.privatePictures } : {}),
+        ...(typeof s.researchImages === 'boolean' ? { researchImages: s.researchImages } : {}),
     };
     // "Custom…" without its settings (a damaged entry): the default type.
     if (settings.cards === 'custom' && !settings.cardLook) settings.cards = GIFT_DEFAULT_CARDS;
@@ -195,6 +199,8 @@ export function saveGiftMemory(treeId: string | null | undefined, key: string, m
         if (settings.cards === 'custom' && settings.cardLook) all[CARD_LOOK_KEY] = settings.cardLook;
         // Whether that package was "Custom…": the next package of a new recipient of this tree starts so (1221).
         all[LAST_CARDS_KEY] = settings.cards === 'custom' && settings.cardLook ? 'custom' : settings.cards;
+        // "Also private pictures" as chosen last: a new recipient of this tree starts with it.
+        if (typeof settings.privatePictures === 'boolean') all[LAST_PRIVATE_PICTURES_KEY] = settings.privatePictures;
         storage.setItem(giftMemoryKey(treeId), JSON.stringify(all));
     } catch { /* not kept */ }
 }
@@ -220,4 +226,10 @@ export function loadGiftLastCustom(treeId: string | null | undefined, storage: S
         const all = readAll(storage, treeId);
         return all[LAST_CARDS_KEY] === 'custom' ? parseGiftCardLook(all[CARD_LOOK_KEY]) : null;
     } catch { return null; }
+}
+
+/** Whether the tree's last choice of "Also private pictures" was on: a new recipient starts so. Off until someone switches it on. */
+export function loadGiftLastPrivatePictures(treeId: string | null | undefined, storage: StorageLike | null = defaultStorage()): boolean {
+    if (!storage || !treeId) return false;
+    try { return readAll(storage, treeId)[LAST_PRIVATE_PICTURES_KEY] === true; } catch { return false; }
 }

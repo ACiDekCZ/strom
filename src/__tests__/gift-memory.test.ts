@@ -3,7 +3,7 @@ import type { PersonId } from '../types.js';
 import { giftGuideStart } from '../gift-guide.js';
 import { defaultGiftSettings, giftMemoryKey, giftPersonKey, loadGiftCardLook, loadGiftLastCustom, loadGiftMemory, parseGiftCardLook, parseGiftMemory, saveGiftMemory } from '../gift-memory.js';
 import { DEFAULT_CARD_FIELDS, embeddedTreeSpacing, normalizeCardFields } from '../card-fields.js';
-import { defaultGiftOthersSensitive, defaultGiftPrivacy, giftCardView, type GiftCardLook, type GiftLetter, type GiftMemory } from '../gift-tree.js';
+import { defaultGiftOthersSensitive, defaultGiftPrivacy, giftCardView, type GiftCardLook, type GiftLetter, type GiftMemory, type GiftSettings } from '../gift-tree.js';
 
 const P = (s: string) => s as PersonId;
 
@@ -247,5 +247,51 @@ describe('the package\'s own card settings, "Custom…" (1221 E551)', () => {
         expect(embeddedTreeSpacing({ cardDensity: 'normal' }, false)).toBeNull();
         expect(embeddedTreeSpacing({ treeSpacing: 'wide' }, false)).toBeNull();
         expect(embeddedTreeSpacing(undefined, false)).toBeNull();
+    });
+});
+
+describe('"Also private pictures" in the memory (spec 145 T15)', () => {
+    const start = (st: ReturnType<typeof memStorage>, treeId: string, who: string) => giftGuideStart({
+        treeId, mode: 'single', recipients: [P(who)], data: { persons: {}, partnerships: {} } as never, lang: 'en', signature: '',
+        now: new Date('2026-12-21T12:00:00Z'), storage: st,
+    }).settings;
+    const save = (st: ReturnType<typeof memStorage>, who: string, own: Partial<GiftSettings>) =>
+        saveGiftMemory('t1', who, { lastAt: 'x', settings: { ...defaultGiftSettings([P(who)], LETTER), ...own }, cutSize: 1 }, st);
+
+    it('off until someone switches it on; then kept for the recipient and the start of a new one of the same tree', () => {
+        const st = memStorage();
+        expect(start(st, 't1', 'a').privatePictures).toBeUndefined();
+        save(st, 'a', {});
+        expect(start(st, 't1', 'a').privatePictures).toBeUndefined();
+        expect(start(st, 't1', 'b').privatePictures).toBeUndefined();
+        save(st, 'a', { privatePictures: true });
+        expect(start(st, 't1', 'a').privatePictures).toBe(true);
+        expect(start(st, 't1', 'b').privatePictures).toBe(true);
+        expect(start(st, 't2', 'b').privatePictures).toBeUndefined();
+    });
+
+    it('switched off again: a new recipient starts off, a remembered one keeps their own choice', () => {
+        const st = memStorage();
+        save(st, 'a', { privatePictures: true });
+        save(st, 'b', { privatePictures: false });
+        expect(start(st, 't1', 'c').privatePictures ?? false).toBe(false);
+        expect(start(st, 't1', 'a').privatePictures).toBe(true);
+        expect(start(st, 't1', 'b').privatePictures).toBe(false);
+    });
+
+    it('a damaged value is off', () => {
+        const settings = { ...defaultGiftSettings([P('a')], LETTER), privatePictures: 'yes' };
+        expect(parseGiftMemory({ lastAt: 'x', settings, cutSize: 1 }, [P('a')])!.settings.privatePictures).toBeUndefined();
+    });
+
+    it('every choice of the guide comes back from the memory (the lists with a highlight are chosen anew, spec 189 D2)', () => {
+        const st = memStorage();
+        const all: Required<GiftSettings> = {
+            ...defaultGiftSettings([P('a')], LETTER), cards: 'custom', cardLook: parseGiftCardLook({ density: 'compact' })!, fileName: 'Gift.zip',
+            houseLocations: false, privatePictures: true, houseStoriesLiving: true, researchImages: false, reliability: false, alertLists: ['l1'],
+        };
+        save(st, 'a', all);
+        const { alertLists: _lists, ...kept } = all;
+        expect(loadGiftMemory('t1', 'a', st)!.settings).toEqual(kept);
     });
 });
