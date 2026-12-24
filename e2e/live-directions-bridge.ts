@@ -104,7 +104,14 @@ export interface ManagedBridge {
      * `/status.work` (absent: none sent). `choices` (spec 181, with `run.choose`): the offer of agents, models and
      * thoroughness; `POST settings/agent` (`settings.agent`) changes its `default` and `own` as the research would.
      */
-    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no'; choices?: Record<string, unknown> };
+    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no'; choices?: Record<string, unknown>; secondReader?: Record<string, unknown> };
+    /** `/status.accepts` (absent: none sent). */
+    accepts?: Record<string, unknown>;
+    /** `GET readers` by its `source` / `media` (spec 193; one not here: 404 `readers.none`), and each one asked. */
+    readers?: Record<string, unknown>;
+    readersAsked?: string[];
+    /** Events the next connection says after its hello (raw, `event: …\ndata: …\n\n`; `fastReconnect`). */
+    events?: string[];
     /** Each task carries its place in the whole queue (`queue.page` with a queue read by pages): the write's answer too, as the research sends it. */
     placed?: boolean;
     /** How long a write of a task's place takes before its answer (the research writes its tree first; 0: at once). */
@@ -488,6 +495,30 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         c.own = { agent: tree, model: tree, effort: tree };
         return { status: 200, body: { ok: true, work: { choices: c } } };
     }
+    // The second reader of images (spec 193 V2): an agent alone brings its default; turned on without a reader refused.
+    if (path === 'settings/second-reader' && b.work?.secondReader) {
+        const sr = b.work.secondReader as { mode: string; verify?: string; reader?: Record<string, string>; from: string; held?: unknown };
+        const agents = ((b.accepts?.read as { choices?: { agents: Record<string, unknown>[] } } | undefined)?.choices?.agents ?? []);
+        if (body.for === undefined && !(body.mode === 'off' && Object.keys(body).length === 1)) return { status: 400, body: { error: 'settings.second.body' } };
+        if (typeof body.agent === 'string') {
+            const agent = agents.find(a => a.id === body.agent);
+            if (!agent) return { status: 400, body: { error: 'settings.second.with', field: 'agent' } };
+            if (agent.ready === false) return { status: 409, body: { error: 'settings.second.ready', why: agent.why ?? 'other' } };
+            const own = (agent.default ?? {}) as Record<string, string>;
+            const keep = sr.reader?.agent === body.agent ? sr.reader : { model: own.model ?? '', effort: own.effort ?? '' };
+            sr.reader = {
+                agent: body.agent, model: typeof body.model === 'string' ? body.model : keep.model, effort: typeof body.effort === 'string' ? body.effort : keep.effort,
+            };
+            delete sr.held;
+        }
+        if (typeof body.mode === 'string') {
+            if (body.mode !== 'off' && !sr.reader) return { status: 400, body: { error: 'settings.second.reader' } };
+            sr.mode = body.mode;
+        }
+        if (typeof body.verify === 'string') sr.verify = body.verify;
+        if (body.for !== undefined) sr.from = body.for === 'tree' ? 'tree' : 'computer';
+        return { status: 200, body: { ok: true, secondReader: sr } };
+    }
     if (path === 'directions/preview') return { status: 200, body: b.preview ?? { inside: [], move: 0 } };
     const undo = /^directions\/(G\d+)\/gather\/undo$/.exec(path);
     if (undo) {
@@ -655,7 +686,11 @@ export async function followManaged(page: Page, opts: {
     /** `/status.busy` (absent: none sent). */
     busy?: { sessions: number; runs: number };
     /** `/status.work` (absent: none sent; `confirm`: whether the terminal asks before a run; `choices`: spec 181's offer). */
-    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no'; choices?: Record<string, unknown> };
+    work?: { gate: string | null; minutes: number; confirm?: 'ask' | 'no'; choices?: Record<string, unknown>; secondReader?: Record<string, unknown> };
+    /** `/status.accepts` (absent: none sent). */
+    accepts?: Record<string, unknown>;
+    /** `GET readers` by its `source` / `media` (spec 193). */
+    readers?: Record<string, unknown>;
     /** The research's name (`/status.tree.name`; absent: Fíškovi). */
     treeName?: string;
     /** `/status.verify`: facts waiting to be verified again (`verify` should be in `features`). */
@@ -720,6 +755,8 @@ export async function followManaged(page: Page, opts: {
         ...(opts.preview ? { preview: structuredClone(opts.preview) } : {}),
         gathered: {},
         ...(opts.health ? { health: structuredClone(opts.health) } : {}),
+        ...(opts.accepts ? { accepts: structuredClone(opts.accepts) } : {}),
+        ...(opts.readers ? { readers: structuredClone(opts.readers), readersAsked: [] } : {}),
         ...(opts.suggest ? { suggest: structuredClone(opts.suggest), suggestClosed: structuredClone(opts.suggestClosed ?? []) } : {}),
     };
     if (opts.features?.includes('queue.next')) {
@@ -751,6 +788,7 @@ export async function followManaged(page: Page, opts: {
         researches: b.researches,
         ...(b.busy ? { busy: b.busy } : {}),
         ...(b.work ? { work: b.work } : {}),
+        ...(b.accepts ? { accepts: b.accepts } : {}),
         ...(b.verify ? { verify: { waiting: b.verify.waiting, asked: 0, images: 0, permission: 0, kept: 0, confirmed: 0 } } : {}),
         ...(b.runs ? { runs: b.runs } : {}),
         ...(b.runsEnded ? { runsEnded: b.runsEnded } : {}),
@@ -793,7 +831,7 @@ export async function followManaged(page: Page, opts: {
         }
         if (path === 'tree.ged') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' }, body: opts.ged ?? GED });
         if (path === 'events') {
-            return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `event: hello\ndata: ${JSON.stringify(status())}\n\n` });
+            return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `event: hello\ndata: ${JSON.stringify(status())}\n\n${b.events?.splice(0).join('') ?? ''}` });
         }
         if (path === 'queue' && req.method() === 'GET') {
             const query = new URL(req.url()).searchParams;
@@ -802,6 +840,13 @@ export async function followManaged(page: Page, opts: {
             if (b.queueHold) await b.queueHold;
             const r = b.queueReplies.shift() ?? queuePage(b, query, opts.features);
             return route.fulfill(json(r.body, r.status, r.headers));
+        }
+        if (path === 'readers' && b.readers) {
+            const query = new URL(req.url()).searchParams;
+            const of = query.get('source') ?? query.get('media') ?? '';
+            b.readersAsked!.push(of);
+            const said = b.readers[of];
+            return route.fulfill(said ? json(said) : json({ error: 'readers.none' }, 404));
         }
         if (/^verify\//.test(path) && req.method() === 'POST') {
             b.verifyAsks.push(path);
