@@ -61,9 +61,9 @@ exports[`rules of lists of houses (spec 202) > in words, in every language 2`] =
   "en": [
     "Houses with history · except houses of Hostivít Prouzal",
     "Houses with history · except houses someone married into",
-    "Houses with history · except without a picture",
+    "Houses with history · except houses without a picture",
     "Houses with history · except houses with at least 2 people",
-    "Houses with history · except recorded in the years from 1800",
+    "Houses with history · except houses recorded in the years from 1800",
   ],
   "pl": [
     "Dom z historią · oprócz domów osoby Hostivít Prouzal",

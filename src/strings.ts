@@ -14711,13 +14711,13 @@ const stringsEN = {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, min: number, y: string | null, _not: boolean) =>
                         `houses of ${by === 'rod' ? `the ${name} family line` : by === 'line' ? `the research line ${name}` : by === 'list' ? `people in the list ${name}` : name}${min > 1 ? `, at least ${nEn(min, 'person', 'people')}` : ''}${y ? ` in the years ${y}` : ''}`,
                     marriedIn: (y: string | null, _not: boolean) => `houses someone married into${y ? ` in the years ${y}` : ''}`,
-                    has: (what: 'portrait' | 'location' | 'story' | 'research' | 'name', have: boolean, _not: boolean) =>
-                        `${have ? 'with' : 'without'} ${{ portrait: 'a picture', location: 'a location', story: 'a story', research: 'a history from research', name: 'a name of its own' }[what]}`,
+                    has: (what: 'portrait' | 'location' | 'story' | 'research' | 'name', have: boolean, not: boolean) =>
+                        `${not ? 'houses ' : ''}${have ? 'with' : 'without'} ${{ portrait: 'a picture', location: 'a location', story: 'a story', research: 'a history from research', name: 'a name of its own' }[what]}`,
                     history: (_not: boolean) => 'houses with history',
                     count: (what: 'persons' | 'generations', cmp: 'min' | 'max', n: number, not: boolean) =>
                         `${not ? 'houses with ' : ''}${cmp === 'min' ? 'at least' : 'at most'} ${what === 'persons' ? nEn(n, 'person', 'people') : nEn(n, 'generation', 'generations')}`,
                     near: (place: string, km: number, below: boolean) => `${place}${km > 0 ? ` within ${km} km` : ''}${below ? ', including places under it' : ''}`,
-                    years: (y: string, _not: boolean) => `recorded in the years ${y}`,
+                    years: (y: string, not: boolean) => `${not ? 'houses ' : ''}recorded in the years ${y}`,
                     text: (q: string) => `text “${q}” in the name`,
                 },
             },

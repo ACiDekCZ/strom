@@ -9,7 +9,7 @@
  * known name, a file found no more is only not shown.
  */
 
-import type { Attachment, HouseId, ItemListSort, ListFileItem, ListHouseItem, PersonListAlert, StromData } from './types.js';
+import type { Attachment, HouseId, ItemListSort, ListFileItem, ListHouseItem, PersonList, PersonListAlert, RuleNode, StromData } from './types.js';
 import { ALERT_PERSON_NOTE_MAX, cleanNote, clipGraphemes, listIsAuto, sanitizePersonListAlert } from './person-lists-data.js';
 import { collectHouses, houseGroups, houseIdsOf, houseMovesOf, houseTitle, rowOfOldKey, type HouseKeyRow, type TreeHouse } from './houses.js';
 import { FILE_KEYS, type ItemList, type ItemListKind } from './list-kinds.js';
@@ -180,24 +180,48 @@ export function refreshedHouses(data: StromData, items: ListHouseItem[], rows: r
     return changed ? eachHouseOnce(next) : items;
 }
 
+type MovedList = { kind?: string; houses?: ListHouseItem[]; updated: string; custom?: PersonList['custom'] };
+
+/** The houses the conditions "A particular house" of a rule name. */
+const housesNamed = (node: RuleNode): HouseId[] =>
+    (node.t === 'group' ? node.items.flatMap(housesNamed) : node.c === 'hItem' && node.p.house ? [node.p.house] : []);
+
+/** The rule with those houses where they are now; the same node when none moved. */
+function ruleWithHousesMoved<N extends RuleNode>(node: N, moves: ReadonlyMap<HouseId, HouseId>, titles: ReadonlyMap<HouseId, string>): N {
+    if (node.t === 'group') {
+        const items = node.items.map(n => ruleWithHousesMoved(n, moves, titles));
+        return items.some((n, i) => n !== node.items[i]) ? { ...node, items } : node;
+    }
+    const to = node.c === 'hItem' ? moves.get(node.p.house) : undefined;
+    return to && node.c === 'hItem' ? { ...node, p: { house: to, houseName: titles.get(to) ?? node.p.houseName } } : node;
+}
+
 /**
  * The lists after an edit that corrected a place or a number: a listed house whose every fact is now at one other house
- * is that house (houseMovesOf). `updated`: the lists changed get this time; without it theirs stays. The same array when nothing moves.
+ * is that house (houseMovesOf), and so is one a rule of a list of houses names (spec 202). `updated`: the lists changed
+ * get this time; without it theirs stays, as does that of an automatic list whose content only moved. The same array
+ * when nothing moves.
  */
-export function listsWithHousesMoved<L extends { kind?: string; houses?: ListHouseItem[]; updated: string }>(
-    lists: L[] | undefined, before: StromData, after: StromData, updated?: string): L[] | undefined {
-    const keys = new Set((lists ?? []).flatMap(l => (l.kind === 'houses' ? (l.houses ?? []).map(h => h.house) : [])));
+export function listsWithHousesMoved<L extends MovedList>(lists: L[] | undefined, before: StromData, after: StromData, updated?: string): L[] | undefined {
+    const keys = new Set((lists ?? []).flatMap(l => (l.kind === 'houses' ? [...(l.houses ?? []).map(h => h.house), ...(l.custom ? housesNamed(l.custom.root) : [])] : [])));
     if (!lists || !keys.size) return lists;
     const moves = houseMovesOf(before, after, keys);
     if (!moves.size) return lists;
     const titles = new Map(collectHouses(after).map(h => [h.id, houseTitle(h)]));
     return lists.map(l => {
-        if (l.kind !== 'houses' || !l.houses?.some(h => moves.has(h.house))) return l;
-        const houses = eachHouseOnce(l.houses.map(h => {
+        if (l.kind !== 'houses') return l;
+        const inside = !!l.houses?.some(h => moves.has(h.house));
+        const root = l.custom && ruleWithHousesMoved(l.custom.root, moves, titles);
+        const ruled = !!root && root !== l.custom!.root;
+        if (!inside && !ruled) return l;
+        const houses = inside ? eachHouseOnce(l.houses!.map(h => {
             const to = moves.get(h.house);
             return to ? { ...h, house: to, name: titles.get(to) ?? h.name } : h;
-        }));
-        return { ...l, houses, ...(updated ? { updated } : {}) };
+        })) : l.houses;
+        return {
+            ...l, ...(houses ? { houses } : {}), ...(ruled ? { custom: { ...l.custom!, root } } : {}),
+            ...(updated && (ruled || !l.custom?.auto) ? { updated } : {}),
+        };
     });
 }
 

@@ -247,4 +247,20 @@ describe('live content', () => {
         expect(rowsOf('pl-obec')).toContain('belokamen|78');
         expect(rowsOf('pl-obec')).not.toContain('belokamen|77');
     });
+
+    it('a house left out by its number stays left out when the number is corrected; undo takes the rule back too', () => {
+        DataManager.updatePerson('vratislav' as PersonId, { birthPlace: 'Bělokamen', birthAddress: 'čp. 77' } as never);
+        const without = (house: string): RuleCond => ({ ...cond('hItem', { house, houseName: 'Bělokamen čp. 77' }), not: true } as RuleCond);
+        const made = DataManager.createItemList({ kind: 'houses', name: 'Bez jednoho', custom: auto(all(cond('hText', { query: 'belokamen' }), without('belokamen|77'))) as never });
+        if (!made.ok) throw new Error(made.why);
+        const id = made.list.id, excluded = (): unknown => (listOf(DataManager.getData(), id) as PersonList).custom!.root.items[1];
+        expect(rowsOf(id)).toEqual([H16, 'belokamen|9'].filter(h => rowsOf('pl-obec').includes(h)));
+        DataManager.updatePerson('vratislav' as PersonId, { birthAddress: 'čp. 78' } as never);
+        expect(excluded()).toMatchObject({ not: true, p: { house: 'belokamen|78' } });
+        expect(rowsOf('pl-obec')).toContain('belokamen|78');
+        expect(rowsOf(id)).not.toContain('belokamen|78');
+        DataManager.undo();
+        expect(excluded()).toMatchObject({ not: true, p: { house: 'belokamen|77' } });
+        expect(rowsOf(id)).not.toContain('belokamen|77');
+    });
 });
