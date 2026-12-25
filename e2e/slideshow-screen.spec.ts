@@ -312,6 +312,35 @@ for (const [label, viewport] of [
     test.describe(`the show on ${label}`, () => {
         test.use({ viewport });
 
+        test('the house of a person with a long name, with its picture and beside the portrait, fits', async ({ page }) => {
+            await page.clock.setFixedTime(NOW);
+            await openApp(page);
+            const lived = (year: string) => [{ id: `r${year}`, type: 'residence', date: year, place: 'Great Brackwater under the Long Ridge, house No. 16' }];
+            await seedTree(page, {
+                m: { ...PEOPLE.m, parents: undefined, events: lived('1890') } as SeedPerson,
+                y: { ...PEOPLE.y, partners: undefined, events: lived('1880') } as SeedPerson,
+            }, 'Varnholm', 'm');
+            await page.evaluate(() => {
+                const c = document.createElement('canvas');
+                [c.width, c.height] = [256, 256];
+                c.getContext('2d')!.fillRect(0, 0, 256, 256);
+                const src = c.toDataURL('image/jpeg');
+                const data = window.Strom.DataManager.getData() as unknown as { houses?: Record<string, unknown>; persons: Record<string, { photo?: string }> };
+                data.persons.y.photo = src;
+                (window as unknown as { __house: string }).__house = src;
+            });
+            await show(page, ['m', 'y'], { advance: 'click' });
+            for (const who of ['Magdalisa', 'Yselda']) {
+                await expect(name(page)).toContainText(who);
+                await expect(page.locator('.sst-slide.is-out')).toHaveCount(0);
+                await expect(page.locator('.sst-slide .sst-house-no')).toContainText('16');
+                await expect(page.locator('.sst-slide .sst-house-town')).toContainText('Great Brackwater');
+                expect(await outside(page)).toEqual([]);
+                if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/h-${viewport.width}-${who}.png` });
+                await page.keyboard.press('ArrowRight');
+            }
+        });
+
         test('a long name, long places, a long story and photos all fit', async ({ page }) => {
             await page.clock.setFixedTime(NOW);
             await openApp(page);
