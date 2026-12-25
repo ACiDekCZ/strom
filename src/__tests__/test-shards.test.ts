@@ -6,6 +6,8 @@ import {
     e2eSeconds,
     fileWork,
     isTestFile,
+    fitSeconds,
+    machineSpeeds,
     medianSeconds,
     parseWeights,
     partsProblems,
@@ -135,5 +137,36 @@ describe('test-shards: the weights', () => {
 
     it('several runs: the median of a file', () => {
         expect(medianSeconds([{ a: 1, b: 1 }, { a: 9 }, { a: 2, b: 2 }])).toEqual({ a: 2, b: 1.5 });
+    });
+
+    it('a unit file that shares its modules has a small share of the imports, in a log with projects and in one from before', () => {
+        const shared = new Set(['src/__tests__/a.test.ts']);
+        const log = (own: string, sh: string, imports: string) => [
+            ` ✓ ${sh}src/__tests__/a.test.ts (3 tests) 1000ms`,
+            ` ✓ ${own}src/__tests__/b.test.ts (1 test) 2000ms`,
+            `   Duration 9s (transform 1s, setup 0ms, import ${imports}, tests 3s, environment 0ms)`,
+        ].join('\n');
+        const got = unitSeconds([log('|own| ', '|shared| ', '11s')], shared);
+        expect(got['src/__tests__/a.test.ts']).toBeCloseTo(2);
+        expect(got['src/__tests__/b.test.ts']).toBeCloseTo(12);
+        const old = unitSeconds([log('', '', '20s')], shared);
+        expect(old['src/__tests__/a.test.ts']).toBeCloseTo(2);
+        expect(old['src/__tests__/b.test.ts']).toBeCloseTo(12);
+    });
+
+    it("several runs: a file's time without the speed of the machine it met; a slow machine makes none of its files longer", () => {
+        const took: Record<string, number> = { a: 40, b: 10, c: 20, d: 30, e: 5 };
+        const on = (speed: number, files: string) => Object.fromEntries([...files].map((f) => [f, took[f] * speed]));
+        const parts = [on(1, 'ab'), on(1, 'cd'), on(2, 'ac'), on(1, 'bd'), on(1, 'ad'), on(0.5, 'bce')];
+        const w = fitSeconds(parts);
+        expect(Object.keys(w).sort()).toEqual(Object.keys(took));
+        // The same proportions as the files' true times, whatever the machines were (weights are tenths of a second).
+        for (const f of Object.keys(took)) expect(Math.abs(w[f] / w.a / (took[f] / took.a) - 1)).toBeLessThan(0.02);
+        const speed = machineSpeeds(parts);
+        expect(speed[2] / speed[0]).toBeCloseTo(2, 1);
+        expect(speed[5] / speed[0]).toBeCloseTo(0.5, 1);
+        expect(fitSeconds([])).toEqual({});
+        // One run alone tells nothing apart: its times as they are.
+        expect(fitSeconds([on(1, 'ab'), on(1, 'cd')])).toEqual({ a: 40, b: 10, c: 20, d: 30 });
     });
 });

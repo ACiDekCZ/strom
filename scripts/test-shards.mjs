@@ -9,10 +9,12 @@
 //                                               against the whole suite, listed by
 //                                               Playwright and Vitest themselves;
 //                                               the numbers of parts are deploy.yml's
-//   node scripts/test-shards.mjs --weights <run-id...>
+//   node scripts/test-shards.mjs --weights --last 10
 //                                               scripts/test-weights.json anew from
-//                                               green runs (gh, read only; the
-//                                               reports are kept 7 days)
+//                                               the last green runs (or their ids),
+//                                               without the speed of their machines
+//                                               (gh, read only; the reports are kept
+//                                               7 days)
 //
 // The longest file first, each to the part with the least work so far (ties:
 // the lower part), so the same commit gives the same plan on every runner.
@@ -23,17 +25,18 @@
 //
 // Both suites run a file's tests side by side (Playwright: fullyParallel), so
 // a part takes about its work divided by its workers.
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { collectTests } from './e2e-rest.mjs';
+import { sharedUnitFiles } from './unit-shared.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const WEIGHTS_FILE = 'scripts/test-weights.json';
-export const REFRESH = 'node scripts/test-shards.mjs --weights <id of a green run> [more ids]';
+export const REFRESH = 'node scripts/test-shards.mjs --weights --last 10';
 export const SUITES = ['e2e', 'unit'];
 
 /** Specs that only a computer can run; playwright.config.ts says why and leaves them out on CI. */
@@ -168,26 +171,35 @@ export function e2eSeconds(reports) {
     return Object.fromEntries(Object.entries(ms).map(([f, v]) => [f, v / 1000]));
 }
 
+/** What reading the app's modules costs a file that shares them (vitest.config.ts, project "shared") against one of its own. */
+export const SHARED_IMPORT = 0.1;
+
 /**
- * Seconds per test file of one run's Vitest logs: the file's tests, and the
- * imports (two thirds of the work, printed only as a sum) in equal shares.
+ * Seconds per test file of Vitest logs: the file's tests, and the imports
+ * (over half of the work, printed only as a sum) in shares, a file that shares
+ * its modules a small one. `shared`: such files today; a log from before they
+ * shared says no projects, there each file had read its modules itself.
  */
-export function unitSeconds(logs) {
+export function unitSeconds(logs, shared = new Set()) {
     const tests = {};
     let imports = 0;
+    let projects = false;
     for (const log of logs) {
         for (const line of log.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/)) {
-            const m = / [✓❯] (src\/\S+\.test\.ts) \(\d+ tests?(?: \|[^)]*)?\)(?: ([\d.]+)(ms|s))?/.exec(line);
-            if (m) tests[m[1]] = m[2] ? Number(m[2]) / (m[3] === 'ms' ? 1000 : 1) : 0;
+            const m = / [✓❯] +(\|?\w+\|? +)?(src\/\S+\.test\.ts) \(\d+ tests?(?: \|[^)]*)?\)(?: ([\d.]+)(ms|s))?/.exec(line);
+            if (m) tests[m[2]] = m[3] ? Number(m[3]) / (m[4] === 'ms' ? 1000 : 1) : 0;
+            if (m?.[1]) projects = true;
             const d = / Duration .*\bimport ([\d.]+)(ms|s)/.exec(line);
             if (d) imports += Number(d[1]) / (d[2] === 'ms' ? 1000 : 1);
         }
     }
-    const n = Object.keys(tests).length;
-    return Object.fromEntries(Object.entries(tests).map(([f, s]) => [f, s + imports / n]));
+    const share = (f) => (shared.has(f) ? SHARED_IMPORT : 1);
+    const files = Object.keys(tests);
+    const one = imports / (projects ? files.reduce((n, f) => n + share(f), 0) : files.length);
+    return Object.fromEntries(Object.entries(tests).map(([f, s]) => [f, s + one * share(f)]));
 }
 
-/** One weight per file from several runs: the median, as runners differ in speed. */
+/** One weight per file from several measurements: the median. */
 export function medianSeconds(runs) {
     const out = {};
     for (const f of [...new Set(runs.flatMap((r) => Object.keys(r)))].sort()) {
@@ -198,42 +210,104 @@ export function medianSeconds(runs) {
     return out;
 }
 
-const REPO = 'ACiDekCZ/strom';
+const middle = (xs) => {
+    const s = [...xs].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
 
-function readRun(id) {
-    const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-    const jobs = JSON.parse(gh(['api', `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`])).jobs;
+/**
+ * How slow the machine of each part was (1: the middle one). GitHub's runners
+ * differ up to twice in speed, so a part's times say as much of its runner as
+ * of its files. A machine's speed is what its files took against the same
+ * files elsewhere, a file's time the median of its times each at that speed;
+ * the two are found by turns.
+ */
+export function machineSpeeds(parts) {
+    let speed = parts.map(() => 1);
+    for (let round = 0; round < 40; round++) {
+        const times = new Map();
+        parts.forEach((p, i) => {
+            for (const [f, t] of Object.entries(p)) times.set(f, [...(times.get(f) ?? []), t / speed[i]]);
+        });
+        const usual = new Map([...times].map(([f, ts]) => [f, middle(ts)]));
+        speed = parts.map((p, i) => {
+            // Files under a second tell more of the start of a process than of the machine.
+            const ratios = Object.entries(p).filter(([f, t]) => t > 1 && usual.get(f) > 0).map(([f, t]) => t / usual.get(f));
+            return ratios.length ? middle(ratios) : speed[i];
+        });
+        const mean = Math.exp(speed.reduce((a, x) => a + Math.log(x), 0) / (speed.length || 1));
+        speed = speed.map((x) => x / mean);
+    }
+    return speed;
+}
+
+/** One weight per file from the parts of several runs, without the speed of the machines they ran on. */
+export function fitSeconds(parts) {
+    const speed = machineSpeeds(parts);
+    return medianSeconds(parts.map((p, i) => Object.fromEntries(Object.entries(p).map(([f, t]) => [f, t / speed[i]]))));
+}
+
+const REPO = 'ACiDekCZ/strom';
+const run = promisify(execFile);
+const gh = async (args) => (await run('gh', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })).stdout;
+
+/** The seconds per file of each part of one green run. */
+async function readRun(id, shared) {
+    const jobs = JSON.parse(await gh(['api', `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`])).jobs;
     const mine = jobs.filter((j) => /^(e2e|unit)\b/.test(j.name));
     const bad = mine.filter((j) => j.conclusion !== 'success').map((j) => j.name);
     const e2eJobs = mine.filter((j) => j.name.startsWith('e2e')).length;
     if (bad.length || !e2eJobs) throw new Error(`run ${id} is not a green run of the whole suite${bad.length ? `: ${bad.join(', ')}` : ''}`);
     const dir = mkdtempSync(join(tmpdir(), 'test-weights-'));
     try {
-        gh(['run', 'download', String(id), '-R', REPO, '-p', 'e2e-report-*', '-D', dir]);
+        await gh(['run', 'download', String(id), '-R', REPO, '-p', 'e2e-report-*', '-D', dir]);
         const reports = readdirSync(dir).map((d) => JSON.parse(readFileSync(join(dir, d, 'e2e-results.json'), 'utf8')));
         if (reports.length !== e2eJobs) throw new Error(`run ${id}: ${reports.length} reports of ${e2eJobs} e2e parts`);
-        const logs = mine.filter((j) => j.name.startsWith('unit')).map((j) => gh(['api', '--allow-escape-sequences', `repos/${REPO}/actions/jobs/${j.id}/logs`]));
-        return { e2e: e2eSeconds(reports), unit: unitSeconds(logs) };
+        const unit = mine.filter((j) => j.name.startsWith('unit'));
+        const logs = await Promise.all(unit.map((j) => gh(['api', '--allow-escape-sequences', `repos/${REPO}/actions/jobs/${j.id}/logs`])));
+        return { e2e: reports.map((r) => e2eSeconds([r])), unit: logs.map((l) => unitSeconds([l], shared)) };
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
 }
 
-function writeWeights(ids) {
-    const runs = ids.map(readRun);
+/** The ids of the last n green runs of the workflow (any branch). */
+async function lastRuns(n) {
+    return JSON.parse(await gh(['api', `repos/${REPO}/actions/workflows/deploy.yml/runs?status=success&per_page=${n}`])).workflow_runs.map((r) => String(r.id));
+}
+
+/** Of the runs named every one must be readable; of the last ones an incomplete or too old one is left out and said. */
+async function writeWeights(ids, leaveOut) {
+    const shared = new Set(sharedUnitFiles(ROOT));
+    const runs = [];
+    const waiting = [...ids];
+    const worker = async () => {
+        for (let id = waiting.shift(); id; id = waiting.shift()) {
+            try {
+                runs.push(await readRun(id, shared));
+            } catch (e) {
+                if (!leaveOut) throw e;
+                process.stderr.write(`run ${id} left out: ${e.message.split('\n')[0]}\n`);
+            }
+        }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    if (!runs.length) throw new Error('no run with its times');
     const out = {};
     for (const suite of SUITES) {
         const files = new Set(diskFiles(suite));
-        const all = medianSeconds(runs.map((r) => r[suite]));
+        const parts = runs.flatMap((r) => r[suite]);
+        const speed = machineSpeeds(parts);
+        const all = fitSeconds(parts);
         out[suite] = Object.fromEntries(Object.entries(all).filter(([f]) => files.has(f)));
-        process.stderr.write(`${suite}: ${Object.keys(out[suite]).length} of ${files.size} files measured\n`);
+        process.stderr.write(`${suite}: ${Object.keys(out[suite]).length} of ${files.size} files measured in ${runs.length} runs, `
+            + `machines ${Math.min(...speed).toFixed(2)} to ${Math.max(...speed).toFixed(2)}\n`);
     }
     writeFileSync(join(ROOT, WEIGHTS_FILE), `${JSON.stringify(out, null, 1)}\n`);
 }
 
 // ---------------------------------------------------------------- check
-
-const run = promisify(execFile);
 
 /**
  * What the runner itself would run, given these files (none: everything): e2e
@@ -303,7 +377,7 @@ function printPlan(suite, n) {
     process.stdout.write(`no weight: ${unknown.length} of ${files.length} files (each counts as ${fallback / 10} s)\n`);
 }
 
-const USAGE = 'usage: node scripts/test-shards.mjs e2e|unit <i>/<n> | --plan e2e|unit <n> | --check | --weights <run-id...>';
+const USAGE = 'usage: node scripts/test-shards.mjs e2e|unit <i>/<n> | --plan e2e|unit <n> | --check | --weights --last <n> | --weights <run-id...>';
 
 async function main(argv) {
     const [a, b, c] = argv;
@@ -314,7 +388,8 @@ async function main(argv) {
         process.stdout.write(plan(diskFiles(a), n, readWeights()[a])[i - 1].map((f) => `${f}\n`).join(''));
     } else if (a === '--plan' && SUITES.includes(b) && /^\d+$/.test(c ?? '')) printPlan(b, Number(c));
     else if (a === '--check' && argv.length === 1) await check();
-    else if (a === '--weights' && argv.length > 1 && argv.slice(1).every((x) => /^\d+$/.test(x))) writeWeights(argv.slice(1));
+    else if (a === '--weights' && b === '--last' && /^([1-9]|[1-4]\d|50)$/.test(c ?? '') && argv.length === 3) await writeWeights(await lastRuns(Number(c)), true);
+    else if (a === '--weights' && argv.length > 1 && argv.slice(1).every((x) => /^\d+$/.test(x))) await writeWeights(argv.slice(1), false);
     else throw new Error(USAGE);
 }
 
