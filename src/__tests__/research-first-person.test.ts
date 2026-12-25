@@ -9,7 +9,7 @@ import { TreeManager } from '../tree-manager.js';
 import { AuditLogManager } from '../audit-log.js';
 import { UndoManager } from '../undo.js';
 import { startupPerson } from '../default-person.js';
-import { contentFingerprint, personsInOrderOf } from '../research-link.js';
+import { contentFingerprint, personsInOrderOf, personsWithMainFirst } from '../research-link.js';
 import type { PersonId, StromData, TreeId } from '../types.js';
 
 const TREE = 'first-person-tree' as TreeId;
@@ -36,6 +36,21 @@ describe('personsInOrderOf', () => {
     });
     it('people the research does not know stay, after the others', () => {
         expect(ids({ persons: personsInOrderOf(tree('own', 'a', 'b'), tree('b', 'a', 'x'))! })).toEqual(['b', 'a', 'own']);
+    });
+});
+
+describe('personsWithMainFirst', () => {
+    const withRefs = (refs: Record<string, string>): StromData => {
+        const d = tree('a', 'b', 'c');
+        for (const [id, refn] of Object.entries(refs)) d.persons[id as PersonId].refn = refn;
+        return d;
+    };
+    it('the person of that id first, the others as they were', () => {
+        expect(ids({ persons: personsWithMainFirst(withRefs({ a: 'P0001', b: 'P0002', c: 'P0003' }), 'P0003')! })).toEqual(['c', 'a', 'b']);
+    });
+    it('first already, unknown, not said, or two people of one id: nothing to take', () => {
+        const d = withRefs({ a: 'P0001', b: 'P0002', c: 'P0002' });
+        for (const ref of ['P0001', 'P0009', 'P0002', '', undefined]) expect(personsWithMainFirst(d, ref)).toBeNull();
     });
 });
 

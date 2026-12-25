@@ -119,6 +119,8 @@ export interface FakeBridge {
     log?: unknown[];
     /** What the bridge says it can do (`/status.features`, 1.12.0-rc.20). */
     features?: string[];
+    /** `/status.mainPerson` as it goes out (read only with `status.mainPerson` in `features`). */
+    mainPerson?: unknown;
     /** More fields of `/status` (e.g. `channel`, `linkScheme`). */
     statusExtra?: Record<string, unknown>;
     /**
@@ -3669,6 +3671,7 @@ function statusBody(b: FakeBridge, light: boolean): Record<string, unknown> {
         ...(b.waiting && !light ? { waiting: b.waiting } : {}),
         ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}) } } : {}),
         ...(b.books && !light && b.features?.includes('books') ? { books: b.books.books } : {}),
+        ...(b.mainPerson !== undefined ? { mainPerson: b.mainPerson } : {}),
         ...(b.features ? { features: b.features } : {}),
         ...(b.accepts ? { sends: b.sends } : {}),
         ...(b.read ? { reads: b.read.reads } : {}),

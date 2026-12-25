@@ -1198,6 +1198,19 @@ describe('bridge status: work outside the lines (tasks.offLine, 036)', () => {
     });
 });
 
+describe('bridge status: the main person (status.mainPerson, 1225)', () => {
+    const status = (extra: Record<string, unknown>) => sanitizeLiveStatus({ tree: UUID, head: 'abc', ...extra })!;
+
+    it('its id, only from a bridge that announces it and only in the shape of a person\'s id', () => {
+        expect(status({ features: ['status.mainPerson'], mainPerson: 'P0012' }).mainPerson).toBe('P0012');
+        expect(status({ mainPerson: 'P0012' })).not.toHaveProperty('mainPerson');
+        expect(status({ features: ['status.busy'], mainPerson: 'P0012' })).not.toHaveProperty('mainPerson');
+        for (const mainPerson of [undefined, null, 12, '', 'F0012', 'P', 'P00123456', '__proto__', '<b>P0012</b>', ['P0012'], { id: 'P0012' }]) {
+            expect(status({ features: ['status.mainPerson'], mainPerson })).not.toHaveProperty('mainPerson');
+        }
+    });
+});
+
 describe('bridge status: sessions and runs at work (status.busy, 037)', () => {
     const status = (extra: Record<string, unknown>) => sanitizeLiveStatus({ tree: UUID, head: 'abc', ...extra })!;
 

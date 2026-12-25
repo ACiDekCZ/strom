@@ -615,6 +615,86 @@ test('a newer version with a change and another first person: the load brings bo
     expect(await firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
 });
 
+test.describe('the main person the research says in its status (status.mainPerson, 1225)', () => {
+    const FEATURE = 'status.mainPerson';
+    const setUp = async (page: Page) => { await openResearch(page); const bridge = await fakeBridge(page); await poll(page); return bridge; };
+    const inSync = async (page: Page) => { await openResearchMenu(page); await expect(block(page)).toHaveAttribute('data-state', 'inSync'); };
+
+    test('another one than the tree starts with, the same head: first at once, nothing asked and nothing to send', async ({ page }) => {
+        const bridge = await setUp(page);
+        expect(await firstNames(page)).toEqual(['Josef', 'Anna', 'Jan']);
+        bridge.features = [...(bridge.features ?? []), FEATURE];
+        bridge.mainPerson = 'P0003';
+        await poll(page);
+        await expect.poll(() => firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
+        await expect(page.locator('#research-load-modal.active')).toHaveCount(0);
+        const saves = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.lastModifiedAt);
+        await poll(page);
+        await poll(page);
+        expect(await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.lastModifiedAt)).toBe(saves);
+        await inSync(page);
+        expect(bridge.posts).toHaveLength(0);
+        // Stored so: the page opened again starts on them, in sync too.
+        await page.goto(page.url().split('?')[0]);
+        await expect.poll(() => firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
+        await poll(page);
+        await inSync(page);
+        expect(bridge.posts).toHaveLength(0);
+    });
+
+    test('a default person set here stays the default one', async ({ page }) => {
+        const bridge = await setUp(page);
+        await page.evaluate(async () => {
+            const S = window.Strom;
+            const anna = (Object.values(S.DataManager.getData().persons) as { id: string; firstName: string }[]).find(p => p.firstName === 'Anna')!;
+            S.DataManager.setDefaultPerson(anna.id as never);
+        });
+        const byDefault = () => page.evaluate(() => { const d = window.Strom.DataManager.getData(); const id = d.defaultPersonId as string; return (d.persons as Record<string, { firstName: string }>)[id]?.firstName; });
+        expect(await byDefault()).toBe('Anna');
+        bridge.features = [...(bridge.features ?? []), FEATURE];
+        bridge.mainPerson = 'P0003';
+        await poll(page);
+        await expect.poll(async () => (await firstNames(page))[0]).toBe('Jan');
+        expect(await byDefault()).toBe('Anna');
+        await inSync(page);
+        expect(bridge.posts).toHaveLength(0);
+    });
+
+    test('without the feature, with an unknown id or one of a wrong shape: nothing happens', async ({ page }) => {
+        const bridge = await setUp(page);
+        const before = bridge.features ?? [];
+        bridge.mainPerson = 'P0003';
+        await poll(page);
+        expect(await firstNames(page)).toEqual(['Josef', 'Anna', 'Jan']);
+        bridge.features = [...before, FEATURE];
+        for (const wrong of ['P9999', 'F0001', '__proto__', '', null, 3, ['P0003'], { id: 'P0003' }]) {
+            bridge.mainPerson = wrong;
+            await poll(page);
+            expect(await firstNames(page), JSON.stringify(wrong)).toEqual(['Josef', 'Anna', 'Jan']);
+        }
+        await inSync(page);
+    });
+
+    test('changes not in the research yet, or another head there: it waits, the changes stay', async ({ page }) => {
+        const bridge = await setUp(page);
+        const anna = () => page.evaluate(() => (Object.values(window.Strom.DataManager.getData().persons) as { firstName: string; lastName: string }[]).find(p => p.firstName === 'Anna')!.lastName);
+        await page.evaluate(() => {
+            const D = window.Strom.DataManager;
+            const p = (Object.values(D.getData().persons) as { id: string; firstName: string }[]).find(x => x.firstName === 'Anna')!;
+            D.updatePerson(p.id as never, { lastName: 'Svobodníková' } as never);
+        });
+        bridge.features = [...(bridge.features ?? []), FEATURE];
+        bridge.mainPerson = 'P0003';
+        await poll(page);
+        expect(await firstNames(page)).toEqual(['Josef', 'Anna', 'Jan']);
+        expect(await anna()).toBe('Svobodníková');
+        await page.evaluate(() => { window.Strom.DataManager.undo(); });
+        moveHead(bridge);
+        await poll(page);
+        expect(await firstNames(page)).toEqual(['Josef', 'Anna', 'Jan']);
+    });
+});
+
 test.describe('updating over changes the research does not have', () => {
     test('the pill; "Send, then load" waits for the research, then the new version loads by itself', async ({ page }) => {
         await page.clock.install();

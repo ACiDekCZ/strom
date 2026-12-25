@@ -2144,6 +2144,18 @@ export function personsInOrderOf(data: Pick<StromData, 'persons'>, source: Pick<
     return Object.fromEntries(all.map(id => [id, data.persons[id]])) as StromData['persons'];
 }
 
+/**
+ * The person the research says is the main one (`ref`, its id there) first,
+ * the others in the order they are in; null when they are first already, or
+ * nobody (or more than one) here has that id.
+ */
+export function personsWithMainFirst(data: StromData, ref: string | undefined): StromData['persons'] | null {
+    if (!ref) return null;
+    const [id, ...more] = personsByRefs(data, [ref]);
+    if (!id || more.length || data.persons[id].isPlaceholder) return null;
+    return personsInOrderOf(data, { persons: { [id]: data.persons[id] } as StromData['persons'] });
+}
+
 /** The fingerprint before images counted by sample (links synced by older versions; a person's lock and the main relationship counted). */
 function legacyFingerprint(data: StromData): string {
     const text = JSON.stringify(fingerprintParts(data, true));
@@ -4768,6 +4780,8 @@ export interface LiveStatus {
     treeId: string | null;
     name: string;
     head: string;
+    /** The research's main person (its id, e.g. "P0012"), who its tree starts with; absent: not said, or no such id. */
+    mainPerson?: string;
     /** When the research last changed (its head commit's time, ISO; '' = not said). */
     headAt: string;
     persons: number | null;
@@ -5974,6 +5988,8 @@ export interface LiveOffLine {
 export const TASKS_OFF_LINE_FEATURE = 'tasks.offLine';
 /** `/status.features`: the status says how many sessions and runs work now (`busy`). */
 export const STATUS_BUSY_FEATURE = 'status.busy';
+/** `/status.features`: the status names the research's main person (`mainPerson`, an id like "P0012"). */
+export const STATUS_MAIN_PERSON_FEATURE = 'status.mainPerson';
 /** `/status.features`: directions are created and edited through the bridge (spec 038). */
 export const DIRECTIONS_EDIT_FEATURE = 'directions.edit';
 /** `/status.features`: the directions' order is written through the bridge. */
@@ -8090,6 +8106,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...qualitySaid(r, features),
         ...directionsRevSaid(r, features),
         ...verifyStatusSaid(r, features),
+        ...(features?.includes(STATUS_MAIN_PERSON_FEATURE) && researchPersonRef(r.mainPerson) ? { mainPerson: researchPersonRef(r.mainPerson)! } : {}),
         ...(features?.includes(STATUS_BUSY_FEATURE) && sanitizeBusy(r.busy) ? { busy: sanitizeBusy(r.busy)! } : {}),
         // `run.confirm` (spec 123 P2) reads `work.confirm` even from a research that would not say `work.link`.
         ...((features?.includes(WORK_LINK_FEATURE) || features?.includes(RUN_CONFIRM_FEATURE) || features?.includes(SECOND_READER_FEATURE)) && sanitizeLiveWork(r.work, features)

@@ -44,7 +44,7 @@ import { isTreeStale } from '../tab-sync.js';
 import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
-    LiveStatus, contentFingerprint, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
+    LiveStatus, contentFingerprint, personsWithMainFirst, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
     researchIdsByContent, holdsResearchIds, ResearchSendRecord, AdoptIds, ExportXrefs, applySyncIds, sourceIdOfXref, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, SyncReading,
     researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, SYNC_BASE_FEATURE, MEDIA_APP_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
@@ -1646,6 +1646,7 @@ export const researchSyncMethods = uiModule({
             this.researchNoteConflictsSettled(ctx.treeId, status);
             await this.researchNoteConflictsGone(ctx.treeId, status, askedAt);
             this.researchNoteRemovedSettled(ctx.treeId, status);
+            this.researchTakeMainPerson(ctx.treeId, status);
             // Its version moved on since its conflicts were read (a send taken back closed them, or one
             // was decided there): read again, never counted from the old one (B1 of beta.56).
             const held = this.researchHeld(ctx.treeId);
@@ -2022,6 +2023,27 @@ export const researchSyncMethods = uiModule({
         fpCache = null;
         this.refreshResearchSyncUi();
         this.researchAutoArm();
+    },
+
+    /**
+     * The research's main person is another one than the tree's first person,
+     * though its version is the one here (it works the person out, no new head
+     * comes): taken without a question while the tree is in sync, as with
+     * Load the new version (researchTakeSameVersion). The order of people
+     * alone changes and the tie with it, so nothing waits to be sent; a
+     * default person set here stays. An edit in a dialog now: at the next ask.
+     */
+    researchTakeMainPerson(treeId: TreeId, status: LiveStatus): void {
+        if (!status.mainPerson || DataManager.getCurrentTreeId() !== treeId || DataManager.isEditSessionActive()) return;
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link?.fingerprint || link.id !== status.treeId || !status.head || link.head !== status.head) return;
+        const persons = personsWithMainFirst(DataManager.getData(), status.mainPerson);
+        if (!persons || !['inSync', 'written'].includes(this.currentResearchSyncState().core)) return;
+        if (!this.researchSyncFingerprints(treeId, link).matchesBase || this.researchUntold(treeId, link, DataManager.getData())) return;
+        if (!DataManager.takePersonOrder(treeId, { ...DataManager.getData(), persons })) return;
+        TreeManager.patchResearchLink(treeId, { fingerprint: contentFingerprint(DataManager.getData()) });
+        this.researchKeepCopy(treeId, DataManager.getData());
+        fpCache = null;
     },
 
     /**
