@@ -27,6 +27,7 @@
 import { peopleListsOf } from './list-kinds.js';
 import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, Source, SourceExcerpt, StromData } from './types.js';
 import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
+import { missingImageKeys } from './output-research-images.js';
 import { giftAppResearch, giftProtectedHouseResearch, type GiftResearchEnvelope } from './gift-house-research.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
@@ -393,6 +394,8 @@ export interface GiftPackageResult {
     persons: number;
     /** The archive's size. */
     bytes: number;
+    /** The research's images chosen for it that could not be loaded ("source|mark", missingImageKeys). */
+    missingImages: string[];
 }
 
 const defaultPause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
@@ -614,6 +617,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             try { excerpts = await researchImages(held, signal, tick); } catch (e) { if (isAbortError(e)) throw e; excerpts = null; }
             checkAbort(signal);
         }
+        const missingImages = [...missingImageKeys(held, excerpts)];
         applyGiftResearchImages(withRefs, excerpts);
         if (treeRefs !== withRefs) applyGiftResearchImages(treeRefs, excerpts);
         if (env.expand) {
@@ -906,7 +910,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         await writer.finishAsync();
         const blob = file ? await file.close('application/zip') : sink!.blob();
         end();
-        return { blob, fileName: names.zip, folder, files, persons: persons + (parts.app || parts.gedcom ? outside : 0), bytes: blob.size };
+        return { blob, fileName: names.zip, folder, files, persons: persons + (parts.app || parts.gedcom ? outside : 0), bytes: blob.size, missingImages };
     } catch (e) {
         sink?.clear();
         await file?.abort();
@@ -930,6 +934,8 @@ export interface GiftBatchRow {
     ok: boolean;
     bytes?: number;
     persons?: number;
+    /** GiftPackageResult.missingImages of its package. */
+    missingImages?: string[];
     /** Why not: the memory ran out, or another error. */
     error?: 'memory' | 'failed';
     /** The step it stopped at. */
@@ -1022,6 +1028,7 @@ export async function buildGiftBatch(input: GiftBatchInput): Promise<GiftBatchRe
                 row.ok = true;
                 row.bytes = result.bytes;
                 row.persons = result.persons;
+                row.missingImages = result.missingImages;
                 // Let go of this person's package before the next one.
                 result = null;
             } catch (e) {

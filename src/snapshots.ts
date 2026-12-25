@@ -28,6 +28,8 @@ import { sha256Bytes } from './sha256.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
 import { partsHeadKey } from './tree-parts.js';
 import { missingFiles } from './research-files.js';
+import { STORAGE_PRESSURE_RATIO, storageEstimate } from './storage-space.js';
+import { freeResearchImages } from './research-images.js';
 import { forgetTrimmedBackups, noteStorageRatio, noteTrimmedBackups } from './backup-trims.js';
 
 /** `other-window`: this window's state when another window (an older app too) saved over its tree. */
@@ -130,7 +132,7 @@ export const MIN_SNAPSHOTS_KEPT = 3;
 export const CLEAN_LOADS_KEPT = 2;
 
 /** Browser storage this full (usage / quota) keeps only MIN_SNAPSHOTS_KEPT. */
-export const STORAGE_PRESSURE_RATIO = 0.8;
+export { STORAGE_PRESSURE_RATIO };
 
 /** Fired on window after a snapshot was created; detail: { treeId }. */
 export const SNAPSHOT_CREATED_EVENT = 'strom:snapshot-created';
@@ -319,23 +321,11 @@ async function metasForTree(treeId: string): Promise<SnapshotMeta[]> {
     return (await allMetas()).filter(m => m.treeId === treeId).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** The browser's storage estimate, or null when unknown. */
-async function storageEstimate(): Promise<{ usage?: number; quota?: number } | null> {
-    try {
-        const nav = typeof navigator !== 'undefined'
-            ? navigator as { storage?: { estimate?: () => Promise<{ usage?: number; quota?: number }> } }
-            : undefined;
-        return (await nav?.storage?.estimate?.()) ?? null;
-    } catch {
-        return null;
-    }
-}
-
-/** usage / quota of the browser's storage, or null when unknown. */
-async function storageUsageRatio(): Promise<number | null> {
+/** usage / quota of the browser's storage, or null when unknown; `freed`: bytes given back just now, not in the browser's estimate yet. */
+async function storageUsageRatio(freed = 0): Promise<number | null> {
     const est = await storageEstimate();
     if (!est?.quota || est.usage === undefined) return null;
-    return est.usage / est.quota;
+    return Math.max(0, est.usage - freed) / est.quota;
 }
 
 /**
@@ -440,7 +430,13 @@ async function enforceRetention(treeId: string, fresh: string): Promise<void> {
     const { kept: afterDaily, dropped } = collapseDailyAutos(list, fresh);
     for (const m of dropped) await removeSnapshotRecords(m.id);
 
-    const { ratio, storageFull, budget } = await retentionLimits();
+    let limits = await retentionLimits();
+    if (limits.storageFull) {
+        // Images loaded from the research give way before any backup: they can be loaded again.
+        const freed = await freeResearchImages();
+        if (freed > 0) limits = await retentionLimits(freed);
+    }
+    const { ratio, storageFull, budget } = limits;
     noteStorageRatio(ratio);
     const free = await treeImageIds(treeId);
     const plan = planRetention(afterDaily, storageFull ? 0 : budget, free, { fresh });
@@ -488,8 +484,8 @@ function collapseDailyAutos(list: SnapshotMeta[], fresh?: string): { kept: Snaps
 }
 
 /** The space the rotation allows now, and whether the browser's storage is nearly full. */
-async function retentionLimits(): Promise<{ ratio: number | null; storageFull: boolean; budget: number }> {
-    const ratio = await storageUsageRatio();
+async function retentionLimits(freed = 0): Promise<{ ratio: number | null; storageFull: boolean; budget: number }> {
+    const ratio = await storageUsageRatio(freed);
     return { ratio, storageFull: ratio !== null && ratio > STORAGE_PRESSURE_RATIO, budget: await snapshotBudgetBytes() };
 }
 

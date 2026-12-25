@@ -18,6 +18,7 @@
 import { Source, SourceExcerpt, StromData } from './types.js';
 import { excerptFromDataUrl } from './excerpts.js';
 import { withAppVersion } from './research-link.js';
+import { STORAGE_FREED_RATIO, STORAGE_PRESSURE_RATIO, storageEstimate } from './storage-space.js';
 
 /** The bridge capability for both endpoints (research 1.18.0-beta.10+). */
 export const EXCERPT_FEATURE = 'excerpt.get';
@@ -40,6 +41,20 @@ export interface StoredResearchImage {
     /** Ready to show and to export as the source's excerpt. */
     excerpt: SourceExcerpt;
     loadedAt: number;
+    /** When its source was last opened (missing: not since it was loaded). */
+    usedAt?: number;
+}
+
+/** A stored image without its data: what the freeing of space decides by. */
+export interface StoredImageInfo {
+    key: string;
+    treeId: string;
+    sourceRef: string;
+    clip: string;
+    /** What it takes in the browser, about. */
+    bytes: number;
+    /** When it was last opened, else loaded. */
+    at: number;
 }
 
 /** Why an excerpt did not load. */
@@ -59,7 +74,13 @@ export interface ResearchImageBackend {
     all(treeId: string): Promise<StoredResearchImage[]>;
     put(image: StoredResearchImage): Promise<void>;
     remove(keys: string[]): Promise<void>;
+    /** Every tree's images, without their data. */
+    list(): Promise<StoredImageInfo[]>;
 }
+
+const imageInfo = (r: StoredResearchImage): StoredImageInfo => ({
+    key: r.key, treeId: r.treeId, sourceRef: r.sourceRef, clip: r.clip, bytes: r.excerpt?.dataUrl?.length ?? 0, at: Math.max(r.usedAt ?? 0, r.loadedAt ?? 0),
+});
 
 const DB_NAME = 'strom-research-images';
 const STORE = 'images';
@@ -102,12 +123,35 @@ function indexedDbBackend(): ResearchImageBackend {
         },
         async put(image) {
             const store = await tx('readwrite');
-            await idbRequest(store.put(image));
+            // Chrome tells of a full storage only when the transaction ends (an abort).
+            await new Promise<void>((resolve, reject) => {
+                const t = store.transaction;
+                t.oncomplete = () => resolve();
+                t.onabort = () => reject(t.error ?? new Error('aborted'));
+                t.onerror = () => reject(t.error);
+                store.put(image);
+            });
         },
         async remove(keys) {
             if (keys.length === 0) return;
             const store = await tx('readwrite');
             await Promise.all(keys.map(k => idbRequest(store.delete(k))));
+        },
+        async list() {
+            // One by one: the images of every tree are never in memory together.
+            const store = await tx('readonly');
+            return new Promise((resolve, reject) => {
+                const out: StoredImageInfo[] = [];
+                const req = store.openCursor();
+                req.onerror = () => reject(req.error);
+                req.onsuccess = () => {
+                    const at = req.result;
+                    if (!at) { resolve(out); return; }
+                    const row = at.value as StoredResearchImage;
+                    if (row?.key && row.treeId) out.push(imageInfo(row));
+                    at.continue();
+                };
+            });
         },
     };
 }
@@ -119,6 +163,7 @@ export function memoryBackend(): ResearchImageBackend {
         async all(treeId) { return [...rows.values()].filter(r => r.treeId === treeId); },
         async put(image) { rows.set(image.key, image); },
         async remove(keys) { keys.forEach(k => rows.delete(k)); },
+        async list() { return [...rows.values()].map(imageInfo); },
     };
 }
 
@@ -137,6 +182,9 @@ export function setResearchImageBackend(next: ResearchImageBackend | null): void
     backend = next;
     cache.clear();
     priming.clear();
+    holds = 0;
+    lastFreed = null;
+    openedLast = '';
 }
 
 export function imageKey(treeId: string, sourceRef: string, clip: string): string {
@@ -278,6 +326,116 @@ export async function pruneDeliveredImages(treeId: string, data: StromData): Pro
 export function hasResearchImages(treeId: string | null | undefined, data: StromData): boolean {
     if (researchImagesTotal(treeId).images > 0) return true;
     return Object.values(data.sources ?? {}).some(s => !!s?.imageHeld);
+}
+
+// ==================== FREEING SPACE ====================
+
+/**
+ * The browser's storage nearly full: images loaded from the research give way
+ * by themselves, those opened longest ago first, as they can be loaded again.
+ * Nothing else does here: not the images the research's file brought, no
+ * attachments, photos or backups (they live elsewhere).
+ */
+
+/** Outputs and bulk loads running: nothing is freed meanwhile. */
+let holds = 0;
+/** The source opened last ("tree|source"): it is being looked at. */
+let openedLast = '';
+/** The last freeing: the browser's estimate follows it with a delay. */
+let lastFreed: { at: number; bytes: number } | null = null;
+/** How long the estimate may lag behind a freeing. */
+const FREED_LAG_MS = 120_000;
+
+/**
+ * The tree of `treeId` as stored, when its research can give its images again
+ * on this device; null otherwise (its images stay). Set by the app.
+ */
+let reloadable: (treeId: string) => Promise<{ data: StromData; head?: string } | null> = async () => null;
+export function setReloadableTree(fn: typeof reloadable): void {
+    reloadable = fn;
+}
+
+/** An output or a bulk load starts: its images stay until the returned release (the last one looks after the space). */
+export function holdResearchImages(): () => void {
+    holds++;
+    let held = true;
+    return () => {
+        if (!held) return;
+        held = false;
+        holds = Math.max(0, holds - 1);
+        if (holds === 0) void freeResearchImages().catch(() => 0);
+    };
+}
+
+/** The source was opened: its images are the last to give way. */
+export async function touchResearchImages(treeId: string, sourceRef: string, now = Date.now()): Promise<void> {
+    openedLast = `${treeId}|${sourceRef}`;
+    await primeResearchImages(treeId);
+    for (const row of treeRows(treeId)) {
+        // Written again at most once a minute.
+        if (row.sourceRef !== sourceRef || now - (row.usedAt ?? 0) < 60_000) continue;
+        const next = { ...row, usedAt: now };
+        cache.get(treeId)?.set(next.key, next);
+        await store().put(next).catch(() => undefined);
+    }
+}
+
+/** The images that give way for `need` bytes: opened longest ago first. Pure. */
+export function imagesToFree(rows: readonly StoredImageInfo[], need: number): StoredImageInfo[] {
+    const out: StoredImageInfo[] = [];
+    let left = need;
+    for (const row of [...rows].sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1))) {
+        if (left <= 0) break;
+        out.push(row);
+        left -= row.bytes;
+    }
+    return out;
+}
+
+/** The stored rows whose research still has the image: only these can come again. */
+async function reloadableRows(rows: readonly StoredImageInfo[]): Promise<StoredImageInfo[]> {
+    const out: StoredImageInfo[] = [];
+    for (const treeId of new Set(rows.map(r => r.treeId))) {
+        const tree = await reloadable(treeId).catch(() => null);
+        if (!tree) continue;
+        const held = new Set<string>();
+        for (const src of Object.values(tree.data.sources ?? {})) {
+            const ref = src ? sourceRefOf(src) : null;
+            if (!ref || !src.imageHeld || src.imageHeld === 'missing') continue;
+            for (const clip of src.heldClips ?? []) if (!knownImageError(treeId, tree.head, ref, clip)) held.add(imageKey(treeId, ref, clip));
+        }
+        out.push(...rows.filter(r => r.treeId === treeId && held.has(r.key)));
+    }
+    return out;
+}
+
+/**
+ * Give space back when the browser's storage is nearly full (the backups'
+ * limits: over STORAGE_PRESSURE_RATIO, down to STORAGE_FREED_RATIO), or
+ * `needed` bytes that did not fit. Returns the bytes freed, those of a freeing
+ * a moment ago included.
+ */
+export async function freeResearchImages(opts: { needed?: number; now?: number } = {}): Promise<number> {
+    if (holds > 0) return 0;
+    const now = opts.now ?? Date.now();
+    const recent = lastFreed && now - lastFreed.at < FREED_LAG_MS ? lastFreed.bytes : 0;
+    const est = await storageEstimate();
+    let need = opts.needed ?? 0;
+    if (est?.quota && est.usage !== undefined) {
+        const usage = Math.max(0, est.usage - recent);
+        if (usage / est.quota > STORAGE_PRESSURE_RATIO) need = Math.max(need, usage - est.quota * STORAGE_FREED_RATIO);
+    }
+    if (need <= 0) return recent;
+    const rows = (await store().list()).filter(r => `${r.treeId}|${r.sourceRef}` !== openedLast);
+    const gone = imagesToFree(await reloadableRows(rows), need);
+    // An output may have started meanwhile.
+    if (gone.length === 0 || holds > 0) return recent;
+    await store().remove(gone.map(r => r.key));
+    const bytes = gone.reduce((n, r) => n + r.bytes, 0);
+    lastFreed = { at: now, bytes: recent + bytes };
+    for (const r of gone) cache.get(r.treeId)?.delete(r.key);
+    for (const treeId of new Set(gone.map(r => r.treeId))) notify(treeId);
+    return recent + bytes;
 }
 
 // ==================== REMEMBERED FAILURES ====================
@@ -425,7 +583,7 @@ export async function fetchExcerpt(
 /** Load one excerpt and store it (a known failure is remembered until the research's next version). */
 export async function loadResearchImage(
     treeId: string, base: string, head: string | undefined, sourceRef: string, clip: string, signal?: AbortSignal,
-    opts: { timeoutMs?: number; fetchImpl?: FetchLike; retryDelayMs?: number } = {},
+    opts: { timeoutMs?: number; fetchImpl?: FetchLike; retryDelayMs?: number; unstored?: boolean } = {},
 ): Promise<StoredResearchImage | LoadError> {
     const res = await fetchExcerpt(base, sourceRef, clip, signal, opts);
     if (!res.ok) {
@@ -436,7 +594,16 @@ export async function loadResearchImage(
     const image: StoredResearchImage = {
         key: imageKey(treeId, sourceRef, clip), treeId, sourceRef, clip, excerpt: res.excerpt, loadedAt: Date.now(),
     };
-    await putResearchImage(image);
+    try {
+        await putResearchImage(image);
+    } catch (err) {
+        // No room: images opened longest ago give way (never during an output), then once more.
+        const freed = await freeResearchImages({ needed: image.excerpt.dataUrl.length * 2 }).catch(() => 0);
+        const stored = freed > 0 && await putResearchImage(image).then(() => true, () => false);
+        // An output takes the image though the browser cannot keep it.
+        if (!stored && !opts.unstored) throw err;
+    }
+    void freeResearchImages().catch(() => 0);
     return image;
 }
 

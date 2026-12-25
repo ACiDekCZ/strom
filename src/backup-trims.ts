@@ -4,12 +4,13 @@
  * the backups window), and whether a nearly full browser storage was told.
  */
 
+import { STORAGE_FREED_RATIO } from './storage-space.js';
+
+export { STORAGE_FREED_RATIO };
+
 const KEY = 'strom.backupTrims';
 /** Versions up to 3.42.0-beta.5: { [treeId]: when its trimming was told }. */
 const OLD_KEY = 'strom.trimNotice';
-
-/** The full storage counts as freed (and may be told again) only this far below; between the two nothing changes. */
-export const STORAGE_FREED_RATIO = 0.7;
 
 export interface TrimmedBackups {
     /** Automatic backups that gave way to newer ones. */

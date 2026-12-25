@@ -9,7 +9,8 @@
  * is the window's (research-images-ui.ts).
  */
 
-import type { Source, SourceExcerpt, StromData } from './types.js';
+import type { Source, StromData } from './types.js';
+import { applyOutputImages, type OutputExcerpts } from './output-research-images.js';
 import { pendingClips, sourceRefOf, storedImagesOf, type MissingList } from './research-images.js';
 
 /**
@@ -75,17 +76,6 @@ export function giftResearchImages(
  * left out) and without any mark of an image held in the research (`imageHeld`, `heldClips`): the package has no
  * research, so a source whose image did not come is a source without an image. Mutates `data`.
  */
-export function applyGiftResearchImages(data: StromData, excerpts: Readonly<Record<string, readonly SourceExcerpt[]>> | null | undefined): StromData {
-    for (const src of Object.values(data.sources ?? {})) {
-        if (!src) continue;
-        const extra = excerpts?.[src.id] ?? [];
-        if (extra.length) {
-            const have = new Set((src.excerpts ?? []).map(e => e.clip).filter(Boolean));
-            const add = extra.filter(e => !e.clip || !have.has(e.clip));
-            if (add.length) src.excerpts = [...(src.excerpts ?? []), ...structuredClone(add)];
-        }
-        delete src.imageHeld;
-        delete src.heldClips;
-    }
-    return data;
+export function applyGiftResearchImages(data: StromData, excerpts: OutputExcerpts | null | undefined): StromData {
+    return applyOutputImages(data, excerpts);
 }
