@@ -80,6 +80,53 @@ async function seed(page: Page): Promise<void> {
     }, { PEOPLE_LIST, HOUSE_LIST, DWELLERS, LONG_TOWN });
 }
 
+/** The ring of a row of the builder reached by the keyboard: whole, clear of the row's words and fields by 2 px and more, and nothing scrolls because of it. */
+async function ringFaults(page: Page, path: string): Promise<string[]> {
+    const row = form(page).locator(`.plr-row[data-path="${path}"]`);
+    // The keyboard was used last: the browser draws the ring.
+    await page.keyboard.press('Shift');
+    await row.evaluate(el => { (el as HTMLElement).focus({ focusVisible: true } as FocusOptions); el.scrollIntoView({ block: 'center' }); });
+    return row.evaluate(el => {
+        const out: string[] = [];
+        const ring = getComputedStyle(el);
+        const width = parseFloat(ring.outlineWidth), away = parseFloat(ring.outlineOffset);
+        if (ring.outlineStyle !== 'solid' || !(width >= 2)) return ['no ring'];
+        const box = el.getBoundingClientRect();
+        const inner = { left: box.left - away, right: box.right + away, top: box.top - away, bottom: box.bottom + away };
+        // The words of the other rows: the ring lies in the space between them.
+        const others = [...document.querySelectorAll('#person-list-new .plr .plr-w, #person-list-new .plr .plr-n, #person-list-new .plr .plr-s, #person-list-new .plr input, #person-list-new .plr select')].filter(e => !el.contains(e));
+        for (const e of others) {
+            const r = e.getBoundingClientRect();
+            if (!r.width || r.right <= inner.left - width || r.left >= inner.right + width || e.contains(el)) continue;
+            const over = Math.min(r.bottom, inner.bottom + width) - Math.max(r.top, inner.top - width);
+            const inside = r.top >= inner.top && r.bottom <= inner.bottom;
+            if (over > 0 && !inside) out.push(`over ${e.className} of another row by ${over.toFixed(1)} px`);
+        }
+        const check = (r: DOMRect, what: string) => {
+            if (!r.width || !r.height) return;
+            const gap = Math.min(r.left - inner.left, inner.right - r.right, r.top - inner.top, inner.bottom - r.bottom);
+            if (gap < 2) out.push(`${what}: ${gap.toFixed(1)} px`);
+        };
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            const parent = n.parentElement!;
+            if (!n.textContent!.trim() || parent.closest('option, button, select')) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects()) check(r, `"${n.textContent}"`);
+        }
+        for (const c of el.querySelectorAll('button, input, select')) check(c.getBoundingClientRect(), c.className);
+        for (let p = el.parentElement; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (s.overflowX === 'visible') continue;
+            const b = p.getBoundingClientRect();
+            if (b.left > inner.left - width + 0.5 || b.right < inner.right + width - 0.5) out.push(`cut by ${p.className}`);
+            if (p.scrollWidth > p.clientWidth) out.push(`${p.className} scrolls sideways`);
+        }
+        return out;
+    });
+}
+
 for (const size of SIZES) {
     for (const scheme of ['light', 'dark'] as const) {
         test.describe(`Automatic lists of houses at ${size.name}, ${scheme}`, () => {
@@ -143,6 +190,7 @@ for (const size of SIZES) {
                     if (innerWidth > 1000 && Math.abs(pick.top - seg.top) > 6) out.push('the count on two lines');
                     return out;
                 })).toEqual([]);
+                for (const path of ['0', '1', '1.2', '3']) expect(await ringFaults(page, path), `the ring of row ${path}`).toEqual([]);
                 await settled(f.locator('.plr-row[data-path="0"]'));
                 await shot('stavebnice');
                 await f.locator('.plr-row[data-path="3"]').scrollIntoViewIfNeeded();
@@ -166,6 +214,7 @@ for (const size of SIZES) {
                 await noOverflow(page, '#person-list-new', w);
                 expect(await overlapping(page, '#person-list-new', ROW_PARTS), 'parts of a row overlap').toEqual([]);
                 if (size.touch) expect(await smallTargets(page, '#person-list-new .plr')).toEqual([]);
+                expect(await ringFaults(page, '0')).toEqual([]);
                 await shot('stavebnice-osob');
                 await page.evaluate(() => window.Strom.UI.closeNewPersonList());
                 await expect(f).toHaveCount(0);
