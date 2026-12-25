@@ -1400,7 +1400,7 @@ export const encryptionUiMethods = uiModule({
         const release = holdResearchImages();
         try {
             // "All from the research": the rest loads first (the footer shows it); stopped, the dialog stays.
-            if (!(await this.loadImagesBeforeExport())) return;
+            if (!(await this.loadImagesBeforeExport(exportQuick))) return;
             const encrypt = (document.getElementById('export-encrypt-toggle') as HTMLInputElement | null)?.checked;
             if (encrypt) await this.confirmExportPassword();
             else await this.exportWithoutPassword();

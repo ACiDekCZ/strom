@@ -83,6 +83,8 @@ export interface ResearchImageBackend {
     /** The tree's rows after the key `after`, at most `count`, in the order of their keys. */
     page(treeId: string, after: string, count: number): Promise<StoredResearchImage[]>;
     get(keys: string[]): Promise<StoredResearchImage[]>;
+    /** The keys of the tree's rows, without their images. */
+    keys(treeId: string): Promise<string[]>;
     put(image: StoredResearchImage): Promise<void>;
     /** Change a row that is still there (its image stays as stored). */
     patch(key: string, change: Partial<StoredResearchImage>): Promise<void>;
@@ -140,6 +142,10 @@ function indexedDbBackend(): ResearchImageBackend {
             const rows = await Promise.all(keys.map(k => idbRequest(store.get(k)) as Promise<StoredResearchImage | undefined>));
             return rows.filter((r): r is StoredResearchImage => !!r);
         },
+        async keys(treeId) {
+            const store = await tx('readonly');
+            return idbRequest(store.getAllKeys(IDBKeyRange.bound(`${treeId}|`, `${treeId}|\uffff`))) as Promise<string[]>;
+        },
         async patch(key, change) {
             const store = await tx('readwrite');
             const row = await idbRequest(store.get(key)) as StoredResearchImage | undefined;
@@ -189,6 +195,7 @@ export function memoryBackend(): ResearchImageBackend {
                 .sort((a, b) => (a.key < b.key ? -1 : 1)).slice(0, count);
         },
         async get(keys) { return keys.map(k => rows.get(k)).filter((r): r is StoredResearchImage => !!r); },
+        async keys(treeId) { return [...rows.values()].filter(r => r.treeId === treeId).map(r => r.key); },
         async patch(key, change) { const row = rows.get(key); if (row) rows.set(key, { ...row, ...change }); },
         async put(image) { rows.set(image.key, image); },
         async remove(keys) { keys.forEach(k => rows.delete(k)); },
@@ -287,6 +294,8 @@ export function setResearchImageBackend(next: ResearchImageBackend | null): void
     priming.clear();
     keysOfImage.clear();
     pinned.clear();
+    void shared?.letGo();
+    shared = null;
     holds = 0;
     lastFreed = null;
     openedLast = '';
@@ -333,6 +342,25 @@ export function primeResearchImages(treeId: string): Promise<void> {
         priming.set(treeId, p);
     }
     return p;
+}
+
+/**
+ * Before an output: images gone from the store meanwhile (another window of the app gave them up for space) are
+ * known here as stored no more, so the output loads them again or counts them as missing. Returns how many.
+ */
+export async function recheckStoredImages(treeId: string): Promise<number> {
+    await primeResearchImages(treeId);
+    // Another window's freeing that runs right now ends first.
+    await shared?.granted;
+    // Only those known before the look: one stored during it is there.
+    const known = treeRows(treeId).map(r => r.key);
+    if (known.length === 0) return 0;
+    const there = await store().keys(treeId).then(keys => new Set(keys), () => null);
+    if (!there) return 0;
+    const gone = known.filter(k => !there.has(k));
+    gone.forEach(k => forget(treeId, k));
+    if (gone.length) notify(treeId);
+    return gone.length;
 }
 
 /** Have the tree's stored images been read (sync answers are complete)? */
@@ -477,15 +505,42 @@ export function setReloadableTree(fn: typeof reloadable): void {
     reloadable = fn;
 }
 
+/** Held shared while a window of the app makes an output, exclusively while one frees: images are shared by all of them. */
+const IMAGES_LOCK = 'strom-research-images';
+
+function imageLocks(): LockManager | null {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks as LockManager | undefined;
+    return typeof locks?.request === 'function' ? locks : null;
+}
+
+/** This window's share of the lock while it holds the images: `granted` once no other window frees, `letGo` gives it back. */
+let shared: { granted: Promise<void>; letGo: () => Promise<void> } | null = null;
+
+function shareImages(): typeof shared {
+    const locks = imageLocks();
+    if (!locks) return null;
+    let end = (): void => undefined;
+    const until = new Promise<void>(resolve => { end = resolve; });
+    let have = (): void => undefined;
+    const granted = new Promise<void>(resolve => { have = resolve; });
+    const over = Promise.resolve().then(() => locks.request(IMAGES_LOCK, { mode: 'shared' }, () => { have(); return until; }))
+        // The browser refuses locks here: as without them.
+        .then(() => undefined, () => have());
+    return { granted, letGo: () => { end(); return over; } };
+}
+
 /** An output or a bulk load starts: its images stay until the returned release (the last one looks after the space). */
 export function holdResearchImages(): () => void {
-    holds++;
+    if (holds++ === 0) shared = shareImages();
     let held = true;
     return () => {
         if (!held) return;
         held = false;
         holds = Math.max(0, holds - 1);
-        if (holds === 0) void freeResearchImages().catch(() => 0);
+        if (holds > 0) return;
+        const given = shared?.letGo();
+        shared = null;
+        void Promise.resolve(given).then(() => freeResearchImages()).catch(() => 0);
     };
 }
 
@@ -563,6 +618,21 @@ export async function freeResearchImages(opts: { needed?: number; now?: number }
         if (usage / est.quota > STORAGE_PRESSURE_RATIO) need = Math.max(need, usage - est.quota * STORAGE_FREED_RATIO);
     }
     if (need <= 0) return recent;
+    const locks = imageLocks();
+    if (!locks) return freeRows(need, recent, now);
+    // An output of another window needs its images too: nothing is freed meanwhile.
+    let started = false;
+    return locks.request(IMAGES_LOCK, { ifAvailable: true }, async lock => {
+        started = true;
+        return lock ? freeRows(need, recent, now) : recent;
+    }).catch((e: unknown) => {
+        if (started) throw e;
+        return freeRows(need, recent, now);
+    });
+}
+
+/** The freeing itself: `need` bytes of the images opened longest ago. */
+async function freeRows(need: number, recent: number, now: number): Promise<number> {
     const rows = (await store().list()).filter(r => `${r.treeId}|${r.sourceRef}` !== openedLast && !pinned.has(r.key));
     const gone = imagesToFree(await reloadableRows(rows), need);
     // An output may have started meanwhile.

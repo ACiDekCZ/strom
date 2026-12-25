@@ -24,7 +24,7 @@ import { strings, getCurrentLanguage, getStringsForLang } from '../strings.js';
 import { PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, setPrivacyCount } from './privacy-block.js';
 import { HouseId, PersonId, Source, StromData, TreeId } from '../types.js';
-import { pinResearchImages, storedImagesOf } from '../research-images.js';
+import { holdResearchImages, pinResearchImages, storedImagesOf } from '../research-images.js';
 import { bookImageSources, bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv } from '../book.js';
 import { bookFileName, bookPreparingHtml } from '../book-window.js';
 import {
@@ -102,6 +102,8 @@ const BOOK_MEMORY: OutputCheck = { streamed: true, what: 'book' };
 const bookWindowImages = new WeakMap<Window, () => void>();
 /** The research's images each book window was built with (B094): its saved file gets the same ones. */
 const bookWindowExcerpts = new WeakMap<Window, OutputExcerpts>();
+/** How many of the research's images a book's window was built without. */
+const bookWindowMissing = new WeakMap<Window, number>();
 /** The images of the last set of pages stay in the app until the next one: it may be saved by its lines yet. */
 let unpinPages = (): void => { /* none yet */ };
 
@@ -1186,6 +1188,18 @@ function pageSetOptionsOf(s: DialogState): PageSetOptions {
     };
 }
 
+/** The book's window says how many of the research's images are missing: on the screen only, neither printed nor saved. */
+function showBookImagesNote(doc: Document, text: string): void {
+    let p = doc.querySelector<HTMLElement>('.book-images-note');
+    if (!p) {
+        p = doc.createElement('p');
+        p.className = 'book-images-note';
+        p.setAttribute('role', 'status');
+        doc.querySelector('.book-toolbar')?.after(p);
+    }
+    p.textContent = text;
+}
+
 /** The tree with the images the app keeps from its research in its sources; their marks of images held there stay. */
 function withStoredImages(data: StromData): StromData {
     const treeId = DataManager.getCurrentTreeId();
@@ -2138,9 +2152,15 @@ export const bookUiMethods = uiModule({
         const onVisibility = (): void => { job.paused = s.paused = document.visibilityState === 'hidden'; this.syncPagesBuild(s); };
         document.addEventListener('visibilitychange', onVisibility);
         let failed = false;
-        const images = await excerptStandIns(started.images ?? {});
-        const data = withOutputImages(started.data, images.excerpts);
+        // Images gone from the app's store since the set was built are loaded again, else said to be missing.
+        const letGo = holdResearchImages();
+        let missing = '';
+        let images: Awaited<ReturnType<typeof excerptStandIns>> | null = null;
         try {
+            const again = await this.refillOutputImages(started.images ?? {});
+            missing = again.note(strings.researchImages.output);
+            images = await excerptStandIns(again.whole);
+            const data = withOutputImages(started.data, images.excerpts);
             for (let i = 0; i < lines.length; i++) {
                 const file = await buildPagesFile(data, { kind: 'rods', rods: [lines[i]] }, started.opts, job, (_d, _t, text) => {
                     s.prog = { done: i, total: lines.length, text };
@@ -2151,11 +2171,13 @@ export const bookUiMethods = uiModule({
         } catch (e) {
             failed = !(e instanceof PagesCancelled);
         } finally {
-            images.release();
+            images?.release();
+            letGo();
             document.removeEventListener('visibilitychange', onVisibility);
             if (s.job === job) s.job = null;
             s.paused = false;
         }
+        if (missing && !failed && !job.cancelled) this.showToast(missing, 8000);
         if (st !== s || job.cancelled) return;
         s.phase = 'options';
         sync(s);
@@ -2389,6 +2411,7 @@ export const bookUiMethods = uiModule({
             }).catch((e: unknown) => { throw cancelled || win.closed ? new BookBuildStopped() : e; }).finally(() => clearInterval(watchStop));
             releaseImages = images.release;
             bookWindowExcerpts.set(win, images.whole);
+            bookWindowMissing.set(win, images.missing);
             const html = await buildFamilyBookAsync(withOutputImages(bookData, images.excerpts), options, this.familyBookEnv(options, false), async ({ k, n }) => {
                 if (cancelled || win.closed) throw new BookBuildStopped();
                 const k$ = doc.querySelector('.bp-k');
@@ -2418,13 +2441,7 @@ export const bookUiMethods = uiModule({
             try { win.addEventListener('pagehide', letGo, { once: true }); } catch { /* closed */ }
             // What of the research's images is missing: on the screen only, neither printed nor saved.
             const missing = images.note(O);
-            if (missing) {
-                const p = doc.createElement('p');
-                p.className = 'book-images-note';
-                p.setAttribute('role', 'status');
-                p.textContent = missing;
-                doc.querySelector('.book-toolbar')?.after(p);
-            }
+            if (missing) showBookImagesNote(doc, missing);
             this.wireBookWindow(win, options);
             if (toast) {
                 const t: ProgressToastHandle = toast;
@@ -2553,8 +2570,14 @@ export const bookUiMethods = uiModule({
                 void imagesBeforeOutput(strings.photos.out.book, { el: null })
                     .then(async (go) => {
                         if (go === 'cancelled' || win.closed) return null;
-                        const images = await excerptStandIns(bookWindowExcerpts.get(win) ?? {});
-                        releaseImages = images.release;
+                        // Those gone from the app's store since the window opened are loaded again, else said to be missing.
+                        const letGo = holdResearchImages();
+                        releaseImages = letGo;
+                        const again = await this.refillOutputImages(bookWindowExcerpts.get(win) ?? {}, bookWindowMissing.get(win));
+                        const missing = again.note(getStringsForLang(options.lang).researchImages.output);
+                        if (again.missing && !win.closed) showBookImagesNote(win.document, missing);
+                        const images = await excerptStandIns(again.whole);
+                        releaseImages = () => { images.release(); letGo(); };
                         const data = withOutputImages(await treeWithPoolStandIns(DataManager.getData()), images.excerpts);
                         // The research's results of its houses, read again for the file (K7.3).
                         await this.loadBookHouses(options, data);

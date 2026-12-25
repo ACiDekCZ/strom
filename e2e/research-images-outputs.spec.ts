@@ -369,6 +369,88 @@ test.describe('Export with the images of the research', () => {
     });
 });
 
+test.describe('images gone from the app\'s store meanwhile (another window freed them)', () => {
+    async function dropStored(page: Page): Promise<void> {
+        await page.evaluate(() => new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open('strom-research-images');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+                const t = open.result.transaction('images', 'readwrite');
+                t.objectStore('images').clear();
+                t.oncomplete = () => { open.result.close(); resolve(); };
+            };
+        }));
+    }
+    async function keptThenGone(page: Page) {
+        const r = await start(page);
+        await openSource(page, 'S0001', 2);
+        await openSource(page, 'S0002', 1);
+        await dropStored(page);
+        r.ex.asks.length = 0;
+        return r;
+    }
+    async function exportJson(page: Page, choice: 'all' | 'app'): Promise<string> {
+        await page.evaluate(() => { window.Strom.UI.showExportDialog(); void window.Strom.UI.exportTargetTreeJSON(); });
+        const pwd = page.locator('#export-password-modal');
+        await chooseExportPrivacy(pwd, 'full');
+        await page.evaluate(c => window.Strom.UI.setExportSourceImages(c), choice);
+        const [json] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+        return readFileSync((await json.path())!, 'utf-8');
+    }
+    const all = ['C0001', 'C0002', 'C0003'];
+
+    for (const choice of ['all', 'app'] as const) {
+        test(`the export with "${choice}": loaded again`, async ({ page }) => {
+            const { ex } = await keptThenGone(page);
+            expect(has(await exportJson(page, choice))).toEqual(all);
+            expect(ex.asks.sort()).toEqual(['S0001/C0001', 'S0001/C0002', 'S0002/C0003']);
+        });
+    }
+
+    test('the export, the research not running: said how many are missing', async ({ page }) => {
+        const { b } = await keptThenGone(page);
+        b.down = true;
+        await poll(page);
+        expect(has(await exportJson(page, 'app'))).toEqual([]);
+        await expect(page.getByText('3 images did not load and are not in the file.').first()).toBeVisible();
+    });
+
+    test('the book: loaded again for its window, and for the file saved from it later', async ({ page }) => {
+        const { b, ex } = await keptThenGone(page);
+        const book = await openBook(page, await dialogOf(page));
+        await expect(book.locator('.book-clip img')).toHaveCount(3);
+        expect(ex.asks.length).toBe(3);
+        await dropStored(page);
+        expect(has(await savedBook(book))).toEqual(all);
+        expect(ex.asks.length).toBe(6);
+        await dropStored(page);
+        b.down = true;
+        await poll(page);
+        expect(has(await savedBook(book))).toEqual([]);
+        await expect(book.locator('.book-images-note')).toHaveText('The research is not running: 3 source images are missing from the output.');
+    });
+
+    test('the saved pages and the page of a person', async ({ page }) => {
+        const { ex } = await keptThenGone(page);
+        const dialog = await dialogOf(page);
+        await dialog.locator('[data-output="pages"]').click();
+        await dialog.locator('#book-open').click();
+        const [pages] = await Promise.all([page.waitForEvent('download'), dialog.locator('.fp-res-save').click()]);
+        expect(has(readFileSync((await pages.path())!, 'utf-8'))).toEqual(all);
+        await dropStored(page);
+        ex.asks.length = 0;
+        await page.evaluate(() => {
+            window.Strom.UI.closeBookDialog();
+            const p = Object.values(window.Strom.DataManager.getData().persons).find((p: any) => p.firstName === 'Josef') as any;
+            window.Strom.UI.showPersonPage(p.id);
+        });
+        await page.locator('.pp-save').click();
+        const [person] = await Promise.all([page.waitForEvent('download'), page.locator('.pp-export [data-ppx="save"]').click()]);
+        expect(has(readFileSync((await person.path())!, 'utf-8'))).toEqual(['C0001', 'C0002']);
+        expect(ex.asks.sort()).toEqual(['S0001/C0001', 'S0001/C0002']);
+    });
+});
+
 test('an image kept in the app is shown from its store after the app is opened again', async ({ page }) => {
     const { ex } = await start(page);
     await openSource(page, 'S0002', 1);

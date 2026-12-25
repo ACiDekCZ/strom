@@ -10,7 +10,7 @@
 
 import type { CardDensity, HouseId, Person, PersonId, Source, StromData, TreeId } from '../types.js';
 import { giftHeldSources, giftImagesEstimate, giftResearchImages, type GiftResearchImages } from '../gift-research.js';
-import { primeResearchImages, researchImagesPrimed, researchImagesTotal } from '../research-images.js';
+import { holdResearchImages, primeResearchImages, researchImagesPrimed, researchImagesTotal } from '../research-images.js';
 import { normalizeCardFields, normalizeCardPhoto } from '../card-fields.js';
 import { forgetCardTypeCopy, NO_CARD_SIGNALS, renderCardLook, type CardLookPart, type CardLookTarget } from './card-fields-ui.js';
 import { DataManager } from '../data.js';
@@ -1098,6 +1098,8 @@ export const giftTreeMethods = uiModule({
         this.giftRender();
         const treeId = TreeManager.getActiveTreeId();
         const treeName = (treeId ? TreeManager.getTreeMetadata(treeId)?.name : '') || strings.giftTree.title;
+        // The research's images stay in the app's store until the last part with them is written.
+        const letGo = holdResearchImages();
         try {
             // A large package is written to the page's own files, not held as Blobs in memory (1127); its file stays for "Download again".
             if (treeId) await primeResearchImages(treeId);
@@ -1129,6 +1131,8 @@ export const giftTreeMethods = uiModule({
             else if (e instanceof GiftOutOfMemory) { run.phase = 'oom'; run.oomPart = e.part; }
             else { run.phase = 'failed'; run.error = e instanceof Error ? e.message : String(e); }
             this.giftRender();
+        } finally {
+            letGo();
         }
     },
 
@@ -1195,6 +1199,8 @@ export const giftTreeMethods = uiModule({
         this.giftRender();
         const treeId = TreeManager.getActiveTreeId();
         const treeName = (treeId ? TreeManager.getTreeMetadata(treeId)?.name : '') || strings.giftTree.title;
+        // The research's images stay in the app's store until the last part with them is written.
+        const letGo = holdResearchImages();
         try {
             if (treeId) await primeResearchImages(treeId);
             this.giftImagesSize(u);
@@ -1233,6 +1239,8 @@ export const giftTreeMethods = uiModule({
                 run.error = e instanceof Error ? e.message : String(e);
             }
             if (ui === u && u.run === run) this.giftRender();
+        } finally {
+            letGo();
         }
     },
 

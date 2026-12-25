@@ -1,7 +1,7 @@
 /** The browser's storage nearly full: images loaded from the research give way, opened longest ago first (B094). */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    freeResearchImages, holdResearchImages, imageKey, imagesToFree, loadResearchImage, memoryBackend, putResearchImage,
+    freeResearchImages, holdResearchImages, imageKey, imagesToFree, loadResearchImage, memoryBackend, putResearchImage, recheckStoredImages,
     setReloadableTree, setResearchImageBackend, storedImagesOf, touchResearchImages, type StoredResearchImage,
 } from '../research-images.js';
 import type { Source, SourceExcerpt, StromData } from '../types.js';
@@ -64,6 +64,45 @@ describe('freeing space', () => {
         expect(kept([1])).toEqual([1]);
         release();
         await vi.waitFor(() => expect(kept([1])).toEqual([]));
+    });
+
+    it('waits for the output of another window, and an output for a freeing there', async () => {
+        await putResearchImage(image(1, NOW));
+        const asked: { mode?: string; run: (lock: unknown) => unknown }[] = [];
+        let busy = true;
+        vi.stubGlobal('navigator', { storage: { estimate: async () => est }, locks: {
+            request: async (_: string, opts: { mode?: string }, run: (lock: unknown) => unknown) => {
+                if (opts.mode === 'shared') return new Promise(done => { asked.push({ mode: 'shared', run: l => done(run(l)) }); });
+                return run(busy ? null : {});
+            },
+        } });
+        expect(await freeResearchImages({ now: NOW })).toBe(0);
+        expect(kept([1])).toEqual([1]);
+        const release = holdResearchImages();
+        let looked = false;
+        const look = recheckStoredImages(TREE).then(() => { looked = true; });
+        await vi.waitFor(() => expect(asked).toHaveLength(1));
+        expect(looked).toBe(false);
+        asked[0].run({});
+        await look;
+        busy = false;
+        release();
+        await vi.waitFor(() => expect(kept([1])).toEqual([]));
+    });
+
+    it('an image gone from the store meanwhile is known as gone, one stored during the look stays', async () => {
+        const rows = memoryBackend();
+        setResearchImageBackend(rows);
+        for (const n of [1, 2]) await putResearchImage(image(n, NOW));
+        await rows.remove([imageKey(TREE, 'S1', 'c1')]);
+        expect(kept([1, 2])).toEqual([1, 2]);
+        const keys = rows.keys;
+        rows.keys = async id => { const had = await keys(id); await putResearchImage(image(3, NOW)); return had; };
+        expect(await recheckStoredImages(TREE)).toBe(1);
+        expect(kept([1, 2, 3])).toEqual([2, 3]);
+        rows.keys = async () => { throw new Error('unreadable'); };
+        expect(await recheckStoredImages(TREE)).toBe(0);
+        expect(kept([2, 3])).toEqual([2, 3]);
     });
 
     it('takes only as many as needed', () => {

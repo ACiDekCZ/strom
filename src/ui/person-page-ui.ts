@@ -64,6 +64,7 @@ import { activatedElement } from './busy.js';
 import { imagesToAwait } from '../image-loads.js';
 import { imagesBeforeOutput, imagesReadyForPrint } from './output-images.js';
 import { excerptsWhole } from '../image-standin.js';
+import { holdResearchImages } from '../research-images.js';
 import { personPageImageIds, withImagesWhole } from '../page-images.js';
 import { withOutputImages, type OutputExcerpts } from '../output-research-images.js';
 import { ensureImageMeta } from '../media-pool.js';
@@ -1667,7 +1668,8 @@ export const personPageMethods = uiModule({
         const data = await withImagesWhole(tree, personPageImageIds(tree, state.current.personId));
         // The images the app keeps from the research (B094); those only there are loaded when the file is saved.
         const kept = this.outputImageSourceIds(tree);
-        const stored = kept.size ? await excerptsWhole(await this.researchImagesForOutput([...kept].map(id => tree.sources![id]), false)) : {};
+        const letGo = holdResearchImages();
+        const stored = await (async () => (kept.size ? excerptsWhole(await this.researchImagesForOutput([...kept].map(id => tree.sources![id]), false)) : {}))().finally(letGo);
         if (!state) return;
         this.showPersonPageExport(share, data, stored);
     },

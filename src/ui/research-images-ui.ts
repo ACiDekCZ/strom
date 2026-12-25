@@ -23,13 +23,15 @@ import { storedResearchBridge } from '../research-device.js';
 import { parseLiveBridge } from '../research-link.js';
 import { helpMark } from './help-mark.js';
 import { SourceImagesChoice } from '../privacy.js';
+import { poolIdOf } from '../image-ref.js';
 import { excerptRefs, excerptStandIns } from '../image-standin.js';
+import { isOutsideImage } from '../media-pool.js';
 import { missingImageKeys, type OutputExcerpts } from '../output-research-images.js';
 import { barHtml } from './prog-bar.js';
 import {
     RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue,
     fetchMissingList, formatImageBytes, hasResearchImages, heldImageMode, knownImageError, loadErrorKind,
-    holdResearchImages, loadResearchImage, pendingClips, primeResearchImages, pruneDeliveredImages, removeResearchImages,
+    holdResearchImages, loadResearchImage, pendingClips, primeResearchImages, pruneDeliveredImages, recheckStoredImages, removeResearchImages,
     researchImagesPrimed, researchImagesTotal, setReloadableTree, shownExcerpts, sourceRefOf, storedImagesOf,
     touchResearchImages, type StoredResearchImage,
 } from '../research-images.js';
@@ -74,6 +76,11 @@ let viewerSuppressed = false;
 let viewerAutoTried = false;
 let listening = false;
 let lastModeKey = '';
+
+/** The sentence on an output's `missing` images from the research, and why they are ('' for none). */
+function missingNote(missing: number, mode: HeldImageMode): (o: typeof strings.researchImages.output) => string {
+    return o => !missing ? '' : mode === 'fetch' ? o.failed(missing) : mode === 'bridgeOff' ? o.off(missing) : o.only(missing);
+}
 
 /** The bulk load (one per tab). */
 let queue: ResearchImageQueue | null = null;
@@ -1034,7 +1041,7 @@ export const researchImagesMethods = uiModule({
         const researchExcerpts: Record<string, SourceExcerpt[]> = {};
         for (const src of Object.values(DataManager.getData().sources ?? {})) {
             const stored = src ? storedImagesOf(treeId, src) : [];
-            const all = [...stored.map(s => s.excerpt), ...(quick || !src ? [] : exportUnstored.get(src.id) ?? [])];
+            const all = [...stored.map(s => s.excerpt), ...(src ? exportUnstored.get(src.id) ?? [] : [])];
             if (all.length) researchExcerpts[src.id] = all;
         }
         return { sourceImages: choice, researchExcerpts };
@@ -1066,15 +1073,26 @@ export const researchImagesMethods = uiModule({
      * Export with "All from the research": load the rest first (the dialog's
      * footer shows it, Stop ends it), then go on. Returns false when the
      * export should not go on (stopped, the research stopped running).
+     * Those the app kept and its store has no more are loaded again with every
+     * choice that takes them, else counted as missing.
      */
-    async loadImagesBeforeExport(): Promise<boolean> {
+    async loadImagesBeforeExport(quick: boolean): Promise<boolean> {
         const fieldset = document.getElementById('export-source-images');
         exportFailed = 0;
-        if (!exportImagesTreeId || fieldset?.dataset.choice !== 'all') return true;
         // Without the sources there is nothing to load; under a protection only what it leaves in.
         if ((document.getElementById('export-content-sources') as HTMLInputElement | null)?.checked === false) return true;
+        const taken = this.exportSourceImagesOption(quick)?.researchExcerpts;
+        if (!taken) return true;
+        if (quick || fieldset?.dataset.choice !== 'all' || this.researchImagesEnv().mode !== 'fetch') {
+            const left = quick ? null : this.exportSourceIds();
+            const again = await this.refillOutputImages(Object.fromEntries(Object.entries(taken).filter(([id]) => !left || left.has(id))));
+            again.unstored.forEach((list, id) => exportUnstored.set(id, [...(exportUnstored.get(id) ?? []), ...list]));
+            exportFailed = again.missing;
+            return true;
+        }
+        await recheckStoredImages(exportImagesTreeId!);
         const held = this.exportHeldSources();
-        if (held.length === 0 || this.researchImagesEnv().mode !== 'fetch') return true;
+        if (held.length === 0) return true;
         const progress = document.getElementById('export-images-progress');
         const buttons = document.querySelector<HTMLElement>('#export-password-modal .export-buttons');
         const x = strings.researchImages.export;
@@ -1157,7 +1175,7 @@ export const researchImagesMethods = uiModule({
         if (!treeId) return {};
         const release = holdResearchImages();
         try {
-            await primeResearchImages(treeId);
+            await recheckStoredImages(treeId);
             const env = this.researchImagesEnv();
             const loaded = new Map<string, StoredResearchImage[]>();
             if (load && env.mode === 'fetch' && env.treeId === treeId) {
@@ -1200,19 +1218,55 @@ export const researchImagesMethods = uiModule({
      * An output's images from the research, as stand-ins its writer fills (image-standin.ts): those kept in the app and,
      * while the research runs, the rest loaded. `note` says how many are missing and why ('' for none), `whole` are
      * the images themselves, those kept in the app by reference (a window kept open saves its file from them).
-     * Aborted: an AbortError.
+     * They stay in the app's store until `release`. Aborted: an AbortError.
      */
     async loadOutputImages(sources: readonly Source[], signal?: AbortSignal, tick?: (done: number, total: number) => void,
     ): Promise<{ whole: OutputExcerpts; excerpts: OutputExcerpts; missing: number; note: (o: typeof strings.researchImages.output) => string; release: () => void }> {
-        const whole = sources.length ? await this.researchImagesForOutput(sources, true, signal, tick) : {};
-        if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
-        const missing = missingImageKeys(sources, whole).size;
-        const mode = this.researchImagesEnv().mode;
-        const held = await excerptStandIns(whole);
-        return {
-            whole, ...held, missing,
-            note: o => !missing ? '' : mode === 'fetch' ? o.failed(missing) : mode === 'bridgeOff' ? o.off(missing) : o.only(missing),
-        };
+        const letGo = holdResearchImages();
+        try {
+            const whole = sources.length ? await this.researchImagesForOutput(sources, true, signal, tick) : {};
+            if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+            const missing = missingImageKeys(sources, whole).size;
+            const note = missingNote(missing, this.researchImagesEnv().mode);
+            const held = await excerptStandIns(whole);
+            return { whole, excerpts: held.excerpts, missing, note, release: () => { held.release(); letGo(); } };
+        } catch (e) {
+            letGo();
+            throw e;
+        }
+    },
+
+    /**
+     * Images taken for an output before (`whole`), looked after right before it is written: one gone from the app's
+     * store meanwhile is loaded again while the research runs, else left out and counted (`missing`; `note` says them with those missing `before`).
+     * `unstored`: those that came again and the browser had no room to keep, by source id. The caller holds the images
+     * (holdResearchImages) until the output is written.
+     */
+    async refillOutputImages(whole: OutputExcerpts, before = 0): Promise<{
+        whole: OutputExcerpts; missing: number; note: (o: typeof strings.researchImages.output) => string; unstored: Map<string, SourceExcerpt[]>;
+    }> {
+        const treeId = DataManager.getCurrentTreeId();
+        const unstored = new Map<string, SourceExcerpt[]>();
+        const out: Record<string, SourceExcerpt[]> = {};
+        let missing = 0;
+        if (treeId) await recheckStoredImages(treeId);
+        for (const [id, list] of Object.entries(whole)) {
+            out[id] = [];
+            for (const e of list) {
+                const image = poolIdOf(e.dataUrl);
+                if (!image || isOutsideImage(image)) { out[id].push(e); continue; }
+                const env = this.researchImagesEnv();
+                const src = DataManager.getData().sources?.[id];
+                const ref = src ? sourceRefOf(src) : null;
+                const got = treeId && ref && e.clip && env.mode === 'fetch' && env.treeId === treeId
+                    ? await loadResearchImage(treeId, env.base, env.head, ref, e.clip, undefined, { unstored: true }) : null;
+                if (got && typeof got === 'object' && 'key' in got) {
+                    out[id].push(got.excerpt);
+                    if (!poolIdOf(got.excerpt.dataUrl)) unstored.set(id, [...(unstored.get(id) ?? []), got.excerpt]);
+                } else missing++;
+            }
+        }
+        return { whole: out, missing, note: missingNote(before + missing, this.researchImagesEnv().mode), unstored };
     },
 
     /**
